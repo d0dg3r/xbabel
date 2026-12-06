@@ -1,6 +1,6 @@
 # Feature Spec: Teams Personal 1:1 Ring (Wave 3)
 
-**Status:** ready-for-agent
+**Status:** done
 
 ## Problem Statement
 

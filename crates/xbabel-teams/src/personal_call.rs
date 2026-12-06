@@ -23,6 +23,11 @@ pub trait PersonalPageExchange {
         url: &str,
         body: &serde_json::Value,
     ) -> Result<serde_json::Value, ProviderError>;
+
+    /// Last calling-Trouter frame, if the page kept one. Default is none.
+    fn last_progress(&mut self) -> Result<Option<serde_json::Value>, ProviderError> {
+        Ok(None)
+    }
 }
 
 /// Thin Personal calling seam so tests never open a browser or real media.
@@ -74,6 +79,9 @@ pub trait PersonalCallTransport {
     /// Callee MRIs for the next `place`. Default keeps the invitation without participants.
     fn note_callees(&mut self, _callees: &[String]) {}
 
+    /// Conversation id from an incoming progress frame. Default ignores it.
+    fn note_conversation(&mut self, _conversation_id: &str) {}
+
     /// Report an inbound ring. The log is the ring id only.
     fn ring(&mut self, _offer: &IncomingCallOffer) -> Result<(), ProviderError> {
         Err(call_signalling_gate())
@@ -82,6 +90,11 @@ pub trait PersonalCallTransport {
     /// Place, answer, reject, hang up, and mute all succeed on this path.
     fn live_commands_ready(&self) -> bool {
         false
+    }
+
+    /// One unread calling-Trouter progress frame. Default is none.
+    fn poll_progress(&mut self) -> Result<Option<serde_json::Value>, ProviderError> {
+        Ok(None)
     }
 }
 
@@ -117,7 +130,7 @@ impl LivePersonalCallTransport {
         }
     }
 
-    /// Page-backed signalling. Place posts flightproxy `conv` and `cc`, or returns the page error.
+    /// Page-backed signalling. Place posts the flightproxy audio invitation, or returns the page error.
     pub fn on_page(page: Rc<RefCell<Box<dyn PersonalPageExchange>>>) -> Self {
         Self {
             log: Rc::new(RefCell::new(Vec::new())),
@@ -183,6 +196,12 @@ impl PersonalCallTransport for LivePersonalCallTransport {
         self.callees = callees.to_vec();
     }
 
+    fn note_conversation(&mut self, conversation_id: &str) {
+        if !conversation_id.is_empty() {
+            self.conversation_id = Some(conversation_id.to_owned());
+        }
+    }
+
     fn ring(&mut self, offer: &IncomingCallOffer) -> Result<(), ProviderError> {
         self.log
             .borrow_mut()
@@ -208,9 +227,6 @@ impl PersonalCallTransport for LivePersonalCallTransport {
             calling::personal_signalling::PERSONAL_CPCONV_URL,
             &invitation,
         )?;
-        for url in calling::personal_signalling::outbound_signalling_urls(conversation_id) {
-            self.post(&url)?;
-        }
         self.conversation_id = Some(conversation_id.to_owned());
         Ok(())
     }
@@ -250,6 +266,13 @@ impl PersonalCallTransport for LivePersonalCallTransport {
 
     fn live_commands_ready(&self) -> bool {
         self.page.is_some()
+    }
+
+    fn poll_progress(&mut self) -> Result<Option<serde_json::Value>, ProviderError> {
+        let Some(page) = self.page.as_ref() else {
+            return Ok(None);
+        };
+        page.borrow_mut().last_progress()
     }
 }
 
@@ -400,6 +423,14 @@ impl<T: PersonalCallTransport> TeamsPersonalLibraryCall<T> {
             .and_then(|value| value.as_str())
             .unwrap_or("")
             .to_owned();
+        let conversation_id = body
+            .pointer("/groupChat/threadId")
+            .and_then(|value| value.as_str())
+            .filter(|value| !value.is_empty())
+            .map(str::to_owned);
+        if let Some(conversation_id) = conversation_id.as_deref() {
+            self.transport.note_conversation(conversation_id);
+        }
         self.ring_incoming(IncomingCallOffer {
             ring_id: 1,
             caller: Participant {
@@ -407,7 +438,7 @@ impl<T: PersonalCallTransport> TeamsPersonalLibraryCall<T> {
                 display_name,
                 email: None,
             },
-            conversation_id: None,
+            conversation_id,
             video: false,
             is_group: false,
             subject: None,
@@ -428,6 +459,9 @@ impl<T: PersonalCallTransport> TeamsPersonalLibraryCall<T> {
     }
 
     fn take_incoming_offer(&mut self) -> Option<xbabel_core::IncomingCallOffer> {
+        if let Ok(Some(body)) = self.transport.poll_progress() {
+            let _ = self.ingest_incoming_progress(&body);
+        }
         let idx = self
             .events
             .iter()
@@ -553,6 +587,25 @@ struct SessionPageExchange {
 }
 
 impl PersonalPageExchange for SessionPageExchange {
+    fn last_progress(&mut self) -> Result<Option<serde_json::Value>, ProviderError> {
+        let session = self.session.clone();
+        crate::org_chat::run_on_runtime(&self.runtime, move || async move {
+            let value = session
+                .run_page_script(
+                    session::App::Personal,
+                    PERSONAL_CALLING_PROGRESS_JS,
+                    &serde_json::json!({}),
+                )
+                .await
+                .map_err(|error| ProviderError::new(error.to_string()))?;
+            if value.is_null() {
+                Ok(None)
+            } else {
+                Ok(Some(value))
+            }
+        })
+    }
+
     fn exchange(
         &mut self,
         method: &str,
@@ -598,6 +651,20 @@ impl<T: PersonalCallTransport> TeamsPersonalLibraryCall<T> {
         }
     }
 }
+
+const PERSONAL_CALLING_PROGRESS_JS: &str = r#"
+const slot = window.__xbabelPersonalCallingTrouter;
+if (!slot || typeof slot.last !== "string" || !slot.last) {
+  return null;
+}
+const raw = slot.last;
+slot.last = "";
+try {
+  return JSON.parse(raw);
+} catch (error) {
+  return null;
+}
+"#;
 
 const PERSONAL_CALLING_TROUTER_JS: &str = r#"
 const host = "go.trouter.teams.microsoft.com";

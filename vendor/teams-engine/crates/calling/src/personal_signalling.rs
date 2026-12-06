@@ -29,15 +29,6 @@ pub fn update_endpoint_state_url(conversation_id: &str) -> String {
     format!("{PERSONAL_FLIGHTPROXY_CP}/conv.skype.com/conv/{conversation}/updateEndpointState")
 }
 
-/// Outbound Personal signalling URLs for one Conversation: endpoint state, then call-control.
-pub fn outbound_signalling_urls(conversation_id: &str) -> [String; 3] {
-    [
-        update_endpoint_state_url(conversation_id),
-        format!("{PERSONAL_FLIGHTPROXY_CP}/cc.skype.com/cc/v1/incoming"),
-        format!("{PERSONAL_FLIGHTPROXY_CP}/cc.skype.com/cc/v1/forked"),
-    ]
-}
-
 /// Answer updates conversation endpoint metadata on Skype flightproxy. Not Org `epconv`.
 pub fn update_endpoint_metadata_url(conversation_id: &str) -> String {
     let conversation = encode_path_segment(conversation_id);
