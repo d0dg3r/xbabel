@@ -257,12 +257,12 @@ impl PeopleSearch {
         index: usize,
     ) -> Option<SharedChoice> {
         match self.shared_rows(roster).get(index) {
-            Some(CallsPeopleRow::Person { person_id, paths, .. }) if paths.len() == 1 => {
-                Some(SharedChoice::Person {
-                    person_id: person_id.clone(),
-                    path: paths[0].path.clone(),
-                })
-            }
+            Some(CallsPeopleRow::Person {
+                person_id, paths, ..
+            }) if paths.len() == 1 => Some(SharedChoice::Person {
+                person_id: person_id.clone(),
+                path: paths[0].path.clone(),
+            }),
             _ => None,
         }
     }
@@ -361,9 +361,10 @@ impl PeopleSearch {
                 continue;
             };
             if !emails.contains(&normalize_email(email))
-                || !roster.accounts.iter().any(|account| {
-                    account.account_id == hit.account_id && account.in_context
-                })
+                || !roster
+                    .accounts
+                    .iter()
+                    .any(|account| account.account_id == hit.account_id && account.in_context)
                 || !reached.insert(hit.account_id.clone())
             {
                 continue;
@@ -391,9 +392,7 @@ impl PeopleSearch {
         let mut directs: Vec<&SearchDirect> = roster
             .directs
             .iter()
-            .filter(|direct| {
-                direct.in_context && emails.contains(&normalize_email(&direct.email))
-            })
+            .filter(|direct| direct.in_context && emails.contains(&normalize_email(&direct.email)))
             .collect();
         directs.sort_by(|left, right| {
             account_label(roster, &left.account_id)
@@ -407,9 +406,11 @@ impl PeopleSearch {
             if !reached.insert(direct.account_id.clone()) {
                 continue;
             }
-            if let Some(account) = roster.accounts.iter().find(|account| {
-                account.account_id == direct.account_id && account.in_context
-            }) {
+            if let Some(account) = roster
+                .accounts
+                .iter()
+                .find(|account| account.account_id == direct.account_id && account.in_context)
+            {
                 paths.extend(account_paths(account, roster));
             }
         }
@@ -423,9 +424,11 @@ impl PeopleSearch {
                 {
                     continue;
                 }
-                if let Some(account) = roster.accounts.iter().find(|account| {
-                    account.account_id == hit.account_id && account.in_context
-                }) {
+                if let Some(account) = roster
+                    .accounts
+                    .iter()
+                    .find(|account| account.account_id == hit.account_id && account.in_context)
+                {
                     paths.extend(account_paths(account, roster));
                 }
             }
@@ -565,11 +568,11 @@ mod tests {
                     offers_video: true,
                     in_context: true,
                 }],
-            directs: Vec::new(),
-            sip_audio: false,
-            audio_label: "Anrufen".into(),
-            video_label: "Video".into(),
-        })
+                directs: Vec::new(),
+                sip_audio: false,
+                audio_label: "Anrufen".into(),
+                video_label: "Video".into(),
+            })
             .into_iter()
             .map(|row| match row {
                 CallsPeopleRow::Person { display_name, .. } => display_name,
@@ -631,7 +634,9 @@ mod tests {
             CallsPeopleRow::Directory { .. } => panic!("Ada was a DirectoryPerson"),
         };
         assert_eq!(
-            ada.into_iter().map(|action| action.path).collect::<Vec<_>>(),
+            ada.into_iter()
+                .map(|action| action.path)
+                .collect::<Vec<_>>(),
             vec![
                 CallsPeoplePath::Chat {
                     account_id: org.clone(),
@@ -647,7 +652,9 @@ mod tests {
             CallsPeopleRow::Directory { .. } => panic!("Cam was a DirectoryPerson"),
         };
         assert_eq!(
-            cam.into_iter().map(|action| action.path).collect::<Vec<_>>(),
+            cam.into_iter()
+                .map(|action| action.path)
+                .collect::<Vec<_>>(),
             vec![CallsPeoplePath::SipAudio {
                 phone: "+41791234567".into(),
             }]
@@ -893,5 +900,138 @@ mod tests {
         assert!(!main.contains("directory_search_query"));
         assert!(!main.contains("schedule_directory_search"));
         assert!(main.contains("set_calls_people_search_text"));
+    }
+
+    #[test]
+    fn the_shell_views_read_the_search_module() {
+        let calendar = include_str!("../ui_calendar.rs");
+        let people = include_str!("../ui_people.rs");
+        let cockpit = include_str!("../ui_call_cockpit.rs");
+        let compact = calendar
+            .split("fn render_compact_directory_search")
+            .nth(1)
+            .expect("compact field")
+            .split("fn render_neuer_chat_hits")
+            .next()
+            .expect("compact field body");
+        assert!(compact.contains("people_search().shared_text()"));
+        assert!(compact.contains("CallsPeoplePath::Chat"));
+        assert!(compact.contains("CallsPeoplePath::Audio"));
+        assert!(compact.contains("CallsPeoplePath::Video"));
+        assert!(compact.contains("CallsPeoplePath::SipAudio"));
+        assert!(compact.contains("choose_calls_people_row"));
+        assert!(!compact.contains("Hinzufügen"));
+        assert!(calendar.contains("\"chats-list\""));
+        assert!(calendar.contains("\"call-idle\""));
+        assert!(cockpit.contains("render_compact_directory_search(\"call-cockpit\""));
+        assert!(people.contains("people_search().personen_error()"));
+        assert!(people.contains("offers_add"));
+        let neuer = calendar
+            .split("fn render_neuer_chat_hits")
+            .nth(1)
+            .expect("Neuer Chat")
+            .split("fn schedule_list_filter_sync")
+            .next()
+            .expect("Neuer Chat body");
+        assert!(neuer.contains("NeuerChatRow"));
+        assert!(!neuer.contains("SipAudio"));
+        assert!(!neuer.contains("Hinzufügen"));
+        assert!(!neuer.contains("CallsPeoplePath"));
+    }
+
+    #[test]
+    fn each_search_follows_the_active_context() {
+        use xbabel_core::{AccountId, DirectoryPerson, PersonId};
+
+        use super::super::people::{CallsPeopleRow, NeuerChatRow, PersonenListEntry};
+
+        let work = AccountId("teams-org".into());
+        let home = AccountId("teams-home".into());
+        let mut search = PeopleSearch::new();
+        assert_eq!(search.set_shared_text("a"), Some("a".to_string()));
+        assert_eq!(search.set_personen_text("a"), Some("a".to_string()));
+        assert_eq!(search.set_neuer_chat_text("a"), Some("a".to_string()));
+        let hidden = DirectoryPerson {
+            id: "bea-home".into(),
+            account_id: home.clone(),
+            display_name: "Bea".into(),
+            email: Some("bea@home.example".into()),
+        };
+        search.store_shared(vec![hidden.clone()]);
+        search.store_personen(vec![hidden.clone()], None);
+        search.store_neuer_chat(vec![hidden]);
+        let roster = SearchRoster {
+            people: vec![
+                SearchPerson {
+                    person_id: PersonId("person:ada".into()),
+                    display_name: "Ada".into(),
+                    emails: vec!["ada@work.example".into()],
+                    phones: Vec::new(),
+                    visible: true,
+                },
+                SearchPerson {
+                    person_id: PersonId("person:bea".into()),
+                    display_name: "Bea".into(),
+                    emails: vec!["bea@home.example".into()],
+                    phones: Vec::new(),
+                    visible: false,
+                },
+            ],
+            accounts: vec![
+                SearchAccount {
+                    account_id: work,
+                    label: "Arbeit".into(),
+                    offers_audio: false,
+                    offers_video: false,
+                    in_context: true,
+                },
+                SearchAccount {
+                    account_id: home,
+                    label: "Privat".into(),
+                    offers_audio: false,
+                    offers_video: false,
+                    in_context: false,
+                },
+            ],
+            directs: Vec::new(),
+            sip_audio: false,
+            audio_label: "Anrufen".into(),
+            video_label: "Video".into(),
+        };
+
+        let shared_names: Vec<String> = search
+            .shared_rows(&roster)
+            .into_iter()
+            .map(|row| match row {
+                CallsPeopleRow::Person { display_name, .. } => display_name,
+                CallsPeopleRow::Directory {
+                    directory_person, ..
+                } => directory_person.display_name,
+            })
+            .collect();
+        let personen_names: Vec<String> = search
+            .personen_rows(&roster)
+            .into_iter()
+            .map(|row| match row {
+                PersonenListEntry::Person(person) => person.display_name,
+                PersonenListEntry::Directory {
+                    directory_person, ..
+                } => directory_person.display_name,
+            })
+            .collect();
+        let neuer_names: Vec<String> = search
+            .neuer_chat_rows(&roster)
+            .into_iter()
+            .map(|row| match row {
+                NeuerChatRow::Person { display_name, .. } => display_name,
+                NeuerChatRow::Directory {
+                    directory_person, ..
+                } => directory_person.display_name,
+            })
+            .collect();
+
+        assert_eq!(shared_names, vec!["Ada".to_string()]);
+        assert_eq!(personen_names, vec!["Ada".to_string()]);
+        assert_eq!(neuer_names, vec!["Ada".to_string()]);
     }
 }

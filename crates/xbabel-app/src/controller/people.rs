@@ -526,6 +526,7 @@ impl HubController {
         self.search.personen_text()
     }
 
+    #[cfg_attr(not(test), allow(dead_code))]
     pub fn personen_search_error(&self) -> Option<&str> {
         self.personen_search_error.as_deref()
     }
@@ -1230,6 +1231,7 @@ impl HubController {
         if trimmed.is_empty() {
             self.personen_directory_hits.clear();
             self.personen_search_error = None;
+            self.search.store_personen(Vec::new(), None);
             return;
         }
         let account_ids: Vec<AccountId> = self
@@ -1263,6 +1265,8 @@ impl HubController {
                 }
             }
         }
+        self.search
+            .store_personen(hits.clone(), first_error.clone());
         self.personen_directory_hits = hits;
         self.personen_search_error = first_error;
     }

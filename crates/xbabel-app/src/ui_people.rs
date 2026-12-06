@@ -17,7 +17,7 @@ impl XbabelHubView {
             .hub
             .person_sheet()
             .and_then(|sheet| sheet.person_id.clone());
-        let search_error = self.hub.personen_search_error().map(str::to_string);
+        let search_error = self.hub.people_search().personen_error().map(str::to_string);
         let rows = self.hub.personen_search_rows();
         let paints = self.chats_and_calls_paints();
         let new_open = self.personen_new_open;

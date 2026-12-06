@@ -199,7 +199,7 @@ impl XbabelHubView {
     ) -> impl IntoElement {
         let dropdown_open = self.hub.directory_dropdown_open();
         let rows = self.hub.calls_people_rows();
-        let has_query = !self.hub.calls_people_search_text().trim().is_empty();
+        let has_query = !self.hub.people_search().shared_text().trim().is_empty();
         div()
             .id(SharedString::from(format!("{scope}-directory-search-box")))
             .relative()
