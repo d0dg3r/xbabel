@@ -22,7 +22,7 @@ pub(crate) use xbabel_calendar::sync::{
 pub(crate) use xbabel_core::{
     AccountId, AddressBookProvider, CONVERSATION_ARCHIVE_PAGE_CAP, CalendarSourceKind,
     CallProvider, CallState, ChannelSummary, ChatLine, ChatProvider, ContextFilter, ContextKind,
-    ConversationKind, ConversationSummary, MeetingLink, MeetingPlatform, PersonId, PersonMailIndex,
+    ConversationKind, ConversationSummary, MeetingLink, MeetingPlatform, PersonMailIndex,
     PresenceProvider, PresenceStatus, ProviderError, ProviderKind, RsvpStatus, SessionHealth,
     UnifiedEvent, detect_meeting_platform,
 };
@@ -208,10 +208,9 @@ pub struct HubController {
     cached_events: Vec<UnifiedEvent>,
     cached_conversations: Vec<ConversationSummary>,
     chat_triage_tab: chats::ChatTriageTab,
-    chat_filter_query: String,
     groups_triage_tab: chats::ChatTriageTab,
-    groups_filter_query: String,
-    channels_filter_query: String,
+    /// Three remembered opens, three filters, and the active rail icon and **Context**.
+    stream: stream::Stream,
     selected_conversation_id: Option<String>,
     selected_conversation_account: Option<AccountId>,
     context_inspector_open: bool,
@@ -228,41 +227,25 @@ pub struct HubController {
     chat_error: Option<String>,
     directory_search_error: Option<String>,
     open_thread: Option<OpenThread>,
-    /// Last opened **Conversation** on Chats, kept when another icon is active.
-    chats_remembered_open: Option<OpenThread>,
-    /// Last opened **Conversation** on Groups.
-    groups_remembered_open: Option<OpenThread>,
-    /// Last opened **Channel** on Channels.
-    channels_remembered_open: Option<OpenThread>,
     live_conversation_lines: HashMap<String, Vec<ChatLine>>,
     live_typing_hints: HashMap<String, Vec<xbabel_core::TypingHint>>,
     live_participant_presence: HashMap<(AccountId, String), PresenceStatus>,
     /// When a participant status was stored, and whether a live update set it.
     presence_seen: HashMap<(AccountId, String), (i64, bool)>,
     presence_clock: i64,
-    call_banner: Option<CallBanner>,
     /// Agreement of publishing Accounts immediately before the current Call.
     /// Lives only in the running Hub.
     presence_before_call: chats::PresenceBeforeCall,
     /// The user's Presence pick after at least one Account accepted it.
     /// Absent when the mark follows what the publishing Accounts report.
     presence_choice: Option<PresenceStatus>,
-    call_started_epoch_secs: Option<i64>,
     /// Local hour captured when the current Call started ringing.
     ringing_local_hour: Option<u8>,
-    /// Outgoing dialing progress (Calling vs Ringing) while the banner is `Dialing`.
-    outgoing_call_progress: Option<xbabel_core::CallProgress>,
-    call_chat_unread_count: u32,
     incoming_offer: Option<(AccountId, xbabel_core::IncomingCallOffer)>,
-    incoming_on_stage: bool,
-    session_use: HashMap<AccountId, SessionUse>,
     live_ports: HashMap<AccountId, u16>,
     observed_health: HashMap<AccountId, SessionHealth>,
     presence_by_account: HashMap<AccountId, PresenceStatus>,
     message_alerts: Vec<HubAlert>,
-    call_video_account: Option<AccountId>,
-    active_call_conversation_id: Option<String>,
-    active_call_camera: bool,
     call_cameras: Vec<xbabel_core::CameraDevice>,
     selected_camera: xbabel_core::DeviceChoice,
     call_mic_settings: xbabel_core::MicSettings,
@@ -277,8 +260,6 @@ pub struct HubController {
     call_audio_refreshed: bool,
     /// The active Call's cameras were loaded by a refresh that succeeded.
     call_cameras_refreshed: bool,
-    /// Saved **HubCallDevices** were already applied for the **Call** that is up.
-    hub_call_devices_applied: bool,
     /// **DeviceCheck** is playing the saved devices. It does not occupy the **Call**.
     device_check_running: bool,
     /// A running **Call** refused the **DeviceCheck**. The check stays idle.
@@ -297,22 +278,12 @@ pub struct HubController {
     hub_listed_cameras: Vec<xbabel_core::CameraDevice>,
     selected_audio_input: xbabel_core::DeviceChoice,
     selected_audio_output: xbabel_core::DeviceChoice,
-    active_call_health: Option<xbabel_core::CallHealth>,
     call_share_picker: xbabel_core::SharePicker,
-    call_share_sources: Vec<xbabel_core::ShareSource>,
-    active_call_local_share: Option<String>,
-    active_call_remote_share: Option<String>,
-    active_video_keys: HashSet<xbabel_core::VideoKey>,
-    pending_video_frames: HashMap<xbabel_core::VideoKey, xbabel_core::VideoPicture>,
-    pending_stopped_video_keys: Vec<xbabel_core::VideoKey>,
-    pending_clear_video_pictures: bool,
-    call_media_override: Option<xbabel_core::CallMediaSurface>,
-    call_muted: bool,
     /// Tone the start/poll path queued for the saved speaker. No sound card.
     queued_ringtone: Option<chats::CallRingtone>,
     conversation_participants: HashMap<String, Vec<xbabel_core::Participant>>,
-    cockpit_selected_participant_id: Option<String>,
-    cockpit_opened_mail_id: Option<String>,
+    /// Live **Call**. Saved **HubCallDevices** and history stay outside.
+    call: call::Call,
     selected_event_id: Option<String>,
     selected_draft_id: Option<String>,
     composer_prefill: Option<ComposerPrefill>,
@@ -321,9 +292,6 @@ pub struct HubController {
     last_mail_sync_epoch_secs: Option<i64>,
     last_sync_errors: Vec<SourceSyncError>,
     person_mail_index: PersonMailIndex,
-    /// Fakes and later live providers, keyed by **AddressBookSource** id.
-    #[cfg_attr(not(test), allow(dead_code))]
-    address_book_providers: Vec<(String, Box<dyn AddressBookProvider>)>,
     /// Staged «Neu» form. Cancel drops it before any **AddressBookSource** write.
     #[cfg_attr(not(test), allow(dead_code))]
     new_person_draft: Option<people::NewPersonDraft>,
@@ -356,28 +324,12 @@ pub struct HubController {
     library_call_accounts: HashSet<AccountId>,
     /// Latest **DirectoryPerson** search hits (linked **Person** ids are Hub-side only).
     directory_hits: Vec<chats::DirectorySearchHit>,
-    /// Compact toolbar **DirectoryPerson** search state (Call toolbar & Chats).
-    #[cfg_attr(not(test), allow(dead_code))]
-    directory_search_query: String,
-    /// **Personen** search text. Separate from Chats and Calls.
-    personen_search_text: String,
-    /// **DirectoryPerson** hits for the current **Personen** search.
-    personen_directory_hits: Vec<xbabel_core::DirectoryPerson>,
-    /// Directory failure for the current **Personen** search. The **Person** list stays.
-    personen_search_error: Option<String>,
+    /// **Personen**, **Neuer Chat**, and the text Chats, Calls, and the cockpit share.
+    search: search::PeopleSearch,
     /// **Neuer Chat** replaces the conversation list until cancel or a started 1:1.
     neuer_chat_open: bool,
-    /// Search text for **Neuer Chat**. Separate from **Personen** and Calls.
-    neuer_chat_text: String,
-    /// **DirectoryPerson** hits for the current **Neuer Chat** text.
-    neuer_chat_directory_hits: Vec<xbabel_core::DirectoryPerson>,
-    /// Search text for the idle Calls panel and the in-call cockpit.
-    /// Separate from **Personen** and **Neuer Chat**.
-    calls_people_search_text: String,
-    /// **DirectoryPerson** hits for the current Calls people search.
-    calls_people_directory_hits: Vec<xbabel_core::DirectoryPerson>,
-    /// **Account**s recorded on a **Person**. Search does not write this.
-    kept_accounts: HashMap<PersonId, Vec<AccountId>>,
+    /// Local **DirectoryPerson** save and kept **Account**s. Chat and a **Call** report here.
+    address_book: address_book::AddressBook,
     directory_dropdown_open: bool,
     /// **ScheduledMessage**s remembered from chatsvc (Hub does not run a send clock).
     scheduled_messages: Vec<xbabel_core::ScheduledMessage>,
@@ -398,7 +350,9 @@ pub struct HubController {
     dial_notice: Option<String>,
 }
 
+mod address_book;
 mod calendar;
+mod call;
 mod call_cockpit;
 mod call_history;
 mod catalog;
@@ -417,6 +371,7 @@ mod notification_sound;
 mod palette;
 mod people;
 pub(crate) use people::{CallsPeoplePath, CallsPeopleRow, NeuerChatRow, PersonenListEntry};
+mod search;
 mod session_lifecycle;
 mod settings;
 mod settings_accounts;
@@ -426,6 +381,7 @@ mod settings_studio;
 mod settings_sync;
 mod stage;
 mod startup;
+mod stream;
 mod today;
 
 pub use calendar::CalendarStage;
@@ -456,7 +412,7 @@ pub use settings_catalog::{
     SettingsStudioPaneMode,
 };
 pub use settings_studio::SettingsStudioCard;
-pub use today::{TodaySlot, TodayStageLine, local_day_changed};
+pub use today::{TodayEventTiming, TodaySlot, TodayStageLine, local_day_changed};
 
 use chats::{CallBanner, HubAlert, OpenThread, SessionUse};
 use people::PersonSheet;
@@ -525,10 +481,8 @@ impl HubController {
             cached_events,
             cached_conversations,
             chat_triage_tab: chats::ChatTriageTab::All,
-            chat_filter_query: String::new(),
             groups_triage_tab: chats::ChatTriageTab::All,
-            groups_filter_query: String::new(),
-            channels_filter_query: String::new(),
+            stream: stream::Stream::new(),
             selected_conversation_id: None,
             selected_conversation_account: None,
             context_inspector_open: true,
@@ -542,31 +496,19 @@ impl HubController {
             chat_error: None,
             directory_search_error: None,
             open_thread: None,
-            chats_remembered_open: None,
-            groups_remembered_open: None,
-            channels_remembered_open: None,
             live_conversation_lines: HashMap::new(),
             live_typing_hints: HashMap::new(),
             live_participant_presence: HashMap::new(),
             presence_seen: HashMap::new(),
             presence_clock: 0,
-            call_banner: None,
             presence_before_call: chats::PresenceBeforeCall::NoCall,
             presence_choice: None,
-            call_started_epoch_secs: None,
             ringing_local_hour: None,
-            outgoing_call_progress: None,
-            call_chat_unread_count: 0,
             incoming_offer: None,
-            incoming_on_stage: false,
-            session_use: HashMap::new(),
             live_ports: HashMap::new(),
             observed_health: HashMap::new(),
             presence_by_account: HashMap::new(),
             message_alerts: Vec::new(),
-            call_video_account: None,
-            active_call_conversation_id: None,
-            active_call_camera: false,
             call_cameras: Vec::new(),
             selected_camera: xbabel_core::DeviceChoice::SystemDefault,
             call_mic_settings: xbabel_core::MicSettings::default(),
@@ -576,7 +518,6 @@ impl HubController {
             hub_listed_devices_refreshed: false,
             call_audio_refreshed: false,
             call_cameras_refreshed: false,
-            hub_call_devices_applied: false,
             device_check_running: false,
             device_check_blocked_by_call: false,
             device_check_camera_open: false,
@@ -588,21 +529,10 @@ impl HubController {
             hub_listed_cameras: Vec::new(),
             selected_audio_input: xbabel_core::DeviceChoice::SystemDefault,
             selected_audio_output: xbabel_core::DeviceChoice::SystemDefault,
-            active_call_health: None,
             call_share_picker: xbabel_core::SharePicker::List,
-            call_share_sources: Vec::new(),
-            active_call_local_share: None,
-            active_call_remote_share: None,
-            active_video_keys: HashSet::new(),
-            pending_video_frames: HashMap::new(),
-            pending_stopped_video_keys: Vec::new(),
-            pending_clear_video_pictures: false,
-            call_media_override: None,
-            call_muted: false,
             queued_ringtone: None,
             conversation_participants: HashMap::new(),
-            cockpit_selected_participant_id: None,
-            cockpit_opened_mail_id: None,
+            call: call::Call::new(),
             selected_event_id: None,
             selected_draft_id: None,
             composer_prefill: None,
@@ -611,7 +541,6 @@ impl HubController {
             last_mail_sync_epoch_secs: None,
             last_sync_errors: Vec::new(),
             person_mail_index: PersonMailIndex::default(),
-            address_book_providers: Vec::new(),
             new_person_draft: None,
             person_sheet: None,
             sip_registrar: Box::new(FakeSipRegistrar::default()),
@@ -633,16 +562,9 @@ impl HubController {
             library_presence_accounts: HashSet::new(),
             library_call_accounts: HashSet::new(),
             directory_hits: Vec::new(),
-            directory_search_query: String::new(),
-            personen_search_text: String::new(),
-            personen_directory_hits: Vec::new(),
-            personen_search_error: None,
+            search: search::PeopleSearch::new(),
             neuer_chat_open: false,
-            neuer_chat_text: String::new(),
-            neuer_chat_directory_hits: Vec::new(),
-            calls_people_search_text: String::new(),
-            calls_people_directory_hits: Vec::new(),
-            kept_accounts: HashMap::new(),
+            address_book: address_book::AddressBook::holding(Vec::new()),
             directory_dropdown_open: false,
             scheduled_messages: Vec::new(),
             interface_language: InterfaceLanguage::German,
@@ -692,6 +614,7 @@ impl HubController {
             self.stop_device_check();
         }
         self.section = section;
+        self.stream.set_icon(section);
         let _ = self.set_hub_launch_section(section);
         self.publish_active_icon_open();
     }
@@ -717,28 +640,25 @@ impl HubController {
     }
 
     pub fn area_rail(&self) -> Vec<RailEntry> {
-        let chats_unread: u32 = self
-            .visible_conversations()
+        let chats_unread =
+            self.stream
+                .unread_sum(HubSection::Chats, self.visible_conversations(), &[]);
+        let groups_unread =
+            self.stream
+                .unread_sum(HubSection::Groups, self.visible_conversations(), &[]);
+        let channel_unreads: Vec<(ContextKind, u32)> = self
+            .cached_channels
             .iter()
-            .filter(|chat| matches!(chat.kind, ConversationKind::Direct | ConversationKind::Bot))
-            .map(|chat| chat.unread_count)
-            .sum();
-        let groups_unread: u32 = self
-            .visible_conversations()
-            .iter()
-            .filter(|chat| {
-                matches!(
-                    chat.kind,
-                    ConversationKind::Group | ConversationKind::MeetingChat
+            .map(|channel| {
+                (
+                    self.context_of_account(&channel.account_id),
+                    channel.unread_count,
                 )
             })
-            .map(|chat| chat.unread_count)
-            .sum();
-        let channels_unread: u32 = self
-            .visible_channels()
-            .iter()
-            .map(|channel| channel.unread_count)
-            .sum();
+            .collect();
+        let channels_unread =
+            self.stream
+                .unread_sum(HubSection::Channels, std::iter::empty(), &channel_unreads);
         let pending_drafts = self.drafts_badge_count().unwrap_or(0) as u32;
         [
             ("nav-today", RailIcon::Today, HubSection::Today, '1'),
@@ -799,6 +719,7 @@ impl HubController {
     pub fn set_context_filter(&mut self, filter: ContextFilter) {
         self.snapshot_active_icon_open();
         self.context_filter = filter;
+        self.stream.set_context(filter);
         let still_visible = self
             .selected_event_id
             .as_deref()
@@ -987,6 +908,58 @@ mod tests {
     }
 
     #[test]
+    fn chats_unread_sum_is_direct_and_bot_in_the_active_context() {
+        use xbabel_core::ConversationKind;
+
+        let store = SqliteHubStore::open_in_memory().expect("open store");
+        let mut hub = HubController::boot(HubConfig::default(), Box::new(store)).expect("boot");
+        hub.cached_conversations.push(chat_summary(
+            "ada",
+            "work",
+            ContextKind::Work,
+            ConversationKind::Direct,
+            "Ada",
+            2,
+            "",
+        ));
+        hub.cached_conversations.push(chat_summary(
+            "bot",
+            "work",
+            ContextKind::Work,
+            ConversationKind::Bot,
+            "Bot",
+            1,
+            "",
+        ));
+        hub.cached_conversations.push(chat_summary(
+            "family",
+            "work",
+            ContextKind::Work,
+            ConversationKind::Group,
+            "Family",
+            9,
+            "",
+        ));
+        hub.cached_conversations.push(chat_summary(
+            "home",
+            "personal",
+            ContextKind::Personal,
+            ConversationKind::Direct,
+            "Home",
+            4,
+            "",
+        ));
+        hub.set_context_filter(ContextFilter::Work);
+        let channels: &[(ContextKind, u32)] = &[];
+
+        assert_eq!(
+            hub.stream
+                .unread_sum(HubSection::Chats, &hub.cached_conversations, channels),
+            3
+        );
+    }
+
+    #[test]
     fn chats_badge_sums_unread_on_its_rows_in_the_active_context() {
         use xbabel_core::{ConversationKind, ConversationSummary};
 
@@ -1030,6 +1003,58 @@ mod tests {
             .find(|entry| entry.section == HubSection::Chats)
             .expect("chats rail");
         assert_eq!(chats.unread_count, Some(3));
+    }
+
+    #[test]
+    fn groups_unread_sum_is_group_and_meeting_chat_in_the_active_context() {
+        use xbabel_core::ConversationKind;
+
+        let store = SqliteHubStore::open_in_memory().expect("open store");
+        let mut hub = HubController::boot(HubConfig::default(), Box::new(store)).expect("boot");
+        hub.cached_conversations.push(chat_summary(
+            "family",
+            "work",
+            ContextKind::Work,
+            ConversationKind::Group,
+            "Family",
+            2,
+            "",
+        ));
+        hub.cached_conversations.push(chat_summary(
+            "sprint",
+            "work",
+            ContextKind::Work,
+            ConversationKind::MeetingChat,
+            "Sprint",
+            3,
+            "",
+        ));
+        hub.cached_conversations.push(chat_summary(
+            "ada",
+            "work",
+            ContextKind::Work,
+            ConversationKind::Direct,
+            "Ada",
+            8,
+            "",
+        ));
+        hub.cached_conversations.push(chat_summary(
+            "home",
+            "personal",
+            ContextKind::Personal,
+            ConversationKind::Group,
+            "Home",
+            4,
+            "",
+        ));
+        hub.set_context_filter(ContextFilter::Work);
+        let channels: &[(ContextKind, u32)] = &[];
+
+        assert_eq!(
+            hub.stream
+                .unread_sum(HubSection::Groups, &hub.cached_conversations, channels),
+            5
+        );
     }
 
     #[test]
@@ -1080,6 +1105,83 @@ mod tests {
             .find(|entry| entry.section == HubSection::Groups)
             .expect("groups rail");
         assert_eq!(groups.unread_count, Some(5));
+    }
+
+    #[test]
+    fn channels_unread_sum_follows_the_active_context() {
+        let store = SqliteHubStore::open_in_memory().expect("open store");
+        let mut hub = HubController::boot(HubConfig::default(), Box::new(store)).expect("boot");
+        hub.set_context_filter(ContextFilter::Work);
+        let channels = [
+            (ContextKind::Work, 2u32),
+            (ContextKind::Work, 3),
+            (ContextKind::Personal, 9),
+        ];
+
+        assert_eq!(
+            hub.stream.unread_sum(
+                HubSection::Channels,
+                &[] as &[ConversationSummary],
+                &channels
+            ),
+            5
+        );
+    }
+
+    #[test]
+    fn tray_unread_rows_add_conversations_and_channels_across_every_context() {
+        use xbabel_core::ChannelSummary;
+
+        let store = SqliteHubStore::open_in_memory().expect("open store");
+        let mut hub = HubController::boot(HubConfig::default(), Box::new(store)).expect("boot");
+        hub.set_context_filter(ContextFilter::Work);
+        hub.cached_conversations.push(chat_summary(
+            "ada",
+            "work",
+            ContextKind::Work,
+            ConversationKind::Direct,
+            "Ada",
+            4,
+            "",
+        ));
+        hub.cached_conversations.push(chat_summary(
+            "mia",
+            "personal",
+            ContextKind::Personal,
+            ConversationKind::Direct,
+            "Mia",
+            100,
+            "",
+        ));
+        hub.cached_conversations.push(chat_summary(
+            "bob",
+            "work",
+            ContextKind::Work,
+            ConversationKind::Direct,
+            "Bob",
+            0,
+            "",
+        ));
+        hub.cached_channels.push(ChannelSummary {
+            id: "ops".into(),
+            account_id: AccountId("work".into()),
+            title: "ops".into(),
+            unread_count: 2,
+            latest_line: String::new(),
+        });
+        hub.cached_channels.push(ChannelSummary {
+            id: "family".into(),
+            account_id: AccountId("personal".into()),
+            title: "family".into(),
+            unread_count: 0,
+            latest_line: String::new(),
+        });
+
+        assert_eq!(
+            hub.stream
+                .tray_unread_rows(&hub.cached_conversations, &hub.cached_channels),
+            3
+        );
     }
 
     #[test]
@@ -1641,6 +1743,36 @@ mod tests {
     }
 
     #[test]
+    fn today_omits_a_channel_from_the_unread_list() {
+        use xbabel_core::ConversationKind;
+
+        let store = SqliteHubStore::open_in_memory().expect("store");
+        let mut hub = HubController::boot(HubConfig::default(), Box::new(store)).expect("boot");
+        hub.cached_conversations.push(chat_summary(
+            "ada",
+            "teams:org:1",
+            ContextKind::Work,
+            ConversationKind::Direct,
+            "Ada",
+            1,
+            "hi",
+        ));
+        hub.cached_conversations.push(chat_summary(
+            "general",
+            "teams:org:1",
+            ContextKind::Work,
+            ConversationKind::Channel,
+            "General",
+            4,
+            "stand-up",
+        ));
+
+        let column = hub.today_unread_column();
+        let titles: Vec<_> = column.rows.iter().map(|row| row.title.as_str()).collect();
+        assert_eq!(titles, vec!["Ada"]);
+    }
+
+    #[test]
     fn today_unread_row_exposes_title_account_badge_count_and_latest_line() {
         use xbabel_core::ConversationKind;
 
@@ -2037,6 +2169,36 @@ mod tests {
         }));
         hub.refresh_live_inbox();
         assert!(!hub.today_unread_column().show_all_chats);
+    }
+
+    #[test]
+    fn a_meeting_chat_names_groups() {
+        use xbabel_core::ConversationKind;
+
+        assert_eq!(
+            stream::Stream::icon_for(ConversationKind::MeetingChat),
+            HubSection::Groups
+        );
+    }
+
+    #[test]
+    fn a_group_names_groups() {
+        use xbabel_core::ConversationKind;
+
+        assert_eq!(
+            stream::Stream::icon_for(ConversationKind::Group),
+            HubSection::Groups
+        );
+    }
+
+    #[test]
+    fn a_direct_names_chats() {
+        use xbabel_core::ConversationKind;
+
+        assert_eq!(
+            stream::Stream::icon_for(ConversationKind::Direct),
+            HubSection::Chats
+        );
     }
 
     #[test]
@@ -3411,6 +3573,48 @@ mod tests {
         assert!(hub.apply_background_directory_search());
         assert_eq!(hub.directory_hits().len(), 1);
         assert_eq!(hub.directory_hits()[0].directory_person.id, "bea");
+    }
+
+    #[test]
+    fn the_tick_search_shows_the_person_on_the_shared_field() {
+        use xbabel_core::DirectoryPerson;
+
+        let config = HubConfig {
+            accounts: vec![AccountConfig {
+                id: AccountId("teams-org".into()),
+                display_name: "Arbeit".into(),
+                provider: ProviderKind::TeamsOrg,
+                context: ContextKind::Work,
+            }],
+            ..HubConfig::default()
+        };
+        let store = SqliteHubStore::open_in_memory().expect("store");
+        let mut hub = HubController::boot(config, Box::new(store)).expect("boot");
+        let search = HeldDirectorySearch::new(AccountId("teams-org".into()));
+        let handle = search.clone();
+        hub.attach_chat_provider(Box::new(search));
+
+        hub.note_directory_query("bea");
+        assert!(hub.begin_background_directory_search());
+        handle.finish_oldest(vec![DirectoryPerson {
+            id: "bea".into(),
+            account_id: AccountId("teams-org".into()),
+            display_name: "Bea".into(),
+            email: Some("bea@contoso.example".into()),
+        }]);
+        assert!(hub.apply_background_directory_search());
+
+        let shown = hub.calls_people_rows().iter().any(|row| {
+            matches!(
+                row,
+                CallsPeopleRow::Directory { directory_person, .. }
+                    if directory_person.id == "bea"
+            )
+        });
+        assert!(
+            shown,
+            "the shared field must show the person the tick search finished"
+        );
     }
 
     struct HeldDirectorySearch {
@@ -8204,7 +8408,9 @@ while True:
         }];
         hub.attach_chat_provider(Box::new(connected));
         hub.refresh_live_inbox();
-        hub.session_use.insert(matrix_account, SessionUse::Down);
+        hub.call
+            .session_use
+            .insert(matrix_account, SessionUse::Down);
         assert!(hub.open_conversation("!plain:example.test").is_err());
         assert_eq!(hub.visible_conversations().len(), 1);
     }
@@ -9107,7 +9313,7 @@ while True:
         }];
         hub.attach_chat_provider(Box::new(talk));
         hub.refresh_live_inbox();
-        hub.session_use.insert(talk_account, SessionUse::Down);
+        hub.call.session_use.insert(talk_account, SessionUse::Down);
         assert!(hub.open_conversation("room-token-ada").is_err());
         assert_eq!(hub.visible_conversations().len(), 1);
     }
@@ -10056,6 +10262,7 @@ while True:
         channels: Vec<ChannelSummary>,
         older_error: Option<String>,
         sync_older_pages: bool,
+        released: std::sync::atomic::AtomicU32,
     }
 
     impl ChatProvider for PagedChat {
@@ -10069,6 +10276,30 @@ while True:
 
         fn list_conversations(&self) -> Result<Vec<ConversationSummary>, ProviderError> {
             Ok(self.pages.first().cloned().unwrap_or_default())
+        }
+
+        fn conversation_list(&self) -> Result<Vec<ConversationSummary>, ProviderError> {
+            self.released.store(1, std::sync::atomic::Ordering::Release);
+            self.list_conversations()
+        }
+
+        fn load_more_conversations(&self) -> Result<Vec<ConversationSummary>, ProviderError> {
+            let next = self.released.load(std::sync::atomic::Ordering::Acquire) + 1;
+            if !self.sync_older_pages && next > CONVERSATION_ARCHIVE_PAGE_CAP {
+                return Ok(Vec::new());
+            }
+            if next > 1
+                && let Some(message) = &self.older_error
+            {
+                return Err(ProviderError::new(message.clone()));
+            }
+            let index = usize::try_from(next).unwrap_or(0);
+            let Some(rows) = self.pages.get(index.wrapping_sub(1)) else {
+                return Ok(Vec::new());
+            };
+            self.released
+                .store(next, std::sync::atomic::Ordering::Release);
+            Ok(rows.clone())
         }
 
         fn latest_messages(&self, _conversation_id: &str) -> Result<Vec<ChatLine>, ProviderError> {
@@ -10087,29 +10318,21 @@ while True:
             Ok(self.channels.clone())
         }
 
-        fn has_conversation_page(&self, page: u32) -> bool {
-            let index = usize::try_from(page).unwrap_or(0);
-            index >= 1 && index <= self.pages.len()
-        }
-
         fn syncs_older_conversation_pages(&self) -> bool {
             self.sync_older_pages
         }
 
-        fn list_conversation_page(
-            &self,
-            page: u32,
-        ) -> Result<Vec<ConversationSummary>, ProviderError> {
-            if page > 1
-                && let Some(message) = &self.older_error
-            {
-                return Err(ProviderError::new(message.clone()));
+        fn has_conversation_list(&self) -> bool {
+            !self.pages.is_empty()
+        }
+
+        fn has_older_conversations(&self) -> bool {
+            let released = self.released.load(std::sync::atomic::Ordering::Acquire);
+            let next = released.saturating_add(1);
+            if !self.sync_older_pages && next > CONVERSATION_ARCHIVE_PAGE_CAP {
+                return false;
             }
-            let index = usize::try_from(page).unwrap_or(0);
-            self.pages
-                .get(index.wrapping_sub(1))
-                .cloned()
-                .ok_or_else(|| ProviderError::new("keine weitere Conversation-Seite"))
+            usize::try_from(next).is_ok_and(|index| index >= 1 && index <= self.pages.len())
         }
     }
 
@@ -10151,6 +10374,7 @@ while True:
             channels: Vec::new(),
             older_error: None,
             sync_older_pages: false,
+            released: std::sync::atomic::AtomicU32::new(1),
         }));
         hub.attach_chat_provider(Box::new(PagedChat {
             account_id: AccountId("teams-org".into()),
@@ -10173,12 +10397,901 @@ while True:
             channels: Vec::new(),
             older_error: None,
             sync_older_pages: false,
+            released: std::sync::atomic::AtomicU32::new(1),
         }));
         hub.refresh_live_inbox();
 
         hub.load_more_conversations();
 
         assert!(visible_titles(&hub).contains(&"Arbeit".to_string()));
+    }
+
+    #[test]
+    fn hub_refresh_shows_the_conversation_list_without_a_page_number() {
+        struct ListedChat {
+            account_id: AccountId,
+        }
+
+        impl ChatProvider for ListedChat {
+            fn account_id(&self) -> &AccountId {
+                &self.account_id
+            }
+
+            fn session_health(&self) -> SessionHealth {
+                SessionHealth::Connected
+            }
+
+            fn list_conversations(&self) -> Result<Vec<ConversationSummary>, ProviderError> {
+                Ok(vec![archive_summary(
+                    "teams-org",
+                    ContextKind::Work,
+                    "19:bea@unq.gbl.spaces",
+                    "Bea",
+                    ConversationKind::Direct,
+                )])
+            }
+
+            fn conversation_list(&self) -> Result<Vec<ConversationSummary>, ProviderError> {
+                Ok(vec![archive_summary(
+                    "teams-org",
+                    ContextKind::Work,
+                    "19:ada@unq.gbl.spaces",
+                    "Ada Lovelace",
+                    ConversationKind::Direct,
+                )])
+            }
+
+            fn has_conversation_list(&self) -> bool {
+                true
+            }
+
+            fn latest_messages(&self, _: &str) -> Result<Vec<ChatLine>, ProviderError> {
+                Ok(Vec::new())
+            }
+
+            fn send_text(&mut self, _: &str, _: &str) -> Result<(), ProviderError> {
+                Ok(())
+            }
+
+            fn mark_read(&mut self, _: &str) -> Result<(), ProviderError> {
+                Ok(())
+            }
+        }
+
+        let store = SqliteHubStore::open_in_memory().expect("store");
+        let mut hub = HubController::boot(dual_teams_hub_config(), Box::new(store)).expect("boot");
+        hub.attach_chat_provider(Box::new(ListedChat {
+            account_id: AccountId("teams-org".into()),
+        }));
+        hub.refresh_live_inbox();
+
+        assert_eq!(visible_titles(&hub), vec!["Ada Lovelace".to_string()]);
+    }
+
+    #[test]
+    fn hub_load_more_asks_for_older_conversations_without_a_page_number() {
+        struct OlderChat {
+            account_id: AccountId,
+        }
+
+        impl ChatProvider for OlderChat {
+            fn account_id(&self) -> &AccountId {
+                &self.account_id
+            }
+
+            fn session_health(&self) -> SessionHealth {
+                SessionHealth::Connected
+            }
+
+            fn list_conversations(&self) -> Result<Vec<ConversationSummary>, ProviderError> {
+                Ok(vec![archive_summary(
+                    "teams-org",
+                    ContextKind::Work,
+                    "19:ada@unq.gbl.spaces",
+                    "Ada Lovelace",
+                    ConversationKind::Direct,
+                )])
+            }
+
+            fn conversation_list(&self) -> Result<Vec<ConversationSummary>, ProviderError> {
+                self.list_conversations()
+            }
+
+            fn load_more_conversations(&self) -> Result<Vec<ConversationSummary>, ProviderError> {
+                Ok(vec![archive_summary(
+                    "teams-org",
+                    ContextKind::Work,
+                    "19:grace@unq.gbl.spaces",
+                    "Grace Hopper",
+                    ConversationKind::Direct,
+                )])
+            }
+
+            fn has_older_conversations(&self) -> bool {
+                true
+            }
+
+            fn has_conversation_list(&self) -> bool {
+                true
+            }
+
+            fn latest_messages(&self, _: &str) -> Result<Vec<ChatLine>, ProviderError> {
+                Ok(Vec::new())
+            }
+
+            fn send_text(&mut self, _: &str, _: &str) -> Result<(), ProviderError> {
+                Ok(())
+            }
+
+            fn mark_read(&mut self, _: &str) -> Result<(), ProviderError> {
+                Ok(())
+            }
+        }
+
+        let store = SqliteHubStore::open_in_memory().expect("store");
+        let mut hub = HubController::boot(dual_teams_hub_config(), Box::new(store)).expect("boot");
+        hub.attach_chat_provider(Box::new(OlderChat {
+            account_id: AccountId("teams-org".into()),
+        }));
+        hub.refresh_live_inbox();
+        hub.load_more_conversations();
+
+        assert_eq!(
+            visible_titles(&hub),
+            vec!["Ada Lovelace".to_string(), "Grace Hopper".to_string()]
+        );
+    }
+
+    #[test]
+    fn hub_asks_for_the_list_the_open_stream_and_load_more_without_a_page_number() {
+        struct AskedChat {
+            account_id: AccountId,
+        }
+
+        impl ChatProvider for AskedChat {
+            fn account_id(&self) -> &AccountId {
+                &self.account_id
+            }
+
+            fn session_health(&self) -> SessionHealth {
+                SessionHealth::Connected
+            }
+
+            fn list_conversations(&self) -> Result<Vec<ConversationSummary>, ProviderError> {
+                Ok(vec![archive_summary(
+                    "teams-org",
+                    ContextKind::Work,
+                    "19:ada@unq.gbl.spaces",
+                    "From List",
+                    ConversationKind::Direct,
+                )])
+            }
+
+            fn conversation_list(&self) -> Result<Vec<ConversationSummary>, ProviderError> {
+                Ok(vec![archive_summary(
+                    "teams-org",
+                    ContextKind::Work,
+                    "19:ada@unq.gbl.spaces",
+                    "Ada Lovelace",
+                    ConversationKind::Direct,
+                )])
+            }
+
+            fn load_more_conversations(&self) -> Result<Vec<ConversationSummary>, ProviderError> {
+                Ok(vec![archive_summary(
+                    "teams-org",
+                    ContextKind::Work,
+                    "19:grace@unq.gbl.spaces",
+                    "Grace Hopper",
+                    ConversationKind::Direct,
+                )])
+            }
+
+            fn has_older_conversations(&self) -> bool {
+                true
+            }
+
+            fn latest_messages(&self, _: &str) -> Result<Vec<ChatLine>, ProviderError> {
+                Ok(vec![ChatLine::plain("latest", "newest only")])
+            }
+
+            fn open_stream(&self, _: &str) -> Result<Vec<ChatLine>, ProviderError> {
+                Ok(vec![
+                    ChatLine::plain("older", "earlier line"),
+                    ChatLine::plain("latest", "newest line"),
+                ])
+            }
+
+            fn send_text(&mut self, _: &str, _: &str) -> Result<(), ProviderError> {
+                Ok(())
+            }
+
+            fn mark_read(&mut self, _: &str) -> Result<(), ProviderError> {
+                Ok(())
+            }
+        }
+
+        let store = SqliteHubStore::open_in_memory().expect("store");
+        let mut hub = HubController::boot(dual_teams_hub_config(), Box::new(store)).expect("boot");
+        hub.attach_chat_provider(Box::new(AskedChat {
+            account_id: AccountId("teams-org".into()),
+        }));
+        hub.refresh_live_inbox();
+        assert_eq!(visible_titles(&hub), vec!["Ada Lovelace".to_string()]);
+
+        hub.open_conversation("19:ada@unq.gbl.spaces")
+            .expect("open");
+        let lines = hub
+            .open_thread()
+            .expect("open stream")
+            .lines
+            .iter()
+            .map(|line| line.body.as_str())
+            .collect::<Vec<_>>();
+        assert_eq!(lines, vec!["earlier line", "newest line"]);
+
+        hub.load_more_conversations();
+        assert_eq!(
+            visible_titles(&hub),
+            vec!["Ada Lovelace".to_string(), "Grace Hopper".to_string()]
+        );
+    }
+
+    #[test]
+    fn hub_shows_older_chats_loading_without_a_page_number() {
+        struct WalkingChat {
+            account_id: AccountId,
+        }
+
+        impl ChatProvider for WalkingChat {
+            fn account_id(&self) -> &AccountId {
+                &self.account_id
+            }
+
+            fn session_health(&self) -> SessionHealth {
+                SessionHealth::Connected
+            }
+
+            fn list_conversations(&self) -> Result<Vec<ConversationSummary>, ProviderError> {
+                Ok(vec![archive_summary(
+                    "teams-org",
+                    ContextKind::Work,
+                    "19:archive-1@unq.gbl.spaces",
+                    "Archive 1",
+                    ConversationKind::Direct,
+                )])
+            }
+
+            fn conversation_list(&self) -> Result<Vec<ConversationSummary>, ProviderError> {
+                self.list_conversations()
+            }
+
+            fn syncs_older_conversation_pages(&self) -> bool {
+                true
+            }
+
+            fn has_older_conversations(&self) -> bool {
+                true
+            }
+
+            fn load_more_conversations(&self) -> Result<Vec<ConversationSummary>, ProviderError> {
+                Ok(vec![archive_summary(
+                    "teams-org",
+                    ContextKind::Work,
+                    "19:archive-2@unq.gbl.spaces",
+                    "Archive 2",
+                    ConversationKind::Direct,
+                )])
+            }
+
+            fn latest_messages(&self, _: &str) -> Result<Vec<ChatLine>, ProviderError> {
+                Ok(Vec::new())
+            }
+
+            fn send_text(&mut self, _: &str, _: &str) -> Result<(), ProviderError> {
+                Ok(())
+            }
+
+            fn mark_read(&mut self, _: &str) -> Result<(), ProviderError> {
+                Ok(())
+            }
+        }
+
+        let store = SqliteHubStore::open_in_memory().expect("store");
+        let mut hub = HubController::boot(dual_teams_hub_config(), Box::new(store)).expect("boot");
+        hub.attach_chat_provider(Box::new(WalkingChat {
+            account_id: AccountId("teams-org".into()),
+        }));
+        hub.refresh_live_inbox();
+
+        assert_eq!(
+            hub.older_chats_label(),
+            Some("Ältere Chats werden geladen…")
+        );
+        assert_eq!(hub.load_more_conversations_label(), None);
+    }
+
+    #[test]
+    fn hub_keeps_loading_older_chats_while_older_conversations_remain() {
+        use std::sync::atomic::{AtomicU32, Ordering};
+
+        struct WalkingChat {
+            account_id: AccountId,
+            released: AtomicU32,
+        }
+
+        impl ChatProvider for WalkingChat {
+            fn account_id(&self) -> &AccountId {
+                &self.account_id
+            }
+
+            fn session_health(&self) -> SessionHealth {
+                SessionHealth::Connected
+            }
+
+            fn list_conversations(&self) -> Result<Vec<ConversationSummary>, ProviderError> {
+                Ok(vec![archive_summary(
+                    "teams-org",
+                    ContextKind::Work,
+                    "19:archive-1@unq.gbl.spaces",
+                    "Archive 1",
+                    ConversationKind::Direct,
+                )])
+            }
+
+            fn conversation_list(&self) -> Result<Vec<ConversationSummary>, ProviderError> {
+                self.list_conversations()
+            }
+
+            fn syncs_older_conversation_pages(&self) -> bool {
+                true
+            }
+
+            fn has_older_conversations(&self) -> bool {
+                self.released.load(Ordering::Acquire) < 2
+            }
+
+            fn load_more_conversations(&self) -> Result<Vec<ConversationSummary>, ProviderError> {
+                let step = self.released.fetch_add(1, Ordering::AcqRel);
+                let (id, title) = if step == 0 {
+                    ("19:archive-2@unq.gbl.spaces", "Archive 2")
+                } else {
+                    ("19:archive-3@unq.gbl.spaces", "Archive 3")
+                };
+                Ok(vec![archive_summary(
+                    "teams-org",
+                    ContextKind::Work,
+                    id,
+                    title,
+                    ConversationKind::Direct,
+                )])
+            }
+
+            fn latest_messages(&self, _: &str) -> Result<Vec<ChatLine>, ProviderError> {
+                Ok(Vec::new())
+            }
+
+            fn send_text(&mut self, _: &str, _: &str) -> Result<(), ProviderError> {
+                Ok(())
+            }
+
+            fn mark_read(&mut self, _: &str) -> Result<(), ProviderError> {
+                Ok(())
+            }
+        }
+
+        let store = SqliteHubStore::open_in_memory().expect("store");
+        let mut hub = HubController::boot(dual_teams_hub_config(), Box::new(store)).expect("boot");
+        hub.attach_chat_provider(Box::new(WalkingChat {
+            account_id: AccountId("teams-org".into()),
+            released: AtomicU32::new(0),
+        }));
+        hub.refresh_live_inbox();
+        hub.ask_conversation_list();
+
+        assert_eq!(
+            visible_titles(&hub),
+            vec!["Archive 1".to_string(), "Archive 2".to_string()]
+        );
+        assert_eq!(
+            hub.older_chats_label(),
+            Some("Ältere Chats werden geladen…")
+        );
+    }
+
+    #[test]
+    fn hub_replaces_the_conversation_list_when_the_snapshot_is_empty() {
+        use std::sync::atomic::{AtomicU32, Ordering};
+
+        struct RefreshingChat {
+            account_id: AccountId,
+            fetches: AtomicU32,
+        }
+
+        impl ChatProvider for RefreshingChat {
+            fn account_id(&self) -> &AccountId {
+                &self.account_id
+            }
+
+            fn session_health(&self) -> SessionHealth {
+                SessionHealth::Connected
+            }
+
+            fn list_conversations(&self) -> Result<Vec<ConversationSummary>, ProviderError> {
+                Ok(Vec::new())
+            }
+
+            fn conversation_list(&self) -> Result<Vec<ConversationSummary>, ProviderError> {
+                let fetch = self.fetches.fetch_add(1, Ordering::AcqRel);
+                if fetch == 0 {
+                    return Ok(vec![archive_summary(
+                        "teams-org",
+                        ContextKind::Work,
+                        "19:ada@unq.gbl.spaces",
+                        "Ada Lovelace",
+                        ConversationKind::Direct,
+                    )]);
+                }
+                Ok(Vec::new())
+            }
+
+            fn has_conversation_list(&self) -> bool {
+                true
+            }
+
+            fn latest_messages(&self, _: &str) -> Result<Vec<ChatLine>, ProviderError> {
+                Ok(Vec::new())
+            }
+
+            fn send_text(&mut self, _: &str, _: &str) -> Result<(), ProviderError> {
+                Ok(())
+            }
+
+            fn mark_read(&mut self, _: &str) -> Result<(), ProviderError> {
+                Ok(())
+            }
+        }
+
+        let store = SqliteHubStore::open_in_memory().expect("store");
+        let mut hub = HubController::boot(dual_teams_hub_config(), Box::new(store)).expect("boot");
+        hub.attach_chat_provider(Box::new(RefreshingChat {
+            account_id: AccountId("teams-org".into()),
+            fetches: AtomicU32::new(0),
+        }));
+        hub.refresh_live_inbox();
+        assert_eq!(visible_titles(&hub), vec!["Ada Lovelace".to_string()]);
+        hub.refresh_live_inbox();
+        assert_eq!(visible_titles(&hub), Vec::<String>::new());
+    }
+
+    #[test]
+    fn hub_open_shows_the_stream_without_a_page_number() {
+        struct StreamChat {
+            account_id: AccountId,
+        }
+
+        impl ChatProvider for StreamChat {
+            fn account_id(&self) -> &AccountId {
+                &self.account_id
+            }
+
+            fn session_health(&self) -> SessionHealth {
+                SessionHealth::Connected
+            }
+
+            fn list_conversations(&self) -> Result<Vec<ConversationSummary>, ProviderError> {
+                Ok(vec![archive_summary(
+                    "teams-org",
+                    ContextKind::Work,
+                    "19:ada@unq.gbl.spaces",
+                    "Ada Lovelace",
+                    ConversationKind::Direct,
+                )])
+            }
+
+            fn conversation_list(&self) -> Result<Vec<ConversationSummary>, ProviderError> {
+                self.list_conversations()
+            }
+
+            fn latest_messages(&self, _: &str) -> Result<Vec<ChatLine>, ProviderError> {
+                Ok(vec![ChatLine::plain("latest", "newest only")])
+            }
+
+            fn open_stream(&self, _: &str) -> Result<Vec<ChatLine>, ProviderError> {
+                Ok(vec![
+                    ChatLine::plain("older", "earlier line"),
+                    ChatLine::plain("latest", "newest line"),
+                ])
+            }
+
+            fn send_text(&mut self, _: &str, _: &str) -> Result<(), ProviderError> {
+                Ok(())
+            }
+
+            fn mark_read(&mut self, _: &str) -> Result<(), ProviderError> {
+                Ok(())
+            }
+        }
+
+        let store = SqliteHubStore::open_in_memory().expect("store");
+        let mut hub = HubController::boot(dual_teams_hub_config(), Box::new(store)).expect("boot");
+        hub.attach_chat_provider(Box::new(StreamChat {
+            account_id: AccountId("teams-org".into()),
+        }));
+        hub.refresh_live_inbox();
+        hub.open_conversation("19:ada@unq.gbl.spaces")
+            .expect("open");
+
+        let lines = hub
+            .open_thread()
+            .expect("open stream")
+            .lines
+            .iter()
+            .map(|line| line.body.as_str())
+            .collect::<Vec<_>>();
+        assert_eq!(lines, vec!["earlier line", "newest line"]);
+    }
+
+    #[test]
+    fn hub_open_channel_shows_the_stream_without_a_page_number() {
+        struct ChannelChat {
+            account_id: AccountId,
+        }
+
+        impl ChatProvider for ChannelChat {
+            fn account_id(&self) -> &AccountId {
+                &self.account_id
+            }
+
+            fn session_health(&self) -> SessionHealth {
+                SessionHealth::Connected
+            }
+
+            fn list_conversations(&self) -> Result<Vec<ConversationSummary>, ProviderError> {
+                Ok(Vec::new())
+            }
+
+            fn latest_messages(&self, _: &str) -> Result<Vec<ChatLine>, ProviderError> {
+                Ok(vec![ChatLine::plain("newest", "newest only")])
+            }
+
+            fn open_stream(&self, _: &str) -> Result<Vec<ChatLine>, ProviderError> {
+                Ok(vec![
+                    ChatLine::plain("earlier", "earlier line"),
+                    ChatLine::plain("newest", "newest line"),
+                ])
+            }
+
+            fn send_text(&mut self, _: &str, _: &str) -> Result<(), ProviderError> {
+                Ok(())
+            }
+
+            fn mark_read(&mut self, _: &str) -> Result<(), ProviderError> {
+                Ok(())
+            }
+        }
+
+        let store = SqliteHubStore::open_in_memory().expect("store");
+        let mut hub = HubController::boot(dual_teams_hub_config(), Box::new(store)).expect("boot");
+        let account = AccountId("teams-org".into());
+        hub.cached_channels.push(xbabel_core::ChannelSummary {
+            id: "ops".into(),
+            account_id: account.clone(),
+            title: "Ops".into(),
+            unread_count: 0,
+            latest_line: String::new(),
+        });
+        hub.attach_chat_provider(Box::new(ChannelChat {
+            account_id: account.clone(),
+        }));
+        hub.mark_session_teams_client(&account);
+        hub.open_channel("ops").expect("open Channel");
+
+        let lines = hub
+            .open_thread()
+            .expect("open stream")
+            .lines
+            .iter()
+            .map(|line| line.body.as_str())
+            .collect::<Vec<_>>();
+        assert_eq!(lines, vec!["earlier line", "newest line"]);
+    }
+
+    #[test]
+    fn hub_walk_asks_for_older_conversations_without_a_page_number() {
+        struct WalkingChat {
+            account_id: AccountId,
+            walked: std::sync::atomic::AtomicBool,
+        }
+
+        impl ChatProvider for WalkingChat {
+            fn account_id(&self) -> &AccountId {
+                &self.account_id
+            }
+
+            fn session_health(&self) -> SessionHealth {
+                SessionHealth::Connected
+            }
+
+            fn list_conversations(&self) -> Result<Vec<ConversationSummary>, ProviderError> {
+                Ok(vec![archive_summary(
+                    "teams-org",
+                    ContextKind::Work,
+                    "19:archive-1@unq.gbl.spaces",
+                    "Archive 1",
+                    ConversationKind::Direct,
+                )])
+            }
+
+            fn conversation_list(&self) -> Result<Vec<ConversationSummary>, ProviderError> {
+                self.list_conversations()
+            }
+
+            fn syncs_older_conversation_pages(&self) -> bool {
+                true
+            }
+
+            fn load_more_conversations(&self) -> Result<Vec<ConversationSummary>, ProviderError> {
+                self.walked
+                    .store(true, std::sync::atomic::Ordering::Release);
+                Ok(vec![archive_summary(
+                    "teams-org",
+                    ContextKind::Work,
+                    "19:archive-2@unq.gbl.spaces",
+                    "Archive 2",
+                    ConversationKind::Direct,
+                )])
+            }
+
+            fn has_older_conversations(&self) -> bool {
+                !self.walked.load(std::sync::atomic::Ordering::Acquire)
+            }
+
+            fn has_conversation_list(&self) -> bool {
+                true
+            }
+
+            fn latest_messages(&self, _: &str) -> Result<Vec<ChatLine>, ProviderError> {
+                Ok(Vec::new())
+            }
+
+            fn send_text(&mut self, _: &str, _: &str) -> Result<(), ProviderError> {
+                Ok(())
+            }
+
+            fn mark_read(&mut self, _: &str) -> Result<(), ProviderError> {
+                Ok(())
+            }
+        }
+
+        let store = SqliteHubStore::open_in_memory().expect("store");
+        let mut hub = HubController::boot(dual_teams_hub_config(), Box::new(store)).expect("boot");
+        hub.attach_chat_provider(Box::new(WalkingChat {
+            account_id: AccountId("teams-org".into()),
+            walked: std::sync::atomic::AtomicBool::new(false),
+        }));
+        hub.refresh_live_inbox();
+        assert_eq!(
+            hub.older_chats_label(),
+            Some("Ältere Chats werden geladen…")
+        );
+        hub.continue_older_conversations();
+
+        assert_eq!(
+            visible_titles(&hub),
+            vec!["Archive 1".to_string(), "Archive 2".to_string()]
+        );
+        assert_eq!(hub.older_chats_label(), None);
+    }
+
+    #[test]
+    fn hub_tick_asks_for_older_conversations_without_a_page_number() {
+        struct WalkingChat {
+            account_id: AccountId,
+            walked: std::sync::atomic::AtomicBool,
+        }
+
+        impl ChatProvider for WalkingChat {
+            fn account_id(&self) -> &AccountId {
+                &self.account_id
+            }
+
+            fn session_health(&self) -> SessionHealth {
+                SessionHealth::Connected
+            }
+
+            fn list_conversations(&self) -> Result<Vec<ConversationSummary>, ProviderError> {
+                Ok(vec![archive_summary(
+                    "teams-org",
+                    ContextKind::Work,
+                    "19:archive-1@unq.gbl.spaces",
+                    "Archive 1",
+                    ConversationKind::Direct,
+                )])
+            }
+
+            fn conversation_list(&self) -> Result<Vec<ConversationSummary>, ProviderError> {
+                self.list_conversations()
+            }
+
+            fn syncs_older_conversation_pages(&self) -> bool {
+                true
+            }
+
+            fn load_more_conversations(&self) -> Result<Vec<ConversationSummary>, ProviderError> {
+                self.walked
+                    .store(true, std::sync::atomic::Ordering::Release);
+                Ok(vec![archive_summary(
+                    "teams-org",
+                    ContextKind::Work,
+                    "19:archive-2@unq.gbl.spaces",
+                    "Archive 2",
+                    ConversationKind::Direct,
+                )])
+            }
+
+            fn has_older_conversations(&self) -> bool {
+                !self.walked.load(std::sync::atomic::Ordering::Acquire)
+            }
+
+            fn has_conversation_list(&self) -> bool {
+                true
+            }
+
+            fn latest_messages(&self, _: &str) -> Result<Vec<ChatLine>, ProviderError> {
+                Ok(Vec::new())
+            }
+
+            fn send_text(&mut self, _: &str, _: &str) -> Result<(), ProviderError> {
+                Ok(())
+            }
+
+            fn mark_read(&mut self, _: &str) -> Result<(), ProviderError> {
+                Ok(())
+            }
+        }
+
+        let store = SqliteHubStore::open_in_memory().expect("store");
+        let mut hub = HubController::boot(dual_teams_hub_config(), Box::new(store)).expect("boot");
+        hub.attach_chat_provider(Box::new(WalkingChat {
+            account_id: AccountId("teams-org".into()),
+            walked: std::sync::atomic::AtomicBool::new(false),
+        }));
+        hub.refresh_live_inbox();
+        hub.ask_conversation_list();
+
+        assert_eq!(
+            visible_titles(&hub),
+            vec!["Archive 1".to_string(), "Archive 2".to_string()]
+        );
+    }
+
+    #[test]
+    fn the_one_second_tick_asks_the_hub_for_the_conversation_list() {
+        let main = include_str!("../main.rs");
+        let tick = main
+            .split("timer(StdDuration::from_secs(1))")
+            .nth(1)
+            .expect("one-second tick")
+            .split("personal_listing_poll_due")
+            .next()
+            .expect("tick body");
+        assert!(tick.contains("ask_conversation_list()"));
+        assert!(!tick.contains("continue_older_conversations"));
+    }
+
+    #[test]
+    fn the_one_second_tick_refreshes_the_stream_and_the_search() {
+        let main = include_str!("../main.rs");
+        let tick = main
+            .split("timer(StdDuration::from_secs(1))")
+            .nth(1)
+            .expect("one-second tick")
+            .split("personal_listing_poll_due")
+            .next()
+            .expect("tick body");
+        assert!(tick.contains("refresh_stream("));
+        assert!(tick.contains("refresh_search("));
+        assert!(tick.contains("ask_conversation_list()"));
+        assert!(!tick.contains("older_chats_label()"));
+        assert!(!tick.contains("conversation_pages_listed"));
+    }
+
+    #[test]
+    fn hub_tick_keeps_a_personal_account_as_one_snapshot() {
+        let store = SqliteHubStore::open_in_memory().expect("store");
+        let mut hub = HubController::boot(dual_teams_hub_config(), Box::new(store)).expect("boot");
+        hub.attach_chat_provider(Box::new(paged_chat(
+            "teams-personal",
+            vec![
+                vec![archive_summary(
+                    "teams-personal",
+                    ContextKind::Personal,
+                    "chat-family",
+                    "Family",
+                    ConversationKind::Group,
+                )],
+                vec![archive_summary(
+                    "teams-personal",
+                    ContextKind::Personal,
+                    "chat-holiday",
+                    "Holiday",
+                    ConversationKind::Group,
+                )],
+            ],
+        )));
+        hub.set_context_filter(ContextFilter::Personal);
+        hub.refresh_live_inbox();
+        hub.ask_conversation_list();
+
+        assert_eq!(visible_titles(&hub), vec!["Family".to_string()]);
+    }
+
+    #[test]
+    fn the_conversation_list_shell_asks_the_hub_for_both_archive_lines() {
+        let calendar = include_str!("../ui_calendar.rs");
+        let chats = calendar
+            .split("fn render_chats")
+            .nth(1)
+            .expect("Chats")
+            .split("fn render_chat_context_inspector")
+            .next()
+            .expect("Chats body");
+        assert!(chats.contains("older_chats_label()"));
+        assert!(chats.contains("load_more_conversations_label()"));
+        assert!(chats.contains("load_more_conversations()"));
+    }
+
+    #[test]
+    fn hub_one_shot_account_stays_one_snapshot() {
+        struct OneShot {
+            account_id: AccountId,
+        }
+
+        impl ChatProvider for OneShot {
+            fn account_id(&self) -> &AccountId {
+                &self.account_id
+            }
+
+            fn session_health(&self) -> SessionHealth {
+                SessionHealth::Connected
+            }
+
+            fn list_conversations(&self) -> Result<Vec<ConversationSummary>, ProviderError> {
+                Ok(vec![archive_summary(
+                    "teams-org",
+                    ContextKind::Work,
+                    "19:ada@unq.gbl.spaces",
+                    "Ada Lovelace",
+                    ConversationKind::Direct,
+                )])
+            }
+
+            fn latest_messages(&self, _: &str) -> Result<Vec<ChatLine>, ProviderError> {
+                Ok(Vec::new())
+            }
+
+            fn send_text(&mut self, _: &str, _: &str) -> Result<(), ProviderError> {
+                Ok(())
+            }
+
+            fn mark_read(&mut self, _: &str) -> Result<(), ProviderError> {
+                Ok(())
+            }
+        }
+
+        let store = SqliteHubStore::open_in_memory().expect("store");
+        let mut hub = HubController::boot(dual_teams_hub_config(), Box::new(store)).expect("boot");
+        hub.attach_chat_provider(Box::new(OneShot {
+            account_id: AccountId("teams-org".into()),
+        }));
+        hub.refresh_live_inbox();
+        hub.ask_conversation_list();
+        hub.load_more_conversations();
+
+        assert_eq!(visible_titles(&hub), vec!["Ada Lovelace".to_string()]);
+        assert_eq!(hub.older_chats_label(), None);
+        assert_eq!(hub.load_more_conversations_label(), None);
     }
 
     #[test]
@@ -10206,6 +11319,7 @@ while True:
             channels: Vec::new(),
             older_error: None,
             sync_older_pages: true,
+            released: std::sync::atomic::AtomicU32::new(1),
         }));
         hub.refresh_live_inbox();
 
@@ -10242,6 +11356,7 @@ while True:
             channels: Vec::new(),
             older_error: None,
             sync_older_pages: true,
+            released: std::sync::atomic::AtomicU32::new(1),
         }));
         hub.refresh_live_inbox();
         hub.continue_older_conversations();
@@ -10278,6 +11393,7 @@ while True:
             channels: Vec::new(),
             older_error: None,
             sync_older_pages: true,
+            released: std::sync::atomic::AtomicU32::new(1),
         }));
         hub.refresh_live_inbox();
         hub.continue_older_conversations();
@@ -10320,6 +11436,7 @@ while True:
                 channels: Vec::new(),
                 older_error: None,
                 sync_older_pages: true,
+                released: std::sync::atomic::AtomicU32::new(1),
             }));
             hub.refresh_live_inbox();
             hub.continue_older_conversations();
@@ -10333,6 +11450,7 @@ while True:
             channels: Vec::new(),
             older_error: None,
             sync_older_pages: true,
+            released: std::sync::atomic::AtomicU32::new(1),
         }));
         hub.refresh_live_inbox();
 
@@ -10365,16 +11483,6 @@ while True:
             ready: Arc<Mutex<Option<Vec<ConversationSummary>>>>,
         }
 
-        impl SlowPage {
-            fn wait(&self) {
-                let (lock, cv) = &*self.gate;
-                let mut open = lock.lock().expect("gate");
-                while !*open {
-                    open = cv.wait(open).expect("gate");
-                }
-            }
-        }
-
         impl ChatProvider for SlowPage {
             fn account_id(&self) -> &AccountId {
                 &self.account_id
@@ -10400,25 +11508,8 @@ while True:
                 Ok(())
             }
 
-            fn has_conversation_page(&self, page: u32) -> bool {
-                page == 1
-            }
-
-            fn list_conversation_page(
-                &self,
-                page: u32,
-            ) -> Result<Vec<ConversationSummary>, ProviderError> {
-                if page != 1 {
-                    return Err(ProviderError::new("keine weitere Conversation-Seite"));
-                }
-                self.wait();
-                Ok(vec![archive_summary(
-                    "teams-org",
-                    ContextKind::Work,
-                    "19:neu@unq.gbl.spaces",
-                    "Neu",
-                    ConversationKind::Direct,
-                )])
+            fn has_conversation_list(&self) -> bool {
+                true
             }
 
             fn begin_background_inbox_refresh(&self) -> bool {
@@ -10513,6 +11604,22 @@ while True:
     fn hub_offers_load_more_when_an_older_org_page_fails_past_the_old_cap() {
         struct LateFail {
             account_id: AccountId,
+            released: std::sync::atomic::AtomicU32,
+        }
+
+        impl LateFail {
+            fn row(&self, index: u32) -> Result<Vec<ConversationSummary>, ProviderError> {
+                if index >= 6 {
+                    return Err(ProviderError::new("Archivseite nicht geladen"));
+                }
+                Ok(vec![archive_summary(
+                    "teams-org",
+                    ContextKind::Work,
+                    &format!("19:archive-{index}@unq.gbl.spaces"),
+                    &format!("Archive {index}"),
+                    ConversationKind::Direct,
+                )])
+            }
         }
 
         impl ChatProvider for LateFail {
@@ -10525,7 +11632,20 @@ while True:
             }
 
             fn list_conversations(&self) -> Result<Vec<ConversationSummary>, ProviderError> {
-                self.list_conversation_page(1)
+                self.row(1)
+            }
+
+            fn conversation_list(&self) -> Result<Vec<ConversationSummary>, ProviderError> {
+                self.released.store(1, std::sync::atomic::Ordering::Release);
+                self.list_conversations()
+            }
+
+            fn load_more_conversations(&self) -> Result<Vec<ConversationSummary>, ProviderError> {
+                let next = self.released.load(std::sync::atomic::Ordering::Acquire) + 1;
+                let rows = self.row(next)?;
+                self.released
+                    .store(next, std::sync::atomic::Ordering::Release);
+                Ok(rows)
             }
 
             fn latest_messages(&self, _: &str) -> Result<Vec<ChatLine>, ProviderError> {
@@ -10544,24 +11664,12 @@ while True:
                 true
             }
 
-            fn has_conversation_page(&self, page: u32) -> bool {
-                (1..=6).contains(&page)
+            fn has_conversation_list(&self) -> bool {
+                true
             }
 
-            fn list_conversation_page(
-                &self,
-                page: u32,
-            ) -> Result<Vec<ConversationSummary>, ProviderError> {
-                if page >= 6 {
-                    return Err(ProviderError::new("Archivseite nicht geladen"));
-                }
-                Ok(vec![archive_summary(
-                    "teams-org",
-                    ContextKind::Work,
-                    &format!("19:archive-{page}@unq.gbl.spaces"),
-                    &format!("Archive {page}"),
-                    ConversationKind::Direct,
-                )])
+            fn has_older_conversations(&self) -> bool {
+                self.released.load(std::sync::atomic::Ordering::Acquire) < 6
             }
         }
 
@@ -10569,6 +11677,7 @@ while True:
         let mut hub = HubController::boot(dual_teams_hub_config(), Box::new(store)).expect("boot");
         hub.attach_chat_provider(Box::new(LateFail {
             account_id: AccountId("teams-org".into()),
+            released: std::sync::atomic::AtomicU32::new(1),
         }));
         hub.refresh_live_inbox();
         for _ in 0..6 {
@@ -10604,6 +11713,7 @@ while True:
             channels: Vec::new(),
             older_error: None,
             sync_older_pages: true,
+            released: std::sync::atomic::AtomicU32::new(1),
         }));
         hub.refresh_live_inbox();
         for _ in 0..6 {
@@ -10648,6 +11758,7 @@ while True:
             channels: Vec::new(),
             older_error: None,
             sync_older_pages: false,
+            released: std::sync::atomic::AtomicU32::new(1),
         }));
         hub.refresh_live_inbox();
 
@@ -10686,6 +11797,7 @@ while True:
             channels: Vec::new(),
             older_error: None,
             sync_older_pages: false,
+            released: std::sync::atomic::AtomicU32::new(1),
         }));
         hub.refresh_live_inbox();
 
@@ -10722,6 +11834,7 @@ while True:
             channels: Vec::new(),
             older_error: None,
             sync_older_pages: false,
+            released: std::sync::atomic::AtomicU32::new(1),
         }));
         hub.refresh_live_inbox();
         hub.load_more_conversations();
@@ -10767,6 +11880,7 @@ while True:
             channels: Vec::new(),
             older_error: None,
             sync_older_pages: false,
+            released: std::sync::atomic::AtomicU32::new(1),
         }));
         hub.attach_chat_provider(Box::new(PagedChat {
             account_id: AccountId("teams-personal".into()),
@@ -10789,6 +11903,7 @@ while True:
             channels: Vec::new(),
             older_error: None,
             sync_older_pages: false,
+            released: std::sync::atomic::AtomicU32::new(1),
         }));
         hub.set_context_filter(ContextFilter::All);
         hub.refresh_live_inbox();
@@ -10812,6 +11927,7 @@ while True:
             channels: Vec::new(),
             older_error: None,
             sync_older_pages: false,
+            released: std::sync::atomic::AtomicU32::new(1),
         }
     }
 
@@ -10990,6 +12106,40 @@ while True:
                 )])
             }
 
+            fn conversation_list(&self) -> Result<Vec<ConversationSummary>, ProviderError> {
+                let fetch = self.page_one_fetches.fetch_add(1, Ordering::SeqCst);
+                if fetch == 0 {
+                    self.offers_older_page.store(true, Ordering::SeqCst);
+                    return Ok(vec![archive_summary(
+                        "teams-org",
+                        ContextKind::Work,
+                        "19:ada@unq.gbl.spaces",
+                        "Ada Lovelace",
+                        ConversationKind::Direct,
+                    )]);
+                }
+                self.offers_older_page.store(false, Ordering::SeqCst);
+                Ok(Vec::new())
+            }
+
+            fn load_more_conversations(&self) -> Result<Vec<ConversationSummary>, ProviderError> {
+                Ok(vec![archive_summary(
+                    "teams-org",
+                    ContextKind::Work,
+                    "19:grace@unq.gbl.spaces",
+                    "Grace Hopper",
+                    ConversationKind::Direct,
+                )])
+            }
+
+            fn has_conversation_list(&self) -> bool {
+                true
+            }
+
+            fn has_older_conversations(&self) -> bool {
+                self.offers_older_page.load(Ordering::SeqCst)
+            }
+
             fn latest_messages(
                 &self,
                 _conversation_id: &str,
@@ -11011,38 +12161,6 @@ while True:
 
             fn list_channels(&self) -> Result<Vec<ChannelSummary>, ProviderError> {
                 Ok(Vec::new())
-            }
-
-            fn has_conversation_page(&self, page: u32) -> bool {
-                page == 1 || (page == 2 && self.offers_older_page.load(Ordering::SeqCst))
-            }
-
-            fn list_conversation_page(
-                &self,
-                page: u32,
-            ) -> Result<Vec<ConversationSummary>, ProviderError> {
-                if page == 1 {
-                    let fetch = self.page_one_fetches.fetch_add(1, Ordering::SeqCst);
-                    if fetch == 0 {
-                        self.offers_older_page.store(true, Ordering::SeqCst);
-                        return Ok(vec![archive_summary(
-                            "teams-org",
-                            ContextKind::Work,
-                            "19:ada@unq.gbl.spaces",
-                            "Ada Lovelace",
-                            ConversationKind::Direct,
-                        )]);
-                    }
-                    self.offers_older_page.store(false, Ordering::SeqCst);
-                    return Ok(Vec::new());
-                }
-                Ok(vec![archive_summary(
-                    "teams-org",
-                    ContextKind::Work,
-                    "19:grace@unq.gbl.spaces",
-                    "Grace Hopper",
-                    ConversationKind::Direct,
-                )])
             }
         }
 
@@ -11175,6 +12293,7 @@ while True:
             channels: Vec::new(),
             older_error: Some("Archivseite nicht geladen".into()),
             sync_older_pages: false,
+            released: std::sync::atomic::AtomicU32::new(1),
         }));
         hub.refresh_live_inbox();
         hub.load_more_conversations();

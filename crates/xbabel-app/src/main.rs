@@ -187,9 +187,13 @@ struct XbabelHubView {
     camera_picker_open: bool,
     share_picker_open: bool,
     audio_popover_open: bool,
+    call_people_popover_open: bool,
+    camera_strip_collapsed: bool,
     copied_code_block_id: Option<String>,
-    directory_search_generation: u64,
     chat_media: std::collections::HashMap<String, ChatMediaItem>,
+    quick_link_form_open: bool,
+    quick_link_label_input: Entity<InputState>,
+    quick_link_url_input: Entity<InputState>,
 }
 
 #[derive(Clone)]
@@ -292,10 +296,7 @@ impl XbabelHubView {
                 else {
                     return;
                 };
-                let sent = this
-                    .hub
-                    .send_conversation_text(&conversation_id, &text)
-                    .or_else(|_| this.hub.send_channel_text(&conversation_id, &text));
+                let sent = this.hub.send_open_text(&conversation_id, &text);
                 if sent.is_ok() {
                     input.update(cx, |input, cx| input.set_value("", window, cx));
                 }
@@ -323,16 +324,18 @@ impl XbabelHubView {
             .new(|cx| InputState::new(window, cx).placeholder(hub.directory_search_placeholder()));
         let dial_input =
             cx.new(|cx| InputState::new(window, cx).placeholder(hub.dial_field_placeholder()));
+        let quick_link_label_input = cx.new(|cx| {
+            InputState::new(window, cx).placeholder(hub.today_quick_links_label_placeholder())
+        });
+        let quick_link_url_input = cx.new(|cx| {
+            InputState::new(window, cx).placeholder(hub.today_quick_links_url_placeholder())
+        });
         let _directory_search_sub = cx.subscribe(
             &directory_search_input,
             |this: &mut Self, input, event: &InputEvent, cx| match event {
                 InputEvent::Focus => {
                     this.hub.open_directory_dropdown();
-                    if this.hub.directory_search_pending() {
-                        let query = this.hub.directory_search_query().to_owned();
-                        this.hub.note_directory_query(&query);
-                        this.schedule_directory_search(cx, true);
-                    }
+                    this.hub.focus_shared();
                     cx.notify();
                 }
                 InputEvent::Change | InputEvent::PressEnter { .. } => {
@@ -584,9 +587,13 @@ impl XbabelHubView {
             camera_picker_open: false,
             share_picker_open: false,
             audio_popover_open: false,
+            call_people_popover_open: false,
+            camera_strip_collapsed: false,
             copied_code_block_id: None,
-            directory_search_generation: 0,
             chat_media: std::collections::HashMap::new(),
+            quick_link_form_open: false,
+            quick_link_label_input,
+            quick_link_url_input,
         };
 
         if view.hub.sync_clock_has_calendar_or_mail() {
@@ -651,13 +658,11 @@ impl XbabelHubView {
                             view.noted_local_day = now.date_naive();
                         }
                         let mut repaint_hub_window = false;
-                        if view.hub.older_chats_label().is_some() {
-                            view.hub.continue_older_conversations();
+                        if view.hub.ask_conversation_list() {
                             repaint_hub_window = true;
                         }
-                        let inbox_changed =
-                            view.hub.apply_background_inbox_refresh(now.hour() as u8);
-                        let directory_changed = view.hub.apply_background_directory_search();
+                        let inbox_changed = view.hub.refresh_stream(now.hour() as u8);
+                        let directory_changed = view.hub.refresh_search();
                         if HubController::personal_listing_poll_due(ticks) {
                             view.hub.refresh_personal_conversations();
                         }
@@ -750,9 +755,9 @@ impl XbabelHubView {
         for (url, result) in fetched {
             let item = match result {
                 Ok(bytes) => match detect_image_format(&bytes) {
-                    Some(format) => ChatMediaItem::Ready(std::sync::Arc::new(
-                        Image::from_bytes(format, bytes),
-                    )),
+                    Some(format) => {
+                        ChatMediaItem::Ready(std::sync::Arc::new(Image::from_bytes(format, bytes)))
+                    }
                     None => ChatMediaItem::Failed,
                 },
                 Err(_) => ChatMediaItem::Failed,
@@ -761,61 +766,6 @@ impl XbabelHubView {
             changed = true;
         }
         changed
-    }
-
-    fn schedule_directory_search(&mut self, cx: &mut Context<Self>, immediate: bool) {
-        self.directory_search_generation = self.directory_search_generation.wrapping_add(1);
-        let generation = self.directory_search_generation;
-        let query = self.hub.directory_search_query().to_owned();
-        if query.trim().is_empty() {
-            return;
-        }
-        cx.spawn(async move |this, cx| {
-            if !immediate {
-                cx.background_executor()
-                    .timer(StdDuration::from_millis(300))
-                    .await;
-            }
-            let started = this
-                .update(cx, |view, inner| {
-                    if view.directory_search_generation != generation
-                        || view.hub.directory_search_query() != query
-                    {
-                        return false;
-                    }
-                    if !view.hub.begin_background_directory_search() {
-                        let _ = view.hub.search_directory_in_context(&query);
-                        inner.notify();
-                    }
-                    true
-                })
-                .unwrap_or(false);
-            if !started {
-                return;
-            }
-            loop {
-                cx.background_executor()
-                    .timer(StdDuration::from_millis(40))
-                    .await;
-                let keep_waiting = this
-                    .update(cx, |view, inner| {
-                        if view.directory_search_generation != generation {
-                            return false;
-                        }
-                        if view.hub.apply_background_directory_search()
-                            || view.hub.apply_background_direct_presence()
-                        {
-                            inner.notify();
-                        }
-                        view.hub.directory_search_pending()
-                    })
-                    .unwrap_or(false);
-                if !keep_waiting {
-                    break;
-                }
-            }
-        })
-        .detach();
     }
 
     pub(crate) fn sync_call_pictures(&mut self, cx: &mut Context<Self>) {
@@ -1404,11 +1354,7 @@ impl XbabelHubView {
         ]
         .into_iter()
         .any(|input| input.read(cx).focus_handle(cx).is_focused(window))
-            || self
-                .chat_draft
-                .read(cx)
-                .focus_handle(cx)
-                .is_focused(window)
+            || self.chat_draft.read(cx).focus_handle(cx).is_focused(window)
             || self
                 .call_chat_draft
                 .read(cx)

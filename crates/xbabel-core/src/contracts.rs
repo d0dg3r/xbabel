@@ -94,18 +94,28 @@ pub trait ChatProvider {
         false
     }
 
-    /// Whether this Account has archive page `page` (1-based).
-    /// Page 1 is `list_conversations`. Older pages are 2 and up.
-    /// Default false so a Provider without paging never offers «Weitere laden…».
-    fn has_conversation_page(&self, page: u32) -> bool {
-        let _ = page;
+    /// Conversation list without a page number.
+    /// A provider that already holds older conversations overrides this.
+    fn conversation_list(&self) -> Result<Vec<ConversationSummary>, ProviderError> {
+        self.list_conversations()
+    }
+
+    /// Next older conversations, without a page number.
+    /// A provider with no older conversations stays one-shot.
+    fn load_more_conversations(&self) -> Result<Vec<ConversationSummary>, ProviderError> {
+        Ok(Vec::new())
+    }
+
+    /// Older conversations remain that `load_more_conversations` has not returned.
+    /// The Hub does not pass a page number.
+    fn has_older_conversations(&self) -> bool {
         false
     }
 
-    /// Summaries for archive page `page` (1-based). The Hub asks for pages after the first.
-    fn list_conversation_page(&self, page: u32) -> Result<Vec<ConversationSummary>, ProviderError> {
-        let _ = page;
-        Err(ProviderError::unsupported("list_conversation_page"))
+    /// A conversation list snapshot exists, including an empty one.
+    /// The Hub does not pass a page number.
+    fn has_conversation_list(&self) -> bool {
+        false
     }
 
     /// Start an inbox refresh that returns before the network finishes.
@@ -154,6 +164,22 @@ pub trait ChatProvider {
     /// Lines older than the current page. Defaults to unsupported.
     fn older_messages(&self, _conversation_id: &str) -> Result<Vec<ChatLine>, ProviderError> {
         Err(ProviderError::unsupported("older_messages"))
+    }
+
+    /// Messages on the open Conversation or Channel, without a page number.
+    /// Older lines this provider already holds come first.
+    /// A provider with no older lines keeps the newest lines.
+    fn open_stream(&self, conversation_id: &str) -> Result<Vec<ChatLine>, ProviderError> {
+        let latest = self.latest_messages(conversation_id)?;
+        match self.older_messages(conversation_id) {
+            Ok(older) => {
+                let mut lines = older;
+                lines.extend(latest);
+                Ok(lines)
+            }
+            Err(err) if err.is_gated() => Ok(latest),
+            Err(err) => Err(err),
+        }
     }
     fn send_text(&mut self, conversation_id: &str, text: &str) -> Result<(), ProviderError>;
 

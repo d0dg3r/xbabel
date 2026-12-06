@@ -136,6 +136,18 @@ pub struct HubConfig {
     pub call_cockpit: CallCockpitLayout,
     #[serde(default)]
     pub speed_dials: Vec<SpeedDialConfig>,
+    #[serde(default)]
+    pub quick_links: Vec<QuickLinkConfig>,
+}
+
+/// A saved web bookmark shown in the **Today** Quick Links panel.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct QuickLinkConfig {
+    pub id: String,
+    pub label: String,
+    pub url: String,
+    #[serde(default)]
+    pub context: Option<ContextKind>,
 }
 
 /// A saved dial target on one **Account**. Part of the **Hub** configuration and a **HubBackup**.
@@ -302,6 +314,7 @@ impl Default for HubConfig {
             time_zone: String::new(),
             call_cockpit: CallCockpitLayout::default(),
             speed_dials: Vec::new(),
+            quick_links: Vec::new(),
         }
     }
 }

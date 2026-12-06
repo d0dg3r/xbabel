@@ -101,8 +101,9 @@ pub struct CallCockpitViewModel {
 
 impl HubController {
     pub fn active_call_account(&self) -> Option<&AccountId> {
-        self.call_video_account.as_ref().or_else(|| {
-            self.call_banner
+        self.call.call_video_account.as_ref().or_else(|| {
+            self.call
+                .call_banner
                 .as_ref()
                 .filter(|banner| matches!(banner.state, CallState::Dialing | CallState::Connected))
                 .map(|banner| &banner.account_id)
@@ -126,7 +127,10 @@ impl HubController {
                 widget,
                 slot,
                 title: self.cockpit_widget_title(widget),
-                collapse_label: "–",
+                collapse_label: match self.interface_language {
+                    InterfaceLanguage::German => "Schliessen",
+                    InterfaceLanguage::English => "Close",
+                },
                 slot_buttons: [
                     CockpitSlotButton {
                         slot: CockpitSlot::Bottom,
@@ -159,7 +163,7 @@ impl HubController {
         let make_pill = |widget: CompanionWidget, base: &'static str| {
             let open = layout.placement(widget).open;
             let unread_count = if widget == CompanionWidget::Chat {
-                self.call_chat_unread_count
+                self.call.call_chat_unread_count
             } else {
                 0
             };
@@ -193,7 +197,7 @@ impl HubController {
                 has_right_column,
                 right_widget_fills,
             },
-            chat_conversation_id: self.active_call_conversation_id.clone(),
+            chat_conversation_id: self.call.active_call_conversation_id.clone(),
         }
     }
 
@@ -282,8 +286,30 @@ impl HubController {
         }
     }
 
+    pub fn call_strip_collapse_label(&self) -> &'static str {
+        match self.interface_language {
+            InterfaceLanguage::German => "Teilnehmerleiste einklappen",
+            InterfaceLanguage::English => "Collapse participant strip",
+        }
+    }
+
+    pub fn call_strip_expand_label(&self) -> &'static str {
+        match self.interface_language {
+            InterfaceLanguage::German => "Teilnehmerleiste ausklappen",
+            InterfaceLanguage::English => "Expand participant strip",
+        }
+    }
+
+    pub fn call_strip_participants_label(&self, count: usize) -> String {
+        match self.interface_language {
+            InterfaceLanguage::German => format!("Teilnehmer ({count})"),
+            InterfaceLanguage::English => format!("Participants ({count})"),
+        }
+    }
+
     pub fn send_call_chat_text(&mut self, text: &str) -> Result<(), ProviderError> {
         let conversation_id = self
+            .call
             .active_call_conversation_id
             .clone()
             .ok_or_else(|| ProviderError::new(self.settings_conversation_missing()))?;
@@ -295,6 +321,7 @@ impl HubController {
             return Vec::new();
         }
         let conv_participants = self
+            .call
             .active_call_conversation_id
             .as_deref()
             .and_then(|id| self.conversation_participants.get(id));
@@ -324,7 +351,7 @@ impl HubController {
             return list.clone();
         }
 
-        if let Some(conv_id) = self.active_call_conversation_id.as_deref()
+        if let Some(conv_id) = self.call.active_call_conversation_id.as_deref()
             && let Some(conv) = self.cached_conversations.iter().find(|c| c.id == conv_id)
         {
             return vec![Participant {
@@ -339,7 +366,7 @@ impl HubController {
 
     pub fn active_cockpit_participant(&self) -> Option<Participant> {
         let participants = self.active_call_participants();
-        if let Some(selected_id) = self.cockpit_selected_participant_id.as_deref()
+        if let Some(selected_id) = self.call.cockpit_selected_participant_id.as_deref()
             && let Some(found) = participants.iter().find(|p| p.id == selected_id)
         {
             return Some(found.clone());
@@ -353,8 +380,8 @@ impl HubController {
             .into_iter()
             .any(|p| p.id == participant_id);
         if exists {
-            self.cockpit_selected_participant_id = Some(participant_id.to_string());
-            self.cockpit_opened_mail_id = None;
+            self.call.cockpit_selected_participant_id = Some(participant_id.to_string());
+            self.call.cockpit_opened_mail_id = None;
             true
         } else {
             false
@@ -418,7 +445,8 @@ impl HubController {
         let items: Vec<CockpitMailItem> = messages
             .into_iter()
             .map(|message| {
-                let expanded = self.cockpit_opened_mail_id.as_deref() == Some(message.id.as_str());
+                let expanded =
+                    self.call.cockpit_opened_mail_id.as_deref() == Some(message.id.as_str());
                 let display_subject = if message.subject.is_empty() {
                     self.person_missing_subject().to_string()
                 } else {
@@ -456,11 +484,11 @@ impl HubController {
     }
 
     pub fn toggle_cockpit_mail_open(&mut self, message_id: &str) -> bool {
-        if self.cockpit_opened_mail_id.as_deref() == Some(message_id) {
-            self.cockpit_opened_mail_id = None;
+        if self.call.cockpit_opened_mail_id.as_deref() == Some(message_id) {
+            self.call.cockpit_opened_mail_id = None;
             false
         } else {
-            self.cockpit_opened_mail_id = Some(message_id.to_string());
+            self.call.cockpit_opened_mail_id = Some(message_id.to_string());
             true
         }
     }
@@ -614,8 +642,17 @@ impl HubController {
     }
 
     fn cockpit_widget_title(&self, widget: CompanionWidget) -> String {
+        let single_peer = {
+            let participants = self.active_call_participants();
+            (participants.len() == 1)
+                .then(|| participants.into_iter().next())
+                .flatten()
+                .map(|p| p.display_name.trim().to_string())
+                .filter(|name| !name.is_empty())
+        };
         match widget {
             CompanionWidget::Chat => match self
+                .call
                 .active_call_conversation_id
                 .as_deref()
                 .and_then(|id| self.cached_conversations.iter().find(|c| c.id == id))
@@ -624,8 +661,14 @@ impl HubController {
                 Some(peer) => format!("In-Call-Chat · {peer}"),
                 None => "In-Call-Chat".to_string(),
             },
-            CompanionWidget::Mails => "Mails".to_string(),
-            CompanionWidget::Kalender => "Kalender".to_string(),
+            CompanionWidget::Mails => match single_peer {
+                Some(peer) => format!("Mails · {peer}"),
+                None => "Mails".to_string(),
+            },
+            CompanionWidget::Kalender => match single_peer {
+                Some(peer) => format!("Kalender · {peer}"),
+                None => "Kalender".to_string(),
+            },
         }
     }
 }
@@ -1672,5 +1715,110 @@ mod tests {
         hub.resolve_interface_language("en");
         let en = hub.call_cockpit_mails(1_700_000_100);
         assert_eq!(en.empty_notice.as_deref(), Some("No Mails in cache."));
+    }
+
+    #[test]
+    fn call_strip_labels_follow_interface_language() {
+        let (mut hub, _org) = hub_with_active_org_call();
+        assert_eq!(
+            hub.call_strip_collapse_label(),
+            "Teilnehmerleiste einklappen"
+        );
+        assert_eq!(hub.call_strip_expand_label(), "Teilnehmerleiste ausklappen");
+        assert_eq!(hub.call_strip_participants_label(3), "Teilnehmer (3)");
+
+        hub.resolve_interface_language("en");
+        assert_eq!(hub.call_strip_collapse_label(), "Collapse participant strip");
+        assert_eq!(hub.call_strip_expand_label(), "Expand participant strip");
+        assert_eq!(hub.call_strip_participants_label(3), "Participants (3)");
+    }
+
+    #[test]
+    fn one_to_one_call_suppresses_participant_chips_and_places_peer_in_panel_titles() {
+        use chrono::Local;
+        use xbabel_core::{CallEvent, CallMediaSurface, CallTile, Participant};
+
+        let (mut hub, org) = hub_with_active_org_call();
+        hub.apply_call_event(
+            org.clone(),
+            CallEvent::Media(CallMediaSurface {
+                tiles: vec![CallTile {
+                    participant: Participant {
+                        id: "joe".into(),
+                        display_name: "Jo Example".into(),
+                        email: Some("joe@example.com".into()),
+                    },
+                }],
+                shared_screen: None,
+            }),
+        );
+
+        let mails = hub.call_cockpit_mails(1_700_000_100);
+        let kal = hub.call_cockpit_kalender(Local::now());
+        assert!(mails.participant_chips.is_empty());
+        assert!(kal.participant_chips.is_empty());
+
+        let view = hub.call_cockpit_view();
+        assert_eq!(
+            view.right_top.as_ref().map(|p| p.title.as_str()),
+            Some("Mails · Jo Example")
+        );
+        assert_eq!(
+            view.right_bottom.as_ref().map(|p| p.title.as_str()),
+            Some("Kalender · Jo Example")
+        );
+
+        hub.apply_call_event(
+            org,
+            CallEvent::Media(CallMediaSurface {
+                tiles: vec![
+                    CallTile {
+                        participant: Participant {
+                            id: "joe".into(),
+                            display_name: "Jo Example".into(),
+                            email: Some("joe@example.com".into()),
+                        },
+                    },
+                    CallTile {
+                        participant: Participant {
+                            id: "ada".into(),
+                            display_name: "Ada Lovelace".into(),
+                            email: Some("ada@example.com".into()),
+                        },
+                    },
+                ],
+                shared_screen: None,
+            }),
+        );
+
+        let group_mails = hub.call_cockpit_mails(1_700_000_100);
+        let group_kal = hub.call_cockpit_kalender(Local::now());
+        assert_eq!(group_mails.participant_chips.len(), 2);
+        assert_eq!(group_kal.participant_chips.len(), 2);
+
+        let group_view = hub.call_cockpit_view();
+        assert_eq!(
+            group_view.right_top.as_ref().map(|p| p.title.as_str()),
+            Some("Mails")
+        );
+        assert_eq!(
+            group_view.right_bottom.as_ref().map(|p| p.title.as_str()),
+            Some("Kalender")
+        );
+    }
+
+    #[test]
+    fn cockpit_panel_collapse_label_is_localized_close_tooltip() {
+        let (mut hub, _org) = hub_with_active_org_call();
+        hub.resolve_interface_language("de");
+        let de = hub.call_cockpit_view();
+        assert_eq!(
+            de.bottom.as_ref().map(|p| p.collapse_label),
+            Some("Schliessen")
+        );
+
+        hub.resolve_interface_language("en");
+        let en = hub.call_cockpit_view();
+        assert_eq!(en.bottom.as_ref().map(|p| p.collapse_label), Some("Close"));
     }
 }

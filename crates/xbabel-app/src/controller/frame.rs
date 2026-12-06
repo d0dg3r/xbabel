@@ -49,11 +49,13 @@ impl HubController {
     pub fn topbar_live_pill(&self, now: DateTime<Local>) -> Option<TopbarLivePill> {
         let now_secs = now.timestamp();
         if let Some(banner) = self
+            .call
             .call_banner
             .as_ref()
             .filter(|banner| matches!(banner.state, CallState::Dialing | CallState::Connected))
         {
             let title = self
+                .call
                 .active_call_conversation_id
                 .as_deref()
                 .and_then(|cid| {
@@ -64,6 +66,7 @@ impl HubController {
                 })
                 .unwrap_or_else(|| self.account_display_name(&banner.account_id));
             let elapsed_secs = self
+                .call
                 .call_started_epoch_secs
                 .map(|started| (now_secs - started).max(0))
                 .unwrap_or(0);
@@ -71,7 +74,7 @@ impl HubController {
                 account_id: banner.account_id.clone(),
                 title,
                 elapsed_label: format_elapsed_duration(elapsed_secs),
-                muted: self.call_muted,
+                muted: self.call.call_muted,
                 mute_label: self.call_mute_toggle_label(),
                 hangup_label: self.calls_hangup_label(),
                 jump_label: self.calls_back_to_call_label(),
@@ -151,7 +154,7 @@ impl HubController {
             .filter(|s| !s.is_empty())
             .unwrap_or_else(|| "XB".into());
         let presence =
-            if self.call_banner.as_ref().is_some_and(|banner| {
+            if self.call.call_banner.as_ref().is_some_and(|banner| {
                 matches!(banner.state, CallState::Dialing | CallState::Connected)
             }) || self.active_stage.is_some()
             {
@@ -815,12 +818,12 @@ mod tests {
         let mut hub = HubController::boot(config, Box::new(store)).expect("boot");
         hub.resolve_interface_language("de");
         let now = Local.with_ymd_and_hms(2026, 6, 15, 10, 5, 42).unwrap();
-        hub.call_banner = Some(CallBanner {
+        hub.call.call_banner = Some(CallBanner {
             account_id: AccountId("work".into()),
             state: CallState::Connected,
         });
-        hub.call_started_epoch_secs = Some(now.timestamp() - 195);
-        hub.call_muted = true;
+        hub.call.call_started_epoch_secs = Some(now.timestamp() - 195);
+        hub.call.call_muted = true;
 
         assert_eq!(
             hub.topbar_live_pill(now),

@@ -223,10 +223,7 @@ async fn subscribe_visible_posts_the_presence_subscription() {
     let request = transport.seen.lock().expect("seen").remove(0);
     assert!(request.url.contains("/pubsub/subscriptions/endpoint-1"));
     let body = request.body.expect("body");
-    assert_eq!(
-        body["subscriptionsToAdd"][0]["mri"],
-        "8:orgid:ada-guid"
-    );
+    assert_eq!(body["subscriptionsToAdd"][0]["mri"], "8:orgid:ada-guid");
     assert_eq!(
         body["trouterUri"],
         "https://trouter.example/unifiedPresenceService"

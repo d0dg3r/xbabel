@@ -3,6 +3,18 @@ use xbabel_core::{AccountId, ChatProvider, MessagePart, SessionHealth};
 use xbabel_plugin::{FakePluginTransport, IpcChatProvider};
 
 #[test]
+fn fake_transport_load_more_stays_empty_when_there_is_no_older_page() {
+    let transport = FakePluginTransport::default();
+    let provider = IpcChatProvider::new(AccountId("plugin-1".into()), Box::new(transport));
+
+    let more = provider
+        .load_more_conversations()
+        .expect("one-shot load-more");
+
+    assert!(more.is_empty());
+}
+
+#[test]
 fn fake_transport_health_and_list_round_trip() {
     let mut transport = FakePluginTransport::default();
     transport.script("session.health", Ok(json!({ "status": "connected" })));
