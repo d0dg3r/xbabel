@@ -10429,6 +10429,80 @@ while True:
     }
 
     #[test]
+    fn hub_shows_older_chats_loading_without_a_page_number() {
+        struct WalkingChat {
+            account_id: AccountId,
+        }
+
+        impl ChatProvider for WalkingChat {
+            fn account_id(&self) -> &AccountId {
+                &self.account_id
+            }
+
+            fn session_health(&self) -> SessionHealth {
+                SessionHealth::Connected
+            }
+
+            fn list_conversations(&self) -> Result<Vec<ConversationSummary>, ProviderError> {
+                Ok(vec![archive_summary(
+                    "teams-org",
+                    ContextKind::Work,
+                    "19:archive-1@unq.gbl.spaces",
+                    "Archive 1",
+                    ConversationKind::Direct,
+                )])
+            }
+
+            fn conversation_list(&self) -> Result<Vec<ConversationSummary>, ProviderError> {
+                self.list_conversations()
+            }
+
+            fn syncs_older_conversation_pages(&self) -> bool {
+                true
+            }
+
+            fn has_older_conversations(&self) -> bool {
+                true
+            }
+
+            fn load_more_conversations(&self) -> Result<Vec<ConversationSummary>, ProviderError> {
+                Ok(vec![archive_summary(
+                    "teams-org",
+                    ContextKind::Work,
+                    "19:archive-2@unq.gbl.spaces",
+                    "Archive 2",
+                    ConversationKind::Direct,
+                )])
+            }
+
+            fn latest_messages(&self, _: &str) -> Result<Vec<ChatLine>, ProviderError> {
+                Ok(Vec::new())
+            }
+
+            fn send_text(&mut self, _: &str, _: &str) -> Result<(), ProviderError> {
+                Ok(())
+            }
+
+            fn mark_read(&mut self, _: &str) -> Result<(), ProviderError> {
+                Ok(())
+            }
+        }
+
+        let store = SqliteHubStore::open_in_memory().expect("store");
+        let mut hub = HubController::boot(dual_teams_hub_config(), Box::new(store)).expect("boot");
+        hub.attach_chat_provider(Box::new(WalkingChat {
+            account_id: AccountId("teams-org".into()),
+        }));
+        hub.refresh_live_inbox();
+
+        assert_eq!(
+            hub.older_chats_label(),
+            Some("Ältere Chats werden geladen…")
+        );
+        assert_eq!(hub.load_more_conversations_label(), None);
+    }
+
+    #[test]
     fn hub_open_shows_the_stream_without_a_page_number() {
         struct StreamChat {
             account_id: AccountId,

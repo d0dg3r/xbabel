@@ -1625,7 +1625,8 @@ impl HubController {
             return;
         }
         let pending = self.chat_providers.iter().any(|provider| {
-            provider.account_id() == account_id && provider.has_conversation_page(2)
+            provider.account_id() == account_id
+                && (provider.has_older_conversations() || provider.has_conversation_page(2))
         });
         if pending {
             self.older_pages_pending.insert(account_id.clone());
