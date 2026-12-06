@@ -127,7 +127,7 @@ impl HubController {
                 slot,
                 title: self.cockpit_widget_title(widget),
                 collapse_label: match self.interface_language {
-                    InterfaceLanguage::German => "Schließen",
+                    InterfaceLanguage::German => "Schliessen",
                     InterfaceLanguage::English => "Close",
                 },
                 slot_buttons: [
@@ -1809,7 +1809,7 @@ mod tests {
         let de = hub.call_cockpit_view();
         assert_eq!(
             de.bottom.as_ref().map(|p| p.collapse_label),
-            Some("Schließen")
+            Some("Schliessen")
         );
 
         hub.resolve_interface_language("en");

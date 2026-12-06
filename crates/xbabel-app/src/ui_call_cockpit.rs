@@ -1386,14 +1386,16 @@ impl XbabelHubView {
             menu
         });
 
+        let has_shared_screen = stage_vm
+            .as_ref()
+            .is_some_and(|vm| vm.shared_screen.is_some());
         let mut stage = v_flex()
             .id("call-media-stage")
             .relative()
             .flex_1()
             .min_h_0()
             .min_w_0()
-            .p_4()
-            .gap_3()
+            .when(!has_shared_screen, |s| s.p_4().gap_3())
             .rounded_lg()
             .bg(surface_rgba(calls_surface.stage_bg))
             .border_1()
@@ -1647,7 +1649,17 @@ impl XbabelHubView {
                                 )
                                 .into_any_element(),
                         };
-                        stage = stage.child(strip_el);
+                        stage = stage.child(if has_shared_screen {
+                            div()
+                                .flex_shrink_0()
+                                .px_4()
+                                .pt_3()
+                                .pb_2()
+                                .child(strip_el)
+                                .into_any_element()
+                        } else {
+                            strip_el
+                        });
                     }
                     MediaStageSection::LargeSharedScreen => {
                         if let Some(ref share) = vm.shared_screen {
@@ -1669,11 +1681,8 @@ impl XbabelHubView {
                                     .relative()
                                     .flex_1()
                                     .min_h(px(220.))
-                                    .rounded_md()
                                     .overflow_hidden()
                                     .bg(surface_rgba(calls_surface.stage_bg))
-                                    .border_1()
-                                    .border_color(surface_rgba(calls_surface.border_default))
                                     .when_some(screen_image, |box_el, image| {
                                         box_el.child(
                                             img(ImageSource::Render(image))
@@ -1988,7 +1997,7 @@ impl XbabelHubView {
                                     .flex_none()
                                     .items_center()
                                     .justify_center()
-                                    .opacity(0.25)
+                                    .opacity(0.0)
                                     .group_hover(header_group, |s| s.opacity(0.85))
                                     .child(
                                         svg()
