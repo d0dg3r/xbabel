@@ -16,6 +16,6 @@ The 183 days are observed, not documented by Microsoft. On 2026-12-07 the Org we
 - The Org walk from ADR-0022 still runs. The window is a list rule in the **Hub**, not a fetch limit.
 - A **Conversation** with no known activity time stays listed, so a cold start from cache does not empty the list before the **Session** answers. With no activity known at all, nothing is cut.
 - The window is one rule beside the hidden rule in the visible **Conversation** list, so Chats, Groups, the unread badges and **Today** agree.
-- Pinned means what the web client shows under Favorites: `properties.favorite` on the chatsvc row, or membership in the CSA folder «Favorites». New Teams writes only the folder. A failed folder read counts as not pinned and does not fail the list.
+- Pinned means what the web client shows under Favorites: `properties.favorite` on the chatsvc row, or membership in the CSA folder «Favorites». New Teams writes only the folder. A failed first folder read counts as not pinned; a failed read on a later refresh keeps the last folder read. Neither fails the list.
 - If Microsoft changes its window, the constant changes. It is not a setting.
 - Spec: `docs/specs/conversation-list-web-parity/spec.md`.
