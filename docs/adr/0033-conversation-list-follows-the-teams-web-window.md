@@ -1,6 +1,6 @@
 # The Conversation List Follows the Teams Web Window
 
-The **Hub** lists a Teams **Conversation** only when the Teams web client would list it. A **Conversation** with no activity in the last 183 days leaves Chats and Groups unless it is pinned. A **Conversation** that Teams marks hidden, deleted (`clearHistoryTime` at or after the last message) or empty leaves the list on both Org and Personal. A **Conversation** the **Provider** no longer lists also leaves the cache. This replaces the part of ADR-0022 that keeps every older chat already walked.
+The **Hub** lists a Teams **Conversation** only when the Teams web client would list it. A **Conversation** whose last activity is more than 183 days older than the newest activity in the **Hub** leaves the list unless it is pinned. A **Conversation** that Teams marks hidden, deleted (`clearHistoryTime` at or after the last message) or empty leaves the list on both Org and Personal. A **Conversation** the **Provider** no longer lists also leaves the cache. This replaces the part of ADR-0022 that keeps every older chat already walked.
 
 The 183 days are observed, not documented by Microsoft. On 2026-12-07 the Org web client's Chats section ended at a **Conversation** last active on 2026-06-09, and the newest **Conversation** it left out was last active on 2026-05-26. A pinned (Favorites) **Conversation** last active on 2026-05-10 was still shown. Measured with a differential loop of raw chatsvc / CSA rows against the web client's own chat tree: 150 extra **Conversation**s in the **Hub**, all explained by these rules.
 
@@ -8,11 +8,13 @@ The 183 days are observed, not documented by Microsoft. On 2026-12-07 the Org we
 
 - **Keep the full archive (ADR-0022):** rejected. The **Hub** showed 153 Org **Conversation**s where the web client showed 21, and the user reads the web client as the truth.
 - **A «Weitere laden…» for chats older than the window:** rejected for now. Nobody asked for it. Teams search still finds old chats.
+- **Count the window from the wall clock:** rejected. For an active user the newest activity is now, so the list is the same. The wall clock made the list depend on the day a test runs, and fixtures with old epochs emptied it. A user idle for six months still sees their last six months instead of an empty list.
 - **Stop walking older pages:** rejected. The walk is cheap, and a **Conversation** that gets a new message comes back into the window without a refresh.
 
 ## Consequences
 
 - The Org walk from ADR-0022 still runs. The window is a list rule in the **Hub**, not a fetch limit.
-- A **Conversation** with no known activity time stays listed, so a cold start from cache does not empty the list before the **Session** answers.
+- A **Conversation** with no known activity time stays listed, so a cold start from cache does not empty the list before the **Session** answers. With no activity known at all, nothing is cut.
+- The window is one rule beside the hidden rule in the visible **Conversation** list, so Chats, Groups, the unread badges and **Today** agree.
 - If Microsoft changes its window, the constant changes. It is not a setting.
 - Spec: `docs/specs/conversation-list-web-parity/spec.md`.

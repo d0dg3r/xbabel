@@ -135,19 +135,19 @@ impl HubController {
         }
     }
 
-    /// Pins the clock the Teams web window reads; tests only.
-    pub fn set_conversation_clock(&mut self, epoch_secs: i64) {
-        self.conversation_clock = Some(epoch_secs);
-    }
-
     pub fn visible_conversations(&self) -> Vec<&ConversationSummary> {
+        let newest_activity = self
+            .cached_conversations
+            .iter()
+            .filter_map(|chat| self.conversation_activity(chat))
+            .max();
         let mut visible: Vec<&ConversationSummary> = self
             .cached_conversations
             .iter()
             .filter(|chat| {
                 self.context_filter.matches(chat.context)
                     && !self.conversation_is_hidden(chat)
-                    && self.conversation_in_web_window(chat)
+                    && self.conversation_in_web_window(chat, newest_activity)
             })
             .collect();
         visible.sort_by(|left, right| {
@@ -162,18 +162,20 @@ impl HubController {
         visible
     }
 
-    /// The Teams web client lists a chat only with activity in the last 183 days, or pinned (ADR-0033).
-    fn conversation_in_web_window(&self, chat: &ConversationSummary) -> bool {
+    /// The Teams web client lists a chat only with activity in the last 183 days, or pinned.
+    /// The window counts from the newest activity in the **Hub**, not the wall clock (ADR-0033).
+    fn conversation_in_web_window(
+        &self,
+        chat: &ConversationSummary,
+        newest_activity: Option<i64>,
+    ) -> bool {
         if self.conversation_is_pinned(chat) {
             return true;
         }
-        let Some(last_active) = self.conversation_activity(chat) else {
-            return true;
-        };
-        let now = self
-            .conversation_clock
-            .unwrap_or_else(|| Utc::now().timestamp());
-        last_active >= now - WEB_WINDOW_SECS
+        match (self.conversation_activity(chat), newest_activity) {
+            (Some(last_active), Some(newest)) => last_active >= newest - WEB_WINDOW_SECS,
+            _ => true,
+        }
     }
 
     fn conversation_is_pinned(&self, chat: &ConversationSummary) -> bool {

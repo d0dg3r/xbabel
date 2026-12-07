@@ -226,8 +226,6 @@ pub struct HubController {
     archive_recheck: HashSet<AccountId>,
     /// Conversation ids the fresh walk has already seen for an Account.
     archive_seen: HashMap<AccountId, HashSet<String>>,
-    /// Test clock for the Teams web window (ADR-0033); `None` reads the wall clock.
-    conversation_clock: Option<i64>,
     cached_channels: Vec<ChannelSummary>,
     chat_providers: Vec<Box<dyn ChatProvider>>,
     call_providers: Vec<Box<dyn CallProvider>>,
@@ -516,7 +514,6 @@ impl HubController {
             newest_page_ids: HashMap::new(),
             archive_recheck: HashSet::new(),
             archive_seen: HashMap::new(),
-            conversation_clock: None,
             cached_channels,
             chat_providers: Vec::new(),
             call_providers: Vec::new(),

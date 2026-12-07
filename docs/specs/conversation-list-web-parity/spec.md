@@ -25,7 +25,7 @@ The Chats and Groups lists follow the web client (ADR-0033). The Org **Provider*
 3. As a user, I want a Personal chat Teams marks hidden to stay out of the list.
 4. As a user, I want a Personal **MeetingChat** nobody ever wrote in to stay out of the list, as on Org.
 5. As a user, I want a **Conversation** the **Provider** no longer lists to leave the list and the cache, so that it does not come back on the next start.
-6. As a user, I want a **Conversation** with no activity in the last 183 days to leave Chats and Groups, so that the list shows what I work with now.
+6. As a user, I want a **Conversation** with no activity for 183 days before my newest activity to leave Chats and Groups, so that the list shows what I work with now.
 7. As a user, I want a pinned **Conversation** to stay listed however old it is, as Favorites do in Teams.
 8. As a user, I want a **Conversation** whose activity time is not known yet to stay listed, so that a cold start does not empty the list.
 
@@ -34,13 +34,13 @@ The Chats and Groups lists follow the web client (ADR-0033). The Org **Provider*
 - **Org deleted chat.** `clearHistoryTime` joins `unpinnedTime` / `historyHiddenTime` as a hide time: the row is hidden while its last message is not newer than the latest of them.
 - **Personal filter.** The CSA row's `hidden: true` and `isEmptyConversation: true` leave the Personal listing, like empty meetings already leave the Org listing.
 - **Cache.** A full Personal snapshot and an Org newest page that drop a **Conversation** delete it from the store, not only from memory.
-- **Window.** 183 days, measured against the **Provider**'s latest message time. The **Hub** applies it in its visible **Conversation** list, beside the hidden rule, so Chats, Groups, the unread badges and **Today** read the same list. Pinned **Conversation**s and **Conversation**s without a known time are exempt.
+- **Window.** 183 days between a **Conversation**'s latest message time (from its **Provider**) and the newest activity in the **Hub**; not the wall clock (ADR-0033). The **Hub** applies it in its visible **Conversation** list, beside the hidden rule, so Chats, Groups, the unread badges and **Today** read the same list. Pinned **Conversation**s and **Conversation**s without a known time are exempt.
 - **No Microsoft tokens or cookies on disk** (ADR-0004 / ADR-0018). Nothing here writes new state to Teams.
 
 ## Testing Decisions
 
 - **Provider seam:** `TeamsOrgLibraryChat` (fake chatsvc transport) for ticket 01, the Personal listing (fake CSA transport) for ticket 02.
-- **Hub seam:** `HubController` with `SqliteHubStore` for ticket 03 (restart from the same store), and with a fake **Provider** for ticket 04 (explicit current time).
+- **Hub seam:** `HubController` with `SqliteHubStore` for ticket 03 (restart from the same store), and with the real Org **Provider** for ticket 04 (activity times far from the wall clock, so the test proves the window counts from the newest activity).
 - End-to-end evidence: the differential loop from the diagnosis (raw rows vs. web client vs. **Hub** cache) goes from 150 to 0 against a live **Session**.
 
 ## Out of Scope
