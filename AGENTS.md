@@ -7,6 +7,7 @@ xbabel is a focused desktop communication and calendar hub written in Rust (GPUI
 - Domain vocabulary: [GLOSSARY.md](./GLOSSARY.md) — always use these canonical terms; avoid `_Avoid_` synonyms.
 - Architecture decisions: [docs/adr/](./docs/adr/)
 - Specs & tickets (live seams): [docs/specs/README.md](./docs/specs/README.md) — before `/to-tickets` or `/implement-spec`, probe `feat/<slug>` + its `issues/` ([issue-tracker](./docs/agents/issue-tracker.md)); HANDOFF is not the seam map
+- Feature inventory & roadmap: [docs/FEATURES.md](./docs/FEATURES.md) — updated on every spec close (checked by `scripts/check-agent-guardrails.sh`)
 - Milestone notes (not live seam map): [docs/HANDOFF.md](./docs/HANDOFF.md)
 - Review judgement calls: [CODING_STANDARDS.md](./CODING_STANDARDS.md)
 - Prototype spikes: [spikes/README.md](./spikes/README.md)

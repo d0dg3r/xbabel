@@ -12,7 +12,7 @@ Issues and specs for this repo live as markdown files under `docs/specs/` (until
 - Triage state is recorded as a `Status:` line near the top of each issue file (see `triage-labels.md` for the role strings)
 - Optional `Touches:` line lists production paths the slice will edit; `/implement-spec` serialises tickets that share a path
 - Comments and conversation history append to the bottom of the file under a `## Comments` heading
-- **Spec Done.** When every file under `issues/` is `Status: done`, set `docs/specs/<slug>/spec.md` to `**Status:** done` and drop the `` (`ready-for-agent`) `` marker from that slug's row in `docs/specs/README.md`. A spec that stays `ready-for-agent` with every ticket `done` is a frontier bug — `scripts/check-agent-guardrails.sh` fails it on `feat/<slug>`, on `main`, and in CI. A `ticket/*` branch stays green until that close lands on the integration branch.
+- **Spec Done.** When every file under `issues/` is `Status: done`, set `docs/specs/<slug>/spec.md` to `**Status:** done`, drop the `` (`ready-for-agent`) `` marker from that slug's row in `docs/specs/README.md`, and update `docs/FEATURES.md` (marking the feature done and linking `specs/<slug>/spec.md`). A spec that stays `ready-for-agent` with every ticket `done` — or a spec missing from `docs/FEATURES.md` — is a frontier bug; `scripts/check-agent-guardrails.sh` fails it on `feat/<slug>`, on `main`, and in CI. A `ticket/*` branch stays green until that close lands on the integration branch.
 
 ## Acceptance seams (Hub vs Provider)
 

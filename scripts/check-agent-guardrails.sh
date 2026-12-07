@@ -275,6 +275,27 @@ else
   fi
 fi
 
+echo "[guardrails] docs/FEATURES.md covers every spec in docs/specs/README.md"
+: >/tmp/xbabel-guard-features-missing.txt
+if [[ "$branch" == ticket/* ]]; then
+  echo "[guardrails] features-index check waits for the integration branch"
+elif [[ ! -f "docs/FEATURES.md" ]]; then
+  echo "Missing docs/FEATURES.md" >&2
+  fail=1
+else
+  while IFS= read -r slug; do
+    [[ -n "$slug" ]] || continue
+    if ! rg -q "specs/${slug}/spec\.md" docs/FEATURES.md; then
+      echo "${slug}: listed in docs/specs/README.md but missing from docs/FEATURES.md" >>/tmp/xbabel-guard-features-missing.txt
+    fi
+  done < <(rg -o '\(([a-z0-9-]+)/spec\.md\)' -r '$1' docs/specs/README.md | sort -u)
+  if [[ -s /tmp/xbabel-guard-features-missing.txt ]]; then
+    echo "Spec slug missing from docs/FEATURES.md (update docs/FEATURES.md on spec close):" >&2
+    cat /tmp/xbabel-guard-features-missing.txt >&2
+    fail=1
+  fi
+fi
+
 if [[ "$fail" -ne 0 ]]; then
   echo "[guardrails] FAIL" >&2
   exit 1
