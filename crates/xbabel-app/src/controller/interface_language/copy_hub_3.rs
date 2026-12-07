@@ -1,0 +1,630 @@
+use super::*;
+
+impl HubController {
+    /// Sync/auth failure banner when the Provider returned raw JSON or an HTTP body.
+    pub fn settings_account_sync_failed_cache_available(&self) -> &'static str {
+        match self.interface_language {
+            InterfaceLanguage::German => {
+                "Anmeldung oder Sync fehlgeschlagen. Zwischengespeicherte Daten bleiben verfügbar."
+            }
+            InterfaceLanguage::English => "Sign-in or sync failed. Cached data stays available.",
+        }
+    }
+    /// Read-only event the editor cannot change.
+    pub fn settings_event_readonly(&self) -> &'static str {
+        match self.interface_language {
+            InterfaceLanguage::German => {
+                "Ereignis ist schreibgeschützt und kann nicht geändert werden"
+            }
+            InterfaceLanguage::English => "Event is read-only and cannot be modified",
+        }
+    }
+    /// Calendar event the editor cannot find.
+    pub fn settings_event_missing(&self, event_id: &str) -> String {
+        match self.interface_language {
+            InterfaceLanguage::German => format!("Ereignis {event_id} nicht gefunden"),
+            InterfaceLanguage::English => format!("event {event_id} not found"),
+        }
+    }
+    /// Dial action with no number.
+    pub fn settings_dial_target_missing(&self) -> &'static str {
+        match self.interface_language {
+            InterfaceLanguage::German => "Wählziel fehlt",
+            InterfaceLanguage::English => "Dial target is missing",
+        }
+    }
+    /// Account with no call provider.
+    pub fn settings_call_provider_missing(&self) -> &'static str {
+        match self.interface_language {
+            InterfaceLanguage::German => "Kein Call-Provider für dieses Konto",
+            InterfaceLanguage::English => "No call provider for this account",
+        }
+    }
+    /// Call placed outside a Teams Org 1:1 or group chat.
+    pub fn settings_call_only_teams_org_direct(&self) -> &'static str {
+        match self.interface_language {
+            InterfaceLanguage::German => {
+                "Anrufen geht nur im 1:1- oder Gruppen-Chat eines Teams-Org-Kontos"
+            }
+            InterfaceLanguage::English => {
+                "Calling works only in a 1:1 or group chat of a Teams Org account"
+            }
+        }
+    }
+    /// Account with no chat provider.
+    pub fn settings_chat_provider_missing(&self) -> &'static str {
+        match self.interface_language {
+            InterfaceLanguage::German => "Kein Chat-Provider für dieses Konto",
+            InterfaceLanguage::English => "No chat provider for this account",
+        }
+    }
+    /// Encrypting a HubBackup with AES-256-GCM failed.
+    pub fn settings_hub_backup_aes_failed(&self, error: &str) -> String {
+        match self.interface_language {
+            InterfaceLanguage::German => format!("AES-256-GCM fehlgeschlagen: {error}"),
+            InterfaceLanguage::English => format!("AES-256-GCM failed: {error}"),
+        }
+    }
+    /// Chat the shell cannot find.
+    pub fn settings_conversation_missing(&self) -> &'static str {
+        match self.interface_language {
+            InterfaceLanguage::German => "Conversation nicht gefunden",
+            InterfaceLanguage::English => "Conversation not found",
+        }
+    }
+    /// The Teams Session is not on the Teams client.
+    pub fn settings_session_not_on_teams_client(&self) -> &'static str {
+        match self.interface_language {
+            InterfaceLanguage::German => "Session ist nicht im Teams-Client",
+            InterfaceLanguage::English => "Session is not on the Teams client",
+        }
+    }
+    /// Tray hang-up with no call on screen.
+    pub fn settings_no_call_to_hang_up(&self) -> &'static str {
+        match self.interface_language {
+            InterfaceLanguage::German => "Kein Anruf zum Beenden",
+            InterfaceLanguage::English => "No call to hang up",
+        }
+    }
+    /// Tray mute with no call on screen.
+    pub fn settings_no_call_to_mute(&self) -> &'static str {
+        match self.interface_language {
+            InterfaceLanguage::German => "Kein Anruf zum Stummschalten",
+            InterfaceLanguage::English => "No call to mute",
+        }
+    }
+    /// Tray decline with no call on screen.
+    pub fn settings_no_call_to_decline(&self) -> &'static str {
+        match self.interface_language {
+            InterfaceLanguage::German => "Kein Anruf zum Ablehnen",
+            InterfaceLanguage::English => "No call to decline",
+        }
+    }
+    /// Tray answer with no call on screen.
+    pub fn settings_no_call_to_answer(&self) -> &'static str {
+        match self.interface_language {
+            InterfaceLanguage::German => "Kein Anruf zum Annehmen",
+            InterfaceLanguage::English => "No call to answer",
+        }
+    }
+    /// No hotkey surface is bound.
+    pub fn settings_hotkey_surface_missing(&self) -> &'static str {
+        match self.interface_language {
+            InterfaceLanguage::German => "Keine Hotkey-Oberfläche gebunden",
+            InterfaceLanguage::English => "No hotkey surface is bound",
+        }
+    }
+    /// No tray service is bound.
+    pub fn settings_tray_service_missing(&self) -> &'static str {
+        match self.interface_language {
+            InterfaceLanguage::German => "Kein Tray-Dienst gebunden",
+            InterfaceLanguage::English => "No tray service is bound",
+        }
+    }
+    /// Building the AES-256-GCM key for a HubBackup failed.
+    pub fn settings_hub_backup_aes_key_failed(&self, error: &str) -> String {
+        match self.interface_language {
+            InterfaceLanguage::German => format!("AES-256-GCM-Schlüssel fehlgeschlagen: {error}"),
+            InterfaceLanguage::English => format!("AES-256-GCM key failed: {error}"),
+        }
+    }
+    /// Deriving a HubBackup key with Argon2id failed.
+    pub fn settings_hub_backup_argon_failed(&self, error: &str) -> String {
+        match self.interface_language {
+            InterfaceLanguage::German => format!("Argon2id fehlgeschlagen: {error}"),
+            InterfaceLanguage::English => format!("Argon2id failed: {error}"),
+        }
+    }
+    /// Building Argon2id parameters for a HubBackup failed.
+    pub fn settings_hub_backup_argon_params_failed(&self, error: &str) -> String {
+        match self.interface_language {
+            InterfaceLanguage::German => format!("Argon2id-Parameter fehlgeschlagen: {error}"),
+            InterfaceLanguage::English => format!("Argon2id parameters failed: {error}"),
+        }
+    }
+    /// Reading a Teams profile directory entry failed.
+    pub fn settings_hub_backup_profile_entry_failed(&self, error: &str) -> String {
+        match self.interface_language {
+            InterfaceLanguage::German => format!("Teams-Profil lesen fehlgeschlagen: {error}"),
+            InterfaceLanguage::English => format!("Could not read the Teams profile: {error}"),
+        }
+    }
+    /// Reading a Teams profile file while building a HubBackup failed.
+    pub fn settings_hub_backup_profile_read_failed(&self, path: &str, error: &str) -> String {
+        match self.interface_language {
+            InterfaceLanguage::German => {
+                format!("Teams-Profil '{path}' lesen fehlgeschlagen: {error}")
+            }
+            InterfaceLanguage::English => format!("Could not read Teams profile '{path}': {error}"),
+        }
+    }
+    /// Writing a Teams profile file while restoring a HubBackup failed.
+    pub fn settings_hub_backup_profile_write_failed(&self, path: &str, error: &str) -> String {
+        match self.interface_language {
+            InterfaceLanguage::German => {
+                format!("Teams-Profil '{path}' schreiben fehlgeschlagen: {error}")
+            }
+            InterfaceLanguage::English => {
+                format!("Could not write Teams profile '{path}': {error}")
+            }
+        }
+    }
+    /// Creating a Teams profile while restoring a HubBackup failed.
+    pub fn settings_hub_backup_profile_create_failed(&self, path: &str, error: &str) -> String {
+        match self.interface_language {
+            InterfaceLanguage::German => {
+                format!("Teams-Profil '{path}' anlegen fehlgeschlagen: {error}")
+            }
+            InterfaceLanguage::English => {
+                format!("Could not create Teams profile '{path}': {error}")
+            }
+        }
+    }
+    /// Replacing a Teams profile while restoring a HubBackup failed.
+    pub fn settings_hub_backup_profile_replace_failed(&self, path: &str, error: &str) -> String {
+        match self.interface_language {
+            InterfaceLanguage::German => {
+                format!("Teams-Profil '{path}' ersetzen fehlgeschlagen: {error}")
+            }
+            InterfaceLanguage::English => {
+                format!("Could not replace Teams profile '{path}': {error}")
+            }
+        }
+    }
+    /// Removing a Teams profile while restoring a HubBackup failed.
+    pub fn settings_hub_backup_profile_remove_failed(&self, path: &str, error: &str) -> String {
+        match self.interface_language {
+            InterfaceLanguage::German => {
+                format!("Teams-Profil '{path}' entfernen fehlgeschlagen: {error}")
+            }
+            InterfaceLanguage::English => {
+                format!("Could not remove Teams profile '{path}': {error}")
+            }
+        }
+    }
+    /// Reading a HubBackup file failed.
+    pub fn settings_hub_backup_read_failed(&self, path: &str, error: &str) -> String {
+        match self.interface_language {
+            InterfaceLanguage::German => {
+                format!("HubBackup '{path}' lesen fehlgeschlagen: {error}")
+            }
+            InterfaceLanguage::English => format!("Could not read HubBackup '{path}': {error}"),
+        }
+    }
+    /// Copying a HubBackup file failed.
+    pub fn settings_hub_backup_copy_failed(&self, path: &str, error: &str) -> String {
+        match self.interface_language {
+            InterfaceLanguage::German => {
+                format!("HubBackup '{path}' kopieren fehlgeschlagen: {error}")
+            }
+            InterfaceLanguage::English => format!("Could not copy HubBackup '{path}': {error}"),
+        }
+    }
+    /// Creating the directory a HubBackup is copied into failed.
+    pub fn settings_hub_backup_destination_create_failed(&self, error: &str) -> String {
+        match self.interface_language {
+            InterfaceLanguage::German => {
+                format!("Zielverzeichnis anlegen fehlgeschlagen: {error}")
+            }
+            InterfaceLanguage::English => {
+                format!("Could not create the destination directory: {error}")
+            }
+        }
+    }
+    /// Deleting a HubBackup file failed.
+    pub fn settings_hub_backup_delete_failed(&self, path: &str, error: &str) -> String {
+        match self.interface_language {
+            InterfaceLanguage::German => {
+                format!("HubBackup '{path}' löschen fehlgeschlagen: {error}")
+            }
+            InterfaceLanguage::English => format!("Could not delete HubBackup '{path}': {error}"),
+        }
+    }
+    /// Building the HubBackup payload failed.
+    pub fn settings_hub_backup_payload_failed(&self, error: &str) -> String {
+        match self.interface_language {
+            InterfaceLanguage::German => {
+                format!("HubBackup-Payload bauen fehlgeschlagen: {error}")
+            }
+            InterfaceLanguage::English => format!("Could not build the HubBackup payload: {error}"),
+        }
+    }
+    /// Serializing the Hub configuration into a HubBackup failed.
+    pub fn settings_hub_backup_serialize_failed(&self, error: &str) -> String {
+        match self.interface_language {
+            InterfaceLanguage::German => {
+                format!("Hub-Konfiguration serialisieren fehlgeschlagen: {error}")
+            }
+            InterfaceLanguage::English => {
+                format!("Could not serialize the Hub configuration: {error}")
+            }
+        }
+    }
+    /// Writing the sealed HubBackup file failed.
+    pub fn settings_hub_backup_write_failed(&self, name: &str, error: &str) -> String {
+        match self.interface_language {
+            InterfaceLanguage::German => {
+                format!("HubBackup '{name}' schreiben fehlgeschlagen: {error}")
+            }
+            InterfaceLanguage::English => format!("Could not write HubBackup '{name}': {error}"),
+        }
+    }
+    /// Creating the HubBackup directory failed.
+    pub fn settings_hub_backup_directory_create_failed(&self, error: &str) -> String {
+        match self.interface_language {
+            InterfaceLanguage::German => {
+                format!("HubBackup-Verzeichnis anlegen fehlgeschlagen: {error}")
+            }
+            InterfaceLanguage::English => {
+                format!("Could not create the HubBackup directory: {error}")
+            }
+        }
+    }
+    /// HubBackup name that is not on disk.
+    pub fn settings_hub_backup_missing(&self, name: &str) -> String {
+        match self.interface_language {
+            InterfaceLanguage::German => format!("HubBackup '{name}' fehlt"),
+            InterfaceLanguage::English => format!("HubBackup '{name}' is missing"),
+        }
+    }
+    /// HubBackup name that is already used.
+    pub fn settings_hub_backup_exists(&self, name: &str) -> String {
+        match self.interface_language {
+            InterfaceLanguage::German => format!("HubBackup '{name}' gibt es schon"),
+            InterfaceLanguage::English => format!("HubBackup '{name}' already exists"),
+        }
+    }
+    /// Calendar source the shell cannot find.
+    pub fn settings_unknown_source(&self, source_id: &str) -> String {
+        match self.interface_language {
+            InterfaceLanguage::German => format!("Unbekannte Quelle {source_id}"),
+            InterfaceLanguage::English => format!("unknown source {source_id}"),
+        }
+    }
+    /// Commit of source removal when nothing is armed.
+    pub fn settings_source_removal_not_armed(&self) -> &'static str {
+        match self.interface_language {
+            InterfaceLanguage::German => "Keine Quellen-Trennung vorbereitet",
+            InterfaceLanguage::English => "no source removal is armed",
+        }
+    }
+    /// **CalendarSource** that cannot become the default of a **Context**.
+    pub fn settings_default_calendar_not_eligible(&self) -> &'static str {
+        match self.interface_language {
+            InterfaceLanguage::German => {
+                "Nur eine eingeschaltete, beschreibbare Quelle dieses Kontexts darf Standard sein"
+            }
+            InterfaceLanguage::English => {
+                "Only a switched-on, writable source of this Context may be the default"
+            }
+        }
+    }
+    /// Teams profile path that would leave the profile directory.
+    pub fn settings_hub_backup_profile_path_invalid(&self) -> &'static str {
+        match self.interface_language {
+            InterfaceLanguage::German => "Teams-Profilpfad ist ungültig",
+            InterfaceLanguage::English => "Teams profile path is invalid",
+        }
+    }
+    /// Teams profile bytes inside a HubBackup that cannot be read.
+    pub fn settings_hub_backup_profile_damaged(&self) -> &'static str {
+        match self.interface_language {
+            InterfaceLanguage::German => "Teams-Profil im HubBackup ist beschädigt",
+            InterfaceLanguage::English => "Teams profile in the HubBackup is damaged",
+        }
+    }
+    /// File that is not a HubBackup.
+    pub fn settings_hub_backup_not_a_file(&self) -> &'static str {
+        match self.interface_language {
+            InterfaceLanguage::German => "Datei ist kein HubBackup",
+            InterfaceLanguage::English => "File is not a HubBackup",
+        }
+    }
+    /// Confirm was pressed with no waiting HubBackup import.
+    pub fn settings_hub_backup_import_not_waiting(&self) -> &'static str {
+        match self.interface_language {
+            InterfaceLanguage::German => "Kein HubBackup-Import wartet auf Bestätigung",
+            InterfaceLanguage::English => "No HubBackup import is waiting for confirmation",
+        }
+    }
+    /// Missing directory for a HubBackup.
+    pub fn settings_hub_backup_directory_missing(&self) -> &'static str {
+        match self.interface_language {
+            InterfaceLanguage::German => "Kein Hub-Verzeichnis für HubBackup",
+            InterfaceLanguage::English => "No hub directory for HubBackup",
+        }
+    }
+    /// HubBackup passphrase that does not open the file.
+    pub fn settings_hub_backup_passphrase_wrong(&self) -> &'static str {
+        match self.interface_language {
+            InterfaceLanguage::German => "HubBackup-Passphrase stimmt nicht",
+            InterfaceLanguage::English => "HubBackup passphrase does not match",
+        }
+    }
+    /// HubBackup passphrases that do not match.
+    pub fn settings_hub_backup_passphrase_mismatch(&self) -> &'static str {
+        match self.interface_language {
+            InterfaceLanguage::German => "HubBackup-Passphrasen stimmen nicht überein",
+            InterfaceLanguage::English => "HubBackup passphrases do not match",
+        }
+    }
+    /// Empty HubBackup passphrase.
+    pub fn settings_hub_backup_passphrase_empty(&self) -> &'static str {
+        match self.interface_language {
+            InterfaceLanguage::German => "HubBackup-Passphrase ist leer",
+            InterfaceLanguage::English => "HubBackup passphrase is empty",
+        }
+    }
+    /// Empty HubBackup name.
+    pub fn settings_hub_backup_name_empty(&self) -> &'static str {
+        match self.interface_language {
+            InterfaceLanguage::German => "HubBackup-Name ist leer",
+            InterfaceLanguage::English => "HubBackup name is empty",
+        }
+    }
+    /// Account delete failure in the active **InterfaceLanguage**.
+    ///
+    /// The provider error stays as returned.
+    pub fn settings_delete_failed(&self, error: &str) -> String {
+        let error = self.settings_shown_message(error);
+        match self.interface_language {
+            InterfaceLanguage::German => format!("Löschen fehlgeschlagen: {error}"),
+            InterfaceLanguage::English => format!("Delete failed: {error}"),
+        }
+    }
+    /// Chat account removed notice in the active **InterfaceLanguage**.
+    pub fn settings_chat_account_deleted(&self) -> &'static str {
+        match self.interface_language {
+            InterfaceLanguage::German => "Chat-Konto gelöscht.",
+            InterfaceLanguage::English => "Chat account deleted.",
+        }
+    }
+    /// Account removed notice in the active **InterfaceLanguage**.
+    pub fn settings_account_deleted(&self) -> &'static str {
+        match self.interface_language {
+            InterfaceLanguage::German => "Konto gelöscht.",
+            InterfaceLanguage::English => "Account deleted.",
+        }
+    }
+    /// Connected chat accounts heading in the active **InterfaceLanguage**.
+    pub fn settings_connected_chats(&self) -> &'static str {
+        match self.interface_language {
+            InterfaceLanguage::German => "Verbundene Chat-Accounts",
+            InterfaceLanguage::English => "Connected chat accounts",
+        }
+    }
+    /// `+ Connect account or service` in the active **InterfaceLanguage**.
+    pub fn settings_connect_account_or_service(&self) -> &'static str {
+        match self.interface_language {
+            InterfaceLanguage::German => "+ Account oder Dienst verbinden",
+            InterfaceLanguage::English => "+ Connect account or service",
+        }
+    }
+    /// **MailSource** list heading in the active **InterfaceLanguage**.
+    pub fn settings_mail_sources_heading(&self, count: usize) -> String {
+        match self.interface_language {
+            InterfaceLanguage::German => format!("Mailquellen ({count})"),
+            InterfaceLanguage::English => format!("MailSources ({count})"),
+        }
+    }
+    /// **AddressBookSource** list heading in the active **InterfaceLanguage**.
+    pub fn settings_address_book_sources_heading(&self, count: usize) -> String {
+        match self.interface_language {
+            InterfaceLanguage::German => format!("Adressbuchquellen ({count})"),
+            InterfaceLanguage::English => format!("AddressBookSources ({count})"),
+        }
+    }
+    /// Shown when «Erneut anmelden» has no secret it can replace.
+    pub fn settings_reauthentication_unavailable(&self) -> &'static str {
+        match self.interface_language {
+            InterfaceLanguage::German => "Kein ersetzbares Geheimnis für dieses Konto",
+            InterfaceLanguage::English => "This Account has no replaceable secret",
+        }
+    }
+    /// Armed removal question. Names the **Hub** label and the three losses.
+    pub fn settings_account_removal_prompt(&self, label: &str) -> String {
+        match self.interface_language {
+            InterfaceLanguage::German => format!(
+                "«{label}»: Quellen, Schlüsselbund-Geheimnisse und die lokale Historie dieses Kontos gehen verloren."
+            ),
+            InterfaceLanguage::English => format!(
+                "«{label}»: sources, keyring secrets, and the local history of this Account will go away."
+            ),
+        }
+    }
+    /// Armed source-removal question. Names the source and the loss of its local stock.
+    pub fn settings_source_removal_prompt(&self, label: &str) -> String {
+        match self.interface_language {
+            InterfaceLanguage::German => {
+                format!("«{label}»: der lokale Bestand dieser Quelle geht verloren.")
+            }
+            InterfaceLanguage::English => {
+                format!("«{label}»: the local stock of this source will go away.")
+            }
+        }
+    }
+    /// Extra clause when committing would drop a source-only **Account**.
+    pub fn settings_source_removal_account_leaves_clause(&self, account_label: &str) -> String {
+        match self.interface_language {
+            InterfaceLanguage::German => format!(
+                " Das Konto «{account_label}» verlässt die Liste und seine Geheimnisse gehen verloren."
+            ),
+            InterfaceLanguage::English => {
+                format!(" The Account «{account_label}» leaves the list and its secrets go.")
+            }
+        }
+    }
+    /// Extra clause when the source is the default of its **Context**. Names no successor.
+    pub fn settings_source_removal_default_goes_clause(&self) -> &'static str {
+        match self.interface_language {
+            InterfaceLanguage::German => " Der Standard dieses Kontexts geht verloren.",
+            InterfaceLanguage::English => " The default of this Context will go.",
+        }
+    }
+    /// Remove-account button in the active **InterfaceLanguage**.
+    pub fn settings_delete_account(&self) -> &'static str {
+        match self.interface_language {
+            InterfaceLanguage::German => "Konto löschen",
+            InterfaceLanguage::English => "Delete account",
+        }
+    }
+    /// Remove-source button that arms the source-removal question.
+    pub fn settings_remove_source(&self) -> &'static str {
+        match self.interface_language {
+            InterfaceLanguage::German => "Entfernen",
+            InterfaceLanguage::English => "Remove",
+        }
+    }
+    /// Empty calendar-source list in the active **InterfaceLanguage**.
+    pub fn settings_empty_sources(&self) -> &'static str {
+        match self.interface_language {
+            InterfaceLanguage::German => "Noch keine Quellen konfiguriert.",
+            InterfaceLanguage::English => "No sources configured yet.",
+        }
+    }
+    /// Rail line that counts calendar sources.
+    #[cfg_attr(not(test), allow(dead_code))]
+    pub fn rail_source_count(&self, total: usize, active: usize) -> String {
+        match self.interface_language {
+            InterfaceLanguage::German => format!("Quellen: {total} ({active} aktiv)"),
+            InterfaceLanguage::English => format!("Sources: {total} ({active} active)"),
+        }
+    }
+    /// Rail button that opens the command palette.
+    pub fn palette_rail_label(&self) -> &'static str {
+        match self.interface_language {
+            InterfaceLanguage::German => "Suche / Befehle (Ctrl+K)",
+            InterfaceLanguage::English => "Search / commands (Ctrl+K)",
+        }
+    }
+    /// Rail heading above the context filters.
+    #[cfg_attr(not(test), allow(dead_code))]
+    pub fn context_heading(&self) -> &'static str {
+        match self.interface_language {
+            InterfaceLanguage::German => "KONTEXT",
+            InterfaceLanguage::English => "CONTEXT",
+        }
+    }
+    /// Context filter the rail shows, in the active **InterfaceLanguage**.
+    pub fn context_filter_label(&self, filter: ContextFilter) -> &'static str {
+        match filter {
+            ContextFilter::All => match self.interface_language {
+                InterfaceLanguage::German => "Alle",
+                InterfaceLanguage::English => "All",
+            },
+            ContextFilter::Work => self.calendar_context_work(),
+            ContextFilter::Personal => self.calendar_context_personal(),
+        }
+    }
+    /// On/off switch in the active **InterfaceLanguage**.
+    pub fn settings_switch_label(&self, enabled: bool) -> &'static str {
+        match (self.interface_language, enabled) {
+            (InterfaceLanguage::English, true) => "On",
+            (InterfaceLanguage::English, false) => "Off",
+            (InterfaceLanguage::German, true) => "An",
+            (InterfaceLanguage::German, false) => "Aus",
+        }
+    }
+    /// Save button in the active **InterfaceLanguage**.
+    #[cfg_attr(not(test), allow(dead_code))]
+    pub fn settings_save_label(&self) -> &'static str {
+        match self.interface_language {
+            InterfaceLanguage::German => "Speichern",
+            InterfaceLanguage::English => "Save",
+        }
+    }
+    /// Settings failure the user can see, in the active **InterfaceLanguage**.
+    pub fn visible_failure(&self, message: &str) -> String {
+        let message = self.settings_shown_message(message);
+        let message = self.known_hub_backup_failure(&message);
+        match self.interface_language {
+            InterfaceLanguage::German => format!("Fehler: {message}"),
+            InterfaceLanguage::English => format!("Error: {message}"),
+        }
+    }
+    /// Known **HubBackup** failures, mapped when English is active.
+    pub(super) fn known_hub_backup_failure(&self, message: &str) -> String {
+        if self.interface_language != InterfaceLanguage::English {
+            return message.to_string();
+        }
+        if let Some(name) = hub_backup_quoted_name(message, "' gibt es schon") {
+            return format!("HubBackup '{name}' already exists");
+        }
+        if let Some(name) = hub_backup_quoted_name(message, "' fehlt") {
+            return format!("HubBackup '{name}' is missing");
+        }
+        match message {
+            "HubBackup-Name ist leer" => "HubBackup name is empty",
+            "HubBackup-Passphrase ist leer" => "HubBackup passphrase is empty",
+            "HubBackup-Passphrasen stimmen nicht überein" => "HubBackup passphrases do not match",
+            "HubBackup-Passphrase stimmt nicht" => "HubBackup passphrase is wrong",
+            "Datei ist kein HubBackup" => "File is not a HubBackup",
+            "Kein HubBackup-Import wartet auf Bestätigung" => {
+                "No HubBackup import is waiting for confirmation"
+            }
+            "Kein Hub-Verzeichnis für HubBackup" => "No Hub directory for a HubBackup",
+            other => other,
+        }
+        .to_string()
+    }
+    /// Teams sign-in button in the active **InterfaceLanguage**.
+    pub fn settings_open_teams_sign_in(&self) -> &'static str {
+        match self.interface_language {
+            InterfaceLanguage::German => "Teams-Anmeldung öffnen",
+            InterfaceLanguage::English => "Open Teams sign-in",
+        }
+    }
+    /// Stage status the user can see, in the active **InterfaceLanguage**.
+    pub fn visible_notice(&self, message: &str) -> String {
+        match self.interface_language {
+            InterfaceLanguage::German => format!("Hinweis: {message}"),
+            InterfaceLanguage::English => format!("Notice: {message}"),
+        }
+    }
+    /// Title of the open Hub section in the active **InterfaceLanguage**.
+    pub fn section_heading(&self) -> String {
+        match self.section {
+            HubSection::Today => self.today_heading().into(),
+            HubSection::Calendar => self.calendar_heading().into(),
+            HubSection::Chats => self.chats_heading().into(),
+            HubSection::Groups => match self.interface_language {
+                InterfaceLanguage::German => "Gruppen",
+                InterfaceLanguage::English => "Groups",
+            }
+            .into(),
+            HubSection::Channels => match self.interface_language {
+                InterfaceLanguage::German => "Kanäle",
+                InterfaceLanguage::English => "Channels",
+            }
+            .into(),
+            HubSection::Personen => match self.interface_language {
+                InterfaceLanguage::German => "Personen",
+                InterfaceLanguage::English => "People",
+            }
+            .into(),
+            HubSection::Calls => self.calls_heading().into(),
+            HubSection::Drafts => self.drafts_heading().into(),
+            HubSection::Settings => self.settings_rail_label(),
+        }
+    }
+}

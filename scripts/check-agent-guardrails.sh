@@ -74,7 +74,7 @@ if [[ ! -f "$UI_LITERAL_ALLOW" ]]; then
   echo "Missing $UI_LITERAL_ALLOW" >&2
   fail=1
 else
-  if rg -n --glob 'ui_*.rs' '\.child\("[^"]+"\)' crates/xbabel-app/src \
+  if rg -n --glob 'ui_*.rs' --glob 'ui_*/*.rs' --glob 'ui_*/*/*.rs' '\.child\("[^"]+"\)' crates/xbabel-app/src \
     | sed -E 's/^([^:]+):[0-9]+:/\1:/' \
     | sort -u >/tmp/xbabel-guard-ui-literal.txt 2>/dev/null; then
     grep -v -e '^#' -e '^$' "$UI_LITERAL_ALLOW" | sort -u >/tmp/xbabel-guard-ui-literal-allow.txt
@@ -221,6 +221,58 @@ if [[ -s /tmp/xbabel-guard-stale-spec.txt ]]; then
   cat /tmp/xbabel-guard-stale-spec.txt >&2
   fail=1
 fi
+fi
+
+echo "[guardrails] rust file ceilings (1200 lines; frozen files only shrink)"
+# Gesetz: docs/agents/file-shape.md. Zeilenzahl ist wc -l. vendor/ zählt nicht.
+CEILING_FILE="$ROOT/scripts/guard-allowlists/rust-file-ceilings.txt"
+LIMIT=1200
+if [[ ! -f "$CEILING_FILE" ]]; then
+  echo "Missing $CEILING_FILE" >&2
+  fail=1
+else
+  : >/tmp/xbabel-guard-ceilings-seen.txt
+  find crates -name '*.rs' -not -path '*/target/*' | sort >/tmp/xbabel-guard-rs-files.txt
+  while IFS= read -r file; do
+    lines=$(wc -l <"$file" | tr -d ' ')
+    recorded=$(awk -v p="$file" '$1 == p { print $2; exit }' "$CEILING_FILE")
+    if [[ -n "$recorded" ]]; then
+      printf '%s\n' "$file" >>/tmp/xbabel-guard-ceilings-seen.txt
+      if (( lines <= LIMIT )); then
+        echo "$file has $lines lines. Remove its ceiling row (limit is $LIMIT)." >&2
+        fail=1
+      elif (( lines != recorded )); then
+        echo "$file has $lines lines; ceiling is $recorded. Move the new behaviour into the sibling from docs/agents/code-matrix.md, then set the row to the new wc -l. Raising the file is refused." >&2
+        fail=1
+      fi
+    elif (( lines > LIMIT )); then
+      if [[ "$file" == "crates/xbabel-core/src/domain.rs" ]]; then
+        continue
+      fi
+      echo "$file has $lines lines and no ceiling row. Put the behaviour in a sibling under 1200 lines (docs/agents/code-matrix.md)." >&2
+      fail=1
+    fi
+  done </tmp/xbabel-guard-rs-files.txt
+  awk '$1 !~ /^#/ && NF >= 2 { print $1 }' "$CEILING_FILE" | sort >/tmp/xbabel-guard-ceilings-listed.txt
+  while IFS= read -r listed; do
+    [[ -n "$listed" ]] || continue
+    if ! grep -qx "$listed" /tmp/xbabel-guard-ceilings-seen.txt; then
+      echo "Ceiling row has no source file: $listed" >&2
+      fail=1
+    fi
+  done </tmp/xbabel-guard-ceilings-listed.txt
+  if git cat-file -e HEAD:"scripts/guard-allowlists/rust-file-ceilings.txt" 2>/dev/null; then
+    git show HEAD:scripts/guard-allowlists/rust-file-ceilings.txt >/tmp/xbabel-guard-ceilings-head.txt
+    awk '$1 !~ /^#/ && NF >= 2 { print $1, $2 }' "$CEILING_FILE" >/tmp/xbabel-guard-ceilings-now.txt
+    while read -r path now; do
+      [[ -n "$path" ]] || continue
+      old=$(awk -v p="$path" '$1 == p { print $2; exit }' /tmp/xbabel-guard-ceilings-head.txt)
+      if [[ -n "$old" && "$now" -gt "$old" ]]; then
+        echo "Ceiling for $path rose from $old to $now. Ceilings only shrink." >&2
+        fail=1
+      fi
+    done </tmp/xbabel-guard-ceilings-now.txt
+  fi
 fi
 
 if [[ "$fail" -ne 0 ]]; then

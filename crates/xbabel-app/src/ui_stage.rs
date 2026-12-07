@@ -140,6 +140,10 @@ impl XbabelHubView {
         }
         self.refresh_teams_graph_tokens();
         self.hub.refresh_live_inbox_at(local_hour);
+        let banner_before = self
+            .hub
+            .call_banner()
+            .map(|banner| (banner.account_id.clone(), banner.state));
         self.hub.follow_call_state();
         for alert in self.hub.take_message_alerts() {
             if alert.desktop {
@@ -165,6 +169,13 @@ impl XbabelHubView {
             if self.hub.hub_window_visible() {
                 cx.notify();
             }
+        }
+        let banner_after = self
+            .hub
+            .call_banner()
+            .map(|banner| (banner.account_id.clone(), banner.state));
+        if banner_before != banner_after && self.hub.hub_window_visible() {
+            cx.notify();
         }
         if self.hub.hub_window_visible()
             && (!due.is_empty() || self.hub.active_reminder().is_some())

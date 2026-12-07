@@ -1,0 +1,218 @@
+use super::*;
+
+#[cfg_attr(not(test), allow(dead_code))]
+pub fn conversation_transcript() -> TranscriptLayout {
+    TranscriptLayout {
+        stacked_lines: true,
+        line_background: None,
+        content_max_measure_px: shell_geometry().content_max_measure_px,
+    }
+}
+
+/// Own messages use the quiet gold wash. Other messages use the card surface.
+#[cfg_attr(not(test), allow(dead_code))]
+pub fn message_bubble(side: MessageSide) -> MessageBubblePaint {
+    let background = match side {
+        MessageSide::Own => ChromeRole::QuietGoldTint.color(),
+        MessageSide::Other => ChromeRole::Card.color(),
+    };
+    MessageBubblePaint { background }
+}
+
+/// The code card sits on the card surface. The source is monospace.
+/// A known language uses the muted syntax colors. An unknown language stays plain.
+#[cfg_attr(not(test), allow(dead_code))]
+pub fn code_block_card(language: Option<&str>) -> CodeBlockCardPaint {
+    CodeBlockCardPaint {
+        surface: ChromeRole::Card.color(),
+        source_family: "monospace",
+        syntax_colors: if language.is_some() { CODE_SYNTAX } else { &[] },
+        copy_fill: None,
+        copy_text: ChromeRole::Text.color(),
+    }
+}
+
+/// Splits a known-language source into muted syntax spans.
+/// An unknown language stays one plain span.
+pub fn code_syntax_spans(source: &str, language: Option<&str>) -> Vec<CodeSyntaxSpan> {
+    if language.is_none() {
+        return vec![CodeSyntaxSpan {
+            text: source.to_string(),
+            color: None,
+        }];
+    }
+    let mut spans = Vec::new();
+    let mut rest = source;
+    while !rest.is_empty() {
+        let ch = rest.chars().next().expect("remaining source");
+        let (kind, len) = if ch.is_ascii_alphabetic() || ch == '_' {
+            (
+                0,
+                rest.find(|c: char| !c.is_ascii_alphanumeric() && c != '_')
+                    .unwrap_or(rest.len()),
+            )
+        } else if ch.is_ascii_digit() {
+            (
+                1,
+                rest.find(|c: char| !c.is_ascii_digit())
+                    .unwrap_or(rest.len()),
+            )
+        } else {
+            (
+                2,
+                rest.find(|c: char| c.is_ascii_alphanumeric() || c == '_')
+                    .unwrap_or(rest.len()),
+            )
+        };
+        let (text, tail) = rest.split_at(len);
+        spans.push(CodeSyntaxSpan {
+            text: text.to_string(),
+            color: Some(CODE_SYNTAX[kind]),
+        });
+        rest = tail;
+    }
+    spans
+}
+
+/// A message column with no commit or enter exposes no filled gold role.
+#[cfg_attr(not(test), allow(dead_code))]
+pub fn message_column_actions(actions: &[MessageColumnAction]) -> Vec<ActionPaint> {
+    actions
+        .iter()
+        .map(|action| match action {
+            MessageColumnAction::Other => ActionPaint {
+                fill: None,
+                text: ChromeRole::Text.color(),
+            },
+        })
+        .collect()
+}
+
+pub fn status(role: StatusRole) -> StatusPaint {
+    match role {
+        StatusRole::Warning => StatusPaint {
+            color: PresenceStatusRole::Away.color(),
+            button_background: None,
+        },
+        StatusRole::Error => StatusPaint {
+            color: PresenceStatusRole::Busy.color(),
+            button_background: None,
+        },
+    }
+}
+
+pub fn status_banner_paint(role: StatusRole) -> StatusBannerPaint {
+    let text = status(role).color;
+    let rgb = match text {
+        SurfaceColor::Opaque(hex) => hex & 0x00FF_FFFF,
+        SurfaceColor::Wash(hex) => (hex >> 8) & 0x00FF_FFFF,
+    };
+    StatusBannerPaint {
+        background: SurfaceColor::Wash((rgb << 8) | 0x1F),
+        border: SurfaceColor::Wash((rgb << 8) | 0x4D),
+        text,
+    }
+}
+
+pub fn chat_list_pane_geometry() -> ChatListPaneGeometry {
+    ChatListPaneGeometry {
+        width_px: 300,
+        panel_bg: ObsidianElevation::Panel.color(),
+        selected_row_bg: ObsidianElevation::Elevated.color(),
+        selected_indicator_width_px: 2,
+        selected_indicator_color: ObsidianAccent::Champagne.color(),
+        unread_dot_size_px: 7,
+        unread_dot_color: ObsidianAccent::Champagne.color(),
+        avatar_size_px: 34,
+        provider_micro_badge_size_px: 15,
+        presence_dot_size_px: 8,
+        timestamp_font_family: "JetBrains Mono",
+    }
+}
+
+pub fn pro_stream_layout() -> ProStreamLayout {
+    ProStreamLayout {
+        left_aligned: true,
+        max_measure_px: 880,
+        canvas_bg: ObsidianElevation::Workspace.color(),
+        gutter_width_px: 30,
+        row_gap_px: 2,
+        grouped_pad_top_px: 2,
+        grouped_pad_bottom_px: 4,
+        avatar_size_px: 30,
+        timestamp_font_family: "JetBrains Mono",
+    }
+}
+
+pub fn pro_stream_message(side: MessageSide) -> ProStreamMessagePaint {
+    match side {
+        MessageSide::Own => ProStreamMessagePaint {
+            background: Some(ObsidianAccent::SubtleWash.color()),
+            accent_bar_width_px: 2,
+            accent_bar_color: Some(ObsidianAccent::Champagne.color()),
+            author_color: ObsidianAccent::Champagne.color(),
+            body_color: SurfaceColor::Opaque(0xE2_E7_EF),
+            timestamp_color: ObsidianText::Muted.color(),
+        },
+        MessageSide::Other => ProStreamMessagePaint {
+            background: None,
+            accent_bar_width_px: 2,
+            accent_bar_color: None,
+            author_color: ObsidianText::Primary.color(),
+            body_color: SurfaceColor::Opaque(0xE2_E7_EF),
+            timestamp_color: ObsidianText::Muted.color(),
+        },
+    }
+}
+
+pub fn pro_stream_code_card(language: Option<&str>) -> ProStreamCodeCardPaint {
+    ProStreamCodeCardPaint {
+        body_bg: ObsidianElevation::CodeBody.color(),
+        header_bg: ObsidianElevation::Elevated.color(),
+        border: ObsidianBorder::Default.color(),
+        header_divider: ObsidianBorder::Subtle.color(),
+        source_family: "JetBrains Mono",
+        language_color: ObsidianText::Muted.color(),
+        copy_text: ObsidianText::Secondary.color(),
+        copied_text: ObsidianAccent::Champagne.color(),
+        syntax_colors: if language.is_some() { CODE_SYNTAX } else { &[] },
+    }
+}
+
+pub fn composer_surface(focused: bool) -> ComposerSurfacePaint {
+    ComposerSurfacePaint {
+        background: ObsidianElevation::Elevated.color(),
+        border: if focused {
+            ObsidianAccent::Border.color()
+        } else {
+            ObsidianBorder::Default.color()
+        },
+        focus_ring: focused.then(|| ObsidianAccent::SubtleWash.color()),
+        identity_divider: ObsidianBorder::Subtle.color(),
+        identity_text: ObsidianText::Muted.color(),
+        identity_account_text: ObsidianText::Secondary.color(),
+        send_fill: ObsidianAccent::Champagne.color(),
+        send_text: ObsidianAccent::OnChampagne.color(),
+        draft_banner_bg: ObsidianElevation::Elevated.color(),
+        draft_banner_border: ObsidianAccent::Border.color(),
+        draft_badge_bg: ObsidianAccent::Tint.color(),
+        draft_badge_text: ObsidianAccent::Champagne.color(),
+    }
+}
+
+pub fn context_inspector_surface() -> ContextInspectorSurface {
+    ContextInspectorSurface {
+        width_px: 304,
+        panel_bg: ObsidianElevation::Panel.color(),
+        card_bg: ObsidianElevation::Elevated.color(),
+        card_hover_bg: ObsidianElevation::Hover.color(),
+        border_left: ObsidianBorder::Subtle.color(),
+        card_border: ObsidianBorder::Subtle.color(),
+        card_hover_border: ObsidianBorder::Default.color(),
+        header_height_px: 52,
+        avatar_size_px: 42,
+        event_bar_width_px: 3,
+        default_event_bar_color: ObsidianAccent::Champagne.color(),
+        mono_font_family: "JetBrains Mono",
+    }
+}

@@ -1,0 +1,83 @@
+# Code-Matrix
+
+Wohin ein Verhalten gehört. Zeilenzahlen stehen nicht hier. Eingefroren heisst: der Pfad steht in [`scripts/guard-allowlists/rust-file-ceilings.txt`](../../scripts/guard-allowlists/rust-file-ceilings.txt). Das Gesetz dazu ist [`file-shape.md`](file-shape.md).
+
+So suchst du:
+
+1. Begriff aus [`GLOSSARY.md`](../../GLOSSARY.md) nehmen (Conversation, Channel, Call, Person, Account, …).
+2. Die Zeile unten öffnen, nur diese Datei lesen.
+3. Ist die Datei eingefroren, das genannte Geschwister anlegen oder erweitern. Die Methode bleibt auf `HubController`, `XbabelHubView` oder dem Provider-Trait.
+
+Geschwister, die es noch nicht gibt, sind der Ort für den nächsten Change. Sie sind keine zweite öffentliche Oberfläche.
+
+## Hub-Kern
+
+| Verhalten | Datei | Geschwister, sobald eingefroren |
+| --- | --- | --- |
+| `HubController`-Typ, Boot, Sektion, Kontext | [`controller/mod.rs`](../../crates/xbabel-app/src/controller/mod.rs) | Hub-weite Tests nach [`controller/tests/`](../../crates/xbabel-app/src/controller/tests/): `boot`, `calendar`, `chats`, `calls`, `today`, `people`, `stage`, `slack`, `matrix`, `talk`, `plugin`, `palette`, `settings`, `hub` |
+| Conversation-Liste, Triage, Zeilen, Kanäle, Seiten | [`controller/chats/chat_list.rs`](../../crates/xbabel-app/src/controller/chats/chat_list.rs) | Typen bleiben in [`chats/mod.rs`](../../crates/xbabel-app/src/controller/chats/mod.rs) |
+| Provider anbinden, Session-Specs, Health | [`controller/chats/chat_providers.rs`](../../crates/xbabel-app/src/controller/chats/chat_providers.rs) | — |
+| Tray, Hotkeys, Presence-Wahl, Fenster sichtbar | [`controller/chats/hub_tray.rs`](../../crates/xbabel-app/src/controller/chats/hub_tray.rs) | Plattform bleibt `linux_tray.rs` / `linux_hotkeys.rs` |
+| Verzeichnis-Suche und Dropdown | [`controller/chats/directory.rs`](../../crates/xbabel-app/src/controller/chats/directory.rs) | — |
+| Offene Conversation, Composer, Inspector, Inbox | [`controller/chats/open_conversation.rs`](../../crates/xbabel-app/src/controller/chats/open_conversation.rs) | Senden: [`open_send.rs`](../../crates/xbabel-app/src/controller/chats/open_send.rs) |
+| Realtime, Tippen, Reaktionen, Bearbeiten, geplant | [`controller/chats/conversation_actions.rs`](../../crates/xbabel-app/src/controller/chats/conversation_actions.rs) | — |
+| Anruf aus der offenen Conversation vorbereiten | [`controller/chats/call_from_chat.rs`](../../crates/xbabel-app/src/controller/chats/call_from_chat.rs) | Platzieren bleibt `call.rs` |
+| Klingeln, Stumm, Kamera, Teilen, Bühnenbild | [`controller/chats/call_media.rs`](../../crates/xbabel-app/src/controller/chats/call_media.rs) | — |
+| Call platzieren, annehmen, ablehnen, auflegen | [`controller/call.rs`](../../crates/xbabel-app/src/controller/call.rs) | Tests nach `controller/call/tests.rs`. Produktion bleibt diese Datei |
+| Cockpit-Layout | [`controller/call_cockpit.rs`](../../crates/xbabel-app/src/controller/call_cockpit.rs) | Tests nach `controller/call_cockpit/tests.rs` |
+| Gespeicherte Hub-Call-Geräte | [`controller/hub_call_devices.rs`](../../crates/xbabel-app/src/controller/hub_call_devices.rs) | Tests in `controller/hub_call_devices_tests/` |
+| Anrufhistorie | [`controller/call_history.rs`](../../crates/xbabel-app/src/controller/call_history.rs) | unter 1200. Vor dem Anhängen `wc -l` |
+| Wählen | [`controller/dial.rs`](../../crates/xbabel-app/src/controller/dial.rs) | — |
+| Today | [`controller/today.rs`](../../crates/xbabel-app/src/controller/today.rs) | Tests in `controller/today_tests/`. Produktion bleibt diese Datei |
+| Kalender im Hub | [`controller/calendar.rs`](../../crates/xbabel-app/src/controller/calendar.rs) | unter 1200. Vor dem Anhängen `wc -l` |
+| Kalender-Katalog | [`controller/catalog_calendar.rs`](../../crates/xbabel-app/src/controller/catalog_calendar.rs) | das angefasste Katalogstück nach `controller/catalog_calendar/<area>.rs` |
+| Onboarding-Katalog | [`controller/catalog.rs`](../../crates/xbabel-app/src/controller/catalog.rs) | das angefasste Stück nach `controller/catalog/<provider>.rs` |
+| Person, Personenblatt, Neuer Chat | [`controller/people.rs`](../../crates/xbabel-app/src/controller/people.rs) | Tests in `controller/people_tests/`. Produktion bleibt diese Datei, solange der Change ein Blatt ist |
+| Adressbuch-Quelle | [`controller/address_book.rs`](../../crates/xbabel-app/src/controller/address_book.rs) | unter 1200. Vor dem Anhängen `wc -l` |
+| Suche | [`controller/search.rs`](../../crates/xbabel-app/src/controller/search.rs) | unter 1200. Vor dem Anhängen `wc -l` |
+| Entwürfe | [`controller/drafts.rs`](../../crates/xbabel-app/src/controller/drafts.rs) | unter 1200. Vor dem Anhängen `wc -l` |
+| Settings-Fläche | [`controller/settings.rs`](../../crates/xbabel-app/src/controller/settings.rs) | unter 1200. Vor dem Anhängen `wc -l` |
+| Settings-Bereiche | [`controller/settings_areas.rs`](../../crates/xbabel-app/src/controller/settings_areas.rs) | unter 1200. Vor dem Anhängen `wc -l` |
+| Konto-Liste und Konto-Commit | [`controller/settings_accounts.rs`](../../crates/xbabel-app/src/controller/settings_accounts.rs) | Tests in `controller/settings_accounts_tests/`. Produktion bleibt diese Datei |
+| Settings-Katalog, Studio, Sync | `controller/settings_catalog.rs`, `settings_studio.rs`, `settings_sync.rs` | — |
+| Satzkatalog InterfaceLanguage | [`controller/interface_language/`](../../crates/xbabel-app/src/controller/interface_language/) | `copy_google.rs`, `copy_chat_accounts.rs`, `copy_calendar.rs`, `copy_teams.rs`, `copy_hub.rs`. Methodenname bleibt der Schlüssel |
+| Teams-Session, Start, Graph | [`controller/session_lifecycle.rs`](../../crates/xbabel-app/src/controller/session_lifecycle.rs) | Tests in `controller/session_lifecycle_tests/`. Produktion bleibt diese Datei |
+| HubBackup | [`controller/hub_backup.rs`](../../crates/xbabel-app/src/controller/hub_backup.rs) | Tests in `controller/hub_backup_tests/` |
+| Rahmen, Stream, Palette, Stage, Startup | `frame.rs`, `stream.rs`, `palette.rs`, `stage.rs`, `startup.rs` | — |
+| Sichtbare Sätze ausserhalb des Katalogs | [`controller/connect_copy.rs`](../../crates/xbabel-app/src/controller/connect_copy.rs) | — |
+
+## Hub-Shell
+
+| Verhalten | Datei | Geschwister, sobald eingefroren |
+| --- | --- | --- |
+| Fenster, Rail, Topbar | [`main.rs`](../../crates/xbabel-app/src/main.rs) | Hyprland/X11/Tray-Klicks: [`shell_window.rs`](../../crates/xbabel-app/src/shell_window.rs) |
+| Check, MCP, Prozessstart | [`process_cmd.rs`](../../crates/xbabel-app/src/process_cmd.rs) | — |
+| Chat-Liste und Chat-Verlauf | [`ui_calendar/chat_list_column.rs`](../../crates/xbabel-app/src/ui_calendar/chat_list_column.rs), [`ui_calendar/chat_thread.rs`](../../crates/xbabel-app/src/ui_calendar/chat_thread.rs) | Suche und Inspector: `ui_calendar/chats.rs` |
+| Calls-Seite | [`ui_calendar/calls.rs`](../../crates/xbabel-app/src/ui_calendar/calls.rs) | — |
+| Today-Seite | [`ui_calendar/today.rs`](../../crates/xbabel-app/src/ui_calendar/today.rs), [`ui_calendar/today_slot.rs`](../../crates/xbabel-app/src/ui_calendar/today_slot.rs) | — |
+| Kalendergitter | [`ui_calendar/grids.rs`](../../crates/xbabel-app/src/ui_calendar/grids.rs), [`ui_calendar/week.rs`](../../crates/xbabel-app/src/ui_calendar/week.rs) | `render_center` bleibt in `ui_calendar/center.rs` |
+| Settings-Konten | [`ui_settings/accounts.rs`](../../crates/xbabel-app/src/ui_settings/accounts.rs) | Seitenrahmen: `ui_settings/studio.rs`. Onboarding-Formular: `ui_settings/studio_cards.rs` |
+| Call-Cockpit | [`ui_call_cockpit/dial.rs`](../../crates/xbabel-app/src/ui_call_cockpit/dial.rs) | Medienbühne: `ui_call_cockpit/media.rs`. Widgets: `ui_call_cockpit/widgets.rs` |
+| Personen, Entwürfe, Palette, Stage | `ui_people.rs`, `ui_drafts.rs`, `ui_palette.rs`, `ui_stage.rs` | — |
+| Fläche, Tokens, Schrift, Chrome | [`surface/mod.rs`](../../crates/xbabel-app/src/surface/mod.rs) | Tokens: `surface/chrome.rs`, `calendar.rs`, `conversation.rs`, `today.rs`, `drafts.rs`, `settings.rs`, `calls.rs` |
+| Tray, Hotkeys, D-Bus | `linux_tray.rs`, `linux_hotkeys.rs`, `linux_dbus.rs` | Plattform, nicht die Hub-Entscheidung. Tray-Zustand im Hub liegt bei `hub_tray` |
+| Gerätequelle des Rechners, Call-Bilder | `computer_call_devices.rs`, `call_pictures.rs` | — |
+
+Ein UI-Change, der eine Element-Id oder den Baum ändert, ist kein reiner Schnitt. Der Schnitt verschiebt ganze `render_*`-Funktionen und behält die Ids.
+
+## Provider und Kern
+
+| Verhalten | Datei | Geschwister, sobald eingefroren |
+| --- | --- | --- |
+| Domain-Typen | [`xbabel-core/src/domain.rs`](../../crates/xbabel-core/src/domain.rs) | keiner. Katalog, von der Decke ausgenommen |
+| Provider-Traits | [`xbabel-core/src/contracts.rs`](../../crates/xbabel-core/src/contracts.rs) | — |
+| Diagnose-Log | [`xbabel-core/src/diagnostics.rs`](../../crates/xbabel-core/src/diagnostics.rs) | das angefasste Stück nach `diagnostics/<topic>.rs` |
+| SQLite-Cache | [`xbabel-store/src/sqlite.rs`](../../crates/xbabel-store/src/sqlite.rs) | unter 1200. Vor dem Anhängen `wc -l` |
+| Teams Org ChatProvider | [`xbabel-teams/src/org_chat/mod.rs`](../../crates/xbabel-teams/src/org_chat/mod.rs) | Mapping: `org_message.rs` und `org_message_io.rs`. Directory-Transport: `org_directory.rs` |
+| Teams Org CallProvider | [`xbabel-teams/src/org_call.rs`](../../crates/xbabel-teams/src/org_call.rs) | Live-Adapter und Fake bleiben zwei Typen. Der angefasste Adapter zieht in `org_call_live.rs` oder `org_call_fake.rs` |
+| Teams Personal Chat | [`xbabel-teams/src/personal_chat.rs`](../../crates/xbabel-teams/src/personal_chat.rs) | derselbe Schnitt wie Org, erst wenn der Change das Mapping anfasst: `personal_message.rs` |
+| Teams Personal Call, Session, Presence | `personal_call.rs`, `session.rs`, `org_presence.rs`, `org_realtime.rs` | — |
+| Org-Call-Tests, Paging-Tests, Personal-List-Tests | `xbabel-teams/tests/org_call.rs`, `org_conversation_paging.rs`, `personal_list_and_gate.rs` | der nächste Test in eine neue Datei mit dem engeren Verhalten, nicht ans Ende |
+| Kalender, Mail, Slack, Matrix, Talk, SIP, Babelfish | je `src/` der Crate | eine Crate, ein Provider. Eine Datei über 900 Zeilen vor dem Anhängen messen |
+
+`vendor/teams-engine`, `imap-proto` und `libwebrtc` stehen nicht in dieser Matrix. Änderungen dort folgen dem Vendor-Schnitt, nicht diesem Geschwister-Namen.

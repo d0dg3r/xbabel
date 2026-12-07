@@ -821,6 +821,148 @@ async fn org_listing_marks_pinned_muted_and_hidden() {
 }
 
 #[tokio::test]
+async fn org_listing_hides_a_chat_teams_marked_hidden() {
+    use std::sync::Arc;
+
+    use xbabel_core::{AccountId, ChatProvider};
+    use xbabel_teams::org_chat::TeamsOrgLibraryChat;
+
+    #[derive(Clone)]
+    struct Shared(Arc<Canned>);
+
+    impl MessageTransport for Shared {
+        async fn send(&self, request: Request) -> ChatResult<ApiResponse> {
+            self.0.requests.lock().unwrap().push(request.clone());
+            Ok(ApiResponse {
+                status: 200,
+                body: self
+                    .0
+                    .answers
+                    .lock()
+                    .unwrap()
+                    .pop_front()
+                    .unwrap_or(json!({})),
+                retry_after: None,
+            })
+        }
+    }
+
+    let row = |id: &str, extra: Value| {
+        let mut conversation = json!({
+            "id": id,
+            "threadProperties": { "productThreadType": "OneToOneChat", "topic": id },
+            "lastMessage": { "content": "hi", "imdisplayname": "Ada", "originalarrivaltime": "1970-01-01T00:00:05Z" }
+        });
+        if let (Some(map), Some(Value::Object(extra))) = (conversation.as_object_mut(), Some(extra))
+        {
+            for (key, value) in extra {
+                map.insert(key, value);
+            }
+        }
+        conversation
+    };
+    let transport = Shared(Arc::new(Canned {
+        answers: Mutex::new(
+            vec![json!({
+                "conversations": [
+                    row("19:flag@unq.gbl.spaces", json!({"threadProperties": {"productThreadType": "OneToOneChat", "topic": "flag", "hidden": "true"}})),
+                    row("19:stale@unq.gbl.spaces", json!({"properties": {"unpinnedTime": 9_000}})),
+                    row("19:revived@unq.gbl.spaces", json!({"properties": {"unpinnedTime": 1_000}}))
+                ]
+            })]
+            .into(),
+        ),
+        requests: Mutex::new(Vec::new()),
+    }));
+    let provider = TeamsOrgLibraryChat::fetch_with_transport(
+        transport,
+        AccountId("teams-org".into()),
+        "emea",
+        "8:orgid:me",
+    )
+    .await
+    .expect("page");
+    assert!(provider.conversation_hidden("19:flag@unq.gbl.spaces"));
+    assert!(provider.conversation_hidden("19:stale@unq.gbl.spaces"));
+    assert!(!provider.conversation_hidden("19:revived@unq.gbl.spaces"));
+}
+
+#[tokio::test]
+async fn org_listing_omits_an_empty_meeting_and_a_left_chat() {
+    use std::sync::Arc;
+
+    use xbabel_core::{AccountId, ChatProvider};
+    use xbabel_teams::org_chat::TeamsOrgLibraryChat;
+
+    #[derive(Clone)]
+    struct Shared(Arc<Canned>);
+
+    impl MessageTransport for Shared {
+        async fn send(&self, request: Request) -> ChatResult<ApiResponse> {
+            self.0.requests.lock().unwrap().push(request.clone());
+            Ok(ApiResponse {
+                status: 200,
+                body: self
+                    .0
+                    .answers
+                    .lock()
+                    .unwrap()
+                    .pop_front()
+                    .unwrap_or(json!({})),
+                retry_after: None,
+            })
+        }
+    }
+
+    let transport = Shared(Arc::new(Canned {
+        answers: Mutex::new(
+            vec![json!({
+                "conversations": [
+                    {
+                        "id": "19:empty-meeting@thread.v2",
+                        "threadProperties": { "productThreadType": "Meeting", "topic": "Daily Meeting" },
+                        "properties": { "isemptyconversation": "True" },
+                        "lastMessage": { "content": "", "originalarrivaltime": "1970-01-01T00:00:05Z" }
+                    },
+                    {
+                        "id": "19:kept-meeting@thread.v2",
+                        "threadProperties": { "productThreadType": "Meeting", "topic": "Abstimmung" },
+                        "properties": { "isemptyconversation": "False" },
+                        "lastMessage": { "content": "hi", "originalarrivaltime": "1970-01-01T00:00:05Z" }
+                    },
+                    {
+                        "id": "19:left@unq.gbl.spaces",
+                        "threadProperties": {
+                            "productThreadType": "OneToOneChat",
+                            "topic": "Ada",
+                            "lastleaveat": "1700000000000"
+                        },
+                        "lastMessage": { "content": "hi", "originalarrivaltime": "1970-01-01T00:00:05Z" }
+                    }
+                ]
+            })]
+            .into(),
+        ),
+        requests: Mutex::new(Vec::new()),
+    }));
+    let provider = TeamsOrgLibraryChat::fetch_with_transport(
+        transport,
+        AccountId("teams-org".into()),
+        "emea",
+        "8:orgid:me",
+    )
+    .await
+    .expect("page");
+    let ids: Vec<_> = provider
+        .list_conversations()
+        .expect("list")
+        .into_iter()
+        .map(|chat| chat.id)
+        .collect();
+    assert_eq!(ids, ["19:kept-meeting@thread.v2"]);
+}
+
+#[tokio::test]
 async fn org_live_read_receipts_read_the_horizons() {
     use std::sync::Arc;
 

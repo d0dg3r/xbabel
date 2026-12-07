@@ -158,7 +158,11 @@ impl HubController {
                     return false;
                 };
                 (
-                    lists.inputs.iter().map(|device| device.key.clone()).collect(),
+                    lists
+                        .inputs
+                        .iter()
+                        .map(|device| device.key.clone())
+                        .collect(),
                     lists
                         .outputs
                         .iter()

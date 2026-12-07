@@ -1,0 +1,128 @@
+use super::*;
+
+pub fn calendar_page_header() -> TypePaint {
+    TypePaint {
+        family: "Inter",
+        weight: 600,
+        size_px: 20,
+        color: chrome_color(ChromeRole::Text),
+    }
+}
+
+pub fn calendar_body() -> TypePaint {
+    TypePaint {
+        family: "Inter",
+        weight: 400,
+        size_px: 14,
+        color: chrome_color(ChromeRole::Text),
+    }
+}
+
+pub fn calendar_meta() -> TypePaint {
+    TypePaint {
+        family: "Inter",
+        weight: 400,
+        size_px: 12,
+        color: calendar_role(ChromeRole::Muted),
+    }
+}
+
+/// Day, week, and month use the same quiet tint as the rail.
+pub fn calendar_view(state: NavigationState) -> NavigationPaint {
+    navigation(state)
+}
+
+pub fn calendar_card() -> SurfaceColor {
+    calendar_role(ChromeRole::Card)
+}
+
+pub fn calendar_action(action: CalendarAction) -> ActionPaint {
+    match action {
+        CalendarAction::CommitOrEnter => ActionPaint {
+            fill: Some(calendar_role(ChromeRole::FilledGold)),
+            text: calendar_role(ChromeRole::Navy),
+        },
+        CalendarAction::Secondary => ActionPaint {
+            fill: None,
+            text: calendar_role(ChromeRole::Text),
+        },
+    }
+}
+
+/// The front surface keeps the first commit-or-enter action filled.
+/// A later one is text, so gold stays a single button.
+pub fn calendar_front_actions(actions: &[CalendarAction]) -> Vec<ActionPaint> {
+    let mut filled = false;
+    actions
+        .iter()
+        .copied()
+        .map(|action| {
+            if action == CalendarAction::CommitOrEnter && !filled {
+                filled = true;
+                calendar_action(CalendarAction::CommitOrEnter)
+            } else if action == CalendarAction::CommitOrEnter {
+                calendar_action(CalendarAction::Secondary)
+            } else {
+                calendar_action(action)
+            }
+        })
+        .collect()
+}
+
+/// A CalendarSource color stays that source's color. It is not a chrome role.
+pub fn calendar_source_color(hex: u32) -> SurfaceColor {
+    SurfaceColor::Opaque(hex)
+}
+
+pub fn calendar_event_card(source_hex: u32, selected: bool) -> CalendarEventCardPaint {
+    let rgb = source_hex & 0x00FF_FFFF;
+    CalendarEventCardPaint {
+        left_bar_width_px: 3,
+        left_bar_color: SurfaceColor::Opaque(rgb),
+        fill: SurfaceColor::Wash((rgb << 8) | 0x24),
+        border: if selected {
+            ObsidianAccent::Champagne.color()
+        } else {
+            ObsidianBorder::Subtle.color()
+        },
+        title_color: ObsidianText::Primary.color(),
+        time_color: ObsidianText::Secondary.color(),
+        time_font_family: "JetBrains Mono",
+    }
+}
+
+/// Seven columns in the calendar week.
+pub fn calendar_week_grid_days() -> u8 {
+    7
+}
+
+pub fn calendar_today_line() -> TodayLinePaint {
+    TodayLinePaint {
+        color: ObsidianAccent::Champagne.color(),
+        fill: None,
+    }
+}
+
+pub fn calendar_obsidian_surface() -> CalendarObsidianSurface {
+    CalendarObsidianSurface {
+        sidebar_bg: ObsidianElevation::Panel.color(),
+        cell_bg: ObsidianElevation::Panel.color(),
+        out_of_month_bg: ObsidianElevation::Input.color(),
+        grid_border: ObsidianBorder::Subtle.color(),
+        card_border: ObsidianBorder::Default.color(),
+        now_line_color: calendar_today_line().color,
+        now_line_height_px: 2,
+        mono_font_family: "JetBrains Mono",
+    }
+}
+
+pub fn calendar_chrome() -> &'static [ChromeRole] {
+    &[
+        ChromeRole::Navy,
+        ChromeRole::Card,
+        ChromeRole::QuietGoldTint,
+        ChromeRole::Text,
+        ChromeRole::Muted,
+        ChromeRole::FilledGold,
+    ]
+}

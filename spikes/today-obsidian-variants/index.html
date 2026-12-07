@@ -1,0 +1,962 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>xbabel — Today Obsidian Craft Prototype (A / B / C)</title>
+<style>
+  :root {
+    --shell: #0A0C0F;
+    --workspace: #111419;
+    --panel: #14181F;
+    --elevated: #191E27;
+    --hover: #1E2430;
+    --active: #242B38;
+    --input: #0E1116;
+    --border-subtle: rgba(255, 255, 255, 0.055);
+    --border-default: rgba(255, 255, 255, 0.09);
+    --border-strong: rgba(255, 255, 255, 0.16);
+    --text-primary: #F3F5F8;
+    --text-secondary: #9BA3B0;
+    --text-muted: #636B78;
+    --gold: #D4A84B;
+    --gold-hover: #E0B65B;
+    --on-gold: #0A0C0F;
+    --gold-tint: rgba(212, 168, 75, 0.13);
+    --gold-wash: rgba(212, 168, 75, 0.05);
+    --gold-border: rgba(212, 168, 75, 0.30);
+    --online: #3FB97C;
+    --online-tint: rgba(63, 185, 124, 0.14);
+    --online-border: rgba(63, 185, 124, 0.35);
+    --away: #E09F3E;
+    --busy: #E05D5D;
+    --busy-tint: rgba(224, 93, 93, 0.16);
+    --teams: #8C9BF0;
+    --slack: #D98AA8;
+    --matrix: #7CC7A4;
+    --jitsi: #78B7E6;
+    --font-sans: Inter, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+    --font-mono: "JetBrains Mono", ui-monospace, SFMono-Regular, Menlo, monospace;
+  }
+
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  html, body {
+    height: 100%;
+    background: var(--shell);
+    color: var(--text-primary);
+    font-family: var(--font-sans);
+    font-size: 13px;
+    line-height: 1.45;
+    -webkit-font-smoothing: antialiased;
+    overflow: hidden;
+  }
+
+  /* App Shell */
+  .app {
+    display: flex;
+    flex-direction: column;
+    height: 100vh;
+    background: var(--shell);
+  }
+  .topbar {
+    height: 40px;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    padding: 0 14px 0 12px;
+    flex-shrink: 0;
+  }
+  .brand {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    font-weight: 600;
+    font-size: 13px;
+    color: var(--text-primary);
+  }
+  .brand-dot {
+    width: 8px; height: 8px; border-radius: 50%;
+    background: var(--gold);
+    box-shadow: 0 0 10px rgba(212, 168, 75, 0.55);
+  }
+  .context-pills {
+    display: flex;
+    align-items: center;
+    gap: 2px;
+    background: var(--input);
+    border: 1px solid var(--border-subtle);
+    border-radius: 7px;
+    padding: 2px;
+  }
+  .ctx-pill {
+    padding: 3px 10px;
+    border-radius: 5px;
+    font-size: 11.5px;
+    color: var(--text-secondary);
+    cursor: pointer;
+    border: 1px solid transparent;
+    background: transparent;
+  }
+  .ctx-pill.active {
+    background: var(--gold-tint);
+    border-color: var(--gold-border);
+    color: var(--gold);
+    font-weight: 500;
+  }
+  .search-pill {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    padding: 4px 10px;
+    border-radius: 7px;
+    background: var(--input);
+    border: 1px solid var(--border-default);
+    color: var(--text-muted);
+    font-size: 12px;
+    min-width: 210px;
+    justify-content: space-between;
+  }
+  .kbd {
+    font-family: var(--font-mono);
+    font-size: 10px;
+    padding: 1px 5px;
+    border-radius: 4px;
+    background: var(--elevated);
+    border: 1px solid var(--border-default);
+    color: var(--text-secondary);
+  }
+
+  .body-row {
+    display: flex;
+    flex: 1;
+    min-height: 0;
+    padding: 0 8px 8px 0;
+  }
+  .rail {
+    width: 52px;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    padding: 8px 0;
+    gap: 6px;
+    flex-shrink: 0;
+  }
+  .rail-btn {
+    width: 34px; height: 34px;
+    border-radius: 8px;
+    display: flex; align-items: center; justify-content: center;
+    color: var(--text-muted);
+    border: 1px solid transparent;
+    position: relative;
+  }
+  .rail-btn.active {
+    background: var(--gold-tint);
+    border-color: var(--gold-border);
+    color: var(--gold);
+  }
+  .rail-btn .badge {
+    position: absolute; top: 3px; right: 3px;
+    width: 6px; height: 6px; border-radius: 50%;
+    background: var(--gold);
+  }
+
+  .workspace {
+    flex: 1;
+    min-width: 0;
+    min-height: 0;
+    background: var(--workspace);
+    border: 1px solid var(--border-default);
+    border-radius: 10px;
+    overflow-y: auto;
+    padding: 20px 24px 86px 24px;
+  }
+
+  /* Shared Obsidian Components */
+  .container-a { max-width: 1120px; margin: 0 auto; display: flex; flex-direction: column; gap: 16px; }
+  .container-b { max-width: 1320px; margin: 0 auto; display: flex; flex-direction: column; gap: 16px; }
+  .container-c { max-width: 1160px; margin: 0 auto; display: flex; flex-direction: column; gap: 16px; height: calc(100vh - 130px); }
+
+  .day-header {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 16px;
+    padding-bottom: 12px;
+    border-bottom: 1px solid var(--border-subtle);
+  }
+  .day-title-group { display: flex; align-items: baseline; gap: 12px; }
+  .day-title { font-size: 20px; font-weight: 600; letter-spacing: -0.02em; }
+  .day-date { font-size: 13px; color: var(--text-secondary); }
+  .day-actions { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+  .stat-chip {
+    display: inline-flex; align-items: center; gap: 6px;
+    padding: 4px 10px; border-radius: 999px;
+    background: var(--panel); border: 1px solid var(--border-subtle);
+    font-size: 11.5px; color: var(--text-secondary);
+  }
+  .stat-chip strong { color: var(--text-primary); font-family: var(--font-mono); font-weight: 500; }
+  .btn-gold {
+    display: inline-flex; align-items: center; gap: 6px;
+    padding: 6px 12px; border-radius: 7px;
+    background: var(--gold); color: var(--on-gold);
+    font-weight: 600; font-size: 12px; border: none; cursor: pointer;
+    transition: background .12s;
+  }
+  .btn-gold:hover { background: var(--gold-hover); }
+  .btn-ghost {
+    display: inline-flex; align-items: center; gap: 6px;
+    padding: 5px 10px; border-radius: 7px;
+    background: var(--elevated); color: var(--text-primary);
+    font-size: 12px; font-weight: 500;
+    border: 1px solid var(--border-default); cursor: pointer;
+  }
+  .btn-ghost:hover { background: var(--hover); border-color: var(--border-strong); }
+  .btn-gold-tint {
+    display: inline-flex; align-items: center; gap: 6px;
+    padding: 5px 10px; border-radius: 7px;
+    background: var(--gold-tint); color: var(--gold);
+    font-size: 12px; font-weight: 500;
+    border: 1px solid var(--gold-border); cursor: pointer;
+  }
+  .btn-gold-tint:hover { background: var(--gold); color: var(--on-gold); }
+  .btn-danger {
+    display: inline-flex; align-items: center; gap: 6px;
+    padding: 6px 10px; border-radius: 7px;
+    background: var(--busy); color: #fff;
+    font-size: 12px; font-weight: 600; border: none; cursor: pointer;
+  }
+  .icon-btn {
+    width: 30px; height: 30px; border-radius: 7px;
+    display: inline-flex; align-items: center; justify-content: center;
+    background: var(--elevated); border: 1px solid var(--border-default);
+    color: var(--text-secondary); cursor: pointer;
+  }
+  .icon-btn:hover { background: var(--hover); color: var(--text-primary); }
+
+  /* Hero Slot */
+  .hero-card {
+    border-radius: 10px;
+    padding: 14px 16px;
+    background: linear-gradient(135deg, rgba(212, 168, 75, 0.08) 0%, var(--elevated) 55%);
+    border: 1px solid var(--gold-border);
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 16px;
+  }
+  .hero-card.live {
+    background: linear-gradient(135deg, rgba(63, 185, 124, 0.11) 0%, var(--elevated) 55%);
+    border-color: var(--online-border);
+  }
+  .hero-card.empty {
+    background: var(--panel);
+    border-color: var(--border-subtle);
+    padding: 10px 14px;
+  }
+  .hero-left { display: flex; flex-direction: column; gap: 4px; min-width: 0; }
+  .hero-eyebrow {
+    display: flex; align-items: center; gap: 8px;
+    font-size: 11px; color: var(--text-secondary);
+  }
+  .pill-live {
+    display: inline-flex; align-items: center; gap: 5px;
+    padding: 2px 8px; border-radius: 999px;
+    background: var(--online-tint); border: 1px solid var(--online-border);
+    color: var(--online); font-weight: 600; font-size: 10.5px;
+  }
+  .pill-countdown {
+    display: inline-flex; align-items: center; gap: 5px;
+    padding: 2px 8px; border-radius: 999px;
+    background: var(--gold-tint); border: 1px solid var(--gold-border);
+    color: var(--gold); font-family: var(--font-mono); font-size: 10.5px; font-weight: 500;
+  }
+  .pill-platform {
+    display: inline-flex; align-items: center; gap: 4px;
+    padding: 2px 7px; border-radius: 5px;
+    background: var(--input); border: 1px solid var(--border-subtle);
+    color: var(--text-secondary); font-size: 10.5px;
+  }
+  .hero-title { font-size: 15px; font-weight: 600; color: var(--text-primary); }
+  .hero-sub { font-size: 12px; color: var(--text-secondary); font-family: var(--font-mono); }
+  .dot-pulse {
+    width: 7px; height: 7px; border-radius: 50%; background: var(--online);
+    box-shadow: 0 0 8px var(--online);
+  }
+
+  /* Panels & Section Headers */
+  .panel {
+    background: var(--panel);
+    border: 1px solid var(--border-default);
+    border-radius: 10px;
+    padding: 14px;
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+    min-width: 0;
+  }
+  .panel-head {
+    display: flex; align-items: center; justify-content: space-between; gap: 8px;
+  }
+  .panel-title {
+    display: flex; align-items: center; gap: 7px;
+    font-size: 12.5px; font-weight: 600; color: var(--text-primary);
+  }
+  .count-pill {
+    font-family: var(--font-mono); font-size: 10.5px; font-weight: 600;
+    padding: 1px 7px; border-radius: 999px;
+    background: var(--gold-tint); border: 1px solid var(--gold-border);
+    color: var(--gold);
+  }
+  .count-pill.muted {
+    background: var(--elevated); border-color: var(--border-subtle); color: var(--text-secondary);
+  }
+
+  /* Agenda Rows */
+  .agenda-list { display: flex; flex-direction: column; gap: 6px; }
+  .agenda-row {
+    display: flex; align-items: center; gap: 12px;
+    padding: 10px 12px; border-radius: 8px;
+    background: var(--elevated);
+    border: 1px solid var(--border-subtle);
+    cursor: pointer;
+    transition: background .12s, border-color .12s;
+  }
+  .agenda-row:hover { background: var(--hover); border-color: var(--border-default); }
+  .agenda-row.past { opacity: 0.52; }
+  .agenda-row.past:hover { opacity: 0.85; }
+  .agenda-row.now {
+    background: linear-gradient(90deg, var(--gold-wash) 0%, var(--elevated) 40%);
+    border-color: var(--gold-border);
+  }
+  .source-bar { width: 3px; height: 26px; border-radius: 999px; flex-shrink: 0; }
+  .agenda-time {
+    width: 96px; flex-shrink: 0;
+    font-family: var(--font-mono); font-size: 11.5px; color: var(--text-secondary);
+  }
+  .agenda-main { flex: 1; min-width: 0; }
+  .agenda-title { font-size: 13px; font-weight: 500; color: var(--text-primary); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .agenda-meta { font-size: 11px; color: var(--text-muted); margin-top: 1px; }
+  .now-tag {
+    font-size: 10px; font-weight: 600; text-transform: uppercase; letter-spacing: 0.04em;
+    padding: 2px 6px; border-radius: 4px;
+    background: var(--gold-tint); color: var(--gold); border: 1px solid var(--gold-border);
+  }
+
+  /* Inspector */
+  .inspector {
+    background: var(--elevated);
+    border: 1px solid var(--gold-border);
+    border-radius: 10px;
+    padding: 16px;
+    display: flex; flex-direction: column; gap: 12px;
+  }
+  .rsvp-row { display: flex; gap: 6px; }
+  .rsvp-btn {
+    padding: 5px 10px; border-radius: 6px; font-size: 11.5px;
+    background: var(--panel); border: 1px solid var(--border-default); color: var(--text-secondary); cursor: pointer;
+  }
+  .rsvp-btn.active { background: var(--gold-tint); border-color: var(--gold-border); color: var(--gold); font-weight: 500; }
+
+  /* Unread Rows */
+  .unread-list { display: flex; flex-direction: column; gap: 6px; }
+  .unread-row {
+    display: flex; align-items: flex-start; gap: 10px;
+    padding: 9px 10px; border-radius: 8px;
+    background: var(--elevated);
+    border: 1px solid var(--border-subtle);
+    cursor: pointer;
+    transition: background .12s, border-color .12s;
+  }
+  .unread-row:hover { background: var(--hover); border-color: var(--border-default); }
+  .avatar-wrap { position: relative; flex-shrink: 0; }
+  .avatar {
+    width: 30px; height: 30px; border-radius: 50%;
+    background: var(--active); border: 1px solid var(--border-default);
+    display: flex; align-items: center; justify-content: center;
+    font-size: 11px; font-weight: 600; color: var(--text-primary);
+  }
+  .provider-dot {
+    position: absolute; right: -2px; bottom: -2px;
+    width: 14px; height: 14px; border-radius: 50%;
+    border: 1.5px solid var(--elevated);
+    display: flex; align-items: center; justify-content: center;
+    font-size: 8px; font-weight: 700; color: #0A0C0F;
+  }
+  .unread-body { flex: 1; min-width: 0; }
+  .unread-top { display: flex; align-items: center; justify-content: space-between; gap: 6px; }
+  .unread-name { font-size: 12.5px; font-weight: 600; color: var(--text-primary); truncate: true; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .unread-preview { font-size: 11.5px; color: var(--text-secondary); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; margin-top: 2px; }
+
+  /* RSS / News */
+  .rss-filters { display: flex; gap: 4px; flex-wrap: wrap; }
+  .rss-chip {
+    padding: 2px 8px; border-radius: 999px; font-size: 11px;
+    background: var(--input); border: 1px solid var(--border-subtle);
+    color: var(--text-secondary); cursor: pointer;
+  }
+  .rss-chip.active {
+    background: var(--gold-tint); border-color: var(--gold-border); color: var(--gold); font-weight: 500;
+  }
+  .rss-list { display: flex; flex-direction: column; gap: 6px; }
+  .rss-row {
+    display: flex; flex-direction: column; gap: 3px;
+    padding: 9px 10px; border-radius: 8px;
+    background: var(--elevated); border: 1px solid var(--border-subtle);
+    cursor: pointer; transition: background .12s, border-color .12s;
+  }
+  .rss-row:hover { background: var(--hover); border-color: var(--border-default); }
+  .rss-row.read { opacity: 0.55; }
+  .rss-meta { display: flex; align-items: center; justify-content: space-between; gap: 8px; font-size: 10.5px; color: var(--text-muted); }
+  .rss-source { display: inline-flex; align-items: center; gap: 5px; font-weight: 500; color: var(--text-secondary); }
+  .rss-dot { width: 6px; height: 6px; border-radius: 50%; background: var(--gold); }
+  .rss-title { font-size: 12.5px; font-weight: 500; color: var(--text-primary); line-height: 1.35; }
+
+  /* Empty State */
+  .empty-box {
+    display: flex; flex-direction: column; align-items: center; justify-content: center;
+    gap: 8px; padding: 28px 16px; text-align: center;
+    border-radius: 8px; background: var(--input); border: 1px dashed var(--border-default);
+    color: var(--text-muted); font-size: 12px;
+  }
+  .empty-icon {
+    width: 36px; height: 36px; border-radius: 50%;
+    background: var(--elevated); border: 1px solid var(--border-default);
+    display: flex; align-items: center; justify-content: center; color: var(--text-muted);
+  }
+
+  /* Layout Grids per Variant */
+  .grid-a {
+    display: grid;
+    grid-template-columns: minmax(0, 1.55fr) minmax(320px, 1fr);
+    gap: 18px;
+    align-items: start;
+  }
+  .col-stack { display: flex; flex-direction: column; gap: 14px; min-width: 0; }
+
+  .grid-b {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 14px;
+    align-items: start;
+  }
+  @media (max-width: 1080px) { .grid-b { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+
+  .grid-c {
+    display: grid;
+    grid-template-columns: minmax(0, 1.35fr) minmax(350px, 1fr);
+    gap: 18px;
+    flex: 1;
+    min-height: 0;
+  }
+  .seg-tabs {
+    display: flex; gap: 2px; padding: 3px; border-radius: 8px;
+    background: var(--input); border: 1px solid var(--border-subtle);
+  }
+  .seg-tab {
+    flex: 1; display: inline-flex; align-items: center; justify-content: center; gap: 6px;
+    padding: 6px 8px; border-radius: 6px; font-size: 12px; font-weight: 500;
+    color: var(--text-secondary); background: transparent; border: 1px solid transparent; cursor: pointer;
+  }
+  .seg-tab.active {
+    background: var(--gold-tint); border-color: var(--gold-border); color: var(--gold);
+  }
+
+  /* Quick Focus Card (Variant B) */
+  .focus-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+  .focus-tile {
+    padding: 10px; border-radius: 8px; background: var(--elevated); border: 1px solid var(--border-subtle);
+    display: flex; flex-direction: column; gap: 4px;
+  }
+  .focus-label { font-size: 10.5px; color: var(--text-muted); }
+  .focus-val { font-family: var(--font-mono); font-size: 12.5px; color: var(--text-primary); font-weight: 500; }
+
+  /* Floating Prototype Bar */
+  .proto-bar {
+    position: fixed;
+    bottom: 14px;
+    left: 50%;
+    transform: translateX(-50%);
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    padding: 7px 12px;
+    border-radius: 999px;
+    background: rgba(15, 18, 24, 0.94);
+    border: 1px solid var(--border-strong);
+    box-shadow: 0 12px 32px rgba(0,0,0,0.55);
+    backdrop-filter: blur(12px);
+    z-index: 100;
+    flex-wrap: wrap;
+    max-width: 96vw;
+  }
+  .proto-group { display: flex; align-items: center; gap: 4px; }
+  .proto-sep { width: 1px; height: 18px; background: var(--border-default); }
+  .proto-label { font-size: 10.5px; color: var(--text-muted); margin-right: 3px; text-transform: uppercase; letter-spacing: 0.04em; }
+  .proto-btn {
+    padding: 4px 10px; border-radius: 999px; font-size: 11.5px;
+    background: transparent; color: var(--text-secondary);
+    border: 1px solid transparent; cursor: pointer;
+  }
+  .proto-btn:hover { background: var(--hover); color: var(--text-primary); }
+  .proto-btn.active {
+    background: var(--gold-tint); border-color: var(--gold-border); color: var(--gold); font-weight: 600;
+  }
+
+  .toast {
+    position: fixed; top: 52px; right: 20px;
+    padding: 8px 12px; border-radius: 8px;
+    background: var(--elevated); border: 1px solid var(--gold-border);
+    color: var(--text-primary); font-size: 12px;
+    box-shadow: 0 8px 24px rgba(0,0,0,0.45);
+    opacity: 0; pointer-events: none; transition: opacity .18s;
+    z-index: 200;
+  }
+  .toast.show { opacity: 1; }
+  svg.ico { width: 14px; height: 14px; stroke: currentColor; fill: none; stroke-width: 1.75; stroke-linecap: round; stroke-linejoin: round; flex-shrink: 0; }
+</style>
+</head>
+<body>
+<div class="app">
+  <div class="topbar">
+    <div class="brand">
+      <span class="brand-dot"></span>
+      <span>xbabel</span>
+      <span style="color:var(--text-muted);font-weight:400;font-size:11.5px;margin-left:4px;">PROTOTYPE · Today Obsidian</span>
+    </div>
+    <div class="context-pills">
+      <button class="ctx-pill active">Arbeit</button>
+      <button class="ctx-pill">Alle</button>
+      <button class="ctx-pill">Privat</button>
+    </div>
+    <div class="search-pill">
+      <span>Suchen oder Befehl…</span>
+      <span class="kbd">Ctrl+K</span>
+    </div>
+  </div>
+
+  <div class="body-row">
+    <nav class="rail">
+      <div class="rail-btn active" title="Heute">
+        <svg class="ico" viewBox="0 0 24 24"><circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.93 4.93l1.41 1.41M17.66 17.66l1.41 1.41M2 12h2M20 12h2M6.34 17.66l-1.41 1.41M19.07 4.93l-1.41 1.41"/></svg>
+      </div>
+      <div class="rail-btn" title="Kalender">
+        <svg class="ico" viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="18" rx="2"/><path d="M16 2v4M8 2v4M3 10h18"/></svg>
+      </div>
+      <div class="rail-btn" title="Chats">
+        <svg class="ico" viewBox="0 0 24 24"><path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/></svg>
+        <span class="badge"></span>
+      </div>
+      <div class="rail-btn" title="Calls">
+        <svg class="ico" viewBox="0 0 24 24"><path d="M22 16.92v3a2 2 0 0 1-2.18 2 19.79 19.79 0 0 1-8.63-3.07 19.5 19.5 0 0 1-6-6 19.79 19.79 0 0 1-3.07-8.67A2 2 0 0 1 4.11 2h3a2 2 0 0 1 2 1.72c.127.96.361 1.903.7 2.81a2 2 0 0 1-.45 2.11L8.09 9.91a16 16 0 0 0 6 6l1.27-1.27a2 2 0 0 1 2.11-.45c.907.339 1.85.573 2.81.7A2 2 0 0 1 22 16.92z"/></svg>
+      </div>
+      <div class="rail-btn" title="Entwürfe">
+        <svg class="ico" viewBox="0 0 24 24"><path d="M12 3l1.9 5.8L20 10.7l-5.2 2.4L12.9 19l-1.9-5.9L5.8 10.7l5.2-1.9z"/></svg>
+      </div>
+    </nav>
+
+    <main class="workspace" id="root"></main>
+  </div>
+</div>
+
+<div class="proto-bar" id="proto-bar"></div>
+<div class="toast" id="toast"></div>
+
+<script>
+const ICONS = {
+  video: `<svg class="ico" viewBox="0 0 24 24"><path d="m22 8-6 4 6 4V8Z"/><rect x="2" y="6" width="14" height="12" rx="2"/></svg>`,
+  calPlus: `<svg class="ico" viewBox="0 0 24 24"><path d="M8 2v4M16 2v4M21 13V6a2 2 0 0 0-2-2H5a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h8M3 10h18M16 19h6M19 16v6"/></svg>`,
+  cal: `<svg class="ico" viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="18" rx="2"/><path d="M16 2v4M8 2v4M3 10h18"/></svg>`,
+  chat: `<svg class="ico" viewBox="0 0 24 24"><path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/></svg>`,
+  rss: `<svg class="ico" viewBox="0 0 24 24"><path d="M4 11a9 9 0 0 1 9 9"/><path d="M4 4a16 16 0 0 1 16 16"/><circle cx="5" cy="19" r="1"/></svg>`,
+  sparkles: `<svg class="ico" viewBox="0 0 24 24"><path d="m12 3-1.9 5.8a2 2 0 0 1-1.3 1.3L3 12l5.8 1.9a2 2 0 0 1 1.3 1.3L12 21l1.9-5.8a2 2 0 0 1 1.3-1.3L21 12l-5.8-1.9a2 2 0 0 1-1.3-1.3Z"/></svg>`,
+  mic: `<svg class="ico" viewBox="0 0 24 24"><path d="M12 2a3 3 0 0 0-3 3v7a3 3 0 0 0 6 0V5a3 3 0 0 0-3-3Z"/><path d="M19 10v2a7 7 0 0 1-14 0v-2M12 19v3"/></svg>`,
+  phoneOff: `<svg class="ico" viewBox="0 0 24 24"><path d="M10.68 13.31a16 16 0 0 0 3.41 2.6l1.27-1.27a2 2 0 0 1 2.11-.45 12.84 12.84 0 0 0 2.81.7 2 2 0 0 1 1.72 2v3a2 2 0 0 1-2.18 2 19.79 19.79 0 0 1-8.63-3.07 19.42 19.42 0 0 1-3.33-2.67m-2.67-3.34a19.79 19.79 0 0 1-3.07-8.63A2 2 0 0 1 4.11 2h3a2 2 0 0 1 2 1.72 12.84 12.84 0 0 0 .7 2.81 2 2 0 0 1-.45 2.11L8.09 9.91"/><line x1="22" y1="2" x2="2" y2="22"/></svg>`,
+  check: `<svg class="ico" viewBox="0 0 24 24"><path d="M20 6 9 17l-5-5"/></svg>`,
+  ext: `<svg class="ico" viewBox="0 0 24 24"><path d="M15 3h6v6M10 14 21 3M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6"/></svg>`,
+  clock: `<svg class="ico" viewBox="0 0 24 24"><circle cx="12" cy="12" r="10"/><polyline points="12 6 12 12 16 14"/></svg>`,
+  arrowLeft: `<svg class="ico" viewBox="0 0 24 24"><path d="m12 19-7-7 7-7M19 12H5"/></svg>`
+};
+
+const DATA = {
+  agenda: [
+    { id: 'e1', time: '09:00–09:30', title: 'Daily Standup Platform', sourceColor: '#8C9BF0', status: 'past', platform: 'Teams', rsvp: 'Zugesagt', location: 'Teams-Meeting', desc: 'Sprint-Sync, Blocker und Releases.' },
+    { id: 'e2', time: '10:30–11:15', title: 'Architektur-Review: Hub Modules', sourceColor: '#D4A84B', status: 'now', platform: 'Teams', rsvp: 'Zugesagt', location: 'Teams-Meeting', desc: 'ADR-0030 durchgehen & letzte Schnittstellen festziehen.' },
+    { id: 'e3', time: '13:00–13:45', title: '1:1 mit Ada Lovelace', sourceColor: '#7CC7A4', status: 'upcoming', platform: 'Jitsi', rsvp: 'Zugesagt', location: 'meet.jit.si/xbabel-1to1', desc: 'Roadmap Q1 & Feedback zur Call-Cockpit-UI.' },
+    { id: 'e4', time: '15:00–16:00', title: 'Fokusblock: Rust GPUI Polish', sourceColor: '#78B7E6', status: 'upcoming', platform: null, rsvp: 'Zugesagt', location: 'Kein Link', desc: 'Ungestörte Implementierungszeit.' },
+    { id: 'e5', time: '16:30–17:00', title: 'Homelab Infra Check-in', sourceColor: '#D98AA8', status: 'upcoming', platform: 'Meet', rsvp: 'Vorbehalt', location: 'Google Meet', desc: 'Proxmox + Vault Cert Rotation prüfen.' }
+  ],
+  unread: [
+    { id: 'c1', name: 'Ada Lovelace', initials: 'AL', provider: 'T', providerColor: '#8C9BF0', badge: 'Arbeit', count: 3, preview: 'Die neue Floating-Dock im Call Cockpit sieht mega sauber aus!' },
+    { id: 'c2', name: 'Platform Engineering', initials: 'PE', provider: 'S', providerColor: '#D98AA8', badge: 'Slack', count: 5, preview: 'Deployment auf Staging durch, Latenz bei 14ms.' },
+    { id: 'c3', name: 'Linus Torvalds', initials: 'LT', provider: 'M', providerColor: '#7CC7A4', badge: 'Matrix', count: 1, preview: 'Schau dir mal den Diff in session_lifecycle.rs an.' },
+    { id: 'c4', name: 'Jo Example', initials: 'JM', provider: 'T', providerColor: '#8C9BF0', badge: 'Teams', count: 2, preview: 'Können wir das 15:00 Meeting um 15 Min schieben?' }
+  ],
+  drafts: [
+    { id: 'd1', summary: 'Antwort an Ada Lovelace: „Danke, Today-Screen folgt direkt als Nächstes…“' },
+    { id: 'd2', summary: 'Follow-up an Platform Engineering: „Release Notes für v0.9 sind bereit“' }
+  ],
+  rss: [
+    { id: 'r1', source: 'Heise Online', cat: 'Tech', age: '14 Min.', title: 'Rust 1.94 bringt schnellere inkrementelle Link-Zeiten unter Linux', read: false },
+    { id: 'r2', source: 'Hacker News', cat: 'Dev', age: '42 Min.', title: 'Why GPU-accelerated desktop UIs are replacing Electron in 2026', read: false },
+    { id: 'r3', source: 'LWN.net', cat: 'Linux', age: '1 Std.', title: 'Wayland PipeWire screen-capture portal improvements in wlroots', read: false },
+    { id: 'r4', source: 'Golem.de', cat: 'Security', age: '2 Std.', title: 'OpenSSL & BoringSSL Symbol-Kollisionen sauber im Linker isolieren', read: false },
+    { id: 'r5', source: 'Lobsters', cat: 'Dev', age: '3 Std.', title: 'Designing calm dark interfaces: contrast ladders over pure black', read: true }
+  ]
+};
+
+const params = new URLSearchParams(location.search);
+const state = {
+  variant: ['A','B','C'].includes(params.get('variant')) ? params.get('variant') : 'A',
+  slot: 'event', // event | call | stage | empty
+  emptyDay: false,
+  showRss: true,
+  rssCat: 'Alle',
+  cTab: 'unread', // unread | news | drafts
+  selectedEventId: null
+};
+
+function notify(msg) {
+  const el = document.getElementById('toast');
+  el.textContent = msg;
+  el.classList.add('show');
+  clearTimeout(notify._t);
+  notify._t = setTimeout(() => el.classList.remove('show'), 2200);
+}
+
+function setVariant(v) {
+  state.variant = v;
+  const url = new URL(location.href);
+  url.searchParams.set('variant', v);
+  history.replaceState(null, '', url);
+  render();
+}
+
+function renderHero() {
+  if (state.slot === 'empty' || state.emptyDay) {
+    return `
+      <div class="hero-card empty">
+        <div style="display:flex;align-items:center;gap:10px;color:var(--text-secondary);">
+          <span style="color:var(--online);display:flex;">${ICONS.check}</span>
+          <span>Keine weiteren Meetings zum Beitreten heute — freier Fokus.</span>
+        </div>
+        <span class="stat-chip">${ICONS.clock} Nächster freier Block: <strong>jetzt</strong></span>
+      </div>`;
+  }
+  if (state.slot === 'call') {
+    return `
+      <div class="hero-card live">
+        <div class="hero-left">
+          <div class="hero-eyebrow">
+            <span class="pill-live"><span class="dot-pulse"></span> Live Call · 08:42</span>
+            <span class="pill-platform">Teams Org</span>
+          </div>
+          <div class="hero-title">1:1 Call mit Ada Lovelace</div>
+        </div>
+        <div style="display:flex;align-items:center;gap:6px;">
+          <button class="icon-btn" onclick="notify('Stummschalten umgeschaltet')" title="Stummschalten">${ICONS.mic}</button>
+          <button class="btn-ghost" onclick="notify('Zurück zum Call Cockpit')">Zum Call</button>
+          <button class="btn-danger" onclick="notify('Call beendet')">${ICONS.phoneOff} Auflegen</button>
+        </div>
+      </div>`;
+  }
+  if (state.slot === 'stage') {
+    return `
+      <div class="hero-card live">
+        <div class="hero-left">
+          <div class="hero-eyebrow">
+            <span class="pill-live"><span class="dot-pulse"></span> MeetingStage läuft</span>
+            <span class="pill-platform">Jitsi</span>
+          </div>
+          <div class="hero-title">Architektur-Review: Hub Modules</div>
+        </div>
+        <button class="btn-danger" onclick="notify('MeetingStage verlassen')">Verlassen</button>
+      </div>`;
+  }
+  return `
+    <div class="hero-card">
+      <div class="hero-left">
+        <div class="hero-eyebrow">
+          <span class="pill-countdown">${ICONS.clock} Läuft · noch 32 Min.</span>
+          <span class="pill-platform">${ICONS.video} Teams</span>
+          <span class="hero-sub">10:30–11:15</span>
+        </div>
+        <div class="hero-title">Architektur-Review: Hub Modules</div>
+      </div>
+      <button class="btn-gold" onclick="notify('Beitritt zu Architektur-Review gestartet')">
+        ${ICONS.video} Beitreten
+      </button>
+    </div>`;
+}
+
+function renderAgendaOrInspector() {
+  if (state.selectedEventId) {
+    const ev = DATA.agenda.find(e => e.id === state.selectedEventId);
+    if (ev) {
+      return `
+        <div class="inspector">
+          <div class="panel-head">
+            <button class="btn-ghost" onclick="state.selectedEventId=null;render()">${ICONS.arrowLeft} Zur Agenda</button>
+            <span class="pill-platform">${ev.location}</span>
+          </div>
+          <div>
+            <div style="font-size:15px;font-weight:600;">${ev.title}</div>
+            <div style="font-family:var(--font-mono);font-size:12px;color:var(--text-secondary);margin-top:3px;">Heute · ${ev.time}</div>
+          </div>
+          <p style="font-size:12.5px;color:var(--text-secondary);">${ev.desc}</p>
+          <div style="display:flex;align-items:center;justify-content:space-between;gap:10px;padding-top:6px;border-top:1px solid var(--border-subtle);">
+            <div class="rsvp-row">
+              ${['Zugesagt','Vorbehalt','Abgelehnt'].map(r => `
+                <button class="rsvp-btn ${ev.rsvp===r?'active':''}" onclick="DATA.agenda.find(x=>x.id==='${ev.id}').rsvp='${r}';render();notify('RSVP: ${r}')">${r}</button>
+              `).join('')}
+            </div>
+            ${ev.platform && ev.status !== 'past' ? `<button class="btn-gold" onclick="notify('Beitritt zu ${ev.title}')">${ICONS.video} Beitreten</button>` : ''}
+          </div>
+        </div>`;
+    }
+  }
+  const items = state.emptyDay ? [] : DATA.agenda;
+  return `
+    <div class="panel">
+      <div class="panel-head">
+        <div class="panel-title">${ICONS.cal} Agenda</div>
+        <span class="count-pill muted">${items.length} Termine</span>
+      </div>
+      ${items.length === 0 ? `
+        <div class="empty-box">
+          <div class="empty-icon">${ICONS.cal}</div>
+          <div>Der Tag ist frei — keine Termine im aktiven Kontext.</div>
+        </div>
+      ` : `
+        <div class="agenda-list">
+          ${items.map(ev => `
+            <div class="agenda-row ${ev.status}" onclick="state.selectedEventId='${ev.id}';render()">
+              <div class="source-bar" style="background:${ev.sourceColor};"></div>
+              <div class="agenda-time">${ev.time}</div>
+              <div class="agenda-main">
+                <div class="agenda-title">${ev.title}</div>
+                <div class="agenda-meta">${ev.location}</div>
+              </div>
+              ${ev.status === 'now' ? `<span class="now-tag">Jetzt</span>` : ''}
+              ${ev.platform ? `<span class="pill-platform">${ICONS.video} ${ev.platform}</span>` : ''}
+            </div>
+          `).join('')}
+        </div>
+      `}
+    </div>`;
+}
+
+function renderUnreadPanel(bare = false) {
+  const rows = state.emptyDay ? [] : DATA.unread;
+  const total = rows.reduce((a, b) => a + b.count, 0);
+  const content = rows.length === 0 ? `
+    <div class="empty-box">
+      <div class="empty-icon">${ICONS.chat}</div>
+      <div>Nichts ungelesen — Inbox ist sauber.</div>
+    </div>
+  ` : `
+    <div class="unread-list">
+      ${rows.map(c => `
+        <div class="unread-row" onclick="notify('Öffne Chat: ${c.name}')">
+          <div class="avatar-wrap">
+            <div class="avatar">${c.initials}</div>
+            <div class="provider-dot" style="background:${c.providerColor};">${c.provider}</div>
+          </div>
+          <div class="unread-body">
+            <div class="unread-top">
+              <span class="unread-name">${c.name}</span>
+              <span class="count-pill">${c.count}</span>
+            </div>
+            <div class="unread-preview">${c.preview}</div>
+          </div>
+        </div>
+      `).join('')}
+    </div>`;
+  if (bare) return content;
+  return `
+    <div class="panel">
+      <div class="panel-head">
+        <div class="panel-title">${ICONS.chat} Ungelesen</div>
+        <span class="count-pill ${total===0?'muted':''}">${total}</span>
+      </div>
+      ${content}
+    </div>`;
+}
+
+function renderDraftsPanel(bare = false) {
+  if (state.emptyDay) {
+    return bare ? `<div class="empty-box"><div class="empty-icon">${ICONS.sparkles}</div><div>Keine offenen Babelfish-Entwürfe.</div></div>` : '';
+  }
+  const inner = `
+    <div class="unread-list">
+      ${DATA.drafts.map(d => `
+        <div class="rss-row" onclick="notify('Öffne Babelfish-Entwürfe')">
+          <div class="rss-title" style="font-size:12px;color:var(--text-secondary);">${d.summary}</div>
+        </div>
+      `).join('')}
+    </div>
+    <button class="btn-gold-tint" style="align-self:flex-start;" onclick="notify('Wechsle zu Entwürfe')">Entwürfe öffnen</button>`;
+  if (bare) return inner;
+  return `
+    <div class="panel">
+      <div class="panel-head">
+        <div class="panel-title"><span style="color:var(--gold);display:flex;">${ICONS.sparkles}</span> Babelfish-Entwürfe</div>
+        <span class="count-pill">${DATA.drafts.length}</span>
+      </div>
+      ${inner}
+    </div>`;
+}
+
+function renderRssPanel(bare = false) {
+  if (!state.showRss && !bare) return '';
+  const cats = ['Alle', 'Tech', 'Dev', 'Linux', 'Security'];
+  const items = DATA.rss.filter(r => state.rssCat === 'Alle' || r.cat === state.rssCat);
+  const unreadCount = DATA.rss.filter(r => !r.read).length;
+  const inner = `
+    <div class="rss-filters">
+      ${cats.map(c => `<button class="rss-chip ${state.rssCat===c?'active':''}" onclick="state.rssCat='${c}';render()">${c}</button>`).join('')}
+    </div>
+    <div class="rss-list">
+      ${items.map(r => `
+        <div class="rss-row ${r.read?'read':''}" onclick="DATA.rss.find(x=>x.id==='${r.id}').read=true;render();notify('Artikel geöffnet: ${r.source}')">
+          <div class="rss-meta">
+            <span class="rss-source">${!r.read?'<span class="rss-dot"></span>':''}${r.source} · ${r.cat}</span>
+            <span style="display:inline-flex;align-items:center;gap:4px;">${r.age} ${ICONS.ext}</span>
+          </div>
+          <div class="rss-title">${r.title}</div>
+        </div>
+      `).join('')}
+    </div>`;
+  if (bare) return inner;
+  return `
+    <div class="panel">
+      <div class="panel-head">
+        <div class="panel-title"><span style="color:var(--gold);display:flex;">${ICONS.rss}</span> News &amp; Feeds</div>
+        <span class="count-pill muted">${unreadCount} neu</span>
+      </div>
+      ${inner}
+    </div>`;
+}
+
+function renderDayHeader() {
+  const meetings = state.emptyDay ? 0 : DATA.agenda.length;
+  const unread = state.emptyDay ? 0 : DATA.unread.reduce((a,b) => a+b.count, 0);
+  const news = state.showRss ? DATA.rss.filter(r => !r.read).length : 0;
+  return `
+    <div class="day-header">
+      <div class="day-title-group">
+        <h1 class="day-title">Heute</h1>
+        <span class="day-date">Sonntag, 6. Dezember</span>
+      </div>
+      <div class="day-actions">
+        <span class="stat-chip">${ICONS.cal} <strong>${meetings}</strong> Termine</span>
+        <span class="stat-chip">${ICONS.chat} <strong>${unread}</strong> ungelesen</span>
+        ${state.showRss ? `<span class="stat-chip">${ICONS.rss} <strong>${news}</strong> News</span>` : ''}
+        <button class="btn-gold-tint" onclick="notify('Neuen Termin im Kalender-Editor öffnen')">${ICONS.calPlus} Termin</button>
+      </div>
+    </div>`;
+}
+
+function render() {
+  const root = document.getElementById('root');
+  if (state.variant === 'A') {
+    root.innerHTML = `
+      <div class="container-a">
+        ${renderDayHeader()}
+        <div class="grid-a">
+          <div class="col-stack">
+            ${renderHero()}
+            ${renderAgendaOrInspector()}
+          </div>
+          <div class="col-stack">
+            ${renderUnreadPanel()}
+            ${renderDraftsPanel()}
+            ${renderRssPanel()}
+          </div>
+        </div>
+      </div>`;
+  } else if (state.variant === 'B') {
+    root.innerHTML = `
+      <div class="container-b">
+        ${renderDayHeader()}
+        ${renderHero()}
+        <div class="grid-b">
+          <div class="col-stack">${renderAgendaOrInspector()}</div>
+          <div class="col-stack">
+            ${renderUnreadPanel()}
+            ${renderDraftsPanel()}
+          </div>
+          <div class="col-stack">
+            ${state.showRss ? renderRssPanel() : `
+              <div class="panel">
+                <div class="panel-head"><div class="panel-title">${ICONS.clock} Fokus &amp; Status</div></div>
+                <div class="focus-grid">
+                  <div class="focus-tile"><span class="focus-label">Nächster freier Slot</span><span class="focus-val">11:15–13:00</span></div>
+                  <div class="focus-tile"><span class="focus-label">Ruhezeiten</span><span class="focus-val">Aus (ab 19:00)</span></div>
+                </div>
+              </div>`}
+          </div>
+        </div>
+      </div>`;
+  } else {
+    const unreadTotal = state.emptyDay ? 0 : DATA.unread.reduce((a,b) => a+b.count, 0);
+    const newsUnread = DATA.rss.filter(r => !r.read).length;
+    const draftCount = state.emptyDay ? 0 : DATA.drafts.length;
+    const tabBody = state.cTab === 'unread' ? renderUnreadPanel(true)
+      : state.cTab === 'news' ? renderRssPanel(true)
+      : renderDraftsPanel(true);
+    root.innerHTML = `
+      <div class="container-c">
+        ${renderDayHeader()}
+        <div class="grid-c">
+          <div class="col-stack">
+            ${renderHero()}
+            ${renderAgendaOrInspector()}
+          </div>
+          <div class="panel" style="height:100%;overflow-y:auto;">
+            <div class="seg-tabs">
+              <button class="seg-tab ${state.cTab==='unread'?'active':''}" onclick="state.cTab='unread';render()">${ICONS.chat} Ungelesen (${unreadTotal})</button>
+              ${state.showRss ? `<button class="seg-tab ${state.cTab==='news'?'active':''}" onclick="state.cTab='news';render()">${ICONS.rss} News (${newsUnread})</button>` : ''}
+              <button class="seg-tab ${state.cTab==='drafts'?'active':''}" onclick="state.cTab='drafts';render()">${ICONS.sparkles} Entwürfe (${draftCount})</button>
+            </div>
+            ${tabBody}
+          </div>
+        </div>
+      </div>`;
+  }
+  renderBar();
+}
+
+function renderBar() {
+  document.getElementById('proto-bar').innerHTML = `
+    <div class="proto-group">
+      <span class="proto-label">Variante</span>
+      <button class="proto-btn ${state.variant==='A'?'active':''}" onclick="setVariant('A')">A · Executive Briefing</button>
+      <button class="proto-btn ${state.variant==='B'?'active':''}" onclick="setVariant('B')">B · Bento Grid</button>
+      <button class="proto-btn ${state.variant==='C'?'active':''}" onclick="setVariant('C')">C · Fokus + Tabs</button>
+    </div>
+    <div class="proto-sep"></div>
+    <div class="proto-group">
+      <span class="proto-label">Slot</span>
+      <button class="proto-btn ${state.slot==='event'?'active':''}" onclick="state.slot='event';render()">Next Meeting</button>
+      <button class="proto-btn ${state.slot==='call'?'active':''}" onclick="state.slot='call';render()">Live Call</button>
+      <button class="proto-btn ${state.slot==='stage'?'active':''}" onclick="state.slot='stage';render()">Stage</button>
+      <button class="proto-btn ${state.slot==='empty'?'active':''}" onclick="state.slot='empty';render()">Frei</button>
+    </div>
+    <div class="proto-sep"></div>
+    <div class="proto-group">
+      <button class="proto-btn ${state.emptyDay?'active':''}" onclick="state.emptyDay=!state.emptyDay;state.selectedEventId=null;render()">Empty States</button>
+      <button class="proto-btn ${state.showRss?'active':''}" onclick="state.showRss=!state.showRss;if(!state.showRss&&state.cTab==='news')state.cTab='unread';render()">RSS News</button>
+    </div>`;
+}
+
+window.addEventListener('keydown', e => {
+  if (e.key === 'Escape' && state.selectedEventId) {
+    state.selectedEventId = null;
+    render();
+  }
+});
+
+render();
+</script>
+</body>
+</html>

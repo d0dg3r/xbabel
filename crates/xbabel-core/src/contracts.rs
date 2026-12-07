@@ -437,6 +437,11 @@ pub trait CallProvider {
         None
     }
 
+    /// The page call was open and is now gone. Default providers have no page.
+    fn page_call_ended(&mut self) -> bool {
+        false
+    }
+
     /// Current local/server-synchronized mute state.
     fn is_muted(&self) -> bool {
         false

@@ -1728,7 +1728,10 @@ mod tests {
         assert_eq!(hub.call_strip_participants_label(3), "Teilnehmer (3)");
 
         hub.resolve_interface_language("en");
-        assert_eq!(hub.call_strip_collapse_label(), "Collapse participant strip");
+        assert_eq!(
+            hub.call_strip_collapse_label(),
+            "Collapse participant strip"
+        );
         assert_eq!(hub.call_strip_expand_label(), "Expand participant strip");
         assert_eq!(hub.call_strip_participants_label(3), "Participants (3)");
     }

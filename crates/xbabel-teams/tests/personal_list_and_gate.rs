@@ -1211,3 +1211,42 @@ async fn personal_untitled_direct_resolves_name_from_short_profile_when_i_sent_l
         "Personal fetchShortProfile with ggEnabled=true requires full 8: MRIs"
     );
 }
+
+#[tokio::test]
+async fn personal_named_direct_still_loads_the_missing_email_from_the_short_profile() {
+    let transport = SharedCanned::ok(vec![
+        json!({
+            "chats": [{
+                "id": "19:uni01_joe@thread.v2",
+                "isOneOnOne": true,
+                "title": "Jo Example",
+                "members": [
+                    { "mri": "8:live:me", "friendlyName": "Me" },
+                    { "mri": "8:live:.cid.joe", "friendlyName": "Jo Example" }
+                ]
+            }],
+            "metadata": { "syncToken": "x" }
+        }),
+        json!({
+            "value": [{
+                "mri": "8:live:.cid.joe",
+                "displayName": "Jo Example",
+                "email": "joe@example.net"
+            }]
+        }),
+    ]);
+
+    let summaries = list_personal_conversations(
+        transport.clone(),
+        &AccountId("teams-personal".into()),
+        "8:live:me",
+    )
+    .await
+    .expect("Personal list");
+
+    assert_eq!(summaries[0].title, "Jo Example");
+    assert_eq!(
+        summaries[0].direct_participant_email.as_deref(),
+        Some("joe@example.net")
+    );
+}

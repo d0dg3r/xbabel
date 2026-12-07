@@ -18,6 +18,7 @@ You are working on **xbabel** (`/home/joe/Development/example-org/xbabel`), a fo
    - `ADR-0004` / `ADR-0018`: Dual Teams sessions; library Provider; **zero tokens on plain disk**.
    - `ADR-0005`: Provider capability traits in `xbabel-core`.
 6. `CODING_STANDARDS.md` — Review judgement (Hub vs Provider seams); mechanical bans live in `scripts/check-agent-guardrails.sh`.
+7. `docs/agents/file-shape.md` + `docs/agents/code-matrix.md` — where a behaviour goes. Files over 1200 lines are frozen; add the named sibling, do not append.
 
 ## Non-Negotiable Guardrails
 
@@ -28,6 +29,7 @@ You are working on **xbabel** (`/home/joe/Development/example-org/xbabel`), a fo
 - **UI Theme (`gpui-kit`):** `gpui_kit::init(cx)` defaults to Light Mode; always keep `Theme::change(ThemeMode::Dark, None, cx)` active in `crates/xbabel-app/src/main.rs`.
 - **CDP Keep-Alive:** Chromium DevTools `/json/list` ignores `Connection: close` — always read responses by HTTP `Content-Length`, never until EOF.
 - **Rust 2024 & Zero-Warning Gate:** Avoid unused workspace dependencies (`cargo::unused_workspace_dependencies` is active) and use `use<...>` on `impl IntoElement` helpers that take `cx: &mut Context<Self>`.
+- **File ceiling:** A `crates/**/*.rs` file over 1200 lines is frozen (`scripts/guard-allowlists/rust-file-ceilings.txt`). New behaviour goes to the sibling named in `docs/agents/code-matrix.md`. `domain.rs` stays the one type catalog.
 
 ## Mandatory Verification Gate
 

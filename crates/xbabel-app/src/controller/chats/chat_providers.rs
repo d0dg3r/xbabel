@@ -1,0 +1,273 @@
+use super::*;
+
+impl HubController {
+    pub fn account_display_name(&self, account_id: &AccountId) -> String {
+        self.config
+            .accounts
+            .iter()
+            .find(|account| &account.id == account_id)
+            .map(|account| account.display_name.clone())
+            .unwrap_or_else(|| account_id.0.clone())
+    }
+
+    pub fn note_live_session(&mut self, account_id: AccountId, port: u16) {
+        if self.session_use(&account_id) == SessionUse::Down {
+            self.call
+                .session_use
+                .insert(account_id.clone(), SessionUse::TeamsClient);
+        }
+        self.live_ports.insert(account_id.clone(), port);
+        self.attach_live_teams_providers(&account_id, port);
+    }
+
+    /// Org Conversation list from the library Provider (page bridge is not a source).
+    #[cfg_attr(not(test), allow(dead_code))]
+    pub fn attach_org_library_chat(
+        &mut self,
+        provider: xbabel_teams::org_chat::TeamsOrgLibraryChat,
+    ) {
+        let account_id = provider.account_id().clone();
+        self.library_chat_accounts.insert(account_id);
+        self.attach_chat_provider(Box::new(provider));
+    }
+
+    /// Replace an Offline live-attach stub with library-fetched Org listings (fake transport OK).
+    #[cfg_attr(not(test), allow(dead_code))]
+    pub fn apply_org_library_chat(
+        &mut self,
+        provider: xbabel_teams::org_chat::TeamsOrgLibraryChat,
+    ) {
+        self.attach_org_library_chat(provider);
+    }
+
+    /// Replace an Offline live-attach stub with library-fetched Personal listings.
+    #[cfg_attr(not(test), allow(dead_code))]
+    pub fn apply_personal_library_chat(
+        &mut self,
+        provider: xbabel_teams::personal_chat::TeamsPersonalLibraryChat,
+    ) {
+        self.attach_personal_library_chat(provider);
+    }
+
+    /// Org Presence from the library Provider (page bridge is not a source).
+    #[cfg_attr(not(test), allow(dead_code))]
+    pub fn attach_org_library_presence(
+        &mut self,
+        provider: xbabel_teams::org_presence::TeamsOrgLibraryPresence,
+    ) {
+        let account_id = provider.account_id().clone();
+        self.library_presence_accounts.insert(account_id);
+        self.attach_presence_provider(Box::new(provider));
+    }
+
+    /// Org Call surface from the library Provider (fake transport in Hub tests).
+    #[cfg_attr(not(test), allow(dead_code))]
+    pub fn attach_org_library_call<T: xbabel_teams::org_call::OrgCallTransport + 'static>(
+        &mut self,
+        provider: xbabel_teams::org_call::TeamsOrgLibraryCall<T>,
+    ) {
+        let account_id = provider.account_id().clone();
+        self.library_call_accounts.insert(account_id);
+        self.attach_call_provider(Box::new(provider));
+    }
+
+    /// Personal Chat from the library Provider (page bridge is not a source).
+    #[cfg_attr(not(test), allow(dead_code))]
+    pub fn attach_personal_library_chat(
+        &mut self,
+        provider: xbabel_teams::personal_chat::TeamsPersonalLibraryChat,
+    ) {
+        let account_id = provider.account_id().clone();
+        self.library_chat_accounts.insert(account_id);
+        self.attach_chat_provider(Box::new(provider));
+    }
+
+    /// Personal Presence gate from the library Provider (fails open; no page-bridge substitute).
+    #[cfg_attr(not(test), allow(dead_code))]
+    pub fn attach_personal_library_presence(
+        &mut self,
+        provider: xbabel_teams::personal_chat::TeamsPersonalLibraryPresence,
+    ) {
+        let account_id = provider.account_id().clone();
+        self.library_presence_accounts.insert(account_id);
+        self.attach_presence_provider(Box::new(provider));
+    }
+
+    /// Personal Call from the library Provider (gate without a transport, fake transport in Hub tests).
+    #[cfg_attr(not(test), allow(dead_code))]
+    pub fn attach_personal_library_call<
+        T: xbabel_teams::personal_call::PersonalCallTransport + 'static,
+    >(
+        &mut self,
+        provider: xbabel_teams::personal_call::TeamsPersonalLibraryCall<T>,
+    ) {
+        let account_id = provider.account_id().clone();
+        self.library_call_accounts.insert(account_id);
+        self.attach_call_provider(Box::new(provider));
+    }
+
+    /// A running Teams Session attaches the library Provider for owned surfaces.
+    /// The page bridge is not a source and not a fallback (ADR-0018).
+    fn attach_live_teams_providers(&mut self, account_id: &AccountId, port: u16) {
+        if self.teams_runtime.is_none() && self.live_teams_bridge.is_none() {
+            return;
+        }
+        let Some(spec) = self
+            .teams_session_specs()
+            .into_iter()
+            .find(|spec| &spec.account_id == account_id)
+        else {
+            return;
+        };
+        match spec.kind {
+            TeamsAccountKind::Org => {
+                if !self.library_chat_accounts.contains(account_id) {
+                    // Offline until Hub applies library-fetched listings (no empty Connected stub).
+                    self.attach_org_library_chat(
+                        xbabel_teams::org_chat::TeamsOrgLibraryChat::awaiting_listings(
+                            account_id.clone(),
+                        ),
+                    );
+                }
+                if !self.library_presence_accounts.contains(account_id) {
+                    self.attach_org_library_presence(
+                        xbabel_teams::org_presence::TeamsOrgLibraryPresence::connected(
+                            account_id.clone(),
+                            PresenceStatus::Offline,
+                        ),
+                    );
+                }
+                // Org Call waits for `attach_org_library_call` with a real transport.
+                // UnconnectedOrgCallTransport is not installed as a pretend-live stub.
+            }
+            TeamsAccountKind::Personal => {
+                if !self.library_chat_accounts.contains(account_id) {
+                    self.attach_personal_library_chat(
+                        xbabel_teams::personal_chat::TeamsPersonalLibraryChat::awaiting_listings(
+                            account_id.clone(),
+                        ),
+                    );
+                }
+                if !self.library_presence_accounts.contains(account_id) {
+                    self.attach_personal_library_presence(
+                        xbabel_teams::personal_chat::TeamsPersonalLibraryPresence::new(
+                            account_id.clone(),
+                        ),
+                    );
+                }
+                if !self.library_call_accounts.contains(account_id) {
+                    self.attach_personal_library_call(
+                        xbabel_teams::personal_chat::TeamsPersonalLibraryCall::new(
+                            account_id.clone(),
+                        ),
+                    );
+                }
+            }
+        }
+        if let Some(bridge) = self.live_teams_bridge.as_mut()
+            && port > 0
+        {
+            bridge.attach_session(&spec, port);
+        }
+    }
+
+    pub fn teams_session_specs(&self) -> Vec<TeamsSessionSpec> {
+        self.config
+            .accounts
+            .iter()
+            .filter_map(|account| {
+                let kind = match account.provider {
+                    ProviderKind::TeamsOrg => TeamsAccountKind::Org,
+                    ProviderKind::TeamsPersonal => TeamsAccountKind::Personal,
+                    _ => return None,
+                };
+                Some(TeamsSessionSpec {
+                    account_id: account.id.clone(),
+                    context: account.context,
+                    kind,
+                    partition_name: stage_partition_name(&account.id, account.context),
+                })
+            })
+            .collect()
+    }
+
+    pub fn attach_chat_provider(&mut self, provider: Box<dyn ChatProvider>) {
+        let account_id = provider.account_id().clone();
+        self.chat_providers
+            .retain(|existing| existing.account_id() != &account_id);
+        self.chat_providers.push(provider);
+    }
+
+    #[allow(dead_code)]
+    pub fn chat_provider_health(&self, account_id: &AccountId) -> Option<SessionHealth> {
+        self.chat_providers
+            .iter()
+            .find(|p| p.account_id() == account_id)
+            .map(|p| {
+                self.observed_health
+                    .get(account_id)
+                    .copied()
+                    .unwrap_or_else(|| p.session_health())
+            })
+    }
+
+    #[cfg_attr(not(test), allow(dead_code))]
+    pub fn has_chat_provider(&self, account_id: &AccountId) -> bool {
+        self.chat_providers
+            .iter()
+            .any(|p| p.account_id() == account_id)
+    }
+
+    #[cfg(test)]
+    pub fn list_from_chat_provider(
+        &self,
+        account_id: &AccountId,
+    ) -> Result<Vec<ConversationSummary>, String> {
+        self.chat_providers
+            .iter()
+            .find(|provider| provider.account_id() == account_id)
+            .ok_or_else(|| "Kein Chat-Provider".into())
+            .and_then(|provider| provider.list_conversations().map_err(|err| err.message))
+    }
+
+    #[cfg(test)]
+    pub fn has_call_provider(&self, account_id: &AccountId) -> bool {
+        self.call_providers
+            .iter()
+            .any(|provider| provider.account_id() == account_id)
+    }
+
+    #[cfg(test)]
+    pub fn has_presence_provider(&self, account_id: &AccountId) -> bool {
+        self.presence_providers
+            .iter()
+            .any(|provider| provider.account_id() == account_id)
+    }
+
+    #[cfg(test)]
+    pub fn presence_from_provider(
+        &self,
+        account_id: &AccountId,
+    ) -> Result<PresenceStatus, ProviderError> {
+        self.presence_providers
+            .iter()
+            .find(|provider| provider.account_id() == account_id)
+            .ok_or_else(|| ProviderError::new("Kein Presence-Provider"))
+            .and_then(|provider| provider.current_presence())
+    }
+
+    pub fn attach_call_provider(&mut self, provider: Box<dyn CallProvider>) {
+        let account_id = provider.account_id().clone();
+        self.call_providers
+            .retain(|existing| existing.account_id() != &account_id);
+        self.call_providers.push(provider);
+    }
+
+    #[cfg_attr(not(test), allow(dead_code))]
+    pub fn attach_presence_provider(&mut self, provider: Box<dyn PresenceProvider>) {
+        let account_id = provider.account_id().clone();
+        self.presence_providers
+            .retain(|existing| existing.account_id() != &account_id);
+        self.presence_providers.push(provider);
+    }
+}

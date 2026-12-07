@@ -1,0 +1,540 @@
+use super::*;
+
+impl XbabelHubView {
+    pub(crate) fn render_dial_and_speed_dials(
+        &self,
+        meta: surface::TypeFace,
+        paints: &[surface::ShellActionPaint],
+        cx: &mut Context<Self>,
+    ) -> impl IntoElement {
+        let target = self.dial_input.read(cx).value().to_string();
+        let offers = self.hub.dial_account_offers(&target);
+        let choice = self.hub.dial_account_choice();
+        let sentence = self.hub.dial_field_sentence();
+        let speed_dials = self.hub.speed_dials();
+        let dial_input = self.dial_input.clone();
+        v_flex()
+            .gap_2()
+            .child(
+                h_flex()
+                    .gap_1()
+                    .items_center()
+                    .child(div().flex_1().min_w_0().child(Input::new(&self.dial_input))),
+            )
+            .child(Self::shell_action(
+                "dial-place",
+                self.hub.dial_place_label(),
+                surface::ShellAction::PlaceCall,
+                paints,
+                move |this, _, cx| {
+                    let value = dial_input.read(cx).value().to_string();
+                    let _ = this.hub.place_from_dial_field(&value);
+                },
+                cx,
+            ))
+            .when_some(sentence, |col, sentence| {
+                col.child(Self::shell_text(meta, sentence))
+            })
+            .when(!choice.is_empty(), |col| {
+                col.child(
+                    h_flex()
+                        .gap_1()
+                        .children(choice.into_iter().enumerate().map(|(idx, account_id)| {
+                            let label = self.hub.account_display_name(&account_id);
+                            Self::shell_action(
+                                ("dial-choice", idx),
+                                label,
+                                surface::ShellAction::PlaceCall,
+                                paints,
+                                move |this, _, _cx| {
+                                    let _ = this.hub.choose_dial_account(&account_id);
+                                },
+                                cx,
+                            )
+                        })),
+                )
+            })
+            .when(!target.trim().is_empty() && !offers.is_empty(), |col| {
+                let dial_input = self.dial_input.clone();
+                col.child(
+                    h_flex()
+                        .gap_1()
+                        .children(offers.into_iter().enumerate().map(|(idx, account_id)| {
+                            let label = format!(
+                                "{} · {}",
+                                self.hub.dial_save_speed_dial_label(),
+                                self.hub.account_display_name(&account_id)
+                            );
+                            let dial_input = dial_input.clone();
+                            Self::shell_action(
+                                ("dial-save", idx),
+                                label,
+                                surface::ShellAction::Refresh,
+                                paints,
+                                move |this, _, cx| {
+                                    let value = dial_input.read(cx).value().to_string();
+                                    let _ = this.hub.save_speed_dial(&value, &account_id);
+                                },
+                                cx,
+                            )
+                        })),
+                )
+            })
+            .child(Self::shell_text(meta, self.hub.speed_dial_heading()))
+            .child(
+                v_flex()
+                    .gap_1()
+                    .children(speed_dials.into_iter().enumerate().map(|(idx, row)| {
+                        let id = row.id.clone();
+                        let label = format!("{} · {}", row.label, row.account_badge);
+                        Self::shell_action(
+                            ("speed-dial", idx),
+                            label,
+                            surface::ShellAction::PlaceCall,
+                            paints,
+                            move |this, _, _cx| {
+                                let _ = this.hub.place_speed_dial(&id);
+                            },
+                            cx,
+                        )
+                    })),
+            )
+    }
+
+    pub(crate) fn render_call_history(
+        &self,
+        meta: surface::TypeFace,
+        cx: &mut Context<Self>,
+    ) -> impl IntoElement {
+        let labels = self.hub.call_history_filter_labels();
+        let selected = self.hub.call_history_filter();
+        let filters = [
+            controller::CallHistoryFilter::All,
+            controller::CallHistoryFilter::Missed,
+            controller::CallHistoryFilter::Incoming,
+            controller::CallHistoryFilter::Outgoing,
+        ];
+        let rows = self.hub.call_history();
+        let empty = rows.is_empty();
+        v_flex()
+            .flex_1()
+            .min_h_0()
+            .gap_2()
+            .child(
+                h_flex()
+                    .gap_1()
+                    .children(filters.into_iter().enumerate().map(|(idx, filter)| {
+                        let calls_surface = surface::calls_obsidian_surface();
+                        let label = labels[idx];
+                        let active = filter == selected;
+                        div()
+                            .id(("call-history-filter", idx))
+                            .px_2()
+                            .py_1()
+                            .rounded_sm()
+                            .cursor_pointer()
+                            .border_1()
+                            .border_color(surface_rgba(if active {
+                                calls_surface.active_border
+                            } else {
+                                calls_surface.border_default
+                            }))
+                            .on_click(cx.listener(move |this, _, _, cx| {
+                                this.hub.set_call_history_filter(filter);
+                                cx.notify();
+                            }))
+                            .child(Self::shell_text(meta, label))
+                    })),
+            )
+            .child(if empty {
+                v_flex()
+                    .flex_1()
+                    .min_h_0()
+                    .justify_center()
+                    .child(Self::shell_text(meta, self.hub.calls_empty_label()))
+                    .into_any_element()
+            } else {
+                let calls_surface = surface::calls_obsidian_surface();
+                v_flex()
+                    .id("call-history-scroll")
+                    .flex_1()
+                    .min_h_0()
+                    .overflow_y_scroll()
+                    .gap_1()
+                    .children(rows.into_iter().enumerate().map(|(idx, row)| {
+                        h_flex()
+                            .id(("call-history-row", idx))
+                            .items_center()
+                            .justify_between()
+                            .gap_2()
+                            .p_2()
+                            .rounded_sm()
+                            .bg(surface_rgba(calls_surface.card_bg))
+                            .border_1()
+                            .border_color(surface_rgba(calls_surface.border_subtle))
+                            .child(
+                                v_flex()
+                                    .min_w_0()
+                                    .child(Self::shell_text(meta, row.counterpart.clone()))
+                                    .child(Self::shell_text(
+                                        meta,
+                                        format!("{} · {}", row.direction_label, row.time),
+                                    )),
+                            )
+                            .child(
+                                v_flex()
+                                    .items_end()
+                                    .child(
+                                        div()
+                                            .font_family(calls_surface.timer_font_family)
+                                            .child(Self::shell_text(meta, row.duration.clone())),
+                                    )
+                                    .child(Self::shell_text(meta, row.account_badge.clone())),
+                            )
+                    }))
+                    .into_any_element()
+            })
+    }
+
+    pub(crate) fn render_call_cockpit(
+        &mut self,
+        account_id: AccountId,
+        cx: &mut Context<Self>,
+    ) -> impl IntoElement {
+        let view = self.hub.call_cockpit_view();
+        let paints = self.chats_and_calls_paints();
+
+        v_flex()
+            .flex_1()
+            .min_h_0()
+            .gap_2()
+            .child(self.render_cockpit_toolbar(&account_id, &view.pills, view.reset_label, cx))
+            .child(
+                h_flex()
+                    .id("call-cockpit-workspace")
+                    .flex_1()
+                    .min_h_0()
+                    .gap_2()
+                    .child(
+                        v_flex()
+                            .flex_1()
+                            .min_w_0()
+                            .min_h_0()
+                            .gap_2()
+                            .child(self.render_call_media_stage(&account_id, &paints, cx))
+                            .when_some(view.bottom, |col, panel| {
+                                col.child(
+                                    div()
+                                        .h(px(260.))
+                                        .min_h_0()
+                                        .flex()
+                                        .flex_col()
+                                        .child(self.render_cockpit_widget_panel(panel, cx)),
+                                )
+                            }),
+                    )
+                    .when(view.geometry.has_right_column, |row| {
+                        let fills = view.geometry.right_widget_fills;
+                        let side_scroll = surface::content_pane_scroll_ownership(
+                            surface::ContentPaneScrollRegion::CallsSide,
+                        );
+                        row.child(
+                            v_flex()
+                                .id("calls-side-column")
+                                .w(px(330.))
+                                .min_h_0()
+                                .h_full()
+                                .gap_2()
+                                .child(
+                                    v_flex()
+                                        .id("calls-side-scroll")
+                                        .flex_1()
+                                        .min_h_0()
+                                        .gap_2()
+                                        .when(
+                                            surface::vertical_scrollbar_owned(side_scroll),
+                                            |col| col.overflow_y_scroll(),
+                                        )
+                                        .when_some(view.right_top, |col, panel| {
+                                            col.child(
+                                                div()
+                                                    .when(fills, |slot| slot.flex_1())
+                                                    .min_h_0()
+                                                    .flex()
+                                                    .flex_col()
+                                                    .child(
+                                                        self.render_cockpit_widget_panel(panel, cx),
+                                                    ),
+                                            )
+                                        })
+                                        .when_some(view.right_bottom, |col, panel| {
+                                            col.child(
+                                                div()
+                                                    .when(fills, |slot| slot.flex_1())
+                                                    .min_h_0()
+                                                    .flex()
+                                                    .flex_col()
+                                                    .child(
+                                                        self.render_cockpit_widget_panel(panel, cx),
+                                                    ),
+                                            )
+                                        }),
+                                ),
+                        )
+                    }),
+            )
+    }
+
+    fn render_cockpit_toolbar(
+        &self,
+        account_id: &AccountId,
+        pills: &[CockpitWidgetPill; 3],
+        reset_label: &'static str,
+        cx: &mut Context<Self>,
+    ) -> impl IntoElement {
+        let paints = self.chats_and_calls_paints();
+        let meta = self.shell_face(surface::ShellPage::Calls, surface::ShellStep::Meta);
+        let calls_surface = surface::calls_obsidian_surface();
+        let name = self.hub.account_display_name(account_id);
+        let title = self
+            .hub
+            .call_banner()
+            .map(|banner| self.hub.call_banner_label(banner.state, &name))
+            .unwrap_or_else(|| self.hub.calls_session_window_label(&name));
+        let call_health = self.hub.call_health_indicator();
+        let people_tooltip = self.hub.directory_search_placeholder();
+        let people_open = self.call_people_popover_open;
+        let champagne = surface_rgba(surface::ObsidianAccent::Champagne.color());
+        let champagne_tint = surface_rgba(surface::ObsidianAccent::Tint.color());
+        let champagne_border = surface_rgba(surface::ObsidianAccent::Border.color());
+        let icon_inactive = surface_rgba(surface::ObsidianText::Secondary.color());
+        let hover_bg = surface_rgba(surface::ObsidianElevation::SubtleHover.color());
+
+        h_flex()
+            .id("call-cockpit-toolbar")
+            .relative()
+            .h(surface::shell_geometry_px(calls_surface.header_height_px))
+            .flex_none()
+            .items_center()
+            .justify_between()
+            .gap_2()
+            .px_3()
+            .rounded_md()
+            .bg(surface_rgba(calls_surface.side_panel_bg))
+            .border_1()
+            .border_color(surface_rgba(calls_surface.border_default))
+            .child(
+                h_flex()
+                    .items_center()
+                    .gap_2()
+                    .min_w_0()
+                    .child(
+                        div()
+                            .id("call-header-title")
+                            .text_size(px(13.))
+                            .font_weight(FontWeight::SEMIBOLD)
+                            .text_color(surface_rgba(surface::ObsidianText::Primary.color()))
+                            .truncate()
+                            .child(title),
+                    )
+                    .when_some(call_health, |row, health| {
+                        let summary = health.summary;
+                        let signal_color =
+                            surface_rgba(surface::call_signal_icon_color(health.level));
+                        row.child(
+                            div()
+                                .id("call-header-signal-icon")
+                                .flex()
+                                .items_center()
+                                .justify_center()
+                                .size(px(24.))
+                                .rounded(px(6.))
+                                .tooltip(move |window, cx| {
+                                    gpui_kit::component::tooltip::Tooltip::new(summary.clone())
+                                        .build(window, cx)
+                                })
+                                .child(
+                                    svg()
+                                        .path(surface::LucideIcon::Signal.asset_path())
+                                        .size(px(15.))
+                                        .text_color(signal_color),
+                                ),
+                        )
+                    }),
+            )
+            .child(
+                h_flex()
+                    .items_center()
+                    .gap_1()
+                    .child(
+                        div()
+                            .id("cockpit-people-toggle")
+                            .flex()
+                            .items_center()
+                            .justify_center()
+                            .size(px(26.))
+                            .rounded(px(6.))
+                            .cursor_pointer()
+                            .border_1()
+                            .when(people_open, |el| {
+                                el.bg(champagne_tint).border_color(champagne_border)
+                            })
+                            .when(!people_open, |el| {
+                                el.border_color(gpui::transparent_black())
+                                    .hover(move |s| s.bg(hover_bg))
+                            })
+                            .tooltip(move |window, cx| {
+                                gpui_kit::component::tooltip::Tooltip::new(people_tooltip)
+                                    .build(window, cx)
+                            })
+                            .on_click(cx.listener(|this, _, _, cx| {
+                                this.call_people_popover_open = !this.call_people_popover_open;
+                                if this.call_people_popover_open {
+                                    this.camera_picker_open = false;
+                                    this.share_picker_open = false;
+                                    this.audio_popover_open = false;
+                                } else {
+                                    this.hub.close_directory_dropdown();
+                                }
+                                cx.notify();
+                            }))
+                            .child(
+                                svg()
+                                    .path(surface::LucideIcon::UserPlus.asset_path())
+                                    .size(px(15.))
+                                    .text_color(if people_open {
+                                        champagne
+                                    } else {
+                                        icon_inactive
+                                    }),
+                            ),
+                    )
+                    .children(pills.iter().map(|pill| {
+                        let widget = pill.widget;
+                        let active = pill.open;
+                        let tooltip_label = pill.label.clone();
+                        let unread = pill.unread_count;
+                        let icon = surface::call_cockpit_widget_icon(widget);
+                        h_flex()
+                            .id(SharedString::from(format!(
+                                "cockpit-pill-{}",
+                                widget_element_tag(widget)
+                            )))
+                            .items_center()
+                            .justify_center()
+                            .gap_1()
+                            .h(px(26.))
+                            .px(px(6.))
+                            .rounded(px(6.))
+                            .cursor_pointer()
+                            .border_1()
+                            .when(active, |el| {
+                                el.bg(champagne_tint).border_color(champagne_border)
+                            })
+                            .when(!active, |el| {
+                                el.border_color(gpui::transparent_black())
+                                    .hover(move |s| s.bg(hover_bg))
+                            })
+                            .tooltip(move |window, cx| {
+                                gpui_kit::component::tooltip::Tooltip::new(tooltip_label.clone())
+                                    .build(window, cx)
+                            })
+                            .on_click(cx.listener(move |this, _, _, cx| {
+                                let _ = this.hub.toggle_cockpit_widget(widget);
+                                cx.notify();
+                            }))
+                            .child(
+                                svg()
+                                    .path(icon.asset_path())
+                                    .size(px(15.))
+                                    .text_color(if active { champagne } else { icon_inactive }),
+                            )
+                            .when(unread > 0, |el| {
+                                el.child(
+                                    div()
+                                        .text_size(px(10.))
+                                        .font_weight(FontWeight::SEMIBOLD)
+                                        .text_color(champagne)
+                                        .child(unread.to_string()),
+                                )
+                            })
+                    }))
+                    .child(
+                        div()
+                            .id("cockpit-reset")
+                            .flex()
+                            .items_center()
+                            .justify_center()
+                            .size(px(26.))
+                            .rounded(px(6.))
+                            .cursor_pointer()
+                            .border_1()
+                            .border_color(gpui::transparent_black())
+                            .hover(move |s| s.bg(hover_bg))
+                            .tooltip(move |window, cx| {
+                                gpui_kit::component::tooltip::Tooltip::new(reset_label)
+                                    .build(window, cx)
+                            })
+                            .on_click(cx.listener(|this, _, _, cx| {
+                                let _ = this.hub.reset_cockpit_layout();
+                                cx.notify();
+                            }))
+                            .child(
+                                svg()
+                                    .path(surface::LucideIcon::RotateCcw.asset_path())
+                                    .size(px(15.))
+                                    .text_color(icon_inactive),
+                            ),
+                    ),
+            )
+            .when(people_open, |header| {
+                header.child(deferred(
+                    div()
+                        .id("call-cockpit-people-popover")
+                        .occlude()
+                        .absolute()
+                        .top_full()
+                        .right_0()
+                        .mt_1()
+                        .p_2()
+                        .rounded_md()
+                        .bg(surface_rgba(calls_surface.floating_dock_bg))
+                        .border_1()
+                        .border_color(surface_rgba(calls_surface.border_default))
+                        .child(self.render_compact_directory_search(
+                            "call-cockpit",
+                            meta,
+                            &paints,
+                            cx,
+                        )),
+                ))
+            })
+    }
+
+    pub(super) fn apply_call_dock_action(
+        &mut self,
+        account_id: &AccountId,
+        action: CallDockAction,
+        cx: &mut Context<Self>,
+    ) {
+        let mut popovers = CallDockPopoverState {
+            audio_open: self.audio_popover_open,
+            camera_open: self.camera_picker_open,
+            share_open: self.share_picker_open,
+            people_open: self.call_people_popover_open,
+        };
+        let sync_pictures =
+            dispatch_call_dock_action(&mut self.hub, account_id, &mut popovers, action);
+        self.audio_popover_open = popovers.audio_open;
+        self.camera_picker_open = popovers.camera_open;
+        self.share_picker_open = popovers.share_open;
+        self.call_people_popover_open = popovers.people_open;
+        if action == CallDockAction::HangUp {
+            self.camera_strip_collapsed = false;
+        }
+        if sync_pictures {
+            self.sync_call_pictures(cx);
+        }
+        cx.notify();
+    }
+}

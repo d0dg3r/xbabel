@@ -13,7 +13,7 @@ use crate::pins::transport::{skype_fetch_answer, skype_fetch_args};
 
 const PERSONAL_COOKIE_FETCH: &str = include_str!("../../assets/personal_cookie_fetch.js");
 
-/// Chat stays on `teams.live.com`. Signalling is Skype flightproxy `conv` and `cc`.
+/// Chat stays on `teams.live.com`. Signalling is Skype flightproxy `cpconv`, `conv`, and `cc`.
 /// TURN is the `edge.skype.com` trap route. Org `epconv` is not on this list.
 fn personal_page_fetch_allowed(url: &str) -> bool {
     url.starts_with("https://teams.live.com/")
@@ -27,6 +27,11 @@ fn is_personal_turn_url(url: &str) -> bool {
 }
 
 fn is_personal_signalling_url(url: &str) -> bool {
+    if url == "https://api.flightproxy.skype.com/api/v2/cpconv"
+        || url.starts_with("https://api.flightproxy.skype.com/api/v2/cpconv?")
+    {
+        return true;
+    }
     let Some(path) = url.strip_prefix("https://api.flightproxy.skype.com/api/v2/cp/") else {
         return false;
     };
@@ -84,5 +89,19 @@ mod tests {
         let args = skype_fetch_args(&request);
         assert_eq!(args["method"], json!("GET"));
         assert!(args["url"].as_str().unwrap().contains("/api/csa/"));
+    }
+
+    #[test]
+    fn personal_page_fetch_allows_the_cpconv_audio_invitation() {
+        assert!(
+            personal_page_fetch_allowed("https://api.flightproxy.skype.com/api/v2/cpconv"),
+            "place posts the audio invitation here"
+        );
+        assert!(
+            !personal_page_fetch_allowed(
+                "https://api-emea.flightproxy.teams.microsoft.com/api/v2/epconv"
+            ),
+            "Org epconv stays off the Personal page"
+        );
     }
 }

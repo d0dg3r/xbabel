@@ -16,7 +16,7 @@ Hub UI still has legacy `open_thread` / `OpenThread` names for the open Conversa
 
 ## Module shape
 
-Prefer deep modules with one reason to change. Splitting a 1k-line Provider file is a judgement call: extract when a clear seam already exists (list vs send vs schedule), not as speculative layering.
+A file has one reason to open it. The ceiling, the frozen list, and the sibling for the next change live in [`docs/agents/file-shape.md`](docs/agents/file-shape.md) and [`docs/agents/code-matrix.md`](docs/agents/code-matrix.md). `./scripts/check-agent-guardrails.sh` enforces the ceiling. A split that invents a trait or renames a method is out of scope. A file under the ceiling stays whole until a second reason is already there (list, send, schedule).
 
 ## Visible copy
 

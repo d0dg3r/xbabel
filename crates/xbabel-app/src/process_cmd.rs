@@ -1,0 +1,364 @@
+use super::*;
+
+/// Which process command is running after the diagnostic stream is installed.
+#[derive(Clone, Copy)]
+pub(crate) enum ProcessCommand {
+    Check,
+    Mcp,
+    Hub,
+}
+
+/// Install the diagnostic file, stderr mirror, panic hook, and Teams log bridge,
+/// then start Providers. The directory is the one that contains `hub.sqlite`.
+/// A `--check` or `--mcp` failure is an error **DiagnosticEvent** without the foreign text.
+pub(crate) fn start_process(
+    data_dir: &std::path::Path,
+    command: ProcessCommand,
+    start_providers: impl FnOnce() -> Result<(), String>,
+) -> Result<(), String> {
+    xbabel_core::diagnostics::install_in(data_dir);
+    xbabel_core::diagnostics::install_panic_hook();
+    xbabel_core::diagnostics::install_teams_log();
+    let result = start_providers();
+    if result.is_err() {
+        record_command_failure(command);
+    }
+    result
+}
+
+fn command_event(command: ProcessCommand) -> Option<(&'static str, &'static str)> {
+    match command {
+        ProcessCommand::Check => Some(("check failed", "check")),
+        ProcessCommand::Mcp => Some(("mcp failed", "mcp")),
+        ProcessCommand::Hub => None,
+    }
+}
+
+fn record_command_failure(command: ProcessCommand) {
+    let Some((message, code)) = command_event(command) else {
+        return;
+    };
+    xbabel_core::diagnostics::record(xbabel_core::diagnostics::DiagnosticEvent {
+        level: xbabel_core::diagnostics::DiagnosticLevel::Error,
+        subsystem: "xbabel_app",
+        message: message.to_string(),
+        provider: None,
+        account: None,
+        host: None,
+        code: Some(code.to_string()),
+    });
+}
+
+/// Resolve paths and run `--check` or `--mcp`. A resolve failure is still an error
+/// **DiagnosticEvent** whose message and code are ours. The foreign error is not printed.
+pub(crate) fn run_process_command(
+    resolved: Result<XdgPaths, xbabel_store::StoreError>,
+    command: ProcessCommand,
+    start_providers: impl FnOnce() -> Result<(), String>,
+) -> Result<(), String> {
+    let paths = match resolved {
+        Ok(paths) => paths,
+        Err(_) => {
+            record_command_failure(command);
+            let message = command_event(command)
+                .map(|(message, _)| message)
+                .unwrap_or("start failed");
+            return Err(message.to_string());
+        }
+    };
+    let data_dir = paths
+        .sqlite_db
+        .parent()
+        .expect("local data directory")
+        .to_path_buf();
+    start_process(&data_dir, command, start_providers)
+}
+
+pub(crate) fn exit_unless(result: Result<(), String>) {
+    if result.is_err() {
+        std::process::exit(1);
+    }
+}
+
+pub(crate) fn run_check() -> Result<(), String> {
+    let paths = XdgPaths::resolve().map_err(|e| e.to_string())?;
+    let config = load_config(&paths.config_file).map_err(|e| e.to_string())?;
+    let store = SqliteHubStore::open_in_memory().map_err(|e| e.to_string())?;
+    let mut hub = HubController::boot_with_secrets(
+        config,
+        None,
+        Box::new(store),
+        Box::new(OsKeyringSecretStore),
+    )
+    .map_err(|e| e.to_string())?;
+    hub.resolve_interface_language(&system_language_code());
+    hub.open_hub(HubOpenMode::Check);
+    let _ = hub.secrets();
+    println!(
+        "xbabel --check OK | config={} | db={} | sources={} | cached_events={}",
+        paths.config_file.display(),
+        paths.sqlite_db.display(),
+        hub.config().calendar_sources.len(),
+        hub.visible_events().len()
+    );
+    Ok(())
+}
+
+pub(crate) fn run_mcp() -> Result<(), String> {
+    let paths = XdgPaths::resolve().map_err(|e| e.to_string())?;
+    let config = load_config(&paths.config_file).map_err(|e| e.to_string())?;
+    if !config.babelfish.enabled {
+        return Err("Babelfish ist deaktiviert (Settings). MCP startet nicht.".into());
+    }
+    if let Some(parent) = paths.sqlite_db.parent() {
+        std::fs::create_dir_all(parent).map_err(|e| e.to_string())?;
+    }
+    let store = SqliteHubStore::open(&paths.sqlite_db).map_err(|e| e.to_string())?;
+    // Mirror Hub boot defaults for the active Context (filter is not persisted yet).
+    let mut hub = HubController::boot(
+        config.clone(),
+        Box::new(SqliteHubStore::open_in_memory().map_err(|e| e.to_string())?),
+    )
+    .map_err(|e| e.to_string())?;
+    hub.open_hub(HubOpenMode::Mcp);
+    let selected = babelfish::mcp_selected_context(hub.context_filter());
+    xbabel_babelfish::mcp::run_stdio_mcp(config, store, selected).map_err(|e| e.to_string())
+}
+
+#[cfg(test)]
+mod process_start_tests {
+    use super::{ProcessCommand, run_process_command, start_process};
+    use std::sync::Mutex;
+    use xbabel_core::diagnostics::test_stderr::CapturedStderr;
+    use xbabel_store::XdgPaths;
+
+    static START_LOCK: Mutex<()> = Mutex::new(());
+
+    #[test]
+    fn process_start_installs_the_stream_before_a_provider_starts() {
+        let _lock = START_LOCK.lock().expect("start lock");
+        let _log = RustLogGuard::clear();
+        let dir = tempfile::tempdir().expect("temp dir");
+        let mut stderr = CapturedStderr::terminal();
+        start_process(dir.path(), ProcessCommand::Hub, || {
+            log::warn!(target: "calling", "teams ice agent warned");
+            let panicked = std::panic::catch_unwind(|| panic!("provider-start-panic"));
+            assert!(panicked.is_err(), "panic was swallowed");
+            Ok(())
+        })
+        .expect("hub start");
+        let file = std::fs::read_to_string(dir.path().join("diagnostics.log")).expect("log");
+        assert!(
+            file.contains("warn calling \"teams ice agent warned\""),
+            "{file}"
+        );
+        assert!(
+            file.contains("error panic \"provider-start-panic\""),
+            "{file}"
+        );
+        let mirrored = stderr.contents().replace('\r', "");
+        assert!(
+            mirrored.contains("warn calling \"teams ice agent warned\""),
+            "{mirrored}"
+        );
+        assert!(
+            mirrored.contains("error panic \"provider-start-panic\""),
+            "{mirrored}"
+        );
+    }
+
+    #[test]
+    fn check_records_a_fixed_error_when_xdg_resolve_fails() {
+        let _lock = START_LOCK.lock().expect("start lock");
+        let _log = RustLogGuard::clear();
+        xbabel_core::diagnostics::clear_installed_for_test();
+        let mut stderr = CapturedStderr::terminal();
+        let err = run_process_command(
+            Err(xbabel_store::StoreError::new(
+                "unable to resolve XDG project directories /home/s3cret",
+            )),
+            ProcessCommand::Check,
+            || panic!("providers started after resolve failed"),
+        );
+        assert_eq!(err.expect_err("check should fail"), "check failed");
+        let mirrored = stderr.contents().replace('\r', "");
+        assert!(
+            mirrored.contains("error xbabel_app \"check failed\" code=check"),
+            "{mirrored}"
+        );
+        assert!(!mirrored.contains("s3cret"), "{mirrored}");
+        assert!(!mirrored.contains("unable to resolve"), "{mirrored}");
+    }
+
+    #[test]
+    fn mcp_records_a_fixed_error_when_xdg_resolve_fails() {
+        let _lock = START_LOCK.lock().expect("start lock");
+        let _log = RustLogGuard::clear();
+        xbabel_core::diagnostics::clear_installed_for_test();
+        let mut stderr = CapturedStderr::terminal();
+        let err = run_process_command(
+            Err(xbabel_store::StoreError::new(
+                "unable to resolve XDG project directories /home/s3cret",
+            )),
+            ProcessCommand::Mcp,
+            || panic!("providers started after resolve failed"),
+        );
+        assert_eq!(err.expect_err("mcp should fail"), "mcp failed");
+        let mirrored = stderr.contents().replace('\r', "");
+        assert!(
+            mirrored.contains("error xbabel_app \"mcp failed\" code=mcp"),
+            "{mirrored}"
+        );
+        assert!(!mirrored.contains("s3cret"), "{mirrored}");
+        assert!(!mirrored.contains("unable to resolve"), "{mirrored}");
+    }
+
+    #[test]
+    fn check_failure_keeps_the_foreign_error_off_stderr() {
+        let _lock = START_LOCK.lock().expect("start lock");
+        let _log = RustLogGuard::clear();
+        let dir = tempfile::tempdir().expect("temp dir");
+        let paths = XdgPaths {
+            config_file: dir.path().join("config.toml"),
+            sqlite_db: dir.path().join("hub.sqlite"),
+            profiles_dir: dir.path().join("profiles"),
+        };
+        let mut stderr = CapturedStderr::terminal();
+        let err = run_process_command(Ok(paths), ProcessCommand::Check, || {
+            Err("https://user:s3cret@calendar.example/config".into())
+        });
+        assert!(err.is_err(), "check failure was swallowed");
+        let mirrored = stderr.contents().replace('\r', "");
+        assert!(
+            mirrored.contains("error xbabel_app \"check failed\" code=check"),
+            "{mirrored}"
+        );
+        assert!(!mirrored.contains("s3cret"), "{mirrored}");
+    }
+
+    #[test]
+    fn check_command_failure_is_an_error_diagnostic_event() {
+        let _lock = START_LOCK.lock().expect("start lock");
+        let _log = RustLogGuard::clear();
+        let dir = tempfile::tempdir().expect("temp dir");
+        let err = start_process(dir.path(), ProcessCommand::Check, || {
+            Err("https://user:s3cret@calendar.example/config".into())
+        });
+        assert!(err.is_err(), "check failure was swallowed");
+        let file = std::fs::read_to_string(dir.path().join("diagnostics.log")).expect("log");
+        let rest = file
+            .lines()
+            .next()
+            .expect("line")
+            .split_once(' ')
+            .expect("timestamp")
+            .1;
+        assert_eq!(rest, "error xbabel_app \"check failed\" code=check");
+        assert!(!file.contains("s3cret"), "{file}");
+    }
+
+    #[test]
+    fn mcp_command_failure_is_an_error_diagnostic_event() {
+        let _lock = START_LOCK.lock().expect("start lock");
+        let _log = RustLogGuard::clear();
+        let dir = tempfile::tempdir().expect("temp dir");
+        let err = start_process(dir.path(), ProcessCommand::Mcp, || {
+            Err("https://user:s3cret@calendar.example/mcp".into())
+        });
+        assert!(err.is_err(), "mcp failure was swallowed");
+        let file = std::fs::read_to_string(dir.path().join("diagnostics.log")).expect("log");
+        let rest = file
+            .lines()
+            .next()
+            .expect("line")
+            .split_once(' ')
+            .expect("timestamp")
+            .1;
+        assert_eq!(rest, "error xbabel_app \"mcp failed\" code=mcp");
+        assert!(!file.contains("s3cret"), "{file}");
+    }
+
+    #[test]
+    fn mcp_listening_banner_stays_the_stdio_line() {
+        let _lock = START_LOCK.lock().expect("start lock");
+        let _log = RustLogGuard::clear();
+        let dir = tempfile::tempdir().expect("temp dir");
+        let started = start_process(dir.path(), ProcessCommand::Mcp, || Ok(()));
+        assert!(started.is_ok(), "mcp start failed");
+        let file = std::fs::read_to_string(dir.path().join("diagnostics.log")).unwrap_or_default();
+        assert!(
+            !file.contains("listening"),
+            "banner was recorded as a DiagnosticEvent: {file}"
+        );
+        assert_eq!(
+            xbabel_babelfish::mcp::listening_banner(),
+            "xbabel --mcp: listening on stdio (Content-Length, draft-only)"
+        );
+    }
+
+    #[test]
+    fn process_start_adds_no_diagnostic_field_or_catalog_string() {
+        let _lock = START_LOCK.lock().expect("start lock");
+        let dir = tempfile::tempdir().expect("temp dir");
+        let saved = dir.path().join("config.toml");
+        xbabel_store::save_config(&saved, &xbabel_store::HubConfig::default()).expect("save");
+        let saved_text = std::fs::read_to_string(&saved).expect("read config");
+        assert!(
+            !saved_text.to_ascii_lowercase().contains("diagnos"),
+            "{saved_text}"
+        );
+        start_process(dir.path(), ProcessCommand::Hub, || Ok(())).expect("start");
+        for source in [
+            concat!(
+                include_str!("controller/interface_language/mod.rs"),
+                include_str!("controller/interface_language/copy_google.rs"),
+                include_str!("controller/interface_language/copy_chat_accounts.rs"),
+                include_str!("controller/interface_language/copy_calendar.rs"),
+                include_str!("controller/interface_language/copy_teams.rs"),
+                include_str!("controller/interface_language/copy_hub.rs"),
+                include_str!("controller/interface_language/copy_hub_2.rs"),
+                include_str!("controller/interface_language/copy_hub_3.rs"),
+            ),
+            include_str!("controller/settings_areas.rs"),
+            concat!(
+                include_str!("ui_settings/mod.rs"),
+                include_str!("ui_settings/accounts.rs"),
+                include_str!("ui_settings/onboarding.rs"),
+                include_str!("ui_settings/backup.rs"),
+                include_str!("ui_settings/pages.rs"),
+                include_str!("ui_settings/studio.rs"),
+                include_str!("ui_settings/studio_cards.rs"),
+            ),
+        ] {
+            assert!(
+                !source.to_ascii_lowercase().contains("diagnos"),
+                "diagnostic copy in Settings or the InterfaceLanguage catalog"
+            );
+        }
+    }
+
+    struct RustLogGuard {
+        previous: Option<String>,
+    }
+
+    impl RustLogGuard {
+        fn clear() -> Self {
+            let previous = std::env::var("RUST_LOG").ok();
+            // SAFETY: this test holds `START_LOCK` for the whole install.
+            unsafe { std::env::remove_var("RUST_LOG") };
+            Self { previous }
+        }
+    }
+
+    impl Drop for RustLogGuard {
+        fn drop(&mut self) {
+            // SAFETY: this test holds `START_LOCK` until the guard drops.
+            unsafe {
+                match self.previous.take() {
+                    Some(value) => std::env::set_var("RUST_LOG", value),
+                    None => std::env::remove_var("RUST_LOG"),
+                }
+            }
+        }
+    }
+}

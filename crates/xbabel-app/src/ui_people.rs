@@ -17,7 +17,11 @@ impl XbabelHubView {
             .hub
             .person_sheet()
             .and_then(|sheet| sheet.person_id.clone());
-        let search_error = self.hub.people_search().personen_error().map(str::to_string);
+        let search_error = self
+            .hub
+            .people_search()
+            .personen_error()
+            .map(str::to_string);
         let rows = self.hub.personen_search_rows();
         let paints = self.chats_and_calls_paints();
         let new_open = self.personen_new_open;
@@ -432,7 +436,9 @@ impl XbabelHubView {
                     .justify_between()
                     .child(Self::shell_text(
                         title,
-                        self.hub.person_sheet_title(&sheet.display_name),
+                        self.hub
+                            .person_sheet_heading()
+                            .unwrap_or_else(|| self.hub.person_sheet_title(&sheet.display_name)),
                     ))
                     .child(Self::shell_action(
                         "person-sheet-close",

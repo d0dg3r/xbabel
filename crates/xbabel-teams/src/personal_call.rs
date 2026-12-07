@@ -28,6 +28,21 @@ pub trait PersonalPageExchange {
     fn last_progress(&mut self) -> Result<Option<serde_json::Value>, ProviderError> {
         Ok(None)
     }
+
+    /// Press the in-page accept control for a ringing Personal Call.
+    fn accept_ringing(&mut self, _label: &str) -> Result<(), ProviderError> {
+        Ok(())
+    }
+
+    /// Press Hang up / Leave on the page when the Call has no conversation id.
+    fn press_call_control(&mut self, _label: &str) -> Result<(), ProviderError> {
+        Err(call_signalling_gate())
+    }
+
+    /// Whether the page still shows Accept, Decline, or Hang up. Unknown stays `None`.
+    fn call_controls_open(&mut self) -> Option<bool> {
+        None
+    }
 }
 
 /// Thin Personal calling seam so tests never open a browser or real media.
@@ -92,6 +107,11 @@ pub trait PersonalCallTransport {
         false
     }
 
+    /// True once, when a page call that was open is gone.
+    fn observe_page_call(&mut self) -> bool {
+        false
+    }
+
     /// One unread calling-Trouter progress frame. Default is none.
     fn poll_progress(&mut self) -> Result<Option<serde_json::Value>, ProviderError> {
         Ok(None)
@@ -117,6 +137,7 @@ pub struct LivePersonalCallTransport {
     conversation_id: Option<String>,
     turn_ready: bool,
     callees: Vec<String>,
+    saw_page_call: bool,
 }
 
 impl LivePersonalCallTransport {
@@ -127,6 +148,7 @@ impl LivePersonalCallTransport {
             conversation_id: None,
             turn_ready: false,
             callees: Vec::new(),
+            saw_page_call: false,
         }
     }
 
@@ -138,6 +160,7 @@ impl LivePersonalCallTransport {
             conversation_id: None,
             turn_ready: false,
             callees: Vec::new(),
+            saw_page_call: false,
         }
     }
 
@@ -232,28 +255,41 @@ impl PersonalCallTransport for LivePersonalCallTransport {
     }
 
     fn answer(&mut self) -> Result<(), ProviderError> {
-        self.fetch_turn()?;
-        let conversation_id = self.conversation()?;
-        self.post(&calling::personal_signalling::update_endpoint_metadata_url(
-            &conversation_id,
-        ))
+        self.answer_with_media(CallStartMedia::Audio)
     }
 
-    fn answer_with_media(&mut self, _media: CallStartMedia) -> Result<(), ProviderError> {
-        self.answer()
+    fn answer_with_media(&mut self, media: CallStartMedia) -> Result<(), ProviderError> {
+        self.fetch_turn()?;
+        if let Some(conversation_id) = self.conversation_id.clone() {
+            self.post(&calling::personal_signalling::update_endpoint_metadata_url(
+                &conversation_id,
+            ))?;
+        }
+        let label = match media {
+            CallStartMedia::Audio => "Accept with audio",
+            CallStartMedia::Video => "Accept with video",
+        };
+        let page = self.page.as_ref().ok_or_else(call_signalling_gate)?;
+        page.borrow_mut().accept_ringing(label)
     }
 
     fn reject(&mut self) -> Result<(), ProviderError> {
-        let conversation_id = self.conversation()?;
-        self.post_body(
-            &calling::personal_signalling::leave_url(&conversation_id),
-            &serde_json::json!({"reason": "reject"}),
-        )
+        if let Some(conversation_id) = self.conversation_id.clone() {
+            return self.post_body(
+                &calling::personal_signalling::leave_url(&conversation_id),
+                &serde_json::json!({"reason": "reject"}),
+            );
+        }
+        let page = self.page.as_ref().ok_or_else(call_signalling_gate)?;
+        page.borrow_mut().press_call_control("Decline call")
     }
 
     fn hangup(&mut self) -> Result<(), ProviderError> {
-        let conversation_id = self.conversation()?;
-        self.post(&calling::personal_signalling::leave_url(&conversation_id))
+        if let Some(conversation_id) = self.conversation_id.clone() {
+            return self.post(&calling::personal_signalling::leave_url(&conversation_id));
+        }
+        let page = self.page.as_ref().ok_or_else(call_signalling_gate)?;
+        page.borrow_mut().press_call_control("Hang up")
     }
 
     fn set_muted(&mut self, muted: bool) -> Result<(), ProviderError> {
@@ -266,6 +302,22 @@ impl PersonalCallTransport for LivePersonalCallTransport {
 
     fn live_commands_ready(&self) -> bool {
         self.page.is_some()
+    }
+
+    fn observe_page_call(&mut self) -> bool {
+        let Some(page) = self.page.as_ref() else {
+            return false;
+        };
+        let Some(open) = page.borrow_mut().call_controls_open() else {
+            return false;
+        };
+        let ended = self.saw_page_call && !open;
+        if open {
+            self.saw_page_call = true;
+        } else if ended {
+            self.saw_page_call = false;
+        }
+        ended
     }
 
     fn poll_progress(&mut self) -> Result<Option<serde_json::Value>, ProviderError> {
@@ -579,6 +631,15 @@ impl<T: PersonalCallTransport> CallProvider for TeamsPersonalLibraryCall<T> {
     fn take_incoming_offer(&mut self) -> Option<xbabel_core::IncomingCallOffer> {
         TeamsPersonalLibraryCall::take_incoming_offer(self)
     }
+
+    fn page_call_ended(&mut self) -> bool {
+        if self.transport.observe_page_call() {
+            self.state = Some(CallState::Ended);
+            true
+        } else {
+            false
+        }
+    }
 }
 
 struct SessionPageExchange {
@@ -590,6 +651,14 @@ impl PersonalPageExchange for SessionPageExchange {
     fn last_progress(&mut self) -> Result<Option<serde_json::Value>, ProviderError> {
         let session = self.session.clone();
         crate::org_chat::run_on_runtime(&self.runtime, move || async move {
+            // The page drops the listener on navigation. Put it back before reading.
+            let _ = session
+                .run_page_script(
+                    session::App::Personal,
+                    PERSONAL_CALLING_TROUTER_JS,
+                    &serde_json::json!({}),
+                )
+                .await;
             let value = session
                 .run_page_script(
                     session::App::Personal,
@@ -636,6 +705,74 @@ impl PersonalPageExchange for SessionPageExchange {
             Ok(response.body)
         })
     }
+
+    fn accept_ringing(&mut self, label: &str) -> Result<(), ProviderError> {
+        let session = self.session.clone();
+        let label = if label == "Accept with video" {
+            "Accept with video"
+        } else {
+            "Accept with audio"
+        }
+        .to_owned();
+        crate::org_chat::run_on_runtime(&self.runtime, move || async move {
+            let value = session
+                .run_page_script(
+                    session::App::Personal,
+                    PERSONAL_ACCEPT_RINGING_JS,
+                    &serde_json::json!({ "label": label }),
+                )
+                .await
+                .map_err(|error| ProviderError::new(error.to_string()))?;
+            if value.get("accepted").and_then(serde_json::Value::as_bool) == Some(true) {
+                Ok(())
+            } else {
+                Err(ProviderError::new(
+                    "Personal page has no Accept control for this Call",
+                ))
+            }
+        })
+    }
+
+    fn press_call_control(&mut self, label: &str) -> Result<(), ProviderError> {
+        let session = self.session.clone();
+        let label = label.to_owned();
+        crate::org_chat::run_on_runtime(&self.runtime, move || async move {
+            let value = session
+                .run_page_script(
+                    session::App::Personal,
+                    PERSONAL_PRESS_CALL_CONTROL_JS,
+                    &serde_json::json!({ "label": label }),
+                )
+                .await
+                .map_err(|error| ProviderError::new(error.to_string()))?;
+            if value.get("pressed").and_then(serde_json::Value::as_bool) == Some(true) {
+                Ok(())
+            } else {
+                Err(ProviderError::new(format!(
+                    "Personal page has no {label} control for this Call"
+                )))
+            }
+        })
+    }
+
+    fn call_controls_open(&mut self) -> Option<bool> {
+        let session = self.session.clone();
+        crate::org_chat::run_on_runtime(&self.runtime, move || async move {
+            let value = session
+                .run_page_script(
+                    session::App::Personal,
+                    PERSONAL_CALL_CONTROLS_JS,
+                    &serde_json::json!({}),
+                )
+                .await
+                .map_err(|error| ProviderError::new(error.to_string()))?;
+            Ok::<Option<bool>, ProviderError>(
+                value.get("open").and_then(serde_json::Value::as_bool),
+            )
+        })
+        .ok()
+        .flatten()
+    }
 }
 
 fn call_signalling_gate() -> ProviderError {
@@ -651,6 +788,48 @@ impl<T: PersonalCallTransport> TeamsPersonalLibraryCall<T> {
         }
     }
 }
+
+const PERSONAL_ACCEPT_RINGING_JS: &str = r#"
+const label = args.label === "Accept with video" ? "Accept with video" : "Accept with audio";
+const button = document.querySelector('button[aria-label="' + label + '"]');
+if (!button) {
+  return { accepted: false };
+}
+button.click();
+return { accepted: true };
+"#;
+
+const PERSONAL_PRESS_CALL_CONTROL_JS: &str = r#"
+const wanted = args.label === "Hang up" ? "Hang up" : args.label;
+const labels = [wanted, "Hang up", "Leave", "Leave call"];
+let button = null;
+for (const label of labels) {
+  button = document.querySelector('button[aria-label="' + label + '"]');
+  if (button) {
+    break;
+  }
+}
+if (!button) {
+  return { pressed: false };
+}
+button.click();
+return { pressed: true };
+"#;
+
+const PERSONAL_CALL_CONTROLS_JS: &str = r#"
+const labels = [
+  "Hang up",
+  "Leave",
+  "Leave call",
+  "Accept with audio",
+  "Accept with video",
+  "Decline call",
+];
+const open = labels.some(function (label) {
+  return document.querySelector('button[aria-label="' + label + '"]');
+});
+return { open: open };
+"#;
 
 const PERSONAL_CALLING_PROGRESS_JS: &str = r#"
 const slot = window.__xbabelPersonalCallingTrouter;
@@ -672,9 +851,96 @@ const ringable = true;
 const url = "wss://go.trouter.teams.microsoft.com/v4/c";
 if (!window.__xbabelPersonalCallingTrouter) {
   window.__xbabelPersonalCallingTrouter = { host: host, ringable: ringable };
+  const rememberCaller = function (text) {
+    if (typeof text !== "string" || !text) {
+      return;
+    }
+    let parsed;
+    try {
+      parsed = JSON.parse(text);
+    } catch (error) {
+      return;
+    }
+    const caller = findCaller(parsed, 0);
+    if (!caller) {
+      return;
+    }
+    const kept = {
+      participants: { from: { id: caller.id, displayName: caller.displayName } },
+    };
+    const threadId = findThread(parsed, 0);
+    if (threadId) {
+      kept.groupChat = { threadId: threadId };
+    }
+    window.__xbabelPersonalCallingTrouter.last = JSON.stringify(kept);
+  };
+  const skipSecret = function (key) {
+    return /sdp|blob|token|password|secret|authorization|cookie|mediaContent/i.test(key);
+  };
+  const findCaller = function (value, depth) {
+    if (!value || typeof value !== "object" || depth > 5) {
+      return null;
+    }
+    const from = value.participants && value.participants.from;
+    if (from && typeof from.id === "string" && from.id.indexOf("8:live:") === 0) {
+      return {
+        id: from.id,
+        displayName: typeof from.displayName === "string" ? from.displayName : "",
+      };
+    }
+    const children = Array.isArray(value)
+      ? value.slice(0, 8)
+      : Object.keys(value)
+          .filter(function (key) { return !skipSecret(key); })
+          .map(function (key) { return value[key]; });
+    for (let i = 0; i < children.length; i++) {
+      const found = findCaller(children[i], depth + 1);
+      if (found) {
+        return found;
+      }
+    }
+    return null;
+  };
+  const findThread = function (value, depth) {
+    if (!value || typeof value !== "object" || depth > 5) {
+      return null;
+    }
+    const thread = value.groupChat && value.groupChat.threadId;
+    if (typeof thread === "string" && thread.indexOf("19:") === 0) {
+      return thread;
+    }
+    if (typeof value.threadId === "string" && value.threadId.indexOf("19:") === 0) {
+      return value.threadId;
+    }
+    if (typeof value.conversationId === "string" && value.conversationId.indexOf("19:") === 0) {
+      return value.conversationId;
+    }
+    const children = Array.isArray(value)
+      ? value.slice(0, 8)
+      : Object.keys(value)
+          .filter(function (key) { return !skipSecret(key); })
+          .map(function (key) { return value[key]; });
+    for (let i = 0; i < children.length; i++) {
+      const found = findThread(children[i], depth + 1);
+      if (found) {
+        return found;
+      }
+    }
+    return null;
+  };
+  const originalFetch = window.fetch;
+  window.fetch = function (input, init) {
+    const requestUrl = typeof input === "string" ? input : (input && input.url) || "";
+    return originalFetch.apply(this, arguments).then(function (response) {
+      if (String(requestUrl).indexOf("cc/v1/forked") !== -1 && String(requestUrl).indexOf("/attach") !== -1) {
+        response.clone().text().then(rememberCaller).catch(function () {});
+      }
+      return response;
+    });
+  };
   const socket = new WebSocket(url);
   socket.onmessage = function (event) {
-    window.__xbabelPersonalCallingTrouter.last = String(event.data || "");
+    rememberCaller(String(event.data || ""));
   };
 }
 return { host: host, ringable: ringable, started: true };

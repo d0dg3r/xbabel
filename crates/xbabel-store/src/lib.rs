@@ -74,6 +74,11 @@ pub trait DraftStore {
 pub trait HubStore: DraftStore {
     fn upsert_conversation(&mut self, conversation: &ConversationSummary)
     -> Result<(), StoreError>;
+    fn delete_conversation(
+        &mut self,
+        account_id: &AccountId,
+        conversation_id: &str,
+    ) -> Result<(), StoreError>;
     fn list_conversations(&self) -> Result<Vec<ConversationSummary>, StoreError>;
     fn search_conversations(&self, query: &str) -> Result<Vec<ConversationSummary>, StoreError>;
     fn upsert_channel(&mut self, channel: &ChannelSummary) -> Result<(), StoreError>;

@@ -909,9 +909,25 @@ mod tests {
 
     #[test]
     fn the_shell_views_read_the_search_module() {
-        let calendar = include_str!("../ui_calendar.rs");
+        let calendar = concat!(
+            include_str!("../ui_calendar/mod.rs"),
+            include_str!("../ui_calendar/chats.rs"),
+            include_str!("../ui_calendar/chat_list_column.rs"),
+            include_str!("../ui_calendar/chat_thread.rs"),
+            include_str!("../ui_calendar/calls.rs"),
+            include_str!("../ui_calendar/today.rs"),
+            include_str!("../ui_calendar/today_slot.rs"),
+            include_str!("../ui_calendar/grids.rs"),
+            include_str!("../ui_calendar/week.rs"),
+            include_str!("../ui_calendar/center.rs"),
+        );
         let people = include_str!("../ui_people.rs");
-        let cockpit = include_str!("../ui_call_cockpit.rs");
+        let cockpit = concat!(
+            include_str!("../ui_call_cockpit/mod.rs"),
+            include_str!("../ui_call_cockpit/dial.rs"),
+            include_str!("../ui_call_cockpit/media.rs"),
+            include_str!("../ui_call_cockpit/widgets.rs"),
+        );
         let compact = calendar
             .split("fn render_compact_directory_search")
             .nth(1)
@@ -928,8 +944,19 @@ mod tests {
         assert!(!compact.contains("Hinzufügen"));
         assert!(calendar.contains("\"chats-list\""));
         assert!(calendar.contains("\"call-idle\""));
-        assert!(cockpit.contains("render_compact_directory_search(\"call-cockpit\""));
-        assert!(people.contains("people_search().personen_error()"));
+        let ignores_line_breaks = |source: &str, needle: &str| {
+            let source: String = source.split_whitespace().collect();
+            let needle: String = needle.split_whitespace().collect();
+            source.contains(&needle)
+        };
+        assert!(ignores_line_breaks(
+            cockpit,
+            "render_compact_directory_search(\"call-cockpit\""
+        ));
+        assert!(ignores_line_breaks(
+            people,
+            "people_search().personen_error()"
+        ));
         assert!(people.contains("offers_add"));
         let neuer = calendar
             .split("fn render_neuer_chat_hits")

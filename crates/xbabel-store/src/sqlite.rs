@@ -317,6 +317,20 @@ impl HubStore for SqliteHubStore {
         Ok(())
     }
 
+    fn delete_conversation(
+        &mut self,
+        account_id: &AccountId,
+        conversation_id: &str,
+    ) -> Result<(), StoreError> {
+        self.conn
+            .execute(
+                "DELETE FROM conversations WHERE account_id = ?1 AND id = ?2",
+                params![account_id.0, conversation_id],
+            )
+            .map_err(|err| StoreError::new(format!("delete conversation failed: {err}")))?;
+        Ok(())
+    }
+
     fn list_conversations(&self) -> Result<Vec<ConversationSummary>, StoreError> {
         let mut stmt = self
             .conn

@@ -451,7 +451,18 @@ mod tests {
 
     #[test]
     fn the_chat_stage_paints_one_prepared_stream() {
-        let calendar = include_str!("../ui_calendar.rs");
+        let calendar = concat!(
+            include_str!("../ui_calendar/mod.rs"),
+            include_str!("../ui_calendar/chats.rs"),
+            include_str!("../ui_calendar/chat_list_column.rs"),
+            include_str!("../ui_calendar/chat_thread.rs"),
+            include_str!("../ui_calendar/calls.rs"),
+            include_str!("../ui_calendar/today.rs"),
+            include_str!("../ui_calendar/today_slot.rs"),
+            include_str!("../ui_calendar/grids.rs"),
+            include_str!("../ui_calendar/week.rs"),
+            include_str!("../ui_calendar/center.rs"),
+        );
         let stage = calendar
             .split("let stage_pane")
             .nth(1)
@@ -488,7 +499,18 @@ mod tests {
 
     #[test]
     fn the_chat_send_control_sends_once() {
-        let calendar = include_str!("../ui_calendar.rs");
+        let calendar = concat!(
+            include_str!("../ui_calendar/mod.rs"),
+            include_str!("../ui_calendar/chats.rs"),
+            include_str!("../ui_calendar/chat_list_column.rs"),
+            include_str!("../ui_calendar/chat_thread.rs"),
+            include_str!("../ui_calendar/calls.rs"),
+            include_str!("../ui_calendar/today.rs"),
+            include_str!("../ui_calendar/today_slot.rs"),
+            include_str!("../ui_calendar/grids.rs"),
+            include_str!("../ui_calendar/week.rs"),
+            include_str!("../ui_calendar/center.rs"),
+        );
         let send = calendar
             .split(".id(\"chat-send\")")
             .nth(1)

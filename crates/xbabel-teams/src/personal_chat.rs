@@ -460,7 +460,15 @@ async fn enrich_personal_missing_titles<T: MessageTransport>(
 ) {
     let mut lookup_keys: Vec<String> = Vec::new();
     for summary in summaries.iter() {
-        if summary.kind != ConversationKind::Direct || !summary.title.trim().is_empty() {
+        if summary.kind != ConversationKind::Direct {
+            continue;
+        }
+        let needs_name = summary.title.trim().is_empty();
+        let needs_email = summary
+            .direct_participant_email
+            .as_deref()
+            .is_none_or(|email| email.trim().is_empty());
+        if !needs_name && !needs_email {
             continue;
         }
         let Some(pid) = summary.direct_participant_id.as_deref() else {
@@ -487,31 +495,22 @@ async fn enrich_personal_missing_titles<T: MessageTransport>(
         if !answer.is_success() {
             continue;
         }
-        let Some(items) = answer.body.get("value").and_then(Value::as_array) else {
-            continue;
-        };
-        for item in items {
-            let Some(raw_mri) = item.get("mri").and_then(Value::as_str) else {
-                continue;
-            };
-            let key = personal_short_profile_key(raw_mri);
+        for profile in chatsvc::user_profiles::parse_user_profiles(&answer.body) {
+            let key = personal_short_profile_key(&profile.user_id);
             if key.is_empty() {
                 continue;
             }
-            if let Some(name) = item
-                .get("displayName")
-                .and_then(Value::as_str)
+            if let Some(name) = profile
+                .display_name
+                .as_deref()
                 .map(str::trim)
                 .filter(|name| !name.is_empty())
             {
                 names.insert(key.clone(), name.to_owned());
             }
-            if let Some(email) = item
-                .get("email")
-                .or_else(|| item.get("mail"))
-                .or_else(|| item.get("userPrincipalName"))
-                .and_then(Value::as_str)
-                .map(str::trim)
+            if let Some(email) = profile
+                .email
+                .as_deref()
                 .filter(|email| email.contains('@'))
             {
                 emails.insert(key, email.to_owned());

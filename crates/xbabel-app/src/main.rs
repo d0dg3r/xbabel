@@ -7,6 +7,8 @@ mod controller;
 mod linux_dbus;
 mod linux_hotkeys;
 mod linux_tray;
+mod process_cmd;
+mod shell_window;
 mod surface;
 mod ui_calendar;
 mod ui_call_cockpit;
@@ -35,7 +37,11 @@ use gpui_kit::component::{
 };
 use gpui_kit::prelude::FluentBuilder as _;
 use gpui_kit::*;
+use process_cmd::{
+    ProcessCommand, exit_unless, run_check, run_mcp, run_process_command, start_process,
+};
 use raw_window_handle::{HasDisplayHandle, HasWindowHandle, RawDisplayHandle, RawWindowHandle};
+use shell_window::{apply_hub_window_on_shell, apply_status_notifier_clicks, withdraw_hub_window};
 use std::cell::Cell;
 use std::time::Duration as StdDuration;
 use xbabel_calendar::caldav::{CalDavPreset, discover_caldav_sources};
@@ -897,6 +903,7 @@ impl XbabelHubView {
                 action,
                 background: None,
                 text: surface::ObsidianText::Primary.color(),
+                hover: Some(surface::ObsidianElevation::Hover.color()),
             });
         div()
             .id(id)
@@ -910,6 +917,9 @@ impl XbabelHubView {
             .text_xs()
             .font_semibold()
             .cursor_pointer()
+            .when_some(paint.hover.map(surface_rgba), |button, hover| {
+                button.hover(move |style| style.bg(hover))
+            })
             .on_click(cx.listener(move |this, _, window, cx| {
                 on_click(this, window, cx);
                 cx.notify();
@@ -2155,173 +2165,6 @@ fn event_falls_on_day(ev: &UnifiedEvent, day: NaiveDate) -> bool {
     }
 }
 
-fn apply_status_notifier_clicks(view: &mut XbabelHubView) -> Vec<xbabel_core::TrayPointerDecision> {
-    let mut decisions = Vec::new();
-    for click in linux_tray::take_status_notifier_clicks() {
-        let focused = view.hub.hub_window_visible() && view.window_focused;
-        let pointer = match click {
-            linux_tray::StatusNotifierClick::Left => xbabel_core::TrayPointer::Left { focused },
-            linux_tray::StatusNotifierClick::Middle => xbabel_core::TrayPointer::Middle,
-            linux_tray::StatusNotifierClick::Right => xbabel_core::TrayPointer::Right,
-        };
-        let decision = xbabel_core::tray_pointer_decision(pointer);
-        view.hub.apply_window_visibility(decision);
-        match decision {
-            xbabel_core::TrayPointerDecision::Show => view.window_focused = true,
-            xbabel_core::TrayPointerDecision::Hide => view.window_focused = false,
-            xbabel_core::TrayPointerDecision::Menu | xbabel_core::TrayPointerDecision::None => {}
-        }
-        decisions.push(decision);
-    }
-    decisions
-}
-
-fn apply_hub_window_on_shell(
-    window: &mut Window,
-    _cx: &mut App,
-    decision: xbabel_core::TrayPointerDecision,
-) {
-    match (decision, shell_surface(window)) {
-        (xbabel_core::TrayPointerDecision::Show, ShellSurface::X11) => {
-            map_hub_window(window);
-            raise_hub_window(window);
-        }
-        (xbabel_core::TrayPointerDecision::Hide, ShellSurface::X11) => {
-            withdraw_hub_window(window);
-        }
-        (xbabel_core::TrayPointerDecision::Show, ShellSurface::Wayland) => {
-            show_wayland_hub_window();
-            raise_hub_window(window);
-        }
-        (xbabel_core::TrayPointerDecision::Hide, ShellSurface::Wayland) => {
-            hide_wayland_hub_window(window);
-        }
-        (xbabel_core::TrayPointerDecision::Menu | xbabel_core::TrayPointerDecision::None, _) => {}
-    }
-}
-
-fn raise_hub_window(window: &mut Window) {
-    window.activate_window();
-    // refresh marks the window dirty. request_animation_frame reads the
-    // current view and panics unless GPUI is inside prepaint or paint.
-    window.refresh();
-}
-
-#[derive(Clone, Copy, PartialEq, Eq, Debug)]
-enum ShellSurface {
-    X11,
-    Wayland,
-}
-
-fn shell_surface(window: &Window) -> ShellSurface {
-    match HasWindowHandle::window_handle(window)
-        .ok()
-        .as_ref()
-        .map(|handle| handle.as_raw())
-    {
-        Some(RawWindowHandle::Wayland(_)) => ShellSurface::Wayland,
-        _ => ShellSurface::X11,
-    }
-}
-
-/// Grok leaves the current workspace by a silent move onto `special:special`.
-/// Following that move opens the scratchpad, which is what Super+U shows.
-fn hide_wayland_hub_window(_window: &Window) {
-    if hyprland_is_running() {
-        run_hyprctl(hyprland_hide_command(std::process::id()));
-    }
-}
-
-fn show_wayland_hub_window() {
-    if hyprland_is_running() {
-        run_hyprctl(hyprland_show_command(std::process::id()));
-    }
-}
-
-fn run_hyprctl(command: [String; 2]) {
-    let _ = std::process::Command::new("hyprctl")
-        .args(command)
-        .stdout(std::process::Stdio::null())
-        .stderr(std::process::Stdio::null())
-        .status();
-}
-
-fn hyprland_is_running() -> bool {
-    std::env::var_os("HYPRLAND_INSTANCE_SIGNATURE").is_some()
-}
-
-/// Focus warps the pointer to the window centre unless `cursor.no_warps` is
-/// on. Turn it on for this show, then put the user's setting back.
-fn hyprland_show_command(pid: u32) -> [String; 2] {
-    [
-        "eval".to_string(),
-        format!(
-            "local warps = hl.get_config(\"cursor.no_warps\"); \
-             hl.config({{[\"cursor.no_warps\"] = true}}); \
-             local ok, err = pcall(function() \
-                 hl.dispatch(hl.dsp.window.move({{ workspace = \"+0\", window = \"pid:{pid}\", follow = false }})); \
-                 hl.dispatch(hl.dsp.focus({{ window = \"pid:{pid}\" }})); \
-             end); \
-             hl.config({{[\"cursor.no_warps\"] = warps}}); \
-             if not ok then error(err) end"
-        ),
-    ]
-}
-
-fn hyprland_hide_command(pid: u32) -> [String; 2] {
-    [
-        "eval".to_string(),
-        format!(
-            "hl.dispatch(hl.dsp.window.move({{ workspace = \"special:special\", window = \"pid:{pid}\", follow = false }}))"
-        ),
-    ]
-}
-
-fn x11_hub_window(window: &Window) -> Option<(*mut std::ffi::c_void, u32)> {
-    let window_handle = HasWindowHandle::window_handle(window).ok()?;
-    let display_handle = HasDisplayHandle::display_handle(window).ok()?;
-    match (window_handle.as_raw(), display_handle.as_raw()) {
-        (RawWindowHandle::Xcb(win), RawDisplayHandle::Xcb(display)) => {
-            Some((display.connection?.as_ptr(), win.window.get()))
-        }
-        _ => None,
-    }
-}
-
-/// Withdraws the mapped X11 window so the taskbar drops its button.
-/// Minimize is the wrong gesture there: the button would stay.
-fn withdraw_hub_window(window: &Window) {
-    let Some((connection, window_id)) = x11_hub_window(window) else {
-        return;
-    };
-    unsafe {
-        xcb_unmap_window(connection, window_id);
-        xcb_flush(connection);
-    }
-}
-
-fn map_hub_window(window: &Window) {
-    let Some((connection, window_id)) = x11_hub_window(window) else {
-        return;
-    };
-    unsafe {
-        xcb_map_window(connection, window_id);
-        xcb_flush(connection);
-    }
-}
-
-#[repr(C)]
-struct XcbVoidCookie {
-    _sequence: u32,
-}
-
-#[link(name = "xcb")]
-unsafe extern "C" {
-    fn xcb_unmap_window(connection: *mut std::ffi::c_void, window: u32) -> XcbVoidCookie;
-    fn xcb_map_window(connection: *mut std::ffi::c_void, window: u32) -> XcbVoidCookie;
-    fn xcb_flush(connection: *mut std::ffi::c_void) -> i32;
-}
-
 fn format_event_time(hub: &HubController, ev: &UnifiedEvent) -> String {
     if let Some(day) = &ev.all_day_date {
         return hub.calendar_all_day_dated(day);
@@ -2388,131 +2231,6 @@ fn platform_label(platform: MeetingPlatform) -> &'static str {
         MeetingPlatform::BigBlueButton => "BigBlueButton",
         MeetingPlatform::Sip => "SIP",
     }
-}
-
-/// Which process command is running after the diagnostic stream is installed.
-#[derive(Clone, Copy)]
-enum ProcessCommand {
-    Check,
-    Mcp,
-    Hub,
-}
-
-/// Install the diagnostic file, stderr mirror, panic hook, and Teams log bridge,
-/// then start Providers. The directory is the one that contains `hub.sqlite`.
-/// A `--check` or `--mcp` failure is an error **DiagnosticEvent** without the foreign text.
-fn start_process(
-    data_dir: &std::path::Path,
-    command: ProcessCommand,
-    start_providers: impl FnOnce() -> Result<(), String>,
-) -> Result<(), String> {
-    xbabel_core::diagnostics::install_in(data_dir);
-    xbabel_core::diagnostics::install_panic_hook();
-    xbabel_core::diagnostics::install_teams_log();
-    let result = start_providers();
-    if result.is_err() {
-        record_command_failure(command);
-    }
-    result
-}
-
-fn command_event(command: ProcessCommand) -> Option<(&'static str, &'static str)> {
-    match command {
-        ProcessCommand::Check => Some(("check failed", "check")),
-        ProcessCommand::Mcp => Some(("mcp failed", "mcp")),
-        ProcessCommand::Hub => None,
-    }
-}
-
-fn record_command_failure(command: ProcessCommand) {
-    let Some((message, code)) = command_event(command) else {
-        return;
-    };
-    xbabel_core::diagnostics::record(xbabel_core::diagnostics::DiagnosticEvent {
-        level: xbabel_core::diagnostics::DiagnosticLevel::Error,
-        subsystem: "xbabel_app",
-        message: message.to_string(),
-        provider: None,
-        account: None,
-        host: None,
-        code: Some(code.to_string()),
-    });
-}
-
-/// Resolve paths and run `--check` or `--mcp`. A resolve failure is still an error
-/// **DiagnosticEvent** whose message and code are ours. The foreign error is not printed.
-fn run_process_command(
-    resolved: Result<XdgPaths, xbabel_store::StoreError>,
-    command: ProcessCommand,
-    start_providers: impl FnOnce() -> Result<(), String>,
-) -> Result<(), String> {
-    let paths = match resolved {
-        Ok(paths) => paths,
-        Err(_) => {
-            record_command_failure(command);
-            let message = command_event(command)
-                .map(|(message, _)| message)
-                .unwrap_or("start failed");
-            return Err(message.to_string());
-        }
-    };
-    let data_dir = paths
-        .sqlite_db
-        .parent()
-        .expect("local data directory")
-        .to_path_buf();
-    start_process(&data_dir, command, start_providers)
-}
-
-fn exit_unless(result: Result<(), String>) {
-    if result.is_err() {
-        std::process::exit(1);
-    }
-}
-
-fn run_check() -> Result<(), String> {
-    let paths = XdgPaths::resolve().map_err(|e| e.to_string())?;
-    let config = load_config(&paths.config_file).map_err(|e| e.to_string())?;
-    let store = SqliteHubStore::open_in_memory().map_err(|e| e.to_string())?;
-    let mut hub = HubController::boot_with_secrets(
-        config,
-        None,
-        Box::new(store),
-        Box::new(OsKeyringSecretStore),
-    )
-    .map_err(|e| e.to_string())?;
-    hub.resolve_interface_language(&system_language_code());
-    hub.open_hub(HubOpenMode::Check);
-    let _ = hub.secrets();
-    println!(
-        "xbabel --check OK | config={} | db={} | sources={} | cached_events={}",
-        paths.config_file.display(),
-        paths.sqlite_db.display(),
-        hub.config().calendar_sources.len(),
-        hub.visible_events().len()
-    );
-    Ok(())
-}
-
-fn run_mcp() -> Result<(), String> {
-    let paths = XdgPaths::resolve().map_err(|e| e.to_string())?;
-    let config = load_config(&paths.config_file).map_err(|e| e.to_string())?;
-    if !config.babelfish.enabled {
-        return Err("Babelfish ist deaktiviert (Settings). MCP startet nicht.".into());
-    }
-    if let Some(parent) = paths.sqlite_db.parent() {
-        std::fs::create_dir_all(parent).map_err(|e| e.to_string())?;
-    }
-    let store = SqliteHubStore::open(&paths.sqlite_db).map_err(|e| e.to_string())?;
-    // Mirror Hub boot defaults for the active Context (filter is not persisted yet).
-    let mut hub = HubController::boot(
-        config.clone(),
-        Box::new(SqliteHubStore::open_in_memory().map_err(|e| e.to_string())?),
-    )
-    .map_err(|e| e.to_string())?;
-    hub.open_hub(HubOpenMode::Mcp);
-    let selected = babelfish::mcp_selected_context(hub.context_filter());
-    xbabel_babelfish::mcp::run_stdio_mcp(config, store, selected).map_err(|e| e.to_string())
 }
 
 fn main() {
@@ -2655,42 +2373,6 @@ mod hub_assets_tests {
 }
 
 #[cfg(test)]
-mod tray_shell_tests {
-    use super::{hyprland_hide_command, hyprland_show_command};
-
-    #[test]
-    fn wayland_hide_parks_the_hub_without_opening_the_scratchpad() {
-        let command = hyprland_hide_command(42);
-        assert_eq!(command[0], "eval");
-        let script = &command[1];
-        assert!(script.contains(
-            "hl.dispatch(hl.dsp.window.move({ workspace = \"special:special\", window = \"pid:42\", follow = false }))"
-        ));
-        assert!(!script.contains("toggle_special"));
-    }
-
-    #[test]
-    fn wayland_show_focuses_the_hub_without_warping_the_pointer() {
-        let command = hyprland_show_command(42);
-        assert_eq!(command[0], "eval");
-        let script = &command[1];
-        assert!(script.contains(
-            "hl.dispatch(hl.dsp.window.move({ workspace = \"+0\", window = \"pid:42\", follow = false }))"
-        ));
-        assert!(script.contains("hl.dispatch(hl.dsp.focus({ window = \"pid:42\" }))"));
-        assert!(script.contains("hl.config({[\"cursor.no_warps\"] = true})"));
-        assert!(script.contains("hl.config({[\"cursor.no_warps\"] = warps})"));
-        let restore = script
-            .rfind("hl.config({[\"cursor.no_warps\"] = warps})")
-            .unwrap_or(0);
-        let focus = script
-            .find("hl.dispatch(hl.dsp.focus({ window = \"pid:42\" }))")
-            .unwrap_or(usize::MAX);
-        assert!(focus < restore);
-    }
-}
-
-#[cfg(test)]
 mod notice_tests {
     use super::onboarding_notice;
 
@@ -2706,226 +2388,5 @@ mod notice_tests {
         let notice = onboarding_notice("saved", true);
         assert_eq!(notice.message, "saved");
         assert_eq!(notice.status, Some(crate::surface::SettingsStatus::Error));
-    }
-}
-
-#[cfg(test)]
-mod process_start_tests {
-    use super::{ProcessCommand, run_process_command, start_process};
-    use std::sync::Mutex;
-    use xbabel_core::diagnostics::test_stderr::CapturedStderr;
-    use xbabel_store::XdgPaths;
-
-    static START_LOCK: Mutex<()> = Mutex::new(());
-
-    #[test]
-    fn process_start_installs_the_stream_before_a_provider_starts() {
-        let _lock = START_LOCK.lock().expect("start lock");
-        let _log = RustLogGuard::clear();
-        let dir = tempfile::tempdir().expect("temp dir");
-        let mut stderr = CapturedStderr::terminal();
-        start_process(dir.path(), ProcessCommand::Hub, || {
-            log::warn!(target: "calling", "teams ice agent warned");
-            let panicked = std::panic::catch_unwind(|| panic!("provider-start-panic"));
-            assert!(panicked.is_err(), "panic was swallowed");
-            Ok(())
-        })
-        .expect("hub start");
-        let file = std::fs::read_to_string(dir.path().join("diagnostics.log")).expect("log");
-        assert!(
-            file.contains("warn calling \"teams ice agent warned\""),
-            "{file}"
-        );
-        assert!(
-            file.contains("error panic \"provider-start-panic\""),
-            "{file}"
-        );
-        let mirrored = stderr.contents().replace('\r', "");
-        assert!(
-            mirrored.contains("warn calling \"teams ice agent warned\""),
-            "{mirrored}"
-        );
-        assert!(
-            mirrored.contains("error panic \"provider-start-panic\""),
-            "{mirrored}"
-        );
-    }
-
-    #[test]
-    fn check_records_a_fixed_error_when_xdg_resolve_fails() {
-        let _lock = START_LOCK.lock().expect("start lock");
-        let _log = RustLogGuard::clear();
-        xbabel_core::diagnostics::clear_installed_for_test();
-        let mut stderr = CapturedStderr::terminal();
-        let err = run_process_command(
-            Err(xbabel_store::StoreError::new(
-                "unable to resolve XDG project directories /home/s3cret",
-            )),
-            ProcessCommand::Check,
-            || panic!("providers started after resolve failed"),
-        );
-        assert_eq!(err.expect_err("check should fail"), "check failed");
-        let mirrored = stderr.contents().replace('\r', "");
-        assert!(
-            mirrored.contains("error xbabel_app \"check failed\" code=check"),
-            "{mirrored}"
-        );
-        assert!(!mirrored.contains("s3cret"), "{mirrored}");
-        assert!(!mirrored.contains("unable to resolve"), "{mirrored}");
-    }
-
-    #[test]
-    fn mcp_records_a_fixed_error_when_xdg_resolve_fails() {
-        let _lock = START_LOCK.lock().expect("start lock");
-        let _log = RustLogGuard::clear();
-        xbabel_core::diagnostics::clear_installed_for_test();
-        let mut stderr = CapturedStderr::terminal();
-        let err = run_process_command(
-            Err(xbabel_store::StoreError::new(
-                "unable to resolve XDG project directories /home/s3cret",
-            )),
-            ProcessCommand::Mcp,
-            || panic!("providers started after resolve failed"),
-        );
-        assert_eq!(err.expect_err("mcp should fail"), "mcp failed");
-        let mirrored = stderr.contents().replace('\r', "");
-        assert!(
-            mirrored.contains("error xbabel_app \"mcp failed\" code=mcp"),
-            "{mirrored}"
-        );
-        assert!(!mirrored.contains("s3cret"), "{mirrored}");
-        assert!(!mirrored.contains("unable to resolve"), "{mirrored}");
-    }
-
-    #[test]
-    fn check_failure_keeps_the_foreign_error_off_stderr() {
-        let _lock = START_LOCK.lock().expect("start lock");
-        let _log = RustLogGuard::clear();
-        let dir = tempfile::tempdir().expect("temp dir");
-        let paths = XdgPaths {
-            config_file: dir.path().join("config.toml"),
-            sqlite_db: dir.path().join("hub.sqlite"),
-            profiles_dir: dir.path().join("profiles"),
-        };
-        let mut stderr = CapturedStderr::terminal();
-        let err = run_process_command(Ok(paths), ProcessCommand::Check, || {
-            Err("https://user:s3cret@calendar.example/config".into())
-        });
-        assert!(err.is_err(), "check failure was swallowed");
-        let mirrored = stderr.contents().replace('\r', "");
-        assert!(
-            mirrored.contains("error xbabel_app \"check failed\" code=check"),
-            "{mirrored}"
-        );
-        assert!(!mirrored.contains("s3cret"), "{mirrored}");
-    }
-
-    #[test]
-    fn check_command_failure_is_an_error_diagnostic_event() {
-        let _lock = START_LOCK.lock().expect("start lock");
-        let _log = RustLogGuard::clear();
-        let dir = tempfile::tempdir().expect("temp dir");
-        let err = start_process(dir.path(), ProcessCommand::Check, || {
-            Err("https://user:s3cret@calendar.example/config".into())
-        });
-        assert!(err.is_err(), "check failure was swallowed");
-        let file = std::fs::read_to_string(dir.path().join("diagnostics.log")).expect("log");
-        let rest = file
-            .lines()
-            .next()
-            .expect("line")
-            .split_once(' ')
-            .expect("timestamp")
-            .1;
-        assert_eq!(rest, "error xbabel_app \"check failed\" code=check");
-        assert!(!file.contains("s3cret"), "{file}");
-    }
-
-    #[test]
-    fn mcp_command_failure_is_an_error_diagnostic_event() {
-        let _lock = START_LOCK.lock().expect("start lock");
-        let _log = RustLogGuard::clear();
-        let dir = tempfile::tempdir().expect("temp dir");
-        let err = start_process(dir.path(), ProcessCommand::Mcp, || {
-            Err("https://user:s3cret@calendar.example/mcp".into())
-        });
-        assert!(err.is_err(), "mcp failure was swallowed");
-        let file = std::fs::read_to_string(dir.path().join("diagnostics.log")).expect("log");
-        let rest = file
-            .lines()
-            .next()
-            .expect("line")
-            .split_once(' ')
-            .expect("timestamp")
-            .1;
-        assert_eq!(rest, "error xbabel_app \"mcp failed\" code=mcp");
-        assert!(!file.contains("s3cret"), "{file}");
-    }
-
-    #[test]
-    fn mcp_listening_banner_stays_the_stdio_line() {
-        let _lock = START_LOCK.lock().expect("start lock");
-        let _log = RustLogGuard::clear();
-        let dir = tempfile::tempdir().expect("temp dir");
-        let started = start_process(dir.path(), ProcessCommand::Mcp, || Ok(()));
-        assert!(started.is_ok(), "mcp start failed");
-        let file = std::fs::read_to_string(dir.path().join("diagnostics.log")).unwrap_or_default();
-        assert!(
-            !file.contains("listening"),
-            "banner was recorded as a DiagnosticEvent: {file}"
-        );
-        assert_eq!(
-            xbabel_babelfish::mcp::listening_banner(),
-            "xbabel --mcp: listening on stdio (Content-Length, draft-only)"
-        );
-    }
-
-    #[test]
-    fn process_start_adds_no_diagnostic_field_or_catalog_string() {
-        let _lock = START_LOCK.lock().expect("start lock");
-        let dir = tempfile::tempdir().expect("temp dir");
-        let saved = dir.path().join("config.toml");
-        xbabel_store::save_config(&saved, &xbabel_store::HubConfig::default()).expect("save");
-        let saved_text = std::fs::read_to_string(&saved).expect("read config");
-        assert!(
-            !saved_text.to_ascii_lowercase().contains("diagnos"),
-            "{saved_text}"
-        );
-        start_process(dir.path(), ProcessCommand::Hub, || Ok(())).expect("start");
-        for source in [
-            include_str!("controller/interface_language.rs"),
-            include_str!("controller/settings_areas.rs"),
-            include_str!("ui_settings.rs"),
-        ] {
-            assert!(
-                !source.to_ascii_lowercase().contains("diagnos"),
-                "diagnostic copy in Settings or the InterfaceLanguage catalog"
-            );
-        }
-    }
-
-    struct RustLogGuard {
-        previous: Option<String>,
-    }
-
-    impl RustLogGuard {
-        fn clear() -> Self {
-            let previous = std::env::var("RUST_LOG").ok();
-            // SAFETY: this test holds `START_LOCK` for the whole install.
-            unsafe { std::env::remove_var("RUST_LOG") };
-            Self { previous }
-        }
-    }
-
-    impl Drop for RustLogGuard {
-        fn drop(&mut self) {
-            // SAFETY: this test holds `START_LOCK` until the guard drops.
-            unsafe {
-                match self.previous.take() {
-                    Some(value) => std::env::set_var("RUST_LOG", value),
-                    None => std::env::remove_var("RUST_LOG"),
-                }
-            }
-        }
     }
 }

@@ -25,7 +25,7 @@ Skills are installed locally under `.agents/skills/`. Cheat sheet (Situation →
 ## Quality & Security Rules
 
 - **TDD hard stop:** Follow [`.agents/skills/tdd/SKILL.md`](./.agents/skills/tdd/SKILL.md). «Mach weiter» / «zu Ende» never waives RED. Specs and tickets stay ahead of code; Hub-named ticket checkboxes need Hub-seam tests ([issue-tracker](./docs/agents/issue-tracker.md)).
-- **Quality gate:** `./scripts/quality-gate.sh` (`cargo … --locked`) before any Rust change is complete. One red/green cycle: `./scripts/cargo-test-one.sh <crate> <test>` (a filter that matches nothing is a failure). Mechanical bans: `./scripts/check-agent-guardrails.sh` (glossary IDs, fat tests, Settings catalog / discarded `InterfaceLanguage`, `.child("…")` literals in `ui_*.rs` via `scripts/guard-allowlists/ui-child-literals.txt`, casual «thread» in `docs/specs` and `docs/adr`, a new Hub-controller `allow(dead_code)`, a spec that still says tickets are not cut). Optional local hook: `git config core.hooksPath .githooks`.
+- **Quality gate:** `./scripts/quality-gate.sh` (`cargo … --locked`) before any Rust change is complete. One red/green cycle: `./scripts/cargo-test-one.sh <crate> <test>` (a filter that matches nothing is a failure). Mechanical bans: `./scripts/check-agent-guardrails.sh` (glossary IDs, fat tests, Settings catalog / discarded `InterfaceLanguage`, `.child("…")` literals in `ui_*.rs` via `scripts/guard-allowlists/ui-child-literals.txt`, casual «thread» in `docs/specs` and `docs/adr`, a new Hub-controller `allow(dead_code)`, a spec that still says tickets are not cut, Rust file ceiling 1200 via `scripts/guard-allowlists/rust-file-ceilings.txt`). Optional local hook: `git config core.hooksPath .githooks`.
 - **implement-spec:** probe existing `feat/<slug>` before creating a branch; merge only while checked out on the recorded integration branch (or a throwaway merge worktree of it); delete ticket branches with `git -C <integration-worktree> branch -d` after each tip is an ancestor of that worktree's HEAD. `eval "$(./scripts/worktree-prep.sh)"` puts cargo in `target-shared/<branch>`. One `cargo` process per that directory. Parallel tickets that share one `ui_*.rs` shell file wait. See `.agents/skills/implement-spec/SKILL.md`.
 - **Zero-token Teams rule:** Never persist Microsoft Teams session tokens or cookies to plain files on disk; follow the isolated browser/WebView session model (ADR-0004 / ADR-0018).
 - **No secret leaks:** Never commit credentials, `.env` files, tokens, or local SQLite databases.
@@ -44,3 +44,7 @@ Default five canonical triage roles (`needs-triage`, `needs-info`, `ready-for-ag
 ### Domain docs
 
 Single-context layout (`GLOSSARY.md` + `docs/adr/` at repo root). See `docs/agents/domain.md`.
+
+### File shape
+
+One file, one reason to open it, ceiling 1200 lines. Frozen files only shrink. The sibling for the next change is the code matrix. See `docs/agents/file-shape.md` and `docs/agents/code-matrix.md`.

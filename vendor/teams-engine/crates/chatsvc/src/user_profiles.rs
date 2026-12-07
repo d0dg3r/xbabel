@@ -136,16 +136,21 @@ pub fn parse_user_profiles(body: &Value) -> Vec<UserProfile> {
 }
 
 fn profile_user_id(profile: &Value) -> Option<String> {
+    // A consumer stays under the full `8:live:` MRI. `objectId` is a different key
+    // and must not hide the address from a Direct that already knows the MRI.
+    if let Some(mri) = profile.get("mri").and_then(Value::as_str)
+        && mri.starts_with(LIVE_PREFIX)
+        && mri.len() > LIVE_PREFIX.len()
+    {
+        return Some(mri.to_owned());
+    }
     if let Some(id) = text(profile, "objectId") {
         return Some(id);
     }
     let mri = profile.get("mri").and_then(Value::as_str)?;
-    if let Some(id) = mri.strip_prefix(ORGID_PREFIX).filter(|id| !id.is_empty()) {
-        return Some(id.to_owned());
-    }
-    mri.starts_with(LIVE_PREFIX)
-        .then(|| mri.to_owned())
-        .filter(|id| id.len() > LIVE_PREFIX.len())
+    mri.strip_prefix(ORGID_PREFIX)
+        .filter(|id| !id.is_empty())
+        .map(str::to_owned)
 }
 
 fn email_from_info(profile: &Value) -> Option<String> {
@@ -276,6 +281,7 @@ mod tests {
     fn a_personal_account_keeps_its_live_mri_and_email() {
         let profiles = parse_user_profiles(&json!([{
             "mri": "8:live:cid",
+            "objectId": "not-the-mri",
             "displayName": "Joe",
             "userPrincipalName": "live.cid",
             "emailsInfo": [{"address": "joe@example.net"}],

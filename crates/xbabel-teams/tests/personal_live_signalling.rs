@@ -49,6 +49,16 @@ impl PersonalPageExchange for RecordingPage {
         }
         Ok(serde_json::json!({}))
     }
+
+    fn accept_ringing(&mut self, label: &str) -> Result<(), ProviderError> {
+        let marker = if label == "Accept with video" {
+            "accept-video"
+        } else {
+            "accept-audio"
+        };
+        self.calls.borrow_mut().push(marker.to_owned());
+        Ok(())
+    }
 }
 
 #[test]
@@ -292,6 +302,38 @@ fn personal_answer_posts_skype_flightproxy_endpoint_metadata() {
 }
 
 #[test]
+fn personal_incoming_answer_accepts_on_the_page_without_a_conversation_id() {
+    let calls = Rc::new(RefCell::new(Vec::new()));
+    let page: Rc<RefCell<Box<dyn PersonalPageExchange>>> =
+        Rc::new(RefCell::new(Box::new(RecordingPage {
+            calls: Rc::clone(&calls),
+        })));
+    let mut call = TeamsPersonalLibraryCall::with_transport(
+        AccountId("teams:personal:4".into()),
+        LivePersonalCallTransport::on_page(page),
+    );
+    call.ingest_incoming_progress(&json!({
+        "participants": {
+            "from": { "id": "8:live:ada", "displayName": "Ada" }
+        }
+    }))
+    .expect("incoming progress rings");
+
+    call.answer()
+        .expect("answering an incoming Personal Call accepts it on the page");
+
+    let lines = calls.borrow().join("\n");
+    assert!(
+        lines.contains("accept-audio"),
+        "answer must use the page Accept with audio control, got {lines}"
+    );
+    assert!(
+        !lines.contains("not researched"),
+        "a missing conversation id must not bring back the signalling gate, got {lines}"
+    );
+}
+
+#[test]
 fn personal_reject_posts_skype_flightproxy_leave() {
     let calls = Rc::new(RefCell::new(Vec::new()));
     let page: Rc<RefCell<Box<dyn PersonalPageExchange>>> =
@@ -486,6 +528,64 @@ fn personal_calling_trouter_progress_becomes_an_incoming_call() {
     );
 }
 
+#[test]
+fn personal_page_forked_attach_reaches_the_hub_when_the_side_socket_is_empty() {
+    let runtime = tokio::runtime::Builder::new_multi_thread()
+        .enable_all()
+        .build()
+        .expect("runtime");
+    let expressions = Arc::new(Mutex::new(Vec::new()));
+    let session = runtime
+        .block_on(Session::with_transport(
+            Arc::new(PageRingWithoutSideSocket::new(Arc::clone(&expressions))),
+            SessionConfig::for_personal(),
+        ))
+        .expect("personal page session");
+
+    runtime
+        .block_on(xbabel_teams::personal_call::start_personal_calling_trouter(
+            &session,
+        ))
+        .expect("ringable calling Trouter");
+
+    let mut call = TeamsPersonalLibraryCall::with_transport(
+        AccountId("teams:personal:4".into()),
+        LivePersonalCallTransport::from_session(runtime.handle().clone(), session),
+    );
+
+    let offer = call.take_incoming_offer().expect(
+        "the page incoming progress is an incoming Call when the side socket stored nothing",
+    );
+    assert_eq!(offer.caller.id, "8:live:ada");
+    assert_eq!(offer.caller.display_name, "Ada");
+}
+
+#[test]
+fn personal_poll_installs_the_attach_listener_when_the_page_lost_it() {
+    let runtime = tokio::runtime::Builder::new_multi_thread()
+        .enable_all()
+        .build()
+        .expect("runtime");
+    let expressions = Arc::new(Mutex::new(Vec::new()));
+    let session = runtime
+        .block_on(Session::with_transport(
+            Arc::new(PageRingWithoutSideSocket::new(Arc::clone(&expressions))),
+            SessionConfig::for_personal(),
+        ))
+        .expect("personal page session");
+
+    let mut call = TeamsPersonalLibraryCall::with_transport(
+        AccountId("teams:personal:4".into()),
+        LivePersonalCallTransport::from_session(runtime.handle().clone(), session),
+    );
+
+    let offer = call
+        .take_incoming_offer()
+        .expect("a poll with no listener still keeps the forked attach caller");
+    assert_eq!(offer.caller.id, "8:live:ada");
+    assert_eq!(offer.caller.display_name, "Ada");
+}
+
 #[tokio::test]
 async fn personal_calling_trouter_keeps_a_progress_frame() {
     let expressions = Arc::new(Mutex::new(Vec::new()));
@@ -674,7 +774,7 @@ impl Transport for ProgressFramePage {
                                 .push(expression.to_owned());
                         }
                         let expression = cmd.params["expression"].as_str().unwrap_or("");
-                        let reading_frame = expression.contains("JSON.parse")
+                        let reading_frame = expression.contains("JSON.parse(raw)")
                             && expression.contains("__xbabelPersonalCallingTrouter");
                         let value = if reading_frame {
                             let mut left = frames_left.lock().expect("frames");
@@ -688,6 +788,94 @@ impl Transport for ProgressFramePage {
                                     },
                                     "turnPassword": "TURN-PASSWORD-FAKE"
                                 })
+                            }
+                        } else {
+                            json!({
+                                "host": "go.trouter.teams.microsoft.com",
+                                "ringable": true,
+                                "started": true
+                            })
+                        };
+                        cmd.respond(Ok(json!({ "result": { "value": value } })));
+                    } else {
+                        cmd.respond(Ok(json!({})));
+                    }
+                }
+            });
+            Ok(Some((channel.control, channel.events)))
+        })
+    }
+
+    fn wake(&self, _app: App) -> BoxFuture<'_, session::Result<()>> {
+        Box::pin(async { Ok(()) })
+    }
+
+    fn diagnose(&self) -> BoxFuture<'_, session::Result<Diagnosis>> {
+        Box::pin(async { Ok(Diagnosis::default()) })
+    }
+}
+
+/// The live Personal page rings on the forked `attach` response while the side
+/// socket at `go.trouter` stores nothing. The hub only sees that ring when the
+/// listener keeps the caller from that response.
+struct PageRingWithoutSideSocket {
+    expressions: Arc<Mutex<Vec<String>>>,
+}
+
+impl PageRingWithoutSideSocket {
+    fn new(expressions: Arc<Mutex<Vec<String>>>) -> Self {
+        Self { expressions }
+    }
+}
+
+impl Transport for PageRingWithoutSideSocket {
+    fn check(&self) -> BoxFuture<'_, session::Result<()>> {
+        Box::pin(async { Ok(()) })
+    }
+
+    fn open(
+        &self,
+        app: App,
+        _with_events: bool,
+    ) -> BoxFuture<'_, session::Result<Option<OpenedTab>>> {
+        let expressions = Arc::clone(&self.expressions);
+        Box::pin(async move {
+            if app != App::Personal {
+                return Ok(None);
+            }
+            let mut channel = TabChannel::new(false);
+            tokio::spawn(async move {
+                while let Some(cmd) = channel.commands.recv().await {
+                    if cmd.method == "Runtime.evaluate" {
+                        if let Some(expression) = cmd.params["expression"].as_str() {
+                            expressions
+                                .lock()
+                                .expect("expressions")
+                                .push(expression.to_owned());
+                        }
+                        let expression = cmd.params["expression"].as_str().unwrap_or("");
+                        let reading_frame = expression.contains("JSON.parse(raw)")
+                            && expression.contains("__xbabelPersonalCallingTrouter");
+                        let value = if reading_frame {
+                            let watched =
+                                expressions
+                                    .lock()
+                                    .expect("expressions")
+                                    .iter()
+                                    .any(|script| {
+                                        script.contains("cc/v1/forked")
+                                            && script.contains("/attach")
+                                            && script.contains(".last")
+                                            && script.contains("window.fetch")
+                                    });
+                            if watched {
+                                json!({
+                                    "participants": {
+                                        "from": { "id": "8:live:ada", "displayName": "Ada" }
+                                    }
+                                })
+                            } else {
+                                json!(null)
                             }
                         } else {
                             json!({
