@@ -3,6 +3,9 @@
 #        einem Filter, der nichts trifft, gilt hier als Fehlschlag.
 # Aufruf: ./scripts/cargo-test-one.sh <crate> <test>
 #         ./scripts/cargo-test-one.sh --check-log <datei>   # nur die Ausgabe prüfen
+#         XBABEL_TEST_VERBOSE=1 ./scripts/cargo-test-one.sh …  # volle cargo-Ausgabe
+# Ausgabe: nur der getroffene Test, Panics, left/right, Ergebnis-Zeilen mit Treffern und
+#          Kompilierfehler. Jedes Test-Binary ohne Treffer schweigt.
 # Kontext: .agents/skills/tdd/SKILL.md — das Workspace-Gate bleibt quality-gate.sh.
 set -euo pipefail
 
@@ -40,8 +43,18 @@ log="$(mktemp)"
 trap 'rm -f "$log"' EXIT
 
 set +e
-cargo test --locked -p "$crate" -- "$name" -- --exact | tee "$log"
-cargo_code="${PIPESTATUS[0]}"
+if [[ "${XBABEL_TEST_VERBOSE:-0}" == "1" ]]; then
+  cargo test --locked -p "$crate" -- "$name" -- --exact 2>&1 | tee "$log"
+  cargo_code="${PIPESTATUS[0]}"
+else
+  cargo test --locked -p "$crate" -- "$name" -- --exact >"$log" 2>&1
+  cargo_code=$?
+  # Kompilierfehler: die error-Blöcke. Sonst: was der Filter getroffen hat.
+  if ! grep -q '^test result:' "$log"; then
+    grep -E -A12 '^error(\[E[0-9]+\])?:' "$log" | head -80
+  fi
+  grep -E '^test .+ \.\.\. |panicked at|^assertion|^  left:|^ right:|^---- |test result: .*([1-9][0-9]* passed|[1-9][0-9]* failed)' "$log"
+fi
 set -e
 
 if [[ "$cargo_code" -ne 0 ]]; then
