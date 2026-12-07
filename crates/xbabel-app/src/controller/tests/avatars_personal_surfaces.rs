@@ -238,3 +238,70 @@ fn hub_shows_the_stored_participant_photo_for_a_person_of_a_consumer_direct_on_p
     let sheet = hub.person_sheet().expect("person sheet");
     assert_eq!(sheet.image.as_deref(), Some(image.as_str()));
 }
+
+/// `true` when one `obsidian_avatar(` call in `source` takes `image: {image}` as its prop.
+fn shared_avatar_takes(source: &str, image: &str) -> bool {
+    let prop = format!("image: {image}");
+    source
+        .split("obsidian_avatar(")
+        .skip(1)
+        .any(|call| call.chars().take(400).collect::<String>().contains(&prop))
+}
+
+#[test]
+fn every_consumer_avatar_surface_hands_the_hub_image_to_the_shared_avatar_component() {
+    let surfaces = [
+        (
+            "ui_calendar/chat_thread.rs",
+            include_str!("../../ui_calendar/chat_thread.rs"),
+            "self.hub.prepared_stream()",
+            "item.sender_image.as_deref()",
+        ),
+        (
+            "ui_call_cockpit/media.rs",
+            include_str!("../../ui_call_cockpit/media.rs"),
+            "self.hub.call_stage_view_model()",
+            "tile.image.as_deref()",
+        ),
+        (
+            "ui_call_cockpit/widgets.rs",
+            include_str!("../../ui_call_cockpit/widgets.rs"),
+            "self.hub.call_cockpit_mails(",
+            "chip.image.as_deref()",
+        ),
+        (
+            "ui_call_cockpit/widgets.rs",
+            include_str!("../../ui_call_cockpit/widgets.rs"),
+            "self.hub.call_cockpit_kalender(",
+            "chip.image.as_deref()",
+        ),
+        (
+            "ui_calendar/today.rs",
+            include_str!("../../ui_calendar/today.rs"),
+            "self.hub.today_unread_column()",
+            "row.image.as_deref()",
+        ),
+        (
+            "ui_people.rs",
+            include_str!("../../ui_people.rs"),
+            "self.hub.personen_search_rows()",
+            "row.image.as_deref()",
+        ),
+        (
+            "ui_people.rs",
+            include_str!("../../ui_people.rs"),
+            "self.hub.person_sheet()",
+            "sheet.image.as_deref()",
+        ),
+    ];
+    for (file, source, controller_call, image) in surfaces {
+        assert!(
+            source.contains(controller_call),
+            "{file} calls {controller_call}"
+        );
+        assert!(
+            shared_avatar_takes(source, image),
+            "{file} hands {image} to obsidian_avatar"
+        );
+    }
+}
