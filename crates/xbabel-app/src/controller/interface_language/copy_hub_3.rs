@@ -627,4 +627,29 @@ impl HubController {
             HubSection::Settings => self.settings_rail_label(),
         }
     }
+
+    /// Palette row the chat list would no longer show for this Context.
+    pub fn palette_entry_not_visible(&self) -> &'static str {
+        match self.interface_language {
+            InterfaceLanguage::German => "Der Eintrag ist in diesem Kontext nicht mehr sichtbar.",
+            InterfaceLanguage::English => "That entry is no longer visible in this context.",
+        }
+    }
+
+    /// Badge for a Conversation row in the command palette.
+    pub fn palette_conversation_badge(&self, kind: ConversationKind) -> &'static str {
+        match kind {
+            ConversationKind::Direct => "Chat",
+            ConversationKind::Bot => "Bot",
+            ConversationKind::MeetingChat => match self.interface_language {
+                InterfaceLanguage::German => "Meeting-Chat",
+                InterfaceLanguage::English => "Meeting chat",
+            },
+            ConversationKind::Group => match self.interface_language {
+                InterfaceLanguage::German => "Gruppe",
+                InterfaceLanguage::English => "Group",
+            },
+            _ => "",
+        }
+    }
 }

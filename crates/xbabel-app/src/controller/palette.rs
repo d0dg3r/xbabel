@@ -1,5 +1,38 @@
 use super::*;
 
+fn field_query_rank(field: &str, query: &str, words: &[String]) -> Option<u8> {
+    let field = field.to_lowercase();
+    let query = query.to_lowercase();
+    if field == query {
+        return Some(0);
+    }
+    if !query.is_empty() && field.starts_with(&query) {
+        return Some(1);
+    }
+    let words_here = words.iter().all(|word| field.contains(word.as_str()));
+    if words_here || (!query.is_empty() && field.contains(&query)) {
+        return Some(2);
+    }
+    None
+}
+
+fn conversation_query_rank(title: &str, email: Option<&str>, query: &str, words: &[String]) -> u8 {
+    let title_rank = field_query_rank(title, query, words);
+    let email_rank = email.and_then(|email| field_query_rank(email, query, words));
+    title_rank.into_iter().chain(email_rank).min().unwrap_or(3)
+}
+
+fn conversation_query_matches(title: &str, email: Option<&str>, words: &[String]) -> bool {
+    let title = title.to_lowercase();
+    let email = email.map(str::to_lowercase);
+    words.iter().all(|word| {
+        title.contains(word.as_str())
+            || email
+                .as_ref()
+                .is_some_and(|email| email.contains(word.as_str()))
+    })
+}
+
 impl HubController {
     pub fn search_palette(&self, query: &str) -> Result<Vec<PaletteItem>, StoreError> {
         let trimmed = query.trim();
@@ -195,6 +228,45 @@ impl HubController {
             hits
         };
 
+        let query_words: Vec<String> = trimmed
+            .split_whitespace()
+            .map(|word| word.to_lowercase())
+            .collect();
+        let mut conversation_items = Vec::new();
+        if !trimmed.is_empty() {
+            let mut ranked = Vec::new();
+            for chat in self.visible_conversations() {
+                if !chat.kind.is_stored() {
+                    continue;
+                }
+                let email = matches!(chat.kind, ConversationKind::Direct)
+                    .then(|| chat.direct_participant_email.as_deref())
+                    .flatten();
+                if !conversation_query_matches(&chat.title, email, &query_words) {
+                    continue;
+                }
+                let rank = conversation_query_rank(&chat.title, email, &needle, &query_words);
+                let hub_label = self.account_display_name(&chat.account_id);
+                let subtitle = match email {
+                    Some(email) if !email.is_empty() => format!("{email} · {hub_label}"),
+                    _ => hub_label,
+                };
+                ranked.push((
+                    rank,
+                    PaletteItem::Conversation {
+                        conversation_id: chat.id.clone(),
+                        account_id: chat.account_id.clone(),
+                        title: chat.title.clone(),
+                        subtitle,
+                        badge: self.palette_conversation_badge(chat.kind),
+                    },
+                ));
+            }
+            ranked.sort_by_key(|(rank, _)| *rank);
+            ranked.truncate(8);
+            conversation_items.extend(ranked.into_iter().map(|(_, item)| item));
+        }
+
         let mut results = Vec::new();
         if trimmed.is_empty() {
             results.append(&mut command_items);
@@ -205,6 +277,7 @@ impl HubController {
             for ev in event_candidates.drain(..) {
                 results.push(event_to_palette_item(self, &ev));
             }
+            results.append(&mut conversation_items);
             results.append(&mut command_items);
         }
         Ok(results)
@@ -274,6 +347,29 @@ impl HubController {
                     Ok(PaletteOutcome::JoinedMeeting(next.id))
                 }
             },
+            PaletteItem::Conversation {
+                conversation_id,
+                account_id,
+                ..
+            } => {
+                let eligible = self.visible_conversations().iter().any(|chat| {
+                    &chat.id == conversation_id
+                        && &chat.account_id == account_id
+                        && chat.kind.is_stored()
+                });
+                if !eligible {
+                    return Err(ProviderError::new(self.palette_entry_not_visible()));
+                }
+                self.open_account_conversation(account_id, conversation_id)?;
+                let section = self
+                    .conversation_for(conversation_id)
+                    .map(|chat| super::stream::Stream::icon_for(chat.kind))
+                    .unwrap_or(HubSection::Chats);
+                self.set_section(section);
+                self.set_chat_filter_query("");
+                self.set_chat_triage_tab(super::chats::ChatTriageTab::All);
+                Ok(PaletteOutcome::OpenedConversation)
+            }
         }
     }
 
@@ -302,10 +398,8 @@ impl HubController {
     }
     pub fn palette_empty(&self) -> &'static str {
         match self.interface_language {
-            InterfaceLanguage::German => {
-                "Keine passenden Termine oder Befehle im Offline-Cache gefunden."
-            }
-            InterfaceLanguage::English => "No matching events or commands in the offline cache.",
+            InterfaceLanguage::German => "Nichts Passendes im Cache für diesen Kontext.",
+            InterfaceLanguage::English => "Nothing matching in the cache for this context.",
         }
     }
     pub fn palette_placeholder(&self) -> &'static str {
@@ -473,24 +567,24 @@ mod tests {
     }
 
     #[test]
-    fn english_palette_empty_state_names_the_offline_cache() {
+    fn english_palette_empty_state_names_the_cache_for_this_context() {
         let store = SqliteHubStore::open_in_memory().expect("store");
         let mut hub = HubController::boot(HubConfig::default(), Box::new(store)).expect("boot");
         hub.resolve_interface_language("en");
         assert_eq!(
             hub.palette_empty(),
-            "No matching events or commands in the offline cache."
+            "Nothing matching in the cache for this context."
         );
     }
 
     #[test]
-    fn german_palette_empty_state_names_the_offline_cache() {
+    fn german_palette_empty_state_names_the_cache_for_this_context() {
         let store = SqliteHubStore::open_in_memory().expect("store");
         let mut hub = HubController::boot(HubConfig::default(), Box::new(store)).expect("boot");
         hub.resolve_interface_language("de");
         assert_eq!(
             hub.palette_empty(),
-            "Keine passenden Termine oder Befehle im Offline-Cache gefunden."
+            "Nichts Passendes im Cache für diesen Kontext."
         );
     }
 

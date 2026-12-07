@@ -147,6 +147,13 @@ pub enum PaletteItem {
         subtitle: String,
         has_meeting_link: bool,
     },
+    Conversation {
+        conversation_id: String,
+        account_id: AccountId,
+        title: String,
+        subtitle: String,
+        badge: &'static str,
+    },
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -158,6 +165,7 @@ pub enum PaletteOutcome {
     JumpedToEvent(String),
     JumpedToday,
     NoNextMeeting,
+    OpenedConversation,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]

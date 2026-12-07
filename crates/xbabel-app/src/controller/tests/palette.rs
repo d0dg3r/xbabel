@@ -201,7 +201,7 @@ fn boots_cached_conversations_filters_by_context_and_keeps_palette_on_events() {
 }
 
 #[test]
-fn org_library_chat_palette_lists_no_conversations() {
+fn org_library_chat_palette_lists_the_cached_direct_not_its_latest_line() {
     use xbabel_core::{ConversationKind, ConversationSummary};
     use xbabel_teams::org_chat::TeamsOrgLibraryChat;
 
@@ -225,14 +225,21 @@ fn org_library_chat_palette_lists_no_conversations() {
     ));
     hub.refresh_live_inbox();
 
-    for query in ["Ada Lovelace", "Ship the hub"] {
-        let hits = hub.search_palette(query).expect("palette");
-        assert!(
-            hits.iter()
-                .all(|item| matches!(item, PaletteItem::Command { .. })),
-            "palette lists no Conversations for {query}"
-        );
-    }
+    let ada = hub.search_palette("Ada Lovelace").expect("palette");
+    assert!(
+        ada.iter().any(|item| matches!(
+            item,
+            PaletteItem::Conversation { title, .. } if title == "Ada Lovelace"
+        )),
+        "cached Direct is a palette hit"
+    );
+    let latest = hub.search_palette("Ship the hub").expect("palette");
+    assert!(
+        latest
+            .iter()
+            .all(|item| !matches!(item, PaletteItem::Conversation { .. })),
+        "latest line is not a palette hit"
+    );
 }
 
 #[test]
@@ -506,7 +513,7 @@ fn command_palette_dispatches_quick_commands_including_join_next_meeting() {
 }
 
 #[test]
-fn hub_palette_searches_unified_events_not_load_more_conversations() {
+fn hub_palette_finds_a_loaded_conversation_and_the_unified_event() {
     let mut store = SqliteHubStore::open_in_memory().expect("store");
     store
         .upsert_unified_event(&UnifiedEvent {
@@ -544,7 +551,13 @@ fn hub_palette_searches_unified_events_not_load_more_conversations() {
     hub.load_more_conversations();
 
     let chats = hub.search_palette("Grace Hopper").expect("palette");
-    assert!(chats.is_empty(), "palette must not list Conversations");
+    assert!(
+        chats.iter().any(|item| matches!(
+            item,
+            PaletteItem::Conversation { title, .. } if title == "Grace Hopper"
+        )),
+        "a loaded Conversation is a palette hit"
+    );
     let events = hub.search_palette("Sprint Planning").expect("palette");
     assert!(
         events.iter().any(|item| matches!(
