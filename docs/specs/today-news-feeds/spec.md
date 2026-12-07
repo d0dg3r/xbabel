@@ -1,6 +1,6 @@
 # Feature Spec: Today Wave 2 — RSS & News Feeds
 
-**Status:** ready-for-agent
+**Status:** done
 
 ## Problem Statement
 
