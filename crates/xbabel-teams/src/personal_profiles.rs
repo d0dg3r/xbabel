@@ -48,7 +48,11 @@ pub async fn fetch_personal_participant_photo<T: MessageTransport>(
     mri: &str,
 ) -> Result<Option<(Vec<u8>, String)>, ProviderError> {
     let answer = transport
-        .send(Request::with_body(Method::Post, SHORT_PROFILE_URL, json!([mri])))
+        .send(Request::with_body(
+            Method::Post,
+            SHORT_PROFILE_URL,
+            json!([mri]),
+        ))
         .await
         .map_err(|err| ProviderError::new(err.to_string()))?;
     if !answer.is_success() {
@@ -164,7 +168,11 @@ pub(crate) async fn enrich_personal_missing_titles<T: MessageTransport>(
     let mut emails: HashMap<String, String> = HashMap::new();
     for chunk in lookup_keys.chunks(100) {
         let Ok(answer) = transport
-            .send(Request::with_body(Method::Post, SHORT_PROFILE_URL, json!(chunk)))
+            .send(Request::with_body(
+                Method::Post,
+                SHORT_PROFILE_URL,
+                json!(chunk),
+            ))
             .await
         else {
             continue;
@@ -185,11 +193,7 @@ pub(crate) async fn enrich_personal_missing_titles<T: MessageTransport>(
             {
                 names.insert(key.clone(), name.to_owned());
             }
-            if let Some(email) = profile
-                .email
-                .as_deref()
-                .filter(|email| email.contains('@'))
-            {
+            if let Some(email) = profile.email.as_deref().filter(|email| email.contains('@')) {
                 emails.insert(key, email.to_owned());
             }
         }

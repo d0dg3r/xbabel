@@ -41,7 +41,8 @@ impl XbabelHubView {
                         .get_secret(&xbabel_core::outlook_graph_secret_key(account_id))
                         .ok()
                         .flatten(),
-                    AvatarFetchSource::RemoteUrl { .. } => None,
+                    AvatarFetchSource::TeamsPersonalUser { .. }
+                    | AvatarFetchSource::RemoteUrl { .. } => None,
                 }
             };
             jobs.push(PreparedAvatarJob {
@@ -125,6 +126,9 @@ fn execute_avatar_fetch(
                 return Err("missing Microsoft Graph token".into());
             };
             fetch_graph_person_photo_bytes(GRAPH_V1_ROOT, token, GraphPhotoTarget::User(email))?
+        }
+        AvatarFetchSource::TeamsPersonalUser { .. } => {
+            return Err("Teams Personal page is not live".into());
         }
         AvatarFetchSource::RemoteUrl { url } => fetch_remote_photo_bytes(url)?,
     };

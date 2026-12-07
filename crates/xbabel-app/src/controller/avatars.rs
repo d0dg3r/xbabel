@@ -17,6 +17,8 @@ pub enum AvatarFetchSource {
         account_id: AccountId,
         user_id: String,
     },
+    /// Teams Personal consumer **Participant** photo (`8:live:` MRI) through the Personal page.
+    TeamsPersonalUser { account_id: AccountId, mri: String },
     /// Microsoft Teams Org Team/Group logo (`groups/{team_id}/photo/$value`).
     TeamsOrgTeam {
         account_id: AccountId,
@@ -256,6 +258,11 @@ impl HubController {
                 xbabel_core::ProviderPhotoKind::Team,
                 team_id.as_str(),
             ),
+            AvatarFetchSource::TeamsPersonalUser { account_id, mri } => (
+                account_id,
+                xbabel_core::ProviderPhotoKind::User,
+                mri.as_str(),
+            ),
             AvatarFetchSource::GraphUserByEmail { .. } | AvatarFetchSource::RemoteUrl { .. } => {
                 return None;
             }
@@ -345,7 +352,7 @@ impl HubController {
 
         for channel in &self.cached_channels {
             if self.provider_of_account(&channel.account_id) == ProviderKind::TeamsOrg
-                && self.teams_org_avatar_provider_ready(&channel.account_id)
+                && self.avatar_supplier_connected(&channel.account_id)
                 && let Some(team_id) = channel
                     .team_id
                     .as_deref()
@@ -433,22 +440,35 @@ impl HubController {
         participant_id: &str,
     ) -> Option<PendingAvatarFetch> {
         let mri = participant_mri(participant_id)?;
-        let user_id = mri.strip_prefix("8:orgid:")?;
-        let account_id = self.org_avatar_supplier(conversation_account)?;
+        let source = if mri.starts_with("8:live:") {
+            AvatarFetchSource::TeamsPersonalUser {
+                account_id: self.personal_avatar_supplier(conversation_account)?,
+                mri: mri.clone(),
+            }
+        } else {
+            AvatarFetchSource::TeamsOrgUser {
+                account_id: self.org_avatar_supplier(conversation_account)?,
+                user_id: mri.strip_prefix("8:orgid:")?.to_owned(),
+            }
+        };
         Some(PendingAvatarFetch {
             cache_key: participant_avatar_cache_key(&mri),
-            source: AvatarFetchSource::TeamsOrgUser {
-                account_id,
-                user_id: user_id.to_owned(),
-            },
+            source,
         })
+    }
+
+    /// The **Conversation**'s own Teams Personal **Account** when connected.
+    fn personal_avatar_supplier(&self, conversation_account: &AccountId) -> Option<AccountId> {
+        (self.provider_of_account(conversation_account) == ProviderKind::TeamsPersonal
+            && self.avatar_supplier_connected(conversation_account))
+        .then(|| conversation_account.clone())
     }
 
     /// The **Conversation**'s own Teams Org **Account** when connected, otherwise the first
     /// connected Teams Org **Account**.
     fn org_avatar_supplier(&self, conversation_account: &AccountId) -> Option<AccountId> {
         if self.provider_of_account(conversation_account) == ProviderKind::TeamsOrg
-            && self.teams_org_avatar_provider_ready(conversation_account)
+            && self.avatar_supplier_connected(conversation_account)
         {
             return Some(conversation_account.clone());
         }
@@ -461,7 +481,7 @@ impl HubController {
             .map(|provider| provider.account_id().clone())
     }
 
-    fn teams_org_avatar_provider_ready(&self, account_id: &AccountId) -> bool {
+    fn avatar_supplier_connected(&self, account_id: &AccountId) -> bool {
         self.chat_providers.iter().any(|provider| {
             provider.account_id() == account_id
                 && provider.session_health() == SessionHealth::Connected

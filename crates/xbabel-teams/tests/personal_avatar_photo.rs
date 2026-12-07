@@ -133,7 +133,11 @@ fn personal_fetcher_returns_the_proxy_photo_when_the_profile_has_an_image_uri() 
         .find(|request| request.url.contains("/fetchShortProfile"))
         .cloned()
         .expect("imageUri comes from fetchShortProfile");
-    assert!(short_profile.url.starts_with("https://teams.live.com/api/mt/beta/users/"));
+    assert!(
+        short_profile
+            .url
+            .starts_with("https://teams.live.com/api/mt/beta/users/")
+    );
     assert_eq!(short_profile.body, Some(json!([DIRK])));
 }
 
@@ -167,14 +171,18 @@ fn personal_fetcher_answers_none_when_the_proxy_has_no_photo() {
 #[test]
 fn personal_fetcher_fails_on_auth_server_and_transport_errors() {
     for proxy in [
-        Proxy::Answer(401, json!("unauthorized")),
+        Proxy::Answer(
+            401,
+            json!({"skypetoken": "secret-skype", "cookie": "secret-cookie"}),
+        ),
         Proxy::Answer(503, Value::Null),
         Proxy::TransportError,
     ] {
         let page = ScriptedPersonalPage::new(dirk_profile(DIRK_IMAGE_URI), proxy);
+        let error = fetch_dirk(&page).expect_err("an error backs off; it is not «no photo»");
         assert!(
-            fetch_dirk(&page).is_err(),
-            "an error backs off; it must not read as «no photo»"
+            !error.contains("secret"),
+            "the error the Hub may log carries no answer body: {error}"
         );
     }
 }
