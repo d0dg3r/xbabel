@@ -6,7 +6,7 @@
 
 **Touches:** `crates/xbabel-app/src/controller/avatars.rs`, `crates/xbabel-teams/src/org_chat/org_photos.rs`
 
-**Status:** ready-for-agent
+**Status:** claimed
 
 - [ ] **Hub** (`HubController`): Ein `8:orgid:`-Direct-**Participant** in einer Teams-Personal-**Conversation** wird bei verbundenem Teams-Org-**Account** gegen diesen Org-**Account** eingereiht; ist kein Org-**Account** verbunden, wird er nicht eingereiht und bekommt keinen Negativ-Marker.
 - [ ] **Hub** (`HubController`): Ein einmal gespeichertes Foto für eine MRI wird für die Org-Zeile und für die Personal-Zeile derselben MRI zum selben Pfad aufgelöst (neutraler Schlüssel, kein `teams-org:`-Präfix mehr für **Participant**-Avatare).
