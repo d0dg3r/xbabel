@@ -203,3 +203,53 @@ fn sqlite_persists_channel_team_id_across_reopen() {
         Some("11111111-2222-3333-4444-555555555555")
     );
 }
+
+#[test]
+fn legacy_unversioned_missing_marker_is_treated_as_miss() {
+    let tmp = TempDir::new().expect("temp dir");
+    let cache = AvatarCache::new(tmp.path().join("avatars"));
+    let t0 = UNIX_EPOCH + Duration::from_secs(1_700_000_000);
+
+    // Create a marker via mark_missing so we locate the exact .missing path, then
+    // overwrite it with the pre-v2 unversioned timestamp-only format.
+    cache
+        .mark_missing("teams-org:user:legacy-oid", t0)
+        .expect("mark missing");
+    let missing_file = std::fs::read_dir(cache.dir())
+        .expect("read dir")
+        .filter_map(Result::ok)
+        .map(|entry| entry.path())
+        .find(|path| path.extension().and_then(|e| e.to_str()) == Some("missing"))
+        .expect("missing marker file");
+    std::fs::write(&missing_file, format!("{}\n", 1_700_000_000u64))
+        .expect("write legacy unversioned marker");
+
+    assert_eq!(
+        cache.lookup("teams-org:user:legacy-oid", t0 + Duration::from_secs(60)),
+        AvatarLookup::Miss,
+        "legacy unversioned .missing markers must be treated as Miss so upgraded fetchers retry"
+    );
+}
+
+#[test]
+fn clear_all_missing_removes_only_negative_markers_and_keeps_images() {
+    let tmp = TempDir::new().expect("temp dir");
+    let cache = AvatarCache::new(tmp.path().join("avatars"));
+    let t0 = UNIX_EPOCH + Duration::from_secs(1_700_000_000);
+
+    let img_path = cache
+        .store("teams-org:team:keep", b"png-bytes", "image/png", t0)
+        .expect("store image");
+    cache
+        .mark_missing("teams-org:user:a", t0)
+        .expect("mark missing a");
+    cache
+        .mark_missing("teams-org:user:b", t0)
+        .expect("mark missing b");
+
+    cache.clear_all_missing().expect("clear all missing");
+
+    assert_eq!(cache.lookup("teams-org:team:keep", t0), AvatarLookup::Hit(img_path));
+    assert_eq!(cache.lookup("teams-org:user:a", t0), AvatarLookup::Miss);
+    assert_eq!(cache.lookup("teams-org:user:b", t0), AvatarLookup::Miss);
+}

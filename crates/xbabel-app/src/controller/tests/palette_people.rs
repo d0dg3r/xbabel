@@ -46,6 +46,8 @@ fn typed_query_places_a_person_after_the_channel_and_before_the_command() {
             title: "Sync Ops".into(),
             unread_count: 3,
             latest_line: "deploy notes".into(),
+            team_id: None,
+            image: None,
         })
         .expect("channel");
     let mut hub = HubController::boot(config, Box::new(store)).expect("boot");
@@ -56,6 +58,7 @@ fn typed_query_places_a_person_after_the_channel_and_before_the_command() {
             emails: vec!["sync.ada@arbeit.example".into()],
             phones: Vec::new(),
             context: ContextKind::Work,
+            image: None,
         }]);
     let hits = hub.search_palette("sync").expect("palette");
     let labels: Vec<&str> = hits
@@ -104,6 +107,7 @@ fn typed_query_keeps_at_most_eight_people() {
                 emails: vec![email.into()],
                 phones: Vec::new(),
                 context: ContextKind::Work,
+                image: None,
             })
             .collect(),
     );
@@ -135,6 +139,7 @@ fn typed_query_hides_a_person_outside_the_context() {
             emails: vec!["ada@work.example".into()],
             phones: Vec::new(),
             context: ContextKind::Work,
+            image: None,
         }]);
     hub.set_context_filter(ContextFilter::Personal);
     let hits = hub.search_palette("ada").expect("palette");
@@ -153,6 +158,7 @@ fn typed_query_matches_a_person_on_an_email() {
             emails: vec!["ada@arbeit.example".into()],
             phones: Vec::new(),
             context: ContextKind::Work,
+            image: None,
         }]);
     let hits = hub.search_palette("arbeit").expect("palette");
     assert_eq!(person_titles(&hits), ["Ada"]);
@@ -170,6 +176,7 @@ fn typed_query_matches_a_person_name_when_every_word_occurs() {
             emails: vec!["anna@work.example".into()],
             phones: Vec::new(),
             context: ContextKind::Work,
+            image: None,
         }]);
     let hits = hub.search_palette("Meier Anna").expect("palette");
     assert_eq!(person_titles(&hits), ["Anna Meier"]);
@@ -187,6 +194,7 @@ fn typed_query_matches_when_the_name_and_an_email_split_the_words() {
             emails: vec!["anna@firma.example".into()],
             phones: Vec::new(),
             context: ContextKind::Work,
+            image: None,
         }]);
     let hits = hub.search_palette("meier firma").expect("palette");
     assert_eq!(person_titles(&hits), ["Anna Meier"]);
@@ -204,6 +212,7 @@ fn typed_query_matches_a_person_on_a_stored_phone() {
             emails: Vec::new(),
             phones: vec!["+41 79 111 11 11".into(), "044 222 22 22".into()],
             context: ContextKind::Work,
+            image: None,
         }]);
     let hits = hub.search_palette("0442222222").expect("palette");
     assert_eq!(person_titles(&hits), ["Cam"]);
@@ -221,6 +230,7 @@ fn typed_query_ranks_a_person_equal_then_prefix_then_contains() {
             emails: vec!["contains@work.example".into()],
             phones: Vec::new(),
             context: ContextKind::Work,
+            image: None,
         },
         AddressBookEntry {
             source_id: "work-book".into(),
@@ -228,6 +238,7 @@ fn typed_query_ranks_a_person_equal_then_prefix_then_contains() {
             emails: vec!["equal@work.example".into()],
             phones: Vec::new(),
             context: ContextKind::Work,
+            image: None,
         },
         AddressBookEntry {
             source_id: "work-book".into(),
@@ -235,6 +246,7 @@ fn typed_query_ranks_a_person_equal_then_prefix_then_contains() {
             emails: vec!["prefix@work.example".into()],
             phones: Vec::new(),
             context: ContextKind::Work,
+            image: None,
         },
     ]);
     let hits = hub.search_palette("sync").expect("palette");
@@ -256,6 +268,7 @@ fn typed_query_keeps_two_people_who_share_a_name() {
             emails: vec!["sam.z@work.example".into()],
             phones: Vec::new(),
             context: ContextKind::Work,
+            image: None,
         },
         AddressBookEntry {
             source_id: "work-book".into(),
@@ -263,6 +276,7 @@ fn typed_query_keeps_two_people_who_share_a_name() {
             emails: vec!["sam.a@work.example".into()],
             phones: Vec::new(),
             context: ContextKind::Work,
+            image: None,
         },
     ]);
     let hits = hub.search_palette("sam").expect("palette");
@@ -293,6 +307,7 @@ fn typed_query_orders_the_same_person_rank_by_name() {
             emails: vec!["a@work.example".into()],
             phones: Vec::new(),
             context: ContextKind::Work,
+            image: None,
         },
         AddressBookEntry {
             source_id: "work-book".into(),
@@ -300,6 +315,7 @@ fn typed_query_orders_the_same_person_rank_by_name() {
             emails: vec!["z@work.example".into()],
             phones: Vec::new(),
             context: ContextKind::Work,
+            image: None,
         },
     ]);
     let hits = hub.search_palette("sync").expect("palette");
@@ -318,6 +334,7 @@ fn typed_query_does_not_match_a_phone_outside_its_stored_form() {
             emails: Vec::new(),
             phones: vec!["+41 79 111 11 11".into()],
             context: ContextKind::Work,
+            image: None,
         }]);
     let hits = hub.search_palette("079").expect("palette");
     assert!(person_titles(&hits).is_empty());
@@ -335,6 +352,7 @@ fn typed_query_keeps_punctuation_on_the_person_word() {
             emails: vec!["anna@work.example".into()],
             phones: Vec::new(),
             context: ContextKind::Work,
+            image: None,
         }]);
     let hits = hub.search_palette("anna,").expect("palette");
     assert!(person_titles(&hits).is_empty());
@@ -352,6 +370,7 @@ fn typed_query_does_not_fold_person_umlauts() {
             emails: vec!["mueller@work.example".into()],
             phones: Vec::new(),
             context: ContextKind::Work,
+            image: None,
         }]);
     let hits = hub.search_palette("Muller").expect("palette");
     assert!(person_titles(&hits).is_empty());
@@ -369,6 +388,7 @@ fn typed_query_ignores_the_personen_search_text() {
             emails: vec!["ada@work.example".into()],
             phones: Vec::new(),
             context: ContextKind::Work,
+            image: None,
         }]);
     hub.set_personen_search_text("zzz");
     let hits = hub.search_palette("ada").expect("palette");
@@ -387,6 +407,7 @@ fn typed_query_lists_a_person_who_belongs_to_work_and_personal() {
             emails: vec!["ada@shared.example".into()],
             phones: Vec::new(),
             context: ContextKind::Work,
+            image: None,
         },
         AddressBookEntry {
             source_id: "home-book".into(),
@@ -394,6 +415,7 @@ fn typed_query_lists_a_person_who_belongs_to_work_and_personal() {
             emails: vec!["ada@shared.example".into()],
             phones: Vec::new(),
             context: ContextKind::Personal,
+            image: None,
         },
     ]);
     hub.set_context_filter(ContextFilter::Personal);
@@ -413,6 +435,7 @@ fn typed_query_labels_a_person_with_every_email_and_the_person_badge() {
             emails: vec!["ada.alt@work.example".into(), "ada@work.example".into()],
             phones: vec!["+41 79 000 00 01".into()],
             context: ContextKind::Work,
+            image: None,
         }]);
     let hits = hub.search_palette("ada").expect("palette");
     let row = hits.iter().find_map(|item| match item {
@@ -442,6 +465,7 @@ fn typed_query_labels_a_person_without_email_with_the_phones() {
             emails: Vec::new(),
             phones: vec!["+41 79 111 11 11".into(), "079 222 22 22".into()],
             context: ContextKind::Work,
+            image: None,
         }]);
     let hits = hub.search_palette("cam").expect("palette");
     let subtitle = hits.iter().find_map(|item| match item {
@@ -464,6 +488,7 @@ fn english_palette_labels_a_person_person() {
             emails: vec!["ada@work.example".into()],
             phones: Vec::new(),
             context: ContextKind::Work,
+            image: None,
         }]);
     let hits = hub.search_palette("ada").expect("palette");
     let badge = hits.iter().find_map(|item| match item {
@@ -485,6 +510,7 @@ fn whitespace_query_lists_commands_without_people() {
             emails: vec!["ada@work.example".into()],
             phones: Vec::new(),
             context: ContextKind::Work,
+            image: None,
         }]);
     let hits = hub.search_palette("   ").expect("palette");
     assert!(
@@ -531,6 +557,7 @@ fn typed_query_lists_the_direct_before_the_person_who_shares_the_email() {
             emails: vec!["ada@arbeit.example".into()],
             phones: Vec::new(),
             context: ContextKind::Work,
+            image: None,
         }]);
     let hits = hub.search_palette("ada@arbeit.example").expect("palette");
     let kinds: Vec<&str> = hits
@@ -588,6 +615,7 @@ fn typed_query_skips_a_directory_person_a_mail_subject_and_a_draft() {
             emails: vec!["ada@work.example".into()],
             phones: Vec::new(),
             context: ContextKind::Work,
+            image: None,
         }]);
     hub.person_mail_index_mut().ingest_mail(vec![MailMessage {
         id: "mail-budget".into(),
@@ -645,6 +673,7 @@ fn choosing_a_visible_person_opens_the_card_and_clears_the_personen_search() {
             emails: vec!["ada@work.example".into()],
             phones: Vec::new(),
             context: ContextKind::Work,
+            image: None,
         }]);
     hub.person_mail_index_mut().ingest_mail(vec![MailMessage {
         id: "mail-1".into(),
@@ -717,6 +746,7 @@ fn choosing_a_person_keeps_the_other_section_filters() {
             emails: vec!["ada@work.example".into()],
             phones: Vec::new(),
             context: ContextKind::Work,
+            image: None,
         }]);
     hub.set_section(HubSection::Chats);
     hub.set_chat_filter_query("ada");
@@ -768,6 +798,7 @@ fn choosing_a_person_leaves_the_active_call() {
             emails: vec!["ada@work.example".into()],
             phones: Vec::new(),
             context: ContextKind::Work,
+            image: None,
         }]);
     hub.call.call_banner = Some(CallBanner {
         account_id: AccountId("work-teams".into()),
@@ -799,6 +830,7 @@ fn choosing_a_person_does_not_place_a_call_or_start_composing() {
             emails: vec!["ada@work.example".into()],
             phones: Vec::new(),
             context: ContextKind::Work,
+            image: None,
         }]);
     let item = hub
         .search_palette("ada")
@@ -826,6 +858,7 @@ fn choosing_a_person_outside_the_context_keeps_the_section_and_filters() {
             emails: vec!["ada@work.example".into()],
             phones: Vec::new(),
             context: ContextKind::Work,
+            image: None,
         }]);
     hub.set_section(HubSection::Chats);
     hub.set_chat_filter_query("keep");
@@ -891,6 +924,7 @@ fn opening_a_person_clears_the_today_selection() {
             emails: vec!["ada@work.example".into()],
             phones: Vec::new(),
             context: ContextKind::Work,
+            image: None,
         }]);
     hub.set_section(HubSection::Today);
     hub.select_event("ev-plan");

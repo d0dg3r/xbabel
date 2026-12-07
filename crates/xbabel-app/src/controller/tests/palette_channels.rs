@@ -46,6 +46,8 @@ fn typed_query_places_a_channel_after_the_conversation_and_before_the_command() 
             title: "Sync Ops".into(),
             unread_count: 3,
             latest_line: "deploy notes".into(),
+            team_id: None,
+            image: None,
         })
         .expect("channel");
     let hub = HubController::boot(config, Box::new(store)).expect("boot");
@@ -93,6 +95,8 @@ fn typed_query_keeps_at_most_eight_channels() {
                 title: format!("Note sync {index}"),
                 unread_count: 0,
                 latest_line: String::new(),
+                team_id: None,
+                image: None,
             })
             .expect("channel");
     }
@@ -146,6 +150,8 @@ fn typed_query_ranks_a_channel_equal_then_prefix_then_contains() {
                 title: title.into(),
                 unread_count: 0,
                 latest_line: String::new(),
+                team_id: None,
+                image: None,
             })
             .expect("channel");
     }
@@ -182,6 +188,8 @@ fn typed_query_matches_a_channel_title_when_every_word_occurs() {
             title: "Eng Ops".into(),
             unread_count: 0,
             latest_line: String::new(),
+            team_id: None,
+            image: None,
         })
         .expect("channel");
     let hub = HubController::boot(config, Box::new(store)).expect("boot");
@@ -217,6 +225,8 @@ fn typed_query_labels_a_channel_with_the_hub_and_kanal_badge() {
             title: "Sync Ops".into(),
             unread_count: 4,
             latest_line: "deploy notes".into(),
+            team_id: None,
+            image: None,
         })
         .expect("channel");
     let hub = HubController::boot(config, Box::new(store)).expect("boot");
@@ -254,6 +264,8 @@ fn english_palette_labels_a_channel_channel() {
             title: "Sync Ops".into(),
             unread_count: 0,
             latest_line: String::new(),
+            team_id: None,
+            image: None,
         })
         .expect("channel");
     let mut hub = HubController::boot(config, Box::new(store)).expect("boot");
@@ -294,6 +306,8 @@ fn choosing_a_visible_channel_opens_it_on_channels_and_marks_it_read() {
                 title: "General".into(),
                 unread_count: 2,
                 latest_line: "notes".into(),
+                team_id: None,
+                image: None,
             }],
         )
         .with_conversation_messages(
@@ -352,6 +366,8 @@ fn stored_channel(
         title: title.into(),
         unread_count: 1,
         latest_line: latest.into(),
+        team_id: None,
+        image: None,
     }
 }
 

@@ -20,6 +20,8 @@ use xbabel_core::{
 
 use crate::org_chat::{chat_line_from_message, last_message_epochs, run_on_runtime};
 
+mod profiles;
+
 /// Live Personal `teams.live.com` page-fetch seam for [`TeamsPersonalLibraryChat`].
 pub trait PersonalLivePageFetchTransport: Send + Sync {
     fn search_directory_people(
@@ -65,6 +67,13 @@ pub trait PersonalLivePageFetchTransport: Send + Sync {
     ) -> Result<Vec<u8>, ProviderError> {
         Err(ProviderError::unsupported("fetch_media_bytes"))
     }
+
+    /// **Avatar** bytes and content type of a consumer **Participant** (ADR-0032).
+    fn fetch_participant_photo(
+        &self,
+        runtime: &tokio::runtime::Handle,
+        mri: &str,
+    ) -> Result<Option<(Vec<u8>, String)>, ProviderError>;
 }
 
 /// Live Personal page-fetch transport wrapping any `chatsvc::messages::MessageTransport`.
@@ -135,6 +144,17 @@ where
         let display_name = display_name.to_owned();
         run_on_runtime(runtime, move || async move {
             send_personal_text(transport, &conversation_id, &text, &display_name).await
+        })
+    }
+
+    fn fetch_participant_photo(
+        &self,
+        runtime: &tokio::runtime::Handle,
+        mri: &str,
+    ) -> Result<Option<(Vec<u8>, String)>, ProviderError> {
+        let (transport, mri) = (self.transport.clone(), mri.to_owned());
+        run_on_runtime(runtime, move || async move {
+            profiles::fetch_photo(&transport, &mri).await
         })
     }
 }
@@ -254,6 +274,17 @@ impl PersonalLivePageFetchTransport for PersonalSessionPageFetchTransport {
         let url = url.to_owned();
         run_on_runtime(runtime, move || async move {
             crate::org_chat::fetch_session_media_bytes(&session, session::App::Personal, &url).await
+        })
+    }
+
+    fn fetch_participant_photo(
+        &self,
+        runtime: &tokio::runtime::Handle,
+        mri: &str,
+    ) -> Result<Option<(Vec<u8>, String)>, ProviderError> {
+        let (session, mri) = (self.session.clone(), mri.to_owned());
+        run_on_runtime(runtime, move || async move {
+            profiles::fetch_photo(&PersonalCookieTransport::new(&session), &mri).await
         })
     }
 }
@@ -447,108 +478,11 @@ async fn list_personal_conversation_listing<T: MessageTransport>(
         .map(|rows| rows.as_slice())
         .unwrap_or(&[]);
     let mut conversations = summaries_from_csa_chats(rows, account_id, signed_in_mri);
-    enrich_personal_missing_titles(&transport, &mut conversations).await;
+    profiles::enrich_missing_titles(&transport, &mut conversations).await;
     Ok(PersonalConversationListing {
         conversations,
         last_message_epochs: last_message_epochs(rows).collect(),
     })
-}
-
-async fn enrich_personal_missing_titles<T: MessageTransport>(
-    transport: &T,
-    summaries: &mut [ConversationSummary],
-) {
-    let mut lookup_keys: Vec<String> = Vec::new();
-    for summary in summaries.iter() {
-        if summary.kind != ConversationKind::Direct {
-            continue;
-        }
-        let needs_name = summary.title.trim().is_empty();
-        let needs_email = summary
-            .direct_participant_email
-            .as_deref()
-            .is_none_or(|email| email.trim().is_empty());
-        if !needs_name && !needs_email {
-            continue;
-        }
-        let Some(pid) = summary.direct_participant_id.as_deref() else {
-            continue;
-        };
-        let key = personal_short_profile_key(pid);
-        if !key.is_empty() && !lookup_keys.contains(&key) {
-            lookup_keys.push(key);
-        }
-    }
-    if lookup_keys.is_empty() {
-        return;
-    }
-    let url = "https://teams.live.com/api/mt/beta/users/fetchShortProfile?isMailAddress=false&enableGuest=true&skypeTeamsInfo=true&canBeSmtpAddress=false&includeIBBarredUsers=false&includeDisabledAccounts=false&ggEnabled=true";
-    let mut names: HashMap<String, String> = HashMap::new();
-    let mut emails: HashMap<String, String> = HashMap::new();
-    for chunk in lookup_keys.chunks(100) {
-        let Ok(answer) = transport
-            .send(Request::with_body(Method::Post, url, json!(chunk)))
-            .await
-        else {
-            continue;
-        };
-        if !answer.is_success() {
-            continue;
-        }
-        for profile in chatsvc::user_profiles::parse_user_profiles(&answer.body) {
-            let key = personal_short_profile_key(&profile.user_id);
-            if key.is_empty() {
-                continue;
-            }
-            if let Some(name) = profile
-                .display_name
-                .as_deref()
-                .map(str::trim)
-                .filter(|name| !name.is_empty())
-            {
-                names.insert(key.clone(), name.to_owned());
-            }
-            if let Some(email) = profile
-                .email
-                .as_deref()
-                .filter(|email| email.contains('@'))
-            {
-                emails.insert(key, email.to_owned());
-            }
-        }
-    }
-    for summary in summaries.iter_mut() {
-        if summary.kind != ConversationKind::Direct {
-            continue;
-        }
-        let Some(pid) = summary.direct_participant_id.as_deref() else {
-            continue;
-        };
-        let key = personal_short_profile_key(pid);
-        if summary.title.trim().is_empty()
-            && let Some(name) = names.get(&key)
-        {
-            summary.title = name.clone();
-        }
-        if summary.direct_participant_email.is_none()
-            && let Some(email) = emails.get(&key)
-        {
-            summary.direct_participant_email = Some(email.clone());
-        }
-    }
-}
-
-fn personal_short_profile_key(id_or_mri: &str) -> String {
-    let trimmed = id_or_mri.trim();
-    if trimmed.is_empty() {
-        String::new()
-    } else if trimmed.starts_with("8:") {
-        trimmed.to_owned()
-    } else if trimmed.starts_with("live:") || trimmed.starts_with("orgid:") {
-        format!("8:{trimmed}")
-    } else {
-        format!("8:orgid:{trimmed}")
-    }
 }
 
 fn summaries_from_csa_chats(
@@ -997,6 +931,16 @@ impl ChatProvider for TeamsPersonalLibraryChat {
 
     fn session_health(&self) -> SessionHealth {
         self.health
+    }
+
+    fn avatar_photo_fetcher(
+        &self,
+        kind: xbabel_core::ProviderPhotoKind,
+        target_id: &str,
+    ) -> Option<xbabel_core::ProviderPhotoFetcher> {
+        let live = self.live_page_fetch.as_ref()?;
+        (kind == xbabel_core::ProviderPhotoKind::User).then_some(())?;
+        profiles::photo_fetcher(live.runtime.clone(), Arc::clone(&live.transport), target_id)
     }
 
     fn begin_media_fetch(&self, url: &str) -> bool {

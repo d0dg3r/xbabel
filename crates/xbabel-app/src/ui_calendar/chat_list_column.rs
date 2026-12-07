@@ -114,6 +114,7 @@ impl XbabelHubView {
                                 surface::ShellAction::Refresh,
                                 &paints,
                                 |this, _, cx| {
+                                    this.hub.retry_missing_avatars();
                                     this.hub.refresh_live_inbox_at(Local::now().hour() as u8);
                                     cx.notify();
                                 },

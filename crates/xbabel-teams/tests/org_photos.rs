@@ -14,8 +14,9 @@ use xbabel_core::{AccountId, ChatProvider};
 use xbabel_store::{AvatarCache, AvatarLookup};
 use xbabel_teams::org_chat::{
     OrgPhotoBytes, TeamsOrgLibraryChat, fetch_org_profile_photo_bytes, fetch_org_team_photo_bytes,
-    org_profile_photo_cache_key, org_team_photo_cache_key,
+    org_team_photo_cache_key,
 };
+use xbabel_teams::participant_avatar::participant_avatar_cache_key;
 
 fn temp_cache_dir(label: &str) -> PathBuf {
     static SEQ: AtomicU64 = AtomicU64::new(0);
@@ -284,7 +285,7 @@ async fn load_profile_photo_into_cache_marks_404_missing_and_skips_refetch() {
         None
     );
     assert_eq!(
-        cache.lookup(&org_profile_photo_cache_key("ada-missing"), now),
+        cache.lookup(&participant_avatar_cache_key("8:orgid:ada-missing"), now),
         AvatarLookup::NegativeHit
     );
 
@@ -302,6 +303,65 @@ async fn load_profile_photo_into_cache_marks_404_missing_and_skips_refetch() {
         transport.0.requests.lock().unwrap().len(),
         request_count,
         "negative-cached user must not be re-fetched within 24h"
+    );
+
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+#[tokio::test]
+async fn load_profile_photo_into_cache_neither_fetches_nor_keys_bot_participants() {
+    let transport = SharedCanned(Arc::new(Canned::new(vec![
+        ScriptedResponse {
+            status: 200,
+            body: json!({
+                "conversations": [{
+                    "id": "19:workflows@unq.gbl.spaces",
+                    "threadProperties": { "productThreadType": "OneToOneChat", "topic": "Workflows" },
+                    "lastMessage": { "content": "hi", "imdisplayname": "Workflows" }
+                }]
+            }),
+        },
+        ScriptedResponse {
+            status: 200,
+            body: json!({ "value": [] }),
+        },
+        ScriptedResponse {
+            status: 200,
+            body: json!({ "base64": "UE5HIQ==", "contentType": "image/png" }),
+        },
+    ])));
+    let mut provider = TeamsOrgLibraryChat::fetch_with_transport(
+        transport.clone(),
+        AccountId("teams-org".into()),
+        "emea",
+        "8:orgid:me",
+    )
+    .await
+    .expect("provider");
+    let dir = temp_cache_dir("profile-bot");
+    let cache = AvatarCache::new(dir.clone());
+    let now = UNIX_EPOCH + Duration::from_secs(1_700_000_000);
+    let request_count = transport.0.requests.lock().unwrap().len();
+
+    let image = provider
+        .load_profile_photo_into_cache(
+            &cache,
+            "19:workflows@unq.gbl.spaces",
+            "28:bot-workflows",
+            now,
+        )
+        .expect("a bot is not an error");
+
+    assert_eq!(image, None, "a bot never has an Avatar");
+    assert_eq!(
+        transport.0.requests.lock().unwrap().len(),
+        request_count,
+        "no photo request for a bot"
+    );
+    assert_eq!(
+        cache.lookup(&participant_avatar_cache_key("28:bot-workflows"), now),
+        AvatarLookup::Miss,
+        "no `participant:28:` key, neither photo nor marker"
     );
 
     let _ = std::fs::remove_dir_all(&dir);
@@ -589,4 +649,70 @@ async fn fetch_org_profile_photo_falls_back_to_teams_mt_profilepicturev2() {
         reqs[0].url,
         "https://teams.cloud.microsoft/api/mt/emea/beta/users/8:live:.cid.abc/profilepicturev2?size=HR96x96"
     );
+}
+
+#[tokio::test]
+async fn fetch_org_profile_photo_propagates_transient_mt_error_instead_of_marking_missing() {
+    use xbabel_teams::org_chat::fetch_org_profile_photo_bytes_with_region;
+
+    let transport = Arc::new(Canned::new(vec![
+        ScriptedResponse {
+            status: 404,
+            body: json!({}),
+        },
+        ScriptedResponse {
+            status: 404,
+            body: json!({}),
+        },
+        ScriptedResponse {
+            status: 503,
+            body: json!({}),
+        },
+    ]));
+
+    let result = fetch_org_profile_photo_bytes_with_region(
+        SharedCanned(transport),
+        "11111111-2222-3333-4444-555555555555",
+        "emea",
+    )
+    .await;
+
+    assert!(
+        result.is_err(),
+        "transient HTTP 503 from MT profilepicturev2 must return Err so callers back off instead of caching .missing for 24h"
+    );
+}
+
+#[tokio::test]
+async fn fetch_org_profile_photo_falls_through_graph_401_to_mt_profilepicturev2() {
+    use xbabel_teams::org_chat::fetch_org_profile_photo_bytes_with_region;
+
+    let transport = Arc::new(Canned::new(vec![
+        ScriptedResponse {
+            status: 401,
+            body: json!({}),
+        },
+        ScriptedResponse {
+            status: 200,
+            body: json!({
+                "base64": "TVRKUEc=",
+                "contentType": "image/jpeg"
+            }),
+        },
+    ]));
+
+    let photo = fetch_org_profile_photo_bytes_with_region(
+        SharedCanned(transport.clone()),
+        "11111111-2222-3333-4444-555555555555",
+        "emea",
+    )
+    .await
+    .expect("mt fallthrough ok")
+    .expect("photo present");
+
+    assert_eq!(photo.bytes, b"MTJPG");
+    let reqs = transport.requests.lock().unwrap();
+    assert_eq!(reqs.len(), 2);
+    assert!(reqs[0].url.contains("graph.microsoft.com/v1.0/users/"));
+    assert!(reqs[1].url.contains("/profilepicturev2?size=HR96x96"));
 }

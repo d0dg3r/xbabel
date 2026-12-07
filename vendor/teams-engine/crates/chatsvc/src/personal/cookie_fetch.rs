@@ -92,6 +92,47 @@ mod tests {
     }
 
     #[test]
+    fn binary_request_carries_the_binary_flag_into_the_page_script() {
+        let photo = Request::binary_get(
+            "https://teams.live.com/api/mt/beta/users/8:live:ada/profilepicturev2?size=HR64x64",
+        );
+        assert_eq!(skype_fetch_args(&photo)["binary"], json!(true));
+
+        let listing = Request::get("https://teams.live.com/api/csa/api/v3/teams/users/me/updates");
+        assert!(
+            skype_fetch_args(&listing).get("binary").is_none(),
+            "JSON requests keep their page-script arguments unchanged"
+        );
+    }
+
+    #[test]
+    fn binary_page_answer_keeps_the_session_binary_get_shape() {
+        let answer = skype_fetch_answer(json!({
+            "status": 200,
+            "retryAfter": null,
+            "body": {"base64": "UE5HIQ==", "contentType": "image/jpeg"},
+        }));
+        assert_eq!(answer.status, 200);
+        assert_eq!(
+            answer.body,
+            json!({"base64": "UE5HIQ==", "contentType": "image/jpeg"})
+        );
+    }
+
+    #[test]
+    fn photo_proxy_stays_inside_the_personal_allow_list() {
+        assert!(personal_page_fetch_allowed(
+            "https://teams.live.com/api/mt/beta/users/8:live:ada/profilepicturev2?size=HR64x64"
+        ));
+        assert!(
+            !personal_page_fetch_allowed(
+                "https://substrate.office.com/profile/v1.0/users/cid:ADA/image/$value"
+            ),
+            "substrate imageUri is never fetched directly"
+        );
+    }
+
+    #[test]
     fn personal_page_fetch_allows_the_cpconv_audio_invitation() {
         assert!(
             personal_page_fetch_allowed("https://api.flightproxy.skype.com/api/v2/cpconv"),
