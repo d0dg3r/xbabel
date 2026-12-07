@@ -227,7 +227,7 @@ fn hub_with_two_accounts_of(
         id: AccountId(id.into()),
         display_name: id.into(),
         provider: kind.clone(),
-        context: context.clone(),
+        context,
     };
     let config = HubConfig {
         accounts: vec![account(first), account(second)],
