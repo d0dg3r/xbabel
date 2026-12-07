@@ -19,7 +19,7 @@ fetch im Personal-Seitenkontext, credentials: include → 200 image/jpeg
 
 **Touches:** `vendor/teams-engine/crates/chatsvc/src/personal/cookie_fetch.rs`, `vendor/teams-engine/crates/chatsvc/assets/personal_cookie_fetch.js`, `vendor/teams-engine/crates/chatsvc/src/pins/transport.rs`, `crates/xbabel-teams/src/personal_chat.rs`, `crates/xbabel-teams/src/personal_profiles.rs` (neu), `crates/xbabel-app/src/controller/avatars.rs`
 
-**Status:** ready-for-agent
+**Status:** claimed
 
 - [ ] **Engine** (`chatsvc` Personal-Seiten-Fetch): Eine binäre Anfrage trägt das Binär-Flag in die Argumente des Seiten-Skripts. Eine binäre Antwort wird zu `{base64, contentType}`, also derselben Form wie bei `binary_get` der **Session**. JSON-Anfragen bleiben unverändert, die Allow-List (`teams.live.com`, flightproxy, trap) ebenfalls.
 - [ ] **Provider** (Teams Personal): `avatar_photo_fetcher(User, mri)` mit Fake-Transport. Erwartet werden:
