@@ -9,8 +9,8 @@
 
 | Kennzahl | Stand | Quelle |
 | :--- | :--- | :--- |
-| **Spezifikationen (`docs/specs/*/spec.md`)** | **39 / 39 fertig (`done`)** | [docs/specs/README.md](specs/README.md) |
-| **Umsetzungs-Tickets (`docs/specs/*/issues/*.md`)** | **242 / 242 abgeschlossen (`done`)** | Alle Ticket-Dateien unter `docs/specs/` |
+| **Spezifikationen (`docs/specs/*/spec.md`)** | **41 / 41 fertig (`done`)** | [docs/specs/README.md](specs/README.md) |
+| **Umsetzungs-Tickets (`docs/specs/*/issues/*.md`)** | **251 / 251 abgeschlossen (`done`)** | Alle Ticket-Dateien unter `docs/specs/` |
 | **Aktive Feature-Branches / Worktrees** | **0 offen** (`main` sauber) | `git branch --list 'feat/*'`, `git worktree list` |
 | **Architekturentscheidungen (ADRs)** | **34 ADRs** (`0001`–`0030`, inkl. Doppelnummern `0019`/`0021`/`0029`) | [docs/adr/](adr/) |
 | **Workspace-Crates** | **13 Crates** (`xbabel-app` bindet alle 12 Bibliotheks-Crates ein) + **3 In-Tree Teams-Engine-Crates** | [Cargo.toml](../Cargo.toml) |
@@ -23,9 +23,7 @@
 
 Diese vier Punkte stehen als Nächstes an (`P1` = Jetzt, `P2` = Danach, `P3` = Später):
 
-- [ ] `[P1]` **Today Wave 2: RSS- & News-Feeds** — Feed-Einbindung, Kategorien, Feed-Einstellungen und Lesestatus-Persistenz im **Today** Executive Briefing ([today-obsidian](specs/today-obsidian/spec.md))
 - [ ] `[P1]` **Obsidian-Craft-Feinschliff für die restlichen Haupt-Screens** — Kalender, Chats, Gruppen/Kanäle, Personen und Settings auf dasselbe visuelle & interaktive Niveau wie **Call** Cockpit und **Today** heben ([hub-obsidian-craft](specs/hub-obsidian-craft/spec.md))
-- [ ] `[P1]` **Echte Profilbilder & Team-/Channel-Logos** — Avatare von **Person**s sowie Logos/Icons von Teams, Gruppen und **Channel**s über die Provider laden, lokal cachen und in Chats, Gruppen, Kanälen, Personen, **Today** und **Call** Cockpit anzeigen ([people](specs/people/spec.md), [chats-groups-channels](specs/chats-groups-channels/spec.md))
 - [x] `[P1]` **Befehlspalette: Chats, Kanäle und Personen** — `Ctrl+K` findet gecachte **Conversation**s, Teams-Org-**Channel**s und **Person**s und öffnet die bestehende Zeile ([command-palette-search](specs/command-palette-search/spec.md))
 - [ ] `[P1]` **Presence-Publikation an Provider** — Netzwerk-Schreibpfad (`PresenceProvider`-Publikation an Teams/Graph/weitere Provider) für die bestehende **Hub**-Presence-Regel ([tray-window](specs/tray-window/spec.md), [ADR-0027](adr/0027-one-presence-choice-for-publishing-accounts.md))
 
@@ -37,6 +35,7 @@ Diese vier Punkte stehen als Nächstes an (`P1` = Jetzt, `P2` = Danach, `P3` = S
 
 - [x] **Hub Shell, Konfiguration, SQLite & Command Palette** — Grundgerüst des **Hub** in Rust/GPUI mit lokaler Konfiguration, SQLite-Cache, Offline-FTS-Suche und universeller `Ctrl+K`-Command-Palette ([hub-calendar-stage](specs/hub-calendar-stage/spec.md), [ADR-0002](adr/0002-rust-gpui-greenfield-and-linux-first.md), [xbabel-app](../crates/xbabel-app/src/ui_palette.rs), [xbabel-store](../crates/xbabel-store/src/sqlite.rs))
 - [x] **Obsidian Craft Surface System & Inset Workspace** — Neutrales Obsidian/Graphit-Farbsystem (`#0A0C0F` → `#191E27`), 1px Hairline-Rahmen, Champagne Gold (`#D4A84B`), gebündelte Fonts (`Inter`, `JetBrains Mono`), Lucide-SVG-Icons, segmentierter **Context**-Umschalter (`Alle | Arbeit | Privat`) und Live-Meeting/Call-Pill in der Topbar ([hub-surface-system](specs/hub-surface-system/spec.md), [hub-obsidian-craft](specs/hub-obsidian-craft/spec.md), [hub-reference-surfaces](specs/hub-reference-surfaces/spec.md), [ADR-0017](adr/0017-hub-surface-system.md), [ADR-0025](adr/0025-obsidian-craft-surface-system.md), [surface](../crates/xbabel-app/src/surface/mod.rs))
+- [x] **Echte Profilbilder & Team-/Channel-Logos (Welle 1)** — XDG-Disk-Cache (`AvatarCache`, 7-Tage-TTL, 24h-404-Negativ-Cache, ausserhalb `HubBackup`), Teams-Org Personen-Avatare & Team-Logos (`groups/{team_id}/photo/$value`), Google/Graph-Kontaktbilder, nicht-blockierender Hintergrund-Loader mit 5-Minuten-Fehler-Backoff und gemeinsame Obsidian-Komponente (`Circle` für **Person**s, `Squircle` 6px für Teams/**Channel**s) in Chats, Gruppen, Kanälen, Personen, **Today** und **Call** Cockpit ([avatars-and-channel-logos](specs/avatars-and-channel-logos/spec.md), [avatar_cache.rs](../crates/xbabel-store/src/avatar_cache.rs))
 - [x] **Icon-Rail & 9-Sektionen-Navigation** — Schmale Icon-Rail mit Tastaturkürzeln `1`–`9` (Today, Kalender, Chats, Gruppen, Kanäle, Personen, Calls, Entwürfe, Settings), ungelesenen Zähler-Badges pro Liste und **Context**-Filterung ([chats-groups-channels](specs/chats-groups-channels/spec.md), [ADR-0023](adr/0023-icon-rail.md), [ADR-0029](adr/0029-chats-groups-and-channels-rail.md))
 - [x] **Shell-Layout-Geometrie & unabhängiger Spalten-Scroll** — Definierte Mindest-Fenstergrösse, Fill-vs.-Measure-Regeln sowie eigenständige Scroll-Verantwortung für jede Spalte (Settings-Panes, Drafts, Calls, Listen) ([hub-shell-layout](specs/hub-shell-layout/spec.md), [column-scroll-contract](specs/column-scroll-contract/spec.md), [ADR-0020](adr/0020-hub-shell-layout-geometry.md), [ADR-0021](adr/0021-column-scroll-contract.md))
 - [x] **Linux System Tray & Fenster-Toggle** — StatusNotifier-Tray-Icon mit Anzeige für Klingeln, laufenden **Call** und Ungelesen-Status; Fenster ein-/ausblenden, Schnellzugriffe (Termin, Call, Settings, Beenden) sowie **Presence**-Untermenü mit einheitlicher Hub-Regel und automatischem `InCall`-Status ([telephony-focus](specs/telephony-focus/spec.md), [telephony-live](specs/telephony-live/spec.md), [tray-window](specs/tray-window/spec.md), [ADR-0026](adr/0026-tray-toggles-the-hub-window.md), [ADR-0027](adr/0027-one-presence-choice-for-publishing-accounts.md), [linux_tray.rs](../crates/xbabel-app/src/linux_tray.rs))
@@ -46,6 +45,7 @@ Diese vier Punkte stehen als Nächstes an (`P1` = Jetzt, `P2` = Danach, `P3` = S
 - [x] **Today als Startsektion** — Zweispalten-Startansicht für den aktuellen lokalen Tag mit Tages-Agenda, Hero-Slot, Inline-Inspektor und Ungelesen-Spalte ([today](specs/today/spec.md), [ADR-0014](adr/0014-today-landing-section.md), [today.rs](../crates/xbabel-app/src/ui_calendar/today.rs))
 - [x] **Obsidian Executive Briefing (Header, 4-Zustands-Hero & Temporale Agenda)** — Lokalisierter Tages-Header mit Datum, Zusammenfassungs-Chips und `+ Termin`-Aktion; 4-Zustands-Hero-Slot (nächstes/laufendes Meeting, aktiver **Call**, aktive **MeetingStage**, kompakter Leerzustand); Zeitklassifizierung (`Past` / `Now` / `Upcoming`) mit Inline-Inspektor und RSVP-Pills ([today-obsidian](specs/today-obsidian/spec.md), [today_slot.rs](../crates/xbabel-app/src/ui_calendar/today_slot.rs))
 - [x] **Ungelesene Conversations, Babelfish-Entwürfe & Quick Links** — Rechte Spalte mit Monogramm-Avataren, **Provider**-Micro-Badges, **DraftProposal**-Karte und persistierten **Quick Links** (kontextgefilterte Web-Lesezeichen mit Inline-Formular und `XdgUrlOpener`) ([today-obsidian](specs/today-obsidian/spec.md), [controller/today.rs](../crates/xbabel-app/src/controller/today.rs))
+- [x] **Today Wave 2: RSS- & News-Feeds (`NewsFeed` & `NewsItem`)** — RSS-2.0-/Atom-1.0-Parser mit `ETag`/`Last-Modified`, `HubConfig`-Persistenz (im **HubBackup**), SQLite-Lesestatus & 50-Item-Cap pro Feed, kompakte Obsidian-News-Karte in **Today** (Context-/Kategorie-Filter, `Ungelesen | Alle`, `XdgUrlOpener` + Auto-Gelesen, Inline-`+`-Quick-Add), eigener `NewsFeeds`-Bereich in **Settings** sowie blockierungsfreier Start- & 30-Minuten-Background-Sync mit **DiagnosticEvent**-Fehlerisolation ([today-news-feeds](specs/today-news-feeds/spec.md), [news.rs](../crates/xbabel-store/src/news.rs), [today_news.rs](../crates/xbabel-app/src/controller/today_news.rs), [news_sync.rs](../crates/xbabel-app/src/news_sync.rs))
 
 ### 3. Kalender & Smart-Join MeetingStage
 
@@ -108,9 +108,6 @@ Die folgenden Bereiche sind im **Hub** bereits mit Fundament/Regelwerk umgesetzt
 
 ## Geplant / Noch zu machen (Out-of-Scope-Wellen & bekannte Lücken aus Specs/ADRs)
 
-### Today (Wave 2)
-- [ ] `[P1]` **RSS- & News-Feed-Aggregation** — Feed-Einbindung, Feed-Einstellungen und Lesestatus-Persistenz im **Today** Executive Briefing ([today-obsidian](specs/today-obsidian/spec.md))
-
 ### Teams & Native Calling
 - [ ] `[P2]` **Linux Computer-Audio-Freigabe (`SetShareSound`)** — Bildschirmfreigabe mit Systemton unter Linux erst nach Per-App-Ausschluss gegen Eigen-Echo über PipeWire/PulseAudio ([teams-live-1to1-calling](specs/teams-live-1to1-calling/spec.md), [ADR-0019](adr/0019-live-teams-calling-runtime-and-media-seam.md))
 - [ ] `[P2]` **Hintergrund-Unschärfe (`BlurStage`) & virtuelle Hintergründe** — Kamera-Hintergrundverarbeitung im nativen Teams-Calling-Pfad ([teams-live-1to1-calling](specs/teams-live-1to1-calling/spec.md), [ADR-0019](adr/0019-live-teams-calling-runtime-and-media-seam.md))
@@ -130,7 +127,7 @@ Die folgenden Bereiche sind im **Hub** bereits mit Fundament/Regelwerk umgesetzt
 
 ### UI, Themes, Layout & Settings
 - [ ] `[P1]` **Obsidian-Craft-Feinschliff für restliche Haupt-Screens** — Kalender, Chats, Gruppen/Kanäle, Personen und Settings auf das optische & interaktive Niveau von **Call** Cockpit und **Today** heben ([hub-obsidian-craft](specs/hub-obsidian-craft/spec.md))
-- [ ] `[P1]` **Echte Profilbilder & Team-/Channel-Logos** — Avatare von **Person**s sowie Logos/Icons von Teams, Gruppen und **Channel**s über die Provider laden, lokal cachen und in Chats, Gruppen, Kanälen, Personen, **Today** und **Call** Cockpit statt reiner Monogramme anzeigen ([people](specs/people/spec.md), [chats-groups-channels](specs/chats-groups-channels/spec.md))
+- [ ] `[P2]` **Echte Profilbilder & Team-/Channel-Logos (Welle 2: Matrix, Slack, Nextcloud Talk, Teams Personal)** — Weitere Provider (`mxc://`, Slack `image_72`/Team-Icons, OCS-Avatare, Teams Personal) an die bestehende `AvatarCache`-Pipeline anbinden ([avatars-and-channel-logos](specs/avatars-and-channel-logos/spec.md))
 - [ ] `[P3]` **Light Theme** — Helles Theme auf denselben semantischen Obsidian-Craft-Token-Rollen ([hub-obsidian-craft](specs/hub-obsidian-craft/spec.md), [ADR-0025](adr/0025-obsidian-craft-surface-system.md))
 - [ ] `[P2]` **Layout Phase 2** — Benutzer-ziehbare Panel-Splitter, Kalender-Wochen/Monats-Spalten-Floors, DPI-/Fractional-Scaling-Feinschliff ([hub-shell-layout](specs/hub-shell-layout/spec.md), [column-scroll-contract](specs/column-scroll-contract/spec.md))
 - [ ] `[P2]` **Presence-Steuerung im Hub selbst** — Fallback-Steuerung im Hauptfenster, falls kein System-Tray-Dienst läuft ([tray-window](specs/tray-window/spec.md))

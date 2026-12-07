@@ -374,6 +374,8 @@ fn talk_open_conversation_loads_latest_page() {
             edited: false,
             deleted: false,
             from_self: false,
+            sender_id: None,
+            sender_name: None,
         }],
     );
     hub.attach_chat_provider(Box::new(talk));
@@ -412,6 +414,8 @@ fn talk_open_conversation_marks_read_when_session_up() {
             edited: false,
             deleted: false,
             from_self: false,
+            sender_id: None,
+            sender_name: None,
         }],
     );
     hub.attach_chat_provider(Box::new(talk));
@@ -465,6 +469,8 @@ fn talk_send_text_appends_to_open_conversation() {
             edited: false,
             deleted: false,
             from_self: false,
+            sender_id: None,
+            sender_name: None,
         }],
     );
     hub.attach_chat_provider(Box::new(talk));
@@ -507,6 +513,8 @@ fn talk_send_failure_sets_chat_error_and_keeps_list() {
             edited: false,
             deleted: false,
             from_self: false,
+            sender_id: None,
+            sender_name: None,
         }],
     );
     hub.attach_chat_provider(Box::new(talk));

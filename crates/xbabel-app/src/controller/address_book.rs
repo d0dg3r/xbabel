@@ -43,6 +43,7 @@ impl AddressBook {
             display_name: directory_person.display_name.clone(),
             emails: vec![normalized],
             phones: Vec::new(),
+            image: None,
         });
         self.kept_accounts
             .entry(person_id)
@@ -362,6 +363,7 @@ impl AddressBook {
             display_name: person.display_name.clone(),
             emails: person.emails.clone(),
             phones: person.phones.clone(),
+            image: person.image.clone(),
             context,
         };
         if on_source {
@@ -377,6 +379,48 @@ impl AddressBook {
         } else {
             self.entries.push(entry);
         }
+    }
+}
+
+impl super::HubController {
+    /// Synchronize configured address book and mail sources into `person_mail_index`.
+    pub fn sync_person_mail_now(&mut self, now_epoch_secs: i64) -> xbabel_mail::MailSyncReport {
+        #[derive(Default)]
+        struct NoopPersonMailCache;
+        impl xbabel_core::PersonMailCache for NoopPersonMailCache {
+            fn upsert_person(&mut self, _person: &Person) -> Result<(), ProviderError> {
+                Ok(())
+            }
+            fn upsert_mail_message(
+                &mut self,
+                _message: &xbabel_core::MailMessage,
+            ) -> Result<(), ProviderError> {
+                Ok(())
+            }
+        }
+        let address_book_sources = self.config.address_book_sources.clone();
+        let mail_sources = self.config.mail_sources.clone();
+        let mut cache = NoopPersonMailCache;
+        let mut report = xbabel_mail::sync_address_book_sources(
+            &address_book_sources,
+            &*self.secrets,
+            &mut self.person_mail_index,
+            &mut cache,
+            None,
+        );
+        let mail_report = xbabel_mail::sync_mail_sources(
+            &mail_sources,
+            &*self.secrets,
+            &mut self.person_mail_index,
+            &mut cache,
+            now_epoch_secs,
+            None,
+        );
+        report.synced_mailboxes = mail_report.synced_mailboxes;
+        report.upserted_messages = mail_report.upserted_messages;
+        report.errors.extend(mail_report.errors);
+        self.last_mail_sync_epoch_secs = Some(now_epoch_secs);
+        report
     }
 }
 
@@ -448,6 +492,7 @@ mod tests {
             display_name: "Ada".into(),
             emails: vec!["ada@work.example".into()],
             phones: vec!["+41791111111".into()],
+            image: None,
         }]);
         let writes = Arc::new(Mutex::new(Vec::new()));
         book.attach_provider(
@@ -479,12 +524,14 @@ mod tests {
             display_name: "Ada".into(),
             emails: vec!["ada@shared.example".into(), "ada@work.example".into()],
             phones: vec!["+41791111111".into(), "+41792222222".into()],
+            image: None,
         }]);
         book.remember_entry(AddressBookEntry {
             source_id: "work-book".into(),
             display_name: "Ada Work".into(),
             emails: vec!["ada@shared.example".into()],
             phones: vec!["+41791111111".into()],
+            image: None,
             context: ContextKind::Work,
         });
         let writes = Arc::new(Mutex::new(Vec::new()));
@@ -516,6 +563,7 @@ mod tests {
             display_name: "Ada Lovelace".into(),
             emails: vec!["ada@work.example".into()],
             phones: vec!["+41791234567".into()],
+            image: None,
         };
         let mut book = AddressBook::holding(Vec::new());
         let writes = Arc::new(Mutex::new(Vec::new()));
@@ -547,6 +595,7 @@ mod tests {
             display_name: "Ada Lovelace".into(),
             emails: vec!["ada@work.example".into()],
             phones: vec!["+41791234567".into()],
+            image: None,
         };
         let mut book = AddressBook::holding(vec![person.clone()]);
         book.remember_source(AddressBookSourceConfig {
@@ -576,6 +625,7 @@ mod tests {
                 display_name: "Ada Lovelace".into(),
                 emails: vec!["ada@work.example".into()],
                 phones: vec!["+41791234567".into()],
+                image: None,
                 context: ContextKind::Work,
             }]
         );
@@ -589,12 +639,14 @@ mod tests {
             display_name: "Ada".into(),
             emails: vec!["ada@work.example".into()],
             phones: vec!["+41791111111".into()],
+            image: None,
         }]);
         book.remember_entry(AddressBookEntry {
             source_id: "work-book".into(),
             display_name: "Ada Work".into(),
             emails: vec!["ada@work.example".into()],
             phones: vec!["+41791111111".into()],
+            image: None,
             context: ContextKind::Work,
         });
         let writes = Arc::new(Mutex::new(Vec::new()));
@@ -627,12 +679,14 @@ mod tests {
             display_name: "Ada".into(),
             emails: vec!["ada@shared.example".into(), "ada@work.example".into()],
             phones: vec!["+41791111111".into(), "+41792222222".into()],
+            image: None,
         }]);
         book.remember_entry(AddressBookEntry {
             source_id: "work-book".into(),
             display_name: "Ada Work".into(),
             emails: vec!["ada@shared.example".into()],
             phones: vec!["+41791111111".into()],
+            image: None,
             context: ContextKind::Work,
         });
         let writes = Arc::new(Mutex::new(Vec::new()));
@@ -666,6 +720,7 @@ mod tests {
             display_name: "Ada".into(),
             emails: vec!["ada@work.example".into()],
             phones: vec!["+41791111111".into()],
+            image: None,
         }]);
         let writes = Arc::new(Mutex::new(Vec::new()));
         book.attach_provider(
@@ -698,6 +753,7 @@ mod tests {
             display_name: "Ada".into(),
             emails: vec!["ada@work.example".into()],
             phones: vec!["+41791111111".into()],
+            image: None,
         }]);
         book.remember_source(AddressBookSourceConfig {
             id: "work-book".into(),
@@ -730,12 +786,14 @@ mod tests {
             display_name: "Ada".into(),
             emails: vec!["ada@work.example".into()],
             phones: vec!["+41791111111".into()],
+            image: None,
         }]);
         book.remember_entry(AddressBookEntry {
             source_id: "work-book".into(),
             display_name: "Ada Work".into(),
             emails: vec!["ada@work.example".into()],
             phones: vec!["+41791111111".into()],
+            image: None,
             context: ContextKind::Work,
         });
         book.remember_source(AddressBookSourceConfig {
@@ -768,6 +826,7 @@ mod tests {
             display_name: "Ada".into(),
             emails: vec!["ada@work.example".into()],
             phones: vec!["+41791111111".into()],
+            image: None,
         };
         let mut book = AddressBook::holding(Vec::new());
         book.remember_source(AddressBookSourceConfig {
@@ -801,12 +860,14 @@ mod tests {
             display_name: "Ada".into(),
             emails: vec!["ada@work.example".into()],
             phones: vec!["+41791111111".into()],
+            image: None,
         }]);
         book.remember_entry(AddressBookEntry {
             source_id: "work-book".into(),
             display_name: "Ada Work".into(),
             emails: vec!["ada@work.example".into()],
             phones: vec!["+41791111111".into()],
+            image: None,
             context: ContextKind::Work,
         });
         book.remember_source(AddressBookSourceConfig {
@@ -840,6 +901,7 @@ mod tests {
             display_name: "Ada".into(),
             emails: vec!["ada@work.example".into()],
             phones: vec!["+41791111111".into()],
+            image: None,
         }]);
         book.remember_source(AddressBookSourceConfig {
             id: "work-book".into(),
@@ -903,6 +965,7 @@ mod tests {
             display_name: "Ada".into(),
             emails: vec!["ada@shared.example".into(), "ada@work.example".into()],
             phones: vec!["+41791111111".into(), "+41792222222".into()],
+            image: None,
         };
         let mut book = AddressBook::holding(vec![person.clone()]);
         book.remember_entry(AddressBookEntry {
@@ -910,6 +973,7 @@ mod tests {
             display_name: "Ada Work".into(),
             emails: vec!["ada@shared.example".into()],
             phones: vec!["+41791111111".into()],
+            image: None,
             context: ContextKind::Work,
         });
         book.remember_entry(AddressBookEntry {
@@ -917,6 +981,7 @@ mod tests {
             display_name: "Ada Home".into(),
             emails: vec!["ada@shared.example".into()],
             phones: vec!["+41792222222".into()],
+            image: None,
             context: ContextKind::Personal,
         });
         book.remember_source(AddressBookSourceConfig {
@@ -1009,6 +1074,7 @@ mod tests {
             display_name: "Ada".into(),
             emails: vec!["ada@work.example".into()],
             phones: Vec::new(),
+            image: None,
         }]);
 
         assert!(!book.save_directory_person(&xbabel_core::DirectoryPerson {
@@ -1048,6 +1114,7 @@ mod tests {
             display_name: "Ada".into(),
             emails: vec!["ada@work.example".into()],
             phones: Vec::new(),
+            image: None,
         }]);
 
         assert!(book.record_used_account(&xbabel_core::DirectoryPerson {

@@ -511,6 +511,8 @@ impl ChatProvider for SlackHttpChatProvider {
                     edited: false,
                     deleted: false,
                     from_self: false,
+                    sender_id: None,
+                    sender_name: None,
                 }
             })
             .collect())

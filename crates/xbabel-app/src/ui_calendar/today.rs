@@ -124,23 +124,16 @@ impl XbabelHubView {
                         .w(avatar_px)
                         .h(avatar_px)
                         .flex_none()
-                        .child(
-                            div()
-                                .w(avatar_px)
-                                .h(avatar_px)
-                                .rounded_full()
-                                .flex()
-                                .items_center()
-                                .justify_center()
-                                .bg(avatar_bg)
-                                .border_1()
-                                .border_color(avatar_border)
-                                .font_family("Inter")
-                                .text_size(meta_size)
-                                .font_weight(FontWeight::SEMIBOLD)
-                                .text_color(text_primary)
-                                .child(row.initials.clone()),
-                        )
+                        .child(obsidian_avatar(ObsidianAvatarProps {
+                            image: row.image.as_deref(),
+                            initials: row.initials.clone(),
+                            shape: surface::AvatarShape::Circle,
+                            size: avatar_px,
+                            text_size: meta_size,
+                            bg_override: Some(avatar_bg),
+                            border_override: Some(avatar_border),
+                            text_color_override: Some(text_primary),
+                        }))
                         .child(
                             div()
                                 .absolute()

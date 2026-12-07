@@ -1,12 +1,18 @@
+mod avatar;
 mod calls;
 mod center;
 mod chat_list_column;
+mod chat_media;
 mod chat_thread;
 mod chats;
 mod grids;
 mod today;
+mod today_news;
 mod today_slot;
 mod week;
+
+pub(crate) use avatar::{ObsidianAvatarProps, obsidian_avatar};
+pub(crate) use today_news::TodayNewsFormState;
 
 use super::*;
 

@@ -26,10 +26,17 @@ use xbabel_core::{
 mod org_directory;
 mod org_message;
 mod org_message_io;
+mod org_photos;
 
 use org_directory::*;
 use org_message::*;
 use org_message_io::*;
+
+pub use org_photos::{
+    OrgPhotoBytes, fetch_org_profile_photo_bytes, fetch_org_profile_photo_bytes_with_region,
+    fetch_org_team_photo_bytes, merge_channels_from_team_layout, org_profile_photo_cache_key,
+    org_team_photo_cache_key,
+};
 
 pub use org_directory::{
     OrgLiveDirectoryTransport,
@@ -112,6 +119,7 @@ pub struct TeamsOrgLibraryChat {
     background_media: Arc<OrgBackgroundMedia>,
     canned_direct_presence: Arc<Mutex<HashMap<String, xbabel_core::PresenceStatus>>>,
     conversation_images: HashMap<String, (String, SystemTime)>,
+    channel_team_ids: HashMap<String, String>,
     list_flags_override: HashMap<String, ConversationListFlags>,
 }
 
@@ -155,6 +163,7 @@ impl TeamsOrgLibraryChat {
             background_media: Arc::new(OrgBackgroundMedia::default()),
             canned_direct_presence: Arc::new(Mutex::new(HashMap::new())),
             conversation_images: HashMap::new(),
+            channel_team_ids: HashMap::new(),
             list_flags_override: HashMap::new(),
         }
     }
@@ -175,33 +184,6 @@ impl TeamsOrgLibraryChat {
             })
             .collect();
         self
-    }
-
-    /// Fetch a Graph profile photo and keep it as this Conversation's image for seven days.
-    pub fn load_profile_photo(
-        &mut self,
-        conversation_id: &str,
-        user_id: &str,
-    ) -> Result<(), ProviderError> {
-        const WEEK: Duration = Duration::from_secs(7 * 24 * 60 * 60);
-        if let Some((_, seen)) = self.conversation_images.get(conversation_id)
-            && seen.elapsed().unwrap_or(WEEK) < WEEK
-        {
-            return Ok(());
-        }
-        let Some(paging) = &self.paging else {
-            return Err(ProviderError::new(
-                "Org-Profilbild braucht eine Live-Verbindung",
-            ));
-        };
-        let transport = paging.transport.clone();
-        let user_id = user_id.to_owned();
-        let image = run_on_runtime(&paging.runtime, move || async move {
-            fetch_org_profile_photo(transport, &user_id).await
-        })?;
-        self.conversation_images
-            .insert(conversation_id.to_owned(), (image, SystemTime::now()));
-        Ok(())
     }
 
     fn list_flag(&self, conversation_id: &str) -> ConversationListFlags {
@@ -341,10 +323,7 @@ impl TeamsOrgLibraryChat {
 
     /// Append a live incoming `ChatLine` to a cached Conversation (deduped by message id).
     pub fn apply_live_message(&mut self, conversation_id: &str, line: ChatLine) {
-        let lines = self
-            .histories
-            .entry(conversation_id.to_string())
-            .or_default();
+        let lines = self.histories.entry(conversation_id.to_string()).or_default();
         if let Some(existing) = lines.iter_mut().find(|existing| existing.id == line.id) {
             *existing = line.clone();
         } else {
@@ -450,8 +429,10 @@ impl TeamsOrgLibraryChat {
                 .err()
                 .map(|err| err.message);
         let channels = channel_summaries_from_conversations(&page.conversations, &account_id);
+        let channel_team_ids = org_photos::channel_team_ids_from_conversations(&page.conversations);
         let mut provider =
             Self::connected_with_channels(account_id, conversations.clone(), channels);
+        provider.channel_team_ids = channel_team_ids;
         provider.my_user_id = signed_in_mri.to_owned();
         provider.profile_error = profile_error.or(title_error);
         provider.paging = Some(OrgPaging {
@@ -485,12 +466,10 @@ impl TeamsOrgLibraryChat {
             session: session.clone(),
         };
         let mut provider = Self::fetch_with_transport(
-            transport,
-            account_id,
-            chatsvc::pins::DEFAULT_REGION,
-            &signed_in_mri,
+            transport, account_id.clone(), chatsvc::pins::DEFAULT_REGION, &signed_in_mri,
         )
         .await?;
+        provider.attach_live_team_layout(&session, &account_id).await;
         provider.display_name = display_name.into();
         provider.live_directory = Some(OrgLiveDirectoryHandle {
             runtime,
@@ -712,6 +691,14 @@ impl ChatProvider for TeamsOrgLibraryChat {
         self.conversation_images
             .get(conversation_id)
             .map(|(image, _)| image.clone())
+    }
+
+    fn avatar_photo_fetcher(
+        &self,
+        kind: xbabel_core::ProviderPhotoKind,
+        target_id: &str,
+    ) -> Option<xbabel_core::ProviderPhotoFetcher> {
+        self.build_avatar_photo_fetcher(kind, target_id)
     }
 
     fn begin_media_fetch(&self, url: &str) -> bool {
@@ -1169,20 +1156,10 @@ impl ChatProvider for TeamsOrgLibraryChat {
                 .await
             })?;
         }
-        let lines = self
-            .histories
-            .entry(conversation_id.to_string())
-            .or_default();
+        let lines = self.histories.entry(conversation_id.to_string()).or_default();
         lines.push(ChatLine {
-            id: format!("gif-{}", lines.len() + 1),
-            body: title.to_string(),
-            parts: vec![MessagePart::Gif {
-                url: gif_url.to_string(),
-                title: title.to_string(),
-            }],
-            edited: false,
-            deleted: false,
-            from_self: true,
+            parts: vec![MessagePart::Gif { url: gif_url.to_string(), title: title.to_string() }],
+            ..ChatLine::plain(format!("gif-{}", lines.len() + 1), title).with_from_self(true)
         });
         Ok(())
     }

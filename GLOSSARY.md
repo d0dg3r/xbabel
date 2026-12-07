@@ -15,7 +15,7 @@ The **Hub**'s one keyboard surface, opened with Ctrl+K from any section, for qui
 _Avoid_: globale Suche, omnibox, spotlight
 
 **Today**:
-The **Hub**'s landing section for the current local day, combining that day's **UnifiedEvent**s with the next joinable **UnifiedEvent** (or the active **Call** / **MeetingStage**) and unread **Conversation**s.
+The **Hub**'s landing section for the current local day, combining that day's **UnifiedEvent**s with the next joinable **UnifiedEvent** (or the active **Call** / **MeetingStage**), unread **Conversation**s, and **NewsItem**s from subscribed **NewsFeed**s.
 _Avoid_: Alltag, dashboard, home, overview
 
 **Provider**:
@@ -111,6 +111,16 @@ _Avoid_: Calendar provider, feed
 **UnifiedEvent**:
 A deduplicated calendar entry produced by merging matching records across one or more **CalendarSource**s (via iCal UID or join URL), enriched with Smart-Join **MeetingPlatform** detection.
 _Avoid_: Appointment, meeting item, merged invite
+
+### Today Briefing & News
+
+**NewsFeed**:
+A user-subscribed RSS or Atom source belonging to a **Context** and an optional category, periodically fetched into **Today** and stored in the **Hub** configuration (and included in a **HubBackup**). Distinct from a **CalendarSource**.
+_Avoid_: Calendar feed, RSS channel, subscription source
+
+**NewsItem**:
+A single article entry fetched from a **NewsFeed**, carrying title, link, optional plain-text excerpt, publication timestamp, and local read state persisted in SQLite (outside **HubBackup**).
+_Avoid_: Post, message, story, article card
 
 ### Agent & Intelligence
 

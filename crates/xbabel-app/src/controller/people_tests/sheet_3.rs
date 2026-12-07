@@ -29,6 +29,7 @@ fn several_chat_paths_ignore_a_row_click_and_open_from_the_button() {
             display_name: "Ada".into(),
             emails: vec!["ada@work.example".into()],
             phones: Vec::new(),
+            image: None,
             context: ContextKind::Work,
         }]);
     hub.set_context_filter(ContextFilter::Work);
@@ -129,6 +130,7 @@ fn one_directory_path_on_a_person_opens_that_account_without_creating_another() 
             display_name: "Ada".into(),
             emails: vec!["ada@work.example".into()],
             phones: Vec::new(),
+            image: None,
             context: ContextKind::Work,
         }]);
     hub.set_context_filter(ContextFilter::Work);
@@ -188,6 +190,7 @@ fn the_hub_does_not_save_without_a_new_email_and_mail_appears_only_for_a_person(
             display_name: "Ada".into(),
             emails: vec!["ada@work.example".into()],
             phones: Vec::new(),
+            image: None,
             context: ContextKind::Work,
         }]);
     hub.person_mail_index_mut().ingest_mail(vec![MailMessage {
@@ -431,6 +434,7 @@ fn idle_calls_panel_and_cockpit_search_persons_and_directory_persons_with_their_
             display_name: "Ada".into(),
             emails: vec!["ada@work.example".into()],
             phones: Vec::new(),
+            image: None,
             context: ContextKind::Work,
         },
         AddressBookEntry {
@@ -438,6 +442,7 @@ fn idle_calls_panel_and_cockpit_search_persons_and_directory_persons_with_their_
             display_name: "Bea".into(),
             emails: vec!["bea@personal.example".into()],
             phones: Vec::new(),
+            image: None,
             context: ContextKind::Personal,
         },
     ]);
@@ -529,6 +534,7 @@ fn folded_calls_person_chat_opens_the_direct_conversation_and_records_the_accoun
             display_name: "Ada".into(),
             emails: vec!["ada@work.example".into()],
             phones: Vec::new(),
+            image: None,
             context: ContextKind::Work,
         }]);
     let person_id = PersonId("person:ada@work.example".into());
@@ -588,6 +594,7 @@ fn folded_calls_person_call_places_the_call_and_records_the_account() {
             display_name: "Ada".into(),
             emails: vec!["ada@work.example".into()],
             phones: Vec::new(),
+            image: None,
             context: ContextKind::Work,
         }]);
     let person_id = PersonId("person:ada@work.example".into());
@@ -672,6 +679,7 @@ fn calls_hit_offers_chat_and_call_without_the_person_card_or_hinzufuegen() {
             display_name: "Ada".into(),
             emails: vec!["ada@work.example".into()],
             phones: Vec::new(),
+            image: None,
             context: ContextKind::Work,
         },
         AddressBookEntry {
@@ -679,6 +687,7 @@ fn calls_hit_offers_chat_and_call_without_the_person_card_or_hinzufuegen() {
             display_name: "Cam".into(),
             emails: Vec::new(),
             phones: vec!["+41791234567".into()],
+            image: None,
             context: ContextKind::Work,
         },
     ]);
@@ -849,6 +858,7 @@ fn several_calls_paths_ignore_a_row_click_and_one_path_runs_from_the_row() {
             display_name: "Ada".into(),
             emails: vec!["ada@work.example".into()],
             phones: Vec::new(),
+            image: None,
             context: ContextKind::Work,
         },
         AddressBookEntry {
@@ -856,6 +866,7 @@ fn several_calls_paths_ignore_a_row_click_and_one_path_runs_from_the_row() {
             display_name: "Cam".into(),
             emails: Vec::new(),
             phones: vec!["+41791234567".into()],
+            image: None,
             context: ContextKind::Work,
         },
     ]);

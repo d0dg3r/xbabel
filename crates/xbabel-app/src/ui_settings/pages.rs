@@ -419,4 +419,12 @@ impl XbabelHubView {
                 cx,
             ))
     }
+
+    pub(super) fn news_feeds_page(
+        &self,
+        identified: Option<SettingsField>,
+        cx: &mut Context<Self>,
+    ) -> impl IntoElement + use<> {
+        self.render_news_feeds_page(identified, cx)
+    }
 }

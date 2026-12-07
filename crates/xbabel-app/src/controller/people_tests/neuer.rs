@@ -63,6 +63,7 @@ fn neuer_chat_replaces_the_list_and_searches_the_active_context_without_adding()
             display_name: "Ada".into(),
             emails: vec!["ada@work.example".into()],
             phones: Vec::new(),
+            image: None,
             context: ContextKind::Work,
         },
         AddressBookEntry {
@@ -70,6 +71,7 @@ fn neuer_chat_replaces_the_list_and_searches_the_active_context_without_adding()
             display_name: "Cam".into(),
             emails: vec!["cam@work.example".into()],
             phones: Vec::new(),
+            image: None,
             context: ContextKind::Work,
         },
         AddressBookEntry {
@@ -77,6 +79,7 @@ fn neuer_chat_replaces_the_list_and_searches_the_active_context_without_adding()
             display_name: "Bea".into(),
             emails: vec!["bea@personal.example".into()],
             phones: Vec::new(),
+            image: None,
             context: ContextKind::Personal,
         },
     ]);
@@ -238,6 +241,7 @@ fn cancel_neuer_chat_restores_the_conversation_list_and_writes_nothing() {
             display_name: "Ada".into(),
             emails: vec!["ada@work.example".into()],
             phones: Vec::new(),
+            image: None,
             context: ContextKind::Work,
         }]);
     let people_before = hub.person_mail_index().people().len();

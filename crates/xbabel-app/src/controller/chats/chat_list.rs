@@ -231,6 +231,7 @@ impl HubController {
                 channel_id: channel.id.clone(),
                 title: channel.title.clone(),
                 account_badge: self.account_display_name(&channel.account_id),
+                image: self.resolve_channel_image(channel),
                 latest_line: channel.latest_line.clone(),
                 unread_count: channel.unread_count,
                 selected: self.selected_conversation_id() == Some(channel.id.as_str()),
@@ -310,11 +311,7 @@ impl HubController {
                     presence,
                     direct_participant_email: Self::direct_participant_email_line(chat),
                     initials: initials_from_name(&chat.title),
-                    image: self
-                        .chat_providers
-                        .iter()
-                        .find(|provider| provider.account_id() == &chat.account_id)
-                        .and_then(|provider| provider.supplied_conversation_image(&chat.id)),
+                    image: self.resolve_conversation_image(chat),
                     preview: self.chat_preview(chat),
                     time: chat_list_time(
                         self.chat_providers

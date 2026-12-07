@@ -1,5 +1,6 @@
 //! Desktop Hub entrypoint (GPUI 3-zone shell backed by `HubController`).
 
+mod avatar_worker;
 mod babelfish;
 mod call_pictures;
 mod computer_call_devices;
@@ -7,6 +8,7 @@ mod controller;
 mod linux_dbus;
 mod linux_hotkeys;
 mod linux_tray;
+mod news_sync;
 mod process_cmd;
 mod shell_window;
 mod surface;
@@ -133,6 +135,7 @@ struct XbabelHubView {
     settings_search_input: Entity<InputState>,
     sync_time_zone_input: Entity<InputState>,
     _sync_time_zone_sub: Subscription,
+    news_feeds_ui: ui_settings::NewsFeedsUiState,
     hub_backup_name_input: Entity<InputState>,
     hub_backup_passphrase_input: Entity<InputState>,
     hub_backup_passphrase_again_input: Entity<InputState>,
@@ -200,14 +203,13 @@ struct XbabelHubView {
     quick_link_form_open: bool,
     quick_link_label_input: Entity<InputState>,
     quick_link_url_input: Entity<InputState>,
+    today_news_form: Option<ui_calendar::TodayNewsFormState>,
 }
-
 #[derive(Clone)]
 pub(crate) enum ChatMediaItem {
     Ready(std::sync::Arc<Image>),
     Failed,
 }
-
 fn detect_image_format(bytes: &[u8]) -> Option<ImageFormat> {
     if bytes.starts_with(b"\x89PNG\r\n\x1a\n") {
         Some(ImageFormat::Png)
@@ -235,7 +237,6 @@ impl XbabelHubView {
     ) -> Self {
         let focus_handle = cx.focus_handle();
         window.focus(&focus_handle, cx);
-
         let name_input =
             cx.new(|cx| InputState::new(window, cx).placeholder(hub.settings_name_placeholder()));
         let url_input = cx.new(|cx| {
@@ -248,7 +249,6 @@ impl XbabelHubView {
         let password_input = cx
             .new(|cx| InputState::new(window, cx).placeholder(hub.settings_password_placeholder()));
         password_input.update(cx, |input, cx| input.toggle_masked(window, cx));
-
         let today_str = Local::now().date_naive().format("%Y-%m-%d").to_string();
         let ed_title_input =
             cx.new(|cx| InputState::new(window, cx).placeholder(hub.calendar_title_placeholder()));
@@ -513,6 +513,7 @@ impl XbabelHubView {
             withdraw_hub_window(window);
             false
         });
+        let news_feeds_ui = ui_settings::NewsFeedsUiState::new(window, cx, &hub);
         let mut view = Self {
             hub,
             window_focused,
@@ -535,6 +536,7 @@ impl XbabelHubView {
             settings_search_input,
             sync_time_zone_input,
             _sync_time_zone_sub,
+            news_feeds_ui,
             hub_backup_name_input,
             hub_backup_passphrase_input,
             hub_backup_passphrase_again_input,
@@ -600,11 +602,9 @@ impl XbabelHubView {
             quick_link_form_open: false,
             quick_link_label_input,
             quick_link_url_input,
+            today_news_form: None,
         };
-
-        if view.hub.sync_clock_has_calendar_or_mail() {
-            view.trigger_sync(cx);
-        }
+        if view.hub.sync_clock_has_calendar_or_mail() { view.trigger_sync(cx); }
         cx.spawn(async move |this, cx| {
             while let Some(first) = live_rx.recv().await {
                 let keep_going = this
@@ -619,13 +619,12 @@ impl XbabelHubView {
                         }
                     })
                     .is_ok();
-                if !keep_going {
-                    break;
-                }
+                if !keep_going { break; }
             }
         })
         .detach();
         view.poll_and_notify_reminders(cx);
+        view.start_news_feed_sync_loops(cx);
         cx.spawn(async move |this, cx| {
             loop {
                 let wait_secs = this
@@ -643,9 +642,7 @@ impl XbabelHubView {
                         }
                     })
                     .is_ok();
-                if !keep_going {
-                    break;
-                }
+                if !keep_going { break; }
             }
         })
         .detach();
@@ -675,7 +672,9 @@ impl XbabelHubView {
                         view.hub.request_missing_direct_presence();
                         let presence_changed = view.hub.apply_background_direct_presence();
                         view.hub.request_open_thread_media();
+                        view.poll_manual_news_feed_refresh(cx);
                         let media_changed = view.apply_background_chat_media();
+                        view.poll_background_avatars(cx);
                         if inbox_changed || directory_changed || presence_changed || media_changed {
                             cx.notify();
                         }
@@ -742,36 +741,12 @@ impl XbabelHubView {
                         }
                     })
                     .is_ok();
-                if !keep_going {
-                    break;
-                }
+                if !keep_going { break; }
             }
         })
         .detach();
 
         view
-    }
-
-    fn apply_background_chat_media(&mut self) -> bool {
-        let fetched = self.hub.take_loaded_chat_media();
-        if fetched.is_empty() {
-            return false;
-        }
-        let mut changed = false;
-        for (url, result) in fetched {
-            let item = match result {
-                Ok(bytes) => match detect_image_format(&bytes) {
-                    Some(format) => {
-                        ChatMediaItem::Ready(std::sync::Arc::new(Image::from_bytes(format, bytes)))
-                    }
-                    None => ChatMediaItem::Failed,
-                },
-                Err(_) => ChatMediaItem::Failed,
-            };
-            self.chat_media.insert(url, item);
-            changed = true;
-        }
-        changed
     }
 
     pub(crate) fn sync_call_pictures(&mut self, cx: &mut Context<Self>) {

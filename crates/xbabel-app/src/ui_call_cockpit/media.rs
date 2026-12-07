@@ -635,21 +635,18 @@ impl XbabelHubView {
                                                     .flex()
                                                     .items_center()
                                                     .justify_center()
-                                                    .child(
-                                                        div()
-                                                            .size(px(36.))
-                                                            .rounded_full()
-                                                            .bg(avatar_bg)
-                                                            .border_1()
-                                                            .border_color(avatar_border)
-                                                            .flex()
-                                                            .items_center()
-                                                            .justify_center()
-                                                            .text_size(px(13.))
-                                                            .font_weight(FontWeight::SEMIBOLD)
-                                                            .text_color(icon_primary)
-                                                            .child(monogram),
-                                                    )
+                                                    .child(crate::ui_calendar::obsidian_avatar(
+                                                        crate::ui_calendar::ObsidianAvatarProps {
+                                                            image: tile.image.as_deref(),
+                                                            initials: monogram,
+                                                            shape: surface::AvatarShape::Circle,
+                                                            size: px(36.),
+                                                            text_size: px(13.),
+                                                            bg_override: Some(avatar_bg),
+                                                            border_override: Some(avatar_border),
+                                                            text_color_override: Some(icon_primary),
+                                                        },
+                                                    ))
                                                     .into_any_element()
                                             })
                                             .child(
@@ -739,22 +736,20 @@ impl XbabelHubView {
                                                 .bg(surface_rgba(calls_surface.card_bg))
                                                 .border_1()
                                                 .border_color(border_subtle)
-                                                .child(
-                                                    div()
-                                                        .size(px(20.))
-                                                        .flex_none()
-                                                        .rounded_full()
-                                                        .bg(surface_rgba(calls_surface.tile_bg))
-                                                        .border_1()
-                                                        .border_color(avatar_border)
-                                                        .flex()
-                                                        .items_center()
-                                                        .justify_center()
-                                                        .text_size(px(10.))
-                                                        .font_weight(FontWeight::SEMIBOLD)
-                                                        .text_color(icon_primary)
-                                                        .child(monogram),
-                                                )
+                                                .child(crate::ui_calendar::obsidian_avatar(
+                                                    crate::ui_calendar::ObsidianAvatarProps {
+                                                        image: tile.image.as_deref(),
+                                                        initials: monogram,
+                                                        shape: surface::AvatarShape::Circle,
+                                                        size: px(20.),
+                                                        text_size: px(10.),
+                                                        bg_override: Some(surface_rgba(
+                                                            calls_surface.tile_bg,
+                                                        )),
+                                                        border_override: Some(avatar_border),
+                                                        text_color_override: Some(icon_primary),
+                                                    },
+                                                ))
                                                 .child(Self::shell_text(
                                                     meta,
                                                     tile.display_name.clone(),
@@ -973,21 +968,18 @@ impl XbabelHubView {
                                                 .flex()
                                                 .items_center()
                                                 .justify_center()
-                                                .child(
-                                                    div()
-                                                        .size(px(64.))
-                                                        .rounded_full()
-                                                        .bg(avatar_bg)
-                                                        .border_1()
-                                                        .border_color(avatar_border)
-                                                        .flex()
-                                                        .items_center()
-                                                        .justify_center()
-                                                        .text_size(px(22.))
-                                                        .font_weight(FontWeight::SEMIBOLD)
-                                                        .text_color(icon_primary)
-                                                        .child(monogram),
-                                                )
+                                                .child(crate::ui_calendar::obsidian_avatar(
+                                                    crate::ui_calendar::ObsidianAvatarProps {
+                                                        image: tile.image.as_deref(),
+                                                        initials: monogram,
+                                                        shape: surface::AvatarShape::Circle,
+                                                        size: px(64.),
+                                                        text_size: px(22.),
+                                                        bg_override: Some(avatar_bg),
+                                                        border_override: Some(avatar_border),
+                                                        text_color_override: Some(icon_primary),
+                                                    },
+                                                ))
                                                 .into_any_element()
                                         })
                                         .child(

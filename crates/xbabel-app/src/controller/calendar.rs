@@ -874,6 +874,8 @@ mod tests {
                     edited: false,
                     deleted: false,
                     from_self: true,
+                    sender_id: None,
+                    sender_name: None,
                 },
             ],
         });

@@ -1,3 +1,4 @@
+mod avatar;
 mod calendar;
 mod calls;
 mod chrome;
@@ -5,6 +6,7 @@ mod conversation;
 mod drafts;
 mod settings;
 mod today;
+pub use avatar::*;
 pub use calendar::*;
 pub use calls::*;
 pub use chrome::*;

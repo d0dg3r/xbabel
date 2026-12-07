@@ -327,6 +327,19 @@ pub(crate) fn chat_line_from_message(message: &Value, my_user_id: &str) -> Optio
                 .or_else(|| value.as_u64().map(|n| n.to_string()))
         })
     })?;
+    let sender_id = message
+        .get("from")
+        .and_then(Value::as_str)
+        .and_then(|raw| raw.rsplit('/').next())
+        .map(str::trim)
+        .filter(|value| !value.is_empty())
+        .map(str::to_owned);
+    let sender_name = message
+        .get("imdisplayname")
+        .and_then(Value::as_str)
+        .map(str::trim)
+        .filter(|value| !value.is_empty())
+        .map(str::to_owned);
     let raw = message.get("content").and_then(Value::as_str).unwrap_or("");
     if message_type == "Event/Call" {
         return Some(ChatLine {
@@ -336,6 +349,8 @@ pub(crate) fn chat_line_from_message(message: &Value, my_user_id: &str) -> Optio
             edited: false,
             deleted: false,
             from_self: message_from_self(message, my_user_id),
+            sender_id,
+            sender_name,
         });
     }
     if message_type.starts_with("Event/") {
@@ -373,6 +388,8 @@ pub(crate) fn chat_line_from_message(message: &Value, my_user_id: &str) -> Optio
         edited,
         deleted,
         from_self: message_from_self(message, my_user_id),
+        sender_id,
+        sender_name,
     })
 }
 

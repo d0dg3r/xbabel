@@ -515,6 +515,10 @@ impl HubController {
                 remote_tiles.push(CallRemoteTile {
                     participant_id: tile.participant.id.clone(),
                     display_name: tile.participant.display_name.clone(),
+                    image: self.resolve_participant_avatar(
+                        &tile.participant.id,
+                        tile.participant.email.as_deref(),
+                    ),
                     video_key: key,
                     has_video,
                 });
@@ -527,6 +531,7 @@ impl HubController {
                 remote_tiles.push(CallRemoteTile {
                     participant_id: id.clone(),
                     display_name: id.clone(),
+                    image: self.resolve_participant_avatar(id, None),
                     video_key: key.clone(),
                     has_video: true,
                 });

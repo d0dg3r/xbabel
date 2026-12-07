@@ -85,6 +85,7 @@ fn opening_personen_does_not_sync_address_book_sources() {
             display_name: "Ada".into(),
             emails: vec!["ada@work.example".into()],
             phones: Vec::new(),
+            image: None,
             context: ContextKind::Work,
         }]);
     hub.set_context_filter(ContextFilter::Work);
@@ -235,6 +236,7 @@ fn opening_a_conversation_writes_no_address_book_source() {
             display_name: "Ada".into(),
             emails: vec!["ada@work.example".into()],
             phones: Vec::new(),
+            image: None,
             context: ContextKind::Work,
         }]);
     let writes = Arc::new(Mutex::new(Vec::new()));
@@ -325,6 +327,7 @@ fn placing_a_call_writes_no_address_book_source() {
             display_name: "Ada".into(),
             emails: vec!["ada@work.example".into()],
             phones: Vec::new(),
+            image: None,
             context: ContextKind::Work,
         }]);
     let writes = Arc::new(Mutex::new(Vec::new()));
@@ -386,6 +389,7 @@ fn chat_reports_the_used_account_to_the_address_book() {
             display_name: "Ada".into(),
             emails: vec!["ada@work.example".into()],
             phones: Vec::new(),
+            image: None,
             context: ContextKind::Work,
         }]);
     hub.set_context_filter(ContextFilter::Work);
@@ -432,6 +436,7 @@ fn call_reports_the_used_account_to_the_address_book() {
             display_name: "Ada".into(),
             emails: vec!["ada@work.example".into()],
             phones: Vec::new(),
+            image: None,
             context: ContextKind::Work,
         }]);
     hub.set_context_filter(ContextFilter::Work);
@@ -624,6 +629,7 @@ fn saved_person_and_kept_account_survive_restart_and_address_book_removal() {
             display_name: "Nia Keller".into(),
             emails: vec!["nia@org.example".into()],
             phones: Vec::new(),
+            image: None,
             context: ContextKind::Work,
         }]);
     hub.arm_settings_source_removal("work-book").expect("armed");
@@ -713,6 +719,7 @@ fn neu_writes_one_switched_on_address_book_source_and_creates_the_person() {
             display_name: "Bea".into(),
             emails: vec!["bea@home.example".into()],
             phones: vec!["+41790000000".into()],
+            image: None,
             context: ContextKind::Personal,
         }]);
     let writes = Arc::new(Mutex::new(Vec::new()));
@@ -737,6 +744,7 @@ fn neu_writes_one_switched_on_address_book_source_and_creates_the_person() {
             display_name: "Ada Lovelace".into(),
             emails: vec!["ada@work.example".into()],
             phones: vec!["+41791234567".into()],
+            image: None,
         },
         "work-book",
     ));
@@ -836,6 +844,7 @@ fn neu_without_an_email_records_no_address_book_write() {
             display_name: "Ada Lovelace".into(),
             emails: Vec::new(),
             phones: vec!["+41791234567".into()],
+            image: None,
         },
         "work-book",
     ));
@@ -845,6 +854,7 @@ fn neu_without_an_email_records_no_address_book_write() {
             display_name: "Ada Lovelace".into(),
             emails: vec!["   ".into()],
             phones: Vec::new(),
+            image: None,
         },
         "work-book",
     ));
@@ -977,6 +987,7 @@ fn a_switched_off_address_book_source_records_no_write() {
             display_name: "Ada Lovelace".into(),
             emails: vec!["ada@work.example".into()],
             phones: vec!["+41791234567".into()],
+            image: None,
         },
         "work-book",
     ));

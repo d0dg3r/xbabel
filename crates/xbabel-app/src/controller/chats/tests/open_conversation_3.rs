@@ -60,6 +60,8 @@ fn anrufen_and_video_stay_on_a_direct() {
         title: "Ops".into(),
         unread_count: 0,
         latest_line: String::new(),
+        team_id: None,
+        image: None,
     });
 
     let direct = hub

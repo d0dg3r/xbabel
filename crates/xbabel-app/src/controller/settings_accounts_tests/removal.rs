@@ -53,6 +53,8 @@ fn arming_account_removal_leaves_the_account_its_secrets_sources_and_history() {
             title: "Ops".into(),
             unread_count: 2,
             latest_line: "Stand-up".into(),
+            team_id: None,
+            image: None,
         })
         .expect("seed channel");
     store
@@ -341,6 +343,8 @@ fn cancelling_account_removal_clears_the_question_and_keeps_the_account() {
             title: "Ops".into(),
             unread_count: 1,
             latest_line: "Stand-up".into(),
+            team_id: None,
+            image: None,
         })
         .expect("seed channel");
     store
@@ -566,6 +570,8 @@ fn disconnecting_removes_a_configured_account_and_a_source_only_account() {
                 title: title.into(),
                 unread_count: 0,
                 latest_line: "line".into(),
+                team_id: None,
+                image: None,
             })
             .expect("seed channel");
     }

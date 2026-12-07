@@ -1,9 +1,12 @@
 mod accounts;
 mod backup;
+mod news_feeds;
 mod onboarding;
 mod pages;
 mod studio;
 mod studio_cards;
+
+pub(crate) use news_feeds::NewsFeedsUiState;
 
 use super::*;
 
@@ -52,6 +55,7 @@ fn settings_area_button_id(area: SettingsArea) -> &'static str {
         SettingsArea::Notifications => "settings-area-notifications",
         SettingsArea::Startup => "settings-area-startup",
         SettingsArea::Sync => "settings-area-sync",
+        SettingsArea::NewsFeeds => "settings-area-news-feeds",
         SettingsArea::Hub => "settings-area-hub",
         SettingsArea::Babelfish => "settings-area-babelfish",
         SettingsArea::HubBackup => "settings-area-backup",

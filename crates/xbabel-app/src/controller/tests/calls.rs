@@ -550,6 +550,8 @@ fn conversations_and_channels_stay_readable_beside_active_call() {
                 title: "General".into(),
                 unread_count: 0,
                 latest_line: "pinned".into(),
+                team_id: None,
+                image: None,
             }],
         )
         .with_conversation_messages(
@@ -767,6 +769,8 @@ fn org_call_leaves_other_account_untouched() {
             edited: false,
             deleted: false,
             from_self: false,
+            sender_id: None,
+            sender_name: None,
         }]),
         send_error: None,
     }));
@@ -830,6 +834,8 @@ fn teams_meeting_borrows_the_session_and_a_connected_call_blocks_join() {
             edited: false,
             deleted: false,
             from_self: false,
+            sender_id: None,
+            sender_name: None,
         }]),
         send_error: None,
     }));
@@ -852,6 +858,8 @@ fn teams_meeting_borrows_the_session_and_a_connected_call_blocks_join() {
             edited: false,
             deleted: false,
             from_self: false,
+            sender_id: None,
+            sender_name: None,
         }]),
         send_error: None,
     }));

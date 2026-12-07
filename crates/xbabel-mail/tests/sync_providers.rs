@@ -411,6 +411,7 @@ fn carddav_address_book_sync_uses_secret_store_and_fake_directory() {
             display_name: "Ada Lovelace".into(),
             emails: vec!["ada@example.com".into()],
             phones: Vec::new(),
+            image: None,
             context: ContextKind::Personal,
         }],
     };
@@ -427,4 +428,162 @@ fn carddav_address_book_sync_uses_secret_store_and_fake_directory() {
     assert_eq!(index.people().len(), 1);
     let person = index.resolve_by_email("ada@example.com").unwrap();
     assert_eq!(person.display_name, "Ada Lovelace");
+}
+
+#[test]
+fn google_people_sync_populates_person_image_preferring_primary_non_default_photo() {
+    let people_body = json!({
+        "connections": [
+            {
+                "names": [{ "displayName": "Ada Lovelace" }],
+                "emailAddresses": [{ "value": "ada@example.com" }],
+                "photos": [
+                    {
+                        "url": "https://lh3.googleusercontent.com/default-silhouette.png",
+                        "metadata": { "primary": true, "default": true }
+                    },
+                    {
+                        "url": "https://lh3.googleusercontent.com/secondary.png",
+                        "metadata": { "primary": false, "default": false }
+                    },
+                    {
+                        "url": "https://lh3.googleusercontent.com/ada-primary.png",
+                        "metadata": { "primary": true, "default": false }
+                    }
+                ]
+            },
+            {
+                "names": [{ "displayName": "Default Only" }],
+                "emailAddresses": [{ "value": "silhouette@example.com" }],
+                "photos": [
+                    {
+                        "url": "https://lh3.googleusercontent.com/placeholder.png",
+                        "metadata": { "primary": true, "default": true }
+                    }
+                ]
+            }
+        ]
+    })
+    .to_string();
+    let people_base = serve_json(people_body);
+
+    let account = AccountId("personal".into());
+    let mut secrets = InMemorySecretStore::default();
+    secrets
+        .set_secret(&gmail_secret_key(&account), "tok")
+        .unwrap();
+
+    let ab = AddressBookSourceConfig {
+        id: "ab-google".into(),
+        account_id: account,
+        kind: AddressBookSourceKind::GooglePeople,
+        context: ContextKind::Personal,
+        name: "People".into(),
+        enabled: true,
+        url: people_base,
+        username: None,
+    };
+
+    let mut index = PersonMailIndex::default();
+    let mut cache = MemoryPersonMailCache {
+        people: Vec::new(),
+        messages: Vec::new(),
+    };
+
+    let report = sync_address_book_sources(&[ab], &secrets, &mut index, &mut cache, None);
+    assert!(report.errors.is_empty(), "{:?}", report.errors);
+
+    let ada = index.resolve_by_email("ada@example.com").unwrap();
+    assert_eq!(
+        ada.image.as_deref(),
+        Some("https://lh3.googleusercontent.com/ada-primary.png")
+    );
+    let silhouette = index.resolve_by_email("silhouette@example.com").unwrap();
+    assert_eq!(silhouette.image, None);
+}
+
+fn serve_binary(status_line: &'static str, content_type: &'static str, body: Vec<u8>) -> String {
+    let listener = TcpListener::bind("127.0.0.1:0").expect("bind");
+    let addr = listener.local_addr().unwrap();
+    thread::spawn(move || {
+        let (mut stream, _) = listener.accept().unwrap();
+        let mut buf = [0u8; 4096];
+        let _ = stream.read(&mut buf);
+        let head = format!(
+            "HTTP/1.1 {status_line}\r\nContent-Type: {content_type}\r\nContent-Length: {}\r\nConnection: close\r\n\r\n",
+            body.len()
+        );
+        let _ = stream.write_all(head.as_bytes());
+        let _ = stream.write_all(&body);
+    });
+    format!("http://{addr}")
+}
+
+#[test]
+fn graph_person_photo_fetch_returns_none_on_404() {
+    use xbabel_mail::graph::{GraphPhotoTarget, fetch_graph_person_photo_bytes};
+
+    let base = serve_binary(
+        "404 Not Found",
+        "application/json",
+        br#"{"error":{"code":"ImageNotFound"}}"#.to_vec(),
+    );
+    let result = fetch_graph_person_photo_bytes(&base, "tok", GraphPhotoTarget::Contact("c-404"))
+        .expect("404 should map to Ok(None)");
+    assert_eq!(result, None);
+}
+
+#[test]
+fn graph_person_photo_loader_caches_200_bytes_via_avatar_cache() {
+    use std::time::{Duration, UNIX_EPOCH};
+    use xbabel_mail::graph::{GraphPhotoTarget, load_graph_person_photo_into_cache};
+    use xbabel_store::{AvatarCache, AvatarLookup};
+
+    let png_bytes = vec![0x89, b'P', b'N', b'G', 0x0d, 0x0a, 0x1a, 0x0a, 42];
+    let listener = TcpListener::bind("127.0.0.1:0").expect("bind");
+    let addr = listener.local_addr().unwrap();
+    let expected_bytes = png_bytes.clone();
+    let handle = thread::spawn(move || {
+        let (mut stream, _) = listener.accept().unwrap();
+        let mut buf = [0u8; 4096];
+        let n = stream.read(&mut buf).unwrap_or(0);
+        let req = String::from_utf8_lossy(&buf[..n]).into_owned();
+        let head = format!(
+            "HTTP/1.1 200 OK\r\nContent-Type: image/png\r\nContent-Length: {}\r\nConnection: close\r\n\r\n",
+            expected_bytes.len()
+        );
+        let _ = stream.write_all(head.as_bytes());
+        let _ = stream.write_all(&expected_bytes);
+        req
+    });
+    let base = format!("http://{addr}");
+
+    let cache_dir = std::env::temp_dir().join(format!(
+        "xbabel-mail-avatar-test-{}",
+        std::process::id()
+    ));
+    let _ = std::fs::remove_dir_all(&cache_dir);
+    let cache = AvatarCache::new(cache_dir.clone());
+    let now = UNIX_EPOCH + Duration::from_secs(1_700_000_000);
+
+    let path = load_graph_person_photo_into_cache(
+        &base,
+        "tok",
+        GraphPhotoTarget::User("user-ada"),
+        &cache,
+        "graph:user:user-ada",
+        now,
+    )
+    .expect("load photo")
+    .expect("cached path");
+
+    let req = handle.join().expect("server thread");
+    assert!(
+        req.starts_with("GET /users/user-ada/photos/240x240/$value "),
+        "unexpected request line: {req}"
+    );
+    assert_eq!(std::fs::read(&path).expect("read cached"), png_bytes);
+    assert_eq!(cache.lookup("graph:user:user-ada", now), AvatarLookup::Hit(path));
+
+    let _ = std::fs::remove_dir_all(&cache_dir);
 }

@@ -59,6 +59,20 @@ impl XbabelHubView {
                 let send_label = self.hub.chats_send_label();
 
                 let inspector_open = self.hub.context_inspector_open();
+                let header_shape = match self.hub.section() {
+                    HubSection::Channels | HubSection::Groups => surface::AvatarShape::Squircle,
+                    _ => surface::AvatarShape::Circle,
+                };
+                let header_avatar = obsidian_avatar(ObsidianAvatarProps {
+                    image: prepared.header_image.as_deref(),
+                    initials: crate::ui_call_cockpit::call_participant_monogram(&title),
+                    shape: header_shape,
+                    size: px(30.),
+                    text_size: px(11.5),
+                    bg_override: Some(active_bg),
+                    border_override: Some(border_default),
+                    text_color_override: Some(text_primary),
+                });
                 let stage_header = h_flex()
                     .h(px(52.))
                     .w_full()
@@ -71,30 +85,38 @@ impl XbabelHubView {
                     .border_b_1()
                     .border_color(border_subtle)
                     .child(
-                        v_flex()
+                        h_flex()
                             .flex_1()
                             .min_w_0()
-                            .justify_center()
-                            .gap(px(1.))
+                            .items_center()
+                            .gap(px(10.))
+                            .child(header_avatar)
                             .child(
-                                div()
+                                v_flex()
+                                    .flex_1()
                                     .min_w_0()
-                                    .truncate()
-                                    .text_size(px(14.))
-                                    .font_weight(FontWeight::SEMIBOLD)
-                                    .text_color(text_primary)
-                                    .child(title),
-                            )
-                            .when_some(peer_line, |col, line| {
-                                col.child(
-                                    div()
-                                        .min_w_0()
-                                        .truncate()
-                                        .text_size(px(11.))
-                                        .text_color(text_muted)
-                                        .child(line),
-                                )
-                            }),
+                                    .justify_center()
+                                    .gap(px(1.))
+                                    .child(
+                                        div()
+                                            .min_w_0()
+                                            .truncate()
+                                            .text_size(px(14.))
+                                            .font_weight(FontWeight::SEMIBOLD)
+                                            .text_color(text_primary)
+                                            .child(title),
+                                    )
+                                    .when_some(peer_line, |col, line| {
+                                        col.child(
+                                            div()
+                                                .min_w_0()
+                                                .truncate()
+                                                .text_size(px(11.))
+                                                .text_color(text_muted)
+                                                .child(line),
+                                        )
+                                    }),
+                            ),
                     )
                     .child(
                         h_flex()
@@ -295,29 +317,24 @@ impl XbabelHubView {
                         .justify_center()
                         .pt(px(2.))
                         .when(!item.grouped, |el| {
-                            el.child(
-                                div()
-                                    .size(px(f32::from(pro_stream.avatar_size_px)))
-                                    .rounded_full()
-                                    .bg(if item.from_self {
-                                        accent_tint
-                                    } else {
-                                        elevated_bg
-                                    })
-                                    .border_1()
-                                    .border_color(if item.from_self {
-                                        surface_rgba(surface::ObsidianAccent::Border.color())
-                                    } else {
-                                        border_default
-                                    })
-                                    .flex()
-                                    .items_center()
-                                    .justify_center()
-                                    .text_size(px(11.))
-                                    .font_weight(FontWeight::SEMIBOLD)
-                                    .text_color(surface_rgba(row_paint.author_color))
-                                    .child(item.initials.clone()),
-                            )
+                            el.child(obsidian_avatar(ObsidianAvatarProps {
+                                image: item.sender_image.as_deref(),
+                                initials: item.initials.clone(),
+                                shape: surface::AvatarShape::Circle,
+                                size: px(f32::from(pro_stream.avatar_size_px)),
+                                text_size: px(11.),
+                                bg_override: Some(if item.from_self {
+                                    accent_tint
+                                } else {
+                                    elevated_bg
+                                }),
+                                border_override: Some(if item.from_self {
+                                    surface_rgba(surface::ObsidianAccent::Border.color())
+                                } else {
+                                    border_default
+                                }),
+                                text_color_override: Some(surface_rgba(row_paint.author_color)),
+                            }))
                         });
                     let mut body_col = v_flex().flex_1().min_w_0().gap(px(4.));
                     if !item.grouped {

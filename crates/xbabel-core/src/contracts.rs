@@ -77,6 +77,17 @@ impl std::error::Error for ProviderError {}
 /// «Weitere laden…» pages for a provider that does not walk older pages itself (ADR-0022).
 pub const CONVERSATION_ARCHIVE_PAGE_CAP: u32 = 5;
 
+/// Kind of avatar or logo requested from a live [`ChatProvider`] session transport.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum ProviderPhotoKind {
+    User,
+    Team,
+}
+
+/// Self-contained background fetcher returning raw `(bytes, content_type)` for a provider photo.
+pub type ProviderPhotoFetcher =
+    Box<dyn FnOnce() -> Result<Option<(Vec<u8>, String)>, String> + Send>;
+
 /// Contract for reading and replying to `Conversation`s.
 pub trait ChatProvider {
     fn account_id(&self) -> &AccountId;
@@ -138,6 +149,16 @@ pub trait ChatProvider {
 
     /// Image this Provider already has for a Conversation. The Hub does not fetch one.
     fn supplied_conversation_image(&self, _conversation_id: &str) -> Option<String> {
+        None
+    }
+
+    /// Build a self-contained background fetcher for a user or team photo using this provider's
+    /// live authenticated transport, when available.
+    fn avatar_photo_fetcher(
+        &self,
+        _kind: ProviderPhotoKind,
+        _target_id: &str,
+    ) -> Option<ProviderPhotoFetcher> {
         None
     }
 

@@ -9,6 +9,7 @@ pub enum SettingsArea {
     Notifications,
     Startup,
     Sync,
+    NewsFeeds,
     Hub,
     Babelfish,
     HubBackup,
@@ -59,6 +60,7 @@ pub enum SettingsField {
     LaunchSection,
     SyncInterval,
     TimeZone,
+    NewsFeeds,
 }
 
 /// One search match: an area name, or a field inside an area.
@@ -118,6 +120,15 @@ impl HubController {
             InterfaceLanguage::German => "Kalender, Mail, Zeitzone",
             InterfaceLanguage::English => "Calendar, mail, time zone",
         };
+        let news_feeds_name = match self.interface_language {
+            InterfaceLanguage::German => "News-Feeds",
+            InterfaceLanguage::English => "News Feeds",
+        };
+        let news_feeds_subtitle = match self.interface_language {
+            InterfaceLanguage::German => "RSS- & Atom-Feeds",
+            InterfaceLanguage::English => "RSS & Atom feeds",
+        };
+        let news_feeds_count = self.config.news_feeds.len();
         let hub_subtitle = match self.interface_language {
             InterfaceLanguage::German => "Sprache, Standardkalender, Jitsi",
             InterfaceLanguage::English => "Language, default calendars, Jitsi",
@@ -170,6 +181,12 @@ impl HubController {
                 count_badge: None,
             },
             SettingsAreaEntry {
+                area: SettingsArea::NewsFeeds,
+                name: news_feeds_name.into(),
+                subtitle: news_feeds_subtitle.into(),
+                count_badge: Some(news_feeds_count.to_string()),
+            },
+            SettingsAreaEntry {
                 area: SettingsArea::Hub,
                 name: "Hub".into(),
                 subtitle: hub_subtitle.into(),
@@ -195,7 +212,10 @@ impl HubController {
         let page = match area {
             SettingsArea::Accounts => SettingsSurfacePage::AccountStudio,
             SettingsArea::Devices => SettingsSurfacePage::Devices,
-            SettingsArea::Notifications | SettingsArea::Startup | SettingsArea::Sync => {
+            SettingsArea::Notifications
+            | SettingsArea::Startup
+            | SettingsArea::Sync
+            | SettingsArea::NewsFeeds => {
                 return SettingsPageShape::Flat;
             }
             SettingsArea::Hub | SettingsArea::Babelfish | SettingsArea::HubBackup => {
@@ -243,6 +263,7 @@ impl HubController {
             SettingsArea::Sync => {
                 vec![SettingsField::SyncInterval, SettingsField::TimeZone]
             }
+            SettingsArea::NewsFeeds => vec![SettingsField::NewsFeeds],
             SettingsArea::Hub => vec![
                 SettingsField::WorkDefaultCalendar,
                 SettingsField::PersonalDefaultCalendar,
@@ -300,6 +321,7 @@ impl HubController {
                     SettingsArea::Notifications => Some(SettingsField::NotificationSound),
                     SettingsArea::Startup => Some(SettingsField::LaunchSection),
                     SettingsArea::Sync => Some(SettingsField::SyncInterval),
+                    SettingsArea::NewsFeeds => Some(SettingsField::NewsFeeds),
                     _ => None,
                 };
                 hits.push(SettingsSearchHit {
@@ -411,6 +433,7 @@ impl HubController {
             SettingsField::LaunchSection => ("Bereich", "Section"),
             SettingsField::SyncInterval => ("Intervall", "Interval"),
             SettingsField::TimeZone => ("Zeitzone", "Time zone"),
+            SettingsField::NewsFeeds => ("News-Feeds", "News Feeds"),
         };
         match self.interface_language {
             InterfaceLanguage::German => german,
@@ -499,6 +522,7 @@ mod tests {
                 "Benachrichtigungen".to_string(),
                 "Start".to_string(),
                 "Sync".to_string(),
+                "News-Feeds".to_string(),
                 "Hub".to_string(),
                 "Babelfish".to_string(),
                 "Sicherung".to_string(),
@@ -524,6 +548,7 @@ mod tests {
                 "Notifications".to_string(),
                 "Startup".to_string(),
                 "Sync".to_string(),
+                "News Feeds".to_string(),
                 "Hub".to_string(),
                 "Babelfish".to_string(),
                 "Backup".to_string(),

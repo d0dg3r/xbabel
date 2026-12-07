@@ -68,6 +68,8 @@ fn matrix_send_text_reaches_provider_and_failed_send_keeps_list() {
             edited: false,
             deleted: false,
             from_self: false,
+            sender_id: None,
+            sender_name: None,
         }],
     );
     hub.attach_chat_provider(Box::new(matrix));
@@ -135,6 +137,8 @@ fn matrix_open_conversation_loads_latest_page_and_marks_read() {
             edited: false,
             deleted: false,
             from_self: false,
+            sender_id: None,
+            sender_name: None,
         }],
     );
     hub.attach_chat_provider(Box::new(matrix));

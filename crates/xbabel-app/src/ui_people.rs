@@ -127,22 +127,38 @@ impl XbabelHubView {
                 PersonenListEntry::Person(row) => {
                     let person_id = row.person_id.clone();
                     let active = selected.as_ref() == Some(&row.person_id);
+                    let avatar = crate::ui_calendar::obsidian_avatar(
+                        crate::ui_calendar::ObsidianAvatarProps {
+                            image: row.image.as_deref(),
+                            initials: crate::ui_call_cockpit::call_participant_monogram(
+                                &row.display_name,
+                            ),
+                            shape: surface::AvatarShape::Circle,
+                            size: px(26.),
+                            text_size: px(10.5),
+                            bg_override: None,
+                            border_override: None,
+                            text_color_override: None,
+                        },
+                    );
                     let detail = row.emails_or_phones.join(", ");
                     let label = if detail.is_empty() {
                         row.display_name
                     } else {
                         format!("{}  {detail}", row.display_name)
                     };
-                    list = list.child(Self::navigation_control(
-                        format!("personen-row-{index}"),
-                        label,
-                        active,
-                        move |this, _, cx| {
-                            this.hub
-                                .choose_personen_row(&person_id, Utc::now().timestamp());
-                            cx.notify();
-                        },
-                        cx,
+                    list = list.child(h_flex().items_center().gap_2().child(avatar).child(
+                        Self::navigation_control(
+                            format!("personen-row-{index}"),
+                            label,
+                            active,
+                            move |this, _, cx| {
+                                this.hub
+                                    .choose_personen_row(&person_id, Utc::now().timestamp());
+                                cx.notify();
+                            },
+                            cx,
+                        ),
                     ));
                 }
                 PersonenListEntry::Directory {
@@ -433,13 +449,34 @@ impl XbabelHubView {
             .rounded_md()
             .child(
                 h_flex()
+                    .items_center()
                     .justify_between()
-                    .child(Self::shell_text(
-                        title,
-                        self.hub
-                            .person_sheet_heading()
-                            .unwrap_or_else(|| self.hub.person_sheet_title(&sheet.display_name)),
-                    ))
+                    .gap_2()
+                    .child(
+                        h_flex()
+                            .items_center()
+                            .gap_2()
+                            .child(crate::ui_calendar::obsidian_avatar(
+                                crate::ui_calendar::ObsidianAvatarProps {
+                                    image: sheet.image.as_deref(),
+                                    initials: crate::ui_call_cockpit::call_participant_monogram(
+                                        &sheet.display_name,
+                                    ),
+                                    shape: surface::AvatarShape::Circle,
+                                    size: px(40.),
+                                    text_size: px(14.),
+                                    bg_override: None,
+                                    border_override: None,
+                                    text_color_override: None,
+                                },
+                            ))
+                            .child(Self::shell_text(
+                                title,
+                                self.hub.person_sheet_heading().unwrap_or_else(|| {
+                                    self.hub.person_sheet_title(&sheet.display_name)
+                                }),
+                            )),
+                    )
                     .child(Self::shell_action(
                         "person-sheet-close",
                         self.hub.person_close(),

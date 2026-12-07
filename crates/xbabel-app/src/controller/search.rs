@@ -31,6 +31,7 @@ pub(crate) struct SearchPerson {
     pub display_name: String,
     pub emails: Vec<String>,
     pub phones: Vec<String>,
+    pub image: Option<String>,
     pub visible: bool,
 }
 
@@ -170,6 +171,7 @@ impl PeopleSearch {
                     } else {
                         person.emails.clone()
                     },
+                    image: person.image.clone(),
                 })
             })
             .collect();
@@ -564,6 +566,7 @@ mod tests {
                     display_name: "Ada".into(),
                     emails: vec!["ada@work.example".into()],
                     phones: Vec::new(),
+                    image: None,
                     visible: true,
                 }],
                 accounts: vec![SearchAccount {
@@ -606,6 +609,7 @@ mod tests {
                     display_name: "Ada".into(),
                     emails: vec!["ada@work.example".into()],
                     phones: Vec::new(),
+                    image: None,
                     visible: true,
                 },
                 SearchPerson {
@@ -613,6 +617,7 @@ mod tests {
                     display_name: "Cam".into(),
                     emails: Vec::new(),
                     phones: vec!["+41791234567".into()],
+                    image: None,
                     visible: true,
                 },
             ],
@@ -683,6 +688,7 @@ mod tests {
                     display_name: "Ada".into(),
                     emails: vec!["ada@work.example".into()],
                     phones: Vec::new(),
+                    image: None,
                     visible: true,
                 },
                 SearchPerson {
@@ -690,6 +696,7 @@ mod tests {
                     display_name: "Cam".into(),
                     emails: Vec::new(),
                     phones: vec!["+41791234567".into()],
+                    image: None,
                     visible: true,
                 },
             ],
@@ -757,6 +764,7 @@ mod tests {
                         display_name: "Ada".into(),
                         emails: vec!["ada@work.example".into()],
                         phones: Vec::new(),
+                        image: None,
                         visible: true,
                     },
                     SearchPerson {
@@ -764,6 +772,7 @@ mod tests {
                         display_name: "Bea".into(),
                         emails: vec!["bea@work.example".into()],
                         phones: Vec::new(),
+                        image: None,
                         visible: false,
                     },
                 ],
@@ -812,6 +821,7 @@ mod tests {
                     display_name: "Ada".into(),
                     emails: vec!["ada@work.example".into()],
                     phones: Vec::new(),
+                    image: None,
                     visible: true,
                 }],
                 accounts: vec![SearchAccount {
@@ -860,6 +870,7 @@ mod tests {
                 display_name: "Ada".into(),
                 emails: vec!["ada@work.example".into()],
                 phones: vec!["+41791234567".into()],
+                image: None,
                 visible: true,
             }],
             accounts: vec![SearchAccount {
@@ -999,6 +1010,7 @@ mod tests {
                     display_name: "Ada".into(),
                     emails: vec!["ada@work.example".into()],
                     phones: Vec::new(),
+                    image: None,
                     visible: true,
                 },
                 SearchPerson {
@@ -1006,6 +1018,7 @@ mod tests {
                     display_name: "Bea".into(),
                     emails: vec!["bea@home.example".into()],
                     phones: Vec::new(),
+                    image: None,
                     visible: false,
                 },
             ],

@@ -98,6 +98,8 @@ fn hub_opens_org_channel_and_sends_text() {
                 title: "General".into(),
                 unread_count: 1,
                 latest_line: "notes".into(),
+                team_id: None,
+                image: None,
             }],
         )
         .with_conversation_messages(
@@ -382,6 +384,8 @@ fn hub_open_channel_shows_the_stream_without_a_page_number() {
         title: "Ops".into(),
         unread_count: 0,
         latest_line: String::new(),
+        team_id: None,
+        image: None,
     });
     hub.attach_chat_provider(Box::new(ChannelChat {
         account_id: account.clone(),
@@ -601,6 +605,8 @@ fn hub_load_more_keeps_channels_on_their_own_list() {
         title: "General".into(),
         unread_count: 0,
         latest_line: String::new(),
+        team_id: None,
+        image: None,
     }];
     hub.attach_chat_provider(Box::new(provider));
     hub.refresh_live_inbox();
