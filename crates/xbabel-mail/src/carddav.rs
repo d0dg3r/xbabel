@@ -245,6 +245,7 @@ pub fn parse_vcard(text: &str) -> AddressBookEntry {
         display_name,
         emails,
         phones,
+        image: None,
         context: xbabel_core::ContextKind::Personal,
     }
 }

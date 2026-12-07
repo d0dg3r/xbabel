@@ -81,6 +81,7 @@ fn directory_dropdown_open_chat_resolves_live_org_conversation_and_closes_dropdo
             display_name: "Grace Hopper".into(),
             emails: vec!["grace@contoso.example".into()],
             phones: Vec::new(),
+            image: None,
             context: ContextKind::Work,
         }]);
     let sources_before = hub.config.address_book_sources.len();

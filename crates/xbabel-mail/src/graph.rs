@@ -1,6 +1,7 @@
 //! Microsoft Graph contacts and mail (Work).
 
-use std::time::Duration;
+use std::path::PathBuf;
+use std::time::{Duration, SystemTime};
 
 use chrono::{DateTime, Utc};
 use reqwest::blocking::Client;
@@ -11,9 +12,109 @@ use xbabel_core::{
     ContextKind, MAIL_HISTORY_WINDOW_SECS, MailMessage, MailProvider, MailSourceConfig,
     ProviderError,
 };
+use xbabel_store::{AvatarCache, AvatarLookup};
 
 pub const GRAPH_API_BASE: &str = "https://graph.microsoft.com/v1.0/me";
 const HTTP_TIMEOUT: Duration = Duration::from_secs(15);
+
+/// Target entity for fetching a Microsoft Graph profile photo.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum GraphPhotoTarget<'a> {
+    /// Outlook personal contact photo (`contacts/{id}/photo/$value`).
+    Contact(&'a str),
+    /// Entra / Microsoft 365 directory user photo (`users/{id}/photos/240x240/$value`).
+    User(&'a str),
+}
+
+/// Raw image bytes and MIME type returned by Microsoft Graph photo endpoints.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct GraphPhotoBytes {
+    pub bytes: Vec<u8>,
+    pub content_type: String,
+}
+
+/// Fetch raw profile photo bytes from Microsoft Graph.
+///
+/// Returns `Ok(None)` when Graph responds with HTTP `404` (contact/user has no photo)
+/// or an empty body, and `Err(...)` for transport or non-404 HTTP failures.
+pub fn fetch_graph_person_photo_bytes(
+    api_base: &str,
+    access_token: &str,
+    target: GraphPhotoTarget<'_>,
+) -> Result<Option<GraphPhotoBytes>, String> {
+    let base = api_base.trim_end_matches('/');
+    let url = match target {
+        GraphPhotoTarget::Contact(id) => {
+            format!("{base}/contacts/{}/photo/$value", urlencoding_path(id))
+        }
+        GraphPhotoTarget::User(id) => {
+            format!("{base}/users/{}/photos/240x240/$value", urlencoding_path(id))
+        }
+    };
+    let resp = http_client()?
+        .get(&url)
+        .bearer_auth(access_token)
+        .send()
+        .map_err(|err| format!("Graph photo HTTP failed: {err}"))?;
+    let status = resp.status();
+    if status == reqwest::StatusCode::NOT_FOUND {
+        return Ok(None);
+    }
+    if !status.is_success() {
+        let body = resp.text().unwrap_or_default();
+        return Err(format!("Graph photo HTTP {}: {body}", status.as_u16()));
+    }
+    let content_type = resp
+        .headers()
+        .get(reqwest::header::CONTENT_TYPE)
+        .and_then(|value| value.to_str().ok())
+        .map(str::trim)
+        .filter(|value| !value.is_empty())
+        .unwrap_or("image/jpeg")
+        .to_string();
+    let bytes = resp
+        .bytes()
+        .map_err(|err| format!("Graph photo read failed: {err}"))?
+        .to_vec();
+    if bytes.is_empty() {
+        return Ok(None);
+    }
+    Ok(Some(GraphPhotoBytes {
+        bytes,
+        content_type,
+    }))
+}
+
+/// Resolve a Microsoft Graph contact/user photo through [`AvatarCache`].
+///
+/// Returns cached hits immediately, skips HTTP on active 24h negative hits,
+/// stores `200` image bytes into `cache`, and records `404` as a negative marker.
+pub fn load_graph_person_photo_into_cache(
+    api_base: &str,
+    access_token: &str,
+    target: GraphPhotoTarget<'_>,
+    cache: &AvatarCache,
+    cache_key: &str,
+    now: SystemTime,
+) -> Result<Option<PathBuf>, String> {
+    match cache.lookup(cache_key, now) {
+        AvatarLookup::Hit(path) => return Ok(Some(path)),
+        AvatarLookup::NegativeHit => return Ok(None),
+        AvatarLookup::Miss => {}
+    }
+    match fetch_graph_person_photo_bytes(api_base, access_token, target)? {
+        Some(photo) => cache
+            .store(cache_key, &photo.bytes, &photo.content_type, now)
+            .map(Some)
+            .map_err(|err| format!("AvatarCache store failed: {err}")),
+        None => {
+            cache
+                .mark_missing(cache_key, now)
+                .map_err(|err| format!("AvatarCache mark_missing failed: {err}"))?;
+            Ok(None)
+        }
+    }
+}
 
 pub fn graph_mail_secret_key(account_id: &AccountId) -> String {
     xbabel_core::outlook_graph_secret_key(account_id)
@@ -102,6 +203,7 @@ pub fn fetch_graph_contacts(
             display_name,
             emails,
             phones,
+            image: None,
             context,
         });
     }
@@ -650,6 +752,7 @@ mod tests {
                 display_name: "Ada Lovelace".into(),
                 emails: vec!["ada@example.com".into(), "ada@work.example".into()],
                 phones: vec!["+41791234567".into(), "+41442000000".into()],
+                image: None,
                 context: ContextKind::Work,
             }]
         );
@@ -670,6 +773,7 @@ mod tests {
                 display_name: "Augusta Ada King".into(),
                 emails: vec!["ada@example.com".into(), "ada.king@example.com".into()],
                 phones: vec!["+41790000001".into()],
+                image: None,
                 context: ContextKind::Work,
             }]
         );
@@ -792,6 +896,7 @@ mod tests {
                 display_name: "Grace Hopper".into(),
                 emails: vec!["grace@example.com".into()],
                 phones: vec!["+41790000000".into()],
+                image: None,
                 context: ContextKind::Work,
             }]
         );

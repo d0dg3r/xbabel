@@ -31,6 +31,7 @@ fn ada_with_org_conversation() -> (HubController, PersonId) {
             display_name: "Ada".into(),
             emails: vec!["ada@work.example".into()],
             phones: Vec::new(),
+            image: None,
             context: ContextKind::Work,
         }]);
     hub.set_context_filter(ContextFilter::Work);

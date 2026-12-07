@@ -62,6 +62,7 @@ fn adding_an_existing_person_writes_only_that_address_book_source() {
             display_name: "Ada".into(),
             emails: vec!["ada@work.example".into()],
             phones: vec!["+41791111111".into()],
+            image: None,
             context: ContextKind::Work,
         }]);
     let person_id = PersonId("person:ada@work.example".into());
@@ -174,6 +175,7 @@ fn replacing_one_address_book_source_shows_its_fields_and_leaves_the_other() {
             display_name: "Ada".into(),
             emails: vec!["ada@work.example".into()],
             phones: vec!["+41791111111".into()],
+            image: None,
             context: ContextKind::Work,
         },
         AddressBookEntry {
@@ -181,6 +183,7 @@ fn replacing_one_address_book_source_shows_its_fields_and_leaves_the_other() {
             display_name: "Ada Home".into(),
             emails: vec!["ada@work.example".into()],
             phones: vec!["+41792222222".into()],
+            image: None,
             context: ContextKind::Personal,
         },
     ]);
@@ -307,6 +310,7 @@ fn removing_one_address_book_source_records_only_that_removal() {
             display_name: "Ada".into(),
             emails: vec!["ada@work.example".into()],
             phones: vec!["+41791111111".into()],
+            image: None,
             context: ContextKind::Work,
         },
         AddressBookEntry {
@@ -314,6 +318,7 @@ fn removing_one_address_book_source_records_only_that_removal() {
             display_name: "Ada Home".into(),
             emails: vec!["ada@work.example".into()],
             phones: vec!["+41792222222".into()],
+            image: None,
             context: ContextKind::Personal,
         },
     ]);
@@ -405,6 +410,7 @@ fn removing_the_address_book_source_keeps_the_person_when_mail_remains() {
             display_name: "Ada".into(),
             emails: vec!["ada@work.example".into()],
             phones: Vec::new(),
+            image: None,
             context: ContextKind::Work,
         }]);
     hub.person_mail_index_mut().ingest_mail(vec![MailMessage {
@@ -496,6 +502,7 @@ fn removing_the_address_book_source_keeps_a_locally_saved_person() {
             display_name: "Ada Book".into(),
             emails: vec!["ada@work.example".into()],
             phones: Vec::new(),
+            image: None,
             context: ContextKind::Work,
         }]);
     hub.attach_address_book_provider(
@@ -672,6 +679,7 @@ fn reconcile_writes_the_merged_person_only_to_selected_switched_on_sources() {
             display_name: "Ada Work".into(),
             emails: vec!["ada@shared.example".into(), "ada@work.example".into()],
             phones: vec!["+41791111111".into()],
+            image: None,
             context: ContextKind::Work,
         },
         AddressBookEntry {
@@ -679,6 +687,7 @@ fn reconcile_writes_the_merged_person_only_to_selected_switched_on_sources() {
             display_name: "Ada Home".into(),
             emails: vec!["ada@shared.example".into()],
             phones: vec!["+41792222222".into()],
+            image: None,
             context: ContextKind::Personal,
         },
         AddressBookEntry {
@@ -686,6 +695,7 @@ fn reconcile_writes_the_merged_person_only_to_selected_switched_on_sources() {
             display_name: "Ada Off".into(),
             emails: vec!["ada@shared.example".into()],
             phones: vec!["+41793333333".into()],
+            image: None,
             context: ContextKind::Work,
         },
     ]);
@@ -813,6 +823,7 @@ fn reconcile_writes_a_selected_switched_on_source_where_she_is_new() {
             display_name: "Ada Work".into(),
             emails: vec!["ada@shared.example".into()],
             phones: vec!["+41791111111".into()],
+            image: None,
             context: ContextKind::Work,
         }]);
     let creates = Arc::new(Mutex::new(Vec::new()));

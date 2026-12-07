@@ -34,6 +34,9 @@ pub struct AddressBookEntry {
     /// Optional dial targets from the source (`TEL`, Graph mobile, …).
     #[serde(default)]
     pub phones: Vec<String>,
+    /// Optional local file path or URL for the contact's avatar image.
+    #[serde(default)]
+    pub image: Option<String>,
     pub context: ContextKind,
 }
 
@@ -581,13 +584,19 @@ fn merge_address_book_entries(
         for &index in &members {
             contexts.insert(entries[index].context);
         }
+        let image = members
+            .iter()
+            .filter_map(|&i| entries[i].image.as_deref())
+            .map(str::trim)
+            .find(|s| !s.is_empty())
+            .map(str::to_string);
         contexts_by_person.insert(id.clone(), contexts);
         people.push(Person {
             id,
             display_name,
             emails,
             phones,
-            image: None,
+            image,
         });
     }
     people.sort_by(|a, b| a.id.0.cmp(&b.id.0));

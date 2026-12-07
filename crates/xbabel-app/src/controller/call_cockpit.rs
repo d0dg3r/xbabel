@@ -1025,11 +1025,21 @@ mod tests {
         assert_eq!(hub.active_call_account(), Some(&org));
     }
 
+    fn work_entry(source_id: &str, display_name: &str, email: &str) -> xbabel_core::AddressBookEntry {
+        xbabel_core::AddressBookEntry {
+            source_id: source_id.into(),
+            display_name: display_name.into(),
+            emails: vec![email.into()],
+            phones: Vec::new(),
+            image: None,
+            context: ContextKind::Work,
+        }
+    }
+
     #[test]
     fn call_cockpit_mails_resolves_active_participant_and_expands_body_and_attachments() {
         use xbabel_core::{
-            AddressBookEntry, CallEvent, CallMediaSurface, CallTile, MailAttachmentMeta,
-            MailMessage, Participant,
+            CallEvent, CallMediaSurface, CallTile, MailAttachmentMeta, MailMessage, Participant,
         };
 
         let (mut hub, org) = hub_with_active_org_call();
@@ -1046,13 +1056,11 @@ mod tests {
             }),
         );
         hub.person_mail_index_mut()
-            .ingest_address_book(vec![AddressBookEntry {
-                source_id: "ab-work".into(),
-                display_name: "Ada Lovelace".into(),
-                emails: vec!["ada@example.com".into()],
-                phones: Vec::new(),
-                context: ContextKind::Work,
-            }]);
+            .ingest_address_book(vec![work_entry(
+                "ab-work",
+                "Ada Lovelace",
+                "ada@example.com",
+            )]);
         hub.person_mail_index_mut().ingest_mail(vec![
             MailMessage {
                 id: "m-work".into(),
@@ -1342,8 +1350,7 @@ mod tests {
     fn call_cockpit_group_call_participant_chips_switch_mails_and_kalender() {
         use chrono::{Local, NaiveDate, NaiveDateTime, NaiveTime, TimeZone};
         use xbabel_core::{
-            AddressBookEntry, CallEvent, CallMediaSurface, CallTile, MailMessage, Participant,
-            UnifiedEvent,
+            CallEvent, CallMediaSurface, CallTile, MailMessage, Participant, UnifiedEvent,
         };
 
         let day = NaiveDate::from_ymd_opt(2026, 12, 3).expect("date");
@@ -1442,20 +1449,8 @@ mod tests {
             }),
         );
         hub.person_mail_index_mut().ingest_address_book(vec![
-            AddressBookEntry {
-                source_id: "ab".into(),
-                display_name: "Ada".into(),
-                emails: vec!["ada@example.com".into()],
-                phones: Vec::new(),
-                context: ContextKind::Work,
-            },
-            AddressBookEntry {
-                source_id: "ab".into(),
-                display_name: "Linus".into(),
-                emails: vec!["linus@example.com".into()],
-                phones: Vec::new(),
-                context: ContextKind::Work,
-            },
+            work_entry("ab", "Ada", "ada@example.com"),
+            work_entry("ab", "Linus", "linus@example.com"),
         ]);
         hub.person_mail_index_mut().ingest_mail(vec![
             MailMessage {
@@ -1535,7 +1530,7 @@ mod tests {
     #[test]
     fn call_directory_person_resolves_mails_and_kalender_before_media_tiles_arrive() {
         use chrono::Local;
-        use xbabel_core::{AddressBookEntry, DirectoryPerson, MailMessage};
+        use xbabel_core::{DirectoryPerson, MailMessage};
 
         let org = AccountId("teams-org".into());
         let config = HubConfig {
@@ -1556,13 +1551,7 @@ mod tests {
         ));
         hub.note_live_session(org.clone(), 9222);
         hub.person_mail_index_mut()
-            .ingest_address_book(vec![AddressBookEntry {
-                source_id: "ab".into(),
-                display_name: "Ada Lovelace".into(),
-                emails: vec!["ada@example.com".into()],
-                phones: Vec::new(),
-                context: ContextKind::Work,
-            }]);
+            .ingest_address_book(vec![work_entry("ab", "Ada Lovelace", "ada@example.com")]);
         hub.person_mail_index_mut().ingest_mail(vec![MailMessage {
             id: "m1".into(),
             source_id: "mail".into(),
@@ -1605,9 +1594,7 @@ mod tests {
 
     #[test]
     fn call_cockpit_hangup_clears_selected_participant_and_opened_mail() {
-        use xbabel_core::{
-            AddressBookEntry, CallEvent, CallMediaSurface, CallTile, MailMessage, Participant,
-        };
+        use xbabel_core::{CallEvent, CallMediaSurface, CallTile, MailMessage, Participant};
 
         let (mut hub, org) = hub_with_active_org_call();
         let tiles = vec![
@@ -1634,20 +1621,8 @@ mod tests {
             }),
         );
         hub.person_mail_index_mut().ingest_address_book(vec![
-            AddressBookEntry {
-                source_id: "ab".into(),
-                display_name: "Ada".into(),
-                emails: vec!["ada@example.com".into()],
-                phones: Vec::new(),
-                context: ContextKind::Work,
-            },
-            AddressBookEntry {
-                source_id: "ab".into(),
-                display_name: "Linus".into(),
-                emails: vec!["linus@example.com".into()],
-                phones: Vec::new(),
-                context: ContextKind::Work,
-            },
+            work_entry("ab", "Ada", "ada@example.com"),
+            work_entry("ab", "Linus", "linus@example.com"),
         ]);
         hub.person_mail_index_mut().ingest_mail(vec![MailMessage {
             id: "m-linus".into(),

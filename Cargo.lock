@@ -12421,6 +12421,7 @@ dependencies = [
  "serde_json",
  "url",
  "xbabel-core",
+ "xbabel-store",
 ]
 
 [[package]]

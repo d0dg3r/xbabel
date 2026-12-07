@@ -53,7 +53,7 @@ pub fn fetch_google_people(
     ))
     .map_err(|err| format!("people URL invalid: {err}"))?;
     url.query_pairs_mut()
-        .append_pair("personFields", "names,emailAddresses")
+        .append_pair("personFields", "names,emailAddresses,photos")
         .append_pair("pageSize", "200");
 
     let resp = http_client()?
@@ -92,15 +92,43 @@ pub fn fetch_google_people(
         if emails.is_empty() && display_name.is_empty() {
             continue;
         }
+        let image = extract_google_person_photo(&person);
         entries.push(AddressBookEntry {
             source_id: source_id.to_string(),
             display_name,
             emails,
             phones: Vec::new(),
+            image,
             context,
         });
     }
     Ok(entries)
+}
+
+fn extract_google_person_photo(person: &Value) -> Option<String> {
+    let photos = person["photos"].as_array()?;
+    let mut fallback: Option<String> = None;
+    for photo in photos {
+        if photo["metadata"]["default"].as_bool() == Some(true)
+            || photo["default"].as_bool() == Some(true)
+        {
+            continue;
+        }
+        let Some(url) = photo["url"]
+            .as_str()
+            .map(str::trim)
+            .filter(|url| !url.is_empty())
+        else {
+            continue;
+        };
+        if photo["metadata"]["primary"].as_bool() == Some(true) {
+            return Some(url.to_string());
+        }
+        if fallback.is_none() {
+            fallback = Some(url.to_string());
+        }
+    }
+    fallback
 }
 
 const PEOPLE_WRITE_FIELDS: &str = "names,emailAddresses,phoneNumbers";

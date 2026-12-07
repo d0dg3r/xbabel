@@ -40,6 +40,7 @@ fn typing_in_personen_narrows_persons_and_appends_teams_directory_hits() {
             display_name: "Ada".into(),
             emails: vec!["ada@work.example".into()],
             phones: Vec::new(),
+            image: None,
             context: ContextKind::Work,
         },
         AddressBookEntry {
@@ -47,6 +48,7 @@ fn typing_in_personen_narrows_persons_and_appends_teams_directory_hits() {
             display_name: "Cam".into(),
             emails: vec!["cam@work.example".into()],
             phones: Vec::new(),
+            image: None,
             context: ContextKind::Work,
         },
         AddressBookEntry {
@@ -54,6 +56,7 @@ fn typing_in_personen_narrows_persons_and_appends_teams_directory_hits() {
             display_name: "Bea".into(),
             emails: vec!["bea@personal.example".into()],
             phones: Vec::new(),
+            image: None,
             context: ContextKind::Personal,
         },
     ]);
@@ -153,6 +156,7 @@ fn a_provider_without_people_search_adds_no_personen_hit() {
             display_name: "Ada".into(),
             emails: vec!["ada@work.example".into()],
             phones: Vec::new(),
+            image: None,
             context: ContextKind::Work,
         }]);
     hub.set_context_filter(ContextFilter::Work);
@@ -214,6 +218,7 @@ fn a_directory_error_leaves_the_person_list_and_surfaces_on_the_search() {
             display_name: "Ada".into(),
             emails: vec!["ada@work.example".into()],
             phones: Vec::new(),
+            image: None,
             context: ContextKind::Work,
         },
         AddressBookEntry {
@@ -221,6 +226,7 @@ fn a_directory_error_leaves_the_person_list_and_surfaces_on_the_search() {
             display_name: "Cam".into(),
             emails: vec!["cam@work.example".into()],
             phones: Vec::new(),
+            image: None,
             context: ContextKind::Work,
         },
     ]);
@@ -277,6 +283,7 @@ fn a_directory_hit_for_a_visible_person_is_not_a_second_row() {
             display_name: "Ada".into(),
             emails: vec!["ada@work.example".into()],
             phones: Vec::new(),
+            image: None,
             context: ContextKind::Work,
         }]);
     hub.set_context_filter(ContextFilter::Work);
@@ -343,6 +350,7 @@ fn a_visible_persons_directory_account_is_a_path_only_during_the_search() {
             display_name: "Ada".into(),
             emails: vec!["ada@work.example".into()],
             phones: Vec::new(),
+            image: None,
             context: ContextKind::Work,
         }]);
     hub.set_context_filter(ContextFilter::Work);
@@ -420,6 +428,7 @@ fn directory_account_on_the_person_card_opens_the_direct_conversation_and_record
             display_name: "Ada".into(),
             emails: vec!["ada@work.example".into()],
             phones: Vec::new(),
+            image: None,
             context: ContextKind::Work,
         }]);
     hub.set_context_filter(ContextFilter::Work);
@@ -474,6 +483,7 @@ fn directory_account_on_the_person_card_places_the_call_and_records_it() {
             display_name: "Ada".into(),
             emails: vec!["ada@work.example".into()],
             phones: Vec::new(),
+            image: None,
             context: ContextKind::Work,
         }]);
     hub.set_context_filter(ContextFilter::Work);
@@ -532,6 +542,7 @@ fn chat_on_a_hidden_person_row_records_her_account_in_this_context() {
             display_name: "Bea".into(),
             emails: vec!["bea@personal.example".into()],
             phones: Vec::new(),
+            image: None,
             context: ContextKind::Personal,
         }]);
     let person_id = PersonId("person:bea@personal.example".into());
@@ -618,6 +629,7 @@ fn call_on_a_hidden_person_row_records_her_account_in_this_context() {
             display_name: "Bea".into(),
             emails: vec!["bea@personal.example".into()],
             phones: Vec::new(),
+            image: None,
             context: ContextKind::Personal,
         }]);
     let person_id = PersonId("person:bea@personal.example".into());

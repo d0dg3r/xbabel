@@ -7,10 +7,10 @@
 
 **Blocked by:** 01
 
-**Status:** ready-for-agent
+**Status:** done
 
 **Touches:** `crates/xbabel-mail/src/google.rs`, `crates/xbabel-mail/src/graph.rs`, `crates/xbabel-core/src/person_mail.rs`
 
-- [ ] Provider tests in `xbabel-mail` verify Google People `photos[].url` populates `Person.image` (skipping `default: true` placeholders) and Graph photo fetch returns `Ok(None)` on 404 and caches 200 bytes via `AvatarCache`.
-- [ ] Unit tests in `xbabel-core` verify `PersonMailIndex` preserves `Person.image` across contact merges.
-- [ ] `./scripts/check-agent-guardrails.sh` and `./scripts/quality-gate.sh` are green.
+- [x] Provider tests in `xbabel-mail` verify Google People `photos[].url` populates `Person.image` (skipping `default: true` placeholders) and Graph photo fetch returns `Ok(None)` on 404 and caches 200 bytes via `AvatarCache`.
+- [x] Unit tests in `xbabel-core` verify `PersonMailIndex` preserves `Person.image` across contact merges.
+- [x] `./scripts/check-agent-guardrails.sh` and `./scripts/quality-gate.sh` are green.

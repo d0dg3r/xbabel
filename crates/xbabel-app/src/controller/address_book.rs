@@ -363,6 +363,7 @@ impl AddressBook {
             display_name: person.display_name.clone(),
             emails: person.emails.clone(),
             phones: person.phones.clone(),
+            image: person.image.clone(),
             context,
         };
         if on_source {
@@ -488,6 +489,7 @@ mod tests {
             display_name: "Ada Work".into(),
             emails: vec!["ada@shared.example".into()],
             phones: vec!["+41791111111".into()],
+            image: None,
             context: ContextKind::Work,
         });
         let writes = Arc::new(Mutex::new(Vec::new()));
@@ -581,6 +583,7 @@ mod tests {
                 display_name: "Ada Lovelace".into(),
                 emails: vec!["ada@work.example".into()],
                 phones: vec!["+41791234567".into()],
+                image: None,
                 context: ContextKind::Work,
             }]
         );
@@ -601,6 +604,7 @@ mod tests {
             display_name: "Ada Work".into(),
             emails: vec!["ada@work.example".into()],
             phones: vec!["+41791111111".into()],
+            image: None,
             context: ContextKind::Work,
         });
         let writes = Arc::new(Mutex::new(Vec::new()));
@@ -640,6 +644,7 @@ mod tests {
             display_name: "Ada Work".into(),
             emails: vec!["ada@shared.example".into()],
             phones: vec!["+41791111111".into()],
+            image: None,
             context: ContextKind::Work,
         });
         let writes = Arc::new(Mutex::new(Vec::new()));
@@ -746,6 +751,7 @@ mod tests {
             display_name: "Ada Work".into(),
             emails: vec!["ada@work.example".into()],
             phones: vec!["+41791111111".into()],
+            image: None,
             context: ContextKind::Work,
         });
         book.remember_source(AddressBookSourceConfig {
@@ -819,6 +825,7 @@ mod tests {
             display_name: "Ada Work".into(),
             emails: vec!["ada@work.example".into()],
             phones: vec!["+41791111111".into()],
+            image: None,
             context: ContextKind::Work,
         });
         book.remember_source(AddressBookSourceConfig {
@@ -924,6 +931,7 @@ mod tests {
             display_name: "Ada Work".into(),
             emails: vec!["ada@shared.example".into()],
             phones: vec!["+41791111111".into()],
+            image: None,
             context: ContextKind::Work,
         });
         book.remember_entry(AddressBookEntry {
@@ -931,6 +939,7 @@ mod tests {
             display_name: "Ada Home".into(),
             emails: vec!["ada@shared.example".into()],
             phones: vec!["+41792222222".into()],
+            image: None,
             context: ContextKind::Personal,
         });
         book.remember_source(AddressBookSourceConfig {

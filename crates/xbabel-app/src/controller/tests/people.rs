@@ -24,6 +24,7 @@ fn directory_search_links_matching_person_without_address_book_entry() {
             display_name: "Ada Lovelace".into(),
             emails: vec!["ada@contoso.example".into()],
             phones: Vec::new(),
+            image: None,
             context: ContextKind::Work,
         }]);
     let address_book_before = hub.config.address_book_sources.len();

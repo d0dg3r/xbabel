@@ -44,6 +44,7 @@ fn removing_the_last_anchor_drops_the_person_from_the_list() {
             display_name: "Ada".into(),
             emails: vec!["ada@work.example".into()],
             phones: Vec::new(),
+            image: None,
             context: ContextKind::Work,
         }]);
     hub.attach_address_book_provider(

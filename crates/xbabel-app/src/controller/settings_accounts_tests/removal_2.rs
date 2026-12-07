@@ -535,6 +535,7 @@ fn committing_address_book_source_removal_keeps_people_from_another_source() {
             display_name: "Ada".into(),
             emails: vec!["ada@ch.example.com".into()],
             phones: Vec::new(),
+            image: None,
             context: ContextKind::Work,
         },
         AddressBookEntry {
@@ -542,6 +543,7 @@ fn committing_address_book_source_removal_keeps_people_from_another_source() {
             display_name: "Ada".into(),
             emails: vec!["ada@ch.example.com".into()],
             phones: Vec::new(),
+            image: None,
             context: ContextKind::Work,
         },
     ]);
@@ -601,6 +603,7 @@ fn committing_address_book_source_removal_drops_people_only_from_that_source() {
             display_name: "Only Drop".into(),
             emails: vec!["only@ch.example.com".into()],
             phones: Vec::new(),
+            image: None,
             context: ContextKind::Work,
         },
         AddressBookEntry {
@@ -608,6 +611,7 @@ fn committing_address_book_source_removal_drops_people_only_from_that_source() {
             display_name: "Keeper".into(),
             emails: vec!["keep@ch.example.com".into()],
             phones: Vec::new(),
+            image: None,
             context: ContextKind::Work,
         },
     ]);
@@ -669,6 +673,7 @@ fn committing_address_book_source_removal_keeps_person_identified_by_remaining_m
             display_name: "Ada".into(),
             emails: vec!["ada@ch.example.com".into()],
             phones: Vec::new(),
+            image: None,
             context: ContextKind::Work,
         }]);
     hub.person_mail_index_mut().ingest_mail(vec![MailMessage {
