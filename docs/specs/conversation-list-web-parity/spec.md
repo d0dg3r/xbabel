@@ -1,6 +1,6 @@
 # Feature Spec: Conversation List Web Parity
 
-**Status:** `done`. Four tickets under `issues/`: 01 ∥ 02 ∥ 03 ∥ 04. Decisions: [ADR-0033](../../adr/0033-conversation-list-follows-the-teams-web-window.md), which replaces part of [ADR-0022](../../adr/0022-bounded-conversation-list-archive.md).
+**Status:** `ready-for-agent`. Six tickets under `issues/`: 01 ∥ 02 ∥ 03 ∥ 04 ∥ 05 ∥ 06. 05 and 06 come from the live check after 01–04 (2026-12-08). Decisions: [ADR-0033](../../adr/0033-conversation-list-follows-the-teams-web-window.md), which replaces part of [ADR-0022](../../adr/0022-bounded-conversation-list-archive.md).
 
 ## Problem Statement
 
@@ -55,3 +55,5 @@ The Chats and Groups lists follow the web client (ADR-0033). The Org **Provider*
 - [02 Personal lässt versteckte und leere Chats weg](issues/02-personal-hidden-and-empty-chats.md)
 - [03 Der Cache vergisst, was der Provider nicht mehr liefert](issues/03-cache-drops-unlisted-conversations.md)
 - [04 Chats ohne Aktivität seit 183 Tagen verlassen die Liste](issues/04-activity-window.md)
+- [05 Leere Org-Chats jeder Art verlassen die Liste](issues/05-org-empty-chats-of-every-kind.md)
+- [06 «Angeheftet» liest auch den Teams-Favoriten-Ordner](issues/06-org-pinned-reads-the-favorites-folder.md)
