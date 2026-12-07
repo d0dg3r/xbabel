@@ -1,6 +1,6 @@
 # Feature Spec: Command Palette Search
 
-**Status:** ready-for-agent
+**Status:** done
 
 ## Problem Statement
 

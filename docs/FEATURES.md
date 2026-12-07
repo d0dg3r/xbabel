@@ -26,7 +26,7 @@ Diese vier Punkte stehen als Nächstes an (`P1` = Jetzt, `P2` = Danach, `P3` = S
 - [ ] `[P1]` **Today Wave 2: RSS- & News-Feeds** — Feed-Einbindung, Kategorien, Feed-Einstellungen und Lesestatus-Persistenz im **Today** Executive Briefing ([today-obsidian](specs/today-obsidian/spec.md))
 - [ ] `[P1]` **Obsidian-Craft-Feinschliff für die restlichen Haupt-Screens** — Kalender, Chats, Gruppen/Kanäle, Personen und Settings auf dasselbe visuelle & interaktive Niveau wie **Call** Cockpit und **Today** heben ([hub-obsidian-craft](specs/hub-obsidian-craft/spec.md))
 - [ ] `[P1]` **Echte Profilbilder & Team-/Channel-Logos** — Avatare von **Person**s sowie Logos/Icons von Teams, Gruppen und **Channel**s über die Provider laden, lokal cachen und in Chats, Gruppen, Kanälen, Personen, **Today** und **Call** Cockpit anzeigen ([people](specs/people/spec.md), [chats-groups-channels](specs/chats-groups-channels/spec.md))
-- [ ] `[P1]` **Befehlspalette: Chats, Kanäle und Personen** — `Ctrl+K` findet gecachte **Conversation**s, Teams-Org-**Channel**s und **Person**s und öffnet die bestehende Zeile ([command-palette-search](specs/command-palette-search/spec.md))
+- [x] `[P1]` **Befehlspalette: Chats, Kanäle und Personen** — `Ctrl+K` findet gecachte **Conversation**s, Teams-Org-**Channel**s und **Person**s und öffnet die bestehende Zeile ([command-palette-search](specs/command-palette-search/spec.md))
 - [ ] `[P1]` **Presence-Publikation an Provider** — Netzwerk-Schreibpfad (`PresenceProvider`-Publikation an Teams/Graph/weitere Provider) für die bestehende **Hub**-Presence-Regel ([tray-window](specs/tray-window/spec.md), [ADR-0027](adr/0027-one-presence-choice-for-publishing-accounts.md))
 
 ---
@@ -123,7 +123,7 @@ Die folgenden Bereiche sind im **Hub** bereits mit Fundament/Regelwerk umgesetzt
 - [ ] `[P3]` **Erweiterte Telefonie-Funktionen** — Halten (Hold), Makeln/Transfer, Call Park, Klingelton-Auswahl und optionale PBX-/BLF-Funktionen ([telephony-focus](specs/telephony-focus/spec.md), [telephony-live](specs/telephony-live/spec.md))
 
 ### Chat-Provider-Parität & Suche
-- [ ] `[P1]` **Befehlspalette: Chats, Kanäle und Personen** — `Ctrl+K` findet gecachte **Conversation**s, Teams-Org-**Channel**s und **Person**s und öffnet die bestehende Zeile ([command-palette-search](specs/command-palette-search/spec.md))
+- [x] `[P1]` **Befehlspalette: Chats, Kanäle und Personen** — `Ctrl+K` findet gecachte **Conversation**s, Teams-Org-**Channel**s und **Person**s und öffnet die bestehende Zeile ([command-palette-search](specs/command-palette-search/spec.md))
 - [ ] `[P2]` **Matrix-Tiefe** — Reaktionen, Bearbeiten, Antworten, Datei-Uploads, Spaces-Navigation, Passwort-/OIDC-Login und Element Call ([work-chats-matrix](specs/work-chats-matrix/spec.md))
 - [ ] `[P2]` **Slack-Tiefe** — Öffentliche Channels, Socket Mode (Echtzeit-Push), Antworten, Dateien, Reaktionen und Huddles ([work-chats-slack](specs/work-chats-slack/spec.md))
 - [ ] `[P2]` **Nextcloud-Talk-Tiefe** — Dateien, Reaktionen, Bearbeiten, OIDC-/Loopback-Login und natives Talk-VoIP ([work-chats-nextcloud-talk](specs/work-chats-nextcloud-talk/spec.md))
