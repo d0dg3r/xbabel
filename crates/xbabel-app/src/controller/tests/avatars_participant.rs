@@ -16,7 +16,12 @@ fn test_hub_with_avatar_cache() -> (HubController, tempfile::TempDir) {
     (hub, dir)
 }
 
-pub(super) fn direct(account: &str, id: &str, title: &str, participant_id: &str) -> ConversationSummary {
+pub(super) fn direct(
+    account: &str,
+    id: &str,
+    title: &str,
+    participant_id: &str,
+) -> ConversationSummary {
     ConversationSummary {
         id: id.into(),
         account_id: AccountId(account.into()),

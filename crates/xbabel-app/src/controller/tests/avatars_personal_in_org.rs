@@ -4,8 +4,8 @@
 
 use super::avatars_participant::direct;
 use super::avatars_personal::{
-    DIRK, DIRK_CHAT, PERSONAL, PersonalPage, dirk_request, hub_with_avatar_cache, live_personal, run_fetch,
-    runtime,
+    DIRK, DIRK_CHAT, PERSONAL, PersonalPage, dirk_request, hub_with_avatar_cache, live_personal,
+    run_fetch, runtime,
 };
 use super::*;
 use std::time::SystemTime;
@@ -48,7 +48,10 @@ fn hub_queues_consumer_participant_of_org_direct_against_connected_personal_acco
     assert_eq!(pending.len(), 1);
     assert_eq!(pending[0].source, dirk_request());
     assert_eq!(pending[0].cache_key, participant_avatar_cache_key(DIRK));
-    assert!(run_fetch(&mut hub, &pending[0], now), "a new photo is stored");
+    assert!(
+        run_fetch(&mut hub, &pending[0], now),
+        "a new photo is stored"
+    );
 
     hub.set_section(HubSection::Chats);
     let image = row_image(&hub, DIRK_ORG_CHAT).expect("the Org row resolves to the stored photo");
@@ -176,7 +179,10 @@ fn hub_queues_and_resolves_two_consumer_mris_of_one_person_each_on_its_own() {
         ]
     );
     assert_eq!(pending[0].cache_key, participant_avatar_cache_key(DIRK));
-    assert_eq!(pending[1].cache_key, participant_avatar_cache_key(DIRK_LEGACY));
+    assert_eq!(
+        pending[1].cache_key,
+        participant_avatar_cache_key(DIRK_LEGACY)
+    );
 
     assert!(run_fetch(&mut hub, &pending[0], now));
     // "PNG!" in base64 is "UE5HIQ=="
@@ -189,7 +195,10 @@ fn hub_queues_and_resolves_two_consumer_mris_of_one_person_each_on_its_own() {
     hub.set_section(HubSection::Chats);
     let personal_row = row_image(&hub, DIRK_CHAT).expect("Personal row photo");
     let org_row = row_image(&hub, DIRK_ORG_CHAT).expect("Org row photo");
-    assert_eq!(std::fs::read(&personal_row).expect("photo"), b"JPG!".to_vec());
+    assert_eq!(
+        std::fs::read(&personal_row).expect("photo"),
+        b"JPG!".to_vec()
+    );
     assert_eq!(std::fs::read(&org_row).expect("photo"), b"PNG!".to_vec());
     assert!(hub.take_pending_avatar_fetches(now).is_empty());
 }

@@ -142,7 +142,11 @@ pub(super) fn hub_with_avatar_cache() -> (HubController, tempfile::TempDir) {
 }
 
 /// Run what the background worker runs: the Provider's fetcher, then apply its answer.
-pub(super) fn run_fetch(hub: &mut HubController, req: &PendingAvatarFetch, now: SystemTime) -> bool {
+pub(super) fn run_fetch(
+    hub: &mut HubController,
+    req: &PendingAvatarFetch,
+    now: SystemTime,
+) -> bool {
     let fetcher = hub
         .provider_avatar_fetcher(req)
         .expect("the Personal Provider supplies the fetcher");
