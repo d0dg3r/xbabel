@@ -22,7 +22,7 @@ pub(crate) use xbabel_calendar::sync::{
 pub(crate) use xbabel_core::{
     AccountId, AddressBookProvider, CONVERSATION_ARCHIVE_PAGE_CAP, CalendarSourceKind,
     CallProvider, CallState, ChannelSummary, ChatLine, ChatProvider, ContextFilter, ContextKind,
-    ConversationKind, ConversationSummary, MeetingLink, MeetingPlatform, PersonMailIndex,
+    ConversationKind, ConversationSummary, MeetingLink, MeetingPlatform, PersonId, PersonMailIndex,
     PresenceProvider, PresenceStatus, ProviderError, ProviderKind, RsvpStatus, SessionHealth,
     UnifiedEvent, detect_meeting_platform,
 };
@@ -147,6 +147,26 @@ pub enum PaletteItem {
         subtitle: String,
         has_meeting_link: bool,
     },
+    Conversation {
+        conversation_id: String,
+        account_id: AccountId,
+        title: String,
+        subtitle: String,
+        badge: &'static str,
+    },
+    Channel {
+        channel_id: String,
+        account_id: AccountId,
+        title: String,
+        subtitle: String,
+        badge: &'static str,
+    },
+    Person {
+        person_id: PersonId,
+        title: String,
+        subtitle: String,
+        badge: &'static str,
+    },
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -158,6 +178,9 @@ pub enum PaletteOutcome {
     JumpedToEvent(String),
     JumpedToday,
     NoNextMeeting,
+    OpenedConversation,
+    OpenedChannel,
+    OpenedPerson,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
