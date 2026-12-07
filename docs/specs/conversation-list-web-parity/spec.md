@@ -1,6 +1,6 @@
 # Feature Spec: Conversation List Web Parity
 
-**Status:** `ready-for-agent`. Six tickets under `issues/`: 01 ∥ 02 ∥ 03 ∥ 04 ∥ 05 ∥ 06. 05 and 06 come from the live check after 01–04 (2026-12-08). Decisions: [ADR-0033](../../adr/0033-conversation-list-follows-the-teams-web-window.md), which replaces part of [ADR-0022](../../adr/0022-bounded-conversation-list-archive.md).
+**Status:** done. Six tickets under `issues/`: 01 ∥ 02 ∥ 03 ∥ 04 ∥ 05 ∥ 06. 05 and 06 come from the live check after 01–04 (2026-12-08). Decisions: [ADR-0033](../../adr/0033-conversation-list-follows-the-teams-web-window.md), which replaces part of [ADR-0022](../../adr/0022-bounded-conversation-list-archive.md).
 
 ## Problem Statement
 
@@ -34,6 +34,7 @@ The Chats and Groups lists follow the web client (ADR-0033). The Org **Provider*
 - **Org deleted chat.** `clearHistoryTime` joins `unpinnedTime` / `historyHiddenTime` as a hide time: the row is hidden while its last message is not newer than the latest of them.
 - **Personal filter.** The CSA row's `hidden: true` and `isEmptyConversation: true` leave the Personal listing, like empty meetings already leave the Org listing.
 - **Cache.** A full Personal snapshot and an Org newest page that drop a **Conversation** delete it from the store, not only from memory.
+- **Pinned (Org).** `properties.favorite` or the CSA folder «Favorites», which new Teams writes instead. A failed folder read counts as not pinned.
 - **Window.** 183 days between a **Conversation**'s latest message time (from its **Provider**) and the newest activity in the **Hub**; not the wall clock (ADR-0033). The **Hub** applies it in its visible **Conversation** list, beside the hidden rule, so Chats, Groups, the unread badges and **Today** read the same list. Pinned **Conversation**s and **Conversation**s without a known time are exempt.
 - **No Microsoft tokens or cookies on disk** (ADR-0004 / ADR-0018). Nothing here writes new state to Teams.
 

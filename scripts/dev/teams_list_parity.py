@@ -2,12 +2,14 @@
 """Verdict for scripts/dev/teams-list-parity.sh: does the Hub list match the Teams web client?
 
 Usage: teams_list_parity.py <work-dir>
-Reads raw_org.jsonl, raw_personal.jsonl, web_org_ids.txt, hub_org_ids.txt, hub_personal_ids.txt.
+Reads raw_org.jsonl, org_favorites.txt, raw_personal.jsonl, web_org_ids.txt, hub_org_ids.txt, hub_personal_ids.txt.
 
 Org: models what the Hub displays (cache rows minus Teams-hidden rows minus the
 ADR-0033 window) and diffs it against the chat ids the web client renders.
-The model mirrors conversation_row_is_hidden (org_message_io.rs) and
-conversation_in_web_window (chat_list.rs); change it when they change.
+The model mirrors conversation_row_is_hidden (org_message_io.rs),
+conversation_in_web_window (chat_list.rs) and the Org pinned flag
+(`properties.favorite` or the CSA Favorites folder, org_listing.rs);
+change it when they change.
 Personal: the web tree is not readable yet, so it checks the cache against the
 CSA rows (hidden, empty, stale).
 Exit 0 = green, 1 = red.
@@ -54,16 +56,22 @@ def is_chat(row):
     return (row.get("threadProperties") or {}).get("threadType") != "space"
 
 
+def org_pinned(row):
+    return (row.get("properties") or {}).get("favorite") == "true" or row["id"] in favorites
+
+
 red = False
 org, web, hub_org = rows("raw_org.jsonl"), set(ids("web_org_ids.txt")), ids("hub_org_ids.txt")
+favorites = set(ids("org_favorites.txt"))
 listed = [org[i] for i in hub_org if i in org and not org_hidden(org[i])]
 newest = max((a for a in map(last_activity, listed) if a), default=None)
 shown = {r["id"] for r in listed
-         if (r.get("properties") or {}).get("favorite") == "true"
+         if org_pinned(r)
          or last_activity(r) is None or newest is None or last_activity(r) >= newest - WINDOW_MS}
 web_chats = {i for i in web if i in org and is_chat(org[i])}
 extra, missing = sorted(shown - web), sorted(web_chats - shown)
 print(f"org: hub cache {len(hub_org)} | hub display {len(shown)} | web chats {len(web_chats)}"
+      f" | favorites folder {len(favorites)}"
       f" | web ids chatsvc does not list {len(web - set(org))}")
 for label, group in (("shown by the hub, not by web", extra), ("shown by web, not by the hub", missing)):
     for conversation_id in group:

@@ -123,3 +123,81 @@ fn a_direct_without_a_known_activity_time_stays_listed() {
         .collect();
     assert_eq!(ids, ["19:cold"]);
 }
+
+/// Org chatsvc and CSA by URL: a fresh Direct, a Direct 184 days older, and a Favorites
+/// folder that holds the older one. No row carries `properties.favorite`.
+#[derive(Clone)]
+struct FolderFavorite;
+
+impl xbabel_teams::teams_engine::chatsvc::messages::MessageTransport for FolderFavorite {
+    async fn send(
+        &self,
+        request: xbabel_teams::teams_engine::session::Request,
+    ) -> xbabel_teams::teams_engine::chatsvc::Result<xbabel_teams::teams_engine::session::ApiResponse>
+    {
+        let direct = |id: &str, arrived: &str| {
+            serde_json::json!({
+                "id": id,
+                "threadProperties": { "productThreadType": "OneToOneChat", "topic": id },
+                "properties": { "alerts": "0" },
+                "lastMessage": { "content": "hello", "originalarrivaltime": arrived }
+            })
+        };
+        let body = if request.url.contains("/conversationFolders") {
+            serde_json::json!({
+                "folderHierarchyVersion": 1,
+                "conversationFolders": [{
+                    "id": "t~u~Favorites",
+                    "folderType": "Favorites",
+                    "conversationFolderItems": [{ "conversationId": "19:favorite_me@unq.gbl.spaces" }]
+                }]
+            })
+        } else if request.url.contains("/users/ME/conversations?") {
+            serde_json::json!({
+                "conversations": [
+                    direct("19:newest_me@unq.gbl.spaces", "2001-09-09T01:46:40Z"),
+                    direct("19:favorite_me@unq.gbl.spaces", "2001-03-09T01:46:40Z"),
+                ],
+                "_metadata": {}
+            })
+        } else {
+            serde_json::json!({"value": []})
+        };
+        Ok(xbabel_teams::teams_engine::session::ApiResponse {
+            status: 200,
+            body,
+            retry_after: None,
+        })
+    }
+}
+
+#[test]
+fn a_favorite_from_the_teams_folder_stays_listed_184_days_before_the_newest_activity() {
+    let runtime = tokio::runtime::Builder::new_multi_thread()
+        .enable_all()
+        .build()
+        .expect("tokio runtime");
+    let mut provider = runtime
+        .block_on(TeamsOrgLibraryChat::fetch_with_transport(
+            FolderFavorite,
+            AccountId("teams-org".into()),
+            "emea",
+            "account-mri",
+        ))
+        .expect("Org provider");
+    runtime.block_on(provider.follow_favorites_folder());
+    let hub = org_hub_with(provider);
+
+    let ids: Vec<_> = hub
+        .chat_list_rows()
+        .into_iter()
+        .map(|row| row.conversation_id)
+        .collect();
+    assert_eq!(
+        ids,
+        [
+            "19:favorite_me@unq.gbl.spaces",
+            "19:newest_me@unq.gbl.spaces"
+        ]
+    );
+}

@@ -464,6 +464,13 @@ impl MessageTransport for SessionPageTransport {
             )
             .await;
         }
+        if request.url.contains("/api/csa/") {
+            return CsaTransport::send(
+                &chatsvc::pins::SessionTransport::new(&self.session),
+                request,
+            )
+            .await;
+        }
         if request.url.contains("/api/mt/") {
             return CsaTransport::send(
                 &chatsvc::pins::SessionTransport::with_scope(
@@ -480,7 +487,7 @@ impl MessageTransport for SessionPageTransport {
     }
 }
 
-pub(super) struct AsCsa<T>(T);
+pub(super) struct AsCsa<T>(pub(super) T);
 
 impl<T: MessageTransport + Sync> CsaTransport for AsCsa<T> {
     async fn send(&self, request: Request) -> chatsvc::Result<ApiResponse> {

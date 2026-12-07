@@ -1,6 +1,8 @@
-//! Read-only: every raw Org chatsvc conversation row (all pages) as JSON lines to $DUMP_PATH.
+//! Read-only: every raw Org chatsvc conversation row (all pages) as JSON lines to $DUMP_PATH,
+//! and with $FAVORITES_PATH the CSA Favorites folder ids, one per line (empty when the read
+//! fails, as the Hub then counts nothing as pinned).
 //! Used by `scripts/dev/teams-list-parity.sh`; see `docs/agents/teams-live-probes.md`.
-use chatsvc::ChatListing;
+use chatsvc::{ChatListing, Pins};
 use session::{DEFAULT_ENDPOINT, Session};
 use std::io::Write;
 
@@ -26,4 +28,18 @@ async fn main() {
         url = page.next_url;
     }
     println!("{pages} page(s), {rows} row(s) -> {path}");
+    if let Ok(path) = std::env::var("FAVORITES_PATH") {
+        let favorites = match Pins::new(&session).pinned_chats().await {
+            Ok(pinned) => pinned.chat_ids,
+            Err(err) => {
+                eprintln!("favorites folder not read: {err}");
+                Vec::new()
+            }
+        };
+        let mut out = std::fs::File::create(&path).expect("favorites file");
+        for id in &favorites {
+            writeln!(out, "{id}").expect("write");
+        }
+        println!("{} favorite(s) -> {path}", favorites.len());
+    }
 }
