@@ -235,3 +235,57 @@ async fn org_conversation_unread_uses_consumption_horizon_when_alerts_is_not_a_c
     assert_eq!(listed[0].unread_count, 1);
     assert_eq!(listed[1].unread_count, 0);
 }
+
+async fn org_provider_for_one_direct(
+    properties: Value,
+    last_arrival: &str,
+) -> xbabel_teams::org_chat::TeamsOrgLibraryChat {
+    let transport = SharedCanned(Arc::new(Canned {
+        answers: Mutex::new(
+            vec![json!({
+                "conversations": [{
+                    "id": "19:ada_me@unq.gbl.spaces",
+                    "threadProperties": { "productThreadType": "OneToOneChat", "topic": "Ada" },
+                    "properties": properties,
+                    "lastMessage": { "content": "hi", "imdisplayname": "Ada", "originalarrivaltime": last_arrival }
+                }]
+            })]
+            .into(),
+        ),
+    }));
+    xbabel_teams::org_chat::TeamsOrgLibraryChat::fetch_with_transport(
+        transport,
+        AccountId("teams-org".into()),
+        "emea",
+        "8:orgid:me",
+    )
+    .await
+    .expect("page")
+}
+
+#[tokio::test]
+async fn org_listing_hides_a_chat_deleted_in_teams() {
+    use xbabel_core::ChatProvider;
+
+    // Teams «Chat löschen» stamps clearHistoryTime with the last message's arrival (ms).
+    let provider = org_provider_for_one_direct(
+        json!({ "clearHistoryTime": "1785499262000" }),
+        "2026-07-31T12:01:02.0000000Z",
+    )
+    .await;
+
+    assert!(provider.conversation_hidden("19:ada_me@unq.gbl.spaces"));
+}
+
+#[tokio::test]
+async fn org_listing_shows_a_deleted_chat_again_after_a_new_message() {
+    use xbabel_core::ChatProvider;
+
+    let provider = org_provider_for_one_direct(
+        json!({ "clearHistoryTime": "1785499262000" }),
+        "2026-08-01T09:00:00.0000000Z",
+    )
+    .await;
+
+    assert!(!provider.conversation_hidden("19:ada_me@unq.gbl.spaces"));
+}

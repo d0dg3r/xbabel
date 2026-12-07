@@ -863,8 +863,8 @@ pub(crate) fn last_message_epochs(rows: &[Value]) -> impl Iterator<Item = (Strin
 }
 
 /// Teams hides a chat with `threadProperties.hidden` / `properties.hidden`, or with
-/// `unpinnedTime` / `historyHiddenTime` until a newer message arrives. `isHidden` is the
-/// older shape.
+/// `unpinnedTime` / `historyHiddenTime` until a newer message arrives. «Chat löschen»
+/// stamps `clearHistoryTime` the same way (ADR-0033). `isHidden` is the older shape.
 pub(super) fn conversation_row_is_hidden(row: &Value) -> bool {
     if row.get("isHidden").and_then(Value::as_bool) == Some(true) {
         return true;
@@ -872,12 +872,16 @@ pub(super) fn conversation_row_is_hidden(row: &Value) -> bool {
     if hidden_property_flag(row) == Some(true) {
         return true;
     }
-    let hidden_at = ["/properties/unpinnedTime", "/properties/historyHiddenTime"]
-        .into_iter()
-        .filter_map(|path| row.pointer(path))
-        .filter_map(|value| value.as_i64().or_else(|| value.as_str()?.parse().ok()))
-        .filter(|millis| *millis > 0)
-        .max();
+    let hidden_at = [
+        "/properties/unpinnedTime",
+        "/properties/historyHiddenTime",
+        "/properties/clearHistoryTime",
+    ]
+    .into_iter()
+    .filter_map(|path| row.pointer(path))
+    .filter_map(|value| value.as_i64().or_else(|| value.as_str()?.parse().ok()))
+    .filter(|millis| *millis > 0)
+    .max();
     let Some(hidden_at) = hidden_at else {
         return false;
     };
