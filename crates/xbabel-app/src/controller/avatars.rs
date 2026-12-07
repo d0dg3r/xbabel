@@ -150,7 +150,10 @@ impl HubController {
         {
             return Some(img.to_owned());
         }
-        if let Some(team_id) = channel.team_id.as_deref().filter(|id| !id.trim().is_empty())
+        if let Some(team_id) = channel
+            .team_id
+            .as_deref()
+            .filter(|id| !id.trim().is_empty())
             && let Some(path) = self.lookup_cached_avatar_path(&org_team_photo_cache_key(team_id))
         {
             return Some(path);

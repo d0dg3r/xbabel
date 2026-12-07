@@ -444,7 +444,6 @@ where
     }
 }
 
-
 /// Opening an Org **DirectoryPerson** creates a 1:1 **Conversation** with a **Participant** using a live `session::Session`.
 pub async fn open_org_directory_person_for_session(
     session: &session::Session,
@@ -583,4 +582,3 @@ pub async fn search_org_directory_people_for_session(
         .await;
     Ok(people)
 }
-

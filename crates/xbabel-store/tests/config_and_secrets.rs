@@ -286,7 +286,8 @@ active_end_hour = 18
 #[test]
 fn news_feed_url_normalizes_https_and_rejects_invalid_schemes() {
     assert_eq!(
-        xbabel_store::normalize_news_feed_url("  blog.rust-lang.org/feed.xml  ").expect("bare host"),
+        xbabel_store::normalize_news_feed_url("  blog.rust-lang.org/feed.xml  ")
+            .expect("bare host"),
         "https://blog.rust-lang.org/feed.xml"
     );
     assert_eq!(

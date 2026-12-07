@@ -55,7 +55,9 @@ impl NewsStore for SqliteHubStore {
                         published_epoch_secs = excluded.published_epoch_secs,
                         fetched_epoch_secs = excluded.fetched_epoch_secs",
                 )
-                .map_err(|err| StoreError::new(format!("prepare upsert news item failed: {err}")))?;
+                .map_err(|err| {
+                    StoreError::new(format!("prepare upsert news item failed: {err}"))
+                })?;
             for item in items {
                 stmt.execute(params![
                     feed_id,
@@ -148,9 +150,7 @@ impl NewsStore for SqliteHubStore {
         {
             let mut stmt = tx
                 .prepare("UPDATE news_items SET read = 1 WHERE feed_id = ?1 AND item_id = ?2")
-                .map_err(|err| {
-                    StoreError::new(format!("prepare mark news read failed: {err}"))
-                })?;
+                .map_err(|err| StoreError::new(format!("prepare mark news read failed: {err}")))?;
             for (feed_id, item_id) in keys {
                 total += stmt
                     .execute(params![feed_id, item_id])
@@ -167,8 +167,11 @@ impl NewsStore for SqliteHubStore {
             .conn
             .transaction()
             .map_err(|err| StoreError::new(format!("begin delete news feed tx failed: {err}")))?;
-        tx.execute("DELETE FROM news_items WHERE feed_id = ?1", params![feed_id])
-            .map_err(|err| StoreError::new(format!("delete news items failed: {err}")))?;
+        tx.execute(
+            "DELETE FROM news_items WHERE feed_id = ?1",
+            params![feed_id],
+        )
+        .map_err(|err| StoreError::new(format!("delete news items failed: {err}")))?;
         tx.execute(
             "DELETE FROM news_feed_state WHERE feed_id = ?1",
             params![feed_id],
@@ -222,7 +225,9 @@ impl NewsStore for SqliteHubStore {
                  FROM news_feed_state
                  ORDER BY feed_id ASC",
             )
-            .map_err(|err| StoreError::new(format!("prepare list news feed states failed: {err}")))?;
+            .map_err(|err| {
+                StoreError::new(format!("prepare list news feed states failed: {err}"))
+            })?;
         let rows = stmt
             .query_map([], row_to_news_feed_state)
             .map_err(|err| StoreError::new(format!("query news feed states failed: {err}")))?;

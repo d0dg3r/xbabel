@@ -78,10 +78,7 @@ fn parses_atom_1_feed_with_alternate_link_summary_and_timestamp() {
     assert_eq!(first.title, "Zero-Copy Parsing");
     assert_eq!(first.link, "https://example.com/posts/zero-copy");
     assert_eq!(first.published_epoch_secs, Some(1_777_716_900));
-    assert_eq!(
-        first.excerpt.as_deref(),
-        Some("Fast streaming XML & HTTP.")
-    );
+    assert_eq!(first.excerpt.as_deref(), Some("Fast streaming XML & HTTP."));
 
     let second = &parsed.items[1];
     assert_eq!(second.item_id, "tag:example.com,2026:entry-2");
@@ -363,11 +360,15 @@ fn sqlite_news_store_persists_feed_state_and_deletes_feed_data_on_removal() {
         .expect("delete nf-a data");
 
     assert_eq!(
-        store.get_news_feed_state("nf-a").expect("get deleted state"),
+        store
+            .get_news_feed_state("nf-a")
+            .expect("get deleted state"),
         None
     );
     assert_eq!(
-        store.list_news_feed_states().expect("list remaining states"),
+        store
+            .list_news_feed_states()
+            .expect("list remaining states"),
         vec![state_b]
     );
     let remaining_items = store.list_news_items().expect("list remaining items");

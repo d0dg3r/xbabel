@@ -48,12 +48,21 @@ fn today_news_section_filters_by_context_and_enabled_without_changing_chat_unrea
         .expect("now");
     let ts = now.timestamp() - 300;
     store
-        .upsert_news_items("feed-work", &[sample_item("feed-work", "w1", "Rust 1.90", ts, false)])
+        .upsert_news_items(
+            "feed-work",
+            &[sample_item("feed-work", "w1", "Rust 1.90", ts, false)],
+        )
         .expect("upsert work");
     store
         .upsert_news_items(
             "feed-personal",
-            &[sample_item("feed-personal", "p1", "Swiss Alps", ts - 60, false)],
+            &[sample_item(
+                "feed-personal",
+                "p1",
+                "Swiss Alps",
+                ts - 60,
+                false,
+            )],
         )
         .expect("upsert personal");
     store
@@ -132,16 +141,36 @@ fn today_news_section_filters_by_category_pill() {
         .expect("now");
     let ts = now.timestamp() - 120;
     store
-        .upsert_news_items("f-tech", &[sample_item("f-tech", "t1", "Kernel 7", ts, false)])
+        .upsert_news_items(
+            "f-tech",
+            &[sample_item("f-tech", "t1", "Kernel 7", ts, false)],
+        )
         .expect("upsert tech");
     store
-        .upsert_news_items("f-sec", &[sample_item("f-sec", "s1", "CVE Alert", ts - 10, false)])
+        .upsert_news_items(
+            "f-sec",
+            &[sample_item("f-sec", "s1", "CVE Alert", ts - 10, false)],
+        )
         .expect("upsert sec");
 
     let config = HubConfig {
         news_feeds: vec![
-            sample_feed("f-tech", Some("LWN"), "https://lwn.net/rss", Some("Tech"), ContextKind::Work, true),
-            sample_feed("f-sec", Some("CERT"), "https://cert.ch/rss", Some("Security"), ContextKind::Work, true),
+            sample_feed(
+                "f-tech",
+                Some("LWN"),
+                "https://lwn.net/rss",
+                Some("Tech"),
+                ContextKind::Work,
+                true,
+            ),
+            sample_feed(
+                "f-sec",
+                Some("CERT"),
+                "https://cert.ch/rss",
+                Some("Security"),
+                ContextKind::Work,
+                true,
+            ),
         ],
         ..HubConfig::default()
     };
@@ -213,7 +242,15 @@ fn today_news_section_caps_initial_page_at_15_and_expands() {
         .expect("now");
     let base = now.timestamp() - 10_000;
     let items: Vec<NewsItem> = (0..20)
-        .map(|i| sample_item("f1", &format!("id-{i:02}"), &format!("Headline {i}"), base + i * 60, false))
+        .map(|i| {
+            sample_item(
+                "f1",
+                &format!("id-{i:02}"),
+                &format!("Headline {i}"),
+                base + i * 60,
+                false,
+            )
+        })
         .collect();
     store.upsert_news_items("f1", &items).expect("upsert 20");
 
@@ -277,7 +314,13 @@ fn opening_a_today_news_item_invokes_url_opener_and_persists_read_state() {
     store
         .upsert_news_items(
             "f1",
-            &[sample_item("f1", "a1", "Deep Dive", now.timestamp() - 60, false)],
+            &[sample_item(
+                "f1",
+                "a1",
+                "Deep Dive",
+                now.timestamp() - 60,
+                false,
+            )],
         )
         .expect("upsert");
     let config = HubConfig {
@@ -320,7 +363,13 @@ fn toggling_a_today_news_item_read_state_flips_and_persists() {
     store
         .upsert_news_items(
             "f1",
-            &[sample_item("f1", "a1", "Toggle Me", now.timestamp() - 60, false)],
+            &[sample_item(
+                "f1",
+                "a1",
+                "Toggle Me",
+                now.timestamp() - 60,
+                false,
+            )],
         )
         .expect("upsert");
     let config = HubConfig {
@@ -336,10 +385,18 @@ fn toggling_a_today_news_item_read_state_flips_and_persists() {
     };
     let mut hub = HubController::boot(config, Box::new(store)).expect("boot");
 
-    assert_eq!(hub.toggle_today_news_item_read("f1", "a1").expect("toggle 1"), Some(true));
+    assert_eq!(
+        hub.toggle_today_news_item_read("f1", "a1")
+            .expect("toggle 1"),
+        Some(true)
+    );
     assert_eq!(hub.today_news_section(now).unread_count, 0);
 
-    assert_eq!(hub.toggle_today_news_item_read("f1", "a1").expect("toggle 2"), Some(false));
+    assert_eq!(
+        hub.toggle_today_news_item_read("f1", "a1")
+            .expect("toggle 2"),
+        Some(false)
+    );
     assert_eq!(hub.today_news_section(now).unread_count, 1);
 
     let reopened = SqliteHubStore::open(&db_path).expect("reopen");
@@ -368,14 +425,34 @@ fn marking_all_today_news_read_marks_only_visible_items_in_sqlite() {
     store
         .upsert_news_items(
             "f-personal",
-            &[sample_item("f-personal", "p1", "Personal 1", ts - 20, false)],
+            &[sample_item(
+                "f-personal",
+                "p1",
+                "Personal 1",
+                ts - 20,
+                false,
+            )],
         )
         .expect("upsert personal");
 
     let config = HubConfig {
         news_feeds: vec![
-            sample_feed("f-tech", Some("Tech"), "https://tech.example.com/rss", Some("Tech"), ContextKind::Work, true),
-            sample_feed("f-personal", Some("Home"), "https://home.example.com/rss", Some("Home"), ContextKind::Personal, true),
+            sample_feed(
+                "f-tech",
+                Some("Tech"),
+                "https://tech.example.com/rss",
+                Some("Tech"),
+                ContextKind::Work,
+                true,
+            ),
+            sample_feed(
+                "f-personal",
+                Some("Home"),
+                "https://home.example.com/rss",
+                Some("Home"),
+                ContextKind::Personal,
+                true,
+            ),
         ],
         ..HubConfig::default()
     };
@@ -420,7 +497,10 @@ fn adding_a_today_news_feed_normalizes_url_assigns_context_and_persists() {
         hub.add_today_news_feed("javascript:alert(1)", None, None)
             .is_err()
     );
-    assert!(hub.add_today_news_feed("file:///etc/passwd", None, None).is_err());
+    assert!(
+        hub.add_today_news_feed("file:///etc/passwd", None, None)
+            .is_err()
+    );
 
     // ContextFilter::All maps to ContextKind::Work; bare host gets https:// prepended.
     hub.set_context_filter(ContextFilter::All);
@@ -444,7 +524,10 @@ fn adding_a_today_news_feed_normalizes_url_assigns_context_and_persists() {
 
     let reloaded = xbabel_store::load_config(&config_path).expect("reload config");
     assert_eq!(reloaded.news_feeds.len(), 2);
-    assert_eq!(reloaded.news_feeds[0].url, "https://blog.rust-lang.org/feed.xml");
+    assert_eq!(
+        reloaded.news_feeds[0].url,
+        "https://blog.rust-lang.org/feed.xml"
+    );
     assert_eq!(reloaded.news_feeds[1].context, ContextKind::Personal);
 }
 
