@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Zweck: Einheitliches xbabel-Qualitätsgate (Tests, Clippy, --check).
+# Zweck: Einheitliches xbabel-Qualitätsgate (rustfmt, Tests, Clippy, --check).
 # Aufruf: ./scripts/quality-gate.sh
 # Kontext: AGENTS.md / CI / optionales Pre-Commit; Agenten und Menschen nutzen denselben Pfad.
 set -euo pipefail
@@ -12,6 +12,11 @@ cd "$ROOT"
 # shellcheck source=scripts/lib/cargo-lock.sh
 source "$ROOT/scripts/lib/cargo-lock.sh"
 xbabel_cargo_lock quality-gate
+
+# rustfmt zuerst: Ein formatierter Baum macht `cargo fmt` für Agenten gefahrlos
+# (sonst formatiert es fremde Dateien mit).
+echo "[quality-gate] cargo fmt --all -- --check"
+cargo fmt --all -- --check
 
 echo "[quality-gate] cargo test --workspace --locked"
 cargo test --workspace --locked
