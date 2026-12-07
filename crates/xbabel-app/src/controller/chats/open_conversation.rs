@@ -265,6 +265,7 @@ impl HubController {
             &open.lines,
             &peer,
             &own,
+            self.resolve_open_stream_header_image(&open.conversation_id),
         ))
     }
 

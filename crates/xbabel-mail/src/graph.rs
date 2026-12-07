@@ -24,6 +24,8 @@ pub enum GraphPhotoTarget<'a> {
     Contact(&'a str),
     /// Entra / Microsoft 365 directory user photo (`users/{id}/photos/240x240/$value`).
     User(&'a str),
+    /// Microsoft 365 Group / Teams logo (`groups/{id}/photo/$value`).
+    Group(&'a str),
 }
 
 /// Raw image bytes and MIME type returned by Microsoft Graph photo endpoints.
@@ -48,7 +50,13 @@ pub fn fetch_graph_person_photo_bytes(
             format!("{base}/contacts/{}/photo/$value", urlencoding_path(id))
         }
         GraphPhotoTarget::User(id) => {
-            format!("{base}/users/{}/photos/240x240/$value", urlencoding_path(id))
+            format!(
+                "{base}/users/{}/photos/240x240/$value",
+                urlencoding_path(id)
+            )
+        }
+        GraphPhotoTarget::Group(id) => {
+            format!("{base}/groups/{}/photo/$value", urlencoding_path(id))
         }
     };
     let resp = http_client()?
@@ -75,6 +83,42 @@ pub fn fetch_graph_person_photo_bytes(
     let bytes = resp
         .bytes()
         .map_err(|err| format!("Graph photo read failed: {err}"))?
+        .to_vec();
+    if bytes.is_empty() {
+        return Ok(None);
+    }
+    Ok(Some(GraphPhotoBytes {
+        bytes,
+        content_type,
+    }))
+}
+
+/// Fetch raw photo bytes from a direct HTTPS avatar URL (e.g. Google People `photos[].url`).
+///
+/// Returns `Ok(None)` on HTTP `404` or empty body, and `Err(...)` for transient/HTTP failures.
+pub fn fetch_remote_photo_bytes(url: &str) -> Result<Option<GraphPhotoBytes>, String> {
+    let resp = http_client()?
+        .get(url)
+        .send()
+        .map_err(|err| format!("Remote photo HTTP failed: {err}"))?;
+    let status = resp.status();
+    if status == reqwest::StatusCode::NOT_FOUND {
+        return Ok(None);
+    }
+    if !status.is_success() {
+        return Err(format!("Remote photo HTTP {}", status.as_u16()));
+    }
+    let content_type = resp
+        .headers()
+        .get(reqwest::header::CONTENT_TYPE)
+        .and_then(|value| value.to_str().ok())
+        .map(str::trim)
+        .filter(|value| !value.is_empty())
+        .unwrap_or("image/jpeg")
+        .to_string();
+    let bytes = resp
+        .bytes()
+        .map_err(|err| format!("Remote photo read failed: {err}"))?
         .to_vec();
     if bytes.is_empty() {
         return Ok(None);

@@ -1,5 +1,6 @@
 //! Desktop Hub entrypoint (GPUI 3-zone shell backed by `HubController`).
 
+mod avatar_worker;
 mod babelfish;
 mod call_pictures;
 mod computer_call_devices;
@@ -676,6 +677,7 @@ impl XbabelHubView {
                         let presence_changed = view.hub.apply_background_direct_presence();
                         view.hub.request_open_thread_media();
                         let media_changed = view.apply_background_chat_media();
+                        view.poll_background_avatars(cx);
                         if inbox_changed || directory_changed || presence_changed || media_changed {
                             cx.notify();
                         }
@@ -750,28 +752,6 @@ impl XbabelHubView {
         .detach();
 
         view
-    }
-
-    fn apply_background_chat_media(&mut self) -> bool {
-        let fetched = self.hub.take_loaded_chat_media();
-        if fetched.is_empty() {
-            return false;
-        }
-        let mut changed = false;
-        for (url, result) in fetched {
-            let item = match result {
-                Ok(bytes) => match detect_image_format(&bytes) {
-                    Some(format) => {
-                        ChatMediaItem::Ready(std::sync::Arc::new(Image::from_bytes(format, bytes)))
-                    }
-                    None => ChatMediaItem::Failed,
-                },
-                Err(_) => ChatMediaItem::Failed,
-            };
-            self.chat_media.insert(url, item);
-            changed = true;
-        }
-        changed
     }
 
     pub(crate) fn sync_call_pictures(&mut self, cx: &mut Context<Self>) {

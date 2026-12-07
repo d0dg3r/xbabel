@@ -13,18 +13,22 @@ struct RememberedOpen {
 }
 
 /// One open **Conversation** or **Channel** ready to paint: title, messages, and each **CodeBlock** on its message.
+#[derive(Debug, Clone, PartialEq, Eq)]
 pub(crate) struct PreparedStream {
     pub id: String,
     pub title: String,
+    pub header_image: Option<String>,
     pub messages: Vec<PreparedMessage>,
 }
 
+#[derive(Debug, Clone, PartialEq, Eq)]
 pub(crate) struct PreparedMessage {
     pub body: String,
     pub from_self: bool,
     pub grouped: bool,
     pub author_label: String,
     pub initials: String,
+    pub sender_image: Option<String>,
     pub edited: bool,
     pub deleted: bool,
     pub parts: Vec<MessagePart>,
@@ -71,21 +75,27 @@ impl Stream {
         lines: &[ChatLine],
         peer: &str,
         own: &str,
+        header_image: Option<String>,
     ) -> PreparedStream {
         let peer_initials = super::frame::initials_from_name(peer);
         let own_initials = super::frame::initials_from_name(own);
         PreparedStream {
             id: id.to_string(),
             title: title.to_string(),
+            header_image: header_image.clone(),
             messages: lines
                 .iter()
                 .enumerate()
                 .map(|(idx, line)| {
                     let grouped = idx > 0 && lines[idx - 1].from_self == line.from_self;
-                    let (author_label, initials) = if line.from_self {
-                        (own.to_string(), own_initials.clone())
+                    let (author_label, initials, sender_image) = if line.from_self {
+                        (own.to_string(), own_initials.clone(), None)
                     } else {
-                        (peer.to_string(), peer_initials.clone())
+                        (
+                            peer.to_string(),
+                            peer_initials.clone(),
+                            header_image.clone(),
+                        )
                     };
                     PreparedMessage {
                         body: line.body.clone(),
@@ -93,6 +103,7 @@ impl Stream {
                         grouped,
                         author_label,
                         initials,
+                        sender_image,
                         edited: line.edited,
                         deleted: line.deleted,
                         parts: line.parts.clone(),
@@ -339,6 +350,7 @@ impl Stream {
             &open.lines,
             &open.title,
             &open.title,
+            None,
         ))
     }
 

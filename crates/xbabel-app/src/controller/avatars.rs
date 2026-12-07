@@ -1,0 +1,445 @@
+use std::time::SystemTime;
+use xbabel_core::normalize_email;
+use xbabel_store::{AvatarCache, AvatarLookup};
+use xbabel_teams::org_chat::{org_profile_photo_cache_key, org_team_photo_cache_key};
+
+use super::*;
+
+/// Where a background avatar or team-logo fetch should pull image bytes from.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum AvatarFetchSource {
+    /// Microsoft Teams Org user profile photo (`users/{user_id}/photos/240x240/$value`).
+    TeamsOrgUser {
+        account_id: AccountId,
+        user_id: String,
+    },
+    /// Microsoft Teams Org Team/Group logo (`groups/{team_id}/photo/$value`).
+    TeamsOrgTeam {
+        account_id: AccountId,
+        team_id: String,
+    },
+    /// Microsoft Graph user/contact photo resolved by email via an Org/Outlook token.
+    GraphUserByEmail {
+        account_id: AccountId,
+        email: String,
+    },
+    /// Public or signed image URL (e.g. Google People `photos[].url`).
+    RemoteUrl { url: String },
+}
+
+/// One deduplicated avatar or team-logo fetch request queued for background execution.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct PendingAvatarFetch {
+    pub cache_key: String,
+    pub source: AvatarFetchSource,
+}
+
+/// Raw image bytes returned by a background avatar fetch.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct FetchedAvatarBytes {
+    pub bytes: Vec<u8>,
+    pub content_type: String,
+}
+
+#[cfg(not(test))]
+pub(super) fn default_avatar_cache() -> AvatarCache {
+    AvatarCache::open_default()
+        .unwrap_or_else(|_| AvatarCache::new(std::env::temp_dir().join("xbabel-avatars")))
+}
+
+#[cfg(test)]
+pub(super) fn default_avatar_cache() -> AvatarCache {
+    use std::sync::atomic::{AtomicU64, Ordering};
+    static SEQ: AtomicU64 = AtomicU64::new(0);
+    let n = SEQ.fetch_add(1, Ordering::Relaxed);
+    AvatarCache::new(
+        std::env::temp_dir().join(format!("xbabel-test-avatars-{}-{n}", std::process::id())),
+    )
+}
+
+pub(crate) fn is_remote_url(value: &str) -> bool {
+    value.starts_with("http://") || value.starts_with("https://")
+}
+
+pub(crate) fn url_avatar_cache_key(url: &str) -> String {
+    format!("url:{url}")
+}
+
+pub(crate) fn person_email_avatar_cache_key(email: &str) -> String {
+    format!("person:email:{}", normalize_email(email))
+}
+
+impl HubController {
+    /// Replace the local [`AvatarCache`] backing avatar and team-logo lookups.
+    #[cfg(test)]
+    pub fn set_avatar_cache(&mut self, cache: AvatarCache) {
+        self.avatar_cache = cache;
+        self.avatar_in_flight.clear();
+    }
+
+    /// Borrow the local [`AvatarCache`].
+    #[cfg(test)]
+    pub fn avatar_cache(&self) -> &AvatarCache {
+        &self.avatar_cache
+    }
+
+    pub(super) fn lookup_cached_avatar_path(&self, key: &str) -> Option<String> {
+        match self.avatar_cache.lookup(key, SystemTime::now()) {
+            AvatarLookup::Hit(path) => Some(path.to_string_lossy().into_owned()),
+            AvatarLookup::NegativeHit | AvatarLookup::Miss => None,
+        }
+    }
+
+    /// Immediately resolve a local avatar path (or provider-supplied image) for a **Conversation**.
+    pub(crate) fn resolve_conversation_image(&self, chat: &ConversationSummary) -> Option<String> {
+        if let Some(supplied) = self
+            .chat_providers
+            .iter()
+            .find(|provider| provider.account_id() == &chat.account_id)
+            .and_then(|provider| provider.supplied_conversation_image(&chat.id))
+        {
+            return Some(supplied);
+        }
+        if let Some(participant_id) = chat.direct_participant_id.as_deref() {
+            let normalized = Self::presence_participant_key(participant_id);
+            let key = org_profile_photo_cache_key(&normalized);
+            if let Some(path) = self.lookup_cached_avatar_path(&key) {
+                return Some(path);
+            }
+            if participant_id != normalized {
+                let raw_key = org_profile_photo_cache_key(participant_id);
+                if let Some(path) = self.lookup_cached_avatar_path(&raw_key) {
+                    return Some(path);
+                }
+            }
+        }
+        if let Some(email) = chat.direct_participant_email.as_deref() {
+            if let Some(person) = self.person_mail_index.resolve_by_email(email)
+                && let Some(path) = self.resolve_person_avatar(person)
+            {
+                return Some(path);
+            }
+            if let Some(path) =
+                self.lookup_cached_avatar_path(&person_email_avatar_cache_key(email))
+            {
+                return Some(path);
+            }
+        }
+        None
+    }
+
+    /// Immediately resolve a local team/channel logo path for a **Channel**.
+    pub(crate) fn resolve_channel_image(&self, channel: &ChannelSummary) -> Option<String> {
+        if let Some(img) = channel.image.as_deref()
+            && !img.trim().is_empty()
+            && !is_remote_url(img)
+        {
+            return Some(img.to_owned());
+        }
+        if let Some(path) = self.lookup_cached_avatar_path(&org_team_photo_cache_key(&channel.id)) {
+            return Some(path);
+        }
+        if let Some(img) = channel.image.as_deref()
+            && is_remote_url(img)
+        {
+            return self.lookup_cached_avatar_path(&url_avatar_cache_key(img));
+        }
+        None
+    }
+
+    /// Immediately resolve a local avatar path for a **Person**.
+    pub(crate) fn resolve_person_avatar(&self, person: &xbabel_core::Person) -> Option<String> {
+        if let Some(img) = person.image.as_deref()
+            && !img.trim().is_empty()
+        {
+            if !is_remote_url(img) {
+                return Some(img.to_owned());
+            }
+            if let Some(path) = self.lookup_cached_avatar_path(&url_avatar_cache_key(img)) {
+                return Some(path);
+            }
+        }
+        for email in &person.emails {
+            if let Some(path) =
+                self.lookup_cached_avatar_path(&person_email_avatar_cache_key(email))
+            {
+                return Some(path);
+            }
+        }
+        for email in &person.emails {
+            let norm = normalize_email(email);
+            if let Some(chat) = self.cached_conversations.iter().find(|c| {
+                c.direct_participant_email
+                    .as_deref()
+                    .is_some_and(|e| normalize_email(e) == norm)
+            }) && let Some(pid) = chat.direct_participant_id.as_deref()
+                && let Some(path) = self.lookup_cached_avatar_path(&org_profile_photo_cache_key(
+                    &Self::presence_participant_key(pid),
+                ))
+            {
+                return Some(path);
+            }
+        }
+        None
+    }
+
+    /// Immediately resolve the header image for an open **Conversation** or **Channel**.
+    pub(crate) fn resolve_open_stream_header_image(&self, id: &str) -> Option<String> {
+        if let Some(chat) = self.conversation_for(id) {
+            return self.resolve_conversation_image(chat);
+        }
+        if let Some(channel) = self.cached_channels.iter().find(|c| c.id == id) {
+            return self.resolve_channel_image(channel);
+        }
+        None
+    }
+
+    /// Immediately resolve a local avatar path for a call **Participant** (tile or chip).
+    pub(crate) fn resolve_participant_avatar(
+        &self,
+        participant_id: &str,
+        email: Option<&str>,
+    ) -> Option<String> {
+        let normalized = Self::presence_participant_key(participant_id);
+        if let Some(path) =
+            self.lookup_cached_avatar_path(&org_profile_photo_cache_key(&normalized))
+        {
+            return Some(path);
+        }
+        if participant_id != normalized
+            && let Some(path) =
+                self.lookup_cached_avatar_path(&org_profile_photo_cache_key(participant_id))
+        {
+            return Some(path);
+        }
+        if let Some(email) = email {
+            if let Some(person) = self.person_mail_index.resolve_by_email(email)
+                && let Some(path) = self.resolve_person_avatar(person)
+            {
+                return Some(path);
+            }
+            if let Some(path) =
+                self.lookup_cached_avatar_path(&person_email_avatar_cache_key(email))
+            {
+                return Some(path);
+            }
+        }
+        if let Some(chat) = self.cached_conversations.iter().find(|c| {
+            c.direct_participant_id
+                .as_deref()
+                .is_some_and(|pid| Self::presence_participant_key(pid) == normalized)
+        }) {
+            return self.resolve_conversation_image(chat);
+        }
+        None
+    }
+
+    pub(super) fn cockpit_participant_chips(
+        &self,
+        active: Option<&xbabel_core::Participant>,
+    ) -> Vec<CockpitParticipantChip> {
+        let participants = self.active_call_participants();
+        if participants.len() <= 1 {
+            return Vec::new();
+        }
+        let active_id = active.map(|p| p.id.as_str());
+        participants
+            .into_iter()
+            .map(|p| {
+                let selected = Some(p.id.as_str()) == active_id;
+                let image = self.resolve_participant_avatar(&p.id, p.email.as_deref());
+                CockpitParticipantChip {
+                    id: p.id,
+                    display_name: p.display_name,
+                    email: p.email,
+                    image,
+                    selected,
+                }
+            })
+            .collect()
+    }
+
+    /// Drain deduplicated missing avatar/logo fetches across Chats, Channels, People, Today, and Call Cockpit.
+    ///
+    /// Skips fresh [`AvatarLookup::Hit`], active 24h [`AvatarLookup::NegativeHit`], and keys already in flight.
+    pub fn take_pending_avatar_fetches(&mut self, now: SystemTime) -> Vec<PendingAvatarFetch> {
+        let mut candidates: Vec<PendingAvatarFetch> = Vec::new();
+        let graph_account_id = self.first_graph_avatar_account();
+
+        for chat in &self.cached_conversations {
+            if chat.kind == ConversationKind::Direct
+                && self.provider_of_account(&chat.account_id) == ProviderKind::TeamsOrg
+                && let Some(pid) = chat.direct_participant_id.as_deref()
+            {
+                let user_id = Self::presence_participant_key(pid);
+                if !user_id.is_empty() {
+                    candidates.push(PendingAvatarFetch {
+                        cache_key: org_profile_photo_cache_key(&user_id),
+                        source: AvatarFetchSource::TeamsOrgUser {
+                            account_id: chat.account_id.clone(),
+                            user_id,
+                        },
+                    });
+                }
+            }
+        }
+
+        for channel in &self.cached_channels {
+            if self.provider_of_account(&channel.account_id) == ProviderKind::TeamsOrg
+                && !channel.id.is_empty()
+            {
+                candidates.push(PendingAvatarFetch {
+                    cache_key: org_team_photo_cache_key(&channel.id),
+                    source: AvatarFetchSource::TeamsOrgTeam {
+                        account_id: channel.account_id.clone(),
+                        team_id: channel.id.clone(),
+                    },
+                });
+            }
+        }
+
+        for person in self.person_mail_index.people() {
+            if let Some(img) = person.image.as_deref() {
+                if is_remote_url(img) {
+                    candidates.push(PendingAvatarFetch {
+                        cache_key: url_avatar_cache_key(img),
+                        source: AvatarFetchSource::RemoteUrl {
+                            url: img.to_owned(),
+                        },
+                    });
+                }
+                continue;
+            }
+            if let Some(account_id) = &graph_account_id
+                && let Some(email) = person.emails.first()
+                && !email.trim().is_empty()
+            {
+                candidates.push(PendingAvatarFetch {
+                    cache_key: person_email_avatar_cache_key(email),
+                    source: AvatarFetchSource::GraphUserByEmail {
+                        account_id: account_id.clone(),
+                        email: normalize_email(email),
+                    },
+                });
+            }
+        }
+
+        if let Some(call_account) = self.active_call_account()
+            && self.provider_of_account(call_account) == ProviderKind::TeamsOrg
+        {
+            for participant in self.active_call_participants() {
+                let user_id = Self::presence_participant_key(&participant.id);
+                if !user_id.is_empty() {
+                    candidates.push(PendingAvatarFetch {
+                        cache_key: org_profile_photo_cache_key(&user_id),
+                        source: AvatarFetchSource::TeamsOrgUser {
+                            account_id: call_account.clone(),
+                            user_id,
+                        },
+                    });
+                }
+            }
+        }
+
+        let mut queued = Vec::new();
+        for req in candidates {
+            if self.avatar_in_flight.contains(&req.cache_key) {
+                continue;
+            }
+            match self.avatar_cache.lookup(&req.cache_key, now) {
+                AvatarLookup::Hit(_) | AvatarLookup::NegativeHit => continue,
+                AvatarLookup::Miss => {
+                    self.avatar_in_flight.insert(req.cache_key.clone());
+                    queued.push(req);
+                }
+            }
+        }
+        queued
+    }
+
+    fn first_graph_avatar_account(&self) -> Option<AccountId> {
+        self.config
+            .accounts
+            .iter()
+            .find(|acc| acc.provider == ProviderKind::TeamsOrg)
+            .map(|acc| acc.id.clone())
+    }
+
+    pub fn sync_person_mail_now(&mut self, now_epoch_secs: i64) -> xbabel_mail::MailSyncReport {
+        #[derive(Default)]
+        struct NoopPersonMailCache;
+        impl xbabel_core::PersonMailCache for NoopPersonMailCache {
+            fn upsert_person(
+                &mut self,
+                _person: &xbabel_core::Person,
+            ) -> Result<(), ProviderError> {
+                Ok(())
+            }
+            fn upsert_mail_message(
+                &mut self,
+                _message: &xbabel_core::MailMessage,
+            ) -> Result<(), ProviderError> {
+                Ok(())
+            }
+        }
+        let address_book_sources = self.config.address_book_sources.clone();
+        let mail_sources = self.config.mail_sources.clone();
+        let mut cache = NoopPersonMailCache;
+        let mut report = xbabel_mail::sync_address_book_sources(
+            &address_book_sources,
+            &*self.secrets,
+            &mut self.person_mail_index,
+            &mut cache,
+            None,
+        );
+        let mail_report = xbabel_mail::sync_mail_sources(
+            &mail_sources,
+            &*self.secrets,
+            &mut self.person_mail_index,
+            &mut cache,
+            now_epoch_secs,
+            None,
+        );
+        report.synced_mailboxes = mail_report.synced_mailboxes;
+        report.upserted_messages = mail_report.upserted_messages;
+        report.errors.extend(mail_report.errors);
+        self.last_mail_sync_epoch_secs = Some(now_epoch_secs);
+        report
+    }
+
+    /// Persist a completed background avatar fetch into [`AvatarCache`] and clear its in-flight mark.
+    ///
+    /// Returns `true` when a new image was stored and the UI should refresh.
+    pub fn apply_avatar_fetch_result(
+        &mut self,
+        req: &PendingAvatarFetch,
+        result: Result<Option<FetchedAvatarBytes>, String>,
+        now: SystemTime,
+    ) -> bool {
+        self.avatar_in_flight.remove(&req.cache_key);
+        match result {
+            Ok(Some(photo)) => {
+                let Ok(path) =
+                    self.avatar_cache
+                        .store(&req.cache_key, &photo.bytes, &photo.content_type, now)
+                else {
+                    return false;
+                };
+                let path_str = path.to_string_lossy().into_owned();
+                if let AvatarFetchSource::TeamsOrgTeam { team_id, .. } = &req.source {
+                    for channel in &mut self.cached_channels {
+                        if channel.id == *team_id {
+                            channel.image = Some(path_str.clone());
+                        }
+                    }
+                }
+                true
+            }
+            Ok(None) => {
+                let _ = self.avatar_cache.mark_missing(&req.cache_key, now);
+                false
+            }
+            Err(_) => false,
+        }
+    }
+}

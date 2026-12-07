@@ -19,6 +19,7 @@ pub struct CockpitParticipantChip {
     pub id: String,
     pub display_name: String,
     pub email: Option<String>,
+    pub image: Option<String>,
     pub selected: bool,
 }
 
@@ -386,29 +387,6 @@ impl HubController {
         } else {
             false
         }
-    }
-
-    fn cockpit_participant_chips(
-        &self,
-        active: Option<&Participant>,
-    ) -> Vec<CockpitParticipantChip> {
-        let participants = self.active_call_participants();
-        if participants.len() <= 1 {
-            return Vec::new();
-        }
-        let active_id = active.map(|p| p.id.as_str());
-        participants
-            .into_iter()
-            .map(|p| {
-                let selected = Some(p.id.as_str()) == active_id;
-                CockpitParticipantChip {
-                    id: p.id,
-                    display_name: p.display_name,
-                    email: p.email,
-                    selected,
-                }
-            })
-            .collect()
     }
 
     pub fn call_cockpit_mails(&self, now_epoch_secs: i64) -> CockpitMailsViewModel {
@@ -1025,7 +1003,11 @@ mod tests {
         assert_eq!(hub.active_call_account(), Some(&org));
     }
 
-    fn work_entry(source_id: &str, display_name: &str, email: &str) -> xbabel_core::AddressBookEntry {
+    fn work_entry(
+        source_id: &str,
+        display_name: &str,
+        email: &str,
+    ) -> xbabel_core::AddressBookEntry {
         xbabel_core::AddressBookEntry {
             source_id: source_id.into(),
             display_name: display_name.into(),

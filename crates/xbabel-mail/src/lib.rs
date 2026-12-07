@@ -17,7 +17,7 @@ pub use google::{
 pub use graph::{
     GraphContactsProvider, GraphMailProvider, GraphPhotoBytes, GraphPhotoTarget,
     fetch_graph_contacts, fetch_graph_mail_messages, fetch_graph_person_photo_bytes,
-    graph_mail_secret_key, load_graph_person_photo_into_cache,
+    fetch_remote_photo_bytes, graph_mail_secret_key, load_graph_person_photo_into_cache,
 };
 pub use imap_mail::{
     FakeImapMailbox, ImapMailProvider, ImapMailbox, LiveImapMailbox, imap_secret_key,

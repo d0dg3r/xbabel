@@ -12,11 +12,11 @@
 
 **Blocked by:** 01, 02, 03
 
-**Status:** ready-for-agent
+**Status:** done
 
 **Touches:** `crates/xbabel-app/src/controller/`, `crates/xbabel-app/src/main.rs`
 
-- [ ] Hub-seam tests verify `HubController` serves cached local avatar/team-logo paths immediately across Chats, Channels, People, Today unread rows, and Call Cockpit tiles, and omits active 24h negative-cached keys from the pending fetch queue.
-- [ ] Hub-seam tests verify completing a background avatar fetch stores the image in `AvatarCache` and makes the path visible on subsequent controller view-model queries.
-- [ ] `crates/xbabel-app/src/main.rs` drives the background avatar fetch queue without blocking the UI event loop.
-- [ ] `./scripts/check-agent-guardrails.sh` and `./scripts/quality-gate.sh` are green.
+- [x] Hub-seam tests verify `HubController` serves cached local avatar/team-logo paths immediately across Chats, Channels, People, Today unread rows, and Call Cockpit tiles, and omits active 24h negative-cached keys from the pending fetch queue.
+- [x] Hub-seam tests verify completing a background avatar fetch stores the image in `AvatarCache` and makes the path visible on subsequent controller view-model queries.
+- [x] `crates/xbabel-app/src/main.rs` drives the background avatar fetch queue without blocking the UI event loop.
+- [x] `./scripts/check-agent-guardrails.sh` and `./scripts/quality-gate.sh` are green.
