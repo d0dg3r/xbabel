@@ -7,6 +7,7 @@ pub mod contracts;
 pub mod diagnostics;
 pub mod domain;
 pub mod meeting_link;
+pub mod news;
 pub mod person_mail;
 pub mod platform;
 pub mod profile_lock;
@@ -37,6 +38,7 @@ pub use domain::{
     VideoKey, VideoPicture, WidgetPlacement, split_message_code_blocks,
 };
 pub use meeting_link::{detect_meeting_platform, host_from_http_url, normalize_join_url};
+pub use news::{NewsFeedConfig, NewsFeedState, NewsItem, normalize_news_feed_url};
 pub use person_mail::{
     AddressBookEntry, MAIL_HISTORY_WINDOW_SECS, MailAttachmentMeta, MailMessage, Person, PersonId,
     PersonMailIndex, normalize_email, normalize_phone,
