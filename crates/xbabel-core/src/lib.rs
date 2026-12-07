@@ -19,7 +19,7 @@ pub use browser::{
 pub use contracts::{
     AddressBookProvider, AddressBookWrite, CONVERSATION_ARCHIVE_PAGE_CAP, CalendarProvider,
     CallProvider, ChatProvider, EventCache, MailProvider, PersonMailCache, PresenceProvider,
-    ProviderError, ProviderErrorKind,
+    ProviderError, ProviderErrorKind, ProviderPhotoFetcher, ProviderPhotoKind,
 };
 pub use domain::{
     AccountId, AddressBookSourceConfig, AddressBookSourceKind, AudioDevice, CalendarSourceConfig,

@@ -52,6 +52,7 @@ fn the_open_channel_send_stays_on_that_channel() {
             title: "Ops".into(),
             unread_count: 0,
             latest_line: String::new(),
+            team_id: None,
             image: None,
         }],
         sent: Rc::clone(&channel_sent),
@@ -555,6 +556,7 @@ fn hub_exposes_a_code_block_without_a_language_on_an_open_channel() {
                 title: "General".into(),
                 unread_count: 0,
                 latest_line: "notes".into(),
+                team_id: None,
                 image: None,
             }],
         )
@@ -570,6 +572,8 @@ fn hub_exposes_a_code_block_without_a_language_on_an_open_channel() {
                 edited: false,
                 deleted: false,
                 from_self: true,
+                sender_id: None,
+                sender_name: None,
             }],
             9,
         ),
@@ -785,6 +789,7 @@ fn channels_list_shows_title_account_badge_latest_line_and_unread() {
         title: "Ops".into(),
         unread_count: 4,
         latest_line: "Deploy landed".into(),
+        team_id: None,
         image: None,
     });
     hub.cached_channels.push(ChannelSummary {
@@ -793,6 +798,7 @@ fn channels_list_shows_title_account_badge_latest_line_and_unread() {
         title: "Family".into(),
         unread_count: 9,
         latest_line: "Dinner".into(),
+        team_id: None,
         image: None,
     });
     hub.set_context_filter(ContextFilter::Work);
@@ -857,6 +863,7 @@ fn chats_and_groups_omit_channel_rows() {
         title: "Ops".into(),
         unread_count: 2,
         latest_line: "Deploy landed".into(),
+        team_id: None,
         image: None,
     });
 

@@ -2,6 +2,7 @@ mod avatar;
 mod calls;
 mod center;
 mod chat_list_column;
+mod chat_media;
 mod chat_thread;
 mod chats;
 mod grids;

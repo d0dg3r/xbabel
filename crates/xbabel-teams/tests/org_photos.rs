@@ -449,3 +449,73 @@ async fn load_team_photo_into_cache_marks_404_missing_and_skips_refetch() {
 
     let _ = std::fs::remove_dir_all(&dir);
 }
+
+#[tokio::test]
+async fn channel_summary_carries_team_id_and_avatar_photo_fetcher_uses_live_transport() {
+    use xbabel_core::ProviderPhotoKind;
+
+    let transport = SharedCanned(Arc::new(Canned::new(vec![
+        ScriptedResponse {
+            status: 200,
+            body: json!({
+                "conversations": [{
+                    "id": "19:chan-general@thread.tacv2",
+                    "threadProperties": {
+                        "threadType": "topic",
+                        "topic": "General",
+                        "groupId": "11111111-2222-3333-4444-555555555555"
+                    },
+                    "lastMessage": { "content": "hello" }
+                }]
+            }),
+        },
+        ScriptedResponse {
+            status: 200,
+            body: json!({ "base64": "UE5HIQ==", "contentType": "image/png" }),
+        },
+        ScriptedResponse {
+            status: 200,
+            body: json!({ "base64": "SlBHIQ==", "contentType": "image/jpeg" }),
+        },
+    ])));
+    let provider = TeamsOrgLibraryChat::fetch_with_transport(
+        transport.clone(),
+        AccountId("teams-org".into()),
+        "emea",
+        "8:orgid:me",
+    )
+    .await
+    .expect("provider");
+
+    let channels = provider.list_channels().expect("channels");
+    assert_eq!(channels.len(), 1);
+    assert_eq!(
+        channels[0].team_id.as_deref(),
+        Some("11111111-2222-3333-4444-555555555555")
+    );
+
+    let user_fetcher = provider
+        .avatar_photo_fetcher(ProviderPhotoKind::User, "ada-guid")
+        .expect("live provider must supply user photo fetcher");
+    let team_fetcher = provider
+        .avatar_photo_fetcher(
+            ProviderPhotoKind::Team,
+            "11111111-2222-3333-4444-555555555555",
+        )
+        .expect("live provider must supply team photo fetcher");
+
+    let user_result = tokio::task::spawn_blocking(user_fetcher)
+        .await
+        .expect("join user fetch")
+        .expect("user fetch ok");
+    assert_eq!(user_result, Some((b"PNG!".to_vec(), "image/png".to_string())));
+
+    let team_result = tokio::task::spawn_blocking(team_fetcher)
+        .await
+        .expect("join team fetch")
+        .expect("team fetch ok");
+    assert_eq!(
+        team_result,
+        Some((b"JPG!".to_vec(), "image/jpeg".to_string()))
+    );
+}

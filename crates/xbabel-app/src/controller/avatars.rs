@@ -1,9 +1,12 @@
-use std::time::SystemTime;
+use std::time::{Duration, SystemTime};
 use xbabel_core::normalize_email;
 use xbabel_store::{AvatarCache, AvatarLookup};
 use xbabel_teams::org_chat::{org_profile_photo_cache_key, org_team_photo_cache_key};
 
 use super::*;
+
+/// Backoff duration after a transient avatar fetch error before re-queuing the same key.
+const AVATAR_ERROR_RETRY_BACKOFF: Duration = Duration::from_secs(5 * 60);
 
 /// Where a background avatar or team-logo fetch should pull image bytes from.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -75,6 +78,7 @@ impl HubController {
     pub fn set_avatar_cache(&mut self, cache: AvatarCache) {
         self.avatar_cache = cache;
         self.avatar_in_flight.clear();
+        self.avatar_retry_after.clear();
     }
 
     /// Borrow the local [`AvatarCache`].
@@ -136,7 +140,9 @@ impl HubController {
         {
             return Some(img.to_owned());
         }
-        if let Some(path) = self.lookup_cached_avatar_path(&org_team_photo_cache_key(&channel.id)) {
+        if let Some(team_id) = channel.team_id.as_deref().filter(|id| !id.trim().is_empty())
+            && let Some(path) = self.lookup_cached_avatar_path(&org_team_photo_cache_key(team_id))
+        {
             return Some(path);
         }
         if let Some(img) = channel.image.as_deref()
@@ -192,6 +198,66 @@ impl HubController {
             return self.resolve_channel_image(channel);
         }
         None
+    }
+
+    /// Immediately resolve an individual sender's local avatar path for a [`ChatLine`].
+    ///
+    /// Used in Group and Channel streams so individual message authors never inherit the
+    /// Channel or Group logo. Returns `None` (monogram) when the sender has no cached avatar.
+    pub(crate) fn resolve_chat_line_sender_image(&self, line: &ChatLine) -> Option<String> {
+        if let Some(sender_id) = line.sender_id.as_deref().filter(|id| !id.trim().is_empty())
+            && let Some(path) = self.resolve_participant_avatar(sender_id, None)
+        {
+            return Some(path);
+        }
+        if let Some(sender_name) = line
+            .sender_name
+            .as_deref()
+            .map(str::trim)
+            .filter(|name| !name.is_empty())
+            && let Some(person) = self
+                .person_mail_index
+                .people()
+                .iter()
+                .find(|p| p.display_name.eq_ignore_ascii_case(sender_name))
+            && let Some(path) = self.resolve_person_avatar(person)
+        {
+            return Some(path);
+        }
+        None
+    }
+
+    /// Build a live provider-session photo fetcher for `req`, when a connected [`ChatProvider`]
+    /// for that account can fetch the photo without a separate Outlook Graph token.
+    pub fn provider_avatar_fetcher(
+        &self,
+        req: &PendingAvatarFetch,
+    ) -> Option<xbabel_core::ProviderPhotoFetcher> {
+        let (account_id, kind, target_id) = match &req.source {
+            AvatarFetchSource::TeamsOrgUser {
+                account_id,
+                user_id,
+            } => (
+                account_id,
+                xbabel_core::ProviderPhotoKind::User,
+                user_id.as_str(),
+            ),
+            AvatarFetchSource::TeamsOrgTeam {
+                account_id,
+                team_id,
+            } => (
+                account_id,
+                xbabel_core::ProviderPhotoKind::Team,
+                team_id.as_str(),
+            ),
+            AvatarFetchSource::GraphUserByEmail { .. } | AvatarFetchSource::RemoteUrl { .. } => {
+                return None;
+            }
+        };
+        self.chat_providers
+            .iter()
+            .find(|provider| provider.account_id() == account_id)
+            .and_then(|provider| provider.avatar_photo_fetcher(kind, target_id))
     }
 
     /// Immediately resolve a local avatar path for a call **Participant** (tile or chip).
@@ -286,13 +352,17 @@ impl HubController {
 
         for channel in &self.cached_channels {
             if self.provider_of_account(&channel.account_id) == ProviderKind::TeamsOrg
-                && !channel.id.is_empty()
+                && let Some(team_id) = channel
+                    .team_id
+                    .as_deref()
+                    .map(str::trim)
+                    .filter(|id| !id.is_empty())
             {
                 candidates.push(PendingAvatarFetch {
-                    cache_key: org_team_photo_cache_key(&channel.id),
+                    cache_key: org_team_photo_cache_key(team_id),
                     source: AvatarFetchSource::TeamsOrgTeam {
                         account_id: channel.account_id.clone(),
-                        team_id: channel.id.clone(),
+                        team_id: team_id.to_owned(),
                     },
                 });
             }
@@ -346,6 +416,13 @@ impl HubController {
             if self.avatar_in_flight.contains(&req.cache_key) {
                 continue;
             }
+            if self
+                .avatar_retry_after
+                .get(&req.cache_key)
+                .is_some_and(|retry_after| now < *retry_after)
+            {
+                continue;
+            }
             match self.avatar_cache.lookup(&req.cache_key, now) {
                 AvatarLookup::Hit(_) | AvatarLookup::NegativeHit => continue,
                 AvatarLookup::Miss => {
@@ -365,48 +442,6 @@ impl HubController {
             .map(|acc| acc.id.clone())
     }
 
-    pub fn sync_person_mail_now(&mut self, now_epoch_secs: i64) -> xbabel_mail::MailSyncReport {
-        #[derive(Default)]
-        struct NoopPersonMailCache;
-        impl xbabel_core::PersonMailCache for NoopPersonMailCache {
-            fn upsert_person(
-                &mut self,
-                _person: &xbabel_core::Person,
-            ) -> Result<(), ProviderError> {
-                Ok(())
-            }
-            fn upsert_mail_message(
-                &mut self,
-                _message: &xbabel_core::MailMessage,
-            ) -> Result<(), ProviderError> {
-                Ok(())
-            }
-        }
-        let address_book_sources = self.config.address_book_sources.clone();
-        let mail_sources = self.config.mail_sources.clone();
-        let mut cache = NoopPersonMailCache;
-        let mut report = xbabel_mail::sync_address_book_sources(
-            &address_book_sources,
-            &*self.secrets,
-            &mut self.person_mail_index,
-            &mut cache,
-            None,
-        );
-        let mail_report = xbabel_mail::sync_mail_sources(
-            &mail_sources,
-            &*self.secrets,
-            &mut self.person_mail_index,
-            &mut cache,
-            now_epoch_secs,
-            None,
-        );
-        report.synced_mailboxes = mail_report.synced_mailboxes;
-        report.upserted_messages = mail_report.upserted_messages;
-        report.errors.extend(mail_report.errors);
-        self.last_mail_sync_epoch_secs = Some(now_epoch_secs);
-        report
-    }
-
     /// Persist a completed background avatar fetch into [`AvatarCache`] and clear its in-flight mark.
     ///
     /// Returns `true` when a new image was stored and the UI should refresh.
@@ -419,6 +454,7 @@ impl HubController {
         self.avatar_in_flight.remove(&req.cache_key);
         match result {
             Ok(Some(photo)) => {
+                self.avatar_retry_after.remove(&req.cache_key);
                 let Ok(path) =
                     self.avatar_cache
                         .store(&req.cache_key, &photo.bytes, &photo.content_type, now)
@@ -426,9 +462,15 @@ impl HubController {
                     return false;
                 };
                 let path_str = path.to_string_lossy().into_owned();
-                if let AvatarFetchSource::TeamsOrgTeam { team_id, .. } = &req.source {
+                if let AvatarFetchSource::TeamsOrgTeam {
+                    account_id,
+                    team_id,
+                } = &req.source
+                {
                     for channel in &mut self.cached_channels {
-                        if channel.id == *team_id {
+                        if &channel.account_id == account_id
+                            && channel.team_id.as_deref() == Some(team_id.as_str())
+                        {
                             channel.image = Some(path_str.clone());
                         }
                     }
@@ -436,10 +478,15 @@ impl HubController {
                 true
             }
             Ok(None) => {
+                self.avatar_retry_after.remove(&req.cache_key);
                 let _ = self.avatar_cache.mark_missing(&req.cache_key, now);
                 false
             }
-            Err(_) => false,
+            Err(_) => {
+                self.avatar_retry_after
+                    .insert(req.cache_key.clone(), now + AVATAR_ERROR_RETRY_BACKOFF);
+                false
+            }
         }
     }
 }

@@ -734,6 +734,7 @@ fn channel_summary(account_id: &AccountId, id: &str, unread_count: u32) -> Chann
         title: id.into(),
         unread_count,
         latest_line: String::new(),
+        team_id: None,
         image: None,
     }
 }

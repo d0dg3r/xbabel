@@ -78,10 +78,11 @@ fn hub_serves_cached_avatar_path_on_chat_list_row_and_open_stream() {
 fn hub_serves_cached_team_logo_path_on_channel_list_row() {
     let (mut hub, _dir) = test_hub_with_avatar_cache();
     let now = SystemTime::now();
+    let team_guid = "11111111-2222-3333-4444-555555555555";
     let cached = hub
         .avatar_cache()
         .store(
-            &org_team_photo_cache_key("team-eng"),
+            &org_team_photo_cache_key(team_guid),
             b"\x89PNG\r\n\x1a\nlogo",
             "image/png",
             now,
@@ -93,22 +94,35 @@ fn hub_serves_cached_team_logo_path_on_channel_list_row() {
     let provider = TeamsOrgLibraryChat::connected_with_channels(
         org.clone(),
         Vec::new(),
-        vec![ChannelSummary {
-            id: "team-eng".into(),
-            account_id: org,
-            title: "Engineering".into(),
-            unread_count: 0,
-            latest_line: "Release ready".into(),
-            image: None,
-        }],
+        vec![
+            ChannelSummary {
+                id: "19:general@thread.tacv2".into(),
+                account_id: org.clone(),
+                title: "Engineering / General".into(),
+                unread_count: 0,
+                latest_line: "Release ready".into(),
+                team_id: Some(team_guid.into()),
+                image: None,
+            },
+            ChannelSummary {
+                id: "19:deploys@thread.tacv2".into(),
+                account_id: org,
+                title: "Engineering / Deploys".into(),
+                unread_count: 0,
+                latest_line: "v2 shipped".into(),
+                team_id: Some(team_guid.into()),
+                image: None,
+            },
+        ],
     );
     hub.attach_org_library_chat(provider);
     hub.refresh_live_inbox();
     hub.set_section(HubSection::Channels);
 
     let rows = hub.channel_list_rows();
-    assert_eq!(rows.len(), 1);
+    assert_eq!(rows.len(), 2);
     assert_eq!(rows[0].image.as_deref(), Some(expected.as_str()));
+    assert_eq!(rows[1].image.as_deref(), Some(expected.as_str()));
 }
 
 #[test]
@@ -362,14 +376,26 @@ fn hub_pending_avatar_queue_deduplicates_and_skips_hits_and_negative_cache() {
                 direct_participant_id: Some("8:orgid:fresh-oid".into()),
             },
         ],
-        vec![ChannelSummary {
-            id: "team-eng".into(),
-            account_id: org.clone(),
-            title: "Engineering".into(),
-            unread_count: 0,
-            latest_line: String::new(),
-            image: None,
-        }],
+        vec![
+            ChannelSummary {
+                id: "19:eng-general@thread.tacv2".into(),
+                account_id: org.clone(),
+                title: "Engineering".into(),
+                unread_count: 0,
+                latest_line: String::new(),
+                team_id: Some("team-guid-eng".into()),
+                image: None,
+            },
+            ChannelSummary {
+                id: "19:no-team-id@thread.tacv2".into(),
+                account_id: org.clone(),
+                title: "Orphan Channel".into(),
+                unread_count: 0,
+                latest_line: String::new(),
+                team_id: None,
+                image: None,
+            },
+        ],
     );
     hub.attach_org_library_chat(provider);
     hub.refresh_live_inbox();
@@ -388,7 +414,9 @@ fn hub_pending_avatar_queue_deduplicates_and_skips_hits_and_negative_cache() {
     let first = hub.take_pending_avatar_fetches(now);
     let keys: Vec<&str> = first.iter().map(|req| req.cache_key.as_str()).collect();
     assert!(keys.contains(&org_profile_photo_cache_key("fresh-oid").as_str()));
-    assert!(keys.contains(&org_team_photo_cache_key("team-eng").as_str()));
+    assert!(keys.contains(&org_team_photo_cache_key("team-guid-eng").as_str()));
+    assert!(!keys.contains(&org_team_photo_cache_key("19:eng-general@thread.tacv2").as_str()));
+    assert!(!keys.contains(&org_team_photo_cache_key("19:no-team-id@thread.tacv2").as_str()));
     assert!(
         keys.contains(&crate::controller::avatars::url_avatar_cache_key(google_photo).as_str())
     );
@@ -422,20 +450,33 @@ fn hub_applying_avatar_fetch_result_stores_image_and_updates_view_models() {
             direct_participant_email: Some("ada@contoso.example.com".into()),
             direct_participant_id: Some("ada-oid".into()),
         }],
-        vec![ChannelSummary {
-            id: "team-eng".into(),
-            account_id: org,
-            title: "Engineering".into(),
-            unread_count: 0,
-            latest_line: "Deploy".into(),
-            image: None,
-        }],
+        vec![
+            ChannelSummary {
+                id: "19:eng-general@thread.tacv2".into(),
+                account_id: org.clone(),
+                title: "Engineering / General".into(),
+                unread_count: 0,
+                latest_line: "Deploy".into(),
+                team_id: Some("team-guid-eng".into()),
+                image: None,
+            },
+            ChannelSummary {
+                id: "19:eng-ops@thread.tacv2".into(),
+                account_id: org,
+                title: "Engineering / Ops".into(),
+                unread_count: 0,
+                latest_line: "Alerts".into(),
+                team_id: Some("team-guid-eng".into()),
+                image: None,
+            },
+        ],
     );
     hub.attach_org_library_chat(provider);
     hub.refresh_live_inbox();
 
     assert_eq!(hub.chat_list_rows()[0].image, None);
     assert_eq!(hub.channel_list_rows()[0].image, None);
+    assert_eq!(hub.channel_list_rows()[1].image, None);
 
     let pending = hub.take_pending_avatar_fetches(now);
     assert_eq!(pending.len(), 2);
@@ -460,9 +501,12 @@ fn hub_applying_avatar_fetch_result_stores_image_and_updates_view_models() {
     assert!(chat_img.is_some());
     assert_eq!(hub.today_unread_column().rows[0].image, chat_img);
 
-    let chan_img = hub.channel_list_rows()[0].image.clone();
+    let chan_rows = hub.channel_list_rows();
+    let chan_img = chan_rows[0].image.clone();
     assert!(chan_img.is_some());
+    assert_eq!(chan_rows[1].image, chan_img);
     assert_eq!(hub.visible_channels()[0].image, chan_img);
+    assert_eq!(hub.visible_channels()[1].image, chan_img);
 }
 
 #[test]
@@ -500,4 +544,156 @@ fn hub_applying_404_avatar_fetch_result_records_negative_cache_and_skips_requeue
         AvatarLookup::NegativeHit
     );
     assert!(hub.take_pending_avatar_fetches(now).is_empty());
+}
+
+#[test]
+fn group_and_channel_senders_do_not_inherit_header_logo_and_resolve_per_sender() {
+    let (mut hub, _dir) = test_hub_with_avatar_cache();
+    let now = SystemTime::now();
+    let team_guid = "team-guid-ops";
+    let team_logo = hub
+        .avatar_cache()
+        .store(
+            &org_team_photo_cache_key(team_guid),
+            b"\x89PNG\r\n\x1a\nlogo",
+            "image/png",
+            now,
+        )
+        .expect("store team logo")
+        .to_string_lossy()
+        .into_owned();
+    let ada_avatar = hub
+        .avatar_cache()
+        .store(
+            &org_profile_photo_cache_key("ada-oid"),
+            b"\x89PNG\r\n\x1a\nada",
+            "image/png",
+            now,
+        )
+        .expect("store ada avatar")
+        .to_string_lossy()
+        .into_owned();
+
+    let org = AccountId("teams-org".into());
+    let chan_id = "19:ops-general@thread.tacv2".to_string();
+    let group_id = "19:core-group@thread.v2".to_string();
+    let provider = TeamsOrgLibraryChat::connected_with_channels(
+        org.clone(),
+        vec![ConversationSummary {
+            id: group_id.clone(),
+            account_id: org.clone(),
+            context: ContextKind::Work,
+            kind: ConversationKind::Group,
+            title: "Core Group".into(),
+            unread_count: 0,
+            latest_line: "hi".into(),
+            latest_from_self: false,
+            presence: None,
+            direct_participant_email: None,
+            direct_participant_id: None,
+        }],
+        vec![ChannelSummary {
+            id: chan_id.clone(),
+            account_id: org,
+            title: "Ops / General".into(),
+            unread_count: 0,
+            latest_line: "deploy".into(),
+            team_id: Some(team_guid.into()),
+            image: None,
+        }],
+    )
+    .with_conversation_messages(
+        chan_id.clone(),
+        vec![
+            ChatLine::plain("m1", "No avatar sender")
+                .with_sender(Some("8:orgid:unknown-oid"), Some("Unknown Colleague")),
+            ChatLine::plain("m2", "Ada here")
+                .with_sender(Some("8:orgid:ada-oid"), Some("Ada Lovelace")),
+            ChatLine::plain("m3", "Own reply").with_from_self(true),
+        ],
+        1_700_000_000,
+    )
+    .with_conversation_messages(
+        group_id.clone(),
+        vec![
+            ChatLine::plain("g1", "Unresolved group sender")
+                .with_sender(Some("8:orgid:nobody-oid"), Some("Nobody")),
+            ChatLine::plain("g2", "Ada in group")
+                .with_sender(Some("8:orgid:ada-oid"), Some("Ada Lovelace")),
+        ],
+        1_700_000_010,
+    );
+    hub.attach_org_library_chat(provider);
+    hub.refresh_live_inbox();
+
+    hub.set_section(HubSection::Channels);
+    hub.open_channel(&chan_id).expect("open channel");
+    let chan_stream = hub.prepared_stream().expect("channel stream");
+    assert_eq!(chan_stream.header_image.as_deref(), Some(team_logo.as_str()));
+    assert_eq!(chan_stream.messages.len(), 3);
+    assert_eq!(chan_stream.messages[0].sender_image, None);
+    assert_eq!(chan_stream.messages[0].author_label, "Unknown Colleague");
+    assert_eq!(
+        chan_stream.messages[1].sender_image.as_deref(),
+        Some(ada_avatar.as_str())
+    );
+    assert_eq!(chan_stream.messages[1].author_label, "Ada Lovelace");
+    assert_eq!(chan_stream.messages[2].sender_image, None);
+
+    hub.set_section(HubSection::Groups);
+    hub.open_conversation(&group_id).expect("open group");
+    let group_stream = hub.prepared_stream().expect("group stream");
+    assert_eq!(group_stream.messages.len(), 2);
+    assert_eq!(group_stream.messages[0].sender_image, None);
+    assert_eq!(
+        group_stream.messages[1].sender_image.as_deref(),
+        Some(ada_avatar.as_str())
+    );
+}
+
+#[test]
+fn hub_failed_avatar_fetch_backs_off_for_five_minutes_before_requeue() {
+    use std::time::Duration;
+
+    let (mut hub, _dir) = test_hub_with_avatar_cache();
+    let t0 = SystemTime::now();
+    let org = AccountId("teams-org".into());
+    let provider = TeamsOrgLibraryChat::connected(
+        org.clone(),
+        vec![ConversationSummary {
+            id: "19:flaky@unq.gbl.spaces".into(),
+            account_id: org,
+            context: ContextKind::Work,
+            kind: ConversationKind::Direct,
+            title: "Flaky User".into(),
+            unread_count: 0,
+            latest_line: String::new(),
+            latest_from_self: false,
+            presence: None,
+            direct_participant_email: None,
+            direct_participant_id: Some("flaky-oid".into()),
+        }],
+    );
+    hub.attach_org_library_chat(provider);
+    hub.refresh_live_inbox();
+
+    let first = hub.take_pending_avatar_fetches(t0);
+    assert_eq!(first.len(), 1);
+    let changed = hub.apply_avatar_fetch_result(&first[0], Err("HTTP 503".into()), t0);
+    assert!(!changed);
+
+    // Next 1-second tick must NOT re-queue the failing key.
+    assert!(
+        hub.take_pending_avatar_fetches(t0 + Duration::from_secs(1))
+            .is_empty()
+    );
+    // Still backed off just before 5 minutes.
+    assert!(
+        hub.take_pending_avatar_fetches(t0 + Duration::from_secs(299))
+            .is_empty()
+    );
+    // Once 5-minute cooldown has elapsed, the key is eligible again.
+    let retried = hub.take_pending_avatar_fetches(t0 + Duration::from_secs(300));
+    assert_eq!(retried.len(), 1);
+    assert_eq!(retried[0].cache_key, first[0].cache_key);
 }

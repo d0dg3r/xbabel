@@ -679,6 +679,8 @@ mod tests {
                 edited: false,
                 deleted: false,
                 from_self: false,
+                sender_id: None,
+                sender_name: None,
             }],
         }));
         hub.refresh_live_inbox();
@@ -712,6 +714,7 @@ mod tests {
             title: "Ops".into(),
             unread_count: 0,
             latest_line: "Deploy landed".into(),
+            team_id: None,
             image: None,
         });
         hub.open_thread = Some(super::super::chats::OpenThread {
@@ -739,6 +742,7 @@ mod tests {
             title: "Ops".into(),
             unread_count: 0,
             latest_line: "Deploy landed".into(),
+            team_id: None,
             image: None,
         });
         hub.open_thread = Some(super::super::chats::OpenThread {
@@ -801,6 +805,8 @@ mod tests {
                 edited: false,
                 deleted: false,
                 from_self: false,
+                sender_id: None,
+                sender_name: None,
             }],
         }));
         hub.refresh_live_inbox();
@@ -1039,6 +1045,8 @@ mod tests {
                 edited: false,
                 deleted: false,
                 from_self: false,
+                sender_id: None,
+                sender_name: None,
             }],
         }));
         hub.refresh_live_inbox();
@@ -1097,6 +1105,8 @@ mod tests {
                 edited: false,
                 deleted: false,
                 from_self: false,
+                sender_id: None,
+                sender_name: None,
             }],
         }));
         hub.refresh_live_inbox();

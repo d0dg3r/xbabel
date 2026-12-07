@@ -12,6 +12,16 @@ pub fn org_team_photo_cache_key(team_id: &str) -> String {
     format!("teams-org:team:{team_id}")
 }
 
+pub(super) fn row_channel_team_id(row: &Value) -> Option<String> {
+    row["threadProperties"]["groupId"]
+        .as_str()
+        .or_else(|| row["teamSiteInformation"]["groupId"].as_str())
+        .or_else(|| row["groupId"].as_str())
+        .map(str::trim)
+        .filter(|id| !id.is_empty())
+        .map(str::to_owned)
+}
+
 pub(super) fn channel_team_ids_from_conversations(rows: &[Value]) -> HashMap<String, String> {
     let mut map = HashMap::new();
     for row in rows {
@@ -21,13 +31,8 @@ pub(super) fn channel_team_ids_from_conversations(rows: &[Value]) -> HashMap<Str
         let Some(channel_id) = row["id"].as_str().filter(|id| !id.is_empty()) else {
             continue;
         };
-        let team_id = row["threadProperties"]["groupId"]
-            .as_str()
-            .or_else(|| row["teamSiteInformation"]["groupId"].as_str())
-            .or_else(|| row["groupId"].as_str())
-            .filter(|id| !id.trim().is_empty());
-        if let Some(team_id) = team_id {
-            map.insert(channel_id.to_owned(), team_id.to_owned());
+        if let Some(team_id) = row_channel_team_id(row) {
+            map.insert(channel_id.to_owned(), team_id);
         }
     }
     map
@@ -222,12 +227,39 @@ impl TeamsOrgLibraryChat {
         Ok(Some(path_str))
     }
 
+    /// Build a self-contained background photo fetcher backed by this provider's live Org transport.
+    pub(super) fn build_avatar_photo_fetcher(
+        &self,
+        kind: xbabel_core::ProviderPhotoKind,
+        target_id: &str,
+    ) -> Option<xbabel_core::ProviderPhotoFetcher> {
+        let paging = self.paging.as_ref()?;
+        let transport = paging.transport.clone();
+        let runtime = paging.runtime.clone();
+        let target_id = target_id.to_owned();
+        Some(Box::new(move || {
+            let fetched = run_on_runtime(&runtime, move || async move {
+                match kind {
+                    xbabel_core::ProviderPhotoKind::User => {
+                        fetch_org_profile_photo_bytes(transport, &target_id).await
+                    }
+                    xbabel_core::ProviderPhotoKind::Team => {
+                        fetch_org_team_photo_bytes(transport, &target_id).await
+                    }
+                }
+            })
+            .map_err(|err| err.message)?;
+            Ok(fetched.map(|photo| (photo.bytes, photo.content_type)))
+        }))
+    }
+
     fn apply_team_photo_path(&mut self, team_id: &str, path: &str) {
         for channel in &mut self.channels {
-            let matches_team = self
-                .channel_team_ids
-                .get(&channel.id)
-                .is_some_and(|mapped| mapped == team_id)
+            let matches_team = channel.team_id.as_deref() == Some(team_id)
+                || self
+                    .channel_team_ids
+                    .get(&channel.id)
+                    .is_some_and(|mapped| mapped == team_id)
                 || channel.id == team_id;
             if matches_team {
                 channel.image = Some(path.to_owned());

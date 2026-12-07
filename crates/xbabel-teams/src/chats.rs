@@ -231,6 +231,8 @@ pub fn parse_messages(value: &serde_json::Value) -> Vec<ChatLine> {
             edited: false,
             deleted: false,
             from_self: false,
+            sender_id: None,
+            sender_name: None,
         })
         .collect()
 }

@@ -322,10 +322,7 @@ impl TeamsOrgLibraryChat {
 
     /// Append a live incoming `ChatLine` to a cached Conversation (deduped by message id).
     pub fn apply_live_message(&mut self, conversation_id: &str, line: ChatLine) {
-        let lines = self
-            .histories
-            .entry(conversation_id.to_string())
-            .or_default();
+        let lines = self.histories.entry(conversation_id.to_string()).or_default();
         if let Some(existing) = lines.iter_mut().find(|existing| existing.id == line.id) {
             *existing = line.clone();
         } else {
@@ -695,6 +692,14 @@ impl ChatProvider for TeamsOrgLibraryChat {
         self.conversation_images
             .get(conversation_id)
             .map(|(image, _)| image.clone())
+    }
+
+    fn avatar_photo_fetcher(
+        &self,
+        kind: xbabel_core::ProviderPhotoKind,
+        target_id: &str,
+    ) -> Option<xbabel_core::ProviderPhotoFetcher> {
+        self.build_avatar_photo_fetcher(kind, target_id)
     }
 
     fn begin_media_fetch(&self, url: &str) -> bool {
@@ -1152,20 +1157,10 @@ impl ChatProvider for TeamsOrgLibraryChat {
                 .await
             })?;
         }
-        let lines = self
-            .histories
-            .entry(conversation_id.to_string())
-            .or_default();
+        let lines = self.histories.entry(conversation_id.to_string()).or_default();
         lines.push(ChatLine {
-            id: format!("gif-{}", lines.len() + 1),
-            body: title.to_string(),
-            parts: vec![MessagePart::Gif {
-                url: gif_url.to_string(),
-                title: title.to_string(),
-            }],
-            edited: false,
-            deleted: false,
-            from_self: true,
+            parts: vec![MessagePart::Gif { url: gif_url.to_string(), title: title.to_string() }],
+            ..ChatLine::plain(format!("gif-{}", lines.len() + 1), title).with_from_self(true)
         });
         Ok(())
     }

@@ -3,43 +3,22 @@
 use std::time::SystemTime;
 
 use gpui_kit::Context;
+use xbabel_core::ProviderPhotoFetcher;
 use xbabel_mail::{GraphPhotoTarget, fetch_graph_person_photo_bytes, fetch_remote_photo_bytes};
 
+use crate::XbabelHubView;
 use crate::controller::{AvatarFetchSource, FetchedAvatarBytes, PendingAvatarFetch};
-use crate::{ChatMediaItem, XbabelHubView, detect_image_format};
-use gpui_kit::Image;
 
 const GRAPH_V1_ROOT: &str = "https://graph.microsoft.com/v1.0";
 const MAX_BATCH_PER_TICK: usize = 8;
 
 struct PreparedAvatarJob {
     request: PendingAvatarFetch,
+    provider_fetcher: Option<ProviderPhotoFetcher>,
     token: Option<String>,
 }
 
 impl XbabelHubView {
-    pub(crate) fn apply_background_chat_media(&mut self) -> bool {
-        let fetched = self.hub.take_loaded_chat_media();
-        if fetched.is_empty() {
-            return false;
-        }
-        let mut changed = false;
-        for (url, result) in fetched {
-            let item = match result {
-                Ok(bytes) => match detect_image_format(&bytes) {
-                    Some(format) => {
-                        ChatMediaItem::Ready(std::sync::Arc::new(Image::from_bytes(format, bytes)))
-                    }
-                    None => ChatMediaItem::Failed,
-                },
-                Err(_) => ChatMediaItem::Failed,
-            };
-            self.chat_media.insert(url, item);
-            changed = true;
-        }
-        changed
-    }
-
     /// Drain deduplicated missing avatar/logo fetches and execute them off the UI event loop.
     pub(crate) fn poll_background_avatars(&mut self, cx: &mut Context<Self>) {
         let now = SystemTime::now();
@@ -49,33 +28,47 @@ impl XbabelHubView {
         }
         let mut jobs = Vec::with_capacity(pending.len());
         for request in pending {
-            let token = match &request.source {
-                AvatarFetchSource::TeamsOrgUser { account_id, .. }
-                | AvatarFetchSource::TeamsOrgTeam { account_id, .. }
-                | AvatarFetchSource::GraphUserByEmail { account_id, .. } => self
-                    .hub
-                    .secrets()
-                    .get_secret(&xbabel_core::outlook_graph_secret_key(account_id))
-                    .ok()
-                    .flatten(),
-                AvatarFetchSource::RemoteUrl { .. } => None,
+            let provider_fetcher = self.hub.provider_avatar_fetcher(&request);
+            let token = if provider_fetcher.is_some() {
+                None
+            } else {
+                match &request.source {
+                    AvatarFetchSource::TeamsOrgUser { account_id, .. }
+                    | AvatarFetchSource::TeamsOrgTeam { account_id, .. }
+                    | AvatarFetchSource::GraphUserByEmail { account_id, .. } => self
+                        .hub
+                        .secrets()
+                        .get_secret(&xbabel_core::outlook_graph_secret_key(account_id))
+                        .ok()
+                        .flatten(),
+                    AvatarFetchSource::RemoteUrl { .. } => None,
+                }
             };
-            jobs.push(PreparedAvatarJob { request, token });
+            jobs.push(PreparedAvatarJob {
+                request,
+                provider_fetcher,
+                token,
+            });
         }
 
-        for chunk in jobs.chunks(MAX_BATCH_PER_TICK) {
-            let batch: Vec<(PendingAvatarFetch, Option<String>)> = chunk
-                .iter()
-                .map(|job| (job.request.clone(), job.token.clone()))
-                .collect();
+        let mut iter = jobs.into_iter();
+        loop {
+            let batch: Vec<PreparedAvatarJob> = iter.by_ref().take(MAX_BATCH_PER_TICK).collect();
+            if batch.is_empty() {
+                break;
+            }
             cx.spawn(async move |this, cx| {
                 let outcomes = cx
                     .background_executor()
                     .spawn(async move {
                         let mut results = Vec::with_capacity(batch.len());
-                        for (request, token) in batch {
-                            let outcome = execute_avatar_fetch(&request, token.as_deref());
-                            results.push((request, outcome));
+                        for job in batch {
+                            let outcome = execute_avatar_fetch(
+                                &job.request,
+                                job.provider_fetcher,
+                                job.token.as_deref(),
+                            );
+                            results.push((job.request, outcome));
                         }
                         results
                     })
@@ -104,8 +97,16 @@ impl XbabelHubView {
 
 fn execute_avatar_fetch(
     req: &PendingAvatarFetch,
+    provider_fetcher: Option<ProviderPhotoFetcher>,
     token: Option<&str>,
 ) -> Result<Option<FetchedAvatarBytes>, String> {
+    if let Some(fetcher) = provider_fetcher {
+        let fetched = fetcher()?;
+        return Ok(fetched.map(|(bytes, content_type)| FetchedAvatarBytes {
+            bytes,
+            content_type,
+        }));
+    }
     let fetched = match &req.source {
         AvatarFetchSource::TeamsOrgUser { user_id, .. } => {
             let Some(token) = token else {

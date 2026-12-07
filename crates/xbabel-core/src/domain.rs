@@ -743,6 +743,9 @@ pub struct ChannelSummary {
     pub title: String,
     pub unread_count: u32,
     pub latest_line: String,
+    /// Optional backing Microsoft 365 Team/Group GUID for Team logo lookup (`groups/{team_id}/photo/$value`).
+    #[serde(default)]
+    pub team_id: Option<String>,
     /// Optional local file path or URL for the team/channel logo image.
     #[serde(default)]
     pub image: Option<String>,
@@ -1063,6 +1066,10 @@ pub struct ChatLine {
     pub deleted: bool,
     /// True when the signed-in user wrote the message.
     pub from_self: bool,
+    /// Optional sender identifier (e.g. Teams MRI or user OID) for multi-party streams.
+    pub sender_id: Option<String>,
+    /// Optional sender display name for multi-party streams.
+    pub sender_name: Option<String>,
 }
 
 impl ChatLine {
@@ -1075,12 +1082,25 @@ impl ChatLine {
             edited: false,
             deleted: false,
             from_self: false,
+            sender_id: None,
+            sender_name: None,
         }
     }
 
     /// Marks whether the signed-in user wrote this line.
     pub fn with_from_self(mut self, from_self: bool) -> Self {
         self.from_self = from_self;
+        self
+    }
+
+    /// Attach individual sender identity metadata for Group and Channel streams.
+    pub fn with_sender(
+        mut self,
+        sender_id: Option<impl Into<String>>,
+        sender_name: Option<impl Into<String>>,
+    ) -> Self {
+        self.sender_id = sender_id.map(Into::into);
+        self.sender_name = sender_name.map(Into::into);
         self
     }
 }

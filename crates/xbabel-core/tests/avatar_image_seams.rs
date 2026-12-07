@@ -32,6 +32,7 @@ fn channel_summary_image_serde_roundtrip_and_default_none() {
         title: "Engineering / General".into(),
         unread_count: 2,
         latest_line: "Build is green".into(),
+        team_id: Some("11111111-2222-3333-4444-555555555555".into()),
         image: Some("/cache/xbabel/avatars/eng.png".into()),
     };
 
@@ -48,5 +49,6 @@ fn channel_summary_image_serde_roundtrip_and_default_none() {
     }"#;
     let decoded_default: ChannelSummary =
         serde_json::from_str(without_image).expect("deserialize ChannelSummary without image");
+    assert_eq!(decoded_default.team_id, None);
     assert_eq!(decoded_default.image, None);
 }

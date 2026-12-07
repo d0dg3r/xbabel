@@ -69,6 +69,7 @@ impl Stream {
         self.context = context;
     }
 
+    #[allow(clippy::too_many_arguments)]
     pub(crate) fn assemble(
         id: &str,
         title: &str,
@@ -76,6 +77,8 @@ impl Stream {
         peer: &str,
         own: &str,
         header_image: Option<String>,
+        is_direct: bool,
+        resolve_sender_image: impl Fn(&ChatLine) -> Option<String>,
     ) -> PreparedStream {
         let peer_initials = super::frame::initials_from_name(peer);
         let own_initials = super::frame::initials_from_name(own);
@@ -87,15 +90,30 @@ impl Stream {
                 .iter()
                 .enumerate()
                 .map(|(idx, line)| {
-                    let grouped = idx > 0 && lines[idx - 1].from_self == line.from_self;
+                    let grouped = idx > 0
+                        && lines[idx - 1].from_self == line.from_self
+                        && (is_direct || lines[idx - 1].sender_id == line.sender_id);
                     let (author_label, initials, sender_image) = if line.from_self {
                         (own.to_string(), own_initials.clone(), None)
                     } else {
-                        (
-                            peer.to_string(),
-                            peer_initials.clone(),
-                            header_image.clone(),
-                        )
+                        let author = line
+                            .sender_name
+                            .as_deref()
+                            .filter(|name| !name.trim().is_empty())
+                            .unwrap_or(peer);
+                        let author_initials = if author == peer {
+                            peer_initials.clone()
+                        } else {
+                            super::frame::initials_from_name(author)
+                        };
+                        let resolved = resolve_sender_image(line).or_else(|| {
+                            if is_direct {
+                                header_image.clone()
+                            } else {
+                                None
+                            }
+                        });
+                        (author.to_string(), author_initials, resolved)
                     };
                     PreparedMessage {
                         body: line.body.clone(),
@@ -270,6 +288,8 @@ impl Stream {
             edited: false,
             deleted: false,
             from_self: true,
+            sender_id: None,
+            sender_name: None,
         });
         Some(id)
     }
@@ -351,6 +371,8 @@ impl Stream {
             &open.title,
             &open.title,
             None,
+            true,
+            |_| None,
         ))
     }
 

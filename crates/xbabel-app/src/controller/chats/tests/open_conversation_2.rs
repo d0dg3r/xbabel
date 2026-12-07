@@ -314,6 +314,7 @@ fn hub_places_own_messages_on_the_right_and_other_messages_on_the_left() {
                 title: "General".into(),
                 unread_count: 0,
                 latest_line: "theirs".into(),
+                team_id: None,
                 image: None,
             }],
         )
@@ -407,6 +408,8 @@ fn hub_exposes_code_block_source_language_and_copy_on_an_open_conversation() {
                 edited: false,
                 deleted: false,
                 from_self: false,
+                sender_id: None,
+                sender_name: None,
             }],
             1,
         ),
@@ -439,6 +442,8 @@ fn copying_an_open_code_block_uses_its_copy_source() {
             edited: false,
             deleted: false,
             from_self: false,
+            sender_id: None,
+            sender_name: None,
         }],
     });
 
@@ -486,6 +491,7 @@ fn active_icon_restores_its_last_opened_row_and_hides_it_on_the_other_icons() {
                 title: "Ops".into(),
                 unread_count: 0,
                 latest_line: String::new(),
+                team_id: None,
                 image: None,
             }],
         )

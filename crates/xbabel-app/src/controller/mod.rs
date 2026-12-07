@@ -356,6 +356,7 @@ pub struct HubController {
     dial_notice: Option<String>,
     avatar_cache: xbabel_store::AvatarCache,
     avatar_in_flight: HashSet<String>,
+    avatar_retry_after: HashMap<String, std::time::SystemTime>,
 }
 
 mod address_book;
@@ -597,6 +598,7 @@ impl HubController {
             dial_notice: None,
             avatar_cache: avatars::default_avatar_cache(),
             avatar_in_flight: HashSet::new(),
+            avatar_retry_after: HashMap::new(),
         };
         hub.restore_stored_call_history(stored_calls);
         hub.restore_local_people(local_people);
