@@ -124,6 +124,7 @@ fn missing_config_returns_defaults_and_round_trips_without_secrets() {
         call_cockpit: xbabel_core::CallCockpitLayout::default(),
         speed_dials: Vec::new(),
         quick_links: Vec::new(),
+        news_feeds: Vec::new(),
     };
 
     save_config(&config_path, &custom).expect("save config");
@@ -229,4 +230,85 @@ active_end_hour = 18
     save_config(&config_path, &config).expect("save config");
     let reloaded = load_config(&config_path).expect("reload config");
     assert_eq!(reloaded.quick_links, config.quick_links);
+}
+
+#[test]
+fn hub_config_round_trips_news_feeds_and_defaults_when_missing() {
+    let legacy_raw = r#"
+default_jitsi_base_url = "https://meet.jit.si"
+
+[work_quiet_hours]
+enabled = true
+active_start_hour = 8
+active_end_hour = 18
+"#;
+    let legacy: HubConfig = toml::from_str(legacy_raw).expect("parse legacy config");
+    assert!(legacy.news_feeds.is_empty());
+
+    let dir = tempfile::tempdir().expect("create tempdir");
+    let config_path = dir.path().join("xbabel/config.toml");
+    let config = HubConfig {
+        news_feeds: vec![
+            xbabel_store::NewsFeedConfig {
+                id: "nf-1".into(),
+                url: "https://blog.rust-lang.org/feed.xml".into(),
+                title: Some("Rust Blog".into()),
+                category: Some("Tech".into()),
+                context: ContextKind::Work,
+                enabled: true,
+            },
+            xbabel_store::NewsFeedConfig {
+                id: "nf-2".into(),
+                url: "https://www.srf.ch/news/bnf/rss/1646".into(),
+                title: None,
+                category: None,
+                context: ContextKind::Personal,
+                enabled: false,
+            },
+        ],
+        ..HubConfig::default()
+    };
+
+    save_config(&config_path, &config).expect("save config");
+    let reloaded = load_config(&config_path).expect("reload config");
+    assert_eq!(reloaded.news_feeds, config.news_feeds);
+
+    // HubBackup serializes HubConfig as JSON; verify NewsFeedConfig survives JSON round-trip
+    // while no SQLite news_items field exists in HubConfig.
+    let backup_json = serde_json::to_string(&config).expect("serialize HubConfig for HubBackup");
+    assert!(backup_json.contains("\"news_feeds\""));
+    assert!(!backup_json.contains("\"news_items\""));
+    let restored: HubConfig =
+        serde_json::from_str(&backup_json).expect("deserialize HubConfig from HubBackup");
+    assert_eq!(restored.news_feeds, config.news_feeds);
+}
+
+#[test]
+fn news_feed_url_normalizes_https_and_rejects_invalid_schemes() {
+    assert_eq!(
+        xbabel_store::normalize_news_feed_url("  blog.rust-lang.org/feed.xml  ").expect("bare host"),
+        "https://blog.rust-lang.org/feed.xml"
+    );
+    assert_eq!(
+        xbabel_store::normalize_news_feed_url("HTTP://example.com/rss").expect("http scheme"),
+        "http://example.com/rss"
+    );
+    assert_eq!(
+        xbabel_store::normalize_news_feed_url("https://localhost:8080/feed.xml")
+            .expect("https with port"),
+        "https://localhost:8080/feed.xml"
+    );
+    assert_eq!(
+        xbabel_store::normalize_news_feed_url("localhost:8080/feed.xml")
+            .expect("bare host with port"),
+        "https://localhost:8080/feed.xml"
+    );
+
+    assert!(xbabel_store::normalize_news_feed_url("").is_err());
+    assert!(xbabel_store::normalize_news_feed_url("   ").is_err());
+    assert!(xbabel_store::normalize_news_feed_url("ftp://example.com/rss").is_err());
+    assert!(xbabel_store::normalize_news_feed_url("javascript:alert(1)").is_err());
+    assert!(xbabel_store::normalize_news_feed_url("file:///etc/passwd").is_err());
+    assert!(xbabel_store::normalize_news_feed_url("https://bad host/rss").is_err());
+    assert!(xbabel_store::normalize_news_feed_url("https://").is_err());
 }

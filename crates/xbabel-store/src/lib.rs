@@ -2,8 +2,10 @@
 
 pub mod avatar_cache;
 pub mod config;
+pub mod news;
 pub mod secrets;
 pub mod sqlite;
+mod sqlite_news;
 
 pub use avatar_cache::{AvatarCache, AvatarLookup};
 
@@ -11,9 +13,15 @@ pub use config::{
     AccountConfig, BabelfishConfig, HubConfig, QuickLinkConfig, QuietHoursConfig, SpeedDialConfig,
     XdgPaths, load_config, save_config,
 };
+pub use news::{
+    NewsFetchOutcome, ParsedNewsFeed, ParsedNewsItem, fetch_news_feed, parse_news_feed_xml,
+};
 pub use secrets::OsKeyringSecretStore;
 pub use sqlite::SqliteHubStore;
-pub use xbabel_core::{CalendarSourceConfig, InMemorySecretStore, SecretStore};
+pub use xbabel_core::{
+    CalendarSourceConfig, InMemorySecretStore, NewsFeedConfig, NewsFeedState, NewsItem,
+    SecretStore, normalize_news_feed_url,
+};
 
 use std::fmt;
 use xbabel_core::{
@@ -71,10 +79,30 @@ pub trait DraftStore {
     fn discard_draft(&mut self, id: &str) -> Result<(), StoreError>;
 }
 
+/// Retention cap per **NewsFeed** in SQLite.
+pub const NEWS_ITEMS_PER_FEED_CAP: usize = 50;
+
+/// Persistence for **NewsItem**s and per-**NewsFeed** sync state (outside **HubBackup**).
+pub trait NewsStore {
+    fn upsert_news_items(&mut self, feed_id: &str, items: &[NewsItem]) -> Result<(), StoreError>;
+    fn list_news_items(&self) -> Result<Vec<NewsItem>, StoreError>;
+    fn set_news_item_read(
+        &mut self,
+        feed_id: &str,
+        item_id: &str,
+        read: bool,
+    ) -> Result<bool, StoreError>;
+    fn mark_news_items_read(&mut self, keys: &[(String, String)]) -> Result<usize, StoreError>;
+    fn delete_news_feed_data(&mut self, feed_id: &str) -> Result<(), StoreError>;
+    fn upsert_news_feed_state(&mut self, state: &NewsFeedState) -> Result<(), StoreError>;
+    fn get_news_feed_state(&self, feed_id: &str) -> Result<Option<NewsFeedState>, StoreError>;
+    fn list_news_feed_states(&self) -> Result<Vec<NewsFeedState>, StoreError>;
+}
+
 /// Repository contract backing instant startup, offline reading, and `Ctrl+K` FTS.
 ///
-/// Includes [`DraftStore`] so the Hub can list/discard Babelfish drafts via the same SQLite handle.
-pub trait HubStore: DraftStore {
+/// Includes [`DraftStore`] and [`NewsStore`] so the Hub shares one SQLite handle.
+pub trait HubStore: DraftStore + NewsStore {
     fn upsert_conversation(&mut self, conversation: &ConversationSummary)
     -> Result<(), StoreError>;
     fn delete_conversation(

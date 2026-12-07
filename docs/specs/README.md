@@ -47,5 +47,6 @@ Current specs:
 - [Call Cockpit Obsidian UI](call-cockpit-obsidian/spec.md)
 - [Today Obsidian Executive Briefing](today-obsidian/spec.md)
 - [Real Person Avatars & Team/Channel Logos (Wave 1)](avatars-and-channel-logos/spec.md)
+- [Today Wave 2 — RSS & News Feeds](today-news-feeds/spec.md)
 
 See [docs/agents/issue-tracker.md](../agents/issue-tracker.md) for status conventions.

@@ -357,6 +357,12 @@ pub struct HubController {
     avatar_cache: xbabel_store::AvatarCache,
     avatar_in_flight: HashSet<String>,
     avatar_retry_after: HashMap<String, std::time::SystemTime>,
+    cached_news_items: Vec<xbabel_core::NewsItem>,
+    today_news_selected_category: Option<String>,
+    today_news_show_all: bool,
+    today_news_expanded: bool,
+    news_refresh_requested: bool,
+    news_sync_in_flight: bool,
 }
 
 mod address_book;
@@ -387,12 +393,14 @@ mod settings;
 mod settings_accounts;
 mod settings_areas;
 mod settings_catalog;
+mod settings_news_feeds;
 mod settings_studio;
 mod settings_sync;
 mod stage;
 mod startup;
 mod stream;
 mod today;
+mod today_news;
 
 pub use avatars::{AvatarFetchSource, FetchedAvatarBytes, PendingAvatarFetch};
 pub use calendar::CalendarStage;
@@ -422,8 +430,10 @@ pub use settings_catalog::{
     OnboardingFieldFlags, OnboardingProviderCatalogEntry, OnboardingProviderKind,
     SettingsStudioPaneMode,
 };
+pub use settings_news_feeds::SettingsNewsFeedRow;
 pub use settings_studio::SettingsStudioCard;
 pub use today::{TodayEventTiming, TodaySlot, TodayStageLine, local_day_changed};
+pub use today_news::{TODAY_NEWS_PAGE_CAP, fetch_news_feed_jobs};
 
 use chats::{CallBanner, HubAlert, OpenThread, SessionUse};
 use people::PersonSheet;
@@ -475,6 +485,7 @@ impl HubController {
         let cached_channels = store.list_channels()?;
         let stored_calls = store.list_call_history()?;
         let local_people = store.list_local_people()?;
+        let cached_news_items = store.list_news_items()?;
         let hub_text_size = config.hub_text_size;
         let mut hub = Self {
             config,
@@ -599,6 +610,12 @@ impl HubController {
             avatar_cache: avatars::default_avatar_cache(),
             avatar_in_flight: HashSet::new(),
             avatar_retry_after: HashMap::new(),
+            cached_news_items,
+            today_news_selected_category: None,
+            today_news_show_all: false,
+            today_news_expanded: false,
+            news_refresh_requested: false,
+            news_sync_in_flight: false,
         };
         hub.restore_stored_call_history(stored_calls);
         hub.restore_local_people(local_people);

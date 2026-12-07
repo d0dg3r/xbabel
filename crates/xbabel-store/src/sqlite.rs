@@ -11,7 +11,7 @@ use xbabel_core::{
 };
 
 pub struct SqliteHubStore {
-    conn: Connection,
+    pub(crate) conn: Connection,
 }
 
 impl SqliteHubStore {
@@ -132,6 +132,7 @@ impl SqliteHubStore {
         self.ensure_columns()?;
         self.ensure_conversation_columns()?;
         self.ensure_channel_columns()?;
+        self.init_news_schema()?;
         self.conn
             .execute(
                 "INSERT INTO local_person_accounts (email, account_id)

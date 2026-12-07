@@ -12478,8 +12478,11 @@ dependencies = [
 name = "xbabel-store"
 version = "0.1.0"
 dependencies = [
+ "chrono",
  "directories",
  "keyring",
+ "reqwest 0.12.28",
+ "roxmltree 0.21.2",
  "rusqlite",
  "serde",
  "serde_json",

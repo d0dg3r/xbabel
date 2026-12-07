@@ -1077,7 +1077,8 @@ impl XbabelHubView {
             .gap_3()
             .child(beside)
             .children(self.render_today_drafts_preview(cx))
-            .child(self.render_today_quick_links(cx));
+            .child(self.render_today_quick_links(cx))
+            .child(self.render_today_news(cx));
         div()
             .id("today-scroll")
             .flex_1()
