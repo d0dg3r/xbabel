@@ -3,7 +3,8 @@
 //! The first connected Teams Personal **Account** serves it (real Personal Provider fixture).
 
 use super::avatars_personal::{
-    DIRK, PersonalPage, dirk_request, hub_with_avatar_cache, live_personal, run_fetch, runtime,
+    DIRK, DIRK_CHAT, PersonalPage, dirk_request, hub_with_avatar_cache, live_personal, run_fetch,
+    runtime,
 };
 use super::*;
 use std::time::SystemTime;
@@ -55,11 +56,7 @@ fn org_where_dirk_writes() -> TeamsOrgLibraryChat {
         vec![dirk_says("c1", "Deploy läuft")],
         1_700_000_000,
     )
-    .with_conversation_messages(
-        GROUP,
-        vec![dirk_says("g1", "Servus")],
-        1_700_000_010,
-    )
+    .with_conversation_messages(GROUP, vec![dirk_says("g1", "Servus")], 1_700_000_010)
 }
 
 #[test]
@@ -96,7 +93,10 @@ fn hub_queues_consumer_stream_sender_against_personal_account_and_shows_his_phot
     hub.set_section(HubSection::Groups);
     hub.open_conversation(GROUP).expect("open group");
     let group = hub.prepared_stream().expect("group stream");
-    assert_eq!(group.messages[0].sender_image.as_deref(), Some(sender.as_str()));
+    assert_eq!(
+        group.messages[0].sender_image.as_deref(),
+        Some(sender.as_str())
+    );
     assert!(hub.take_pending_avatar_fetches(now).is_empty());
 }
 
@@ -133,7 +133,10 @@ fn hub_queues_consumer_call_participant_and_shows_his_photo_on_tile_and_chip() {
     hub.apply_call_event(
         org,
         CallEvent::Media(CallMediaSurface {
-            tiles: vec![tile(DIRK, "Dan Sample"), tile("28:concierge-bot", "Concierge")],
+            tiles: vec![
+                tile(DIRK, "Dan Sample"),
+                tile("28:concierge-bot", "Concierge"),
+            ],
             shared_screen: None,
         }),
     );
@@ -154,4 +157,32 @@ fn hub_queues_consumer_call_participant_and_shows_his_photo_on_tile_and_chip() {
     assert_eq!(chips[0].image.as_deref(), Some(tile_image.as_str()));
     assert_eq!(chips[1].image, None);
     assert!(hub.take_pending_avatar_fetches(now).is_empty());
+}
+
+#[test]
+fn hub_shows_the_chat_row_photo_of_a_consumer_direct_on_its_today_unread_row() {
+    let runtime = runtime();
+    let page = PersonalPage::photo();
+    let (mut hub, _dir) = hub_with_avatar_cache();
+    let now = SystemTime::now();
+    hub.attach_personal_library_chat(live_personal(&runtime, &page));
+    hub.refresh_live_inbox();
+    let pending = hub.take_pending_avatar_fetches(now);
+    assert_eq!(pending.len(), 1);
+    assert!(run_fetch(&mut hub, &pending[0], now));
+
+    hub.set_section(HubSection::Chats);
+    let row_image = hub
+        .chat_list_rows()
+        .into_iter()
+        .find(|row| row.conversation_id == DIRK_CHAT)
+        .and_then(|row| row.image)
+        .expect("the Chats row resolves to the stored photo");
+    let unread = hub.today_unread_column();
+    let today = unread
+        .rows
+        .iter()
+        .find(|row| row.conversation_id == DIRK_CHAT)
+        .expect("Dirk's Direct is unread on Today");
+    assert_eq!(today.image.as_deref(), Some(row_image.as_str()));
 }

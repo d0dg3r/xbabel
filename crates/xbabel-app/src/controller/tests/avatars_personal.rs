@@ -17,9 +17,10 @@ pub(super) const PERSONAL: &str = "teams-personal";
 const ME: &str = "8:live:joe";
 pub(super) const DIRK: &str = "8:live:.cid.d1d1d1d1d1d1d1d1";
 pub(super) const DIRK_CHAT: &str = "19:dirk_joe@unq.gbl.spaces";
+pub(super) const DIRK_EMAIL: &str = "dan.sample@example.com";
 
-/// Scripted `teams.live.com` page: one Direct with Dirk (unless `without_directs`), a short
-/// profile with an `imageUri` for every asked MRI, and a photo proxy whose answer the test
+/// Scripted `teams.live.com` page: one unread Direct with Dirk (unless `without_directs`), a
+/// short profile with an `imageUri` for every asked MRI, and a photo proxy whose answer the test
 /// changes between runs.
 #[derive(Clone)]
 pub(super) struct PersonalPage {
@@ -93,9 +94,10 @@ impl chatsvc::messages::MessageTransport for PersonalPage {
                         "id": DIRK_CHAT,
                         "isOneOnOne": true,
                         "title": "",
+                        "unreadCount": 1,
                         "lastMessage": {"content": "Servus", "imdisplayname": "Dan Sample"},
                         "members": [
-                            {"mri": DIRK, "friendlyName": "Dan Sample"},
+                            {"mri": DIRK, "friendlyName": "Dan Sample", "email": DIRK_EMAIL},
                             {"mri": ME, "friendlyName": "Joe"}
                         ]
                     }],
