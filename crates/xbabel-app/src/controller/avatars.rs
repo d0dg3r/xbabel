@@ -457,17 +457,27 @@ impl HubController {
         })
     }
 
-    /// The **Conversation**'s own Teams Personal **Account** when connected.
+    /// The **Conversation**'s own Teams Personal **Account** when connected, otherwise the first
+    /// connected Teams Personal **Account** (a consumer **Participant** in an Org
+    /// **Conversation**).
     fn personal_avatar_supplier(&self, conversation_account: &AccountId) -> Option<AccountId> {
-        (self.provider_of_account(conversation_account) == ProviderKind::TeamsPersonal
-            && self.avatar_supplier_connected(conversation_account))
-        .then(|| conversation_account.clone())
+        self.connected_avatar_supplier(conversation_account, ProviderKind::TeamsPersonal)
     }
 
     /// The **Conversation**'s own Teams Org **Account** when connected, otherwise the first
     /// connected Teams Org **Account**.
     fn org_avatar_supplier(&self, conversation_account: &AccountId) -> Option<AccountId> {
-        if self.provider_of_account(conversation_account) == ProviderKind::TeamsOrg
+        self.connected_avatar_supplier(conversation_account, ProviderKind::TeamsOrg)
+    }
+
+    /// `conversation_account` when it is a connected `kind` **Account**, otherwise the first
+    /// connected `kind` **Account**. `None` leaves the **Participant** unqueued and unmarked.
+    fn connected_avatar_supplier(
+        &self,
+        conversation_account: &AccountId,
+        kind: ProviderKind,
+    ) -> Option<AccountId> {
+        if self.provider_of_account(conversation_account) == kind
             && self.avatar_supplier_connected(conversation_account)
         {
             return Some(conversation_account.clone());
@@ -475,7 +485,7 @@ impl HubController {
         self.chat_providers
             .iter()
             .find(|provider| {
-                self.provider_of_account(provider.account_id()) == ProviderKind::TeamsOrg
+                self.provider_of_account(provider.account_id()) == kind
                     && provider.session_health() == SessionHealth::Connected
             })
             .map(|provider| provider.account_id().clone())

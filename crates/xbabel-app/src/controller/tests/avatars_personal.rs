@@ -13,26 +13,29 @@ use xbabel_teams::personal_chat::{PersonalChatsvcPageFetchTransport, TeamsPerson
 use xbabel_teams::teams_engine::chatsvc;
 use xbabel_teams::teams_engine::session::{ApiResponse, Request};
 
-const PERSONAL: &str = "teams-personal";
+pub(super) const PERSONAL: &str = "teams-personal";
 const ME: &str = "8:live:joe";
-const DIRK: &str = "8:live:.cid.d1d1d1d1d1d1d1d1";
-const DIRK_CHAT: &str = "19:dirk_joe@unq.gbl.spaces";
+pub(super) const DIRK: &str = "8:live:.cid.d1d1d1d1d1d1d1d1";
+pub(super) const DIRK_CHAT: &str = "19:dirk_joe@unq.gbl.spaces";
 
-/// Scripted `teams.live.com` page: one Direct with Dirk, his short profile, and a photo proxy
-/// whose answer the test changes between runs.
+/// Scripted `teams.live.com` page: one Direct with Dirk (unless `without_directs`), a short
+/// profile with an `imageUri` for every asked MRI, and a photo proxy whose answer the test
+/// changes between runs.
 #[derive(Clone)]
-struct PersonalPage {
+pub(super) struct PersonalPage {
     proxy: Arc<Mutex<(u16, serde_json::Value)>>,
+    lists_dirk: bool,
 }
 
 impl PersonalPage {
-    fn answering(status: u16, body: serde_json::Value) -> Self {
+    pub(super) fn answering(status: u16, body: serde_json::Value) -> Self {
         Self {
             proxy: Arc::new(Mutex::new((status, body))),
+            lists_dirk: true,
         }
     }
 
-    fn photo() -> Self {
+    pub(super) fn photo() -> Self {
         // "JPG!" in base64 is "SlBHIQ=="
         Self::answering(
             200,
@@ -40,8 +43,34 @@ impl PersonalPage {
         )
     }
 
-    fn answer_proxy_with(&self, status: u16, body: serde_json::Value) {
+    /// The Personal **Account** has no Direct of its own, so only other **Account**s'
+    /// **Conversation**s can queue a consumer photo against it.
+    pub(super) fn without_directs(mut self) -> Self {
+        self.lists_dirk = false;
+        self
+    }
+
+    pub(super) fn answer_proxy_with(&self, status: u16, body: serde_json::Value) {
         *self.proxy.lock().unwrap() = (status, body);
+    }
+
+    fn short_profiles(request: &Request) -> serde_json::Value {
+        let profiles: Vec<serde_json::Value> = request
+            .body
+            .as_ref()
+            .and_then(serde_json::Value::as_array)
+            .into_iter()
+            .flatten()
+            .filter_map(serde_json::Value::as_str)
+            .map(|mri| {
+                serde_json::json!({
+                    "mri": mri,
+                    "displayName": "Dan Sample",
+                    "imageUri": format!("https://substrate.office.com/profile/v1.0/users/{mri}/image/$value?hashKey=''"),
+                })
+            })
+            .collect();
+        serde_json::json!({ "value": profiles })
     }
 }
 
@@ -50,13 +79,11 @@ impl chatsvc::messages::MessageTransport for PersonalPage {
         let (status, body) = if request.url.contains("/profilepicturev2") {
             self.proxy.lock().unwrap().clone()
         } else if request.url.contains("/fetchShortProfile") {
+            (200, Self::short_profiles(&request))
+        } else if request.url.contains("/updates") && !self.lists_dirk {
             (
                 200,
-                serde_json::json!({"value": [{
-                    "mri": DIRK,
-                    "displayName": "Dan Sample",
-                    "imageUri": "https://substrate.office.com/profile/v1.0/users/cid:D1D1D1D1D1D1D1D1/image/$value?hashKey=''",
-                }]}),
+                serde_json::json!({"chats": [], "teams": [], "metadata": {"syncToken": "x"}}),
             )
         } else if request.url.contains("/updates") {
             (
@@ -87,14 +114,14 @@ impl chatsvc::messages::MessageTransport for PersonalPage {
     }
 }
 
-fn runtime() -> tokio::runtime::Runtime {
+pub(super) fn runtime() -> tokio::runtime::Runtime {
     tokio::runtime::Builder::new_multi_thread()
         .enable_all()
         .build()
         .expect("tokio runtime")
 }
 
-fn live_personal(
+pub(super) fn live_personal(
     runtime: &tokio::runtime::Runtime,
     page: &PersonalPage,
 ) -> TeamsPersonalLibraryChat {
@@ -106,7 +133,7 @@ fn live_personal(
         )
 }
 
-fn hub_with_avatar_cache() -> (HubController, tempfile::TempDir) {
+pub(super) fn hub_with_avatar_cache() -> (HubController, tempfile::TempDir) {
     let dir = tempfile::tempdir().expect("avatar cache tempdir");
     let store = SqliteHubStore::open_in_memory().expect("in-memory store");
     let mut hub = HubController::boot(dual_teams_hub_config(), Box::new(store)).expect("boot hub");
@@ -115,7 +142,7 @@ fn hub_with_avatar_cache() -> (HubController, tempfile::TempDir) {
 }
 
 /// Run what the background worker runs: the Provider's fetcher, then apply its answer.
-fn run_fetch(hub: &mut HubController, req: &PendingAvatarFetch, now: SystemTime) -> bool {
+pub(super) fn run_fetch(hub: &mut HubController, req: &PendingAvatarFetch, now: SystemTime) -> bool {
     let fetcher = hub
         .provider_avatar_fetcher(req)
         .expect("the Personal Provider supplies the fetcher");
@@ -128,7 +155,7 @@ fn run_fetch(hub: &mut HubController, req: &PendingAvatarFetch, now: SystemTime)
     hub.apply_avatar_fetch_result(req, outcome, now)
 }
 
-fn dirk_request() -> AvatarFetchSource {
+pub(super) fn dirk_request() -> AvatarFetchSource {
     AvatarFetchSource::TeamsPersonalUser {
         account_id: AccountId(PERSONAL.into()),
         mri: DIRK.into(),
