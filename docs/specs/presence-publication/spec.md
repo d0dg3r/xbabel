@@ -1,6 +1,6 @@
 # Feature Spec: Presence Publication to Teams Org
 
-**Status:** done
+**Status:** done. Decision: [ADR-0031](../../adr/0031-org-presence-is-forced-availability.md).
 
 ## Problem Statement
 

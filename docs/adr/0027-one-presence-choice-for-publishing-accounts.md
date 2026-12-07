@@ -12,4 +12,4 @@ The tray sets one **Presence** — Available, Busy, Away, or Offline — on ever
 
 - The value from before the **Call** is remembered only in the running **Hub**. After a restart the mark follows what the accounts report.
 - If one **Account** rejects the choice, the others keep it. If every targeted **Account** rejects it, the mark returns to the previous agreement, or to no mark when there was none.
-- `PresenceProvider` can observe **Presence** and cannot publish a choice yet. This decision is the rule for that publication, not the method itself.
+- The publication method is [ADR-0031](0031-org-presence-is-forced-availability.md). Until that method is implemented, `PresenceProvider` still only observes.

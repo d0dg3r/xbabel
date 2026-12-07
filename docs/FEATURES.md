@@ -9,10 +9,10 @@
 
 | Kennzahl | Stand | Quelle |
 | :--- | :--- | :--- |
-| **Spezifikationen (`docs/specs/*/spec.md`)** | **44 / 44 fertig (`done`)** | [docs/specs/README.md](specs/README.md) |
-| **Umsetzungs-Tickets (`docs/specs/*/issues/*.md`)** | **264 / 264 abgeschlossen (`done`)** | Alle Ticket-Dateien unter `docs/specs/` |
-| **Aktive Feature-Branches / Worktrees** | **2 offen** (`feat/presence-publication`: Presence-Publikation an Teams Org und Obsidian-Craft für die restlichen Screens, noch ohne PR; `feat/google-session-renewal`: Spec und Tickets) | `git branch --list 'feat/*'`, `git worktree list` |
-| **Architekturentscheidungen (ADRs)** | **35 ADRs** (`0001`–`0033`, ohne `0031`, inkl. Doppelnummern `0019`/`0021`/`0029`) | [docs/adr/](adr/) |
+| **Spezifikationen (`docs/specs/*/spec.md`)** | **47 / 47 fertig (`done`)** | [docs/specs/README.md](specs/README.md) |
+| **Umsetzungs-Tickets (`docs/specs/*/issues/*.md`)** | **274 / 274 abgeschlossen (`done`)** | Alle Ticket-Dateien unter `docs/specs/` |
+| **Aktive Feature-Branches / Worktrees** | **0 offen** (`main` sauber) | `git branch --list 'feat/*'`, `git worktree list` |
+| **Architekturentscheidungen (ADRs)** | **36 ADRs** (`0001`–`0033`, inkl. Doppelnummern `0019`/`0021`/`0029`) | [docs/adr/](adr/) |
 | **Workspace-Crates** | **13 Crates** (`xbabel-app` bindet alle 12 Bibliotheks-Crates ein) + **3 In-Tree Teams-Engine-Crates** | [Cargo.toml](../Cargo.toml) |
 
 **Pflege-Hinweis:** Diese Datei fasst den verifizierten Ist-Stand aus Specs, Tickets, ADRs und Code zusammen und wird beim Abschluss jeder Spec verbindlich aktualisiert (siehe [issue-tracker.md](agents/issue-tracker.md)). `scripts/check-agent-guardrails.sh` prüft automatisch, dass kein Spec-Slug aus [docs/specs/README.md](specs/README.md) hier fehlt. Neue Ideen können direkt ganz unten in der **Wunschliste / Neue Ideen (Backlog)** ergänzt werden.
@@ -25,7 +25,7 @@ Diese vier Punkte stehen als Nächstes an (`P1` = Jetzt, `P2` = Danach, `P3` = S
 
 - [x] `[P1]` **Obsidian-Craft-Feinschliff für die restlichen Haupt-Screens** — Personen mit Kopfzeile, Zähler, Zeilenkarten, Verzeichnis-Gruppe und ruhigen Leerzuständen; Kalender-Chevrons; Chats/Gruppen/Kanäle mit Sektions-Icon, Ungelesen-Pill und Icon-Buttons; Settings-Navigation mit Icons und Champagne-Balken ([obsidian-remaining-screens](specs/obsidian-remaining-screens/spec.md), [hub-obsidian-craft](specs/hub-obsidian-craft/spec.md))
 - [x] `[P1]` **Befehlspalette: Chats, Kanäle und Personen** — `Ctrl+K` findet gecachte **Conversation**s, Teams-Org-**Channel**s und **Person**s und öffnet die bestehende Zeile ([command-palette-search](specs/command-palette-search/spec.md))
-- [x] `[P1]` **Presence-Publikation an Teams Org** — Die Tray-Wahl (Available/Busy/Away/Offline) geht über den Teams-Presence-Dienst (`forceavailability`) der laufenden Org-**Session** ins Netz; die eigene **Presence** wird beim Anhängen gelesen ([presence-publication](specs/presence-publication/spec.md), [ADR-0027](adr/0027-one-presence-choice-for-publishing-accounts.md))
+- [x] `[P1]` **Presence-Publikation an Teams Org** — Die Tray-Wahl (Available/Busy/Away/Offline) geht über den Teams-Presence-Dienst (`forceavailability`) der laufenden Org-**Session** ins Netz; die eigene **Presence** wird beim Anhängen gelesen ([presence-publication](specs/presence-publication/spec.md), [ADR-0027](adr/0027-one-presence-choice-for-publishing-accounts.md), [ADR-0031](adr/0031-org-presence-is-forced-availability.md))
 
 ---
 
