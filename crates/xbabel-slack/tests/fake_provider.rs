@@ -60,10 +60,9 @@ fn fake_slack_returns_seeded_latest_messages() {
 
     let account_id = AccountId("slack-1".into());
     let mut provider = FakeSlackChatProvider::new(account_id);
-    provider.messages.insert(
-        "C123".into(),
-        vec![ChatLine::plain("1", "hello")],
-    );
+    provider
+        .messages
+        .insert("C123".into(), vec![ChatLine::plain("1", "hello")]);
     let lines = provider.latest_messages("C123").expect("messages");
     assert_eq!(lines.len(), 1);
     assert_eq!(lines[0].body, "hello");

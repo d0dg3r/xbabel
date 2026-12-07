@@ -16,7 +16,9 @@ impl XbabelHubView {
         for (url, result) in fetched {
             let item = match result {
                 Ok(bytes) => match detect_image_format(&bytes) {
-                    Some(format) => ChatMediaItem::Ready(Arc::new(Image::from_bytes(format, bytes))),
+                    Some(format) => {
+                        ChatMediaItem::Ready(Arc::new(Image::from_bytes(format, bytes)))
+                    }
                     None => ChatMediaItem::Failed,
                 },
                 Err(_) => ChatMediaItem::Failed,

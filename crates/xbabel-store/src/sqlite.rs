@@ -217,7 +217,9 @@ impl SqliteHubStore {
         if !cols.contains("team_id") {
             self.conn
                 .execute("ALTER TABLE channels ADD COLUMN team_id TEXT", [])
-                .map_err(|err| StoreError::new(format!("migrate channels.team_id failed: {err}")))?;
+                .map_err(|err| {
+                    StoreError::new(format!("migrate channels.team_id failed: {err}"))
+                })?;
         }
         Ok(())
     }

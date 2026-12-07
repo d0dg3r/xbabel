@@ -568,7 +568,10 @@ async fn channel_summary_carries_team_id_and_avatar_photo_fetcher_uses_live_tran
         .await
         .expect("join user fetch")
         .expect("user fetch ok");
-    assert_eq!(user_result, Some((b"PNG!".to_vec(), "image/png".to_string())));
+    assert_eq!(
+        user_result,
+        Some((b"PNG!".to_vec(), "image/png".to_string()))
+    );
 
     let team_result = tokio::task::spawn_blocking(team_fetcher)
         .await
@@ -616,7 +619,9 @@ fn merge_channels_from_team_layout_populates_team_id_and_title() {
         Some("aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee")
     );
     assert_eq!(
-        channel_team_ids.get("19:chan-1@thread.tacv2").map(String::as_str),
+        channel_team_ids
+            .get("19:chan-1@thread.tacv2")
+            .map(String::as_str),
         Some("aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee")
     );
 }

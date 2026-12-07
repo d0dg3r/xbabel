@@ -432,7 +432,12 @@ impl HubController {
 }
 
 pub(crate) fn news_feed_source_name(feed: &NewsFeedConfig) -> String {
-    if let Some(title) = feed.title.as_deref().map(str::trim).filter(|s| !s.is_empty()) {
+    if let Some(title) = feed
+        .title
+        .as_deref()
+        .map(str::trim)
+        .filter(|s| !s.is_empty())
+    {
         return title.to_string();
     }
     let after_scheme = feed
@@ -454,11 +459,7 @@ pub(crate) fn news_feed_source_name(feed: &NewsFeedConfig) -> String {
     feed.url.clone()
 }
 
-fn format_news_relative_time(
-    language: InterfaceLanguage,
-    now_secs: i64,
-    item_secs: i64,
-) -> String {
+fn format_news_relative_time(language: InterfaceLanguage, now_secs: i64, item_secs: i64) -> String {
     let diff = (now_secs - item_secs).max(0);
     if diff < 60 {
         return match language {
@@ -522,10 +523,7 @@ pub enum NewsFeedSyncOutcome {
 }
 
 fn extract_url_host(url: &str) -> Option<String> {
-    let without_scheme = url
-        .split_once("://")
-        .map(|(_, rest)| rest)
-        .unwrap_or(url);
+    let without_scheme = url.split_once("://").map(|(_, rest)| rest).unwrap_or(url);
     let authority = without_scheme.split('/').next().unwrap_or("");
     let host_port = authority.rsplit('@').next().unwrap_or(authority);
     let host = host_port.split(':').next().unwrap_or("").trim();
@@ -538,11 +536,7 @@ pub fn fetch_news_feed_jobs(
     now_epoch_secs: i64,
 ) -> Vec<NewsFeedSyncOutcome> {
     fetch_news_feed_jobs_with(jobs, now_epoch_secs, |job| {
-        xbabel_store::fetch_news_feed(
-            &job.url,
-            job.etag.as_deref(),
-            job.last_modified.as_deref(),
-        )
+        xbabel_store::fetch_news_feed(&job.url, job.etag.as_deref(), job.last_modified.as_deref())
     })
 }
 
@@ -674,13 +668,15 @@ impl HubController {
                     fetched_epoch_secs,
                 } => {
                     let _ = self.store.upsert_news_items(&feed_id, &items);
-                    let _ = self.store.upsert_news_feed_state(&xbabel_core::NewsFeedState {
-                        feed_id: feed_id.clone(),
-                        etag,
-                        last_modified,
-                        last_fetched_epoch_secs: Some(fetched_epoch_secs),
-                        last_error: None,
-                    });
+                    let _ = self
+                        .store
+                        .upsert_news_feed_state(&xbabel_core::NewsFeedState {
+                            feed_id: feed_id.clone(),
+                            etag,
+                            last_modified,
+                            last_fetched_epoch_secs: Some(fetched_epoch_secs),
+                            last_error: None,
+                        });
                     if let Some(clean_title) = feed_title
                         .as_deref()
                         .map(str::trim)
@@ -703,13 +699,15 @@ impl HubController {
                     last_modified,
                     fetched_epoch_secs,
                 } => {
-                    let _ = self.store.upsert_news_feed_state(&xbabel_core::NewsFeedState {
-                        feed_id,
-                        etag,
-                        last_modified,
-                        last_fetched_epoch_secs: Some(fetched_epoch_secs),
-                        last_error: None,
-                    });
+                    let _ = self
+                        .store
+                        .upsert_news_feed_state(&xbabel_core::NewsFeedState {
+                            feed_id,
+                            etag,
+                            last_modified,
+                            last_fetched_epoch_secs: Some(fetched_epoch_secs),
+                            last_error: None,
+                        });
                 }
                 NewsFeedSyncOutcome::Failed {
                     feed_id,
@@ -718,13 +716,15 @@ impl HubController {
                     fetched_epoch_secs,
                 } => {
                     let prev = existing_states.get(&feed_id);
-                    let _ = self.store.upsert_news_feed_state(&xbabel_core::NewsFeedState {
-                        feed_id: feed_id.clone(),
-                        etag: prev.and_then(|s| s.etag.clone()),
-                        last_modified: prev.and_then(|s| s.last_modified.clone()),
-                        last_fetched_epoch_secs: Some(fetched_epoch_secs),
-                        last_error: Some(error),
-                    });
+                    let _ = self
+                        .store
+                        .upsert_news_feed_state(&xbabel_core::NewsFeedState {
+                            feed_id: feed_id.clone(),
+                            etag: prev.and_then(|s| s.etag.clone()),
+                            last_modified: prev.and_then(|s| s.last_modified.clone()),
+                            last_fetched_epoch_secs: Some(fetched_epoch_secs),
+                            last_error: Some(error),
+                        });
                     xbabel_core::diagnostics::record(xbabel_core::diagnostics::DiagnosticEvent {
                         level: xbabel_core::diagnostics::DiagnosticLevel::Warn,
                         subsystem: "news",

@@ -249,7 +249,10 @@ fn clear_all_missing_removes_only_negative_markers_and_keeps_images() {
 
     cache.clear_all_missing().expect("clear all missing");
 
-    assert_eq!(cache.lookup("teams-org:team:keep", t0), AvatarLookup::Hit(img_path));
+    assert_eq!(
+        cache.lookup("teams-org:team:keep", t0),
+        AvatarLookup::Hit(img_path)
+    );
     assert_eq!(cache.lookup("teams-org:user:a", t0), AvatarLookup::Miss);
     assert_eq!(cache.lookup("teams-org:user:b", t0), AvatarLookup::Miss);
 }

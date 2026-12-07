@@ -78,8 +78,8 @@ pub fn normalize_news_feed_url(raw: &str) -> Result<String, String> {
         format!("https://{trimmed}")
     };
 
-    let parsed = url::Url::parse(&candidate)
-        .map_err(|err| format!("Invalid NewsFeed URL: {err}"))?;
+    let parsed =
+        url::Url::parse(&candidate).map_err(|err| format!("Invalid NewsFeed URL: {err}"))?;
     if !matches!(parsed.scheme(), "http" | "https") {
         return Err("Only http:// and https:// NewsFeed URLs are supported.".into());
     }

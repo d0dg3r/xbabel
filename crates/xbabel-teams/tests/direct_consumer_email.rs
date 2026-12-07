@@ -62,13 +62,10 @@ async fn personal_named_direct_reads_consumer_email_from_emails_info() {
         ),
     };
 
-    let summaries = list_personal_conversations(
-        &transport,
-        &AccountId("teams-personal".into()),
-        "8:live:me",
-    )
-    .await
-    .expect("Personal list");
+    let summaries =
+        list_personal_conversations(&transport, &AccountId("teams-personal".into()), "8:live:me")
+            .await
+            .expect("Personal list");
 
     assert_eq!(summaries[0].title, "Jo Example");
     assert_eq!(
