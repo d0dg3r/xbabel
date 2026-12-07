@@ -6,7 +6,7 @@
 
 **Touches:** `crates/xbabel-app/src/controller/palette.rs`, `crates/xbabel-app/src/controller/mod.rs`, `crates/xbabel-app/src/ui_palette.rs`
 
-**Status:** ready-for-agent
+**Status:** claimed
 
 - [ ] A typed query on the **Hub** adds eligible **Channel**s after **Conversation**s and before commands, at most eight. Eligible means the **Channel** list would show that Teams Org **Channel** for the **Account**'s **Context**, with the section text filter ignored. The latest line does not match. A Slack, Matrix, or Talk space is not a **Channel** row. Typing does not call a **Provider**.
 - [ ] The **Hub** matches a **Channel** title with the same word rule as a **Conversation**: whitespace splits words, punctuation stays, capitals are ignored, umlauts are not folded, and every word must occur. Rank is equal, then prefix, then contains, against the whole query. The same rank is title order.
