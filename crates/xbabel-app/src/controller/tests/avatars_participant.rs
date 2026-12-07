@@ -4,8 +4,9 @@
 use super::*;
 use std::time::SystemTime;
 use xbabel_core::{ConversationKind, ConversationSummary};
-use xbabel_store::AvatarCache;
+use xbabel_store::{AvatarCache, AvatarLookup};
 use xbabel_teams::org_chat::TeamsOrgLibraryChat;
+use xbabel_teams::participant_avatar::participant_avatar_cache_key;
 use xbabel_teams::personal_chat::TeamsPersonalLibraryChat;
 
 fn test_hub_with_avatar_cache() -> (HubController, tempfile::TempDir) {
@@ -206,4 +207,85 @@ fn hub_never_queues_bot_or_service_participants_and_keeps_their_monogram() {
 
     assert!(hub.take_pending_avatar_fetches(now).is_empty());
     assert!(hub.chat_list_rows().iter().all(|row| row.image.is_none()));
+}
+
+/// A Hub with two **Accounts** of `kind`: `first` (whose Session is offline) and `second`
+/// (connected). Returns the Hub and the avatar-cache directory it writes to.
+fn hub_with_two_accounts_of(
+    kind: ProviderKind,
+    first: &str,
+    second: &str,
+) -> (HubController, tempfile::TempDir) {
+    let dir = tempfile::tempdir().expect("avatar cache tempdir");
+    let store = SqliteHubStore::open_in_memory().expect("in-memory store");
+    let context = if kind == ProviderKind::TeamsOrg {
+        ContextKind::Work
+    } else {
+        ContextKind::Personal
+    };
+    let account = |id: &str| AccountConfig {
+        id: AccountId(id.into()),
+        display_name: id.into(),
+        provider: kind.clone(),
+        context: context.clone(),
+    };
+    let config = HubConfig {
+        accounts: vec![account(first), account(second)],
+        ..HubConfig::default()
+    };
+    let mut hub = HubController::boot(config, Box::new(store)).expect("boot hub");
+    hub.set_avatar_cache(AvatarCache::new(dir.path().to_path_buf()));
+    (hub, dir)
+}
+
+fn assert_unqueued_and_unmarked(hub: &mut HubController, mri: &str, now: SystemTime) {
+    assert!(hub.take_pending_avatar_fetches(now).is_empty());
+    assert!(hub.take_pending_avatar_fetches(now).is_empty());
+    assert_eq!(
+        hub.avatar_cache()
+            .lookup(&participant_avatar_cache_key(mri), now),
+        AvatarLookup::Miss,
+        "no supplier writes no negative marker"
+    );
+}
+
+#[test]
+fn hub_leaves_orgid_participant_unqueued_while_its_own_org_account_is_offline() {
+    let (mut hub, _dir) = hub_with_two_accounts_of(ProviderKind::TeamsOrg, "org-a", "org-b");
+    let now = SystemTime::now();
+    hub.attach_org_library_chat(TeamsOrgLibraryChat::awaiting_listings(AccountId(
+        "org-a".into(),
+    )));
+    hub.attach_org_library_chat(TeamsOrgLibraryChat::connected(
+        AccountId("org-b".into()),
+        Vec::new(),
+    ));
+    let mut ada = direct("teams-org", "19:ada_me@unq.gbl.spaces", "Ada", "ada-oid");
+    ada.account_id = AccountId("org-a".into());
+    hub.cached_conversations.push(ada);
+
+    // Another Org tenant would answer the silhouette and leave a 24h marker.
+    assert_unqueued_and_unmarked(&mut hub, "8:orgid:ada-oid", now);
+}
+
+#[test]
+fn hub_leaves_live_participant_unqueued_while_its_own_personal_account_is_offline() {
+    let (mut hub, _dir) =
+        hub_with_two_accounts_of(ProviderKind::TeamsPersonal, "personal-a", "personal-b");
+    let now = SystemTime::now();
+    hub.attach_personal_library_chat(TeamsPersonalLibraryChat::awaiting_listings(AccountId(
+        "personal-a".into(),
+    )));
+    hub.attach_personal_library_chat(TeamsPersonalLibraryChat::connected(
+        AccountId("personal-b".into()),
+        Vec::new(),
+    ));
+    hub.cached_conversations.push(direct(
+        "personal-a",
+        "19:dirk@unq.gbl.spaces",
+        "Dirk",
+        "8:live:dirk",
+    ));
+
+    assert_unqueued_and_unmarked(&mut hub, "8:live:dirk", now);
 }
