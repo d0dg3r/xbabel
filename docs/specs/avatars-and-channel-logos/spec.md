@@ -1,6 +1,6 @@
 # Feature Spec: Real Person Avatars & Team/Channel Logos (Wave 1)
 
-**Status:** ready-for-agent
+**Status:** done
 
 ## Problem Statement
 
