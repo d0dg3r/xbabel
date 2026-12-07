@@ -18,9 +18,9 @@ use crate::personal_chat::PersonalLivePageFetchTransport;
 
 const SHORT_PROFILE_URL: &str = "https://teams.live.com/api/mt/beta/users/fetchShortProfile?isMailAddress=false&enableGuest=true&skypeTeamsInfo=true&canBeSmtpAddress=false&includeIBBarredUsers=false&includeDisabledAccounts=false&ggEnabled=true";
 
-/// `size` of the photo proxy. The spike proved `HR64x64`; the live check may raise it up to
-/// 240 px (the Org path stores 240x240).
-pub const PERSONAL_AVATAR_PHOTO_SIZE: &str = "HR64x64";
+/// `size` of the photo proxy. The live check (2026-12-07) got real 240x240 JPEGs here, the
+/// same size the Org path stores.
+pub const PERSONAL_AVATAR_PHOTO_SIZE: &str = "HR240x240";
 
 /// Background fetcher for the **Avatar** of a consumer **Participant** (`8:live:`), or `None`
 /// for any other MRI kind. Work identities are served by the Org **Account**.

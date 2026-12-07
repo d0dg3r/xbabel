@@ -122,7 +122,7 @@ fn personal_fetcher_returns_the_proxy_photo_when_the_profile_has_an_image_uri() 
         "https://teams.live.com/api/mt/beta/users/8:live:.cid.d1d1d1d1d1d1d1d1/profilepicturev2\
          ?displayname=Dan%20Sample\
          &imageUri=https%3A%2F%2Fsubstrate.office.com%2Fprofile%2Fv1.0%2Fusers%2Fcid%3AD1D1D1D1D1D1D1D1%2Fimage%2F%24value%3FhashKey%3D''\
-         &size=HR64x64"
+         &size=HR240x240"
     );
     assert!(proxy[0].binary, "the photo is a binary page-fetch");
     let short_profile = page
