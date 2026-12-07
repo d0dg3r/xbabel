@@ -396,6 +396,7 @@ impl HubStore for SqliteHubStore {
                     title: row.get(2)?,
                     unread_count: row.get::<_, i64>(3)? as u32,
                     latest_line: row.get(4)?,
+                    image: None,
                 })
             })
             .map_err(|err| StoreError::new(format!("query channels failed: {err}")))?;

@@ -314,6 +314,7 @@ fn hub_places_own_messages_on_the_right_and_other_messages_on_the_left() {
                 title: "General".into(),
                 unread_count: 0,
                 latest_line: "theirs".into(),
+                image: None,
             }],
         )
         .with_conversation_messages(
@@ -485,6 +486,7 @@ fn active_icon_restores_its_last_opened_row_and_hides_it_on_the_other_icons() {
                 title: "Ops".into(),
                 unread_count: 0,
                 latest_line: String::new(),
+                image: None,
             }],
         )
         .with_conversation_messages("ada", vec![ChatLine::plain("m-ada", "from ada")], 1)

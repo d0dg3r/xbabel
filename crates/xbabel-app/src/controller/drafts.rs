@@ -712,6 +712,7 @@ mod tests {
             title: "Ops".into(),
             unread_count: 0,
             latest_line: "Deploy landed".into(),
+            image: None,
         });
         hub.open_thread = Some(super::super::chats::OpenThread {
             conversation_id: "ops".into(),
@@ -738,6 +739,7 @@ mod tests {
             title: "Ops".into(),
             unread_count: 0,
             latest_line: "Deploy landed".into(),
+            image: None,
         });
         hub.open_thread = Some(super::super::chats::OpenThread {
             conversation_id: "ops".into(),

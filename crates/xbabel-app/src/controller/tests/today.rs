@@ -237,6 +237,7 @@ fn today_unread_column_lists_unread_chats_and_groups_and_skips_channels() {
         title: "General".into(),
         unread_count: 9,
         latest_line: "post".into(),
+        image: None,
     });
 
     let column = hub.today_unread_column();

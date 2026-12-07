@@ -200,9 +200,8 @@ impl HubController {
         }
         let person = Person {
             id: PersonId(format!("person:{}", emails[0])),
-            display_name: person.display_name.clone(),
             emails,
-            phones: person.phones.clone(),
+            ..person.clone()
         };
         self.prepare_address_book_write();
         if !self.address_book.create_person(&person, source_id) {
@@ -331,6 +330,7 @@ impl HubController {
             display_name: draft.display_name,
             emails,
             phones: draft.phones,
+            image: None,
         };
         let wrote = self.create_person_on_address_book_source(&person, &draft.source_id);
         if wrote {

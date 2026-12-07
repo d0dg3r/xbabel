@@ -692,6 +692,7 @@ fn switching_account_context_moves_stored_history_without_a_sync() {
                 title: "Ops".into(),
                 unread_count: 2,
                 latest_line: "Stand-up".into(),
+                image: None,
             })
             .expect("seed channel");
         store
@@ -701,6 +702,7 @@ fn switching_account_context_moves_stored_history_without_a_sync() {
                 title: "Other room".into(),
                 unread_count: 0,
                 latest_line: "Elsewhere".into(),
+                image: None,
             })
             .expect("seed other channel");
         store
@@ -880,6 +882,7 @@ fn switching_context_shows_backing_row_channels_under_the_new_context() {
                 title: title.into(),
                 unread_count: 0,
                 latest_line: "Stand-up".into(),
+                image: None,
             })
             .expect("seed channel");
     }

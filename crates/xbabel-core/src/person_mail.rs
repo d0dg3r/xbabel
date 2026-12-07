@@ -20,6 +20,9 @@ pub struct Person {
     /// Optional dial targets (`+E164` or `sip:…`), normalized for softphone.
     #[serde(default)]
     pub phones: Vec<String>,
+    /// Optional local file path or URL for the person's avatar image.
+    #[serde(default)]
+    pub image: Option<String>,
 }
 
 /// One contact row from an **AddressBookSource** before merge.
@@ -173,6 +176,7 @@ impl PersonMailIndex {
                 display_name: anchor.display_name,
                 emails: vec![anchor.email],
                 phones: Vec::new(),
+                image: None,
             });
         }
         self.people
@@ -411,6 +415,7 @@ impl PersonMailIndex {
             display_name: display_name.to_string(),
             emails: vec![normalized],
             phones: Vec::new(),
+            image: None,
         });
         self.recompute_links();
         id
@@ -582,6 +587,7 @@ fn merge_address_book_entries(
             display_name,
             emails,
             phones,
+            image: None,
         });
     }
     people.sort_by(|a, b| a.id.0.cmp(&b.id.0));

@@ -1009,6 +1009,7 @@ pub(super) fn channel_summary_from_conversation(
         title: topic_title(row),
         unread_count: unread_count(row, ""),
         latest_line: latest_line(row),
+        image: None,
     })
 }
 

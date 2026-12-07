@@ -550,6 +550,7 @@ fn conversations_and_channels_stay_readable_beside_active_call() {
                 title: "General".into(),
                 unread_count: 0,
                 latest_line: "pinned".into(),
+                image: None,
             }],
         )
         .with_conversation_messages(

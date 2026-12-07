@@ -737,6 +737,7 @@ fn neu_writes_one_switched_on_address_book_source_and_creates_the_person() {
             display_name: "Ada Lovelace".into(),
             emails: vec!["ada@work.example".into()],
             phones: vec!["+41791234567".into()],
+            image: None,
         },
         "work-book",
     ));
@@ -836,6 +837,7 @@ fn neu_without_an_email_records_no_address_book_write() {
             display_name: "Ada Lovelace".into(),
             emails: Vec::new(),
             phones: vec!["+41791234567".into()],
+            image: None,
         },
         "work-book",
     ));
@@ -845,6 +847,7 @@ fn neu_without_an_email_records_no_address_book_write() {
             display_name: "Ada Lovelace".into(),
             emails: vec!["   ".into()],
             phones: Vec::new(),
+            image: None,
         },
         "work-book",
     ));
@@ -977,6 +980,7 @@ fn a_switched_off_address_book_source_records_no_write() {
             display_name: "Ada Lovelace".into(),
             emails: vec!["ada@work.example".into()],
             phones: vec!["+41791234567".into()],
+            image: None,
         },
         "work-book",
     ));

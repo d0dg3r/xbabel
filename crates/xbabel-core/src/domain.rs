@@ -736,13 +736,16 @@ pub struct ConversationSummary {
 }
 
 /// Lightweight summary of a Teams Org **Channel** for the separate channel list.
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct ChannelSummary {
     pub id: String,
     pub account_id: AccountId,
     pub title: String,
     pub unread_count: u32,
     pub latest_line: String,
+    /// Optional local file path or URL for the team/channel logo image.
+    #[serde(default)]
+    pub image: Option<String>,
 }
 
 /// A person appearing in a **Conversation**, **Channel**, **Call**, or **MeetingStage**.

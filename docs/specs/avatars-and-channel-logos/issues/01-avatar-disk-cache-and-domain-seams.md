@@ -10,10 +10,10 @@
 
 **Blocked by:** none
 
-**Status:** ready-for-agent
+**Status:** done
 
 **Touches:** `crates/xbabel-store/src/avatar_cache.rs`, `crates/xbabel-store/src/lib.rs`, `crates/xbabel-core/src/person_mail.rs`, `crates/xbabel-core/src/domain.rs`
 
-- [ ] Unit tests in `xbabel-store` verify `AvatarCache` positive hit/expiry (7-day TTL), 24-hour negative `404` marker hit/expiry, `clear_missing`, and atomic store clearing a previous negative marker.
-- [ ] Unit tests in `xbabel-core` verify `Person` and `ChannelSummary` serde round-trip with `image: Some(...)` and default to `None` when omitted.
-- [ ] `./scripts/check-agent-guardrails.sh` and `./scripts/quality-gate.sh` are green.
+- [x] Unit tests in `xbabel-store` verify `AvatarCache` positive hit/expiry (7-day TTL), 24-hour negative `404` marker hit/expiry, `clear_missing`, and atomic store clearing a previous negative marker.
+- [x] Unit tests in `xbabel-core` verify `Person` and `ChannelSummary` serde round-trip with `image: Some(...)` and default to `None` when omitted.
+- [x] `./scripts/check-agent-guardrails.sh` and `./scripts/quality-gate.sh` are green.

@@ -261,6 +261,7 @@ fn tray_unread_rows_add_conversations_and_channels_across_every_context() {
         title: "ops".into(),
         unread_count: 2,
         latest_line: String::new(),
+        image: None,
     });
     hub.cached_channels.push(ChannelSummary {
         id: "family".into(),
@@ -268,6 +269,7 @@ fn tray_unread_rows_add_conversations_and_channels_across_every_context() {
         title: "family".into(),
         unread_count: 0,
         latest_line: String::new(),
+        image: None,
     });
 
     assert_eq!(
@@ -308,6 +310,7 @@ fn channels_badge_sums_unread_in_the_active_context() {
         title: id.into(),
         unread_count: unread,
         latest_line: String::new(),
+        image: None,
     };
     hub.cached_channels.push(channel(&work, "ops", 2));
     hub.cached_channels.push(channel(&work, "eng", 3));
@@ -334,6 +337,7 @@ fn channels_badge_is_absent_when_its_unread_sum_is_zero() {
         title: "Ops".into(),
         unread_count: 0,
         latest_line: String::new(),
+        image: None,
     });
 
     let channels = hub
@@ -375,6 +379,7 @@ fn channels_icon_stays_when_the_active_context_has_no_channel() {
         title: "Ops".into(),
         unread_count: 4,
         latest_line: String::new(),
+        image: None,
     });
     hub.set_context_filter(ContextFilter::Personal);
 
@@ -803,6 +808,7 @@ fn org_channels_list_beside_conversations_with_badge_and_empty_in_personal_conte
             title: "General".into(),
             unread_count: 3,
             latest_line: "stand-up notes".into(),
+            image: None,
         }],
     ));
     hub.refresh_live_inbox();
