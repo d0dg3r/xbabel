@@ -14,3 +14,4 @@
 ## Comments
 
 - 2026-12-08: Provider-Test `org_listing_omits_an_empty_group_and_an_empty_direct` in `crates/xbabel-teams/tests/org_conversation_list.rs`, RED→GREEN. Die Bedingung `kind == MeetingChat` vor `conversation_is_empty` ist entfernt; der bestehende Meeting-Test bleibt grün.
+- 2026-12-08 Live-Check (App neu gestartet, Differential-Schleife gegen den Org-Webclient): Org-Cache 143 → 134. Anzeige-Modell (Cache minus versteckt/gelöscht minus 183-Tage-Fenster ab jüngster Aktivität): 15 Chats, 0 davon nicht im Webclient. Offen: 1 Web-Favorit (Ordner «Favorites», ohne `properties.favorite`) → Ticket 06. Ausgangslage vor der Spec: 153 Org im **Hub** gegenüber 21 im Webclient.
