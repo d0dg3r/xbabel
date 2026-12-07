@@ -9,10 +9,10 @@
 
 | Kennzahl | Stand | Quelle |
 | :--- | :--- | :--- |
-| **Spezifikationen (`docs/specs/*/spec.md`)** | **42 / 42 fertig (`done`)** | [docs/specs/README.md](specs/README.md) |
-| **Umsetzungs-Tickets (`docs/specs/*/issues/*.md`)** | **255 / 255 abgeschlossen (`done`)** | Alle Ticket-Dateien unter `docs/specs/` |
-| **Aktive Feature-Branches / Worktrees** | **0 offen** (`main` sauber) | `git branch --list 'feat/*'`, `git worktree list` |
-| **Architekturentscheidungen (ADRs)** | **34 ADRs** (`0001`–`0032`, ohne `0031`, inkl. Doppelnummern `0019`/`0021`/`0029`) | [docs/adr/](adr/) |
+| **Spezifikationen (`docs/specs/*/spec.md`)** | **42 / 43 fertig (`done`)**, 1 offen | [docs/specs/README.md](specs/README.md) |
+| **Umsetzungs-Tickets (`docs/specs/*/issues/*.md`)** | **255 / 259 abgeschlossen (`done`)**, 4 offen | Alle Ticket-Dateien unter `docs/specs/` |
+| **Aktive Feature-Branches / Worktrees** | **1 offen** (`feat/conversation-list-web-parity`) | `git branch --list 'feat/*'`, `git worktree list` |
+| **Architekturentscheidungen (ADRs)** | **35 ADRs** (`0001`–`0033`, ohne `0031`, inkl. Doppelnummern `0019`/`0021`/`0029`) | [docs/adr/](adr/) |
 | **Workspace-Crates** | **13 Crates** (`xbabel-app` bindet alle 12 Bibliotheks-Crates ein) + **3 In-Tree Teams-Engine-Crates** | [Cargo.toml](../Cargo.toml) |
 
 **Pflege-Hinweis:** Diese Datei fasst den verifizierten Ist-Stand aus Specs, Tickets, ADRs und Code zusammen und wird beim Abschluss jeder Spec verbindlich aktualisiert (siehe [issue-tracker.md](agents/issue-tracker.md)). `scripts/check-agent-guardrails.sh` prüft automatisch, dass kein Spec-Slug aus [docs/specs/README.md](specs/README.md) hier fehlt. Neue Ideen können direkt ganz unten in der **Wunschliste / Neue Ideen (Backlog)** ergänzt werden.
@@ -98,6 +98,8 @@ Diese vier Punkte stehen als Nächstes an (`P1` = Jetzt, `P2` = Danach, `P3` = S
 ## In Arbeit / Teilweise umgesetzt
 
 **Aktive Specs, Tickets & Branches:** Aktuell **0 offene Specs**, **0 offene Tickets** und **0 aktive `feat/*`-Branches** — alle 39 Spezifikationen (242 Tickets) sind abgeschlossen und auf `main` gemergt.
+
+- [ ] `[P1]` **Chat-Liste wie im Teams-Webclient** — In Teams gelöschte, versteckte und leere **Conversation**s, veraltete Cache-Zeilen und Chats ohne Aktivität seit 183 Tagen verlassen die Liste; angeheftete bleiben ([conversation-list-web-parity](specs/conversation-list-web-parity/spec.md), [ADR-0033](adr/0033-conversation-list-follows-the-teams-web-window.md))
 
 Die folgenden Bereiche sind im **Hub** bereits mit Fundament/Regelwerk umgesetzt, haben aber laut Specs/ADRs noch eine explizit offene zweite Ausbaustufe:
 
