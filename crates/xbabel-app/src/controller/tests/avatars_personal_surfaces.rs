@@ -3,8 +3,8 @@
 //! The first connected Teams Personal **Account** serves it (real Personal Provider fixture).
 
 use super::avatars_personal::{
-    DIRK, DIRK_CHAT, PersonalPage, dirk_request, hub_with_avatar_cache, live_personal, run_fetch,
-    runtime,
+    DIRK, DIRK_CHAT, DIRK_EMAIL, PersonalPage, dirk_request, hub_with_avatar_cache, live_personal,
+    run_fetch, runtime,
 };
 use super::*;
 use std::time::SystemTime;
@@ -185,4 +185,56 @@ fn hub_shows_the_chat_row_photo_of_a_consumer_direct_on_its_today_unread_row() {
         .find(|row| row.conversation_id == DIRK_CHAT)
         .expect("Dirk's Direct is unread on Today");
     assert_eq!(today.image.as_deref(), Some(row_image.as_str()));
+}
+
+#[test]
+fn hub_shows_the_stored_participant_photo_for_a_person_of_a_consumer_direct_on_people() {
+    use xbabel_core::AddressBookEntry;
+
+    let runtime = runtime();
+    let page = PersonalPage::photo();
+    let (mut hub, _dir) = hub_with_avatar_cache();
+    let now = SystemTime::now();
+    hub.attach_personal_library_chat(live_personal(&runtime, &page));
+    hub.refresh_live_inbox();
+    hub.person_mail_index_mut()
+        .ingest_address_book(vec![AddressBookEntry {
+            source_id: "outlook-dirk".into(),
+            display_name: "Dan Sample".into(),
+            emails: vec![DIRK_EMAIL.into()],
+            phones: Vec::new(),
+            image: None,
+            context: ContextKind::Personal,
+        }]);
+
+    let mut pending = hub.take_pending_avatar_fetches(now);
+    pending.sort_by(|a, b| a.cache_key.cmp(&b.cache_key));
+    assert_eq!(pending.len(), 2, "Dirk's MRI and his email");
+    assert_eq!(pending[0].source, dirk_request());
+    assert!(run_fetch(&mut hub, &pending[0], now));
+    assert!(
+        matches!(
+            pending[1].source,
+            AvatarFetchSource::GraphUserByEmail { .. }
+        ),
+        "{:?}",
+        pending[1].source
+    );
+    // Graph has no mailbox photo for a consumer identity.
+    assert!(!hub.apply_avatar_fetch_result(&pending[1], Ok(None), now));
+
+    let rows = hub.personen_list();
+    let dirk = rows
+        .iter()
+        .find(|row| row.display_name == "Dan Sample")
+        .expect("Dirk on People");
+    let image = dirk
+        .image
+        .clone()
+        .expect("People shows the stored Participant photo");
+    assert_eq!(std::fs::read(&image).expect("photo"), b"JPG!".to_vec());
+    let person_id = dirk.person_id.clone();
+    hub.choose_personen_row(&person_id, 1_700_000_000);
+    let sheet = hub.person_sheet().expect("person sheet");
+    assert_eq!(sheet.image.as_deref(), Some(image.as_str()));
 }
