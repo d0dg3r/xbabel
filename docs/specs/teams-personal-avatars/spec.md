@@ -1,6 +1,6 @@
 # Feature Spec: Teams Personal Avatars (Wave 2, Consumer Participants)
 
-**Status:** `ready-for-agent`. Tickets are not cut yet. Decisions: [ADR-0032](../../adr/0032-one-avatar-per-participant-from-the-account-that-serves-it.md). Evidence: spike `spikes/teams-personal-avatar-fetch` on branch `spike/teams-personal-avatar-fetch`. Builds on [avatars-and-channel-logos](../avatars-and-channel-logos/spec.md) (Wave 1, done).
+**Status:** `ready-for-agent`. Four tickets under `issues/`: 01 → 02 → (03 ∥ 04). Decisions: [ADR-0032](../../adr/0032-one-avatar-per-participant-from-the-account-that-serves-it.md). Evidence: spike `spikes/teams-personal-avatar-fetch` on branch `spike/teams-personal-avatar-fetch`. Builds on [avatars-and-channel-logos](../avatars-and-channel-logos/spec.md) (Wave 1, done).
 
 ## Problem Statement
 
@@ -84,6 +84,13 @@ A **Participant** without an `imageUri`, a bot, or a **Participant** whose servi
 - Fetching substrate `imageUri` directly or through any route other than the Teams Personal MT proxy.
 - Showing **Provider** initials images or silhouettes.
 - Changing the Org fetch route beyond moving it to the neutral key.
+
+## Tickets
+
+- [01: Arbeitsidentität in Personal-Conversations zeigt den Org-Avatar](issues/01-participant-avatar-key-and-org-supplier.md)
+- [02: Consumer-Avatar in Personal-Direct-Conversations](issues/02-consumer-avatar-on-personal-directs.md) (blocked by 01)
+- [03: Consumer-Participant in Org-Conversations bekommt das Personal-Foto](issues/03-consumer-participant-in-org-conversations.md) (blocked by 02)
+- [04: Consumer-Avatar auf allen Flächen](issues/04-consumer-avatar-on-every-surface.md) (blocked by 02)
 
 ## Further Notes
 
