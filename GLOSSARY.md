@@ -68,6 +68,14 @@ _Avoid_: Browser tab, popup, iframe, external browser
 A person appearing in a **Conversation**, **Channel**, **Call**, or **MeetingStage**, which the **Hub** may resolve to a **Person** when identity is known.
 _Avoid_: Attendee, peer, member (when meaning the resolvable identity hook)
 
+**Avatar**:
+The photo of a **Participant** or **Person** shown in the **Hub**, the same in every **Account** where that identity appears. Without a real photo the **Hub** shows its own monogram; a placeholder silhouette or initials image from a **Provider** is not an **Avatar**.
+_Avoid_: Profile picture, photo, picture, user tile
+
+**Logo**:
+The image of a team, shown on each of its **Channel**s. A **Provider**'s initials image is not a **Logo**.
+_Avoid_: Team avatar, team icon, channel picture
+
 **Presence**:
 The availability of an **Account** or a **Participant**, as shown in the **Hub**. A person chooses Available, Busy, Away, or Offline. In a **Call**, that **Account** shows InCall.
 _Avoid_: Status, online light, activity indicator, Do not disturb, Be right back
