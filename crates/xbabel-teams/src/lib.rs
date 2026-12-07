@@ -9,7 +9,6 @@ pub mod org_realtime;
 pub mod participant_avatar;
 pub mod personal_call;
 pub mod personal_chat;
-pub mod personal_profiles;
 pub mod session;
 
 /// In-tree Teams engine libraries re-exported at the Provider seam.

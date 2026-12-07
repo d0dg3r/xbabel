@@ -19,9 +19,8 @@ use xbabel_core::{
 };
 
 use crate::org_chat::{chat_line_from_message, last_message_epochs, run_on_runtime};
-use crate::personal_profiles::{
-    enrich_personal_missing_titles, fetch_personal_participant_photo, personal_avatar_photo_fetcher,
-};
+
+mod profiles;
 
 /// Live Personal `teams.live.com` page-fetch seam for [`TeamsPersonalLibraryChat`].
 pub trait PersonalLivePageFetchTransport: Send + Sync {
@@ -155,7 +154,7 @@ where
     ) -> Result<Option<(Vec<u8>, String)>, ProviderError> {
         let (transport, mri) = (self.transport.clone(), mri.to_owned());
         run_on_runtime(runtime, move || async move {
-            fetch_personal_participant_photo(&transport, &mri).await
+            profiles::fetch_photo(&transport, &mri).await
         })
     }
 }
@@ -285,7 +284,7 @@ impl PersonalLivePageFetchTransport for PersonalSessionPageFetchTransport {
     ) -> Result<Option<(Vec<u8>, String)>, ProviderError> {
         let (session, mri) = (self.session.clone(), mri.to_owned());
         run_on_runtime(runtime, move || async move {
-            fetch_personal_participant_photo(&PersonalCookieTransport::new(&session), &mri).await
+            profiles::fetch_photo(&PersonalCookieTransport::new(&session), &mri).await
         })
     }
 }
@@ -479,7 +478,7 @@ async fn list_personal_conversation_listing<T: MessageTransport>(
         .map(|rows| rows.as_slice())
         .unwrap_or(&[]);
     let mut conversations = summaries_from_csa_chats(rows, account_id, signed_in_mri);
-    enrich_personal_missing_titles(&transport, &mut conversations).await;
+    profiles::enrich_missing_titles(&transport, &mut conversations).await;
     Ok(PersonalConversationListing {
         conversations,
         last_message_epochs: last_message_epochs(rows).collect(),
@@ -941,7 +940,7 @@ impl ChatProvider for TeamsPersonalLibraryChat {
     ) -> Option<xbabel_core::ProviderPhotoFetcher> {
         let live = self.live_page_fetch.as_ref()?;
         (kind == xbabel_core::ProviderPhotoKind::User).then_some(())?;
-        personal_avatar_photo_fetcher(live.runtime.clone(), Arc::clone(&live.transport), target_id)
+        profiles::photo_fetcher(live.runtime.clone(), Arc::clone(&live.transport), target_id)
     }
 
     fn begin_media_fetch(&self, url: &str) -> bool {

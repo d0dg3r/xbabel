@@ -13,18 +13,18 @@ use serde_json::{Value, json};
 use session::{Method, Request};
 use xbabel_core::{ConversationKind, ConversationSummary, ProviderError, ProviderPhotoFetcher};
 
+use super::PersonalLivePageFetchTransport;
 use crate::org_chat::decode_base64;
-use crate::personal_chat::PersonalLivePageFetchTransport;
 
 const SHORT_PROFILE_URL: &str = "https://teams.live.com/api/mt/beta/users/fetchShortProfile?isMailAddress=false&enableGuest=true&skypeTeamsInfo=true&canBeSmtpAddress=false&includeIBBarredUsers=false&includeDisabledAccounts=false&ggEnabled=true";
 
 /// `size` of the photo proxy. The live check (2026-12-07) got real 240x240 JPEGs here, the
 /// same size the Org path stores.
-pub const PERSONAL_AVATAR_PHOTO_SIZE: &str = "HR240x240";
+const PERSONAL_AVATAR_PHOTO_SIZE: &str = "HR240x240";
 
 /// Background fetcher for the **Avatar** of a consumer **Participant** (`8:live:`), or `None`
 /// for any other MRI kind. Work identities are served by the Org **Account**.
-pub(crate) fn personal_avatar_photo_fetcher(
+pub(super) fn photo_fetcher(
     runtime: tokio::runtime::Handle,
     transport: Arc<dyn PersonalLivePageFetchTransport>,
     mri: &str,
@@ -44,7 +44,7 @@ pub(crate) fn personal_avatar_photo_fetcher(
 /// has an empty `imageUri` (no proxy call, so no server-drawn initials image) or the proxy
 /// answers `404`. Any other failure, a missing profile included, is an error, so the **Hub**
 /// backs off instead of marking «no photo».
-pub async fn fetch_personal_participant_photo<T: MessageTransport>(
+pub(super) async fn fetch_photo<T: MessageTransport>(
     transport: &T,
     mri: &str,
 ) -> Result<Option<(Vec<u8>, String)>, ProviderError> {
@@ -146,7 +146,7 @@ fn encode_uri_component(value: &str) -> String {
 }
 
 /// Fill empty Direct titles and emails from `fetchShortProfile`. Lookup failures leave rows as they are.
-pub(crate) async fn enrich_personal_missing_titles<T: MessageTransport>(
+pub(super) async fn enrich_missing_titles<T: MessageTransport>(
     transport: &T,
     summaries: &mut [ConversationSummary],
 ) {
