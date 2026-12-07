@@ -48,6 +48,6 @@ Current specs:
 - [Today Obsidian Executive Briefing](today-obsidian/spec.md)
 - [Real Person Avatars & Team/Channel Logos (Wave 1)](avatars-and-channel-logos/spec.md)
 - [Today Wave 2 — RSS & News Feeds](today-news-feeds/spec.md)
-- [Teams Personal Avatars (Wave 2, Consumer Participants)](teams-personal-avatars/spec.md) (`ready-for-agent`)
+- [Teams Personal Avatars (Wave 2, Consumer Participants)](teams-personal-avatars/spec.md)
 
 See [docs/agents/issue-tracker.md](../agents/issue-tracker.md) for status conventions.

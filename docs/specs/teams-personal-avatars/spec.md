@@ -1,6 +1,6 @@
 # Feature Spec: Teams Personal Avatars (Wave 2, Consumer Participants)
 
-**Status:** `ready-for-agent`. Four tickets under `issues/`: 01 → 02 → (03 ∥ 04). Decisions: [ADR-0032](../../adr/0032-one-avatar-per-participant-from-the-account-that-serves-it.md). Evidence: spike `spikes/teams-personal-avatar-fetch` on branch `spike/teams-personal-avatar-fetch`. Builds on [avatars-and-channel-logos](../avatars-and-channel-logos/spec.md) (Wave 1, done).
+**Status:** `done`. Four tickets under `issues/`: 01 → 02 → (03 ∥ 04). Decisions: [ADR-0032](../../adr/0032-one-avatar-per-participant-from-the-account-that-serves-it.md). Evidence: spike `spikes/teams-personal-avatar-fetch` on branch `spike/teams-personal-avatar-fetch`. Builds on [avatars-and-channel-logos](../avatars-and-channel-logos/spec.md) (Wave 1, done).
 
 ## Problem Statement
 
