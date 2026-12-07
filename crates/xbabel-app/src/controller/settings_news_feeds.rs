@@ -176,6 +176,8 @@ impl HubController {
         self.config.news_feeds.remove(pos);
         self.persist_config()?;
         self.store.delete_news_feed_data(feed_id)?;
+        self.cached_news_items
+            .retain(|item| item.feed_id != feed_id);
         Ok(())
     }
 

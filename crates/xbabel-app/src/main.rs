@@ -7,6 +7,7 @@ mod controller;
 mod linux_dbus;
 mod linux_hotkeys;
 mod linux_tray;
+mod news_sync;
 mod process_cmd;
 mod shell_window;
 mod surface;
@@ -602,9 +603,7 @@ impl XbabelHubView {
             quick_link_url_input,
             today_news_form: None,
         };
-        if view.hub.sync_clock_has_calendar_or_mail() {
-            view.trigger_sync(cx);
-        }
+        if view.hub.sync_clock_has_calendar_or_mail() { view.trigger_sync(cx); }
         cx.spawn(async move |this, cx| {
             while let Some(first) = live_rx.recv().await {
                 let keep_going = this
@@ -619,13 +618,12 @@ impl XbabelHubView {
                         }
                     })
                     .is_ok();
-                if !keep_going {
-                    break;
-                }
+                if !keep_going { break; }
             }
         })
         .detach();
         view.poll_and_notify_reminders(cx);
+        view.start_news_feed_sync_loops(cx);
         cx.spawn(async move |this, cx| {
             loop {
                 let wait_secs = this
@@ -643,9 +641,7 @@ impl XbabelHubView {
                         }
                     })
                     .is_ok();
-                if !keep_going {
-                    break;
-                }
+                if !keep_going { break; }
             }
         })
         .detach();
@@ -675,6 +671,7 @@ impl XbabelHubView {
                         view.hub.request_missing_direct_presence();
                         let presence_changed = view.hub.apply_background_direct_presence();
                         view.hub.request_open_thread_media();
+                        view.poll_manual_news_feed_refresh(cx);
                         let media_changed = view.apply_background_chat_media();
                         if inbox_changed || directory_changed || presence_changed || media_changed {
                             cx.notify();
@@ -742,9 +739,7 @@ impl XbabelHubView {
                         }
                     })
                     .is_ok();
-                if !keep_going {
-                    break;
-                }
+                if !keep_going { break; }
             }
         })
         .detach();

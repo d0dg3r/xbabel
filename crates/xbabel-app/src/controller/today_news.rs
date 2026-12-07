@@ -486,3 +486,275 @@ fn format_news_relative_time(
         InterfaceLanguage::English => format!("{days}d ago"),
     }
 }
+
+/// One enabled **NewsFeed** scheduled for background conditional HTTP fetch.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct NewsFeedSyncJob {
+    pub feed_id: String,
+    pub url: String,
+    pub etag: Option<String>,
+    pub last_modified: Option<String>,
+}
+
+/// Outcome of fetching one **NewsFeed** off the UI event loop.
+#[derive(Debug, Clone)]
+pub enum NewsFeedSyncOutcome {
+    Updated {
+        feed_id: String,
+        feed_title: Option<String>,
+        items: Vec<xbabel_core::NewsItem>,
+        etag: Option<String>,
+        last_modified: Option<String>,
+        fetched_epoch_secs: i64,
+    },
+    NotModified {
+        feed_id: String,
+        etag: Option<String>,
+        last_modified: Option<String>,
+        fetched_epoch_secs: i64,
+    },
+    Failed {
+        feed_id: String,
+        host: Option<String>,
+        error: String,
+        fetched_epoch_secs: i64,
+    },
+}
+
+fn extract_url_host(url: &str) -> Option<String> {
+    let without_scheme = url
+        .split_once("://")
+        .map(|(_, rest)| rest)
+        .unwrap_or(url);
+    let authority = without_scheme.split('/').next().unwrap_or("");
+    let host_port = authority.rsplit('@').next().unwrap_or(authority);
+    let host = host_port.split(':').next().unwrap_or("").trim();
+    (!host.is_empty()).then(|| host.to_string())
+}
+
+/// Fetches a batch of **NewsFeed** sync jobs in isolation using `xbabel_store::fetch_news_feed`.
+pub fn fetch_news_feed_jobs(
+    jobs: Vec<NewsFeedSyncJob>,
+    now_epoch_secs: i64,
+) -> Vec<NewsFeedSyncOutcome> {
+    fetch_news_feed_jobs_with(jobs, now_epoch_secs, |job| {
+        xbabel_store::fetch_news_feed(
+            &job.url,
+            job.etag.as_deref(),
+            job.last_modified.as_deref(),
+        )
+    })
+}
+
+/// Fetches a batch of **NewsFeed** sync jobs using a caller-supplied fetcher, isolating per-feed errors.
+pub fn fetch_news_feed_jobs_with<F>(
+    jobs: Vec<NewsFeedSyncJob>,
+    now_epoch_secs: i64,
+    mut fetcher: F,
+) -> Vec<NewsFeedSyncOutcome>
+where
+    F: FnMut(&NewsFeedSyncJob) -> Result<xbabel_store::NewsFetchOutcome, StoreError>,
+{
+    let mut outcomes = Vec::with_capacity(jobs.len());
+    for job in jobs {
+        let outcome = match fetcher(&job) {
+            Ok(xbabel_store::NewsFetchOutcome::Updated {
+                feed,
+                etag,
+                last_modified,
+            }) => {
+                let items = feed
+                    .items
+                    .into_iter()
+                    .map(|item| xbabel_core::NewsItem {
+                        feed_id: job.feed_id.clone(),
+                        item_id: item.item_id,
+                        title: item.title,
+                        link: item.link,
+                        excerpt: item.excerpt,
+                        published_epoch_secs: item.published_epoch_secs,
+                        fetched_epoch_secs: now_epoch_secs,
+                        read: false,
+                    })
+                    .collect();
+                NewsFeedSyncOutcome::Updated {
+                    feed_id: job.feed_id,
+                    feed_title: feed.title,
+                    items,
+                    etag,
+                    last_modified,
+                    fetched_epoch_secs: now_epoch_secs,
+                }
+            }
+            Ok(xbabel_store::NewsFetchOutcome::NotModified {
+                etag,
+                last_modified,
+            }) => NewsFeedSyncOutcome::NotModified {
+                feed_id: job.feed_id,
+                etag: etag.or(job.etag),
+                last_modified: last_modified.or(job.last_modified),
+                fetched_epoch_secs: now_epoch_secs,
+            },
+            Err(err) => {
+                let host = extract_url_host(&job.url);
+                NewsFeedSyncOutcome::Failed {
+                    feed_id: job.feed_id,
+                    host,
+                    error: err.to_string(),
+                    fetched_epoch_secs: now_epoch_secs,
+                }
+            }
+        };
+        outcomes.push(outcome);
+    }
+    outcomes
+}
+
+impl HubController {
+    /// Starts a background **NewsFeed** sync if none is already in flight and at least one feed is enabled.
+    /// Clears any pending manual refresh flag when starting (or when there are no enabled feeds).
+    pub fn begin_news_feed_sync(&mut self) -> Option<Vec<NewsFeedSyncJob>> {
+        if self.news_sync_in_flight {
+            return None;
+        }
+        self.news_refresh_requested = false;
+        let states: HashMap<String, xbabel_core::NewsFeedState> = self
+            .store
+            .list_news_feed_states()
+            .unwrap_or_default()
+            .into_iter()
+            .map(|state| (state.feed_id.clone(), state))
+            .collect();
+        let jobs: Vec<NewsFeedSyncJob> = self
+            .config
+            .news_feeds
+            .iter()
+            .filter(|feed| feed.enabled)
+            .map(|feed| {
+                let state = states.get(&feed.id);
+                NewsFeedSyncJob {
+                    feed_id: feed.id.clone(),
+                    url: feed.url.clone(),
+                    etag: state.and_then(|s| s.etag.clone()),
+                    last_modified: state.and_then(|s| s.last_modified.clone()),
+                }
+            })
+            .collect();
+        if jobs.is_empty() {
+            return None;
+        }
+        self.news_sync_in_flight = true;
+        Some(jobs)
+    }
+
+    /// Applies completed **NewsFeed** sync outcomes to SQLite, auto-fills untitled feeds, records
+    /// per-feed errors + secret-free **DiagnosticEvent**s, and reloads the in-memory **NewsItem** cache.
+    pub fn finish_news_feed_sync(&mut self, outcomes: Vec<NewsFeedSyncOutcome>) -> bool {
+        self.news_sync_in_flight = false;
+        if outcomes.is_empty() {
+            return false;
+        }
+        let existing_states: HashMap<String, xbabel_core::NewsFeedState> = self
+            .store
+            .list_news_feed_states()
+            .unwrap_or_default()
+            .into_iter()
+            .map(|state| (state.feed_id.clone(), state))
+            .collect();
+        let mut config_changed = false;
+
+        for outcome in outcomes {
+            match outcome {
+                NewsFeedSyncOutcome::Updated {
+                    feed_id,
+                    feed_title,
+                    items,
+                    etag,
+                    last_modified,
+                    fetched_epoch_secs,
+                } => {
+                    let _ = self.store.upsert_news_items(&feed_id, &items);
+                    let _ = self.store.upsert_news_feed_state(&xbabel_core::NewsFeedState {
+                        feed_id: feed_id.clone(),
+                        etag,
+                        last_modified,
+                        last_fetched_epoch_secs: Some(fetched_epoch_secs),
+                        last_error: None,
+                    });
+                    if let Some(clean_title) = feed_title
+                        .as_deref()
+                        .map(str::trim)
+                        .filter(|s| !s.is_empty())
+                        && let Some(feed) =
+                            self.config.news_feeds.iter_mut().find(|f| f.id == feed_id)
+                        && feed
+                            .title
+                            .as_deref()
+                            .map(str::trim)
+                            .is_none_or(str::is_empty)
+                    {
+                        feed.title = Some(clean_title.to_string());
+                        config_changed = true;
+                    }
+                }
+                NewsFeedSyncOutcome::NotModified {
+                    feed_id,
+                    etag,
+                    last_modified,
+                    fetched_epoch_secs,
+                } => {
+                    let _ = self.store.upsert_news_feed_state(&xbabel_core::NewsFeedState {
+                        feed_id,
+                        etag,
+                        last_modified,
+                        last_fetched_epoch_secs: Some(fetched_epoch_secs),
+                        last_error: None,
+                    });
+                }
+                NewsFeedSyncOutcome::Failed {
+                    feed_id,
+                    host,
+                    error,
+                    fetched_epoch_secs,
+                } => {
+                    let prev = existing_states.get(&feed_id);
+                    let _ = self.store.upsert_news_feed_state(&xbabel_core::NewsFeedState {
+                        feed_id: feed_id.clone(),
+                        etag: prev.and_then(|s| s.etag.clone()),
+                        last_modified: prev.and_then(|s| s.last_modified.clone()),
+                        last_fetched_epoch_secs: Some(fetched_epoch_secs),
+                        last_error: Some(error),
+                    });
+                    xbabel_core::diagnostics::record(xbabel_core::diagnostics::DiagnosticEvent {
+                        level: xbabel_core::diagnostics::DiagnosticLevel::Warn,
+                        subsystem: "news",
+                        message: format!("NewsFeed sync failed ({feed_id})"),
+                        provider: None,
+                        account: None,
+                        code: Some("news_feed_sync_failed".to_string()),
+                        host,
+                    });
+                }
+            }
+        }
+
+        if config_changed {
+            let _ = self.persist_config();
+        }
+        self.cached_news_items = self.store.list_news_items().unwrap_or_default();
+        true
+    }
+
+    /// Runs a full synchronous **NewsFeed** sync pass with an injected fetcher (used by tests).
+    #[cfg(test)]
+    pub fn sync_enabled_news_feeds_with<F>(&mut self, now_epoch_secs: i64, fetcher: F) -> bool
+    where
+        F: FnMut(&NewsFeedSyncJob) -> Result<xbabel_store::NewsFetchOutcome, StoreError>,
+    {
+        let Some(jobs) = self.begin_news_feed_sync() else {
+            return false;
+        };
+        let outcomes = fetch_news_feed_jobs_with(jobs, now_epoch_secs, fetcher);
+        self.finish_news_feed_sync(outcomes)
+    }
+}

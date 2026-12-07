@@ -493,3 +493,229 @@ fn today_news_labels_are_localized_without_eszett() {
     hub.request_news_feed_refresh();
     assert!(hub.news_feed_refresh_pending());
 }
+
+#[test]
+fn news_sync_populates_enabled_feeds_and_skips_disabled() {
+    let dir = tempfile::tempdir().expect("tempdir");
+    let db_path = dir.path().join("hub.sqlite");
+    let store = SqliteHubStore::open(&db_path).expect("open store");
+    let now = Local
+        .with_ymd_and_hms(2026, 6, 15, 12, 0, 0)
+        .single()
+        .expect("now");
+    let config = HubConfig {
+        news_feeds: vec![
+            sample_feed(
+                "f-on",
+                Some("Enabled"),
+                "https://on.example.com/rss",
+                Some("Tech"),
+                ContextKind::Work,
+                true,
+            ),
+            sample_feed(
+                "f-off",
+                Some("Disabled"),
+                "https://off.example.com/rss",
+                Some("Tech"),
+                ContextKind::Work,
+                false,
+            ),
+        ],
+        ..HubConfig::default()
+    };
+    let mut hub = HubController::boot(config, Box::new(store)).expect("boot");
+
+    let mut seen_ids = Vec::new();
+    let changed = hub.sync_enabled_news_feeds_with(now.timestamp(), |job| {
+        seen_ids.push(job.feed_id.clone());
+        Ok(xbabel_store::NewsFetchOutcome::Updated {
+            feed: xbabel_store::ParsedNewsFeed {
+                title: Some("Enabled".to_string()),
+                items: vec![xbabel_store::ParsedNewsItem {
+                    item_id: "i1".to_string(),
+                    title: "Headline 1".to_string(),
+                    link: "https://on.example.com/1".to_string(),
+                    excerpt: Some("Short excerpt".to_string()),
+                    published_epoch_secs: Some(now.timestamp() - 60),
+                }],
+            },
+            etag: Some("\"v1\"".to_string()),
+            last_modified: None,
+        })
+    });
+
+    assert!(changed);
+    assert_eq!(seen_ids, vec!["f-on"]);
+    let section = hub.today_news_section(now);
+    assert_eq!(section.rows.len(), 1);
+    assert_eq!(section.rows[0].title, "Headline 1");
+    let reopened = SqliteHubStore::open(&db_path).expect("reopen");
+    assert_eq!(reopened.list_news_items().expect("list").len(), 1);
+}
+
+#[test]
+fn news_sync_autofills_untitled_feed_and_preserves_read_state() {
+    let dir = tempfile::tempdir().expect("tempdir");
+    let config_path = dir.path().join("config.toml");
+    let db_path = dir.path().join("hub.sqlite");
+    let store = SqliteHubStore::open(&db_path).expect("open store");
+    let now = Local
+        .with_ymd_and_hms(2026, 6, 15, 12, 0, 0)
+        .single()
+        .expect("now");
+    let config = HubConfig {
+        news_feeds: vec![sample_feed(
+            "f1",
+            None,
+            "https://blog.example.com/feed.xml",
+            None,
+            ContextKind::Work,
+            true,
+        )],
+        ..HubConfig::default()
+    };
+    let mut hub = HubController::boot_with_secrets(
+        config,
+        Some(config_path.clone()),
+        Box::new(store),
+        Box::new(InMemorySecretStore::default()),
+    )
+    .expect("boot");
+
+    let make_outcome = || {
+        Ok(xbabel_store::NewsFetchOutcome::Updated {
+            feed: xbabel_store::ParsedNewsFeed {
+                title: Some("Rust Blog".to_string()),
+                items: vec![xbabel_store::ParsedNewsItem {
+                    item_id: "post-1".to_string(),
+                    title: "Release Notes".to_string(),
+                    link: "https://blog.example.com/post-1".to_string(),
+                    excerpt: None,
+                    published_epoch_secs: Some(now.timestamp() - 30),
+                }],
+            },
+            etag: Some("\"e1\"".to_string()),
+            last_modified: None,
+        })
+    };
+
+    hub.sync_enabled_news_feeds_with(now.timestamp(), |_| make_outcome());
+    let reloaded = xbabel_store::load_config(&config_path).expect("reload config");
+    assert_eq!(reloaded.news_feeds[0].title.as_deref(), Some("Rust Blog"));
+
+    // Mark read, then re-sync and verify read state survives.
+    hub.toggle_today_news_item_read("f1", "post-1")
+        .expect("mark read");
+    assert_eq!(hub.today_news_section(now).unread_count, 0);
+
+    hub.sync_enabled_news_feeds_with(now.timestamp() + 60, |_| make_outcome());
+    assert_eq!(hub.today_news_section(now).unread_count, 0);
+}
+
+#[test]
+fn news_sync_isolates_failing_feed_with_diagnostic_event() {
+    let store = SqliteHubStore::open_in_memory().expect("open store");
+    let now = Local
+        .with_ymd_and_hms(2026, 6, 15, 12, 0, 0)
+        .single()
+        .expect("now");
+    let config = HubConfig {
+        news_feeds: vec![
+            sample_feed(
+                "f-bad",
+                Some("Broken"),
+                "https://broken.example.com/rss",
+                None,
+                ContextKind::Work,
+                true,
+            ),
+            sample_feed(
+                "f-good",
+                Some("Good"),
+                "https://good.example.com/rss",
+                None,
+                ContextKind::Work,
+                true,
+            ),
+        ],
+        ..HubConfig::default()
+    };
+    let mut hub = HubController::boot(config, Box::new(store)).expect("boot");
+    let capture = xbabel_core::diagnostics::install_capture();
+
+    hub.sync_enabled_news_feeds_with(now.timestamp(), |job| {
+        if job.feed_id == "f-bad" {
+            Err(StoreError::new("HTTP 503 Service Unavailable"))
+        } else {
+            Ok(xbabel_store::NewsFetchOutcome::Updated {
+                feed: xbabel_store::ParsedNewsFeed {
+                    title: Some("Good".to_string()),
+                    items: vec![xbabel_store::ParsedNewsItem {
+                        item_id: "g1".to_string(),
+                        title: "Healthy Item".to_string(),
+                        link: "https://good.example.com/1".to_string(),
+                        excerpt: None,
+                        published_epoch_secs: Some(now.timestamp() - 10),
+                    }],
+                },
+                etag: None,
+                last_modified: None,
+            })
+        }
+    });
+
+    assert_eq!(hub.today_news_section(now).rows.len(), 1);
+    assert_eq!(hub.today_news_section(now).rows[0].title, "Healthy Item");
+
+    let settings_rows = hub.settings_news_feeds();
+    let bad_row = settings_rows.iter().find(|r| r.id == "f-bad").expect("bad");
+    assert!(
+        bad_row
+            .last_error
+            .as_deref()
+            .is_some_and(|err| err.contains("503"))
+    );
+    let good_row = settings_rows
+        .iter()
+        .find(|r| r.id == "f-good")
+        .expect("good");
+    assert_eq!(good_row.last_error, None);
+
+    let diag_lines = capture.lines();
+    assert!(
+        diag_lines
+            .iter()
+            .any(|line| line.contains("news_feed_sync_failed")
+                && line.contains("broken.example.com")),
+        "expected diagnostic event for failing feed, got: {diag_lines:?}"
+    );
+}
+
+#[test]
+fn news_sync_in_flight_guard_clears_refresh_request() {
+    let store = SqliteHubStore::open_in_memory().expect("open store");
+    let config = HubConfig {
+        news_feeds: vec![sample_feed(
+            "f1",
+            Some("Blog"),
+            "https://example.com/rss",
+            None,
+            ContextKind::Work,
+            true,
+        )],
+        ..HubConfig::default()
+    };
+    let mut hub = HubController::boot(config, Box::new(store)).expect("boot");
+
+    hub.request_news_feed_refresh();
+    assert!(hub.news_feed_refresh_pending());
+
+    let jobs = hub.begin_news_feed_sync().expect("first sync starts");
+    assert_eq!(jobs.len(), 1);
+    assert!(!hub.news_feed_refresh_pending());
+    assert!(hub.begin_news_feed_sync().is_none());
+
+    hub.finish_news_feed_sync(Vec::new());
+    assert!(hub.begin_news_feed_sync().is_some());
+}
