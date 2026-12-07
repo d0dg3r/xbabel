@@ -173,3 +173,33 @@ fn default_dir_ends_with_xbabel_avatars() {
     let cache = AvatarCache::open_default().expect("open default avatar cache");
     assert_eq!(cache.dir(), dir.as_path());
 }
+
+#[test]
+fn sqlite_persists_channel_team_id_across_reopen() {
+    use xbabel_core::{AccountId, ChannelSummary};
+    use xbabel_store::{HubStore, SqliteHubStore};
+
+    let tmp = TempDir::new().expect("temp dir");
+    let db = tmp.path().join("hub.sqlite");
+    {
+        let mut store = SqliteHubStore::open(&db).expect("open sqlite");
+        store
+            .upsert_channel(&ChannelSummary {
+                id: "19:general@thread.tacv2".into(),
+                account_id: AccountId("teams:org:4".into()),
+                title: "Engineering · General".into(),
+                unread_count: 1,
+                latest_line: "hi".into(),
+                team_id: Some("11111111-2222-3333-4444-555555555555".into()),
+                image: None,
+            })
+            .expect("upsert channel");
+    }
+    let reopened = SqliteHubStore::open(&db).expect("reopen sqlite");
+    let channels = reopened.list_channels().expect("list channels");
+    assert_eq!(channels.len(), 1);
+    assert_eq!(
+        channels[0].team_id.as_deref(),
+        Some("11111111-2222-3333-4444-555555555555")
+    );
+}

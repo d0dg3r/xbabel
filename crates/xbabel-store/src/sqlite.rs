@@ -82,7 +82,8 @@ impl SqliteHubStore {
                     account_id TEXT NOT NULL,
                     title TEXT NOT NULL,
                     unread_count INTEGER NOT NULL,
-                    latest_line TEXT NOT NULL
+                    latest_line TEXT NOT NULL,
+                    team_id TEXT
                 );
                 CREATE TABLE IF NOT EXISTS draft_proposals (
                     id TEXT PRIMARY KEY,
@@ -130,6 +131,7 @@ impl SqliteHubStore {
 
         self.ensure_columns()?;
         self.ensure_conversation_columns()?;
+        self.ensure_channel_columns()?;
         self.conn
             .execute(
                 "INSERT INTO local_person_accounts (email, account_id)
@@ -197,6 +199,24 @@ impl SqliteHubStore {
                     StoreError::new(format!("migrate column {col} failed: {err}"))
                 })?;
             }
+        }
+        Ok(())
+    }
+
+    fn ensure_channel_columns(&self) -> Result<(), StoreError> {
+        let mut stmt = self
+            .conn
+            .prepare("PRAGMA table_info(channels)")
+            .map_err(|err| StoreError::new(format!("pragma table_info failed: {err}")))?;
+        let cols: HashSet<String> = stmt
+            .query_map([], |row| row.get::<_, String>(1))
+            .map_err(|err| StoreError::new(format!("query table_info failed: {err}")))?
+            .collect::<Result<HashSet<_>, _>>()
+            .map_err(|err| StoreError::new(format!("collect table_info failed: {err}")))?;
+        if !cols.contains("team_id") {
+            self.conn
+                .execute("ALTER TABLE channels ADD COLUMN team_id TEXT", [])
+                .map_err(|err| StoreError::new(format!("migrate channels.team_id failed: {err}")))?;
         }
         Ok(())
     }
@@ -360,19 +380,21 @@ impl HubStore for SqliteHubStore {
         self.conn
             .execute(
                 "INSERT INTO channels (
-                    id, account_id, title, unread_count, latest_line
-                 ) VALUES (?1, ?2, ?3, ?4, ?5)
+                    id, account_id, title, unread_count, latest_line, team_id
+                 ) VALUES (?1, ?2, ?3, ?4, ?5, ?6)
                  ON CONFLICT(id) DO UPDATE SET
                     account_id = excluded.account_id,
                     title = excluded.title,
                     unread_count = excluded.unread_count,
-                    latest_line = excluded.latest_line",
+                    latest_line = excluded.latest_line,
+                    team_id = COALESCE(excluded.team_id, channels.team_id)",
                 params![
                     channel.id,
                     channel.account_id.0,
                     channel.title,
                     channel.unread_count,
                     channel.latest_line,
+                    channel.team_id,
                 ],
             )
             .map_err(|err| StoreError::new(format!("upsert channel failed: {err}")))?;
@@ -383,7 +405,7 @@ impl HubStore for SqliteHubStore {
         let mut stmt = self
             .conn
             .prepare(
-                "SELECT id, account_id, title, unread_count, latest_line
+                "SELECT id, account_id, title, unread_count, latest_line, team_id
                  FROM channels
                  ORDER BY title ASC",
             )
@@ -396,7 +418,7 @@ impl HubStore for SqliteHubStore {
                     title: row.get(2)?,
                     unread_count: row.get::<_, i64>(3)? as u32,
                     latest_line: row.get(4)?,
-                    team_id: None,
+                    team_id: row.get(5)?,
                     image: None,
                 })
             })

@@ -519,3 +519,74 @@ async fn channel_summary_carries_team_id_and_avatar_photo_fetcher_uses_live_tran
         Some((b"JPG!".to_vec(), "image/jpeg".to_string()))
     );
 }
+
+#[test]
+fn merge_channels_from_team_layout_populates_team_id_and_title() {
+    use std::collections::HashMap;
+    use xbabel_teams::org_chat::merge_channels_from_team_layout;
+    use xbabel_teams::teams_engine::chatsvc::{ChannelLayout, TeamLayout, TeamRights};
+
+    let account = AccountId("teams:org:4".into());
+    let mut channels = Vec::new();
+    let mut channel_team_ids = HashMap::new();
+    let teams = vec![TeamLayout {
+        team_id: "19:team-root@thread.tacv2".into(),
+        display_name: Some("Platform".into()),
+        group_id: Some("aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee".into()),
+        hidden: false,
+        rights: TeamRights::default(),
+        channels: vec![ChannelLayout {
+            channel_id: "19:chan-1@thread.tacv2".into(),
+            display_name: Some("General".into()),
+            general: true,
+            hidden: false,
+            tabs: Vec::new(),
+            notifications: None,
+            followed: true,
+            substrate_group_id: None,
+        }],
+    }];
+
+    merge_channels_from_team_layout(&mut channels, &mut channel_team_ids, &account, &teams);
+
+    assert_eq!(channels.len(), 1);
+    assert_eq!(channels[0].title, "Platform · General");
+    assert_eq!(
+        channels[0].team_id.as_deref(),
+        Some("aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee")
+    );
+    assert_eq!(
+        channel_team_ids.get("19:chan-1@thread.tacv2").map(String::as_str),
+        Some("aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee")
+    );
+}
+
+#[tokio::test]
+async fn fetch_org_profile_photo_falls_back_to_teams_mt_profilepicturev2() {
+    use xbabel_teams::org_chat::fetch_org_profile_photo_bytes_with_region;
+
+    let transport = Arc::new(Canned::new(vec![ScriptedResponse {
+        status: 200,
+        body: json!({
+            "base64": "TVRKUEc=",
+            "contentType": "image/jpeg"
+        }),
+    }]));
+
+    let photo = fetch_org_profile_photo_bytes_with_region(
+        SharedCanned(transport.clone()),
+        "8:live:.cid.abc",
+        "emea",
+    )
+    .await
+    .expect("mt fallback ok")
+    .expect("photo present");
+
+    assert_eq!(photo.bytes, b"MTJPG");
+    assert_eq!(photo.content_type, "image/jpeg");
+    let reqs = transport.requests.lock().unwrap();
+    assert_eq!(
+        reqs[0].url,
+        "https://teams.cloud.microsoft/api/mt/emea/beta/users/8:live:.cid.abc/profilepicturev2?size=HR96x96"
+    );
+}

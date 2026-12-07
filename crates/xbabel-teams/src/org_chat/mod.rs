@@ -33,8 +33,9 @@ use org_message::*;
 use org_message_io::*;
 
 pub use org_photos::{
-    OrgPhotoBytes, fetch_org_profile_photo_bytes, fetch_org_team_photo_bytes,
-    org_profile_photo_cache_key, org_team_photo_cache_key,
+    OrgPhotoBytes, fetch_org_profile_photo_bytes, fetch_org_profile_photo_bytes_with_region,
+    fetch_org_team_photo_bytes, merge_channels_from_team_layout, org_profile_photo_cache_key,
+    org_team_photo_cache_key,
 };
 
 pub use org_directory::{
@@ -465,12 +466,10 @@ impl TeamsOrgLibraryChat {
             session: session.clone(),
         };
         let mut provider = Self::fetch_with_transport(
-            transport,
-            account_id,
-            chatsvc::pins::DEFAULT_REGION,
-            &signed_in_mri,
+            transport, account_id.clone(), chatsvc::pins::DEFAULT_REGION, &signed_in_mri,
         )
         .await?;
+        provider.attach_live_team_layout(&session, &account_id).await;
         provider.display_name = display_name.into();
         provider.live_directory = Some(OrgLiveDirectoryHandle {
             runtime,
