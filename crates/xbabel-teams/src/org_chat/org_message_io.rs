@@ -978,7 +978,8 @@ pub(super) fn summary_from_conversation(
     if !kind.is_stored() || user_has_left(row) {
         return None;
     }
-    if kind == ConversationKind::MeetingChat && conversation_is_empty(row) {
+    // The Teams web client lists no chat nobody wrote in, of any kind (ADR-0033).
+    if conversation_is_empty(row) {
         return None;
     }
     let title = topic_title(row);

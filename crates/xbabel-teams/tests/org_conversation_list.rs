@@ -289,3 +289,41 @@ async fn org_listing_shows_a_deleted_chat_again_after_a_new_message() {
 
     assert!(!provider.conversation_hidden("19:ada_me@unq.gbl.spaces"));
 }
+
+#[tokio::test]
+async fn org_listing_omits_an_empty_group_and_an_empty_direct() {
+    let transport = Canned {
+        answers: Mutex::new(
+            vec![json!({
+                "conversations": [
+                    {
+                        "id": "19:empty-group@thread.v2",
+                        "threadProperties": { "productThreadType": "Chat", "topic": "Planung" },
+                        "properties": { "isemptyconversation": "True" }
+                    },
+                    {
+                        "id": "19:empty-direct@unq.gbl.spaces",
+                        "threadProperties": { "productThreadType": "OneToOneChat" },
+                        "properties": { "isemptyconversation": "True" }
+                    },
+                    {
+                        "id": "19:talked@unq.gbl.spaces",
+                        "threadProperties": { "productThreadType": "OneToOneChat", "topic": "Ada" },
+                        "properties": { "isemptyconversation": "False" },
+                        "lastMessage": { "content": "hi", "imdisplayname": "Ada" }
+                    }
+                ]
+            })]
+            .into(),
+        ),
+    };
+
+    let ids: Vec<_> = list_org_conversations(&transport, &AccountId("teams-org".into()), "emea")
+        .await
+        .expect("Org list")
+        .into_iter()
+        .map(|chat| chat.id)
+        .collect();
+
+    assert_eq!(ids, ["19:talked@unq.gbl.spaces"]);
+}
