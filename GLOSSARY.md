@@ -10,6 +10,10 @@ xbabel is a focused desktop communication and calendar hub that unites work and 
 The unified desktop application surface combining **CalendarSource** schedules, **Conversation** threads, native **Call** sessions, **MeetingStage** rooms, and **Person**-linked mail history.
 _Avoid_: Super-app, universal messenger, workspace
 
+**Command Palette**:
+The **Hub**'s one keyboard surface, opened with Ctrl+K from any section, for quick commands and for cached **UnifiedEvent**, **Conversation**, **Channel**, and **Person** hits under the active **Context**.
+_Avoid_: globale Suche, omnibox, spotlight
+
 **Today**:
 The **Hub**'s landing section for the current local day, combining that day's **UnifiedEvent**s with the next joinable **UnifiedEvent** (or the active **Call** / **MeetingStage**) and unread **Conversation**s.
 _Avoid_: Alltag, dashboard, home, overview
