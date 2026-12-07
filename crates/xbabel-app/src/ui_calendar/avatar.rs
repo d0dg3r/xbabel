@@ -43,14 +43,9 @@ pub(crate) fn obsidian_avatar(props: ObsidianAvatarProps<'_>) -> AnyElement {
         surface::AvatarCornerRadius::Px(radius) => container.rounded(px(f32::from(radius))),
     };
 
-    match surface::resolve_avatar_source(props.image) {
-        surface::AvatarSource::LocalFile(path) => container
-            .child(img(path).size_full().object_fit(ObjectFit::Cover))
-            .into_any_element(),
-        surface::AvatarSource::RemoteUrl(url) => container
-            .child(img(url).size_full().object_fit(ObjectFit::Cover))
-            .into_any_element(),
-        surface::AvatarSource::Monogram => container
+    let monogram = move || {
+        div()
+            .size_full()
             .flex()
             .items_center()
             .justify_center()
@@ -58,7 +53,33 @@ pub(crate) fn obsidian_avatar(props: ObsidianAvatarProps<'_>) -> AnyElement {
             .text_size(props.text_size)
             .font_weight(FontWeight::SEMIBOLD)
             .text_color(text_color)
-            .child(props.initials)
-            .into_any_element(),
+            .child(props.initials.clone())
+            .into_any_element()
+    };
+
+    match surface::resolve_avatar_source(props.image) {
+        surface::AvatarSource::LocalFile(path) => {
+            let image_el = img(path)
+                .size_full()
+                .object_fit(ObjectFit::Cover)
+                .with_fallback(monogram);
+            let image_el = match tokens.corner_radius {
+                surface::AvatarCornerRadius::Full => image_el.rounded_full(),
+                surface::AvatarCornerRadius::Px(radius) => image_el.rounded(px(f32::from(radius))),
+            };
+            container.child(image_el).into_any_element()
+        }
+        surface::AvatarSource::RemoteUrl(url) => {
+            let image_el = img(url)
+                .size_full()
+                .object_fit(ObjectFit::Cover)
+                .with_fallback(monogram);
+            let image_el = match tokens.corner_radius {
+                surface::AvatarCornerRadius::Full => image_el.rounded_full(),
+                surface::AvatarCornerRadius::Px(radius) => image_el.rounded(px(f32::from(radius))),
+            };
+            container.child(image_el).into_any_element()
+        }
+        surface::AvatarSource::Monogram => container.child(monogram()).into_any_element(),
     }
 }

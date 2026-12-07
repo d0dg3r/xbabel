@@ -454,6 +454,16 @@ pub(super) struct SessionPageTransport {
 
 impl MessageTransport for SessionPageTransport {
     async fn send(&self, request: Request) -> chatsvc::Result<ApiResponse> {
+        if request.url.starts_with("https://graph.microsoft.com/") {
+            return CsaTransport::send(
+                &chatsvc::pins::SessionTransport::with_scope(
+                    &self.session,
+                    Scope::graph("User.ReadBasic.All"),
+                ),
+                request,
+            )
+            .await;
+        }
         if request.url.contains("/api/mt/") {
             return CsaTransport::send(
                 &chatsvc::pins::SessionTransport::with_scope(

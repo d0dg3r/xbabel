@@ -16,6 +16,13 @@ pub const POSITIVE_TTL: Duration = Duration::from_secs(7 * 24 * 60 * 60);
 /// Negative cache TTL (`404` / missing image): 24 hours.
 pub const NEGATIVE_TTL: Duration = Duration::from_secs(24 * 60 * 60);
 
+/// Format version tag for `.missing` negative-cache markers.
+///
+/// Bumping this version invalidates older `.missing` markers (including legacy
+/// unversioned timestamp-only files written before the Teams MT `profilepicturev2`
+/// fallback existed) so upgraded photo fetchers retry automatically.
+const MISSING_FORMAT_VERSION: &str = "v2";
+
 /// Result of looking up a logical avatar/logo key in [`AvatarCache`].
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum AvatarLookup {
@@ -74,7 +81,7 @@ impl AvatarCache {
         }
         let missing_path = self.missing_path(&stem);
         if let Ok(raw) = fs::read_to_string(&missing_path)
-            && let Ok(marked_secs) = raw.trim().parse::<u64>()
+            && let Some(marked_secs) = parse_missing(&raw)
             && now_secs.saturating_sub(marked_secs) < NEGATIVE_TTL.as_secs()
         {
             return AvatarLookup::NegativeHit;
@@ -90,7 +97,7 @@ impl AvatarCache {
         for ext in KNOWN_EXTENSIONS {
             remove_if_exists(&self.image_path(&stem, ext))?;
         }
-        let body = format!("{}\n", unix_secs(now));
+        let body = format!("{MISSING_FORMAT_VERSION}\n{}\n", unix_secs(now));
         atomic_write(&self.missing_path(&stem), body.as_bytes())
     }
 
@@ -98,6 +105,23 @@ impl AvatarCache {
     pub fn clear_missing(&self, key: &str) -> io::Result<()> {
         let stem = hash_key(key);
         remove_if_exists(&self.missing_path(&stem))
+    }
+
+    /// Remove all negative (`.missing`) markers in this cache while preserving cached images.
+    pub fn clear_all_missing(&self) -> io::Result<()> {
+        let entries = match fs::read_dir(&self.dir) {
+            Ok(entries) => entries,
+            Err(err) if err.kind() == io::ErrorKind::NotFound => return Ok(()),
+            Err(err) => return Err(err),
+        };
+        for entry in entries {
+            let entry = entry?;
+            let path = entry.path();
+            if path.extension().and_then(|ext| ext.to_str()) == Some("missing") {
+                remove_if_exists(&path)?;
+            }
+        }
+        Ok(())
     }
 
     /// Store image bytes atomically for `key` and return the cached path.
@@ -170,6 +194,15 @@ fn parse_meta(raw: &str) -> Option<(&str, u64)> {
     }
     let secs = lines.next()?.trim().parse::<u64>().ok()?;
     Some((ext, secs))
+}
+
+fn parse_missing(raw: &str) -> Option<u64> {
+    let mut lines = raw.lines();
+    let version = lines.next()?.trim();
+    if version != MISSING_FORMAT_VERSION {
+        return None;
+    }
+    lines.next()?.trim().parse::<u64>().ok()
 }
 
 fn unix_secs(time: SystemTime) -> u64 {

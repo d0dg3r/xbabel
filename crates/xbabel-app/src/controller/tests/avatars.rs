@@ -697,3 +697,80 @@ fn hub_failed_avatar_fetch_backs_off_for_five_minutes_before_requeue() {
     assert_eq!(retried.len(), 1);
     assert_eq!(retried[0].cache_key, first[0].cache_key);
 }
+
+#[test]
+fn hub_manual_refresh_clears_negative_avatar_cache_and_retry_backoff() {
+    let (mut hub, _dir) = test_hub_with_avatar_cache();
+    let t0 = SystemTime::now();
+    let org = AccountId("teams-org".into());
+    let provider = TeamsOrgLibraryChat::connected(
+        org.clone(),
+        vec![ConversationSummary {
+            id: "19:refresh@unq.gbl.spaces".into(),
+            account_id: org,
+            context: ContextKind::Work,
+            kind: ConversationKind::Direct,
+            title: "Refresh User".into(),
+            unread_count: 0,
+            latest_line: String::new(),
+            latest_from_self: false,
+            presence: None,
+            direct_participant_email: None,
+            direct_participant_id: Some("refresh-oid".into()),
+        }],
+    );
+    hub.attach_org_library_chat(provider);
+    hub.refresh_live_inbox();
+
+    let first = hub.take_pending_avatar_fetches(t0);
+    assert_eq!(first.len(), 1);
+    hub.apply_avatar_fetch_result(&first[0], Ok(None), t0);
+    assert!(hub.take_pending_avatar_fetches(t0).is_empty());
+
+    // Explicit manual refresh clears .missing markers so contacts are retried immediately.
+    hub.retry_missing_avatars();
+    hub.refresh_live_inbox_at(10);
+    let retried = hub.take_pending_avatar_fetches(t0);
+    assert_eq!(retried.len(), 1);
+    assert_eq!(retried[0].cache_key, first[0].cache_key);
+}
+
+#[test]
+fn hub_waits_for_connected_teams_org_provider_before_queuing_org_avatars() {
+    let (mut hub, _dir) = test_hub_with_avatar_cache();
+    let t0 = SystemTime::now();
+    let org = AccountId("teams-org".into());
+
+    // Pre-populate SQLite-cached conversation & channel before TeamsOrg provider is attached.
+    hub.cached_conversations.push(ConversationSummary {
+        id: "19:boot@unq.gbl.spaces".into(),
+        account_id: org.clone(),
+        context: ContextKind::Work,
+        kind: ConversationKind::Direct,
+        title: "Boot Contact".into(),
+        unread_count: 0,
+        latest_line: String::new(),
+        latest_from_self: false,
+        presence: None,
+        direct_participant_email: None,
+        direct_participant_id: Some("boot-oid".into()),
+    });
+    hub.cached_channels.push(ChannelSummary {
+        id: "19:boot-chan@thread.tacv2".into(),
+        account_id: org.clone(),
+        title: "Engineering · General".into(),
+        unread_count: 0,
+        latest_line: String::new(),
+        team_id: Some("boot-team-guid".into()),
+        image: None,
+    });
+
+    assert!(
+        hub.take_pending_avatar_fetches(t0).is_empty(),
+        "must not queue TeamsOrg avatars before TeamsOrg ChatProvider is Connected"
+    );
+
+    hub.attach_org_library_chat(TeamsOrgLibraryChat::connected(org, Vec::new()));
+    let pending = hub.take_pending_avatar_fetches(t0);
+    assert_eq!(pending.len(), 2);
+}

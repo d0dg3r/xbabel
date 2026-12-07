@@ -590,3 +590,69 @@ async fn fetch_org_profile_photo_falls_back_to_teams_mt_profilepicturev2() {
         "https://teams.cloud.microsoft/api/mt/emea/beta/users/8:live:.cid.abc/profilepicturev2?size=HR96x96"
     );
 }
+
+#[tokio::test]
+async fn fetch_org_profile_photo_propagates_transient_mt_error_instead_of_marking_missing() {
+    use xbabel_teams::org_chat::fetch_org_profile_photo_bytes_with_region;
+
+    let transport = Arc::new(Canned::new(vec![
+        ScriptedResponse {
+            status: 404,
+            body: json!({}),
+        },
+        ScriptedResponse {
+            status: 404,
+            body: json!({}),
+        },
+        ScriptedResponse {
+            status: 503,
+            body: json!({}),
+        },
+    ]));
+
+    let result = fetch_org_profile_photo_bytes_with_region(
+        SharedCanned(transport),
+        "11111111-2222-3333-4444-555555555555",
+        "emea",
+    )
+    .await;
+
+    assert!(
+        result.is_err(),
+        "transient HTTP 503 from MT profilepicturev2 must return Err so callers back off instead of caching .missing for 24h"
+    );
+}
+
+#[tokio::test]
+async fn fetch_org_profile_photo_falls_through_graph_401_to_mt_profilepicturev2() {
+    use xbabel_teams::org_chat::fetch_org_profile_photo_bytes_with_region;
+
+    let transport = Arc::new(Canned::new(vec![
+        ScriptedResponse {
+            status: 401,
+            body: json!({}),
+        },
+        ScriptedResponse {
+            status: 200,
+            body: json!({
+                "base64": "TVRKUEc=",
+                "contentType": "image/jpeg"
+            }),
+        },
+    ]));
+
+    let photo = fetch_org_profile_photo_bytes_with_region(
+        SharedCanned(transport.clone()),
+        "11111111-2222-3333-4444-555555555555",
+        "emea",
+    )
+    .await
+    .expect("mt fallthrough ok")
+    .expect("photo present");
+
+    assert_eq!(photo.bytes, b"MTJPG");
+    let reqs = transport.requests.lock().unwrap();
+    assert_eq!(reqs.len(), 2);
+    assert!(reqs[0].url.contains("graph.microsoft.com/v1.0/users/"));
+    assert!(reqs[1].url.contains("/profilepicturev2?size=HR96x96"));
+}

@@ -81,6 +81,13 @@ impl HubController {
         self.avatar_retry_after.clear();
     }
 
+    /// Clear cached negative (`.missing`) avatar markers and error backoff timers so an explicit
+    /// user refresh retries missing contact avatars and team logos immediately.
+    pub fn retry_missing_avatars(&mut self) {
+        let _ = self.avatar_cache.clear_all_missing();
+        self.avatar_retry_after.clear();
+    }
+
     /// Borrow the local [`AvatarCache`].
     #[cfg(test)]
     pub fn avatar_cache(&self) -> &AvatarCache {
@@ -335,6 +342,7 @@ impl HubController {
         for chat in &self.cached_conversations {
             if chat.kind == ConversationKind::Direct
                 && self.provider_of_account(&chat.account_id) == ProviderKind::TeamsOrg
+                && self.teams_org_avatar_provider_ready(&chat.account_id)
                 && let Some(pid) = chat.direct_participant_id.as_deref()
             {
                 let user_id = Self::presence_participant_key(pid);
@@ -352,6 +360,7 @@ impl HubController {
 
         for channel in &self.cached_channels {
             if self.provider_of_account(&channel.account_id) == ProviderKind::TeamsOrg
+                && self.teams_org_avatar_provider_ready(&channel.account_id)
                 && let Some(team_id) = channel
                     .team_id
                     .as_deref()
@@ -432,6 +441,13 @@ impl HubController {
             }
         }
         queued
+    }
+
+    fn teams_org_avatar_provider_ready(&self, account_id: &AccountId) -> bool {
+        self.chat_providers.iter().any(|provider| {
+            provider.account_id() == account_id
+                && provider.session_health() == SessionHealth::Connected
+        })
     }
 
     fn first_graph_avatar_account(&self) -> Option<AccountId> {
