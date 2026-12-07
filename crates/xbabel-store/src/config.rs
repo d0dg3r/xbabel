@@ -7,7 +7,8 @@ use std::path::{Path, PathBuf};
 use xbabel_core::{
     AccountId, AddressBookSourceConfig, CalendarSourceConfig, CallCockpitLayout, ContextKind,
     HubCallDevices, HubLaunchSection, HubTextSize, InterfaceLanguage, MailSourceConfig,
-    MatrixAccountConfig, NoiseSuppression, PluginAccountConfig, ProviderKind, SipEndpointConfig,
+    MatrixAccountConfig, NewsFeedConfig, NoiseSuppression, PluginAccountConfig, ProviderKind,
+    SipEndpointConfig,
     SlackAccountConfig, TalkAccountConfig,
 };
 
@@ -138,6 +139,8 @@ pub struct HubConfig {
     pub speed_dials: Vec<SpeedDialConfig>,
     #[serde(default)]
     pub quick_links: Vec<QuickLinkConfig>,
+    #[serde(default)]
+    pub news_feeds: Vec<NewsFeedConfig>,
 }
 
 /// A saved web bookmark shown in the **Today** Quick Links panel.
@@ -315,6 +318,7 @@ impl Default for HubConfig {
             call_cockpit: CallCockpitLayout::default(),
             speed_dials: Vec::new(),
             quick_links: Vec::new(),
+            news_feeds: Vec::new(),
         }
     }
 }

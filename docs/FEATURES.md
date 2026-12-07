@@ -9,8 +9,8 @@
 
 | Kennzahl | Stand | Quelle |
 | :--- | :--- | :--- |
-| **Spezifikationen (`docs/specs/*/spec.md`)** | **39 / 39 fertig (`done`)** | [docs/specs/README.md](specs/README.md) |
-| **Umsetzungs-Tickets (`docs/specs/*/issues/*.md`)** | **242 / 242 abgeschlossen (`done`)** | Alle Ticket-Dateien unter `docs/specs/` |
+| **Spezifikationen (`docs/specs/*/spec.md`)** | **40 / 40 fertig (`done`)** | [docs/specs/README.md](specs/README.md) |
+| **Umsetzungs-Tickets (`docs/specs/*/issues/*.md`)** | **246 / 246 abgeschlossen (`done`)** | Alle Ticket-Dateien unter `docs/specs/` |
 | **Aktive Feature-Branches / Worktrees** | **0 offen** (`main` sauber) | `git branch --list 'feat/*'`, `git worktree list` |
 | **Architekturentscheidungen (ADRs)** | **34 ADRs** (`0001`–`0030`, inkl. Doppelnummern `0019`/`0021`/`0029`) | [docs/adr/](adr/) |
 | **Workspace-Crates** | **13 Crates** (`xbabel-app` bindet alle 12 Bibliotheks-Crates ein) + **3 In-Tree Teams-Engine-Crates** | [Cargo.toml](../Cargo.toml) |
@@ -23,7 +23,6 @@
 
 Diese vier Punkte stehen als Nächstes an (`P1` = Jetzt, `P2` = Danach, `P3` = Später):
 
-- [ ] `[P1]` **Today Wave 2: RSS- & News-Feeds** — Feed-Einbindung, Kategorien, Feed-Einstellungen und Lesestatus-Persistenz im **Today** Executive Briefing ([today-obsidian](specs/today-obsidian/spec.md))
 - [ ] `[P1]` **Obsidian-Craft-Feinschliff für die restlichen Haupt-Screens** — Kalender, Chats, Gruppen/Kanäle, Personen und Settings auf dasselbe visuelle & interaktive Niveau wie **Call** Cockpit und **Today** heben ([hub-obsidian-craft](specs/hub-obsidian-craft/spec.md))
 - [ ] `[P1]` **Echte Profilbilder & Team-/Channel-Logos** — Avatare von **Person**s sowie Logos/Icons von Teams, Gruppen und **Channel**s über die Provider laden, lokal cachen und in Chats, Gruppen, Kanälen, Personen, **Today** und **Call** Cockpit anzeigen ([people](specs/people/spec.md), [chats-groups-channels](specs/chats-groups-channels/spec.md))
 - [ ] `[P1]` **Globale `Ctrl+K`-Suche erweitern** — Volltextsuche in der Command Palette über **Conversation**s, **Channel**s und **Person**s ([chats-groups-channels](specs/chats-groups-channels/spec.md), [people](specs/people/spec.md))
@@ -46,6 +45,7 @@ Diese vier Punkte stehen als Nächstes an (`P1` = Jetzt, `P2` = Danach, `P3` = S
 - [x] **Today als Startsektion** — Zweispalten-Startansicht für den aktuellen lokalen Tag mit Tages-Agenda, Hero-Slot, Inline-Inspektor und Ungelesen-Spalte ([today](specs/today/spec.md), [ADR-0014](adr/0014-today-landing-section.md), [today.rs](../crates/xbabel-app/src/ui_calendar/today.rs))
 - [x] **Obsidian Executive Briefing (Header, 4-Zustands-Hero & Temporale Agenda)** — Lokalisierter Tages-Header mit Datum, Zusammenfassungs-Chips und `+ Termin`-Aktion; 4-Zustands-Hero-Slot (nächstes/laufendes Meeting, aktiver **Call**, aktive **MeetingStage**, kompakter Leerzustand); Zeitklassifizierung (`Past` / `Now` / `Upcoming`) mit Inline-Inspektor und RSVP-Pills ([today-obsidian](specs/today-obsidian/spec.md), [today_slot.rs](../crates/xbabel-app/src/ui_calendar/today_slot.rs))
 - [x] **Ungelesene Conversations, Babelfish-Entwürfe & Quick Links** — Rechte Spalte mit Monogramm-Avataren, **Provider**-Micro-Badges, **DraftProposal**-Karte und persistierten **Quick Links** (kontextgefilterte Web-Lesezeichen mit Inline-Formular und `XdgUrlOpener`) ([today-obsidian](specs/today-obsidian/spec.md), [controller/today.rs](../crates/xbabel-app/src/controller/today.rs))
+- [x] **Today Wave 2: RSS- & News-Feeds (`NewsFeed` & `NewsItem`)** — RSS-2.0-/Atom-1.0-Parser mit `ETag`/`Last-Modified`, `HubConfig`-Persistenz (im **HubBackup**), SQLite-Lesestatus & 50-Item-Cap pro Feed, kompakte Obsidian-News-Karte in **Today** (Context-/Kategorie-Filter, `Ungelesen | Alle`, `XdgUrlOpener` + Auto-Gelesen, Inline-`+`-Quick-Add), eigener `NewsFeeds`-Bereich in **Settings** sowie blockierungsfreier Start- & 30-Minuten-Background-Sync mit **DiagnosticEvent**-Fehlerisolation ([today-news-feeds](specs/today-news-feeds/spec.md), [news.rs](../crates/xbabel-store/src/news.rs), [today_news.rs](../crates/xbabel-app/src/controller/today_news.rs), [news_sync.rs](../crates/xbabel-app/src/news_sync.rs))
 
 ### 3. Kalender & Smart-Join MeetingStage
 
@@ -107,9 +107,6 @@ Die folgenden Bereiche sind im **Hub** bereits mit Fundament/Regelwerk umgesetzt
 ---
 
 ## Geplant / Noch zu machen (Out-of-Scope-Wellen & bekannte Lücken aus Specs/ADRs)
-
-### Today (Wave 2)
-- [ ] `[P1]` **RSS- & News-Feed-Aggregation** — Feed-Einbindung, Feed-Einstellungen und Lesestatus-Persistenz im **Today** Executive Briefing ([today-obsidian](specs/today-obsidian/spec.md))
 
 ### Teams & Native Calling
 - [ ] `[P2]` **Linux Computer-Audio-Freigabe (`SetShareSound`)** — Bildschirmfreigabe mit Systemton unter Linux erst nach Per-App-Ausschluss gegen Eigen-Echo über PipeWire/PulseAudio ([teams-live-1to1-calling](specs/teams-live-1to1-calling/spec.md), [ADR-0019](adr/0019-live-teams-calling-runtime-and-media-seam.md))
