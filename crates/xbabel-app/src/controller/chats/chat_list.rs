@@ -917,6 +917,12 @@ impl HubController {
             .collect();
         self.cached_conversations
             .retain(|chat| &chat.account_id != account_id);
+        for gone in previous
+            .iter()
+            .filter(|old| !list.iter().any(|chat| chat.id == old.id))
+        {
+            let _ = self.store.delete_conversation(account_id, &gone.id);
+        }
         for chat in list {
             if !chat.kind.is_stored() {
                 continue;
