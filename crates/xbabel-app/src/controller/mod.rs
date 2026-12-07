@@ -354,6 +354,7 @@ pub struct HubController {
     call_history: call_history::CallHistoryBook,
     pending_dial: Option<dial::PendingDial>,
     dial_notice: Option<String>,
+    news_feed_refresh_requested: bool,
 }
 
 mod address_book;
@@ -383,6 +384,7 @@ mod settings;
 mod settings_accounts;
 mod settings_areas;
 mod settings_catalog;
+mod settings_news_feeds;
 mod settings_studio;
 mod settings_sync;
 mod stage;
@@ -417,6 +419,7 @@ pub use settings_catalog::{
     OnboardingFieldFlags, OnboardingProviderCatalogEntry, OnboardingProviderKind,
     SettingsStudioPaneMode,
 };
+pub use settings_news_feeds::SettingsNewsFeedRow;
 pub use settings_studio::SettingsStudioCard;
 pub use today::{TodayEventTiming, TodaySlot, TodayStageLine, local_day_changed};
 
@@ -591,6 +594,7 @@ impl HubController {
             call_history: call_history::CallHistoryBook::default(),
             pending_dial: None,
             dial_notice: None,
+            news_feed_refresh_requested: false,
         };
         hub.restore_stored_call_history(stored_calls);
         hub.restore_local_people(local_people);

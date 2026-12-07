@@ -133,6 +133,7 @@ struct XbabelHubView {
     settings_search_input: Entity<InputState>,
     sync_time_zone_input: Entity<InputState>,
     _sync_time_zone_sub: Subscription,
+    news_feeds_ui: ui_settings::NewsFeedsUiState,
     hub_backup_name_input: Entity<InputState>,
     hub_backup_passphrase_input: Entity<InputState>,
     hub_backup_passphrase_again_input: Entity<InputState>,
@@ -235,7 +236,6 @@ impl XbabelHubView {
     ) -> Self {
         let focus_handle = cx.focus_handle();
         window.focus(&focus_handle, cx);
-
         let name_input =
             cx.new(|cx| InputState::new(window, cx).placeholder(hub.settings_name_placeholder()));
         let url_input = cx.new(|cx| {
@@ -248,7 +248,6 @@ impl XbabelHubView {
         let password_input = cx
             .new(|cx| InputState::new(window, cx).placeholder(hub.settings_password_placeholder()));
         password_input.update(cx, |input, cx| input.toggle_masked(window, cx));
-
         let today_str = Local::now().date_naive().format("%Y-%m-%d").to_string();
         let ed_title_input =
             cx.new(|cx| InputState::new(window, cx).placeholder(hub.calendar_title_placeholder()));
@@ -513,6 +512,7 @@ impl XbabelHubView {
             withdraw_hub_window(window);
             false
         });
+        let news_feeds_ui = ui_settings::NewsFeedsUiState::new(window, cx, &hub);
         let mut view = Self {
             hub,
             window_focused,
@@ -535,6 +535,7 @@ impl XbabelHubView {
             settings_search_input,
             sync_time_zone_input,
             _sync_time_zone_sub,
+            news_feeds_ui,
             hub_backup_name_input,
             hub_backup_passphrase_input,
             hub_backup_passphrase_again_input,
@@ -601,7 +602,6 @@ impl XbabelHubView {
             quick_link_label_input,
             quick_link_url_input,
         };
-
         if view.hub.sync_clock_has_calendar_or_mail() {
             view.trigger_sync(cx);
         }
