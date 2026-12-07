@@ -6,7 +6,7 @@
 
 **Touches:** `crates/xbabel-app/src/controller/avatars.rs`
 
-**Status:** ready-for-agent
+**Status:** claimed
 
 - [ ] **Hub** (`HubController`): Ein `8:live:`-Direct-**Participant** in einer Teams-Org-**Conversation** wird bei verbundenem Teams-Personal-**Account** gegen diesen eingereiht, und die Org-Zeile löst zum gespeicherten Foto auf.
 - [ ] **Hub** (`HubController`): Ist kein Teams-Personal-**Account** konfiguriert oder verbunden, wird derselbe **Participant** weder gegen Org noch gegen Personal eingereiht, und es entsteht kein Negativ-Marker.
