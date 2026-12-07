@@ -26,10 +26,16 @@ use xbabel_core::{
 mod org_directory;
 mod org_message;
 mod org_message_io;
+mod org_photos;
 
 use org_directory::*;
 use org_message::*;
 use org_message_io::*;
+
+pub use org_photos::{
+    OrgPhotoBytes, fetch_org_profile_photo_bytes, fetch_org_team_photo_bytes,
+    org_profile_photo_cache_key, org_team_photo_cache_key,
+};
 
 pub use org_directory::{
     OrgLiveDirectoryTransport,
@@ -112,6 +118,7 @@ pub struct TeamsOrgLibraryChat {
     background_media: Arc<OrgBackgroundMedia>,
     canned_direct_presence: Arc<Mutex<HashMap<String, xbabel_core::PresenceStatus>>>,
     conversation_images: HashMap<String, (String, SystemTime)>,
+    channel_team_ids: HashMap<String, String>,
     list_flags_override: HashMap<String, ConversationListFlags>,
 }
 
@@ -155,6 +162,7 @@ impl TeamsOrgLibraryChat {
             background_media: Arc::new(OrgBackgroundMedia::default()),
             canned_direct_presence: Arc::new(Mutex::new(HashMap::new())),
             conversation_images: HashMap::new(),
+            channel_team_ids: HashMap::new(),
             list_flags_override: HashMap::new(),
         }
     }
@@ -175,33 +183,6 @@ impl TeamsOrgLibraryChat {
             })
             .collect();
         self
-    }
-
-    /// Fetch a Graph profile photo and keep it as this Conversation's image for seven days.
-    pub fn load_profile_photo(
-        &mut self,
-        conversation_id: &str,
-        user_id: &str,
-    ) -> Result<(), ProviderError> {
-        const WEEK: Duration = Duration::from_secs(7 * 24 * 60 * 60);
-        if let Some((_, seen)) = self.conversation_images.get(conversation_id)
-            && seen.elapsed().unwrap_or(WEEK) < WEEK
-        {
-            return Ok(());
-        }
-        let Some(paging) = &self.paging else {
-            return Err(ProviderError::new(
-                "Org-Profilbild braucht eine Live-Verbindung",
-            ));
-        };
-        let transport = paging.transport.clone();
-        let user_id = user_id.to_owned();
-        let image = run_on_runtime(&paging.runtime, move || async move {
-            fetch_org_profile_photo(transport, &user_id).await
-        })?;
-        self.conversation_images
-            .insert(conversation_id.to_owned(), (image, SystemTime::now()));
-        Ok(())
     }
 
     fn list_flag(&self, conversation_id: &str) -> ConversationListFlags {
@@ -450,8 +431,10 @@ impl TeamsOrgLibraryChat {
                 .err()
                 .map(|err| err.message);
         let channels = channel_summaries_from_conversations(&page.conversations, &account_id);
+        let channel_team_ids = org_photos::channel_team_ids_from_conversations(&page.conversations);
         let mut provider =
             Self::connected_with_channels(account_id, conversations.clone(), channels);
+        provider.channel_team_ids = channel_team_ids;
         provider.my_user_id = signed_in_mri.to_owned();
         provider.profile_error = profile_error.or(title_error);
         provider.paging = Some(OrgPaging {

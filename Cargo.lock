@@ -12511,6 +12511,7 @@ dependencies = [
  "tokio",
  "tungstenite 0.26.2",
  "xbabel-core",
+ "xbabel-store",
 ]
 
 [[package]]
