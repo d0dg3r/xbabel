@@ -46,5 +46,6 @@ Current specs:
 - [Five Hub Modules](hub-modules/spec.md)
 - [Call Cockpit Obsidian UI](call-cockpit-obsidian/spec.md)
 - [Today Obsidian Executive Briefing](today-obsidian/spec.md)
+- [Real Person Avatars & Team/Channel Logos (Wave 1)](avatars-and-channel-logos/spec.md) (`ready-for-agent`)
 
 See [docs/agents/issue-tracker.md](../agents/issue-tracker.md) for status conventions.
