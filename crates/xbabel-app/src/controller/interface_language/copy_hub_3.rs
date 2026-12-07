@@ -660,4 +660,11 @@ impl HubController {
             InterfaceLanguage::English => "Channel",
         }
     }
+
+    /// Badge for a cached Person row in the command palette.
+    pub fn palette_person_badge(&self) -> &'static str {
+        match self.interface_language {
+            InterfaceLanguage::German | InterfaceLanguage::English => "Person",
+        }
+    }
 }

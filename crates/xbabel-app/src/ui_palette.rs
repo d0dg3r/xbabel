@@ -36,6 +36,12 @@ pub(crate) fn palette_row_copy(
             badge,
             ..
         } => (title.clone(), subtitle.clone(), *badge),
+        PaletteItem::Person {
+            title,
+            subtitle,
+            badge,
+            ..
+        } => (title.clone(), subtitle.clone(), *badge),
     }
 }
 
@@ -104,7 +110,8 @@ impl XbabelHubView {
                 | PaletteOutcome::SwitchedContext(_)
                 | PaletteOutcome::JumpedToday
                 | PaletteOutcome::OpenedConversation
-                | PaletteOutcome::OpenedChannel,
+                | PaletteOutcome::OpenedChannel
+                | PaletteOutcome::OpenedPerson,
             ) => {}
             Err(err) => self.stage_status = Some(self.hub.settings_shown_message(&err.to_string())),
         }
@@ -337,6 +344,28 @@ mod tests {
         assert_eq!(
             (title, subtitle, badge),
             ("Sync Ops".to_string(), "Arbeit".to_string(), "Kanal")
+        );
+    }
+
+    #[test]
+    fn palette_row_paints_the_person_the_hub_returned() {
+        use xbabel_core::PersonId;
+
+        let item = PaletteItem::Person {
+            person_id: PersonId("person:ada@work.example".into()),
+            title: "Ada".into(),
+            subtitle: "ada.alt@work.example, ada@work.example".into(),
+            badge: "Person",
+        };
+        let (title, subtitle, badge) =
+            super::palette_row_copy(&item, "Befehl", "Termin", "Meeting");
+        assert_eq!(
+            (title, subtitle, badge),
+            (
+                "Ada".to_string(),
+                "ada.alt@work.example, ada@work.example".to_string(),
+                "Person"
+            )
         );
     }
 }

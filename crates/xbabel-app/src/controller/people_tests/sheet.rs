@@ -544,7 +544,7 @@ fn an_empty_context_shows_an_empty_personen_list() {
 }
 
 #[test]
-fn command_palette_still_searches_unified_events_only() {
+fn command_palette_finds_a_cached_person_and_the_unified_event() {
     let mut store = SqliteHubStore::open_in_memory().expect("store");
     store
         .upsert_unified_event(&UnifiedEvent {
@@ -567,7 +567,10 @@ fn command_palette_still_searches_unified_events_only() {
     hub.open_personen();
 
     let people = hub.search_palette("Ada Lovelace").expect("palette");
-    assert!(people.is_empty(), "command palette must not list Personen");
+    assert!(people.iter().any(|item| matches!(
+        item,
+        PaletteItem::Person { title, .. } if title == "Ada Lovelace"
+    )));
     let events = hub.search_palette("Sprint Planning").expect("palette");
     assert!(events.iter().any(|item| matches!(
         item,

@@ -47,6 +47,7 @@ fn typed_query_places_a_direct_after_the_event_and_before_the_command() {
             PaletteItem::Event { title, .. } => title.as_str(),
             PaletteItem::Conversation { title, .. } => title.as_str(),
             PaletteItem::Channel { title, .. } => title.as_str(),
+            PaletteItem::Person { title, .. } => title.as_str(),
             PaletteItem::Command { label, .. } => label,
         })
         .collect();
