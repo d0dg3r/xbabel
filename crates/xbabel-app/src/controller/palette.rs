@@ -297,9 +297,14 @@ impl HubController {
                     },
                 ));
             }
-            ranked.sort_by_key(|(rank, _)| *rank);
+            let mut ranked: Vec<(u8, usize, PaletteItem)> = ranked
+                .into_iter()
+                .enumerate()
+                .map(|(idx, (rank, item))| (rank, idx, item))
+                .collect();
+            ranked.sort_by_key(|(rank, idx, _)| (*rank, *idx));
             ranked.truncate(8);
-            conversation_items.extend(ranked.into_iter().map(|(_, item)| item));
+            conversation_items.extend(ranked.into_iter().map(|(_, _, item)| item));
         }
 
         let mut channel_items = Vec::new();
