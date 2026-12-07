@@ -200,6 +200,7 @@ struct XbabelHubView {
     quick_link_form_open: bool,
     quick_link_label_input: Entity<InputState>,
     quick_link_url_input: Entity<InputState>,
+    today_news_form: Option<ui_calendar::TodayNewsFormState>,
 }
 
 #[derive(Clone)]
@@ -235,7 +236,6 @@ impl XbabelHubView {
     ) -> Self {
         let focus_handle = cx.focus_handle();
         window.focus(&focus_handle, cx);
-
         let name_input =
             cx.new(|cx| InputState::new(window, cx).placeholder(hub.settings_name_placeholder()));
         let url_input = cx.new(|cx| {
@@ -248,7 +248,6 @@ impl XbabelHubView {
         let password_input = cx
             .new(|cx| InputState::new(window, cx).placeholder(hub.settings_password_placeholder()));
         password_input.update(cx, |input, cx| input.toggle_masked(window, cx));
-
         let today_str = Local::now().date_naive().format("%Y-%m-%d").to_string();
         let ed_title_input =
             cx.new(|cx| InputState::new(window, cx).placeholder(hub.calendar_title_placeholder()));
@@ -600,6 +599,7 @@ impl XbabelHubView {
             quick_link_form_open: false,
             quick_link_label_input,
             quick_link_url_input,
+            today_news_form: None,
         };
 
         if view.hub.sync_clock_has_calendar_or_mail() {

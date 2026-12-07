@@ -145,3 +145,4 @@ fn all_day_event(id: &str, title: &str) -> UnifiedEvent {
 mod today;
 mod today_2;
 mod today_3;
+mod today_news;

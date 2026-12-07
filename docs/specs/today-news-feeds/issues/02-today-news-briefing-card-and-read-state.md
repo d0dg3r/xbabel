@@ -6,9 +6,9 @@
 
 **Touches:** `crates/xbabel-app/src/controller/today.rs`, `crates/xbabel-app/src/controller/today_news.rs`, `crates/xbabel-app/src/ui_calendar/today.rs`, `crates/xbabel-app/src/ui_calendar/today_news.rs`, `crates/xbabel-app/src/surface/mod.rs`
 
-**Status:** ready-for-agent
+**Status:** done
 
-- [ ] Hub-seam tests on `HubController` verify `today_news_section()` filters **NewsItem**s by active **Context**, category pill, and `Unread | All` toggle (defaulting to `Unread` and capping the initial page at 15 rows with expand support), while leaving `today_header().unread_total` and rail unread counts unchanged.
-- [ ] Hub-seam tests on `HubController` verify clicking a **NewsItem** invokes `UrlOpener` and persists its read state in SQLite, manual read toggle flips read state, «Mark all read» marks visible items read, and inline `+` quick-add validates/normalizes the URL, assigns the active **Context** (`All` → `Work`), and persists the **NewsFeed** in `HubConfig`.
-- [ ] `crates/xbabel-app/src/ui_calendar/today.rs` and `crates/xbabel-app/src/ui_calendar/today_news.rs` render the Obsidian Craft **News** card below **Quick Links** with localized `Deutsch CH` / `English` labels, category pills, `Unread | All` toggle, «Mark all read», refresh button, and inline `+` form wired to the controller methods.
-- [ ] `./scripts/check-agent-guardrails.sh` and `./scripts/quality-gate.sh` are green.
+- [x] Hub-seam tests on `HubController` verify `today_news_section()` filters **NewsItem**s by active **Context**, category pill, and `Unread | All` toggle (defaulting to `Unread` and capping the initial page at 15 rows with expand support), while leaving `today_header().unread_total` and rail unread counts unchanged.
+- [x] Hub-seam tests on `HubController` verify clicking a **NewsItem** invokes `UrlOpener` and persists its read state in SQLite, manual read toggle flips read state, «Mark all read» marks visible items read, and inline `+` quick-add validates/normalizes the URL, assigns the active **Context** (`All` → `Work`), and persists the **NewsFeed** in `HubConfig`.
+- [x] `crates/xbabel-app/src/ui_calendar/today.rs` and `crates/xbabel-app/src/ui_calendar/today_news.rs` render the Obsidian Craft **News** card below **Quick Links** with localized `Deutsch CH` / `English` labels, category pills, `Unread | All` toggle, «Mark all read», refresh button, and inline `+` form wired to the controller methods.
+- [x] `./scripts/check-agent-guardrails.sh` and `./scripts/quality-gate.sh` are green.
