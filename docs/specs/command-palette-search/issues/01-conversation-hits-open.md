@@ -6,7 +6,7 @@
 
 **Touches:** `crates/xbabel-app/src/controller/palette.rs`, `crates/xbabel-app/src/controller/mod.rs`, `crates/xbabel-app/src/ui_palette.rs`
 
-**Status:** ready-for-agent
+**Status:** claimed
 
 - [ ] The **Hub** command palette with an empty or whitespace query still lists the seven commands and then up to six upcoming **UnifiedEvent**s. Those commands keep their labels, keyword match, and effects in every **Context**. **UnifiedEvent** search keeps its offline match, **Context** filter, cap of 12, and start-time order. Choosing one still jumps to the calendar. A missing **UnifiedEvent** and a command that cannot run keep their current messages.
 - [ ] A typed query on the **Hub** adds eligible **Conversation**s after the **UnifiedEvent**s and before the commands, at most eight. Eligible means the chat list would show that Direct, Group, bot, or **MeetingChat** for the active **Context**, including a muted one and excluding a hidden one, while triage and the section text filter are ignored. The latest line does not match. The same title on two **Account**s is two rows. No **Channel**, **Person**, **MailMessage**, **DirectoryPerson**, **NewsItem**, or **DraftProposal** is returned, and typing does not call a **Provider**.
