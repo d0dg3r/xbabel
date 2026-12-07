@@ -1,0 +1,237 @@
+use xbabel_store::{AvatarCache, AvatarLookup};
+
+use super::*;
+
+/// Canonical [`AvatarCache`] key for a Teams Org user's profile photo.
+pub fn org_profile_photo_cache_key(user_id: &str) -> String {
+    format!("teams-org:user:{user_id}")
+}
+
+/// Canonical [`AvatarCache`] key for a Teams Org Team/Group logo.
+pub fn org_team_photo_cache_key(team_id: &str) -> String {
+    format!("teams-org:team:{team_id}")
+}
+
+pub(super) fn channel_team_ids_from_conversations(rows: &[Value]) -> HashMap<String, String> {
+    let mut map = HashMap::new();
+    for row in rows {
+        if conversation_kind(row) != Some(ConversationKind::Channel) {
+            continue;
+        }
+        let Some(channel_id) = row["id"].as_str().filter(|id| !id.is_empty()) else {
+            continue;
+        };
+        let team_id = row["threadProperties"]["groupId"]
+            .as_str()
+            .or_else(|| row["teamSiteInformation"]["groupId"].as_str())
+            .or_else(|| row["groupId"].as_str())
+            .filter(|id| !id.trim().is_empty());
+        if let Some(team_id) = team_id {
+            map.insert(channel_id.to_owned(), team_id.to_owned());
+        }
+    }
+    map
+}
+
+/// Decoded image payload fetched from a Microsoft Graph `$value` photo endpoint.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct OrgPhotoBytes {
+    pub bytes: Vec<u8>,
+    pub content_type: String,
+}
+
+/// Fetch raw image bytes and content-type for one Org user's 240x240 Graph profile photo.
+pub async fn fetch_org_profile_photo_bytes<T: MessageTransport>(
+    transport: T,
+    user_id: &str,
+) -> Result<Option<OrgPhotoBytes>, ProviderError> {
+    let url = format!("https://graph.microsoft.com/v1.0/users/{user_id}/photos/240x240/$value");
+    fetch_graph_photo_bytes(transport, url, "Org-Profilbild").await
+}
+
+/// Fetch raw image bytes and content-type for one Org Team/Group Graph photo.
+pub async fn fetch_org_team_photo_bytes<T: MessageTransport>(
+    transport: T,
+    team_id: &str,
+) -> Result<Option<OrgPhotoBytes>, ProviderError> {
+    let url = format!("https://graph.microsoft.com/v1.0/groups/{team_id}/photo/$value");
+    fetch_graph_photo_bytes(transport, url, "Org-Teambild").await
+}
+
+async fn fetch_graph_photo_bytes<T: MessageTransport>(
+    transport: T,
+    url: String,
+    label: &str,
+) -> Result<Option<OrgPhotoBytes>, ProviderError> {
+    let answer = transport
+        .send(Request::binary_get(url))
+        .await
+        .map_err(|err| ProviderError::new(err.to_string()))?;
+    if answer.status == 404 {
+        return Ok(None);
+    }
+    if !answer.is_success() {
+        return Err(ProviderError::new(format!(
+            "{label} HTTP {}",
+            answer.status
+        )));
+    }
+    let encoded = answer
+        .body
+        .get("base64")
+        .or_else(|| answer.body.get("contentBase64"))
+        .and_then(Value::as_str)
+        .filter(|value| !value.is_empty())
+        .ok_or_else(|| ProviderError::new(format!("{label} ohne Inhalt")))?;
+    let bytes =
+        decode_base64(encoded).ok_or_else(|| ProviderError::new(format!("{label} ungültiges Base64")))?;
+    let content_type = answer
+        .body
+        .get("contentType")
+        .and_then(Value::as_str)
+        .filter(|value| !value.trim().is_empty())
+        .unwrap_or("image/jpeg")
+        .to_owned();
+    Ok(Some(OrgPhotoBytes {
+        bytes,
+        content_type,
+    }))
+}
+
+impl TeamsOrgLibraryChat {
+    /// Fetch a Graph profile photo and keep it as this Conversation's image for seven days.
+    pub fn load_profile_photo(
+        &mut self,
+        conversation_id: &str,
+        user_id: &str,
+    ) -> Result<(), ProviderError> {
+        const WEEK: Duration = Duration::from_secs(7 * 24 * 60 * 60);
+        if let Some((_, seen)) = self.conversation_images.get(conversation_id)
+            && seen.elapsed().unwrap_or(WEEK) < WEEK
+        {
+            return Ok(());
+        }
+        let Some(paging) = &self.paging else {
+            return Err(ProviderError::new(
+                "Org-Profilbild braucht eine Live-Verbindung",
+            ));
+        };
+        let transport = paging.transport.clone();
+        let user_id = user_id.to_owned();
+        let image = run_on_runtime(&paging.runtime, move || async move {
+            fetch_org_profile_photo(transport, &user_id).await
+        })?;
+        self.conversation_images
+            .insert(conversation_id.to_owned(), (image, SystemTime::now()));
+        Ok(())
+    }
+
+    /// Fetch (or serve from [`AvatarCache`]) a Graph user profile photo and expose the local cached
+    /// file path via [`ChatProvider::supplied_conversation_image`].
+    ///
+    /// Returns `Ok(None)` and records a 24-hour negative marker on HTTP `404`.
+    pub fn load_profile_photo_into_cache(
+        &mut self,
+        cache: &AvatarCache,
+        conversation_id: &str,
+        user_id: &str,
+        now: SystemTime,
+    ) -> Result<Option<String>, ProviderError> {
+        let key = org_profile_photo_cache_key(user_id);
+        match cache.lookup(&key, now) {
+            AvatarLookup::Hit(path) => {
+                let path_str = path.to_string_lossy().into_owned();
+                self.conversation_images
+                    .insert(conversation_id.to_owned(), (path_str.clone(), now));
+                return Ok(Some(path_str));
+            }
+            AvatarLookup::NegativeHit => return Ok(None),
+            AvatarLookup::Miss => {}
+        }
+        let Some(paging) = &self.paging else {
+            return Err(ProviderError::new(
+                "Org-Profilbild braucht eine Live-Verbindung",
+            ));
+        };
+        let transport = paging.transport.clone();
+        let user_id = user_id.to_owned();
+        let fetched = run_on_runtime(&paging.runtime, move || async move {
+            fetch_org_profile_photo_bytes(transport, &user_id).await
+        })?;
+        let Some(photo) = fetched else {
+            cache
+                .mark_missing(&key, now)
+                .map_err(|err| ProviderError::new(err.to_string()))?;
+            return Ok(None);
+        };
+        let path = cache
+            .store(&key, &photo.bytes, &photo.content_type, now)
+            .map_err(|err| ProviderError::new(err.to_string()))?;
+        let path_str = path.to_string_lossy().into_owned();
+        self.conversation_images
+            .insert(conversation_id.to_owned(), (path_str.clone(), now));
+        Ok(Some(path_str))
+    }
+
+    /// Return the backing Team/Group id for a Channel when reported by chatsvc.
+    pub fn channel_team_id(&self, channel_id: &str) -> Option<&str> {
+        self.channel_team_ids.get(channel_id).map(String::as_str)
+    }
+
+    /// Fetch (or serve from [`AvatarCache`]) a Graph Team/Group logo and populate
+    /// [`ChannelSummary::image`] for all Channels belonging to `team_id`.
+    ///
+    /// Returns `Ok(None)` and records a 24-hour negative marker on HTTP `404`.
+    pub fn load_team_photo_into_cache(
+        &mut self,
+        cache: &AvatarCache,
+        team_id: &str,
+        now: SystemTime,
+    ) -> Result<Option<String>, ProviderError> {
+        let key = org_team_photo_cache_key(team_id);
+        match cache.lookup(&key, now) {
+            AvatarLookup::Hit(path) => {
+                let path_str = path.to_string_lossy().into_owned();
+                self.apply_team_photo_path(team_id, &path_str);
+                return Ok(Some(path_str));
+            }
+            AvatarLookup::NegativeHit => return Ok(None),
+            AvatarLookup::Miss => {}
+        }
+        let Some(paging) = &self.paging else {
+            return Err(ProviderError::new(
+                "Org-Teambild braucht eine Live-Verbindung",
+            ));
+        };
+        let transport = paging.transport.clone();
+        let team_id_owned = team_id.to_owned();
+        let fetched = run_on_runtime(&paging.runtime, move || async move {
+            fetch_org_team_photo_bytes(transport, &team_id_owned).await
+        })?;
+        let Some(photo) = fetched else {
+            cache
+                .mark_missing(&key, now)
+                .map_err(|err| ProviderError::new(err.to_string()))?;
+            return Ok(None);
+        };
+        let path = cache
+            .store(&key, &photo.bytes, &photo.content_type, now)
+            .map_err(|err| ProviderError::new(err.to_string()))?;
+        let path_str = path.to_string_lossy().into_owned();
+        self.apply_team_photo_path(team_id, &path_str);
+        Ok(Some(path_str))
+    }
+
+    fn apply_team_photo_path(&mut self, team_id: &str, path: &str) {
+        for channel in &mut self.channels {
+            let matches_team = self
+                .channel_team_ids
+                .get(&channel.id)
+                .is_some_and(|mapped| mapped == team_id)
+                || channel.id == team_id;
+            if matches_team {
+                channel.image = Some(path.to_owned());
+            }
+        }
+    }
+}

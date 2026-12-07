@@ -7,10 +7,10 @@
 
 **Blocked by:** 01
 
-**Status:** ready-for-agent
+**Status:** done
 
-**Touches:** `crates/xbabel-teams/src/org_chat/mod.rs`, `crates/xbabel-teams/src/org_chat/org_message.rs`, `crates/xbabel-teams/tests/org_thread.rs`
+**Touches:** `crates/xbabel-teams/src/org_chat/mod.rs`, `crates/xbabel-teams/src/org_chat/org_photos.rs`, `crates/xbabel-teams/tests/org_photos.rs`, `crates/xbabel-teams/Cargo.toml`
 
-- [ ] Provider tests in `xbabel-teams` verify `fetch_org_profile_photo_bytes` and `fetch_org_team_photo_bytes` return `Ok(Some(bytes))` on 200 and `Ok(None)` on 404 without fabricating errors.
-- [ ] Provider tests verify `TeamsOrgChatProvider` caches fetched user and team photos in `AvatarCache`, marks 404s as negative hits, and exposes the cached file path on `ConversationSummary.image` and `ChannelSummary.image`.
-- [ ] `./scripts/check-agent-guardrails.sh` and `./scripts/quality-gate.sh` are green.
+- [x] Provider tests in `xbabel-teams` verify `fetch_org_profile_photo_bytes` and `fetch_org_team_photo_bytes` return `Ok(Some(bytes))` on 200 and `Ok(None)` on 404 without fabricating errors.
+- [x] Provider tests verify `TeamsOrgChatProvider` caches fetched user and team photos in `AvatarCache`, marks 404s as negative hits, and exposes the cached file path on `ConversationSummary.image` and `ChannelSummary.image`.
+- [x] `./scripts/check-agent-guardrails.sh` and `./scripts/quality-gate.sh` are green.
