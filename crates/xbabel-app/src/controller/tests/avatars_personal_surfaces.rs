@@ -99,3 +99,59 @@ fn hub_queues_consumer_stream_sender_against_personal_account_and_shows_his_phot
     assert_eq!(group.messages[0].sender_image.as_deref(), Some(sender.as_str()));
     assert!(hub.take_pending_avatar_fetches(now).is_empty());
 }
+
+#[test]
+fn hub_queues_consumer_call_participant_and_shows_his_photo_on_tile_and_chip() {
+    use std::cell::RefCell;
+    use std::rc::Rc;
+    use xbabel_core::{CallEvent, CallMediaSurface, CallTile, Participant};
+    use xbabel_teams::org_call::{FakeOrgCallTransport, TeamsOrgLibraryCall};
+
+    let runtime = runtime();
+    let page = PersonalPage::photo().without_directs();
+    let (mut hub, _dir) = hub_with_avatar_cache();
+    let now = SystemTime::now();
+    let org = AccountId(ORG.into());
+    hub.attach_org_library_chat(TeamsOrgLibraryChat::connected(
+        org.clone(),
+        vec![group(GROUP, "Core Group")],
+    ));
+    hub.attach_org_library_call(TeamsOrgLibraryCall::connected(
+        org.clone(),
+        FakeOrgCallTransport::recording(Rc::new(RefCell::new(Vec::new()))),
+    ));
+    hub.attach_personal_library_chat(live_personal(&runtime, &page));
+    hub.refresh_live_inbox();
+    hub.place_call(GROUP).expect("group call");
+    let tile = |id: &str, name: &str| CallTile {
+        participant: Participant {
+            id: id.into(),
+            display_name: name.into(),
+            email: None,
+        },
+    };
+    hub.apply_call_event(
+        org,
+        CallEvent::Media(CallMediaSurface {
+            tiles: vec![tile(DIRK, "Dan Sample"), tile("28:concierge-bot", "Concierge")],
+            shared_screen: None,
+        }),
+    );
+
+    let pending = hub.take_pending_avatar_fetches(now);
+    assert_eq!(pending.len(), 1, "Dirk alone; the bot is never queued");
+    assert_eq!(pending[0].source, dirk_request());
+    assert!(run_fetch(&mut hub, &pending[0], now));
+
+    let stage = hub.call_stage_view_model().expect("call stage");
+    let tile_image = stage.remote_tiles[0]
+        .image
+        .clone()
+        .expect("Dirk's camera-off tile resolves to his photo");
+    assert_eq!(std::fs::read(&tile_image).expect("photo"), b"JPG!".to_vec());
+    assert_eq!(stage.remote_tiles[1].image, None);
+    let chips = hub.call_cockpit_mails(1_700_000_000).participant_chips;
+    assert_eq!(chips[0].image.as_deref(), Some(tile_image.as_str()));
+    assert_eq!(chips[1].image, None);
+    assert!(hub.take_pending_avatar_fetches(now).is_empty());
+}
