@@ -55,14 +55,25 @@ pub async fn fetch_org_profile_photo_bytes_with_region<T: MessageTransport + Clo
         match fetch_graph_photo_bytes(transport.clone(), sized, "Org-Profilbild").await {
             Ok(Some(photo)) => return Ok(Some(photo)),
             Ok(None) => {
-                let default = format!("https://graph.microsoft.com/v1.0/users/{user_id}/photo/$value");
-                if let Ok(Some(photo)) =
-                    fetch_graph_photo_bytes(transport.clone(), default, "Org-Profilbild").await
-                {
-                    return Ok(Some(photo));
+                let default =
+                    format!("https://graph.microsoft.com/v1.0/users/{user_id}/photo/$value");
+                match fetch_graph_photo_bytes(transport.clone(), default, "Org-Profilbild").await {
+                    Ok(Some(photo)) => return Ok(Some(photo)),
+                    Ok(None) => {}
+                    Err(err) => {
+                        // Only auth/permission errors should fall through to MT; transient
+                        // failures should propagate so callers back off instead of caching .missing.
+                        if !err.message.contains("HTTP 401") && !err.message.contains("HTTP 403") {
+                            return Err(err);
+                        }
+                    }
                 }
             }
-            Err(_) => {}
+            Err(err) => {
+                if !err.message.contains("HTTP 401") && !err.message.contains("HTTP 403") {
+                    return Err(err);
+                }
+            }
         }
     }
     let mri = if user_id.starts_with("8:") {
