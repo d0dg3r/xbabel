@@ -1,0 +1,71 @@
+# Zweck: CI-Qualitätsgate für xbabel auf GitHub (Guardrails + rustfmt/test/clippy/--check).
+# Auslöser: Pull Request, Push auf main, manuell.
+# Kontext: Spiegel von .forgejo/workflows/quality.yml. GitHub-Runner sind nackt, darum
+# installiert der Rust-Job die nativen Bibliotheken (GPUI, WebRTC-Header) und schafft Platz.
+name: quality
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+concurrency:
+  group: quality-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  guardrails:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Agent guardrails
+        run: ./scripts/check-agent-guardrails.sh
+
+  rust-gate:
+    runs-on: ubuntu-latest
+    timeout-minutes: 120
+    env:
+      # Ohne Debug-Info und Inkrementell-Cache: der lokale Target-Ordner wächst sonst auf >50 GB,
+      # ein Runner hat ~14 GB frei. Verhalten der Tests ändert sich dadurch nicht.
+      CARGO_INCREMENTAL: "0"
+      CARGO_PROFILE_DEV_DEBUG: "0"
+      CARGO_PROFILE_TEST_DEBUG: "0"
+    steps:
+      # --- Platz schaffen: vorinstallierte SDKs, die der Build nicht braucht ---
+      - name: Free disk space
+        run: |
+          sudo rm -rf /usr/share/dotnet /usr/local/lib/android /opt/ghc /opt/hostedtoolcache/CodeQL
+          sudo docker image prune --all --force || true
+          df -h /
+
+      - uses: actions/checkout@v4
+
+      # --- Native Abhängigkeiten: GPUI (X11/Wayland/Vulkan/Fonts), Audio, D-Bus, GLib,
+      #     WebRTC-Header (drm/gbm/X-Erweiterungen/libva), clang für bindgen ---
+      - name: Install system libraries
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends \
+            pkg-config cmake clang libclang-dev \
+            libxkbcommon-dev libxkbcommon-x11-dev libwayland-dev libvulkan-dev \
+            libx11-dev libx11-xcb-dev libxcb1-dev libxext-dev libxfixes-dev \
+            libxdamage-dev libxrandr-dev libxcomposite-dev \
+            libdrm-dev libgbm-dev libva-dev \
+            libfontconfig-dev libfreetype-dev libssl-dev libasound2-dev \
+            libdbus-1-dev libglib2.0-dev libzstd-dev
+
+      - name: Install Rust toolchain
+        uses: dtolnay/rust-toolchain@stable
+        with:
+          components: clippy, rustfmt
+
+      - name: Cache cargo
+        uses: Swatinem/rust-cache@v2
+
+      - name: Quality gate
+        run: ./scripts/quality-gate.sh
+
+      - name: Disk usage after build
+        if: always()
+        run: df -h /
