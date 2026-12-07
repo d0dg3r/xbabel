@@ -354,7 +354,11 @@ pub struct HubController {
     call_history: call_history::CallHistoryBook,
     pending_dial: Option<dial::PendingDial>,
     dial_notice: Option<String>,
-    news_feed_refresh_requested: bool,
+    cached_news_items: Vec<xbabel_core::NewsItem>,
+    today_news_selected_category: Option<String>,
+    today_news_show_all: bool,
+    today_news_expanded: bool,
+    news_refresh_requested: bool,
 }
 
 mod address_book;
@@ -391,6 +395,7 @@ mod stage;
 mod startup;
 mod stream;
 mod today;
+mod today_news;
 
 pub use calendar::CalendarStage;
 pub use call_cockpit::{CockpitParticipantChip, CockpitWidgetPanel, CockpitWidgetPill};
@@ -422,6 +427,7 @@ pub use settings_catalog::{
 pub use settings_news_feeds::SettingsNewsFeedRow;
 pub use settings_studio::SettingsStudioCard;
 pub use today::{TodayEventTiming, TodaySlot, TodayStageLine, local_day_changed};
+pub use today_news::TODAY_NEWS_PAGE_CAP;
 
 use chats::{CallBanner, HubAlert, OpenThread, SessionUse};
 use people::PersonSheet;
@@ -473,6 +479,7 @@ impl HubController {
         let cached_channels = store.list_channels()?;
         let stored_calls = store.list_call_history()?;
         let local_people = store.list_local_people()?;
+        let cached_news_items = store.list_news_items()?;
         let hub_text_size = config.hub_text_size;
         let mut hub = Self {
             config,
@@ -594,7 +601,11 @@ impl HubController {
             call_history: call_history::CallHistoryBook::default(),
             pending_dial: None,
             dial_notice: None,
-            news_feed_refresh_requested: false,
+            cached_news_items,
+            today_news_selected_category: None,
+            today_news_show_all: false,
+            today_news_expanded: false,
+            news_refresh_requested: false,
         };
         hub.restore_stored_call_history(stored_calls);
         hub.restore_local_people(local_people);

@@ -201,14 +201,13 @@ struct XbabelHubView {
     quick_link_form_open: bool,
     quick_link_label_input: Entity<InputState>,
     quick_link_url_input: Entity<InputState>,
+    today_news_form: Option<ui_calendar::TodayNewsFormState>,
 }
-
 #[derive(Clone)]
 pub(crate) enum ChatMediaItem {
     Ready(std::sync::Arc<Image>),
     Failed,
 }
-
 fn detect_image_format(bytes: &[u8]) -> Option<ImageFormat> {
     if bytes.starts_with(b"\x89PNG\r\n\x1a\n") {
         Some(ImageFormat::Png)
@@ -601,6 +600,7 @@ impl XbabelHubView {
             quick_link_form_open: false,
             quick_link_label_input,
             quick_link_url_input,
+            today_news_form: None,
         };
         if view.hub.sync_clock_has_calendar_or_mail() {
             view.trigger_sync(cx);

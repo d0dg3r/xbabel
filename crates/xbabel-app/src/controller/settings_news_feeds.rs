@@ -214,14 +214,9 @@ impl HubController {
             .collect()
     }
 
-    /// Records a manual **NewsFeed** refresh request from **Settings** for the background sync loop.
-    pub fn request_news_feed_refresh(&mut self) {
-        self.news_feed_refresh_requested = true;
-    }
-
     /// Whether a manual **NewsFeed** refresh is currently pending.
     pub fn news_feed_refresh_requested(&self) -> bool {
-        self.news_feed_refresh_requested
+        self.news_refresh_requested
     }
 
     /// Localized **Settings** `NewsFeeds` page labels in the active **InterfaceLanguage**.
