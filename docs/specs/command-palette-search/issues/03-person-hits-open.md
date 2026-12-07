@@ -6,7 +6,7 @@
 
 **Touches:** `crates/xbabel-app/src/controller/palette.rs`, `crates/xbabel-app/src/controller/mod.rs`, `crates/xbabel-app/src/ui_palette.rs`
 
-**Status:** ready-for-agent
+**Status:** claimed
 
 - [ ] A typed query on the **Hub** adds **Person**s the **Personen** list would show for the active **Context**, after **Channel**s and before commands, at most eight. The same name stays two **Person**s when the emails differ. A **DirectoryPerson**, **MailMessage**, **NewsItem**, or **DraftProposal** is not a row. Typing does not call a **Provider**. **Conversation**, **Channel**, and **UnifiedEvent** hits stay as the earlier tickets left them.
 - [ ] The **Hub** matches a **Person** on name, every email, and every phone, with the same word rule: whitespace splits words, punctuation stays, capitals are ignored, and umlauts are not folded. Every word must occur in some field, so `meier firma` matches a name and an email together. A phone matches only the stored form, so `079` does not match `+4179…`. Rank is the best field against the whole query: equal, then prefix, then contains. The same rank is name, then email.
