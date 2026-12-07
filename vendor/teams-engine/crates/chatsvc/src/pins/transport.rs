@@ -70,12 +70,18 @@ pub fn skype_fetch_args(request: &Request) -> Value {
     {
         headers.insert("Content-Type".into(), Value::String("application/json".into()));
     }
-    json!({
+    let mut args = json!({
         "method": request.method.as_str(),
         "url": request.url,
         "headers": headers,
         "body": request.body,
-    })
+    });
+    // A binary request answers `{base64, contentType}` like session `binary_get`; JSON
+    // requests keep their arguments as before.
+    if request.binary {
+        args["binary"] = Value::Bool(true);
+    }
+    args
 }
 
 pub fn skype_fetch_answer(answer: Value) -> ApiResponse {

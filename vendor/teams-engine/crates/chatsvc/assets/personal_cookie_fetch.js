@@ -1,6 +1,7 @@
 // Personal Teams Free page-fetch on teams.live.com (ADR 0027).
 // Acquires a SkypeToken via consumer authz inside the page (never returned to Rust),
 // then calls chatsvc/CSA with X-Skypetoken. Cookies alone are not enough.
+// args.binary (profile photos) answers {base64, contentType} instead of JSON.
 try {
   const cache = (window.__rustyTeamsPersonalSkype = window.__rustyTeamsPersonalSkype || {});
   const now = Date.now();
@@ -135,6 +136,24 @@ try {
     return out;
   }
   const response = await fetch(args.url, init);
+  // Binary answers (profile photos) come back as {base64, contentType}, the shape the
+  // session transport uses for binary_get. Only success bodies are read as bytes.
+  if (args.binary && response.ok) {
+    const maxBytes = 5 * 1024 * 1024;
+    const bytes = new Uint8Array(await response.arrayBuffer());
+    if (bytes.length > maxBytes) {
+      return { status: 413, body: "download is " + bytes.length + " bytes, over the limit" };
+    }
+    let binary = "";
+    for (let offset = 0; offset < bytes.length; offset += 0x8000) {
+      binary += String.fromCharCode.apply(null, bytes.subarray(offset, offset + 0x8000));
+    }
+    return {
+      status: response.status,
+      retryAfter: response.headers.get("Retry-After"),
+      body: { base64: btoa(binary), contentType: response.headers.get("Content-Type") },
+    };
+  }
   const text = await response.text();
   let body = text;
   try {
