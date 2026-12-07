@@ -422,16 +422,31 @@ impl XbabelHubView {
             .child(Self::shell_text(meta, "Participant:"))
             .children(chips.iter().enumerate().map(|(idx, chip)| {
                 let participant_id = chip.id.clone();
-                Self::pill_button(
-                    format!("{prefix}-{idx}"),
-                    chip.display_name.clone(),
-                    chip.selected,
-                    move |this, _, cx| {
-                        this.hub.select_cockpit_participant(&participant_id);
-                        cx.notify();
-                    },
-                    cx,
-                )
+                let avatar =
+                    crate::ui_calendar::obsidian_avatar(crate::ui_calendar::ObsidianAvatarProps {
+                        image: chip.image.as_deref(),
+                        initials: call_participant_monogram(&chip.display_name),
+                        shape: surface::AvatarShape::Circle,
+                        size: px(18.),
+                        text_size: px(9.),
+                        bg_override: None,
+                        border_override: None,
+                        text_color_override: None,
+                    });
+                h_flex()
+                    .items_center()
+                    .gap_1()
+                    .child(avatar)
+                    .child(Self::pill_button(
+                        format!("{prefix}-{idx}"),
+                        chip.display_name.clone(),
+                        chip.selected,
+                        move |this, _, cx| {
+                            this.hub.select_cockpit_participant(&participant_id);
+                            cx.notify();
+                        },
+                        cx,
+                    ))
             }))
     }
 

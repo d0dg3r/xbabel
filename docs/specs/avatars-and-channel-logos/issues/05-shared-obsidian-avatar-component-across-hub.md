@@ -12,10 +12,10 @@
 
 **Blocked by:** 04
 
-**Status:** ready-for-agent
+**Status:** done
 
 **Touches:** `crates/xbabel-app/src/surface/`, `crates/xbabel-app/src/ui_calendar/`, `crates/xbabel-app/src/ui_people.rs`, `crates/xbabel-app/src/ui_call_cockpit/media.rs`
 
-- [ ] Unit tests in `surface` verify `AvatarShape::Circle` vs `AvatarShape::Squircle` geometry/radius tokens and helper resolution (real image path vs monogram fallback).
-- [ ] All 5 Hub surfaces (`ui_calendar/`, `ui_people.rs`, `ui_call_cockpit/media.rs`) render real avatars/team logos through the shared Obsidian component with `Circle` for **Person**s and `Squircle` for Teams/**Channel**s.
-- [ ] `./scripts/check-agent-guardrails.sh` and `./scripts/quality-gate.sh` are green.
+- [x] Unit tests in `surface` verify `AvatarShape::Circle` vs `AvatarShape::Squircle` geometry/radius tokens and helper resolution (real image path vs monogram fallback).
+- [x] All 5 Hub surfaces (`ui_calendar/`, `ui_people.rs`, `ui_call_cockpit/media.rs`) render real avatars/team logos through the shared Obsidian component with `Circle` for **Person**s and `Squircle` for Teams/**Channel**s.
+- [x] `./scripts/check-agent-guardrails.sh` and `./scripts/quality-gate.sh` are green.

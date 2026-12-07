@@ -1,3 +1,4 @@
+mod avatar;
 mod calls;
 mod center;
 mod chat_list_column;
@@ -7,6 +8,8 @@ mod grids;
 mod today;
 mod today_slot;
 mod week;
+
+pub(crate) use avatar::{ObsidianAvatarProps, obsidian_avatar};
 
 use super::*;
 

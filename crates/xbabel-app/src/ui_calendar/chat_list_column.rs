@@ -21,6 +21,7 @@ impl XbabelHubView {
         let meta = self.shell_face(surface::ShellPage::Chats, surface::ShellStep::Meta);
         let error = surface::status(surface::StatusRole::Error);
         let on_channels = self.hub.section() == HubSection::Channels;
+        let on_groups = self.hub.section() == HubSection::Groups;
         let neuer_chat = self.hub.conversation_list_shows_neuer_chat()
             && self.hub.neuer_chat_replaces_conversation_list();
         let list_rows = if on_channels {
@@ -314,34 +315,26 @@ impl XbabelHubView {
                                             let presence_px = surface::shell_geometry_px(
                                                 pane.presence_dot_size_px,
                                             );
+                                            let avatar_shape = if on_groups {
+                                                surface::AvatarShape::Squircle
+                                            } else {
+                                                surface::AvatarShape::Circle
+                                            };
                                             let avatar = div()
                                                 .relative()
                                                 .w(avatar_px)
                                                 .h(avatar_px)
                                                 .flex_none()
-                                                .child(if let Some(image) = row.image.clone() {
-                                                    img(image)
-                                                        .w(avatar_px)
-                                                        .h(avatar_px)
-                                                        .rounded_full()
-                                                        .into_any_element()
-                                                } else {
-                                                    div()
-                                                        .w(avatar_px)
-                                                        .h(avatar_px)
-                                                        .rounded_full()
-                                                        .flex()
-                                                        .items_center()
-                                                        .justify_center()
-                                                        .bg(active_bg)
-                                                        .border_1()
-                                                        .border_color(border_default)
-                                                        .text_size(px(12.))
-                                                        .font_weight(FontWeight::SEMIBOLD)
-                                                        .text_color(text_primary)
-                                                        .child(row.initials.clone())
-                                                        .into_any_element()
-                                                })
+                                                .child(obsidian_avatar(ObsidianAvatarProps {
+                                                    image: row.image.as_deref(),
+                                                    initials: row.initials.clone(),
+                                                    shape: avatar_shape,
+                                                    size: avatar_px,
+                                                    text_size: px(12.),
+                                                    bg_override: Some(active_bg),
+                                                    border_override: Some(border_default),
+                                                    text_color_override: Some(text_primary),
+                                                }))
                                                 .when_some(presence_color, |wrap, dot_color| {
                                                     wrap.child(
                                                         div()
@@ -555,6 +548,18 @@ impl XbabelHubView {
                                 |(idx, row)| {
                                     let channel_id = row.channel_id.clone();
                                     let unread = row.unread_count;
+                                    let channel_logo = obsidian_avatar(ObsidianAvatarProps {
+                                        image: row.image.as_deref(),
+                                        initials: crate::ui_call_cockpit::call_participant_monogram(
+                                            &row.title,
+                                        ),
+                                        shape: surface::AvatarShape::Squircle,
+                                        size: px(28.),
+                                        text_size: px(11.),
+                                        bg_override: Some(active_bg),
+                                        border_override: Some(border_default),
+                                        text_color_override: Some(text_primary),
+                                    });
                                     div()
                                         .id(("channel-row", idx))
                                         .px(px(10.))
@@ -572,41 +577,59 @@ impl XbabelHubView {
                                         .child(
                                             h_flex()
                                                 .items_center()
-                                                .justify_between()
-                                                .gap(px(6.))
+                                                .gap(px(10.))
+                                                .child(channel_logo)
                                                 .child(
-                                                    div()
+                                                    v_flex()
                                                         .flex_1()
                                                         .min_w_0()
-                                                        .truncate()
-                                                        .text_size(px(12.5))
-                                                        .font_weight(FontWeight::MEDIUM)
-                                                        .text_color(text_primary)
-                                                        .child(row.title),
-                                                )
-                                                .child(
-                                                    div()
-                                                        .flex_none()
-                                                        .text_size(px(10.5))
-                                                        .text_color(text_muted)
-                                                        .child(row.account_badge),
-                                                )
-                                                .when(unread > 0, |line| {
-                                                    line.child(
-                                                        div()
-                                                            .flex_none()
-                                                            .text_size(px(10.5))
-                                                            .text_color(text_primary)
-                                                            .child(unread.to_string()),
-                                                    )
-                                                }),
-                                        )
-                                        .child(
-                                            div()
-                                                .truncate()
-                                                .text_size(px(11.5))
-                                                .text_color(text_secondary)
-                                                .child(row.latest_line),
+                                                        .gap(px(2.))
+                                                        .child(
+                                                            h_flex()
+                                                                .items_center()
+                                                                .justify_between()
+                                                                .gap(px(6.))
+                                                                .child(
+                                                                    div()
+                                                                        .flex_1()
+                                                                        .min_w_0()
+                                                                        .truncate()
+                                                                        .text_size(px(12.5))
+                                                                        .font_weight(
+                                                                            FontWeight::MEDIUM,
+                                                                        )
+                                                                        .text_color(text_primary)
+                                                                        .child(row.title),
+                                                                )
+                                                                .child(
+                                                                    div()
+                                                                        .flex_none()
+                                                                        .text_size(px(10.5))
+                                                                        .text_color(text_muted)
+                                                                        .child(row.account_badge),
+                                                                )
+                                                                .when(unread > 0, |line| {
+                                                                    line.child(
+                                                                        div()
+                                                                            .flex_none()
+                                                                            .text_size(px(10.5))
+                                                                            .text_color(
+                                                                                text_primary,
+                                                                            )
+                                                                            .child(
+                                                                                unread.to_string(),
+                                                                            ),
+                                                                    )
+                                                                }),
+                                                        )
+                                                        .child(
+                                                            div()
+                                                                .truncate()
+                                                                .text_size(px(11.5))
+                                                                .text_color(text_secondary)
+                                                                .child(row.latest_line),
+                                                        ),
+                                                ),
                                         )
                                 },
                             ))
