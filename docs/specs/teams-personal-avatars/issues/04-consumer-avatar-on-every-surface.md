@@ -12,7 +12,7 @@ Absender und **Call**-**Participant**s mit bekannter `8:live:`-MRI werden gegen 
 
 **Touches:** `crates/xbabel-app/src/controller/avatars.rs`, `crates/xbabel-app/src/controller/today.rs`
 
-**Status:** ready-for-agent
+**Status:** claimed
 
 - [ ] **Hub** (`HubController`): Ein Absender mit `8:live:`-MRI in einem Group- oder **Channel**-Stream wird bei verbundenem Teams-Personal-**Account** eingereiht, und die Auflösung der Absenderzeile liefert sein Foto und nicht das **Logo**.
 - [ ] **Hub** (`HubController`): Ein **Call**-**Participant** mit `8:live:`-MRI wird eingereiht, und Kachel und Chip im **Call** Cockpit lösen zum gespeicherten Foto auf.
