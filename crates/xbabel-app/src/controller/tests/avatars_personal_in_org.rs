@@ -4,7 +4,7 @@
 
 use super::avatars_participant::direct;
 use super::avatars_personal::{
-    DIRK, PERSONAL, PersonalPage, dirk_request, hub_with_avatar_cache, live_personal, run_fetch,
+    DIRK, DIRK_CHAT, PERSONAL, PersonalPage, dirk_request, hub_with_avatar_cache, live_personal, run_fetch,
     runtime,
 };
 use super::*;
@@ -17,6 +17,8 @@ use xbabel_teams::personal_chat::TeamsPersonalLibraryChat;
 
 const ORG: &str = "teams-org";
 const DIRK_ORG_CHAT: &str = "19:dirk-federated@unq.gbl.spaces";
+/// A second consumer MRI of the same Dirk, as a federated Org Direct may carry it.
+const DIRK_LEGACY: &str = "8:live:dan_sample";
 
 fn org_with_federated_dirk() -> TeamsOrgLibraryChat {
     TeamsOrgLibraryChat::connected(
@@ -113,4 +115,81 @@ fn hub_queues_consumer_participant_of_org_direct_only_once_a_personal_session_co
     let pending = hub.take_pending_avatar_fetches(now);
     assert_eq!(pending.len(), 1);
     assert_eq!(pending[0].source, dirk_request());
+}
+
+#[test]
+fn hub_keeps_stored_consumer_photos_on_org_and_personal_rows_after_the_personal_session_drops() {
+    let runtime = runtime();
+    let page = PersonalPage::photo();
+    let (mut hub, _dir) = hub_with_avatar_cache();
+    let now = SystemTime::now();
+    hub.attach_org_library_chat(org_with_federated_dirk());
+    hub.attach_personal_library_chat(live_personal(&runtime, &page));
+    hub.refresh_live_inbox();
+    let pending = hub.take_pending_avatar_fetches(now);
+    assert_eq!(pending.len(), 1, "one MRI, one fetch for both rows");
+    assert!(run_fetch(&mut hub, &pending[0], now));
+
+    hub.attach_personal_library_chat(TeamsPersonalLibraryChat::awaiting_listings(AccountId(
+        PERSONAL.into(),
+    )));
+    assert_eq!(
+        hub.chat_provider_health(&AccountId(PERSONAL.into())),
+        Some(SessionHealth::Offline)
+    );
+
+    hub.set_section(HubSection::Chats);
+    for conversation_id in [DIRK_ORG_CHAT, DIRK_CHAT] {
+        let image = row_image(&hub, conversation_id).expect("the stored photo stays on the row");
+        assert_eq!(
+            std::fs::read(&image).expect("stored photo file"),
+            b"JPG!".to_vec()
+        );
+    }
+    assert!(hub.take_pending_avatar_fetches(now).is_empty());
+}
+
+#[test]
+fn hub_queues_and_resolves_two_consumer_mris_of_one_person_each_on_its_own() {
+    let runtime = runtime();
+    let page = PersonalPage::photo();
+    let (mut hub, _dir) = hub_with_avatar_cache();
+    let now = SystemTime::now();
+    hub.attach_org_library_chat(TeamsOrgLibraryChat::connected(
+        AccountId(ORG.into()),
+        vec![direct(ORG, DIRK_ORG_CHAT, "Dan Sample", DIRK_LEGACY)],
+    ));
+    hub.attach_personal_library_chat(live_personal(&runtime, &page));
+    hub.refresh_live_inbox();
+
+    let mut pending = hub.take_pending_avatar_fetches(now);
+    pending.sort_by(|a, b| a.cache_key.cmp(&b.cache_key));
+    let sources: Vec<_> = pending.iter().map(|req| req.source.clone()).collect();
+    assert_eq!(
+        sources,
+        vec![
+            dirk_request(),
+            AvatarFetchSource::TeamsPersonalUser {
+                account_id: AccountId(PERSONAL.into()),
+                mri: DIRK_LEGACY.into(),
+            },
+        ]
+    );
+    assert_eq!(pending[0].cache_key, participant_avatar_cache_key(DIRK));
+    assert_eq!(pending[1].cache_key, participant_avatar_cache_key(DIRK_LEGACY));
+
+    assert!(run_fetch(&mut hub, &pending[0], now));
+    // "PNG!" in base64 is "UE5HIQ=="
+    page.answer_proxy_with(
+        200,
+        serde_json::json!({"base64": "UE5HIQ==", "contentType": "image/png"}),
+    );
+    assert!(run_fetch(&mut hub, &pending[1], now));
+
+    hub.set_section(HubSection::Chats);
+    let personal_row = row_image(&hub, DIRK_CHAT).expect("Personal row photo");
+    let org_row = row_image(&hub, DIRK_ORG_CHAT).expect("Org row photo");
+    assert_eq!(std::fs::read(&personal_row).expect("photo"), b"JPG!".to_vec());
+    assert_eq!(std::fs::read(&org_row).expect("photo"), b"PNG!".to_vec());
+    assert!(hub.take_pending_avatar_fetches(now).is_empty());
 }
