@@ -330,7 +330,8 @@ impl HubController {
             .collect()
     }
 
-    /// Drain deduplicated missing avatar/logo fetches across Chats, Channels, People, Today, and Call Cockpit.
+    /// Drain deduplicated missing avatar/logo fetches across Chats, Channels, open-stream senders,
+    /// People, Today, and Call Cockpit.
     ///
     /// Skips fresh [`AvatarLookup::Hit`], active 24h [`AvatarLookup::NegativeHit`], and keys already in flight.
     pub fn take_pending_avatar_fetches(&mut self, now: SystemTime) -> Vec<PendingAvatarFetch> {
@@ -347,6 +348,25 @@ impl HubController {
                 && let Some(req) = self.participant_avatar_request(&chat.account_id, pid)
             {
                 candidates.push(req);
+            }
+        }
+
+        if let Some(open) = &self.open_thread
+            && let Some(stream_account) = self.open_stream_account(&open.conversation_id)
+            && matches!(
+                self.provider_of_account(stream_account),
+                ProviderKind::TeamsOrg | ProviderKind::TeamsPersonal
+            )
+        {
+            let senders = open
+                .lines
+                .iter()
+                .filter(|line| !line.from_self)
+                .filter_map(|line| line.sender_id.as_deref());
+            for sender_id in senders {
+                if let Some(req) = self.participant_avatar_request(stream_account, sender_id) {
+                    candidates.push(req);
+                }
             }
         }
 
@@ -429,6 +449,17 @@ impl HubController {
             }
         }
         queued
+    }
+
+    /// **Account** of the open **Conversation** or **Channel** whose senders are on screen.
+    fn open_stream_account(&self, id: &str) -> Option<&AccountId> {
+        if let Some(chat) = self.conversation_for(id) {
+            return Some(&chat.account_id);
+        }
+        self.cached_channels
+            .iter()
+            .find(|channel| channel.id == id)
+            .map(|channel| &channel.account_id)
     }
 
     /// Fetch request for a **Participant**'s **Avatar**, queued against the **Account** that

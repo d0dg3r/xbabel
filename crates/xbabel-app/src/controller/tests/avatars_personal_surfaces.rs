@@ -1,0 +1,101 @@
+//! Hub tests for ADR-0032: a consumer **Participant** (`8:live:`) shows the same **Avatar** on
+//! every surface it appears on: stream senders, the **Call** Cockpit, **Today**, and **People**.
+//! The first connected Teams Personal **Account** serves it (real Personal Provider fixture).
+
+use super::avatars_personal::{
+    DIRK, PersonalPage, dirk_request, hub_with_avatar_cache, live_personal, run_fetch, runtime,
+};
+use super::*;
+use std::time::SystemTime;
+use xbabel_core::{ChannelSummary, ChatLine, ConversationKind, ConversationSummary};
+use xbabel_teams::org_chat::{TeamsOrgLibraryChat, org_team_photo_cache_key};
+
+const ORG: &str = "teams-org";
+const TEAM: &str = "team-guid-ops";
+const CHANNEL: &str = "19:ops-general@thread.tacv2";
+const GROUP: &str = "19:core-group@thread.v2";
+
+fn group(id: &str, title: &str) -> ConversationSummary {
+    ConversationSummary {
+        id: id.into(),
+        account_id: AccountId(ORG.into()),
+        context: ContextKind::Work,
+        kind: ConversationKind::Group,
+        title: title.into(),
+        unread_count: 0,
+        latest_line: String::new(),
+        latest_from_self: false,
+        presence: None,
+        direct_participant_email: None,
+        direct_participant_id: None,
+    }
+}
+
+fn dirk_says(id: &str, body: &str) -> ChatLine {
+    ChatLine::plain(id, body).with_sender(Some(DIRK), Some("Dan Sample"))
+}
+
+/// Org **Account** with one **Channel** and one Group, Dirk writing in both.
+fn org_where_dirk_writes() -> TeamsOrgLibraryChat {
+    TeamsOrgLibraryChat::connected_with_channels(
+        AccountId(ORG.into()),
+        vec![group(GROUP, "Core Group")],
+        vec![ChannelSummary {
+            id: CHANNEL.into(),
+            account_id: AccountId(ORG.into()),
+            title: "Ops / General".into(),
+            unread_count: 0,
+            latest_line: String::new(),
+            team_id: Some(TEAM.into()),
+            image: None,
+        }],
+    )
+    .with_conversation_messages(
+        CHANNEL,
+        vec![dirk_says("c1", "Deploy läuft")],
+        1_700_000_000,
+    )
+    .with_conversation_messages(
+        GROUP,
+        vec![dirk_says("g1", "Servus")],
+        1_700_000_010,
+    )
+}
+
+#[test]
+fn hub_queues_consumer_stream_sender_against_personal_account_and_shows_his_photo_not_the_logo() {
+    let runtime = runtime();
+    let page = PersonalPage::photo().without_directs();
+    let (mut hub, _dir) = hub_with_avatar_cache();
+    let now = SystemTime::now();
+    let logo = hub
+        .avatar_cache()
+        .store(&org_team_photo_cache_key(TEAM), b"LOGO", "image/png", now)
+        .expect("store team logo")
+        .to_string_lossy()
+        .into_owned();
+    hub.attach_org_library_chat(org_where_dirk_writes());
+    hub.attach_personal_library_chat(live_personal(&runtime, &page));
+    hub.refresh_live_inbox();
+    hub.set_section(HubSection::Channels);
+    hub.open_channel(CHANNEL).expect("open channel");
+
+    let pending = hub.take_pending_avatar_fetches(now);
+    assert_eq!(pending.len(), 1);
+    assert_eq!(pending[0].source, dirk_request());
+    assert!(run_fetch(&mut hub, &pending[0], now));
+
+    let channel = hub.prepared_stream().expect("channel stream");
+    assert_eq!(channel.header_image.as_deref(), Some(logo.as_str()));
+    let sender = channel.messages[0]
+        .sender_image
+        .clone()
+        .expect("Dirk's line resolves to his photo");
+    assert_eq!(std::fs::read(&sender).expect("photo"), b"JPG!".to_vec());
+
+    hub.set_section(HubSection::Groups);
+    hub.open_conversation(GROUP).expect("open group");
+    let group = hub.prepared_stream().expect("group stream");
+    assert_eq!(group.messages[0].sender_image.as_deref(), Some(sender.as_str()));
+    assert!(hub.take_pending_avatar_fetches(now).is_empty());
+}
