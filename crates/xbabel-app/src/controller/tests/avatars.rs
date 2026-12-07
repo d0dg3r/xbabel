@@ -633,7 +633,10 @@ fn group_and_channel_senders_do_not_inherit_header_logo_and_resolve_per_sender()
     hub.set_section(HubSection::Channels);
     hub.open_channel(&chan_id).expect("open channel");
     let chan_stream = hub.prepared_stream().expect("channel stream");
-    assert_eq!(chan_stream.header_image.as_deref(), Some(team_logo.as_str()));
+    assert_eq!(
+        chan_stream.header_image.as_deref(),
+        Some(team_logo.as_str())
+    );
     assert_eq!(chan_stream.messages.len(), 3);
     assert_eq!(chan_stream.messages[0].sender_image, None);
     assert_eq!(chan_stream.messages[0].author_label, "Unknown Colleague");

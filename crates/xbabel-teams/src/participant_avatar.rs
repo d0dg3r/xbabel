@@ -29,7 +29,6 @@ pub fn participant_avatar_cache_key(mri: &str) -> String {
 
 /// `true` for ids that start with a numeric MRI kind (`28:`, `8:teamsvisitor:`, …).
 fn has_mri_kind_prefix(id: &str) -> bool {
-    id.split_once(':').is_some_and(|(kind, _)| {
-        !kind.is_empty() && kind.bytes().all(|byte| byte.is_ascii_digit())
-    })
+    id.split_once(':')
+        .is_some_and(|(kind, _)| !kind.is_empty() && kind.bytes().all(|byte| byte.is_ascii_digit()))
 }

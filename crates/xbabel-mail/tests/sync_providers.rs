@@ -558,10 +558,8 @@ fn graph_person_photo_loader_caches_200_bytes_via_avatar_cache() {
     });
     let base = format!("http://{addr}");
 
-    let cache_dir = std::env::temp_dir().join(format!(
-        "xbabel-mail-avatar-test-{}",
-        std::process::id()
-    ));
+    let cache_dir =
+        std::env::temp_dir().join(format!("xbabel-mail-avatar-test-{}", std::process::id()));
     let _ = std::fs::remove_dir_all(&cache_dir);
     let cache = AvatarCache::new(cache_dir.clone());
     let now = UNIX_EPOCH + Duration::from_secs(1_700_000_000);
@@ -583,7 +581,10 @@ fn graph_person_photo_loader_caches_200_bytes_via_avatar_cache() {
         "unexpected request line: {req}"
     );
     assert_eq!(std::fs::read(&path).expect("read cached"), png_bytes);
-    assert_eq!(cache.lookup("graph:user:user-ada", now), AvatarLookup::Hit(path));
+    assert_eq!(
+        cache.lookup("graph:user:user-ada", now),
+        AvatarLookup::Hit(path)
+    );
 
     let _ = std::fs::remove_dir_all(&cache_dir);
 }

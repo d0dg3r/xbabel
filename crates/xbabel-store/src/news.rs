@@ -107,8 +107,8 @@ pub fn fetch_news_feed(
 
 /// Parses an RSS 2.0 or Atom 1.0 XML payload into a [`ParsedNewsFeed`].
 pub fn parse_news_feed_xml(xml: &str) -> Result<ParsedNewsFeed, StoreError> {
-    let doc = Document::parse(xml)
-        .map_err(|err| StoreError::new(format!("invalid feed XML: {err}")))?;
+    let doc =
+        Document::parse(xml).map_err(|err| StoreError::new(format!("invalid feed XML: {err}")))?;
     let root = doc.root_element();
     match root.tag_name().name() {
         "rss" => parse_rss_2(root),
@@ -153,14 +153,9 @@ fn parse_rss_2(root: Node<'_, '_>) -> Result<ParsedNewsFeed, StoreError> {
         let item_id = guid
             .or_else(|| (!link.is_empty()).then(|| link.clone()))
             .unwrap_or_else(|| {
-                format!(
-                    "rss:{}:{}",
-                    title,
-                    published_epoch_secs.unwrap_or_default()
-                )
+                format!("rss:{}:{}", title, published_epoch_secs.unwrap_or_default())
             });
-        let raw_excerpt =
-            child_text(item, "description").or_else(|| child_text(item, "encoded"));
+        let raw_excerpt = child_text(item, "description").or_else(|| child_text(item, "encoded"));
         let excerpt = raw_excerpt.and_then(|raw| strip_html_to_excerpt(&raw));
 
         items.push(ParsedNewsItem {
@@ -224,7 +219,11 @@ fn atom_entry_link(entry: Node<'_, '_>) -> Option<String> {
         .children()
         .filter(|n| n.is_element() && n.tag_name().name() == "link")
     {
-        let Some(href) = link.attribute("href").map(str::trim).filter(|h| !h.is_empty()) else {
+        let Some(href) = link
+            .attribute("href")
+            .map(str::trim)
+            .filter(|h| !h.is_empty())
+        else {
             continue;
         };
         match link.attribute("rel").map(str::trim) {
@@ -298,10 +297,7 @@ fn strip_html_to_excerpt(raw: &str) -> Option<String> {
         }
     }
     let decoded = decode_html_entities(&no_tags);
-    let collapsed = decoded
-        .split_whitespace()
-        .collect::<Vec<_>>()
-        .join(" ");
+    let collapsed = decoded.split_whitespace().collect::<Vec<_>>().join(" ");
     if collapsed.is_empty() {
         return None;
     }

@@ -604,7 +604,9 @@ impl XbabelHubView {
             quick_link_url_input,
             today_news_form: None,
         };
-        if view.hub.sync_clock_has_calendar_or_mail() { view.trigger_sync(cx); }
+        if view.hub.sync_clock_has_calendar_or_mail() {
+            view.trigger_sync(cx);
+        }
         cx.spawn(async move |this, cx| {
             while let Some(first) = live_rx.recv().await {
                 let keep_going = this
@@ -619,7 +621,9 @@ impl XbabelHubView {
                         }
                     })
                     .is_ok();
-                if !keep_going { break; }
+                if !keep_going {
+                    break;
+                }
             }
         })
         .detach();
@@ -642,7 +646,9 @@ impl XbabelHubView {
                         }
                     })
                     .is_ok();
-                if !keep_going { break; }
+                if !keep_going {
+                    break;
+                }
             }
         })
         .detach();
@@ -741,7 +747,9 @@ impl XbabelHubView {
                         }
                     })
                     .is_ok();
-                if !keep_going { break; }
+                if !keep_going {
+                    break;
+                }
             }
         })
         .detach();

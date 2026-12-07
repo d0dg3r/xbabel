@@ -112,7 +112,12 @@ fn hub_resolves_one_stored_participant_photo_to_the_same_path_on_org_and_persona
     let now = SystemTime::now();
     hub.attach_org_library_chat(TeamsOrgLibraryChat::connected(
         AccountId("teams-org".into()),
-        vec![direct("teams-org", "19:ada_me@unq.gbl.spaces", "Ada Lovelace", "ada-oid")],
+        vec![direct(
+            "teams-org",
+            "19:ada_me@unq.gbl.spaces",
+            "Ada Lovelace",
+            "ada-oid",
+        )],
     ));
     hub.attach_personal_library_chat(TeamsPersonalLibraryChat::connected(
         AccountId("teams-personal".into()),
@@ -163,7 +168,12 @@ fn hub_no_longer_reads_participant_photos_under_the_old_teams_org_key() {
         .expect("store photo under the Wave 1 key");
     hub.attach_org_library_chat(TeamsOrgLibraryChat::connected(
         AccountId("teams-org".into()),
-        vec![direct("teams-org", "19:ada_me@unq.gbl.spaces", "Ada Lovelace", "ada-oid")],
+        vec![direct(
+            "teams-org",
+            "19:ada_me@unq.gbl.spaces",
+            "Ada Lovelace",
+            "ada-oid",
+        )],
     ));
     hub.refresh_live_inbox();
     hub.set_section(HubSection::Chats);

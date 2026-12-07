@@ -51,7 +51,8 @@ pub async fn fetch_org_profile_photo_bytes_with_region<T: MessageTransport + Clo
     region: &str,
 ) -> Result<Option<OrgPhotoBytes>, ProviderError> {
     if !user_id.starts_with("8:") {
-        let sized = format!("https://graph.microsoft.com/v1.0/users/{user_id}/photos/240x240/$value");
+        let sized =
+            format!("https://graph.microsoft.com/v1.0/users/{user_id}/photos/240x240/$value");
         match fetch_graph_photo_bytes(transport.clone(), sized, "Org-Profilbild").await {
             Ok(Some(photo)) => return Ok(Some(photo)),
             Ok(None) => {
@@ -149,7 +150,11 @@ pub fn merge_channels_from_team_layout(
                 .as_deref()
                 .map(str::trim)
                 .filter(|name| !name.is_empty())
-                .unwrap_or(if channel.general { "General" } else { "Channel" });
+                .unwrap_or(if channel.general {
+                    "General"
+                } else {
+                    "Channel"
+                });
             let title = match team_name {
                 Some(tname) => format!("{tname} · {chan_name}"),
                 None => chan_name.to_owned(),
@@ -219,8 +224,8 @@ async fn fetch_graph_photo_bytes<T: MessageTransport>(
         .and_then(Value::as_str)
         .filter(|value| !value.is_empty())
         .ok_or_else(|| ProviderError::new(format!("{label} ohne Inhalt")))?;
-    let bytes =
-        decode_base64(encoded).ok_or_else(|| ProviderError::new(format!("{label} ungültiges Base64")))?;
+    let bytes = decode_base64(encoded)
+        .ok_or_else(|| ProviderError::new(format!("{label} ungültiges Base64")))?;
     let content_type = answer
         .body
         .get("contentType")
