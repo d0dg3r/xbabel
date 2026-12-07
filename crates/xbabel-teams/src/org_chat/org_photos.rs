@@ -269,7 +269,8 @@ impl TeamsOrgLibraryChat {
     /// Fetch (or serve from [`AvatarCache`]) a Graph user profile photo and expose the local cached
     /// file path via [`ChatProvider::supplied_conversation_image`].
     ///
-    /// Returns `Ok(None)` and records a 24-hour negative marker on HTTP `404`.
+    /// Returns `Ok(None)` and records a 24-hour negative marker on HTTP `404`. An identity that
+    /// never has an **Avatar** (a bot such as `28:…`) is `Ok(None)` with no request and no key.
     pub fn load_profile_photo_into_cache(
         &mut self,
         cache: &AvatarCache,
@@ -277,7 +278,9 @@ impl TeamsOrgLibraryChat {
         user_id: &str,
         now: SystemTime,
     ) -> Result<Option<String>, ProviderError> {
-        let mri = participant_mri(user_id).unwrap_or_else(|| user_id.to_owned());
+        let Some(mri) = participant_mri(user_id) else {
+            return Ok(None);
+        };
         let key = participant_avatar_cache_key(&mri);
         match cache.lookup(&key, now) {
             AvatarLookup::Hit(path) => {

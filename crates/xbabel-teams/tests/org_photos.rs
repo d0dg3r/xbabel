@@ -309,6 +309,65 @@ async fn load_profile_photo_into_cache_marks_404_missing_and_skips_refetch() {
 }
 
 #[tokio::test]
+async fn load_profile_photo_into_cache_neither_fetches_nor_keys_bot_participants() {
+    let transport = SharedCanned(Arc::new(Canned::new(vec![
+        ScriptedResponse {
+            status: 200,
+            body: json!({
+                "conversations": [{
+                    "id": "19:workflows@unq.gbl.spaces",
+                    "threadProperties": { "productThreadType": "OneToOneChat", "topic": "Workflows" },
+                    "lastMessage": { "content": "hi", "imdisplayname": "Workflows" }
+                }]
+            }),
+        },
+        ScriptedResponse {
+            status: 200,
+            body: json!({ "value": [] }),
+        },
+        ScriptedResponse {
+            status: 200,
+            body: json!({ "base64": "UE5HIQ==", "contentType": "image/png" }),
+        },
+    ])));
+    let mut provider = TeamsOrgLibraryChat::fetch_with_transport(
+        transport.clone(),
+        AccountId("teams-org".into()),
+        "emea",
+        "8:orgid:me",
+    )
+    .await
+    .expect("provider");
+    let dir = temp_cache_dir("profile-bot");
+    let cache = AvatarCache::new(dir.clone());
+    let now = UNIX_EPOCH + Duration::from_secs(1_700_000_000);
+    let request_count = transport.0.requests.lock().unwrap().len();
+
+    let image = provider
+        .load_profile_photo_into_cache(
+            &cache,
+            "19:workflows@unq.gbl.spaces",
+            "28:bot-workflows",
+            now,
+        )
+        .expect("a bot is not an error");
+
+    assert_eq!(image, None, "a bot never has an Avatar");
+    assert_eq!(
+        transport.0.requests.lock().unwrap().len(),
+        request_count,
+        "no photo request for a bot"
+    );
+    assert_eq!(
+        cache.lookup(&participant_avatar_cache_key("28:bot-workflows"), now),
+        AvatarLookup::Miss,
+        "no `participant:28:` key, neither photo nor marker"
+    );
+
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+#[tokio::test]
 async fn load_team_photo_into_cache_populates_matching_channel_summary_image() {
     let transport = SharedCanned(Arc::new(Canned::new(vec![
         ScriptedResponse {
