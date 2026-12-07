@@ -73,7 +73,7 @@ Ein UI-Change, der eine Element-Id oder den Baum ändert, ist kein reiner Schnit
 | --- | --- | --- |
 | Domain-Typen | [`xbabel-core/src/domain.rs`](../../crates/xbabel-core/src/domain.rs) | keiner. Katalog, von der Decke ausgenommen |
 | Provider-Traits | [`xbabel-core/src/contracts.rs`](../../crates/xbabel-core/src/contracts.rs) | — |
-| Diagnose-Log | [`xbabel-core/src/diagnostics.rs`](../../crates/xbabel-core/src/diagnostics.rs) | das angefasste Stück nach `diagnostics/<topic>.rs` |
+| Diagnose-Log | [`xbabel-core/src/diagnostics.rs`](../../crates/xbabel-core/src/diagnostics.rs) | Tests in `diagnostics/tests.rs`. Das angefasste Stück nach `diagnostics/<topic>.rs` |
 | SQLite-Cache | [`xbabel-store/src/sqlite.rs`](../../crates/xbabel-store/src/sqlite.rs) | unter 1200. Vor dem Anhängen `wc -l` |
 | Teams Org ChatProvider | [`xbabel-teams/src/org_chat/mod.rs`](../../crates/xbabel-teams/src/org_chat/mod.rs) | Mapping: `org_message.rs` und `org_message_io.rs`. Directory-Transport: `org_directory.rs` |
 | Teams Org CallProvider | [`xbabel-teams/src/org_call.rs`](../../crates/xbabel-teams/src/org_call.rs) | Live-Adapter und Fake bleiben zwei Typen. Der angefasste Adapter zieht in `org_call_live.rs` oder `org_call_fake.rs` |
