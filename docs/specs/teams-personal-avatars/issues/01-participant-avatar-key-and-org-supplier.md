@@ -6,11 +6,22 @@
 
 **Touches:** `crates/xbabel-app/src/controller/avatars.rs`, `crates/xbabel-teams/src/org_chat/org_photos.rs`
 
-**Status:** claimed
+**Status:** done
 
-- [ ] **Hub** (`HubController`): Ein `8:orgid:`-Direct-**Participant** in einer Teams-Personal-**Conversation** wird bei verbundenem Teams-Org-**Account** gegen diesen Org-**Account** eingereiht; ist kein Org-**Account** verbunden, wird er nicht eingereiht und bekommt keinen Negativ-Marker.
-- [ ] **Hub** (`HubController`): Ein einmal gespeichertes Foto für eine MRI wird für die Org-Zeile und für die Personal-Zeile derselben MRI zum selben Pfad aufgelöst (neutraler Schlüssel, kein `teams-org:`-Präfix mehr für **Participant**-Avatare).
-- [ ] **Hub** (`HubController`): Bot- und Service-MRIs (z. B. `28:…`) werden auf keinem **Account** eingereiht und bleiben Monogramm.
-- [ ] **Hub** (`HubController`): Das bisherige Verhalten für Org-Direct-**Conversation**s bleibt grün (Einreihung, Ergebnis übernehmen, Refresh-Retry, Silhouette = kein Foto).
-- [ ] Bestehende Org-Fotos im Cache unter dem alten Schlüssel werden nicht migriert. Sie werden einmal unter dem neuen Schlüssel neu geholt. Ein Test belegt, dass der alte Schlüssel nicht mehr gelesen wird.
-- [ ] `./scripts/quality-gate.sh` und `./scripts/check-agent-guardrails.sh` grün.
+- [x] **Hub** (`HubController`): Ein `8:orgid:`-Direct-**Participant** in einer Teams-Personal-**Conversation** wird bei verbundenem Teams-Org-**Account** gegen diesen Org-**Account** eingereiht; ist kein Org-**Account** verbunden, wird er nicht eingereiht und bekommt keinen Negativ-Marker.
+- [x] **Hub** (`HubController`): Ein einmal gespeichertes Foto für eine MRI wird für die Org-Zeile und für die Personal-Zeile derselben MRI zum selben Pfad aufgelöst (neutraler Schlüssel, kein `teams-org:`-Präfix mehr für **Participant**-Avatare).
+- [x] **Hub** (`HubController`): Bot- und Service-MRIs (z. B. `28:…`) werden auf keinem **Account** eingereiht und bleiben Monogramm.
+- [x] **Hub** (`HubController`): Das bisherige Verhalten für Org-Direct-**Conversation**s bleibt grün (Einreihung, Ergebnis übernehmen, Refresh-Retry, Silhouette = kein Foto).
+- [x] Bestehende Org-Fotos im Cache unter dem alten Schlüssel werden nicht migriert. Sie werden einmal unter dem neuen Schlüssel neu geholt. Ein Test belegt, dass der alte Schlüssel nicht mehr gelesen wird.
+- [x] `./scripts/quality-gate.sh` und `./scripts/check-agent-guardrails.sh` grün.
+
+## Comments
+
+- Implemented on `ticket/teams-personal-avatars-01`. Seam tests (`HubController`) in `crates/xbabel-app/src/controller/tests/avatars_participant.rs`:
+  - `hub_queues_orgid_participant_of_personal_direct_against_connected_org_account`, `hub_leaves_orgid_participant_of_personal_direct_unqueued_and_unmarked_without_connected_org` (checkbox 1)
+  - `hub_resolves_one_stored_participant_photo_to_the_same_path_on_org_and_personal_rows` (checkbox 2)
+  - `hub_never_queues_bot_or_service_participants_and_keeps_their_monogram` (checkbox 3)
+  - Wave 1 tests in `controller/tests/avatars.rs` stay green on the neutral key (checkbox 4)
+  - `hub_no_longer_reads_participant_photos_under_the_old_teams_org_key` (checkbox 5)
+- Neutral key and MRI canonicalisation: `xbabel_teams::participant_avatar::{participant_mri, participant_avatar_cache_key}` (`participant:<mri>`; a bare id maps to `8:orgid:<id>`, numeric MRI kinds such as `28:` map to `None`).
+- `8:live:` Participants are no longer queued against Org (ADR-0032: Org cannot serve consumer photos). Tickets 02/03 add the Personal supplier.

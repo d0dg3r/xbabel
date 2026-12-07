@@ -13,7 +13,7 @@ crates/xbabel-app/src/controller/settings_accounts.rs 2024
 crates/xbabel-app/src/main.rs 2367
 crates/xbabel-core/src/diagnostics.rs 1683
 crates/xbabel-teams/src/org_call.rs 1614
-crates/xbabel-teams/src/org_chat/mod.rs 1485
+crates/xbabel-teams/src/org_chat/mod.rs 1484
 crates/xbabel-teams/src/personal_chat.rs 1434
 crates/xbabel-teams/tests/org_call.rs 2123
 crates/xbabel-teams/tests/org_conversation_paging.rs 1833
