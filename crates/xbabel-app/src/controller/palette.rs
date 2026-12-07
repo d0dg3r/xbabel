@@ -1,5 +1,73 @@
 use super::*;
 
+fn field_query_rank(field: &str, query: &str, words: &[String]) -> Option<u8> {
+    let field = field.to_lowercase();
+    let query = query.to_lowercase();
+    if field == query {
+        return Some(0);
+    }
+    if !query.is_empty() && field.starts_with(&query) {
+        return Some(1);
+    }
+    let words_here = words.iter().all(|word| field.contains(word.as_str()));
+    if words_here || (!query.is_empty() && field.contains(&query)) {
+        return Some(2);
+    }
+    None
+}
+
+fn conversation_query_rank(title: &str, email: Option<&str>, query: &str, words: &[String]) -> u8 {
+    let title_rank = field_query_rank(title, query, words);
+    let email_rank = email.and_then(|email| field_query_rank(email, query, words));
+    title_rank.into_iter().chain(email_rank).min().unwrap_or(3)
+}
+
+fn conversation_query_matches(title: &str, email: Option<&str>, words: &[String]) -> bool {
+    let title = title.to_lowercase();
+    let email = email.map(str::to_lowercase);
+    words.iter().all(|word| {
+        title.contains(word.as_str())
+            || email
+                .as_ref()
+                .is_some_and(|email| email.contains(word.as_str()))
+    })
+}
+
+fn person_query_rank(
+    name: &str,
+    emails: &[String],
+    phones: &[String],
+    query: &str,
+    words: &[String],
+) -> u8 {
+    let mut best = field_query_rank(name, query, words);
+    for field in emails.iter().chain(phones.iter()) {
+        let rank = field_query_rank(field, query, words);
+        best = match (best, rank) {
+            (Some(current), Some(next)) => Some(current.min(next)),
+            (Some(current), None) => Some(current),
+            (None, next) => next,
+        };
+    }
+    best.unwrap_or(3)
+}
+
+fn person_query_matches(
+    name: &str,
+    emails: &[String],
+    phones: &[String],
+    words: &[String],
+) -> bool {
+    let name = name.to_lowercase();
+    let emails: Vec<String> = emails.iter().map(|email| email.to_lowercase()).collect();
+    let phones: Vec<String> = phones.iter().map(|phone| phone.to_lowercase()).collect();
+    words.iter().all(|word| {
+        name.contains(word.as_str())
+            || emails.iter().any(|email| email.contains(word.as_str()))
+            || phones.iter().any(|phone| phone.contains(word.as_str()))
+    })
+}
+
 impl HubController {
     pub fn search_palette(&self, query: &str) -> Result<Vec<PaletteItem>, StoreError> {
         let trimmed = query.trim();
@@ -195,6 +263,127 @@ impl HubController {
             hits
         };
 
+        let query_words: Vec<String> = trimmed
+            .split_whitespace()
+            .map(|word| word.to_lowercase())
+            .collect();
+        let mut conversation_items = Vec::new();
+        if !trimmed.is_empty() {
+            let mut ranked = Vec::new();
+            for chat in self.visible_conversations() {
+                if !chat.kind.is_stored() {
+                    continue;
+                }
+                let email = matches!(chat.kind, ConversationKind::Direct)
+                    .then(|| chat.direct_participant_email.as_deref())
+                    .flatten();
+                if !conversation_query_matches(&chat.title, email, &query_words) {
+                    continue;
+                }
+                let rank = conversation_query_rank(&chat.title, email, &needle, &query_words);
+                let hub_label = self.account_display_name(&chat.account_id);
+                let subtitle = match email {
+                    Some(email) if !email.is_empty() => format!("{email} · {hub_label}"),
+                    _ => hub_label,
+                };
+                ranked.push((
+                    rank,
+                    PaletteItem::Conversation {
+                        conversation_id: chat.id.clone(),
+                        account_id: chat.account_id.clone(),
+                        title: chat.title.clone(),
+                        subtitle,
+                        badge: self.palette_conversation_badge(chat.kind),
+                    },
+                ));
+            }
+            let mut ranked: Vec<(u8, usize, PaletteItem)> = ranked
+                .into_iter()
+                .enumerate()
+                .map(|(idx, (rank, item))| (rank, idx, item))
+                .collect();
+            ranked.sort_by_key(|(rank, idx, _)| (*rank, *idx));
+            ranked.truncate(8);
+            conversation_items.extend(ranked.into_iter().map(|(_, _, item)| item));
+        }
+
+        let mut channel_items = Vec::new();
+        if !trimmed.is_empty() {
+            let mut ranked = Vec::new();
+            for channel in self.visible_channels() {
+                let Some(rank) = field_query_rank(&channel.title, &needle, &query_words) else {
+                    continue;
+                };
+                ranked.push((
+                    rank,
+                    PaletteItem::Channel {
+                        channel_id: channel.id.clone(),
+                        account_id: channel.account_id.clone(),
+                        title: channel.title.clone(),
+                        subtitle: self.account_display_name(&channel.account_id),
+                        badge: self.palette_channel_badge(),
+                    },
+                ));
+            }
+            ranked.sort_by_key(|(rank, _)| *rank);
+            ranked.truncate(8);
+            channel_items.extend(ranked.into_iter().map(|(_, item)| item));
+        }
+
+        let mut person_items = Vec::new();
+        if !trimmed.is_empty() {
+            let visible: HashSet<_> = self
+                .personen_list()
+                .into_iter()
+                .map(|row| row.person_id)
+                .collect();
+            let mut ranked = Vec::new();
+            for person in self.person_mail_index.people() {
+                if !visible.contains(&person.id)
+                    || !person_query_matches(
+                        &person.display_name,
+                        &person.emails,
+                        &person.phones,
+                        &query_words,
+                    )
+                {
+                    continue;
+                }
+                let subtitle = if person.emails.is_empty() {
+                    person.phones.join(", ")
+                } else {
+                    person.emails.join(", ")
+                };
+                let email = person.emails.first().cloned().unwrap_or_default();
+                let rank = person_query_rank(
+                    &person.display_name,
+                    &person.emails,
+                    &person.phones,
+                    &needle,
+                    &query_words,
+                );
+                ranked.push((
+                    rank,
+                    person.display_name.clone(),
+                    email,
+                    PaletteItem::Person {
+                        person_id: person.id.clone(),
+                        title: person.display_name.clone(),
+                        subtitle,
+                        badge: self.palette_person_badge(),
+                    },
+                ));
+            }
+            ranked.sort_by(|left, right| {
+                left.0
+                    .cmp(&right.0)
+                    .then_with(|| left.1.cmp(&right.1))
+                    .then_with(|| left.2.cmp(&right.2))
+            });
+            ranked.truncate(8);
+            person_items.extend(ranked.into_iter().map(|(_, _, _, item)| item));
+        }
+
         let mut results = Vec::new();
         if trimmed.is_empty() {
             results.append(&mut command_items);
@@ -205,6 +394,9 @@ impl HubController {
             for ev in event_candidates.drain(..) {
                 results.push(event_to_palette_item(self, &ev));
             }
+            results.append(&mut conversation_items);
+            results.append(&mut channel_items);
+            results.append(&mut person_items);
             results.append(&mut command_items);
         }
         Ok(results)
@@ -274,6 +466,59 @@ impl HubController {
                     Ok(PaletteOutcome::JoinedMeeting(next.id))
                 }
             },
+            PaletteItem::Conversation {
+                conversation_id,
+                account_id,
+                ..
+            } => {
+                let eligible = self.visible_conversations().iter().any(|chat| {
+                    &chat.id == conversation_id
+                        && &chat.account_id == account_id
+                        && chat.kind.is_stored()
+                });
+                if !eligible {
+                    return Err(ProviderError::new(self.palette_entry_not_visible()));
+                }
+                self.open_account_conversation(account_id, conversation_id)?;
+                let section = self
+                    .conversation_for(conversation_id)
+                    .map(|chat| super::stream::Stream::icon_for(chat.kind))
+                    .unwrap_or(HubSection::Chats);
+                self.set_section(section);
+                self.set_chat_filter_query("");
+                self.set_chat_triage_tab(super::chats::ChatTriageTab::All);
+                Ok(PaletteOutcome::OpenedConversation)
+            }
+            PaletteItem::Channel {
+                channel_id,
+                account_id,
+                ..
+            } => {
+                let eligible = self
+                    .visible_channels()
+                    .iter()
+                    .any(|channel| &channel.id == channel_id && &channel.account_id == account_id);
+                if !eligible {
+                    return Err(ProviderError::new(self.palette_entry_not_visible()));
+                }
+                self.open_channel(channel_id)?;
+                self.set_section(HubSection::Channels);
+                self.set_chat_filter_query("");
+                Ok(PaletteOutcome::OpenedChannel)
+            }
+            PaletteItem::Person { person_id, .. } => {
+                let eligible = self
+                    .personen_list()
+                    .iter()
+                    .any(|row| &row.person_id == person_id);
+                if !eligible {
+                    return Err(ProviderError::new(self.palette_entry_not_visible()));
+                }
+                self.choose_personen_row(person_id, now_epoch_secs);
+                self.set_section(HubSection::Personen);
+                self.set_personen_search_text("");
+                Ok(PaletteOutcome::OpenedPerson)
+            }
         }
     }
 
@@ -302,16 +547,14 @@ impl HubController {
     }
     pub fn palette_empty(&self) -> &'static str {
         match self.interface_language {
-            InterfaceLanguage::German => {
-                "Keine passenden Termine oder Befehle im Offline-Cache gefunden."
-            }
-            InterfaceLanguage::English => "No matching events or commands in the offline cache.",
+            InterfaceLanguage::German => "Nichts Passendes im Cache für diesen Kontext.",
+            InterfaceLanguage::English => "Nothing matching in the cache for this context.",
         }
     }
     pub fn palette_placeholder(&self) -> &'static str {
         match self.interface_language {
-            InterfaceLanguage::German => "Termine durchsuchen oder Befehl eingeben…",
-            InterfaceLanguage::English => "Search events or enter a command…",
+            InterfaceLanguage::German => "Chats, Kanäle, Personen, Termine oder Befehl…",
+            InterfaceLanguage::English => "Chats, channels, people, events, or a command…",
         }
     }
     pub fn palette_title(&self) -> &'static str {
@@ -473,24 +716,24 @@ mod tests {
     }
 
     #[test]
-    fn english_palette_empty_state_names_the_offline_cache() {
+    fn english_palette_empty_state_names_the_cache_for_this_context() {
         let store = SqliteHubStore::open_in_memory().expect("store");
         let mut hub = HubController::boot(HubConfig::default(), Box::new(store)).expect("boot");
         hub.resolve_interface_language("en");
         assert_eq!(
             hub.palette_empty(),
-            "No matching events or commands in the offline cache."
+            "Nothing matching in the cache for this context."
         );
     }
 
     #[test]
-    fn german_palette_empty_state_names_the_offline_cache() {
+    fn german_palette_empty_state_names_the_cache_for_this_context() {
         let store = SqliteHubStore::open_in_memory().expect("store");
         let mut hub = HubController::boot(HubConfig::default(), Box::new(store)).expect("boot");
         hub.resolve_interface_language("de");
         assert_eq!(
             hub.palette_empty(),
-            "Keine passenden Termine oder Befehle im Offline-Cache gefunden."
+            "Nichts Passendes im Cache für diesen Kontext."
         );
     }
 
@@ -640,7 +883,18 @@ mod tests {
         hub.resolve_interface_language("en");
         assert_eq!(
             hub.palette_placeholder(),
-            "Search events or enter a command…"
+            "Chats, channels, people, events, or a command…"
+        );
+    }
+
+    #[test]
+    fn german_palette_placeholder_names_chats_channels_people_and_events() {
+        let store = SqliteHubStore::open_in_memory().expect("store");
+        let mut hub = HubController::boot(HubConfig::default(), Box::new(store)).expect("boot");
+        hub.resolve_interface_language("de");
+        assert_eq!(
+            hub.palette_placeholder(),
+            "Chats, Kanäle, Personen, Termine oder Befehl…"
         );
     }
 
