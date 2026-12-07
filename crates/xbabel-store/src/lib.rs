@@ -1,8 +1,11 @@
 //! Local SQLite and full-text search cache boundaries for xbabel.
 
+pub mod avatar_cache;
 pub mod config;
 pub mod secrets;
 pub mod sqlite;
+
+pub use avatar_cache::{AvatarCache, AvatarLookup};
 
 pub use config::{
     AccountConfig, BabelfishConfig, HubConfig, QuickLinkConfig, QuietHoursConfig, SpeedDialConfig,

@@ -20,6 +20,7 @@ fn open_type_weight_class(bytes: &[u8]) -> u16 {
     panic!("OS/2 table missing");
 }
 
+mod avatar;
 mod calendar;
 mod calls;
 mod drafts;

@@ -13,18 +13,22 @@ struct RememberedOpen {
 }
 
 /// One open **Conversation** or **Channel** ready to paint: title, messages, and each **CodeBlock** on its message.
+#[derive(Debug, Clone, PartialEq, Eq)]
 pub(crate) struct PreparedStream {
     pub id: String,
     pub title: String,
+    pub header_image: Option<String>,
     pub messages: Vec<PreparedMessage>,
 }
 
+#[derive(Debug, Clone, PartialEq, Eq)]
 pub(crate) struct PreparedMessage {
     pub body: String,
     pub from_self: bool,
     pub grouped: bool,
     pub author_label: String,
     pub initials: String,
+    pub sender_image: Option<String>,
     pub edited: bool,
     pub deleted: bool,
     pub parts: Vec<MessagePart>,
@@ -65,27 +69,51 @@ impl Stream {
         self.context = context;
     }
 
+    #[allow(clippy::too_many_arguments)]
     pub(crate) fn assemble(
         id: &str,
         title: &str,
         lines: &[ChatLine],
         peer: &str,
         own: &str,
+        header_image: Option<String>,
+        is_direct: bool,
+        resolve_sender_image: impl Fn(&ChatLine) -> Option<String>,
     ) -> PreparedStream {
         let peer_initials = super::frame::initials_from_name(peer);
         let own_initials = super::frame::initials_from_name(own);
         PreparedStream {
             id: id.to_string(),
             title: title.to_string(),
+            header_image: header_image.clone(),
             messages: lines
                 .iter()
                 .enumerate()
                 .map(|(idx, line)| {
-                    let grouped = idx > 0 && lines[idx - 1].from_self == line.from_self;
-                    let (author_label, initials) = if line.from_self {
-                        (own.to_string(), own_initials.clone())
+                    let grouped = idx > 0
+                        && lines[idx - 1].from_self == line.from_self
+                        && (is_direct || lines[idx - 1].sender_id == line.sender_id);
+                    let (author_label, initials, sender_image) = if line.from_self {
+                        (own.to_string(), own_initials.clone(), None)
                     } else {
-                        (peer.to_string(), peer_initials.clone())
+                        let author = line
+                            .sender_name
+                            .as_deref()
+                            .filter(|name| !name.trim().is_empty())
+                            .unwrap_or(peer);
+                        let author_initials = if author == peer {
+                            peer_initials.clone()
+                        } else {
+                            super::frame::initials_from_name(author)
+                        };
+                        let resolved = resolve_sender_image(line).or_else(|| {
+                            if is_direct {
+                                header_image.clone()
+                            } else {
+                                None
+                            }
+                        });
+                        (author.to_string(), author_initials, resolved)
                     };
                     PreparedMessage {
                         body: line.body.clone(),
@@ -93,6 +121,7 @@ impl Stream {
                         grouped,
                         author_label,
                         initials,
+                        sender_image,
                         edited: line.edited,
                         deleted: line.deleted,
                         parts: line.parts.clone(),
@@ -259,6 +288,8 @@ impl Stream {
             edited: false,
             deleted: false,
             from_self: true,
+            sender_id: None,
+            sender_name: None,
         });
         Some(id)
     }
@@ -339,6 +370,9 @@ impl Stream {
             &open.lines,
             &open.title,
             &open.title,
+            None,
+            true,
+            |_| None,
         ))
     }
 

@@ -179,14 +179,7 @@ async fn org_library_chat_provider_opens_thread_send_and_mark_read() {
     .with_display_name("Arbeit")
     .with_conversation_messages(
         "19:ada_me@unq.gbl.spaces",
-        vec![ChatLine {
-            id: "1000".into(),
-            body: "Ship the hub".into(),
-            parts: Vec::new(),
-            edited: false,
-            deleted: false,
-            from_self: false,
-        }],
+        vec![ChatLine::plain("1000", "Ship the hub")],
         1000,
     );
 
@@ -242,14 +235,7 @@ async fn org_library_chat_send_and_mark_read_with_transport_use_chatsvc() {
     .with_display_name("Arbeit")
     .with_conversation_messages(
         "19:ada_me@unq.gbl.spaces",
-        vec![ChatLine {
-            id: "2000".into(),
-            body: "hi".into(),
-            parts: Vec::new(),
-            edited: false,
-            deleted: false,
-            from_self: false,
-        }],
+        vec![ChatLine::plain("2000", "hi")],
         2000,
     );
 
@@ -302,14 +288,7 @@ fn org_library_reports_the_stored_latest_arrival_as_epoch_seconds() {
     )
     .with_conversation_messages(
         "19:ada_me@unq.gbl.spaces",
-        vec![ChatLine {
-            id: "1000".into(),
-            body: "Ship the hub".into(),
-            parts: Vec::new(),
-            edited: false,
-            deleted: false,
-            from_self: false,
-        }],
+        vec![ChatLine::plain("1000", "Ship the hub")],
         1000,
     );
 

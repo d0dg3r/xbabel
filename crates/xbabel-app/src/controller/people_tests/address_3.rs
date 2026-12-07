@@ -71,6 +71,7 @@ fn search_chat_call_and_sync_timer_do_not_reconcile() {
             display_name: "Ada".into(),
             emails: vec!["ada@work.example".into()],
             phones: vec!["+41791111111".into()],
+            image: None,
             context: ContextKind::Work,
         }]);
     hub.cached_conversations.push(ConversationSummary {
@@ -193,6 +194,7 @@ fn reconcile_names_a_failed_source_and_keeps_the_person_and_earlier_writes() {
             display_name: "Ada Work".into(),
             emails: vec!["ada@shared.example".into(), "ada@work.example".into()],
             phones: vec!["+41791111111".into()],
+            image: None,
             context: ContextKind::Work,
         },
         AddressBookEntry {
@@ -200,6 +202,7 @@ fn reconcile_names_a_failed_source_and_keeps_the_person_and_earlier_writes() {
             display_name: "Ada Home".into(),
             emails: vec!["ada@shared.example".into()],
             phones: vec!["+41792222222".into()],
+            image: None,
             context: ContextKind::Personal,
         },
     ]);

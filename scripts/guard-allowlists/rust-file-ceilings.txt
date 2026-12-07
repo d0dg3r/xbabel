@@ -4,18 +4,17 @@
 # At 1200 lines or below, delete the row.
 # domain.rs is the type catalog and is exempt; see docs/agents/file-shape.md.
 crates/xbabel-app/src/controller/call.rs 1441
-crates/xbabel-app/src/controller/call_cockpit.rs 1827
+crates/xbabel-app/src/controller/call_cockpit.rs 1784
 crates/xbabel-app/src/controller/catalog.rs 1232
 crates/xbabel-app/src/controller/catalog_calendar.rs 1510
-crates/xbabel-app/src/controller/people.rs 1779
+crates/xbabel-app/src/controller/people.rs 1746
 crates/xbabel-app/src/controller/session_lifecycle.rs 1256
 crates/xbabel-app/src/controller/settings_accounts.rs 2024
-crates/xbabel-app/src/main.rs 2392
+crates/xbabel-app/src/main.rs 2372
 crates/xbabel-core/src/diagnostics.rs 1683
 crates/xbabel-teams/src/org_call.rs 1614
-crates/xbabel-teams/src/org_chat/mod.rs 1508
+crates/xbabel-teams/src/org_chat/mod.rs 1485
 crates/xbabel-teams/src/personal_chat.rs 1434
 crates/xbabel-teams/tests/org_call.rs 2123
-crates/xbabel-teams/tests/org_thread.rs 1220
 crates/xbabel-teams/tests/org_conversation_paging.rs 1833
 crates/xbabel-teams/tests/personal_list_and_gate.rs 1252

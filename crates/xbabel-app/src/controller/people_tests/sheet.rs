@@ -81,6 +81,7 @@ fn person_sheet_from_participant_lists_flat_history_and_respects_context() {
             display_name: "Ada".into(),
             emails: vec!["ada@example.com".into()],
             phones: Vec::new(),
+            image: None,
             context: ContextKind::Work,
         }]);
     hub.person_mail_index_mut().ingest_mail(vec![
@@ -425,6 +426,7 @@ fn personen_list_shows_cached_people_of_the_active_context() {
             display_name: "Sam".into(),
             emails: vec!["sam.z@work.example".into()],
             phones: Vec::new(),
+            image: None,
             context: ContextKind::Work,
         },
         AddressBookEntry {
@@ -432,6 +434,7 @@ fn personen_list_shows_cached_people_of_the_active_context() {
             display_name: "Sam".into(),
             emails: vec!["sam.a@work.example".into()],
             phones: Vec::new(),
+            image: None,
             context: ContextKind::Work,
         },
         AddressBookEntry {
@@ -439,6 +442,7 @@ fn personen_list_shows_cached_people_of_the_active_context() {
             display_name: "Ada".into(),
             emails: vec!["ada.alt@work.example".into(), "ada@work.example".into()],
             phones: vec!["+41 79 000 00 01".into()],
+            image: None,
             context: ContextKind::Work,
         },
         AddressBookEntry {
@@ -446,6 +450,7 @@ fn personen_list_shows_cached_people_of_the_active_context() {
             display_name: "Bea".into(),
             emails: vec!["bea@personal.example".into()],
             phones: Vec::new(),
+            image: None,
             context: ContextKind::Personal,
         },
         AddressBookEntry {
@@ -453,6 +458,7 @@ fn personen_list_shows_cached_people_of_the_active_context() {
             display_name: "Cam".into(),
             emails: Vec::new(),
             phones: vec!["+41 79 111 11 11".into(), "079 222 22 22".into()],
+            image: None,
             context: ContextKind::Work,
         },
     ]);
@@ -494,6 +500,7 @@ fn choosing_a_personen_row_stays_there_and_shows_the_mail_card() {
             display_name: "Ada".into(),
             emails: vec!["ada@work.example".into()],
             phones: Vec::new(),
+            image: None,
             context: ContextKind::Work,
         }]);
     hub.person_mail_index_mut().ingest_mail(vec![MailMessage {
@@ -534,6 +541,7 @@ fn an_empty_context_shows_an_empty_personen_list() {
             display_name: "Ada".into(),
             emails: vec!["ada@work.example".into()],
             phones: Vec::new(),
+            image: None,
             context: ContextKind::Work,
         }]);
     hub.set_context_filter(ContextFilter::Personal);
@@ -562,6 +570,7 @@ fn command_palette_still_searches_unified_events_only() {
             display_name: "Ada Lovelace".into(),
             emails: vec!["ada@work.example".into()],
             phones: Vec::new(),
+            image: None,
             context: ContextKind::Work,
         }]);
     hub.open_personen();
@@ -742,6 +751,7 @@ fn sip_path_offers_audio_only() {
             display_name: "Cam".into(),
             emails: Vec::new(),
             phones: vec!["+41791234567".into()],
+            image: None,
             context: ContextKind::Work,
         }]);
     hub.set_context_filter(ContextFilter::Work);
@@ -780,6 +790,7 @@ fn account_that_cannot_call_shows_unavailable_and_does_not_dial() {
             display_name: "Ada".into(),
             emails: vec!["ada@live.example".into()],
             phones: Vec::new(),
+            image: None,
             context: ContextKind::Personal,
         }]);
     hub.set_context_filter(ContextFilter::Personal);
@@ -853,6 +864,7 @@ fn several_paths_are_separate_buttons() {
             display_name: "Ada".into(),
             emails: vec!["ada@work.example".into()],
             phones: Vec::new(),
+            image: None,
             context: ContextKind::Work,
         }]);
     hub.cached_conversations.push(ConversationSummary {
@@ -903,6 +915,7 @@ fn person_without_a_path_keeps_the_mail_list() {
             display_name: "Ada".into(),
             emails: vec!["ada@work.example".into()],
             phones: Vec::new(),
+            image: None,
             context: ContextKind::Work,
         }]);
     hub.person_mail_index_mut().ingest_mail(vec![MailMessage {
@@ -940,6 +953,7 @@ fn personen_search_text_stays_separate_and_empty_lists_the_active_context() {
             display_name: "Ada".into(),
             emails: vec!["ada@work.example".into()],
             phones: Vec::new(),
+            image: None,
             context: ContextKind::Work,
         },
         AddressBookEntry {
@@ -947,6 +961,7 @@ fn personen_search_text_stays_separate_and_empty_lists_the_active_context() {
             display_name: "Bea".into(),
             emails: vec!["bea@personal.example".into()],
             phones: Vec::new(),
+            image: None,
             context: ContextKind::Personal,
         },
     ]);

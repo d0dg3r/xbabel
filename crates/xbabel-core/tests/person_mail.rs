@@ -9,6 +9,7 @@ fn entry(source_id: &str, name: &str, emails: &[&str], context: ContextKind) -> 
         display_name: name.into(),
         emails: emails.iter().map(|e| (*e).into()).collect(),
         phones: Vec::new(),
+        image: None,
         context,
     }
 }
@@ -45,6 +46,7 @@ fn address_book_entry_phones_attach_to_merged_person() {
         display_name: "Ada Lovelace".into(),
         emails: vec!["ada@example.com".into()],
         phones: vec!["+41 79 123 45 67".into(), "sip:ada@example.com".into()],
+        image: None,
         context: ContextKind::Personal,
     }]);
 
@@ -235,4 +237,33 @@ fn history_excludes_mail_older_than_default_window() {
     let history = index.history_for(&person_id, ContextFilter::All, now);
     assert_eq!(history.len(), 1);
     assert_eq!(history[0].id, "recent");
+}
+
+#[test]
+fn shared_email_merge_preserves_non_empty_person_image() {
+    let mut index = PersonMailIndex::default();
+    index.ingest_address_book(vec![
+        AddressBookEntry {
+            source_id: "ab-work".into(),
+            display_name: "Ada Lovelace".into(),
+            emails: vec!["ada@example.com".into()],
+            phones: Vec::new(),
+            image: None,
+            context: ContextKind::Work,
+        },
+        AddressBookEntry {
+            source_id: "ab-google".into(),
+            display_name: "Ada".into(),
+            emails: vec!["Ada@Example.com".into()],
+            phones: Vec::new(),
+            image: Some("https://lh3.googleusercontent.com/ada.jpg".into()),
+            context: ContextKind::Personal,
+        },
+    ]);
+
+    let person = index.resolve_by_email("ada@example.com").unwrap();
+    assert_eq!(
+        person.image.as_deref(),
+        Some("https://lh3.googleusercontent.com/ada.jpg")
+    );
 }

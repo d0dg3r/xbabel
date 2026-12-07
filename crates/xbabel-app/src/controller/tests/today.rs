@@ -237,6 +237,8 @@ fn today_unread_column_lists_unread_chats_and_groups_and_skips_channels() {
         title: "General".into(),
         unread_count: 9,
         latest_line: "post".into(),
+        team_id: None,
+        image: None,
     });
 
     let column = hub.today_unread_column();
@@ -472,6 +474,8 @@ fn opening_a_today_group_row_activates_groups_on_that_conversation() {
             edited: false,
             deleted: false,
             from_self: false,
+            sender_id: None,
+            sender_name: None,
         }]),
         send_error: None,
     }));
@@ -516,6 +520,8 @@ fn opening_a_today_meeting_chat_row_activates_groups_on_that_conversation() {
             edited: false,
             deleted: false,
             from_self: false,
+            sender_id: None,
+            sender_name: None,
         }]),
         send_error: None,
     }));
@@ -560,6 +566,8 @@ fn opening_a_today_bot_row_activates_chats_on_that_conversation() {
             edited: false,
             deleted: false,
             from_self: false,
+            sender_id: None,
+            sender_name: None,
         }]),
         send_error: None,
     }));

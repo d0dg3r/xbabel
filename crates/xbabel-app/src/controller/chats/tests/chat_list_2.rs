@@ -42,6 +42,8 @@ fn chats_and_groups_keep_separate_triage_and_channels_keep_a_filter_without_tria
             title: "Ops".into(),
             unread_count: 1,
             latest_line: "Deploy".into(),
+            team_id: None,
+            image: None,
         },
         ChannelSummary {
             id: "random".into(),
@@ -49,6 +51,8 @@ fn chats_and_groups_keep_separate_triage_and_channels_keep_a_filter_without_tria
             title: "Random".into(),
             unread_count: 0,
             latest_line: "Noise".into(),
+            team_id: None,
+            image: None,
         },
     ];
 
@@ -753,6 +757,8 @@ fn j_and_k_move_channel_rows() {
         title: "General".into(),
         unread_count: 1,
         latest_line: "Hello".into(),
+        team_id: None,
+        image: None,
     });
     hub.cached_channels.push(ChannelSummary {
         id: "ops".into(),
@@ -760,6 +766,8 @@ fn j_and_k_move_channel_rows() {
         title: "Ops".into(),
         unread_count: 0,
         latest_line: "Deploy".into(),
+        team_id: None,
+        image: None,
     });
     hub.set_section(HubSection::Channels);
 
@@ -799,6 +807,8 @@ fn opening_a_channel_selects_that_row_for_j_and_k() {
         title: title.into(),
         unread_count: 0,
         latest_line: String::new(),
+        team_id: None,
+        image: None,
     };
     hub.attach_org_library_chat(
         TeamsOrgLibraryChat::connected_with_channels(
@@ -870,6 +880,8 @@ fn person_card_follows_an_open_channel() {
         title: "Ops".into(),
         unread_count: 0,
         latest_line: "Deploy".into(),
+        team_id: None,
+        image: None,
     });
     hub.open_thread = Some(OpenThread {
         conversation_id: "ops".into(),

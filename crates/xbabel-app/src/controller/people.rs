@@ -1,28 +1,8 @@
 use super::*;
 use xbabel_core::{
-    MailAttachmentMeta, MailMessage, Person, PersonId, PersonMailCache, PersonMailIndex,
-    ProviderError, normalize_email, normalize_phone,
+    MailAttachmentMeta, MailMessage, Person, PersonId, PersonMailIndex, ProviderError,
+    normalize_email, normalize_phone,
 };
-use xbabel_mail::sync::{MailSyncReport, sync_address_book_sources, sync_mail_sources};
-
-#[derive(Default)]
-#[allow(dead_code)]
-struct CountingPersonMailCache {
-    people: usize,
-    messages: usize,
-}
-
-impl PersonMailCache for CountingPersonMailCache {
-    fn upsert_person(&mut self, _person: &Person) -> Result<(), ProviderError> {
-        self.people += 1;
-        Ok(())
-    }
-
-    fn upsert_mail_message(&mut self, _message: &MailMessage) -> Result<(), ProviderError> {
-        self.messages += 1;
-        Ok(())
-    }
-}
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub(crate) struct PersonenRow {
@@ -30,6 +10,7 @@ pub(crate) struct PersonenRow {
     pub display_name: String,
     /// Every email, or the phones when the **Person** has no email.
     pub emails_or_phones: Vec<String>,
+    pub image: Option<String>,
 }
 
 /// One **AddressBookSource**'s own fields on the person card.
@@ -147,6 +128,7 @@ pub(crate) struct PersonSheet {
     pub person_id: Option<PersonId>,
     pub display_name: String,
     pub email: Option<String>,
+    pub image: Option<String>,
     pub empty_reason: Option<String>,
     pub messages: Vec<MailMessage>,
     pub selected_message_id: Option<String>,
@@ -200,9 +182,8 @@ impl HubController {
         }
         let person = Person {
             id: PersonId(format!("person:{}", emails[0])),
-            display_name: person.display_name.clone(),
             emails,
-            phones: person.phones.clone(),
+            ..person.clone()
         };
         self.prepare_address_book_write();
         if !self.address_book.create_person(&person, source_id) {
@@ -331,6 +312,7 @@ impl HubController {
             display_name: draft.display_name,
             emails,
             phones: draft.phones,
+            image: None,
         };
         let wrote = self.create_person_on_address_book_source(&person, &draft.source_id);
         if wrote {
@@ -648,6 +630,7 @@ impl HubController {
                     display_name: row.display_name,
                     emails: person.emails.clone(),
                     phones: person.phones.clone(),
+                    image: row.image,
                     visible: true,
                 })
             })
@@ -661,6 +644,7 @@ impl HubController {
                 display_name: person.display_name.clone(),
                 emails: person.emails.clone(),
                 phones: person.phones.clone(),
+                image: self.resolve_person_avatar(person),
                 visible: false,
             });
         }
@@ -1094,6 +1078,7 @@ impl HubController {
                 } else {
                     person.emails.clone()
                 },
+                image: self.resolve_person_avatar(person),
             })
             .collect()
     }
@@ -1167,10 +1152,12 @@ impl HubController {
             self.person_mail_index
                 .history_for(person_id, self.context_filter, now_epoch_secs);
         let email = person.emails.first().cloned();
+        let image = self.resolve_person_avatar(&person);
         self.person_sheet = Some(PersonSheet {
             person_id: Some(person.id),
             display_name: person.display_name,
             email: email.clone(),
+            image,
             empty_reason: if email.is_none() {
                 Some(self.person_missing_mail_identity().into())
             } else {
@@ -1560,10 +1547,15 @@ impl HubController {
                     self.context_filter,
                     now_epoch_secs,
                 );
+                let image = self
+                    .person_mail_index
+                    .person(&person_id)
+                    .and_then(|person| self.resolve_person_avatar(person));
                 self.person_sheet = Some(PersonSheet {
                     person_id: Some(person_id),
                     display_name: display_name.to_string(),
                     email: Some(email),
+                    image,
                     empty_reason: None,
                     messages,
                     selected_message_id: None,
@@ -1577,6 +1569,7 @@ impl HubController {
                     person_id: None,
                     display_name: display_name.to_string(),
                     email: None,
+                    image: None,
                     empty_reason: Some(self.person_missing_mail_identity().into()),
                     messages: Vec::new(),
                     selected_message_id: None,
@@ -1745,32 +1738,6 @@ impl HubController {
             .map(|ep| ep.id.clone())
             .ok_or_else(|| ProviderError::new("Kein SIP-Endpoint verfügbar"))?;
         self.place_sip_call(&endpoint_id, &normalized)
-    }
-
-    pub fn sync_person_mail_now(&mut self, now_epoch_secs: i64) -> MailSyncReport {
-        let address_book_sources = self.config.address_book_sources.clone();
-        let mail_sources = self.config.mail_sources.clone();
-        let mut cache = CountingPersonMailCache::default();
-        let mut report = sync_address_book_sources(
-            &address_book_sources,
-            &*self.secrets,
-            &mut self.person_mail_index,
-            &mut cache,
-            None,
-        );
-        let mail_report = sync_mail_sources(
-            &mail_sources,
-            &*self.secrets,
-            &mut self.person_mail_index,
-            &mut cache,
-            now_epoch_secs,
-            None,
-        );
-        report.synced_mailboxes = mail_report.synced_mailboxes;
-        report.upserted_messages = mail_report.upserted_messages;
-        report.errors.extend(mail_report.errors);
-        self.last_mail_sync_epoch_secs = Some(now_epoch_secs);
-        report
     }
 }
 

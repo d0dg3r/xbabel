@@ -354,9 +354,13 @@ pub struct HubController {
     call_history: call_history::CallHistoryBook,
     pending_dial: Option<dial::PendingDial>,
     dial_notice: Option<String>,
+    avatar_cache: xbabel_store::AvatarCache,
+    avatar_in_flight: HashSet<String>,
+    avatar_retry_after: HashMap<String, std::time::SystemTime>,
 }
 
 mod address_book;
+mod avatars;
 mod calendar;
 mod call;
 mod call_cockpit;
@@ -390,6 +394,7 @@ mod startup;
 mod stream;
 mod today;
 
+pub use avatars::{AvatarFetchSource, FetchedAvatarBytes, PendingAvatarFetch};
 pub use calendar::CalendarStage;
 pub use call_cockpit::{CockpitParticipantChip, CockpitWidgetPanel, CockpitWidgetPill};
 pub use call_history::CallHistoryFilter;
@@ -591,6 +596,9 @@ impl HubController {
             call_history: call_history::CallHistoryBook::default(),
             pending_dial: None,
             dial_notice: None,
+            avatar_cache: avatars::default_avatar_cache(),
+            avatar_in_flight: HashSet::new(),
+            avatar_retry_after: HashMap::new(),
         };
         hub.restore_stored_call_history(stored_calls);
         hub.restore_local_people(local_people);

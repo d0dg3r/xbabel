@@ -669,6 +669,8 @@ fn context_inspector_withholds_call_on_a_group() {
                 title: "Ops".into(),
                 unread_count: 0,
                 latest_line: String::new(),
+                team_id: None,
+                image: None,
             }],
         )
         .with_conversation_messages("ada", vec![ChatLine::plain("m-ada", "hi")], 1)

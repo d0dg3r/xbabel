@@ -170,6 +170,7 @@ pub struct CallShareToolbarState {
 pub struct CallRemoteTile {
     pub participant_id: String,
     pub display_name: String,
+    pub image: Option<String>,
     pub video_key: xbabel_core::VideoKey,
     pub has_video: bool,
 }
@@ -335,6 +336,7 @@ pub struct ChannelListRow {
     pub channel_id: String,
     pub title: String,
     pub account_badge: String,
+    pub image: Option<String>,
     pub latest_line: String,
     pub unread_count: u32,
     pub selected: bool,

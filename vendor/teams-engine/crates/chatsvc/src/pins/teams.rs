@@ -24,6 +24,7 @@ pub struct ChannelTab {
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct ChannelLayout {
     pub channel_id: String,
+    pub display_name: Option<String>,
     pub general: bool,
     pub hidden: bool,
     pub tabs: Vec<ChannelTab>,
@@ -44,6 +45,7 @@ pub struct TeamRights {
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct TeamLayout {
     pub team_id: String,
+    pub display_name: Option<String>,
     pub group_id: Option<String>,
     pub hidden: bool,
     pub rights: TeamRights,
@@ -156,6 +158,12 @@ fn parse_team(team: &Value) -> Option<TeamLayout> {
                     };
                     Some(ChannelLayout {
                         channel_id: channel.get("id")?.as_str()?.to_owned(),
+                        display_name: channel
+                            .get("displayName")
+                            .and_then(Value::as_str)
+                            .map(str::trim)
+                            .filter(|s| !s.is_empty())
+                            .map(str::to_owned),
                         general,
                         hidden: !shown,
                         tabs: parse_channel_tabs(channel),
@@ -175,6 +183,12 @@ fn parse_team(team: &Value) -> Option<TeamLayout> {
         .unwrap_or_default();
     Some(TeamLayout {
         team_id: team.get("id")?.as_str()?.to_owned(),
+        display_name: team
+            .get("displayName")
+            .and_then(Value::as_str)
+            .map(str::trim)
+            .filter(|s| !s.is_empty())
+            .map(str::to_owned),
         group_id: team
             .get("teamSiteInformation")
             .and_then(|site| site.get("groupId"))
@@ -272,6 +286,7 @@ mod tests {
             [
                 ChannelLayout {
                     channel_id: "19:b2@thread.tacv2".into(),
+                    display_name: None,
                     general: false,
                     hidden: true,
                     tabs: Vec::new(),
@@ -281,6 +296,7 @@ mod tests {
                 },
                 ChannelLayout {
                     channel_id: "19:b@thread.tacv2".into(),
+                    display_name: None,
                     general: true,
                     hidden: false,
                     tabs: Vec::new(),

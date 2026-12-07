@@ -259,12 +259,18 @@ impl HubController {
             .stream
             .remembered_title(self.section, &open.conversation_id)
             .unwrap_or(peer.clone());
+        let is_direct = self
+            .conversation_for(&open.conversation_id)
+            .is_some_and(|chat| chat.kind == ConversationKind::Direct);
         Some(stream::Stream::assemble(
             &open.conversation_id,
             &title,
             &open.lines,
             &peer,
             &own,
+            self.resolve_open_stream_header_image(&open.conversation_id),
+            is_direct,
+            |line| self.resolve_chat_line_sender_image(line),
         ))
     }
 
