@@ -23,7 +23,7 @@
 
 Diese vier Punkte stehen als Nächstes an (`P1` = Jetzt, `P2` = Danach, `P3` = Später):
 
-- [ ] `[P1]` **Today Wave 2: RSS- & News-Feeds** — Feed-Einbindung, Kategorien, Feed-Einstellungen und Lesestatus-Persistenz im **Today** Executive Briefing ([today-obsidian](specs/today-obsidian/spec.md))
+- [ ] `[P1]` **Today Wave 2: RSS- & News-Feeds** — Feed-Einbindung, Kategorien, Feed-Einstellungen und Lesestatus-Persistenz im **Today** Executive Briefing ([today-news-feeds](specs/today-news-feeds/spec.md), [today-obsidian](specs/today-obsidian/spec.md))
 - [ ] `[P1]` **Obsidian-Craft-Feinschliff für die restlichen Haupt-Screens** — Kalender, Chats, Gruppen/Kanäle, Personen und Settings auf dasselbe visuelle & interaktive Niveau wie **Call** Cockpit und **Today** heben ([hub-obsidian-craft](specs/hub-obsidian-craft/spec.md))
 - [ ] `[P1]` **Echte Profilbilder & Team-/Channel-Logos** — Avatare von **Person**s sowie Logos/Icons von Teams, Gruppen und **Channel**s über die Provider laden, lokal cachen und in Chats, Gruppen, Kanälen, Personen, **Today** und **Call** Cockpit anzeigen ([people](specs/people/spec.md), [chats-groups-channels](specs/chats-groups-channels/spec.md))
 - [ ] `[P1]` **Globale `Ctrl+K`-Suche erweitern** — Volltextsuche in der Command Palette über **Conversation**s, **Channel**s und **Person**s ([chats-groups-channels](specs/chats-groups-channels/spec.md), [people](specs/people/spec.md))
@@ -109,7 +109,7 @@ Die folgenden Bereiche sind im **Hub** bereits mit Fundament/Regelwerk umgesetzt
 ## Geplant / Noch zu machen (Out-of-Scope-Wellen & bekannte Lücken aus Specs/ADRs)
 
 ### Today (Wave 2)
-- [ ] `[P1]` **RSS- & News-Feed-Aggregation** — Feed-Einbindung, Feed-Einstellungen und Lesestatus-Persistenz im **Today** Executive Briefing ([today-obsidian](specs/today-obsidian/spec.md))
+- [ ] `[P1]` **RSS- & News-Feed-Aggregation** — Feed-Einbindung, Feed-Einstellungen und Lesestatus-Persistenz im **Today** Executive Briefing ([today-news-feeds](specs/today-news-feeds/spec.md), [today-obsidian](specs/today-obsidian/spec.md))
 
 ### Teams & Native Calling
 - [ ] `[P2]` **Linux Computer-Audio-Freigabe (`SetShareSound`)** — Bildschirmfreigabe mit Systemton unter Linux erst nach Per-App-Ausschluss gegen Eigen-Echo über PipeWire/PulseAudio ([teams-live-1to1-calling](specs/teams-live-1to1-calling/spec.md), [ADR-0019](adr/0019-live-teams-calling-runtime-and-media-seam.md))
