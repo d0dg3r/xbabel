@@ -740,6 +740,7 @@ fn boot_work_and_personal_archive() -> HubController {
 }
 
 mod avatars;
+mod avatars_participant;
 mod boot;
 mod calendar;
 mod calls;

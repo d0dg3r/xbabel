@@ -1,7 +1,8 @@
 use std::time::{Duration, SystemTime};
 use xbabel_core::normalize_email;
 use xbabel_store::{AvatarCache, AvatarLookup};
-use xbabel_teams::org_chat::{org_profile_photo_cache_key, org_team_photo_cache_key};
+use xbabel_teams::org_chat::org_team_photo_cache_key;
+use xbabel_teams::participant_avatar::{participant_avatar_cache_key, participant_mri};
 
 use super::*;
 
@@ -101,6 +102,12 @@ impl HubController {
         }
     }
 
+    /// Cached **Avatar** of a **Participant** under its Provider-neutral MRI key (ADR-0032).
+    fn lookup_participant_avatar_path(&self, participant_id: &str) -> Option<String> {
+        let mri = participant_mri(participant_id)?;
+        self.lookup_cached_avatar_path(&participant_avatar_cache_key(&mri))
+    }
+
     /// Immediately resolve a local avatar path (or provider-supplied image) for a **Conversation**.
     pub(crate) fn resolve_conversation_image(&self, chat: &ConversationSummary) -> Option<String> {
         if let Some(supplied) = self
@@ -111,18 +118,12 @@ impl HubController {
         {
             return Some(supplied);
         }
-        if let Some(participant_id) = chat.direct_participant_id.as_deref() {
-            let normalized = Self::presence_participant_key(participant_id);
-            let key = org_profile_photo_cache_key(&normalized);
-            if let Some(path) = self.lookup_cached_avatar_path(&key) {
-                return Some(path);
-            }
-            if participant_id != normalized {
-                let raw_key = org_profile_photo_cache_key(participant_id);
-                if let Some(path) = self.lookup_cached_avatar_path(&raw_key) {
-                    return Some(path);
-                }
-            }
+        if let Some(path) = chat
+            .direct_participant_id
+            .as_deref()
+            .and_then(|participant_id| self.lookup_participant_avatar_path(participant_id))
+        {
+            return Some(path);
         }
         if let Some(email) = chat.direct_participant_email.as_deref() {
             if let Some(person) = self.person_mail_index.resolve_by_email(email)
@@ -186,9 +187,7 @@ impl HubController {
                     .as_deref()
                     .is_some_and(|e| normalize_email(e) == norm)
             }) && let Some(pid) = chat.direct_participant_id.as_deref()
-                && let Some(path) = self.lookup_cached_avatar_path(&org_profile_photo_cache_key(
-                    &Self::presence_participant_key(pid),
-                ))
+                && let Some(path) = self.lookup_participant_avatar_path(pid)
             {
                 return Some(path);
             }
@@ -274,15 +273,7 @@ impl HubController {
         email: Option<&str>,
     ) -> Option<String> {
         let normalized = Self::presence_participant_key(participant_id);
-        if let Some(path) =
-            self.lookup_cached_avatar_path(&org_profile_photo_cache_key(&normalized))
-        {
-            return Some(path);
-        }
-        if participant_id != normalized
-            && let Some(path) =
-                self.lookup_cached_avatar_path(&org_profile_photo_cache_key(participant_id))
-        {
+        if let Some(path) = self.lookup_participant_avatar_path(participant_id) {
             return Some(path);
         }
         if let Some(email) = email {
@@ -341,20 +332,14 @@ impl HubController {
 
         for chat in &self.cached_conversations {
             if chat.kind == ConversationKind::Direct
-                && self.provider_of_account(&chat.account_id) == ProviderKind::TeamsOrg
-                && self.teams_org_avatar_provider_ready(&chat.account_id)
+                && matches!(
+                    self.provider_of_account(&chat.account_id),
+                    ProviderKind::TeamsOrg | ProviderKind::TeamsPersonal
+                )
                 && let Some(pid) = chat.direct_participant_id.as_deref()
+                && let Some(req) = self.participant_avatar_request(&chat.account_id, pid)
             {
-                let user_id = Self::presence_participant_key(pid);
-                if !user_id.is_empty() {
-                    candidates.push(PendingAvatarFetch {
-                        cache_key: org_profile_photo_cache_key(&user_id),
-                        source: AvatarFetchSource::TeamsOrgUser {
-                            account_id: chat.account_id.clone(),
-                            user_id,
-                        },
-                    });
-                }
+                candidates.push(req);
             }
         }
 
@@ -404,18 +389,14 @@ impl HubController {
         }
 
         if let Some(call_account) = self.active_call_account()
-            && self.provider_of_account(call_account) == ProviderKind::TeamsOrg
+            && matches!(
+                self.provider_of_account(call_account),
+                ProviderKind::TeamsOrg | ProviderKind::TeamsPersonal
+            )
         {
             for participant in self.active_call_participants() {
-                let user_id = Self::presence_participant_key(&participant.id);
-                if !user_id.is_empty() {
-                    candidates.push(PendingAvatarFetch {
-                        cache_key: org_profile_photo_cache_key(&user_id),
-                        source: AvatarFetchSource::TeamsOrgUser {
-                            account_id: call_account.clone(),
-                            user_id,
-                        },
-                    });
+                if let Some(req) = self.participant_avatar_request(call_account, &participant.id) {
+                    candidates.push(req);
                 }
             }
         }
@@ -441,6 +422,43 @@ impl HubController {
             }
         }
         queued
+    }
+
+    /// Fetch request for a **Participant**'s **Avatar**, queued against the **Account** that
+    /// serves its MRI kind (ADR-0032). `None` when no such **Account** is connected or the MRI
+    /// kind never has an **Avatar**: no fetch and no negative marker.
+    fn participant_avatar_request(
+        &self,
+        conversation_account: &AccountId,
+        participant_id: &str,
+    ) -> Option<PendingAvatarFetch> {
+        let mri = participant_mri(participant_id)?;
+        let user_id = mri.strip_prefix("8:orgid:")?;
+        let account_id = self.org_avatar_supplier(conversation_account)?;
+        Some(PendingAvatarFetch {
+            cache_key: participant_avatar_cache_key(&mri),
+            source: AvatarFetchSource::TeamsOrgUser {
+                account_id,
+                user_id: user_id.to_owned(),
+            },
+        })
+    }
+
+    /// The **Conversation**'s own Teams Org **Account** when connected, otherwise the first
+    /// connected Teams Org **Account**.
+    fn org_avatar_supplier(&self, conversation_account: &AccountId) -> Option<AccountId> {
+        if self.provider_of_account(conversation_account) == ProviderKind::TeamsOrg
+            && self.teams_org_avatar_provider_ready(conversation_account)
+        {
+            return Some(conversation_account.clone());
+        }
+        self.chat_providers
+            .iter()
+            .find(|provider| {
+                self.provider_of_account(provider.account_id()) == ProviderKind::TeamsOrg
+                    && provider.session_health() == SessionHealth::Connected
+            })
+            .map(|provider| provider.account_id().clone())
     }
 
     fn teams_org_avatar_provider_ready(&self, account_id: &AccountId) -> bool {

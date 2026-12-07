@@ -1,11 +1,8 @@
 use xbabel_store::{AvatarCache, AvatarLookup};
 
-use super::*;
+use crate::participant_avatar::{participant_avatar_cache_key, participant_mri};
 
-/// Canonical [`AvatarCache`] key for a Teams Org user's profile photo.
-pub fn org_profile_photo_cache_key(user_id: &str) -> String {
-    format!("teams-org:user:{user_id}")
-}
+use super::*;
 
 /// Canonical [`AvatarCache`] key for a Teams Org Team/Group logo.
 pub fn org_team_photo_cache_key(team_id: &str) -> String {
@@ -280,7 +277,8 @@ impl TeamsOrgLibraryChat {
         user_id: &str,
         now: SystemTime,
     ) -> Result<Option<String>, ProviderError> {
-        let key = org_profile_photo_cache_key(user_id);
+        let mri = participant_mri(user_id).unwrap_or_else(|| user_id.to_owned());
+        let key = participant_avatar_cache_key(&mri);
         match cache.lookup(&key, now) {
             AvatarLookup::Hit(path) => {
                 let path_str = path.to_string_lossy().into_owned();

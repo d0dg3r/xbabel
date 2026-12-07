@@ -2,9 +2,13 @@ use super::*;
 use std::time::SystemTime;
 use xbabel_core::{ChannelSummary, ChatLine, ConversationKind, ConversationSummary};
 use xbabel_store::AvatarCache;
-use xbabel_teams::org_chat::{
-    TeamsOrgLibraryChat, org_profile_photo_cache_key, org_team_photo_cache_key,
-};
+use xbabel_teams::org_chat::{TeamsOrgLibraryChat, org_team_photo_cache_key};
+use xbabel_teams::participant_avatar::participant_avatar_cache_key;
+
+/// Neutral **Avatar** key of an Org **Participant** by object id (ADR-0032).
+fn org_participant_key(object_id: &str) -> String {
+    participant_avatar_cache_key(&format!("8:orgid:{object_id}"))
+}
 
 fn test_hub_with_avatar_cache() -> (HubController, tempfile::TempDir) {
     let dir = tempfile::tempdir().expect("avatar cache tempdir");
@@ -21,7 +25,7 @@ fn hub_serves_cached_avatar_path_on_chat_list_row_and_open_stream() {
     let cached = hub
         .avatar_cache()
         .store(
-            &org_profile_photo_cache_key("ada-oid"),
+            &org_participant_key("ada-oid"),
             b"\x89PNG\r\n\x1a\nfake",
             "image/png",
             now,
@@ -179,7 +183,7 @@ fn hub_serves_cached_avatar_path_on_today_unread_row() {
     let cached = hub
         .avatar_cache()
         .store(
-            &org_profile_photo_cache_key("grace-oid"),
+            &org_participant_key("grace-oid"),
             b"\x89PNG\r\n\x1a\ngrace",
             "image/png",
             now,
@@ -224,7 +228,7 @@ fn hub_serves_cached_avatar_path_on_call_cockpit_tiles_and_chips() {
     let ada_cached = hub
         .avatar_cache()
         .store(
-            &org_profile_photo_cache_key("ada-oid"),
+            &org_participant_key("ada-oid"),
             b"\x89PNG\r\n\x1a\nada",
             "image/png",
             now,
@@ -322,14 +326,14 @@ fn hub_pending_avatar_queue_deduplicates_and_skips_hits_and_negative_cache() {
     // Pre-populate one hit and one active 24h negative cache marker.
     hub.avatar_cache()
         .store(
-            &org_profile_photo_cache_key("hit-oid"),
+            &org_participant_key("hit-oid"),
             b"\x89PNG\r\n\x1a\nhit",
             "image/png",
             now,
         )
         .expect("store hit");
     hub.avatar_cache()
-        .mark_missing(&org_profile_photo_cache_key("missing-oid"), now)
+        .mark_missing(&org_participant_key("missing-oid"), now)
         .expect("mark missing");
 
     let org = AccountId("teams-org".into());
@@ -413,15 +417,15 @@ fn hub_pending_avatar_queue_deduplicates_and_skips_hits_and_negative_cache() {
 
     let first = hub.take_pending_avatar_fetches(now);
     let keys: Vec<&str> = first.iter().map(|req| req.cache_key.as_str()).collect();
-    assert!(keys.contains(&org_profile_photo_cache_key("fresh-oid").as_str()));
+    assert!(keys.contains(&org_participant_key("fresh-oid").as_str()));
     assert!(keys.contains(&org_team_photo_cache_key("team-guid-eng").as_str()));
     assert!(!keys.contains(&org_team_photo_cache_key("19:eng-general@thread.tacv2").as_str()));
     assert!(!keys.contains(&org_team_photo_cache_key("19:no-team-id@thread.tacv2").as_str()));
     assert!(
         keys.contains(&crate::controller::avatars::url_avatar_cache_key(google_photo).as_str())
     );
-    assert!(!keys.contains(&org_profile_photo_cache_key("hit-oid").as_str()));
-    assert!(!keys.contains(&org_profile_photo_cache_key("missing-oid").as_str()));
+    assert!(!keys.contains(&org_participant_key("hit-oid").as_str()));
+    assert!(!keys.contains(&org_participant_key("missing-oid").as_str()));
 
     // Second call while still in-flight must return empty (deduplicated).
     let second = hub.take_pending_avatar_fetches(now);
@@ -565,7 +569,7 @@ fn group_and_channel_senders_do_not_inherit_header_logo_and_resolve_per_sender()
     let ada_avatar = hub
         .avatar_cache()
         .store(
-            &org_profile_photo_cache_key("ada-oid"),
+            &org_participant_key("ada-oid"),
             b"\x89PNG\r\n\x1a\nada",
             "image/png",
             now,

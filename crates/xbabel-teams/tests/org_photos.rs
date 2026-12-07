@@ -14,8 +14,9 @@ use xbabel_core::{AccountId, ChatProvider};
 use xbabel_store::{AvatarCache, AvatarLookup};
 use xbabel_teams::org_chat::{
     OrgPhotoBytes, TeamsOrgLibraryChat, fetch_org_profile_photo_bytes, fetch_org_team_photo_bytes,
-    org_profile_photo_cache_key, org_team_photo_cache_key,
+    org_team_photo_cache_key,
 };
+use xbabel_teams::participant_avatar::participant_avatar_cache_key;
 
 fn temp_cache_dir(label: &str) -> PathBuf {
     static SEQ: AtomicU64 = AtomicU64::new(0);
@@ -284,7 +285,7 @@ async fn load_profile_photo_into_cache_marks_404_missing_and_skips_refetch() {
         None
     );
     assert_eq!(
-        cache.lookup(&org_profile_photo_cache_key("ada-missing"), now),
+        cache.lookup(&participant_avatar_cache_key("8:orgid:ada-missing"), now),
         AvatarLookup::NegativeHit
     );
 

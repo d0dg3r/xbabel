@@ -34,8 +34,7 @@ use org_message_io::*;
 
 pub use org_photos::{
     OrgPhotoBytes, fetch_org_profile_photo_bytes, fetch_org_profile_photo_bytes_with_region,
-    fetch_org_team_photo_bytes, merge_channels_from_team_layout, org_profile_photo_cache_key,
-    org_team_photo_cache_key,
+    fetch_org_team_photo_bytes, merge_channels_from_team_layout, org_team_photo_cache_key,
 };
 
 pub use org_directory::{
