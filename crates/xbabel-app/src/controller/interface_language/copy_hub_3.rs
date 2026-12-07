@@ -652,4 +652,12 @@ impl HubController {
             _ => "",
         }
     }
+
+    /// Badge for a Teams Org Channel row in the command palette.
+    pub fn palette_channel_badge(&self) -> &'static str {
+        match self.interface_language {
+            InterfaceLanguage::German => "Kanal",
+            InterfaceLanguage::English => "Channel",
+        }
+    }
 }

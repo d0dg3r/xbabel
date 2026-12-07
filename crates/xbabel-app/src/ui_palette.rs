@@ -30,6 +30,12 @@ pub(crate) fn palette_row_copy(
             badge,
             ..
         } => (title.clone(), subtitle.clone(), *badge),
+        PaletteItem::Channel {
+            title,
+            subtitle,
+            badge,
+            ..
+        } => (title.clone(), subtitle.clone(), *badge),
     }
 }
 
@@ -97,7 +103,8 @@ impl XbabelHubView {
                 PaletteOutcome::JumpedToEvent(_)
                 | PaletteOutcome::SwitchedContext(_)
                 | PaletteOutcome::JumpedToday
-                | PaletteOutcome::OpenedConversation,
+                | PaletteOutcome::OpenedConversation
+                | PaletteOutcome::OpenedChannel,
             ) => {}
             Err(err) => self.stage_status = Some(self.hub.settings_shown_message(&err.to_string())),
         }
@@ -313,6 +320,23 @@ mod tests {
                 "ada@arbeit.example · Arbeit".to_string(),
                 "Chat"
             )
+        );
+    }
+
+    #[test]
+    fn palette_row_paints_the_channel_the_hub_returned() {
+        let item = PaletteItem::Channel {
+            channel_id: "19:ops@thread.tacv2".into(),
+            account_id: AccountId("work-teams".into()),
+            title: "Sync Ops".into(),
+            subtitle: "Arbeit".into(),
+            badge: "Kanal",
+        };
+        let (title, subtitle, badge) =
+            super::palette_row_copy(&item, "Befehl", "Termin", "Meeting");
+        assert_eq!(
+            (title, subtitle, badge),
+            ("Sync Ops".to_string(), "Arbeit".to_string(), "Kanal")
         );
     }
 }

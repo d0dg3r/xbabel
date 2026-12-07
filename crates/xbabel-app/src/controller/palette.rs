@@ -267,6 +267,29 @@ impl HubController {
             conversation_items.extend(ranked.into_iter().map(|(_, item)| item));
         }
 
+        let mut channel_items = Vec::new();
+        if !trimmed.is_empty() {
+            let mut ranked = Vec::new();
+            for channel in self.visible_channels() {
+                let Some(rank) = field_query_rank(&channel.title, &needle, &query_words) else {
+                    continue;
+                };
+                ranked.push((
+                    rank,
+                    PaletteItem::Channel {
+                        channel_id: channel.id.clone(),
+                        account_id: channel.account_id.clone(),
+                        title: channel.title.clone(),
+                        subtitle: self.account_display_name(&channel.account_id),
+                        badge: self.palette_channel_badge(),
+                    },
+                ));
+            }
+            ranked.sort_by_key(|(rank, _)| *rank);
+            ranked.truncate(8);
+            channel_items.extend(ranked.into_iter().map(|(_, item)| item));
+        }
+
         let mut results = Vec::new();
         if trimmed.is_empty() {
             results.append(&mut command_items);
@@ -278,6 +301,7 @@ impl HubController {
                 results.push(event_to_palette_item(self, &ev));
             }
             results.append(&mut conversation_items);
+            results.append(&mut channel_items);
             results.append(&mut command_items);
         }
         Ok(results)
@@ -369,6 +393,23 @@ impl HubController {
                 self.set_chat_filter_query("");
                 self.set_chat_triage_tab(super::chats::ChatTriageTab::All);
                 Ok(PaletteOutcome::OpenedConversation)
+            }
+            PaletteItem::Channel {
+                channel_id,
+                account_id,
+                ..
+            } => {
+                let eligible = self
+                    .visible_channels()
+                    .iter()
+                    .any(|channel| &channel.id == channel_id && &channel.account_id == account_id);
+                if !eligible {
+                    return Err(ProviderError::new(self.palette_entry_not_visible()));
+                }
+                self.open_channel(channel_id)?;
+                self.set_section(HubSection::Channels);
+                self.set_chat_filter_query("");
+                Ok(PaletteOutcome::OpenedChannel)
             }
         }
     }

@@ -751,6 +751,7 @@ mod hub_3;
 mod hub_4;
 mod matrix;
 mod palette;
+mod palette_channels;
 mod palette_conversation_rules;
 mod palette_conversations;
 mod people;

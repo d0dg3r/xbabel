@@ -154,6 +154,13 @@ pub enum PaletteItem {
         subtitle: String,
         badge: &'static str,
     },
+    Channel {
+        channel_id: String,
+        account_id: AccountId,
+        title: String,
+        subtitle: String,
+        badge: &'static str,
+    },
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -166,6 +173,7 @@ pub enum PaletteOutcome {
     JumpedToday,
     NoNextMeeting,
     OpenedConversation,
+    OpenedChannel,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
