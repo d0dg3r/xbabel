@@ -40,9 +40,10 @@ pub(crate) fn personal_avatar_photo_fetcher(
     }))
 }
 
-/// Photo bytes and content type of one consumer **Participant**. `Ok(None)` when the profile has
-/// no `imageUri` (no proxy call, so no server-drawn initials image) or the proxy answers `404`.
-/// Any other failure is an error, so the **Hub** backs off instead of marking «no photo».
+/// Photo bytes and content type of one consumer **Participant**. `Ok(None)` when its profile
+/// has an empty `imageUri` (no proxy call, so no server-drawn initials image) or the proxy
+/// answers `404`. Any other failure, a missing profile included, is an error, so the **Hub**
+/// backs off instead of marking «no photo».
 pub async fn fetch_personal_participant_photo<T: MessageTransport>(
     transport: &T,
     mri: &str,
@@ -61,7 +62,7 @@ pub async fn fetch_personal_participant_photo<T: MessageTransport>(
             answer.status
         )));
     }
-    let Some((display_name, image_uri)) = short_profile_image(&answer.body, mri) else {
+    let Some((display_name, image_uri)) = short_profile_image(&answer.body, mri)? else {
         return Ok(None);
     };
     let url = format!(
@@ -100,26 +101,35 @@ pub async fn fetch_personal_participant_photo<T: MessageTransport>(
     Ok(Some((bytes, content_type)))
 }
 
-/// `(displayName, imageUri)` of `mri` in a `fetchShortProfile` answer, when it has an `imageUri`.
-fn short_profile_image(body: &Value, mri: &str) -> Option<(String, String)> {
-    let items = body
+/// `(displayName, imageUri)` of `mri` in a `fetchShortProfile` answer. `Ok(None)` only when the
+/// profile is there with an empty `imageUri`; a missing profile is an error (back off, no marker).
+fn short_profile_image(body: &Value, mri: &str) -> Result<Option<(String, String)>, ProviderError> {
+    let profile = body
         .get("value")
         .and_then(Value::as_array)
-        .or_else(|| body.as_array())?;
-    let profile = items
-        .iter()
-        .find(|item| item.get("mri").and_then(Value::as_str) == Some(mri))?;
-    let image_uri = profile
+        .or_else(|| body.as_array())
+        .into_iter()
+        .flatten()
+        .find(|item| {
+            item.get("mri")
+                .and_then(Value::as_str)
+                .is_some_and(|item_mri| item_mri.eq_ignore_ascii_case(mri))
+        })
+        .ok_or_else(|| ProviderError::new("Personal-Kurzprofil ohne diesen Teilnehmer"))?;
+    let Some(image_uri) = profile
         .get("imageUri")
         .and_then(Value::as_str)
         .map(str::trim)
-        .filter(|uri| !uri.is_empty())?;
+        .filter(|uri| !uri.is_empty())
+    else {
+        return Ok(None);
+    };
     let display_name = profile
         .get("displayName")
         .and_then(Value::as_str)
         .map(str::trim)
         .unwrap_or_default();
-    Some((display_name.to_owned(), image_uri.to_owned()))
+    Ok(Some((display_name.to_owned(), image_uri.to_owned())))
 }
 
 /// JavaScript `encodeURIComponent`: the encoding Teams itself puts into the proxy URL.

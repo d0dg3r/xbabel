@@ -197,6 +197,40 @@ fn personal_fetcher_fails_when_the_short_profile_lookup_fails() {
 }
 
 #[test]
+fn personal_fetcher_fails_when_the_short_profile_does_not_list_the_participant() {
+    for short_profile in [
+        json!({"value": []}),
+        json!({"value": [{"mri": "8:live:someone-else", "imageUri": DIRK_IMAGE_URI}]}),
+    ] {
+        let page = ScriptedPersonalPage::new(short_profile, Proxy::Answer(404, Value::Null));
+
+        assert!(
+            fetch_dirk(&page).is_err(),
+            "a profile that is not there backs off; it is not «no photo»"
+        );
+        assert!(page.proxy_requests().is_empty());
+    }
+}
+
+#[test]
+fn personal_fetcher_finds_the_participant_whatever_the_case_of_its_mri() {
+    let mut profile = dirk_profile(DIRK_IMAGE_URI);
+    profile["value"][0]["mri"] = json!(DIRK.to_uppercase());
+    let page = ScriptedPersonalPage::new(
+        profile,
+        Proxy::Answer(
+            200,
+            json!({"base64": "SlBHIQ==", "contentType": "image/jpeg"}),
+        ),
+    );
+
+    assert_eq!(
+        fetch_dirk(&page),
+        Ok(Some((b"JPG!".to_vec(), "image/jpeg".to_owned())))
+    );
+}
+
+#[test]
 fn personal_provider_offers_no_fetcher_for_team_logos_or_work_identities() {
     let runtime = tokio::runtime::Builder::new_multi_thread()
         .enable_all()
