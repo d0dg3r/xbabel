@@ -744,6 +744,7 @@ mod call_media_2;
 mod chat_list;
 mod chat_list_2;
 mod chat_list_cache;
+mod chat_list_window;
 mod chat_providers;
 mod conversation_actions;
 mod directory;

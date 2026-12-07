@@ -1,6 +1,6 @@
 # Feature Spec: Conversation List Web Parity
 
-**Status:** `ready-for-agent`. Four tickets under `issues/`: 01 ∥ 02 ∥ 03 ∥ 04. Decisions: [ADR-0033](../../adr/0033-conversation-list-follows-the-teams-web-window.md), which replaces part of [ADR-0022](../../adr/0022-bounded-conversation-list-archive.md).
+**Status:** `done`. Four tickets under `issues/`: 01 ∥ 02 ∥ 03 ∥ 04. Decisions: [ADR-0033](../../adr/0033-conversation-list-follows-the-teams-web-window.md), which replaces part of [ADR-0022](../../adr/0022-bounded-conversation-list-archive.md).
 
 ## Problem Statement
 
@@ -34,7 +34,7 @@ The Chats and Groups lists follow the web client (ADR-0033). The Org **Provider*
 - **Org deleted chat.** `clearHistoryTime` joins `unpinnedTime` / `historyHiddenTime` as a hide time: the row is hidden while its last message is not newer than the latest of them.
 - **Personal filter.** The CSA row's `hidden: true` and `isEmptyConversation: true` leave the Personal listing, like empty meetings already leave the Org listing.
 - **Cache.** A full Personal snapshot and an Org newest page that drop a **Conversation** delete it from the store, not only from memory.
-- **Window.** 183 days, measured against the **Provider**'s latest message time. The **Hub** applies it when it builds Chats and Groups rows. Pinned **Conversation**s and **Conversation**s without a known time are exempt.
+- **Window.** 183 days, measured against the **Provider**'s latest message time. The **Hub** applies it in its visible **Conversation** list, beside the hidden rule, so Chats, Groups, the unread badges and **Today** read the same list. Pinned **Conversation**s and **Conversation**s without a known time are exempt.
 - **No Microsoft tokens or cookies on disk** (ADR-0004 / ADR-0018). Nothing here writes new state to Teams.
 
 ## Testing Decisions
@@ -47,7 +47,7 @@ The Chats and Groups lists follow the web client (ADR-0033). The Org **Provider*
 
 - Five Org **Conversation**s the web client shows but the chatsvc list does not return. That is a separate bug.
 - A delete or hide action in the **Hub**.
-- **Channel**s and the **Today** surfaces.
+- **Channel**s. **Today** only follows the shared visible list; it gets no rule of its own.
 
 ## Tickets
 

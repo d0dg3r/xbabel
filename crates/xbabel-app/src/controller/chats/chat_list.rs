@@ -1,5 +1,8 @@
 use super::*;
 
+/// Observed Teams web client window for the chat list (ADR-0033).
+const WEB_WINDOW_SECS: i64 = 183 * 86_400;
+
 impl HubController {
     /// Channels has a filter and no triage. Chats and Groups each keep a triage tab.
     pub fn list_shows_triage(&self) -> bool {
@@ -132,12 +135,19 @@ impl HubController {
         }
     }
 
+    /// Pins the clock the Teams web window reads; tests only.
+    pub fn set_conversation_clock(&mut self, epoch_secs: i64) {
+        self.conversation_clock = Some(epoch_secs);
+    }
+
     pub fn visible_conversations(&self) -> Vec<&ConversationSummary> {
         let mut visible: Vec<&ConversationSummary> = self
             .cached_conversations
             .iter()
             .filter(|chat| {
-                self.context_filter.matches(chat.context) && !self.conversation_is_hidden(chat)
+                self.context_filter.matches(chat.context)
+                    && !self.conversation_is_hidden(chat)
+                    && self.conversation_in_web_window(chat)
             })
             .collect();
         visible.sort_by(|left, right| {
@@ -150,6 +160,20 @@ impl HubController {
                 .then_with(|| left.title.cmp(&right.title))
         });
         visible
+    }
+
+    /// The Teams web client lists a chat only with activity in the last 183 days, or pinned (ADR-0033).
+    fn conversation_in_web_window(&self, chat: &ConversationSummary) -> bool {
+        if self.conversation_is_pinned(chat) {
+            return true;
+        }
+        let Some(last_active) = self.conversation_activity(chat) else {
+            return true;
+        };
+        let now = self
+            .conversation_clock
+            .unwrap_or_else(|| Utc::now().timestamp());
+        last_active >= now - WEB_WINDOW_SECS
     }
 
     fn conversation_is_pinned(&self, chat: &ConversationSummary) -> bool {
