@@ -80,6 +80,10 @@ impl HubController {
         account_id: &AccountId,
         refresh_token: &str,
     ) -> Result<(), StoreError> {
+        let refresh_token = refresh_token.trim();
+        if refresh_token.is_empty() {
+            return Err(StoreError::new(self.settings_google_no_refresh()));
+        }
         let existing = self
             .secrets
             .get_secret(&google_secret_key(account_id))?

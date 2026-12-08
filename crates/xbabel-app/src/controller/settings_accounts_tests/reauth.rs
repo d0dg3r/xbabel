@@ -676,3 +676,53 @@ fn google_reauthentication_keeps_the_account_and_its_calendar_sources() {
         Some(source_id.as_str())
     );
 }
+
+#[test]
+fn google_reauthentication_refuses_an_empty_refresh_token() {
+    let (mut hub, google_id) = hub_with_google_account();
+    let before = stored_google_grant(&hub, &google_id);
+
+    let commit = hub.commit_settings_account_google_reauthentication(&google_id, "  ");
+
+    assert!(commit.is_err());
+    assert_eq!(stored_google_grant(&hub, &google_id), before);
+}
+
+#[test]
+fn google_reauthentication_refuses_a_caldav_account() {
+    use xbabel_calendar::caldav::DiscoveredCalendar;
+
+    let store = SqliteHubStore::open_in_memory().expect("store");
+    let mut hub = HubController::boot(HubConfig::default(), Box::new(store)).expect("boot");
+    hub.add_caldav_sources(
+        "iCloud",
+        "joe@icloud.example.com",
+        "old-app-password",
+        ContextKind::Personal,
+        vec![DiscoveredCalendar {
+            name: "Familie".into(),
+            url: "https://caldav.icloud.com/123/calendars/family/".into(),
+            color_hex: "#F5C542".into(),
+            writable: true,
+        }],
+    )
+    .expect("caldav");
+    let caldav_id = hub.config().calendar_sources[0].account_id.clone();
+
+    let commit = hub.commit_settings_account_google_reauthentication(&caldav_id, "1//new");
+
+    assert!(commit.is_err());
+    assert_eq!(
+        hub.secrets()
+            .get_secret(&caldav_secret_key(&caldav_id))
+            .expect("caldav read")
+            .as_deref(),
+        Some("old-app-password")
+    );
+    assert_eq!(
+        hub.secrets()
+            .get_secret(&google_secret_key(&caldav_id))
+            .expect("google read"),
+        None
+    );
+}
