@@ -11,6 +11,7 @@ mod icon_button;
 mod today;
 mod today_news;
 mod today_slot;
+pub(crate) mod transcript;
 mod week;
 
 pub(crate) use avatar::{ObsidianAvatarProps, obsidian_avatar};

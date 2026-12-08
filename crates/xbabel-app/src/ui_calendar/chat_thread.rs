@@ -297,12 +297,10 @@ impl XbabelHubView {
                     );
                 }
                 for item in &prepared.messages {
-                    let body_text = if item.deleted {
-                        format!("(gelöscht) {}", item.body)
-                    } else if item.edited {
-                        format!("{} (bearbeitet)", item.body)
-                    } else {
-                        item.body.clone()
+                    let Some(body_text) =
+                        super::transcript::transcript_line(item.deleted, item.edited, &item.body)
+                    else {
+                        continue;
                     };
                     let side = if item.from_self {
                         surface::MessageSide::Own
