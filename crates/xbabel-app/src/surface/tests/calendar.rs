@@ -164,3 +164,15 @@ fn calendar_obsidian_surface_uses_panel_sidebar_hairline_borders_and_champagne_n
     assert_eq!(cal.now_line_height_px, 2);
     assert_eq!(cal.mono_font_family, "JetBrains Mono");
 }
+
+#[test]
+fn calendar_period_steps_use_lucide_chevrons() {
+    assert_eq!(
+        calendar_step_icon(CalendarStep::Previous),
+        LucideIcon::ChevronLeft
+    );
+    assert_eq!(
+        calendar_step_icon(CalendarStep::Next),
+        LucideIcon::ChevronRight
+    );
+}

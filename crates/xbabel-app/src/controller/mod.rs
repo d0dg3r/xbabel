@@ -409,6 +409,7 @@ mod interface_language;
 mod notification_sound;
 mod palette;
 mod people;
+mod people_list_view;
 pub(crate) use people::{CallsPeoplePath, CallsPeopleRow, NeuerChatRow, PersonenListEntry};
 mod search;
 mod session_lifecycle;

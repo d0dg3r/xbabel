@@ -192,6 +192,46 @@ impl HubController {
         format!("{prefix}: {body}")
     }
 
+    /// Header for the open list section: its icon and how many of its rows are unread.
+    /// Counts follow the active **Context**, not the triage tab or the filter text.
+    pub fn chat_list_header(&self) -> ChatListHeader {
+        use crate::surface::LucideIcon;
+        let conversations_unread = |direct: bool| {
+            self.visible_conversations()
+                .into_iter()
+                .filter(|chat| {
+                    let in_section = if direct {
+                        matches!(chat.kind, ConversationKind::Direct | ConversationKind::Bot)
+                    } else {
+                        matches!(
+                            chat.kind,
+                            ConversationKind::Group | ConversationKind::MeetingChat
+                        )
+                    };
+                    in_section && chat.unread_count > 0
+                })
+                .count()
+        };
+        match self.section {
+            HubSection::Groups => ChatListHeader {
+                icon: LucideIcon::Users,
+                unread_rows: conversations_unread(false),
+            },
+            HubSection::Channels => ChatListHeader {
+                icon: LucideIcon::Hash,
+                unread_rows: self
+                    .visible_channels()
+                    .into_iter()
+                    .filter(|channel| channel.unread_count > 0)
+                    .count(),
+            },
+            _ => ChatListHeader {
+                icon: LucideIcon::MessageSquare,
+                unread_rows: conversations_unread(true),
+            },
+        }
+    }
+
     /// Chats rows for the active **Context** and triage filter, keeping **Provider** micro-badge and Direct email beside the preview.
     pub fn chat_list_rows(&self) -> Vec<ChatListRow> {
         self.conversation_rows_for(HubSection::Chats, |chat| {

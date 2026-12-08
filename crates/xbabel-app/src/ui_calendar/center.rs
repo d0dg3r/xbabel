@@ -69,13 +69,16 @@ impl XbabelHubView {
                         self.section_page_header().into_any_element()
                     })
                     .when(on_calendar, |el| {
-                        el.child(self.calendar_action_control(
-                            "btn-prev-period",
-                            "◀",
-                            paints[0],
-                            |this, _, _| this.hub.step_period(-1),
-                            cx,
-                        ))
+                        el.child(
+                            self.obsidian_icon_button(
+                                "btn-prev-period",
+                                surface::calendar_step_icon(surface::CalendarStep::Previous),
+                                self.hub
+                                    .calendar_step_label(surface::CalendarStep::Previous),
+                                |this, _, _| this.hub.step_period(-1),
+                                cx,
+                            ),
+                        )
                         .child(self.calendar_action_control(
                             "btn-today",
                             self.hub.calendar_jump_today(),
@@ -83,10 +86,10 @@ impl XbabelHubView {
                             |this, _, _| this.hub.jump_today(Local::now()),
                             cx,
                         ))
-                        .child(self.calendar_action_control(
+                        .child(self.obsidian_icon_button(
                             "btn-next-period",
-                            "▶",
-                            paints[2],
+                            surface::calendar_step_icon(surface::CalendarStep::Next),
+                            self.hub.calendar_step_label(surface::CalendarStep::Next),
                             |this, _, _| this.hub.step_period(1),
                             cx,
                         ))

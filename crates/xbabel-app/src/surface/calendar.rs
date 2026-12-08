@@ -126,3 +126,18 @@ pub fn calendar_chrome() -> &'static [ChromeRole] {
         ChromeRole::FilledGold,
     ]
 }
+
+/// One Calendar period step in the header.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum CalendarStep {
+    Previous,
+    Next,
+}
+
+/// The chevron icon for one Calendar period step.
+pub fn calendar_step_icon(step: CalendarStep) -> LucideIcon {
+    match step {
+        CalendarStep::Previous => LucideIcon::ChevronLeft,
+        CalendarStep::Next => LucideIcon::ChevronRight,
+    }
+}

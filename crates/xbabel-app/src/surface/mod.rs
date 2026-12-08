@@ -283,11 +283,17 @@ pub enum LucideIcon {
     ArrowLeft,
     ExternalLink,
     Plus,
+    ChevronLeft,
+    ChevronRight,
+    Bell,
+    Rss,
+    Power,
+    RefreshCw,
 }
 
 #[allow(dead_code)]
 impl LucideIcon {
-    pub fn all() -> [Self; 37] {
+    pub fn all() -> [Self; 43] {
         [
             Self::Sun,
             Self::Calendar,
@@ -326,6 +332,12 @@ impl LucideIcon {
             Self::ArrowLeft,
             Self::ExternalLink,
             Self::Plus,
+            Self::ChevronLeft,
+            Self::ChevronRight,
+            Self::Bell,
+            Self::Rss,
+            Self::Power,
+            Self::RefreshCw,
         ]
     }
 
@@ -368,6 +380,12 @@ impl LucideIcon {
             Self::ArrowLeft => "icons/lucide/arrow-left.svg",
             Self::ExternalLink => "icons/lucide/external-link.svg",
             Self::Plus => "icons/lucide/plus.svg",
+            Self::ChevronLeft => "icons/lucide/chevron-left.svg",
+            Self::ChevronRight => "icons/lucide/chevron-right.svg",
+            Self::Bell => "icons/lucide/bell.svg",
+            Self::Rss => "icons/lucide/rss.svg",
+            Self::Power => "icons/lucide/power.svg",
+            Self::RefreshCw => "icons/lucide/refresh-cw.svg",
         }
     }
 
@@ -416,6 +434,12 @@ impl LucideIcon {
             Self::ArrowLeft => include_str!("../../../../assets/icons/lucide/arrow-left.svg"),
             Self::ExternalLink => include_str!("../../../../assets/icons/lucide/external-link.svg"),
             Self::Plus => include_str!("../../../../assets/icons/lucide/plus.svg"),
+            Self::ChevronLeft => include_str!("../../../../assets/icons/lucide/chevron-left.svg"),
+            Self::ChevronRight => include_str!("../../../../assets/icons/lucide/chevron-right.svg"),
+            Self::Bell => include_str!("../../../../assets/icons/lucide/bell.svg"),
+            Self::Rss => include_str!("../../../../assets/icons/lucide/rss.svg"),
+            Self::Power => include_str!("../../../../assets/icons/lucide/power.svg"),
+            Self::RefreshCw => include_str!("../../../../assets/icons/lucide/refresh-cw.svg"),
         }
     }
 

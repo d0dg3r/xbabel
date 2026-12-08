@@ -188,3 +188,19 @@ fn presence_status_color_maps_all_presence_variants() {
         PresenceStatusRole::Offline.color()
     );
 }
+
+#[test]
+fn lucide_set_carries_the_remaining_screen_icons() {
+    for icon in [
+        LucideIcon::ChevronLeft,
+        LucideIcon::ChevronRight,
+        LucideIcon::Bell,
+        LucideIcon::Rss,
+        LucideIcon::Power,
+        LucideIcon::RefreshCw,
+    ] {
+        assert!(LucideIcon::all().contains(&icon), "{icon:?} not in all()");
+        assert!(icon.svg_str().contains("stroke-width=\"1.5\""), "{icon:?}");
+        assert!(icon.asset_path().starts_with("icons/lucide/"), "{icon:?}");
+    }
+}
