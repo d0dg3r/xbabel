@@ -472,4 +472,17 @@ impl HubController {
             }
         }
     }
+
+    /// Google refused the grant of this **Account** identity. «Erneut anmelden» fixes it.
+    pub fn settings_google_session_expired(&self, identity: &str) -> String {
+        let sign_in_again = self.settings_account_action_label(SettingsAccountAction::SignInAgain);
+        match self.interface_language {
+            InterfaceLanguage::German => format!(
+                "Die Google-Anmeldung von {identity} ist abgelaufen. In den Einstellungen meldet «{sign_in_again}» das Konto wieder an."
+            ),
+            InterfaceLanguage::English => format!(
+                "The Google sign-in of {identity} has expired. «{sign_in_again}» in Settings signs the Account back in."
+            ),
+        }
+    }
 }

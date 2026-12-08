@@ -1,0 +1,201 @@
+use super::*;
+use xbabel_calendar::google::{GoogleCalendarInfo, GoogleOAuthSecret};
+use xbabel_store::SqliteHubStore;
+
+/// The error the real Google refresh returns when Google refuses the grant.
+const REFUSED_GRANT: &str = r#"Google Token-Refresh HTTP 400: {"error":"invalid_grant","error_description":"Token has been expired or revoked."}"#;
+
+/// A Hub with one Google **Account** (`joe@work.example`) and its **CalendarSource** «Arbeit».
+fn hub_with_google_account() -> (HubController, CalendarSourceConfig) {
+    let store = SqliteHubStore::open_in_memory().expect("store");
+    let mut hub = HubController::boot(HubConfig::default(), Box::new(store)).expect("boot");
+    let added = hub
+        .add_google_calendar_sources(
+            "Google Work".into(),
+            Some("joe@work.example".into()),
+            ContextKind::Work,
+            &GoogleOAuthSecret {
+                client_id: "gcal-client-id".into(),
+                client_secret: Some("google-client-secret-value".into()),
+                refresh_token: "1//original-refresh".into(),
+                token_endpoint: None,
+            },
+            "https://www.googleapis.com/calendar/v3",
+            vec![GoogleCalendarInfo {
+                id: "primary".into(),
+                summary: "Arbeit".into(),
+                primary: true,
+                writable: true,
+                background_color: Some("#4285F4".into()),
+            }],
+        )
+        .expect("google");
+    (hub, added[0].clone())
+}
+
+fn sync_error(source: &CalendarSourceConfig, message: &str) -> SourceSyncError {
+    SourceSyncError {
+        source_id: source.id.clone(),
+        source_name: source.name.clone(),
+        message: message.into(),
+    }
+}
+
+#[test]
+fn refused_google_grant_reads_as_an_expired_sign_in() {
+    let (mut hub, source) = hub_with_google_account();
+    let error = sync_error(&source, REFUSED_GRANT);
+    hub.apply_fetched_sync(Vec::new(), 0, vec![error.clone()], 1_765_000_000)
+        .expect("apply");
+    assert_eq!(
+        hub.sync_error_shown_line(&error),
+        "Die Google-Anmeldung von joe@work.example ist abgelaufen. In den Einstellungen meldet «Erneut anmelden» das Konto wieder an."
+    );
+}
+
+#[test]
+fn refused_google_grant_reads_as_an_expired_sign_in_for_an_english_hub() {
+    let (mut hub, source) = hub_with_google_account();
+    hub.resolve_interface_language("en");
+    let error = sync_error(&source, REFUSED_GRANT);
+    hub.apply_fetched_sync(Vec::new(), 0, vec![error.clone()], 1_765_000_000)
+        .expect("apply");
+    assert_eq!(
+        hub.sync_error_shown_line(&error),
+        "The Google sign-in of joe@work.example has expired. «Sign in again» in Settings signs the Account back in."
+    );
+}
+
+#[test]
+fn expired_google_session_marks_the_account_needs_sign_in() {
+    let (mut hub, source) = hub_with_google_account();
+    hub.apply_fetched_sync(
+        Vec::new(),
+        0,
+        vec![sync_error(&source, REFUSED_GRANT)],
+        1_765_000_000,
+    )
+    .expect("apply");
+    hub.select_settings_account(source.account_id.clone());
+    let detail = hub.settings_account_detail().expect("detail");
+    assert_eq!(
+        (detail.status, detail.status_text.as_str()),
+        (SettingsAccountStatus::Warning, "Anmeldung nötig")
+    );
+}
+
+#[test]
+fn expired_google_session_banner_shows_the_expired_line() {
+    let (mut hub, source) = hub_with_google_account();
+    hub.apply_fetched_sync(
+        Vec::new(),
+        0,
+        vec![sync_error(&source, REFUSED_GRANT)],
+        1_765_000_000,
+    )
+    .expect("apply");
+    hub.select_settings_account(source.account_id.clone());
+    let detail = hub.settings_account_detail().expect("detail");
+    assert_eq!(
+        detail.error_banner.as_deref(),
+        Some(
+            "Die Google-Anmeldung von joe@work.example ist abgelaufen. In den Einstellungen meldet «Erneut anmelden» das Konto wieder an."
+        )
+    );
+}
+
+/// A Google refresh failure that is not a refused grant.
+const REFRESH_SERVER_ERROR: &str = r#"Google Token-Refresh HTTP 500: {"error":"internal_failure"}"#;
+
+#[test]
+fn other_google_refresh_failure_keeps_its_shown_message() {
+    let (mut hub, source) = hub_with_google_account();
+    let error = sync_error(&source, REFRESH_SERVER_ERROR);
+    hub.apply_fetched_sync(Vec::new(), 0, vec![error.clone()], 1_765_000_000)
+        .expect("apply");
+    assert_eq!(
+        hub.sync_error_shown_line(&error),
+        r#"Google Token-Refresh HTTP 500: {"error":"internal_failure"}"#
+    );
+}
+
+#[test]
+fn other_google_refresh_failure_keeps_the_sync_error_status() {
+    let (mut hub, source) = hub_with_google_account();
+    hub.apply_fetched_sync(
+        Vec::new(),
+        0,
+        vec![sync_error(&source, REFRESH_SERVER_ERROR)],
+        1_765_000_000,
+    )
+    .expect("apply");
+    hub.select_settings_account(source.account_id.clone());
+    let detail = hub.settings_account_detail().expect("detail");
+    assert_eq!(
+        (detail.status, detail.status_text.as_str()),
+        (SettingsAccountStatus::Error, "Sync-Fehler")
+    );
+}
+
+#[test]
+fn expired_google_session_keeps_the_cached_events_listed() {
+    let (mut hub, source) = hub_with_google_account();
+    let standup = UnifiedEvent {
+        id: "ev-google-standup".into(),
+        title: "Standup".into(),
+        start_epoch_secs: 1_765_000_000,
+        end_epoch_secs: 1_765_001_800,
+        source_accounts: vec![source.account_id.clone()],
+        source_ids: vec![source.id.clone()],
+        ..UnifiedEvent::default()
+    };
+    hub.apply_fetched_sync(vec![standup], 1, Vec::new(), 1_764_990_000)
+        .expect("first sync");
+    hub.apply_fetched_sync(
+        Vec::new(),
+        0,
+        vec![sync_error(&source, REFUSED_GRANT)],
+        1_765_000_000,
+    )
+    .expect("refused sync");
+    let listed: Vec<&str> = hub
+        .visible_events()
+        .into_iter()
+        .map(|event| event.id.as_str())
+        .collect();
+    assert_eq!(listed, vec!["ev-google-standup"]);
+}
+
+#[test]
+fn sync_without_the_refusal_clears_the_needs_sign_in_status() {
+    let (mut hub, source) = hub_with_google_account();
+    hub.apply_fetched_sync(
+        Vec::new(),
+        0,
+        vec![sync_error(&source, REFUSED_GRANT)],
+        1_765_000_000,
+    )
+    .expect("refused sync");
+    hub.apply_fetched_sync(Vec::new(), 1, Vec::new(), 1_765_000_300)
+        .expect("clean sync");
+    hub.select_settings_account(source.account_id.clone());
+    let detail = hub.settings_account_detail().expect("detail");
+    assert_eq!(
+        (detail.status, detail.status_text.as_str()),
+        (SettingsAccountStatus::Ok, "Bereit")
+    );
+}
+
+#[test]
+fn sync_without_the_refusal_clears_the_expired_line() {
+    let (mut hub, source) = hub_with_google_account();
+    let refused = sync_error(&source, REFUSED_GRANT);
+    hub.apply_fetched_sync(Vec::new(), 0, vec![refused.clone()], 1_765_000_000)
+        .expect("refused sync");
+    hub.apply_fetched_sync(Vec::new(), 1, Vec::new(), 1_765_000_300)
+        .expect("clean sync");
+    assert_eq!(
+        hub.sync_error_shown_line(&refused),
+        hub.settings_shown_message(REFUSED_GRANT)
+    );
+}

@@ -1017,13 +1017,12 @@ impl HubController {
                     .iter()
                     .any(|source| source.id == source_id && &source.account_id == account_id)
         };
-        if let Some(message) = self
+        if let Some(error) = self
             .last_sync_errors
             .iter()
             .find(|error| owns_source(&error.source_id))
-            .map(|error| error.message.as_str())
         {
-            return Some(self.settings_shown_message(message));
+            return Some(self.sync_error_shown_line(error));
         }
         if let Some(message) = self.teams_start_errors.get(account_id) {
             return Some(self.settings_shown_message(message));
@@ -1485,19 +1484,12 @@ impl HubController {
                     .iter()
                     .any(|source| source.id == source_id && &source.account_id == account_id)
         };
-        if self
+        let has_sync_error = self
             .last_sync_errors
             .iter()
-            .any(|error| owns_source(&error.source_id))
-        {
-            return (
-                SettingsAccountStatus::Error,
-                match self.interface_language {
-                    InterfaceLanguage::German => "Sync-Fehler",
-                    InterfaceLanguage::English => "Sync error",
-                }
-                .into(),
-            );
+            .any(|error| owns_source(&error.source_id));
+        if let Some(status) = self.sync_status_for_account(account_id, has_sync_error) {
+            return status;
         }
         if let Some(endpoint) = self
             .config

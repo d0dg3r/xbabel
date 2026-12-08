@@ -595,13 +595,7 @@ impl XbabelHubView {
             .when(!sync_errors.is_empty(), |el| {
                 let msg = sync_errors
                     .iter()
-                    .map(|e| {
-                        format!(
-                            "{}: {}",
-                            e.source_name,
-                            self.hub.settings_shown_message(&e.message)
-                        )
-                    })
+                    .map(|e| format!("{}: {}", e.source_name, self.hub.sync_error_shown_line(e)))
                     .collect::<Vec<_>>()
                     .join(" | ");
                 let error = surface::chrome_status(

@@ -330,7 +330,11 @@ pub fn is_refused_google_grant(message: &str) -> bool {
     };
     serde_json::from_str::<serde_json::Value>(body)
         .ok()
-        .and_then(|json| json.get("error")?.as_str().map(|error| error == "invalid_grant"))
+        .and_then(|json| {
+            json.get("error")?
+                .as_str()
+                .map(|error| error == "invalid_grant")
+        })
         .unwrap_or(false)
 }
 

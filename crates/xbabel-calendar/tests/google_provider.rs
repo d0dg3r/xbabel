@@ -9,9 +9,9 @@ use serde_json::json;
 use sha2::{Digest, Sha256};
 use xbabel_calendar::google::{
     GoogleEventWrite, GoogleOAuthSecret, OAuthLoopbackListener, PkceSession,
-    discover_google_calendars, exchange_pkce_code, fetch_google_events,
-    google_calendar_source_url, is_refused_google_grant, parse_oauth_callback_request,
-    refresh_access_token, rsvp_google_event, upsert_google_event,
+    discover_google_calendars, exchange_pkce_code, fetch_google_events, google_calendar_source_url,
+    is_refused_google_grant, parse_oauth_callback_request, refresh_access_token, rsvp_google_event,
+    upsert_google_event,
 };
 use xbabel_calendar::{SourceEventRecord, merge_calendar_events};
 use xbabel_core::{AccountId, CalendarSourceKind, MeetingPlatform, RsvpStatus};
