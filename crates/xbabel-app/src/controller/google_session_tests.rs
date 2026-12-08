@@ -254,3 +254,23 @@ fn refused_grant_under_seven_days_old_reads_as_revoked_access_for_an_english_hub
         "Google revoked the access of joe@work.example. «Sign in again» in Settings signs the Account back in."
     );
 }
+
+#[test]
+fn refused_grant_keeps_the_age_of_its_first_refusal() {
+    let granted_at = REFUSED_AT - 2 * 24 * 60 * 60;
+    let (mut hub, source) = hub_with_google_grant_granted_at(Some(granted_at));
+    let error = sync_error(&source, REFUSED_GRANT);
+    hub.apply_fetched_sync(Vec::new(), 0, vec![error.clone()], REFUSED_AT)
+        .expect("first refusal");
+    hub.apply_fetched_sync(
+        Vec::new(),
+        0,
+        vec![error.clone()],
+        granted_at + 8 * 24 * 60 * 60,
+    )
+    .expect("later refusal");
+    assert_eq!(
+        hub.sync_error_shown_line(&error),
+        "Google hat den Zugriff von joe@work.example widerrufen. In den Einstellungen meldet «Erneut anmelden» das Konto wieder an."
+    );
+}

@@ -41,19 +41,28 @@ impl HubController {
         }
     }
 
-    /// Marks each Google **Account** whose grant this sync refused. A sync without the
-    /// refusal clears the mark of that **Account**.
+    /// Marks each Google **Account** whose grant this sync refused. While the **Account**
+    /// stays expired, the mark keeps the sync time of the first refusal, so the age of the
+    /// grant is its age when Google first refused it. A sync without the refusal clears the
+    /// mark of that **Account**.
     pub(super) fn record_google_session_refusals(
         &mut self,
         errors: &[SourceSyncError],
         now_epoch_secs: i64,
     ) {
-        self.expired_google_sessions = errors
+        let expired = errors
             .iter()
             .filter(|error| is_refused_google_grant(&error.message))
             .filter_map(|error| self.google_account_of_source(&error.source_id))
-            .map(|account_id| (account_id, now_epoch_secs))
+            .map(|account_id| {
+                let refused_at = self
+                    .expired_google_sessions
+                    .get(&account_id)
+                    .map_or(now_epoch_secs, |&first| first.min(now_epoch_secs));
+                (account_id, refused_at)
+            })
             .collect();
+        self.expired_google_sessions = expired;
     }
 
     /// Sync status of an **Account** row. An expired Google **Session** is «Anmeldung nötig»
