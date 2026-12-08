@@ -6,7 +6,7 @@
 
 **Touches:** `crates/xbabel-jitsi/`, `crates/xbabel-core/src/domain.rs`, `crates/xbabel-app/src/controller/stage.rs`, `crates/xbabel-app/src/controller/chats/call_media.rs`, `crates/xbabel-app/src/ui_stage.rs`
 
-**Status:** ready-for-agent
+**Status:** claimed
 
 - [ ] **Provider** `xbabel-jitsi`: a pure classifier maps each captured stanza to its outcome. The cases are MUC `not-authorized` → `PasswordRequired`; `registration-required` with `<lobbyroom>` → `Lobby`; `registration-required` with `<waiting-for-host/>` → `WaitingForHost`; `<client-requirements action="reject">` with a hard missing feature → `ClientRefused` (with the feature names); a conference-request `not-authorized` or `authentication=true` → `SignInRequired`; a `vnode` → `Unsupported`; a **Participant** presence with `jitsi_participant_e2ee.enabled=true` or the feature `https://jitsi.org/meet/e2ee` → `E2ee`.
 - [ ] **Hub**: each fallback outcome ends the native **Call** (no live **Call** remains) and opens the **MeetingStage** for the same URL through `open_stage_in_context`. Tested headless with a fake provider emitting each outcome and `FakeStage`.
