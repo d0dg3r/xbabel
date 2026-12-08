@@ -6,7 +6,7 @@
 
 **Touches:** `crates/xbabel-calendar/src/google.rs`, `crates/xbabel-calendar/tests/google_provider.rs`, `crates/xbabel-app/src/controller/google_session.rs`, `crates/xbabel-app/src/controller/settings.rs`, `crates/xbabel-app/src/controller/settings_accounts.rs`, `crates/xbabel-app/src/controller/mod.rs`, `crates/xbabel-app/src/controller/interface_language/copy_google.rs`, `crates/xbabel-app/src/ui_calendar/center.rs`
 
-**Status:** ready-for-agent
+**Status:** claimed
 
 - [ ] Provider `xbabel-calendar`: one public function classifies a Google sync error as a refused grant. It is true for the error that `refresh_access_token` returns when a local HTTP server answers 400 with `{"error":"invalid_grant"}`, and false for 401, 500, and a refused connection.
 - [ ] **Hub**: after `apply_fetched_sync` with that error on a Google **CalendarSource**, the **Hub**'s shown line for that sync error names the **Account** identity, says the Google sign-in expired, and names «Erneut anmelden». It contains no JSON and no token. German and English both, Swiss spelling.
