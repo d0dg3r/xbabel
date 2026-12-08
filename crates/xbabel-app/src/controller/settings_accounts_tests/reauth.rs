@@ -597,6 +597,18 @@ fn google_reauthentication_form_is_a_browser_sign_in_with_the_stored_client() {
 }
 
 #[test]
+fn google_reauthentication_form_debug_omits_the_client_secret() {
+    let (hub, google_id) = hub_with_google_account();
+
+    let form = hub
+        .settings_account_reauthentication_form(&google_id)
+        .expect("google form");
+
+    let printed = format!("{form:?}");
+    assert!(!printed.contains("google-client-secret-value"), "{printed}");
+}
+
+#[test]
 fn caldav_reauthentication_form_keeps_the_secret_field() {
     use xbabel_calendar::caldav::DiscoveredCalendar;
 

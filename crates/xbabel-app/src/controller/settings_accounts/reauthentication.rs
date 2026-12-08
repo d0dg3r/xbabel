@@ -8,8 +8,8 @@ pub struct SettingsAccountReauthenticationForm {
     pub kind: SettingsAccountReauthenticationKind,
 }
 
-/// How the shell signs an **Account** in again.
-#[derive(Debug, Clone, PartialEq, Eq)]
+/// How the shell signs an **Account** in again. `Debug` prints the client secret redacted.
+#[derive(Clone, PartialEq, Eq)]
 pub enum SettingsAccountReauthenticationKind {
     /// The shell asks for a new keyring secret (CalDAV, IMAP, SIP, …).
     Secret,
@@ -18,6 +18,25 @@ pub enum SettingsAccountReauthenticationKind {
         client_id: String,
         client_secret: Option<String>,
     },
+}
+
+impl std::fmt::Debug for SettingsAccountReauthenticationKind {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        match self {
+            Self::Secret => f.write_str("Secret"),
+            Self::GoogleBrowserSignIn {
+                client_id,
+                client_secret,
+            } => f
+                .debug_struct("GoogleBrowserSignIn")
+                .field("client_id", client_id)
+                .field(
+                    "client_secret",
+                    &client_secret.as_ref().map(|_| "<redacted>"),
+                )
+                .finish(),
+        }
+    }
 }
 
 impl HubController {
