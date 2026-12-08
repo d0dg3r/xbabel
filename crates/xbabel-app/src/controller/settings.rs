@@ -1082,7 +1082,7 @@ impl HubController {
         )?;
         self.last_sync_epoch_secs = Some(now_epoch_secs);
         self.last_sync_errors = report.errors.clone();
-        self.record_google_session_refusals(&report.errors, now_epoch_secs);
+        self.record_google_session_refusals(now_epoch_secs);
         self.refresh_from_store()?;
         Ok(report)
     }
@@ -1100,7 +1100,7 @@ impl HubController {
         }
         self.last_sync_epoch_secs = Some(now_epoch_secs);
         self.last_sync_errors = errors.clone();
-        self.record_google_session_refusals(&errors, now_epoch_secs);
+        self.record_google_session_refusals(now_epoch_secs);
         self.refresh_from_store()?;
         Ok(SyncReport {
             synced_sources,

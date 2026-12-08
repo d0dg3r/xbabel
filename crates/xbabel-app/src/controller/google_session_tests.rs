@@ -274,3 +274,32 @@ fn refused_grant_keeps_the_age_of_its_first_refusal() {
         "Google hat den Zugriff von joe@work.example widerrufen. In den Einstellungen meldet «Erneut anmelden» das Konto wieder an."
     );
 }
+
+/// A Google **Account** signed in again at `REFUSED_AT + 600` while a sync that started at
+/// `REFUSED_AT + 300` still held the old grant; that sync then reports the old refusal.
+fn hub_with_a_refusal_from_a_sync_started_before_the_sign_in_again() -> (HubController, AccountId) {
+    let (mut hub, source) = hub_with_google_account();
+    let error = sync_error(&source, REFUSED_GRANT);
+    hub.apply_fetched_sync(Vec::new(), 0, vec![error.clone()], REFUSED_AT)
+        .expect("first refusal");
+    hub.commit_settings_account_google_reauthentication(
+        &source.account_id,
+        "1//signed-in-again",
+        REFUSED_AT + 600,
+    )
+    .expect("sign in again");
+    hub.apply_fetched_sync(Vec::new(), 0, vec![error], REFUSED_AT + 300)
+        .expect("sync started before the sign-in again");
+    (hub, source.account_id)
+}
+
+#[test]
+fn refusal_from_a_sync_started_before_the_sign_in_again_keeps_the_account_ready() {
+    let (mut hub, account_id) = hub_with_a_refusal_from_a_sync_started_before_the_sign_in_again();
+    hub.select_settings_account(account_id);
+    let detail = hub.settings_account_detail().expect("detail");
+    assert_eq!(
+        (detail.status, detail.status_text.as_str()),
+        (SettingsAccountStatus::Ok, "Bereit")
+    );
+}

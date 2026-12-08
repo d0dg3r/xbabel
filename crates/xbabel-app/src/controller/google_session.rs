@@ -41,16 +41,20 @@ impl HubController {
         }
     }
 
-    /// Marks each Google **Account** whose grant this sync refused. While the **Account**
+    /// Marks each Google **Account** whose grant the last sync refused. While the **Account**
     /// stays expired, the mark keeps the sync time of the first refusal, so the age of the
     /// grant is its age when Google first refused it. A sync without the refusal clears the
-    /// mark of that **Account**.
-    pub(super) fn record_google_session_refusals(
-        &mut self,
-        errors: &[SourceSyncError],
-        now_epoch_secs: i64,
-    ) {
-        let expired = errors
+    /// mark of that **Account**. A refusal from a sync that started before the **Account**
+    /// was signed in again refused the old grant: it neither marks nor stays a sync error.
+    pub(super) fn record_google_session_refusals(&mut self, sync_started_epoch_secs: i64) {
+        let errors = std::mem::take(&mut self.last_sync_errors);
+        let current: Vec<SourceSyncError> = errors
+            .into_iter()
+            .filter(|error| !self.refused_an_older_grant(error, sync_started_epoch_secs))
+            .collect();
+        self.last_sync_errors = current;
+        let expired = self
+            .last_sync_errors
             .iter()
             .filter(|error| is_refused_google_grant(&error.message))
             .filter_map(|error| self.google_account_of_source(&error.source_id))
@@ -58,11 +62,28 @@ impl HubController {
                 let refused_at = self
                     .expired_google_sessions
                     .get(&account_id)
-                    .map_or(now_epoch_secs, |&first| first.min(now_epoch_secs));
+                    .map_or(sync_started_epoch_secs, |&first| {
+                        first.min(sync_started_epoch_secs)
+                    });
                 (account_id, refused_at)
             })
             .collect();
         self.expired_google_sessions = expired;
+    }
+
+    /// Whether this refused grant is older than the grant the **Account** holds now: the
+    /// sync started before the grant time of the stored grant.
+    fn refused_an_older_grant(
+        &self,
+        error: &SourceSyncError,
+        sync_started_epoch_secs: i64,
+    ) -> bool {
+        is_refused_google_grant(&error.message)
+            && self
+                .google_account_of_source(&error.source_id)
+                .and_then(|account_id| self.stored_google_grant(&account_id))
+                .and_then(|grant| grant.granted_at_epoch_secs)
+                .is_some_and(|granted_at| granted_at > sync_started_epoch_secs)
     }
 
     /// A successful sign-in again: the expired Google **Session** of this **Account** clears
