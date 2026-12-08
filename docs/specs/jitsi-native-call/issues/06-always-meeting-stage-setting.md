@@ -6,7 +6,7 @@
 
 **Touches:** `crates/xbabel-store/src/config.rs`, `crates/xbabel-app/src/controller/settings.rs`, `crates/xbabel-app/src/controller/stage.rs`, `crates/xbabel-app/src/ui_settings/pages.rs`
 
-**Status:** ready-for-agent
+**Status:** claimed
 
 - [ ] `xbabel-store` `HubConfig` gets the boolean, defaulting to off when absent from an existing config.
 - [ ] **Hub**: a getter and setter pair on `HubController` (pattern `hub_mirror_self_view`) persists it.
