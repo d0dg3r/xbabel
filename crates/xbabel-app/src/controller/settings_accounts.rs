@@ -5,6 +5,8 @@ use xbabel_sip::sip_secret_key;
 use xbabel_slack::slack_secret_key;
 use xbabel_talk::talk_secret_key;
 
+mod reauthentication;
+
 /// One **Settings** **Account** row in the Master list.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct SettingsAccountSummary {
@@ -270,22 +272,6 @@ impl HubController {
             mail_sources,
             address_book_sources,
         })
-    }
-
-    /// Fixed-identity form when this **Account** can replace a keyring secret or OAuth grant.
-    pub fn settings_account_reauthentication_form(
-        &self,
-        account_id: &AccountId,
-    ) -> Option<SettingsAccountReauthenticationForm> {
-        if !self.account_offers_reauthentication(account_id) {
-            return None;
-        }
-        let identity = self
-            .collect_settings_account_summaries()
-            .into_iter()
-            .find(|summary| &summary.account_id == account_id)?
-            .identity;
-        Some(SettingsAccountReauthenticationForm { identity })
     }
 
     /// The armed removal question, in the active **InterfaceLanguage**.
@@ -617,132 +603,6 @@ impl HubController {
             self.clear_settings_account_selection();
         }
         Ok(())
-    }
-
-    /// Replace the keyring secret or OAuth grant for an existing **Account** id.
-    pub fn commit_settings_account_reauthentication(
-        &mut self,
-        account_id: &AccountId,
-        secret: &str,
-    ) -> Result<(), StoreError> {
-        let secret = secret.trim();
-        if secret.is_empty() || !self.account_offers_reauthentication(account_id) {
-            return Err(StoreError::new(
-                self.settings_reauthentication_unavailable(),
-            ));
-        }
-        for key in self.credential_secret_keys(account_id) {
-            let Some(existing) = self
-                .secrets
-                .get_secret(&key)?
-                .filter(|value| !value.is_empty())
-            else {
-                continue;
-            };
-            if let Some(grant) = replaced_oauth_grant(&existing, secret) {
-                self.secrets.set_secret(&key, &grant)?;
-            } else {
-                self.secrets.set_secret(&key, secret)?;
-            }
-        }
-        Ok(())
-    }
-
-    fn account_offers_reauthentication(&self, account_id: &AccountId) -> bool {
-        let Some(summary) = self
-            .collect_settings_account_summaries()
-            .into_iter()
-            .find(|summary| &summary.account_id == account_id)
-        else {
-            return false;
-        };
-        let provider = self.studio_provider_for_summary(&summary);
-        if matches!(
-            provider,
-            StudioProvider::TeamsOrg
-                | StudioProvider::TeamsPersonal
-                | StudioProvider::Ics
-                | StudioProvider::Plugin
-        ) {
-            return false;
-        }
-        self.credential_secret_keys(account_id)
-            .iter()
-            .any(|key| self.secret_is_present(key))
-    }
-
-    /// The one keyring credential this **Account** can replace.
-    /// A Google grant is that one secret; client id and client secret stay inside it.
-    fn credential_secret_keys(&self, account_id: &AccountId) -> Vec<String> {
-        let Some(summary) = self
-            .collect_settings_account_summaries()
-            .into_iter()
-            .find(|summary| &summary.account_id == account_id)
-        else {
-            return Vec::new();
-        };
-        match self.studio_provider_for_summary(&summary) {
-            StudioProvider::Google => vec![google_secret_key(account_id)],
-            StudioProvider::AppleIcloud
-            | StudioProvider::Nextcloud
-            | StudioProvider::CustomCaldav => {
-                vec![caldav_secret_key(account_id)]
-            }
-            StudioProvider::Sip => self
-                .config
-                .sip_endpoints
-                .iter()
-                .filter(|endpoint| &endpoint.account_id == account_id)
-                .map(|endpoint| sip_secret_key(account_id, &endpoint.id))
-                .collect(),
-            StudioProvider::Imap => self
-                .config
-                .mail_sources
-                .iter()
-                .filter(|source| &source.account_id == account_id)
-                .map(|source| imap_secret_key(account_id, &source.id))
-                .collect(),
-            StudioProvider::CardDav => self
-                .config
-                .address_book_sources
-                .iter()
-                .filter(|source| &source.account_id == account_id)
-                .map(|source| carddav_secret_key(account_id, &source.id))
-                .collect(),
-            StudioProvider::Matrix => self
-                .config
-                .matrix_accounts
-                .iter()
-                .filter(|account| &account.account_id == account_id)
-                .map(|account| matrix_secret_key(account_id, &account.id))
-                .collect(),
-            StudioProvider::Slack => self
-                .config
-                .slack_accounts
-                .iter()
-                .filter(|account| &account.account_id == account_id)
-                .map(|account| slack_secret_key(account_id, &account.id))
-                .collect(),
-            StudioProvider::Talk => self
-                .config
-                .talk_accounts
-                .iter()
-                .filter(|account| &account.account_id == account_id)
-                .map(|account| talk_secret_key(account_id, &account.id))
-                .collect(),
-            StudioProvider::TeamsOrg
-            | StudioProvider::TeamsPersonal
-            | StudioProvider::Ics
-            | StudioProvider::Plugin => Vec::new(),
-        }
-    }
-
-    fn secret_is_present(&self, key: &str) -> bool {
-        self.secrets
-            .get_secret(key)
-            .ok()
-            .flatten()
-            .is_some_and(|value| !value.is_empty())
     }
 
     pub(crate) fn replaceable_secret_keys(&self, account_id: &AccountId) -> Vec<String> {
@@ -1861,15 +1721,6 @@ impl HubController {
             _ => String::new(),
         }
     }
-}
-
-fn replaced_oauth_grant(existing: &str, refresh_token: &str) -> Option<String> {
-    let mut grant: GoogleOAuthSecret = serde_json::from_str(existing).ok()?;
-    if grant.client_id.is_empty() {
-        return None;
-    }
-    grant.refresh_token = refresh_token.to_string();
-    serde_json::to_string(&grant).ok()
 }
 
 impl StudioProvider {

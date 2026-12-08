@@ -9,7 +9,7 @@ crates/xbabel-app/src/controller/catalog.rs 1232
 crates/xbabel-app/src/controller/catalog_calendar.rs 1510
 crates/xbabel-app/src/controller/people.rs 1746
 crates/xbabel-app/src/controller/session_lifecycle.rs 1256
-crates/xbabel-app/src/controller/settings_accounts.rs 2024
+crates/xbabel-app/src/controller/settings_accounts.rs 1875
 crates/xbabel-app/src/main.rs 2293
 crates/xbabel-teams/src/org_call.rs 1614
 crates/xbabel-teams/src/org_chat/mod.rs 1341

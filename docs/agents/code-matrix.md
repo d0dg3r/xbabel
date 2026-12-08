@@ -39,7 +39,7 @@ Geschwister, die es noch nicht gibt, sind der Ort für den nächsten Change. Sie
 | Entwürfe | [`controller/drafts.rs`](../../crates/xbabel-app/src/controller/drafts.rs) | unter 1200. Vor dem Anhängen `wc -l` |
 | Settings-Fläche | [`controller/settings.rs`](../../crates/xbabel-app/src/controller/settings.rs) | unter 1200. Vor dem Anhängen `wc -l` |
 | Settings-Bereiche | [`controller/settings_areas.rs`](../../crates/xbabel-app/src/controller/settings_areas.rs) | unter 1200. Vor dem Anhängen `wc -l` |
-| Konto-Liste und Konto-Commit | [`controller/settings_accounts.rs`](../../crates/xbabel-app/src/controller/settings_accounts.rs) | Tests in `controller/settings_accounts_tests/`. Produktion bleibt diese Datei |
+| Konto-Liste und Konto-Commit | [`controller/settings_accounts.rs`](../../crates/xbabel-app/src/controller/settings_accounts.rs) | Tests in `controller/settings_accounts_tests/`. Erneut anmelden (Angebot, Formular, Commit, Google-Grant) nach `controller/settings_accounts/reauthentication.rs`, Tests in `settings_accounts_tests/reauth.rs`. Sonst bleibt Produktion diese Datei |
 | Settings-Katalog, Studio, Sync | `controller/settings_catalog.rs`, `settings_studio.rs`, `settings_sync.rs` | — |
 | Satzkatalog InterfaceLanguage | [`controller/interface_language/`](../../crates/xbabel-app/src/controller/interface_language/) | `copy_google.rs`, `copy_chat_accounts.rs`, `copy_calendar.rs`, `copy_teams.rs`, `copy_hub.rs`. Methodenname bleibt der Schlüssel |
 | Teams-Session, Start, Graph | [`controller/session_lifecycle.rs`](../../crates/xbabel-app/src/controller/session_lifecycle.rs) | Tests in `controller/session_lifecycle_tests/`. Produktion bleibt diese Datei |
