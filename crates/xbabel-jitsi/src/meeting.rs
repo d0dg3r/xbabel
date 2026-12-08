@@ -16,6 +16,7 @@ use crate::sources::expand_json_sources;
 use calling::audio_io::AudioMode;
 
 const FOCUS_ATTEMPTS: u32 = 10;
+const ACCEPT_ID: &str = "session-accept-1";
 
 pub(crate) struct Meeting {
     xmpp: Xmpp,
@@ -69,6 +70,26 @@ pub(crate) async fn run(
     }
     meeting.xmpp.send(meeting.presence(true));
     meeting.serve(commands).await;
+}
+
+fn disco_info_result(to: &str, id: &str, node: Option<&str>) -> String {
+    let mut query = B::new("query")
+        .a("xmlns", ns::DISCO_INFO)
+        .opt("node", node)
+        .c(B::new("identity")
+            .a("category", "client")
+            .a("type", "web")
+            .a("name", caps::IDENTITY_NAME));
+    for f in caps::FEATURES {
+        query = query.c(B::new("feature").a("var", *f));
+    }
+    B::new("iq")
+        .a("xmlns", ns::CLIENT)
+        .a("type", "result")
+        .a("to", to)
+        .a("id", id)
+        .c(query)
+        .s()
 }
 
 fn fail(events: &mpsc::UnboundedSender<CallEvent>, err: String) {
@@ -173,10 +194,17 @@ impl Meeting {
 
     async fn on_iq(&mut self, e: &Elem) {
         let ty = e.a("type");
+        if ty == "result" && e.a("id") == ACCEPT_ID {
+            let _ = self.events.send(CallEvent::State(CallState::Connected));
+        }
         if ty == "result" || ty == "error" {
             return;
         }
         let from = e.a("from").to_string();
+        if let Some(q) = e.child_ns("query", ns::DISCO_INFO) {
+            self.xmpp.send(disco_info_result(&from, e.a("id"), q.attr("node")));
+            return;
+        }
         self.xmpp.send(self.iq_result(&from, e.a("id")));
         let Some(jingle) = e.child_ns("jingle", ns::JINGLE) else {
             return;
@@ -201,7 +229,7 @@ impl Meeting {
         };
         let sid = jingle.a("sid").to_string();
         let accept = format!(
-            r#"<iq xmlns="jabber:client" type="set" to="{to}" id="accept-1"><jingle xmlns="{jns}" action="session-accept" initiator="{init}" responder="{me}" sid="{sid}">{body}</jingle></iq>"#,
+            r#"<iq xmlns="jabber:client" type="set" to="{to}" id="{ACCEPT_ID}"><jingle xmlns="{jns}" action="session-accept" initiator="{init}" responder="{me}" sid="{sid}">{body}</jingle></iq>"#,
             to = esc(from),
             jns = ns::JINGLE,
             init = esc(jingle.attr("initiator").unwrap_or(from)),

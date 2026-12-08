@@ -1,4 +1,4 @@
-use xbabel_core::CallProvider;
+use xbabel_core::{CallProvider, CallState};
 use xbabel_jitsi::xml::Elem;
 
 use crate::support::{DOCKER_CONFIG_JS, ENDPOINT, Harness, MEETING_URL};
@@ -60,4 +60,15 @@ fn session_accept_carries_the_sctp_bridge_channel() {
         .and_then(|t| t.child("sctpmap"));
 
     assert_eq!(sctp.map(|s| s.a("number")), Some("5000"));
+}
+
+#[test]
+fn the_call_is_connected_once_the_focus_acknowledges_session_accept() {
+    let mut h = Harness::new(Some(DOCKER_CONFIG_JS));
+    h.provider.join_meeting(MEETING_URL).unwrap();
+    let mut link = h.accept_link();
+
+    link.connected(&mut h);
+
+    assert_eq!(h.provider.call_state(), Some(CallState::Connected));
 }

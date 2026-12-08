@@ -245,3 +245,22 @@ impl ServerLink {
         accept.child("jingle").unwrap().clone()
     }
 }
+
+impl ServerLink {
+    /// Join, accept the session and acknowledge the `session-accept` as Jicofo does.
+    pub fn connected(&mut self, h: &mut Harness) -> xbabel_jitsi::xml::Elem {
+        self.up_to_muc_join(h);
+        self.send(SESSION_INITIATE);
+        let accept = self.expect_where(h, "iq", |e| {
+            e.child("jingle").is_some_and(|j| j.a("action") == "session-accept")
+        });
+        self.send(&format!(
+            r#"<iq xmlns="jabber:client" type="result" from="{ROOM_JID}/focus" to="{BOUND_JID}" id="{}"/>"#,
+            accept.a("id")
+        ));
+        h.events_until(|e| {
+            matches!(e, CallEvent::State(xbabel_core::CallState::Connected))
+        });
+        accept
+    }
+}
