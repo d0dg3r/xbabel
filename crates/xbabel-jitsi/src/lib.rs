@@ -4,6 +4,7 @@ pub mod answer;
 mod bridge;
 pub mod caps;
 pub mod deployment;
+mod live_ports;
 mod login;
 mod media;
 mod meeting;
@@ -16,5 +17,6 @@ pub mod xml;
 
 pub use bridge::NOT_JITSI;
 pub use calling::audio_io::AudioMode;
+pub use live_ports::{HttpConfigSource, WebSocketTransport};
 pub use ports::{BoxFuture, ConfigSource, FrameLink, JitsiPorts, XmppTransport};
 pub use provider::{JitsiCallProvider, JitsiJoinOptions};

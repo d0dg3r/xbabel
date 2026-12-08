@@ -76,3 +76,15 @@ fn a_session_initiate_from_a_non_focus_occupant_is_declined() {
     assert_eq!(jingle.a("sid"), "p2psid");
     assert!(jingle.child("reason").and_then(|r| r.child("decline")).is_some());
 }
+
+#[test]
+fn a_session_terminate_from_the_focus_ends_the_call() {
+    let (mut h, link) = connected();
+
+    link.send(&format!(
+        r#"<iq xmlns="jabber:client" type="set" from="{ROOM_JID}/focus" to="{BOUND_JID}" id="term-1"><jingle xmlns="urn:xmpp:jingle:1" action="session-terminate" sid="7ttpb1b9d1ndo"><reason><success/></reason></jingle></iq>"#
+    ));
+
+    h.events_until(|e| matches!(e, CallEvent::State(CallState::Ended)));
+    assert_eq!(h.provider.call_state(), Some(CallState::Ended));
+}

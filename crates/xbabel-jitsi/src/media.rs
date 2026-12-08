@@ -106,6 +106,35 @@ impl MediaSession {
         }
     }
 
+    /// Change the remote description and renegotiate locally (SRD, answer, SLD).
+    pub async fn update_remote(
+        &mut self,
+        change: impl FnOnce(&mut RemoteSdp) -> usize,
+    ) -> Result<(), String> {
+        if change(&mut self.remote) == 0 {
+            return Ok(());
+        }
+        let offer = SessionDescription::parse(&self.remote.render(), SdpType::Offer)
+            .map_err(|e| format!("Jitsi-Quellen unlesbar: {e:?}"))?;
+        self.pc
+            .set_remote_description(offer)
+            .await
+            .map_err(|e| format!("Jitsi-Quellen abgelehnt: {e:?}"))?;
+        let answer = self
+            .pc
+            .create_answer(Default::default())
+            .await
+            .map_err(|e| format!("Antwort: {e:?}"))?;
+        self.pc
+            .set_local_description(answer)
+            .await
+            .map_err(|e| format!("Antwort gesetzt: {e:?}"))
+    }
+
+    pub fn send_bridge(&self, message: &str) {
+        let _ = self.bridge.send(message.as_bytes(), false);
+    }
+
     pub async fn close(mut self) {
         self.bridge.close();
         self.pc.close();

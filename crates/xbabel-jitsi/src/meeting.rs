@@ -12,11 +12,18 @@ use crate::provider::JitsiJoinOptions;
 use crate::xml::{B, Elem, esc};
 use crate::answer::answer_to_jingle;
 use crate::media::{MediaEvent, MediaSession};
+use crate::remote_sdp::RemoteSdp;
 use crate::sources::expand_json_sources;
 use calling::audio_io::AudioMode;
 
 const FOCUS_ATTEMPTS: u32 = 10;
 const ACCEPT_ID: &str = "session-accept-1";
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum Flow {
+    Going,
+    Ended,
+}
 
 pub(crate) struct Meeting {
     xmpp: Xmpp,
@@ -149,11 +156,15 @@ impl Meeting {
                         let _ = self.events.send(CallEvent::State(CallState::Ended));
                         return;
                     };
-                    if e.name == "iq" {
-                        self.on_iq(&e).await;
+                    if e.name == "iq" && self.on_iq(&e).await == Flow::Ended {
+                        return;
                     }
                 }
-                Some(_ev) = self.media_rx.recv() => {}
+                Some(ev) = self.media_rx.recv() => {
+                    if let Some(message) = self.on_media(ev) {
+                        self.update_sources(|r| r.apply_source_map(&message)).await;
+                    }
+                }
                 cmd = commands.recv() => {
                     match cmd {
                         Some(CallCommand::SetMuted(muted)) => self.set_muted(muted),
@@ -227,6 +238,31 @@ impl Meeting {
         let _ = self.events.send(CallEvent::State(CallState::Ended));
     }
 
+    /// Apply a remote source change and renegotiate locally; nothing goes back to Jicofo.
+    async fn update_sources(&mut self, change: impl FnOnce(&mut RemoteSdp) -> usize) {
+        let Some(jingle) = self.media.as_mut() else {
+            return;
+        };
+        if let Err(err) = jingle.session.update_remote(change).await {
+            let _ = self.events.send(CallEvent::Notice(err));
+        }
+    }
+
+    fn on_media(&mut self, event: MediaEvent) -> Option<serde_json::Value> {
+        match event {
+            MediaEvent::BridgeOpen => {
+                if let Some(jingle) = &self.media {
+                    // Video arrives with the cockpit tiles (ticket 07); until then none is sent.
+                    jingle.session.send_bridge(
+                        r#"{"colibriClass":"ReceiverVideoConstraints","lastN":0}"#,
+                    );
+                }
+                None
+            }
+            MediaEvent::BridgeMessage(text) => serde_json::from_str(&text).ok(),
+        }
+    }
+
     fn iq_result(&self, to: &str, id: &str) -> String {
         B::new("iq")
             .a("xmlns", ns::CLIENT)
@@ -236,22 +272,22 @@ impl Meeting {
             .s()
     }
 
-    async fn on_iq(&mut self, e: &Elem) {
+    async fn on_iq(&mut self, e: &Elem) -> Flow {
         let ty = e.a("type");
         if ty == "result" && e.a("id") == ACCEPT_ID {
             let _ = self.events.send(CallEvent::State(CallState::Connected));
         }
         if ty == "result" || ty == "error" {
-            return;
+            return Flow::Going;
         }
         let from = e.a("from").to_string();
         if let Some(q) = e.child_ns("query", ns::DISCO_INFO) {
             self.xmpp.send(disco_info_result(&from, e.a("id"), q.attr("node")));
-            return;
+            return Flow::Going;
         }
         self.xmpp.send(self.iq_result(&from, e.a("id")));
         let Some(jingle) = e.child_ns("jingle", ns::JINGLE) else {
-            return;
+            return Flow::Going;
         };
         let mut jingle = jingle.clone();
         expand_json_sources(&mut jingle);
@@ -262,8 +298,20 @@ impl Meeting {
             ("session-initiate", false) => {
                 self.xmpp.send(terminate(&from, jingle.a("sid"), "decline", "decline-1"));
             }
+            ("session-terminate", true) => {
+                if let Some(media) = self.media.take() {
+                    media.session.close().await;
+                }
+                self.leave().await;
+                return Flow::Ended;
+            }
+            ("source-add", true) => self.update_sources(|r| r.add_from_jingle(&jingle)).await,
+            ("source-remove", true) => {
+                self.update_sources(|r| r.remove_from_jingle(&jingle)).await
+            }
             _ => {}
         }
+        Flow::Going
     }
 
     /// Answer the focus offer on `libwebrtc` and send `session-accept`.
