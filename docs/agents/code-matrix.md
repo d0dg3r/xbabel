@@ -55,7 +55,7 @@ Geschwister, die es noch nicht gibt, sind der Ort für den nächsten Change. Sie
 | Fenster, Rail, Topbar | [`main.rs`](../../crates/xbabel-app/src/main.rs) | Hyprland/X11/Tray-Klicks: [`shell_window.rs`](../../crates/xbabel-app/src/shell_window.rs) |
 | Sekunden-Tick (Hintergrund-Refresh, Tray-/Hotkey-Eingaben, Repaint) | [`hub_tick.rs`](../../crates/xbabel-app/src/hub_tick.rs) | — |
 | Check, MCP, Prozessstart | [`process_cmd.rs`](../../crates/xbabel-app/src/process_cmd.rs) | — |
-| Chat-Liste und Chat-Verlauf | [`ui_calendar/chat_list_column.rs`](../../crates/xbabel-app/src/ui_calendar/chat_list_column.rs), [`ui_calendar/chat_thread.rs`](../../crates/xbabel-app/src/ui_calendar/chat_thread.rs) | Suche und Inspector: `ui_calendar/chats.rs` |
+| Chat-Liste und Chat-Verlauf | [`ui_calendar/chat_list_column.rs`](../../crates/xbabel-app/src/ui_calendar/chat_list_column.rs), [`ui_calendar/chat_thread.rs`](../../crates/xbabel-app/src/ui_calendar/chat_thread.rs) | Suche und Inspector: `ui_calendar/chats.rs`; welche Zeile im Verlauf steht (gelöscht, bearbeitet), auch im **Call**-Chat: [`ui_calendar/transcript.rs`](../../crates/xbabel-app/src/ui_calendar/transcript.rs) |
 | Calls-Seite | [`ui_calendar/calls.rs`](../../crates/xbabel-app/src/ui_calendar/calls.rs) | — |
 | Today-Seite | [`ui_calendar/today.rs`](../../crates/xbabel-app/src/ui_calendar/today.rs), [`ui_calendar/today_slot.rs`](../../crates/xbabel-app/src/ui_calendar/today_slot.rs) | — |
 | Kalendergitter | [`ui_calendar/grids.rs`](../../crates/xbabel-app/src/ui_calendar/grids.rs), [`ui_calendar/week.rs`](../../crates/xbabel-app/src/ui_calendar/week.rs) | `render_center` bleibt in `ui_calendar/center.rs` |
