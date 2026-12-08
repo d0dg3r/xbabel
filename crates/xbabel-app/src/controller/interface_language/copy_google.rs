@@ -500,6 +500,19 @@ impl HubController {
         }
     }
 
+    /// Google refused a grant of this **Account** identity that was younger than 7 days.
+    pub fn settings_google_access_revoked(&self, identity: &str) -> String {
+        let sign_in_again = self.settings_account_action_label(SettingsAccountAction::SignInAgain);
+        match self.interface_language {
+            InterfaceLanguage::German => format!(
+                "Google hat den Zugriff von {identity} widerrufen. In den Einstellungen meldet «{sign_in_again}» das Konto wieder an."
+            ),
+            InterfaceLanguage::English => format!(
+                "Google revoked the access of {identity}. «{sign_in_again}» in Settings signs the Account back in."
+            ),
+        }
+    }
+
     /// A Google browser sign-in again stored the new grant of this **Account** identity.
     pub fn settings_google_signed_in_again(&self, identity: &str) -> String {
         match self.interface_language {

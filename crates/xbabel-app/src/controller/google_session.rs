@@ -10,7 +10,9 @@ impl HubController {
     /// The line the shell shows for one sync error. A refused grant of a Google **Account**
     /// whose **Session** is expired reads as an expired sign-in of the **Account** identity.
     /// The age of the grant at the refusing sync picks the cause: 7 days or more names the
-    /// «Testing» publishing status. Every other error keeps its shown message.
+    /// «Testing» publishing status, under 7 days says the access was revoked, and a grant
+    /// without a grant time keeps the plain expired line. Every other error keeps its shown
+    /// message.
     pub fn sync_error_shown_line(&self, error: &SourceSyncError) -> String {
         match self.google_account_of_source(&error.source_id) {
             Some(account_id) if is_refused_google_grant(&error.message) => {
@@ -31,7 +33,8 @@ impl HubController {
                     Some(granted_at) if refused_at - granted_at >= TESTING_GRANT_LIFETIME_SECS => {
                         self.settings_google_session_expired_in_testing(&identity)
                     }
-                    _ => self.settings_google_session_expired(&identity),
+                    Some(_) => self.settings_google_access_revoked(&identity),
+                    None => self.settings_google_session_expired(&identity),
                 }
             }
             _ => self.settings_shown_message(&error.message),

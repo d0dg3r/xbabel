@@ -238,3 +238,19 @@ fn refused_grant_seven_days_old_names_the_testing_status_for_an_english_hub() {
         "The Google sign-in of joe@work.example has expired. Google ends the sign-ins of an OAuth client in the publishing status «Testing» after 7 days. Publishing the app in the Google Cloud Console (Google Auth Platform → Audience → Publish app) stops this. Then «Sign in again» in Settings signs the Account back in once."
     );
 }
+
+#[test]
+fn refused_grant_under_seven_days_old_reads_as_revoked_access() {
+    assert_eq!(
+        refused_line(REFUSED_AT - SEVEN_DAYS + 3_600, "de"),
+        "Google hat den Zugriff von joe@work.example widerrufen. In den Einstellungen meldet «Erneut anmelden» das Konto wieder an."
+    );
+}
+
+#[test]
+fn refused_grant_under_seven_days_old_reads_as_revoked_access_for_an_english_hub() {
+    assert_eq!(
+        refused_line(REFUSED_AT - SEVEN_DAYS + 3_600, "en"),
+        "Google revoked the access of joe@work.example. «Sign in again» in Settings signs the Account back in."
+    );
+}
