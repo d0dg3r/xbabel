@@ -6,13 +6,13 @@
 
 **Touches:** `crates/xbabel-jitsi/` (new), `Cargo.toml`
 
-**Status:** ready-for-agent
+**Status:** done
 
-- [ ] **Provider** `xbabel-jitsi`: from a meeting URL whose origin serves a Jitsi `config.js`, `join_meeting` performs login → conference request (retrying while `ready=false`) → MUC join → `session-accept`, against a scriptable XMPP peer that replays the spike's stanzas. The `session-accept` carries `audio`, `video` and `data` contents, a local audio source named `<endpoint>-a0`, and the DTLS/ICE transport.
-- [ ] **Provider** `xbabel-jitsi`: disco#info answers with the spec's capability set, including `json-encoded-sources` and `ssrc-rewriting-1`, without `rtp-mid-demux` or E2EE. The MUC resource is the first 8 characters of the bound JID username.
-- [ ] **Provider** `xbabel-jitsi`: `<json-message>` sources expand into Jingle sources (LJM `expandSourcesFromJson`). Jingle→SDP explodes one recv m-line per remote source, never reusing a mid. `source-add`, `source-remove` and bridge `AudioSourcesMap`/`VideoSourcesMap` each produce the expected remote SDP. These are pure-function tests.
-- [ ] **Provider** `xbabel-jitsi`: a URL whose origin serves no Jitsi `config.js` reports «not Jitsi» without opening XMPP.
-- [ ] **Provider** `xbabel-jitsi`: `set_muted` publishes the new `SourceInfo` mute state; `hangup` sends `session-terminate` and MUC unavailable, and `call_state` ends. A `session-initiate` from a non-focus occupant is answered with `session-terminate`/`decline`.
-- [ ] **Provider** `xbabel-jitsi`: async work runs on a Tokio handle passed in; the `CallProvider` side is synchronous over mpsc command/event channels (shape of `TeamsOrgLiveCallProvider`).
-- [ ] An `#[ignore]` live test joins a local docker-jitsi-meet room with a headless browser **Participant** and asserts that audio arrives both ways. It is not in the quality gate.
-- [ ] Nothing from the Jitsi session is written to disk.
+- [x] **Provider** `xbabel-jitsi`: from a meeting URL whose origin serves a Jitsi `config.js`, `join_meeting` performs login → conference request (retrying while `ready=false`) → MUC join → `session-accept`, against a scriptable XMPP peer that replays the spike's stanzas. The `session-accept` carries `audio`, `video` and `data` contents, a local audio source named `<endpoint>-a0`, and the DTLS/ICE transport.
+- [x] **Provider** `xbabel-jitsi`: disco#info answers with the spec's capability set, including `json-encoded-sources` and `ssrc-rewriting-1`, without `rtp-mid-demux` or E2EE. The MUC resource is the first 8 characters of the bound JID username.
+- [x] **Provider** `xbabel-jitsi`: `<json-message>` sources expand into Jingle sources (LJM `expandSourcesFromJson`). Jingle→SDP explodes one recv m-line per remote source, never reusing a mid. `source-add`, `source-remove` and bridge `AudioSourcesMap`/`VideoSourcesMap` each produce the expected remote SDP. These are pure-function tests.
+- [x] **Provider** `xbabel-jitsi`: a URL whose origin serves no Jitsi `config.js` reports «not Jitsi» without opening XMPP.
+- [x] **Provider** `xbabel-jitsi`: `set_muted` publishes the new `SourceInfo` mute state; `hangup` sends `session-terminate` and MUC unavailable, and `call_state` ends. A `session-initiate` from a non-focus occupant is answered with `session-terminate`/`decline`.
+- [x] **Provider** `xbabel-jitsi`: async work runs on a Tokio handle passed in; the `CallProvider` side is synchronous over mpsc command/event channels (shape of `TeamsOrgLiveCallProvider`).
+- [x] An `#[ignore]` live test joins a local docker-jitsi-meet room with a headless browser **Participant** and asserts that audio arrives both ways. It is not in the quality gate.
+- [x] Nothing from the Jitsi session is written to disk.

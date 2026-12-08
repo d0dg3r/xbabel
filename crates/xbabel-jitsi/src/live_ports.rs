@@ -1,0 +1,90 @@
+//! The real ports: `config.js` over HTTPS and the XMPP WebSocket on `tokio-tungstenite`.
+//! Nothing from the session is written to disk.
+
+use std::sync::Arc;
+use std::time::Duration;
+
+use futures_util::{SinkExt, StreamExt};
+use tokio::sync::mpsc;
+use tokio_tungstenite::tungstenite::Message;
+use tokio_tungstenite::tungstenite::client::IntoClientRequest;
+
+use crate::ports::{BoxFuture, ConfigSource, FrameLink, JitsiPorts, XmppTransport};
+
+const CONFIG_TIMEOUT: Duration = Duration::from_secs(10);
+
+impl JitsiPorts {
+    /// `config.js` over HTTP(S) and the XMPP WebSocket of the deployment.
+    pub fn live() -> JitsiPorts {
+        JitsiPorts {
+            config: Arc::new(HttpConfigSource),
+            transport: Arc::new(WebSocketTransport),
+        }
+    }
+}
+
+/// `GET <origin>/config.js`.
+pub struct HttpConfigSource;
+
+impl ConfigSource for HttpConfigSource {
+    fn config_js(&self, origin: String) -> BoxFuture<'_, Option<String>> {
+        Box::pin(async move {
+            tokio::task::spawn_blocking(move || {
+                let client = reqwest::blocking::Client::builder()
+                    .timeout(CONFIG_TIMEOUT)
+                    .build()
+                    .ok()?;
+                let resp = client.get(format!("{origin}/config.js")).send().ok()?;
+                if !resp.status().is_success() {
+                    return None;
+                }
+                resp.text().ok()
+            })
+            .await
+            .ok()
+            .flatten()
+        })
+    }
+}
+
+/// RFC 7395 XMPP over WebSocket, subprotocol `xmpp`.
+pub struct WebSocketTransport;
+
+impl XmppTransport for WebSocketTransport {
+    fn open(&self, ws_url: String) -> BoxFuture<'_, Result<FrameLink, String>> {
+        Box::pin(async move {
+            let mut req = ws_url
+                .as_str()
+                .into_client_request()
+                .map_err(|e| e.to_string())?;
+            req.headers_mut().insert(
+                "Sec-WebSocket-Protocol",
+                "xmpp".parse().map_err(|_| "Header".to_string())?,
+            );
+            let (ws, _) = tokio_tungstenite::connect_async(req)
+                .await
+                .map_err(|e| format!("XMPP-WebSocket: {e}"))?;
+            let (mut sink, mut stream) = ws.split();
+            let (outgoing, mut out_rx) = mpsc::unbounded_channel::<String>();
+            let (in_tx, incoming) = mpsc::unbounded_channel::<String>();
+            tokio::spawn(async move {
+                while let Some(frame) = out_rx.recv().await {
+                    if sink.send(Message::text(frame)).await.is_err() {
+                        return;
+                    }
+                }
+                let _ = sink.close().await;
+            });
+            tokio::spawn(async move {
+                while let Some(Ok(msg)) = stream.next().await {
+                    if let Message::Text(text) = msg
+                        && in_tx.send(text.as_str().to_owned()).is_err()
+                    {
+                        return;
+                    }
+                }
+            });
+            Ok(FrameLink { outgoing, incoming })
+        })
+    }
+}

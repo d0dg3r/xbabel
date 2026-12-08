@@ -12410,6 +12410,24 @@ dependencies = [
 ]
 
 [[package]]
+name = "xbabel-jitsi"
+version = "0.1.0"
+dependencies = [
+ "base64 0.22.1",
+ "calling",
+ "futures-util",
+ "libwebrtc",
+ "reqwest 0.12.28",
+ "roxmltree 0.21.2",
+ "serde_json",
+ "sha1",
+ "tokio",
+ "tokio-tungstenite",
+ "url",
+ "xbabel-core",
+]
+
+[[package]]
 name = "xbabel-mail"
 version = "0.1.0"
 dependencies = [
