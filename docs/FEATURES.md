@@ -135,6 +135,9 @@ Die folgenden Bereiche sind im **Hub** bereits mit Fundament/Regelwerk umgesetzt
 - [ ] `[P3]` **Erweiterte Hub-Einstellungen** — Autostart, konfigurierbares Sync-Intervall, Zeitzonen-Wahl und feingranulare Benachrichtigungstöne pro **Account** ([settings-account-lifecycle](specs/settings-account-lifecycle/spec.md), [settings-hub-call-devices](specs/settings-hub-call-devices/spec.md))
 - [ ] `[P3]` **Erweiterte IPC-Plugin-Schnittstellen** — Optionale Out-of-Process-Plugins auch für **Call**, Kalender und **Presence** neben `ChatProvider` ([ipc-chat-plugins](specs/ipc-chat-plugins/spec.md))
 
+### Notizen & Wissensablage (Meeting-Notizen)
+- [ ] `[P2]` **Meeting-Notizen mit externen Notiz-Tools** — Während eines **Call**s oder einer **MeetingStage** direkt aus dem **Hub** Notizen schreiben und in ein angebundenes Notiz-Tool ablegen: Obsidian (lokaler Vault, Markdown-Datei pro Termin), Nextcloud (Notes-App / WebDAV), weitere Notiz-Apps (z. B. Joplin, Logseq, Standard-Markdown-Ordner). Notiz wird mit dem **UnifiedEvent** und den **Participant**s verknüpft (Titel, Datum, Teilnehmer als Frontmatter/Vorlage) und ist später aus Kalender, **Today** und **Person** wieder auffindbar. Noch ohne Spec/ADR — vor Umsetzung `/grill-with-docs` → `/to-spec`.
+
 ### Bewusster Anti-Scope (nicht geplant)
 
 Gemäss [ADR-0001](adr/0001-product-scope-and-anti-scope.md) und [ADR-0013](adr/0013-babelfish-draft-only-mcp.md) schliesst xbabel bewusst aus:
