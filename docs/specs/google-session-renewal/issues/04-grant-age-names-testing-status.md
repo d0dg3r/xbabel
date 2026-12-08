@@ -6,7 +6,7 @@
 
 **Touches:** `crates/xbabel-calendar/src/google.rs`, `crates/xbabel-app/src/controller/google_session.rs`, `crates/xbabel-app/src/controller/settings_accounts/reauthentication.rs`, `crates/xbabel-app/src/ui_settings/google_sign_in.rs`, `crates/xbabel-app/src/controller/interface_language/copy_google.rs`
 
-**Status:** ready-for-agent
+**Status:** claimed
 
 - [ ] Provider `xbabel-calendar`: the stored Google grant has an optional grant time in epoch seconds; a stored grant JSON without it still parses, and one with it round-trips.
 - [ ] **Hub**: the Google re-authentication commit takes the grant time as a parameter and stores it; the controller reads no wall clock (controller wall-clock guard).
