@@ -23,7 +23,7 @@ use xbabel_core::{
     ScheduledMessage, SessionHealth, TypingHint, split_message_code_blocks,
 };
 
-mod org_directory;
+pub(crate) mod org_directory;
 mod org_message;
 mod org_message_io;
 mod org_photos;
