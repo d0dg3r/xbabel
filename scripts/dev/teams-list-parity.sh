@@ -13,9 +13,9 @@ DB="${XBABEL_HUB_DB:-$HOME/.local/share/xbabel/hub.sqlite}"
 WORK="${PARITY_DIR:-$(mktemp -d)}"
 
 # The session profile is teams-<kind>-<slot>; its slot is the account id's tail.
-session() { pgrep -af "user-data-dir=.*/teams-$1-[0-9]+ .*remote-debugging-port" | head -1; }
-slot() { session "$1" | grep -oE "teams-$1-[0-9]+" | head -1 | grep -oE '[0-9]+$'; }
-port() { session "$1" | grep -oE 'remote-debugging-port=[0-9]+' | head -1 | cut -d= -f2; }
+session() { pgrep -af "user-data-dir=.*/teams-$1-[0-9]+ .*remote-debugging-port" | head -1 || true; }
+slot() { session "$1" | grep -oE "teams-$1-[0-9]+" | head -1 | grep -oE '[0-9]+$' || true; }
+port() { session "$1" | grep -oE 'remote-debugging-port=[0-9]+' | head -1 | cut -d= -f2 || true; }
 ORG_SLOT="$(slot org)"; ORG_PORT="$(port org)"
 PER_SLOT="$(slot personal)"; PER_PORT="$(port personal)"
 if [[ -z "${ORG_PORT}" || -z "${PER_PORT}" ]]; then
