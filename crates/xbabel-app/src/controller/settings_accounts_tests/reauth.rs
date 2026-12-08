@@ -549,6 +549,11 @@ fn reauthentication_keeps_teams_token_cookie_and_client_secret_off_plain_storage
 
 /// A Hub with one Google **Account** (`joe@work.example`) whose grant holds the OAuth client.
 fn hub_with_google_account() -> (HubController, AccountId) {
+    hub_with_google_account_email(Some("joe@work.example"))
+}
+
+/// A Hub with one Google **Account** named «Google Work», with or without an email.
+fn hub_with_google_account_email(email: Option<&str>) -> (HubController, AccountId) {
     use xbabel_calendar::google::{GoogleCalendarInfo, GoogleOAuthSecret};
 
     let store = SqliteHubStore::open_in_memory().expect("store");
@@ -556,7 +561,7 @@ fn hub_with_google_account() -> (HubController, AccountId) {
     let added = hub
         .add_google_calendar_sources(
             "Google Work".into(),
-            Some("joe@work.example".into()),
+            email.map(str::to_string),
             ContextKind::Work,
             &GoogleOAuthSecret {
                 client_id: "gcal-client-id".into(),
@@ -594,6 +599,17 @@ fn google_reauthentication_form_is_a_browser_sign_in_with_the_stored_client() {
             client_secret: Some("google-client-secret-value".into()),
         }
     );
+}
+
+#[test]
+fn google_reauthentication_form_names_an_account_without_an_email_by_its_name() {
+    let (hub, google_id) = hub_with_google_account_email(None);
+
+    let form = hub
+        .settings_account_reauthentication_form(&google_id)
+        .expect("google form");
+
+    assert_eq!(form.identity, "Google Work");
 }
 
 #[test]

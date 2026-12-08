@@ -48,11 +48,7 @@ impl HubController {
         if !self.account_offers_reauthentication(account_id) {
             return None;
         }
-        let identity = self
-            .collect_settings_account_summaries()
-            .into_iter()
-            .find(|summary| &summary.account_id == account_id)?
-            .identity;
+        let identity = self.shown_account_identity(account_id)?;
         let kind = match self.stored_google_grant(account_id) {
             Some(grant) => SettingsAccountReauthenticationKind::GoogleBrowserSignIn {
                 client_id: grant.client_id,
