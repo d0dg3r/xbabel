@@ -117,6 +117,9 @@ pub struct HubConfig {
     pub music_mode: bool,
     #[serde(default = "default_mirror_self_view")]
     pub mirror_self_view: bool,
+    /// «Jitsi immer in der MeetingStage öffnen»: skip the native Jitsi **Call** path.
+    #[serde(default)]
+    pub jitsi_always_meeting_stage: bool,
     #[serde(
         default = "default_notification_sound",
         deserialize_with = "deserialize_notification_sound"
@@ -310,6 +313,7 @@ impl Default for HubConfig {
             noise_suppression: NoiseSuppression::Auto,
             music_mode: false,
             mirror_self_view: true,
+            jitsi_always_meeting_stage: false,
             notification_sound: true,
             start_at_login: false,
             launch_section: HubLaunchSection::Today,
