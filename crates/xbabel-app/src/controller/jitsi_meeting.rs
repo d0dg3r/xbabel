@@ -33,6 +33,20 @@ pub fn jitsi_hub_account_id() -> AccountId {
 }
 
 impl HubController {
+    /// Saved «Jitsi immer in der MeetingStage öffnen». A fresh Hub reports off.
+    pub fn hub_jitsi_always_meeting_stage(&self) -> bool {
+        self.config.jitsi_always_meeting_stage
+    }
+
+    /// Saves «Jitsi immer in der MeetingStage öffnen». The value already saved writes nothing.
+    pub fn set_hub_jitsi_always_meeting_stage(&mut self, enabled: bool) -> Result<(), StoreError> {
+        if self.config.jitsi_always_meeting_stage == enabled {
+            return Ok(());
+        }
+        self.config.jitsi_always_meeting_stage = enabled;
+        self.persist_config()
+    }
+
     /// The Jitsi `CallProvider` is attached, so a Jitsi link joins as a **Call**.
     pub(crate) fn jitsi_call_ready(&self) -> bool {
         let account_id = jitsi_hub_account_id();
