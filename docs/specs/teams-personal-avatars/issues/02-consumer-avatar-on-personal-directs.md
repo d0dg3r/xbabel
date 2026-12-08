@@ -7,7 +7,7 @@
 
 Ohne `imageUri` gibt es keinen Abruf und es bleibt beim Monogramm, damit nie ein Initialen-Bild vom **Provider** erscheint. Ohne verbundene Personal-**Session** wird nichts eingereiht und kein Marker gesetzt. Das Foto kommt dann, sobald die **Session** verbunden ist.
 
-Wire-Form aus dem Spike (`spike/teams-personal-avatar-fetch`):
+Wire-Form aus dem [Spike](../../../../spikes/teams-personal-avatar-fetch/README.md):
 
 ```text
 GET https://teams.live.com/api/mt/beta/users/{mri}/profilepicturev2
