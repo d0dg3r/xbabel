@@ -19,6 +19,7 @@ fn hub_with_google_account() -> (HubController, CalendarSourceConfig) {
                 client_secret: Some("google-client-secret-value".into()),
                 refresh_token: "1//original-refresh".into(),
                 token_endpoint: None,
+                granted_at_epoch_secs: None,
             },
             "https://www.googleapis.com/calendar/v3",
             vec![GoogleCalendarInfo {

@@ -39,6 +39,10 @@ pub struct GoogleOAuthSecret {
     pub refresh_token: String,
     #[serde(default)]
     pub token_endpoint: Option<String>,
+    /// When Google granted this refresh token, in epoch seconds. A grant stored before
+    /// xbabel recorded it has none.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub granted_at_epoch_secs: Option<i64>,
 }
 
 /// Resolves OAuth Client ID and optional Client Secret from Settings inputs or environment.

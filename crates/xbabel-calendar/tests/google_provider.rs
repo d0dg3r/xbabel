@@ -428,6 +428,7 @@ fn expiring_grant(token_endpoint: String) -> GoogleOAuthSecret {
         client_secret: Some("secret-456".into()),
         refresh_token: "1//0g-refresh-token".into(),
         token_endpoint: Some(token_endpoint),
+        granted_at_epoch_secs: None,
     }
 }
 
@@ -466,4 +467,22 @@ fn refused_connection_is_not_a_refused_grant() {
     let err = refresh_access_token(&expiring_grant(format!("http://127.0.0.1:{port}/token")))
         .expect_err("refresh must fail");
     assert!(!is_refused_google_grant(&err), "{err}");
+}
+
+#[test]
+fn stored_grant_without_a_grant_time_still_parses() {
+    let stored = r#"{"client_id":"client-123","client_secret":"secret-456","refresh_token":"1//0g-refresh-token"}"#;
+    let grant: GoogleOAuthSecret = serde_json::from_str(stored).expect("stored grant parses");
+    assert_eq!(grant.granted_at_epoch_secs, None);
+}
+
+#[test]
+fn stored_grant_with_a_grant_time_round_trips() {
+    let grant = GoogleOAuthSecret {
+        granted_at_epoch_secs: Some(1_764_550_000),
+        ..expiring_grant("https://oauth2.example.test/token".into())
+    };
+    let stored = serde_json::to_string(&grant).expect("serialize");
+    let parsed: GoogleOAuthSecret = serde_json::from_str(&stored).expect("parse");
+    assert_eq!(parsed, grant);
 }

@@ -38,6 +38,7 @@ fn reauthentication_is_offered_for_a_keyring_secret_and_an_oauth_grant() {
             client_secret: Some("google-client-secret-value".into()),
             refresh_token: "1//original-refresh".into(),
             token_endpoint: None,
+            granted_at_epoch_secs: None,
         },
         "https://www.googleapis.com/calendar/v3",
         vec![GoogleCalendarInfo {
@@ -243,6 +244,7 @@ fn reauthentication_replaces_only_that_accounts_secret() {
         client_secret: Some("google-client-secret-value".into()),
         refresh_token: "1//original-refresh".into(),
         token_endpoint: None,
+        granted_at_epoch_secs: None,
     };
     hub.secrets_mut()
         .set_secret(
@@ -498,6 +500,7 @@ fn reauthentication_keeps_teams_token_cookie_and_client_secret_off_plain_storage
                 client_secret: Some(client_secret.into()),
                 refresh_token: "1//original-refresh".into(),
                 token_endpoint: None,
+                granted_at_epoch_secs: None,
             },
             "https://www.googleapis.com/calendar/v3",
             vec![GoogleCalendarInfo {
@@ -560,6 +563,7 @@ fn hub_with_google_account() -> (HubController, AccountId) {
                 client_secret: Some("google-client-secret-value".into()),
                 refresh_token: "1//original-refresh".into(),
                 token_endpoint: Some("https://oauth2.example.test/token".into()),
+                granted_at_epoch_secs: None,
             },
             "https://www.googleapis.com/calendar/v3",
             vec![GoogleCalendarInfo {
@@ -653,6 +657,7 @@ fn google_reauthentication_replaces_only_the_refresh_token_of_the_grant() {
             client_secret: Some("google-client-secret-value".into()),
             refresh_token: "1//signed-in-again".into(),
             token_endpoint: Some("https://oauth2.example.test/token".into()),
+            granted_at_epoch_secs: None,
         }
     );
 }
@@ -788,6 +793,7 @@ fn google_reauthentication_keeps_the_grant_off_plain_storage() {
                 client_secret: Some(client_secret.into()),
                 refresh_token: "1//original-refresh".into(),
                 token_endpoint: None,
+                granted_at_epoch_secs: None,
             },
             "https://www.googleapis.com/calendar/v3",
             vec![GoogleCalendarInfo {
