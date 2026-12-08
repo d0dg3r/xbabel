@@ -760,8 +760,9 @@ fn google_reauthentication_refuses_a_caldav_account() {
     );
 }
 
-#[test]
-fn google_reauthentication_clears_the_expired_google_session() {
+/// A Google **Account** whose grant the sync at 1_765_000_000 refused, signed in again
+/// in the browser at 1_765_000_600.
+fn google_account_signed_in_again_after_a_refusal() -> (HubController, AccountId) {
     let (mut hub, google_id) = hub_with_google_account();
     let source = hub.config().calendar_sources[0].clone();
     let refused = SourceSyncError {
@@ -776,16 +777,37 @@ fn google_reauthentication_clears_the_expired_google_session() {
         hub.settings_account_detail().expect("expired").status_text,
         "Anmeldung nötig"
     );
-
     hub.commit_settings_account_google_reauthentication(
         &google_id,
         "1//signed-in-again",
         1_765_000_600,
     )
     .expect("commit");
+    (hub, google_id)
+}
+
+#[test]
+fn google_reauthentication_clears_the_expired_google_session() {
+    let (hub, _) = google_account_signed_in_again_after_a_refusal();
 
     let detail = hub.settings_account_detail().expect("detail");
-    assert_ne!(detail.status_text, "Anmeldung nötig");
+    assert_eq!(
+        (detail.status, detail.status_text.as_str()),
+        (SettingsAccountStatus::Ok, "Bereit")
+    );
+}
+
+#[test]
+fn google_reauthentication_drops_the_refused_grant_from_the_sync_error_lines() {
+    let (hub, _) = google_account_signed_in_again_after_a_refusal();
+
+    let lines: Vec<String> = hub
+        .last_sync_errors()
+        .iter()
+        .map(|error| hub.sync_error_shown_line(error))
+        .filter(|line| line.contains("invalid_grant"))
+        .collect();
+    assert_eq!(lines, Vec::<String>::new());
 }
 
 #[test]

@@ -65,6 +65,26 @@ impl HubController {
         self.expired_google_sessions = expired;
     }
 
+    /// A successful sign-in again: the expired Google **Session** of this **Account** clears
+    /// at once, and so do the refused-grant errors of its **CalendarSource**s. Other sync
+    /// errors stay until the next sync.
+    pub(super) fn clear_google_session_refusals(&mut self, account_id: &AccountId) {
+        self.expired_google_sessions.remove(account_id);
+        let google_sources: Vec<String> = self
+            .config
+            .calendar_sources
+            .iter()
+            .filter(|source| {
+                &source.account_id == account_id
+                    && source.kind == CalendarSourceKind::GoogleCalendar
+            })
+            .map(|source| source.id.clone())
+            .collect();
+        self.last_sync_errors.retain(|error| {
+            !(google_sources.contains(&error.source_id) && is_refused_google_grant(&error.message))
+        });
+    }
+
     /// Sync status of an **Account** row. An expired Google **Session** is «Anmeldung nötig»
     /// and takes precedence over «Sync-Fehler».
     pub(super) fn sync_status_for_account(

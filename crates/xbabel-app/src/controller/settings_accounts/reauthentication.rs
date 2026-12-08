@@ -76,7 +76,8 @@ impl HubController {
     /// Store the refresh token of a Google browser sign-in and the time Google granted it
     /// in this **Account**'s grant. The shell passes that time; the controller reads no
     /// clock. Every other field of the grant, the **Account**, and its **CalendarSource**s
-    /// stay. The expired Google **Session** of this **Account** clears at once.
+    /// stay. The expired Google **Session** of this **Account** and its refused-grant sync
+    /// errors clear at once.
     pub fn commit_settings_account_google_reauthentication(
         &mut self,
         account_id: &AccountId,
@@ -97,7 +98,7 @@ impl HubController {
         })?;
         self.secrets
             .set_secret(&google_secret_key(account_id), &grant)?;
-        self.expired_google_sessions.remove(account_id);
+        self.clear_google_session_refusals(account_id);
         Ok(())
     }
 
