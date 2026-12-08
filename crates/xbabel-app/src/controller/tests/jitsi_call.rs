@@ -99,14 +99,17 @@ fn jitsi_event(url: &str) -> UnifiedEvent {
     }
 }
 
-/// Hub with a `FakeStage` and the fake Jitsi provider under the reserved account.
-fn boot_jitsi_hub(
-    config: HubConfig,
-) -> (
+/// The **Hub**, the fake provider's command log, and the URLs the `FakeStage` opened.
+type JitsiHub = (
     HubController,
     Rc<RefCell<Vec<String>>>,
     Rc<RefCell<Vec<(AccountId, ContextKind, String)>>>,
-) {
+);
+
+/// Hub with a `FakeStage` and the fake Jitsi provider under the reserved account.
+fn boot_jitsi_hub(
+    config: HubConfig,
+) -> JitsiHub {
     let opened = Rc::new(RefCell::new(Vec::new()));
     let store = SqliteHubStore::open_in_memory().expect("store");
     let mut hub = HubController::boot_with_stage(
@@ -259,11 +262,7 @@ fn a_connected_jitsi_call_uses_the_saved_microphone_and_speaker_once() {
 }
 
 /// A Jitsi **Call** joined from the event and reported connected.
-fn connected_jitsi_hub() -> (
-    HubController,
-    Rc<RefCell<Vec<String>>>,
-    Rc<RefCell<Vec<(AccountId, ContextKind, String)>>>,
-) {
+fn connected_jitsi_hub() -> JitsiHub {
     let (mut hub, log, opened) = boot_jitsi_hub(HubConfig::default());
     hub.cached_events.push(jitsi_event(JITSI_URL));
     hub.join_event_meeting("standup", 11).expect("Jitsi Call");
