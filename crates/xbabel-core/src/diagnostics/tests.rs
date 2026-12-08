@@ -634,10 +634,9 @@ fn install_creates_a_missing_directory() {
 #[test]
 fn second_install_in_the_same_directory_keeps_the_earlier_line() {
     let _lock = lock_file_install();
-    let _log = RustLogGuard::set(None);
     let dir = unique_temp_dir("install-again");
     std::fs::create_dir_all(&dir).expect("temp dir");
-    install_in(&dir);
+    install_in_with(&dir, None);
     record(DiagnosticEvent {
         level: DiagnosticLevel::Warn,
         subsystem: "xbabel_core",
@@ -647,7 +646,7 @@ fn second_install_in_the_same_directory_keeps_the_earlier_line() {
         account: None,
         host: None,
     });
-    install_in(&dir);
+    install_in_with(&dir, None);
     let text = std::fs::read_to_string(dir.join("diagnostics.log")).expect("read log");
     assert!(text.contains("\"earlier sync broke\""), "{text}");
     std::fs::remove_dir_all(&dir).ok();
@@ -662,6 +661,17 @@ fn the_file_sink_reads_rust_log_from_the_environment() {
     record(warn_event("file-sink-warn-below-error"));
     let text = std::fs::read_to_string(dir.join("diagnostics.log")).unwrap_or_default();
     assert!(!text.contains("file-sink-warn-below-error"), "{text}");
+    std::fs::remove_dir_all(&dir).ok();
+}
+
+#[test]
+fn the_file_sink_takes_its_filter_as_an_argument() {
+    let _lock = lock_file_install();
+    let dir = unique_temp_dir("arg-filter");
+    install_in_with(&dir, Some("error"));
+    record(warn_event("file-sink-arg-warn-below-error"));
+    let text = std::fs::read_to_string(dir.join("diagnostics.log")).unwrap_or_default();
+    assert!(!text.contains("file-sink-arg-warn-below-error"), "{text}");
     std::fs::remove_dir_all(&dir).ok();
 }
 
@@ -683,10 +693,9 @@ fn created_diagnostics_files_are_owner_read_write_only() {
 #[test]
 fn short_lines_rotate_before_a_file_passes_one_megabyte() {
     let _lock = lock_file_install();
-    let _log = RustLogGuard::set(None);
     let dir = unique_temp_dir("install-cap");
     std::fs::create_dir_all(&dir).expect("temp dir");
-    install_in(&dir);
+    install_in_with(&dir, None);
     record(DiagnosticEvent {
         level: DiagnosticLevel::Warn,
         subsystem: "xbabel_core",
@@ -757,10 +766,9 @@ fn short_lines_rotate_before_a_file_passes_one_megabyte() {
 #[test]
 fn a_line_longer_than_one_megabyte_occupies_its_file_alone() {
     let _lock = lock_file_install();
-    let _log = RustLogGuard::set(None);
     let dir = unique_temp_dir("install-oversize");
     std::fs::create_dir_all(&dir).expect("temp dir");
-    install_in(&dir);
+    install_in_with(&dir, None);
     record(warn_event("before-oversize"));
     record(DiagnosticEvent {
         level: DiagnosticLevel::Warn,
@@ -806,10 +814,9 @@ fn a_line_longer_than_one_megabyte_occupies_its_file_alone() {
 #[test]
 fn rotation_keeps_at_most_five_one_megabyte_files_with_newest_line_current() {
     let _lock = lock_file_install();
-    let _log = RustLogGuard::set(None);
     let dir = unique_temp_dir("install-rotate");
     std::fs::create_dir_all(&dir).expect("temp dir");
-    install_in(&dir);
+    install_in_with(&dir, None);
     record(DiagnosticEvent {
         level: DiagnosticLevel::Warn,
         subsystem: "xbabel_core",
@@ -877,11 +884,10 @@ fn rotation_keeps_at_most_five_one_megabyte_files_with_newest_line_current() {
 #[test]
 fn kept_line_is_also_written_to_stderr_when_a_terminal_is_attached() {
     let _lock = lock_file_install();
-    let _log = RustLogGuard::set(None);
     let mut stderr = CapturedStderr::terminal();
     let dir = unique_temp_dir("install-tty");
     std::fs::create_dir_all(&dir).expect("temp dir");
-    install_in(&dir);
+    install_in_with(&dir, None);
     record(warn_event("terminal sync broke"));
     let file = std::fs::read_to_string(dir.join("diagnostics.log")).expect("log");
     let line = file.lines().next().expect("file line");
@@ -896,11 +902,10 @@ fn kept_line_is_also_written_to_stderr_when_a_terminal_is_attached() {
 #[test]
 fn kept_line_stays_in_the_file_when_no_terminal_is_attached() {
     let _lock = lock_file_install();
-    let _log = RustLogGuard::set(None);
     let mut stderr = CapturedStderr::detached();
     let dir = unique_temp_dir("install-notty");
     std::fs::create_dir_all(&dir).expect("temp dir");
-    install_in(&dir);
+    install_in_with(&dir, None);
     record(warn_event("quiet sync broke"));
     let file = std::fs::read_to_string(dir.join("diagnostics.log")).expect("log");
     assert!(file.contains("\"quiet sync broke\""), "{file}");
@@ -915,13 +920,12 @@ fn kept_line_stays_in_the_file_when_no_terminal_is_attached() {
 #[test]
 fn install_still_succeeds_when_the_log_cannot_be_created() {
     let _lock = lock_file_install();
-    let _log = RustLogGuard::set(None);
     let mut stderr = CapturedStderr::detached();
     let dir = unique_temp_dir("install-blocked");
     std::fs::create_dir_all(&dir).expect("temp dir");
     let blocked = dir.join("not-a-directory");
     std::fs::write(&blocked, "blocked").expect("blocker");
-    install_in(&blocked);
+    install_in_with(&blocked, None);
     record(warn_event("kept-after-create-failure-one"));
     record(warn_event("kept-after-create-failure-two"));
     let mirrored = stderr.contents().replace('\r', "");
