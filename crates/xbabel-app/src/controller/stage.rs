@@ -71,6 +71,7 @@ impl HubController {
     }
 
     /// Join `link` of `event`: a native **Call** where one is ready, else the **MeetingStage**.
+    /// «Jitsi immer in der MeetingStage öffnen» sends every Jitsi link to the **MeetingStage**.
     fn join_event_link(
         &mut self,
         event: UnifiedEvent,
@@ -79,7 +80,10 @@ impl HubController {
     ) -> Result<(), ProviderError> {
         let context = self.resolve_event_context(&event);
         let account_id = self.resolve_stage_account(&event, link.platform, context);
-        if link.platform == MeetingPlatform::Jitsi && self.jitsi_call_ready() {
+        if link.platform == MeetingPlatform::Jitsi
+            && self.jitsi_call_ready()
+            && !self.hub_jitsi_always_meeting_stage()
+        {
             self.join_jitsi_meeting_as_call(&link.url)?;
             self.dismiss_reminder(&event.id);
             self.jitsi_fallback = Some(ActiveStageInfo {

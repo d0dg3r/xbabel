@@ -57,14 +57,14 @@ impl CallProvider for FakeJitsiCall {
 }
 
 /// The **Hub** with the Jitsi provider attached, and what the test watches.
-struct Pasting {
-    hub: HubController,
-    joins: Rc<RefCell<Vec<String>>>,
+pub(super) struct Pasting {
+    pub(super) hub: HubController,
+    pub(super) joins: Rc<RefCell<Vec<String>>>,
     queued: Rc<RefCell<Vec<CallEvent>>>,
-    opened: Rc<RefCell<Vec<(AccountId, ContextKind, String)>>>,
+    pub(super) opened: Rc<RefCell<Vec<(AccountId, ContextKind, String)>>>,
 }
 
-fn pasting_with(config: HubConfig) -> Pasting {
+pub(super) fn pasting_with(config: HubConfig) -> Pasting {
     let opened = Rc::new(RefCell::new(Vec::new()));
     let store = SqliteHubStore::open_in_memory().expect("store");
     let mut hub = HubController::boot_with_stage(
