@@ -822,18 +822,25 @@ mod tests {
     }
 
     #[test]
-    fn english_search_for_jitsi_hits_the_jitsi_field_in_the_hub_area() {
+    fn english_search_for_jitsi_hits_both_jitsi_fields() {
         let store = SqliteHubStore::open_in_memory().expect("store");
         let mut hub = HubController::boot(HubConfig::default(), Box::new(store)).expect("boot");
         hub.resolve_interface_language("en");
         hub.set_settings_search_query("jitsi");
         assert_eq!(
             hub.settings_search_hits(),
-            vec![SettingsSearchHit {
-                area: SettingsArea::Hub,
-                field: Some(SettingsField::JitsiBaseUrl),
-                label: "Jitsi base URL".into(),
-            }]
+            vec![
+                SettingsSearchHit {
+                    area: SettingsArea::Devices,
+                    field: Some(SettingsField::JitsiAlwaysMeetingStage),
+                    label: "Always open Jitsi in the MeetingStage".into(),
+                },
+                SettingsSearchHit {
+                    area: SettingsArea::Hub,
+                    field: Some(SettingsField::JitsiBaseUrl),
+                    label: "Jitsi base URL".into(),
+                },
+            ]
         );
     }
 
