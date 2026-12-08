@@ -73,6 +73,24 @@ impl HubController {
         Ok(())
     }
 
+    /// Store the refresh token of a Google browser sign-in in this **Account**'s grant.
+    /// Every other field of the grant, the **Account**, and its **CalendarSource**s stay.
+    pub fn commit_settings_account_google_reauthentication(
+        &mut self,
+        account_id: &AccountId,
+        refresh_token: &str,
+    ) -> Result<(), StoreError> {
+        let existing = self
+            .secrets
+            .get_secret(&google_secret_key(account_id))?
+            .unwrap_or_default();
+        let grant = replaced_oauth_grant(&existing, refresh_token)
+            .ok_or_else(|| StoreError::new(self.settings_reauthentication_unavailable()))?;
+        self.secrets
+            .set_secret(&google_secret_key(account_id), &grant)?;
+        Ok(())
+    }
+
     pub(super) fn account_offers_reauthentication(&self, account_id: &AccountId) -> bool {
         let Some(summary) = self
             .collect_settings_account_summaries()

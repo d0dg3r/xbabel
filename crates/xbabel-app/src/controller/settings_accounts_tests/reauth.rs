@@ -627,3 +627,52 @@ fn caldav_reauthentication_form_keeps_the_secret_field() {
 
     assert_eq!(form.kind, SettingsAccountReauthenticationKind::Secret);
 }
+
+fn stored_google_grant(hub: &HubController, account_id: &AccountId) -> String {
+    hub.secrets()
+        .get_secret(&google_secret_key(account_id))
+        .expect("grant read")
+        .expect("grant present")
+}
+
+#[test]
+fn google_reauthentication_replaces_only_the_refresh_token_of_the_grant() {
+    use xbabel_calendar::google::GoogleOAuthSecret;
+
+    let (mut hub, google_id) = hub_with_google_account();
+
+    hub.commit_settings_account_google_reauthentication(&google_id, "1//signed-in-again")
+        .expect("commit");
+
+    let stored: GoogleOAuthSecret =
+        serde_json::from_str(&stored_google_grant(&hub, &google_id)).expect("grant json");
+    assert_eq!(
+        stored,
+        GoogleOAuthSecret {
+            client_id: "gcal-client-id".into(),
+            client_secret: Some("google-client-secret-value".into()),
+            refresh_token: "1//signed-in-again".into(),
+            token_endpoint: Some("https://oauth2.example.test/token".into()),
+        }
+    );
+}
+
+#[test]
+fn google_reauthentication_keeps_the_account_and_its_calendar_sources() {
+    let (mut hub, google_id) = hub_with_google_account();
+    let source_id = hub.config().calendar_sources[0].id.clone();
+    hub.set_context_default_calendar(ContextKind::Work, Some(source_id.clone()))
+        .expect("default");
+    let accounts = hub.config().accounts.clone();
+    let sources = hub.config().calendar_sources.clone();
+
+    hub.commit_settings_account_google_reauthentication(&google_id, "1//signed-in-again")
+        .expect("commit");
+
+    assert_eq!(hub.config().accounts, accounts);
+    assert_eq!(hub.config().calendar_sources, sources);
+    assert_eq!(
+        hub.config().work_default_calendar_id.as_deref(),
+        Some(source_id.as_str())
+    );
+}
