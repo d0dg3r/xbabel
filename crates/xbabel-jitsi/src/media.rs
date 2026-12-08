@@ -98,6 +98,21 @@ impl MediaSession {
         };
         Ok((session, local))
     }
+
+    /// Mute keeps the track and the source; only its samples stop.
+    pub fn set_muted(&self, muted: bool) {
+        if let Some(audio) = &self.audio {
+            audio.set_device_tracks_enabled(!muted);
+        }
+    }
+
+    pub async fn close(mut self) {
+        self.bridge.close();
+        self.pc.close();
+        if let Some(audio) = self.audio.take() {
+            audio.stop().await;
+        }
+    }
 }
 
 fn wire_bridge(bridge: &DataChannel, events: mpsc::UnboundedSender<MediaEvent>) {

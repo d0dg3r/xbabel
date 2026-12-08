@@ -1,0 +1,78 @@
+use xbabel_core::{CallEvent, CallProvider, CallState};
+
+use crate::support::{
+    BOUND_JID, DOCKER_CONFIG_JS, ENDPOINT, Harness, MEETING_URL, ROOM_JID, ServerLink,
+};
+
+fn connected() -> (Harness, ServerLink) {
+    let mut h = Harness::new(Some(DOCKER_CONFIG_JS));
+    h.provider.join_meeting(MEETING_URL).unwrap();
+    let mut link = h.accept_link();
+    link.connected(&mut h);
+    (h, link)
+}
+
+#[test]
+fn set_muted_publishes_the_muted_source_info() {
+    let (mut h, mut link) = connected();
+
+    h.provider.set_muted(true).unwrap();
+
+    let presence = link.expect_where(&h, "presence", |e| {
+        e.child("SourceInfo").is_some_and(|s| s.text.contains("true"))
+    });
+    let info: serde_json::Value =
+        serde_json::from_str(&presence.child("SourceInfo").unwrap().text).unwrap();
+    assert_eq!(info[format!("{ENDPOINT}-a0")]["muted"], true);
+    assert!(h.provider.is_muted());
+}
+
+#[test]
+fn hangup_sends_session_terminate_to_the_focus() {
+    let (mut h, mut link) = connected();
+
+    h.provider.hangup().unwrap();
+
+    let iq = link.expect_where(&h, "iq", |e| {
+        e.child("jingle").is_some_and(|j| j.a("action") == "session-terminate")
+    });
+    assert_eq!(iq.a("to"), format!("{ROOM_JID}/focus"));
+    assert_eq!(iq.child("jingle").unwrap().a("sid"), "7ttpb1b9d1ndo");
+}
+
+#[test]
+fn hangup_leaves_the_muc() {
+    let (mut h, mut link) = connected();
+
+    h.provider.hangup().unwrap();
+
+    let presence = link.expect_where(&h, "presence", |e| e.a("type") == "unavailable");
+    assert_eq!(presence.a("to"), format!("{ROOM_JID}/{ENDPOINT}"));
+}
+
+#[test]
+fn hangup_ends_the_call_state() {
+    let (mut h, _link) = connected();
+
+    h.provider.hangup().unwrap();
+
+    h.events_until(|e| matches!(e, CallEvent::State(CallState::Ended)));
+    assert_eq!(h.provider.call_state(), Some(CallState::Ended));
+}
+
+#[test]
+fn a_session_initiate_from_a_non_focus_occupant_is_declined() {
+    let (h, mut link) = connected();
+
+    link.send(&format!(
+        r#"<iq xmlns="jabber:client" type="set" from="{ROOM_JID}/b1c2d3e4" to="{BOUND_JID}" id="p2p-1"><jingle xmlns="urn:xmpp:jingle:1" action="session-initiate" initiator="{ROOM_JID}/b1c2d3e4" sid="p2psid"><content name="audio" creator="initiator" senders="both"><description xmlns="urn:xmpp:jingle:apps:rtp:1" media="audio"><payload-type id="111" name="opus" clockrate="48000" channels="2"/></description></content></jingle></iq>"#
+    ));
+
+    let iq = link.expect_where(&h, "iq", |e| {
+        e.child("jingle").is_some_and(|j| j.a("action") == "session-terminate")
+    });
+    let jingle = iq.child("jingle").unwrap();
+    assert_eq!(iq.a("to"), format!("{ROOM_JID}/b1c2d3e4"));
+    assert_eq!(jingle.a("sid"), "p2psid");
+    assert!(jingle.child("reason").and_then(|r| r.child("decline")).is_some());
+}

@@ -92,6 +92,20 @@ fn disco_info_result(to: &str, id: &str, node: Option<&str>) -> String {
         .s()
 }
 
+fn terminate(to: &str, sid: &str, reason: &str, id: &str) -> String {
+    B::new("iq")
+        .a("xmlns", ns::CLIENT)
+        .a("type", "set")
+        .a("to", to)
+        .a("id", id)
+        .c(B::new("jingle")
+            .a("xmlns", ns::JINGLE)
+            .a("action", "session-terminate")
+            .a("sid", sid)
+            .c(B::new("reason").c(B::new(reason))))
+        .s()
+}
+
 fn fail(events: &mpsc::UnboundedSender<CallEvent>, err: String) {
     let _ = events.send(CallEvent::Failed(err));
     let _ = events.send(CallEvent::State(CallState::Ended));
@@ -141,8 +155,13 @@ impl Meeting {
                 }
                 Some(_ev) = self.media_rx.recv() => {}
                 cmd = commands.recv() => {
-                    if cmd.is_none() {
-                        return;
+                    match cmd {
+                        Some(CallCommand::SetMuted(muted)) => self.set_muted(muted),
+                        Some(CallCommand::Hangup) | None => {
+                            self.leave().await;
+                            return;
+                        }
+                        Some(_) => {}
                     }
                 }
             }
@@ -183,6 +202,31 @@ impl Meeting {
         Err("Jicofo wurde nicht bereit".into())
     }
 
+    fn set_muted(&mut self, muted: bool) {
+        self.muted = muted;
+        if let Some(jingle) = &self.media {
+            jingle.session.set_muted(muted);
+        }
+        self.xmpp.send(self.presence(false));
+        let _ = self.events.send(CallEvent::Muted(muted));
+    }
+
+    /// `session-terminate` to the focus, MUC unavailable, media closed, **Call** ended.
+    async fn leave(&mut self) {
+        if let Some(jingle) = self.media.take() {
+            self.xmpp.send(terminate(&jingle.focus, &jingle.sid, "success", "terminate-1"));
+            jingle.session.close().await;
+        }
+        self.xmpp.send(
+            B::new("presence")
+                .a("xmlns", ns::CLIENT)
+                .a("type", "unavailable")
+                .a("to", self.muc_jid())
+                .s(),
+        );
+        let _ = self.events.send(CallEvent::State(CallState::Ended));
+    }
+
     fn iq_result(&self, to: &str, id: &str) -> String {
         B::new("iq")
             .a("xmlns", ns::CLIENT)
@@ -211,8 +255,14 @@ impl Meeting {
         };
         let mut jingle = jingle.clone();
         expand_json_sources(&mut jingle);
-        if jingle.a("action") == "session-initiate" {
-            self.accept(&from, &jingle).await;
+        let from_focus = from == format!("{}/focus", self.deployment.room_jid());
+        match (jingle.a("action"), from_focus) {
+            ("session-initiate", true) => self.accept(&from, &jingle).await,
+            // P2P is declined: media always runs through the JVB.
+            ("session-initiate", false) => {
+                self.xmpp.send(terminate(&from, jingle.a("sid"), "decline", "decline-1"));
+            }
+            _ => {}
         }
     }
 
