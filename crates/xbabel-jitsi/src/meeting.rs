@@ -13,7 +13,7 @@ use crate::deployment::Deployment;
 use crate::login::{Xmpp, login};
 use crate::media::{MediaEvent, MediaSession};
 use crate::ns;
-use crate::ports::JitsiPorts;
+use crate::ports::{CallAudioDevices, JitsiPorts};
 use crate::provider::JitsiJoinOptions;
 use crate::remote_sdp::RemoteSdp;
 use crate::sources::expand_json_sources;
@@ -41,6 +41,7 @@ pub(crate) struct Meeting {
     media_tx: mpsc::UnboundedSender<MediaEvent>,
     media_rx: mpsc::UnboundedReceiver<MediaEvent>,
     audio_in: Arc<AtomicU64>,
+    devices: Arc<dyn CallAudioDevices>,
 }
 
 /// The one Jingle session with the focus.
@@ -79,6 +80,7 @@ pub(crate) async fn run(
         media_tx,
         media_rx,
         audio_in,
+        devices: ports.devices.clone(),
     };
     if let Err(err) = meeting.request_conference(options).await {
         return fail(&meeting.events, err);
@@ -183,6 +185,12 @@ impl Meeting {
                 cmd = commands.recv() => {
                     match cmd {
                         Some(CallCommand::SetMuted(muted)) => self.set_muted(muted),
+                        Some(CallCommand::SelectInput(choice)) => {
+                            self.devices.select_input(&choice);
+                        }
+                        Some(CallCommand::SelectOutput(choice)) => {
+                            self.devices.select_output(&choice);
+                        }
                         Some(CallCommand::Hangup) | None => {
                             self.leave().await;
                             return;

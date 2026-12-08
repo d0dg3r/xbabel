@@ -9,7 +9,10 @@ use tokio::sync::mpsc;
 use tokio_tungstenite::tungstenite::Message;
 use tokio_tungstenite::tungstenite::client::IntoClientRequest;
 
-use crate::ports::{BoxFuture, ConfigSource, FrameLink, JitsiPorts, XmppTransport};
+use crate::ports::{
+    BoxFuture, CallAudioDevices, ConfigSource, FrameLink, JitsiPorts, XmppTransport,
+};
+use xbabel_core::DeviceChoice;
 
 const CONFIG_TIMEOUT: Duration = Duration::from_secs(10);
 
@@ -19,6 +22,7 @@ impl JitsiPorts {
         JitsiPorts {
             config: Arc::new(HttpConfigSource),
             transport: Arc::new(WebSocketTransport),
+            devices: Arc::new(PlatformAudioDevices),
         }
     }
 }
@@ -86,5 +90,27 @@ impl XmppTransport for WebSocketTransport {
             });
             Ok(FrameLink { outgoing, incoming })
         })
+    }
+}
+
+/// The platform audio device module of the shared `libwebrtc` factory.
+pub struct PlatformAudioDevices;
+
+fn calling_choice(choice: &DeviceChoice) -> calling::devices::DeviceChoice {
+    match choice {
+        DeviceChoice::SystemDefault => calling::devices::DeviceChoice::SystemDefault,
+        DeviceChoice::Device(key) => calling::devices::DeviceChoice::Device(key.clone()),
+    }
+}
+
+impl CallAudioDevices for PlatformAudioDevices {
+    fn select_input(&self, choice: &DeviceChoice) -> bool {
+        let factory = calling::devices::shared_factory();
+        calling::devices::select_input(&factory, &calling_choice(choice))
+    }
+
+    fn select_output(&self, choice: &DeviceChoice) -> bool {
+        let factory = calling::devices::shared_factory();
+        calling::devices::select_output(&factory, &calling_choice(choice))
     }
 }

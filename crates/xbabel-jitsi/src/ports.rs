@@ -1,11 +1,12 @@
-//! What the Jitsi **Provider** needs from the outside: the deployment's `config.js` and an
-//! XMPP WebSocket. Tests replace both with scripted ones.
+//! What the Jitsi **Provider** needs from the outside: the deployment's `config.js`, an
+//! XMPP WebSocket, and the computer's audio devices. Tests replace both with scripted ones.
 
 use std::future::Future;
 use std::pin::Pin;
 use std::sync::Arc;
 
 use tokio::sync::mpsc;
+use xbabel_core::DeviceChoice;
 
 pub type BoxFuture<'a, T> = Pin<Box<dyn Future<Output = T> + Send + 'a>>;
 
@@ -25,8 +26,15 @@ pub trait XmppTransport: Send + Sync + 'static {
     fn open(&self, ws_url: String) -> BoxFuture<'_, Result<FrameLink, String>>;
 }
 
+/// Switches the microphone and the speaker the **Call** uses. `false` when the switch failed.
+pub trait CallAudioDevices: Send + Sync + 'static {
+    fn select_input(&self, choice: &DeviceChoice) -> bool;
+    fn select_output(&self, choice: &DeviceChoice) -> bool;
+}
+
 #[derive(Clone)]
 pub struct JitsiPorts {
     pub config: Arc<dyn ConfigSource>,
     pub transport: Arc<dyn XmppTransport>,
+    pub devices: Arc<dyn CallAudioDevices>,
 }

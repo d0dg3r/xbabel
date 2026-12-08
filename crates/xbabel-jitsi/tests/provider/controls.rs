@@ -1,4 +1,4 @@
-use xbabel_core::{CallEvent, CallProvider, CallState};
+use xbabel_core::{CallCommand, CallEvent, CallProvider, CallState, DeviceChoice};
 
 use crate::support::{
     BOUND_JID, DOCKER_CONFIG_JS, ENDPOINT, Harness, MEETING_URL, ROOM_JID, ServerLink,
@@ -95,4 +95,22 @@ fn a_session_terminate_from_the_focus_ends_the_call() {
 
     h.events_until(|e| matches!(e, CallEvent::State(CallState::Ended)));
     assert_eq!(h.provider.call_state(), Some(CallState::Ended));
+}
+
+#[test]
+fn select_input_and_select_output_switch_the_call_audio_devices() {
+    let (mut h, _link) = connected();
+
+    h.provider
+        .dispatch_call_command(CallCommand::SelectInput(DeviceChoice::Device(
+            "usb-mic".into(),
+        )))
+        .unwrap();
+    h.provider
+        .dispatch_call_command(CallCommand::SelectOutput(DeviceChoice::Device(
+            "headset".into(),
+        )))
+        .unwrap();
+
+    assert!(h.devices_switched(&["input:usb-mic", "output:headset"]));
 }

@@ -8,9 +8,12 @@ use std::time::{Duration, Instant};
 
 use tokio::runtime::Runtime;
 use tokio::sync::mpsc;
-use xbabel_core::{AccountId, CallEvent, CallProvider};
+use std::sync::Mutex;
+
+use xbabel_core::{AccountId, CallEvent, CallProvider, DeviceChoice};
 use xbabel_jitsi::{
-    ConfigSource, FrameLink, JitsiCallProvider, JitsiJoinOptions, JitsiPorts, XmppTransport,
+    CallAudioDevices, ConfigSource, FrameLink, JitsiCallProvider, JitsiJoinOptions, JitsiPorts,
+    XmppTransport,
 };
 
 const WAIT: Duration = Duration::from_secs(15);
@@ -37,6 +40,29 @@ impl ConfigSource for StaticConfig {
     ) -> Pin<Box<dyn Future<Output = Option<String>> + Send + '_>> {
         let body = self.0.clone();
         Box::pin(async move { body })
+    }
+}
+
+/// Records each device switch as `input:<key>` or `output:<key>`.
+struct RecordingDevices(Arc<Mutex<Vec<String>>>);
+
+impl RecordingDevices {
+    fn record(&self, role: &str, choice: &DeviceChoice) -> bool {
+        let key = match choice {
+            DeviceChoice::SystemDefault => "default",
+            DeviceChoice::Device(key) => key.as_str(),
+        };
+        self.0.lock().unwrap().push(format!("{role}:{key}"));
+        true
+    }
+}
+
+impl CallAudioDevices for RecordingDevices {
+    fn select_input(&self, choice: &DeviceChoice) -> bool {
+        self.record("input", choice)
+    }
+    fn select_output(&self, choice: &DeviceChoice) -> bool {
+        self.record("output", choice)
     }
 }
 
@@ -72,6 +98,7 @@ impl XmppTransport for ScriptedTransport {
 pub struct Harness {
     pub rt: Runtime,
     pub provider: JitsiCallProvider,
+    devices: Arc<Mutex<Vec<String>>>,
     opens: Arc<AtomicUsize>,
     links: mpsc::UnboundedReceiver<ServerLink>,
 }
@@ -85,7 +112,9 @@ impl Harness {
             .unwrap();
         let opens = Arc::new(AtomicUsize::new(0));
         let (links_tx, links) = mpsc::unbounded_channel();
+        let devices = Arc::new(Mutex::new(Vec::new()));
         let ports = JitsiPorts {
+            devices: Arc::new(RecordingDevices(devices.clone())),
             config: Arc::new(StaticConfig(config_js.map(String::from))),
             transport: Arc::new(ScriptedTransport {
                 opens: opens.clone(),
@@ -102,9 +131,22 @@ impl Harness {
         Harness {
             rt,
             provider,
+            devices,
             opens,
             links,
         }
+    }
+
+    /// Wait until the device switches recorded so far match `expected`.
+    pub fn devices_switched(&self, expected: &[&str]) -> bool {
+        let start = Instant::now();
+        while start.elapsed() < WAIT {
+            if *self.devices.lock().unwrap() == expected {
+                return true;
+            }
+            std::thread::sleep(Duration::from_millis(5));
+        }
+        false
     }
 
     pub fn xmpp_opens(&self) -> usize {

@@ -17,6 +17,6 @@ pub mod xml;
 
 pub use bridge::NOT_JITSI;
 pub use calling::audio_io::AudioMode;
-pub use live_ports::{HttpConfigSource, WebSocketTransport};
-pub use ports::{BoxFuture, ConfigSource, FrameLink, JitsiPorts, XmppTransport};
+pub use live_ports::{HttpConfigSource, PlatformAudioDevices, WebSocketTransport};
+pub use ports::{BoxFuture, CallAudioDevices, ConfigSource, FrameLink, JitsiPorts, XmppTransport};
 pub use provider::{JitsiCallProvider, JitsiJoinOptions};

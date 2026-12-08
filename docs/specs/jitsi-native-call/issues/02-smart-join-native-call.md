@@ -4,7 +4,7 @@
 
 **Blocked by:** 01
 
-**Touches:** `crates/xbabel-app/src/controller/stage.rs`, `crates/xbabel-app/src/controller/mod.rs`, `crates/xbabel-app/src/controller/startup.rs`, `crates/xbabel-app/src/main.rs`, `crates/xbabel-app/Cargo.toml`
+**Touches:** `crates/xbabel-app/src/controller/stage.rs`, `crates/xbabel-app/src/controller/mod.rs`, `crates/xbabel-app/src/controller/startup.rs`, `crates/xbabel-app/src/main.rs`, `crates/xbabel-app/Cargo.toml`, `crates/xbabel-jitsi/`
 
 **Status:** claimed
 
