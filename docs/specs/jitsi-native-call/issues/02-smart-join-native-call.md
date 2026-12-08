@@ -6,7 +6,7 @@
 
 **Touches:** `crates/xbabel-app/src/controller/stage.rs`, `crates/xbabel-app/src/controller/mod.rs`, `crates/xbabel-app/src/controller/startup.rs`, `crates/xbabel-app/src/main.rs`, `crates/xbabel-app/Cargo.toml`
 
-**Status:** ready-for-agent
+**Status:** claimed
 
 - [ ] **Hub**: `join_event_meeting` on an event whose first link is Jitsi calls `join_meeting` on the Jitsi `CallProvider` under the reserved account and leaves the **MeetingStage** inactive. Tested headless with a fake Jitsi provider and `FakeStage` (prior art: `joining_work_teams_meeting_opens_org_call_not_meeting_stage`).
 - [ ] **Hub**: a Teams Org link still goes to the Org **Call**, and Meet, Zoom, Nextcloud Talk and BBB links still open the **MeetingStage**, unchanged.
