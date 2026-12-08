@@ -127,6 +127,10 @@ impl XbabelHubView {
             .settings_field_label(SettingsField::NoiseSuppression);
         let music_label = self.hub.settings_field_label(SettingsField::MusicMode);
         let mirror_label = self.hub.settings_field_label(SettingsField::MirrorSelfView);
+        let jitsi_stage = self.hub.hub_jitsi_always_meeting_stage();
+        let jitsi_stage_label = self
+            .hub
+            .settings_field_label(SettingsField::JitsiAlwaysMeetingStage);
         let modes = [
             xbabel_core::NoiseSuppression::Auto,
             xbabel_core::NoiseSuppression::Low,
@@ -176,6 +180,16 @@ impl XbabelHubView {
                 mirror,
                 |this, enabled| {
                     let _ = this.hub.set_hub_mirror_self_view(enabled);
+                },
+                cx,
+            ))
+            .child(self.devices_switch_row(
+                "devices-jitsi-stage",
+                jitsi_stage_label,
+                identified == Some(SettingsField::JitsiAlwaysMeetingStage),
+                jitsi_stage,
+                |this, enabled| {
+                    let _ = this.hub.set_hub_jitsi_always_meeting_stage(enabled);
                 },
                 cx,
             ))

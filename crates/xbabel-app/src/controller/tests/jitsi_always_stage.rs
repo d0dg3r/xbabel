@@ -1,10 +1,10 @@
 //! «Jitsi immer in der MeetingStage öffnen» skips the native Jitsi **Call** path
 //! (ticket jitsi-native-call 06).
 
+use super::jitsi_pasted_link::pasting_with;
 use super::*;
 use std::cell::RefCell;
 use std::rc::Rc;
-use super::jitsi_pasted_link::pasting_with;
 use xbabel_store::InMemorySecretStore;
 
 const JITSI_URL: &str = "https://meet.jit.si/xbabel-standup";
@@ -63,7 +63,12 @@ fn with_the_setting_on_smart_join_opens_a_jitsi_event_in_the_meeting_stage() {
     p.hub.join_event_meeting("standup", 11).expect("stage join");
 
     assert!(p.joins.borrow().is_empty(), "Jitsi provider untouched");
-    let urls: Vec<String> = p.opened.borrow().iter().map(|(_, _, url)| url.clone()).collect();
+    let urls: Vec<String> = p
+        .opened
+        .borrow()
+        .iter()
+        .map(|(_, _, url)| url.clone())
+        .collect();
     assert_eq!(urls, [JITSI_URL.to_string()]);
     assert!(p.hub.active_call_account().is_none());
 }
@@ -76,7 +81,12 @@ fn with_the_setting_on_a_pasted_self_hosted_link_opens_the_meeting_stage() {
     p.hub.join_meeting_link(url, 11).expect("stage join");
 
     assert!(p.joins.borrow().is_empty(), "Jitsi provider untouched");
-    let urls: Vec<String> = p.opened.borrow().iter().map(|(_, _, url)| url.clone()).collect();
+    let urls: Vec<String> = p
+        .opened
+        .borrow()
+        .iter()
+        .map(|(_, _, url)| url.clone())
+        .collect();
     assert_eq!(urls, [url.to_string()]);
     assert!(p.hub.active_stage().is_some());
 }
@@ -89,8 +99,30 @@ fn turning_the_setting_off_again_joins_a_jitsi_event_natively() {
         .set_hub_jitsi_always_meeting_stage(false)
         .expect("turn off");
 
-    p.hub.join_event_meeting("standup", 11).expect("native join");
+    p.hub
+        .join_event_meeting("standup", 11)
+        .expect("native join");
 
     assert_eq!(p.joins.borrow().as_slice(), [JITSI_URL.to_string()]);
     assert!(p.opened.borrow().is_empty(), "no MeetingStage");
+}
+
+#[test]
+fn the_devices_page_offers_the_setting_with_german_and_english_labels() {
+    let mut p = pasting_with(HubConfig::default());
+    let fields = p.hub.settings_fields(SettingsArea::Devices);
+    assert!(fields.contains(&SettingsField::JitsiAlwaysMeetingStage));
+
+    p.hub.resolve_interface_language("de");
+    assert_eq!(
+        p.hub
+            .settings_field_label(SettingsField::JitsiAlwaysMeetingStage),
+        "Jitsi immer in der MeetingStage öffnen"
+    );
+    p.hub.resolve_interface_language("en");
+    assert_eq!(
+        p.hub
+            .settings_field_label(SettingsField::JitsiAlwaysMeetingStage),
+        "Always open Jitsi in the MeetingStage"
+    );
 }

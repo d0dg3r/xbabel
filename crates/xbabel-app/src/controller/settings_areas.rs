@@ -55,6 +55,7 @@ pub enum SettingsField {
     NoiseSuppression,
     MusicMode,
     MirrorSelfView,
+    JitsiAlwaysMeetingStage,
     NotificationSound,
     StartAtLogin,
     LaunchSection,
@@ -255,6 +256,7 @@ impl HubController {
                 SettingsField::NoiseSuppression,
                 SettingsField::MusicMode,
                 SettingsField::MirrorSelfView,
+                SettingsField::JitsiAlwaysMeetingStage,
             ],
             SettingsArea::Notifications => vec![SettingsField::NotificationSound],
             SettingsArea::Startup => {
@@ -428,6 +430,10 @@ impl HubController {
             SettingsField::NoiseSuppression => ("Rauschunterdrückung", "Noise suppression"),
             SettingsField::MusicMode => ("Music Mode", "Music mode"),
             SettingsField::MirrorSelfView => ("Spiegel", "Mirror"),
+            SettingsField::JitsiAlwaysMeetingStage => (
+                "Jitsi immer in der MeetingStage öffnen",
+                "Always open Jitsi in the MeetingStage",
+            ),
             SettingsField::NotificationSound => ("Benachrichtigungen", "Notifications"),
             SettingsField::StartAtLogin => ("Beim Anmelden öffnen", "Open at login"),
             SettingsField::LaunchSection => ("Bereich", "Section"),
