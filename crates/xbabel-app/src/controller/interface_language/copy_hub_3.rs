@@ -752,4 +752,28 @@ impl HubController {
             InterfaceLanguage::English => "Cancel",
         }
     }
+
+    /// Refusal of pasted text in the Calls meeting-link field that is not an `http(s)` URL.
+    pub fn meeting_link_not_http_message(&self) -> &'static str {
+        match self.interface_language {
+            InterfaceLanguage::German => "Kein Meeting-Link: bitte eine http(s)-Adresse einfügen.",
+            InterfaceLanguage::English => "Not a meeting link: paste an http(s) address.",
+        }
+    }
+
+    /// Placeholder of the meeting-link field in Calls.
+    pub fn meeting_link_placeholder(&self) -> &'static str {
+        match self.interface_language {
+            InterfaceLanguage::German => "Meeting-Link einfügen",
+            InterfaceLanguage::English => "Paste a meeting link",
+        }
+    }
+
+    /// Join action beside the meeting-link field in Calls.
+    pub fn meeting_link_join_label(&self) -> &'static str {
+        match self.interface_language {
+            InterfaceLanguage::German => "Beitreten",
+            InterfaceLanguage::English => "Join",
+        }
+    }
 }

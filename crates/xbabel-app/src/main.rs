@@ -189,6 +189,8 @@ struct XbabelHubView {
     _neuer_chat_sub: Subscription,
     dial_input: Entity<InputState>,
     _dial_sub: Subscription,
+    meeting_link_input: Entity<InputState>,
+    _meeting_link_sub: Subscription,
     ed_repeat: SimpleRepeat,
     ed_link_mode: EditorLinkMode,
     ed_extra_sources: Vec<String>,
@@ -330,8 +332,9 @@ impl XbabelHubView {
         );
         let directory_search_input = cx
             .new(|cx| InputState::new(window, cx).placeholder(hub.directory_search_placeholder()));
-        let dial_input =
-            cx.new(|cx| InputState::new(window, cx).placeholder(hub.dial_field_placeholder()));
+        let (dial_input, _dial_sub) = Self::new_dial_input(&hub, window, cx);
+        let (meeting_link_input, _meeting_link_sub) =
+            Self::new_meeting_link_input(&hub, window, cx);
         let quick_link_label_input = cx.new(|cx| {
             InputState::new(window, cx).placeholder(hub.today_quick_links_label_placeholder())
         });
@@ -380,16 +383,6 @@ impl XbabelHubView {
                 if matches!(event, InputEvent::Change) {
                     let query = input.read(cx).value().to_string();
                     this.hub.set_personen_search_text(&query);
-                    cx.notify();
-                }
-            },
-        );
-        let _dial_sub = cx.subscribe(
-            &dial_input,
-            |this: &mut Self, input, event: &InputEvent, cx| {
-                if let InputEvent::PressEnter { .. } = event {
-                    let query = input.read(cx).value().to_string();
-                    let _ = this.hub.place_from_dial_field(&query);
                     cx.notify();
                 }
             },
@@ -590,6 +583,8 @@ impl XbabelHubView {
             _neuer_chat_sub,
             dial_input,
             _dial_sub,
+            meeting_link_input,
+            _meeting_link_sub,
             ed_repeat: SimpleRepeat::None,
             ed_link_mode: EditorLinkMode::None,
             ed_extra_sources: Vec::new(),
@@ -1342,6 +1337,7 @@ impl XbabelHubView {
             &self.personen_write_email,
             &self.personen_write_phone,
             &self.dial_input,
+            &self.meeting_link_input,
         ]
         .into_iter()
         .any(|input| input.read(cx).focus_handle(cx).is_focused(window))

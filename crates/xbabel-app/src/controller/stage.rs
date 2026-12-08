@@ -26,6 +26,57 @@ impl HubController {
                 InterfaceLanguage::English => "Event has no recognized meeting link",
             })
         })?;
+        self.join_event_link(event, link, now_epoch_secs)
+    }
+
+    /// A meeting link pasted in Calls. A Teams Org link routes as Smart-Join does; any other
+    /// `http(s)` link Smart-Join does not know tries Jitsi natively, which also finds
+    /// self-hosted servers; known non-Jitsi platforms open the **MeetingStage**.
+    pub fn join_meeting_link(
+        &mut self,
+        url: &str,
+        now_epoch_secs: i64,
+    ) -> Result<(), ProviderError> {
+        let url = url.trim();
+        let Some(host) = xbabel_core::host_from_http_url(url) else {
+            return Err(ProviderError::new(self.meeting_link_not_http_message()));
+        };
+        let platform = detect_meeting_platform(url).unwrap_or(MeetingPlatform::Jitsi);
+        // A Teams link is Org unless it is on the consumer host; its Teams **Account** sets
+        // the context, as the event's source account does for Smart-Join.
+        let teams_kind = match host.as_str() {
+            _ if platform != MeetingPlatform::Teams => None,
+            "teams.live.com" => Some(ProviderKind::TeamsPersonal),
+            _ => Some(ProviderKind::TeamsOrg),
+        };
+        let source_accounts = self
+            .config
+            .accounts
+            .iter()
+            .filter(|account| teams_kind.as_ref() == Some(&account.provider))
+            .map(|account| account.id.clone())
+            .take(1)
+            .collect();
+        let event = UnifiedEvent {
+            id: format!("link:{url}"),
+            title: url.to_string(),
+            source_accounts,
+            ..UnifiedEvent::default()
+        };
+        let link = MeetingLink {
+            platform,
+            url: url.to_string(),
+        };
+        self.join_event_link(event, link, now_epoch_secs)
+    }
+
+    /// Join `link` of `event`: a native **Call** where one is ready, else the **MeetingStage**.
+    fn join_event_link(
+        &mut self,
+        event: UnifiedEvent,
+        link: MeetingLink,
+        now_epoch_secs: i64,
+    ) -> Result<(), ProviderError> {
         let context = self.resolve_event_context(&event);
         let account_id = self.resolve_stage_account(&event, link.platform, context);
         if link.platform == MeetingPlatform::Jitsi && self.jitsi_call_ready() {

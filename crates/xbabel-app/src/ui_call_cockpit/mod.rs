@@ -1,4 +1,4 @@
-mod dial;
+pub(crate) mod dial;
 pub(crate) mod jitsi_wait;
 mod media;
 mod widgets;
