@@ -3,7 +3,7 @@
 use super::*;
 use std::cell::RefCell;
 use std::rc::Rc;
-use xbabel_core::{CallCommand, CallEvent, DeviceChoice, MeetingPlatform};
+use xbabel_core::{CallCommand, CallEvent, DeviceChoice};
 use xbabel_store::InMemorySecretStore;
 
 const JITSI_URL: &str = "https://meet.jit.si/xbabel-standup";
@@ -142,4 +142,47 @@ fn joining_a_jitsi_event_starts_a_native_call_not_a_meeting_stage() {
     assert_eq!(log.borrow().first(), Some(&format!("join:{JITSI_URL}")));
     assert!(hub.active_stage().is_none(), "must not open MeetingStage");
     assert!(opened.borrow().is_empty(), "stage must stay closed");
+}
+
+#[test]
+fn meet_zoom_talk_and_bbb_links_still_open_the_meeting_stage_beside_the_jitsi_provider() {
+    let urls = [
+        "https://meet.google.com/abc-defg-hij",
+        "https://zoom.us/j/123456789",
+        "https://cloud.example.org/index.php/apps/spreed/call/room1",
+        "https://bbb.example.org/rooms/abc/join",
+    ];
+    for url in urls {
+        let (mut hub, log, opened) = boot_jitsi_hub(HubConfig::default());
+        hub.cached_events.push(jitsi_event(url));
+
+        hub.join_event_meeting("standup", 11).expect("stage join");
+
+        assert!(hub.active_stage().is_some(), "{url} opens the MeetingStage");
+        assert_eq!(opened.borrow().len(), 1, "{url} opens the stage once");
+        assert!(log.borrow().is_empty(), "{url} must not reach Jitsi");
+    }
+}
+
+#[test]
+fn a_teams_org_link_still_joins_the_org_call_beside_the_jitsi_provider() {
+    use xbabel_teams::org_call::{FakeOrgCallTransport, TeamsOrgLibraryCall};
+
+    let (mut hub, log, opened) = boot_jitsi_hub(two_teams_config());
+    hub.attach_org_library_call(TeamsOrgLibraryCall::connected(
+        AccountId("teams:org:1".into()),
+        FakeOrgCallTransport::recording(Rc::new(RefCell::new(Vec::new()))),
+    ));
+    let mut event = jitsi_event("https://teams.microsoft.com/l/meetup-join/org-room");
+    event.source_accounts = vec![AccountId("teams:org:1".into())];
+    hub.cached_events.push(event);
+
+    hub.join_event_meeting("standup", 11).expect("Org Call");
+
+    assert_eq!(
+        hub.call_banner().map(|banner| banner.account_id.0.as_str()),
+        Some("teams:org:1")
+    );
+    assert!(opened.borrow().is_empty(), "stage must stay closed");
+    assert!(log.borrow().is_empty(), "Teams must not reach Jitsi");
 }
