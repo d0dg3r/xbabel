@@ -6,7 +6,7 @@
 
 **Touches:** `crates/xbabel-app/src/controller/stage.rs`, `crates/xbabel-app/src/controller/dial.rs`, `crates/xbabel-app/src/ui_call_cockpit/dial.rs`, `crates/xbabel-app/src/main.rs`
 
-**Status:** ready-for-agent
+**Status:** claimed
 
 - [ ] **Hub**: joining a pasted `https://` link on a host that is not `meet.jit.si` or `jitsi.*` calls `join_meeting` on the Jitsi provider; when the provider reports «not Jitsi», the **MeetingStage** opens for that URL.
 - [ ] **Hub**: a pasted Teams Org meeting link starts the Org **Call** as `join_event_meeting` does; a Meet or Zoom link opens the **MeetingStage** directly without trying Jitsi.
