@@ -449,7 +449,9 @@ pub use interface_language::InterfaceLanguage;
 pub use session_lifecycle::{CdpGraphProbe, HubOpenMode};
 #[allow(unused_imports)]
 pub(crate) use session_lifecycle::{LiveTeamsEvent, TokioLiveTeamsBridge};
-pub use settings_accounts::{SettingsAccountAction, SettingsAccountStatus};
+pub use settings_accounts::{
+    SettingsAccountAction, SettingsAccountReauthenticationKind, SettingsAccountStatus,
+};
 pub use settings_areas::{SettingsArea, SettingsAreaEntry, SettingsField, SettingsPageShape};
 #[allow(unused_imports)]
 pub use settings_catalog::{

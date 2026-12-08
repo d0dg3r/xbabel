@@ -6,9 +6,7 @@ use xbabel_slack::slack_secret_key;
 use xbabel_talk::talk_secret_key;
 
 mod reauthentication;
-pub use reauthentication::{
-    SettingsAccountReauthenticationForm, SettingsAccountReauthenticationKind,
-};
+pub use reauthentication::SettingsAccountReauthenticationKind;
 
 /// One **Settings** **Account** row in the Master list.
 #[derive(Debug, Clone, PartialEq, Eq)]

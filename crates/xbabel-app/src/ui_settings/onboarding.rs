@@ -137,22 +137,14 @@ impl XbabelHubView {
                         return;
                     }
                 };
-            let mut listener = match OAuthLoopbackListener::bind() {
-                Ok(l) => l,
-                Err(err) => {
-                    self.onboarding_status = Some(onboarding_notice(
-                        self.hub.settings_shown_message(&err),
-                        false,
-                    ));
-                    return;
-                }
-            };
-            listener.set_connected_page(self.hub.settings_google_oauth_connected_page());
-            listener.set_failed_page(self.hub.settings_google_oauth_failed_page());
-            let redirect_uri = listener.redirect_uri();
-            let pkce = PkceSession::generate();
-            let auth_url = pkce.authorize_url(&client_id, &redirect_uri);
-            let _ = XdgUrlOpener.open_url(&auth_url);
+            let sign_in =
+                match self.start_google_browser_sign_in(client_id.clone(), client_secret.clone()) {
+                    Ok(sign_in) => sign_in,
+                    Err(shown) => {
+                        self.onboarding_status = Some(onboarding_notice(shown, false));
+                        return;
+                    }
+                };
 
             let display = if name.is_empty() {
                 String::from("Google Calendar")
@@ -160,7 +152,6 @@ impl XbabelHubView {
                 name
             };
             let context = self.onboarding_context;
-            let no_refresh = self.hub.settings_google_no_refresh().to_string();
             self.onboarding_status =
                 Some(onboarding_notice(self.hub.settings_browser_google(), false));
 
@@ -168,18 +159,7 @@ impl XbabelHubView {
                 let result = cx
                     .background_executor()
                     .spawn(async move {
-                        let code =
-                            listener.wait_for_code(&pkce.state, StdDuration::from_secs(120))?;
-                        let tokens = exchange_pkce_code(
-                            GOOGLE_TOKEN_URL,
-                            &client_id,
-                            client_secret.as_deref(),
-                            &code,
-                            &redirect_uri,
-                            &pkce.verifier,
-                        )?;
-                        let refresh_token =
-                            tokens.refresh_token.ok_or_else(|| no_refresh.clone())?;
+                        let tokens = sign_in.finish()?;
                         let calendars = discover_google_calendars(
                             GOOGLE_CALENDAR_API_BASE,
                             &tokens.access_token,
@@ -187,7 +167,7 @@ impl XbabelHubView {
                         let oauth_secret = GoogleOAuthSecret {
                             client_id,
                             client_secret,
-                            refresh_token,
+                            refresh_token: tokens.refresh_token,
                             token_endpoint: None,
                         };
                         Ok::<_, String>((oauth_secret, calendars))

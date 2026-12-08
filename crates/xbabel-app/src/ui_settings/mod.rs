@@ -1,5 +1,6 @@
 mod accounts;
 mod backup;
+mod google_sign_in;
 mod news_feeds;
 mod onboarding;
 mod pages;
