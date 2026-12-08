@@ -40,6 +40,7 @@ fn apply_rust_log(value: Option<&str>) {
 
 #[test]
 fn recorded_line_carries_utc_time_level_subsystem_message_and_code() {
+    let _log = RustLogGuard::set(None);
     let capture = install_capture();
     let before = chrono::Utc::now();
     record(DiagnosticEvent {
@@ -75,6 +76,7 @@ fn recorded_line_carries_utc_time_level_subsystem_message_and_code() {
 
 #[test]
 fn newline_in_the_message_stays_on_the_same_line() {
+    let _log = RustLogGuard::set(None);
     let capture = install_capture();
     record(DiagnosticEvent {
         level: DiagnosticLevel::Warn,
@@ -99,6 +101,7 @@ fn newline_in_the_message_stays_on_the_same_line() {
 
 #[test]
 fn a_break_in_any_printed_field_stays_on_one_line() {
+    let _log = RustLogGuard::set(None);
     let capture = install_capture();
     record(DiagnosticEvent {
         level: DiagnosticLevel::Warn,
@@ -123,6 +126,7 @@ fn a_break_in_any_printed_field_stays_on_one_line() {
 
 #[test]
 fn allowed_fields_keep_host_and_port_only() {
+    let _log = RustLogGuard::set(None);
     let capture = install_capture();
     record(DiagnosticEvent {
         level: DiagnosticLevel::Warn,
@@ -146,6 +150,7 @@ fn allowed_fields_keep_host_and_port_only() {
 
 #[test]
 fn foreign_source_is_omitted_and_our_message_and_code_remain() {
+    let _log = RustLogGuard::set(None);
     let capture = install_capture();
     record_failure(
         "xbabel_core",
@@ -207,6 +212,7 @@ fn debug_line_has_no_body_mail_calendar_token_cookie_or_keyring_field() {
 
 #[test]
 fn one_event_does_not_emit_an_enter_or_exit_line() {
+    let _log = RustLogGuard::set(None);
     let capture = install_capture();
     record(DiagnosticEvent {
         level: DiagnosticLevel::Warn,
@@ -549,6 +555,8 @@ fn teams_library_debug_is_absent_at_the_default_floor() {
 
 #[test]
 fn overlapping_tests_read_only_their_own_capture() {
+    // Both threads read RUST_LOG when they install; hold it at the default for both.
+    let _log = RustLogGuard::set(None);
     let real_log = hub_diagnostics_log();
     let real_before = std::fs::metadata(&real_log)
         .ok()
