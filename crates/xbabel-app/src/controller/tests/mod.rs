@@ -754,6 +754,7 @@ mod jitsi_always_stage;
 mod jitsi_call;
 mod jitsi_fallback;
 mod jitsi_join_wait;
+mod jitsi_participants;
 mod jitsi_pasted_link;
 mod matrix;
 mod palette;

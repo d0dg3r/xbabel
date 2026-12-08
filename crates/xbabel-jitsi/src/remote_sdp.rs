@@ -8,6 +8,8 @@ use crate::xml::Elem;
 struct Src {
     ssrc: u32,
     params: Vec<(String, String)>,
+    /// The endpoint id of the **Participant** sending it (`ssrc-info` or the source map owner).
+    owner: Option<String>,
 }
 
 #[derive(Debug, Clone)]
@@ -104,7 +106,15 @@ fn parse_sources(desc: &Elem) -> (Vec<Src>, Vec<Group>) {
                 .all("parameter")
                 .map(|p| (p.a("name").to_string(), p.a("value").to_string()))
                 .collect();
-            Some(Src { ssrc, params })
+            let owner = s
+                .child_ns("ssrc-info", ns::JITMEET)
+                .map(|i| endpoint_of(i.a("owner")))
+                .filter(|o| !o.is_empty());
+            Some(Src {
+                ssrc,
+                params,
+                owner,
+            })
         })
         .collect();
     let groups = desc
@@ -120,6 +130,11 @@ fn parse_sources(desc: &Elem) -> (Vec<Src>, Vec<Group>) {
         })
         .collect();
     (srcs, groups)
+}
+
+/// `room@muc/abcd1234` or a bare `abcd1234` -> `abcd1234`.
+fn endpoint_of(owner: &str) -> String {
+    owner.rsplit('/').next().unwrap_or(owner).to_string()
 }
 
 /// A bridge-mixed source (`mixedmslabel`) is not a **Participant**'s own source.
@@ -368,11 +383,23 @@ impl RemoteSdp {
             } else {
                 None
             };
+            let owner = src["owner"].as_str().filter(|o| !o.is_empty());
             if self.add_mapped(media, ssrc, rtx) {
                 added += 1;
             }
+            // With SSRC rewriting the bridge hands an SSRC to another owner without a new m-line.
+            self.set_owner(ssrc, owner);
         }
         added
+    }
+
+    fn set_owner(&mut self, ssrc: u32, owner: Option<&str>) {
+        let live = self.slots.iter_mut().filter(|s| !s.rejected);
+        for src in live.flat_map(|s| s.srcs.iter_mut()) {
+            if src.ssrc == ssrc {
+                src.owner = owner.map(String::from);
+            }
+        }
     }
 
     fn add_mapped(&mut self, media: &str, ssrc: u32, rtx: Option<u32>) -> bool {
@@ -388,6 +415,7 @@ impl RemoteSdp {
         let mk = |ssrc| Src {
             ssrc,
             params: vec![("msid".into(), msid.clone())],
+            owner: None,
         };
         let mut srcs = vec![mk(ssrc)];
         let mut groups = vec![];
@@ -406,6 +434,15 @@ impl RemoteSdp {
             rejected: false,
         });
         true
+    }
+
+    /// The endpoint id of the **Participant** whose source the m-line `mid` carries.
+    pub fn owner_of_mid(&self, mid: &str) -> Option<&str> {
+        let slot = self.slots.get(mid.parse::<usize>().ok()?)?;
+        if slot.rejected {
+            return None;
+        }
+        slot.srcs.iter().find_map(|s| s.owner.as_deref())
     }
 
     /// The SDP text of the current state. Each call bumps the session version.

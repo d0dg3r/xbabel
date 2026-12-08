@@ -3,6 +3,7 @@
 pub mod answer;
 mod bridge;
 pub mod caps;
+pub mod colibri;
 pub mod deployment;
 mod live_ports;
 mod login;
@@ -13,6 +14,7 @@ mod ports;
 mod provider;
 pub mod refusal;
 pub mod remote_sdp;
+pub mod roster;
 pub mod sources;
 pub mod xml;
 

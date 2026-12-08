@@ -1,23 +1,28 @@
 //! One Jitsi meeting from login to leave: conference request, MUC, Jingle, bridge channel.
 
+use std::collections::HashMap;
 use std::sync::Arc;
-use std::sync::atomic::{AtomicU64, Ordering};
+use std::sync::atomic::Ordering;
 use std::time::Duration;
 
+use calling::CallUpdate;
+use calling::video_frame::{self, VideoHub};
 use tokio::sync::mpsc;
-use xbabel_core::{CallCommand, CallEvent, CallState, MeetingRefusal};
+use xbabel_core::{CallCommand, CallEvent, CallState, MeetingRefusal, VideoKey, VideoPicture};
 
 use crate::answer::answer_to_jingle;
 use crate::bridge::Order;
 use crate::caps;
+use crate::colibri;
 use crate::deployment::Deployment;
 use crate::login::{Xmpp, login};
-use crate::media::{MediaEvent, MediaSession};
+use crate::media::{MediaCounters, MediaEvent, MediaSession, spawn_video_pump};
 use crate::ns;
 use crate::ports::{CallAudioDevices, JitsiPorts};
 use crate::provider::JitsiJoinOptions;
 use crate::refusal::classify;
 use crate::remote_sdp::RemoteSdp;
+use crate::roster::Roster;
 use crate::sources::expand_json_sources;
 use crate::xml::{B, Elem, esc};
 use calling::audio_io::AudioMode;
@@ -42,8 +47,14 @@ pub(crate) struct Meeting {
     media: Option<Jingle>,
     media_tx: mpsc::UnboundedSender<MediaEvent>,
     media_rx: mpsc::UnboundedReceiver<MediaEvent>,
-    audio_in: Arc<AtomicU64>,
+    counters: Arc<MediaCounters>,
     devices: Arc<dyn CallAudioDevices>,
+    roster: Roster,
+    video: Arc<VideoHub>,
+    video_rx: mpsc::UnboundedReceiver<CallUpdate>,
+    pumps: Vec<tokio::task::JoinHandle<()>>,
+    /// The **Participant** each decoding m-line showed last, by mid.
+    video_owners: HashMap<String, String>,
 }
 
 /// The one Jingle session with the focus.
@@ -61,7 +72,7 @@ pub(crate) async fn run(
     password: Option<&str>,
     commands: &mut mpsc::UnboundedReceiver<Order>,
     events: mpsc::UnboundedSender<CallEvent>,
-    audio_in: Arc<AtomicU64>,
+    counters: Arc<MediaCounters>,
 ) {
     let xmpp = match ports.transport.open(deployment.websocket.clone()).await {
         Ok(link) => login(link, &deployment.login_domain).await,
@@ -72,6 +83,8 @@ pub(crate) async fn run(
         return refuse(&events, MeetingRefusal::Unavailable);
     };
     let (media_tx, media_rx) = mpsc::unbounded_channel();
+    let roster = Roster::new(&deployment.room_jid(), &xmpp.endpoint_id());
+    let (video_tx, video_rx) = mpsc::unbounded_channel();
     let mut meeting = Meeting {
         xmpp,
         deployment,
@@ -82,8 +95,13 @@ pub(crate) async fn run(
         media: None,
         media_tx,
         media_rx,
-        audio_in,
+        counters,
         devices: ports.devices.clone(),
+        roster,
+        video: VideoHub::new(video_tx),
+        video_rx,
+        pumps: Vec::new(),
+        video_owners: HashMap::new(),
     };
     if let Err(refusal) = meeting.request_conference(options).await {
         return refuse(&meeting.events, refusal);
@@ -178,7 +196,7 @@ impl Meeting {
                 _ = stats.tick() => {
                     if let Some(jingle) = &self.media {
                         let packets = jingle.session.received_audio_packets().await;
-                        self.audio_in.store(packets, Ordering::Relaxed);
+                        self.counters.audio_packets.store(packets, Ordering::Relaxed);
                     }
                 }
                 frame = self.xmpp.next() => {
@@ -192,9 +210,18 @@ impl Meeting {
                     if e.name == "iq" && self.on_iq(&e).await == Flow::Ended {
                         return;
                     }
+                    if e.name == "presence" {
+                        self.on_presence(&e);
+                    }
                 }
+                Some(_) = self.video_rx.recv() => self.on_video(),
                 Some(ev) = self.media_rx.recv() => {
                     if let Some(message) = self.on_media(ev) {
+                        if self.roster.on_bridge(&message) {
+                            let _ = self
+                                .events
+                                .send(CallEvent::ParticipantMarks(self.roster.marks()));
+                        }
                         self.update_sources(|r| r.apply_source_map(&message)).await;
                     }
                 }
@@ -286,6 +313,9 @@ impl Meeting {
 
     /// `session-terminate` to the focus, MUC unavailable, media closed, **Call** ended.
     async fn leave(&mut self) {
+        for pump in self.pumps.drain(..) {
+            pump.abort();
+        }
         if let Some(jingle) = self.media.take() {
             self.xmpp.send(terminate(
                 &jingle.focus,
@@ -315,18 +345,86 @@ impl Meeting {
         }
     }
 
+    /// Another **Participant** joined, left or changed: the cockpit gets the new tiles.
+    fn on_presence(&mut self, e: &Elem) {
+        if self.roster.on_presence(e) {
+            let _ = self.events.send(CallEvent::Media(self.roster.surface()));
+            self.stop_video_of_gone();
+            let _ = self
+                .events
+                .send(CallEvent::ParticipantMarks(self.roster.marks()));
+        }
+    }
+
+    /// Decoded pictures go to the cockpit under the **Participant** their m-line carries now.
+    fn on_video(&mut self) {
+        let Some(jingle) = &self.media else {
+            return;
+        };
+        let mut frames = Vec::new();
+        for (key, picture) in self.video.drain() {
+            let video_frame::VideoKey::Person(mid) = key else {
+                continue;
+            };
+            let Some(owner) = jingle.session.owner_of_mid(&mid) else {
+                continue;
+            };
+            if let Some(previous) = self.video_owners.insert(mid, owner.clone())
+                && previous != owner
+            {
+                let _ = self
+                    .events
+                    .send(CallEvent::VideoStopped(VideoKey::Participant(previous)));
+            }
+            frames.push((
+                VideoKey::Participant(owner),
+                VideoPicture {
+                    width: picture.width,
+                    height: picture.height,
+                    bgra: picture.bgra.clone(),
+                },
+            ));
+        }
+        if !frames.is_empty() {
+            let _ = self.events.send(CallEvent::VideoReady(frames));
+        }
+    }
+
+    /// A **Participant** who left shows no video.
+    fn stop_video_of_gone(&mut self) {
+        let present = self.roster.endpoints();
+        let mut gone: Vec<String> = self
+            .video_owners
+            .values()
+            .filter(|owner| !present.contains(owner))
+            .cloned()
+            .collect();
+        gone.sort_unstable();
+        gone.dedup();
+        self.video_owners.retain(|_, owner| present.contains(owner));
+        for owner in gone {
+            let _ = self
+                .events
+                .send(CallEvent::VideoStopped(VideoKey::Participant(owner)));
+        }
+    }
+
     fn on_media(&mut self, event: MediaEvent) -> Option<serde_json::Value> {
         match event {
             MediaEvent::BridgeOpen => {
                 if let Some(jingle) = &self.media {
-                    // Video arrives with the cockpit tiles (ticket 07); until then none is sent.
                     jingle
                         .session
-                        .send_bridge(r#"{"colibriClass":"ReceiverVideoConstraints","lastN":0}"#);
+                        .send_bridge(&colibri::receiver_video_constraints());
                 }
                 None
             }
             MediaEvent::BridgeMessage(text) => serde_json::from_str(&text).ok(),
+            MediaEvent::VideoTrack { mid, track } => {
+                let pump = spawn_video_pump(track, mid, self.video.clone(), self.counters.clone());
+                self.pumps.push(pump);
+                None
+            }
         }
     }
 

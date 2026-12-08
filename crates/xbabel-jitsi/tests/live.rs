@@ -1,5 +1,6 @@
 //! Live interop: the Provider joins a local docker-jitsi-meet room next to a headless browser
-//! **Participant**, and audio arrives both ways. Not part of the quality gate.
+//! **Participant**, audio arrives both ways, and the browser's camera decodes into a tile.
+//! Not part of the quality gate.
 //!
 //! Needs a docker-jitsi-meet reachable at `JITSI_LIVE_URL` (default
 //! `http://localhost:8000/xbabellive`, `PUBLIC_URL=http://localhost:8000` so `config.js` names a
@@ -12,7 +13,7 @@ use std::process::{Command, Stdio};
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
-use xbabel_core::{AccountId, CallEvent, CallProvider, CallState};
+use xbabel_core::{AccountId, CallEvent, CallProvider, CallState, VideoKey};
 use xbabel_jitsi::{AudioMode, JitsiCallProvider, JitsiJoinOptions, JitsiPorts};
 
 /// The browser's `audioLevel` for our 0.3-amplitude tone is far above this.
@@ -32,7 +33,7 @@ fn browser_heard_us(lines: &[String]) -> bool {
 
 #[test]
 #[ignore = "needs a local docker-jitsi-meet, node and chromium"]
-fn live_guest_join_carries_audio_both_ways() {
+fn live_guest_join_carries_audio_both_ways_and_decodes_the_browser_camera() {
     let url = std::env::var("JITSI_LIVE_URL")
         .unwrap_or_else(|_| "http://localhost:8000/xbabellive".into());
     let script = concat!(env!("CARGO_MANIFEST_DIR"), "/tests/live/browser.mjs");
@@ -67,8 +68,35 @@ fn live_guest_join_carries_audio_both_ways() {
 
     let start = Instant::now();
     let (mut we_heard, mut they_heard) = (false, false);
-    while start.elapsed() < Duration::from_secs(45) && !(we_heard && they_heard) {
+    // Endpoint ids of the browser **Participant** tiles, and those whose camera decoded.
+    let (mut tiles, mut decoded) = (Vec::<String>::new(), Vec::<String>::new());
+    let seen_video =
+        |tiles: &[String], decoded: &[String]| decoded.iter().any(|d| tiles.contains(d));
+    while start.elapsed() < Duration::from_secs(45)
+        && !(we_heard && they_heard && seen_video(&tiles, &decoded))
+    {
         for event in provider.drain_call_events() {
+            match &event {
+                CallEvent::Media(surface) => {
+                    tiles = surface
+                        .tiles
+                        .iter()
+                        .map(|t| t.participant.id.clone())
+                        .collect();
+                }
+                CallEvent::VideoReady(frames) => {
+                    for (key, picture) in frames {
+                        if let VideoKey::Participant(id) = key
+                            && picture.width > 0
+                            && !decoded.contains(id)
+                        {
+                            decoded.push(id.clone());
+                        }
+                    }
+                    continue;
+                }
+                _ => {}
+            }
             println!("[provider] {event:?}");
             assert!(!matches!(event, CallEvent::Failed(_)), "{event:?}");
         }
@@ -85,5 +113,13 @@ fn live_guest_join_carries_audio_both_ways() {
     assert!(
         they_heard,
         "the browser Participant never heard the Provider"
+    );
+    assert!(
+        provider.decoded_video_frames() > 0,
+        "no video frame of the browser camera decoded"
+    );
+    assert!(
+        seen_video(&tiles, &decoded),
+        "no decoded picture reached a Participant tile: tiles {tiles:?}, video {decoded:?}"
     );
 }

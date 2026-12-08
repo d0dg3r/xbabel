@@ -676,6 +676,8 @@ pub enum CallEvent {
     Failed(String),
     /// The meeting cannot be joined natively; the **Call** ends with this reason.
     Refused(MeetingRefusal),
+    /// Mute and camera per **Participant**, and the dominant speaker, of the live **Call**.
+    ParticipantMarks(CallParticipantMarks),
 }
 
 /// One participant tile on the Hub **Call** surface (no raw video frames).
@@ -688,6 +690,23 @@ pub struct CallTile {
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct CallScreenShare {
     pub participant: Participant,
+}
+
+/// Mute and camera state of one **Participant** in the live **Call**, as its **Provider** knows it.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct CallParticipantState {
+    pub participant_id: String,
+    pub muted: bool,
+    pub camera: bool,
+}
+
+/// The **Participant** markers of the live **Call**. Any **Provider** may fill them; a **Call**
+/// whose **Provider** reports none shows no dominant speaker and no mute or camera state.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct CallParticipantMarks {
+    pub states: Vec<CallParticipantState>,
+    /// The **Participant** id of the dominant speaker.
+    pub dominant_speaker: Option<String>,
 }
 
 /// Observable **Call** media the Hub paints without real media hardware.

@@ -505,6 +505,10 @@ impl HubController {
                 .map(|b| b.account_id.clone())
         })?;
         let media = self.call_media_surface();
+        let rows = self.active_call_participant_rows();
+        let row = |id: &str| rows.iter().find(|r| r.participant.id == id);
+        let muted = |id: &str| row(id).and_then(|r| r.muted);
+        let dominant = |id: &str| row(id).is_some_and(|r| r.dominant_speaker);
         let mut remote_tiles = Vec::new();
         let mut seen_ids = HashSet::new();
         if let Some(surface) = &media {
@@ -521,6 +525,8 @@ impl HubController {
                     ),
                     video_key: key,
                     has_video,
+                    muted: muted(&tile.participant.id),
+                    dominant_speaker: dominant(&tile.participant.id),
                 });
             }
         }
@@ -534,6 +540,8 @@ impl HubController {
                     image: self.resolve_participant_avatar(id, None),
                     video_key: key.clone(),
                     has_video: true,
+                    muted: muted(id),
+                    dominant_speaker: dominant(id),
                 });
             }
         }
@@ -611,6 +619,33 @@ impl HubController {
         })
     }
 
+    /// The live **Call**'s **Participant**s with mute, camera and the dominant speaker marked.
+    pub fn active_call_participant_rows(&self) -> Vec<CallParticipantRow> {
+        let marks = self.active_call_participant_marks();
+        self.active_call_participants()
+            .into_iter()
+            .map(|participant| {
+                let state = marks
+                    .and_then(|m| m.states.iter().find(|s| s.participant_id == participant.id));
+                let dominant_speaker = marks
+                    .and_then(|m| m.dominant_speaker.as_deref())
+                    .is_some_and(|id| id == participant.id);
+                CallParticipantRow {
+                    muted: state.map(|s| s.muted),
+                    camera: state.map(|s| s.camera),
+                    dominant_speaker,
+                    participant,
+                }
+            })
+            .collect()
+    }
+
+    /// The markers the live **Call**'s **Provider** reported, if it reported any.
+    fn active_call_participant_marks(&self) -> Option<&xbabel_core::CallParticipantMarks> {
+        let (account_id, marks) = self.call_participant_marks.as_ref()?;
+        (self.active_call_account() == Some(account_id)).then_some(marks)
+    }
+
     /// Flush queued video frame uploads, stopped streams, and hangup clears into `CallPictures`.
     pub(crate) fn flush_call_pictures(
         &mut self,
@@ -634,7 +669,10 @@ impl HubController {
     pub fn apply_call_event(&mut self, account_id: AccountId, event: xbabel_core::CallEvent) {
         match event {
             xbabel_core::CallEvent::State(state) => match state {
-                CallState::Ended => self.end_call(&account_id),
+                CallState::Ended => {
+                    self.call_participant_marks = None;
+                    self.end_call(&account_id)
+                }
                 other => self.apply_reported_call(account_id, Some(other)),
             },
             xbabel_core::CallEvent::Muted(muted) => {
@@ -752,6 +790,9 @@ impl HubController {
             }
             xbabel_core::CallEvent::Media(surface) => {
                 self.call.call_media_override = Some(surface);
+            }
+            xbabel_core::CallEvent::ParticipantMarks(marks) => {
+                self.call_participant_marks = Some((account_id, marks));
             }
             xbabel_core::CallEvent::Progress(progress) => {
                 self.call.outgoing_call_progress = Some(progress);

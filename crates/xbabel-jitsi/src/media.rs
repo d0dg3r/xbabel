@@ -1,20 +1,33 @@
 //! The media side of a meeting on the workspace `libwebrtc`: answer the JVB offer, carry the
 //! microphone, renegotiate remote sources locally, and the SCTP bridge channel.
 
+use std::sync::Arc;
+use std::sync::atomic::{AtomicU64, Ordering};
 use std::time::{Duration, Instant};
 
 use calling::audio_io::{AudioMode, AudioSetup};
 use calling::devices::{DeviceChoice, shared_factory};
+use calling::video_frame::{FrameGate, VideoHub, VideoKey, picture_from_frame};
+use futures_util::StreamExt;
 use libwebrtc::data_channel::{DataChannel, DataChannelInit, DataChannelState};
 use libwebrtc::media_stream_track::MediaStreamTrack;
 use libwebrtc::peer_connection::{IceGatheringState, PeerConnection};
 use libwebrtc::peer_connection_factory::{ContinualGatheringPolicy, RtcConfiguration};
 use libwebrtc::session_description::{SdpType, SessionDescription};
 use libwebrtc::stats::RtcStats;
+use libwebrtc::video_stream::native::NativeVideoStream;
+use libwebrtc::video_track::RtcVideoTrack;
 use tokio::sync::mpsc;
 
 use crate::remote_sdp::RemoteSdp;
 use crate::xml::Elem;
+
+/// What the media side has received, for diagnostics.
+#[derive(Default)]
+pub(crate) struct MediaCounters {
+    pub audio_packets: AtomicU64,
+    pub video_frames: AtomicU64,
+}
 
 const ICE_GATHER_LIMIT: Duration = Duration::from_secs(3);
 const BRIDGE_PROTOCOL: &str = "http://jitsi.org/protocols/colibri";
@@ -23,6 +36,11 @@ const BRIDGE_PROTOCOL: &str = "http://jitsi.org/protocols/colibri";
 pub(crate) enum MediaEvent {
     BridgeOpen,
     BridgeMessage(String),
+    /// A remote video track arrived on the m-line `mid`.
+    VideoTrack {
+        mid: String,
+        track: RtcVideoTrack,
+    },
 }
 
 pub(crate) struct MediaSession {
@@ -72,6 +90,7 @@ impl MediaSession {
                 },
             )
             .map_err(|e| format!("Bridge-Kanal: {e:?}"))?;
+        wire_tracks(&pc, events.clone());
         wire_bridge(&bridge, events);
         let answer = pc
             .create_answer(Default::default())
@@ -148,6 +167,11 @@ impl MediaSession {
             .sum()
     }
 
+    /// The endpoint id of the **Participant** whose source the m-line `mid` carries.
+    pub fn owner_of_mid(&self, mid: &str) -> Option<String> {
+        self.remote.owner_of_mid(mid).map(String::from)
+    }
+
     pub fn send_bridge(&self, message: &str) {
         let _ = self.bridge.send(message.as_bytes(), false);
     }
@@ -172,4 +196,36 @@ fn wire_bridge(bridge: &DataChannel, events: mpsc::UnboundedSender<MediaEvent>) 
         let text = String::from_utf8_lossy(b.data).into_owned();
         let _ = events.send(MediaEvent::BridgeMessage(text));
     })));
+}
+
+fn wire_tracks(pc: &PeerConnection, events: mpsc::UnboundedSender<MediaEvent>) {
+    pc.on_track(Some(Box::new(move |event| {
+        if let MediaStreamTrack::Video(track) = event.track {
+            let mid = event.transceiver.mid().unwrap_or_default();
+            let _ = events.send(MediaEvent::VideoTrack { mid, track });
+        }
+    })));
+}
+
+/// Decode one remote video track into tile-sized BGRA pictures, published under its `mid`.
+pub(crate) fn spawn_video_pump(
+    track: RtcVideoTrack,
+    mid: String,
+    hub: Arc<VideoHub>,
+    counters: Arc<MediaCounters>,
+) -> tokio::task::JoinHandle<()> {
+    tokio::spawn(async move {
+        let key = VideoKey::Person(mid);
+        let mut gate = FrameGate::new(key.max_fps());
+        let mut stream = NativeVideoStream::new(track);
+        while let Some(frame) = stream.next().await {
+            counters.video_frames.fetch_add(1, Ordering::Relaxed);
+            if !gate.admit(Instant::now()) {
+                continue;
+            }
+            if let Some(picture) = picture_from_frame(frame, key.max_width()) {
+                hub.publish(key.clone(), picture);
+            }
+        }
+    })
 }

@@ -77,3 +77,18 @@ fn disco_info_advertises_neither_rtp_mid_demux_nor_e2ee() {
         "{features:?}"
     );
 }
+
+#[test]
+fn the_muc_join_asks_for_vp8_first_in_the_codec_list() {
+    let mut h = Harness::new(Some(DOCKER_CONFIG_JS));
+    h.provider.join_meeting(MEETING_URL).unwrap();
+    let mut link = h.accept_link();
+
+    let presence = link.up_to_muc_join(&h);
+
+    let codecs = presence
+        .child("jitsi_participant_codecList")
+        .map(|c| c.text.clone())
+        .unwrap_or_default();
+    assert_eq!(codecs.split(',').next(), Some("vp8"), "{codecs:?}");
+}

@@ -166,6 +166,16 @@ pub struct CallShareToolbarState {
     pub computer_audio_disabled: bool,
 }
 
+/// One **Participant** of the live **Call** with the markers its **Provider** reported.
+/// `None` where the **Provider** reports no mute or camera state.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct CallParticipantRow {
+    pub participant: xbabel_core::Participant,
+    pub muted: Option<bool>,
+    pub camera: Option<bool>,
+    pub dominant_speaker: bool,
+}
+
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct CallRemoteTile {
     pub participant_id: String,
@@ -173,6 +183,9 @@ pub struct CallRemoteTile {
     pub image: Option<String>,
     pub video_key: xbabel_core::VideoKey,
     pub has_video: bool,
+    /// `None` when the **Provider** reports no mute state for this **Participant**.
+    pub muted: Option<bool>,
+    pub dominant_speaker: bool,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]

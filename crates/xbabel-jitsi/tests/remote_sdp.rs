@@ -178,3 +178,31 @@ fn a_source_map_entry_already_mapped_adds_no_m_line() {
     assert_eq!(again, 0);
     assert_eq!(sections(&sdp.render()).len(), 5);
 }
+
+#[test]
+fn a_source_add_video_m_line_belongs_to_the_owner_endpoint() {
+    let mut sdp = RemoteSdp::from_offer(&offer());
+
+    sdp.add_from_jingle(&source_change(
+        "source-add",
+        "video",
+        "5005",
+        "xbabeltest@muc.meet.jitsi/c9d8e7f6",
+    ));
+
+    assert_eq!(sdp.owner_of_mid("4"), Some("c9d8e7f6"));
+}
+
+#[test]
+fn a_rewritten_ssrc_moves_its_m_line_to_the_new_owner() {
+    let mut sdp = RemoteSdp::from_offer(&offer());
+    sdp.apply_source_map(&bridge_message(
+        r#"{"colibriClass":"VideoSourcesMap","mappedSources":[{"source":"b1c2d3e4-v0","owner":"b1c2d3e4","ssrc":8001,"rtx":8002}]}"#,
+    ));
+
+    sdp.apply_source_map(&bridge_message(
+        r#"{"colibriClass":"VideoSourcesMap","mappedSources":[{"source":"c9d8e7f6-v0","owner":"c9d8e7f6","ssrc":8001,"rtx":8002}]}"#,
+    ));
+
+    assert_eq!(sdp.owner_of_mid("4"), Some("c9d8e7f6"));
+}

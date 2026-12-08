@@ -2,13 +2,16 @@
 //! (the shape of `TeamsOrgLiveCallProvider`).
 
 use std::sync::Arc;
-use std::sync::atomic::{AtomicU64, Ordering};
+use std::sync::atomic::Ordering;
 use std::time::Duration;
 
 use tokio::sync::mpsc;
-use xbabel_core::{AccountId, CallCommand, CallEvent, CallProvider, CallState, ProviderError};
+use xbabel_core::{
+    AccountId, CallCommand, CallEvent, CallMediaSurface, CallProvider, CallState, ProviderError,
+};
 
 use crate::bridge::{self, Order};
+use crate::media::MediaCounters;
 use crate::ports::JitsiPorts;
 use calling::audio_io::AudioMode;
 
@@ -28,7 +31,9 @@ pub struct JitsiCallProvider {
     events: mpsc::UnboundedReceiver<CallEvent>,
     state: Option<CallState>,
     muted: bool,
-    audio_in: Arc<AtomicU64>,
+    /// The meeting's tiles, as the last `CallEvent::Media` reported them.
+    media: Option<CallMediaSurface>,
+    counters: Arc<MediaCounters>,
 }
 
 impl JitsiCallProvider {
@@ -39,22 +44,29 @@ impl JitsiCallProvider {
         options: JitsiJoinOptions,
     ) -> Self {
         let (event_tx, events) = mpsc::unbounded_channel();
-        let audio_in = Arc::new(AtomicU64::new(0));
-        let commands = bridge::spawn(runtime, ports, options, event_tx, audio_in.clone());
+        let counters = Arc::new(MediaCounters::default());
+        let commands = bridge::spawn(runtime, ports, options, event_tx, counters.clone());
         Self {
             account_id,
             commands,
             events,
             state: None,
             muted: false,
-            audio_in,
+            media: None,
+            counters,
         }
     }
 
     /// RTP packets received from the meeting's remote audio, sampled every few seconds.
     /// Diagnostics for the live interop test.
     pub fn received_audio_packets(&self) -> u64 {
-        self.audio_in.load(Ordering::Relaxed)
+        self.counters.audio_packets.load(Ordering::Relaxed)
+    }
+
+    /// Video frames decoded from the meeting's remote cameras so far.
+    /// Diagnostics for the live interop test.
+    pub fn decoded_video_frames(&self) -> u64 {
+        self.counters.video_frames.load(Ordering::Relaxed)
     }
 
     fn send_command(&self, command: CallCommand) -> Result<(), ProviderError> {
@@ -86,6 +98,7 @@ impl JitsiCallProvider {
         })?;
         self.state = Some(CallState::Dialing);
         self.muted = false;
+        self.media = None;
         Ok(())
     }
 
@@ -98,6 +111,7 @@ impl JitsiCallProvider {
                 }
             }
             CallEvent::Muted(muted) => self.muted = *muted,
+            CallEvent::Media(surface) => self.media = Some(surface.clone()),
             _ => {}
         }
     }
@@ -165,6 +179,10 @@ impl CallProvider for JitsiCallProvider {
             out.push(event);
         }
         out
+    }
+
+    fn call_media(&self) -> Option<CallMediaSurface> {
+        self.media.clone()
     }
 
     fn is_muted(&self) -> bool {

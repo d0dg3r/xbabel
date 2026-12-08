@@ -585,6 +585,7 @@ impl XbabelHubView {
         let avatar_bg = surface_rgba(surface::ObsidianElevation::Elevated.color());
         let avatar_border = surface_rgba(calls_surface.border_default);
         let live_status_dot = surface_rgba(surface::PresenceStatusRole::Online.color());
+        let speaker_border = surface_rgba(calls_surface.active_border);
         let off_status_dot = surface_rgba(surface::PresenceStatusRole::Offline.color());
         let strip_hover_bg = surface_rgba(surface::ObsidianElevation::SubtleHover.color());
 
@@ -615,6 +616,7 @@ impl XbabelHubView {
                                         let has_live_video = tile_image.is_some();
                                         let monogram =
                                             call_participant_monogram(&tile.display_name);
+                                        let frame = remote_tile_frame(tile);
                                         div()
                                             .relative()
                                             .w(px(176.))
@@ -623,7 +625,11 @@ impl XbabelHubView {
                                             .overflow_hidden()
                                             .bg(surface_rgba(calls_surface.tile_bg))
                                             .border_1()
-                                            .border_color(border_subtle)
+                                            .border_color(if frame.speaker_outline {
+                                                speaker_border
+                                            } else {
+                                                border_subtle
+                                            })
                                             .child(if let Some(image) = tile_image {
                                                 img(ImageSource::Render(image))
                                                     .size_full()
@@ -673,6 +679,9 @@ impl XbabelHubView {
                                                                 off_status_dot
                                                             }),
                                                     )
+                                                    .when(frame.mic_off, |chip| {
+                                                        chip.child(mic_off_icon(icon_secondary))
+                                                    })
                                                     .child(Self::shell_text(
                                                         meta,
                                                         tile.display_name.clone(),
@@ -947,6 +956,7 @@ impl XbabelHubView {
                                     let tile_image = self.call_pictures.live(&tile.video_key, now);
                                     let has_live_video = tile_image.is_some();
                                     let monogram = call_participant_monogram(&tile.display_name);
+                                    let frame = remote_tile_frame(tile);
                                     div()
                                         .relative()
                                         .flex_1()
@@ -956,7 +966,11 @@ impl XbabelHubView {
                                         .overflow_hidden()
                                         .bg(surface_rgba(calls_surface.tile_bg))
                                         .border_1()
-                                        .border_color(border_subtle)
+                                        .border_color(if frame.speaker_outline {
+                                            speaker_border
+                                        } else {
+                                            border_subtle
+                                        })
                                         .child(if let Some(image) = tile_image {
                                             img(ImageSource::Render(image))
                                                 .size_full()
@@ -1006,6 +1020,9 @@ impl XbabelHubView {
                                                             off_status_dot
                                                         }),
                                                 )
+                                                .when(frame.mic_off, |chip| {
+                                                    chip.child(mic_off_icon(icon_secondary))
+                                                })
                                                 .child(Self::shell_text(
                                                     meta,
                                                     tile.display_name.clone(),
@@ -1074,5 +1091,65 @@ impl XbabelHubView {
                 .when_some(share_picker_menu, |col, menu| col.child(menu))
                 .child(floating_dock),
         )
+    }
+}
+
+/// How a remote tile shows the markers the **Hub** returned.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+struct RemoteTileFrame {
+    /// The dominant speaker's tile is outlined.
+    speaker_outline: bool,
+    mic_off: bool,
+}
+
+fn remote_tile_frame(tile: &controller::CallRemoteTile) -> RemoteTileFrame {
+    RemoteTileFrame {
+        speaker_outline: tile.dominant_speaker,
+        mic_off: tile.muted == Some(true),
+    }
+}
+
+fn mic_off_icon(color: Rgba) -> Svg {
+    svg()
+        .path(surface::LucideIcon::MicOff.asset_path())
+        .size(px(12.))
+        .flex_none()
+        .text_color(color)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{RemoteTileFrame, remote_tile_frame};
+    use crate::controller;
+    use xbabel_core::VideoKey;
+
+    fn tile(muted: Option<bool>, dominant_speaker: bool) -> controller::CallRemoteTile {
+        controller::CallRemoteTile {
+            participant_id: "b7c41d02".into(),
+            display_name: "Browser".into(),
+            image: None,
+            video_key: VideoKey::Participant("b7c41d02".into()),
+            has_video: true,
+            muted,
+            dominant_speaker,
+        }
+    }
+
+    #[test]
+    fn the_dominant_speaker_tile_is_outlined_and_a_muted_tile_shows_mic_off() {
+        assert_eq!(
+            remote_tile_frame(&tile(Some(true), true)),
+            RemoteTileFrame {
+                speaker_outline: true,
+                mic_off: true
+            }
+        );
+        assert_eq!(
+            remote_tile_frame(&tile(None, false)),
+            RemoteTileFrame {
+                speaker_outline: false,
+                mic_off: false
+            }
+        );
     }
 }

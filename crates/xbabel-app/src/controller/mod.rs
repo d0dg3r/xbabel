@@ -232,6 +232,8 @@ pub struct HubController {
     jitsi_retry_at: Option<i64>,
     /// One line for the shell after a Jitsi fallback, taken once.
     meeting_notice: Option<String>,
+    /// Mute, camera and dominant speaker of the live **Call**, from the **Account** that reported them.
+    call_participant_marks: Option<(AccountId, xbabel_core::CallParticipantMarks)>,
     reminders: ReminderScheduler,
     pending_reminders: Vec<DueReminder>,
     section: HubSection,
@@ -443,15 +445,15 @@ pub use call_cockpit::{CockpitParticipantChip, CockpitWidgetPanel, CockpitWidget
 pub use call_history::CallHistoryFilter;
 #[cfg(test)]
 pub use chats::CallNoiseOption;
+#[cfg(test)]
+pub use chats::CallSharedScreenStage;
 #[cfg_attr(not(test), allow(unused_imports))]
 pub use chats::MessagePlacement;
 pub use chats::{
-    CallActions, CallAudioPopoverState, CallStageLayout, CallStageViewModel, ChatTriageTab,
-    InspectorQuickAction, composer_text_on_enter, format_reaction_emoji, insert_code_fence,
-    is_image_filename, summarize_adaptive_card,
+    CallActions, CallAudioPopoverState, CallRemoteTile, CallStageLayout, CallStageViewModel,
+    ChatTriageTab, InspectorQuickAction, composer_text_on_enter, format_reaction_emoji,
+    insert_code_fence, is_image_filename, summarize_adaptive_card,
 };
-#[cfg(test)]
-pub use chats::{CallRemoteTile, CallSharedScreenStage};
 pub use hub_call_devices::{ComputerCallDeviceList, ComputerCallDeviceSource, HubCallDeviceRole};
 pub use hub_text_size::HubTextSize;
 pub use interface_language::InterfaceLanguage;
@@ -535,6 +537,7 @@ impl HubController {
             jitsi_password_sent: false,
             jitsi_retry_at: None,
             meeting_notice: None,
+            call_participant_marks: None,
             reminders: ReminderScheduler::default(),
             pending_reminders: Vec::new(),
             section: HubSection::Today,
