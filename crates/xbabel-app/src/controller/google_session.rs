@@ -6,7 +6,32 @@ use xbabel_calendar::google::is_refused_google_grant;
 /// Google ends a grant of an OAuth client in the publishing status «Testing» after 7 days.
 const TESTING_GRANT_LIFETIME_SECS: i64 = 7 * 24 * 60 * 60;
 
+/// A Google **Account** whose expired Google **Session** a notice offers to sign in again.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct GoogleSignInOffer {
+    pub account_id: AccountId,
+    pub account_name: String,
+}
+
 impl HubController {
+    /// Every Google **Account** whose Google **Session** is expired, in configuration order.
+    /// The calendar sync notice shows one «Erneut anmelden» per offer.
+    pub fn google_sign_in_offers(&self) -> Vec<GoogleSignInOffer> {
+        self.collect_settings_account_summaries()
+            .into_iter()
+            .filter(|summary| self.expired_google_sessions.contains_key(&summary.account_id))
+            .map(|summary| GoogleSignInOffer {
+                account_id: summary.account_id,
+                account_name: summary.title,
+            })
+            .collect()
+    }
+
+    /// Whether the **Settings** card of this **Account** offers «Erneut anmelden» in its banner.
+    pub fn offers_google_sign_in(&self, account_id: &AccountId) -> bool {
+        self.expired_google_sessions.contains_key(account_id)
+    }
+
     /// The line the shell shows for one sync error. A refused grant of a Google **Account**
     /// whose **Session** is expired reads as an expired sign-in of the **Account** identity.
     /// The age of the grant at the refusing sync picks the cause: 7 days or more names the

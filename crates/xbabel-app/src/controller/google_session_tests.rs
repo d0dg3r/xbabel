@@ -342,3 +342,112 @@ fn expired_line_names_a_google_account_without_an_email_by_its_name() {
         "Die Google-Anmeldung von Google Work ist abgelaufen. In den Einstellungen meldet «Erneut anmelden» das Konto wieder an."
     );
 }
+
+#[test]
+fn expired_google_account_has_a_sign_in_offer_with_its_name() {
+    let (mut hub, source) = hub_with_google_account();
+    hub.apply_fetched_sync(
+        Vec::new(),
+        0,
+        vec![sync_error(&source, REFUSED_GRANT)],
+        1_765_000_000,
+    )
+    .expect("apply");
+    assert_eq!(
+        hub.google_sign_in_offers(),
+        vec![GoogleSignInOffer {
+            account_id: source.account_id.clone(),
+            account_name: "Google Work".into(),
+        }]
+    );
+}
+
+#[test]
+fn google_sign_in_offers_follow_the_configuration_order() {
+    let (mut hub, work) = hub_with_google_account();
+    let home = hub
+        .add_google_calendar_sources(
+            "Google Home".into(),
+            Some("joe@home.example".into()),
+            ContextKind::Personal,
+            &GoogleOAuthSecret {
+                client_id: "gcal-client-id".into(),
+                client_secret: None,
+                refresh_token: "1//home-refresh".into(),
+                token_endpoint: None,
+                granted_at_epoch_secs: None,
+            },
+            "https://www.googleapis.com/calendar/v3",
+            vec![GoogleCalendarInfo {
+                id: "primary".into(),
+                summary: "Privat".into(),
+                primary: true,
+                writable: true,
+                background_color: None,
+            }],
+        )
+        .expect("google home")[0]
+        .clone();
+    hub.apply_fetched_sync(
+        Vec::new(),
+        0,
+        vec![
+            sync_error(&home, REFUSED_GRANT),
+            sync_error(&work, REFUSED_GRANT),
+        ],
+        1_765_000_000,
+    )
+    .expect("apply");
+    let names: Vec<String> = hub
+        .google_sign_in_offers()
+        .into_iter()
+        .map(|offer| offer.account_name)
+        .collect();
+    assert_eq!(names, ["Google Work", "Google Home"]);
+}
+
+#[test]
+fn google_account_with_another_sync_error_has_no_sign_in_offer() {
+    let (mut hub, source) = hub_with_google_account();
+    hub.apply_fetched_sync(
+        Vec::new(),
+        0,
+        vec![sync_error(&source, "Google Calendar HTTP 503")],
+        1_765_000_000,
+    )
+    .expect("apply");
+    assert!(hub.google_sign_in_offers().is_empty());
+}
+
+#[test]
+fn google_account_signed_in_again_has_no_sign_in_offer() {
+    let (mut hub, source) = hub_with_google_account();
+    hub.apply_fetched_sync(
+        Vec::new(),
+        0,
+        vec![sync_error(&source, REFUSED_GRANT)],
+        1_765_000_000,
+    )
+    .expect("apply");
+    hub.commit_settings_account_google_reauthentication(
+        &source.account_id,
+        "1//renewed-refresh",
+        1_765_000_100,
+    )
+    .expect("sign in again");
+    assert!(hub.google_sign_in_offers().is_empty());
+}
+
+#[test]
+fn expired_google_account_card_offers_the_sign_in() {
+    let (mut hub, source) = hub_with_google_account();
+    assert!(!hub.offers_google_sign_in(&source.account_id));
+    hub.apply_fetched_sync(
+        Vec::new(),
+        0,
+        vec![sync_error(&source, REFUSED_GRANT)],
+        1_765_000_000,
+    )
+    .expect("apply");
+    assert!(hub.offers_google_sign_in(&source.account_id));
+}

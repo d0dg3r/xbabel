@@ -404,6 +404,7 @@ mod dial;
 mod drafts;
 mod frame;
 mod google_session;
+pub use google_session::GoogleSignInOffer;
 pub use frame::TopbarLivePill;
 mod hub_backup;
 mod hub_call_devices;
