@@ -1,5 +1,50 @@
 use super::*;
 
+pub(crate) fn palette_row_copy(
+    item: &PaletteItem,
+    command_badge: &'static str,
+    event_badge: &'static str,
+    meeting_badge: &'static str,
+) -> (String, String, &'static str) {
+    match item {
+        PaletteItem::Command { label, hint, .. } => {
+            ((*label).to_string(), (*hint).to_string(), command_badge)
+        }
+        PaletteItem::Event {
+            title,
+            subtitle,
+            has_meeting_link,
+            ..
+        } => (
+            title.clone(),
+            subtitle.clone(),
+            if *has_meeting_link {
+                meeting_badge
+            } else {
+                event_badge
+            },
+        ),
+        PaletteItem::Conversation {
+            title,
+            subtitle,
+            badge,
+            ..
+        } => (title.clone(), subtitle.clone(), *badge),
+        PaletteItem::Channel {
+            title,
+            subtitle,
+            badge,
+            ..
+        } => (title.clone(), subtitle.clone(), *badge),
+        PaletteItem::Person {
+            title,
+            subtitle,
+            badge,
+            ..
+        } => (title.clone(), subtitle.clone(), *badge),
+    }
+}
+
 impl XbabelHubView {
     pub(crate) fn palette_results(&self, cx: &App) -> Vec<PaletteItem> {
         let query = self.palette_input.read(cx).value().to_string();
@@ -63,7 +108,10 @@ impl XbabelHubView {
             Ok(
                 PaletteOutcome::JumpedToEvent(_)
                 | PaletteOutcome::SwitchedContext(_)
-                | PaletteOutcome::JumpedToday,
+                | PaletteOutcome::JumpedToday
+                | PaletteOutcome::OpenedConversation
+                | PaletteOutcome::OpenedChannel
+                | PaletteOutcome::OpenedPerson,
             ) => {}
             Err(err) => self.stage_status = Some(self.hub.settings_shown_message(&err.to_string())),
         }
@@ -192,27 +240,12 @@ impl XbabelHubView {
                                     surface::NavigationState::Inactive
                                 });
                                 let click_item = item.clone();
-                                let (title, subtitle, badge) = match &item {
-                                    PaletteItem::Command { label, hint, .. } => (
-                                        (*label).to_string(),
-                                        (*hint).to_string(),
-                                        self.hub.palette_command_badge(),
-                                    ),
-                                    PaletteItem::Event {
-                                        title,
-                                        subtitle,
-                                        has_meeting_link,
-                                        ..
-                                    } => (
-                                        title.clone(),
-                                        subtitle.clone(),
-                                        if *has_meeting_link {
-                                            self.hub.palette_meeting_badge()
-                                        } else {
-                                            self.hub.palette_event_badge()
-                                        },
-                                    ),
-                                };
+                                let (title, subtitle, badge) = palette_row_copy(
+                                    &item,
+                                    self.hub.palette_command_badge(),
+                                    self.hub.palette_event_badge(),
+                                    self.hub.palette_meeting_badge(),
+                                );
 
                                 h_flex()
                                     .id(("pal-row", idx))
@@ -269,5 +302,70 @@ impl XbabelHubView {
                             })),
                     ),
             )
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::super::controller::{AccountId, PaletteItem};
+
+    #[test]
+    fn palette_row_paints_the_conversation_the_hub_returned() {
+        let item = PaletteItem::Conversation {
+            conversation_id: "chat-ada".into(),
+            account_id: AccountId("work-teams".into()),
+            title: "Ada Lovelace".into(),
+            subtitle: "ada@arbeit.example · Arbeit".into(),
+            badge: "Chat",
+        };
+        let (title, subtitle, badge) =
+            super::palette_row_copy(&item, "Befehl", "Termin", "Meeting");
+        assert_eq!(
+            (title, subtitle, badge),
+            (
+                "Ada Lovelace".to_string(),
+                "ada@arbeit.example · Arbeit".to_string(),
+                "Chat"
+            )
+        );
+    }
+
+    #[test]
+    fn palette_row_paints_the_channel_the_hub_returned() {
+        let item = PaletteItem::Channel {
+            channel_id: "19:ops@thread.tacv2".into(),
+            account_id: AccountId("work-teams".into()),
+            title: "Sync Ops".into(),
+            subtitle: "Arbeit".into(),
+            badge: "Kanal",
+        };
+        let (title, subtitle, badge) =
+            super::palette_row_copy(&item, "Befehl", "Termin", "Meeting");
+        assert_eq!(
+            (title, subtitle, badge),
+            ("Sync Ops".to_string(), "Arbeit".to_string(), "Kanal")
+        );
+    }
+
+    #[test]
+    fn palette_row_paints_the_person_the_hub_returned() {
+        use xbabel_core::PersonId;
+
+        let item = PaletteItem::Person {
+            person_id: PersonId("person:ada@work.example".into()),
+            title: "Ada".into(),
+            subtitle: "ada.alt@work.example, ada@work.example".into(),
+            badge: "Person",
+        };
+        let (title, subtitle, badge) =
+            super::palette_row_copy(&item, "Befehl", "Termin", "Meeting");
+        assert_eq!(
+            (title, subtitle, badge),
+            (
+                "Ada".to_string(),
+                "ada.alt@work.example, ada@work.example".to_string(),
+                "Person"
+            )
+        );
     }
 }

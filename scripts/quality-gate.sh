@@ -13,10 +13,15 @@ cd "$ROOT"
 source "$ROOT/scripts/lib/cargo-lock.sh"
 xbabel_cargo_lock quality-gate
 
-# rustfmt zuerst: Ein formatierter Baum macht `cargo fmt` für Agenten gefahrlos
-# (sonst formatiert es fremde Dateien mit).
-echo "[quality-gate] cargo fmt --all -- --check"
-cargo fmt --all -- --check
+# Formatierung nur für eigenen Code. Upstream-Crates unter vendor/teams-engine/vendor/
+# (z. B. deep_filter) werden als Path-Dependency automatisch Workspace-Member;
+# `cargo fmt --all` würde sie umformatieren. Darum -p pro eigenem Paket.
+FMT_ARGS=()
+for manifest in crates/*/Cargo.toml vendor/teams-engine/crates/*/Cargo.toml; do
+  FMT_ARGS+=(-p "$(sed -n 's/^name *= *"\(.*\)"$/\1/p' "$manifest" | head -n 1)")
+done
+echo "[quality-gate] cargo fmt --check (eigene Pakete, ohne vendor/teams-engine/vendor)"
+cargo fmt --check "${FMT_ARGS[@]}"
 
 echo "[quality-gate] cargo test --workspace --locked"
 cargo test --workspace --locked
