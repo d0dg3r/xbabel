@@ -6,7 +6,7 @@
 
 **Touches:** `crates/xbabel-app/src/controller/settings_accounts.rs`, `crates/xbabel-app/src/controller/settings_accounts/reauthentication.rs`, `crates/xbabel-app/src/controller/settings_accounts_tests/reauth.rs`, `scripts/guard-allowlists/rust-file-ceilings.txt`, `docs/agents/code-matrix.md`
 
-**Status:** ready-for-agent
+**Status:** claimed
 
 - [ ] The existing `HubController` re-authentication tests (`settings_accounts_tests/reauth.rs`) pass unchanged against the moved code: the **Hub** offers «Erneut anmelden» for the same **Account**s, and the commit keeps the **Account** id and replaces only the secret.
 - [ ] `settings_accounts.rs` is shorter than before, and its ceiling row equals the new `wc -l`.
