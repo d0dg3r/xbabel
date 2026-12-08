@@ -4,12 +4,12 @@
 
 **Blocked by:** 01
 
-**Status:** ready-for-agent
+**Status:** done
 
 **Touches:** `crates/xbabel-teams/src/org_chat/mod.rs`, `crates/xbabel-teams/src/org_chat/org_presence_publish.rs`, `crates/xbabel-app/src/controller/chats/chat_providers.rs`, `crates/xbabel-app/src/controller/chats/tests/presence_publication.rs`
 
-- [ ] **Hub** (`HubController::apply_org_library_chat`): an Org **ChatProvider** carrying a publisher replaces the placeholder Offline **PresenceProvider**, the tray snapshot then shows the **Presence** submenu, and its mark is the **Presence** the fake Teams transport reports for the signed-in MRI.
-- [ ] **Hub** (`HubController::choose_tray_row` with `TrayMenuRow::PresenceChoice`): choosing Busy from the tray sends one `forceavailability` PUT with `Busy` through that publisher and marks Busy.
-- [ ] **Hub**: a 500 answer from the fake transport leaves the previous mark and shows the existing rejection sentence naming the Org **Account**.
-- [ ] An Org **ChatProvider** without a publisher (test fixtures, `awaiting_listings`) leaves the existing **PresenceProvider** untouched.
-- [ ] `./scripts/check-agent-guardrails.sh` and `./scripts/quality-gate.sh` are green.
+- [x] **Hub** (`HubController::apply_org_library_chat`): an Org **ChatProvider** carrying a publisher replaces the placeholder Offline **PresenceProvider**, the tray snapshot then shows the **Presence** submenu, and its mark is the **Presence** the fake Teams transport reports for the signed-in MRI.
+- [x] **Hub** (`HubController::choose_tray_row` with `TrayMenuRow::PresenceChoice`): choosing Busy from the tray sends one `forceavailability` PUT with `Busy` through that publisher and marks Busy.
+- [x] **Hub**: a 500 answer from the fake transport leaves the previous mark and shows the existing rejection sentence naming the Org **Account**.
+- [x] An Org **ChatProvider** without a publisher (test fixtures, `awaiting_listings`) leaves the existing **PresenceProvider** untouched.
+- [x] `./scripts/check-agent-guardrails.sh` and `./scripts/quality-gate.sh` are green.

@@ -101,14 +101,20 @@ fn org_presence_choice_puts_forced_availability_and_reports_it() {
     assert_eq!(scope.resource, session::PRESENCE);
     assert_eq!(provider.current_presence().unwrap(), PresenceStatus::Busy);
 
-    for (choice, code) in [
-        (PresenceStatus::Available, "Available"),
-        (PresenceStatus::Away, "Away"),
-        (PresenceStatus::Offline, "Offline"),
+    for (choice, body) in [
+        (
+            PresenceStatus::Available,
+            json!({"availability": "Available"}),
+        ),
+        (PresenceStatus::Away, json!({"availability": "Away"})),
+        (
+            PresenceStatus::Offline,
+            json!({"availability": "Offline", "activity": "OffWork"}),
+        ),
     ] {
         provider.accept_presence_choice(choice).unwrap();
         let (request, _) = recorder.sent().pop().unwrap();
-        assert_eq!(request.body, Some(json!({"availability": code})));
+        assert_eq!(request.body, Some(body));
         assert_eq!(provider.current_presence().unwrap(), choice);
     }
 }
@@ -119,7 +125,11 @@ fn org_presence_rejection_keeps_the_previous_value() {
     let recorder = Recorder::answering(500, json!({"error": "nope"}));
     let mut provider = publishing(&runtime, &recorder, PresenceStatus::Away);
 
-    assert!(provider.accept_presence_choice(PresenceStatus::Busy).is_err());
+    assert!(
+        provider
+            .accept_presence_choice(PresenceStatus::Busy)
+            .is_err()
+    );
     assert_eq!(provider.current_presence().unwrap(), PresenceStatus::Away);
 
     let before = recorder.sent().len();

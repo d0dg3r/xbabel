@@ -35,8 +35,11 @@ impl HubController {
     #[cfg_attr(not(test), allow(dead_code))]
     pub fn apply_org_library_chat(
         &mut self,
-        provider: xbabel_teams::org_chat::TeamsOrgLibraryChat,
+        mut provider: xbabel_teams::org_chat::TeamsOrgLibraryChat,
     ) {
+        if let Some(publisher) = provider.take_presence_publisher() {
+            self.attach_publishing_org_presence(provider.account_id().clone(), publisher);
+        }
         self.attach_org_library_chat(provider);
     }
 
@@ -58,6 +61,21 @@ impl HubController {
         let account_id = provider.account_id().clone();
         self.library_presence_accounts.insert(account_id);
         self.attach_presence_provider(Box::new(provider));
+    }
+
+    /// The live Org Session can publish Presence: read its own value once, then publish (ADR-0027).
+    fn attach_publishing_org_presence(
+        &mut self,
+        account_id: AccountId,
+        publisher: xbabel_teams::org_presence::OrgPresencePublisher,
+    ) {
+        let mut presence = xbabel_teams::org_presence::TeamsOrgLibraryPresence::connected(
+            account_id,
+            PresenceStatus::Offline,
+        )
+        .with_publisher(publisher);
+        let _ = presence.refresh_own_presence();
+        self.attach_org_library_presence(presence);
     }
 
     /// Org Call surface from the library Provider (fake transport in Hub tests).

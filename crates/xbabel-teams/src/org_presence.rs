@@ -4,9 +4,9 @@ use std::collections::HashMap;
 use std::sync::Arc;
 use std::time::Duration;
 
+use chatsvc::PresenceService;
 use chatsvc::cards::{CardTransport, SessionCardTransport};
 use chatsvc::presence::{ForcedAvailability, ForcedKind};
-use chatsvc::PresenceService;
 use xbabel_core::{AccountId, PresenceProvider, PresenceStatus, ProviderError, SessionHealth};
 
 use crate::org_chat::org_directory::run_on_runtime;
@@ -27,7 +27,8 @@ pub struct OrgPresencePublisher {
 
 impl std::fmt::Debug for OrgPresencePublisher {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        f.debug_struct("OrgPresencePublisher").finish_non_exhaustive()
+        f.debug_struct("OrgPresencePublisher")
+            .finish_non_exhaustive()
     }
 }
 

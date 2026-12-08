@@ -4,12 +4,12 @@
 
 **Blocked by:** none
 
-**Status:** ready-for-agent
+**Status:** done
 
-**Touches:** `crates/xbabel-teams/src/org_presence.rs`, `crates/xbabel-teams/src/org_chat/mod.rs`, `crates/xbabel-teams/tests/org_presence_publish.rs`
+**Touches:** `crates/xbabel-teams/src/org_presence.rs`, `crates/xbabel-teams/src/org_chat/mod.rs`, `crates/xbabel-teams/src/org_chat/org_list_flags.rs`, `crates/xbabel-teams/tests/org_presence_publish.rs`
 
-- [ ] **Provider** (`xbabel-teams`): `TeamsOrgLibraryPresence` without a publisher does not accept a choice; with one it does while connected and not after `mark_session_down`.
-- [ ] **Provider** (`xbabel-teams`): `accept_presence_choice(Busy)` sends exactly one `PUT https://presence.teams.microsoft.com/v1/me/forceavailability/` with body `{"availability":"Busy"}` on the presence scope, and `current_presence` is then Busy. Available, Away, and Offline map to the codes of the same name.
-- [ ] **Provider** (`xbabel-teams`): an HTTP 500 answer rejects the choice and leaves `current_presence` unchanged; InCall is rejected without a request.
-- [ ] **Provider** (`xbabel-teams`): `refresh_own_presence` posts `getpresence` for the signed-in MRI and stores the mapped **Presence**.
-- [ ] `./scripts/check-agent-guardrails.sh` and `./scripts/quality-gate.sh` are green.
+- [x] **Provider** (`xbabel-teams`): `TeamsOrgLibraryPresence` without a publisher does not accept a choice; with one it does while connected and not after `mark_session_down`.
+- [x] **Provider** (`xbabel-teams`): `accept_presence_choice(Busy)` sends exactly one `PUT https://presence.teams.microsoft.com/v1/me/forceavailability/` with body `{"availability":"Busy"}` on the presence scope, and `current_presence` is then Busy. Available and Away map to the codes of the same name; Offline sends `Offline` with activity `OffWork`, as Teams does for appear offline.
+- [x] **Provider** (`xbabel-teams`): an HTTP 500 answer rejects the choice and leaves `current_presence` unchanged; InCall is rejected without a request.
+- [x] **Provider** (`xbabel-teams`): `refresh_own_presence` posts `getpresence` for the signed-in MRI and stores the mapped **Presence**.
+- [x] `./scripts/check-agent-guardrails.sh` and `./scripts/quality-gate.sh` are green.

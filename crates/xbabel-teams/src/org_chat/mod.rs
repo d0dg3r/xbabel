@@ -24,9 +24,11 @@ use xbabel_core::{
 };
 
 pub(crate) mod org_directory;
+mod org_list_flags;
 mod org_message;
 mod org_message_io;
 mod org_photos;
+mod org_presence_publish;
 
 use org_directory::*;
 use org_message::*;
@@ -83,6 +85,7 @@ pub struct TeamsOrgLibraryChat {
     live_directory: Option<OrgLiveDirectoryHandle>,
     /// Present after a chatsvc list fetch. Sync without this cursor does not offer older pages.
     paging: Option<OrgPaging>,
+    presence_publisher: Option<crate::org_presence::OrgPresencePublisher>,
     background_inbox: Arc<OrgBackgroundInbox>,
     background_directory: Arc<OrgBackgroundDirectory>,
     background_presence: Arc<OrgBackgroundPresence>,
@@ -127,6 +130,7 @@ impl TeamsOrgLibraryChat {
             read_receipts: Vec::new(),
             live_directory: None,
             paging: None,
+            presence_publisher: None,
             background_inbox: Arc::new(OrgBackgroundInbox::default()),
             background_directory: Arc::new(OrgBackgroundDirectory::default()),
             background_presence: Arc::new(OrgBackgroundPresence::default()),
@@ -136,42 +140,6 @@ impl TeamsOrgLibraryChat {
             channel_team_ids: HashMap::new(),
             list_flags_override: HashMap::new(),
         }
-    }
-
-    /// Pin, mute, and hide flags for a Hub list test when no live page is attached.
-    pub fn with_list_flags(mut self, flags: Vec<(String, bool, bool, bool)>) -> Self {
-        self.list_flags_override = flags
-            .into_iter()
-            .map(|(id, pinned, muted, hidden)| {
-                (
-                    id,
-                    ConversationListFlags {
-                        pinned,
-                        muted,
-                        hidden,
-                    },
-                )
-            })
-            .collect();
-        self
-    }
-
-    fn list_flag(&self, conversation_id: &str) -> ConversationListFlags {
-        if let Some(flags) = self.list_flags_override.get(conversation_id) {
-            return *flags;
-        }
-        self.paging
-            .as_ref()
-            .and_then(|paging| {
-                paging
-                    .state
-                    .lock()
-                    .expect("Org-Paging")
-                    .list_flags
-                    .get(conversation_id)
-                    .copied()
-            })
-            .unwrap_or_default()
     }
 
     /// Connected Org ChatProvider with Conversation and Channel summaries.
@@ -449,6 +417,11 @@ impl TeamsOrgLibraryChat {
             .attach_live_team_layout(&session, &account_id)
             .await;
         provider.display_name = display_name.into();
+        provider.presence_publisher = Some(crate::org_presence::OrgPresencePublisher::for_session(
+            runtime.clone(),
+            session.clone(),
+            signed_in_mri,
+        ));
         provider.live_directory = Some(OrgLiveDirectoryHandle {
             runtime,
             transport: Arc::new(OrgSessionDirectoryTransport::new(session, identity)),

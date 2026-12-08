@@ -1,6 +1,6 @@
 # Feature Spec: Presence Publication to Teams Org
 
-**Status:** ready-for-agent
+**Status:** done
 
 ## Problem Statement
 
