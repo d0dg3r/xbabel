@@ -136,7 +136,7 @@ Die folgenden Bereiche sind im **Hub** bereits mit Fundament/Regelwerk umgesetzt
 - [ ] `[P3]` **Erweiterte IPC-Plugin-Schnittstellen** — Optionale Out-of-Process-Plugins auch für **Call**, Kalender und **Presence** neben `ChatProvider` ([ipc-chat-plugins](specs/ipc-chat-plugins/spec.md))
 
 ### Notizen & Wissensablage (Meeting-Notizen)
-- [ ] `[P2]` **Meeting-Notizen mit externen Notiz-Tools** — Während eines **Call**s oder einer **MeetingStage** direkt aus dem **Hub** Notizen schreiben und in ein angebundenes Notiz-Tool ablegen: Obsidian (lokaler Vault, Markdown-Datei pro Termin), Nextcloud (Notes-App / WebDAV), weitere Notiz-Apps (z. B. Joplin, Logseq, Standard-Markdown-Ordner). Notiz wird mit dem **UnifiedEvent** und den **Participant**s verknüpft (Titel, Datum, Teilnehmer als Frontmatter/Vorlage) und ist später aus Kalender, **Today** und **Person** wieder auffindbar. Noch ohne Spec/ADR — vor Umsetzung `/grill-with-docs` → `/to-spec`.
+- [ ] `[P2]` **Meeting-Notizen mit externen Notiz-Tools** — Während eines **Call**s oder einer **MeetingStage** direkt aus dem **Hub** Notizen schreiben und in ein angebundenes Notiz-Tool ablegen: Obsidian (lokaler Vault, Markdown-Datei pro Termin), Nextcloud (Notes-App / WebDAV), weitere Notiz-Apps (z. B. Joplin, Logseq, Standard-Markdown-Ordner). Notiz wird mit dem **UnifiedEvent** und den **Participant**s verknüpft (Titel, Datum, **Participant**s als Frontmatter/Vorlage) und ist später aus Kalender, **Today** und **Person** wieder auffindbar. Noch ohne Spec/ADR — vor Umsetzung `/grill-with-docs` → `/to-spec`.
 
 ### Bewusster Anti-Scope (nicht geplant)
 
