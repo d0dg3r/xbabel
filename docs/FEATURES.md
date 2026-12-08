@@ -9,9 +9,9 @@
 
 | Kennzahl | Stand | Quelle |
 | :--- | :--- | :--- |
-| **Spezifikationen (`docs/specs/*/spec.md`)** | **47 / 47 fertig (`done`)** | [docs/specs/README.md](specs/README.md) |
-| **Umsetzungs-Tickets (`docs/specs/*/issues/*.md`)** | **274 / 274 abgeschlossen (`done`)** | Alle Ticket-Dateien unter `docs/specs/` |
-| **Aktive Feature-Branches / Worktrees** | **0 offen** (`main` sauber) | `git branch --list 'feat/*'`, `git worktree list` |
+| **Spezifikationen (`docs/specs/*/spec.md`)** | **47 / 48 fertig (`done`)** | [docs/specs/README.md](specs/README.md) |
+| **Umsetzungs-Tickets (`docs/specs/*/issues/*.md`)** | **274 / 277 abgeschlossen (`done`)** | Alle Ticket-Dateien unter `docs/specs/` |
+| **Aktive Feature-Branches / Worktrees** | **1 offen** (`feat/google-sign-in-from-the-notice`) | `git branch --list 'feat/*'`, `git worktree list` |
 | **Architekturentscheidungen (ADRs)** | **36 ADRs** (`0001`–`0033`, inkl. Doppelnummern `0019`/`0021`/`0029`) | [docs/adr/](adr/) |
 | **Workspace-Crates** | **13 Crates** (`xbabel-app` bindet alle 12 Bibliotheks-Crates ein) + **3 In-Tree Teams-Engine-Crates** | [Cargo.toml](../Cargo.toml) |
 
@@ -54,6 +54,7 @@ Diese vier Punkte stehen als Nächstes an (`P1` = Jetzt, `P2` = Danach, `P3` = S
 - [x] **Kalenderansichten, Konflikterkennung, RSVP & Event-Editor** — Tages-, Wochen- und Monatsansicht, Konfliktmarkierung, Inline-Inspektor mit RSVP-Aktionen sowie Erstellen/Bearbeiten von Terminen auf beschreibbaren **CalendarSource**s ([hub-calendar-stage](specs/hub-calendar-stage/spec.md), [ui_calendar](../crates/xbabel-app/src/ui_calendar/week.rs))
 - [x] **Smart-Join MeetingStage & Erinnerungen** — Automatische Plattform-Erkennung (Google Meet, Zoom, Jitsi, Nextcloud Talk, BigBlueButton, Teams) mit eingebetteter, isolierter **MeetingStage** im **Hub** und zeitgesteuerten Erinnerungs-Bannern unter Beachtung der **QuietHours** ([hub-calendar-stage](specs/hub-calendar-stage/spec.md), [work-chats-nextcloud-talk](specs/work-chats-nextcloud-talk/spec.md), [ADR-0003](adr/0003-hybrid-calling-and-meeting-stage.md), [xbabel-stage](../crates/xbabel-stage/src/lib.rs), [ui_stage.rs](../crates/xbabel-app/src/ui_stage.rs))
 - [x] **Google-Session erneuern** — Abgelaufener Google-Grant (`invalid_grant`) erscheint als «Anmeldung nötig» mit klarem Satz statt rohem JSON, «Erneut anmelden» öffnet den Browser-Login (gemeinsam mit dem Verbinden) und ersetzt nur das Refresh-Token, und ein nach 7 Tagen oder mehr abgelehnter Grant nennt den OAuth-Status «Testing» als Ursache ([google-session-renewal](specs/google-session-renewal/spec.md), [google_session.rs](../crates/xbabel-app/src/controller/google_session.rs), [google_sign_in.rs](../crates/xbabel-app/src/ui_settings/google_sign_in.rs))
+- [ ] **Google-Anmeldung aus dem Hinweis** — Gelber Hinweis in der **Account**-Karte und roter Kalender-Hinweis tragen einen Knopf «Erneut anmelden», der Hinweis nennt E-Mail oder **Account**-Namen statt der internen Id, und die Aktionen der Karte brechen unter der Kopfzeile um ([google-sign-in-from-the-notice](specs/google-sign-in-from-the-notice/spec.md))
 
 ### 4. Chats, Gruppen & Channels
 
