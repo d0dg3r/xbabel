@@ -417,7 +417,7 @@ mod hub_call_devices;
 mod hub_text_size;
 mod interface_language;
 mod jitsi_meeting;
-pub use jitsi_meeting::{JitsiJoinWait, jitsi_hub_account_id};
+pub use jitsi_meeting::{JitsiJoinPrompt, JitsiJoinWait, jitsi_hub_account_id};
 mod notification_sound;
 mod palette;
 mod people;
@@ -467,6 +467,7 @@ pub use settings_catalog::{
 };
 pub use settings_news_feeds::SettingsNewsFeedRow;
 pub use settings_studio::SettingsStudioCard;
+pub(crate) use today::meeting_platform_label;
 pub use today::{TodayEventTiming, TodaySlot, TodayStageLine, local_day_changed};
 pub use today_news::{TODAY_NEWS_PAGE_CAP, fetch_news_feed_jobs};
 

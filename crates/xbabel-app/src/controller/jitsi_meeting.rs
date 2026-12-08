@@ -12,6 +12,18 @@ pub enum JitsiJoinWait {
     Host,
 }
 
+/// What the cockpit shows while a native Jitsi join waits, in the Hub's interface language.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct JitsiJoinPrompt {
+    pub title: &'static str,
+    /// A second line: the wrong password, or that the join starts by itself.
+    pub hint: Option<&'static str>,
+    /// A locked room: show the password field and the submit button.
+    pub password_field: bool,
+    pub submit_label: Option<&'static str>,
+    pub cancel_label: &'static str,
+}
+
 /// Pause between native joins while the room waits for its host.
 const HOST_RETRY_SECS: i64 = 5;
 
@@ -99,6 +111,27 @@ impl HubController {
         self.jitsi_wait.clone()
     }
 
+    /// The cockpit's password field or waiting state, if a native Jitsi join waits.
+    pub fn jitsi_join_prompt(&self) -> Option<JitsiJoinPrompt> {
+        let cancel_label = self.jitsi_join_cancel_label();
+        Some(match self.jitsi_wait.as_ref()? {
+            JitsiJoinWait::Password { wrong } => JitsiJoinPrompt {
+                title: self.jitsi_password_title(),
+                hint: wrong.then(|| self.jitsi_password_wrong_hint()),
+                password_field: true,
+                submit_label: Some(self.jitsi_password_submit_label()),
+                cancel_label,
+            },
+            JitsiJoinWait::Host => JitsiJoinPrompt {
+                title: self.jitsi_waiting_for_host_title(),
+                hint: Some(self.jitsi_waiting_for_host_hint()),
+                password_field: false,
+                submit_label: None,
+                cancel_label,
+            },
+        })
+    }
+
     /// Every shell tick: while the room waits for its host, join again every few seconds.
     /// The first tick after a refusal starts the clock.
     pub fn retry_jitsi_waiting(&mut self, now_epoch_secs: i64) {
@@ -156,18 +189,17 @@ impl HubController {
         refusal: &xbabel_core::MeetingRefusal,
     ) {
         use xbabel_core::MeetingRefusal;
-        match refusal {
-            MeetingRefusal::PasswordRequired => {
-                self.end_call(account_id);
-                self.jitsi_wait = Some(JitsiJoinWait::Password {
-                    wrong: self.jitsi_password_sent,
-                });
-            }
-            MeetingRefusal::WaitingForHost => {
-                self.end_call(account_id);
-                self.jitsi_wait = Some(JitsiJoinWait::Host);
-            }
-            other => self.fall_back_to_meeting_stage(account_id, other),
+        let wait = match refusal {
+            MeetingRefusal::PasswordRequired => JitsiJoinWait::Password {
+                wrong: self.jitsi_password_sent,
+            },
+            MeetingRefusal::WaitingForHost => JitsiJoinWait::Host,
+            other => return self.fall_back_to_meeting_stage(account_id, other),
+        };
+        self.end_call(account_id);
+        // The cockpit shows the wait; open Calls once, not again on every retry.
+        if self.jitsi_wait.replace(wait).is_none() && self.section != HubSection::Calls {
+            self.set_section(HubSection::Calls);
         }
     }
 

@@ -235,7 +235,7 @@ fn the_shell_shows_the_notice_the_hub_returned_after_a_fallback() {
     hub.resolve_interface_language("en");
     refuse(&queued, MeetingRefusal::Lobby);
 
-    let shown = crate::ui_stage::poll_meeting_notice(&mut hub, Some("older line".into()));
+    let shown = crate::ui_stage::poll_meeting_notice(&mut hub, Some("older line".into()), 0);
 
     assert_eq!(
         shown.as_deref(),

@@ -699,4 +699,57 @@ impl HubController {
             InterfaceLanguage::English => format!("{reason}: meeting opened in the MeetingStage."),
         }
     }
+
+    /// Title of the cockpit's password field for a locked Jitsi room.
+    pub fn jitsi_password_title(&self) -> &'static str {
+        match self.interface_language {
+            InterfaceLanguage::German => "Dieses Meeting braucht ein Passwort",
+            InterfaceLanguage::English => "This meeting needs a password",
+        }
+    }
+
+    /// Placeholder of the Jitsi room password field.
+    pub fn jitsi_password_placeholder(&self) -> &'static str {
+        match self.interface_language {
+            InterfaceLanguage::German => "Meeting-Passwort",
+            InterfaceLanguage::English => "Meeting password",
+        }
+    }
+
+    pub fn jitsi_password_wrong_hint(&self) -> &'static str {
+        match self.interface_language {
+            InterfaceLanguage::German => "Falsches Passwort. Bitte erneut versuchen.",
+            InterfaceLanguage::English => "Wrong password. Try again.",
+        }
+    }
+
+    pub fn jitsi_password_submit_label(&self) -> &'static str {
+        match self.interface_language {
+            InterfaceLanguage::German => "Beitreten",
+            InterfaceLanguage::English => "Join",
+        }
+    }
+
+    pub fn jitsi_waiting_for_host_title(&self) -> &'static str {
+        match self.interface_language {
+            InterfaceLanguage::German => "Warten auf Gastgeber",
+            InterfaceLanguage::English => "Waiting for the host",
+        }
+    }
+
+    pub fn jitsi_waiting_for_host_hint(&self) -> &'static str {
+        match self.interface_language {
+            InterfaceLanguage::German => {
+                "Der Beitritt startet von selbst, sobald der Gastgeber da ist."
+            }
+            InterfaceLanguage::English => "The join starts by itself once the host is there.",
+        }
+    }
+
+    pub fn jitsi_join_cancel_label(&self) -> &'static str {
+        match self.interface_language {
+            InterfaceLanguage::German => "Abbrechen",
+            InterfaceLanguage::English => "Cancel",
+        }
+    }
 }

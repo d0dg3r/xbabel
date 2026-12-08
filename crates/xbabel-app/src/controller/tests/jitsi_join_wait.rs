@@ -208,7 +208,11 @@ fn waiting_for_host_retries_the_native_join_every_five_seconds() {
 
     j.hub.retry_jitsi_waiting(100);
     j.hub.retry_jitsi_waiting(104);
-    assert_eq!(j.joins.borrow().len(), joins_before, "not before five seconds");
+    assert_eq!(
+        j.joins.borrow().len(),
+        joins_before,
+        "not before five seconds"
+    );
 
     j.hub.retry_jitsi_waiting(105);
 
@@ -261,4 +265,74 @@ fn joining_the_meeting_again_from_the_event_replaces_the_password_prompt() {
 
     assert_eq!(j.hub.jitsi_join_wait(), None);
     assert_eq!(j.hub.active_call_account(), Some(&jitsi_hub_account_id()));
+}
+
+#[test]
+fn the_waiting_prompt_says_warten_auf_gastgeber_without_a_password_field() {
+    let mut j = joined();
+    j.hub.resolve_interface_language("de");
+    j.refuse(MeetingRefusal::WaitingForHost);
+
+    let prompt = j.hub.jitsi_join_prompt().expect("prompt");
+
+    assert_eq!(prompt.title, "Warten auf Gastgeber");
+    assert!(!prompt.password_field);
+    assert_eq!(prompt.cancel_label, "Abbrechen");
+}
+
+#[test]
+fn the_password_prompt_has_a_field_and_says_when_the_password_was_wrong() {
+    let mut j = joined();
+    j.hub.resolve_interface_language("en");
+    j.refuse(MeetingRefusal::PasswordRequired);
+    assert_eq!(j.hub.jitsi_join_prompt().expect("prompt").hint, None);
+    j.hub.submit_jitsi_password("typo").expect("retry");
+
+    j.refuse(MeetingRefusal::PasswordRequired);
+
+    let prompt = j.hub.jitsi_join_prompt().expect("prompt");
+    assert_eq!(prompt.title, "This meeting needs a password");
+    assert!(prompt.password_field);
+    assert_eq!(prompt.submit_label, Some("Join"));
+    assert_eq!(prompt.hint, Some("Wrong password. Try again."));
+}
+
+#[test]
+fn a_waiting_join_from_today_switches_to_calls_where_the_cockpit_shows_it() {
+    let mut j = joined();
+    j.hub.set_section(HubSection::Today);
+
+    j.refuse(MeetingRefusal::PasswordRequired);
+
+    assert_eq!(j.hub.section(), HubSection::Calls);
+}
+
+#[test]
+fn the_shell_submits_the_typed_password_and_cancels_through_the_hub() {
+    use crate::ui_call_cockpit::jitsi_wait::{JitsiWaitAction, dispatch_jitsi_wait_action};
+    let mut j = joined();
+    j.refuse(MeetingRefusal::PasswordRequired);
+
+    let error = dispatch_jitsi_wait_action(&mut j.hub, JitsiWaitAction::Submit, "s3cret");
+
+    assert_eq!(error, None);
+    assert_eq!(
+        j.joins.borrow().last().map(String::as_str),
+        Some("https://meet.jit.si/xbabel-standup password=s3cret")
+    );
+    j.refuse(MeetingRefusal::PasswordRequired);
+    dispatch_jitsi_wait_action(&mut j.hub, JitsiWaitAction::Cancel, "");
+    assert_eq!(j.hub.jitsi_join_wait(), None);
+}
+
+#[test]
+fn the_shell_tick_retries_the_join_while_waiting_for_the_host() {
+    let mut j = joined();
+    j.refuse(MeetingRefusal::WaitingForHost);
+    let joins = j.joins.borrow().len();
+
+    crate::ui_stage::poll_meeting_notice(&mut j.hub, None, 100);
+    crate::ui_stage::poll_meeting_notice(&mut j.hub, None, 105);
+
+    assert_eq!(j.joins.borrow().len(), joins + 1);
 }

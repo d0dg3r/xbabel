@@ -31,7 +31,7 @@ use controller::{
     RailIcon, SettingsAccountAction, SettingsAccountStatus, SettingsArea, SettingsAreaEntry,
     SettingsField, SettingsPageShape, SettingsStudioCard, SettingsStudioPaneMode, TopbarLivePill,
     composer_text_on_enter, format_reaction_emoji, insert_code_fence, is_image_filename,
-    local_day_changed, summarize_adaptive_card,
+    local_day_changed, meeting_platform_label as platform_label, summarize_adaptive_card,
 };
 use gpui_kit::component::{
     StyledExt as _, h_flex,
@@ -144,6 +144,7 @@ struct XbabelHubView {
     hub_backup_import_passphrase_input: Entity<InputState>,
     account_label_input: Entity<InputState>,
     reauth_secret_input: Entity<InputState>,
+    jitsi_password_input: Entity<InputState>,
     account_label_bound: Option<AccountId>,
     _account_label_sub: Subscription,
     _settings_search_sub: Subscription,
@@ -489,6 +490,9 @@ impl XbabelHubView {
             cx.new(|cx| InputState::new(window, cx).placeholder(hub.settings_name_placeholder()));
         let reauth_secret_input = cx
             .new(|cx| InputState::new(window, cx).placeholder(hub.settings_password_placeholder()));
+        let jitsi_password_input =
+            cx.new(|cx| InputState::new(window, cx).placeholder(hub.jitsi_password_placeholder()));
+        jitsi_password_input.update(cx, |input, cx| input.toggle_masked(window, cx));
         let _account_label_sub = cx.subscribe_in(
             &account_label_input,
             window,
@@ -543,6 +547,7 @@ impl XbabelHubView {
             hub_backup_import_passphrase_input,
             account_label_input,
             reauth_secret_input,
+            jitsi_password_input,
             account_label_bound: None,
             _account_label_sub,
             _settings_search_sub,
@@ -1321,6 +1326,7 @@ impl XbabelHubView {
             &self.hub_backup_import_passphrase_input,
             &self.account_label_input,
             &self.reauth_secret_input,
+            &self.jitsi_password_input,
             &self.palette_input,
             &self.ed_title_input,
             &self.ed_date_input,
@@ -2185,18 +2191,6 @@ fn next_swatch(current: &str) -> &'static str {
         .position(|c| c.eq_ignore_ascii_case(current.trim()))
         .unwrap_or(0);
     COLOR_SWATCHES[(pos + 1) % COLOR_SWATCHES.len()]
-}
-
-fn platform_label(platform: MeetingPlatform) -> &'static str {
-    match platform {
-        MeetingPlatform::Teams => "Teams",
-        MeetingPlatform::Jitsi => "Jitsi",
-        MeetingPlatform::GoogleMeet => "Google Meet",
-        MeetingPlatform::Zoom => "Zoom",
-        MeetingPlatform::NextcloudTalk => "Nextcloud Talk",
-        MeetingPlatform::BigBlueButton => "BigBlueButton",
-        MeetingPlatform::Sip => "SIP",
-    }
 }
 
 fn main() {
