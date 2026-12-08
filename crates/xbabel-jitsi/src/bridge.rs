@@ -1,5 +1,8 @@
 //! The async side: takes `CallCommand`s, runs one Jitsi meeting at a time, emits `CallEvent`s.
 
+use std::sync::Arc;
+use std::sync::atomic::AtomicU64;
+
 use tokio::sync::mpsc;
 use xbabel_core::{CallCommand, CallEvent, CallState, CallTarget};
 
@@ -16,6 +19,7 @@ pub(crate) fn spawn(
     ports: JitsiPorts,
     options: JitsiJoinOptions,
     events: mpsc::UnboundedSender<CallEvent>,
+    audio_in: Arc<AtomicU64>,
 ) -> mpsc::UnboundedSender<CallCommand> {
     let (cmd_tx, mut cmd_rx) = mpsc::unbounded_channel::<CallCommand>();
     runtime.spawn(async move {
@@ -30,7 +34,15 @@ pub(crate) fn spawn(
                     let _ = events.send(CallEvent::State(CallState::Ended));
                     continue;
                 };
-                meeting::run(&ports, &options, found, &mut cmd_rx, events.clone()).await;
+                meeting::run(
+                    &ports,
+                    &options,
+                    found,
+                    &mut cmd_rx,
+                    events.clone(),
+                    audio_in.clone(),
+                )
+                .await;
             }
         }
     });

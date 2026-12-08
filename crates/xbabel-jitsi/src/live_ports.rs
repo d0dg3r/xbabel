@@ -53,7 +53,10 @@ pub struct WebSocketTransport;
 impl XmppTransport for WebSocketTransport {
     fn open(&self, ws_url: String) -> BoxFuture<'_, Result<FrameLink, String>> {
         Box::pin(async move {
-            let mut req = ws_url.as_str().into_client_request().map_err(|e| e.to_string())?;
+            let mut req = ws_url
+                .as_str()
+                .into_client_request()
+                .map_err(|e| e.to_string())?;
             req.headers_mut().insert(
                 "Sec-WebSocket-Protocol",
                 "xmpp".parse().map_err(|_| "Header".to_string())?,

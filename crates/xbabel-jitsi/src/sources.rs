@@ -86,12 +86,19 @@ fn source_elem(media: &str, owner: &str, s: &Value) -> Elem {
         &[("ssrc", &ssrc), ("name", s["n"].as_str().unwrap_or(""))],
     );
     if media == "video" {
-        let video_type = if s["v"].is_null() { "camera" } else { "desktop" };
+        let video_type = if s["v"].is_null() {
+            "camera"
+        } else {
+            "desktop"
+        };
         src.attrs.push(("videoType".into(), video_type.into()));
     }
     if let Some(msid) = s["m"].as_str() {
-        src.children
-            .push(Elem::new("parameter", "", &[("name", "msid"), ("value", msid)]));
+        src.children.push(Elem::new(
+            "parameter",
+            "",
+            &[("name", "msid"), ("value", msid)],
+        ));
     }
     src.children
         .push(Elem::new("ssrc-info", ns::JITMEET, &[("owner", owner)]));

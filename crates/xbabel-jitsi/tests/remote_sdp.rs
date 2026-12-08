@@ -112,12 +112,19 @@ fn source_remove_rejects_its_m_line_and_its_mid_is_not_reused() {
     let all = sections(&sdp.render());
     let removed = &all[1];
     assert_eq!(
-        (removed.mid.as_str(), removed.port.as_str(), removed.dir.as_str()),
+        (
+            removed.mid.as_str(),
+            removed.port.as_str(),
+            removed.dir.as_str()
+        ),
         ("1", "0", "inactive")
     );
     assert!(removed.ssrcs.is_empty());
     let last = all.last().unwrap();
-    assert_eq!((last.mid.as_str(), last.ssrcs.clone()), ("4", vec!["6006".to_string()]));
+    assert_eq!(
+        (last.mid.as_str(), last.ssrcs.clone()),
+        ("4", vec!["6006".to_string()])
+    );
 }
 
 fn bridge_message(json: &str) -> serde_json::Value {

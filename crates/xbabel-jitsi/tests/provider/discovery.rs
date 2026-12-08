@@ -7,7 +7,9 @@ use crate::support::Harness;
 fn a_url_whose_origin_serves_no_jitsi_config_reports_not_jitsi_without_opening_xmpp() {
     let mut h = Harness::new(None);
 
-    h.provider.join_meeting("https://example.org/weekly").unwrap();
+    h.provider
+        .join_meeting("https://example.org/weekly")
+        .unwrap();
 
     let events = h.events_until(|e| matches!(e, CallEvent::State(CallState::Ended)));
     assert!(events.contains(&CallEvent::Failed(NOT_JITSI.into())));

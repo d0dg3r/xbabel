@@ -1,22 +1,27 @@
 //! One Jitsi meeting from login to leave: conference request, MUC, Jingle, bridge channel.
 
+use std::sync::Arc;
+use std::sync::atomic::{AtomicU64, Ordering};
+use std::time::Duration;
+
 use tokio::sync::mpsc;
 use xbabel_core::{CallCommand, CallEvent, CallState};
 
+use crate::answer::answer_to_jingle;
 use crate::caps;
 use crate::deployment::Deployment;
 use crate::login::{Xmpp, login};
+use crate::media::{MediaEvent, MediaSession};
 use crate::ns;
 use crate::ports::JitsiPorts;
 use crate::provider::JitsiJoinOptions;
-use crate::xml::{B, Elem, esc};
-use crate::answer::answer_to_jingle;
-use crate::media::{MediaEvent, MediaSession};
 use crate::remote_sdp::RemoteSdp;
 use crate::sources::expand_json_sources;
+use crate::xml::{B, Elem, esc};
 use calling::audio_io::AudioMode;
 
 const FOCUS_ATTEMPTS: u32 = 10;
+const STATS_EVERY: Duration = Duration::from_secs(2);
 const ACCEPT_ID: &str = "session-accept-1";
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -35,6 +40,7 @@ pub(crate) struct Meeting {
     media: Option<Jingle>,
     media_tx: mpsc::UnboundedSender<MediaEvent>,
     media_rx: mpsc::UnboundedReceiver<MediaEvent>,
+    audio_in: Arc<AtomicU64>,
 }
 
 /// The one Jingle session with the focus.
@@ -51,6 +57,7 @@ pub(crate) async fn run(
     deployment: Deployment,
     commands: &mut mpsc::UnboundedReceiver<CallCommand>,
     events: mpsc::UnboundedSender<CallEvent>,
+    audio_in: Arc<AtomicU64>,
 ) {
     let xmpp = match ports.transport.open(deployment.websocket.clone()).await {
         Ok(link) => login(link, &deployment.login_domain).await,
@@ -71,6 +78,7 @@ pub(crate) async fn run(
         media: None,
         media_tx,
         media_rx,
+        audio_in,
     };
     if let Err(err) = meeting.request_conference(options).await {
         return fail(&meeting.events, err);
@@ -149,8 +157,15 @@ impl Meeting {
 
     /// Serve the joined room until the meeting ends.
     async fn serve(&mut self, commands: &mut mpsc::UnboundedReceiver<CallCommand>) {
+        let mut stats = tokio::time::interval(STATS_EVERY);
         loop {
             tokio::select! {
+                _ = stats.tick() => {
+                    if let Some(jingle) = &self.media {
+                        let packets = jingle.session.received_audio_packets().await;
+                        self.audio_in.store(packets, Ordering::Relaxed);
+                    }
+                }
                 frame = self.xmpp.next() => {
                     let Some(e) = frame else {
                         let _ = self.events.send(CallEvent::State(CallState::Ended));
@@ -193,8 +208,12 @@ impl Meeting {
                     .a("xmlns", ns::FOCUS)
                     .a("room", self.deployment.room_jid())
                     .a("machine-uid", format!("xbabel-{ep}"))
-                    .c(B::new("property").a("name", "rtcstatsEnabled").a("value", "false"))
-                    .c(B::new("property").a("name", "visitors-version").a("value", "1")));
+                    .c(B::new("property")
+                        .a("name", "rtcstatsEnabled")
+                        .a("value", "false"))
+                    .c(B::new("property")
+                        .a("name", "visitors-version")
+                        .a("value", "1")));
             self.xmpp.send(iq.s());
             let resp = loop {
                 let e = self.xmpp.next().await.ok_or("XMPP-WebSocket geschlossen")?;
@@ -225,7 +244,12 @@ impl Meeting {
     /// `session-terminate` to the focus, MUC unavailable, media closed, **Call** ended.
     async fn leave(&mut self) {
         if let Some(jingle) = self.media.take() {
-            self.xmpp.send(terminate(&jingle.focus, &jingle.sid, "success", "terminate-1"));
+            self.xmpp.send(terminate(
+                &jingle.focus,
+                &jingle.sid,
+                "success",
+                "terminate-1",
+            ));
             jingle.session.close().await;
         }
         self.xmpp.send(
@@ -253,9 +277,9 @@ impl Meeting {
             MediaEvent::BridgeOpen => {
                 if let Some(jingle) = &self.media {
                     // Video arrives with the cockpit tiles (ticket 07); until then none is sent.
-                    jingle.session.send_bridge(
-                        r#"{"colibriClass":"ReceiverVideoConstraints","lastN":0}"#,
-                    );
+                    jingle
+                        .session
+                        .send_bridge(r#"{"colibriClass":"ReceiverVideoConstraints","lastN":0}"#);
                 }
                 None
             }
@@ -282,7 +306,8 @@ impl Meeting {
         }
         let from = e.a("from").to_string();
         if let Some(q) = e.child_ns("query", ns::DISCO_INFO) {
-            self.xmpp.send(disco_info_result(&from, e.a("id"), q.attr("node")));
+            self.xmpp
+                .send(disco_info_result(&from, e.a("id"), q.attr("node")));
             return Flow::Going;
         }
         self.xmpp.send(self.iq_result(&from, e.a("id")));
@@ -293,10 +318,17 @@ impl Meeting {
         expand_json_sources(&mut jingle);
         let from_focus = from == format!("{}/focus", self.deployment.room_jid());
         match (jingle.a("action"), from_focus) {
-            ("session-initiate", true) => self.accept(&from, &jingle).await,
+            ("session-initiate", true) => {
+                if let Err(err) = self.accept(&from, &jingle).await {
+                    let _ = self.events.send(CallEvent::Failed(err));
+                    self.leave().await;
+                    return Flow::Ended;
+                }
+            }
             // P2P is declined: media always runs through the JVB.
             ("session-initiate", false) => {
-                self.xmpp.send(terminate(&from, jingle.a("sid"), "decline", "decline-1"));
+                self.xmpp
+                    .send(terminate(&from, jingle.a("sid"), "decline", "decline-1"));
             }
             ("session-terminate", true) => {
                 if let Some(media) = self.media.take() {
@@ -306,25 +338,17 @@ impl Meeting {
                 return Flow::Ended;
             }
             ("source-add", true) => self.update_sources(|r| r.add_from_jingle(&jingle)).await,
-            ("source-remove", true) => {
-                self.update_sources(|r| r.remove_from_jingle(&jingle)).await
-            }
+            ("source-remove", true) => self.update_sources(|r| r.remove_from_jingle(&jingle)).await,
             _ => {}
         }
         Flow::Going
     }
 
     /// Answer the focus offer on `libwebrtc` and send `session-accept`.
-    async fn accept(&mut self, from: &str, jingle: &Elem) {
-        let answered =
-            MediaSession::answer(jingle, self.audio_mode, self.muted, self.media_tx.clone()).await;
-        let (session, local) = match answered {
-            Ok(x) => x,
-            Err(err) => {
-                let _ = self.events.send(CallEvent::Failed(err));
-                return;
-            }
-        };
+    async fn accept(&mut self, from: &str, jingle: &Elem) -> Result<(), String> {
+        let (session, local) =
+            MediaSession::answer(jingle, self.audio_mode, self.muted, self.media_tx.clone())
+                .await?;
         let sid = jingle.a("sid").to_string();
         let accept = format!(
             r#"<iq xmlns="jabber:client" type="set" to="{to}" id="{ACCEPT_ID}"><jingle xmlns="{jns}" action="session-accept" initiator="{init}" responder="{me}" sid="{sid}">{body}</jingle></iq>"#,
@@ -341,5 +365,6 @@ impl Meeting {
             sid,
             focus: from.to_string(),
         });
+        Ok(())
     }
 }

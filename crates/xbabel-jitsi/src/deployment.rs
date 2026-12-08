@@ -46,8 +46,8 @@ pub fn from_config_js(meeting_url: &str, config_js: &str) -> Option<Deployment> 
     let muc = value(config_js, "muc").unwrap_or_else(|| format!("conference.{domain}"));
     let focus = value(config_js, "focus").unwrap_or_else(|| format!("focus.{domain}"));
     let host = url.host_str()?;
-    let base = value(config_js, "websocket")
-        .unwrap_or_else(|| format!("wss://{host}/xmpp-websocket"));
+    let base =
+        value(config_js, "websocket").unwrap_or_else(|| format!("wss://{host}/xmpp-websocket"));
     let sep = if base.contains('?') { '&' } else { '?' };
     Some(Deployment {
         login_domain,

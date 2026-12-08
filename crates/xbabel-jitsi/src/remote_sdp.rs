@@ -113,7 +113,10 @@ fn parse_sources(desc: &Elem) -> (Vec<Src>, Vec<Group>) {
         .filter(|c| c.name == "ssrc-group" && c.ns == ns::SSMA)
         .map(|g| Group {
             semantics: g.a("semantics").to_string(),
-            ssrcs: g.all("source").filter_map(|s| s.a("ssrc").parse().ok()).collect(),
+            ssrcs: g
+                .all("source")
+                .filter_map(|s| s.a("ssrc").parse().ok())
+                .collect(),
         })
         .collect();
     (srcs, groups)
@@ -160,7 +163,9 @@ fn template_for(content: &Elem) -> Template {
     let transport = content.child_ns("transport", ns::ICE_UDP);
     let sctp = transport.and_then(|t| t.child_ns("sctpmap", ns::DTLS_SCTP));
     let (media, fmt) = match (sctp, desc) {
-        (Some(_), _) | (None, None) => ("application".to_string(), "webrtc-datachannel".to_string()),
+        (Some(_), _) | (None, None) => {
+            ("application".to_string(), "webrtc-datachannel".to_string())
+        }
         (None, Some(d)) => {
             let fmt: Vec<&str> = d.all("payload-type").map(|p| p.a("id")).collect();
             (d.a("media").to_string(), fmt.join(" "))
@@ -358,7 +363,11 @@ impl RemoteSdp {
             let Some(ssrc) = num(&src["ssrc"]) else {
                 continue;
             };
-            let rtx = if media == "video" { num(&src["rtx"]) } else { None };
+            let rtx = if media == "video" {
+                num(&src["rtx"])
+            } else {
+                None
+            };
             if self.add_mapped(media, ssrc, rtx) {
                 added += 1;
             }
@@ -424,7 +433,10 @@ impl RemoteSdp {
         };
         s += &t.body;
         if t.media != "application" {
-            s += &format!("a={}\r\n", if slot.rejected { "inactive" } else { slot.dir });
+            s += &format!(
+                "a={}\r\n",
+                if slot.rejected { "inactive" } else { slot.dir }
+            );
         }
         s += &format!("a=mid:{mid}\r\n");
         if slot.rejected {

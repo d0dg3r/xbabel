@@ -19,7 +19,8 @@ fn set_muted_publishes_the_muted_source_info() {
     h.provider.set_muted(true).unwrap();
 
     let presence = link.expect_where(&h, "presence", |e| {
-        e.child("SourceInfo").is_some_and(|s| s.text.contains("true"))
+        e.child("SourceInfo")
+            .is_some_and(|s| s.text.contains("true"))
     });
     let info: serde_json::Value =
         serde_json::from_str(&presence.child("SourceInfo").unwrap().text).unwrap();
@@ -34,7 +35,8 @@ fn hangup_sends_session_terminate_to_the_focus() {
     h.provider.hangup().unwrap();
 
     let iq = link.expect_where(&h, "iq", |e| {
-        e.child("jingle").is_some_and(|j| j.a("action") == "session-terminate")
+        e.child("jingle")
+            .is_some_and(|j| j.a("action") == "session-terminate")
     });
     assert_eq!(iq.a("to"), format!("{ROOM_JID}/focus"));
     assert_eq!(iq.child("jingle").unwrap().a("sid"), "7ttpb1b9d1ndo");
@@ -69,12 +71,18 @@ fn a_session_initiate_from_a_non_focus_occupant_is_declined() {
     ));
 
     let iq = link.expect_where(&h, "iq", |e| {
-        e.child("jingle").is_some_and(|j| j.a("action") == "session-terminate")
+        e.child("jingle")
+            .is_some_and(|j| j.a("action") == "session-terminate")
     });
     let jingle = iq.child("jingle").unwrap();
     assert_eq!(iq.a("to"), format!("{ROOM_JID}/b1c2d3e4"));
     assert_eq!(jingle.a("sid"), "p2psid");
-    assert!(jingle.child("reason").and_then(|r| r.child("decline")).is_some());
+    assert!(
+        jingle
+            .child("reason")
+            .and_then(|r| r.child("decline"))
+            .is_some()
+    );
 }
 
 #[test]

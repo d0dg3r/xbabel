@@ -29,7 +29,13 @@ impl Xmpp {
 
     /// The bound JID's username: the server-assigned guest id.
     pub fn endpoint_id(&self) -> String {
-        self.jid.split('@').next().unwrap_or("").chars().take(8).collect()
+        self.jid
+            .split('@')
+            .next()
+            .unwrap_or("")
+            .chars()
+            .take(8)
+            .collect()
     }
 }
 
@@ -63,7 +69,10 @@ pub(crate) async fn login(link: FrameLink, domain: &str) -> Result<Xmpp, String>
         outgoing: out,
         mut incoming,
     } = link;
-    let send = |s: String| out.send(s).map_err(|_| "XMPP-WebSocket geschlossen".to_string());
+    let send = |s: String| {
+        out.send(s)
+            .map_err(|_| "XMPP-WebSocket geschlossen".to_string())
+    };
     send(open_frame(domain))?;
     let features = read_until(&mut incoming, "features").await?;
     let anonymous = features
@@ -86,9 +95,5 @@ pub(crate) async fn login(link: FrameLink, domain: &str) -> Result<Xmpp, String>
         .and_then(|b| b.child("jid"))
         .map(|j| j.text.trim().to_string())
         .ok_or("keine gebundene JID")?;
-    Ok(Xmpp {
-        jid,
-        out,
-        incoming,
-    })
+    Ok(Xmpp { jid, out, incoming })
 }

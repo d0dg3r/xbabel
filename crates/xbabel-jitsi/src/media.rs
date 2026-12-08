@@ -10,6 +10,7 @@ use libwebrtc::media_stream_track::MediaStreamTrack;
 use libwebrtc::peer_connection::{IceGatheringState, PeerConnection};
 use libwebrtc::peer_connection_factory::{ContinualGatheringPolicy, RtcConfiguration};
 use libwebrtc::session_description::{SdpType, SessionDescription};
+use libwebrtc::stats::RtcStats;
 use tokio::sync::mpsc;
 
 use crate::remote_sdp::RemoteSdp;
@@ -129,6 +130,22 @@ impl MediaSession {
             .set_local_description(answer)
             .await
             .map_err(|e| format!("Antwort gesetzt: {e:?}"))
+    }
+
+    /// RTP packets received on all remote audio m-lines so far.
+    pub async fn received_audio_packets(&self) -> u64 {
+        let Ok(stats) = self.pc.get_stats().await else {
+            return 0;
+        };
+        stats
+            .iter()
+            .filter_map(|s| match s {
+                RtcStats::InboundRtp(i) if i.stream.kind == "audio" => {
+                    Some(i.received.packets_received)
+                }
+                _ => None,
+            })
+            .sum()
     }
 
     pub fn send_bridge(&self, message: &str) {

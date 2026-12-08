@@ -4,8 +4,8 @@
 
 mod support;
 
+mod controls;
 mod discovery;
 mod join;
 mod muc;
 mod session;
-mod controls;

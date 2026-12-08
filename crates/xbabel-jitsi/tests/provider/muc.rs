@@ -20,7 +20,10 @@ fn the_muc_join_carries_the_profile_display_name() {
 
     let presence = link.up_to_muc_join(&h);
 
-    assert_eq!(presence.child("nick").map(|n| n.text.as_str()), Some("Ada Hub"));
+    assert_eq!(
+        presence.child("nick").map(|n| n.text.as_str()),
+        Some("Ada Hub")
+    );
 }
 
 fn disco_features(h: &mut Harness) -> Vec<String> {

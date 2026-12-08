@@ -1,6 +1,8 @@
 //! The synchronous `CallProvider` side, over mpsc command and event channels
 //! (the shape of `TeamsOrgLiveCallProvider`).
 
+use std::sync::Arc;
+use std::sync::atomic::{AtomicU64, Ordering};
 use std::time::Duration;
 
 use tokio::sync::mpsc;
@@ -29,6 +31,7 @@ pub struct JitsiCallProvider {
     events: mpsc::UnboundedReceiver<CallEvent>,
     state: Option<CallState>,
     muted: bool,
+    audio_in: Arc<AtomicU64>,
 }
 
 impl JitsiCallProvider {
@@ -39,14 +42,22 @@ impl JitsiCallProvider {
         options: JitsiJoinOptions,
     ) -> Self {
         let (event_tx, events) = mpsc::unbounded_channel();
-        let commands = bridge::spawn(runtime, ports, options, event_tx);
+        let audio_in = Arc::new(AtomicU64::new(0));
+        let commands = bridge::spawn(runtime, ports, options, event_tx, audio_in.clone());
         Self {
             account_id,
             commands,
             events,
             state: None,
             muted: false,
+            audio_in,
         }
+    }
+
+    /// RTP packets received from the meeting's remote audio, sampled every few seconds.
+    /// Diagnostics for the live interop test.
+    pub fn received_audio_packets(&self) -> u64 {
+        self.audio_in.load(Ordering::Relaxed)
     }
 
     fn send_command(&self, command: CallCommand) -> Result<(), ProviderError> {

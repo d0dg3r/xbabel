@@ -25,8 +25,9 @@ fn sources_of<'a>(jingle: &'a Elem, media: &str) -> Vec<(&'a str, &'a str, &'a s
 
 #[test]
 fn json_audio_source_becomes_an_audio_content_source_with_its_owner() {
-    let mut jingle =
-        source_add(r#"{"sources":{"b1c2d3e4":[[],[],[{"s":2002,"n":"b1c2d3e4-a0","m":"b1c2d3e4-audio-0"}],[]]}}"#);
+    let mut jingle = source_add(
+        r#"{"sources":{"b1c2d3e4":[[],[],[{"s":2002,"n":"b1c2d3e4-a0","m":"b1c2d3e4-audio-0"}],[]]}}"#,
+    );
 
     expand_json_sources(&mut jingle);
 

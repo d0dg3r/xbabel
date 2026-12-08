@@ -31,7 +31,10 @@ config.bridgeChannel = { preferSctp: true };
 struct StaticConfig(Option<String>);
 
 impl ConfigSource for StaticConfig {
-    fn config_js(&self, _origin: String) -> Pin<Box<dyn Future<Output = Option<String>> + Send + '_>> {
+    fn config_js(
+        &self,
+        _origin: String,
+    ) -> Pin<Box<dyn Future<Output = Option<String>> + Send + '_>> {
         let body = self.0.clone();
         Box::pin(async move { body })
     }
@@ -169,7 +172,7 @@ impl ServerLink {
         h.block_on(what, async {
             while let Some(frame) = from_client.recv().await {
                 let e = xbabel_jitsi::xml::Elem::parse(&frame).expect("client frame is XML");
-                if (e.name == what || what.contains(' ')) && pred(&e) {
+                if e.name == what && pred(&e) {
                     return Some(e);
                 }
             }
@@ -178,8 +181,7 @@ impl ServerLink {
     }
 }
 
-const FRAMING_OPEN: &str =
-    r#"<open xmlns="urn:ietf:params:xml:ns:xmpp-framing" from="meet.jitsi" id="s-1" version="1.0" xml:lang="en"/>"#;
+const FRAMING_OPEN: &str = r#"<open xmlns="urn:ietf:params:xml:ns:xmpp-framing" from="meet.jitsi" id="s-1" version="1.0" xml:lang="en"/>"#;
 
 impl ServerLink {
     /// SASL ANONYMOUS and resource bind, as Prosody answers them. Returns the bound JID.
@@ -239,7 +241,8 @@ impl ServerLink {
         let ack = self.expect_where(h, "iq", |e| e.a("id") == "si-1");
         assert_eq!(ack.a("type"), "result");
         let accept = self.expect_where(h, "iq", |e| {
-            e.child("jingle").is_some_and(|j| j.a("action") == "session-accept")
+            e.child("jingle")
+                .is_some_and(|j| j.a("action") == "session-accept")
         });
         assert_eq!(accept.a("to"), format!("{ROOM_JID}/focus"));
         accept.child("jingle").unwrap().clone()
@@ -252,15 +255,14 @@ impl ServerLink {
         self.up_to_muc_join(h);
         self.send(SESSION_INITIATE);
         let accept = self.expect_where(h, "iq", |e| {
-            e.child("jingle").is_some_and(|j| j.a("action") == "session-accept")
+            e.child("jingle")
+                .is_some_and(|j| j.a("action") == "session-accept")
         });
         self.send(&format!(
             r#"<iq xmlns="jabber:client" type="result" from="{ROOM_JID}/focus" to="{BOUND_JID}" id="{}"/>"#,
             accept.a("id")
         ));
-        h.events_until(|e| {
-            matches!(e, CallEvent::State(xbabel_core::CallState::Connected))
-        });
+        h.events_until(|e| matches!(e, CallEvent::State(xbabel_core::CallState::Connected)));
         accept
     }
 }

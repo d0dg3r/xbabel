@@ -38,7 +38,10 @@ fn object_literal_config_js_names_the_guest_domain_muc_focus_and_websocket() {
 #[test]
 fn a_page_without_hosts_domain_is_not_a_jitsi_config() {
     assert_eq!(
-        from_config_js("https://example.org/weekly", "<!doctype html><title>Not found</title>"),
+        from_config_js(
+            "https://example.org/weekly",
+            "<!doctype html><title>Not found</title>"
+        ),
         None
     );
 }
