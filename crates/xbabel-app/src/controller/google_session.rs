@@ -20,11 +20,7 @@ impl HubController {
                     return self.settings_shown_message(&error.message);
                 };
                 let identity = self
-                    .collect_settings_account_summaries()
-                    .into_iter()
-                    .find(|summary| summary.account_id == account_id)
-                    .map(|summary| summary.identity)
-                    .filter(|identity| !identity.is_empty())
+                    .shown_account_identity(&account_id)
                     .unwrap_or_else(|| error.source_name.clone());
                 let granted_at = self
                     .stored_google_grant(&account_id)
@@ -125,6 +121,20 @@ impl HubController {
             ))
         } else {
             None
+        }
+    }
+
+    /// How a notice or the re-authentication form names an **Account**: its identity, or its
+    /// **Account** name when the identity is empty or only the internal **Account** id.
+    pub(super) fn shown_account_identity(&self, account_id: &AccountId) -> Option<String> {
+        let summary = self
+            .collect_settings_account_summaries()
+            .into_iter()
+            .find(|summary| &summary.account_id == account_id)?;
+        if summary.identity.is_empty() || summary.identity == account_id.0 {
+            Some(summary.title)
+        } else {
+            Some(summary.identity)
         }
     }
 

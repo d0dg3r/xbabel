@@ -14,12 +14,20 @@ fn hub_with_google_account() -> (HubController, CalendarSourceConfig) {
 fn hub_with_google_grant_granted_at(
     granted_at_epoch_secs: Option<i64>,
 ) -> (HubController, CalendarSourceConfig) {
+    hub_with_google_grant(Some("joe@work.example"), granted_at_epoch_secs)
+}
+
+/// A Hub with one Google **Account** named «Google Work», with or without an email.
+fn hub_with_google_grant(
+    email: Option<&str>,
+    granted_at_epoch_secs: Option<i64>,
+) -> (HubController, CalendarSourceConfig) {
     let store = SqliteHubStore::open_in_memory().expect("store");
     let mut hub = HubController::boot(HubConfig::default(), Box::new(store)).expect("boot");
     let added = hub
         .add_google_calendar_sources(
             "Google Work".into(),
-            Some("joe@work.example".into()),
+            email.map(str::to_string),
             ContextKind::Work,
             &GoogleOAuthSecret {
                 client_id: "gcal-client-id".into(),
@@ -320,5 +328,17 @@ fn refusal_from_a_sync_started_before_the_sign_in_again_keeps_the_account_ready(
     assert_eq!(
         (detail.status, detail.status_text.as_str()),
         (SettingsAccountStatus::Ok, "Bereit")
+    );
+}
+
+#[test]
+fn expired_line_names_a_google_account_without_an_email_by_its_name() {
+    let (mut hub, source) = hub_with_google_grant(None, None);
+    let error = sync_error(&source, REFUSED_GRANT);
+    hub.apply_fetched_sync(Vec::new(), 0, vec![error.clone()], 1_765_000_000)
+        .expect("apply");
+    assert_eq!(
+        hub.sync_error_shown_line(&error),
+        "Die Google-Anmeldung von Google Work ist abgelaufen. In den Einstellungen meldet «Erneut anmelden» das Konto wieder an."
     );
 }
