@@ -216,3 +216,32 @@ impl ServerLink {
         iq
     }
 }
+
+impl ServerLink {
+    /// Log in and get the conference ready; returns the client's MUC join presence.
+    pub fn up_to_muc_join(&mut self, h: &Harness) -> xbabel_jitsi::xml::Elem {
+        self.login(h);
+        self.conference(h, true);
+        let presence = self.expect_where(h, "presence", |e| e.a("type").is_empty());
+        self.send(&format!(
+            r#"<presence xmlns="jabber:client" from="{ROOM_JID}/{ENDPOINT}" to="{BOUND_JID}"><x xmlns="http://jabber.org/protocol/muc#user"><item affiliation="none" role="participant"/><status code="110"/></x></presence>"#
+        ));
+        presence
+    }
+}
+
+pub const SESSION_INITIATE: &str = include_str!("../fixtures/session-initiate.xml");
+
+impl ServerLink {
+    /// Replay Jicofo's `session-initiate`; returns the client's `session-accept` `<jingle>`.
+    pub fn session_initiate(&mut self, h: &Harness) -> xbabel_jitsi::xml::Elem {
+        self.send(SESSION_INITIATE);
+        let ack = self.expect_where(h, "iq", |e| e.a("id") == "si-1");
+        assert_eq!(ack.a("type"), "result");
+        let accept = self.expect_where(h, "iq", |e| {
+            e.child("jingle").is_some_and(|j| j.a("action") == "session-accept")
+        });
+        assert_eq!(accept.a("to"), format!("{ROOM_JID}/focus"));
+        accept.child("jingle").unwrap().clone()
+    }
+}

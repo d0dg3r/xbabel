@@ -1,0 +1,114 @@
+//! The media side of a meeting on the workspace `libwebrtc`: answer the JVB offer, carry the
+//! microphone, renegotiate remote sources locally, and the SCTP bridge channel.
+
+use std::time::{Duration, Instant};
+
+use calling::audio_io::{AudioMode, AudioSetup};
+use calling::devices::{DeviceChoice, shared_factory};
+use libwebrtc::data_channel::{DataChannel, DataChannelInit, DataChannelState};
+use libwebrtc::media_stream_track::MediaStreamTrack;
+use libwebrtc::peer_connection::{IceGatheringState, PeerConnection};
+use libwebrtc::peer_connection_factory::{ContinualGatheringPolicy, RtcConfiguration};
+use libwebrtc::session_description::{SdpType, SessionDescription};
+use tokio::sync::mpsc;
+
+use crate::remote_sdp::RemoteSdp;
+use crate::xml::Elem;
+
+const ICE_GATHER_LIMIT: Duration = Duration::from_secs(3);
+const BRIDGE_PROTOCOL: &str = "http://jitsi.org/protocols/colibri";
+
+/// What the media side reports back to the meeting.
+pub(crate) enum MediaEvent {
+    BridgeOpen,
+    BridgeMessage(String),
+}
+
+pub(crate) struct MediaSession {
+    pc: PeerConnection,
+    bridge: DataChannel,
+    remote: RemoteSdp,
+    audio: Option<AudioSetup>,
+}
+
+impl MediaSession {
+    /// Answer a focus `session-initiate` (JSON sources expanded). Returns the session and the
+    /// local answer SDP with gathered candidates.
+    pub async fn answer(
+        offer: &Elem,
+        audio_mode: AudioMode,
+        muted: bool,
+        events: mpsc::UnboundedSender<MediaEvent>,
+    ) -> Result<(MediaSession, String), String> {
+        let factory = shared_factory();
+        let mut remote = RemoteSdp::from_offer(offer);
+        let offer_sdp = SessionDescription::parse(&remote.render(), SdpType::Offer)
+            .map_err(|e| format!("Jitsi-Angebot unlesbar: {e:?}"))?;
+        let mut config = RtcConfiguration::default();
+        config.continual_gathering_policy = ContinualGatheringPolicy::GatherOnce;
+        let pc = factory
+            .create_peer_connection(config)
+            .map_err(|e| format!("PeerConnection: {e:?}"))?;
+        pc.set_remote_description(offer_sdp)
+            .await
+            .map_err(|e| format!("Jitsi-Angebot abgelehnt: {e:?}"))?;
+        let audio = AudioSetup::start(
+            &factory,
+            audio_mode,
+            440.0,
+            &DeviceChoice::SystemDefault,
+            &DeviceChoice::SystemDefault,
+        );
+        audio.set_device_tracks_enabled(!muted);
+        pc.add_track(MediaStreamTrack::Audio(audio.track.clone()), &["xbabel"])
+            .map_err(|e| format!("Mikrofon: {e:?}"))?;
+        let bridge = pc
+            .create_data_channel(
+                "JVB data channel",
+                DataChannelInit {
+                    protocol: BRIDGE_PROTOCOL.into(),
+                    ..DataChannelInit::default()
+                },
+            )
+            .map_err(|e| format!("Bridge-Kanal: {e:?}"))?;
+        wire_bridge(&bridge, events);
+        let answer = pc
+            .create_answer(Default::default())
+            .await
+            .map_err(|e| format!("Antwort: {e:?}"))?;
+        pc.set_local_description(answer)
+            .await
+            .map_err(|e| format!("Antwort gesetzt: {e:?}"))?;
+        // The JVB is ICE-lite: host candidates gathered once are enough.
+        let start = Instant::now();
+        while pc.ice_gathering_state() != IceGatheringState::Complete
+            && start.elapsed() < ICE_GATHER_LIMIT
+        {
+            tokio::time::sleep(Duration::from_millis(20)).await;
+        }
+        let local = pc
+            .current_local_description()
+            .ok_or("keine lokale Beschreibung")?
+            .to_string();
+        let session = MediaSession {
+            pc,
+            bridge,
+            remote,
+            audio: Some(audio),
+        };
+        Ok((session, local))
+    }
+}
+
+fn wire_bridge(bridge: &DataChannel, events: mpsc::UnboundedSender<MediaEvent>) {
+    let open = events.clone();
+    bridge.on_state_change(Some(Box::new(move |s| {
+        if s == DataChannelState::Open {
+            let _ = open.send(MediaEvent::BridgeOpen);
+        }
+    })));
+    bridge.on_message(Some(Box::new(move |b| {
+        let text = String::from_utf8_lossy(b.data).into_owned();
+        let _ = events.send(MediaEvent::BridgeMessage(text));
+    })));
+}

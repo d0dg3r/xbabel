@@ -6,3 +6,5 @@ mod support;
 
 mod discovery;
 mod join;
+mod muc;
+mod session;

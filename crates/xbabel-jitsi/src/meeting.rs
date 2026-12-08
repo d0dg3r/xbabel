@@ -3,12 +3,17 @@
 use tokio::sync::mpsc;
 use xbabel_core::{CallCommand, CallEvent, CallState};
 
+use crate::caps;
 use crate::deployment::Deployment;
 use crate::login::{Xmpp, login};
 use crate::ns;
 use crate::ports::JitsiPorts;
 use crate::provider::JitsiJoinOptions;
-use crate::xml::B;
+use crate::xml::{B, Elem, esc};
+use crate::answer::answer_to_jingle;
+use crate::media::{MediaEvent, MediaSession};
+use crate::sources::expand_json_sources;
+use calling::audio_io::AudioMode;
 
 const FOCUS_ATTEMPTS: u32 = 10;
 
@@ -16,6 +21,19 @@ pub(crate) struct Meeting {
     xmpp: Xmpp,
     deployment: Deployment,
     events: mpsc::UnboundedSender<CallEvent>,
+    nick: String,
+    muted: bool,
+    audio_mode: AudioMode,
+    media: Option<Jingle>,
+    media_tx: mpsc::UnboundedSender<MediaEvent>,
+    media_rx: mpsc::UnboundedReceiver<MediaEvent>,
+}
+
+/// The one Jingle session with the focus.
+struct Jingle {
+    session: MediaSession,
+    sid: String,
+    focus: String,
 }
 
 /// Run one meeting until it ends. Commands for it arrive on `commands`.
@@ -26,7 +44,6 @@ pub(crate) async fn run(
     commands: &mut mpsc::UnboundedReceiver<CallCommand>,
     events: mpsc::UnboundedSender<CallEvent>,
 ) {
-    let _ = commands;
     let xmpp = match ports.transport.open(deployment.websocket.clone()).await {
         Ok(link) => login(link, &deployment.login_domain).await,
         Err(err) => Err(err),
@@ -35,14 +52,23 @@ pub(crate) async fn run(
         Ok(x) => x,
         Err(err) => return fail(&events, err),
     };
+    let (media_tx, media_rx) = mpsc::unbounded_channel();
     let mut meeting = Meeting {
         xmpp,
         deployment,
         events,
+        nick: options.display_name.clone(),
+        muted: false,
+        audio_mode: options.audio,
+        media: None,
+        media_tx,
+        media_rx,
     };
     if let Err(err) = meeting.request_conference(options).await {
-        fail(&meeting.events, err);
+        return fail(&meeting.events, err);
     }
+    meeting.xmpp.send(meeting.presence(true));
+    meeting.serve(commands).await;
 }
 
 fn fail(events: &mpsc::UnboundedSender<CallEvent>, err: String) {
@@ -51,6 +77,57 @@ fn fail(events: &mpsc::UnboundedSender<CallEvent>, err: String) {
 }
 
 impl Meeting {
+    fn muc_jid(&self) -> String {
+        format!("{}/{}", self.deployment.room_jid(), self.xmpp.endpoint_id())
+    }
+
+    /// Our MUC presence: caps, `SourceInfo` with the mute state, nick. `join` adds the MUC `<x>`.
+    fn presence(&self, join: bool) -> String {
+        let ep = self.xmpp.endpoint_id();
+        let source_info = format!(r#"{{"{ep}-a0":{{"muted":{}}}}}"#, self.muted);
+        let mut p = B::new("presence")
+            .a("xmlns", ns::CLIENT)
+            .a("to", self.muc_jid());
+        if join {
+            p = p.c(B::new("x").a("xmlns", ns::MUC));
+        }
+        p.c(B::new("stats-id").t("xbabel"))
+            .c(B::new("c")
+                .a("xmlns", ns::CAPS)
+                .a("hash", "sha-1")
+                .a("node", caps::CAPS_NODE)
+                .a("ver", caps::caps_ver()))
+            .c(B::new("SourceInfo").t(&source_info))
+            .c(B::new("jitsi_participant_codecList").t("vp8,vp9,h264,av1"))
+            .c(B::new("nick").a("xmlns", ns::NICK).t(&self.nick))
+            .c(B::new("audiomuted").t(if self.muted { "true" } else { "false" }))
+            .c(B::new("videomuted").t("true"))
+            .s()
+    }
+
+    /// Serve the joined room until the meeting ends.
+    async fn serve(&mut self, commands: &mut mpsc::UnboundedReceiver<CallCommand>) {
+        loop {
+            tokio::select! {
+                frame = self.xmpp.next() => {
+                    let Some(e) = frame else {
+                        let _ = self.events.send(CallEvent::State(CallState::Ended));
+                        return;
+                    };
+                    if e.name == "iq" {
+                        self.on_iq(&e).await;
+                    }
+                }
+                Some(_ev) = self.media_rx.recv() => {}
+                cmd = commands.recv() => {
+                    if cmd.is_none() {
+                        return;
+                    }
+                }
+            }
+        }
+    }
+
     /// Ask Jicofo for the conference, retrying while it answers `ready=false`.
     async fn request_conference(&mut self, options: &JitsiJoinOptions) -> Result<(), String> {
         let ep = self.xmpp.endpoint_id();
@@ -83,5 +160,60 @@ impl Meeting {
             tokio::time::sleep(options.focus_retry).await;
         }
         Err("Jicofo wurde nicht bereit".into())
+    }
+
+    fn iq_result(&self, to: &str, id: &str) -> String {
+        B::new("iq")
+            .a("xmlns", ns::CLIENT)
+            .a("type", "result")
+            .a("to", to)
+            .a("id", id)
+            .s()
+    }
+
+    async fn on_iq(&mut self, e: &Elem) {
+        let ty = e.a("type");
+        if ty == "result" || ty == "error" {
+            return;
+        }
+        let from = e.a("from").to_string();
+        self.xmpp.send(self.iq_result(&from, e.a("id")));
+        let Some(jingle) = e.child_ns("jingle", ns::JINGLE) else {
+            return;
+        };
+        let mut jingle = jingle.clone();
+        expand_json_sources(&mut jingle);
+        if jingle.a("action") == "session-initiate" {
+            self.accept(&from, &jingle).await;
+        }
+    }
+
+    /// Answer the focus offer on `libwebrtc` and send `session-accept`.
+    async fn accept(&mut self, from: &str, jingle: &Elem) {
+        let answered =
+            MediaSession::answer(jingle, self.audio_mode, self.muted, self.media_tx.clone()).await;
+        let (session, local) = match answered {
+            Ok(x) => x,
+            Err(err) => {
+                let _ = self.events.send(CallEvent::Failed(err));
+                return;
+            }
+        };
+        let sid = jingle.a("sid").to_string();
+        let accept = format!(
+            r#"<iq xmlns="jabber:client" type="set" to="{to}" id="accept-1"><jingle xmlns="{jns}" action="session-accept" initiator="{init}" responder="{me}" sid="{sid}">{body}</jingle></iq>"#,
+            to = esc(from),
+            jns = ns::JINGLE,
+            init = esc(jingle.attr("initiator").unwrap_or(from)),
+            me = esc(&self.xmpp.jid),
+            sid = esc(&sid),
+            body = answer_to_jingle(&local, &self.xmpp.endpoint_id()),
+        );
+        self.xmpp.send(accept);
+        self.media = Some(Jingle {
+            session,
+            sid,
+            focus: from.to_string(),
+        });
     }
 }
