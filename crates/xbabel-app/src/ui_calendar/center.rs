@@ -608,7 +608,10 @@ impl XbabelHubView {
                 let mut face = surface::shell_chrome(surface::ShellChrome::ReminderBanner);
                 face.meta.size_px = self.step_size(surface::ShellStep::Meta);
                 el.child(
-                    div()
+                    h_flex()
+                        .flex_wrap()
+                        .items_center()
+                        .gap_2()
                         .p_2()
                         .rounded_md()
                         .font_family(face.meta.family)
@@ -618,11 +621,61 @@ impl XbabelHubView {
                         .when_some(error.button_background, |line, background| {
                             line.bg(surface_rgba(background))
                         })
-                        .child(self.hub.calendar_sync_notice(&msg)),
+                        .child(
+                            div()
+                                .flex_1()
+                                .min_w_0()
+                                .child(self.hub.calendar_sync_notice(&msg)),
+                        )
+                        .children(self.sync_notice_sign_in_controls(cx)),
                 )
             })
             .child(v_flex().flex_1().h_full().min_h_0().min_w_0().child(body))
     }
+    /// One «Erneut anmelden» per expired Google **Account** in the sync notice. A click opens
+    /// that **Account** in **Settings**, where the sign-in reports its result, and starts it.
+    fn sync_notice_sign_in_controls(&self, cx: &mut Context<Self>) -> Vec<AnyElement> {
+        let offers = self.hub.google_sign_in_offers();
+        let label = self
+            .hub
+            .settings_account_action_label(SettingsAccountAction::SignInAgain);
+        let paint = surface::calendar_front_actions(&[surface::CalendarAction::Secondary])
+            .into_iter()
+            .map(|paint| {
+                let (fill, text) =
+                    surface::section_button(self.front_surface(), paint.fill, paint.text);
+                surface::ActionPaint { fill, text }
+            })
+            .next()
+            .expect("one paint");
+        let name_each = offers.len() > 1;
+        offers
+            .into_iter()
+            .enumerate()
+            .map(|(idx, offer)| {
+                let shown = if name_each {
+                    format!("{label} · {}", offer.account_name)
+                } else {
+                    label.to_string()
+                };
+                let account_id = offer.account_id;
+                self.calendar_action_control(
+                    ("sync-notice-sign-in", idx),
+                    shown,
+                    paint,
+                    move |this, _, cx| {
+                        this.hub.set_section(HubSection::Settings);
+                        this.hub.select_settings_area(SettingsArea::Accounts);
+                        this.hub.select_settings_account(account_id.clone());
+                        this.sign_google_account_in_again(&account_id, cx);
+                    },
+                    cx,
+                )
+                .into_any_element()
+            })
+            .collect()
+    }
+
     pub(super) fn inspector_details(
         &self,
         mut paints: Option<&mut TodayPaints>,

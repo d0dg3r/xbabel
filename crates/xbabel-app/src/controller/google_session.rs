@@ -19,7 +19,10 @@ impl HubController {
     pub fn google_sign_in_offers(&self) -> Vec<GoogleSignInOffer> {
         self.collect_settings_account_summaries()
             .into_iter()
-            .filter(|summary| self.expired_google_sessions.contains_key(&summary.account_id))
+            .filter(|summary| {
+                self.expired_google_sessions
+                    .contains_key(&summary.account_id)
+            })
             .map(|summary| GoogleSignInOffer {
                 account_id: summary.account_id,
                 account_name: summary.title,
