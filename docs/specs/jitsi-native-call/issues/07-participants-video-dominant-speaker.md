@@ -6,11 +6,13 @@
 
 **Touches:** `crates/xbabel-jitsi/`, `crates/xbabel-core/src/domain.rs`, `crates/xbabel-app/src/controller/call_cockpit.rs`, `crates/xbabel-app/src/controller/chats/call_media.rs`, `crates/xbabel-app/src/ui_call_cockpit/media.rs`
 
-**Status:** claimed
+**Status:** done
 
-- [ ] **Provider** `xbabel-jitsi`: MUC presence (nick, `SourceInfo`) yields **Participant** join, leave, mute and camera events; the bridge `DominantSpeakerEndpointChangeEvent` yields the dominant speaker; remote video tracks are reported as `CallMediaSurface` tiles keyed by **Participant**.
-- [ ] **Provider** `xbabel-jitsi`: our presence carries `jitsi_participant_codecList` (VP8 first), and the bridge channel sends `ReceiverVideoConstraints` for the tile size.
-- [ ] **Hub**: `active_call_participants` for a Jitsi **Call** returns the meeting's **Participant**s with name, mute and camera state, and the dominant speaker marked; it updates on join and leave.
-- [ ] **Hub**: Teams and SIP **Call**s show no dominant speaker and keep their current **Participant** rows.
-- [ ] `ui_call_cockpit/media.rs` renders the remote tiles and the dominant-speaker marker the **Hub** returned.
-- [ ] The `#[ignore]` live test asserts that a browser **Participant**'s video decodes.
+- [x] **Provider** `xbabel-jitsi`: MUC presence (nick, `SourceInfo`) yields **Participant** join, leave, mute and camera events; the bridge `DominantSpeakerEndpointChangeEvent` yields the dominant speaker; remote video tracks are reported as `CallMediaSurface` tiles keyed by **Participant**.
+- [x] **Provider** `xbabel-jitsi`: our presence carries `jitsi_participant_codecList` (VP8 first), and the bridge channel sends `ReceiverVideoConstraints` for the tile size.
+- [x] **Hub**: `active_call_participants` for a Jitsi **Call** returns the meeting's **Participant**s with name, mute and camera state, and the dominant speaker marked; it updates on join and leave.
+- [x] **Hub**: Teams and SIP **Call**s show no dominant speaker and keep their current **Participant** rows.
+- [x] `ui_call_cockpit/media.rs` renders the remote tiles and the dominant-speaker marker the **Hub** returned.
+- [x] The `#[ignore]` live test asserts that a browser **Participant**'s video decodes.
+
+**Note:** `active_call_participants` keeps returning plain **Participant**s (names, join and leave). Mute, camera and the dominant speaker come with them from `active_call_participant_rows`, fed by the new `CallEvent::ParticipantMarks`; `CallTile` and `CallMediaSurface` stay unchanged so no frozen file grows.
