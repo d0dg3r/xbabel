@@ -6,7 +6,7 @@
 
 **Touches:** `crates/xbabel-jitsi/`, `crates/xbabel-app/src/controller/stage.rs`, `crates/xbabel-app/src/ui_call_cockpit/mod.rs`, `crates/xbabel-app/src/main.rs`
 
-**Status:** ready-for-agent
+**Status:** claimed
 
 - [ ] **Provider** `xbabel-jitsi`: a join with a password sends `<password>` in the MUC join presence; against the scripted peer it joins a locked room, and a wrong password reports `PasswordRequired` again.
 - [ ] **Hub**: `PasswordRequired` puts the attempt into a password-prompt state instead of opening the **MeetingStage**; submitting retries natively with that password, a wrong one prompts again, and cancelling leaves no live **Call** and no **MeetingStage**.
