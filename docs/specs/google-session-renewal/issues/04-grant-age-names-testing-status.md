@@ -6,11 +6,11 @@
 
 **Touches:** `crates/xbabel-calendar/src/google.rs`, `crates/xbabel-app/src/controller/google_session.rs`, `crates/xbabel-app/src/controller/settings_accounts/reauthentication.rs`, `crates/xbabel-app/src/ui_settings/google_sign_in.rs`, `crates/xbabel-app/src/controller/interface_language/copy_google.rs`
 
-**Status:** claimed
+**Status:** done
 
-- [ ] Provider `xbabel-calendar`: the stored Google grant has an optional grant time in epoch seconds; a stored grant JSON without it still parses, and one with it round-trips.
-- [ ] **Hub**: the Google re-authentication commit takes the grant time as a parameter and stores it; the controller reads no wall clock (controller wall-clock guard).
-- [ ] **Hub**: a refusal applied with a sync time 7 days or more after the grant time gives the expired line plus the «Testing» hint and the publish step; under 7 days the line says the access was revoked and carries no «Testing» hint; without a grant time it is the plain expired line. German and English both.
-- [ ] Shell: connecting and «Erneut anmelden» both store the grant time through `ui_settings/google_sign_in.rs`.
-- [ ] Headless test at the seam each checkbox names.
-- [ ] `./scripts/check-agent-guardrails.sh` and `./scripts/quality-gate.sh` are green.
+- [x] Provider `xbabel-calendar`: the stored Google grant has an optional grant time in epoch seconds; a stored grant JSON without it still parses, and one with it round-trips.
+- [x] **Hub**: the Google re-authentication commit takes the grant time as a parameter and stores it; the controller reads no wall clock (controller wall-clock guard).
+- [x] **Hub**: a refusal applied with a sync time 7 days or more after the grant time gives the expired line plus the «Testing» hint and the publish step; under 7 days the line says the access was revoked and carries no «Testing» hint; without a grant time it is the plain expired line. German and English both.
+- [x] Shell: connecting and «Erneut anmelden» both store the grant time through `ui_settings/google_sign_in.rs`.
+- [x] Headless test at the seam each checkbox names.
+- [x] `./scripts/check-agent-guardrails.sh` and `./scripts/quality-gate.sh` are green.
