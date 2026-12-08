@@ -1505,11 +1505,7 @@ impl HubController {
             if matches!(health, Some(SessionHealth::NeedsSignIn)) {
                 return (
                     SettingsAccountStatus::Warning,
-                    match self.interface_language {
-                        InterfaceLanguage::German => "Anmeldung nötig",
-                        InterfaceLanguage::English => "Needs sign-in",
-                    }
-                    .into(),
+                    self.settings_account_status_needs_sign_in().into(),
                 );
             }
         }
@@ -1527,11 +1523,7 @@ impl HubController {
                 SessionHealth::NeedsSignIn => {
                     return (
                         SettingsAccountStatus::Warning,
-                        match self.interface_language {
-                            InterfaceLanguage::German => "Anmeldung nötig",
-                            InterfaceLanguage::English => "Needs sign-in",
-                        }
-                        .into(),
+                        self.settings_account_status_needs_sign_in().into(),
                     );
                 }
                 SessionHealth::Offline => {

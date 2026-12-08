@@ -113,22 +113,19 @@ impl HubController {
         account_id: &AccountId,
         has_sync_error: bool,
     ) -> Option<(SettingsAccountStatus, String)> {
-        let (status, german, english) = if self.expired_google_sessions.contains_key(account_id) {
-            (
+        if self.expired_google_sessions.contains_key(account_id) {
+            Some((
                 SettingsAccountStatus::Warning,
-                "Anmeldung nötig",
-                "Needs sign-in",
-            )
+                self.settings_account_status_needs_sign_in().into(),
+            ))
         } else if has_sync_error {
-            (SettingsAccountStatus::Error, "Sync-Fehler", "Sync error")
+            Some((
+                SettingsAccountStatus::Error,
+                self.settings_account_status_sync_error().into(),
+            ))
         } else {
-            return None;
-        };
-        let text = match self.interface_language {
-            InterfaceLanguage::German => german,
-            InterfaceLanguage::English => english,
-        };
-        Some((status, text.into()))
+            None
+        }
     }
 
     fn google_account_of_source(&self, source_id: &str) -> Option<AccountId> {

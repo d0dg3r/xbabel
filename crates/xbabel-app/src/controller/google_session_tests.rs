@@ -93,6 +93,25 @@ fn expired_google_session_marks_the_account_needs_sign_in() {
 }
 
 #[test]
+fn expired_google_session_marks_the_account_needs_sign_in_for_an_english_hub() {
+    let (mut hub, source) = hub_with_google_account();
+    hub.resolve_interface_language("en");
+    hub.apply_fetched_sync(
+        Vec::new(),
+        0,
+        vec![sync_error(&source, REFUSED_GRANT)],
+        1_765_000_000,
+    )
+    .expect("apply");
+    hub.select_settings_account(source.account_id.clone());
+    let detail = hub.settings_account_detail().expect("detail");
+    assert_eq!(
+        (detail.status, detail.status_text.as_str()),
+        (SettingsAccountStatus::Warning, "Needs sign-in")
+    );
+}
+
+#[test]
 fn expired_google_session_banner_shows_the_expired_line() {
     let (mut hub, source) = hub_with_google_account();
     hub.apply_fetched_sync(
