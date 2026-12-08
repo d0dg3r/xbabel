@@ -17,10 +17,13 @@ pub(super) struct GoogleBrowserSignIn {
 }
 
 /// Tokens of a finished Google browser sign-in. They stay in memory until the **Hub**
-/// stores the refresh token in the OS keyring.
+/// stores the refresh token in the OS keyring, together with the time Google granted it.
 pub(super) struct GoogleSignInTokens {
     pub(super) access_token: String,
     pub(super) refresh_token: String,
+    /// When the token exchange answered, in epoch seconds. Connecting and «Erneut anmelden»
+    /// both store it in the grant; the **Hub** compares it with the sync time of a refusal.
+    pub(super) granted_at_epoch_secs: i64,
 }
 
 impl XbabelHubView {
@@ -69,6 +72,7 @@ impl GoogleBrowserSignIn {
         Ok(GoogleSignInTokens {
             access_token: tokens.access_token,
             refresh_token,
+            granted_at_epoch_secs: Utc::now().timestamp(),
         })
     }
 }

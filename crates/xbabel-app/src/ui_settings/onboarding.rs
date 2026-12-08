@@ -169,7 +169,7 @@ impl XbabelHubView {
                             client_secret,
                             refresh_token: tokens.refresh_token,
                             token_endpoint: None,
-                            granted_at_epoch_secs: None,
+                            granted_at_epoch_secs: Some(tokens.granted_at_epoch_secs),
                         };
                         Ok::<_, String>((oauth_secret, calendars))
                     })

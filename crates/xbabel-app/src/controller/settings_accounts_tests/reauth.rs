@@ -645,8 +645,12 @@ fn google_reauthentication_replaces_only_the_refresh_token_of_the_grant() {
 
     let (mut hub, google_id) = hub_with_google_account();
 
-    hub.commit_settings_account_google_reauthentication(&google_id, "1//signed-in-again")
-        .expect("commit");
+    hub.commit_settings_account_google_reauthentication(
+        &google_id,
+        "1//signed-in-again",
+        1_765_000_600,
+    )
+    .expect("commit");
 
     let stored: GoogleOAuthSecret =
         serde_json::from_str(&stored_google_grant(&hub, &google_id)).expect("grant json");
@@ -657,9 +661,27 @@ fn google_reauthentication_replaces_only_the_refresh_token_of_the_grant() {
             client_secret: Some("google-client-secret-value".into()),
             refresh_token: "1//signed-in-again".into(),
             token_endpoint: Some("https://oauth2.example.test/token".into()),
-            granted_at_epoch_secs: None,
+            granted_at_epoch_secs: Some(1_765_000_600),
         }
     );
+}
+
+#[test]
+fn google_reauthentication_stores_the_grant_time() {
+    use xbabel_calendar::google::GoogleOAuthSecret;
+
+    let (mut hub, google_id) = hub_with_google_account();
+
+    hub.commit_settings_account_google_reauthentication(
+        &google_id,
+        "1//signed-in-again",
+        1_765_000_600,
+    )
+    .expect("commit");
+
+    let stored: GoogleOAuthSecret =
+        serde_json::from_str(&stored_google_grant(&hub, &google_id)).expect("grant json");
+    assert_eq!(stored.granted_at_epoch_secs, Some(1_765_000_600));
 }
 
 #[test]
@@ -671,8 +693,12 @@ fn google_reauthentication_keeps_the_account_and_its_calendar_sources() {
     let accounts = hub.config().accounts.clone();
     let sources = hub.config().calendar_sources.clone();
 
-    hub.commit_settings_account_google_reauthentication(&google_id, "1//signed-in-again")
-        .expect("commit");
+    hub.commit_settings_account_google_reauthentication(
+        &google_id,
+        "1//signed-in-again",
+        1_765_000_600,
+    )
+    .expect("commit");
 
     assert_eq!(hub.config().accounts, accounts);
     assert_eq!(hub.config().calendar_sources, sources);
@@ -687,7 +713,8 @@ fn google_reauthentication_refuses_an_empty_refresh_token() {
     let (mut hub, google_id) = hub_with_google_account();
     let before = stored_google_grant(&hub, &google_id);
 
-    let commit = hub.commit_settings_account_google_reauthentication(&google_id, "  ");
+    let commit =
+        hub.commit_settings_account_google_reauthentication(&google_id, "  ", 1_765_000_600);
 
     assert!(commit.is_err());
     assert_eq!(stored_google_grant(&hub, &google_id), before);
@@ -714,7 +741,8 @@ fn google_reauthentication_refuses_a_caldav_account() {
     .expect("caldav");
     let caldav_id = hub.config().calendar_sources[0].account_id.clone();
 
-    let commit = hub.commit_settings_account_google_reauthentication(&caldav_id, "1//new");
+    let commit =
+        hub.commit_settings_account_google_reauthentication(&caldav_id, "1//new", 1_765_000_600);
 
     assert!(commit.is_err());
     assert_eq!(
@@ -749,8 +777,12 @@ fn google_reauthentication_clears_the_expired_google_session() {
         "Anmeldung nötig"
     );
 
-    hub.commit_settings_account_google_reauthentication(&google_id, "1//signed-in-again")
-        .expect("commit");
+    hub.commit_settings_account_google_reauthentication(
+        &google_id,
+        "1//signed-in-again",
+        1_765_000_600,
+    )
+    .expect("commit");
 
     let detail = hub.settings_account_detail().expect("detail");
     assert_ne!(detail.status_text, "Anmeldung nötig");
@@ -808,7 +840,7 @@ fn google_reauthentication_keeps_the_grant_off_plain_storage() {
     let google_id = google[0].account_id.clone();
 
     let _ = hub.settings_account_reauthentication_form(&google_id);
-    hub.commit_settings_account_google_reauthentication(&google_id, refresh)
+    hub.commit_settings_account_google_reauthentication(&google_id, refresh, 1_765_000_600)
         .expect("commit");
 
     let config_text = std::fs::read_to_string(&config_path).expect("config.toml");
@@ -858,7 +890,8 @@ fn google_reauthentication_refuses_a_caldav_account_holding_an_orphaned_grant() 
         .set_secret(&google_secret_key(&caldav_id), orphan)
         .expect("orphaned grant");
 
-    let commit = hub.commit_settings_account_google_reauthentication(&caldav_id, "1//new");
+    let commit =
+        hub.commit_settings_account_google_reauthentication(&caldav_id, "1//new", 1_765_000_600);
 
     assert!(commit.is_err());
     assert_eq!(stored_google_grant(&hub, &caldav_id), orphan);

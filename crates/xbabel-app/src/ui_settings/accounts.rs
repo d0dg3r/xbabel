@@ -1033,6 +1033,7 @@ impl XbabelHubView {
                         .commit_settings_account_google_reauthentication(
                             &account_id,
                             &tokens.refresh_token,
+                            tokens.granted_at_epoch_secs,
                         )
                         .map_err(|err| err.to_string())
                 });

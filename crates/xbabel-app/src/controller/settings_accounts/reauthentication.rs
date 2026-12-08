@@ -73,13 +73,15 @@ impl HubController {
         Ok(())
     }
 
-    /// Store the refresh token of a Google browser sign-in in this **Account**'s grant.
-    /// Every other field of the grant, the **Account**, and its **CalendarSource**s stay.
-    /// The expired Google **Session** of this **Account** clears at once.
+    /// Store the refresh token of a Google browser sign-in and the time Google granted it
+    /// in this **Account**'s grant. The shell passes that time; the controller reads no
+    /// clock. Every other field of the grant, the **Account**, and its **CalendarSource**s
+    /// stay. The expired Google **Session** of this **Account** clears at once.
     pub fn commit_settings_account_google_reauthentication(
         &mut self,
         account_id: &AccountId,
         refresh_token: &str,
+        granted_at_epoch_secs: i64,
     ) -> Result<(), StoreError> {
         let refresh_token = refresh_token.trim();
         if refresh_token.is_empty() {
@@ -89,6 +91,7 @@ impl HubController {
             .stored_google_grant(account_id)
             .ok_or_else(|| StoreError::new(self.settings_reauthentication_unavailable()))?;
         grant.refresh_token = refresh_token.to_string();
+        grant.granted_at_epoch_secs = Some(granted_at_epoch_secs);
         let grant = serde_json::to_string(&grant).map_err(|err| {
             StoreError::new(self.settings_google_secret_serialize_failed(&err.to_string()))
         })?;
