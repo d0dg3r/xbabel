@@ -1,5 +1,8 @@
 use super::*;
 
+/// Observed Teams web client window for the chat list (ADR-0033).
+const WEB_WINDOW_SECS: i64 = 183 * 86_400;
+
 impl HubController {
     /// Channels has a filter and no triage. Chats and Groups each keep a triage tab.
     pub fn list_shows_triage(&self) -> bool {
@@ -133,11 +136,18 @@ impl HubController {
     }
 
     pub fn visible_conversations(&self) -> Vec<&ConversationSummary> {
+        let newest_activity = self
+            .cached_conversations
+            .iter()
+            .filter_map(|chat| self.conversation_activity(chat))
+            .max();
         let mut visible: Vec<&ConversationSummary> = self
             .cached_conversations
             .iter()
             .filter(|chat| {
-                self.context_filter.matches(chat.context) && !self.conversation_is_hidden(chat)
+                self.context_filter.matches(chat.context)
+                    && !self.conversation_is_hidden(chat)
+                    && self.conversation_in_web_window(chat, newest_activity)
             })
             .collect();
         visible.sort_by(|left, right| {
@@ -150,6 +160,22 @@ impl HubController {
                 .then_with(|| left.title.cmp(&right.title))
         });
         visible
+    }
+
+    /// The Teams web client lists a chat only with activity in the last 183 days, or pinned.
+    /// The window counts from the newest activity in the **Hub**, not the wall clock (ADR-0033).
+    fn conversation_in_web_window(
+        &self,
+        chat: &ConversationSummary,
+        newest_activity: Option<i64>,
+    ) -> bool {
+        if self.conversation_is_pinned(chat) {
+            return true;
+        }
+        match (self.conversation_activity(chat), newest_activity) {
+            (Some(last_active), Some(newest)) => last_active >= newest - WEB_WINDOW_SECS,
+            _ => true,
+        }
     }
 
     fn conversation_is_pinned(&self, chat: &ConversationSummary) -> bool {
@@ -917,6 +943,12 @@ impl HubController {
             .collect();
         self.cached_conversations
             .retain(|chat| &chat.account_id != account_id);
+        for gone in previous
+            .iter()
+            .filter(|old| !list.iter().any(|chat| chat.id == old.id))
+        {
+            let _ = self.store.delete_conversation(account_id, &gone.id);
+        }
         for chat in list {
             if !chat.kind.is_stored() {
                 continue;

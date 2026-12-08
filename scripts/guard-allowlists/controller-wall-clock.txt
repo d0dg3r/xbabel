@@ -1,0 +1,33 @@
+# Frozen wall-clock reads in crates/xbabel-app/src/controller.
+# A new line fails the guardrail. Take the time from the data, or pass now in as a parameter (see ADR-0033).
+# Format: path:line content (no line number), as rg prints it.
+crates/xbabel-app/src/controller/avatars.rs:        match self.avatar_cache.lookup(key, SystemTime::now()) {
+crates/xbabel-app/src/controller/calendar.rs:                let stamp = Utc::now()
+crates/xbabel-app/src/controller/calendar.rs:        let stamp = Utc::now()
+crates/xbabel-app/src/controller/call_cockpit.rs:        let group_kal = hub.call_cockpit_kalender(Local::now());
+crates/xbabel-app/src/controller/call_cockpit.rs:        let kal = hub.call_cockpit_kalender(Local::now());
+crates/xbabel-app/src/controller/call_cockpit.rs:                received_at: Utc::now(),
+crates/xbabel-app/src/controller/call_history.rs:            .unwrap_or_else(|| Utc::now().timestamp())
+crates/xbabel-app/src/controller/chats/call_media.rs:            self.call.call_started_epoch_secs = Some(Utc::now().timestamp());
+crates/xbabel-app/src/controller/chats/call_media.rs:                    self.receive_incoming_call_offer(&account_id, offer, Local::now().hour() as u8);
+crates/xbabel-app/src/controller/chats/hub_tray.rs:                let TodaySlot::Event { event_id, .. } = self.today_slot(Local::now()) else {
+crates/xbabel-app/src/controller/chats/hub_tray.rs:        } = self.today_slot(Local::now())
+crates/xbabel-app/src/controller/chats/tests/call_media.rs:                received_at: Utc::now(),
+crates/xbabel-app/src/controller/chats/tests/call_media.rs:            received_at: Utc::now(),
+crates/xbabel-app/src/controller/chats/tests/hub_tray.rs:    assert!(matches!(hub.today_slot(Local::now()), TodaySlot::Stage(_)));
+crates/xbabel-app/src/controller/chats/tests/hub_tray.rs:        hub.today_slot(Local::now()),
+crates/xbabel-app/src/controller/chats/tests/hub_tray.rs:    let now = Local::now().timestamp();
+crates/xbabel-app/src/controller/chats/tests/open_conversation_3.rs:    let now = Local::now().timestamp();
+crates/xbabel-app/src/controller/chats/tests/open_conversation.rs:        received_at: Utc::now(),
+crates/xbabel-app/src/controller/drafts.rs:            id: format!("{id_prefix}-{}", Utc::now().timestamp_millis()),
+crates/xbabel-app/src/controller/drafts.rs:                    .unwrap_or_else(|| Local::now().timestamp());
+crates/xbabel-app/src/controller/mod.rs:            anchor_date: Local::now().date_naive(),
+crates/xbabel-app/src/controller/palette.rs:            let now_secs = Utc::now().timestamp();
+crates/xbabel-app/src/controller/tests/avatars_participant.rs:    let now = SystemTime::now();
+crates/xbabel-app/src/controller/tests/avatars_personal_in_org.rs:    assert_unqueued_and_unmarked(&mut hub, SystemTime::now());
+crates/xbabel-app/src/controller/tests/avatars_personal_in_org.rs:    let now = SystemTime::now();
+crates/xbabel-app/src/controller/tests/avatars_personal.rs:    let now = SystemTime::now();
+crates/xbabel-app/src/controller/tests/avatars_personal_surfaces.rs:    let now = SystemTime::now();
+crates/xbabel-app/src/controller/tests/avatars.rs:    let now = SystemTime::now();
+crates/xbabel-app/src/controller/tests/avatars.rs:    let t0 = SystemTime::now();
+crates/xbabel-app/src/controller/tests/calendar.rs:    let now = chrono::Utc::now().timestamp();

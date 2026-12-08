@@ -944,10 +944,15 @@ fn hub_tick_asks_for_older_conversations_without_a_page_number() {
 #[test]
 fn the_one_second_tick_asks_the_hub_for_the_conversation_list() {
     let main = include_str!("../../main.rs");
-    let tick = main
+    let timer = main
         .split("timer(StdDuration::from_secs(1))")
         .nth(1)
-        .expect("one-second tick")
+        .expect("one-second tick");
+    assert!(timer.contains("hub_tick(ticks, cx)"));
+    let tick = include_str!("../../hub_tick.rs")
+        .split("fn hub_tick(")
+        .nth(1)
+        .expect("tick body")
         .split("personal_listing_poll_due")
         .next()
         .expect("tick body");
@@ -958,10 +963,15 @@ fn the_one_second_tick_asks_the_hub_for_the_conversation_list() {
 #[test]
 fn the_one_second_tick_refreshes_the_stream_and_the_search() {
     let main = include_str!("../../main.rs");
-    let tick = main
+    let timer = main
         .split("timer(StdDuration::from_secs(1))")
         .nth(1)
-        .expect("one-second tick")
+        .expect("one-second tick");
+    assert!(timer.contains("hub_tick(ticks, cx)"));
+    let tick = include_str!("../../hub_tick.rs")
+        .split("fn hub_tick(")
+        .nth(1)
+        .expect("tick body")
         .split("personal_listing_poll_due")
         .next()
         .expect("tick body");

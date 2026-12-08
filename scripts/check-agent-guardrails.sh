@@ -87,6 +87,25 @@ else
   fi
 fi
 
+echo "[guardrails] new wall-clock read in the Hub controller"
+# A list rule that reads the wall clock depends on the day a test runs. Frozen reads live in the allowlist.
+CLOCK_ALLOW="$ROOT/scripts/guard-allowlists/controller-wall-clock.txt"
+if [[ ! -f "$CLOCK_ALLOW" ]]; then
+  echo "Missing $CLOCK_ALLOW" >&2
+  fail=1
+else
+  rg -n '(Utc|Local)::now\(\)|SystemTime::now\(\)' crates/xbabel-app/src/controller \
+    | sed -E 's/^([^:]+):[0-9]+:/\1:/' \
+    | sort -u >/tmp/xbabel-guard-clock.txt 2>/dev/null || true
+  grep -v -e '^#' -e '^$' "$CLOCK_ALLOW" | sort -u >/tmp/xbabel-guard-clock-allow.txt
+  comm -13 /tmp/xbabel-guard-clock-allow.txt /tmp/xbabel-guard-clock.txt >/tmp/xbabel-guard-clock-new.txt || true
+  if [[ -s /tmp/xbabel-guard-clock-new.txt ]]; then
+    echo "New wall-clock read in crates/xbabel-app/src/controller (take the time from the data, or pass now in as a parameter):" >&2
+    cat /tmp/xbabel-guard-clock-new.txt >&2
+    fail=1
+  fi
+fi
+
 echo "[guardrails] casual thread in specs and ADRs"
 # Glossary: Conversation / Channel. Protocol tokens and the frozen line list stay.
 DOCS_THREAD_ALLOW="$ROOT/scripts/guard-allowlists/docs-thread.txt"

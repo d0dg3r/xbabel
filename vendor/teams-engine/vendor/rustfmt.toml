@@ -1,0 +1,2 @@
+# Fremdcode (vendored upstream): nie umformatieren, damit Diffs gegen Upstream lesbar bleiben.
+disable_all_formatting = true
