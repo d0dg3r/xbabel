@@ -6,7 +6,7 @@
 
 **Touches:** `crates/xbabel-jitsi/`, `crates/xbabel-app/src/controller/chats/chat_providers.rs`, `crates/xbabel-app/src/controller/chats/chat_list.rs`, `crates/xbabel-app/src/ui_call_cockpit/widgets.rs`
 
-**Status:** ready-for-agent
+**Status:** claimed
 
 - [ ] **Provider** `xbabel-jitsi`: MUC `groupchat` bodies arrive as messages with the sender's nick; sending posts a `groupchat` message with our nick. Tested against the scripted peer.
 - [ ] **Hub**: during a Jitsi **Call**, the Groups list shows one **MeetingChat** for the meeting on the reserved account; after hang-up it is gone and nothing is persisted.
