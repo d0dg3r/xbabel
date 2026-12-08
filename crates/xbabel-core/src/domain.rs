@@ -678,6 +678,8 @@ pub enum CallEvent {
     Refused(MeetingRefusal),
     /// Mute and camera per **Participant**, and the dominant speaker, of the live **Call**.
     ParticipantMarks(CallParticipantMarks),
+    /// One message in the meeting's own chat, the **MeetingChat** of the live **Call**.
+    MeetingChat(ChatLine),
 }
 
 /// One participant tile on the Hub **Call** surface (no raw video frames).

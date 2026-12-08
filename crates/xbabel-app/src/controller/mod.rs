@@ -269,6 +269,10 @@ pub struct HubController {
     directory_search_error: Option<String>,
     open_thread: Option<OpenThread>,
     live_conversation_lines: HashMap<String, Vec<ChatLine>>,
+    /// The **MeetingChat** of the live Jitsi **Call**; in memory only, never stored.
+    jitsi_meeting_chat: Option<ConversationSummary>,
+    /// Numbers each Jitsi **Call**'s **MeetingChat**, so a new **Call** never shows old lines.
+    jitsi_chat_seq: u64,
     live_typing_hints: HashMap<String, Vec<xbabel_core::TypingHint>>,
     live_participant_presence: HashMap<(AccountId, String), PresenceStatus>,
     /// When a participant status was stored, and whether a live update set it.
@@ -419,6 +423,7 @@ mod hub_call_devices;
 mod hub_text_size;
 mod interface_language;
 mod jitsi_meeting;
+mod jitsi_meeting_chat;
 pub use jitsi_meeting::{JitsiJoinPrompt, JitsiJoinWait, jitsi_hub_account_id};
 mod notification_sound;
 mod palette;
@@ -566,6 +571,8 @@ impl HubController {
             directory_search_error: None,
             open_thread: None,
             live_conversation_lines: HashMap::new(),
+            jitsi_meeting_chat: None,
+            jitsi_chat_seq: 0,
             live_typing_hints: HashMap::new(),
             live_participant_presence: HashMap::new(),
             presence_seen: HashMap::new(),

@@ -185,6 +185,13 @@ impl CallProvider for JitsiCallProvider {
         self.media.clone()
     }
 
+    fn send_meeting_chat(&mut self, text: &str) -> Result<(), ProviderError> {
+        if !self.live() {
+            return Err(ProviderError::new("Kein Jitsi-Meeting"));
+        }
+        self.send_order(Order::Chat(text.to_owned()))
+    }
+
     fn is_muted(&self) -> bool {
         self.muted
     }

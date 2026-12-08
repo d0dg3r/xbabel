@@ -13,6 +13,7 @@ use xbabel_core::{CallCommand, CallEvent, CallState, MeetingRefusal, VideoKey, V
 use crate::answer::answer_to_jingle;
 use crate::bridge::Order;
 use crate::caps;
+use crate::chat;
 use crate::colibri;
 use crate::deployment::Deployment;
 use crate::login::{Xmpp, login};
@@ -55,6 +56,8 @@ pub(crate) struct Meeting {
     pumps: Vec<tokio::task::JoinHandle<()>>,
     /// The **Participant** each decoding m-line showed last, by mid.
     video_owners: HashMap<String, String>,
+    /// **MeetingChat** lines received so far; numbers the next line id.
+    chat_seq: u64,
 }
 
 /// The one Jingle session with the focus.
@@ -102,6 +105,7 @@ pub(crate) async fn run(
         video_rx,
         pumps: Vec::new(),
         video_owners: HashMap::new(),
+        chat_seq: 0,
     };
     if let Err(refusal) = meeting.request_conference(options).await {
         return refuse(&meeting.events, refusal);
@@ -213,6 +217,9 @@ impl Meeting {
                     if e.name == "presence" {
                         self.on_presence(&e);
                     }
+                    if e.name == "message" {
+                        self.on_message(&e);
+                    }
                 }
                 Some(_) = self.video_rx.recv() => self.on_video(),
                 Some(ev) = self.media_rx.recv() => {
@@ -228,6 +235,11 @@ impl Meeting {
                 order = commands.recv() => {
                     let cmd = match order {
                         Some(Order::Command(cmd)) => Some(cmd),
+                        Some(Order::Chat(body)) => {
+                            let room = self.deployment.room_jid();
+                            self.xmpp.send(chat::outgoing_message(&room, &body, &self.nick));
+                            continue;
+                        }
                         // A second join while this meeting runs is refused by the provider.
                         Some(Order::Join { .. }) => continue,
                         None => None,
@@ -353,6 +365,15 @@ impl Meeting {
             let _ = self
                 .events
                 .send(CallEvent::ParticipantMarks(self.roster.marks()));
+        }
+    }
+
+    /// A `groupchat` body from another **Participant** goes to the **MeetingChat**.
+    fn on_message(&mut self, e: &Elem) {
+        let room = self.deployment.room_jid();
+        if let Some(line) = chat::incoming_line(e, &room, &self.roster, self.chat_seq) {
+            self.chat_seq += 1;
+            let _ = self.events.send(CallEvent::MeetingChat(line));
         }
     }
 

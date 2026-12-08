@@ -671,7 +671,14 @@ impl HubController {
             xbabel_core::CallEvent::State(state) => match state {
                 CallState::Ended => {
                     self.call_participant_marks = None;
+                    if account_id == jitsi_hub_account_id() {
+                        self.end_jitsi_meeting_chat();
+                    }
                     self.end_call(&account_id)
+                }
+                CallState::Connected if account_id == jitsi_hub_account_id() => {
+                    self.apply_reported_call(account_id, Some(CallState::Connected));
+                    self.start_jitsi_meeting_chat();
                 }
                 other => self.apply_reported_call(account_id, Some(other)),
             },
@@ -794,6 +801,7 @@ impl HubController {
             xbabel_core::CallEvent::ParticipantMarks(marks) => {
                 self.call_participant_marks = Some((account_id, marks));
             }
+            xbabel_core::CallEvent::MeetingChat(_) => {}
             xbabel_core::CallEvent::Progress(progress) => {
                 self.call.outgoing_call_progress = Some(progress);
             }

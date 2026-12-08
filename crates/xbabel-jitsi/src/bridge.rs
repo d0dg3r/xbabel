@@ -19,6 +19,8 @@ pub(crate) enum Order {
         password: Option<String>,
     },
     Command(CallCommand),
+    /// Post a message into the meeting's chat.
+    Chat(String),
 }
 
 pub(crate) fn spawn(

@@ -2,6 +2,7 @@
 
 pub mod answer;
 mod bridge;
+pub mod chat;
 pub mod caps;
 pub mod colibri;
 pub mod deployment;

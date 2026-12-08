@@ -136,6 +136,7 @@ impl HubController {
         let mut visible: Vec<&ConversationSummary> = self
             .cached_conversations
             .iter()
+            .chain(self.live_jitsi_meeting_chat())
             .filter(|chat| {
                 self.context_filter.matches(chat.context) && !self.conversation_is_hidden(chat)
             })

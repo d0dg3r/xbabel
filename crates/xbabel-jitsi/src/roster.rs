@@ -92,6 +92,19 @@ impl Roster {
         Some(resource.to_string())
     }
 
+    /// Our own MUC resource.
+    pub fn own_endpoint(&self) -> &str {
+        &self.own
+    }
+
+    /// The nick of the **Participant** with this endpoint id, if they are in the room.
+    pub fn nick_of(&self, endpoint: &str) -> Option<String> {
+        self.members
+            .iter()
+            .find(|m| m.endpoint == endpoint)
+            .map(|m| m.nick.clone())
+    }
+
     /// The endpoint ids of the **Participant**s now in the room.
     pub fn endpoints(&self) -> Vec<String> {
         self.members.iter().map(|m| m.endpoint.clone()).collect()

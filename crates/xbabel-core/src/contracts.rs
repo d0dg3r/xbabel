@@ -434,6 +434,12 @@ pub trait CallProvider {
         None
     }
 
+    /// Post a message into the meeting's own chat, the **MeetingChat** of the live **Call**.
+    /// Defaults to Unsupported: only a meeting with its own chat has one.
+    fn send_meeting_chat(&mut self, _text: &str) -> Result<(), ProviderError> {
+        Err(ProviderError::unsupported("send_meeting_chat"))
+    }
+
     /// Place an outgoing `Call` with explicit Audio or Video start. Defaults to `place_call` for Audio.
     fn place_call_with_media(
         &mut self,
