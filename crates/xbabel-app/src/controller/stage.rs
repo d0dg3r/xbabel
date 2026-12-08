@@ -26,6 +26,11 @@ impl HubController {
                 InterfaceLanguage::English => "Event has no recognized meeting link",
             })
         })?;
+        if link.platform == MeetingPlatform::Jitsi && self.jitsi_call_ready() {
+            self.join_jitsi_meeting_as_call(&link.url)?;
+            self.dismiss_reminder(&event.id);
+            return Ok(());
+        }
         let context = self.resolve_event_context(&event);
         let account_id = self.resolve_stage_account(&event, link.platform, context);
         let talk_base_url = (link.platform == MeetingPlatform::NextcloudTalk)
@@ -119,6 +124,15 @@ impl HubController {
                 InterfaceLanguage::English => "An active Call blocks joining the MeetingStage",
             }));
         }
+        self.join_meeting_as_call(account_id, meeting_url)
+    }
+
+    /// Joins `meeting_url` on this account's `CallProvider` and shows the **Call**.
+    pub(crate) fn join_meeting_as_call(
+        &mut self,
+        account_id: &AccountId,
+        meeting_url: &str,
+    ) -> Result<(), ProviderError> {
         if let Err(err) = self
             .call_provider_mut(account_id)?
             .join_meeting(meeting_url)

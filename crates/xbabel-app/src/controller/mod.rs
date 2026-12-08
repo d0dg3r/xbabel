@@ -406,6 +406,8 @@ mod hub_backup;
 mod hub_call_devices;
 mod hub_text_size;
 mod interface_language;
+mod jitsi_meeting;
+pub use jitsi_meeting::jitsi_hub_account_id;
 mod notification_sound;
 mod palette;
 mod people;

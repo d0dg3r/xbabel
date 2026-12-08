@@ -1,0 +1,145 @@
+//! Smart-Join of a Jitsi **UnifiedEvent** as a native **Call** (ticket jitsi-native-call 02).
+
+use super::*;
+use std::cell::RefCell;
+use std::rc::Rc;
+use xbabel_core::{CallCommand, CallEvent, DeviceChoice, MeetingPlatform};
+use xbabel_store::InMemorySecretStore;
+
+const JITSI_URL: &str = "https://meet.jit.si/xbabel-standup";
+
+/// The Jitsi `CallProvider` stand-in under the reserved Hub account.
+struct FakeJitsiCall {
+    account_id: AccountId,
+    log: Rc<RefCell<Vec<String>>>,
+    state: Option<CallState>,
+    events: Vec<CallEvent>,
+}
+
+impl CallProvider for FakeJitsiCall {
+    fn account_id(&self) -> &AccountId {
+        &self.account_id
+    }
+    fn call_state(&self) -> Option<CallState> {
+        self.state
+    }
+    fn place_call(&mut self, _conversation_id: &str) -> Result<(), ProviderError> {
+        Err(ProviderError::unsupported("place_call"))
+    }
+    fn answer(&mut self) -> Result<(), ProviderError> {
+        Err(ProviderError::unsupported("answer"))
+    }
+    fn reject(&mut self) -> Result<(), ProviderError> {
+        Err(ProviderError::unsupported("reject"))
+    }
+    fn join_meeting(&mut self, meeting_url: &str) -> Result<(), ProviderError> {
+        self.log.borrow_mut().push(format!("join:{meeting_url}"));
+        self.state = Some(CallState::Dialing);
+        Ok(())
+    }
+    fn hangup(&mut self) -> Result<(), ProviderError> {
+        self.log.borrow_mut().push("hangup".into());
+        self.state = Some(CallState::Ended);
+        Ok(())
+    }
+    fn set_muted(&mut self, muted: bool) -> Result<(), ProviderError> {
+        self.log.borrow_mut().push(format!("muted:{muted}"));
+        Ok(())
+    }
+    fn dispatch_call_command(&mut self, command: CallCommand) -> Result<(), ProviderError> {
+        let label = |choice: &DeviceChoice| match choice {
+            DeviceChoice::SystemDefault => "default".to_string(),
+            DeviceChoice::Device(key) => key.clone(),
+        };
+        match command {
+            CallCommand::RefreshDevices => self.events.push(CallEvent::Devices(
+                xbabel_core::DeviceLists {
+                    inputs: vec![xbabel_core::AudioDevice {
+                        index: 1,
+                        key: "usb-mic".into(),
+                        name: "USB Mic".into(),
+                    }],
+                    outputs: vec![xbabel_core::AudioDevice {
+                        index: 1,
+                        key: "headset".into(),
+                        name: "Headset".into(),
+                    }],
+                },
+            )),
+            CallCommand::ListCameras => self.events.push(CallEvent::Cameras(Vec::new())),
+            CallCommand::SelectInput(choice) => self
+                .log
+                .borrow_mut()
+                .push(format!("select_input:{}", label(&choice))),
+            CallCommand::SelectOutput(choice) => self
+                .log
+                .borrow_mut()
+                .push(format!("select_output:{}", label(&choice))),
+            _ => {}
+        }
+        Ok(())
+    }
+    fn drain_call_events(&mut self) -> Vec<CallEvent> {
+        std::mem::take(&mut self.events)
+    }
+}
+
+fn jitsi_event(url: &str) -> UnifiedEvent {
+    let platform = xbabel_core::meeting_link::detect_meeting_platform(url).expect("known platform");
+    UnifiedEvent {
+        id: "standup".into(),
+        title: "Standup".into(),
+        start_epoch_secs: 10,
+        end_epoch_secs: 20,
+        meeting_links: vec![MeetingLink {
+            platform,
+            url: url.into(),
+        }],
+        ..UnifiedEvent::default()
+    }
+}
+
+/// Hub with a `FakeStage` and the fake Jitsi provider under the reserved account.
+fn boot_jitsi_hub(
+    config: HubConfig,
+) -> (
+    HubController,
+    Rc<RefCell<Vec<String>>>,
+    Rc<RefCell<Vec<(AccountId, ContextKind, String)>>>,
+) {
+    let opened = Rc::new(RefCell::new(Vec::new()));
+    let store = SqliteHubStore::open_in_memory().expect("store");
+    let mut hub = HubController::boot_with_stage(
+        config,
+        None,
+        Box::new(store),
+        Box::new(InMemorySecretStore::default()),
+        Box::new(FakeStage {
+            opened: Rc::clone(&opened),
+            muted: Rc::new(RefCell::new(false)),
+            closed: Rc::new(RefCell::new(0)),
+        }),
+    )
+    .expect("boot");
+    let log = Rc::new(RefCell::new(Vec::new()));
+    hub.attach_call_provider(Box::new(FakeJitsiCall {
+        account_id: jitsi_hub_account_id(),
+        log: Rc::clone(&log),
+        state: None,
+        events: Vec::new(),
+    }));
+    (hub, log, opened)
+}
+
+#[test]
+fn joining_a_jitsi_event_starts_a_native_call_not_a_meeting_stage() {
+    let (mut hub, log, opened) = boot_jitsi_hub(HubConfig::default());
+    hub.cached_events.push(jitsi_event(JITSI_URL));
+
+    hub.join_event_meeting("standup", 11)
+        .expect("Jitsi meeting joins as Call");
+
+    assert_eq!(log.borrow().first(), Some(&format!("join:{JITSI_URL}")));
+    assert!(hub.active_stage().is_none(), "must not open MeetingStage");
+    assert!(opened.borrow().is_empty(), "stage must stay closed");
+}
