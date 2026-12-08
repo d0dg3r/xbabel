@@ -6,10 +6,10 @@
 
 **Touches:** `crates/xbabel-app/src/controller/stage.rs`, `crates/xbabel-app/src/controller/dial.rs`, `crates/xbabel-app/src/ui_call_cockpit/dial.rs`, `crates/xbabel-app/src/main.rs`
 
-**Status:** claimed
+**Status:** done
 
-- [ ] **Hub**: joining a pasted `https://` link on a host that is not `meet.jit.si` or `jitsi.*` calls `join_meeting` on the Jitsi provider; when the provider reports «not Jitsi», the **MeetingStage** opens for that URL.
-- [ ] **Hub**: a pasted Teams Org meeting link starts the Org **Call** as `join_event_meeting` does; a Meet or Zoom link opens the **MeetingStage** directly without trying Jitsi.
-- [ ] **Hub**: text that is not an `http(s)` URL is refused with a catalog message and starts nothing.
-- [ ] **Hub**: the SIP/phone dial field keeps its behaviour (existing dial tests stay green).
-- [ ] `ui_call_cockpit/dial.rs` renders the link field and join control with bilingual catalog labels; `main.rs` calls the **Hub** join on submit.
+- [x] **Hub**: joining a pasted `https://` link on a host that is not `meet.jit.si` or `jitsi.*` calls `join_meeting` on the Jitsi provider; when the provider reports «not Jitsi», the **MeetingStage** opens for that URL.
+- [x] **Hub**: a pasted Teams Org meeting link starts the Org **Call** as `join_event_meeting` does; a Meet or Zoom link opens the **MeetingStage** directly without trying Jitsi.
+- [x] **Hub**: text that is not an `http(s)` URL is refused with a catalog message and starts nothing.
+- [x] **Hub**: the SIP/phone dial field keeps its behaviour (existing dial tests stay green).
+- [x] `ui_call_cockpit/dial.rs` renders the link field and join control with bilingual catalog labels; `main.rs` calls the **Hub** join on submit.
