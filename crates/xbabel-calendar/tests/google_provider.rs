@@ -8,9 +8,10 @@ use base64::engine::general_purpose::URL_SAFE_NO_PAD;
 use serde_json::json;
 use sha2::{Digest, Sha256};
 use xbabel_calendar::google::{
-    GoogleEventWrite, OAuthLoopbackListener, PkceSession, discover_google_calendars,
-    exchange_pkce_code, fetch_google_events, google_calendar_source_url,
-    parse_oauth_callback_request, rsvp_google_event, upsert_google_event,
+    GoogleEventWrite, GoogleOAuthSecret, OAuthLoopbackListener, PkceSession,
+    discover_google_calendars, exchange_pkce_code, fetch_google_events,
+    google_calendar_source_url, is_refused_google_grant, parse_oauth_callback_request,
+    refresh_access_token, rsvp_google_event, upsert_google_event,
 };
 use xbabel_calendar::{SourceEventRecord, merge_calendar_events};
 use xbabel_core::{AccountId, CalendarSourceKind, MeetingPlatform, RsvpStatus};
@@ -399,4 +400,70 @@ fn writes_google_event_with_meet_conference_data_and_updates_rsvp() {
     assert!(seen[0].contains("hangoutsMeet"));
     assert!(seen[1].starts_with("PATCH "));
     assert!(seen[1].contains("\"responseStatus\":\"accepted\""));
+}
+
+/// The error `refresh_access_token` returns when the token endpoint answers `status` with `body`.
+fn refresh_error_from_token_endpoint(status: &str, body: &str) -> String {
+    let listener = TcpListener::bind("127.0.0.1:0").expect("bind mock token srv");
+    let port = listener.local_addr().unwrap().port();
+    let response = format!(
+        "HTTP/1.1 {status}\r\nContent-Type: application/json\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{body}",
+        body.len()
+    );
+    let srv = thread::spawn(move || {
+        let (mut stream, _) = listener.accept().unwrap();
+        let mut buf = [0u8; 4096];
+        let _ = stream.read(&mut buf).unwrap();
+        stream.write_all(response.as_bytes()).unwrap();
+    });
+    let err = refresh_access_token(&expiring_grant(format!("http://127.0.0.1:{port}/token")))
+        .expect_err("refresh must fail");
+    srv.join().unwrap();
+    err
+}
+
+fn expiring_grant(token_endpoint: String) -> GoogleOAuthSecret {
+    GoogleOAuthSecret {
+        client_id: "client-123".into(),
+        client_secret: Some("secret-456".into()),
+        refresh_token: "1//0g-refresh-token".into(),
+        token_endpoint: Some(token_endpoint),
+    }
+}
+
+#[test]
+fn refresh_400_invalid_grant_is_a_refused_grant() {
+    let err = refresh_error_from_token_endpoint(
+        "400 Bad Request",
+        r#"{"error":"invalid_grant","error_description":"Token has been expired or revoked."}"#,
+    );
+    assert!(is_refused_google_grant(&err), "{err}");
+}
+
+#[test]
+fn refresh_401_is_not_a_refused_grant() {
+    let err = refresh_error_from_token_endpoint(
+        "401 Unauthorized",
+        r#"{"error":"invalid_client","error_description":"Unauthorized"}"#,
+    );
+    assert!(!is_refused_google_grant(&err), "{err}");
+}
+
+#[test]
+fn refresh_500_is_not_a_refused_grant() {
+    let err = refresh_error_from_token_endpoint(
+        "500 Internal Server Error",
+        r#"{"error":"internal_failure"}"#,
+    );
+    assert!(!is_refused_google_grant(&err), "{err}");
+}
+
+#[test]
+fn refused_connection_is_not_a_refused_grant() {
+    let listener = TcpListener::bind("127.0.0.1:0").expect("bind closed port");
+    let port = listener.local_addr().unwrap().port();
+    drop(listener);
+    let err = refresh_access_token(&expiring_grant(format!("http://127.0.0.1:{port}/token")))
+        .expect_err("refresh must fail");
+    assert!(!is_refused_google_grant(&err), "{err}");
 }

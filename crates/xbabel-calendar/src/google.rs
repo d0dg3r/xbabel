@@ -322,6 +322,18 @@ pub fn refresh_access_token(secret: &GoogleOAuthSecret) -> Result<GoogleTokenRes
     serde_json::from_str(&text).map_err(|err| format!("Google Refresh-JSON ungültig: {err}"))
 }
 
+/// True when a Google sync error is a refused grant: the token refresh answered HTTP 400
+/// with OAuth error `invalid_grant` (the refresh token expired or was revoked).
+pub fn is_refused_google_grant(message: &str) -> bool {
+    let Some(body) = message.strip_prefix("Google Token-Refresh HTTP 400: ") else {
+        return false;
+    };
+    serde_json::from_str::<serde_json::Value>(body)
+        .ok()
+        .and_then(|json| json.get("error")?.as_str().map(|error| error == "invalid_grant"))
+        .unwrap_or(false)
+}
+
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct GoogleCalendarInfo {
     pub id: String,
