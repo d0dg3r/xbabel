@@ -1,6 +1,6 @@
 # xbabel — Feature-Inventar & Status-Tracker
 
-> **Stand:** 2026-12-08 · **Branch:** `feat/conversation-list-web-parity` (vor dem Merge nach `main`)
+> **Stand:** 2026-12-08 · **Branch:** `main`
 > **Live-Seam-Quelle:** [docs/specs/README.md](specs/README.md) · **Domänenvokabular:** [GLOSSARY.md](../GLOSSARY.md) · **Architektur:** [docs/adr/](adr/)
 
 ---
@@ -11,7 +11,7 @@
 | :--- | :--- | :--- |
 | **Spezifikationen (`docs/specs/*/spec.md`)** | **44 / 44 fertig (`done`)** | [docs/specs/README.md](specs/README.md) |
 | **Umsetzungs-Tickets (`docs/specs/*/issues/*.md`)** | **264 / 264 abgeschlossen (`done`)** | Alle Ticket-Dateien unter `docs/specs/` |
-| **Aktive Feature-Branches / Worktrees** | **1 offen** (`feat/conversation-list-web-parity`, PR gegen `main`) | `git branch --list 'feat/*'`, `git worktree list` |
+| **Aktive Feature-Branches / Worktrees** | **2 offen** (`feat/presence-publication`: Presence-Publikation an Teams Org und Obsidian-Craft für die restlichen Screens, noch ohne PR; `feat/google-session-renewal`: Spec und Tickets) | `git branch --list 'feat/*'`, `git worktree list` |
 | **Architekturentscheidungen (ADRs)** | **35 ADRs** (`0001`–`0033`, ohne `0031`, inkl. Doppelnummern `0019`/`0021`/`0029`) | [docs/adr/](adr/) |
 | **Workspace-Crates** | **13 Crates** (`xbabel-app` bindet alle 12 Bibliotheks-Crates ein) + **3 In-Tree Teams-Engine-Crates** | [Cargo.toml](../Cargo.toml) |
 
@@ -98,7 +98,7 @@ Diese vier Punkte stehen als Nächstes an (`P1` = Jetzt, `P2` = Danach, `P3` = S
 
 ## In Arbeit / Teilweise umgesetzt
 
-**Aktive Specs, Tickets & Branches:** Aktuell **0 offene Specs**, **0 offene Tickets** und **0 aktive `feat/*`-Branches** — alle 39 Spezifikationen (242 Tickets) sind abgeschlossen und auf `main` gemergt.
+**Aktive Specs, Tickets & Branches:** Auf `main` sind alle 44 Spezifikationen (264 Tickets) abgeschlossen. Laufende Arbeit liegt auf den Branches im Status-Dashboard.
 
 Die folgenden Bereiche sind im **Hub** bereits mit Fundament/Regelwerk umgesetzt, haben aber laut Specs/ADRs noch eine explizit offene zweite Ausbaustufe:
 
