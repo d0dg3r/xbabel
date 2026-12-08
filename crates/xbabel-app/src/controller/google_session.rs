@@ -3,16 +3,20 @@
 use super::*;
 use xbabel_calendar::google::is_refused_google_grant;
 
+/// Google ends a grant of an OAuth client in the publishing status «Testing» after 7 days.
+const TESTING_GRANT_LIFETIME_SECS: i64 = 7 * 24 * 60 * 60;
+
 impl HubController {
     /// The line the shell shows for one sync error. A refused grant of a Google **Account**
     /// whose **Session** is expired reads as an expired sign-in of the **Account** identity.
-    /// Every other error keeps its shown message.
+    /// The age of the grant at the refusing sync picks the cause: 7 days or more names the
+    /// «Testing» publishing status. Every other error keeps its shown message.
     pub fn sync_error_shown_line(&self, error: &SourceSyncError) -> String {
         match self.google_account_of_source(&error.source_id) {
-            Some(account_id)
-                if self.expired_google_sessions.contains_key(&account_id)
-                    && is_refused_google_grant(&error.message) =>
-            {
+            Some(account_id) if is_refused_google_grant(&error.message) => {
+                let Some(&refused_at) = self.expired_google_sessions.get(&account_id) else {
+                    return self.settings_shown_message(&error.message);
+                };
                 let identity = self
                     .collect_settings_account_summaries()
                     .into_iter()
@@ -20,7 +24,15 @@ impl HubController {
                     .map(|summary| summary.identity)
                     .filter(|identity| !identity.is_empty())
                     .unwrap_or_else(|| error.source_name.clone());
-                self.settings_google_session_expired(&identity)
+                let granted_at = self
+                    .stored_google_grant(&account_id)
+                    .and_then(|grant| grant.granted_at_epoch_secs);
+                match granted_at {
+                    Some(granted_at) if refused_at - granted_at >= TESTING_GRANT_LIFETIME_SECS => {
+                        self.settings_google_session_expired_in_testing(&identity)
+                    }
+                    _ => self.settings_google_session_expired(&identity),
+                }
             }
             _ => self.settings_shown_message(&error.message),
         }

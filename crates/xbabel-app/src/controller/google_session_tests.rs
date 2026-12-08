@@ -7,6 +7,13 @@ const REFUSED_GRANT: &str = r#"Google Token-Refresh HTTP 400: {"error":"invalid_
 
 /// A Hub with one Google **Account** (`joe@work.example`) and its **CalendarSource** «Arbeit».
 fn hub_with_google_account() -> (HubController, CalendarSourceConfig) {
+    hub_with_google_grant_granted_at(None)
+}
+
+/// Like [`hub_with_google_account`], with the grant time stored in the grant.
+fn hub_with_google_grant_granted_at(
+    granted_at_epoch_secs: Option<i64>,
+) -> (HubController, CalendarSourceConfig) {
     let store = SqliteHubStore::open_in_memory().expect("store");
     let mut hub = HubController::boot(HubConfig::default(), Box::new(store)).expect("boot");
     let added = hub
@@ -19,7 +26,7 @@ fn hub_with_google_account() -> (HubController, CalendarSourceConfig) {
                 client_secret: Some("google-client-secret-value".into()),
                 refresh_token: "1//original-refresh".into(),
                 token_endpoint: None,
-                granted_at_epoch_secs: None,
+                granted_at_epoch_secs,
             },
             "https://www.googleapis.com/calendar/v3",
             vec![GoogleCalendarInfo {
@@ -198,5 +205,36 @@ fn sync_without_the_refusal_clears_the_expired_line() {
     assert_eq!(
         hub.sync_error_shown_line(&refused),
         hub.settings_shown_message(REFUSED_GRANT)
+    );
+}
+
+/// Sync time of the refusal in the grant-age tests.
+const REFUSED_AT: i64 = 1_765_000_000;
+/// Seven days in seconds: Google ends a grant of an OAuth client in «Testing» after it.
+const SEVEN_DAYS: i64 = 7 * 24 * 60 * 60;
+
+/// The shown line of a refusal at [`REFUSED_AT`] for a grant granted at `granted_at`.
+fn refused_line(granted_at: i64, language: &str) -> String {
+    let (mut hub, source) = hub_with_google_grant_granted_at(Some(granted_at));
+    hub.resolve_interface_language(language);
+    let error = sync_error(&source, REFUSED_GRANT);
+    hub.apply_fetched_sync(Vec::new(), 0, vec![error.clone()], REFUSED_AT)
+        .expect("apply");
+    hub.sync_error_shown_line(&error)
+}
+
+#[test]
+fn refused_grant_seven_days_old_names_the_testing_status() {
+    assert_eq!(
+        refused_line(REFUSED_AT - SEVEN_DAYS, "de"),
+        "Die Google-Anmeldung von joe@work.example ist abgelaufen. Google beendet Anmeldungen eines OAuth-Clients im Veröffentlichungsstatus «Testing» nach 7 Tagen. Wer die App in der Google Cloud Console veröffentlicht (Google Auth Platform → Audience → Publish app), stoppt das. Danach meldet «Erneut anmelden» in den Einstellungen das Konto einmal wieder an."
+    );
+}
+
+#[test]
+fn refused_grant_seven_days_old_names_the_testing_status_for_an_english_hub() {
+    assert_eq!(
+        refused_line(REFUSED_AT - SEVEN_DAYS, "en"),
+        "The Google sign-in of joe@work.example has expired. Google ends the sign-ins of an OAuth client in the publishing status «Testing» after 7 days. Publishing the app in the Google Cloud Console (Google Auth Platform → Audience → Publish app) stops this. Then «Sign in again» in Settings signs the Account back in once."
     );
 }

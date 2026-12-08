@@ -191,7 +191,10 @@ impl HubController {
     }
 
     /// The stored grant of a Google **Account**; `None` for every other **Provider**.
-    fn stored_google_grant(&self, account_id: &AccountId) -> Option<GoogleOAuthSecret> {
+    pub(in crate::controller) fn stored_google_grant(
+        &self,
+        account_id: &AccountId,
+    ) -> Option<GoogleOAuthSecret> {
         let summary = self
             .collect_settings_account_summaries()
             .into_iter()
