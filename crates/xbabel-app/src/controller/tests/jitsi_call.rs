@@ -257,3 +257,63 @@ fn a_connected_jitsi_call_uses_the_saved_microphone_and_speaker_once() {
         ]
     );
 }
+
+/// A Jitsi **Call** joined from the event and reported connected.
+fn connected_jitsi_hub() -> (
+    HubController,
+    Rc<RefCell<Vec<String>>>,
+    Rc<RefCell<Vec<(AccountId, ContextKind, String)>>>,
+) {
+    let (mut hub, log, opened) = boot_jitsi_hub(HubConfig::default());
+    hub.cached_events.push(jitsi_event(JITSI_URL));
+    hub.join_event_meeting("standup", 11).expect("Jitsi Call");
+    hub.apply_call_event(jitsi_hub_account_id(), CallEvent::State(CallState::Connected));
+    (hub, log, opened)
+}
+
+#[test]
+fn mute_and_toggle_mute_on_the_active_call_reach_the_jitsi_provider() {
+    let (mut hub, log, _opened) = connected_jitsi_hub();
+    let account = hub.active_call_account().cloned().expect("active Call");
+
+    hub.mute_call(&account, true).expect("mute");
+    hub.toggle_mute(&account).expect("toggle");
+
+    let mutes: Vec<String> = log
+        .borrow()
+        .iter()
+        .filter(|line| line.starts_with("muted:"))
+        .cloned()
+        .collect();
+    assert_eq!(mutes, vec!["muted:true".to_string(), "muted:false".to_string()]);
+}
+
+#[test]
+fn hanging_up_the_jitsi_call_leaves_no_live_call() {
+    let (mut hub, log, _opened) = connected_jitsi_hub();
+    let account = hub.active_call_account().cloned().expect("active Call");
+
+    hub.hangup_call(&account).expect("hangup");
+
+    assert_eq!(log.borrow().last().map(String::as_str), Some("hangup"));
+    assert!(hub.active_call_account().is_none());
+}
+
+#[test]
+fn a_jitsi_join_during_a_live_call_is_refused_before_the_provider() {
+    let (mut hub, log, opened) = connected_jitsi_hub();
+    let mut second = jitsi_event("https://meet.jit.si/xbabel-retro");
+    second.id = "retro".into();
+    hub.cached_events.push(second);
+
+    let refused = hub.join_event_meeting("retro", 12);
+
+    assert!(refused.is_err());
+    let joins = log
+        .borrow()
+        .iter()
+        .filter(|line| line.starts_with("join:"))
+        .count();
+    assert_eq!(joins, 1);
+    assert!(opened.borrow().is_empty());
+}
