@@ -726,3 +726,27 @@ fn google_reauthentication_refuses_a_caldav_account() {
         None
     );
 }
+
+#[test]
+fn google_reauthentication_clears_the_expired_google_session() {
+    let (mut hub, google_id) = hub_with_google_account();
+    let source = hub.config().calendar_sources[0].clone();
+    let refused = SourceSyncError {
+        source_id: source.id.clone(),
+        source_name: source.name.clone(),
+        message: r#"Google Token-Refresh HTTP 400: {"error":"invalid_grant","error_description":"Token has been expired or revoked."}"#.into(),
+    };
+    hub.apply_fetched_sync(Vec::new(), 0, vec![refused], 1_765_000_000)
+        .expect("apply");
+    hub.select_settings_account(google_id.clone());
+    assert_eq!(
+        hub.settings_account_detail().expect("expired").status_text,
+        "Anmeldung nötig"
+    );
+
+    hub.commit_settings_account_google_reauthentication(&google_id, "1//signed-in-again")
+        .expect("commit");
+
+    let detail = hub.settings_account_detail().expect("detail");
+    assert_ne!(detail.status_text, "Anmeldung nötig");
+}

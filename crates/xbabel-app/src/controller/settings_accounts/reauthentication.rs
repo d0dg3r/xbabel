@@ -75,6 +75,7 @@ impl HubController {
 
     /// Store the refresh token of a Google browser sign-in in this **Account**'s grant.
     /// Every other field of the grant, the **Account**, and its **CalendarSource**s stay.
+    /// The expired Google **Session** of this **Account** clears at once.
     pub fn commit_settings_account_google_reauthentication(
         &mut self,
         account_id: &AccountId,
@@ -92,6 +93,7 @@ impl HubController {
             .ok_or_else(|| StoreError::new(self.settings_reauthentication_unavailable()))?;
         self.secrets
             .set_secret(&google_secret_key(account_id), &grant)?;
+        self.expired_google_sessions.remove(account_id);
         Ok(())
     }
 
