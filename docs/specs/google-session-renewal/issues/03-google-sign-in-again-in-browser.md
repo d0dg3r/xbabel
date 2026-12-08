@@ -6,7 +6,7 @@
 
 **Touches:** `crates/xbabel-app/src/controller/settings_accounts/reauthentication.rs`, `crates/xbabel-app/src/controller/settings_accounts_tests/reauth.rs`, `crates/xbabel-app/src/ui_settings/accounts.rs`, `crates/xbabel-app/src/ui_settings/onboarding.rs`, `crates/xbabel-app/src/ui_settings/google_sign_in.rs`, `crates/xbabel-app/src/controller/interface_language/copy_google.rs`
 
-**Status:** ready-for-agent
+**Status:** claimed
 
 - [ ] **Hub**: the re-authentication form of a Google **Account** is a browser sign-in and carries the stored client id and client secret; the form of a CalDAV **Account** is still the secret field.
 - [ ] **Hub**: the Google re-authentication commit takes a refresh token and replaces only that field of the stored grant. The client id, client secret, token endpoint, **Account** id, label, **Context**, and each **CalendarSource** with its color and default stay unchanged.
