@@ -224,6 +224,12 @@ pub struct HubController {
     active_stage: Option<ActiveStageInfo>,
     /// The **MeetingStage** a native Jitsi **Call** falls back to when it is refused.
     jitsi_fallback: Option<ActiveStageInfo>,
+    /// A native Jitsi join that waits for the user (password) or for the host.
+    jitsi_wait: Option<JitsiJoinWait>,
+    /// The last native Jitsi join carried a password, so a new refusal means it was wrong.
+    jitsi_password_sent: bool,
+    /// When the **Hub** next asks again whether the host has opened the room.
+    jitsi_retry_at: Option<i64>,
     /// One line for the shell after a Jitsi fallback, taken once.
     meeting_notice: Option<String>,
     reminders: ReminderScheduler,
@@ -411,7 +417,7 @@ mod hub_call_devices;
 mod hub_text_size;
 mod interface_language;
 mod jitsi_meeting;
-pub use jitsi_meeting::jitsi_hub_account_id;
+pub use jitsi_meeting::{JitsiJoinWait, jitsi_hub_account_id};
 mod notification_sound;
 mod palette;
 mod people;
@@ -524,6 +530,9 @@ impl HubController {
             stage,
             active_stage: None,
             jitsi_fallback: None,
+            jitsi_wait: None,
+            jitsi_password_sent: false,
+            jitsi_retry_at: None,
             meeting_notice: None,
             reminders: ReminderScheduler::default(),
             pending_reminders: Vec::new(),

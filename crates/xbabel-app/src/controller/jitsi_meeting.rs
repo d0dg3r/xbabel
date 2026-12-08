@@ -3,6 +3,18 @@
 
 use super::*;
 
+/// A native Jitsi join that is not refused but waits: for a password or for the host.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum JitsiJoinWait {
+    /// The room is locked. `wrong` after a submitted password was refused.
+    Password { wrong: bool },
+    /// The room is not created yet; the **Hub** retries until the host has opened it.
+    Host,
+}
+
+/// Pause between native joins while the room waits for its host.
+const HOST_RETRY_SECS: i64 = 5;
+
 /// The reserved, Hub-owned `AccountId` of the Jitsi `CallProvider`.
 pub fn jitsi_hub_account_id() -> AccountId {
     AccountId("hub:jitsi".into())
@@ -22,6 +34,19 @@ impl HubController {
         &mut self,
         meeting_url: &str,
     ) -> Result<(), ProviderError> {
+        self.join_jitsi(meeting_url, None)?;
+        // A fresh join replaces whatever the last one waited for.
+        self.jitsi_wait = None;
+        self.jitsi_retry_at = None;
+        Ok(())
+    }
+
+    /// The native join, with the room password for a locked room.
+    fn join_jitsi(
+        &mut self,
+        meeting_url: &str,
+        password: Option<&str>,
+    ) -> Result<(), ProviderError> {
         if self.active_call_media() {
             return Err(ProviderError::new(match self.interface_language {
                 InterfaceLanguage::German => "Aktiver Call blockiert den MeetingStage-Join",
@@ -29,7 +54,24 @@ impl HubController {
             }));
         }
         let account_id = jitsi_hub_account_id();
-        self.join_meeting_as_call(&account_id, meeting_url)
+        self.join_meeting_as_call_with(&account_id, |provider| match password {
+            Some(password) => provider.join_meeting_with_password(meeting_url, password),
+            None => provider.join_meeting(meeting_url),
+        })?;
+        self.jitsi_password_sent = password.is_some();
+        Ok(())
+    }
+
+    /// The password for the locked room: retry the native join with it. Held in memory only.
+    pub fn submit_jitsi_password(&mut self, password: &str) -> Result<(), ProviderError> {
+        let url = self
+            .jitsi_fallback
+            .as_ref()
+            .map(|stage| stage.link.url.clone())
+            .unwrap_or_default();
+        self.join_jitsi(&url, Some(password))?;
+        self.jitsi_wait = None;
+        Ok(())
     }
 
     /// Apply what the Jitsi `CallProvider` reported since the last poll.
@@ -43,7 +85,89 @@ impl HubController {
             return;
         };
         for event in provider.drain_call_events() {
+            if event == xbabel_core::CallEvent::State(CallState::Connected) {
+                // The host is there, or the password was right: nothing waits any more.
+                self.jitsi_wait = None;
+                self.jitsi_retry_at = None;
+            }
             self.apply_call_event(account_id.clone(), event);
+        }
+    }
+
+    /// The native Jitsi join waiting for the password or the host, if any.
+    pub fn jitsi_join_wait(&self) -> Option<JitsiJoinWait> {
+        self.jitsi_wait.clone()
+    }
+
+    /// Every shell tick: while the room waits for its host, join again every few seconds.
+    /// The first tick after a refusal starts the clock.
+    pub fn retry_jitsi_waiting(&mut self, now_epoch_secs: i64) {
+        if self.jitsi_wait != Some(JitsiJoinWait::Host) || self.jitsi_join_in_flight() {
+            return;
+        }
+        let Some(retry_at) = self.jitsi_retry_at else {
+            self.jitsi_retry_at = Some(now_epoch_secs + HOST_RETRY_SECS);
+            return;
+        };
+        if now_epoch_secs < retry_at {
+            return;
+        }
+        self.jitsi_retry_at = None;
+        let url = self
+            .jitsi_fallback
+            .as_ref()
+            .map(|stage| stage.link.url.clone())
+            .unwrap_or_default();
+        // A failed retry (another **Call** started meanwhile) waits and tries again.
+        let _ = self.join_jitsi(&url, None);
+    }
+
+    /// The Jitsi provider is dialing or in the **Call**.
+    fn jitsi_join_in_flight(&self) -> bool {
+        let account_id = jitsi_hub_account_id();
+        self.call_providers.iter().any(|provider| {
+            provider.account_id() == &account_id
+                && matches!(
+                    provider.call_state(),
+                    Some(CallState::Dialing | CallState::Connected)
+                )
+        })
+    }
+
+    /// The user gives up the waiting join: no live **Call** and no **MeetingStage** remain.
+    pub fn cancel_jitsi_join(&mut self) {
+        let account_id = jitsi_hub_account_id();
+        if self.jitsi_join_in_flight()
+            && let Ok(provider) = self.call_provider_mut(&account_id)
+        {
+            let _ = provider.hangup();
+        }
+        self.end_call(&account_id);
+        self.jitsi_wait = None;
+        self.jitsi_retry_at = None;
+        self.jitsi_fallback = None;
+        self.jitsi_password_sent = false;
+    }
+
+    /// A refusal from the Provider: a locked room asks for its password; any other falls back.
+    pub(crate) fn on_meeting_refused(
+        &mut self,
+        account_id: &AccountId,
+        refusal: &xbabel_core::MeetingRefusal,
+    ) {
+        use xbabel_core::MeetingRefusal;
+        match refusal {
+            MeetingRefusal::PasswordRequired => {
+                self.end_call(account_id);
+                self.jitsi_wait = Some(JitsiJoinWait::Password {
+                    wrong: self.jitsi_password_sent,
+                });
+            }
+            MeetingRefusal::WaitingForHost => {
+                self.end_call(account_id);
+                self.jitsi_wait = Some(JitsiJoinWait::Host);
+            }
+            other => self.fall_back_to_meeting_stage(account_id, other),
         }
     }
 

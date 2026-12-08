@@ -721,7 +721,7 @@ impl HubController {
                 self.chat_error = Some(message);
             }
             xbabel_core::CallEvent::Refused(refusal) => {
-                self.fall_back_to_meeting_stage(&account_id, &refusal);
+                self.on_meeting_refused(&account_id, &refusal);
             }
             xbabel_core::CallEvent::IncomingRing(offer) => {
                 let alert =

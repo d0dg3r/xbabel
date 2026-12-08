@@ -142,10 +142,15 @@ impl HubController {
         account_id: &AccountId,
         meeting_url: &str,
     ) -> Result<(), ProviderError> {
-        if let Err(err) = self
-            .call_provider_mut(account_id)?
-            .join_meeting(meeting_url)
-        {
+        self.join_meeting_as_call_with(account_id, |provider| provider.join_meeting(meeting_url))
+    }
+    /// Join through the provider `join` names, then report the **Call** it started.
+    pub(crate) fn join_meeting_as_call_with(
+        &mut self,
+        account_id: &AccountId,
+        join: impl FnOnce(&mut dyn CallProvider) -> Result<(), ProviderError>,
+    ) -> Result<(), ProviderError> {
+        if let Err(err) = join(self.call_provider_mut(account_id)?.as_mut()) {
             self.chat_error = Some(err.message.clone());
             return Err(err);
         }

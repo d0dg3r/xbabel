@@ -752,6 +752,7 @@ mod hub_3;
 mod hub_4;
 mod jitsi_call;
 mod jitsi_fallback;
+mod jitsi_join_wait;
 mod matrix;
 mod palette;
 mod palette_channels;

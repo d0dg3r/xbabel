@@ -126,8 +126,6 @@ fn each_fallback_refusal_ends_the_native_call_and_opens_the_meeting_stage_for_th
         MeetingRefusal::SignInRequired,
         MeetingRefusal::Unsupported,
         MeetingRefusal::Unavailable,
-        MeetingRefusal::PasswordRequired,
-        MeetingRefusal::WaitingForHost,
     ] {
         let (mut hub, queued, opened) = joined();
         refuse(&queued, refusal.clone());
@@ -187,14 +185,6 @@ fn the_fallback_notice_names_each_reason_in_english() {
         (
             MeetingRefusal::Unavailable,
             "Native join unavailable: meeting opened in the MeetingStage.",
-        ),
-        (
-            MeetingRefusal::PasswordRequired,
-            "Password required: meeting opened in the MeetingStage.",
-        ),
-        (
-            MeetingRefusal::WaitingForHost,
-            "Waiting for the host: meeting opened in the MeetingStage.",
         ),
     ];
     for (refusal, expected) in cases {
