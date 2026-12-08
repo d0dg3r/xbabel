@@ -33,7 +33,18 @@ def rows(name):
 
 
 def epoch_ms(stamp):
-    return datetime.fromisoformat(stamp[:19] + "+00:00").timestamp() * 1000 if stamp else None
+    if not stamp:
+        return None
+    stamp = stamp.strip()
+    if stamp.endswith("Z"):
+        stamp = stamp[:-1] + "+00:00"
+    if "." in stamp:
+        base, rest = stamp.split(".", 1)
+        offset_pos = max(rest.rfind("+"), rest.rfind("-"))
+        frac, offset = (rest[:offset_pos], rest[offset_pos:]) if offset_pos != -1 else (rest, "")
+        frac = (frac + "000000")[:6]
+        stamp = f"{base}.{frac}{offset}"
+    return int(datetime.fromisoformat(stamp).timestamp() * 1000)
 
 
 def last_activity(row):
