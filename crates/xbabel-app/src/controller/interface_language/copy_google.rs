@@ -485,4 +485,12 @@ impl HubController {
             ),
         }
     }
+
+    /// A Google browser sign-in again stored the new grant of this **Account** identity.
+    pub fn settings_google_signed_in_again(&self, identity: &str) -> String {
+        match self.interface_language {
+            InterfaceLanguage::German => format!("{identity} ist wieder bei Google angemeldet."),
+            InterfaceLanguage::English => format!("{identity} is signed in to Google again."),
+        }
+    }
 }

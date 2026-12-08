@@ -815,3 +815,14 @@ fn google_reauthentication_keeps_the_grant_off_plain_storage() {
         assert!(!log_text.contains(secret), "{secret}");
     }
 }
+
+#[test]
+fn google_signed_in_again_notice_reads_in_english_for_an_english_hub() {
+    let (mut hub, _) = hub_with_google_account();
+    hub.resolve_interface_language("en");
+
+    assert_eq!(
+        hub.settings_google_signed_in_again("joe@work.example"),
+        "joe@work.example is signed in to Google again."
+    );
+}
