@@ -221,3 +221,39 @@ fn the_onboarding_catalog_offers_no_jitsi_entry() {
     assert_eq!(titles.len(), 14);
     assert!(titles.iter().all(|title| !title.contains("jitsi")));
 }
+
+#[test]
+fn a_connected_jitsi_call_uses_the_saved_microphone_and_speaker_once() {
+    use crate::controller::HubCallDeviceRole;
+
+    let (mut hub, log, _opened) = boot_jitsi_hub(HubConfig::default());
+    hub.set_hub_call_device(
+        HubCallDeviceRole::Microphone,
+        DeviceChoice::Device("usb-mic".into()),
+    )
+    .expect("save microphone");
+    hub.set_hub_call_device(
+        HubCallDeviceRole::Speaker,
+        DeviceChoice::Device("headset".into()),
+    )
+    .expect("save speaker");
+    hub.cached_events.push(jitsi_event(JITSI_URL));
+    hub.join_event_meeting("standup", 11).expect("Jitsi Call");
+
+    hub.apply_call_event(jitsi_hub_account_id(), CallEvent::State(CallState::Connected));
+    hub.apply_call_event(jitsi_hub_account_id(), CallEvent::State(CallState::Connected));
+
+    let selects: Vec<String> = log
+        .borrow()
+        .iter()
+        .filter(|line| line.starts_with("select_"))
+        .cloned()
+        .collect();
+    assert_eq!(
+        selects,
+        vec![
+            "select_input:usb-mic".to_string(),
+            "select_output:headset".to_string()
+        ]
+    );
+}
