@@ -54,5 +54,6 @@ Current specs:
 - [Google Session Renewal](google-session-renewal/spec.md)
 - [Presence Publication to Teams Org](presence-publication/spec.md)
 - [Obsidian Craft Pass for the Remaining Main Screens](obsidian-remaining-screens/spec.md)
+- [Call Tones](call-tones/spec.md) (`ready-for-agent`)
 
 See [docs/agents/issue-tracker.md](../agents/issue-tracker.md) for status conventions.
