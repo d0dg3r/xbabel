@@ -320,6 +320,8 @@ pub struct HubController {
     last_sync_epoch_secs: Option<i64>,
     last_mail_sync_epoch_secs: Option<i64>,
     last_sync_errors: Vec<SourceSyncError>,
+    /// Google **Account**s whose grant Google refused, with the sync time of that refusal.
+    expired_google_sessions: HashMap<AccountId, i64>,
     person_mail_index: PersonMailIndex,
     /// Staged «Neu» form. Cancel drops it before any **AddressBookSource** write.
     #[cfg_attr(not(test), allow(dead_code))]
@@ -401,6 +403,7 @@ mod connect_copy;
 mod dial;
 mod drafts;
 mod frame;
+mod google_session;
 pub use frame::TopbarLivePill;
 mod hub_backup;
 mod hub_call_devices;
@@ -446,7 +449,9 @@ pub use interface_language::InterfaceLanguage;
 pub use session_lifecycle::{CdpGraphProbe, HubOpenMode};
 #[allow(unused_imports)]
 pub(crate) use session_lifecycle::{LiveTeamsEvent, TokioLiveTeamsBridge};
-pub use settings_accounts::{SettingsAccountAction, SettingsAccountStatus};
+pub use settings_accounts::{
+    SettingsAccountAction, SettingsAccountReauthenticationKind, SettingsAccountStatus,
+};
 pub use settings_areas::{SettingsArea, SettingsAreaEntry, SettingsField, SettingsPageShape};
 #[allow(unused_imports)]
 pub use settings_catalog::{
@@ -588,6 +593,7 @@ impl HubController {
             last_sync_epoch_secs: None,
             last_mail_sync_epoch_secs: None,
             last_sync_errors: Vec::new(),
+            expired_google_sessions: HashMap::new(),
             person_mail_index: PersonMailIndex::default(),
             new_person_draft: None,
             person_sheet: None,

@@ -1,4 +1,5 @@
 use super::*;
+use crate::controller::SettingsAccountReauthenticationKind;
 
 impl XbabelHubView {
     pub(super) fn render_settings_account_master(
@@ -378,6 +379,8 @@ impl XbabelHubView {
                     .when_some(
                         self.hub.settings_account_reauthentication_form(&account_id),
                         |card, form| {
+                            let asks_secret =
+                                form.kind == SettingsAccountReauthenticationKind::Secret;
                             card.child(
                                 v_flex()
                                     .id("settings-account-reauthentication")
@@ -393,24 +396,26 @@ impl XbabelHubView {
                                             .text_color(Self::settings_rgba(meta.color))
                                             .child(form.identity),
                                     )
-                                    .child(
-                                        div()
-                                            .px(px(9.))
-                                            .py(px(5.))
-                                            .rounded(px(6.))
-                                            .bg(Self::settings_rgba(
-                                                surface::ObsidianElevation::Input.color(),
-                                            ))
-                                            .border_1()
-                                            .border_color(Self::settings_rgba(
-                                                surface::ObsidianBorder::Default.color(),
-                                            ))
-                                            .child(
-                                                Input::new(&self.reauth_secret_input)
-                                                    .appearance(false)
-                                                    .mask_toggle(),
-                                            ),
-                                    ),
+                                    .when(asks_secret, |form_col| {
+                                        form_col.child(
+                                            div()
+                                                .px(px(9.))
+                                                .py(px(5.))
+                                                .rounded(px(6.))
+                                                .bg(Self::settings_rgba(
+                                                    surface::ObsidianElevation::Input.color(),
+                                                ))
+                                                .border_1()
+                                                .border_color(Self::settings_rgba(
+                                                    surface::ObsidianBorder::Default.color(),
+                                                ))
+                                                .child(
+                                                    Input::new(&self.reauth_secret_input)
+                                                        .appearance(false)
+                                                        .mask_toggle(),
+                                                ),
+                                        )
+                                    }),
                             )
                         },
                     )
@@ -482,33 +487,12 @@ impl XbabelHubView {
                                             }
                                         }
                                         SettingsAccountAction::SignInAgain => {
-                                            let secret = this
-                                                .reauth_secret_input
-                                                .read(cx)
-                                                .value()
-                                                .trim()
-                                                .to_string();
-                                            match this.hub.commit_settings_account_reauthentication(
-                                                &account_id,
-                                                &secret,
-                                            ) {
-                                                Ok(()) => {
-                                                    this.reauth_secret_input.update(
-                                                        cx,
-                                                        |input, cx| {
-                                                            input.set_value("", window, cx);
-                                                        },
-                                                    );
-                                                }
-                                                Err(err) => {
-                                                    this.onboarding_status =
-                                                        Some(onboarding_notice(
-                                                            this.hub.settings_shown_message(
-                                                                &err.to_string(),
-                                                            ),
-                                                            false,
-                                                        ));
-                                                }
+                                            if !this.sign_google_account_in_again(&account_id, cx) {
+                                                this.commit_secret_reauthentication(
+                                                    &account_id,
+                                                    window,
+                                                    cx,
+                                                );
                                             }
                                         }
                                         SettingsAccountAction::Remove => {
@@ -981,5 +965,96 @@ impl XbabelHubView {
             card = card.child(books);
         }
         Some(card)
+    }
+
+    /// «Erneut anmelden» on a secret **Account** (CalDAV, IMAP, …): the pasted secret
+    /// replaces the keyring secret.
+    fn commit_secret_reauthentication(
+        &mut self,
+        account_id: &AccountId,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        let secret = self.reauth_secret_input.read(cx).value().trim().to_string();
+        match self
+            .hub
+            .commit_settings_account_reauthentication(account_id, &secret)
+        {
+            Ok(()) => {
+                self.reauth_secret_input.update(cx, |input, cx| {
+                    input.set_value("", window, cx);
+                });
+            }
+            Err(err) => {
+                self.onboarding_status = Some(onboarding_notice(
+                    self.hub.settings_shown_message(&err.to_string()),
+                    false,
+                ));
+            }
+        }
+    }
+
+    /// «Erneut anmelden» on a Google **Account**: the browser sign-in with the OAuth client
+    /// of its grant, then the **Hub** commit and a sync. A cancelled or failed sign-in keeps
+    /// the old grant and shows why. `false` when the **Account** asks for a secret instead.
+    fn sign_google_account_in_again(
+        &mut self,
+        account_id: &AccountId,
+        cx: &mut Context<Self>,
+    ) -> bool {
+        let Some(form) = self.hub.settings_account_reauthentication_form(account_id) else {
+            return false;
+        };
+        let SettingsAccountReauthenticationKind::GoogleBrowserSignIn {
+            client_id,
+            client_secret,
+        } = form.kind
+        else {
+            return false;
+        };
+        let sign_in = match self.start_google_browser_sign_in(client_id, client_secret) {
+            Ok(sign_in) => sign_in,
+            Err(shown) => {
+                self.onboarding_status = Some(onboarding_notice(shown, false));
+                return true;
+            }
+        };
+        self.onboarding_status = Some(onboarding_notice(self.hub.settings_browser_google(), false));
+        let account_id = account_id.clone();
+        let identity = form.identity;
+        cx.spawn(async move |this, cx| {
+            let result = cx
+                .background_executor()
+                .spawn(async move { sign_in.finish() })
+                .await;
+            let _ = this.update(cx, |view, cx| {
+                let committed = result.and_then(|tokens| {
+                    view.hub
+                        .commit_settings_account_google_reauthentication(
+                            &account_id,
+                            &tokens.refresh_token,
+                            tokens.granted_at_epoch_secs,
+                        )
+                        .map_err(|err| err.to_string())
+                });
+                view.onboarding_status = Some(match committed {
+                    Ok(()) => {
+                        view.trigger_sync(cx);
+                        onboarding_notice(
+                            view.hub.settings_google_signed_in_again(&identity),
+                            false,
+                        )
+                    }
+                    Err(err) => onboarding_notice(
+                        view.hub
+                            .settings_google_oauth_failed(&view.hub.settings_shown_message(&err)),
+                        false,
+                    ),
+                });
+                cx.notify();
+            });
+        })
+        .detach();
+        true
     }
 }

@@ -51,5 +51,6 @@ Current specs:
 - [Teams Personal Avatars (Wave 2, Consumer Participants)](teams-personal-avatars/spec.md)
 - [Command Palette Search](command-palette-search/spec.md)
 - [Conversation List Web Parity](conversation-list-web-parity/spec.md)
+- [Google Session Renewal](google-session-renewal/spec.md)
 
 See [docs/agents/issue-tracker.md](../agents/issue-tracker.md) for status conventions.
