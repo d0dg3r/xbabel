@@ -1,0 +1,16 @@
+# 02: Smart-Join starts a native Jitsi Call
+
+**What to build:** «Beitreten» on a **UnifiedEvent** with a Jitsi link starts a native **Call** in the cockpit instead of the **MeetingStage**. The **Hub** registers the Jitsi `CallProvider` at boot under a reserved, Hub-owned `AccountId`, which does not appear in **Settings** or in the **Account** list, and hands it the app's Tokio runtime handle. The **Call** uses the saved microphone and speaker (ADR-0029), and mute, toggle-mute and hang-up from the cockpit, hotkey and tray work as for any **Call**. The one-live-**Call** rule applies. Every non-Jitsi link and the Teams Org path behave as before.
+
+**Blocked by:** 01
+
+**Touches:** `crates/xbabel-app/src/controller/stage.rs`, `crates/xbabel-app/src/controller/mod.rs`, `crates/xbabel-app/src/controller/startup.rs`, `crates/xbabel-app/src/main.rs`, `crates/xbabel-app/Cargo.toml`
+
+**Status:** ready-for-agent
+
+- [ ] **Hub**: `join_event_meeting` on an event whose first link is Jitsi calls `join_meeting` on the Jitsi `CallProvider` under the reserved account and leaves the **MeetingStage** inactive. Tested headless with a fake Jitsi provider and `FakeStage` (prior art: `joining_work_teams_meeting_opens_org_call_not_meeting_stage`).
+- [ ] **Hub**: a Teams Org link still goes to the Org **Call**, and Meet, Zoom, Nextcloud Talk and BBB links still open the **MeetingStage**, unchanged.
+- [ ] **Hub**: the reserved Jitsi account is not listed by the **Settings** account list or the onboarding catalog.
+- [ ] **Hub**: after the provider reports the **Call** connected, the saved microphone and speaker are applied once through `apply_saved_hub_call_devices_once`.
+- [ ] **Hub**: `mute_call`, `toggle_mute` and `hangup_call` reach the Jitsi provider; hang-up leaves no live **Call**. A Jitsi join during a live **Call** follows the same rule as a Teams Org meeting join.
+- [ ] `main.rs` registers the Jitsi provider at boot with the existing Tokio runtime handle. Shell test: the provider is attached after boot.

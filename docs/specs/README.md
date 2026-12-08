@@ -49,5 +49,6 @@ Current specs:
 - [Real Person Avatars & Team/Channel Logos (Wave 1)](avatars-and-channel-logos/spec.md)
 - [Today Wave 2 — RSS & News Feeds](today-news-feeds/spec.md)
 - [Command Palette Search](command-palette-search/spec.md)
+- [Jitsi Meeting as a Native Call](jitsi-native-call/spec.md)
 
 See [docs/agents/issue-tracker.md](../agents/issue-tracker.md) for status conventions.

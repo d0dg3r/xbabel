@@ -1,7 +1,5 @@
 # Jitsi Meeting as a Native Call, MeetingStage as Fallback
 
-Status: proposed. It becomes accepted when the `spikes/jitsi-native/` spike passes, and is dropped if it fails.
-
 A Jitsi meeting runs in the **MeetingStage** today ([ADR-0003](0003-hybrid-calling-and-meeting-stage.md)). We want it to be a **Call** instead: the same cockpit, call devices ([ADR-0029](0029-computer-lists-call-devices.md)), mute and focus as Teams and SIP, with the **Participant** list, dominant speaker and **MeetingChat** in the **Hub**. So the **Hub** joins Jitsi natively from Rust, in a new **Provider** crate `crates/xbabel-jitsi` on the workspace `libwebrtc`, and opens the same meeting in the **MeetingStage** with a short notice when a native join is not possible. This overrides ADR-0003 for Jitsi only. Research: [docs/research/jitsi-native-client.md](../research/jitsi-native-client.md).
 
 ## Considered Options
@@ -19,4 +17,9 @@ Target servers are self-hosted Jitsi (docker-jitsi-meet, company instances). mee
 
 Jitsi gives no compatibility promise, and Jicofo can refuse clients that lack a required capability. The native path must detect that refusal and fall back, never leave the user outside the meeting. The fallback is automatic. A setting «Jitsi immer in der MeetingStage öffnen» (off by default) covers a release that breaks the native path without a refusal the **Hub** can detect.
 
-The spike must show, without GPUI: a Rust client joins a room on local docker-jitsi-meet, audio flows both ways, a browser **Participant**'s video arrives, then the same as a guest on meet.jit.si. If that cannot meet the current server requirements (SSRC rewriting included), this ADR is dropped and Jitsi stays in the **MeetingStage**.
+The decision rests on the throwaway spike `spikes/jitsi-native/` on branch `prototype/jitsi-native` (2026-12-08). Without GPUI, a Rust client on the workspace `libwebrtc` joined as a guest on local docker-jitsi-meet and on meet.jit.si, with audio both ways, remote 720p video (AV1, or VP8 on request), **MeetingChat** and a password room. It joined both with and without SSRC rewriting. The spike adds these requirements:
+
+- The client advertises `json-encoded-sources`. Current Jicofo offers no SCTP bridge channel without it, and then no remote media arrives.
+- The MUC resource (endpoint id) is the first 8 characters of the server-assigned JID. meet.jit.si refuses any other.
+- An E2EE room is not refused. The client only receives noise. The **Hub** falls back when a **Participant**'s presence announces E2EE.
+- A lobby falls back to the **MeetingStage**. meet.jit.si's «waiting for host» does not: the **Hub** waits instead.
