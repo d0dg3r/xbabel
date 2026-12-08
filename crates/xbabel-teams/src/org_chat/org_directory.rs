@@ -349,6 +349,8 @@ pub(super) struct OrgFirstPage {
     pub(super) next_url: Option<String>,
     pub(super) activity: Vec<(String, i64)>,
     pub(super) list_flags: HashMap<String, ConversationListFlags>,
+    /// `None` when the provider does not follow the Favorites folder or its read failed.
+    pub(super) favorites: Option<HashSet<String>>,
 }
 
 #[derive(Debug)]
@@ -360,6 +362,8 @@ pub(super) struct OrgPagingState {
     pub(super) older: Vec<ConversationSummary>,
     pub(super) activity: HashMap<String, i64>,
     pub(super) list_flags: HashMap<String, ConversationListFlags>,
+    /// Teams Favorites folder ids once the provider follows the folder (`org_listing.rs`).
+    pub(super) favorites: Option<HashSet<String>>,
 }
 
 #[derive(Debug)]

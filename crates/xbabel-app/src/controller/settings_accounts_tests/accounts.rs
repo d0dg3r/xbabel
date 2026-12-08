@@ -724,6 +724,7 @@ fn disconnecting_keeps_teams_token_cookie_and_client_secret_off_plain_storage() 
                 client_secret: Some(client_secret.into()),
                 refresh_token: "1//original-refresh".into(),
                 token_endpoint: None,
+                granted_at_epoch_secs: None,
             },
             "https://www.googleapis.com/calendar/v3",
             vec![GoogleCalendarInfo {

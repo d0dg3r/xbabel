@@ -16,6 +16,7 @@ Geschwister, die es noch nicht gibt, sind der Ort für den nächsten Change. Sie
 | --- | --- | --- |
 | `HubController`-Typ, Boot, Sektion, Kontext | [`controller/mod.rs`](../../crates/xbabel-app/src/controller/mod.rs) | Hub-weite Tests nach [`controller/tests/`](../../crates/xbabel-app/src/controller/tests/): `boot`, `calendar`, `chats`, `calls`, `today`, `people`, `stage`, `slack`, `matrix`, `talk`, `plugin`, `palette`, `settings`, `hub` |
 | Conversation-Liste, Triage, Zeilen, Kanäle, Seiten | [`controller/chats/chat_list.rs`](../../crates/xbabel-app/src/controller/chats/chat_list.rs) | Typen bleiben in [`chats/mod.rs`](../../crates/xbabel-app/src/controller/chats/mod.rs) |
+| Sichtbarkeit einer Conversation (Webclient-Parität, ADR-0033) | [`controller/chats/chat_list.rs`](../../crates/xbabel-app/src/controller/chats/chat_list.rs) (`visible_conversations`, `conversation_in_web_window`) | Provider-Seite: `org_chat/org_message_io.rs` (`conversation_row_is_hidden`, `summary_from_conversation`), `org_chat/org_listing.rs` (angeheftet = `properties.favorite` oder Teams-Favoriten-Ordner), `personal_chat/personal_message.rs` (`hidden_in_teams`). Live gegen den Webclient: [`teams-live-probes.md`](teams-live-probes.md) |
 | Provider anbinden, Session-Specs, Health | [`controller/chats/chat_providers.rs`](../../crates/xbabel-app/src/controller/chats/chat_providers.rs) | — |
 | Tray, Hotkeys, Presence-Wahl, Fenster sichtbar | [`controller/chats/hub_tray.rs`](../../crates/xbabel-app/src/controller/chats/hub_tray.rs) | Plattform bleibt `linux_tray.rs` / `linux_hotkeys.rs` |
 | Verzeichnis-Suche und Dropdown | [`controller/chats/directory.rs`](../../crates/xbabel-app/src/controller/chats/directory.rs) | — |
@@ -38,7 +39,8 @@ Geschwister, die es noch nicht gibt, sind der Ort für den nächsten Change. Sie
 | Entwürfe | [`controller/drafts.rs`](../../crates/xbabel-app/src/controller/drafts.rs) | unter 1200. Vor dem Anhängen `wc -l` |
 | Settings-Fläche | [`controller/settings.rs`](../../crates/xbabel-app/src/controller/settings.rs) | unter 1200. Vor dem Anhängen `wc -l` |
 | Settings-Bereiche | [`controller/settings_areas.rs`](../../crates/xbabel-app/src/controller/settings_areas.rs) | unter 1200. Vor dem Anhängen `wc -l` |
-| Konto-Liste und Konto-Commit | [`controller/settings_accounts.rs`](../../crates/xbabel-app/src/controller/settings_accounts.rs) | Tests in `controller/settings_accounts_tests/`. Produktion bleibt diese Datei |
+| Konto-Liste und Konto-Commit | [`controller/settings_accounts.rs`](../../crates/xbabel-app/src/controller/settings_accounts.rs) | Tests in `controller/settings_accounts_tests/`. Erneut anmelden (Angebot, Formular, Commit, Google-Grant) nach `controller/settings_accounts/reauthentication.rs`, Tests in `settings_accounts_tests/reauth.rs`. Sonst bleibt Produktion diese Datei |
+| Abgelaufene Google-**Session**: Ablehnung des Grants festhalten (Zeit der ersten Ablehnung), angezeigte Zeile eines Sync-Fehlers, Sync-Status eines Kontos | [`controller/google_session.rs`](../../crates/xbabel-app/src/controller/google_session.rs) | Tests in `controller/google_session_tests.rs`. Ob Google den Grant ablehnt, entscheidet der Provider (`xbabel_calendar::google::is_refused_google_grant`) |
 | Settings-Katalog, Studio, Sync | `controller/settings_catalog.rs`, `settings_studio.rs`, `settings_sync.rs` | — |
 | Satzkatalog InterfaceLanguage | [`controller/interface_language/`](../../crates/xbabel-app/src/controller/interface_language/) | `copy_google.rs`, `copy_chat_accounts.rs`, `copy_calendar.rs`, `copy_teams.rs`, `copy_hub.rs`. Methodenname bleibt der Schlüssel |
 | Teams-Session, Start, Graph | [`controller/session_lifecycle.rs`](../../crates/xbabel-app/src/controller/session_lifecycle.rs) | Tests in `controller/session_lifecycle_tests/`. Produktion bleibt diese Datei |
@@ -51,12 +53,14 @@ Geschwister, die es noch nicht gibt, sind der Ort für den nächsten Change. Sie
 | Verhalten | Datei | Geschwister, sobald eingefroren |
 | --- | --- | --- |
 | Fenster, Rail, Topbar | [`main.rs`](../../crates/xbabel-app/src/main.rs) | Hyprland/X11/Tray-Klicks: [`shell_window.rs`](../../crates/xbabel-app/src/shell_window.rs) |
+| Sekunden-Tick (Hintergrund-Refresh, Tray-/Hotkey-Eingaben, Repaint) | [`hub_tick.rs`](../../crates/xbabel-app/src/hub_tick.rs) | — |
 | Check, MCP, Prozessstart | [`process_cmd.rs`](../../crates/xbabel-app/src/process_cmd.rs) | — |
 | Chat-Liste und Chat-Verlauf | [`ui_calendar/chat_list_column.rs`](../../crates/xbabel-app/src/ui_calendar/chat_list_column.rs), [`ui_calendar/chat_thread.rs`](../../crates/xbabel-app/src/ui_calendar/chat_thread.rs) | Suche und Inspector: `ui_calendar/chats.rs` |
 | Calls-Seite | [`ui_calendar/calls.rs`](../../crates/xbabel-app/src/ui_calendar/calls.rs) | — |
 | Today-Seite | [`ui_calendar/today.rs`](../../crates/xbabel-app/src/ui_calendar/today.rs), [`ui_calendar/today_slot.rs`](../../crates/xbabel-app/src/ui_calendar/today_slot.rs) | — |
 | Kalendergitter | [`ui_calendar/grids.rs`](../../crates/xbabel-app/src/ui_calendar/grids.rs), [`ui_calendar/week.rs`](../../crates/xbabel-app/src/ui_calendar/week.rs) | `render_center` bleibt in `ui_calendar/center.rs` |
 | Settings-Konten | [`ui_settings/accounts.rs`](../../crates/xbabel-app/src/ui_settings/accounts.rs) | Seitenrahmen: `ui_settings/studio.rs`. Onboarding-Formular: `ui_settings/studio_cards.rs` |
+| Google-Browser-Anmeldung (Loopback, PKCE, Token-Tausch), gemeinsam für Verbinden und «Erneut anmelden» | [`ui_settings/google_sign_in.rs`](../../crates/xbabel-app/src/ui_settings/google_sign_in.rs) | Speichern des Grants bleibt im Hub: `controller/settings_accounts/reauthentication.rs` |
 | Call-Cockpit | [`ui_call_cockpit/dial.rs`](../../crates/xbabel-app/src/ui_call_cockpit/dial.rs) | Medienbühne: `ui_call_cockpit/media.rs`. Widgets: `ui_call_cockpit/widgets.rs` |
 | Personen, Entwürfe, Palette, Stage | `ui_people.rs`, `ui_drafts.rs`, `ui_palette.rs`, `ui_stage.rs` | — |
 | Fläche, Tokens, Schrift, Chrome | [`surface/mod.rs`](../../crates/xbabel-app/src/surface/mod.rs) | Tokens: `surface/chrome.rs`, `calendar.rs`, `conversation.rs`, `today.rs`, `drafts.rs`, `settings.rs`, `calls.rs` |
@@ -71,11 +75,11 @@ Ein UI-Change, der eine Element-Id oder den Baum ändert, ist kein reiner Schnit
 | --- | --- | --- |
 | Domain-Typen | [`xbabel-core/src/domain.rs`](../../crates/xbabel-core/src/domain.rs) | keiner. Katalog, von der Decke ausgenommen |
 | Provider-Traits | [`xbabel-core/src/contracts.rs`](../../crates/xbabel-core/src/contracts.rs) | — |
-| Diagnose-Log | [`xbabel-core/src/diagnostics.rs`](../../crates/xbabel-core/src/diagnostics.rs) | das angefasste Stück nach `diagnostics/<topic>.rs` |
+| Diagnose-Log | [`xbabel-core/src/diagnostics.rs`](../../crates/xbabel-core/src/diagnostics.rs) | Tests in `diagnostics/tests.rs`. Das angefasste Stück nach `diagnostics/<topic>.rs` |
 | SQLite-Cache | [`xbabel-store/src/sqlite.rs`](../../crates/xbabel-store/src/sqlite.rs) | unter 1200. Vor dem Anhängen `wc -l` |
-| Teams Org ChatProvider | [`xbabel-teams/src/org_chat/mod.rs`](../../crates/xbabel-teams/src/org_chat/mod.rs) | Mapping: `org_message.rs` und `org_message_io.rs`. Directory-Transport: `org_directory.rs` |
+| Teams Org ChatProvider | [`xbabel-teams/src/org_chat/mod.rs`](../../crates/xbabel-teams/src/org_chat/mod.rs) | Mapping: `org_message.rs` und `org_message_io.rs`. Seite 1, Listen-Flags und Favoriten-Ordner: `org_listing.rs`. Directory-Transport: `org_directory.rs` |
 | Teams Org CallProvider | [`xbabel-teams/src/org_call.rs`](../../crates/xbabel-teams/src/org_call.rs) | Live-Adapter und Fake bleiben zwei Typen. Der angefasste Adapter zieht in `org_call_live.rs` oder `org_call_fake.rs` |
-| Teams Personal Chat | [`xbabel-teams/src/personal_chat.rs`](../../crates/xbabel-teams/src/personal_chat.rs) | Kurzprofile (Titel, E-Mail, **Avatar** eines Consumer-**Participant**): Kindmodul `personal_chat/profiles.rs`. Mapping: derselbe Schnitt wie Org, erst wenn der Change es anfasst: `personal_message.rs` |
+| Teams Personal Chat | [`xbabel-teams/src/personal_chat.rs`](../../crates/xbabel-teams/src/personal_chat.rs) | Kurzprofile (Titel, E-Mail, **Avatar** eines Consumer-**Participant**): Kindmodul `personal_chat/profiles.rs`. CSA-Zeilen → **Conversation**-Summary (inkl. Weglassen versteckter/leerer Chats): Kindmodul `personal_chat/personal_message.rs` |
 | Teams Personal Call, Session, Presence | `personal_call.rs`, `session.rs`, `org_presence.rs`, `org_realtime.rs` | — |
 | Org-Call-Tests, Paging-Tests, Personal-List-Tests | `xbabel-teams/tests/org_call.rs`, `org_conversation_paging.rs`, `personal_list_and_gate.rs` | der nächste Test in eine neue Datei mit dem engeren Verhalten, nicht ans Ende |
 | Kalender, Mail, Slack, Matrix, Talk, SIP, Babelfish | je `src/` der Crate | eine Crate, ein Provider. Eine Datei über 900 Zeilen vor dem Anhängen messen |

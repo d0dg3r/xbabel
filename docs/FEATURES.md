@@ -1,6 +1,6 @@
 # xbabel — Feature-Inventar & Status-Tracker
 
-> **Stand:** 2026-12-07 · **Branch:** `main` (keine offenen `feat/*`-Branches oder Zusatz-Worktrees)
+> **Stand:** 2026-12-08 · **Branch:** `main`
 > **Live-Seam-Quelle:** [docs/specs/README.md](specs/README.md) · **Domänenvokabular:** [GLOSSARY.md](../GLOSSARY.md) · **Architektur:** [docs/adr/](adr/)
 
 ---
@@ -9,10 +9,10 @@
 
 | Kennzahl | Stand | Quelle |
 | :--- | :--- | :--- |
-| **Spezifikationen (`docs/specs/*/spec.md`)** | **45 / 45 fertig (`done`)** | [docs/specs/README.md](specs/README.md) |
+| **Spezifikationen (`docs/specs/*/spec.md`)** | **44 / 44 fertig (`done`)** | [docs/specs/README.md](specs/README.md) |
 | **Umsetzungs-Tickets (`docs/specs/*/issues/*.md`)** | **264 / 264 abgeschlossen (`done`)** | Alle Ticket-Dateien unter `docs/specs/` |
-| **Aktive Feature-Branches / Worktrees** | **0 offen** (`main` sauber) | `git branch --list 'feat/*'`, `git worktree list` |
-| **Architekturentscheidungen (ADRs)** | **34 ADRs** (`0001`–`0032`, ohne `0031`, inkl. Doppelnummern `0019`/`0021`/`0029`) | [docs/adr/](adr/) |
+| **Aktive Feature-Branches / Worktrees** | **2 offen** (`feat/presence-publication`: Presence-Publikation an Teams Org und Obsidian-Craft für die restlichen Screens, noch ohne PR; `feat/google-session-renewal`: Spec und Tickets) | `git branch --list 'feat/*'`, `git worktree list` |
+| **Architekturentscheidungen (ADRs)** | **35 ADRs** (`0001`–`0033`, ohne `0031`, inkl. Doppelnummern `0019`/`0021`/`0029`) | [docs/adr/](adr/) |
 | **Workspace-Crates** | **13 Crates** (`xbabel-app` bindet alle 12 Bibliotheks-Crates ein) + **3 In-Tree Teams-Engine-Crates** | [Cargo.toml](../Cargo.toml) |
 
 **Pflege-Hinweis:** Diese Datei fasst den verifizierten Ist-Stand aus Specs, Tickets, ADRs und Code zusammen und wird beim Abschluss jeder Spec verbindlich aktualisiert (siehe [issue-tracker.md](agents/issue-tracker.md)). `scripts/check-agent-guardrails.sh` prüft automatisch, dass kein Spec-Slug aus [docs/specs/README.md](specs/README.md) hier fehlt. Neue Ideen können direkt ganz unten in der **Wunschliste / Neue Ideen (Backlog)** ergänzt werden.
@@ -53,11 +53,13 @@ Diese vier Punkte stehen als Nächstes an (`P1` = Jetzt, `P2` = Danach, `P3` = S
 - [x] **Multi-Source Kalender-Sync** — Gleichzeitige Synchronisation von CalDAV/iCloud, schreibgeschützten ICS-Feeds, Google Calendar (OAuth PKCE) und Outlook/Microsoft-Graph-Kalendern mit Deduplizierung zu **UnifiedEvent**s, **Context**-Farbcodes und Standard-**CalendarSource** pro **Context** ([hub-calendar-stage](specs/hub-calendar-stage/spec.md), [settings-account-sources](specs/settings-account-sources/spec.md), [xbabel-calendar](../crates/xbabel-calendar/src/lib.rs))
 - [x] **Kalenderansichten, Konflikterkennung, RSVP & Event-Editor** — Tages-, Wochen- und Monatsansicht, Konfliktmarkierung, Inline-Inspektor mit RSVP-Aktionen sowie Erstellen/Bearbeiten von Terminen auf beschreibbaren **CalendarSource**s ([hub-calendar-stage](specs/hub-calendar-stage/spec.md), [ui_calendar](../crates/xbabel-app/src/ui_calendar/week.rs))
 - [x] **Smart-Join MeetingStage & Erinnerungen** — Automatische Plattform-Erkennung (Google Meet, Zoom, Jitsi, Nextcloud Talk, BigBlueButton, Teams) mit eingebetteter, isolierter **MeetingStage** im **Hub** und zeitgesteuerten Erinnerungs-Bannern unter Beachtung der **QuietHours** ([hub-calendar-stage](specs/hub-calendar-stage/spec.md), [work-chats-nextcloud-talk](specs/work-chats-nextcloud-talk/spec.md), [ADR-0003](adr/0003-hybrid-calling-and-meeting-stage.md), [xbabel-stage](../crates/xbabel-stage/src/lib.rs), [ui_stage.rs](../crates/xbabel-app/src/ui_stage.rs))
+- [x] **Google-Session erneuern** — Abgelaufener Google-Grant (`invalid_grant`) erscheint als «Anmeldung nötig» mit klarem Satz statt rohem JSON, «Erneut anmelden» öffnet den Browser-Login (gemeinsam mit dem Verbinden) und ersetzt nur das Refresh-Token, und ein nach 7 Tagen oder mehr abgelehnter Grant nennt den OAuth-Status «Testing» als Ursache ([google-session-renewal](specs/google-session-renewal/spec.md), [google_session.rs](../crates/xbabel-app/src/controller/google_session.rs), [google_sign_in.rs](../crates/xbabel-app/src/ui_settings/google_sign_in.rs))
 
 ### 4. Chats, Gruppen & Channels
 
 - [x] **Getrennte Listen für Chats, Gruppen & Channels** — Drei eigene Rail-Sektionen für Direct/Bot-**Conversation**s, Gruppen/**MeetingChat**s und Teams-Org-**Channel**s mit jeweils eigenem Auswahl- und Filterzustand, Pro-Stream-Darstellung, Tastatur-Triage (`J`/`K`, `Alle | Ungelesen | @Erwähnt`), expliziter *«Antworten als»*-Identitätsleiste, **CodeBlock**-Darstellung und togglebarem **Context Inspector** (`Ctrl+.`) ([chats-groups-channels](specs/chats-groups-channels/spec.md), [hub-obsidian-craft](specs/hub-obsidian-craft/spec.md), [ADR-0029](adr/0029-chats-groups-and-channels-rail.md), [chats.rs](../crates/xbabel-app/src/ui_calendar/chats.rs))
 - [x] **Teams Org & Personal Chat (In-Tree Engine & Parität)** — Fensterlose Teams-**Session** ohne Klartext-Tokens auf Disk; Direct-Titel immer vom Gegenüber (mit E-Mail-Anzeige aus `UserProfiles`/CSA), `Du:`/`You:`-Vorschau, serverseitiges Gelesen-Markieren, ältere Nachrichten nachladen, begrenztes **Conversation**-Archiv, Live-**Presence**-Abo & -Refresh, Bearbeiten, Löschen, Reaktionen, Tippen, Lesebestätigungen, Zitat-Antworten, Erwähnungen, Bilder, GIFs, Link-Vorschauen, gecachte Profilfotos, Pins/Stumm/Ausblenden, **ScheduledMessage**s und Personal-Aktualisierung ([teams-chat-calls](specs/teams-chat-calls/spec.md), [teams-page-bridge](specs/teams-page-bridge/spec.md), [teams-session-without-a-window](specs/teams-session-without-a-window/spec.md), [teams-library-provider](specs/teams-library-provider/spec.md), [conversation-list-archive](specs/conversation-list-archive/spec.md), [teams-parity](specs/teams-parity/spec.md), [ADR-0004](adr/0004-multi-account-contexts-and-auth.md), [ADR-0015](adr/0015-teams-session-without-a-window.md), [ADR-0021](adr/0021-in-tree-teams-engine.md), [ADR-0022](adr/0022-bounded-conversation-list-archive.md), [xbabel-teams](../crates/xbabel-teams/src/lib.rs))
+- [x] **Chat-Liste wie im Teams-Webclient** — In Teams gelöschte (`clearHistoryTime`), versteckte und leere **Conversation**s (Org: jeder Art) verlassen die Liste auf Org und Personal; der Cache vergisst, was der **Provider** nicht mehr liefert; Chats ohne Aktivität seit 183 Tagen verschwinden, angeheftete bleiben (Org: `properties.favorite` oder Teams-Favoriten-Ordner); Live-Probe `scripts/dev/teams-list-parity.sh` ([conversation-list-web-parity](specs/conversation-list-web-parity/spec.md), [ADR-0033](adr/0033-conversation-list-follows-the-teams-web-window.md), [chat_list.rs](../crates/xbabel-app/src/controller/chats/chat_list.rs))
 - [x] **Work Chats — Matrix** — In-Tree-`ChatProvider` auf Basis von `matrix-sdk` mit SQLite-State, E2EE-Fallback-Anzeige, einheitlicher **Conversation**-Liste, Gelesen-Markierung und Klartext-Versand ([work-chats-matrix](specs/work-chats-matrix/spec.md), [ADR-0009](adr/0009-matrix-chat-provider.md), [xbabel-matrix](../crates/xbabel-matrix/src/lib.rs))
 - [x] **Work Chats — Slack** — In-Tree-`ChatProvider` über Slack Web API mit OAuth-Loopback-PKCE und Token-Paste, einheitlicher Liste, Gelesen-Markierung und Klartext-Versand ([work-chats-slack](specs/work-chats-slack/spec.md), [ADR-0011](adr/0011-slack-chat-provider.md), [xbabel-slack](../crates/xbabel-slack/src/lib.rs))
 - [x] **Work Chats — Nextcloud Talk** — In-Tree-`ChatProvider` über Spreed OCS API mit App-Passwort, einheitlicher Liste, Gelesen-Markierung, Klartext-Versand und polierter **MeetingStage**-Integration ([work-chats-nextcloud-talk](specs/work-chats-nextcloud-talk/spec.md), [ADR-0012](adr/0012-nextcloud-talk-chat-provider.md), [xbabel-talk](../crates/xbabel-talk/src/lib.rs))
@@ -97,7 +99,7 @@ Diese vier Punkte stehen als Nächstes an (`P1` = Jetzt, `P2` = Danach, `P3` = S
 
 ## In Arbeit / Teilweise umgesetzt
 
-**Aktive Specs, Tickets & Branches:** Aktuell **0 offene Specs**, **0 offene Tickets** und **0 aktive `feat/*`-Branches** — alle 39 Spezifikationen (242 Tickets) sind abgeschlossen und auf `main` gemergt.
+**Aktive Specs, Tickets & Branches:** Auf `main` sind alle 44 Spezifikationen (264 Tickets) abgeschlossen. Laufende Arbeit liegt auf den Branches im Status-Dashboard.
 
 Die folgenden Bereiche sind im **Hub** bereits mit Fundament/Regelwerk umgesetzt, haben aber laut Specs/ADRs noch eine explizit offene zweite Ausbaustufe:
 
@@ -134,6 +136,9 @@ Die folgenden Bereiche sind im **Hub** bereits mit Fundament/Regelwerk umgesetzt
 - [ ] `[P2]` **Presence-Steuerung im Hub selbst** — Fallback-Steuerung im Hauptfenster, falls kein System-Tray-Dienst läuft ([tray-window](specs/tray-window/spec.md))
 - [ ] `[P3]` **Erweiterte Hub-Einstellungen** — Autostart, konfigurierbares Sync-Intervall, Zeitzonen-Wahl und feingranulare Benachrichtigungstöne pro **Account** ([settings-account-lifecycle](specs/settings-account-lifecycle/spec.md), [settings-hub-call-devices](specs/settings-hub-call-devices/spec.md))
 - [ ] `[P3]` **Erweiterte IPC-Plugin-Schnittstellen** — Optionale Out-of-Process-Plugins auch für **Call**, Kalender und **Presence** neben `ChatProvider` ([ipc-chat-plugins](specs/ipc-chat-plugins/spec.md))
+
+### Notizen & Wissensablage (Meeting-Notizen)
+- [ ] `[P2]` **Meeting-Notizen mit externen Notiz-Tools** — Während eines **Call**s oder einer **MeetingStage** direkt aus dem **Hub** Notizen schreiben und in ein angebundenes Notiz-Tool ablegen: Obsidian (lokaler Vault, Markdown-Datei pro Termin), Nextcloud (Notes-App / WebDAV), weitere Notiz-Apps (z. B. Joplin, Logseq, Standard-Markdown-Ordner). Notiz wird mit dem **UnifiedEvent** und den **Participant**s verknüpft (Titel, Datum, **Participant**s als Frontmatter/Vorlage) und ist später aus Kalender, **Today** und **Person** wieder auffindbar. Noch ohne Spec/ADR — vor Umsetzung `/grill-with-docs` → `/to-spec`.
 
 ### Bewusster Anti-Scope (nicht geplant)
 

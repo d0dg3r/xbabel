@@ -1,0 +1,6 @@
+[env]
+# aws-lc-sys links a system AWS-LC when it finds one (e.g. the libcrypto-awslc package under
+# /usr/lib/aws-lc). Its `-lcrypto` then resolves to OpenSSL's /usr/lib/libcrypto.so, and
+# xbabel-app fails to link (undefined CBB_init, CRYPTO_chacha_20, …). Always build the
+# vendored, symbol-prefixed copy instead.
+AWS_LC_SYS_USE_SYSTEM = "0"

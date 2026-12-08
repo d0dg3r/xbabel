@@ -1,0 +1,87 @@
+//! The Hub's one-second tick: background refreshes, tray and hotkey input, and the repaint decision.
+
+use super::*;
+
+impl XbabelHubView {
+    /// One pass of the one-second tick. `ticks` counts passes since the Hub started.
+    pub(crate) fn hub_tick(&mut self, ticks: u64, cx: &mut Context<Self>) {
+        let now = Local::now();
+        let day_changed = local_day_changed(self.noted_local_day, now);
+        if day_changed {
+            self.noted_local_day = now.date_naive();
+        }
+        let mut repaint_hub_window = false;
+        if self.hub.ask_conversation_list() {
+            repaint_hub_window = true;
+        }
+        let inbox_changed = self.hub.refresh_stream(now.hour() as u8);
+        let directory_changed = self.hub.refresh_search();
+        if HubController::personal_listing_poll_due(ticks) {
+            self.hub.refresh_personal_conversations();
+        }
+        self.hub.request_missing_direct_presence();
+        let presence_changed = self.hub.apply_background_direct_presence();
+        self.hub.request_open_thread_media();
+        self.poll_manual_news_feed_refresh(cx);
+        let media_changed = self.apply_background_chat_media();
+        self.poll_background_avatars(cx);
+        if inbox_changed || directory_changed || presence_changed || media_changed {
+            cx.notify();
+        }
+        if self.hub.active_stage().is_some()
+            || self.hub.call_video_account().is_some()
+            || self.hub.call_banner().is_some()
+            || ticks.is_multiple_of(30)
+            || day_changed
+        {
+            repaint_hub_window = true;
+        }
+        if ticks.is_multiple_of(15) {
+            self.poll_and_notify_reminders(cx);
+        }
+        let shell_decisions = apply_status_notifier_clicks(self);
+        let mut menu_show = false;
+        let mut end_process = false;
+        for row in linux_tray::take_status_notifier_rows() {
+            if matches!(row, xbabel_core::TrayMenuRow::PresenceChoice { .. }) {
+                repaint_hub_window = true;
+            }
+            match self.hub.choose_tray_row(&row) {
+                Ok(Some(xbabel_core::TrayShellRequest::Show)) => menu_show = true,
+                Ok(Some(xbabel_core::TrayShellRequest::EndProcess)) => {
+                    end_process = true;
+                }
+                Ok(None) | Err(_) => {}
+            }
+        }
+        if menu_show {
+            self.hub
+                .apply_window_visibility(xbabel_core::TrayPointerDecision::Show);
+            self.window_focused = true;
+        }
+        for id in linux_hotkeys::take_portal_shortcut_presses() {
+            let _ = self.hub.dispatch_hotkey(id);
+        }
+        linux_hotkeys::apply_portal_grant(&mut self.hub);
+        self.hub.sync_tray();
+        let showed_hub_window = menu_show
+            || shell_decisions
+                .iter()
+                .any(|decision| matches!(decision, xbabel_core::TrayPointerDecision::Show));
+        let entity_id = cx.entity_id();
+        let _ = cx.with_window(entity_id, |window, cx| {
+            if menu_show {
+                apply_hub_window_on_shell(window, cx, xbabel_core::TrayPointerDecision::Show);
+            }
+            for decision in shell_decisions {
+                apply_hub_window_on_shell(window, cx, decision);
+            }
+        });
+        if end_process {
+            cx.quit();
+        }
+        if self.hub.hub_window_visible() && (repaint_hub_window || showed_hub_window) {
+            cx.notify();
+        }
+    }
+}
