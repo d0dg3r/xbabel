@@ -6,7 +6,7 @@
 
 **Touches:** `crates/xbabel-jitsi/`, `crates/xbabel-core/src/domain.rs`, `crates/xbabel-app/src/controller/call_cockpit.rs`, `crates/xbabel-app/src/controller/chats/call_media.rs`, `crates/xbabel-app/src/ui_call_cockpit/media.rs`
 
-**Status:** ready-for-agent
+**Status:** claimed
 
 - [ ] **Provider** `xbabel-jitsi`: MUC presence (nick, `SourceInfo`) yields **Participant** join, leave, mute and camera events; the bridge `DominantSpeakerEndpointChangeEvent` yields the dominant speaker; remote video tracks are reported as `CallMediaSurface` tiles keyed by **Participant**.
 - [ ] **Provider** `xbabel-jitsi`: our presence carries `jitsi_participant_codecList` (VP8 first), and the bridge channel sends `ReceiverVideoConstraints` for the tile size.
