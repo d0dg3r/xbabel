@@ -895,7 +895,7 @@ impl HubController {
             let Some(token) = token else {
                 continue;
             };
-            if install_runtime_graph_token(&mut *self.secrets, &account_id, &token).is_ok() {
+            if install_runtime_graph_token(&mut self.secrets, &account_id, &token).is_ok() {
                 renewed += 1;
             }
         }
@@ -1246,7 +1246,7 @@ impl HubController {
             self.teams_start_errors.insert(account_id, message);
         }
         for (account_id, token) in tokens {
-            let _ = install_runtime_graph_token(&mut *self.secrets, &account_id, &token);
+            let _ = install_runtime_graph_token(&mut self.secrets, &account_id, &token);
         }
     }
 }
