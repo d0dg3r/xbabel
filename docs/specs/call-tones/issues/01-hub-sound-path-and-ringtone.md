@@ -6,7 +6,7 @@
 
 **Touches:** `crates/xbabel-app/src/controller/call_tones.rs` (new), `crates/xbabel-app/src/controller/hub_call_devices.rs`, `crates/xbabel-app/src/computer_call_devices.rs`, `crates/xbabel-app/src/controller/chats/call_from_chat.rs`, `crates/xbabel-app/src/controller/chats/call_media.rs`, `crates/xbabel-app/src/controller/chats/mod.rs`, `crates/xbabel-app/src/controller/mod.rs`
 
-**Status:** ready-for-agent
+**Status:** claimed
 
 - [ ] While an incoming **Call** rings, the **Hub** notification sound is on, and **QuietHours** for the active **Context** do not apply, `HubController` asks the stand-in computer to play the **Ringtone** on the saved **HubCallDevices** speaker.
 - [ ] With no saved speaker, `HubController` asks for the **Ringtone** on the system default.
