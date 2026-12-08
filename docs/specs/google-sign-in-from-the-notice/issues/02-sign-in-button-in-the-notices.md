@@ -6,10 +6,10 @@
 
 **Touches:** `crates/xbabel-app/src/controller/google_session.rs`, `crates/xbabel-app/src/controller/google_session_tests.rs`, `crates/xbabel-app/src/ui_settings/accounts.rs`, `crates/xbabel-app/src/ui_calendar/center.rs`
 
-**Status:** ready-for-agent
+**Status:** done
 
-- [ ] **Hub**: an expired Google **Account** has a sign-in offer with its id and name; the offers follow the configuration order.
-- [ ] **Hub**: a Google **Account** with only a non-refusal sync error, and an **Account** after a successful sign-in again, have no offer.
-- [ ] **Hub**: the detail card's **Account** reports whether it has an offer.
-- [ ] Shell: the yellow banner and the calendar notice render the button with the «Erneut anmelden» action label; a click runs the browser sign-in the card action runs.
-- [ ] `./scripts/check-agent-guardrails.sh` and `./scripts/quality-gate.sh` are green.
+- [x] **Hub**: an expired Google **Account** has a sign-in offer with its id and name; the offers follow the configuration order.
+- [x] **Hub**: a Google **Account** with only a non-refusal sync error, and an **Account** after a successful sign-in again, have no offer.
+- [x] **Hub**: the detail card's **Account** reports whether it has an offer.
+- [x] Shell: the yellow banner and the calendar notice render the button with the «Erneut anmelden» action label; a click runs the browser sign-in the card action runs.
+- [x] `./scripts/check-agent-guardrails.sh` and `./scripts/quality-gate.sh` are green.

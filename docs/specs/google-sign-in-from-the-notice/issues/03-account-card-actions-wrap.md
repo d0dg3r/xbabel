@@ -6,7 +6,7 @@
 
 **Touches:** `crates/xbabel-app/src/ui_settings/accounts.rs`
 
-**Status:** ready-for-agent
+**Status:** done
 
-- [ ] Shell: no action is clipped by the card's right edge in a **Settings** window of 1200 px width; checked by hand in a running **Hub**.
-- [ ] `./scripts/check-agent-guardrails.sh` and `./scripts/quality-gate.sh` are green.
+- [x] Shell: no action is clipped by the card's right edge in a **Settings** window of 1200 px width; checked by hand in a running **Hub**.
+- [x] `./scripts/check-agent-guardrails.sh` and `./scripts/quality-gate.sh` are green.

@@ -1,6 +1,6 @@
 # Feature Spec: Google Sign-In from the Notice
 
-**Status:** ready-for-agent
+**Status:** done
 
 Follows [google-session-renewal](../google-session-renewal/spec.md).
 
