@@ -186,3 +186,38 @@ fn a_teams_org_link_still_joins_the_org_call_beside_the_jitsi_provider() {
     assert!(opened.borrow().is_empty(), "stage must stay closed");
     assert!(log.borrow().is_empty(), "Teams must not reach Jitsi");
 }
+
+#[test]
+fn the_reserved_jitsi_account_is_not_a_settings_account() {
+    let (hub, _log, _opened) = boot_jitsi_hub(two_teams_config());
+
+    let listed: Vec<AccountId> = hub
+        .settings_account_groups()
+        .into_iter()
+        .flat_map(|group| group.accounts)
+        .map(|summary| summary.account_id)
+        .collect();
+
+    assert_eq!(
+        listed,
+        vec![
+            AccountId("teams:org:1".into()),
+            AccountId("teams:personal:2".into())
+        ]
+    );
+    assert_eq!(hub.settings_account_count(), 2);
+}
+
+#[test]
+fn the_onboarding_catalog_offers_no_jitsi_entry() {
+    let (hub, _log, _opened) = boot_jitsi_hub(HubConfig::default());
+
+    let titles: Vec<String> = hub
+        .settings_onboarding_catalog()
+        .into_iter()
+        .map(|entry| entry.title.to_lowercase())
+        .collect();
+
+    assert_eq!(titles.len(), 14);
+    assert!(titles.iter().all(|title| !title.contains("jitsi")));
+}
