@@ -293,7 +293,6 @@ impl HubController {
             }
             alert = Some(self.receive_incoming_call(&account_id, local_hour));
         }
-        self.queued_ringtone = self.call_ringtone();
         let ended: Vec<AccountId> = self
             .call_providers
             .iter_mut()
@@ -376,12 +375,13 @@ impl HubController {
                 desktop: false,
             };
         }
+        // The hour comes first: the banner change asks for the Ringtone, and Quiet Hours read it.
+        self.ringing_local_hour = Some(local_hour);
         // Busy Account still shows the offer; accept ends the active Call, reject leaves it.
         self.set_call_banner(Some(CallBanner {
             account_id: account_id.clone(),
             state: CallState::RingingIncoming,
         }));
-        self.ringing_local_hour = Some(local_hour);
         self.call.incoming_on_stage = false;
         let context = self
             .config

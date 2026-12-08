@@ -1,0 +1,302 @@
+use super::*;
+use std::cell::RefCell;
+use std::rc::Rc;
+use xbabel_core::{DeviceChoice, SipTransport};
+use xbabel_store::SqliteHubStore;
+
+/// What the stand-in computer was asked to do, in order.
+#[derive(Debug, Clone, PartialEq, Eq)]
+enum Heard {
+    Play(CallSound, DeviceChoice),
+    Stop,
+    /// The **DeviceCheck** let go of its devices.
+    Released,
+}
+
+/// A computer that records sound requests. It opens no sound card.
+struct ListeningComputer {
+    log: Rc<RefCell<Vec<Heard>>>,
+}
+
+impl ComputerCallDeviceSource for ListeningComputer {
+    fn list(&mut self) -> ComputerCallDeviceList {
+        ComputerCallDeviceList {
+            microphones: vec![xbabel_core::AudioDevice {
+                index: 1,
+                key: "mic-usb".into(),
+                name: "USB Mic".into(),
+            }],
+            monitors_of_outputs: Vec::new(),
+            speakers: vec![xbabel_core::AudioDevice {
+                index: 2,
+                key: "spk-usb".into(),
+                name: "USB Headset".into(),
+            }],
+            cameras: Vec::new(),
+        }
+    }
+
+    fn release_check(&mut self) {
+        self.log.borrow_mut().push(Heard::Released);
+    }
+
+    fn play_call_sound(&mut self, playback: &CallSoundPlayback) {
+        self.log
+            .borrow_mut()
+            .push(Heard::Play(playback.sound, playback.speaker.clone()));
+    }
+
+    fn stop_call_sound(&mut self) {
+        self.log.borrow_mut().push(Heard::Stop);
+    }
+}
+
+/// A Hub with one SIP **Account** and the listening computer installed.
+fn listening_hub() -> (HubController, AccountId, Rc<RefCell<Vec<Heard>>>) {
+    let store = SqliteHubStore::open_in_memory().expect("store");
+    let mut hub = HubController::boot_with_secrets(
+        HubConfig::default(),
+        None,
+        Box::new(store),
+        Box::new(xbabel_store::InMemorySecretStore::default()),
+    )
+    .expect("boot");
+    hub.add_sip_account(
+        "Home",
+        "sip:pbx.example.test",
+        "1001",
+        "pw",
+        ContextKind::Work,
+        SipTransport::Udp,
+    )
+    .expect("sip");
+    let account_id = hub.config().sip_endpoints[0].account_id.clone();
+    let log = Rc::new(RefCell::new(Vec::new()));
+    hub.install_computer_call_devices(Box::new(ListeningComputer {
+        log: Rc::clone(&log),
+    }));
+    (hub, account_id, log)
+}
+
+/// Rings with an offer the **Provider** can later end by ring id.
+fn ring_with_offer(hub: &mut HubController, account_id: &AccountId) {
+    let offer = xbabel_core::IncomingCallOffer {
+        ring_id: 7,
+        caller: xbabel_core::Participant {
+            id: "ada".into(),
+            display_name: "Ada".into(),
+            email: None,
+        },
+        conversation_id: None,
+        video: false,
+        is_group: false,
+        subject: None,
+    };
+    hub.receive_incoming_call_offer(account_id, offer, 10);
+}
+
+/// The **Provider** ends ring 7 with `kind`.
+fn end_ring(hub: &mut HubController, account_id: &AccountId, kind: xbabel_core::CallEndKind) {
+    hub.apply_call_event(
+        account_id.clone(),
+        xbabel_core::CallEvent::RingEnded {
+            ring_id: 7,
+            kind,
+            answered_by: None,
+        },
+    );
+}
+
+#[test]
+fn a_ringing_call_asks_the_computer_for_the_ringtone_on_the_saved_speaker() {
+    let (mut hub, account_id, log) = listening_hub();
+    hub.set_hub_call_speaker(DeviceChoice::Device("spk-usb".into()))
+        .expect("save speaker");
+    hub.receive_incoming_call(&account_id, 10);
+    assert_eq!(
+        log.borrow().as_slice(),
+        [Heard::Play(
+            CallSound::Ringtone,
+            DeviceChoice::Device("spk-usb".into())
+        )]
+    );
+}
+
+#[test]
+fn with_no_saved_speaker_the_ringtone_plays_on_the_system_default() {
+    let (mut hub, account_id, log) = listening_hub();
+    hub.receive_incoming_call(&account_id, 10);
+    assert_eq!(
+        log.borrow().as_slice(),
+        [Heard::Play(
+            CallSound::Ringtone,
+            DeviceChoice::SystemDefault
+        )]
+    );
+}
+
+#[test]
+fn answering_stops_the_ringtone_and_no_other_sound_follows() {
+    let (mut hub, account_id, log) = listening_hub();
+    hub.receive_incoming_call(&account_id, 10);
+    hub.answer_call(&account_id).expect("answer");
+    assert_eq!(
+        log.borrow().as_slice(),
+        [
+            Heard::Play(CallSound::Ringtone, DeviceChoice::SystemDefault),
+            Heard::Stop
+        ]
+    );
+}
+
+#[test]
+fn declining_stops_the_ringtone_and_no_other_sound_follows() {
+    let (mut hub, account_id, log) = listening_hub();
+    hub.receive_incoming_call(&account_id, 10);
+    hub.reject_call(&account_id).expect("decline");
+    assert_eq!(
+        log.borrow().as_slice(),
+        [
+            Heard::Play(CallSound::Ringtone, DeviceChoice::SystemDefault),
+            Heard::Stop
+        ]
+    );
+}
+
+#[test]
+fn a_missed_call_stops_the_ringtone_and_no_other_sound_follows() {
+    let (mut hub, account_id, log) = listening_hub();
+    hub.receive_incoming_call(&account_id, 10);
+    hub.apply_call_event(account_id, xbabel_core::CallEvent::State(CallState::Ended));
+    assert_eq!(
+        log.borrow().as_slice(),
+        [
+            Heard::Play(CallSound::Ringtone, DeviceChoice::SystemDefault),
+            Heard::Stop
+        ]
+    );
+}
+
+#[test]
+fn a_call_answered_elsewhere_stops_the_ringtone_and_no_other_sound_follows() {
+    let (mut hub, account_id, log) = listening_hub();
+    ring_with_offer(&mut hub, &account_id);
+    end_ring(
+        &mut hub,
+        &account_id,
+        xbabel_core::CallEndKind::AnsweredElsewhere,
+    );
+    assert_eq!(
+        log.borrow().as_slice(),
+        [
+            Heard::Play(CallSound::Ringtone, DeviceChoice::SystemDefault),
+            Heard::Stop
+        ]
+    );
+}
+
+#[test]
+fn a_forwarded_call_stops_the_ringtone_and_no_other_sound_follows() {
+    let (mut hub, account_id, log) = listening_hub();
+    ring_with_offer(&mut hub, &account_id);
+    end_ring(&mut hub, &account_id, xbabel_core::CallEndKind::Forwarded);
+    assert_eq!(
+        log.borrow().as_slice(),
+        [
+            Heard::Play(CallSound::Ringtone, DeviceChoice::SystemDefault),
+            Heard::Stop
+        ]
+    );
+}
+
+#[test]
+fn with_the_notification_sound_off_a_ringing_call_asks_for_no_sound() {
+    let (mut hub, account_id, log) = listening_hub();
+    hub.set_hub_call_speaker(DeviceChoice::Device("spk-usb".into()))
+        .expect("save speaker");
+    let work = hub.config().work_quiet_hours.clone();
+    let personal = hub.config().personal_quiet_hours.clone();
+    hub.set_hub_notification_sound(false).expect("sound off");
+    hub.receive_incoming_call(&account_id, 10);
+    assert!(log.borrow().is_empty());
+    assert_eq!(hub.config().work_quiet_hours, work);
+    assert_eq!(hub.config().personal_quiet_hours, personal);
+    assert_eq!(
+        hub.hub_call_devices().speaker,
+        DeviceChoice::Device("spk-usb".into())
+    );
+}
+
+#[test]
+fn inside_quiet_hours_a_ringing_call_asks_for_no_sound() {
+    let (mut hub, account_id, log) = listening_hub();
+    hub.receive_incoming_call(&account_id, 22);
+    assert!(log.borrow().is_empty());
+    assert!(hub.hub_notification_sound());
+}
+
+#[test]
+fn mute_answer_and_hangup_dispatch_while_the_ringtone_plays() {
+    use xbabel_core::HotkeyId;
+
+    let (mut hub, account_id, log) = listening_hub();
+    hub.receive_incoming_call(&account_id, 10);
+    assert_eq!(
+        log.borrow().as_slice(),
+        [Heard::Play(
+            CallSound::Ringtone,
+            DeviceChoice::SystemDefault
+        )]
+    );
+    hub.dispatch_hotkey(HotkeyId::Mute)
+        .expect("mute while ringing");
+    assert!(hub.is_call_muted());
+    hub.dispatch_hotkey(HotkeyId::Answer)
+        .expect("answer while ringing");
+    assert_eq!(
+        hub.call_banner().map(|banner| banner.state),
+        Some(CallState::Connected)
+    );
+    hub.dispatch_hotkey(HotkeyId::Hangup)
+        .expect("hangup while active");
+    assert!(hub.call_banner().is_none());
+}
+
+#[test]
+fn mute_answer_and_hangup_dispatch_while_the_ringtone_is_silenced() {
+    use xbabel_core::HotkeyId;
+
+    let (mut hub, account_id, log) = listening_hub();
+    hub.set_hub_notification_sound(false).expect("sound off");
+    hub.receive_incoming_call(&account_id, 10);
+    assert!(log.borrow().is_empty());
+    hub.dispatch_hotkey(HotkeyId::Mute)
+        .expect("mute while ringing");
+    assert!(hub.is_call_muted());
+    hub.dispatch_hotkey(HotkeyId::Answer)
+        .expect("answer while ringing");
+    assert_eq!(
+        hub.call_banner().map(|banner| banner.state),
+        Some(CallState::Connected)
+    );
+    hub.dispatch_hotkey(HotkeyId::Hangup)
+        .expect("hangup while active");
+    assert!(hub.call_banner().is_none());
+}
+
+#[test]
+fn a_call_ringing_during_a_device_check_releases_the_check_before_the_ringtone() {
+    let (mut hub, account_id, log) = listening_hub();
+    hub.open_devices_page().expect("Geräte opens");
+    hub.start_device_check();
+    assert!(hub.device_check().running);
+    hub.receive_incoming_call(&account_id, 10);
+    assert!(!hub.device_check().running);
+    assert_eq!(
+        log.borrow().as_slice(),
+        [
+            Heard::Released,
+            Heard::Play(CallSound::Ringtone, DeviceChoice::SystemDefault)
+        ]
+    );
+}

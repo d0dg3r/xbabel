@@ -1,41 +1,6 @@
 use super::*;
 
 impl HubController {
-    /// The one ringtone the Hub ships, on the saved speaker, while a Call is ringing.
-    #[cfg_attr(not(test), allow(dead_code))]
-    pub fn call_ringtone(&self) -> Option<CallRingtone> {
-        let ringing = self
-            .call
-            .call_banner
-            .as_ref()
-            .is_some_and(|banner| banner.state == CallState::RingingIncoming);
-        if !ringing || !self.hub_notification_sound() {
-            return None;
-        }
-        let account_id = self.call.call_banner.as_ref()?.account_id.clone();
-        let hour = self.ringing_local_hour?;
-        let context = self
-            .config
-            .accounts
-            .iter()
-            .find(|account| account.id == account_id)
-            .map(|account| account.context)
-            .unwrap_or(ContextKind::Work);
-        if !self.quiet_allows(context, hour) {
-            return None;
-        }
-        Some(CallRingtone {
-            speaker: self.hub_call_devices().speaker,
-            samples: HUB_RINGTONE_SAMPLES,
-        })
-    }
-
-    /// Tone queued by the Hub poll for the saved speaker. Empty until that poll runs.
-    #[cfg_attr(not(test), allow(dead_code))]
-    pub fn queued_call_ringtone(&self) -> Option<CallRingtone> {
-        self.queued_ringtone.clone()
-    }
-
     pub fn mute_call(&mut self, account_id: &AccountId, muted: bool) -> Result<(), ProviderError> {
         self.call_provider_mut(account_id)?.set_muted(muted)?;
         self.call.call_muted = muted;
