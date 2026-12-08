@@ -1,10 +1,64 @@
-//! Org newest page and list flags: which Conversations chatsvc lists, and which of them are
-//! pinned, muted or hidden. New Teams keeps Favorites in the CSA folder «Favorites» as well
-//! as in `properties.favorite`; both count as pinned (ADR-0033 window exemption).
+//! Org Conversation pages and list flags: which Conversations chatsvc lists on the newest page
+//! and on each `backwardLink` page, and which of them are pinned, muted or hidden. New Teams
+//! keeps Favorites in the CSA folder «Favorites» as well as in `properties.favorite`; both count
+//! as pinned (ADR-0033 window exemption).
 
 use super::*;
 
 impl TeamsOrgLibraryChat {
+    /// Follow one `backwardLink` inside the adapter. The Hub does not pass a page number.
+    pub(super) fn follow_backward_link(&self) -> Result<Vec<ConversationSummary>, ProviderError> {
+        let paging = self
+            .paging
+            .as_ref()
+            .ok_or_else(|| ProviderError::new("keine weitere Org-Conversation-Seite"))?;
+        let (page, url) = {
+            let state = paging.state.lock().expect("Org-Paging");
+            let url = state
+                .next_url
+                .clone()
+                .ok_or_else(|| ProviderError::new("keine weitere Org-Conversation-Seite"))?;
+            (state.pages_loaded + 1, url)
+        };
+        let transport = paging.transport.clone();
+        let region = paging.region.clone();
+        let account_id = self.account_id.clone();
+        let my_user_id = self.my_user_id.clone();
+        let (summaries, next_url, activity, list_flags) =
+            run_on_runtime(&paging.runtime, move || async move {
+                let page = ChatListing::with_transport(transport.clone(), &region)
+                    .page(&url)
+                    .await
+                    .map_err(|err| ProviderError::new(err.to_string()))?;
+                let mut summaries = summaries_from_conversations(
+                    &page.conversations,
+                    &account_id,
+                    ContextKind::Work,
+                    &my_user_id,
+                );
+                enrich_direct_emails(
+                    transport.clone(),
+                    &region,
+                    &page.conversations,
+                    &mut summaries,
+                    &my_user_id,
+                )
+                .await?;
+                enrich_missing_titles(transport, &region, &mut summaries, &my_user_id).await?;
+                let activity: Vec<(String, i64)> =
+                    last_message_epochs(&page.conversations).collect();
+                let list_flags = list_flags_from_rows(&page.conversations);
+                Ok((summaries, page.next_url, activity, list_flags))
+            })?;
+        let mut state = paging.state.lock().expect("Org-Paging");
+        state.pages_loaded = page;
+        state.next_url = next_url;
+        state.older.extend(summaries.iter().cloned());
+        state.activity.extend(activity);
+        state.list_flags.extend(list_flags);
+        Ok(summaries)
+    }
+
     /// Pin, mute, and hide flags for a Hub list test when no live page is attached.
     pub fn with_list_flags(mut self, flags: Vec<(String, bool, bool, bool)>) -> Self {
         self.list_flags_override = flags

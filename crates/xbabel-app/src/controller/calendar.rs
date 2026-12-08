@@ -757,6 +757,19 @@ impl HubController {
     }
 }
 
+impl HubController {
+    /// Tooltip for one Calendar period step, in the active **InterfaceLanguage**.
+    pub fn calendar_step_label(&self, step: crate::surface::CalendarStep) -> &'static str {
+        use crate::surface::CalendarStep;
+        match (self.interface_language, step) {
+            (InterfaceLanguage::German, CalendarStep::Previous) => "Zurück",
+            (InterfaceLanguage::German, CalendarStep::Next) => "Weiter",
+            (InterfaceLanguage::English, CalendarStep::Previous) => "Previous",
+            (InterfaceLanguage::English, CalendarStep::Next) => "Next",
+        }
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -766,6 +779,19 @@ mod tests {
     const NEW_YORK_EDGE_EPOCH: i64 = 1_781_490_600;
     /// 2026-06-14 23:30 UTC is 2026-06-15 01:30 in Europe/Zurich (CEST).
     const ZURICH_EDGE_EPOCH: i64 = 1_781_479_800;
+
+    #[test]
+    fn calendar_step_labels_follow_the_interface_language() {
+        use crate::surface::CalendarStep;
+
+        let mut hub = hub_with_zone("Europe/Zurich");
+        assert_eq!(hub.calendar_step_label(CalendarStep::Previous), "Zurück");
+        assert_eq!(hub.calendar_step_label(CalendarStep::Next), "Weiter");
+        hub.set_interface_language(InterfaceLanguage::English)
+            .expect("english");
+        assert_eq!(hub.calendar_step_label(CalendarStep::Previous), "Previous");
+        assert_eq!(hub.calendar_step_label(CalendarStep::Next), "Next");
+    }
 
     #[test]
     fn calendar_stage_reports_mini_month_sources_and_a_seven_day_grid_in_the_hub_zone() {

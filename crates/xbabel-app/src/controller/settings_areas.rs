@@ -15,6 +15,24 @@ pub enum SettingsArea {
     HubBackup,
 }
 
+impl SettingsArea {
+    /// The Lucide icon that leads this area's row in the **Settings** navigation.
+    pub fn icon(self) -> crate::surface::LucideIcon {
+        use crate::surface::LucideIcon;
+        match self {
+            Self::Accounts => LucideIcon::Users,
+            Self::Devices => LucideIcon::Mic,
+            Self::Notifications => LucideIcon::Bell,
+            Self::Startup => LucideIcon::Power,
+            Self::Sync => LucideIcon::RefreshCw,
+            Self::NewsFeeds => LucideIcon::Rss,
+            Self::Hub => LucideIcon::Settings,
+            Self::Babelfish => LucideIcon::Sparkles,
+            Self::HubBackup => LucideIcon::FileText,
+        }
+    }
+}
+
 /// How a **Settings** area lays out its page.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum SettingsPageShape {
@@ -447,6 +465,31 @@ impl HubController {
 mod tests {
     use super::*;
     use xbabel_store::SqliteHubStore;
+
+    #[test]
+    fn every_settings_area_leads_with_its_own_icon() {
+        use crate::surface::LucideIcon;
+
+        let icons = [
+            (SettingsArea::Accounts, LucideIcon::Users),
+            (SettingsArea::Devices, LucideIcon::Mic),
+            (SettingsArea::Notifications, LucideIcon::Bell),
+            (SettingsArea::Startup, LucideIcon::Power),
+            (SettingsArea::Sync, LucideIcon::RefreshCw),
+            (SettingsArea::NewsFeeds, LucideIcon::Rss),
+            (SettingsArea::Hub, LucideIcon::Settings),
+            (SettingsArea::Babelfish, LucideIcon::Sparkles),
+            (SettingsArea::HubBackup, LucideIcon::FileText),
+        ];
+        for (area, icon) in icons {
+            assert_eq!(area.icon(), icon, "{area:?}");
+        }
+        for (index, (area, _)) in icons.iter().enumerate() {
+            for (other, _) in &icons[index + 1..] {
+                assert_ne!(area.icon(), other.icon(), "{area:?} and {other:?}");
+            }
+        }
+    }
 
     #[test]
     fn english_settings_areas_carry_subtitles_and_count_badges() {

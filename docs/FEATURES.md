@@ -9,10 +9,10 @@
 
 | Kennzahl | Stand | Quelle |
 | :--- | :--- | :--- |
-| **Spezifikationen (`docs/specs/*/spec.md`)** | **44 / 44 fertig (`done`)** | [docs/specs/README.md](specs/README.md) |
-| **Umsetzungs-Tickets (`docs/specs/*/issues/*.md`)** | **264 / 264 abgeschlossen (`done`)** | Alle Ticket-Dateien unter `docs/specs/` |
-| **Aktive Feature-Branches / Worktrees** | **2 offen** (`feat/presence-publication`: Presence-Publikation an Teams Org und Obsidian-Craft für die restlichen Screens, noch ohne PR; `feat/google-session-renewal`: Spec und Tickets) | `git branch --list 'feat/*'`, `git worktree list` |
-| **Architekturentscheidungen (ADRs)** | **35 ADRs** (`0001`–`0033`, ohne `0031`, inkl. Doppelnummern `0019`/`0021`/`0029`) | [docs/adr/](adr/) |
+| **Spezifikationen (`docs/specs/*/spec.md`)** | **47 / 47 fertig (`done`)** | [docs/specs/README.md](specs/README.md) |
+| **Umsetzungs-Tickets (`docs/specs/*/issues/*.md`)** | **274 / 274 abgeschlossen (`done`)** | Alle Ticket-Dateien unter `docs/specs/` |
+| **Aktive Feature-Branches / Worktrees** | **0 offen** (`main` sauber) | `git branch --list 'feat/*'`, `git worktree list` |
+| **Architekturentscheidungen (ADRs)** | **36 ADRs** (`0001`–`0033`, inkl. Doppelnummern `0019`/`0021`/`0029`) | [docs/adr/](adr/) |
 | **Workspace-Crates** | **13 Crates** (`xbabel-app` bindet alle 12 Bibliotheks-Crates ein) + **3 In-Tree Teams-Engine-Crates** | [Cargo.toml](../Cargo.toml) |
 
 **Pflege-Hinweis:** Diese Datei fasst den verifizierten Ist-Stand aus Specs, Tickets, ADRs und Code zusammen und wird beim Abschluss jeder Spec verbindlich aktualisiert (siehe [issue-tracker.md](agents/issue-tracker.md)). `scripts/check-agent-guardrails.sh` prüft automatisch, dass kein Spec-Slug aus [docs/specs/README.md](specs/README.md) hier fehlt. Neue Ideen können direkt ganz unten in der **Wunschliste / Neue Ideen (Backlog)** ergänzt werden.
@@ -23,9 +23,9 @@
 
 Diese vier Punkte stehen als Nächstes an (`P1` = Jetzt, `P2` = Danach, `P3` = Später):
 
-- [ ] `[P1]` **Obsidian-Craft-Feinschliff für die restlichen Haupt-Screens** — Kalender, Chats, Gruppen/Kanäle, Personen und Settings auf dasselbe visuelle & interaktive Niveau wie **Call** Cockpit und **Today** heben ([hub-obsidian-craft](specs/hub-obsidian-craft/spec.md))
+- [x] `[P1]` **Obsidian-Craft-Feinschliff für die restlichen Haupt-Screens** — Personen mit Kopfzeile, Zähler, Zeilenkarten, Verzeichnis-Gruppe und ruhigen Leerzuständen; Kalender-Chevrons; Chats/Gruppen/Kanäle mit Sektions-Icon, Ungelesen-Pill und Icon-Buttons; Settings-Navigation mit Icons und Champagne-Balken ([obsidian-remaining-screens](specs/obsidian-remaining-screens/spec.md), [hub-obsidian-craft](specs/hub-obsidian-craft/spec.md))
 - [x] `[P1]` **Befehlspalette: Chats, Kanäle und Personen** — `Ctrl+K` findet gecachte **Conversation**s, Teams-Org-**Channel**s und **Person**s und öffnet die bestehende Zeile ([command-palette-search](specs/command-palette-search/spec.md))
-- [ ] `[P1]` **Presence-Publikation an Provider** — Netzwerk-Schreibpfad (`PresenceProvider`-Publikation an Teams/Graph/weitere Provider) für die bestehende **Hub**-Presence-Regel ([tray-window](specs/tray-window/spec.md), [ADR-0027](adr/0027-one-presence-choice-for-publishing-accounts.md))
+- [x] `[P1]` **Presence-Publikation an Teams Org** — Die Tray-Wahl (Available/Busy/Away/Offline) geht über den Teams-Presence-Dienst (`forceavailability`) der laufenden Org-**Session** ins Netz; die eigene **Presence** wird beim Anhängen gelesen ([presence-publication](specs/presence-publication/spec.md), [ADR-0027](adr/0027-one-presence-choice-for-publishing-accounts.md), [ADR-0031](adr/0031-org-presence-is-forced-availability.md))
 
 ---
 
@@ -103,7 +103,7 @@ Diese vier Punkte stehen als Nächstes an (`P1` = Jetzt, `P2` = Danach, `P3` = S
 
 Die folgenden Bereiche sind im **Hub** bereits mit Fundament/Regelwerk umgesetzt, haben aber laut Specs/ADRs noch eine explizit offene zweite Ausbaustufe:
 
-- [ ] `[P1]` **Presence-Publikation an Provider** — Die **Hub**-Regel und das Tray-Menü (einheitliche **Presence**-Wahl + automatisches `InCall`) sind fertig, aber der eigentliche Netzwerk-Schreibpfad (`PresenceProvider`-Publikation an Teams/Graph/weitere Provider) ist noch offen ([tray-window](specs/tray-window/spec.md), [ADR-0027](adr/0027-one-presence-choice-for-publishing-accounts.md))
+- [ ] `[P2]` **Presence-Publikation für weitere Provider** — Teams Org publiziert ([presence-publication](specs/presence-publication/spec.md)); Teams Personal (Consumer-Endpunkt unerforscht), Slack, Matrix, Nextcloud Talk und SIP bleiben übersprungen, wie ADR-0027 es erlaubt ([ADR-0027](adr/0027-one-presence-choice-for-publishing-accounts.md))
 - [ ] `[P2]` **Teams Personal Vollparität** — Personal 1:1 Audio-**Call**s, Klingeln, CSA-Chat, **Presence** und erforschte CSA-Aktionen funktionieren; noch offen sind Personal-Gruppen-**Call**s, geplante Personal-Meetings als nativer **Call** (bleiben bis Capture auf **MeetingStage**), Screen-Share als Abschlusskriterium, mehrseitiges Personal-Archiv sowie noch nicht erforschte Personal-Endpunkte ([teams-personal-1to1-calling](specs/teams-personal-1to1-calling/spec.md), [teams-personal-1to1-ring](specs/teams-personal-1to1-ring/spec.md), [conversation-list-archive](specs/conversation-list-archive/spec.md), [teams-parity](specs/teams-parity/spec.md))
 - [ ] `[P3]` **Plattform-Parität (Windows & macOS)** — Die Linux-Implementierung (StatusNotifier-Tray, XDG Global Shortcuts Portal, Linux Desktop Call Devices) ist vollständig; Windows- und macOS-Gegenstücke stehen noch aus ([telephony-live](specs/telephony-live/spec.md), [tray-window](specs/tray-window/spec.md), [desktop-call-devices](specs/desktop-call-devices/spec.md), [ADR-0002](adr/0002-rust-gpui-greenfield-and-linux-first.md))
 
@@ -129,7 +129,7 @@ Die folgenden Bereiche sind im **Hub** bereits mit Fundament/Regelwerk umgesetzt
 - [ ] `[P2]` **Nextcloud-Talk-Tiefe** — Dateien, Reaktionen, Bearbeiten, OIDC-/Loopback-Login und natives Talk-VoIP ([work-chats-nextcloud-talk](specs/work-chats-nextcloud-talk/spec.md))
 
 ### UI, Themes, Layout & Settings
-- [ ] `[P1]` **Obsidian-Craft-Feinschliff für restliche Haupt-Screens** — Kalender, Chats, Gruppen/Kanäle, Personen und Settings auf das optische & interaktive Niveau von **Call** Cockpit und **Today** heben ([hub-obsidian-craft](specs/hub-obsidian-craft/spec.md))
+- [x] `[P1]` **Obsidian-Craft-Feinschliff für restliche Haupt-Screens** — Personen, Kalender, Chats/Gruppen/Kanäle und Settings auf **Today**-/Cockpit-Niveau ([obsidian-remaining-screens](specs/obsidian-remaining-screens/spec.md))
 - [ ] `[P2]` **Echte Profilbilder (Welle 2: Matrix, Slack, Nextcloud Talk)** — Weitere Provider (`mxc://`, Slack `image_72`/Team-Icons, OCS-Avatare) an die bestehende `AvatarCache`-Pipeline anbinden ([avatars-and-channel-logos](specs/avatars-and-channel-logos/spec.md))
 - [ ] `[P3]` **Light Theme** — Helles Theme auf denselben semantischen Obsidian-Craft-Token-Rollen ([hub-obsidian-craft](specs/hub-obsidian-craft/spec.md), [ADR-0025](adr/0025-obsidian-craft-surface-system.md))
 - [ ] `[P2]` **Layout Phase 2** — Benutzer-ziehbare Panel-Splitter, Kalender-Wochen/Monats-Spalten-Floors, DPI-/Fractional-Scaling-Feinschliff ([hub-shell-layout](specs/hub-shell-layout/spec.md), [column-scroll-contract](specs/column-scroll-contract/spec.md))

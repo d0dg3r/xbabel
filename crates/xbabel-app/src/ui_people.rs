@@ -27,35 +27,93 @@ impl XbabelHubView {
         let new_open = self.personen_new_open;
         let new_source = self.personen_new_source.clone();
         let sources = self.hub.switched_on_address_book_sources();
-        let mut list = v_flex()
-            .id("personen-list")
-            .w(px(320.))
-            .h_full()
+        let header = self.hub.personen_list_header();
+        let placeholder = self.hub.personen_list_placeholder();
+        let directory_heading = self.hub.personen_directory_heading();
+        let unread = surface::today_unread_surface();
+        let text_primary = surface_rgba(surface::ObsidianText::Primary.color());
+        let text_secondary = surface_rgba(surface::ObsidianText::Secondary.color());
+        let text_muted = surface_rgba(surface::ObsidianText::Muted.color());
+        let champagne = surface_rgba(surface::ObsidianAccent::Champagne.color());
+        let body_size = px(f32::from(self.step_size(surface::ShellStep::Body)));
+        let meta_size = px(f32::from(self.step_size(surface::ShellStep::Meta)));
+        let row_bg = surface_rgba(unread.row_bg);
+        let row_hover_bg = surface_rgba(unread.row_hover_bg);
+        let row_border = surface_rgba(unread.row_border);
+        let header_row = h_flex()
+            .id("personen-header")
+            .h(px(50.))
             .flex_none()
-            .overflow_y_scroll()
+            .px(px(14.))
+            .items_center()
+            .justify_between()
+            .border_b_1()
+            .border_color(surface_rgba(surface::ObsidianBorder::Subtle.color()))
             .child(
-                div()
-                    .id("personen-search")
-                    .px_2()
-                    .py_1()
-                    .child(Input::new(&self.personen_search_input)),
+                h_flex()
+                    .items_center()
+                    .gap(px(8.))
+                    .child(
+                        svg()
+                            .path(surface::LucideIcon::Users.asset_path())
+                            .size(px(15.))
+                            .text_color(text_secondary),
+                    )
+                    .child(
+                        div()
+                            .font_family("Inter")
+                            .text_size(px(14.))
+                            .font_weight(FontWeight::SEMIBOLD)
+                            .text_color(text_primary)
+                            .child(header.title),
+                    )
+                    .child(
+                        div()
+                            .px(px(7.))
+                            .py(px(1.))
+                            .rounded_full()
+                            .bg(surface_rgba(unread.muted_pill_bg))
+                            .border_1()
+                            .border_color(surface_rgba(unread.muted_pill_border))
+                            .font_family("JetBrains Mono")
+                            .text_size(px(11.))
+                            .font_weight(FontWeight::SEMIBOLD)
+                            .text_color(surface_rgba(unread.muted_pill_text))
+                            .child(header.count.to_string()),
+                    ),
             )
-            .child(Self::shell_action(
+            .child(self.obsidian_icon_button(
                 "personen-new",
+                surface::LucideIcon::UserPlus,
                 self.hub.personen_new_label(),
-                surface::ShellAction::OpenPerson,
-                &paints,
-                |this, _, cx| {
+                |this, _, _| {
                     this.personen_new_open = !this.personen_new_open;
                     this.personen_edit_source = None;
                     if !this.personen_new_open {
                         this.hub.cancel_new_person();
                         this.personen_new_source = None;
                     }
-                    cx.notify();
                 },
                 cx,
             ));
+        let mut list = v_flex()
+            .id("personen-list")
+            .w(px(320.))
+            .h_full()
+            .flex_none()
+            .overflow_y_scroll()
+            .bg(surface_rgba(surface::ObsidianElevation::Panel.color()))
+            .border_r_1()
+            .border_color(surface_rgba(surface::ObsidianBorder::Subtle.color()))
+            .child(header_row)
+            .child(
+                div()
+                    .id("personen-search")
+                    .px(px(10.))
+                    .py(px(8.))
+                    .child(Input::new(&self.personen_search_input)),
+            );
+        let mut rows_column = v_flex().px(px(10.)).pb(px(10.)).gap(px(6.));
         if new_open {
             list = list
                 .child(Input::new(&self.personen_write_name))
@@ -122,6 +180,7 @@ impl XbabelHubView {
                     .child(search_error),
             );
         }
+        let mut directory_heading_shown = false;
         for (index, row) in rows.into_iter().enumerate() {
             match row {
                 PersonenListEntry::Person(row) => {
@@ -134,82 +193,193 @@ impl XbabelHubView {
                                 &row.display_name,
                             ),
                             shape: surface::AvatarShape::Circle,
-                            size: px(26.),
-                            text_size: px(10.5),
-                            bg_override: None,
-                            border_override: None,
-                            text_color_override: None,
+                            size: px(34.),
+                            text_size: meta_size,
+                            bg_override: Some(surface_rgba(unread.avatar_bg)),
+                            border_override: Some(surface_rgba(unread.avatar_border)),
+                            text_color_override: Some(text_primary),
                         },
                     );
-                    let detail = row.emails_or_phones.join(", ");
-                    let label = if detail.is_empty() {
-                        row.display_name
-                    } else {
-                        format!("{}  {detail}", row.display_name)
-                    };
-                    list = list.child(h_flex().items_center().gap_2().child(avatar).child(
-                        Self::navigation_control(
-                            format!("personen-row-{index}"),
-                            label,
-                            active,
-                            move |this, _, cx| {
+                    let detail = row.emails_or_phones.first().cloned();
+                    rows_column = rows_column.child(
+                        h_flex()
+                            .id(("personen-row", index))
+                            .relative()
+                            .items_center()
+                            .gap(px(10.))
+                            .p(px(9.))
+                            .rounded(px(7.))
+                            .bg(row_bg)
+                            .border_1()
+                            .border_color(if active {
+                                surface_rgba(unread.count_pill_border)
+                            } else {
+                                row_border
+                            })
+                            .cursor_pointer()
+                            .hover(move |s| s.bg(row_hover_bg))
+                            .on_click(cx.listener(move |this, _, _, cx| {
                                 this.hub
                                     .choose_personen_row(&person_id, Utc::now().timestamp());
                                 cx.notify();
-                            },
-                            cx,
-                        ),
-                    ));
+                            }))
+                            .when(active, |card| {
+                                card.child(
+                                    div()
+                                        .absolute()
+                                        .left(px(0.))
+                                        .top(px(9.))
+                                        .bottom(px(9.))
+                                        .w(px(2.))
+                                        .rounded_full()
+                                        .bg(champagne),
+                                )
+                            })
+                            .child(avatar)
+                            .child(
+                                v_flex()
+                                    .flex_1()
+                                    .min_w_0()
+                                    .gap(px(2.))
+                                    .child(
+                                        div()
+                                            .font_family("Inter")
+                                            .text_size(body_size)
+                                            .font_weight(FontWeight::MEDIUM)
+                                            .text_color(text_primary)
+                                            .truncate()
+                                            .child(row.display_name),
+                                    )
+                                    .when_some(detail, |body, detail| {
+                                        body.child(
+                                            div()
+                                                .font_family("Inter")
+                                                .text_size(meta_size)
+                                                .text_color(text_muted)
+                                                .truncate()
+                                                .child(detail),
+                                        )
+                                    }),
+                            ),
+                    );
                 }
                 PersonenListEntry::Directory {
                     directory_person,
                     account_label,
                     offers_add,
                 } => {
-                    let label = format!("{}  {account_label}", directory_person.display_name);
+                    if !directory_heading_shown {
+                        directory_heading_shown = true;
+                        rows_column = rows_column.child(
+                            div()
+                                .id("personen-directory-heading")
+                                .pt(px(8.))
+                                .px(px(4.))
+                                .font_family("Inter")
+                                .text_size(px(11.))
+                                .font_weight(FontWeight::SEMIBOLD)
+                                .text_color(text_muted)
+                                .child(directory_heading.to_uppercase()),
+                        );
+                    }
                     let chat_person = directory_person.clone();
                     let call_person = directory_person.clone();
-                    list = list.child(Self::navigation_control(
-                        format!("personen-directory-{index}"),
-                        label,
-                        false,
-                        move |this, _, cx| {
-                            let _ = this.hub.open_personen_directory_chat(&chat_person);
-                            cx.notify();
+                    let add_person = directory_person.clone();
+                    let avatar = crate::ui_calendar::obsidian_avatar(
+                        crate::ui_calendar::ObsidianAvatarProps {
+                            image: None,
+                            initials: crate::ui_call_cockpit::call_participant_monogram(
+                                &directory_person.display_name,
+                            ),
+                            shape: surface::AvatarShape::Circle,
+                            size: px(30.),
+                            text_size: meta_size,
+                            bg_override: Some(surface_rgba(unread.avatar_bg)),
+                            border_override: Some(surface_rgba(unread.avatar_border)),
+                            text_color_override: Some(text_secondary),
                         },
-                        cx,
-                    ));
-                    let call_label = self.hub.chats_place_call_label().to_string();
-                    list = list.child(Self::navigation_control(
-                        format!("personen-directory-call-{index}"),
-                        call_label,
-                        false,
-                        move |this, _, cx| {
-                            let _ = this.hub.call_personen_directory_person(
-                                &call_person,
-                                xbabel_core::CallStartMedia::Audio,
-                            );
-                            cx.notify();
-                        },
-                        cx,
-                    ));
+                    );
+                    let mut actions = h_flex()
+                        .flex_none()
+                        .gap(px(4.))
+                        .child(self.obsidian_icon_button(
+                            format!("personen-directory-{index}"),
+                            surface::LucideIcon::MessageSquare,
+                            self.hub.neuer_chat_label(),
+                            move |this, _, _| {
+                                let _ = this.hub.open_personen_directory_chat(&chat_person);
+                            },
+                            cx,
+                        ))
+                        .child(self.obsidian_icon_button(
+                            format!("personen-directory-call-{index}"),
+                            surface::LucideIcon::Phone,
+                            self.hub.chats_place_call_label().to_string(),
+                            move |this, _, _| {
+                                let _ = this.hub.call_personen_directory_person(
+                                    &call_person,
+                                    xbabel_core::CallStartMedia::Audio,
+                                );
+                            },
+                            cx,
+                        ));
                     if offers_add {
-                        let add_person = directory_person.clone();
-                        list = list.child(Self::shell_action(
+                        actions = actions.child(self.obsidian_icon_button(
                             format!("personen-directory-add-{index}"),
+                            surface::LucideIcon::UserPlus,
                             self.hub.personen_add_label(),
-                            surface::ShellAction::OpenPerson,
-                            &paints,
-                            move |this, _, cx| {
+                            move |this, _, _| {
                                 let _ = this.hub.save_directory_person(&add_person);
-                                cx.notify();
                             },
                             cx,
                         ));
                     }
+                    rows_column = rows_column.child(
+                        h_flex()
+                            .id(("personen-directory-row", index))
+                            .items_center()
+                            .gap(px(10.))
+                            .p(px(8.))
+                            .rounded(px(7.))
+                            .border_1()
+                            .border_color(row_border)
+                            .hover(move |s| s.bg(row_hover_bg))
+                            .child(avatar)
+                            .child(
+                                v_flex()
+                                    .flex_1()
+                                    .min_w_0()
+                                    .gap(px(2.))
+                                    .child(
+                                        div()
+                                            .font_family("Inter")
+                                            .text_size(body_size)
+                                            .text_color(text_primary)
+                                            .truncate()
+                                            .child(directory_person.display_name.clone()),
+                                    )
+                                    .child(
+                                        div()
+                                            .font_family("Inter")
+                                            .text_size(meta_size)
+                                            .text_color(text_muted)
+                                            .truncate()
+                                            .child(account_label),
+                                    ),
+                            )
+                            .child(actions),
+                    );
                 }
             }
         }
+        if let Some(sentence) = placeholder {
+            rows_column = rows_column.child(self.obsidian_empty_state(
+                "personen-empty",
+                surface::LucideIcon::Users,
+                sentence,
+            ));
+        }
+        list = list.child(rows_column);
 
         h_flex()
             .id("personen-section")
@@ -223,7 +393,19 @@ impl XbabelHubView {
 
     pub(crate) fn render_person_sheet(&mut self, cx: &mut Context<Self>) -> impl IntoElement {
         let Some(sheet) = self.hub.person_sheet().cloned() else {
-            return div().id("person-sheet-empty");
+            let sentence = self.hub.person_sheet_placeholder().unwrap_or_default();
+            return div()
+                .id("person-sheet-empty")
+                .flex_1()
+                .h_full()
+                .flex()
+                .items_center()
+                .justify_center()
+                .child(self.obsidian_empty_state(
+                    "person-sheet-placeholder",
+                    surface::LucideIcon::Users,
+                    sentence,
+                ));
         };
         let shell = surface::page_shell(surface::ShellPage::PersonSheet);
         let card = surface_rgba(shell.card);

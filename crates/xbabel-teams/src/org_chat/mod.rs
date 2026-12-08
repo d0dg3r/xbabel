@@ -23,11 +23,12 @@ use xbabel_core::{
     ScheduledMessage, SessionHealth, TypingHint, split_message_code_blocks,
 };
 
-mod org_directory;
+pub(crate) mod org_directory;
 mod org_listing;
 mod org_message;
 mod org_message_io;
 mod org_photos;
+mod org_presence_publish;
 
 use org_directory::*;
 use org_listing::*;
@@ -85,6 +86,7 @@ pub struct TeamsOrgLibraryChat {
     live_directory: Option<OrgLiveDirectoryHandle>,
     /// Present after a chatsvc list fetch. Sync without this cursor does not offer older pages.
     paging: Option<OrgPaging>,
+    presence_publisher: Option<crate::org_presence::OrgPresencePublisher>,
     background_inbox: Arc<OrgBackgroundInbox>,
     background_directory: Arc<OrgBackgroundDirectory>,
     background_presence: Arc<OrgBackgroundPresence>,
@@ -129,6 +131,7 @@ impl TeamsOrgLibraryChat {
             read_receipts: Vec::new(),
             live_directory: None,
             paging: None,
+            presence_publisher: None,
             background_inbox: Arc::new(OrgBackgroundInbox::default()),
             background_directory: Arc::new(OrgBackgroundDirectory::default()),
             background_presence: Arc::new(OrgBackgroundPresence::default()),
@@ -417,6 +420,11 @@ impl TeamsOrgLibraryChat {
             .attach_live_team_layout(&session, &account_id)
             .await;
         provider.display_name = display_name.into();
+        provider.presence_publisher = Some(crate::org_presence::OrgPresencePublisher::for_session(
+            runtime.clone(),
+            session.clone(),
+            signed_in_mri,
+        ));
         provider.live_directory = Some(OrgLiveDirectoryHandle {
             runtime,
             transport: Arc::new(OrgSessionDirectoryTransport::new(session, identity)),
@@ -480,59 +488,6 @@ impl TeamsOrgLibraryChat {
     /// Re-request the newest Org conversations and reset the older cursor. A failed fetch leaves the cache.
     pub fn refresh_newest_conversations(&self) -> Result<Vec<ConversationSummary>, ProviderError> {
         self.refresh_first_page()
-    }
-
-    /// Follow one `backwardLink` inside the adapter. The Hub does not pass a page number.
-    fn follow_backward_link(&self) -> Result<Vec<ConversationSummary>, ProviderError> {
-        let paging = self
-            .paging
-            .as_ref()
-            .ok_or_else(|| ProviderError::new("keine weitere Org-Conversation-Seite"))?;
-        let (page, url) = {
-            let state = paging.state.lock().expect("Org-Paging");
-            let url = state
-                .next_url
-                .clone()
-                .ok_or_else(|| ProviderError::new("keine weitere Org-Conversation-Seite"))?;
-            (state.pages_loaded + 1, url)
-        };
-        let transport = paging.transport.clone();
-        let region = paging.region.clone();
-        let account_id = self.account_id.clone();
-        let my_user_id = self.my_user_id.clone();
-        let (summaries, next_url, activity, list_flags) =
-            run_on_runtime(&paging.runtime, move || async move {
-                let page = ChatListing::with_transport(transport.clone(), &region)
-                    .page(&url)
-                    .await
-                    .map_err(|err| ProviderError::new(err.to_string()))?;
-                let mut summaries = summaries_from_conversations(
-                    &page.conversations,
-                    &account_id,
-                    ContextKind::Work,
-                    &my_user_id,
-                );
-                enrich_direct_emails(
-                    transport.clone(),
-                    &region,
-                    &page.conversations,
-                    &mut summaries,
-                    &my_user_id,
-                )
-                .await?;
-                enrich_missing_titles(transport, &region, &mut summaries, &my_user_id).await?;
-                let activity: Vec<(String, i64)> =
-                    last_message_epochs(&page.conversations).collect();
-                let list_flags = list_flags_from_rows(&page.conversations);
-                Ok((summaries, page.next_url, activity, list_flags))
-            })?;
-        let mut state = paging.state.lock().expect("Org-Paging");
-        state.pages_loaded = page;
-        state.next_url = next_url;
-        state.older.extend(summaries.iter().cloned());
-        state.activity.extend(activity);
-        state.list_flags.extend(list_flags);
-        Ok(summaries)
     }
 }
 

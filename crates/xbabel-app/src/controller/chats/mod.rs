@@ -308,6 +308,13 @@ pub struct ChatTriageCounts {
     pub mentions: usize,
 }
 
+/// The **Chats**, **Groups**, or **Channels** list header: section icon and unread rows.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct ChatListHeader {
+    pub icon: crate::surface::LucideIcon,
+    pub unread_rows: usize,
+}
+
 /// One Chats list row: **Provider** micro-badge, avatar/initials, presence, Direct **Participant** email, and preview.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct ChatListRow {

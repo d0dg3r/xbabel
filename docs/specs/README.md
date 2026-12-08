@@ -52,5 +52,7 @@ Current specs:
 - [Command Palette Search](command-palette-search/spec.md)
 - [Conversation List Web Parity](conversation-list-web-parity/spec.md)
 - [Google Session Renewal](google-session-renewal/spec.md)
+- [Presence Publication to Teams Org](presence-publication/spec.md)
+- [Obsidian Craft Pass for the Remaining Main Screens](obsidian-remaining-screens/spec.md)
 
 See [docs/agents/issue-tracker.md](../agents/issue-tracker.md) for status conventions.
