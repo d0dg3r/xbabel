@@ -419,6 +419,16 @@ pub trait CallProvider {
         Err(ProviderError::unsupported("join_meeting"))
     }
 
+    /// Join a password-locked meeting as a native `Call`. The password is held in memory only.
+    /// Defaults to Unsupported.
+    fn join_meeting_with_password(
+        &mut self,
+        _meeting_url: &str,
+        _password: &str,
+    ) -> Result<(), ProviderError> {
+        Err(ProviderError::unsupported("join_meeting_with_password"))
+    }
+
     /// Tiles and shared screen for the Hub **Call** surface. Defaults to none.
     fn call_media(&self) -> Option<CallMediaSurface> {
         None

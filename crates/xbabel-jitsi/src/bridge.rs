@@ -4,12 +4,22 @@ use std::sync::Arc;
 use std::sync::atomic::AtomicU64;
 
 use tokio::sync::mpsc;
-use xbabel_core::{CallCommand, CallEvent, CallTarget, MeetingRefusal};
+use xbabel_core::{CallCommand, CallEvent, MeetingRefusal};
 
 use crate::deployment;
 use crate::meeting;
 use crate::ports::JitsiPorts;
 use crate::provider::JitsiJoinOptions;
+
+/// What the synchronous side asks of the async side.
+pub(crate) enum Order {
+    /// Join the meeting at `url`; a locked room needs its `password`, held in memory only.
+    Join {
+        url: String,
+        password: Option<String>,
+    },
+    Command(CallCommand),
+}
 
 pub(crate) fn spawn(
     runtime: &tokio::runtime::Handle,
@@ -17,15 +27,11 @@ pub(crate) fn spawn(
     options: JitsiJoinOptions,
     events: mpsc::UnboundedSender<CallEvent>,
     audio_in: Arc<AtomicU64>,
-) -> mpsc::UnboundedSender<CallCommand> {
-    let (cmd_tx, mut cmd_rx) = mpsc::unbounded_channel::<CallCommand>();
+) -> mpsc::UnboundedSender<Order> {
+    let (cmd_tx, mut cmd_rx) = mpsc::unbounded_channel::<Order>();
     runtime.spawn(async move {
-        while let Some(cmd) = cmd_rx.recv().await {
-            if let CallCommand::Dial {
-                target: CallTarget::Meeting { url, .. },
-                ..
-            } = cmd
-            {
+        while let Some(order) = cmd_rx.recv().await {
+            if let Order::Join { url, password } = order {
                 let Some(found) = discover(&ports, &url).await else {
                     // The origin serves no Jitsi `config.js`: not Jitsi.
                     meeting::refuse(&events, MeetingRefusal::Unavailable);
@@ -35,6 +41,7 @@ pub(crate) fn spawn(
                     &ports,
                     &options,
                     found,
+                    password.as_deref(),
                     &mut cmd_rx,
                     events.clone(),
                     audio_in.clone(),

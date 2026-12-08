@@ -6,12 +6,9 @@ use std::sync::atomic::{AtomicU64, Ordering};
 use std::time::Duration;
 
 use tokio::sync::mpsc;
-use xbabel_core::{
-    AccountId, CallCommand, CallEvent, CallProvider, CallStartMedia, CallState, CallTarget,
-    ProviderError,
-};
+use xbabel_core::{AccountId, CallCommand, CallEvent, CallProvider, CallState, ProviderError};
 
-use crate::bridge;
+use crate::bridge::{self, Order};
 use crate::ports::JitsiPorts;
 use calling::audio_io::AudioMode;
 
@@ -27,7 +24,7 @@ pub struct JitsiJoinOptions {
 /// Jitsi meeting as a native **Call**. Async work runs on the Tokio handle passed to `start`.
 pub struct JitsiCallProvider {
     account_id: AccountId,
-    commands: mpsc::UnboundedSender<CallCommand>,
+    commands: mpsc::UnboundedSender<Order>,
     events: mpsc::UnboundedReceiver<CallEvent>,
     state: Option<CallState>,
     muted: bool,
@@ -61,8 +58,12 @@ impl JitsiCallProvider {
     }
 
     fn send_command(&self, command: CallCommand) -> Result<(), ProviderError> {
+        self.send_order(Order::Command(command))
+    }
+
+    fn send_order(&self, order: Order) -> Result<(), ProviderError> {
         self.commands
-            .send(command)
+            .send(order)
             .map_err(|_| ProviderError::new("Jitsi-Bridge geschlossen"))
     }
 
@@ -71,6 +72,21 @@ impl JitsiCallProvider {
             self.state,
             Some(CallState::Connected | CallState::Dialing | CallState::RingingIncoming)
         )
+    }
+
+    fn join(&mut self, meeting_url: &str, password: Option<String>) -> Result<(), ProviderError> {
+        if self.live() {
+            return Err(ProviderError::new(
+                xbabel_core::call_messages::ALREADY_ACTIVE,
+            ));
+        }
+        self.send_order(Order::Join {
+            url: meeting_url.to_owned(),
+            password,
+        })?;
+        self.state = Some(CallState::Dialing);
+        self.muted = false;
+        Ok(())
     }
 
     fn apply_event(&mut self, event: &CallEvent) {
@@ -109,24 +125,15 @@ impl CallProvider for JitsiCallProvider {
     }
 
     fn join_meeting(&mut self, meeting_url: &str) -> Result<(), ProviderError> {
-        if self.live() {
-            return Err(ProviderError::new(
-                xbabel_core::call_messages::ALREADY_ACTIVE,
-            ));
-        }
-        self.send_command(CallCommand::Dial {
-            target: CallTarget::Meeting {
-                url: meeting_url.to_owned(),
-                conversation_id: None,
-                tenant_id: None,
-                organizer_id: None,
-                meeting_data_json: None,
-            },
-            media: CallStartMedia::Audio,
-        })?;
-        self.state = Some(CallState::Dialing);
-        self.muted = false;
-        Ok(())
+        self.join(meeting_url, None)
+    }
+
+    fn join_meeting_with_password(
+        &mut self,
+        meeting_url: &str,
+        password: &str,
+    ) -> Result<(), ProviderError> {
+        self.join(meeting_url, Some(password.to_owned()))
     }
 
     fn hangup(&mut self) -> Result<(), ProviderError> {

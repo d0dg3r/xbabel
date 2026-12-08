@@ -8,6 +8,7 @@ use tokio::sync::mpsc;
 use xbabel_core::{CallCommand, CallEvent, CallState, MeetingRefusal};
 
 use crate::answer::answer_to_jingle;
+use crate::bridge::Order;
 use crate::caps;
 use crate::deployment::Deployment;
 use crate::login::{Xmpp, login};
@@ -57,7 +58,8 @@ pub(crate) async fn run(
     ports: &JitsiPorts,
     options: &JitsiJoinOptions,
     deployment: Deployment,
-    commands: &mut mpsc::UnboundedReceiver<CallCommand>,
+    password: Option<&str>,
+    commands: &mut mpsc::UnboundedReceiver<Order>,
     events: mpsc::UnboundedSender<CallEvent>,
     audio_in: Arc<AtomicU64>,
 ) {
@@ -86,7 +88,7 @@ pub(crate) async fn run(
     if let Err(refusal) = meeting.request_conference(options).await {
         return refuse(&meeting.events, refusal);
     }
-    meeting.xmpp.send(meeting.presence(true));
+    meeting.xmpp.send(meeting.join_presence(password));
     meeting.serve(commands).await;
 }
 
@@ -135,15 +137,24 @@ impl Meeting {
         format!("{}/{}", self.deployment.room_jid(), self.xmpp.endpoint_id())
     }
 
-    /// Our MUC presence: caps, `SourceInfo` with the mute state, nick. `join` adds the MUC `<x>`.
-    fn presence(&self, join: bool) -> String {
+    /// The MUC join: our presence with the MUC `<x>`, carrying the room password if there is one.
+    fn join_presence(&self, password: Option<&str>) -> String {
+        let mut x = B::new("x").a("xmlns", ns::MUC);
+        if let Some(password) = password {
+            x = x.c(B::new("password").t(password));
+        }
+        self.presence(Some(x))
+    }
+
+    /// Our MUC presence: caps, `SourceInfo` with the mute state, nick. A join adds the MUC `<x>`.
+    fn presence(&self, join: Option<B>) -> String {
         let ep = self.xmpp.endpoint_id();
         let source_info = format!(r#"{{"{ep}-a0":{{"muted":{}}}}}"#, self.muted);
         let mut p = B::new("presence")
             .a("xmlns", ns::CLIENT)
             .a("to", self.muc_jid());
-        if join {
-            p = p.c(B::new("x").a("xmlns", ns::MUC));
+        if let Some(x) = join {
+            p = p.c(x);
         }
         p.c(B::new("stats-id").t("xbabel"))
             .c(B::new("c")
@@ -160,7 +171,7 @@ impl Meeting {
     }
 
     /// Serve the joined room until the meeting ends.
-    async fn serve(&mut self, commands: &mut mpsc::UnboundedReceiver<CallCommand>) {
+    async fn serve(&mut self, commands: &mut mpsc::UnboundedReceiver<Order>) {
         let mut stats = tokio::time::interval(STATS_EVERY);
         loop {
             tokio::select! {
@@ -187,7 +198,13 @@ impl Meeting {
                         self.update_sources(|r| r.apply_source_map(&message)).await;
                     }
                 }
-                cmd = commands.recv() => {
+                order = commands.recv() => {
+                    let cmd = match order {
+                        Some(Order::Command(cmd)) => Some(cmd),
+                        // A second join while this meeting runs is refused by the provider.
+                        Some(Order::Join { .. }) => continue,
+                        None => None,
+                    };
                     match cmd {
                         Some(CallCommand::SetMuted(muted)) => self.set_muted(muted),
                         Some(CallCommand::SelectInput(choice)) => {
@@ -257,7 +274,7 @@ impl Meeting {
         if let Some(jingle) = &self.media {
             jingle.session.set_muted(muted);
         }
-        self.xmpp.send(self.presence(false));
+        self.xmpp.send(self.presence(None));
         let _ = self.events.send(CallEvent::Muted(muted));
     }
 

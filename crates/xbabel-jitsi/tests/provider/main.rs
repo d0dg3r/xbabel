@@ -8,5 +8,6 @@ mod controls;
 mod discovery;
 mod join;
 mod muc;
+mod password;
 mod refusals;
 mod session;
