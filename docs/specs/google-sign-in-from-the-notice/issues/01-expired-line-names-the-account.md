@@ -6,9 +6,9 @@
 
 **Touches:** `crates/xbabel-app/src/controller/google_session.rs`, `crates/xbabel-app/src/controller/google_session_tests.rs`, `crates/xbabel-app/src/controller/settings_accounts/reauthentication.rs`, `crates/xbabel-app/src/controller/settings_accounts_tests/reauth.rs`
 
-**Status:** ready-for-agent
+**Status:** done
 
-- [ ] **Hub**: a Google **Account** whose **CalendarSource**s carry no email reads «Die Google-Anmeldung von <Account name> ist abgelaufen …».
-- [ ] **Hub**: a Google **Account** with an email keeps the email in the line.
-- [ ] **Hub**: the re-authentication form of a Google **Account** without an email carries the **Account** name as its identity.
-- [ ] `./scripts/check-agent-guardrails.sh` and `./scripts/quality-gate.sh` are green.
+- [x] **Hub**: a Google **Account** whose **CalendarSource**s carry no email reads «Die Google-Anmeldung von <Account name> ist abgelaufen …».
+- [x] **Hub**: a Google **Account** with an email keeps the email in the line.
+- [x] **Hub**: the re-authentication form of a Google **Account** without an email carries the **Account** name as its identity.
+- [x] `./scripts/check-agent-guardrails.sh` and `./scripts/quality-gate.sh` are green.
