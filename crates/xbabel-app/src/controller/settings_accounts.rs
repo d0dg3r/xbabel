@@ -6,6 +6,9 @@ use xbabel_slack::slack_secret_key;
 use xbabel_talk::talk_secret_key;
 
 mod reauthentication;
+pub use reauthentication::{
+    SettingsAccountReauthenticationForm, SettingsAccountReauthenticationKind,
+};
 
 /// One **Settings** **Account** row in the Master list.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -100,13 +103,6 @@ pub enum SettingsAccountAction {
     Remove,
     Disconnect,
     CancelRemoval,
-}
-
-/// Re-authentication form for an **Account** whose secret can be replaced.
-/// Identity text is fixed; the commit replaces only the keyring secret.
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub struct SettingsAccountReauthenticationForm {
-    pub identity: String,
 }
 
 /// Armed removal question for one **Account**. Arming records the question and deletes nothing.

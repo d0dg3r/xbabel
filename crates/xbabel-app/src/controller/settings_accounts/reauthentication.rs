@@ -1,5 +1,25 @@
 use super::*;
 
+/// Re-authentication form for an **Account** whose secret can be replaced.
+/// Identity text is fixed; the commit replaces only the keyring secret.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct SettingsAccountReauthenticationForm {
+    pub identity: String,
+    pub kind: SettingsAccountReauthenticationKind,
+}
+
+/// How the shell signs an **Account** in again.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum SettingsAccountReauthenticationKind {
+    /// The shell asks for a new keyring secret (CalDAV, IMAP, SIP, …).
+    Secret,
+    /// The shell runs the Google browser sign-in with the OAuth client stored in the grant.
+    GoogleBrowserSignIn {
+        client_id: String,
+        client_secret: Option<String>,
+    },
+}
+
 impl HubController {
     /// Fixed-identity form when this **Account** can replace a keyring secret or OAuth grant.
     pub fn settings_account_reauthentication_form(
@@ -14,7 +34,14 @@ impl HubController {
             .into_iter()
             .find(|summary| &summary.account_id == account_id)?
             .identity;
-        Some(SettingsAccountReauthenticationForm { identity })
+        let kind = match self.stored_google_grant(account_id) {
+            Some(grant) => SettingsAccountReauthenticationKind::GoogleBrowserSignIn {
+                client_id: grant.client_id,
+                client_secret: grant.client_secret,
+            },
+            None => SettingsAccountReauthenticationKind::Secret,
+        };
+        Some(SettingsAccountReauthenticationForm { identity, kind })
     }
 
     /// Replace the keyring secret or OAuth grant for an existing **Account** id.
@@ -133,6 +160,25 @@ impl HubController {
             | StudioProvider::Ics
             | StudioProvider::Plugin => Vec::new(),
         }
+    }
+
+    /// The stored grant of a Google **Account**; `None` for every other **Provider**.
+    fn stored_google_grant(&self, account_id: &AccountId) -> Option<GoogleOAuthSecret> {
+        let summary = self
+            .collect_settings_account_summaries()
+            .into_iter()
+            .find(|summary| &summary.account_id == account_id)?;
+        if self.studio_provider_for_summary(&summary) != StudioProvider::Google {
+            return None;
+        }
+        let stored = self
+            .secrets
+            .get_secret(&google_secret_key(account_id))
+            .ok()
+            .flatten()?;
+        serde_json::from_str::<GoogleOAuthSecret>(&stored)
+            .ok()
+            .filter(|grant| !grant.client_id.is_empty())
     }
 
     fn secret_is_present(&self, key: &str) -> bool {
