@@ -85,12 +85,13 @@ impl HubController {
         if refresh_token.is_empty() {
             return Err(StoreError::new(self.settings_google_no_refresh()));
         }
-        let existing = self
-            .secrets
-            .get_secret(&google_secret_key(account_id))?
-            .unwrap_or_default();
-        let grant = replaced_oauth_grant(&existing, refresh_token)
+        let mut grant = self
+            .stored_google_grant(account_id)
             .ok_or_else(|| StoreError::new(self.settings_reauthentication_unavailable()))?;
+        grant.refresh_token = refresh_token.to_string();
+        let grant = serde_json::to_string(&grant).map_err(|err| {
+            StoreError::new(self.settings_google_secret_serialize_failed(&err.to_string()))
+        })?;
         self.secrets
             .set_secret(&google_secret_key(account_id), &grant)?;
         self.expired_google_sessions.remove(account_id);

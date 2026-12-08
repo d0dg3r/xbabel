@@ -826,3 +826,34 @@ fn google_signed_in_again_notice_reads_in_english_for_an_english_hub() {
         "joe@work.example is signed in to Google again."
     );
 }
+
+#[test]
+fn google_reauthentication_refuses_a_caldav_account_holding_an_orphaned_grant() {
+    use xbabel_calendar::caldav::DiscoveredCalendar;
+
+    let store = SqliteHubStore::open_in_memory().expect("store");
+    let mut hub = HubController::boot(HubConfig::default(), Box::new(store)).expect("boot");
+    hub.add_caldav_sources(
+        "iCloud",
+        "joe@icloud.example.com",
+        "old-app-password",
+        ContextKind::Personal,
+        vec![DiscoveredCalendar {
+            name: "Familie".into(),
+            url: "https://caldav.icloud.com/123/calendars/family/".into(),
+            color_hex: "#F5C542".into(),
+            writable: true,
+        }],
+    )
+    .expect("caldav");
+    let caldav_id = hub.config().calendar_sources[0].account_id.clone();
+    let orphan = r#"{"client_id":"gcal-client-id","refresh_token":"1//orphaned"}"#;
+    hub.secrets_mut()
+        .set_secret(&google_secret_key(&caldav_id), orphan)
+        .expect("orphaned grant");
+
+    let commit = hub.commit_settings_account_google_reauthentication(&caldav_id, "1//new");
+
+    assert!(commit.is_err());
+    assert_eq!(stored_google_grant(&hub, &caldav_id), orphan);
+}
