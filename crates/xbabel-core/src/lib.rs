@@ -31,11 +31,11 @@ pub use domain::{
     ConversationSummary, DeviceChoice, DeviceLists, DirectoryPerson, DraftProposal,
     DraftProposalKind, HubCallDevice, HubCallDevices, HubLaunchSection, HubTextSize,
     IncomingCallOffer, InterfaceLanguage, MailSourceConfig, MailSourceKind, MatrixAccountConfig,
-    MeetingLink, MeetingPlatform, MessagePart, MicSettings, NetworkLevel, NoiseSuppression,
-    Participant, PluginAccountConfig, PresenceStatus, ProviderKind, ReadReceipt, RsvpStatus,
-    ScheduledMessage, SessionHealth, ShareKind, SharePicker, ShareSource, SipEndpointConfig,
-    SipTransport, SlackAccountConfig, SplitMessage, TalkAccountConfig, TypingHint, UnifiedEvent,
-    VideoKey, VideoPicture, WidgetPlacement, split_message_code_blocks,
+    MeetingLink, MeetingPlatform, MeetingRefusal, MessagePart, MicSettings, NetworkLevel,
+    NoiseSuppression, Participant, PluginAccountConfig, PresenceStatus, ProviderKind, ReadReceipt,
+    RsvpStatus, ScheduledMessage, SessionHealth, ShareKind, SharePicker, ShareSource,
+    SipEndpointConfig, SipTransport, SlackAccountConfig, SplitMessage, TalkAccountConfig,
+    TypingHint, UnifiedEvent, VideoKey, VideoPicture, WidgetPlacement, split_message_code_blocks,
 };
 pub use meeting_link::{detect_meeting_platform, host_from_http_url, normalize_join_url};
 pub use news::{NewsFeedConfig, NewsFeedState, NewsItem, normalize_news_feed_url};

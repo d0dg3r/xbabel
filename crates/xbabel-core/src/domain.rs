@@ -619,6 +619,27 @@ pub enum CallCommand {
     EndMeeting,
 }
 
+/// Why a meeting could not be joined natively as a **Call** (a Jitsi refusal from the wire).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum MeetingRefusal {
+    /// The room has a password.
+    PasswordRequired,
+    /// The room has a lobby; a moderator must let the user in.
+    Lobby,
+    /// The room is not created yet; a signed-in host must open it first.
+    WaitingForHost,
+    /// The server rejects this client; carries the missing hard features.
+    ClientRefused(Vec<String>),
+    /// The deployment admits signed-in users only.
+    SignInRequired,
+    /// The server redirects to a visitor node, which the native path does not follow.
+    Unsupported,
+    /// A **Participant** encrypts end to end; native media would only play noise.
+    E2ee,
+    /// Not Jitsi, a transport failure, or the session ended before media.
+    Unavailable,
+}
+
 /// Framework-free event emitted by a `CallProvider` or async calling runtime.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum CallEvent {
@@ -653,6 +674,8 @@ pub enum CallEvent {
     Media(CallMediaSurface),
     Notice(String),
     Failed(String),
+    /// The meeting cannot be joined natively; the **Call** ends with this reason.
+    Refused(MeetingRefusal),
 }
 
 /// One participant tile on the Hub **Call** surface (no raw video frames).

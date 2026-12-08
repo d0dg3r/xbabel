@@ -5,7 +5,7 @@ use std::sync::atomic::{AtomicU64, Ordering};
 use std::time::Duration;
 
 use tokio::sync::mpsc;
-use xbabel_core::{CallCommand, CallEvent, CallState};
+use xbabel_core::{CallCommand, CallEvent, CallState, MeetingRefusal};
 
 use crate::answer::answer_to_jingle;
 use crate::caps;
@@ -15,6 +15,7 @@ use crate::media::{MediaEvent, MediaSession};
 use crate::ns;
 use crate::ports::{CallAudioDevices, JitsiPorts};
 use crate::provider::JitsiJoinOptions;
+use crate::refusal::classify;
 use crate::remote_sdp::RemoteSdp;
 use crate::sources::expand_json_sources;
 use crate::xml::{B, Elem, esc};
@@ -64,9 +65,9 @@ pub(crate) async fn run(
         Ok(link) => login(link, &deployment.login_domain).await,
         Err(err) => Err(err),
     };
-    let xmpp = match xmpp {
-        Ok(x) => x,
-        Err(err) => return fail(&events, err),
+    // A transport or login failure: the meeting is unavailable natively.
+    let Ok(xmpp) = xmpp else {
+        return refuse(&events, MeetingRefusal::Unavailable);
     };
     let (media_tx, media_rx) = mpsc::unbounded_channel();
     let mut meeting = Meeting {
@@ -82,8 +83,8 @@ pub(crate) async fn run(
         audio_in,
         devices: ports.devices.clone(),
     };
-    if let Err(err) = meeting.request_conference(options).await {
-        return fail(&meeting.events, err);
+    if let Err(refusal) = meeting.request_conference(options).await {
+        return refuse(&meeting.events, refusal);
     }
     meeting.xmpp.send(meeting.presence(true));
     meeting.serve(commands).await;
@@ -123,8 +124,9 @@ fn terminate(to: &str, sid: &str, reason: &str, id: &str) -> String {
         .s()
 }
 
-fn fail(events: &mpsc::UnboundedSender<CallEvent>, err: String) {
-    let _ = events.send(CallEvent::Failed(err));
+/// The meeting cannot be joined natively: report why, then end the **Call**.
+pub(crate) fn refuse(events: &mpsc::UnboundedSender<CallEvent>, refusal: MeetingRefusal) {
+    let _ = events.send(CallEvent::Refused(refusal));
     let _ = events.send(CallEvent::State(CallState::Ended));
 }
 
@@ -173,6 +175,9 @@ impl Meeting {
                         let _ = self.events.send(CallEvent::State(CallState::Ended));
                         return;
                     };
+                    if let Some(refusal) = classify(&e) {
+                        return self.refuse(refusal).await;
+                    }
                     if e.name == "iq" && self.on_iq(&e).await == Flow::Ended {
                         return;
                     }
@@ -203,7 +208,10 @@ impl Meeting {
     }
 
     /// Ask Jicofo for the conference, retrying while it answers `ready=false`.
-    async fn request_conference(&mut self, options: &JitsiJoinOptions) -> Result<(), String> {
+    async fn request_conference(
+        &mut self,
+        options: &JitsiJoinOptions,
+    ) -> Result<(), MeetingRefusal> {
         let ep = self.xmpp.endpoint_id();
         for attempt in 1..=FOCUS_ATTEMPTS {
             let id = format!("focus-{attempt}");
@@ -224,20 +232,24 @@ impl Meeting {
                         .a("value", "1")));
             self.xmpp.send(iq.s());
             let resp = loop {
-                let e = self.xmpp.next().await.ok_or("XMPP-WebSocket geschlossen")?;
+                let e = self.xmpp.next().await.ok_or(MeetingRefusal::Unavailable)?;
                 if e.name == "iq" && e.a("id") == id {
                     break e;
                 }
             };
+            if let Some(refusal) = classify(&resp) {
+                return Err(refusal);
+            }
             if resp.a("type") == "error" {
-                return Err("Konferenzanfrage abgelehnt".into());
+                return Err(MeetingRefusal::Unavailable);
             }
             if resp.child("conference").map(|c| c.a("ready")) == Some("true") {
                 return Ok(());
             }
             tokio::time::sleep(options.focus_retry).await;
         }
-        Err("Jicofo wurde nicht bereit".into())
+        // Jicofo never got ready.
+        Err(MeetingRefusal::Unavailable)
     }
 
     fn set_muted(&mut self, muted: bool) {
@@ -247,6 +259,12 @@ impl Meeting {
         }
         self.xmpp.send(self.presence(false));
         let _ = self.events.send(CallEvent::Muted(muted));
+    }
+
+    /// Report why the meeting cannot run natively, then leave it.
+    async fn refuse(&mut self, refusal: MeetingRefusal) {
+        let _ = self.events.send(CallEvent::Refused(refusal));
+        self.leave().await;
     }
 
     /// `session-terminate` to the focus, MUC unavailable, media closed, **Call** ended.
@@ -339,10 +357,14 @@ impl Meeting {
                     .send(terminate(&from, jingle.a("sid"), "decline", "decline-1"));
             }
             ("session-terminate", true) => {
-                if let Some(media) = self.media.take() {
-                    media.session.close().await;
+                match self.media.take() {
+                    Some(media) => {
+                        media.session.close().await;
+                        self.leave().await;
+                    }
+                    // The session ended before media: the meeting is unavailable natively.
+                    None => self.refuse(MeetingRefusal::Unavailable).await,
                 }
-                self.leave().await;
                 return Flow::Ended;
             }
             ("source-add", true) => self.update_sources(|r| r.add_from_jingle(&jingle)).await,

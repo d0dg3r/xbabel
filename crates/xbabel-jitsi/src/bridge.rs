@@ -4,15 +4,12 @@ use std::sync::Arc;
 use std::sync::atomic::AtomicU64;
 
 use tokio::sync::mpsc;
-use xbabel_core::{CallCommand, CallEvent, CallState, CallTarget};
+use xbabel_core::{CallCommand, CallEvent, CallTarget, MeetingRefusal};
 
 use crate::deployment;
 use crate::meeting;
 use crate::ports::JitsiPorts;
 use crate::provider::JitsiJoinOptions;
-
-/// Reported when the meeting URL's origin serves no Jitsi `config.js`.
-pub const NOT_JITSI: &str = "kein Jitsi-Meeting";
 
 pub(crate) fn spawn(
     runtime: &tokio::runtime::Handle,
@@ -30,8 +27,8 @@ pub(crate) fn spawn(
             } = cmd
             {
                 let Some(found) = discover(&ports, &url).await else {
-                    let _ = events.send(CallEvent::Failed(NOT_JITSI.into()));
-                    let _ = events.send(CallEvent::State(CallState::Ended));
+                    // The origin serves no Jitsi `config.js`: not Jitsi.
+                    meeting::refuse(&events, MeetingRefusal::Unavailable);
                     continue;
                 };
                 meeting::run(
