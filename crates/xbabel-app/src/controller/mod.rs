@@ -423,7 +423,6 @@ mod hub_call_devices;
 mod hub_text_size;
 mod interface_language;
 mod jitsi_meeting;
-mod jitsi_meeting_chat;
 pub use jitsi_meeting::{JitsiJoinPrompt, JitsiJoinWait, jitsi_hub_account_id};
 mod notification_sound;
 mod palette;

@@ -391,6 +391,7 @@ mod chat_providers;
 mod conversation_actions;
 mod directory;
 mod hub_tray;
+mod jitsi_meeting_chat;
 mod open_conversation;
 mod open_send;
 

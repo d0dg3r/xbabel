@@ -259,11 +259,37 @@ impl XbabelHubView {
         let champagne_hover = surface_rgba(surface::ObsidianAccent::ChampagneHover.color());
         let on_champagne = surface_rgba(surface::ObsidianAccent::OnChampagne.color());
         let send_tooltip = self.hub.chats_send_label();
+        let meeting_chat = self.hub.active_call_meeting_chat();
 
         v_flex()
             .flex_1()
             .min_h_0()
             .gap_2()
+            .children(meeting_chat.map(|entry| {
+                h_flex()
+                    .items_center()
+                    .justify_between()
+                    .gap_2()
+                    .child(Self::shell_text(meta, entry.title))
+                    .child(
+                        div()
+                            .id("cockpit-meeting-chat-open")
+                            .px_2()
+                            .py_0p5()
+                            .rounded_sm()
+                            .border_1()
+                            .border_color(border_default)
+                            .text_xs()
+                            .text_color(champagne)
+                            .cursor_pointer()
+                            .hover(move |s| s.border_color(champagne_hover))
+                            .on_click(cx.listener(|this, _, _, cx| {
+                                let _ = this.hub.open_active_call_meeting_chat();
+                                cx.notify();
+                            }))
+                            .child(entry.open_label),
+                    )
+            }))
             .children(self.hub.shown_status_error().map(|err| {
                 div()
                     .text_xs()
@@ -313,6 +339,7 @@ impl XbabelHubView {
                             surface::MessageSide::Other
                         };
                         let row_paint = surface::pro_stream_message(side);
+                        let sender = line.sender_name.clone().filter(|_| !line.from_self);
                         let body = if line.deleted {
                             format!("(gelöscht) {}", line.body)
                         } else if line.edited {
@@ -337,6 +364,13 @@ impl XbabelHubView {
                                 surface_rgba(row_paint.body_color)
                             })
                             .when(line.deleted, |el| el.italic())
+                            .children(sender.map(|name| {
+                                div()
+                                    .text_xs()
+                                    .font_weight(FontWeight::SEMIBOLD)
+                                    .text_color(muted_text)
+                                    .child(name)
+                            }))
                             .child(body)
                             .into_any_element()
                     })),

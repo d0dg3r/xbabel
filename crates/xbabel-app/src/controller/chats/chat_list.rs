@@ -383,6 +383,9 @@ impl HubController {
         {
             return ProviderKind::ExternalPlugin(account.id.clone());
         }
+        if account_id == &jitsi_hub_account_id() {
+            return ProviderKind::Jitsi;
+        }
         ProviderKind::TeamsOrg
     }
 

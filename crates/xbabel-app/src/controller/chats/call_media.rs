@@ -801,7 +801,7 @@ impl HubController {
             xbabel_core::CallEvent::ParticipantMarks(marks) => {
                 self.call_participant_marks = Some((account_id, marks));
             }
-            xbabel_core::CallEvent::MeetingChat(_) => {}
+            xbabel_core::CallEvent::MeetingChat(line) => self.on_jitsi_meeting_chat_line(line),
             xbabel_core::CallEvent::Progress(progress) => {
                 self.call.outgoing_call_progress = Some(progress);
             }

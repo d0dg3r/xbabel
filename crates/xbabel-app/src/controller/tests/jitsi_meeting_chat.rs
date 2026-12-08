@@ -102,3 +102,154 @@ fn a_live_jitsi_call_lists_one_meeting_chat_under_groups_on_the_reserved_account
 
     assert_eq!(jitsi_group_rows(&hub), vec![("Standup".to_string(), true)]);
 }
+
+#[test]
+fn after_hang_up_the_meeting_chat_is_gone_from_groups() {
+    let mut hub = connected_jitsi_call(Rc::default());
+
+    hub.hangup_call(&jitsi_hub_account_id()).expect("hang up");
+
+    assert!(jitsi_group_rows(&hub).is_empty());
+}
+
+#[test]
+fn a_call_the_server_ended_leaves_no_meeting_chat_in_groups() {
+    let mut hub = connected_jitsi_call(Rc::default());
+
+    hub.apply_call_event(jitsi_hub_account_id(), CallEvent::State(CallState::Ended));
+
+    assert!(jitsi_group_rows(&hub).is_empty());
+}
+
+fn said(who: &str, body: &str) -> CallEvent {
+    let mut line = ChatLine::plain(format!("{who}-{body}"), body);
+    line.sender_id = Some(who.to_lowercase());
+    line.sender_name = Some(who.to_string());
+    CallEvent::MeetingChat(line)
+}
+
+#[test]
+fn the_cockpit_chat_shows_meeting_chat_messages_with_the_senders_name() {
+    let mut hub = connected_jitsi_call(Rc::default());
+
+    hub.apply_call_event(jitsi_hub_account_id(), said("Grace", "Hallo zusammen"));
+
+    let lines: Vec<(Option<String>, String)> = hub
+        .call_chat_lines()
+        .into_iter()
+        .map(|line| (line.sender_name, line.body))
+        .collect();
+    assert_eq!(
+        lines,
+        vec![(Some("Grace".to_string()), "Hallo zusammen".to_string())]
+    );
+}
+
+#[test]
+fn sending_from_the_cockpit_chat_reaches_the_jitsi_provider() {
+    let sent = Rc::new(RefCell::new(Vec::new()));
+    let mut hub = connected_jitsi_call(sent.clone());
+
+    hub.send_call_chat_text("Bin gleich da").expect("send");
+
+    assert_eq!(*sent.borrow(), vec!["Bin gleich da".to_string()]);
+}
+
+fn meeting_chat_id(hub: &HubController) -> String {
+    hub.group_list_rows()
+        .into_iter()
+        .find(|row| row.account_id == jitsi_hub_account_id())
+        .expect("MeetingChat row")
+        .conversation_id
+}
+
+#[test]
+fn opening_the_meeting_chat_under_groups_shows_its_messages_with_sender_names() {
+    let mut hub = connected_jitsi_call(Rc::default());
+    hub.apply_call_event(jitsi_hub_account_id(), said("Grace", "Agenda?"));
+    let id = meeting_chat_id(&hub);
+
+    hub.open_account_conversation(&jitsi_hub_account_id(), &id)
+        .expect("open MeetingChat");
+
+    let lines: Vec<(Option<String>, String)> = hub
+        .open_thread()
+        .expect("open Conversation")
+        .lines
+        .iter()
+        .map(|line| (line.sender_name.clone(), line.body.clone()))
+        .collect();
+    assert_eq!(
+        lines,
+        vec![(Some("Grace".to_string()), "Agenda?".to_string())]
+    );
+}
+
+#[test]
+fn the_meeting_chat_writes_no_conversation_to_the_store() {
+    let mut hub = connected_jitsi_call(Rc::default());
+    hub.apply_call_event(jitsi_hub_account_id(), said("Grace", "Agenda?"));
+    let id = meeting_chat_id(&hub);
+    hub.open_account_conversation(&jitsi_hub_account_id(), &id)
+        .expect("open MeetingChat");
+    hub.send_call_chat_text("Gleich").expect("send");
+    hub.expand_call_chat();
+
+    hub.hangup_call(&jitsi_hub_account_id()).expect("hang up");
+
+    let stored: Vec<ConversationKind> = hub
+        .store
+        .list_conversations()
+        .expect("stored Conversations")
+        .into_iter()
+        .filter(|chat| chat.account_id == jitsi_hub_account_id())
+        .map(|chat| chat.kind)
+        .collect();
+    assert!(stored.is_empty());
+}
+
+#[test]
+fn the_meeting_chat_row_carries_the_jitsi_provider_and_badge() {
+    let hub = connected_jitsi_call(Rc::default());
+
+    let row = hub
+        .group_list_rows()
+        .into_iter()
+        .find(|row| row.account_id == jitsi_hub_account_id())
+        .expect("MeetingChat row");
+
+    assert_eq!(
+        (row.provider, row.account_badge),
+        (ProviderKind::Jitsi, "Jitsi".to_string())
+    );
+}
+
+#[test]
+fn the_cockpit_entry_names_the_meeting_chat_of_the_live_call() {
+    let hub = connected_jitsi_call(Rc::default());
+
+    let entry = hub.active_call_meeting_chat().expect("cockpit entry");
+
+    assert_eq!(
+        (entry.conversation_id, entry.title),
+        (meeting_chat_id(&hub), "Standup".to_string())
+    );
+}
+
+#[test]
+fn opening_the_cockpit_entry_shows_the_meeting_chat_under_groups() {
+    let mut hub = connected_jitsi_call(Rc::default());
+    let id = meeting_chat_id(&hub);
+
+    hub.open_active_call_meeting_chat()
+        .expect("open MeetingChat");
+
+    assert_eq!(
+        (
+            hub.section(),
+            hub.open_thread()
+                .map(|thread| thread.conversation_id.clone())
+        ),
+        (HubSection::Groups, Some(id))
+    );
+}
