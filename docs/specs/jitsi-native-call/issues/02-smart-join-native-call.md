@@ -6,11 +6,11 @@
 
 **Touches:** `crates/xbabel-app/src/controller/stage.rs`, `crates/xbabel-app/src/controller/mod.rs`, `crates/xbabel-app/src/controller/startup.rs`, `crates/xbabel-app/src/main.rs`, `crates/xbabel-app/Cargo.toml`, `crates/xbabel-jitsi/`
 
-**Status:** claimed
+**Status:** done
 
-- [ ] **Hub**: `join_event_meeting` on an event whose first link is Jitsi calls `join_meeting` on the Jitsi `CallProvider` under the reserved account and leaves the **MeetingStage** inactive. Tested headless with a fake Jitsi provider and `FakeStage` (prior art: `joining_work_teams_meeting_opens_org_call_not_meeting_stage`).
-- [ ] **Hub**: a Teams Org link still goes to the Org **Call**, and Meet, Zoom, Nextcloud Talk and BBB links still open the **MeetingStage**, unchanged.
-- [ ] **Hub**: the reserved Jitsi account is not listed by the **Settings** account list or the onboarding catalog.
-- [ ] **Hub**: after the provider reports the **Call** connected, the saved microphone and speaker are applied once through `apply_saved_hub_call_devices_once`.
-- [ ] **Hub**: `mute_call`, `toggle_mute` and `hangup_call` reach the Jitsi provider; hang-up leaves no live **Call**. A Jitsi join during a live **Call** follows the same rule as a Teams Org meeting join.
-- [ ] `main.rs` registers the Jitsi provider at boot with the existing Tokio runtime handle. Shell test: the provider is attached after boot.
+- [x] **Hub**: `join_event_meeting` on an event whose first link is Jitsi calls `join_meeting` on the Jitsi `CallProvider` under the reserved account and leaves the **MeetingStage** inactive. Tested headless with a fake Jitsi provider and `FakeStage` (prior art: `joining_work_teams_meeting_opens_org_call_not_meeting_stage`).
+- [x] **Hub**: a Teams Org link still goes to the Org **Call**, and Meet, Zoom, Nextcloud Talk and BBB links still open the **MeetingStage**, unchanged.
+- [x] **Hub**: the reserved Jitsi account is not listed by the **Settings** account list or the onboarding catalog.
+- [x] **Hub**: after the provider reports the **Call** connected, the saved microphone and speaker are applied once through `apply_saved_hub_call_devices_once`.
+- [x] **Hub**: `mute_call`, `toggle_mute` and `hangup_call` reach the Jitsi provider; hang-up leaves no live **Call**. A Jitsi join during a live **Call** follows the same rule as a Teams Org meeting join.
+- [x] `main.rs` registers the Jitsi provider at boot with the existing Tokio runtime handle. Shell test: the provider is attached after boot.

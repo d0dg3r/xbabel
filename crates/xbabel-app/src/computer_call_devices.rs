@@ -14,6 +14,11 @@ pub fn install_at_hub_start(hub: &mut HubController, source: Box<dyn ComputerCal
     hub.install_computer_call_devices(source);
 }
 
+/// Installs PipeWire as the computer list at the Hub start.
+pub fn install_pipewire_at_hub_start(hub: &mut HubController) {
+    install_at_hub_start(hub, Box::new(PipeWireComputerCallDevices::new()));
+}
+
 /// PipeWire on Linux. `list` runs `pw-dump`. A **DeviceCheck** plays the microphone
 /// through the speaker with `pw-loopback` and holds the camera open. The page picture
 /// stays the Hub mirror model; this source does not draw frames.

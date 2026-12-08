@@ -12357,6 +12357,7 @@ dependencies = [
  "xbabel-babelfish",
  "xbabel-calendar",
  "xbabel-core",
+ "xbabel-jitsi",
  "xbabel-mail",
  "xbabel-matrix",
  "xbabel-plugin",
