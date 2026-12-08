@@ -167,6 +167,12 @@ pub fn clear_installed_for_test() {
 /// If the file cannot be created, installation still completes: one notice goes to
 /// stderr, and later kept lines of this run go there too.
 pub fn install_in(directory: &Path) {
+    install_in_with(directory, std::env::var("RUST_LOG").ok().as_deref());
+}
+
+/// Like [`install_in`], with `rust_log` as the filter (same grammar as `RUST_LOG`).
+/// `None` keeps the default floor (`warn`). The process `RUST_LOG` is not read.
+pub fn install_in_with(directory: &Path, rust_log: Option<&str>) {
     let path = directory.join("diagnostics.log");
     let create_error = match std::fs::create_dir_all(directory) {
         Ok(()) => open_log(&path).err(),
@@ -177,7 +183,7 @@ pub fn install_in(directory: &Path) {
     }
     *INSTALLED_FILE.lock().expect("diagnostics file") = Some(InstalledFile {
         path,
-        filter: filter_from_env(),
+        filter: parse_filter(rust_log),
         mirror_stderr: std::io::stderr().is_terminal(),
         file_unavailable: create_error.is_some(),
     });
