@@ -6,7 +6,7 @@
 
 **Touches:** `crates/xbabel-jitsi/` (new), `Cargo.toml`
 
-**Status:** ready-for-agent
+**Status:** claimed
 
 - [ ] **Provider** `xbabel-jitsi`: from a meeting URL whose origin serves a Jitsi `config.js`, `join_meeting` performs login → conference request (retrying while `ready=false`) → MUC join → `session-accept`, against a scriptable XMPP peer that replays the spike's stanzas. The `session-accept` carries `audio`, `video` and `data` contents, a local audio source named `<endpoint>-a0`, and the DTLS/ICE transport.
 - [ ] **Provider** `xbabel-jitsi`: disco#info answers with the spec's capability set, including `json-encoded-sources` and `ssrc-rewriting-1`, without `rtp-mid-demux` or E2EE. The MUC resource is the first 8 characters of the bound JID username.
