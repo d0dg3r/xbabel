@@ -222,6 +222,10 @@ pub struct HubController {
     secrets: Box<dyn SecretStore>,
     stage: Box<dyn MeetingStageController>,
     active_stage: Option<ActiveStageInfo>,
+    /// The **MeetingStage** a native Jitsi **Call** falls back to when it is refused.
+    jitsi_fallback: Option<ActiveStageInfo>,
+    /// One line for the shell after a Jitsi fallback, taken once.
+    meeting_notice: Option<String>,
     reminders: ReminderScheduler,
     pending_reminders: Vec<DueReminder>,
     section: HubSection,
@@ -519,6 +523,8 @@ impl HubController {
             secrets,
             stage,
             active_stage: None,
+            jitsi_fallback: None,
+            meeting_notice: None,
             reminders: ReminderScheduler::default(),
             pending_reminders: Vec::new(),
             section: HubSection::Today,

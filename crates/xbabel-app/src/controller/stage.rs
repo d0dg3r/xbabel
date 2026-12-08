@@ -26,13 +26,22 @@ impl HubController {
                 InterfaceLanguage::English => "Event has no recognized meeting link",
             })
         })?;
+        let context = self.resolve_event_context(&event);
+        let account_id = self.resolve_stage_account(&event, link.platform, context);
         if link.platform == MeetingPlatform::Jitsi && self.jitsi_call_ready() {
             self.join_jitsi_meeting_as_call(&link.url)?;
             self.dismiss_reminder(&event.id);
+            self.jitsi_fallback = Some(ActiveStageInfo {
+                event_id: event.id,
+                title: event.title,
+                account_id,
+                context,
+                link,
+                started_epoch_secs: now_epoch_secs,
+                muted: false,
+            });
             return Ok(());
         }
-        let context = self.resolve_event_context(&event);
-        let account_id = self.resolve_stage_account(&event, link.platform, context);
         let talk_base_url = (link.platform == MeetingPlatform::NextcloudTalk)
             .then(|| {
                 self.config

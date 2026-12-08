@@ -673,6 +673,7 @@ impl XbabelHubView {
                         view.hub.request_open_thread_media();
                         view.poll_manual_news_feed_refresh(cx);
                         let media_changed = view.apply_background_chat_media();
+                        repaint_hub_window |= view.poll_jitsi_call();
                         view.poll_background_avatars(cx);
                         if inbox_changed || directory_changed || presence_changed || media_changed {
                             cx.notify();
@@ -1528,16 +1529,7 @@ impl XbabelHubView {
                         .hover(move |s| s.bg(accent).text_color(on_accent))
                         .cursor_pointer()
                         .on_click(cx.listener(move |this, _, _, cx| {
-                            if let Err(err) = this
-                                .hub
-                                .join_event_meeting(&event_id, Utc::now().timestamp())
-                            {
-                                this.stage_status =
-                                    Some(this.hub.settings_shown_message(&err.to_string()));
-                            } else {
-                                this.stage_status = None;
-                            }
-                            cx.notify();
+                            this.join_topbar_meeting(&event_id, cx)
                         }))
                         .child(join_label),
                 )

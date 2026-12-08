@@ -667,4 +667,36 @@ impl HubController {
             InterfaceLanguage::German | InterfaceLanguage::English => "Person",
         }
     }
+
+    /// One-line notice after a refused native Jitsi **Call** opened in the **MeetingStage**.
+    pub(crate) fn meeting_fallback_notice(&self, refusal: &xbabel_core::MeetingRefusal) -> String {
+        use xbabel_core::MeetingRefusal;
+        let german = self.interface_language == InterfaceLanguage::German;
+        let pick = |de: &str, en: &str| if german { de } else { en }.to_string();
+        let reason = match refusal {
+            MeetingRefusal::Lobby => pick("Lobby", "Lobby"),
+            MeetingRefusal::E2ee => pick("Ende-zu-Ende-verschlüsselt", "End-to-end encrypted"),
+            MeetingRefusal::ClientRefused(features) => format!(
+                "{} ({})",
+                pick(
+                    "Server lehnt diesen Client ab",
+                    "Server refuses this client"
+                ),
+                features.join(", ")
+            ),
+            MeetingRefusal::SignInRequired => pick("Anmeldung nötig", "Sign-in required"),
+            MeetingRefusal::Unsupported => pick("Besucher-Weiterleitung", "Visitor redirect"),
+            MeetingRefusal::Unavailable => {
+                pick("Nativer Beitritt nicht möglich", "Native join unavailable")
+            }
+            MeetingRefusal::PasswordRequired => pick("Passwort nötig", "Password required"),
+            MeetingRefusal::WaitingForHost => {
+                pick("Wartet auf den Gastgeber", "Waiting for the host")
+            }
+        };
+        match self.interface_language {
+            InterfaceLanguage::German => format!("{reason}: Meeting in der MeetingStage geöffnet."),
+            InterfaceLanguage::English => format!("{reason}: meeting opened in the MeetingStage."),
+        }
+    }
 }

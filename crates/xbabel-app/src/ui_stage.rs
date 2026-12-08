@@ -1,6 +1,33 @@
 use super::*;
 
+/// Polls the native Jitsi **Call** and returns the stage status the shell shows next:
+/// the notice the **Hub** returned after a fallback, otherwise the line already shown.
+pub(crate) fn poll_meeting_notice(
+    hub: &mut HubController,
+    shown: Option<String>,
+) -> Option<String> {
+    hub.poll_jitsi_call_events();
+    hub.take_meeting_notice().or(shown)
+}
+
 impl XbabelHubView {
+    /// Every tick: apply the Jitsi **Call**'s events and show a fallback notice. `true` repaints.
+    pub(crate) fn poll_jitsi_call(&mut self) -> bool {
+        let before = self.stage_status.clone();
+        self.stage_status = poll_meeting_notice(&mut self.hub, self.stage_status.take());
+        before != self.stage_status
+    }
+    /// «Beitreten» on the topbar pill.
+    pub(crate) fn join_topbar_meeting(&mut self, event_id: &str, cx: &mut Context<Self>) {
+        match self
+            .hub
+            .join_event_meeting(event_id, Utc::now().timestamp())
+        {
+            Ok(()) => self.stage_status = None,
+            Err(err) => self.stage_status = Some(self.hub.settings_shown_message(&err.to_string())),
+        }
+        cx.notify();
+    }
     pub(crate) fn launch_teams_session(&mut self, spec: &TeamsSessionSpec, mode: TeamsLaunchMode) {
         match self.hub.teams_runtime_mut().start_session(spec, mode) {
             Ok(port) => {
