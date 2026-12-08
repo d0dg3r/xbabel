@@ -750,3 +750,68 @@ fn google_reauthentication_clears_the_expired_google_session() {
     let detail = hub.settings_account_detail().expect("detail");
     assert_ne!(detail.status_text, "Anmeldung nötig");
 }
+
+#[test]
+fn google_reauthentication_keeps_the_grant_off_plain_storage() {
+    use xbabel_calendar::google::{GoogleCalendarInfo, GoogleOAuthSecret};
+
+    struct DiagnosticsGuard;
+    impl Drop for DiagnosticsGuard {
+        fn drop(&mut self) {
+            xbabel_core::diagnostics::clear_installed_for_test();
+        }
+    }
+
+    let client_secret = "google-client-secret-value";
+    let refresh = "1//browser-sign-in-refresh-token";
+    let dir = tempfile::tempdir().expect("tempdir");
+    xbabel_core::diagnostics::clear_installed_for_test();
+    let _guard = DiagnosticsGuard;
+    xbabel_core::diagnostics::install_in(dir.path());
+    let config_path = dir.path().join("config.toml");
+    let sqlite_path = dir.path().join("hub.sqlite");
+    let store = SqliteHubStore::open(&sqlite_path).expect("sqlite");
+    let mut hub = HubController::boot_with_secrets(
+        HubConfig::default(),
+        Some(config_path.clone()),
+        Box::new(store),
+        Box::new(InMemorySecretStore::default()),
+    )
+    .expect("boot");
+    let google = hub
+        .add_google_calendar_sources(
+            "Google Work".into(),
+            Some("joe@work.example".into()),
+            ContextKind::Work,
+            &GoogleOAuthSecret {
+                client_id: "gcal-client-id".into(),
+                client_secret: Some(client_secret.into()),
+                refresh_token: "1//original-refresh".into(),
+                token_endpoint: None,
+            },
+            "https://www.googleapis.com/calendar/v3",
+            vec![GoogleCalendarInfo {
+                id: "primary".into(),
+                summary: "Arbeit".into(),
+                primary: true,
+                writable: true,
+                background_color: Some("#4285F4".into()),
+            }],
+        )
+        .expect("google");
+    let google_id = google[0].account_id.clone();
+
+    let _ = hub.settings_account_reauthentication_form(&google_id);
+    hub.commit_settings_account_google_reauthentication(&google_id, refresh)
+        .expect("commit");
+
+    let config_text = std::fs::read_to_string(&config_path).expect("config.toml");
+    let sqlite_text =
+        String::from_utf8_lossy(&std::fs::read(&sqlite_path).expect("sqlite")).into_owned();
+    let log_text = std::fs::read_to_string(dir.path().join("diagnostics.log")).unwrap_or_default();
+    for secret in [client_secret, refresh] {
+        assert!(!config_text.contains(secret), "{secret}");
+        assert!(!sqlite_text.contains(secret), "{secret}");
+        assert!(!log_text.contains(secret), "{secret}");
+    }
+}
