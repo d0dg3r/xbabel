@@ -1,0 +1,155 @@
+//! The synchronous `CallProvider` side, over mpsc command and event channels
+//! (the shape of `TeamsOrgLiveCallProvider`).
+
+use std::time::Duration;
+
+use tokio::sync::mpsc;
+use xbabel_core::{
+    AccountId, CallCommand, CallEvent, CallProvider, CallStartMedia, CallState, CallTarget,
+    ProviderError,
+};
+
+use crate::bridge;
+use crate::ports::JitsiPorts;
+use calling::audio_io::AudioMode;
+
+/// How the Hub joins: the profile display name and where the microphone comes from.
+#[derive(Debug, Clone)]
+pub struct JitsiJoinOptions {
+    pub display_name: String,
+    pub audio: AudioMode,
+    /// Pause between conference requests while Jicofo answers `ready=false`.
+    pub focus_retry: Duration,
+}
+
+/// Jitsi meeting as a native **Call**. Async work runs on the Tokio handle passed to `start`.
+pub struct JitsiCallProvider {
+    account_id: AccountId,
+    commands: mpsc::UnboundedSender<CallCommand>,
+    events: mpsc::UnboundedReceiver<CallEvent>,
+    state: Option<CallState>,
+    muted: bool,
+}
+
+impl JitsiCallProvider {
+    pub fn start(
+        account_id: AccountId,
+        runtime: &tokio::runtime::Handle,
+        ports: JitsiPorts,
+        options: JitsiJoinOptions,
+    ) -> Self {
+        let (event_tx, events) = mpsc::unbounded_channel();
+        let commands = bridge::spawn(runtime, ports, options, event_tx);
+        Self {
+            account_id,
+            commands,
+            events,
+            state: None,
+            muted: false,
+        }
+    }
+
+    fn send_command(&self, command: CallCommand) -> Result<(), ProviderError> {
+        self.commands
+            .send(command)
+            .map_err(|_| ProviderError::new("Jitsi-Bridge geschlossen"))
+    }
+
+    fn live(&self) -> bool {
+        matches!(
+            self.state,
+            Some(CallState::Connected | CallState::Dialing | CallState::RingingIncoming)
+        )
+    }
+
+    fn apply_event(&mut self, event: &CallEvent) {
+        match event {
+            CallEvent::State(state) => {
+                self.state = Some(*state);
+                if *state == CallState::Ended {
+                    self.muted = false;
+                }
+            }
+            CallEvent::Muted(muted) => self.muted = *muted,
+            _ => {}
+        }
+    }
+}
+
+impl CallProvider for JitsiCallProvider {
+    fn account_id(&self) -> &AccountId {
+        &self.account_id
+    }
+
+    fn call_state(&self) -> Option<CallState> {
+        self.state
+    }
+
+    fn place_call(&mut self, _conversation_id: &str) -> Result<(), ProviderError> {
+        Err(ProviderError::unsupported("place_call"))
+    }
+
+    fn answer(&mut self) -> Result<(), ProviderError> {
+        Err(ProviderError::unsupported("answer"))
+    }
+
+    fn reject(&mut self) -> Result<(), ProviderError> {
+        Err(ProviderError::unsupported("reject"))
+    }
+
+    fn join_meeting(&mut self, meeting_url: &str) -> Result<(), ProviderError> {
+        if self.live() {
+            return Err(ProviderError::new(
+                xbabel_core::call_messages::ALREADY_ACTIVE,
+            ));
+        }
+        self.send_command(CallCommand::Dial {
+            target: CallTarget::Meeting {
+                url: meeting_url.to_owned(),
+                conversation_id: None,
+                tenant_id: None,
+                organizer_id: None,
+                meeting_data_json: None,
+            },
+            media: CallStartMedia::Audio,
+        })?;
+        self.state = Some(CallState::Dialing);
+        self.muted = false;
+        Ok(())
+    }
+
+    fn hangup(&mut self) -> Result<(), ProviderError> {
+        self.send_command(CallCommand::Hangup)?;
+        self.state = Some(CallState::Ended);
+        self.muted = false;
+        Ok(())
+    }
+
+    fn set_muted(&mut self, muted: bool) -> Result<(), ProviderError> {
+        self.send_command(CallCommand::SetMuted(muted))?;
+        self.muted = muted;
+        Ok(())
+    }
+
+    fn dispatch_call_command(&mut self, command: CallCommand) -> Result<(), ProviderError> {
+        match command {
+            CallCommand::SetMuted(muted) => self.set_muted(muted),
+            CallCommand::ToggleMute => self.set_muted(!self.muted),
+            CallCommand::Hangup => self.hangup(),
+            other => self.send_command(other),
+        }
+    }
+
+    fn drain_call_events(&mut self) -> Vec<CallEvent> {
+        let mut out = Vec::new();
+        while let Ok(event) = self.events.try_recv() {
+            self.apply_event(&event);
+            out.push(event);
+        }
+        out
+    }
+
+    fn is_muted(&self) -> bool {
+        self.muted
+    }
+}
