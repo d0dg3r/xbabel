@@ -14,7 +14,7 @@ Das Skript vergleicht die **Anzeige** des Hubs mit den Chats, die der Webclient 
 Bekannte Grenzen:
 
 - Personal hat keinen lesbaren Web-Baum. Dort prüft das Skript nur, ob der Cache Zeilen hält, die CSA versteckt, leer oder gar nicht mehr meldet.
-- «web ids chatsvc does not list» zählt Web-Chats, die chatsvc nie liefert. Das ist ein offener Befund und kein Rot.
+- «web ids chatsvc does not list» zählt Einträge im Web-Baum, die chatsvc nie liefert. Kein Rot: Am 2026-12-08 antworteten alle fünf solchen Chats bei `ChatListing::conversation` (chatsvc) und `aggregator_chat` (CSA) mit 404 «Conversation was not found»; der Webclient zeigt sie nur noch aus seinem lokalen Zwischenspeicher. Der sechste Eintrag war eine Viva-Engage-Community (`@EngageCommunity`), kein Teams-Chat. Steigt die Zahl, frag diese Ids zuerst einzeln ab, bevor du einen Hub-Fehler vermutest.
 
 ## Regeln für eigene Proben
 
