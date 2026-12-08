@@ -9,10 +9,10 @@
 
 | Kennzahl | Stand | Quelle |
 | :--- | :--- | :--- |
-| **Spezifikationen (`docs/specs/*/spec.md`)** | **47 / 47 fertig (`done`)** | [docs/specs/README.md](specs/README.md) |
-| **Umsetzungs-Tickets (`docs/specs/*/issues/*.md`)** | **274 / 274 abgeschlossen (`done`)** | Alle Ticket-Dateien unter `docs/specs/` |
+| **Spezifikationen (`docs/specs/*/spec.md`)** | **45 / 48 fertig (`done`)** | [docs/specs/README.md](specs/README.md) |
+| **Umsetzungs-Tickets (`docs/specs/*/issues/*.md`)** | **273 / 278 abgeschlossen (`done`)** | Alle Ticket-Dateien unter `docs/specs/` |
 | **Aktive Feature-Branches / Worktrees** | **0 offen** (`main` sauber) | `git branch --list 'feat/*'`, `git worktree list` |
-| **Architekturentscheidungen (ADRs)** | **36 ADRs** (`0001`–`0033`, inkl. Doppelnummern `0019`/`0021`/`0029`) | [docs/adr/](adr/) |
+| **Architekturentscheidungen (ADRs)** | **37 ADRs** (`0001`–`0034`, inkl. Doppelnummern `0019`/`0021`/`0029`) | [docs/adr/](adr/) |
 | **Workspace-Crates** | **13 Crates** (`xbabel-app` bindet alle 12 Bibliotheks-Crates ein) + **3 In-Tree Teams-Engine-Crates** | [Cargo.toml](../Cargo.toml) |
 
 **Pflege-Hinweis:** Diese Datei fasst den verifizierten Ist-Stand aus Specs, Tickets, ADRs und Code zusammen und wird beim Abschluss jeder Spec verbindlich aktualisiert (siehe [issue-tracker.md](agents/issue-tracker.md)). `scripts/check-agent-guardrails.sh` prüft automatisch, dass kein Spec-Slug aus [docs/specs/README.md](specs/README.md) hier fehlt. Neue Ideen können direkt ganz unten in der **Wunschliste / Neue Ideen (Backlog)** ergänzt werden.

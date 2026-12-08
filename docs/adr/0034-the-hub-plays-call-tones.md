@@ -5,7 +5,7 @@ Every **Call** was silent. No **CallTone** played on any path, and the incoming 
 ## Considered Options
 
 - **Each Provider plays its own tones (libwebrtc for Teams Org, the Teams page for Teams Personal):** rejected. The paths would sound different. Teams Org applies the speaker only after the **Call** connects, and the Teams Personal window ignores **HubCallDevices**, so the ringback would reach the wrong headset or none.
-- **A Rust audio library in the Hub:** rejected for now. The PipeWire tools already sit behind the computer stand-in from ADR-0029, and the tones are short PCM the **Hub** renders itself.
+- **A Rust audio library in the Hub:** rejected for now. The PipeWire tools already sit behind the computer stand-in from [ADR-0029](0029-computer-lists-call-devices.md), and the tones are short PCM the **Hub** renders itself.
 
 ## Consequences
 

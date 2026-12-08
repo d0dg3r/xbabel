@@ -61,7 +61,7 @@ A **Hub**-owned real-time audio, video, and screen-share session: a 1:1, a call 
 _Avoid_: Web meeting, conference tab, MeetingStage
 
 **Ringtone**:
-The one sound the **Hub** plays on the saved speaker while an incoming **Call** rings. It stays silent when the **Hub** notification sound is off or **QuietHours** apply.
+The one sound the **Hub** plays on the saved speaker, or on the system default when none is saved, while an incoming **Call** rings. It stays silent when the **Hub** notification sound is off or **QuietHours** apply.
 _Avoid_: Klingelton picker, ring sound theme, CallTone
 
 **CallTone**:

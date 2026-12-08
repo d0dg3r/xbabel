@@ -10,7 +10,7 @@
 
 - [ ] **Manual, first:** A person places a Teams Personal 1:1 **Call** and notes under `## Comments` whether the Teams page window plays its own ringback, busy sound, or end sound, and on which speaker.
 - [ ] According to that note, a Teams Personal **Provider** fixture reporting `Ringing` makes `HubController` ask for the ringback, or for no sound when the page plays its own. The decision is recorded in the [spec](../spec.md).
-- [ ] A connected Personal **Call** that ends makes `HubController` ask for the end tone, unless the note shows that the page plays its own end sound.
-- [ ] A Personal **Call** the other side declines reaches the **Hub** as `Declined`, and `HubController` asks for the busy tone. If the **Provider** cannot tell a declined **Call** from a normal end, that gap is noted here and in the spec, and the **Hub** plays no busy tone for Personal.
+- [ ] A connected Personal **Call** that ends makes `HubController` ask for the end tone. If the note shows that the page plays its own end sound, that is noted in the spec as an open question; the spec keeps the end tone with the **Hub**.
+- [ ] A Personal **Call** the other side declines reaches the **Hub** as `Declined`, and `HubController` asks for the busy tone. If the **Provider** cannot tell a declined **Call** from a normal end, that gap is noted here and in the spec, and the spec decides how Personal gets its busy tone before this checkbox closes.
 - [ ] Personal tones play on the saved **HubCallDevices** speaker, even though the page window ignores that speaker. Tested on `HubController`.
 - [ ] **Manual:** A person hears ringback (if the **Hub** plays it), busy tone, and end tone for a Teams Personal 1:1 **Call** on the saved headset, with no doubled tone. The result is noted under `## Comments`.
