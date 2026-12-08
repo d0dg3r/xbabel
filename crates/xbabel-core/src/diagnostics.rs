@@ -184,12 +184,24 @@ pub fn install_in(directory: &Path) {
 }
 
 /// Install an in-memory capture for the current thread. Nothing is written to the data directory.
+///
+/// The capture keeps the default floor (`warn`) and never reads the process `RUST_LOG`,
+/// so tests running in parallel cannot change each other's filter.
 pub fn install_capture() -> Capture {
+    install_capture_filtered(parse_filter(None))
+}
+
+/// Like [`install_capture`], with `rust_log` as the filter (same grammar as `RUST_LOG`).
+pub fn install_capture_with(rust_log: &str) -> Capture {
+    install_capture_filtered(parse_filter(Some(rust_log)))
+}
+
+fn install_capture_filtered(filter: Filter) -> Capture {
     let lines = Rc::new(RefCell::new(Vec::new()));
     CAPTURE.with(|slot| {
         *slot.borrow_mut() = Some(CaptureState {
             lines: Rc::clone(&lines),
-            filter: filter_from_env(),
+            filter,
         });
     });
     Capture { lines }
@@ -430,26 +442,17 @@ fn rotated_path(path: &Path, index: u8) -> PathBuf {
     path.with_file_name(name)
 }
 
+fn filter_from_env() -> Filter {
+    parse_filter(std::env::var("RUST_LOG").ok().as_deref())
+}
+
 /// Unset or empty `RUST_LOG` is `warn`. A bare level is the floor for every subsystem.
 /// `target=level` changes that subsystem and leaves the others at the floor.
-fn filter_from_env() -> Filter {
+fn parse_filter(raw: Option<&str>) -> Filter {
     let mut global = DiagnosticLevel::Warn;
     let mut overrides = Vec::new();
     let mut drop_all = false;
-    let Ok(raw) = std::env::var("RUST_LOG") else {
-        return Filter {
-            global,
-            overrides,
-            drop_all,
-        };
-    };
-    if raw.trim().is_empty() {
-        return Filter {
-            global,
-            overrides,
-            drop_all,
-        };
-    }
+    let raw = raw.unwrap_or("");
     for part in raw.split(',') {
         let part = part.trim();
         if part.is_empty() {

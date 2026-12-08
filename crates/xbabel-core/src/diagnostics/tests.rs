@@ -7,7 +7,9 @@ static RUST_LOG_LOCK: Mutex<()> = Mutex::new(());
 static FILE_INSTALL_LOCK: Mutex<()> = Mutex::new(());
 
 fn lock_file_install() -> std::sync::MutexGuard<'static, ()> {
-    FILE_INSTALL_LOCK.lock().expect("file install lock")
+    FILE_INSTALL_LOCK
+        .lock()
+        .unwrap_or_else(std::sync::PoisonError::into_inner)
 }
 
 struct RustLogGuard {
@@ -17,7 +19,9 @@ struct RustLogGuard {
 
 impl RustLogGuard {
     fn set(value: Option<&str>) -> Self {
-        let _lock = RUST_LOG_LOCK.lock().expect("RUST_LOG lock");
+        let _lock = RUST_LOG_LOCK
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner);
         let previous = std::env::var("RUST_LOG").ok();
         apply_rust_log(value);
         Self { previous, _lock }
@@ -32,6 +36,7 @@ impl Drop for RustLogGuard {
 
 fn apply_rust_log(value: Option<&str>) {
     // SAFETY: every writer of `RUST_LOG` in this module holds `RUST_LOG_LOCK`.
+    // Only the file sink and its tests read `RUST_LOG`; captures take their filter as an argument.
     match value {
         Some(value) => unsafe { std::env::set_var("RUST_LOG", value) },
         None => unsafe { std::env::remove_var("RUST_LOG") },
@@ -40,7 +45,6 @@ fn apply_rust_log(value: Option<&str>) {
 
 #[test]
 fn recorded_line_carries_utc_time_level_subsystem_message_and_code() {
-    let _log = RustLogGuard::set(None);
     let capture = install_capture();
     let before = chrono::Utc::now();
     record(DiagnosticEvent {
@@ -76,7 +80,6 @@ fn recorded_line_carries_utc_time_level_subsystem_message_and_code() {
 
 #[test]
 fn newline_in_the_message_stays_on_the_same_line() {
-    let _log = RustLogGuard::set(None);
     let capture = install_capture();
     record(DiagnosticEvent {
         level: DiagnosticLevel::Warn,
@@ -101,7 +104,6 @@ fn newline_in_the_message_stays_on_the_same_line() {
 
 #[test]
 fn a_break_in_any_printed_field_stays_on_one_line() {
-    let _log = RustLogGuard::set(None);
     let capture = install_capture();
     record(DiagnosticEvent {
         level: DiagnosticLevel::Warn,
@@ -126,7 +128,6 @@ fn a_break_in_any_printed_field_stays_on_one_line() {
 
 #[test]
 fn allowed_fields_keep_host_and_port_only() {
-    let _log = RustLogGuard::set(None);
     let capture = install_capture();
     record(DiagnosticEvent {
         level: DiagnosticLevel::Warn,
@@ -150,7 +151,6 @@ fn allowed_fields_keep_host_and_port_only() {
 
 #[test]
 fn foreign_source_is_omitted_and_our_message_and_code_remain() {
-    let _log = RustLogGuard::set(None);
     let capture = install_capture();
     record_failure(
         "xbabel_core",
@@ -180,8 +180,7 @@ fn foreign_source_is_omitted_and_our_message_and_code_remain() {
 
 #[test]
 fn debug_line_has_no_body_mail_calendar_token_cookie_or_keyring_field() {
-    let _log = RustLogGuard::set(Some("debug"));
-    let capture = install_capture();
+    let capture = install_capture_with("debug");
     record(DiagnosticEvent {
         level: DiagnosticLevel::Debug,
         subsystem: "xbabel_core",
@@ -212,7 +211,6 @@ fn debug_line_has_no_body_mail_calendar_token_cookie_or_keyring_field() {
 
 #[test]
 fn one_event_does_not_emit_an_enter_or_exit_line() {
-    let _log = RustLogGuard::set(None);
     let capture = install_capture();
     record(DiagnosticEvent {
         level: DiagnosticLevel::Warn,
@@ -231,8 +229,16 @@ fn one_event_does_not_emit_an_enter_or_exit_line() {
 }
 
 #[test]
+fn a_capture_ignores_the_process_rust_log() {
+    let _log = RustLogGuard::set(Some("off"));
+    let capture = install_capture();
+    record(warn_event("capture-keeps-the-default-floor"));
+    let lines = capture.lines();
+    assert_eq!(lines.len(), 1, "{lines:?}");
+}
+
+#[test]
 fn unset_rust_log_keeps_warn_and_drops_info_and_debug() {
-    let _log = RustLogGuard::set(None);
     let capture = install_capture();
     record(DiagnosticEvent {
         level: DiagnosticLevel::Info,
@@ -279,8 +285,7 @@ fn unset_rust_log_keeps_warn_and_drops_info_and_debug() {
 
 #[test]
 fn rust_log_target_shows_debug_only_for_that_subsystem() {
-    let _log = RustLogGuard::set(Some("xbabel_teams=debug"));
-    let capture = install_capture();
+    let capture = install_capture_with("xbabel_teams=debug");
     record(DiagnosticEvent {
         level: DiagnosticLevel::Debug,
         subsystem: "xbabel_teams",
@@ -333,8 +338,7 @@ fn rust_log_target_shows_debug_only_for_that_subsystem() {
 
 #[test]
 fn global_rust_log_error_hides_warn() {
-    let _log = RustLogGuard::set(Some("error"));
-    let capture = install_capture();
+    let capture = install_capture_with("error");
     record(DiagnosticEvent {
         level: DiagnosticLevel::Warn,
         subsystem: "xbabel_core",
@@ -380,7 +384,6 @@ fn global_rust_log_error_hides_warn() {
 
 #[test]
 fn expected_input_is_absent_at_the_default_level() {
-    let _log = RustLogGuard::set(None);
     let capture = install_capture();
     record_break(
         "xbabel_core",
@@ -410,8 +413,7 @@ fn expected_input_is_absent_at_the_default_level() {
 
 #[test]
 fn panic_is_recorded_when_the_filter_drops_error_and_still_propagates() {
-    let _log = RustLogGuard::set(Some("off"));
-    let capture = install_capture();
+    let capture = install_capture_with("off");
     install_panic_hook();
     record(DiagnosticEvent {
         level: DiagnosticLevel::Error,
@@ -462,7 +464,6 @@ fn non_text_panic_payload_is_code_panic_without_those_bytes() {
 
 #[test]
 fn teams_library_subsystem_is_the_target_crate_name() {
-    let _log = RustLogGuard::set(None);
     let capture = install_capture();
     install_teams_log();
     log::warn!(target: "xbabel_teams::org_call", "teams ice agent warned");
@@ -477,8 +478,7 @@ fn teams_library_subsystem_is_the_target_crate_name() {
 
 #[test]
 fn rust_log_libwebrtc_debug_raises_only_that_crate() {
-    let _log = RustLogGuard::set(Some("libwebrtc=debug"));
-    let capture = install_capture();
+    let capture = install_capture_with("libwebrtc=debug");
     install_teams_log();
     log::debug!(target: "libwebrtc::peer_connection", "webrtc debug detail");
     log::debug!(target: "xbabel_teams::org_call", "teams debug detail");
@@ -499,8 +499,7 @@ fn rust_log_libwebrtc_debug_raises_only_that_crate() {
 
 #[test]
 fn rust_log_xbabel_teams_debug_hides_libwebrtc() {
-    let _log = RustLogGuard::set(Some("xbabel_teams=debug"));
-    let capture = install_capture();
+    let capture = install_capture_with("xbabel_teams=debug");
     install_teams_log();
     log::debug!(target: "xbabel_teams::org_call", "teams debug detail");
     log::debug!(target: "libwebrtc::peer_connection", "webrtc debug detail");
@@ -521,7 +520,6 @@ fn rust_log_xbabel_teams_debug_hides_libwebrtc() {
 
 #[test]
 fn teams_library_warn_is_a_diagnostic_event_at_the_default_floor() {
-    let _log = RustLogGuard::set(None);
     let capture = install_capture();
     install_teams_log();
     log::warn!(target: "calling", "teams ice agent warned");
@@ -533,7 +531,6 @@ fn teams_library_warn_is_a_diagnostic_event_at_the_default_floor() {
 
 #[test]
 fn teams_library_debug_is_absent_at_the_default_floor() {
-    let _log = RustLogGuard::set(None);
     let capture = install_capture();
     install_teams_log();
     log::warn!(target: "calling", "teams ice agent warned");
@@ -555,8 +552,6 @@ fn teams_library_debug_is_absent_at_the_default_floor() {
 
 #[test]
 fn overlapping_tests_read_only_their_own_capture() {
-    // Both threads read RUST_LOG when they install; hold it at the default for both.
-    let _log = RustLogGuard::set(None);
     let real_log = hub_diagnostics_log();
     let real_before = std::fs::metadata(&real_log)
         .ok()
@@ -655,6 +650,18 @@ fn second_install_in_the_same_directory_keeps_the_earlier_line() {
     install_in(&dir);
     let text = std::fs::read_to_string(dir.join("diagnostics.log")).expect("read log");
     assert!(text.contains("\"earlier sync broke\""), "{text}");
+    std::fs::remove_dir_all(&dir).ok();
+}
+
+#[test]
+fn the_file_sink_reads_rust_log_from_the_environment() {
+    let _lock = lock_file_install();
+    let _log = RustLogGuard::set(Some("error"));
+    let dir = unique_temp_dir("env-filter");
+    install_in(&dir);
+    record(warn_event("file-sink-warn-below-error"));
+    let text = std::fs::read_to_string(dir.join("diagnostics.log")).unwrap_or_default();
+    assert!(!text.contains("file-sink-warn-below-error"), "{text}");
     std::fs::remove_dir_all(&dir).ok();
 }
 
