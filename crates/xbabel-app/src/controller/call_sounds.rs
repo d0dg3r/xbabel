@@ -22,8 +22,8 @@ pub enum CallSound {
 pub(crate) struct CallSounds {
     /// The sound the computer is playing, and on which speaker.
     playing: Option<(CallSound, xbabel_core::DeviceChoice)>,
-    /// The **Call** state at the last look. How far the **Call** got decides the sound after it.
-    last_state: Option<CallState>,
+    /// The **Call** banner at the last look. How far the **Call** got decides the sound after it.
+    last_banner: Option<CallBanner>,
     /// How the **Provider** said the **Call** ended.
     end_kind: Option<xbabel_core::CallEndKind>,
     /// The speaker the user switched to during the **Call**. The saved one stays as it was.
@@ -119,11 +119,16 @@ impl HubController {
     /// The sound the **Call** wants now and its speaker, or none.
     /// A **Call** that just ended leaves the sound after it; a new **Call** ends that sound.
     fn wanted_call_sound(&mut self) -> Option<(CallSound, xbabel_core::DeviceChoice)> {
-        let state = self.call.call_banner.as_ref().map(|banner| banner.state);
-        let before = std::mem::replace(&mut self.call_sounds.last_state, state);
-        match (before, state) {
-            (_, Some(_)) => self.call_sounds.after_call = None,
-            (Some(reached), None) => {
+        let banner = self.call.call_banner.clone();
+        let before = std::mem::replace(&mut self.call_sounds.last_banner, banner.clone());
+        match (before, banner) {
+            (before, Some(now)) => {
+                self.call_sounds.after_call = None;
+                if before.is_some_and(|before| Self::another_call(&before, &now)) {
+                    self.call_sounds.switched_speaker = None;
+                }
+            }
+            (Some(CallBanner { state: reached, .. }), None) => {
                 let end_kind = self.call_sounds.end_kind.take();
                 let speaker = self.call_speaker();
                 self.call_sounds.switched_speaker = None;
@@ -140,6 +145,14 @@ impl HubController {
         } else {
             self.call_sounds.after_call.clone()
         }
+    }
+
+    /// The banner moved from one **Call** to another without a gap, for example to an offer
+    /// that rings on a busy **Account**. What the model remembers about a **Call** stays with it.
+    fn another_call(before: &CallBanner, now: &CallBanner) -> bool {
+        before.account_id != now.account_id
+            || (before.state != now.state
+                && matches!(now.state, CallState::RingingIncoming | CallState::Dialing))
     }
 
     /// The sound after a **Call** that got as far as `reached` and ended with `end_kind`.

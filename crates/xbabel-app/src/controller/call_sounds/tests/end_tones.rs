@@ -268,6 +268,61 @@ fn after_a_speaker_switch_during_the_call_the_end_tone_goes_to_that_speaker() {
     );
 }
 
+/// A Teams Org **Call** rings in the way the live bridge reports it: to the **Provider**,
+/// then to the **Hub**.
+fn org_rings_in(
+    hub: &mut HubController,
+    account_id: &AccountId,
+    engine_events: &tokio::sync::mpsc::UnboundedSender<xbabel_core::CallEvent>,
+) {
+    let offer = xbabel_core::IncomingCallOffer {
+        ring_id: 8,
+        caller: xbabel_core::Participant {
+            id: "grace".into(),
+            display_name: "Grace".into(),
+            email: None,
+        },
+        conversation_id: None,
+        video: false,
+        is_group: false,
+        subject: None,
+    };
+    let event = xbabel_core::CallEvent::IncomingRing(offer);
+    engine_events.send(event.clone()).expect("provider listens");
+    hub.apply_live_teams_event(LiveTeamsEvent::Call {
+        account_id: account_id.clone(),
+        event,
+    });
+    assert_eq!(
+        hub.call_banner().map(|banner| banner.state),
+        Some(CallState::RingingIncoming)
+    );
+}
+
+#[test]
+fn a_speaker_switch_in_the_last_call_does_not_steer_the_end_tone_of_a_call_answered_on_the_busy_account()
+ {
+    let (mut hub, account_id, log) = listening_org_hub();
+    let (_commands, engine_events) = attach_org_provider(&mut hub, &account_id);
+    hub.set_hub_call_speaker(DeviceChoice::Device("spk-usb".into()))
+        .expect("save speaker");
+    org_places_a_call(&mut hub, &account_id);
+    org_connects(&mut hub, &account_id);
+    hub.select_call_audio_output(&account_id, DeviceChoice::Device("spk-bt".into()))
+        .expect("switch speaker");
+    org_rings_in(&mut hub, &account_id, &engine_events);
+    hub.answer_call(&account_id)
+        .expect("answer on the busy account");
+    org_ends(&mut hub, &account_id, EndReason::Remote(EndKind::Normal));
+    assert_eq!(
+        log.borrow().last(),
+        Some(&Heard::Play(
+            CallSound::EndTone,
+            DeviceChoice::Device("spk-usb".into())
+        ))
+    );
+}
+
 /// A Teams Org **Call** rings out at the other side, which declines it.
 fn org_call_is_declined(hub: &mut HubController, account_id: &AccountId) {
     org_places_a_call(hub, account_id);
