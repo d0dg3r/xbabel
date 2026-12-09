@@ -545,9 +545,7 @@ impl XbabelHubView {
                         crate::ui_calendar::RowCard {
                             id: ("call-history-row", idx).into(),
                             image: None,
-                            initials: crate::ui_call_cockpit::call_participant_monogram(
-                                &row.counterpart,
-                            ),
+                            initials: crate::surface::monogram(&row.counterpart),
                             shape: surface::AvatarShape::Circle,
                             name: row.counterpart.into(),
                             secondary: Some(row.time.into()),

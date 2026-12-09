@@ -29,8 +29,8 @@ impl HubController {
         };
         let (peer_label, own_name) = self.resolve_open_stream_authors(&open.conversation_id);
         let own_label = self.chats_own_sender_label().to_string();
-        let peer_initials = initials_from_name(&peer_label);
-        let own_initials = initials_from_name(&own_name);
+        let peer_initials = monogram(&peer_label);
+        let own_initials = monogram(&own_name);
         open.lines
             .iter()
             .enumerate()
@@ -467,7 +467,7 @@ impl HubController {
         let account_name = self.account_display_name(&account_id);
         let provider_label = self.short_provider_label(&self.provider_of_account(&account_id));
         let subtitle = format!("{account_name} · {provider_label}");
-        let initials = initials_from_name(&display_name);
+        let initials = monogram(&display_name);
         let presence_label = presence.map_or("", |status| self.presence_label(status));
         let local_time_label = format_inspector_local_time(now_epoch_secs);
         let can_call = self.can_place_call(&open.conversation_id);

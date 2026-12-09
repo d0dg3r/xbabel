@@ -127,8 +127,7 @@ impl XbabelHubView {
                     let person_id = row.person_id.clone();
                     let active = selected.as_ref() == Some(&row.person_id);
                     let detail = row.emails_or_phones.first().cloned();
-                    let initials =
-                        crate::ui_call_cockpit::call_participant_monogram(&row.display_name);
+                    let initials = crate::surface::monogram(&row.display_name);
                     rows_column = rows_column.child(self.obsidian_row_card(
                         crate::ui_calendar::RowCard {
                             id: ("personen-row", index).into(),
@@ -204,9 +203,7 @@ impl XbabelHubView {
                             cx,
                         ));
                     }
-                    let initials = crate::ui_call_cockpit::call_participant_monogram(
-                        &directory_person.display_name,
-                    );
+                    let initials = crate::surface::monogram(&directory_person.display_name);
                     let secondary = self.hub.personen_directory_secondary(&directory_person);
                     rows_column = rows_column.child(self.obsidian_row_card(
                         crate::ui_calendar::RowCard {
@@ -528,9 +525,7 @@ impl XbabelHubView {
                             .child(crate::ui_calendar::obsidian_avatar(
                                 crate::ui_calendar::ObsidianAvatarProps {
                                     image: sheet.image.as_deref(),
-                                    initials: crate::ui_call_cockpit::call_participant_monogram(
-                                        &sheet.display_name,
-                                    ),
+                                    initials: crate::surface::monogram(&sheet.display_name),
                                     shape: surface::AvatarShape::Circle,
                                     size: px(40.),
                                     text_size: px(14.),

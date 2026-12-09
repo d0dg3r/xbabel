@@ -150,8 +150,8 @@ impl HubController {
     pub fn topbar_self_badge(&self) -> TopbarSelfBadge {
         let primary = self.config.accounts.first();
         let initials = primary
-            .map(|account| initials_from_name(&account.display_name))
-            .filter(|s| !s.is_empty())
+            .filter(|account| !account.display_name.trim().is_empty())
+            .map(|account| crate::surface::monogram(&account.display_name))
             .unwrap_or_else(|| "XB".into());
         let presence =
             if self.call.call_banner.as_ref().is_some_and(|banner| {
@@ -238,25 +238,6 @@ impl HubController {
             }
         }
     }
-}
-
-/// Initials from the first two words. Dashes, digits, and symbols never count as a word.
-pub(super) fn initials_from_name(name: &str) -> String {
-    let words: Vec<Vec<char>> = name
-        .split_whitespace()
-        .map(|word| {
-            word.chars()
-                .filter(|c| c.is_alphabetic())
-                .collect::<Vec<_>>()
-        })
-        .filter(|letters| !letters.is_empty())
-        .collect();
-    let initials: String = match words.as_slice() {
-        [] => String::new(),
-        [only] => only.iter().take(2).collect(),
-        [first, second, ..] => [first[0], second[0]].iter().collect(),
-    };
-    initials.to_uppercase()
 }
 
 fn format_elapsed_duration(elapsed_secs: i64) -> String {

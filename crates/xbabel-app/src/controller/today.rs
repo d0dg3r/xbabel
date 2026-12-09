@@ -359,7 +359,7 @@ impl HubController {
                 TodayUnreadRow {
                     conversation_id: chat.id.clone(),
                     title: chat.title.clone(),
-                    initials: super::frame::initials_from_name(&chat.title),
+                    initials: crate::surface::monogram(&chat.title),
                     image: self.resolve_conversation_image(chat),
                     provider_badge: provider_micro_icon.code,
                     provider_micro_icon,

@@ -1,7 +1,7 @@
 use chrono::Timelike;
 
-use super::frame::initials_from_name;
 use super::*;
+use crate::surface::monogram;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum SessionUse {

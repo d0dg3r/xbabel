@@ -80,8 +80,8 @@ impl Stream {
         is_direct: bool,
         resolve_sender_image: impl Fn(&ChatLine) -> Option<String>,
     ) -> PreparedStream {
-        let peer_initials = super::frame::initials_from_name(peer);
-        let own_initials = super::frame::initials_from_name(own_name);
+        let peer_initials = crate::surface::monogram(peer);
+        let own_initials = crate::surface::monogram(own_name);
         PreparedStream {
             id: id.to_string(),
             title: title.to_string(),
@@ -108,7 +108,7 @@ impl Stream {
                         let author_initials = if author == peer {
                             peer_initials.clone()
                         } else {
-                            super::frame::initials_from_name(author)
+                            crate::surface::monogram(author)
                         };
                         let resolved = resolve_sender_image(line).or_else(|| {
                             if is_direct {

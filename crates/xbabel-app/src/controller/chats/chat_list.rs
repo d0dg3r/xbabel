@@ -417,7 +417,7 @@ impl HubController {
                 ChatListRow {
                     conversation_id: chat.id.clone(),
                     account_id: chat.account_id.clone(),
-                    initials: initials_from_name(&title),
+                    initials: monogram(&title),
                     title,
                     account_badge: self.account_display_name(&chat.account_id),
                     provider,

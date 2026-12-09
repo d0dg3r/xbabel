@@ -65,7 +65,7 @@ impl XbabelHubView {
                 };
                 let header_avatar = obsidian_avatar(ObsidianAvatarProps {
                     image: prepared.header_image.as_deref(),
-                    initials: crate::ui_call_cockpit::call_participant_monogram(&title),
+                    initials: crate::surface::monogram(&title),
                     shape: header_shape,
                     size: px(30.),
                     text_size: px(11.5),

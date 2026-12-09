@@ -435,9 +435,7 @@ impl XbabelHubView {
                             row_card_element(
                                 RowCard {
                                     id: ("channel-row", idx).into(),
-                                    initials: crate::ui_call_cockpit::call_participant_monogram(
-                                        &row.title,
-                                    ),
+                                    initials: crate::surface::monogram(&row.title),
                                     image: row.image,
                                     shape: surface::AvatarShape::Squircle,
                                     name: row.title.into(),

@@ -102,24 +102,6 @@ fn media_stage_sections(vm: &controller::CallStageViewModel) -> Vec<MediaStageSe
     }
 }
 
-pub(crate) fn call_participant_monogram(display_name: &str) -> String {
-    let mut parts = display_name.split_whitespace();
-    let first = parts.next().and_then(|word| word.chars().next());
-    let second = parts.next().and_then(|word| word.chars().next());
-    match (first, second) {
-        (Some(a), Some(b)) => format!("{}{}", a.to_uppercase(), b.to_uppercase()),
-        (Some(a), None) => {
-            let mut chars = display_name.trim().chars();
-            let first = chars.next().unwrap_or(a);
-            match chars.next() {
-                Some(b) => format!("{}{}", first.to_uppercase(), b.to_uppercase()),
-                None => first.to_uppercase().to_string(),
-            }
-        }
-        _ => "?".to_string(),
-    }
-}
-
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(crate) enum CameraStripMode {
     VideoTiles,
@@ -650,18 +632,6 @@ mod tests {
         assert!(!popovers.share_open);
         assert!(!popovers.people_open);
         assert!(hub.call_banner().is_none());
-    }
-
-    #[test]
-    fn call_participant_monogram_extracts_initials_with_fallback() {
-        use super::call_participant_monogram;
-
-        assert_eq!(call_participant_monogram("Jo Example"), "JM");
-        assert_eq!(call_participant_monogram("  Ada   Lovelace Byron "), "AL");
-        assert_eq!(call_participant_monogram("Ada"), "AD");
-        assert_eq!(call_participant_monogram("a"), "A");
-        assert_eq!(call_participant_monogram("   "), "?");
-        assert_eq!(call_participant_monogram(""), "?");
     }
 
     #[test]
