@@ -2,8 +2,10 @@ use super::*;
 use chrono::Timelike;
 
 mod agenda;
+mod editor;
 mod inspector;
 pub use agenda::AgendaRow;
+pub use editor::{CalendarEditor, CalendarRightColumn, EditorForm};
 pub use inspector::EventInspector;
 
 impl HubController {
@@ -146,14 +148,6 @@ impl HubController {
 
     pub fn calendar_location_placeholder(&self) -> &'static str {
         self.phrase("Ort / Raum (optional)", "Location / room (optional)")
-    }
-
-    pub fn calendar_editor_new(&self) -> &'static str {
-        self.phrase("Neuer Termin", "New event")
-    }
-
-    pub fn calendar_editor_edit(&self) -> &'static str {
-        self.phrase("Termin bearbeiten", "Edit event")
     }
 
     pub fn calendar_cancel(&self) -> &'static str {
@@ -755,30 +749,6 @@ mod tests {
     fn english_calendar_connect_is_connect_a_calendar() {
         let hub = hub_in("en");
         assert_eq!(hub.calendar_connect(), "Connect a calendar");
-    }
-
-    #[test]
-    fn german_calendar_editor_new_is_neuer_termin() {
-        let hub = hub_in("de");
-        assert_eq!(hub.calendar_editor_new(), "Neuer Termin");
-    }
-
-    #[test]
-    fn english_calendar_editor_new_is_new_event() {
-        let hub = hub_in("en");
-        assert_eq!(hub.calendar_editor_new(), "New event");
-    }
-
-    #[test]
-    fn german_calendar_editor_edit_is_termin_bearbeiten() {
-        let hub = hub_in("de");
-        assert_eq!(hub.calendar_editor_edit(), "Termin bearbeiten");
-    }
-
-    #[test]
-    fn english_calendar_editor_edit_is_edit_event() {
-        let hub = hub_in("en");
-        assert_eq!(hub.calendar_editor_edit(), "Edit event");
     }
 
     #[test]
