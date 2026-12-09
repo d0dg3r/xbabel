@@ -128,11 +128,23 @@ fn listed(hub: &HubController) -> Vec<String> {
     ids
 }
 
+/// Attach a fresh Org **Provider**, the way a restarted **Session** replaces the old one.
+fn attach_held(hub: &mut HubController, newest: &[&str], older: &[&str]) -> WalkControl {
+    let control = WalkControl::default();
+    hub.attach_chat_provider(Box::new(HeldArchive {
+        account_id: AccountId("teams-org".into()),
+        newest: rows(newest),
+        older: rows(older),
+        control: control.clone(),
+    }));
+    control
+}
+
 fn org_hub(newest: &[&str], older: &[&str]) -> (HubController, WalkControl) {
     let org = AccountId("teams-org".into());
     let config = HubConfig {
         accounts: vec![AccountConfig {
-            id: org.clone(),
+            id: org,
             display_name: "Arbeit".into(),
             provider: ProviderKind::TeamsOrg,
             context: ContextKind::Work,
@@ -141,13 +153,7 @@ fn org_hub(newest: &[&str], older: &[&str]) -> (HubController, WalkControl) {
     };
     let store = SqliteHubStore::open_in_memory().expect("store");
     let mut hub = HubController::boot(config, Box::new(store)).expect("boot");
-    let control = WalkControl::default();
-    hub.attach_chat_provider(Box::new(HeldArchive {
-        account_id: org.clone(),
-        newest: rows(newest),
-        older: rows(older),
-        control: control.clone(),
-    }));
+    let control = attach_held(&mut hub, newest, older);
     (hub, control)
 }
 
@@ -254,4 +260,33 @@ fn load_more_returns_at_once_and_the_next_page_appears_when_taken() {
     shell_tick(&mut hub);
 
     assert_eq!(listed(&hub), ["19:new", "19:old"]);
+}
+
+#[test]
+fn a_replaced_provider_walks_its_archive_again() {
+    let (mut hub, _replaced) = org_hub(&["19:new"], &["19:old"]);
+    hub.refresh_live_inbox();
+    shell_tick(&mut hub);
+
+    let fresh = attach_held(&mut hub, &["19:new"], &["19:old"]);
+    shell_tick(&mut hub);
+    shell_tick(&mut hub);
+
+    assert_eq!(fresh.started(), 1);
+}
+
+#[test]
+fn a_walk_whose_session_stopped_does_not_finish_the_archive() {
+    let (mut hub, _stopped) = org_hub(&["19:new"], &["19:old"]);
+    hub.refresh_live_inbox();
+    shell_tick(&mut hub);
+    hub.stop_teams_account(&AccountId("teams-org".into()));
+    shell_tick(&mut hub);
+    shell_tick(&mut hub);
+
+    let fresh = attach_held(&mut hub, &["19:new"], &["19:old"]);
+    hub.refresh_live_inbox();
+    shell_tick(&mut hub);
+
+    assert_eq!(fresh.started(), 1);
 }

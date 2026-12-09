@@ -285,15 +285,17 @@ impl HubController {
             .map(|(account_id, purpose)| (account_id.clone(), *purpose))
             .collect();
         for (account_id, purpose) in walking {
-            let taken = match self
+            let provider = self
                 .chat_providers
                 .iter()
-                .find(|provider| provider.account_id() == &account_id)
-            {
-                Some(provider) => provider.take_background_archive_walk(),
-                None => Some(Ok(Vec::new())),
-            };
+                .find(|provider| provider.account_id() == &account_id);
+            let taken = provider.and_then(|provider| provider.take_background_archive_walk());
             let Some(walked) = taken else {
+                // A stopped or replaced **Provider** lost the walk: drop it unfinished, so a
+                // first walk starts again on the next tick.
+                if !provider.is_some_and(|provider| provider.background_archive_walk_pending()) {
+                    self.archive_walks.remove(&account_id);
+                }
                 continue;
             };
             self.archive_walks.remove(&account_id);
