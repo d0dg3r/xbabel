@@ -4,7 +4,9 @@
 
 use super::teams_session_page::{RunningOrgSession, running_org_session, wait_until};
 use super::*;
+use std::sync::atomic::Ordering;
 use std::time::{Duration, Instant};
+use xbabel_core::outlook_graph_secret_key;
 
 const NOW: i64 = 1_800_000_000;
 
@@ -83,4 +85,43 @@ fn a_renewed_graph_token_makes_the_outlook_calendar_fetch_due_again() {
         .map(|source| source.id.as_str())
         .collect();
     assert_eq!(ids, ["src-teams-1"]);
+}
+
+#[test]
+fn a_renewed_graph_token_is_written_to_the_keyring_once() {
+    let mut session = org_session_with_outlook_calendar();
+
+    renewal_lands(&mut session, Some("graph-token-fresh"));
+
+    assert_eq!(session.keyring_writes.load(Ordering::SeqCst), 1);
+    let stored = session
+        .hub
+        .secrets_mut()
+        .get_secret(&outlook_graph_secret_key(&session.account_id))
+        .expect("keyring");
+    assert_eq!(stored.as_deref(), Some("graph-token-fresh"));
+}
+
+#[test]
+fn a_renewal_that_finds_no_graph_token_fetches_nothing_again() {
+    let mut session = org_session_with_outlook_calendar();
+
+    renewal_lands(&mut session, None);
+
+    assert!(session.hub.take_calendar_refetch().is_none());
+}
+
+#[test]
+fn a_renewal_that_finds_no_graph_token_leaves_the_calendar_error_in_place() {
+    let mut session = org_session_with_outlook_calendar();
+
+    renewal_lands(&mut session, None);
+
+    let errors: Vec<&str> = session
+        .hub
+        .last_sync_errors()
+        .iter()
+        .map(|error| error.source_id.as_str())
+        .collect();
+    assert_eq!(errors, ["src-teams-1"]);
 }
