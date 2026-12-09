@@ -171,3 +171,11 @@ fn account_card_calendar_rows_draw_the_shared_switch() {
         "self.obsidian_switch((\"detail-src-toggle\", idx), source.enabled, source.name.clone(),"
     ));
 }
+
+#[test]
+fn account_card_draws_each_capability_as_a_chip() {
+    assert!(calls(
+        ACCOUNTS,
+        ".children(detail.capability_tags.iter().map(|tag| self.account_capability_chip(tag)"
+    ));
+}
