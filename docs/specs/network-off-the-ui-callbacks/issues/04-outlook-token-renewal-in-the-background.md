@@ -6,7 +6,7 @@
 
 **Touches:** `crates/xbabel-app/src/controller/session_lifecycle.rs`, `crates/xbabel-app/src/controller/teams_graph_tokens.rs`, `crates/xbabel-app/src/ui_settings/mod.rs`, `crates/xbabel-app/src/controller/tests/`
 
-**Status:** ready-for-agent
+**Status:** claimed
 
 - [ ] **Hub**: with the fake page reader holding its token read, applying a sync result with an Outlook lifetime error returns without waiting.
 - [ ] **Hub**: once the token lands, it is written to the keyring once and the calendar fetch for that **Account** is due again.
