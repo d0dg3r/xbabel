@@ -38,3 +38,13 @@ fn shell_stage_uses_fill_layout_mode() {
         StageLayoutMode::Fill
     );
 }
+
+#[test]
+fn palette_header_keeps_a_sixteen_px_gap_between_title_and_key_hint() {
+    assert_eq!(palette_header().title_key_hint_gap_px, 16);
+}
+
+#[test]
+fn palette_header_key_hint_is_the_part_that_truncates() {
+    assert_eq!(palette_header().truncates, PaletteHeaderPart::KeyHint);
+}
