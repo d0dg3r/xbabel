@@ -62,9 +62,7 @@ use xbabel_core::{
 };
 use xbabel_slack::{SlackOauthPkce, exchange_slack_oauth_code};
 use xbabel_stage::chromium::ChromiumStageController;
-use xbabel_store::{
-    HubConfig, OsKeyringSecretStore, SecretStore, SqliteHubStore, XdgPaths, load_config,
-};
+use xbabel_store::{OsKeyringSecretStore, SecretStore, SqliteHubStore, XdgPaths, load_config};
 use xbabel_teams::session::{TeamsLaunchMode, TeamsSessionManager};
 use xbabel_teams::{TeamsAccountKind, TeamsSessionSpec};
 
