@@ -9,8 +9,8 @@
 
 | Kennzahl | Stand | Quelle |
 | :--- | :--- | :--- |
-| **Spezifikationen (`docs/specs/*/spec.md`)** | **51 / 53 fertig (`done`)** | [docs/specs/README.md](specs/README.md) |
-| **Umsetzungs-Tickets (`docs/specs/*/issues/*.md`)** | **302 / 307 abgeschlossen (`done`)** | Alle Ticket-Dateien unter `docs/specs/` |
+| **Spezifikationen (`docs/specs/*/spec.md`)** | **52 / 53 fertig (`done`)** | [docs/specs/README.md](specs/README.md) |
+| **Umsetzungs-Tickets (`docs/specs/*/issues/*.md`)** | **306 / 307 abgeschlossen (`done`)** | Alle Ticket-Dateien unter `docs/specs/` |
 | **Aktive Feature-Branches / Worktrees** | **0 offen** (`main` sauber) | `git branch --list 'feat/*'`, `git worktree list` |
 | **Architekturentscheidungen (ADRs)** | **38 ADRs** (`0001`–`0035`, inkl. Doppelnummern `0019`/`0021`/`0029`) | [docs/adr/](adr/) |
 | **Workspace-Crates** | **13 Crates** (`xbabel-app` bindet alle 12 Bibliotheks-Crates ein) + **3 In-Tree Teams-Engine-Crates** | [Cargo.toml](../Cargo.toml) |
@@ -26,7 +26,7 @@ Diese vier Punkte stehen als Nächstes an (`P1` = Jetzt, `P2` = Danach, `P3` = S
 - [x] `[P1]` **Obsidian-Craft-Feinschliff für die restlichen Haupt-Screens** — Personen mit Kopfzeile, Zähler, Zeilenkarten, Verzeichnis-Gruppe und ruhigen Leerzuständen; Kalender-Chevrons; Chats/Gruppen/Kanäle mit Sektions-Icon, Ungelesen-Pill und Icon-Buttons; Settings-Navigation mit Icons und Champagne-Balken ([obsidian-remaining-screens](specs/obsidian-remaining-screens/spec.md), [hub-obsidian-craft](specs/hub-obsidian-craft/spec.md))
 - [x] `[P1]` **Befehlspalette: Chats, Kanäle und Personen** — `Ctrl+K` findet gecachte **Conversation**s, Teams-Org-**Channel**s und **Person**s und öffnet die bestehende Zeile ([command-palette-search](specs/command-palette-search/spec.md))
 - [x] `[P1]` **Presence-Publikation an Teams Org** — Die Tray-Wahl (Available/Busy/Away/Offline) geht über den Teams-Presence-Dienst (`forceavailability`) der laufenden Org-**Session** ins Netz; die eigene **Presence** wird beim Anhängen gelesen ([presence-publication](specs/presence-publication/spec.md), [ADR-0027](adr/0027-one-presence-choice-for-publishing-accounts.md), [ADR-0031](adr/0031-org-presence-is-forced-availability.md))
-- [ ] `[P1]` **Anruftöne (CallTones) & hörbarer Ringtone** — Jeder **Call** ist heute stumm. Der **Hub** spielt Freiton, Besetztton und Auflegeton (CEPT 425 Hz) selbst auf dem Lautsprecher des **Call**s, für Teams Org und Teams Personal. Der eingehende **Ringtone** wird endlich hörbar (telephony-live 02 wieder geöffnet). Ein Ton vom Netz (`noRingBack`, SIP 183) hat Vorrang ([call-tones](specs/call-tones/spec.md), [ADR-0035](adr/0035-the-hub-plays-call-tones.md))
+- [ ] `[P1]` **Anruftöne (CallTones) & hörbarer Ringtone** — Jeder **Call** ist heute stumm. Der **Hub** spielt Freiton, Besetztton und Auflegeton (CEPT 425 Hz) selbst auf dem Lautsprecher des **Call**s, für Teams Org und Teams Personal. Für Teams Org sind **Ringtone**, Freiton, Besetzt- und Auflegeton fertig und am Headset geprüft (2026-12-09); offen ist Teams Personal (Ticket 04). Ein Ton vom Netz (`noRingBack`, SIP 183) hat Vorrang ([call-tones](specs/call-tones/spec.md), [ADR-0035](adr/0035-the-hub-plays-call-tones.md))
 
 ---
 
