@@ -139,6 +139,20 @@ impl OrgPresencePublisher {
         let own_presence = Arc::clone(&self.own_presence);
         PresenceRequest::begin(move || own_presence())
     }
+
+    /// Starts publishing one forced availability in the background.
+    pub fn begin_publish(&self, kind: ForcedKind) -> PresenceRequest<()> {
+        let publish = Arc::clone(&self.publish);
+        PresenceRequest::begin(move || publish(kind))
+    }
+}
+
+/// A Presence choice whose publish may still wait for Teams.
+#[derive(Debug)]
+struct PendingChoice {
+    sequence: u64,
+    choice: PresenceStatus,
+    request: PresenceRequest<()>,
 }
 
 fn forced_kind(choice: PresenceStatus) -> Option<ForcedKind> {
@@ -160,6 +174,7 @@ pub struct TeamsOrgLibraryPresence {
     participant_presence: HashMap<String, PresenceStatus>,
     publisher: Option<OrgPresencePublisher>,
     own_presence_read: Option<PresenceRequest<PresenceStatus>>,
+    pending_choice: Option<PendingChoice>,
 }
 
 impl TeamsOrgLibraryPresence {
@@ -172,6 +187,7 @@ impl TeamsOrgLibraryPresence {
             participant_presence: HashMap::new(),
             publisher: None,
             own_presence_read: None,
+            pending_choice: None,
         }
     }
 
@@ -330,14 +346,30 @@ impl PresenceProvider for TeamsOrgLibraryPresence {
         self.publisher.is_some() && self.health == SessionHealth::Connected
     }
 
-    fn accept_presence_choice(&mut self, choice: PresenceStatus) -> Result<(), ProviderError> {
-        let Some(publisher) = self.publisher.as_ref() else {
-            return Err(ProviderError::unsupported("accept_presence_choice"));
+    fn begin_presence_choice(&mut self, choice: PresenceStatus, sequence: u64) {
+        let request = match (self.publisher.as_ref(), forced_kind(choice)) {
+            (Some(publisher), Some(kind)) => publisher.begin_publish(kind),
+            (None, _) => PresenceRequest::begin(|| {
+                Err(ProviderError::unsupported("begin_presence_choice"))
+            }),
+            (Some(_), None) => PresenceRequest::begin(|| Err(ProviderError::unsupported("InCall"))),
         };
-        let kind = forced_kind(choice).ok_or_else(|| ProviderError::unsupported("InCall"))?;
-        (publisher.publish)(kind)?;
-        self.account_presence = Some(choice);
-        Ok(())
+        self.pending_choice = Some(PendingChoice {
+            sequence,
+            choice,
+            request,
+        });
+    }
+
+    fn take_presence_choice(&mut self) -> Option<(u64, Result<(), ProviderError>)> {
+        let pending = self.pending_choice.as_mut()?;
+        let answer = pending.request.take()?;
+        let (sequence, choice) = (pending.sequence, pending.choice);
+        self.pending_choice = None;
+        if answer.is_ok() {
+            self.account_presence = Some(choice);
+        }
+        Some((sequence, answer))
     }
 
     fn take_own_presence(&mut self) -> bool {

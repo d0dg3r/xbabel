@@ -86,6 +86,15 @@ fn org_hub_with_live_publisher(
     (hub, sent, runtime)
 }
 
+/// Ticks until the tray choice's answers landed.
+fn tick_until_the_choice_settles(hub: &mut HubController) {
+    let deadline = std::time::Instant::now() + std::time::Duration::from_secs(5);
+    while !hub.take_presence_choice_answers() {
+        assert!(std::time::Instant::now() < deadline, "choice answers");
+        std::thread::sleep(std::time::Duration::from_millis(5));
+    }
+}
+
 fn forced_availability(sent: &Arc<Mutex<Vec<Request>>>) -> Vec<serde_json::Value> {
     sent.lock()
         .unwrap()
@@ -124,6 +133,7 @@ fn tray_choice_publishes_through_the_live_org_publisher() {
         status: PresenceStatus::Busy,
     })
     .expect("pick");
+    tick_until_the_choice_settles(&mut hub);
 
     assert_eq!(
         forced_availability(&sent),
@@ -141,6 +151,7 @@ fn teams_rejecting_the_choice_keeps_the_previous_mark_and_names_the_account() {
         status: PresenceStatus::Away,
     })
     .expect("pick");
+    tick_until_the_choice_settles(&mut hub);
 
     assert_eq!(forced_availability(&sent).len(), 1);
     assert!(presence_marks(&hub.tray_snapshot().menu).contains(&(PresenceStatus::Available, true)));
