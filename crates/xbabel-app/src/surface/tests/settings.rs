@@ -235,3 +235,11 @@ fn settings_chrome_contains_the_account_error_banner() {
     assert!(allowed.contains(&warn.border));
     assert!(allowed.contains(&warn.text));
 }
+
+#[test]
+fn settings_card_fills_the_available_width_capped_by_the_today_content_measure() {
+    let measure = settings_card_measure();
+    assert_eq!(measure.layout, StageLayoutMode::MaxMeasure);
+    assert_eq!(measure.max_measure_px, 1080);
+    assert_eq!(today_content_measure_px(), 1080);
+}

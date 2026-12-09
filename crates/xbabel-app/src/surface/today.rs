@@ -10,6 +10,11 @@ pub fn today_page_header() -> TypePaint {
     }
 }
 
+/// Readable width cap of the **Today** content column (fill-available, then capped).
+pub fn today_content_measure_px() -> u16 {
+    1080
+}
+
 /// One card surface, a step above the rail navy. Not a second brand color.
 pub fn today_card() -> SurfaceColor {
     ChromeRole::Card.color()
