@@ -456,7 +456,7 @@ impl HubController {
         self.call.active_call_health = None;
         self.call.incoming_on_stage = false;
         self.mark_call_history_answered(account_id);
-        self.finish_connected_call(account_id.clone());
+        self.finish_answered_call(account_id.clone());
         Ok(())
     }
 

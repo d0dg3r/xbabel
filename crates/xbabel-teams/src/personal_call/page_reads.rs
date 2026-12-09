@@ -18,8 +18,19 @@ pub trait PersonalPageReads: Send + Sync {
     /// Last calling-Trouter frame, if the page kept one.
     fn last_progress(&self) -> Result<Option<serde_json::Value>, ProviderError>;
 
-    /// Whether the page still shows Accept, Decline, or Hang up. Unknown stays `None`.
-    fn call_controls_open(&self) -> Option<bool>;
+    /// Which call controls the page shows. Unknown stays `None`.
+    fn call_controls(&self) -> Option<PageCallControls>;
+}
+
+/// The call controls a Personal page shows: the page's own report of its **Call**.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum PageCallControls {
+    /// No Accept, Decline, or Hang up: the page holds no **Call**.
+    Gone,
+    /// Accept or Decline: the **Call** still rings on the page.
+    Ringing,
+    /// Hang up or Leave and no Accept: the page is in the **Call**.
+    InCall,
 }
 
 /// One kind of page read: at most one runs at a time, and its answer waits until taken.
@@ -84,7 +95,7 @@ impl PersonalPageReads for SessionPageReads {
         })
     }
 
-    fn call_controls_open(&self) -> Option<bool> {
+    fn call_controls(&self) -> Option<PageCallControls> {
         let session = self.session.clone();
         crate::org_chat::run_on_runtime(&self.runtime, move || async move {
             let value = session
@@ -95,8 +106,13 @@ impl PersonalPageReads for SessionPageReads {
                 )
                 .await
                 .map_err(|error| ProviderError::new(error.to_string()))?;
-            Ok::<Option<bool>, ProviderError>(
-                value.get("open").and_then(serde_json::Value::as_bool),
+            Ok::<Option<PageCallControls>, ProviderError>(
+                match value.get("state").and_then(serde_json::Value::as_str) {
+                    Some("gone") => Some(PageCallControls::Gone),
+                    Some("ringing") => Some(PageCallControls::Ringing),
+                    Some("inCall") => Some(PageCallControls::InCall),
+                    _ => None,
+                },
             )
         })
         .ok()
@@ -142,7 +158,7 @@ impl<T> HeldRead<T> {
 /// Personal page reads for tests: each read answers what the test hands it, or holds.
 struct HeldPersonalPageReads {
     progress: HeldRead<Option<serde_json::Value>>,
-    controls: HeldRead<Option<bool>>,
+    controls: HeldRead<Option<PageCallControls>>,
 }
 
 impl PersonalPageReads for HeldPersonalPageReads {
@@ -150,7 +166,7 @@ impl PersonalPageReads for HeldPersonalPageReads {
         Ok(self.progress.next()?.flatten())
     }
 
-    fn call_controls_open(&self) -> Option<bool> {
+    fn call_controls(&self) -> Option<PageCallControls> {
         self.controls.next().ok().flatten().flatten()
     }
 }
@@ -158,7 +174,7 @@ impl PersonalPageReads for HeldPersonalPageReads {
 /// The test's end of held Personal page reads. No tokens or passwords.
 pub struct HeldPageAnswers {
     progress: Sender<Option<serde_json::Value>>,
-    controls: Sender<Option<bool>>,
+    controls: Sender<Option<PageCallControls>>,
     progress_reads: Arc<AtomicUsize>,
     controls_reads: Arc<AtomicUsize>,
 }
@@ -170,8 +186,8 @@ impl HeldPageAnswers {
     }
 
     /// The answer of one call-controls read.
-    pub fn answer_controls(&self, open: Option<bool>) {
-        let _ = self.controls.send(open);
+    pub fn answer_controls(&self, controls: Option<PageCallControls>) {
+        let _ = self.controls.send(controls);
     }
 
     /// How many calling-Trouter frame reads started.

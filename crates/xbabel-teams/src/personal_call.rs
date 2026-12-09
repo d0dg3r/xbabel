@@ -19,7 +19,9 @@ use crate::personal_chat::personal_not_researched;
 mod page_reads;
 
 use page_reads::{BackgroundRead, SessionPageReads};
-pub use page_reads::{HeldPageAnswers, PersonalPageReads, held_personal_page_reads};
+pub use page_reads::{
+    HeldPageAnswers, PageCallControls, PersonalPageReads, held_personal_page_reads,
+};
 
 /// Sync page exchange for Personal signalling and TURN. The page holds SkypeToken and TURN passwords.
 pub trait PersonalPageExchange {
@@ -132,11 +134,14 @@ pub struct LivePersonalCallTransport {
     page: Option<Rc<RefCell<Box<dyn PersonalPageExchange>>>>,
     reads: Option<Arc<dyn PersonalPageReads>>,
     progress_read: BackgroundRead<Result<Option<serde_json::Value>, ProviderError>>,
-    controls_read: BackgroundRead<Option<bool>>,
+    controls_read: BackgroundRead<Option<PageCallControls>>,
     conversation_id: Option<String>,
     turn_ready: bool,
     callees: Vec<String>,
     saw_page_call: bool,
+    /// Accept was pressed on the page; its Hang up now means the page is in the **Call**.
+    accepted: bool,
+    page_in_call: bool,
 }
 
 impl LivePersonalCallTransport {
@@ -151,6 +156,8 @@ impl LivePersonalCallTransport {
             turn_ready: false,
             callees: Vec::new(),
             saw_page_call: false,
+            accepted: false,
+            page_in_call: false,
         }
     }
 
@@ -166,6 +173,8 @@ impl LivePersonalCallTransport {
             turn_ready: false,
             callees: Vec::new(),
             saw_page_call: false,
+            accepted: false,
+            page_in_call: false,
         }
     }
 
@@ -231,14 +240,10 @@ impl std::fmt::Debug for LivePersonalCallTransport {
 }
 
 impl PersonalCallTransport for LivePersonalCallTransport {
+    // No `note_conversation`: a ring's `groupChat.threadId` is the chat's `19:` id, not the
+    // **Call**'s flightproxy `conv` id. A rung-in **Call** declines and hangs up on its page.
     fn note_callees(&mut self, callees: &[String]) {
         self.callees = callees.to_vec();
-    }
-
-    fn note_conversation(&mut self, conversation_id: &str) {
-        if !conversation_id.is_empty() {
-            self.conversation_id = Some(conversation_id.to_owned());
-        }
     }
 
     fn ring(&mut self, offer: &IncomingCallOffer) -> Result<(), ProviderError> {
@@ -284,7 +289,9 @@ impl PersonalCallTransport for LivePersonalCallTransport {
             CallStartMedia::Video => "Accept with video",
         };
         let page = self.page.as_ref().ok_or_else(call_signalling_gate)?;
-        page.borrow_mut().accept_ringing(label)
+        page.borrow_mut().accept_ringing(label)?;
+        self.accepted = true;
+        Ok(())
     }
 
     fn reject(&mut self) -> Result<(), ProviderError> {
@@ -318,22 +325,34 @@ impl PersonalCallTransport for LivePersonalCallTransport {
         self.page.is_some()
     }
 
+    /// An answered **Call** is connected once the page that rang it shows Hang up and no
+    /// Accept. A dialed **Call** shows Hang up while it still rings out, so it does not count.
+    fn remote_connected(&self) -> bool {
+        self.page_in_call
+    }
+
     fn observe_page_call(&mut self) -> bool {
         let Some(reads) = self.reads.clone() else {
             return false;
         };
-        let Some(open) = self
+        let Some(controls) = self
             .controls_read
-            .take_or_begin(move || reads.call_controls_open())
+            .take_or_begin(move || reads.call_controls())
             .flatten()
         else {
             return false;
         };
+        let open = controls != PageCallControls::Gone;
+        if self.accepted && controls == PageCallControls::InCall {
+            self.page_in_call = true;
+        }
         let ended = self.saw_page_call && !open;
         if open {
             self.saw_page_call = true;
         } else if ended {
             self.saw_page_call = false;
+            self.accepted = false;
+            self.page_in_call = false;
         }
         ended
     }
@@ -399,6 +418,7 @@ impl PersonalCallTransport for FakePersonalCallTransport {
 
     fn answer(&mut self) -> Result<(), ProviderError> {
         self.log.borrow_mut().push("answer".into());
+        self.answered.set(true);
         Ok(())
     }
 
@@ -407,6 +427,7 @@ impl PersonalCallTransport for FakePersonalCallTransport {
             CallStartMedia::Audio => self.answer(),
             CallStartMedia::Video => {
                 self.log.borrow_mut().push("answer:video".into());
+                self.answered.set(true);
                 Ok(())
             }
         }
@@ -604,16 +625,14 @@ impl<T: PersonalCallTransport> CallProvider for TeamsPersonalLibraryCall<T> {
     }
 
     fn answer(&mut self) -> Result<(), ProviderError> {
-        self.require_live_commands()?;
-        self.transport.answer()?;
-        self.state = Some(CallState::Connected);
-        Ok(())
+        self.answer_with_media(CallStartMedia::Audio)
     }
 
+    /// Accept is pressed; the **Call** stays Dialing until the transport reports it connected.
     fn answer_with_media(&mut self, media: CallStartMedia) -> Result<(), ProviderError> {
         self.require_live_commands()?;
         self.transport.answer_with_media(media)?;
-        self.state = Some(CallState::Connected);
+        self.state = Some(CallState::Dialing);
         Ok(())
     }
 
@@ -791,18 +810,18 @@ return { pressed: true };
 "#;
 
 const PERSONAL_CALL_CONTROLS_JS: &str = r#"
-const labels = [
-  "Hang up",
-  "Leave",
-  "Leave call",
-  "Accept with audio",
-  "Accept with video",
-  "Decline call",
-];
-const open = labels.some(function (label) {
-  return document.querySelector('button[aria-label="' + label + '"]');
-});
-return { open: open };
+const shows = function (labels) {
+  return labels.some(function (label) {
+    return document.querySelector('button[aria-label="' + label + '"]');
+  });
+};
+if (shows(["Accept with audio", "Accept with video", "Decline call"])) {
+  return { state: "ringing" };
+}
+if (shows(["Hang up", "Leave", "Leave call"])) {
+  return { state: "inCall" };
+}
+return { state: "gone" };
 "#;
 
 const PERSONAL_CALLING_PROGRESS_JS: &str = r#"

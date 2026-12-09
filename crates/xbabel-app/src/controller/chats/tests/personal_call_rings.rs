@@ -6,8 +6,8 @@ use std::rc::Rc;
 use std::time::{Duration, Instant};
 
 use xbabel_teams::personal_call::{
-    HeldPageAnswers, LivePersonalCallTransport, PersonalPageExchange, TeamsPersonalLibraryCall,
-    held_personal_page_reads,
+    HeldPageAnswers, LivePersonalCallTransport, PageCallControls, PersonalPageExchange,
+    TeamsPersonalLibraryCall, held_personal_page_reads,
 };
 
 use super::*;
@@ -173,8 +173,12 @@ fn rejecting_personal_page_progress_stops_the_ring() {
     );
     let posted = on_page.calls.borrow().join("\n");
     assert!(
-        posted.contains("https://api.flightproxy.skype.com/api/v2/cp/conv.skype.com/conv/19%3Ame-personal_ada%40unq.gbl.spaces/leave"),
-        "Ablehnen posts Personal leave, got {posted}"
+        posted.lines().any(|line| line == "Decline call"),
+        "Ablehnen presses Decline on the ringing page, got {posted}"
+    );
+    assert!(
+        !posted.contains("/conv.skype.com/conv/19%3A"),
+        "the chat id is not the Call's conv id, got {posted}"
     );
     assert!(
         !posted.contains("epconv"),
@@ -183,19 +187,20 @@ fn rejecting_personal_page_progress_stops_the_ring() {
 }
 
 #[test]
-fn answering_personal_page_progress_connects_on_the_call_surface() {
+fn answering_personal_page_progress_presses_accept_and_waits_for_the_page() {
     let mut on_page = personal_call_on_page();
     ring_from_page(&mut on_page);
 
     on_page
         .hub
         .answer_call(&on_page.personal)
-        .expect("Annehmen connects the Personal Call");
+        .expect("Annehmen presses Accept on the Personal page");
 
     assert!(on_page.hub.incoming_call_banner().is_none());
     assert_eq!(
         on_page.hub.call_banner().map(|banner| banner.state),
-        Some(CallState::Connected)
+        Some(CallState::Dialing),
+        "the page has not reported the Call connected yet"
     );
     let posted = on_page.calls.borrow().join("\n");
     assert!(
@@ -222,21 +227,112 @@ fn answering_a_personal_ring_presses_accept_on_the_page_when_flightproxy_refuses
         "Annehmen must press Accept on the Personal page, got {pressed}"
     );
     assert!(answered.is_ok(), "Annehmen failed: {answered:?}");
-    assert_eq!(
-        on_page.hub.call_banner().map(|banner| banner.state),
-        Some(CallState::Connected)
-    );
 }
 
 #[test]
 fn a_call_end_the_page_read_finished_ends_the_call_on_the_next_tick() {
     let mut on_page = personal_call_on_page();
     ring_from_page(&mut on_page);
-    on_page.answers.answer_controls(Some(true));
-    on_page.answers.answer_controls(Some(false));
+    on_page
+        .answers
+        .answer_controls(Some(PageCallControls::Ringing));
+    on_page
+        .answers
+        .answer_controls(Some(PageCallControls::Gone));
 
     tick_until(&mut on_page.hub, |hub| hub.call_banner().is_none());
 
     assert!(on_page.hub.incoming_call_banner().is_none());
     assert!(on_page.hub.active_call_account().is_none());
+}
+
+/// A recording Chromium runtime for the Personal **Session**; nothing is spawned.
+fn attach_recording_runtime(
+    hub: &mut HubController,
+) -> (xbabel_core::RecordingProcessSpawner, tempfile::TempDir) {
+    use std::sync::{Arc, Mutex};
+    use xbabel_core::{ChromiumProfileLock, RecordingProcessSpawner};
+    use xbabel_teams::session::TeamsSessionManager;
+
+    let spawn = RecordingProcessSpawner::with_binary("chromium-test");
+    let profiles = tempfile::tempdir().expect("profiles");
+    hub.attach_teams_runtime(TeamsSessionManager::with_runtime(
+        profiles.path().to_path_buf(),
+        Arc::new(Mutex::new(ChromiumProfileLock::default())),
+        Box::new(spawn.clone()),
+        Duration::ZERO,
+    ));
+    (spawn, profiles)
+}
+
+#[test]
+fn answering_a_personal_ring_keeps_the_call_on_the_windowless_page() {
+    let mut on_page = personal_call_on_page();
+    let (spawn, _profiles) = attach_recording_runtime(&mut on_page.hub);
+    ring_from_page(&mut on_page);
+
+    on_page
+        .hub
+        .answer_call(&on_page.personal)
+        .expect("Annehmen presses Accept on the ringing page");
+
+    assert!(
+        spawn.commands().is_empty(),
+        "Annehmen must not relaunch the Personal Session; the ringing page holds the Call, got {:?}",
+        spawn.commands()
+    );
+    assert_eq!(
+        on_page.hub.live_ports.get(&on_page.personal).copied(),
+        Some(9223),
+        "the Call stays on the page that rang"
+    );
+}
+
+#[test]
+fn an_answered_personal_ring_shows_connected_only_once_the_page_is_in_the_call() {
+    let mut on_page = personal_call_on_page();
+    ring_from_page(&mut on_page);
+    on_page
+        .hub
+        .answer_call(&on_page.personal)
+        .expect("Annehmen presses Accept on the ringing page");
+    assert_ne!(
+        on_page.hub.call_banner().map(|banner| banner.state),
+        Some(CallState::Connected),
+        "pressing Accept is not yet a connected Call"
+    );
+
+    on_page
+        .answers
+        .answer_controls(Some(PageCallControls::InCall));
+    let deadline = Instant::now() + Duration::from_secs(5);
+    while on_page.hub.call_banner().map(|banner| banner.state) != Some(CallState::Connected) {
+        assert!(
+            Instant::now() < deadline,
+            "the page never connected the Call"
+        );
+        on_page.hub.poll_calls(9);
+        on_page.hub.follow_call_state();
+        std::thread::sleep(Duration::from_millis(5));
+    }
+}
+
+#[test]
+fn hanging_up_an_answered_personal_ring_presses_hang_up_on_the_page_that_holds_it() {
+    let mut on_page = personal_call_on_a_page(true);
+    ring_from_page(&mut on_page);
+    on_page
+        .hub
+        .answer_call(&on_page.personal)
+        .expect("Annehmen presses Accept on the ringing page");
+
+    let hung_up = on_page.hub.hangup_call(&on_page.personal);
+
+    let pressed = on_page.calls.borrow().join("\n");
+    assert!(
+        pressed.lines().any(|line| line == "Hang up"),
+        "Auflegen must press Hang up on the Personal page, got {pressed}"
+    );
+    assert!(hung_up.is_ok(), "Auflegen failed: {hung_up:?}");
+    assert!(on_page.hub.call_banner().is_none());
 }
