@@ -6,7 +6,7 @@
 
 **Touches:** `crates/xbabel-store/src/sqlite.rs`, `crates/xbabel-store/tests/`
 
-**Status:** ready-for-agent
+**Status:** claimed
 
 - [ ] **xbabel-store**: an event upserted twice with a new title is found by its new title and no longer by its old one.
 - [ ] **xbabel-store**: a deleted event is no longer found by search.
