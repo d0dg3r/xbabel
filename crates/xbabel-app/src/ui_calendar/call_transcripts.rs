@@ -135,10 +135,7 @@ impl XbabelHubView {
                             )
                             .when_some(view.write_now_hint, |row, hint| {
                                 row.child(
-                                    div()
-                                        .text_size(px(11.5))
-                                        .text_color(text_muted)
-                                        .child(hint),
+                                    div().text_size(px(11.5)).text_color(text_muted).child(hint),
                                 )
                             }),
                     )

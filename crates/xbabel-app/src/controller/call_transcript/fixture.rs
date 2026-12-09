@@ -268,12 +268,7 @@ pub(crate) fn ada_writes(call: &mut InCall, id: &str, text: &str) {
 
 /// A member of the **Conversation** of the **Call** writes `text`; `sender_id` as the chat
 /// service reports it, `None` when it reports none.
-pub(crate) fn chat_member_writes(
-    call: &mut InCall,
-    id: &str,
-    sender_id: Option<&str>,
-    text: &str,
-) {
+pub(crate) fn chat_member_writes(call: &mut InCall, id: &str, sender_id: Option<&str>, text: &str) {
     use xbabel_teams::teams_engine::chatsvc::{EventKind, MessageEvent};
     let mut line = ChatLine::plain(id, text);
     line.sender_id = sender_id.map(Into::into);
