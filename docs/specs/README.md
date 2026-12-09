@@ -60,5 +60,6 @@ Current specs:
 - [Network Work Leaves the UI Callbacks](network-off-the-ui-callbacks/spec.md)
 - [Review Follow-ups after the Responsiveness Specs](review-follow-ups/spec.md)
 - [Call Tones](call-tones/spec.md) (`ready-for-agent`)
+- [Local Call Transcript with Participant Consent](local-call-transcript/spec.md)
 
 See [docs/agents/issue-tracker.md](../agents/issue-tracker.md) for status conventions.

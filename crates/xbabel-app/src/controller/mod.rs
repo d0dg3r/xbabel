@@ -218,6 +218,11 @@ impl MeetingStageController for NoopStageController {
 pub struct HubController {
     config: HubConfig,
     config_path: Option<PathBuf>,
+    /// Model files of «Transkription»: hashes, picks, folder, downloads.
+    transcript_models: settings_transcript::TranscriptModels,
+    transcript_keeping: settings_transcript::TranscriptKeeping,
+    /// Capture, speech runs and stored **Transcript**s of native **Call**s.
+    call_transcripts: call_transcript::CallTranscripts,
     store: Box<dyn HubStore>,
     secrets: secret_presence::PresenceCachedSecrets,
     stage: Box<dyn MeetingStageController>,
@@ -430,6 +435,7 @@ mod call_cockpit;
 mod call_history;
 mod call_reactions;
 mod call_sounds;
+mod call_transcript;
 mod catalog;
 mod catalog_calendar;
 mod chats;
@@ -462,6 +468,7 @@ mod settings_catalog;
 mod settings_news_feeds;
 mod settings_studio;
 mod settings_sync;
+mod settings_transcript;
 mod stage;
 mod startup;
 mod stream;
@@ -477,6 +484,9 @@ pub use call_history::CallHistoryFilter;
 #[cfg(test)]
 pub use call_sounds::CallSound;
 pub use call_sounds::{CALL_SOUND_RATE, CallSoundPlayback};
+#[cfg(test)]
+pub(crate) use call_transcript::fixture as call_transcript_fixture;
+pub use call_transcript::{CallTranscriptControl, TranscriptConsentView};
 #[cfg(test)]
 pub use chats::CallNoiseOption;
 #[cfg(test)]
@@ -505,6 +515,9 @@ pub use settings_catalog::{
 };
 pub use settings_news_feeds::SettingsNewsFeedRow;
 pub use settings_studio::SettingsStudioCard;
+pub use settings_transcript::{
+    TranscriptPick, TranscriptRequestLanguage, TranscriptStartMode, TranscriptWriteMode,
+};
 pub(crate) use today::meeting_platform_label;
 pub use today::{TodayEventTiming, TodaySlot, TodayStageLine, local_day_changed};
 pub use today_news::{TODAY_NEWS_PAGE_CAP, fetch_news_feed_jobs};
@@ -546,6 +559,8 @@ impl HubController {
     ) -> Result<Self, StoreError> {
         let cached_events = store.list_events_in_range(i64::MIN / 2, i64::MAX / 2)?;
         let cached_conversations = store.list_conversations()?;
+        let stored_transcripts = xbabel_store::TranscriptStore::list_transcripts(&*store)?;
+        let call_transcripts = call_transcript::CallTranscripts::new(stored_transcripts);
         let older_pages_complete = store
             .list_finished_conversation_archive_walks()?
             .into_iter()
@@ -564,6 +579,9 @@ impl HubController {
         let mut hub = Self {
             config,
             config_path,
+            transcript_models: settings_transcript::TranscriptModels::new(),
+            transcript_keeping: Default::default(),
+            call_transcripts,
             store,
             secrets: secret_presence::PresenceCachedSecrets::new(secrets),
             stage,

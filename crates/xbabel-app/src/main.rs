@@ -27,6 +27,7 @@ use chrono::{
     DateTime, Datelike, Duration, Local, NaiveDate, NaiveDateTime, NaiveTime, TimeZone, Timelike,
     Utc, Weekday,
 };
+use controller::TranscriptPick;
 use controller::{
     CalendarView, CdpGraphProbe, EventDraft, HubController, HubOpenMode, HubSection, HubTextSize,
     InterfaceLanguage, MeetingLinkChoice, OnboardingProviderKind, PaletteItem, PaletteOutcome,
@@ -937,6 +938,26 @@ impl XbabelHubView {
         } else {
             self.hub.start_device_check();
         }
+    }
+
+    /// «Vorhandene Datei wählen…» / «Ordner wählen…»: the XDG file chooser portal, then the Hub.
+    fn pick_transcript_path(&mut self, pick: TranscriptPick, cx: &mut Context<Self>) {
+        let picked = cx.prompt_for_paths(PathPromptOptions {
+            files: !pick.is_folder(),
+            directories: pick.is_folder(),
+            multiple: false,
+            prompt: None,
+        });
+        cx.spawn(async move |this, cx| {
+            let paths = picked.await.ok().and_then(Result::ok).flatten();
+            let _ = this.update(cx, |view, cx| {
+                for path in paths.iter().flatten() {
+                    let _ = view.hub.take_transcript_path(pick, path);
+                }
+                cx.notify();
+            });
+        })
+        .detach();
     }
 
     fn settings_choice_button<
@@ -2081,33 +2102,12 @@ fn parse_hex_color(hex: &str) -> u32 {
     u32::from_str_radix(trimmed, 16).unwrap_or(0xD4_A8_4B)
 }
 
-/// Split `host` or `host:port` for IMAP onboarding (default port stays unset → 993).
-fn parse_imap_host_port(raw: &str) -> (String, Option<u16>) {
-    let raw = raw.trim();
-    if let Some((host, port)) = raw.rsplit_once(':')
-        && !host.is_empty()
-        && !host.contains(']')
-        && let Ok(port) = port.parse::<u16>()
-    {
-        return (host.to_string(), Some(port));
-    }
-    (raw.to_string(), None)
-}
-
 fn system_language_code() -> String {
     ["LC_ALL", "LC_MESSAGES", "LANG"]
         .into_iter()
         .find_map(|key| std::env::var(key).ok())
         .filter(|value| !value.is_empty())
         .unwrap_or_default()
-}
-
-fn next_swatch(current: &str) -> &'static str {
-    let pos = COLOR_SWATCHES
-        .iter()
-        .position(|c| c.eq_ignore_ascii_case(current.trim()))
-        .unwrap_or(0);
-    COLOR_SWATCHES[(pos + 1) % COLOR_SWATCHES.len()]
 }
 
 fn main() {

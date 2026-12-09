@@ -111,6 +111,7 @@ impl SqliteHubStore {
         self.ensure_conversation_columns()?;
         self.ensure_channel_columns()?;
         self.init_news_schema()?;
+        self.init_transcript_schema()?;
         self.conn
             .execute(
                 "INSERT INTO local_person_accounts (email, account_id)

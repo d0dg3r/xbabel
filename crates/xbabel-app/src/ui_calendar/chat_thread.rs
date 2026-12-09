@@ -892,6 +892,7 @@ impl XbabelHubView {
                     .min_h_0()
                     .min_w_0()
                     .child(stage_header)
+                    .children(self.render_conversation_transcripts(&conversation_id, cx))
                     .child(stream_scroll)
                     .child(composer_wrap)
                     .into_any_element()

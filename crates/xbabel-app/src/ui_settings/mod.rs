@@ -60,6 +60,7 @@ fn settings_area_button_id(area: SettingsArea) -> &'static str {
         SettingsArea::NewsFeeds => "settings-area-news-feeds",
         SettingsArea::Hub => "settings-area-hub",
         SettingsArea::Babelfish => "settings-area-babelfish",
+        SettingsArea::Transcription => "settings-area-transcription",
         SettingsArea::HubBackup => "settings-area-backup",
     }
 }
@@ -348,4 +349,13 @@ impl XbabelHubView {
                     )),
             )
     }
+}
+
+/// The next colour of a **Calendar** source swatch, wrapping round.
+fn next_swatch(current: &str) -> &'static str {
+    let pos = COLOR_SWATCHES
+        .iter()
+        .position(|c| c.eq_ignore_ascii_case(current.trim()))
+        .unwrap_or(0);
+    COLOR_SWATCHES[(pos + 1) % COLOR_SWATCHES.len()]
 }

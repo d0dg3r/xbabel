@@ -441,4 +441,409 @@ impl XbabelHubView {
     ) -> impl IntoElement + use<> {
         self.render_news_feeds_page(identified, cx)
     }
+
+    /// **Settings** «Transkription»: switch, model choice, model folder, per model its status
+    /// with «Herunterladen» / «Abbrechen» / «Löschen» and «Vorhandene Datei wählen…», then
+    /// «Rechenwerk» with the GPU found, «CPU-Kerne» and «Sprache», then «Startmodus»,
+    /// «Rückfall auf eigene Stimme», «Sprache der Anfrage» with the request text,
+    /// «Transkript schreiben», then «Aufbewahren», «Pro Account» and «Speicher».
+    pub(super) fn transcription_page(
+        &self,
+        identified: Option<SettingsField>,
+        cx: &mut Context<Self>,
+    ) -> impl IntoElement + use<> {
+        let enabled = self.hub.transcription_enabled();
+        let chosen = self.hub.transcript_model();
+        let choices = self.hub.transcript_model_choices();
+        let switch_label = self
+            .hub
+            .settings_field_label(SettingsField::TranscriptionEnabled);
+        let model_label = self
+            .hub
+            .settings_field_label(SettingsField::TranscriptionModel);
+        let pick_label = self
+            .hub
+            .settings_field_label(SettingsField::TranscriptionModelFile);
+        let folder_label = self
+            .hub
+            .settings_field_label(SettingsField::TranscriptionModelFolder);
+        let (choose_folder, take_models) = self.hub.transcript_folder_labels();
+        let notice = self.hub.transcript_model_notice();
+        let meta = |marked: bool, text: String| {
+            div()
+                .when(marked, Self::tint_identified)
+                .font_family(surface::settings_meta().family)
+                .font_weight(FontWeight(f32::from(surface::settings_meta().weight)))
+                .text_size(px(f32::from(self.step_size(surface::ShellStep::Meta))))
+                .text_color(Self::settings_rgba(surface::settings_meta().color))
+                .child(text)
+        };
+        let model_buttons = choices.iter().enumerate().map(|(index, (model, label))| {
+            let model = *model;
+            self.settings_choice_button(
+                ("transcription-model", index),
+                label.clone(),
+                model == chosen,
+                move |this, _, _| {
+                    let _ = this.hub.set_transcript_model(model);
+                },
+                cx,
+            )
+        });
+        let model_buttons: Vec<_> = model_buttons.collect();
+        let model_files = choices.iter().enumerate().map(|(index, (model, label))| {
+            let model = *model;
+            let status = self.hub.transcript_model_status_label(model);
+            let action = self.hub.transcript_model_action(model);
+            h_flex()
+                .gap_2()
+                .items_center()
+                .child(meta(false, format!("{label}: {status}")))
+                .children(action.map(|(_, action_label)| {
+                    self.settings_choice_button(
+                        ("transcription-model-action", index),
+                        action_label,
+                        false,
+                        move |this, _, _| this.hub.press_transcript_model_action(model),
+                        cx,
+                    )
+                }))
+                .child(self.settings_choice_button(
+                    ("transcription-model-file", index),
+                    pick_label.clone(),
+                    false,
+                    move |this, _, cx| {
+                        this.pick_transcript_path(TranscriptPick::ModelFile(model), cx)
+                    },
+                    cx,
+                ))
+        });
+        let model_files: Vec<_> = model_files.collect();
+        v_flex()
+            .p_4()
+            .rounded_lg()
+            .bg(Self::settings_rgba(surface::settings_card()))
+            .border_1()
+            .border_color(Self::settings_rgba(
+                surface::settings_obsidian_surface().border_default,
+            ))
+            .gap_3()
+            .child(self.devices_switch_row(
+                "transcription-enabled",
+                switch_label,
+                identified == Some(SettingsField::TranscriptionEnabled),
+                enabled,
+                |this, enabled| {
+                    let _ = this.hub.set_transcription_enabled(enabled);
+                },
+                cx,
+            ))
+            .child(
+                v_flex()
+                    .id("transcription-model")
+                    .gap_2()
+                    .child(meta(
+                        identified == Some(SettingsField::TranscriptionModel),
+                        model_label,
+                    ))
+                    .child(h_flex().gap_1().flex_wrap().children(model_buttons)),
+            )
+            .child(
+                v_flex()
+                    .id("transcription-model-folder")
+                    .gap_2()
+                    .child(meta(
+                        identified == Some(SettingsField::TranscriptionModelFolder),
+                        folder_label,
+                    ))
+                    .child(
+                        h_flex()
+                            .gap_2()
+                            .items_center()
+                            .flex_wrap()
+                            .child(meta(false, self.hub.transcript_model_folder_line()))
+                            .child(self.settings_choice_button(
+                                "transcription-model-folder-pick",
+                                choose_folder,
+                                false,
+                                |this, _, cx| this.pick_transcript_path(TranscriptPick::Folder, cx),
+                                cx,
+                            ))
+                            .when(self.hub.transcript_model_move_offered(), |row| {
+                                row.child(self.settings_choice_button(
+                                    "transcription-model-move",
+                                    take_models,
+                                    false,
+                                    |this, _, _| this.hub.move_transcript_models(),
+                                    cx,
+                                ))
+                            }),
+                    ),
+            )
+            .child(
+                v_flex()
+                    .id("transcription-model-files")
+                    .gap_2()
+                    .when(
+                        identified == Some(SettingsField::TranscriptionModelFile),
+                        |column| column.child(meta(true, pick_label.clone())),
+                    )
+                    .children(model_files)
+                    .children(notice.map(|notice| meta(false, notice))),
+            )
+            .child(self.transcript_choice_row(
+                "transcription-compute",
+                SettingsField::TranscriptionCompute,
+                identified,
+                self.hub.transcript_compute_choices(),
+                self.hub.transcript_compute(),
+                Some(self.hub.transcript_gpu_line()),
+                |hub, compute| hub.set_transcript_compute(compute),
+                cx,
+            ))
+            .child(self.transcript_choice_row(
+                "transcription-cpu-cores",
+                SettingsField::TranscriptionCpuCores,
+                identified,
+                self.hub.transcript_cpu_core_choices(),
+                self.hub.transcript_cpu_cores(),
+                None,
+                |hub, cores| hub.set_transcript_cpu_cores(cores),
+                cx,
+            ))
+            .child(self.transcript_choice_row(
+                "transcription-language",
+                SettingsField::TranscriptionLanguage,
+                identified,
+                self.hub.transcript_language_choices(),
+                self.hub.transcript_language(),
+                None,
+                |hub, language| hub.set_transcript_language(language),
+                cx,
+            ))
+            .child(self.transcript_choice_row(
+                "transcription-start-mode",
+                SettingsField::TranscriptionStartMode,
+                identified,
+                self.hub.transcript_start_mode_choices(),
+                self.hub.transcript_start_mode(),
+                None,
+                |hub, mode| hub.set_transcript_start_mode(mode),
+                cx,
+            ))
+            .child(
+                self.devices_switch_row(
+                    "transcription-fallback",
+                    self.hub
+                        .settings_field_label(SettingsField::TranscriptionFallback),
+                    identified == Some(SettingsField::TranscriptionFallback),
+                    self.hub.transcript_own_voice_fallback(),
+                    |this, on| {
+                        let _ = this.hub.set_transcript_own_voice_fallback(on);
+                    },
+                    cx,
+                ),
+            )
+            .child(self.transcript_choice_row(
+                "transcription-request-language",
+                SettingsField::TranscriptionRequestLanguage,
+                identified,
+                self.hub.transcript_request_language_choices(),
+                self.hub.transcript_request_language(),
+                Some(self.hub.transcript_request_preview()),
+                |hub, language| hub.set_transcript_request_language(language),
+                cx,
+            ))
+            .child(self.transcript_choice_row(
+                "transcription-write-mode",
+                SettingsField::TranscriptionWriteMode,
+                identified,
+                self.hub.transcript_write_mode_choices(),
+                self.hub.transcript_write_mode(),
+                None,
+                |hub, mode| hub.set_transcript_write_mode(mode),
+                cx,
+            ))
+            .child(self.transcript_choice_row(
+                "transcription-retention",
+                SettingsField::TranscriptionRetention,
+                identified,
+                self.hub.transcript_retention_choices(),
+                self.hub.transcript_retention(),
+                None,
+                |hub, retention| hub.set_transcript_retention(retention),
+                cx,
+            ))
+            .child(self.transcript_accounts_rows(identified, cx))
+            .child(self.transcript_storage_rows(identified, cx))
+    }
+
+    /// «Pro Account»: per **Account** its name with «Ein» / «Aus».
+    fn transcript_accounts_rows(
+        &self,
+        identified: Option<SettingsField>,
+        cx: &mut Context<Self>,
+    ) -> impl IntoElement + use<> {
+        let field = SettingsField::TranscriptionAccounts;
+        let meta = |marked: bool, text: String| {
+            div()
+                .when(marked, Self::tint_identified)
+                .font_family(surface::settings_meta().family)
+                .font_weight(FontWeight(f32::from(surface::settings_meta().weight)))
+                .text_size(px(f32::from(self.step_size(surface::ShellStep::Meta))))
+                .text_color(Self::settings_rgba(surface::settings_meta().color))
+                .child(text)
+        };
+        let rows: Vec<_> = self
+            .hub
+            .transcript_account_rows()
+            .into_iter()
+            .enumerate()
+            .map(|(index, (account_id, name, allowed))| {
+                let buttons = [true, false].map(|allow| {
+                    let account_id = account_id.clone();
+                    self.settings_choice_button(
+                        ("transcription-account", index * 2 + usize::from(!allow)),
+                        self.hub.settings_switch_label(allow).to_owned(),
+                        allowed == allow,
+                        move |this, _, _| {
+                            let _ = this.hub.set_transcript_account_allowed(&account_id, allow);
+                        },
+                        cx,
+                    )
+                });
+                h_flex()
+                    .gap_2()
+                    .items_center()
+                    .child(meta(false, name))
+                    .children(buttons)
+            })
+            .collect();
+        v_flex()
+            .id("transcription-accounts")
+            .gap_2()
+            .child(meta(
+                identified == Some(field),
+                self.hub.settings_field_label(field),
+            ))
+            .children(rows)
+    }
+
+    /// «Speicher»: models and **Transcript**s in MB, «Alle Transkripte löschen» and its
+    /// question with «Löschen» / «Abbrechen».
+    fn transcript_storage_rows(
+        &self,
+        identified: Option<SettingsField>,
+        cx: &mut Context<Self>,
+    ) -> impl IntoElement + use<> {
+        let field = SettingsField::TranscriptionStorage;
+        let meta = |marked: bool, text: String| {
+            div()
+                .when(marked, Self::tint_identified)
+                .font_family(surface::settings_meta().family)
+                .font_weight(FontWeight(f32::from(surface::settings_meta().weight)))
+                .text_size(px(f32::from(self.step_size(surface::ShellStep::Meta))))
+                .text_color(Self::settings_rgba(surface::settings_meta().color))
+                .child(text)
+        };
+        let [delete_all, delete, cancel] = self.hub.transcript_delete_all_labels();
+        let question = self.hub.transcript_delete_all_question();
+        v_flex()
+            .id("transcription-storage")
+            .gap_2()
+            .child(meta(
+                identified == Some(field),
+                self.hub.settings_field_label(field),
+            ))
+            .child(
+                h_flex()
+                    .gap_2()
+                    .items_center()
+                    .flex_wrap()
+                    .child(meta(false, self.hub.transcript_storage_line()))
+                    .child(self.settings_choice_button(
+                        "transcription-delete-all",
+                        delete_all,
+                        false,
+                        |this, _, _| this.hub.ask_delete_all_transcripts(),
+                        cx,
+                    )),
+            )
+            .when_some(question, |column, question| {
+                column.child(
+                    h_flex()
+                        .gap_2()
+                        .items_center()
+                        .flex_wrap()
+                        .child(
+                            self.settings_status_line(question, surface::SettingsStatus::Warning),
+                        )
+                        .child(self.settings_choice_button(
+                            "transcription-delete-all-confirm",
+                            delete,
+                            true,
+                            |this, _, _| {
+                                let _ = this.hub.confirm_delete_all_transcripts();
+                            },
+                            cx,
+                        ))
+                        .child(self.settings_choice_button(
+                            "transcription-delete-all-cancel",
+                            cancel,
+                            false,
+                            |this, _, _| this.hub.cancel_delete_all_transcripts(),
+                            cx,
+                        )),
+                )
+            })
+    }
+
+    /// One «Transkription» field: its label, a note under it, and one button per choice that
+    /// stores the choice through `store`.
+    #[allow(clippy::too_many_arguments)]
+    fn transcript_choice_row<T: Copy + PartialEq + 'static>(
+        &self,
+        id: &'static str,
+        field: SettingsField,
+        identified: Option<SettingsField>,
+        choices: Vec<(T, String)>,
+        chosen: T,
+        note: Option<String>,
+        store: fn(&mut HubController, T) -> Result<(), xbabel_store::StoreError>,
+        cx: &mut Context<Self>,
+    ) -> impl IntoElement + use<T> {
+        let meta = |marked: bool, text: String| {
+            div()
+                .when(marked, Self::tint_identified)
+                .font_family(surface::settings_meta().family)
+                .font_weight(FontWeight(f32::from(surface::settings_meta().weight)))
+                .text_size(px(f32::from(self.step_size(surface::ShellStep::Meta))))
+                .text_color(Self::settings_rgba(surface::settings_meta().color))
+                .child(text)
+        };
+        let buttons: Vec<_> = choices
+            .into_iter()
+            .enumerate()
+            .map(|(index, (choice, label))| {
+                self.settings_choice_button(
+                    (id, index),
+                    label,
+                    choice == chosen,
+                    move |this, _, _| {
+                        let _ = store(&mut this.hub, choice);
+                    },
+                    cx,
+                )
+            })
+            .collect();
+        v_flex()
+            .id(id)
+            .gap_2()
+            .child(meta(
+                identified == Some(field),
+                self.hub.settings_field_label(field),
+            ))
+            .children(note.map(|note| meta(false, note)))
+            .child(h_flex().gap_1().flex_wrap().children(buttons))
+    }
 }

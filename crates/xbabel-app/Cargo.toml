@@ -19,6 +19,7 @@ xbabel-plugin = { workspace = true }
 xbabel-stage = { workspace = true }
 xbabel-teams = { workspace = true }
 xbabel-jitsi = { workspace = true }
+xbabel-transcribe = { workspace = true }
 chrono = { workspace = true }
 chrono-tz = "0.10"
 base64 = { workspace = true }

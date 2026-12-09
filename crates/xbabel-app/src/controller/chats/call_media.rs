@@ -781,6 +781,7 @@ impl HubController {
                 self.call.call_media_override = Some(surface);
             }
             xbabel_core::CallEvent::ParticipantMarks(marks) => {
+                self.note_transcript_speaker(marks.dominant_speaker.as_deref());
                 self.call_participant_marks = Some((account_id, marks));
             }
             xbabel_core::CallEvent::MeetingChat(line) => self.on_jitsi_meeting_chat_line(line),

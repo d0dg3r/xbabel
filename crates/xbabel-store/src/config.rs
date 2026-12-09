@@ -68,6 +68,50 @@ impl Default for BabelfishConfig {
     }
 }
 
+/// Settings area «Transkription» (ADR-0036). Default **off**.
+/// The model status is never stored: it comes from the model file each time.
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct TranscriptionConfig {
+    pub enabled: bool,
+    /// The chosen model id; `None` until the user picks «Schnell» or «Genau».
+    pub model: Option<String>,
+    /// Model files the user picked on disk, used in place.
+    pub model_files: Vec<TranscriptModelFileConfig>,
+    /// The folder models are downloaded to; `None` is [`default_model_folder`].
+    pub model_folder: Option<PathBuf>,
+    /// «Rechenwerk»: `gpu` or `cpu`; `None` is «Automatisch».
+    pub compute: Option<String>,
+    /// «CPU-Kerne»; `None` is «Automatisch» (half the cores).
+    pub cpu_cores: Option<u16>,
+    /// «Sprache»: `de`, `en` or `detect`; `None` follows the **InterfaceLanguage**.
+    pub language: Option<String>,
+    /// «Startmodus»: `own` or `whole`; `None` is «Aus».
+    pub start_mode: Option<String>,
+    /// «Rückfall auf eigene Stimme»; `None` is on.
+    pub own_voice_fallback: Option<bool>,
+    /// «Sprache der Anfrage»: `de` or `en`; `None` is Deutsch + English.
+    pub request_language: Option<String>,
+    /// «Transkript schreiben»: `on_click`; `None` is right after the **Call**.
+    pub write_mode: Option<String>,
+    /// «Aufbewahren» in days; `None` is «Immer».
+    pub retention_days: Option<u16>,
+    /// «Pro Account»: the **Account**s that may not transcribe; every other one may.
+    pub forbidden_accounts: Vec<AccountId>,
+}
+
+/// The default model folder: the **Hub**'s user data directory, subfolder `models`.
+pub fn default_model_folder() -> Option<PathBuf> {
+    ProjectDirs::from("dev", "xbabel", "xbabel").map(|proj| proj.data_local_dir().join("models"))
+}
+
+/// A model file used in place: the model id and where the file is.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct TranscriptModelFileConfig {
+    pub model: String,
+    pub path: PathBuf,
+}
+
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct AccountConfig {
     pub id: AccountId,
@@ -104,6 +148,8 @@ pub struct HubConfig {
     pub plugin_accounts: Vec<PluginAccountConfig>,
     #[serde(default)]
     pub babelfish: BabelfishConfig,
+    #[serde(default)]
+    pub transcription: TranscriptionConfig,
     #[serde(default)]
     pub interface_language: Option<InterfaceLanguage>,
     #[serde(default)]
@@ -306,6 +352,7 @@ impl Default for HubConfig {
             talk_accounts: Vec::new(),
             plugin_accounts: Vec::new(),
             babelfish: BabelfishConfig::default(),
+            transcription: TranscriptionConfig::default(),
             interface_language: None,
             hub_text_size: HubTextSize::Standard,
             hub_call_devices: HubCallDevices::default(),
