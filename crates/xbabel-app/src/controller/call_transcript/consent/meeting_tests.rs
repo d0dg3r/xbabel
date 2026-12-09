@@ -109,3 +109,14 @@ fn remote_segments_carry_the_dominant_speaker_at_their_start() {
         vec!["00:05 Linus: Ton 50", "00:10 Ich: Ton 100"]
     );
 }
+
+#[test]
+fn the_request_in_a_jitsi_meeting_goes_out_through_its_meeting_chat() {
+    let mut call = jitsi_meeting(ungated(), &[GRACE, LINUS]);
+    asked(&mut call);
+    let posted = call.meeting_chat.lock().unwrap().clone();
+    assert!(
+        posted.len() == 1 && posted[0].contains("möchte diesen Call lokal"),
+        "{posted:?}"
+    );
+}

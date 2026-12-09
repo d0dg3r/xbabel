@@ -76,3 +76,22 @@ fn our_own_message_coming_back_from_the_room_is_not_a_second_line() {
     let bodies: Vec<String> = chat_lines(&events).into_iter().map(|l| l.body).collect();
     assert_eq!(bodies, vec!["Hallo Ada".to_string()]);
 }
+
+/// The **TranscriptConsent** request as the **Hub** sends it: two lines, German and English.
+const CONSENT_REQUEST: &str = "Ada Hub möchte diesen Call lokal auf diesem Computer \
+     transkribieren (keine Cloud). Bitte antworte mit «ja» / «yes», um zuzustimmen, oder \
+     «nein» / «no», um abzulehnen.\nAda Hub would like to transcribe this call locally on this \
+     computer (no cloud). Please reply «ja» / «yes» to agree, or «nein» / «no» to decline.";
+
+#[test]
+fn the_transcript_consent_request_goes_out_unchanged_as_one_meeting_chat_message() {
+    let (mut h, mut link) = joined();
+
+    h.provider.send_meeting_chat(CONSENT_REQUEST).unwrap();
+
+    let message = link.expect(&h, "message");
+    assert_eq!(
+        message.child("body").map(|b| b.text.as_str()),
+        Some(CONSENT_REQUEST)
+    );
+}
