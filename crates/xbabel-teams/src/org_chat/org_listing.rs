@@ -114,7 +114,12 @@ impl TeamsOrgLibraryChat {
         &self,
     ) -> Option<Result<Vec<ConversationSummary>, ProviderError>> {
         let paging = self.paging.as_ref()?;
-        let walked = paging.archive_walk.result.lock().expect("Org-Archiv").take()?;
+        let walked = paging
+            .archive_walk
+            .result
+            .lock()
+            .expect("Org-Archiv")
+            .take()?;
         Some(walked.map_err(ProviderError::new))
     }
 
@@ -297,8 +302,8 @@ async fn walk_org_archive(
         let Some(url) = next_url else {
             return Ok(rows);
         };
-        let page =
-            load_org_older_page(paging.clone(), url, account_id.clone(), my_user_id.clone()).await?;
+        let page = load_org_older_page(paging.clone(), url, account_id.clone(), my_user_id.clone())
+            .await?;
         rows.extend(store_org_older_page(&paging, page));
         if reach == ArchiveWalkReach::NextPage {
             return Ok(rows);
