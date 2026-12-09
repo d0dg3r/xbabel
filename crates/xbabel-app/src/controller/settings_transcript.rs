@@ -9,14 +9,13 @@ mod accounts;
 mod call_settings;
 mod fields;
 mod model_files;
-mod retention;
+pub(super) mod retention;
 mod run_settings;
 pub use call_settings::{TranscriptRequestLanguage, TranscriptStartMode, TranscriptWriteMode};
 pub(in crate::controller) use fields::{transcript_field_labels, transcript_settings_fields};
 pub(crate) use model_files::TranscriptModels;
 pub use model_files::TranscriptPick;
 pub(crate) use retention::TranscriptKeeping;
-pub use retention::{TranscriptRetention, TranscriptStorage};
 
 impl HubController {
     /// The «Transkription» switch. A fresh **Hub** reports off.

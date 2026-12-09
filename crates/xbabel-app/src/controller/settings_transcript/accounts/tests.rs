@@ -1,6 +1,5 @@
 //! «Pro Account» at the `HubController` seam, in a connected **Call** with stand-in taps.
 
-use super::*;
 use crate::controller::call_transcript::fixture::{in_call, ungated};
 
 #[test]

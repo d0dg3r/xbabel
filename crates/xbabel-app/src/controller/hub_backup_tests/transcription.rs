@@ -3,6 +3,7 @@
 
 use super::*;
 use crate::controller::call_transcript::fixture::DigestInFile;
+use crate::controller::settings_transcript::retention::TranscriptRetention;
 use xbabel_core::{Transcript, TranscriptSegment, TranscriptSide};
 use xbabel_transcribe::TranscriptModel;
 
