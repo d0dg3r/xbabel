@@ -1,4 +1,4 @@
-//! The **Hub** call-sound model (ADR-0034): which sound plays for a **Call**, on which speaker.
+//! The **Hub** call-sound model (ADR-0035): which sound plays for a **Call**, on which speaker.
 //! The **Hub** renders the PCM. The computer seam from ADR-0029 plays it and stops it.
 
 use super::*;
@@ -175,7 +175,7 @@ impl HubController {
     }
 
     /// A **CallTone** plays on the speaker the user switched to during the **Call**, also before
-    /// it connects, otherwise on the saved **HubCallDevices** speaker (ADR-0034).
+    /// it connects, otherwise on the saved **HubCallDevices** speaker (ADR-0035).
     fn call_speaker(&self) -> xbabel_core::DeviceChoice {
         self.call_sounds
             .switched_speaker
@@ -200,7 +200,7 @@ impl HubController {
 
     /// The other side of an outgoing **Call** rings and the **Call** has not connected yet.
     /// A **CallTone** reports on a **Call** the user chose, so neither the notification sound
-    /// switch nor **QuietHours** silence it (ADR-0034).
+    /// switch nor **QuietHours** silence it (ADR-0035).
     fn remote_rings(&self) -> bool {
         self.call
             .call_banner

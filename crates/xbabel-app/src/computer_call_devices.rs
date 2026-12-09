@@ -18,6 +18,11 @@ pub fn install_at_hub_start(hub: &mut HubController, source: Box<dyn ComputerCal
     hub.install_computer_call_devices(source);
 }
 
+/// Installs PipeWire as the computer list at the Hub start.
+pub fn install_pipewire_at_hub_start(hub: &mut HubController) {
+    install_at_hub_start(hub, Box::new(PipeWireComputerCallDevices::new()));
+}
+
 /// The program that plays raw PCM from stdin on a speaker. `pw-cat` outside tests.
 struct SoundPlayer {
     program: OsString,

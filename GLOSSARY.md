@@ -57,7 +57,7 @@ A message the user wrote and timed to send later, belonging to a **Conversation*
 _Avoid_: DraftProposal, draft, outbox
 
 **Call**:
-A **Hub**-owned real-time audio, video, and screen-share session: a 1:1, a call started from a group **Conversation**, a scheduled Teams meeting, or a telephony session (SIP/VoIP). A Teams Org meeting is a **Call**. A Teams Personal 1:1 is a **Call** once that **Account**'s calling path is live; a Personal group **Call** and a Personal scheduled meeting are not.
+A **Hub**-owned real-time audio, video, and screen-share session: a 1:1, a call started from a group **Conversation**, a scheduled Teams meeting, or a telephony session (SIP/VoIP). A Teams Org meeting is a **Call**. A Teams Personal 1:1 is a **Call** once that **Account**'s calling path is live; a Personal group **Call** and a Personal scheduled meeting are not. A Jitsi meeting is a **Call** when the **Hub** joins it natively.
 _Avoid_: Web meeting, conference tab, MeetingStage
 
 **Ringtone**:
@@ -73,7 +73,7 @@ A saved target on the idle **Calls** surface that places a **Call** through one 
 _Avoid_: Favorite, contact shortcut, buddy, quick dial
 
 **MeetingStage**:
-An isolated, embedded web-based meeting surface hosted inside the **Hub** for browser-native video platforms (Google Meet, Zoom, Jitsi, Nextcloud Talk, BigBlueButton). A scheduled Teams Personal meeting stays a **MeetingStage** until Personal meeting-as-**Call** is captured, even after Personal 1:1 **Call**s work.
+An isolated, embedded web-based meeting surface hosted inside the **Hub** for browser-native video platforms (Google Meet, Zoom, Jitsi, Nextcloud Talk, BigBlueButton). A scheduled Teams Personal meeting stays a **MeetingStage** until Personal meeting-as-**Call** is captured, even after Personal 1:1 **Call**s work. A Jitsi meeting becomes a **MeetingStage** when the **Hub** cannot join it natively (lobby, E2EE, sign-in, or a server that refuses the client).
 _Avoid_: Browser tab, popup, iframe, external browser
 
 **Participant**:

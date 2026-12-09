@@ -26,8 +26,77 @@ impl HubController {
                 InterfaceLanguage::English => "Event has no recognized meeting link",
             })
         })?;
+        self.join_event_link(event, link, now_epoch_secs)
+    }
+
+    /// A meeting link pasted in Calls. A Teams Org link routes as Smart-Join does; any other
+    /// `http(s)` link Smart-Join does not know tries Jitsi natively, which also finds
+    /// self-hosted servers; known non-Jitsi platforms open the **MeetingStage**.
+    pub fn join_meeting_link(
+        &mut self,
+        url: &str,
+        now_epoch_secs: i64,
+    ) -> Result<(), ProviderError> {
+        let url = url.trim();
+        let Some(host) = xbabel_core::host_from_http_url(url) else {
+            return Err(ProviderError::new(self.meeting_link_not_http_message()));
+        };
+        let platform = detect_meeting_platform(url).unwrap_or(MeetingPlatform::Jitsi);
+        // A Teams link is Org unless it is on the consumer host; its Teams **Account** sets
+        // the context, as the event's source account does for Smart-Join.
+        let teams_kind = match host.as_str() {
+            _ if platform != MeetingPlatform::Teams => None,
+            "teams.live.com" => Some(ProviderKind::TeamsPersonal),
+            _ => Some(ProviderKind::TeamsOrg),
+        };
+        let source_accounts = self
+            .config
+            .accounts
+            .iter()
+            .filter(|account| teams_kind.as_ref() == Some(&account.provider))
+            .map(|account| account.id.clone())
+            .take(1)
+            .collect();
+        let event = UnifiedEvent {
+            id: format!("link:{url}"),
+            title: url.to_string(),
+            source_accounts,
+            ..UnifiedEvent::default()
+        };
+        let link = MeetingLink {
+            platform,
+            url: url.to_string(),
+        };
+        self.join_event_link(event, link, now_epoch_secs)
+    }
+
+    /// Join `link` of `event`: a native **Call** where one is ready, else the **MeetingStage**.
+    /// «Jitsi immer in der MeetingStage öffnen» sends every Jitsi link to the **MeetingStage**.
+    fn join_event_link(
+        &mut self,
+        event: UnifiedEvent,
+        link: MeetingLink,
+        now_epoch_secs: i64,
+    ) -> Result<(), ProviderError> {
         let context = self.resolve_event_context(&event);
         let account_id = self.resolve_stage_account(&event, link.platform, context);
+        if link.platform == MeetingPlatform::Jitsi
+            && self.jitsi_call_ready()
+            && !self.hub_jitsi_always_meeting_stage()
+        {
+            self.join_jitsi_meeting_as_call(&link.url)?;
+            self.dismiss_reminder(&event.id);
+            self.jitsi_fallback = Some(ActiveStageInfo {
+                event_id: event.id,
+                title: event.title,
+                account_id,
+                context,
+                link,
+                started_epoch_secs: now_epoch_secs,
+                muted: false,
+            });
+            return Ok(());
+        }
         let talk_base_url = (link.platform == MeetingPlatform::NextcloudTalk)
             .then(|| {
                 self.config
@@ -119,10 +188,24 @@ impl HubController {
                 InterfaceLanguage::English => "An active Call blocks joining the MeetingStage",
             }));
         }
-        if let Err(err) = self
-            .call_provider_mut(account_id)?
-            .join_meeting(meeting_url)
-        {
+        self.join_meeting_as_call(account_id, meeting_url)
+    }
+
+    /// Joins `meeting_url` on this account's `CallProvider` and shows the **Call**.
+    pub(crate) fn join_meeting_as_call(
+        &mut self,
+        account_id: &AccountId,
+        meeting_url: &str,
+    ) -> Result<(), ProviderError> {
+        self.join_meeting_as_call_with(account_id, |provider| provider.join_meeting(meeting_url))
+    }
+    /// Join through the provider `join` names, then report the **Call** it started.
+    pub(crate) fn join_meeting_as_call_with(
+        &mut self,
+        account_id: &AccountId,
+        join: impl FnOnce(&mut dyn CallProvider) -> Result<(), ProviderError>,
+    ) -> Result<(), ProviderError> {
+        if let Err(err) = join(self.call_provider_mut(account_id)?.as_mut()) {
             self.chat_error = Some(err.message.clone());
             return Err(err);
         }

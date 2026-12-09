@@ -1,3 +1,4 @@
+use super::tile_marks::{mic_off_icon, reaction_badge, remote_tile_frame};
 use super::*;
 
 impl XbabelHubView {
@@ -585,6 +586,7 @@ impl XbabelHubView {
         let avatar_bg = surface_rgba(surface::ObsidianElevation::Elevated.color());
         let avatar_border = surface_rgba(calls_surface.border_default);
         let live_status_dot = surface_rgba(surface::PresenceStatusRole::Online.color());
+        let speaker_border = surface_rgba(calls_surface.active_border);
         let off_status_dot = surface_rgba(surface::PresenceStatusRole::Offline.color());
         let strip_hover_bg = surface_rgba(surface::ObsidianElevation::SubtleHover.color());
 
@@ -615,6 +617,7 @@ impl XbabelHubView {
                                         let has_live_video = tile_image.is_some();
                                         let monogram =
                                             call_participant_monogram(&tile.display_name);
+                                        let frame = remote_tile_frame(tile);
                                         div()
                                             .relative()
                                             .w(px(176.))
@@ -623,7 +626,11 @@ impl XbabelHubView {
                                             .overflow_hidden()
                                             .bg(surface_rgba(calls_surface.tile_bg))
                                             .border_1()
-                                            .border_color(border_subtle)
+                                            .border_color(if frame.speaker_outline {
+                                                speaker_border
+                                            } else {
+                                                border_subtle
+                                            })
                                             .child(if let Some(image) = tile_image {
                                                 img(ImageSource::Render(image))
                                                     .size_full()
@@ -673,11 +680,21 @@ impl XbabelHubView {
                                                                 off_status_dot
                                                             }),
                                                     )
+                                                    .when(frame.mic_off, |chip| {
+                                                        chip.child(mic_off_icon(icon_secondary))
+                                                    })
                                                     .child(Self::shell_text(
                                                         meta,
                                                         tile.display_name.clone(),
                                                     )),
                                             )
+                                            .when_some(frame.reaction, |tile_el, glyph| {
+                                                tile_el.child(reaction_badge(
+                                                    glyph,
+                                                    surface_rgba(calls_surface.overlay_chip_bg),
+                                                    border_subtle,
+                                                ))
+                                            })
                                     }),
                                 ))
                                 .child(
@@ -947,6 +964,7 @@ impl XbabelHubView {
                                     let tile_image = self.call_pictures.live(&tile.video_key, now);
                                     let has_live_video = tile_image.is_some();
                                     let monogram = call_participant_monogram(&tile.display_name);
+                                    let frame = remote_tile_frame(tile);
                                     div()
                                         .relative()
                                         .flex_1()
@@ -956,7 +974,11 @@ impl XbabelHubView {
                                         .overflow_hidden()
                                         .bg(surface_rgba(calls_surface.tile_bg))
                                         .border_1()
-                                        .border_color(border_subtle)
+                                        .border_color(if frame.speaker_outline {
+                                            speaker_border
+                                        } else {
+                                            border_subtle
+                                        })
                                         .child(if let Some(image) = tile_image {
                                             img(ImageSource::Render(image))
                                                 .size_full()
@@ -1006,11 +1028,21 @@ impl XbabelHubView {
                                                             off_status_dot
                                                         }),
                                                 )
+                                                .when(frame.mic_off, |chip| {
+                                                    chip.child(mic_off_icon(icon_secondary))
+                                                })
                                                 .child(Self::shell_text(
                                                     meta,
                                                     tile.display_name.clone(),
                                                 )),
                                         )
+                                        .when_some(frame.reaction, |tile_el, glyph| {
+                                            tile_el.child(reaction_badge(
+                                                glyph,
+                                                surface_rgba(calls_surface.overlay_chip_bg),
+                                                border_subtle,
+                                            ))
+                                        })
                                 })),
                         );
                     }

@@ -2,6 +2,10 @@ use super::*;
 
 impl HubController {
     pub fn account_display_name(&self, account_id: &AccountId) -> String {
+        // The reserved Jitsi account is Hub-owned, not an **Account** in **Settings**.
+        if account_id == &jitsi_hub_account_id() {
+            return self.jitsi_account_name().into();
+        }
         self.config
             .accounts
             .iter()

@@ -419,9 +419,25 @@ pub trait CallProvider {
         Err(ProviderError::unsupported("join_meeting"))
     }
 
+    /// Join a password-locked meeting as a native `Call`. The password is held in memory only.
+    /// Defaults to Unsupported.
+    fn join_meeting_with_password(
+        &mut self,
+        _meeting_url: &str,
+        _password: &str,
+    ) -> Result<(), ProviderError> {
+        Err(ProviderError::unsupported("join_meeting_with_password"))
+    }
+
     /// Tiles and shared screen for the Hub **Call** surface. Defaults to none.
     fn call_media(&self) -> Option<CallMediaSurface> {
         None
+    }
+
+    /// Post a message into the meeting's own chat, the **MeetingChat** of the live **Call**.
+    /// Defaults to Unsupported: only a meeting with its own chat has one.
+    fn send_meeting_chat(&mut self, _text: &str) -> Result<(), ProviderError> {
+        Err(ProviderError::unsupported("send_meeting_chat"))
     }
 
     /// Place an outgoing `Call` with explicit Audio or Video start. Defaults to `place_call` for Audio.

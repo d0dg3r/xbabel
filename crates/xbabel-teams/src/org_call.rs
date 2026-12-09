@@ -1060,22 +1060,8 @@ impl TeamsOrgLiveCallProvider {
             CallEvent::Muted(muted) => self.muted = *muted,
             CallEvent::Camera(camera) => self.camera = *camera,
             CallEvent::Media(surface) => self.media = Some(surface.clone()),
-            CallEvent::Progress(_)
-            | CallEvent::MicSettings(_)
-            | CallEvent::Devices(_)
-            | CallEvent::SelectedAudioDevices { .. }
-            | CallEvent::Health(_)
-            | CallEvent::Cameras(_)
-            | CallEvent::SharePicker(_)
-            | CallEvent::ShareSources(_)
-            | CallEvent::LocalShare(_)
-            | CallEvent::ScreenShare(_)
-            | CallEvent::VideoReady(_)
-            | CallEvent::VideoStopped(_)
-            | CallEvent::Renegotiating { .. }
-            | CallEvent::Notice(_)
-            | CallEvent::EndKind(_)
-            | CallEvent::Failed(_) => {}
+            // Nothing else changes what this provider reports about its **Call**.
+            _ => {}
         }
     }
 }

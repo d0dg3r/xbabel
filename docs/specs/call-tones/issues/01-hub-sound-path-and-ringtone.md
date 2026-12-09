@@ -1,6 +1,6 @@
 # 01: The Hub sound path, and the Ringtone sounds
 
-**What to build:** The **Hub** gets one call-sound model that decides which sound plays: the **Ringtone**, a **CallTone**, or none. The computer seam the **DeviceCheck** uses ([ADR-0029](../../../adr/0029-computer-lists-call-devices.md)) learns to play a **Hub**-rendered sound on a speaker and to stop it. The PipeWire computer streams the sound to that speaker. The first sound through this path is the incoming **Ringtone**, which the **Hub** today computes and never plays ([telephony-live 02](../../telephony-live/issues/02-ringtone-gate.md)). The unread queued-ringtone value and its `allow(dead_code)` go away. See [spec](../spec.md) and [ADR-0034](../../../adr/0034-the-hub-plays-call-tones.md).
+**What to build:** The **Hub** gets one call-sound model that decides which sound plays: the **Ringtone**, a **CallTone**, or none. The computer seam the **DeviceCheck** uses ([ADR-0029](../../../adr/0029-computer-lists-call-devices.md)) learns to play a **Hub**-rendered sound on a speaker and to stop it. The PipeWire computer streams the sound to that speaker. The first sound through this path is the incoming **Ringtone**, which the **Hub** today computes and never plays ([telephony-live 02](../../telephony-live/issues/02-ringtone-gate.md)). The unread queued-ringtone value and its `allow(dead_code)` go away. See [spec](../spec.md) and [ADR-0035](../../../adr/0035-the-hub-plays-call-tones.md).
 
 **Blocked by:** None (can start immediately).
 

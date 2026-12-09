@@ -1,6 +1,6 @@
 # Feature Spec: Call Tones
 
-**Status:** ready-for-agent. Decision: [ADR-0034](../../adr/0034-the-hub-plays-call-tones.md).
+**Status:** ready-for-agent. Decision: [ADR-0035](../../adr/0035-the-hub-plays-call-tones.md).
 
 ## Problem Statement
 

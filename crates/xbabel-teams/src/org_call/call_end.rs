@@ -1,4 +1,4 @@
-//! How a placed or connected Teams Org **Call** ends, as the **Hub** hears it (ADR-0034).
+//! How a placed or connected Teams Org **Call** ends, as the **Hub** hears it (ADR-0035).
 //! The **Hub** picks the busy tone or the end tone from the `CallEndKind`.
 
 use super::*;

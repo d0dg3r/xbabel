@@ -202,7 +202,10 @@ impl XbabelHubView {
                     .text_color(surface_rgba(error.color))
                     .child(self.hub.settings_shown_message(err))
             }))
-            .child(if let Some(account_id) = active_call {
+            .child(if let Some(prompt) = self.hub.jitsi_join_prompt() {
+                // A native Jitsi join waits for its password or its host.
+                self.render_jitsi_join_wait(prompt, cx).into_any_element()
+            } else if let Some(account_id) = active_call {
                 self.render_call_cockpit(account_id, cx).into_any_element()
             } else {
                 let stage_box = v_flex()

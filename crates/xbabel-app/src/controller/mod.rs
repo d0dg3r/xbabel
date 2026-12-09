@@ -219,9 +219,23 @@ pub struct HubController {
     config: HubConfig,
     config_path: Option<PathBuf>,
     store: Box<dyn HubStore>,
-    secrets: Box<dyn SecretStore>,
+    secrets: secret_presence::PresenceCachedSecrets,
     stage: Box<dyn MeetingStageController>,
     active_stage: Option<ActiveStageInfo>,
+    /// The **MeetingStage** a native Jitsi **Call** falls back to when it is refused.
+    jitsi_fallback: Option<ActiveStageInfo>,
+    /// A native Jitsi join that waits for the user (password) or for the host.
+    jitsi_wait: Option<JitsiJoinWait>,
+    /// The last native Jitsi join carried a password, so a new refusal means it was wrong.
+    jitsi_password_sent: bool,
+    /// When the **Hub** next asks again whether the host has opened the room.
+    jitsi_retry_at: Option<i64>,
+    /// One line for the shell after a Jitsi fallback, taken once.
+    meeting_notice: Option<String>,
+    /// Mute, camera and dominant speaker of the live **Call**, from the **Account** that reported them.
+    call_participant_marks: Option<(AccountId, xbabel_core::CallParticipantMarks)>,
+    /// Reactions shown next to their sender on the live **Call**, until they clear.
+    call_reactions: call_reactions::ShownReactions,
     reminders: ReminderScheduler,
     pending_reminders: Vec<DueReminder>,
     section: HubSection,
@@ -257,6 +271,10 @@ pub struct HubController {
     directory_search_error: Option<String>,
     open_thread: Option<OpenThread>,
     live_conversation_lines: HashMap<String, Vec<ChatLine>>,
+    /// The **MeetingChat** of the live Jitsi **Call**; in memory only, never stored.
+    jitsi_meeting_chat: Option<ConversationSummary>,
+    /// Numbers each Jitsi **Call**'s **MeetingChat**, so a new **Call** never shows old lines.
+    jitsi_chat_seq: u64,
     live_typing_hints: HashMap<String, Vec<xbabel_core::TypingHint>>,
     live_participant_presence: HashMap<(AccountId, String), PresenceStatus>,
     /// When a participant status was stored, and whether a live update set it.
@@ -396,6 +414,7 @@ mod calendar;
 mod call;
 mod call_cockpit;
 mod call_history;
+mod call_reactions;
 mod call_sounds;
 mod catalog;
 mod catalog_calendar;
@@ -410,12 +429,15 @@ mod hub_backup;
 mod hub_call_devices;
 mod hub_text_size;
 mod interface_language;
+mod jitsi_meeting;
+pub use jitsi_meeting::{JitsiJoinPrompt, JitsiJoinWait, jitsi_hub_account_id};
 mod notification_sound;
 mod palette;
 mod people;
 mod people_list_view;
 pub(crate) use people::{CallsPeoplePath, CallsPeopleRow, NeuerChatRow, PersonenListEntry};
 mod search;
+mod secret_presence;
 mod session_lifecycle;
 mod settings;
 mod settings_accounts;
@@ -439,15 +461,15 @@ pub use call_sounds::CallSound;
 pub use call_sounds::{CALL_SOUND_RATE, CallSoundPlayback};
 #[cfg(test)]
 pub use chats::CallNoiseOption;
+#[cfg(test)]
+pub use chats::CallSharedScreenStage;
 #[cfg_attr(not(test), allow(unused_imports))]
 pub use chats::MessagePlacement;
 pub use chats::{
-    CallActions, CallAudioPopoverState, CallStageLayout, CallStageViewModel, ChatTriageTab,
-    InspectorQuickAction, composer_text_on_enter, format_reaction_emoji, insert_code_fence,
-    is_image_filename, summarize_adaptive_card,
+    CallActions, CallAudioPopoverState, CallRemoteTile, CallStageLayout, CallStageViewModel,
+    ChatTriageTab, InspectorQuickAction, composer_text_on_enter, format_reaction_emoji,
+    insert_code_fence, is_image_filename, summarize_adaptive_card,
 };
-#[cfg(test)]
-pub use chats::{CallRemoteTile, CallSharedScreenStage};
 pub use hub_call_devices::{ComputerCallDeviceList, ComputerCallDeviceSource, HubCallDeviceRole};
 pub use hub_text_size::HubTextSize;
 pub use interface_language::InterfaceLanguage;
@@ -465,6 +487,7 @@ pub use settings_catalog::{
 };
 pub use settings_news_feeds::SettingsNewsFeedRow;
 pub use settings_studio::SettingsStudioCard;
+pub(crate) use today::meeting_platform_label;
 pub use today::{TodayEventTiming, TodaySlot, TodayStageLine, local_day_changed};
 pub use today_news::{TODAY_NEWS_PAGE_CAP, fetch_news_feed_jobs};
 
@@ -524,9 +547,16 @@ impl HubController {
             config,
             config_path,
             store,
-            secrets,
+            secrets: secret_presence::PresenceCachedSecrets::new(secrets),
             stage,
             active_stage: None,
+            jitsi_fallback: None,
+            jitsi_wait: None,
+            jitsi_password_sent: false,
+            jitsi_retry_at: None,
+            meeting_notice: None,
+            call_participant_marks: None,
+            call_reactions: Default::default(),
             reminders: ReminderScheduler::default(),
             pending_reminders: Vec::new(),
             section: HubSection::Today,
@@ -555,6 +585,8 @@ impl HubController {
             directory_search_error: None,
             open_thread: None,
             live_conversation_lines: HashMap::new(),
+            jitsi_meeting_chat: None,
+            jitsi_chat_seq: 0,
             live_typing_hints: HashMap::new(),
             live_participant_presence: HashMap::new(),
             presence_seen: HashMap::new(),
@@ -663,10 +695,10 @@ impl HubController {
         &self.config
     }
     pub fn secrets(&self) -> &dyn SecretStore {
-        &*self.secrets
+        &self.secrets
     }
     pub fn secrets_mut(&mut self) -> &mut dyn SecretStore {
-        &mut *self.secrets
+        &mut self.secrets
     }
     pub fn section(&self) -> HubSection {
         self.section

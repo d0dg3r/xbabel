@@ -549,6 +549,11 @@ fn reauthentication_keeps_teams_token_cookie_and_client_secret_off_plain_storage
 
 /// A Hub with one Google **Account** (`joe@work.example`) whose grant holds the OAuth client.
 fn hub_with_google_account() -> (HubController, AccountId) {
+    hub_with_google_account_email(Some("joe@work.example"))
+}
+
+/// A Hub with one Google **Account** named «Google Work», with or without an email.
+fn hub_with_google_account_email(email: Option<&str>) -> (HubController, AccountId) {
     use xbabel_calendar::google::{GoogleCalendarInfo, GoogleOAuthSecret};
 
     let store = SqliteHubStore::open_in_memory().expect("store");
@@ -556,7 +561,7 @@ fn hub_with_google_account() -> (HubController, AccountId) {
     let added = hub
         .add_google_calendar_sources(
             "Google Work".into(),
-            Some("joe@work.example".into()),
+            email.map(str::to_string),
             ContextKind::Work,
             &GoogleOAuthSecret {
                 client_id: "gcal-client-id".into(),
@@ -594,6 +599,17 @@ fn google_reauthentication_form_is_a_browser_sign_in_with_the_stored_client() {
             client_secret: Some("google-client-secret-value".into()),
         }
     );
+}
+
+#[test]
+fn google_reauthentication_form_names_an_account_without_an_email_by_its_name() {
+    let (hub, google_id) = hub_with_google_account_email(None);
+
+    let form = hub
+        .settings_account_reauthentication_form(&google_id)
+        .expect("google form");
+
+    assert_eq!(form.identity, "Google Work");
 }
 
 #[test]
@@ -929,4 +945,111 @@ fn google_reauthentication_refuses_a_caldav_account_holding_an_orphaned_grant() 
 
     assert!(commit.is_err());
     assert_eq!(stored_google_grant(&hub, &caldav_id), orphan);
+}
+
+/// Counts keyring reads; the OS keyring answers each one over D-Bus.
+struct CountingSecretStore {
+    inner: InMemorySecretStore,
+    reads: std::rc::Rc<std::cell::Cell<usize>>,
+}
+
+impl SecretStore for CountingSecretStore {
+    fn get_secret(&self, key: &str) -> Result<Option<String>, ProviderError> {
+        self.reads.set(self.reads.get() + 1);
+        self.inner.get_secret(key)
+    }
+    fn set_secret(&mut self, key: &str, value: &str) -> Result<(), ProviderError> {
+        self.inner.set_secret(key, value)
+    }
+    fn delete_secret(&mut self, key: &str) -> Result<(), ProviderError> {
+        self.inner.delete_secret(key)
+    }
+}
+
+#[test]
+fn a_repeated_account_detail_reads_the_keyring_no_more() {
+    use xbabel_calendar::caldav::DiscoveredCalendar;
+
+    let reads = std::rc::Rc::new(std::cell::Cell::new(0));
+    let secrets = CountingSecretStore {
+        inner: InMemorySecretStore::default(),
+        reads: reads.clone(),
+    };
+    let store = SqliteHubStore::open_in_memory().expect("store");
+    let mut hub = HubController::boot_with_secrets(
+        HubConfig::default(),
+        None,
+        Box::new(store),
+        Box::new(secrets),
+    )
+    .expect("boot");
+    let added = hub
+        .add_caldav_sources(
+            "iCloud",
+            "joe@icloud.example.com",
+            "app-password",
+            ContextKind::Personal,
+            vec![DiscoveredCalendar {
+                name: "Familie".into(),
+                url: "https://caldav.icloud.com/123/calendars/family/".into(),
+                color_hex: "#F5C542".into(),
+                writable: true,
+            }],
+        )
+        .expect("caldav");
+    let caldav_id = hub
+        .config()
+        .calendar_sources
+        .iter()
+        .find(|source| source.id == added[0])
+        .expect("caldav source")
+        .account_id
+        .clone();
+    hub.select_settings_account(caldav_id);
+    hub.settings_account_detail().expect("first detail");
+    let reads_after_first = reads.get();
+
+    let again = hub.settings_account_detail().expect("second detail");
+
+    assert!(again.actions.contains(&SettingsAccountAction::SignInAgain));
+    assert_eq!(reads.get(), reads_after_first);
+}
+
+#[test]
+fn a_deleted_keyring_secret_withdraws_sign_in_again_from_a_seen_account_detail() {
+    use xbabel_calendar::caldav::DiscoveredCalendar;
+
+    let store = SqliteHubStore::open_in_memory().expect("store");
+    let mut hub = HubController::boot(HubConfig::default(), Box::new(store)).expect("boot");
+    let added = hub
+        .add_caldav_sources(
+            "iCloud",
+            "joe@icloud.example.com",
+            "app-password",
+            ContextKind::Personal,
+            vec![DiscoveredCalendar {
+                name: "Familie".into(),
+                url: "https://caldav.icloud.com/123/calendars/family/".into(),
+                color_hex: "#F5C542".into(),
+                writable: true,
+            }],
+        )
+        .expect("caldav");
+    let caldav_id = hub
+        .config()
+        .calendar_sources
+        .iter()
+        .find(|source| source.id == added[0])
+        .expect("caldav source")
+        .account_id
+        .clone();
+    hub.select_settings_account(caldav_id.clone());
+    hub.settings_account_detail().expect("seen detail");
+
+    hub.secrets_mut()
+        .delete_secret(&caldav_secret_key(&caldav_id))
+        .expect("delete");
+
+    let detail = hub.settings_account_detail().expect("detail");
+    assert!(!detail.actions.contains(&SettingsAccountAction::SignInAgain));
 }

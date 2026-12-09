@@ -403,14 +403,14 @@ impl super::HubController {
         let mut cache = NoopPersonMailCache;
         let mut report = xbabel_mail::sync_address_book_sources(
             &address_book_sources,
-            &*self.secrets,
+            &self.secrets,
             &mut self.person_mail_index,
             &mut cache,
             None,
         );
         let mail_report = xbabel_mail::sync_mail_sources(
             &mail_sources,
-            &*self.secrets,
+            &self.secrets,
             &mut self.person_mail_index,
             &mut cache,
             now_epoch_secs,

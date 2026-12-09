@@ -16,4 +16,4 @@
 
 ## Comments
 
-- 2026-12-08: Reopened. The **Hub** computes the **Ringtone** but nothing plays it; only headless tests covered the first checkbox. It closes with [call-tones](../../call-tones/spec.md) ticket 01, after a person hears the **Ringtone** on a saved headset ([ADR-0034](../../../adr/0034-the-hub-plays-call-tones.md)).
+- 2026-12-08: Reopened. The **Hub** computes the **Ringtone** but nothing plays it; only headless tests covered the first checkbox. It closes with [call-tones](../../call-tones/spec.md) ticket 01, after a person hears the **Ringtone** on a saved headset ([ADR-0035](../../../adr/0035-the-hub-plays-call-tones.md)).

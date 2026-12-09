@@ -5,7 +5,9 @@ mod babelfish;
 mod call_pictures;
 mod computer_call_devices;
 mod controller;
+mod frame_probe;
 mod hub_tick;
+mod jitsi_call;
 mod linux_dbus;
 mod linux_hotkeys;
 mod linux_tray;
@@ -31,7 +33,7 @@ use controller::{
     RailIcon, SettingsAccountAction, SettingsAccountStatus, SettingsArea, SettingsAreaEntry,
     SettingsField, SettingsPageShape, SettingsStudioCard, SettingsStudioPaneMode, TopbarLivePill,
     composer_text_on_enter, format_reaction_emoji, insert_code_fence, is_image_filename,
-    local_day_changed, summarize_adaptive_card,
+    local_day_changed, meeting_platform_label as platform_label, summarize_adaptive_card,
 };
 use gpui_kit::component::{
     StyledExt as _, h_flex,
@@ -144,6 +146,7 @@ struct XbabelHubView {
     hub_backup_import_passphrase_input: Entity<InputState>,
     account_label_input: Entity<InputState>,
     reauth_secret_input: Entity<InputState>,
+    jitsi_password_input: Entity<InputState>,
     account_label_bound: Option<AccountId>,
     _account_label_sub: Subscription,
     _settings_search_sub: Subscription,
@@ -188,6 +191,8 @@ struct XbabelHubView {
     _neuer_chat_sub: Subscription,
     dial_input: Entity<InputState>,
     _dial_sub: Subscription,
+    meeting_link_input: Entity<InputState>,
+    _meeting_link_sub: Subscription,
     ed_repeat: SimpleRepeat,
     ed_link_mode: EditorLinkMode,
     ed_extra_sources: Vec<String>,
@@ -329,8 +334,9 @@ impl XbabelHubView {
         );
         let directory_search_input = cx
             .new(|cx| InputState::new(window, cx).placeholder(hub.directory_search_placeholder()));
-        let dial_input =
-            cx.new(|cx| InputState::new(window, cx).placeholder(hub.dial_field_placeholder()));
+        let (dial_input, _dial_sub) = Self::new_dial_input(&hub, window, cx);
+        let (meeting_link_input, _meeting_link_sub) =
+            Self::new_meeting_link_input(&hub, window, cx);
         let quick_link_label_input = cx.new(|cx| {
             InputState::new(window, cx).placeholder(hub.today_quick_links_label_placeholder())
         });
@@ -383,16 +389,6 @@ impl XbabelHubView {
                 }
             },
         );
-        let _dial_sub = cx.subscribe(
-            &dial_input,
-            |this: &mut Self, input, event: &InputEvent, cx| {
-                if let InputEvent::PressEnter { .. } = event {
-                    let query = input.read(cx).value().to_string();
-                    let _ = this.hub.place_from_dial_field(&query);
-                    cx.notify();
-                }
-            },
-        );
         let palette_input =
             cx.new(|cx| InputState::new(window, cx).placeholder(hub.palette_placeholder()));
         let _palette_sub = cx.subscribe(
@@ -421,10 +417,8 @@ impl XbabelHubView {
         hub.open_hub(HubOpenMode::Interactive);
         linux_tray::install_from_session_environment(&mut hub);
         linux_hotkeys::install_from_session_environment(&mut hub);
-        computer_call_devices::install_at_hub_start(
-            &mut hub,
-            Box::new(computer_call_devices::PipeWireComputerCallDevices::new()),
-        );
+        computer_call_devices::install_pipewire_at_hub_start(&mut hub);
+        jitsi_call::install_at_hub_start(&mut hub, tokio_runtime.handle());
         let jitsi_default = hub.config().default_jitsi_base_url.clone();
         let jitsi_base_input = cx.new(|cx| {
             InputState::new(window, cx)
@@ -491,6 +485,9 @@ impl XbabelHubView {
             cx.new(|cx| InputState::new(window, cx).placeholder(hub.settings_name_placeholder()));
         let reauth_secret_input = cx
             .new(|cx| InputState::new(window, cx).placeholder(hub.settings_password_placeholder()));
+        let jitsi_password_input =
+            cx.new(|cx| InputState::new(window, cx).placeholder(hub.jitsi_password_placeholder()));
+        jitsi_password_input.update(cx, |input, cx| input.toggle_masked(window, cx));
         let _account_label_sub = cx.subscribe_in(
             &account_label_input,
             window,
@@ -545,6 +542,7 @@ impl XbabelHubView {
             hub_backup_import_passphrase_input,
             account_label_input,
             reauth_secret_input,
+            jitsi_password_input,
             account_label_bound: None,
             _account_label_sub,
             _settings_search_sub,
@@ -587,6 +585,8 @@ impl XbabelHubView {
             _neuer_chat_sub,
             dial_input,
             _dial_sub,
+            meeting_link_input,
+            _meeting_link_sub,
             ed_repeat: SimpleRepeat::None,
             ed_link_mode: EditorLinkMode::None,
             ed_extra_sources: Vec::new(),
@@ -1247,6 +1247,7 @@ impl XbabelHubView {
             &self.hub_backup_import_passphrase_input,
             &self.account_label_input,
             &self.reauth_secret_input,
+            &self.jitsi_password_input,
             &self.palette_input,
             &self.ed_title_input,
             &self.ed_date_input,
@@ -1262,6 +1263,7 @@ impl XbabelHubView {
             &self.personen_write_email,
             &self.personen_write_phone,
             &self.dial_input,
+            &self.meeting_link_input,
         ]
         .into_iter()
         .any(|input| input.read(cx).focus_handle(cx).is_focused(window))
@@ -1455,16 +1457,7 @@ impl XbabelHubView {
                         .hover(move |s| s.bg(accent).text_color(on_accent))
                         .cursor_pointer()
                         .on_click(cx.listener(move |this, _, _, cx| {
-                            if let Err(err) = this
-                                .hub
-                                .join_event_meeting(&event_id, Utc::now().timestamp())
-                            {
-                                this.stage_status =
-                                    Some(this.hub.settings_shown_message(&err.to_string()));
-                            } else {
-                                this.stage_status = None;
-                            }
-                            cx.notify();
+                            this.join_topbar_meeting(&event_id, cx)
                         }))
                         .child(join_label),
                 )
@@ -1922,8 +1915,7 @@ fn hub_assets() -> HubAssets {
 
 impl Render for XbabelHubView {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
-        self.schedule_account_label_sync(window, cx);
-        self.schedule_list_filter_sync(window, cx);
+        self.before_frame(window, cx);
         v_flex()
             .id("xbabel-root")
             .relative()
@@ -2120,18 +2112,6 @@ fn next_swatch(current: &str) -> &'static str {
         .position(|c| c.eq_ignore_ascii_case(current.trim()))
         .unwrap_or(0);
     COLOR_SWATCHES[(pos + 1) % COLOR_SWATCHES.len()]
-}
-
-fn platform_label(platform: MeetingPlatform) -> &'static str {
-    match platform {
-        MeetingPlatform::Teams => "Teams",
-        MeetingPlatform::Jitsi => "Jitsi",
-        MeetingPlatform::GoogleMeet => "Google Meet",
-        MeetingPlatform::Zoom => "Zoom",
-        MeetingPlatform::NextcloudTalk => "Nextcloud Talk",
-        MeetingPlatform::BigBlueButton => "BigBlueButton",
-        MeetingPlatform::Sip => "SIP",
-    }
 }
 
 fn main() {

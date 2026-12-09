@@ -1,6 +1,95 @@
 use super::*;
 
+/// Hand a pasted meeting link to the **Hub**. Returns the error line to show, if any.
+pub(crate) fn submit_meeting_link(
+    hub: &mut HubController,
+    text: &str,
+    now_epoch_secs: i64,
+) -> Option<String> {
+    hub.join_meeting_link(text, now_epoch_secs)
+        .err()
+        .map(|err| hub.settings_shown_message(&err.to_string()))
+}
+
 impl XbabelHubView {
+    /// The SIP/phone dial field: Enter places the **Call**.
+    pub(crate) fn new_dial_input(
+        hub: &HubController,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) -> (Entity<InputState>, Subscription) {
+        let input =
+            cx.new(|cx| InputState::new(window, cx).placeholder(hub.dial_field_placeholder()));
+        let sub = cx.subscribe(&input, |this: &mut Self, input, event: &InputEvent, cx| {
+            if let InputEvent::PressEnter { .. } = event {
+                let query = input.read(cx).value().to_string();
+                let _ = this.hub.place_from_dial_field(&query);
+                cx.notify();
+            }
+        });
+        (input, sub)
+    }
+
+    /// The meeting-link field: Enter joins the pasted link.
+    pub(crate) fn new_meeting_link_input(
+        hub: &HubController,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) -> (Entity<InputState>, Subscription) {
+        let input =
+            cx.new(|cx| InputState::new(window, cx).placeholder(hub.meeting_link_placeholder()));
+        let sub = cx.subscribe_in(
+            &input,
+            window,
+            |this: &mut Self, input, event: &InputEvent, window, cx| {
+                if let InputEvent::PressEnter { .. } = event {
+                    this.join_pasted_meeting_link(input, window, cx);
+                }
+            },
+        );
+        (input, sub)
+    }
+
+    /// Join what the meeting-link field holds; a started join empties the field.
+    fn join_pasted_meeting_link(
+        &mut self,
+        input: &Entity<InputState>,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        let text = input.read(cx).value().to_string();
+        self.stage_status = submit_meeting_link(&mut self.hub, &text, Utc::now().timestamp());
+        if self.stage_status.is_none() {
+            input.update(cx, |input, cx| input.set_value("", window, cx));
+        }
+        cx.notify();
+    }
+
+    fn render_meeting_link_field(
+        &self,
+        paints: &[surface::ShellActionPaint],
+        cx: &mut Context<Self>,
+    ) -> impl IntoElement {
+        let link_input = self.meeting_link_input.clone();
+        h_flex()
+            .gap_1()
+            .items_center()
+            .child(
+                div()
+                    .flex_1()
+                    .min_w_0()
+                    .child(Input::new(&self.meeting_link_input)),
+            )
+            .child(Self::shell_action(
+                "meeting-link-join",
+                self.hub.meeting_link_join_label(),
+                surface::ShellAction::PlaceCall,
+                paints,
+                move |this, window, cx| this.join_pasted_meeting_link(&link_input, window, cx),
+                cx,
+            ))
+    }
+
     pub(crate) fn render_dial_and_speed_dials(
         &self,
         meta: surface::TypeFace,
@@ -15,6 +104,7 @@ impl XbabelHubView {
         let dial_input = self.dial_input.clone();
         v_flex()
             .gap_2()
+            .child(self.render_meeting_link_field(paints, cx))
             .child(
                 h_flex()
                     .gap_1()

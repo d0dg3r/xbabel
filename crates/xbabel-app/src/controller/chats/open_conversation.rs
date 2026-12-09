@@ -990,12 +990,20 @@ impl HubController {
                     .iter()
                     .find(|chat| chat.id == conversation_id)
             })
+            .or_else(|| {
+                self.live_jitsi_meeting_chat()
+                    .filter(|chat| chat.id == conversation_id)
+            })
     }
 
     fn open_conversation_unread(&mut self, conversation_id: &str) -> Result<(), ProviderError> {
         let Some(chat) = self.conversation_for(conversation_id).cloned() else {
             return Err(ProviderError::new(self.settings_conversation_missing()));
         };
+        if chat.account_id == jitsi_hub_account_id() {
+            self.open_jitsi_meeting_chat(&chat.id);
+            return Ok(());
+        }
         // Conversations stay readable beside an active Call (ADR-0018).
         if !matches!(
             self.session_use(&chat.account_id),

@@ -1,4 +1,4 @@
-//! What the Teams Org call mapping tells the **Hub** for its call sounds (ADR-0034):
+//! What the Teams Org call mapping tells the **Hub** for its call sounds (ADR-0035):
 //! a network blip stays a connected **Call**, a network ringback is no `Ringing`,
 //! and an ended **Call** says how it ended.
 //! Drives the real engine and the real mapping.

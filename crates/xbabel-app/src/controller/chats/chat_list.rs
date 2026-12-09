@@ -141,25 +141,33 @@ impl HubController {
             .iter()
             .filter_map(|chat| self.conversation_activity(chat))
             .max();
-        let mut visible: Vec<&ConversationSummary> = self
+        // Pin and activity are read once per Conversation: each read is a Provider call that
+        // can take a lock, and a comparator would repeat it for every comparison.
+        let mut keyed: Vec<(bool, Option<i64>, &ConversationSummary)> = self
             .cached_conversations
             .iter()
+            .chain(self.live_jitsi_meeting_chat())
             .filter(|chat| {
                 self.context_filter.matches(chat.context)
                     && !self.conversation_is_hidden(chat)
                     && self.conversation_in_web_window(chat, newest_activity)
             })
+            .map(|chat| {
+                (
+                    self.conversation_is_pinned(chat),
+                    self.conversation_activity(chat),
+                    chat,
+                )
+            })
             .collect();
-        visible.sort_by(|left, right| {
-            self.conversation_is_pinned(right)
-                .cmp(&self.conversation_is_pinned(left))
-                .then_with(|| {
-                    self.conversation_activity(right)
-                        .cmp(&self.conversation_activity(left))
-                })
-                .then_with(|| left.title.cmp(&right.title))
+        keyed.sort_by(|left, right| {
+            right
+                .0
+                .cmp(&left.0)
+                .then_with(|| right.1.cmp(&left.1))
+                .then_with(|| left.2.title.cmp(&right.2.title))
         });
-        visible
+        keyed.into_iter().map(|(_, _, chat)| chat).collect()
     }
 
     /// The Teams web client lists a chat only with activity in the last 183 days, or pinned.
@@ -447,6 +455,9 @@ impl HubController {
             .find(|account| &account.account_id == account_id)
         {
             return ProviderKind::ExternalPlugin(account.id.clone());
+        }
+        if account_id == &jitsi_hub_account_id() {
+            return ProviderKind::Jitsi;
         }
         ProviderKind::TeamsOrg
     }
