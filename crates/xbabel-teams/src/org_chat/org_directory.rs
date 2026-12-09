@@ -429,6 +429,8 @@ pub(super) struct OrgPaging {
     pub(super) transport: OrgPageTransport,
     pub(super) runtime: tokio::runtime::Handle,
     pub(super) region: String,
+    /// The background archive walk (`org_listing.rs`); its pages move `state`'s cursor.
+    pub(super) archive_walk: Arc<OrgBackgroundInbox>,
     pub(super) state: Arc<Mutex<OrgPagingState>>,
 }
 

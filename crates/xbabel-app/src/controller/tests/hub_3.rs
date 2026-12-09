@@ -777,6 +777,7 @@ fn hub_walk_asks_for_older_conversations_without_a_page_number() {
     struct WalkingChat {
         account_id: AccountId,
         walked: std::sync::atomic::AtomicBool,
+        walk: WalkAtOnce,
     }
 
     impl ChatProvider for WalkingChat {
@@ -837,6 +838,8 @@ fn hub_walk_asks_for_older_conversations_without_a_page_number() {
         fn mark_read(&mut self, _: &str) -> Result<(), ProviderError> {
             Ok(())
         }
+
+        walks_at_once!();
     }
 
     let store = SqliteHubStore::open_in_memory().expect("store");
@@ -844,6 +847,7 @@ fn hub_walk_asks_for_older_conversations_without_a_page_number() {
     hub.attach_chat_provider(Box::new(WalkingChat {
         account_id: AccountId("teams-org".into()),
         walked: std::sync::atomic::AtomicBool::new(false),
+        walk: WalkAtOnce::default(),
     }));
     hub.refresh_live_inbox();
     assert_eq!(
@@ -864,6 +868,7 @@ fn hub_tick_asks_for_older_conversations_without_a_page_number() {
     struct WalkingChat {
         account_id: AccountId,
         walked: std::sync::atomic::AtomicBool,
+        walk: WalkAtOnce,
     }
 
     impl ChatProvider for WalkingChat {
@@ -924,6 +929,8 @@ fn hub_tick_asks_for_older_conversations_without_a_page_number() {
         fn mark_read(&mut self, _: &str) -> Result<(), ProviderError> {
             Ok(())
         }
+
+        walks_at_once!();
     }
 
     let store = SqliteHubStore::open_in_memory().expect("store");
@@ -931,6 +938,7 @@ fn hub_tick_asks_for_older_conversations_without_a_page_number() {
     hub.attach_chat_provider(Box::new(WalkingChat {
         account_id: AccountId("teams-org".into()),
         walked: std::sync::atomic::AtomicBool::new(false),
+        walk: WalkAtOnce::default(),
     }));
     hub.refresh_live_inbox();
     hub.ask_conversation_list();

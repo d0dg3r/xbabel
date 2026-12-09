@@ -4,59 +4,123 @@
 //! as pinned (ADR-0033 window exemption).
 
 use super::*;
+use xbabel_core::ArchiveWalkReach;
 
 impl TeamsOrgLibraryChat {
+    /// Re-request page 1 off the caller; the tick takes it (`take_inbox_refresh`).
+    pub(super) fn begin_inbox_refresh(&self) -> bool {
+        let Some(paging) = &self.paging else {
+            return false;
+        };
+        if self.background_inbox.running.swap(true, Ordering::AcqRel) {
+            return true;
+        }
+        let account_id = self.account_id.clone();
+        let my_user_id = self.my_user_id.clone();
+        let paging = paging.clone();
+        let background = Arc::clone(&self.background_inbox);
+        let runtime = paging.runtime.clone();
+        std::thread::spawn(move || {
+            let loaded =
+                runtime.block_on(load_org_first_page(paging.clone(), account_id, my_user_id));
+            let stored = loaded.map(|page| store_org_first_page(&paging, page));
+            *background.result.lock().expect("Org-Inbox") = Some(stored.map_err(|err| err.message));
+            background.running.store(false, Ordering::Release);
+        });
+        true
+    }
+
+    pub(super) fn inbox_refresh_pending(&self) -> bool {
+        self.background_inbox.running.load(Ordering::Acquire)
+            || self
+                .background_inbox
+                .result
+                .lock()
+                .expect("Org-Inbox")
+                .is_some()
+    }
+
+    pub(super) fn take_inbox_refresh(
+        &self,
+    ) -> Option<Result<Vec<ConversationSummary>, ProviderError>> {
+        self.background_inbox
+            .result
+            .lock()
+            .expect("Org-Inbox")
+            .take()
+            .map(|result| result.map_err(ProviderError::new))
+    }
+
     /// Follow one `backwardLink` inside the adapter. The Hub does not pass a page number.
     pub(super) fn follow_backward_link(&self) -> Result<Vec<ConversationSummary>, ProviderError> {
         let paging = self
             .paging
             .as_ref()
             .ok_or_else(|| ProviderError::new("keine weitere Org-Conversation-Seite"))?;
-        let (page, url) = {
-            let state = paging.state.lock().expect("Org-Paging");
-            let url = state
-                .next_url
-                .clone()
-                .ok_or_else(|| ProviderError::new("keine weitere Org-Conversation-Seite"))?;
-            (state.pages_loaded + 1, url)
+        let url = paging
+            .state
+            .lock()
+            .expect("Org-Paging")
+            .next_url
+            .clone()
+            .ok_or_else(|| ProviderError::new("keine weitere Org-Conversation-Seite"))?;
+        let loaded = run_on_runtime(&paging.runtime, {
+            let paging = paging.clone();
+            let account_id = self.account_id.clone();
+            let my_user_id = self.my_user_id.clone();
+            move || load_org_older_page(paging, url, account_id, my_user_id)
+        })?;
+        Ok(store_org_older_page(paging, loaded))
+    }
+
+    /// Walk older `backwardLink` pages off the caller, as far as `reach` says (ADR-0033).
+    pub(super) fn begin_archive_walk(&self, reach: ArchiveWalkReach) -> bool {
+        let Some(paging) = &self.paging else {
+            return false;
         };
-        let transport = paging.transport.clone();
-        let region = paging.region.clone();
+        if paging.archive_walk.running.swap(true, Ordering::AcqRel) {
+            return true;
+        }
         let account_id = self.account_id.clone();
         let my_user_id = self.my_user_id.clone();
-        let (summaries, next_url, activity, list_flags) =
-            run_on_runtime(&paging.runtime, move || async move {
-                let page = ChatListing::with_transport(transport.clone(), &region)
-                    .page(&url)
-                    .await
-                    .map_err(|err| ProviderError::new(err.to_string()))?;
-                let mut summaries = summaries_from_conversations(
-                    &page.conversations,
-                    &account_id,
-                    ContextKind::Work,
-                    &my_user_id,
-                );
-                enrich_direct_emails(
-                    transport.clone(),
-                    &region,
-                    &page.conversations,
-                    &mut summaries,
-                    &my_user_id,
-                )
-                .await?;
-                enrich_missing_titles(transport, &region, &mut summaries, &my_user_id).await?;
-                let activity: Vec<(String, i64)> =
-                    last_message_epochs(&page.conversations).collect();
-                let list_flags = list_flags_from_rows(&page.conversations);
-                Ok((summaries, page.next_url, activity, list_flags))
-            })?;
-        let mut state = paging.state.lock().expect("Org-Paging");
-        state.pages_loaded = page;
-        state.next_url = next_url;
-        state.older.extend(summaries.iter().cloned());
-        state.activity.extend(activity);
-        state.list_flags.extend(list_flags);
-        Ok(summaries)
+        let paging = paging.clone();
+        std::thread::spawn(move || {
+            let walked = paging.runtime.block_on(walk_org_archive(
+                paging.clone(),
+                account_id,
+                my_user_id,
+                reach,
+            ));
+            *paging.archive_walk.result.lock().expect("Org-Archiv") =
+                Some(walked.map_err(|err| err.message));
+            paging.archive_walk.running.store(false, Ordering::Release);
+        });
+        true
+    }
+
+    pub(super) fn archive_walk_pending(&self) -> bool {
+        self.paging.as_ref().is_some_and(|paging| {
+            paging.archive_walk.running.load(Ordering::Acquire)
+                || paging
+                    .archive_walk
+                    .result
+                    .lock()
+                    .expect("Org-Archiv")
+                    .is_some()
+        })
+    }
+
+    pub(super) fn take_archive_walk(
+        &self,
+    ) -> Option<Result<Vec<ConversationSummary>, ProviderError>> {
+        let paging = self.paging.as_ref()?;
+        let walked = paging
+            .archive_walk
+            .result
+            .lock()
+            .expect("Org-Archiv")
+            .take()?;
+        Some(walked.map_err(ProviderError::new))
     }
 
     /// Pin, mute, and hide flags for a Hub list test when no live page is attached.
@@ -167,6 +231,84 @@ pub(super) async fn load_org_first_page(
         list_flags,
         favorites,
     })
+}
+
+/// One older Org page before it is stored on the cursor.
+pub(super) struct OrgOlderPage {
+    summaries: Vec<ConversationSummary>,
+    next_url: Option<String>,
+    activity: Vec<(String, i64)>,
+    list_flags: HashMap<String, ConversationListFlags>,
+}
+
+/// The `backwardLink` page at `url`, with Direct emails and missing titles filled in.
+async fn load_org_older_page(
+    paging: OrgPaging,
+    url: String,
+    account_id: AccountId,
+    my_user_id: String,
+) -> Result<OrgOlderPage, ProviderError> {
+    let OrgPaging {
+        transport, region, ..
+    } = paging;
+    let page = ChatListing::with_transport(transport.clone(), &region)
+        .page(&url)
+        .await
+        .map_err(|err| ProviderError::new(err.to_string()))?;
+    let mut summaries = summaries_from_conversations(
+        &page.conversations,
+        &account_id,
+        ContextKind::Work,
+        &my_user_id,
+    );
+    enrich_direct_emails(
+        transport.clone(),
+        &region,
+        &page.conversations,
+        &mut summaries,
+        &my_user_id,
+    )
+    .await?;
+    enrich_missing_titles(transport, &region, &mut summaries, &my_user_id).await?;
+    Ok(OrgOlderPage {
+        summaries,
+        next_url: page.next_url,
+        activity: last_message_epochs(&page.conversations).collect(),
+        list_flags: list_flags_from_rows(&page.conversations),
+    })
+}
+
+/// Move the cursor past an older page and keep its rows, activity and list flags.
+fn store_org_older_page(paging: &OrgPaging, loaded: OrgOlderPage) -> Vec<ConversationSummary> {
+    let mut state = paging.state.lock().expect("Org-Paging");
+    state.pages_loaded += 1;
+    state.next_url = loaded.next_url;
+    state.older.extend(loaded.summaries.iter().cloned());
+    state.activity.extend(loaded.activity);
+    state.list_flags.extend(loaded.list_flags);
+    loaded.summaries
+}
+
+/// Every older page up to the oldest, or the next one only. A failed page ends the walk.
+async fn walk_org_archive(
+    paging: OrgPaging,
+    account_id: AccountId,
+    my_user_id: String,
+    reach: ArchiveWalkReach,
+) -> Result<Vec<ConversationSummary>, ProviderError> {
+    let mut rows = Vec::new();
+    loop {
+        let next_url = paging.state.lock().expect("Org-Paging").next_url.clone();
+        let Some(url) = next_url else {
+            return Ok(rows);
+        };
+        let page = load_org_older_page(paging.clone(), url, account_id.clone(), my_user_id.clone())
+            .await?;
+        rows.extend(store_org_older_page(&paging, page));
+        if reach == ArchiveWalkReach::NextPage {
+            return Ok(rows);
+        }
+    }
 }
 
 /// A refresh whose folder read failed keeps the last folder it read.

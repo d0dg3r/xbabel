@@ -31,7 +31,6 @@ mod org_photos;
 mod org_presence_publish;
 
 use org_directory::*;
-use org_listing::*;
 use org_message::*;
 use org_message_io::*;
 
@@ -381,6 +380,7 @@ impl TeamsOrgLibraryChat {
             transport,
             runtime,
             region: region.to_owned(),
+            archive_walk: Arc::default(),
             state: Arc::new(Mutex::new(OrgPagingState {
                 next_url: page.next_url,
                 pages_loaded: 1,
@@ -614,46 +614,31 @@ impl ChatProvider for TeamsOrgLibraryChat {
     }
 
     fn begin_background_inbox_refresh(&self) -> bool {
-        let Some(paging) = &self.paging else {
-            return false;
-        };
-        if self.background_inbox.running.swap(true, Ordering::AcqRel) {
-            return true;
-        }
-        let account_id = self.account_id.clone();
-        let my_user_id = self.my_user_id.clone();
-        let paging = paging.clone();
-        let background = Arc::clone(&self.background_inbox);
-        let runtime = paging.runtime.clone();
-        std::thread::spawn(move || {
-            let loaded =
-                runtime.block_on(load_org_first_page(paging.clone(), account_id, my_user_id));
-            let stored = loaded.map(|page| store_org_first_page(&paging, page));
-            *background.result.lock().expect("Org-Inbox") = Some(stored.map_err(|err| err.message));
-            background.running.store(false, Ordering::Release);
-        });
-        true
+        self.begin_inbox_refresh()
     }
 
     fn background_inbox_refresh_pending(&self) -> bool {
-        self.background_inbox.running.load(Ordering::Acquire)
-            || self
-                .background_inbox
-                .result
-                .lock()
-                .expect("Org-Inbox")
-                .is_some()
+        self.inbox_refresh_pending()
     }
 
     fn take_background_inbox_refresh(
         &self,
     ) -> Option<Result<Vec<ConversationSummary>, ProviderError>> {
-        self.background_inbox
-            .result
-            .lock()
-            .expect("Org-Inbox")
-            .take()
-            .map(|result| result.map_err(ProviderError::new))
+        self.take_inbox_refresh()
+    }
+
+    fn begin_background_archive_walk(&self, reach: xbabel_core::ArchiveWalkReach) -> bool {
+        self.begin_archive_walk(reach)
+    }
+
+    fn background_archive_walk_pending(&self) -> bool {
+        self.archive_walk_pending()
+    }
+
+    fn take_background_archive_walk(
+        &self,
+    ) -> Option<Result<Vec<ConversationSummary>, ProviderError>> {
+        self.take_archive_walk()
     }
 
     fn latest_message_epoch_secs(&self, conversation_id: &str) -> Option<i64> {

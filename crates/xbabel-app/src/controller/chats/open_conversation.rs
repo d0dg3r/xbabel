@@ -786,7 +786,7 @@ impl HubController {
                 let finished = provider.take_background_inbox_refresh();
                 let from_background = finished.is_some();
                 let walk_pending = self.older_pages_pending.contains(&account_id)
-                    || self.archive_recheck.contains(&account_id);
+                    || self.archive_walks.contains_key(&account_id);
                 let background = if !start_background {
                     from_background || provider.background_inbox_refresh_pending()
                 } else if walk_pending {
