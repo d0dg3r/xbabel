@@ -246,8 +246,10 @@ impl HubController {
         }
     }
 
-    /// Transcription turned off: stop capture and drop the audio.
+    /// Transcription turned off: stop capture and drop the audio, also of a **Call** that waits
+    /// for «Jetzt schreiben».
     pub(crate) fn drop_call_transcript(&mut self) {
+        self.call_transcripts.waiting.clear();
         if self.call_transcripts.capture.take().is_some() {
             self.call_transcripts.tap.stop();
             drop(self.call_transcripts.tap.take());

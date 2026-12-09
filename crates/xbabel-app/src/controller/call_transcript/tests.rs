@@ -156,3 +156,14 @@ fn jetzt_schreiben_writes_the_waiting_transcript() {
     let cards = wait_for_cards(&mut call.hub, "19:ada");
     assert_eq!(cards[0].lines[0], "00:00 Ich: Hallo Ada");
 }
+
+#[test]
+fn turning_transcription_off_drops_a_call_waiting_for_jetzt_schreiben() {
+    let mut call = in_call(ungated());
+    on_click(&mut call);
+    speak_and_hang_up(&mut call);
+    call.hub
+        .set_transcription_enabled(false)
+        .expect("turn transcription off");
+    assert_eq!(call.hub.conversation_transcripts("19:ada").write_now, None);
+}
