@@ -1,0 +1,20 @@
+//! assets/fetch.js run in node against a made-up Teams web page (see tests/fetch_js/).
+use std::process::Command;
+
+fn passes(script: &str) {
+    let path = format!("{}/tests/fetch_js/{script}", env!("CARGO_MANIFEST_DIR"));
+    let output = Command::new("node")
+        .arg(path)
+        .output()
+        .expect("node runs the acquire script");
+    assert!(
+        output.status.success(),
+        "{}",
+        String::from_utf8_lossy(&output.stderr)
+    );
+}
+
+#[test]
+fn teams_web_asking_to_sign_in_again_is_answered_as_a_sign_in_request() {
+    passes("teams_asks_to_sign_in.mjs");
+}
