@@ -89,9 +89,8 @@ else
 fi
 
 echo "[guardrails] visible copy (no compound glossary identifier, no raw id)"
-# CODING_STANDARDS.md «Visible copy». Known leaks live in the allowlist, which only shrinks.
-if ! visible_copy_violations "$ROOT" "$ROOT/scripts/guard-allowlists/visible-copy.txt" \
-  >"$GUARD_TMP"/visible-copy.txt; then
+# CODING_STANDARDS.md «Visible copy». No exception list: every hit fails.
+if ! visible_copy_violations "$ROOT" >"$GUARD_TMP"/visible-copy.txt; then
   cat "$GUARD_TMP"/visible-copy.txt >&2
   fail=1
 fi

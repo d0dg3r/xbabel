@@ -1,8 +1,8 @@
 #!/usr/bin/env bash
 # Zweck: Beweist die Visible-copy-Guardrail (CODING_STANDARDS.md «Visible copy») auf Fixtures.
 # Aufruf: ./scripts/test-guardrail-visible-copy.sh
-# Kontext: Ticket obsidian-craft-pass-2/02. Erwartet drei Fehlschläge (Glossar-Bezeichner,
-# rohe Provider-Account-Id, gewachsene Allowlist) und einen grünen Lauf auf dem echten Baum.
+# Kontext: Ticket obsidian-craft-pass-2/02 und /14. Erwartet zwei Fehlschläge (Glossar-Bezeichner,
+# rohe Provider-Account-Id) und einen grünen Lauf auf dem echten Baum. Es gibt keine Allowlist.
 set -euo pipefail
 
 export PATH="/usr/bin:/bin:/usr/local/bin:/usr/sbin:/sbin:${PATH:-}"
@@ -15,7 +15,7 @@ tmpdir="$(mktemp -d)"
 trap 'rm -rf "$tmpdir"' EXIT
 
 # Fixture-Baum: ein Glossar mit einem zusammengesetzten und einem einfachen Begriff,
-# eine Catalog-Datei, eine leere Allowlist.
+# eine Catalog-Datei.
 make_fixture() {
   local root="$1"
   mkdir -p "$root/crates/xbabel-app/src/controller"
@@ -26,13 +26,12 @@ A saved number.
 **Person**:
 A human.
 EOF
-  : >"$root/allow.txt"
 }
 
 expect_fail() {
   local name="$1" root="$2"
   local out
-  if out="$(visible_copy_violations "$root" "$root/allow.txt")"; then
+  if out="$(visible_copy_violations "$root")"; then
     echo "[$name] expected the visible-copy check to fail, it passed" >&2
     exit 1
   fi
@@ -60,7 +59,7 @@ fn label() -> &'static str {
     "Add Person"
 }
 EOF
-if ! visible_copy_violations "$plain_root" "$plain_root/allow.txt" >/dev/null; then
+if ! visible_copy_violations "$plain_root" >/dev/null; then
   echo "[plain] a plain-word glossary term must stay allowed" >&2
   exit 1
 fi
@@ -75,26 +74,12 @@ fn label() -> &'static str {
 EOF
 expect_fail raw-id "$raw_root"
 
-# Allowlisted hit passt (die Zeile ist Datei + Literal).
-printf '%s\n' 'crates/xbabel-app/src/controller/sources.rs "Sources: teams:org:4 (Work)"' >"$raw_root/allow.txt"
-if ! visible_copy_violations "$raw_root" "$raw_root/allow.txt" >/dev/null; then
-  echo "[raw-id allowlisted] an allowlisted row must pass" >&2
+# Echter Baum ist grün, ohne Ausnahmeliste.
+if [[ -e "$ROOT/scripts/guard-allowlists/visible-copy.txt" ]]; then
+  echo "[real tree] the visible-copy allowlist is gone; do not bring it back" >&2
   exit 1
 fi
-
-# 3) Allowlist wächst: Zeile, die der Baum nicht braucht.
-grow_root="$tmpdir/grow"
-make_fixture "$grow_root"
-cat >"$grow_root/crates/xbabel-app/src/controller/dial.rs" <<'EOF'
-fn label() -> &'static str {
-    "Save"
-}
-EOF
-printf '%s\n' 'crates/xbabel-app/src/controller/dial.rs "Save SpeedDial"' >"$grow_root/allow.txt"
-expect_fail grow "$grow_root"
-
-# Echter Baum mit der echten Allowlist ist grün.
-if ! visible_copy_violations "$ROOT" "$ROOT/scripts/guard-allowlists/visible-copy.txt"; then
+if ! visible_copy_violations "$ROOT"; then
   echo "[real tree] visible-copy check must pass on the real tree" >&2
   exit 1
 fi

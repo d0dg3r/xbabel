@@ -1,5 +1,0 @@
-# Visible-copy allowlist (CODING_STANDARDS.md «Visible copy»; scripts/lib/visible-copy.sh).
-# One row per catalog string literal that still shows a compound glossary identifier or a raw id:
-#   <path> "<literal>"
-# This file only shrinks. A row the tree no longer needs fails the guardrail: delete it.
-# obsidian-craft-pass-2 tickets 03–13 remove their rows; ticket 14 deletes the empty file.

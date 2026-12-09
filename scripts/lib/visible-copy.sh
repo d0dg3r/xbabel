@@ -1,9 +1,9 @@
 #!/usr/bin/env bash
 # Zweck: Visible-copy-Scan (CODING_STANDARDS.md «Visible copy») für check-agent-guardrails.sh.
-# Aufruf: source scripts/lib/visible-copy.sh; visible_copy_violations <root> <allowlist>
+# Aufruf: source scripts/lib/visible-copy.sh; visible_copy_violations <root>
 # Kontext: Catalog-Strings im Hub-Controller zeigen keinen zusammengesetzten Glossar-Bezeichner
 # (CamelCase-Kopfwort aus GLOSSARY.md, z. B. SpeedDial) und keine rohe Provider-Account-Id
-# (provider:kind:n). Allowlist-Zeilen sind «<pfad> "<literal>"» und dürfen nur schrumpfen.
+# (provider:kind:n). Es gibt keine Ausnahmeliste: jeder Treffer ist ein Fehler.
 
 # Zusammengesetzte Glossar-Kopfwörter (**CalendarSource**:) als ERE-Alternation.
 visible_copy_terms() {
@@ -51,28 +51,14 @@ visible_copy_hits() {
   ) | LC_ALL=C sort -u
 }
 
-# Druckt neue Treffer und überflüssige Allowlist-Zeilen; Exit 1 bei einem von beiden.
+# Druckt jeden Treffer; Exit 1, sobald es einen gibt.
 visible_copy_violations() {
-  local root="${1:?root}" allow="${2:?allowlist}"
-  if [[ ! -f "$allow" ]]; then
-    echo "Missing $allow"
+  local root="${1:?root}"
+  local hits
+  hits="$(visible_copy_hits "$root")"
+  if [[ -n "$hits" ]]; then
+    echo "Catalog string shows a compound glossary identifier or a raw id (use plain words):"
+    printf '%s\n' "$hits"
     return 1
   fi
-  local hits rows new stale
-  hits="$(visible_copy_hits "$root")"
-  rows="$(grep -v -e '^#' -e '^$' "$allow" | LC_ALL=C sort -u || true)"
-  new="$(LC_ALL=C comm -13 <(printf '%s\n' "$rows") <(printf '%s\n' "$hits") | grep -v '^$' || true)"
-  stale="$(LC_ALL=C comm -23 <(printf '%s\n' "$rows") <(printf '%s\n' "$hits") | grep -v '^$' || true)"
-  local status=0
-  if [[ -n "$new" ]]; then
-    echo "Catalog string shows a compound glossary identifier or a raw id (use plain words):"
-    printf '%s\n' "$new"
-    status=1
-  fi
-  if [[ -n "$stale" ]]; then
-    echo "Visible-copy allowlist row the tree does not need (the allowlist only shrinks; delete the row):"
-    printf '%s\n' "$stale"
-    status=1
-  fi
-  return "$status"
 }
