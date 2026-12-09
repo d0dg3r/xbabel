@@ -39,6 +39,13 @@ impl HubController {
                 let _ = self.store.upsert_conversation(&stored);
             }
         }
+        if let Some(line) = &reply {
+            self.note_transcript_consent_reactions(
+                conversation_id,
+                line,
+                event.received_at.timestamp(),
+            );
+        }
         if event.kind == EventKind::NewMessage
             && is_new_message
             && let Some(reply) = &reply

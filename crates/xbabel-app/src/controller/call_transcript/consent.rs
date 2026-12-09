@@ -3,7 +3,7 @@
 //! «mündlich» mark, and the gate that starts the remote side only after every yes.
 
 use super::*;
-use xbabel_core::{TranscriptConsent, TranscriptConsentAnswer, TranscriptConsentWay};
+use xbabel_core::{MessagePart, TranscriptConsent, TranscriptConsentAnswer, TranscriptConsentWay};
 
 /// *Whole call* on the running capture.
 pub(super) struct WholeCall {
@@ -225,6 +225,61 @@ impl HubController {
         consent.way = Some(TranscriptConsentWay::Reply);
         consent.answered_epoch_secs = received_epoch_secs;
         self.sync_remote_transcript_capture();
+    }
+
+    /// The request itself changed in the chat of the **Call**: a 👍 reaction on it (Teams key
+    /// `like`) counts as consent of the **Participant** who reacted. Only a **Provider** that
+    /// reports reactions on messages gets here (Teams Org, from the refetched message).
+    pub(crate) fn note_transcript_consent_reactions(
+        &mut self,
+        conversation_id: &str,
+        line: &ChatLine,
+        received_epoch_secs: i64,
+    ) {
+        let same_text = |a: &str, b: &str| a.split_whitespace().eq(b.split_whitespace());
+        let is_request = line.from_self
+            && self
+                .call_transcripts
+                .capture
+                .as_ref()
+                .is_some_and(|capture| capture.conversation_id == conversation_id)
+            && self
+                .transcript_consent_request_text()
+                .is_some_and(|request| same_text(&request, &line.body));
+        if !is_request {
+            return;
+        }
+        let Some(whole_call) = self.whole_call_mut().filter(|whole| whole.request_sent) else {
+            return;
+        };
+        let thumbs_up = line.parts.iter().filter_map(|part| match part {
+            MessagePart::Reaction {
+                key,
+                user_id: Some(user_id),
+            } if key == "like" => Some(user_id.as_str()),
+            _ => None,
+        });
+        let mut changed = false;
+        for user_id in thumbs_up {
+            let Some(consent) = whole_call.consents.iter_mut().find(|consent| {
+                consent.answer != TranscriptConsentAnswer::Agreed
+                    && !whole_call.unasked.contains(&consent.participant_id)
+                    && consent
+                        .participant_id
+                        .strip_prefix("8:orgid:")
+                        .unwrap_or(&consent.participant_id)
+                        == user_id
+            }) else {
+                continue;
+            };
+            consent.answer = TranscriptConsentAnswer::Agreed;
+            consent.way = Some(TranscriptConsentWay::Reaction);
+            consent.answered_epoch_secs = Some(received_epoch_secs);
+            changed = true;
+        }
+        if changed {
+            self.sync_remote_transcript_capture();
+        }
     }
 
     /// The user asked aloud and heard a yes: «mündlich» counts as consent. `now_epoch_secs` is

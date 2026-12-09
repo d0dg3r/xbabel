@@ -182,3 +182,19 @@ fn turning_transcription_off_during_whole_call_drops_the_remote_audio() {
     let remote = call.remote.lock().unwrap();
     assert!(!remote.on && remote.samples.is_empty());
 }
+
+#[test]
+fn a_thumbs_up_reaction_on_the_request_starts_the_remote_capture() {
+    let mut call = one_to_one(ungated());
+    asked(&mut call);
+    ada_reacts_on_the_request(&mut call, "like");
+    assert!(call.remote.lock().unwrap().on);
+}
+
+#[test]
+fn a_heart_reaction_on_the_request_is_no_answer() {
+    let mut call = one_to_one(ungated());
+    asked(&mut call);
+    ada_reacts_on_the_request(&mut call, "heart");
+    assert!(!call.remote.lock().unwrap().on);
+}

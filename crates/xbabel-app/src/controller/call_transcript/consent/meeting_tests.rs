@@ -70,3 +70,13 @@ fn a_newcomers_ja_after_erneut_anfragen_resumes_the_remote_capture() {
     meeting_writes(&mut call, ALAN.0, "ja");
     assert!(call.remote.lock().unwrap().on);
 }
+
+#[test]
+fn a_meeting_whose_provider_reports_no_participants_offers_only_own_voice() {
+    let call = jitsi_meeting(ungated(), &[]);
+    let control = call.hub.call_transcript_control().expect("control");
+    assert_eq!(
+        (control.label.as_str(), control.whole_call_label),
+        ("Transkript", None)
+    );
+}

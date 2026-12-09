@@ -268,6 +268,35 @@ pub(crate) fn ada_writes(call: &mut InCall, id: &str, text: &str) {
         });
 }
 
+/// Ada reacts with `key` (Teams: `like` is 👍) on the request the **Hub** sent: the chat service
+/// reports a `MessageUpdate` of that message, which now carries her reaction.
+pub(crate) fn ada_reacts_on_the_request(call: &mut InCall, key: &str) {
+    use xbabel_teams::teams_engine::chatsvc::{EventKind, MessageEvent};
+    let request = call
+        .hub
+        .call_chat_lines()
+        .into_iter()
+        .find(|line| line.from_self)
+        .expect("the request was sent");
+    let mut line = ChatLine::plain("m-request", request.body).with_from_self(true);
+    line.parts.push(xbabel_core::MessagePart::Reaction {
+        key: key.into(),
+        user_id: Some("ada".into()),
+    });
+    call.hub
+        .apply_live_teams_event(LiveTeamsEvent::OrgRealtimeMessage {
+            account_id: call.account_id.clone(),
+            event: MessageEvent {
+                resource_type: "MessageUpdate".into(),
+                kind: EventKind::MessageUpdate,
+                conversation_id: Some(ADA_CHAT.into()),
+                message_id: Some("m-request".into()),
+                received_at: chrono::DateTime::from_timestamp(1_765_300_060, 0).expect("time"),
+            },
+            line: Some(line),
+        });
+}
+
 pub(crate) fn ungated() -> StandInTranscriber {
     StandInTranscriber { gate: None }
 }
