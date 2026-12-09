@@ -2,7 +2,6 @@
 //! several **Participant**s, its **MeetingChat**, newcomers, withdrawal, and the labels.
 
 use super::super::fixture::*;
-use super::*;
 
 const GRACE: (&str, &str) = ("c9d8e7f6", "Grace");
 const LINUS: (&str, &str) = ("b7c41d02", "Linus");

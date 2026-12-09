@@ -100,6 +100,22 @@ impl HubController {
         }
     }
 
+    /// The remote side is paused for newcomers who have not agreed yet.
+    pub(crate) fn transcript_consent_paused(&self, names: &str) -> String {
+        match self.interface_language {
+            InterfaceLanguage::German => format!("Pausiert, bis zugestimmt hat: {names}"),
+            InterfaceLanguage::English => format!("Paused until they agree: {names}"),
+        }
+    }
+
+    /// Sends the request again after a newcomer joined.
+    pub(crate) fn transcript_consent_ask_again_label(&self) -> &'static str {
+        match self.interface_language {
+            InterfaceLanguage::German => "Erneut anfragen",
+            InterfaceLanguage::English => "Ask again",
+        }
+    }
+
     /// Marks a **Participant** who agreed aloud.
     pub(crate) fn transcript_consent_spoken_label(&self) -> &'static str {
         match self.interface_language {

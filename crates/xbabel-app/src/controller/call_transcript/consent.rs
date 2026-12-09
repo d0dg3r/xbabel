@@ -47,6 +47,10 @@ pub struct TranscriptConsentView {
     pub send_label: String,
     pub spoken_label: String,
     pub chips: Vec<TranscriptConsentChip>,
+    /// The remote side waits for these newcomers to agree.
+    pub paused: Option<String>,
+    /// «Erneut anfragen», while a newcomer has not been asked yet.
+    pub ask_again_label: Option<String>,
 }
 
 /// A whole reply from the fixed word lists; anything else is no answer.
@@ -118,11 +122,25 @@ impl HubController {
                 waiting: consent.answer == TranscriptConsentAnswer::Waiting,
             })
             .collect();
+        let waiting_newcomers: Vec<&str> = whole_call
+            .consents
+            .iter()
+            .filter(|consent| {
+                consent.answer != TranscriptConsentAnswer::Agreed
+                    && whole_call.newcomers.contains(&consent.participant_id)
+            })
+            .map(|consent| consent.display_name.as_str())
+            .collect();
+        let paused = (!waiting_newcomers.is_empty())
+            .then(|| self.transcript_consent_paused(&waiting_newcomers.join(", ")));
         Some(TranscriptConsentView {
             preview,
             send_label: self.transcript_consent_send_label().into(),
             spoken_label: self.transcript_consent_spoken_label().into(),
             chips,
+            paused,
+            ask_again_label: (!whole_call.unasked.is_empty())
+                .then(|| self.transcript_consent_ask_again_label().into()),
         })
     }
 

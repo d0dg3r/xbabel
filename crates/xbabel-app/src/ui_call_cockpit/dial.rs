@@ -38,6 +38,15 @@ pub(crate) fn press_send_consent_request(
     hub.transcript_consent_view()
 }
 
+/// The cockpit «Erneut anfragen» pressed after a newcomer joined: the user's click sends the
+/// request again (ADR-0013). A failed send shows as the chat error.
+pub(crate) fn press_ask_consent_again(
+    hub: &mut HubController,
+) -> Option<controller::TranscriptConsentView> {
+    let _ = hub.ask_transcript_consent_again();
+    hub.transcript_consent_view()
+}
+
 /// The cockpit «mündlich» pressed on a chip: the **Participant** agreed aloud, now.
 pub(crate) fn press_spoken_consent(
     hub: &mut HubController,
@@ -429,6 +438,8 @@ impl XbabelHubView {
             send_label,
             spoken_label,
             chips,
+            paused,
+            ask_again_label,
         } = consent;
         v_flex()
             .id("cockpit-transcript-consent")
@@ -475,6 +486,38 @@ impl XbabelHubView {
                                 }))
                                 .child(send_label),
                         ),
+                )
+            })
+            .when_some(paused, |col, paused| {
+                col.child(
+                    div()
+                        .id("cockpit-transcript-paused")
+                        .text_size(px(12.))
+                        .text_color(champagne)
+                        .child(paused),
+                )
+            })
+            .when_some(ask_again_label, |col, label| {
+                col.child(
+                    div()
+                        .id("cockpit-transcript-ask-again")
+                        .flex_none()
+                        .h(px(26.))
+                        .px(px(8.))
+                        .flex()
+                        .items_center()
+                        .rounded(px(6.))
+                        .cursor_pointer()
+                        .border_1()
+                        .bg(champagne_tint)
+                        .border_color(champagne_border)
+                        .text_size(px(12.))
+                        .text_color(champagne)
+                        .on_click(cx.listener(|this, _, _, cx| {
+                            press_ask_consent_again(&mut this.hub);
+                            cx.notify();
+                        }))
+                        .child(label),
                 )
             })
             .child(
@@ -828,10 +871,47 @@ impl XbabelHubView {
 #[cfg(test)]
 mod transcript_control_tests {
     use super::{
-        press_call_transcript, press_send_consent_request, press_spoken_consent,
-        press_whole_call_transcript,
+        press_ask_consent_again, press_call_transcript, press_send_consent_request,
+        press_spoken_consent, press_whole_call_transcript,
     };
-    use crate::controller::call_transcript_fixture::{in_call, one_to_one, ungated};
+    use crate::controller::call_transcript_fixture::{
+        InCall, in_call, jitsi_meeting, meeting_writes, one_to_one, report_tiles, ungated,
+    };
+
+    /// A Jitsi meeting where Grace agreed, then Alan joined and the **Hub** ticked.
+    fn alan_joined() -> InCall {
+        let mut call = jitsi_meeting(ungated(), &[("c9d8e7f6", "Grace")]);
+        press_whole_call_transcript(&mut call.hub);
+        press_send_consent_request(&mut call.hub);
+        meeting_writes(&mut call, "c9d8e7f6", "ja");
+        report_tiles(&mut call, &[("c9d8e7f6", "Grace"), ("a1b2c3d4", "Alan")]);
+        call.hub.poll_call_transcripts();
+        call
+    }
+
+    #[test]
+    fn the_cockpit_strip_offers_erneut_anfragen_after_a_newcomer_joined() {
+        let call = alan_joined();
+        let view = call.hub.transcript_consent_view().expect("consent strip");
+        assert_eq!(view.ask_again_label.as_deref(), Some("Erneut anfragen"));
+    }
+
+    #[test]
+    fn pressing_erneut_anfragen_in_the_cockpit_posts_the_request_again() {
+        let mut call = alan_joined();
+        press_ask_consent_again(&mut call.hub);
+        assert_eq!(call.meeting_chat.lock().unwrap().len(), 2);
+    }
+
+    #[test]
+    fn the_cockpit_strip_shows_the_pause_while_a_newcomer_has_not_agreed() {
+        let call = alan_joined();
+        let view = call.hub.transcript_consent_view().expect("consent strip");
+        assert_eq!(
+            view.paused.as_deref(),
+            Some("Pausiert, bis zugestimmt hat: Alan")
+        );
+    }
 
     #[test]
     fn pressing_ganzer_call_in_the_cockpit_shows_the_request_before_it_is_sent() {
