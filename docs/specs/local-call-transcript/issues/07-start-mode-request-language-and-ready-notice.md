@@ -4,13 +4,23 @@
 
 **Blocked by:** 05
 
-**Status:** claimed
+**Status:** done
 
 **Touches:** `crates/xbabel-app/src/controller/settings_transcript.rs`, `crates/xbabel-app/src/ui_settings/pages.rs`, `crates/xbabel-app/src/controller/call_transcript.rs`, `crates/xbabel-app/src/controller/notification_sound.rs`, `crates/xbabel-app/src/ui_call_cockpit/dial.rs`
 
-- [ ] `HubController` test: each start mode applies at Call start; *Whole call* prepares the request without sending it.
-- [ ] `HubController` test: the request text follows «Sprache der Anfrage».
-- [ ] `HubController` test: «nur auf Klick» stores the job until «Jetzt schreiben».
-- [ ] `HubController` test: «Transkript bereit» is raised only when notifications are on and outside QuietHours.
-- [ ] `ui_settings/pages.rs` renders the fields and preview; the Conversation view shows «Jetzt schreiben»; both call the controller.
-- [ ] `./scripts/check-agent-guardrails.sh` and `./scripts/quality-gate.sh` are green.
+- [x] `HubController` test: each start mode applies at Call start; *Whole call* prepares the request without sending it.
+- [x] `HubController` test: the request text follows «Sprache der Anfrage».
+- [x] `HubController` test: «nur auf Klick» stores the job until «Jetzt schreiben».
+- [x] `HubController` test: «Transkript bereit» is raised only when notifications are on and outside QuietHours.
+- [x] `ui_settings/pages.rs` renders the fields and preview; the Conversation view shows «Jetzt schreiben»; both call the controller.
+- [x] `./scripts/check-agent-guardrails.sh` and `./scripts/quality-gate.sh` are green.
+
+## Comments
+
+- Implemented on `ticket/local-call-transcript-07`. Settings: `controller/settings_transcript/call_settings.rs` («Startmodus», «Rückfall auf eigene Stimme», «Sprache der Anfrage» with `transcript_request_preview`, «Transkript schreiben»), tests in `call_settings/tests.rs`. The «Transkription» field list and labels moved out of `settings_areas.rs` into `settings_transcript/fields.rs` (1172 → 1171 lines). New config keys in `TranscriptionConfig`: `start_mode`, `own_voice_fallback`, `request_language`, `write_mode`; all `None` mean the spec defaults, so they travel in a **HubBackup** like the rest.
+- Start mode: the **Hub** tick (`poll_call_transcripts` → `apply_transcript_start_mode`) applies it once per connected **Call** (keyed by **Account** and Call start), not on the `Connected` event, because `call.rs` is frozen and Jitsi reports its tiles after `Connected`. «Ganzer Call» only prepares the request (`start_whole_call_transcript`); sending stays the user's click (ADR-0013). When the **Provider** reports no **Participant**s at that tick, «Ganzer Call» starts nothing. The «Aus» test passed on its first run (pin).
+- Fallback: the microphone tap keeps running as the clock of the remote side (the engine tap cannot pause without losing the clock), so the **Hub** records when the microphone counts (`own_windows`) and silences the microphone outside them before the speech run. With the fallback off and nobody agreeing, no **Transcript** is written.
+- «Nur auf Klick»: the finished capture waits in memory (`WaitingRun`) until «Jetzt schreiben» (`write_transcript_now`, button in `ui_calendar/call_transcripts.rs`); turning transcription off drops it. It is lost when the **Hub** quits (the audio never touches the disk).
+- «Transkript bereit»: `take_transcript_ready_notice(local_hour)` in `controller/call_transcript/ready.rs`, raised only with the **Hub** notification switch («Benachrichtigungen») on and outside the **QuietHours** of the **Account**'s context; `hub_tick.rs` passes the shell's hour (no wall-clock read in the controller) and shows it through `notify_rust`. The body names the **Conversation**.
+- `ui_call_cockpit/dial.rs`, `notification_sound.rs`, `main.rs` and `call_cockpit.rs` unchanged: the cockpit consent strip from 05 already shows the prepared request.
+
