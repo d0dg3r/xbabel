@@ -229,11 +229,7 @@ impl HubController {
     }
 
     fn secret_is_present(&self, key: &str) -> bool {
-        self.secrets
-            .get_secret(key)
-            .ok()
-            .flatten()
-            .is_some_and(|value| !value.is_empty())
+        self.secrets.is_present(key)
     }
 }
 

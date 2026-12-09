@@ -219,7 +219,7 @@ pub struct HubController {
     config: HubConfig,
     config_path: Option<PathBuf>,
     store: Box<dyn HubStore>,
-    secrets: Box<dyn SecretStore>,
+    secrets: secret_presence::PresenceCachedSecrets,
     stage: Box<dyn MeetingStageController>,
     active_stage: Option<ActiveStageInfo>,
     reminders: ReminderScheduler,
@@ -415,6 +415,7 @@ mod people;
 mod people_list_view;
 pub(crate) use people::{CallsPeoplePath, CallsPeopleRow, NeuerChatRow, PersonenListEntry};
 mod search;
+mod secret_presence;
 mod session_lifecycle;
 mod settings;
 mod settings_accounts;
@@ -520,7 +521,7 @@ impl HubController {
             config,
             config_path,
             store,
-            secrets,
+            secrets: secret_presence::PresenceCachedSecrets::new(secrets),
             stage,
             active_stage: None,
             reminders: ReminderScheduler::default(),
@@ -659,10 +660,10 @@ impl HubController {
         &self.config
     }
     pub fn secrets(&self) -> &dyn SecretStore {
-        &*self.secrets
+        &self.secrets
     }
     pub fn secrets_mut(&mut self) -> &mut dyn SecretStore {
-        &mut *self.secrets
+        &mut self.secrets
     }
     pub fn section(&self) -> HubSection {
         self.section

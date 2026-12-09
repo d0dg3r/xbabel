@@ -1076,7 +1076,7 @@ impl HubController {
         };
         let report = sync_calendar_sources(
             &self.config.calendar_sources,
-            &*self.secrets,
+            &self.secrets,
             &mut cache,
             now_epoch_secs,
         )?;
