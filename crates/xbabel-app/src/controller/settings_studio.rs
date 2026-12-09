@@ -280,7 +280,7 @@ mod tests {
             ]
         );
         let subtitle = card.subtitle.expect("draft-only explanation");
-        assert!(subtitle.contains("DraftProposal"));
+        assert!(subtitle.contains("drafts"));
         assert!(subtitle.contains("never"));
     }
 

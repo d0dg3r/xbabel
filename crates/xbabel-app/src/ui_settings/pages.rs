@@ -690,9 +690,8 @@ impl XbabelHubView {
                     allowed,
                     name.clone(),
                     move |this, _, _| {
-                        let _ = this
-                            .hub
-                            .set_transcript_account_allowed(&account_id, !allowed);
+                        let hub = &mut this.hub;
+                        let _ = hub.set_transcript_account_allowed(&account_id, !allowed);
                     },
                     cx,
                 );
