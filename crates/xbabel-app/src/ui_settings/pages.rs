@@ -445,8 +445,8 @@ impl XbabelHubView {
     /// **Settings** «Transkription»: switch, model choice, model folder, per model its status
     /// with «Herunterladen» / «Abbrechen» / «Löschen» and «Vorhandene Datei wählen…», then
     /// «Rechenwerk» with the GPU found, «CPU-Kerne» and «Sprache», then «Startmodus»,
-    /// «Rückfall auf eigene Stimme», «Sprache der Anfrage» with the request text, and
-    /// «Transkript schreiben».
+    /// «Rückfall auf eigene Stimme», «Sprache der Anfrage» with the request text,
+    /// «Transkript schreiben», then «Aufbewahren», «Pro Account» and «Speicher».
     pub(super) fn transcription_page(
         &self,
         identified: Option<SettingsField>,
@@ -664,6 +664,138 @@ impl XbabelHubView {
                 |hub, mode| hub.set_transcript_write_mode(mode),
                 cx,
             ))
+            .child(self.transcript_choice_row(
+                "transcription-retention",
+                SettingsField::TranscriptionRetention,
+                identified,
+                self.hub.transcript_retention_choices(),
+                self.hub.transcript_retention(),
+                None,
+                |hub, retention| hub.set_transcript_retention(retention),
+                cx,
+            ))
+            .child(self.transcript_accounts_rows(identified, cx))
+            .child(self.transcript_storage_rows(identified, cx))
+    }
+
+    /// «Pro Account»: per **Account** its name with «Ein» / «Aus».
+    fn transcript_accounts_rows(
+        &self,
+        identified: Option<SettingsField>,
+        cx: &mut Context<Self>,
+    ) -> impl IntoElement + use<> {
+        let field = SettingsField::TranscriptionAccounts;
+        let meta = |marked: bool, text: String| {
+            div()
+                .when(marked, Self::tint_identified)
+                .font_family(surface::settings_meta().family)
+                .font_weight(FontWeight(f32::from(surface::settings_meta().weight)))
+                .text_size(px(f32::from(self.step_size(surface::ShellStep::Meta))))
+                .text_color(Self::settings_rgba(surface::settings_meta().color))
+                .child(text)
+        };
+        let rows: Vec<_> = self
+            .hub
+            .transcript_account_rows()
+            .into_iter()
+            .enumerate()
+            .map(|(index, (account_id, name, allowed))| {
+                let buttons = [true, false].map(|allow| {
+                    let account_id = account_id.clone();
+                    self.settings_choice_button(
+                        ("transcription-account", index * 2 + usize::from(!allow)),
+                        self.hub.settings_switch_label(allow).to_owned(),
+                        allowed == allow,
+                        move |this, _, _| {
+                            let _ = this.hub.set_transcript_account_allowed(&account_id, allow);
+                        },
+                        cx,
+                    )
+                });
+                h_flex()
+                    .gap_2()
+                    .items_center()
+                    .child(meta(false, name))
+                    .children(buttons)
+            })
+            .collect();
+        v_flex()
+            .id("transcription-accounts")
+            .gap_2()
+            .child(meta(
+                identified == Some(field),
+                self.hub.settings_field_label(field),
+            ))
+            .children(rows)
+    }
+
+    /// «Speicher»: models and **Transcript**s in MB, «Alle Transkripte löschen» and its
+    /// question with «Löschen» / «Abbrechen».
+    fn transcript_storage_rows(
+        &self,
+        identified: Option<SettingsField>,
+        cx: &mut Context<Self>,
+    ) -> impl IntoElement + use<> {
+        let field = SettingsField::TranscriptionStorage;
+        let meta = |marked: bool, text: String| {
+            div()
+                .when(marked, Self::tint_identified)
+                .font_family(surface::settings_meta().family)
+                .font_weight(FontWeight(f32::from(surface::settings_meta().weight)))
+                .text_size(px(f32::from(self.step_size(surface::ShellStep::Meta))))
+                .text_color(Self::settings_rgba(surface::settings_meta().color))
+                .child(text)
+        };
+        let [delete_all, delete, cancel] = self.hub.transcript_delete_all_labels();
+        let question = self.hub.transcript_delete_all_question();
+        v_flex()
+            .id("transcription-storage")
+            .gap_2()
+            .child(meta(
+                identified == Some(field),
+                self.hub.settings_field_label(field),
+            ))
+            .child(
+                h_flex()
+                    .gap_2()
+                    .items_center()
+                    .flex_wrap()
+                    .child(meta(false, self.hub.transcript_storage_line()))
+                    .child(self.settings_choice_button(
+                        "transcription-delete-all",
+                        delete_all,
+                        false,
+                        |this, _, _| this.hub.ask_delete_all_transcripts(),
+                        cx,
+                    )),
+            )
+            .when_some(question, |column, question| {
+                column.child(
+                    h_flex()
+                        .gap_2()
+                        .items_center()
+                        .flex_wrap()
+                        .child(
+                            self.settings_status_line(question, surface::SettingsStatus::Warning),
+                        )
+                        .child(self.settings_choice_button(
+                            "transcription-delete-all-confirm",
+                            delete,
+                            true,
+                            |this, _, _| {
+                                let _ = this.hub.confirm_delete_all_transcripts();
+                            },
+                            cx,
+                        ))
+                        .child(self.settings_choice_button(
+                            "transcription-delete-all-cancel",
+                            cancel,
+                            false,
+                            |this, _, _| this.hub.cancel_delete_all_transcripts(),
+                            cx,
+                        )),
+                )
+            })
     }
 
     /// One «Transkription» field: its label, a note under it, and one button per choice that

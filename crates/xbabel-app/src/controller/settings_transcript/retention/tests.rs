@@ -135,6 +135,19 @@ fn german_settings_search_finds_aufbewahren_pro_account_and_speicher() {
 }
 
 #[test]
+fn english_settings_search_finds_keep_per_account_and_storage() {
+    let mut hub = hub_with(&[]);
+    hub.resolve_interface_language("en");
+    for query in ["Keep", "Per Account", "Storage"] {
+        let labels = transcript_search_labels(&mut hub, query);
+        assert!(
+            labels.iter().any(|label| label == query),
+            "{query}: {labels:?}"
+        );
+    }
+}
+
+#[test]
 fn german_retention_choices_are_immer_and_three_ages() {
     let hub = hub_with(&[]);
     let labels: Vec<String> = hub
@@ -162,4 +175,21 @@ fn alle_transkripte_loeschen_asks_before_it_deletes() {
         hub.transcript_delete_all_question().as_deref(),
         Some("2 Transkripte endgültig löschen?")
     );
+}
+
+#[test]
+fn ui_settings_draws_retention_storage_and_accounts_and_the_tick_runs_retention() {
+    let pages = include_str!("../../../ui_settings/pages.rs");
+    for call in [
+        "hub.set_transcript_retention(",
+        "hub.transcript_storage_line(",
+        "hub.ask_delete_all_transcripts(",
+        "hub.confirm_delete_all_transcripts(",
+        "hub.cancel_delete_all_transcripts(",
+        "hub.set_transcript_account_allowed(",
+    ] {
+        assert!(pages.contains(call), "pages.rs does not call {call}");
+    }
+    let tick = include_str!("../../../hub_tick.rs");
+    assert!(tick.contains("hub.apply_transcript_retention(now.timestamp())"));
 }
