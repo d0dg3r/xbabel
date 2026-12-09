@@ -98,7 +98,7 @@ impl HubController {
         self.finish_call_history(account_id);
         let was_locked = self.call_locks_presence();
         let restore_window = self.call.end(account_id);
-        self.release_presence_if_unlocked(was_locked);
+        self.settle_call_banner(was_locked);
         if restore_window {
             self.restore_window_after_call(account_id);
         }
@@ -184,7 +184,7 @@ impl HubController {
             )
             .is_ok()
             && self
-                .select_call_audio_output(
+                .send_call_audio_output(
                     account_id,
                     Self::listed_device_or_default(saved.speaker.clone(), &output_keys),
                 )

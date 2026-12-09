@@ -651,6 +651,9 @@ pub enum CallEvent {
         kind: CallEndKind,
         answered_by: Option<String>,
     },
+    /// How a placed or connected **Call** ended. The **Provider** sends it right before
+    /// `State(CallState::Ended)`; the **Hub** picks the busy tone or end tone from it (ADR-0035).
+    EndKind(CallEndKind),
     Muted(bool),
     MicSettings(MicSettings),
     Devices(DeviceLists),

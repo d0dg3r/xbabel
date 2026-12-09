@@ -23,7 +23,8 @@ Geschwister, die es noch nicht gibt, sind der Ort für den nächsten Change. Sie
 | Offene Conversation, Composer, Inspector, Inbox | [`controller/chats/open_conversation.rs`](../../crates/xbabel-app/src/controller/chats/open_conversation.rs) | Senden: [`open_send.rs`](../../crates/xbabel-app/src/controller/chats/open_send.rs) |
 | Realtime, Tippen, Reaktionen, Bearbeiten, geplant | [`controller/chats/conversation_actions.rs`](../../crates/xbabel-app/src/controller/chats/conversation_actions.rs) | — |
 | Anruf aus der offenen Conversation vorbereiten | [`controller/chats/call_from_chat.rs`](../../crates/xbabel-app/src/controller/chats/call_from_chat.rs) | Platzieren bleibt `call.rs` |
-| Klingeln, Stumm, Kamera, Teilen, Bühnenbild | [`controller/chats/call_media.rs`](../../crates/xbabel-app/src/controller/chats/call_media.rs) | — |
+| Call-Ereignisse vom Provider, Stumm, Kamera, Teilen, Bühnenbild | [`controller/chats/call_media.rs`](../../crates/xbabel-app/src/controller/chats/call_media.rs) | Welcher Ton dazu spielt: `controller/call_sounds.rs` |
+| Klingeln hörbar: **Ringtone** und **CallTone** (Freiton, Besetztton, Auflegeton), welcher Ton auf welchem Lautsprecher (ADR-0035) | [`controller/call_sounds.rs`](../../crates/xbabel-app/src/controller/call_sounds.rs) | Tests in `controller/call_sounds/tests.rs`, Besetzt- und Auflegeton in `call_sounds/tests/end_tones.rs` |
 | Call platzieren, annehmen, ablehnen, auflegen | [`controller/call.rs`](../../crates/xbabel-app/src/controller/call.rs) | Tests nach `controller/call/tests.rs`. Produktion bleibt diese Datei |
 | Cockpit-Layout | [`controller/call_cockpit.rs`](../../crates/xbabel-app/src/controller/call_cockpit.rs) | Tests nach `controller/call_cockpit/tests.rs` |
 | Gespeicherte Hub-Call-Geräte | [`controller/hub_call_devices.rs`](../../crates/xbabel-app/src/controller/hub_call_devices.rs) | Tests in `controller/hub_call_devices_tests/` |
@@ -65,7 +66,7 @@ Geschwister, die es noch nicht gibt, sind der Ort für den nächsten Change. Sie
 | Personen, Entwürfe, Palette, Stage | `ui_people.rs`, `ui_drafts.rs`, `ui_palette.rs`, `ui_stage.rs` | — |
 | Fläche, Tokens, Schrift, Chrome | [`surface/mod.rs`](../../crates/xbabel-app/src/surface/mod.rs) | Tokens: `surface/chrome.rs`, `calendar.rs`, `conversation.rs`, `today.rs`, `drafts.rs`, `settings.rs`, `calls.rs` |
 | Tray, Hotkeys, D-Bus | `linux_tray.rs`, `linux_hotkeys.rs`, `linux_dbus.rs` | Plattform, nicht die Hub-Entscheidung. Tray-Zustand im Hub liegt bei `hub_tray` |
-| Gerätequelle des Rechners, Call-Bilder | `computer_call_devices.rs`, `call_pictures.rs` | — |
+| Gerätequelle des Rechners, Call-Bilder, Hub-Töne abspielen | `computer_call_devices.rs`, `call_pictures.rs` | `computer_call_devices.rs` spielt auch die vom **Hub** gerechneten Töne (**Ringtone**, **CallTone**) über `pw-cat` auf dem gewählten Lautsprecher |
 
 Ein UI-Change, der eine Element-Id oder den Baum ändert, ist kein reiner Schnitt. Der Schnitt verschiebt ganze `render_*`-Funktionen und behält die Ids.
 
@@ -79,6 +80,7 @@ Ein UI-Change, der eine Element-Id oder den Baum ändert, ist kein reiner Schnit
 | SQLite-Cache | [`xbabel-store/src/sqlite.rs`](../../crates/xbabel-store/src/sqlite.rs) | unter 1200. Vor dem Anhängen `wc -l` |
 | Teams Org ChatProvider | [`xbabel-teams/src/org_chat/mod.rs`](../../crates/xbabel-teams/src/org_chat/mod.rs) | Mapping: `org_message.rs` und `org_message_io.rs`. Seite 1, Listen-Flags und Favoriten-Ordner: `org_listing.rs`. Directory-Transport: `org_directory.rs` |
 | Teams Org CallProvider | [`xbabel-teams/src/org_call.rs`](../../crates/xbabel-teams/src/org_call.rs) | Live-Adapter und Fake bleiben zwei Typen. Der angefasste Adapter zieht in `org_call_live.rs` oder `org_call_fake.rs` |
+| Teams Org: wie ein **Call** endete (Engine-Endgrund → `CallEndKind`) | [`xbabel-teams/src/org_call/call_end.rs`](../../crates/xbabel-teams/src/org_call/call_end.rs) | Tests in `xbabel-teams/tests/org_call_tone_signals.rs` |
 | Teams Personal Chat | [`xbabel-teams/src/personal_chat.rs`](../../crates/xbabel-teams/src/personal_chat.rs) | Kurzprofile (Titel, E-Mail, **Avatar** eines Consumer-**Participant**): Kindmodul `personal_chat/profiles.rs`. CSA-Zeilen → **Conversation**-Summary (inkl. Weglassen versteckter/leerer Chats): Kindmodul `personal_chat/personal_message.rs` |
 | Teams Personal Call, Session, Presence | `personal_call.rs`, `session.rs`, `org_presence.rs`, `org_realtime.rs` | — |
 | Org-Call-Tests, Paging-Tests, Personal-List-Tests | `xbabel-teams/tests/org_call.rs`, `org_conversation_paging.rs`, `personal_list_and_gate.rs` | der nächste Test in eine neue Datei mit dem engeren Verhalten, nicht ans Ende |

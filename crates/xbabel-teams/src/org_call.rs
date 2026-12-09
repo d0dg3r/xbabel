@@ -390,6 +390,8 @@ pub fn map_end_kind(kind: calling::EndKind) -> CallEndKind {
     }
 }
 
+mod call_end;
+
 /// Map `calling::CallState` into framework-free `CallState`.
 pub fn map_call_state(state: calling::CallState) -> Option<CallState> {
     match state {
@@ -611,13 +613,7 @@ pub fn map_call_update(update: calling::CallUpdate) -> Vec<CallEvent> {
             vec![CallEvent::Progress(CallProgress::Ringing)]
         }
         calling::CallUpdate::State(state) => {
-            let mut out = Vec::new();
-            if let calling::CallState::Ended {
-                reason: calling::EndReason::Failed(ref msg),
-            } = state
-            {
-                out.push(CallEvent::Failed(msg.clone()));
-            }
+            let mut out = call_end::end_events(&state);
             if let Some(mapped) = map_call_state(state) {
                 out.push(CallEvent::State(mapped));
             }

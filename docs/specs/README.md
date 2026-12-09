@@ -36,7 +36,7 @@ Current specs:
 - [Settings Hub Text Size](settings-hub-text-size/spec.md)
 - [Settings Hub Call Devices](settings-hub-call-devices/spec.md)
 - [Hub Reference Surfaces](hub-reference-surfaces/spec.md)
-- [Live Telephony](telephony-live/spec.md)
+- [Live Telephony](telephony-live/spec.md) (`ready-for-agent`)
 - [Hub Obsidian Craft UI](hub-obsidian-craft/spec.md)
 - [Tray Window](tray-window/spec.md)
 - [Personen](people/spec.md)
@@ -57,5 +57,6 @@ Current specs:
 - [Obsidian Craft Pass for the Remaining Main Screens](obsidian-remaining-screens/spec.md)
 - [Jitsi Meeting as a Native Call](jitsi-native-call/spec.md)
 - [Network Work Leaves the Hub Tick](network-off-the-hub-tick/spec.md) (`ready-for-agent`)
+- [Call Tones](call-tones/spec.md) (`ready-for-agent`)
 
 See [docs/agents/issue-tracker.md](../agents/issue-tracker.md) for status conventions.

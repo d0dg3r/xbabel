@@ -1,41 +1,6 @@
 use super::*;
 
 impl HubController {
-    /// The one ringtone the Hub ships, on the saved speaker, while a Call is ringing.
-    #[cfg_attr(not(test), allow(dead_code))]
-    pub fn call_ringtone(&self) -> Option<CallRingtone> {
-        let ringing = self
-            .call
-            .call_banner
-            .as_ref()
-            .is_some_and(|banner| banner.state == CallState::RingingIncoming);
-        if !ringing || !self.hub_notification_sound() {
-            return None;
-        }
-        let account_id = self.call.call_banner.as_ref()?.account_id.clone();
-        let hour = self.ringing_local_hour?;
-        let context = self
-            .config
-            .accounts
-            .iter()
-            .find(|account| account.id == account_id)
-            .map(|account| account.context)
-            .unwrap_or(ContextKind::Work);
-        if !self.quiet_allows(context, hour) {
-            return None;
-        }
-        Some(CallRingtone {
-            speaker: self.hub_call_devices().speaker,
-            samples: HUB_RINGTONE_SAMPLES,
-        })
-    }
-
-    /// Tone queued by the Hub poll for the saved speaker. Empty until that poll runs.
-    #[cfg_attr(not(test), allow(dead_code))]
-    pub fn queued_call_ringtone(&self) -> Option<CallRingtone> {
-        self.queued_ringtone.clone()
-    }
-
     pub fn mute_call(&mut self, account_id: &AccountId, muted: bool) -> Result<(), ProviderError> {
         self.call_provider_mut(account_id)?.set_muted(muted)?;
         self.call.call_muted = muted;
@@ -158,6 +123,18 @@ impl HubController {
     /// Select the active speaker device via `CallCommand::SelectOutput`.
     /// On a SIP **Call** the choice lasts for that **Call** and is not saved.
     pub fn select_call_audio_output(
+        &mut self,
+        account_id: &AccountId,
+        choice: xbabel_core::DeviceChoice,
+    ) -> Result<(), ProviderError> {
+        self.send_call_audio_output(account_id, choice.clone())?;
+        self.note_call_speaker(choice);
+        Ok(())
+    }
+
+    /// Sends the speaker choice to the **Provider** without counting it as the user's switch.
+    /// Applying the saved **HubCallDevices** goes this way.
+    pub(in super::super) fn send_call_audio_output(
         &mut self,
         account_id: &AccountId,
         choice: xbabel_core::DeviceChoice,
@@ -813,7 +790,9 @@ impl HubController {
             } => self.on_call_reactions(account_id, participant_id, &reactions),
             xbabel_core::CallEvent::Progress(progress) => {
                 self.call.outgoing_call_progress = Some(progress);
+                self.sync_call_sound();
             }
+            xbabel_core::CallEvent::EndKind(kind) => self.note_call_end_kind(kind),
             xbabel_core::CallEvent::Renegotiating { .. } | xbabel_core::CallEvent::Notice(_) => {}
         }
     }
