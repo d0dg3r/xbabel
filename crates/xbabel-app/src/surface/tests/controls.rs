@@ -71,7 +71,10 @@ fn segmented_inactive_segment_sits_on_the_track_with_secondary_text_and_a_hover_
     let paint = segment_paint(NavigationState::Inactive);
     assert_eq!(paint.background, None);
     assert_eq!(paint.border, None);
-    assert_eq!(paint.hover_background, Some(SurfaceColor::Wash(0xFFFF_FF0D)));
+    assert_eq!(
+        paint.hover_background,
+        Some(SurfaceColor::Wash(0xFFFF_FF0D))
+    );
     assert_eq!(paint.text, SurfaceColor::Opaque(0x9B_A3_B0));
     assert_eq!(paint.weight, 400);
 }
@@ -79,7 +82,10 @@ fn segmented_inactive_segment_sits_on_the_track_with_secondary_text_and_a_hover_
 #[test]
 fn row_card_height_is_54px_with_and_without_a_secondary_line() {
     assert_eq!(row_card_geometry(RowCardLines::NameOnly).height_px, 54);
-    assert_eq!(row_card_geometry(RowCardLines::NameAndSecondary).height_px, 54);
+    assert_eq!(
+        row_card_geometry(RowCardLines::NameAndSecondary).height_px,
+        54
+    );
 }
 
 #[test]

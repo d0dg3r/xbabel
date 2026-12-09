@@ -1122,17 +1122,31 @@ impl XbabelHubView {
             id: id.into(),
             label: label.into(),
             active: view == value,
-            on_click: Box::new(move |this: &mut Self, _: &mut Window, _: &mut Context<Self>| {
-                this.hub.set_calendar_view(value)
-            }),
+            on_click: Box::new(
+                move |this: &mut Self, _: &mut Window, _: &mut Context<Self>| {
+                    this.hub.set_calendar_view(value)
+                },
+            ),
         };
         self.obsidian_segmented_control(
             "calendar-view-switch",
             vec![
                 segment("view-day", self.hub.calendar_view_day(), CalendarView::Day),
-                segment("view-week", self.hub.calendar_view_week(), CalendarView::Week),
-                segment("view-month", self.hub.calendar_view_month(), CalendarView::Month),
-                segment("view-agenda", self.hub.calendar_view_agenda(), CalendarView::Agenda),
+                segment(
+                    "view-week",
+                    self.hub.calendar_view_week(),
+                    CalendarView::Week,
+                ),
+                segment(
+                    "view-month",
+                    self.hub.calendar_view_month(),
+                    CalendarView::Month,
+                ),
+                segment(
+                    "view-agenda",
+                    self.hub.calendar_view_agenda(),
+                    CalendarView::Agenda,
+                ),
             ],
             cx,
         )
