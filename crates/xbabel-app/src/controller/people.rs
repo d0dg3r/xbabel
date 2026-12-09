@@ -1,3 +1,7 @@
+mod neuer_chat_card;
+mod person_detail_view;
+pub(super) mod personen_new_entry;
+
 use super::*;
 use xbabel_core::{
     MailAttachmentMeta, MailMessage, Person, PersonId, PersonMailIndex, ProviderError,
@@ -867,107 +871,6 @@ impl HubController {
                 Err(ProviderError::new("SIP ist kein DirectoryPerson"))
             }
         }
-    }
-
-    /// Keep the **Neuer Chat** text. Does not write **Personen** or Calls, and does not create a **Person**.
-    pub fn set_neuer_chat_text(&mut self, text: &str) {
-        let before = self.search.neuer_chat_text().to_string();
-        self.search.set_neuer_chat_text(text);
-        if self.search.neuer_chat_text() != before {
-            self.refresh_neuer_chat_directory();
-        }
-    }
-
-    fn refresh_neuer_chat_directory(&mut self) {
-        let trimmed = self.search.neuer_chat_text().trim().to_string();
-        if trimmed.is_empty() {
-            self.search.store_neuer_chat(Vec::new());
-            return;
-        }
-        let account_ids: Vec<AccountId> = self
-            .chat_providers
-            .iter()
-            .map(|provider| provider.account_id().clone())
-            .filter(|account_id| {
-                !self.chat_account_disabled(account_id)
-                    && self
-                        .context_filter
-                        .matches(self.account_context(account_id))
-            })
-            .collect();
-        let mut hits = Vec::new();
-        for account_id in account_ids {
-            let Some(provider) = self
-                .chat_providers
-                .iter()
-                .find(|provider| provider.account_id() == &account_id)
-            else {
-                continue;
-            };
-            if let Ok(people) = provider.search_directory_people(&trimmed) {
-                hits.extend(people);
-            }
-        }
-        self.search.store_neuer_chat(hits);
-    }
-
-    /// **Person**s and **DirectoryPerson**s for **Neuer Chat** in the active **Context**.
-    pub fn neuer_chat_rows(&self) -> Vec<NeuerChatRow> {
-        self.search.neuer_chat_rows(&self.search_roster())
-    }
-
-    /// Open the chosen chat path and end **Neuer Chat**.
-    pub fn choose_neuer_chat_path(
-        &mut self,
-        row: usize,
-        path_index: usize,
-    ) -> Result<(), ProviderError> {
-        let path = {
-            let rows = self.neuer_chat_rows();
-            match rows.get(row) {
-                Some(NeuerChatRow::Person { paths, .. }) => paths.get(path_index).cloned(),
-                Some(NeuerChatRow::Directory { .. }) | None => None,
-            }
-        };
-        let Some(path) = path else {
-            return Err(ProviderError::new("Kein Chat-Pfad"));
-        };
-        self.open_neuer_chat_path(&path)
-    }
-
-    /// One chat path opens that 1:1 and ends **Neuer Chat**. Several paths do nothing.
-    pub fn choose_neuer_chat_row(&mut self, index: usize) -> Result<(), ProviderError> {
-        let Some(row) = self.neuer_chat_rows().get(index).cloned() else {
-            return Err(ProviderError::new("Kein Neuer-Chat-Treffer"));
-        };
-        match row {
-            NeuerChatRow::Person { paths, .. } if paths.len() == 1 => {
-                let path = paths[0].clone();
-                self.open_neuer_chat_path(&path)
-            }
-            NeuerChatRow::Person { .. } => Ok(()),
-            NeuerChatRow::Directory {
-                directory_person, ..
-            } => {
-                self.open_directory_person(&directory_person)?;
-                self.neuer_chat_open = false;
-                self.set_section(HubSection::Chats);
-                Ok(())
-            }
-        }
-    }
-
-    fn open_neuer_chat_path(&mut self, path: &NeuerChatPath) -> Result<(), ProviderError> {
-        if let Some(conversation_id) = path.conversation_id.as_deref() {
-            self.open_account_conversation(&path.account_id, conversation_id)?;
-        } else if let Some(directory_person) = path.directory_person.clone() {
-            self.open_directory_person(&directory_person)?;
-        } else {
-            return Err(ProviderError::new("Keine 1:1 Conversation"));
-        }
-        self.neuer_chat_open = false;
-        self.set_section(HubSection::Chats);
-        Ok(())
     }
 
     /// Keep the **Personen** search text. Does not write the Chats or Calls search.

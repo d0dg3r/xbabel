@@ -1,7 +1,7 @@
 //! **Person** detail: reach-out icon buttons and mail / phone rows.
 
 use super::*;
-use crate::controller::person_detail_view::{
+use crate::controller::people::person_detail_view::{
     PersonDetailAction, PersonDetailRow, PersonDetailSource,
 };
 use crate::surface::LucideIcon;

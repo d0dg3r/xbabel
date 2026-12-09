@@ -1,6 +1,5 @@
 //! View data behind `UserPlus` in **Personen**: the new-**Person** form, or the address-book hint.
 
-use super::people::SwitchedOnAddressBookSource;
 use super::*;
 
 /// What `UserPlus` opens in **Personen**.

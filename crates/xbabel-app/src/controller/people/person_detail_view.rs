@@ -1,6 +1,5 @@
 //! View data for the **Person** detail: reach-out icon buttons and mail / phone rows.
 
-use super::people::{PersonAddressBookSourceFields, PersonPath};
 use super::*;
 use crate::surface::{LucideIcon, ProviderMicroIcon, provider_micro_icon};
 
