@@ -6,7 +6,7 @@
 
 **Touches:** `crates/xbabel-app/src/controller/call_tones.rs`, `crates/xbabel-app/src/controller/chats/call_media.rs`, `crates/xbabel-core/src/domain.rs`, the Teams Org call mapping (`crates/xbabel-teams/src/org_call.rs` is frozen at its ceiling, so new mapping code goes in a sibling module)
 
-**Status:** ready-for-agent
+**Status:** claimed
 
 - [ ] Teams **Provider**: each engine end reason of a placed or connected **Call** reaches the **Hub** as its `CallEndKind`. The test drives the real Teams Org call mapping in the new test file beside the frozen `org_call` tests.
 - [ ] An outgoing **Call** that ends before connecting with `Declined`, `Unavailable`, or `NoAnswer` makes `HubController` ask for the busy tone, three cycles, on the **Call**'s speaker.
