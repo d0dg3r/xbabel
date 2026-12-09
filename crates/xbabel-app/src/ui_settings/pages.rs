@@ -444,7 +444,9 @@ impl XbabelHubView {
 
     /// **Settings** «Transkription»: switch, model choice, model folder, per model its status
     /// with «Herunterladen» / «Abbrechen» / «Löschen» and «Vorhandene Datei wählen…», then
-    /// «Rechenwerk» with the GPU found, «CPU-Kerne» and «Sprache».
+    /// «Rechenwerk» with the GPU found, «CPU-Kerne» and «Sprache», then «Startmodus»,
+    /// «Rückfall auf eigene Stimme», «Sprache der Anfrage» with the request text, and
+    /// «Transkript schreiben».
     pub(super) fn transcription_page(
         &self,
         identified: Option<SettingsField>,
@@ -617,6 +619,47 @@ impl XbabelHubView {
                 self.hub.transcript_language(),
                 None,
                 |hub, language| hub.set_transcript_language(language),
+                cx,
+            ))
+            .child(self.transcript_choice_row(
+                "transcription-start-mode",
+                SettingsField::TranscriptionStartMode,
+                identified,
+                self.hub.transcript_start_mode_choices(),
+                self.hub.transcript_start_mode(),
+                None,
+                |hub, mode| hub.set_transcript_start_mode(mode),
+                cx,
+            ))
+            .child(self.devices_switch_row(
+                "transcription-fallback",
+                self.hub
+                    .settings_field_label(SettingsField::TranscriptionFallback),
+                identified == Some(SettingsField::TranscriptionFallback),
+                self.hub.transcript_own_voice_fallback(),
+                |this, on| {
+                    let _ = this.hub.set_transcript_own_voice_fallback(on);
+                },
+                cx,
+            ))
+            .child(self.transcript_choice_row(
+                "transcription-request-language",
+                SettingsField::TranscriptionRequestLanguage,
+                identified,
+                self.hub.transcript_request_language_choices(),
+                self.hub.transcript_request_language(),
+                Some(self.hub.transcript_request_preview()),
+                |hub, language| hub.set_transcript_request_language(language),
+                cx,
+            ))
+            .child(self.transcript_choice_row(
+                "transcription-write-mode",
+                SettingsField::TranscriptionWriteMode,
+                identified,
+                self.hub.transcript_write_mode_choices(),
+                self.hub.transcript_write_mode(),
+                None,
+                |hub, mode| hub.set_transcript_write_mode(mode),
                 cx,
             ))
     }

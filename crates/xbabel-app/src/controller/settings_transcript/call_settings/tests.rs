@@ -96,3 +96,17 @@ fn german_write_mode_choices_are_gleich_nach_dem_call_and_nur_auf_klick() {
         vec!["Gleich nach dem Call", "Nur auf Klick"]
     );
 }
+
+#[test]
+fn ui_settings_draws_the_call_fields_and_the_request_preview() {
+    let pages = include_str!("../../../ui_settings/pages.rs");
+    for call in [
+        "hub.set_transcript_start_mode(",
+        "hub.set_transcript_own_voice_fallback(",
+        "hub.set_transcript_request_language(",
+        "hub.transcript_request_preview(",
+        "hub.set_transcript_write_mode(",
+    ] {
+        assert!(pages.contains(call), "pages.rs does not call {call}");
+    }
+}
