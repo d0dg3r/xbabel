@@ -1093,11 +1093,8 @@ impl HubController {
         errors: Vec<SourceSyncError>,
         now_epoch_secs: i64,
     ) -> Result<SyncReport, StoreError> {
-        let mut upserted_events = 0usize;
-        for ev in &events {
-            self.store.upsert_unified_event(ev)?;
-            upserted_events += 1;
-        }
+        self.store.upsert_unified_events(&events)?;
+        let upserted_events = events.len();
         self.last_sync_epoch_secs = Some(now_epoch_secs);
         self.last_sync_errors = errors.clone();
         self.record_google_session_refusals(now_epoch_secs);

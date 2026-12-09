@@ -108,3 +108,17 @@ fn rejected_presence_choice_stays_on_the_error_line_after_the_inbox_refresh() {
         "Erreichbarkeit für «Arbeit» fehlgeschlagen"
     );
 }
+
+#[test]
+fn ending_a_call_returns_the_presence_from_before_the_call() {
+    use xbabel_core::PresenceStatus;
+
+    let (mut hub, state) = hub_with_publishing_presence(PresenceStatus::Away);
+    let work = AccountId("work".into());
+    hub.apply_reported_call(work.clone(), Some(CallState::Connected));
+    state.borrow_mut().status = PresenceStatus::InCall;
+
+    hub.end_call(&work);
+
+    assert_eq!(state.borrow().status, PresenceStatus::Away);
+}

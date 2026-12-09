@@ -580,24 +580,6 @@ mod tests {
     }
 
     #[test]
-    fn ending_a_call_returns_the_presence_from_before_the_call() {
-        let account_id = AccountId("work".into());
-        let mut hub = boot_work_hub(account_id.clone());
-        let presence = std::rc::Rc::new(std::cell::RefCell::new(PresenceStatus::Away));
-        hub.attach_presence_provider(Box::new(RememberedPresence {
-            account_id: account_id.clone(),
-            status: std::rc::Rc::clone(&presence),
-        }));
-        hub.observe_session_health(&account_id, SessionHealth::Connected);
-        hub.apply_reported_call(account_id.clone(), Some(CallState::Connected));
-        *presence.borrow_mut() = PresenceStatus::InCall;
-
-        hub.end_call(&account_id);
-
-        assert_eq!(*presence.borrow(), PresenceStatus::Away);
-    }
-
-    #[test]
     fn ending_a_call_keeps_a_session_the_meeting_stage_borrowed() {
         let account_id = AccountId("work".into());
         let mut hub = boot_work_hub(account_id.clone());
@@ -1413,29 +1395,5 @@ mod tests {
             ..HubConfig::default()
         };
         HubController::boot(config, Box::new(store)).expect("boot")
-    }
-
-    struct RememberedPresence {
-        account_id: AccountId,
-        status: std::rc::Rc<std::cell::RefCell<PresenceStatus>>,
-    }
-
-    impl PresenceProvider for RememberedPresence {
-        fn account_id(&self) -> &AccountId {
-            &self.account_id
-        }
-
-        fn current_presence(&self) -> Result<PresenceStatus, ProviderError> {
-            Ok(*self.status.borrow())
-        }
-
-        fn accepts_presence_choice(&self) -> bool {
-            true
-        }
-
-        fn accept_presence_choice(&mut self, choice: PresenceStatus) -> Result<(), ProviderError> {
-            *self.status.borrow_mut() = choice;
-            Ok(())
-        }
     }
 }

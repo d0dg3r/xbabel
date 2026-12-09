@@ -73,3 +73,11 @@ tokio = { version = "1", features = ["rt-multi-thread", "macros", "net", "time",
 # Workspace crates stay at opt-level 0, so incremental rebuilds and debugging keep their speed.
 [profile.dev.package."*"]
 opt-level = 3
+# No debug info for dependencies: nobody steps into GPUI or matrix-sdk, and full DWARF
+# made each per-branch cargo dir 85–120 GB and every rustc much larger in RAM.
+debug = false
+
+# Own crates keep file:line in backtraces and panics, without full variable info.
+# For a debugger session, override locally: CARGO_PROFILE_DEV_DEBUG=true.
+[profile.dev]
+debug = "line-tables-only"

@@ -33,6 +33,7 @@ impl HubController {
             return;
         };
         for (account_id, read) in runtime.take_graph_token_reads() {
+            self.note_graph_token_read(&account_id, matches!(read, Ok(Some(_))));
             match read {
                 Ok(Some(token)) => {
                     let key = xbabel_core::outlook_graph_secret_key(&account_id);

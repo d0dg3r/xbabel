@@ -279,7 +279,8 @@ active_end_hour = 18
         hub.set_hub_sync_interval_minutes(5)
             .expect("store 5 minutes");
         let synced_at = 1_700_000_000;
-        hub.sync_person_mail_now(synced_at);
+        hub.begin_hub_sync(synced_at).expect("sync starts");
+        hub.apply_mail_sync(xbabel_mail::FetchedPersonMail::default(), synced_at);
         assert!(!hub.is_mail_sync_due(synced_at + 4 * 60));
         assert!(hub.is_mail_sync_due(synced_at + 5 * 60));
     }
