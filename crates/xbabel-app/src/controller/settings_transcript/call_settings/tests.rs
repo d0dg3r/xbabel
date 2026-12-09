@@ -78,3 +78,12 @@ fn german_start_mode_choices_are_aus_eigene_stimme_ganzer_call() {
         vec!["Aus", "Eigene Stimme", "Ganzer Call"]
     );
 }
+
+#[test]
+fn english_request_language_choices_name_both_languages_first() {
+    let hub = fresh_hub("en");
+    assert_eq!(
+        labels(hub.transcript_request_language_choices()),
+        vec!["Deutsch + English", "Deutsch", "English"]
+    );
+}

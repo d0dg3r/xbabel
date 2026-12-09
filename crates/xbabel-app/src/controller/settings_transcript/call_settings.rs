@@ -119,6 +119,15 @@ impl HubController {
         self.persist_config()
     }
 
+    /// «Deutsch + English», «Deutsch», «English»: language names stay in their own language.
+    pub fn transcript_request_language_choices(&self) -> Vec<(TranscriptRequestLanguage, String)> {
+        vec![
+            (TranscriptRequestLanguage::Both, "Deutsch + English".into()),
+            (TranscriptRequestLanguage::German, "Deutsch".into()),
+            (TranscriptRequestLanguage::English, "English".into()),
+        ]
+    }
+
     /// The chosen «Transkript schreiben». A fresh **Hub** reports «Gleich nach dem Call».
     pub fn transcript_write_mode(&self) -> TranscriptWriteMode {
         match self.config.transcription.write_mode.as_deref() {
