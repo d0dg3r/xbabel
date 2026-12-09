@@ -1,6 +1,6 @@
 # Feature Spec: Review Follow-ups after the Responsiveness Specs
 
-**Status:** ready-for-agent. Four tickets under `issues/`: 01 ∥ 03 ∥ 04, 01 → 02.
+**Status:** done. Four tickets under `issues/`: 01 ∥ 03 ∥ 04, 01 → 02 (2026-12-09).
 
 Follows [network-off-the-hub-tick](../network-off-the-hub-tick/spec.md) and [network-off-the-ui-callbacks](../network-off-the-ui-callbacks/spec.md).
 

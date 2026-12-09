@@ -9,8 +9,8 @@
 
 | Kennzahl | Stand | Quelle |
 | :--- | :--- | :--- |
-| **Spezifikationen (`docs/specs/*/spec.md`)** | **50 / 53 fertig (`done`)** | [docs/specs/README.md](specs/README.md) |
-| **Umsetzungs-Tickets (`docs/specs/*/issues/*.md`)** | **298 / 307 abgeschlossen (`done`)** | Alle Ticket-Dateien unter `docs/specs/` |
+| **Spezifikationen (`docs/specs/*/spec.md`)** | **51 / 53 fertig (`done`)** | [docs/specs/README.md](specs/README.md) |
+| **Umsetzungs-Tickets (`docs/specs/*/issues/*.md`)** | **302 / 307 abgeschlossen (`done`)** | Alle Ticket-Dateien unter `docs/specs/` |
 | **Aktive Feature-Branches / Worktrees** | **0 offen** (`main` sauber) | `git branch --list 'feat/*'`, `git worktree list` |
 | **Architekturentscheidungen (ADRs)** | **38 ADRs** (`0001`–`0035`, inkl. Doppelnummern `0019`/`0021`/`0029`) | [docs/adr/](adr/) |
 | **Workspace-Crates** | **13 Crates** (`xbabel-app` bindet alle 12 Bibliotheks-Crates ein) + **3 In-Tree Teams-Engine-Crates** | [Cargo.toml](../Cargo.toml) |
@@ -96,6 +96,7 @@ Diese vier Punkte stehen als Nächstes an (`P1` = Jetzt, `P2` = Danach, `P3` = S
 
 - [x] **Netzwerkarbeit verlässt den UI-Takt** — Graph-Token-Lesen, Session-Zustandsabfrage und der Org-Archivgang laufen im Hintergrund statt im Sekundentakt; das Token geht nur bei Änderung in den Keyring, die Archiv-Nachprüfung läuft höchstens alle fünf Minuten, Slack sortiert ohne HTTP; Zeichnen p95 von 10,9 auf 7,0 ms, keine wiederkehrenden Hänger mehr ([network-off-the-hub-tick](specs/network-off-the-hub-tick/spec.md), [ADR-0033](adr/0033-conversation-list-follows-the-teams-web-window.md))
 - [x] **Netzwerkarbeit verlässt die UI-Rückrufe** — Mail- und Adressbuch-Sync holen im Hintergrund neben dem Kalender, die eigene Org-**Presence** wird nach dem Anhängen im Hintergrund gelesen, die Tray-**Presence**-Wahl veröffentlicht im Hintergrund, die Token-Erneuerung nach einem Outlook-Fehler ebenso; der Kalender-Sync schreibt seine Termine in einer Transaktion (vorher bis 1,7 s für 400 Termine) und aktualisiert den Suchindex ohne Tabellen-Scan; keine Hänger über 100 ms mehr ab der ersten Sekunde, auch bei «Jetzt synchronisieren» ([network-off-the-ui-callbacks](specs/network-off-the-ui-callbacks/spec.md))
+- [x] **Nacharbeiten zur Reaktionsfähigkeit** — sieben Review-Befunde aufgeräumt; «Settings» zeichnet in etwa 8 ms statt 18–20 ms pro Frame (die Detail-Karten haben eine feste Breite, das Layout misst sie nicht mehr Ebene für Ebene neu); die Termin-Suche hängt an einem eigenen Schlüssel und überlebt `VACUUM` sowie Dump und Neuladen; Guardrails-Läufe nutzen je ein eigenes Temp-Verzeichnis ([review-follow-ups](specs/review-follow-ups/spec.md))
 - [x] **In-Tree Teams Engine (Self-Contained)** — Vollständig ins Repository übernommene Teams-Bibliotheken (`session`, `chatsvc`, `calling`) unter `vendor/teams-engine/` ohne externe Pfadabhängigkeiten ([teams-engine-in-tree](specs/teams-engine-in-tree/spec.md), [ADR-0021](adr/0021-in-tree-teams-engine.md))
 - [x] **Five Hub Modules** — Klare Zustands-Eigentümerschaft in fünf Modulen (einheitliches **Call**-Ende inkl. **MeetingStage**-Zusammenspiel, konsolidierte Personensuche, Adressbuch-Schreibpfade, **ChatProvider**-Listenantworten) ([hub-modules](specs/hub-modules/spec.md), [ADR-0030](adr/0030-five-hub-modules-own-their-state.md))
 
@@ -105,7 +106,6 @@ Diese vier Punkte stehen als Nächstes an (`P1` = Jetzt, `P2` = Danach, `P3` = S
 
 **Aktive Specs, Tickets & Branches:** Auf `main` sind alle 44 Spezifikationen (264 Tickets) abgeschlossen. Laufende Arbeit liegt auf den Branches im Status-Dashboard.
 
-- [ ] `[P2]` **Nacharbeiten zur Reaktionsfähigkeit** — sieben Review-Befunde aufräumen, «Settings» unter 16 ms pro Frame zeichnen (heute etwa 18 ms), Termin-Suche robust gegen `VACUUM`, Guardrails-Läufe ohne geteilte Temp-Dateien ([review-follow-ups](specs/review-follow-ups/spec.md))
 
 Die folgenden Bereiche sind im **Hub** bereits mit Fundament/Regelwerk umgesetzt, haben aber laut Specs/ADRs noch eine explizit offene zweite Ausbaustufe:
 

@@ -58,7 +58,7 @@ Current specs:
 - [Jitsi Meeting as a Native Call](jitsi-native-call/spec.md)
 - [Network Work Leaves the Hub Tick](network-off-the-hub-tick/spec.md)
 - [Network Work Leaves the UI Callbacks](network-off-the-ui-callbacks/spec.md)
-- [Review Follow-ups after the Responsiveness Specs](review-follow-ups/spec.md) (`ready-for-agent`)
+- [Review Follow-ups after the Responsiveness Specs](review-follow-ups/spec.md)
 - [Call Tones](call-tones/spec.md) (`ready-for-agent`)
 
 See [docs/agents/issue-tracker.md](../agents/issue-tracker.md) for status conventions.
