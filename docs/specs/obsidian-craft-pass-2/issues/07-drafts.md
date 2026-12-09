@@ -4,13 +4,13 @@
 
 **Blocked by:** 02
 
-**Status:** claimed
+**Status:** done
 
 **Touches:** `crates/xbabel-app/src/ui_drafts.rs`, `crates/xbabel-app/src/surface/drafts.rs`, `crates/xbabel-app/src/controller/drafts.rs`
 
-- [ ] **Hub** (Drafts header): localized title and the count of **DraftProposal**s in the active **Context**.
-- [ ] **Hub** (Drafts empty state): a localized sentence while there is no **DraftProposal**, `None` otherwise.
-- [ ] **`surface`**: the filter note uses the muted text role; the preview card does not stretch to the column height.
-- [ ] `crates/xbabel-app/src/ui_drafts.rs` renders the header, the muted note, the empty state, and the content-height preview.
-- [ ] The allowlist rows of ticket 02 for **Drafts** are removed.
-- [ ] `./scripts/check-agent-guardrails.sh` and `./scripts/quality-gate.sh` are green.
+- [x] **Hub** (Drafts header): localized title and the count of **DraftProposal**s in the active **Context**.
+- [x] **Hub** (Drafts empty state): a localized sentence while there is no **DraftProposal**, `None` otherwise.
+- [x] **`surface`**: the filter note uses the muted text role; the preview card does not stretch to the column height.
+- [x] `crates/xbabel-app/src/ui_drafts.rs` renders the header, the muted note, the empty state, and the content-height preview.
+- [x] The allowlist rows of ticket 02 for **Drafts** are removed.
+- [x] `./scripts/check-agent-guardrails.sh` and `./scripts/quality-gate.sh` are green.
