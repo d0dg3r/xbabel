@@ -169,13 +169,17 @@ if [[ ! -d "${TARGET}" || -z "$(ls -A "${TARGET}" 2>/dev/null)" ]]; then
   mkdir -p "${TARGET}"
   SEED="$(pick_seed)"
   if [[ -n "${SEED}" ]]; then
-    # Unter dem Cargo-Schloss kopieren: ein laufender Build in der Quelle
-    # hinterliesse sonst halb geschriebene Artefakte.
-    # shellcheck source=scripts/lib/cargo-lock.sh
-    source "$(dirname "${BASH_SOURCE[0]}")/lib/cargo-lock.sh"
-    xbabel_cargo_lock worktree-prep
-    cp -a --reflink=auto "${SEED}/." "${TARGET}/"
-    flock -u 9
+    # Unter Cargos eigenem Schloss der Quelle kopieren (flock auf debug/.cargo-lock,
+    # das Cargo während eines Builds hält): ein laufender Build hinterliesse sonst
+    # halb geschriebene Artefakte. Das xbabel-Schloss hilft hier nicht, es hat zwei Bahnen.
+    if [[ -f "${SEED}/debug/.cargo-lock" ]]; then
+      if ! flock -n "${SEED}/debug/.cargo-lock" true; then
+        echo "worktree-prep: waiting for the cargo build in ${SEED} to finish before copying" >&2
+      fi
+      flock "${SEED}/debug/.cargo-lock" cp -a --reflink=auto "${SEED}/." "${TARGET}/"
+    else
+      cp -a --reflink=auto "${SEED}/." "${TARGET}/"
+    fi
     echo "worktree-prep: seeded from ${SEED} (reflink copy; cargo rebuilds only what differs)" >&2
   fi
 fi
