@@ -82,6 +82,13 @@ impl HubController {
         }));
     }
 
+    /// The **Provider** lists remote **Participant**s for the **Call**; without them *Whole call*
+    /// is not offered.
+    pub(super) fn transcript_has_remote_participants(&self) -> bool {
+        self.call_media_surface()
+            .is_some_and(|surface| !surface.tiles.is_empty())
+    }
+
     /// The consent strip of the cockpit, while *Whole call* runs.
     pub fn transcript_consent_view(&self) -> Option<TranscriptConsentView> {
         let whole_call = self.call_transcripts.capture.as_ref()?.whole_call.as_ref()?;

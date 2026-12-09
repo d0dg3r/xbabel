@@ -84,6 +84,14 @@ impl HubController {
         )
     }
 
+    /// The cockpit choice that also transcribes the other side, after consent.
+    pub(crate) fn call_transcript_whole_call_label(&self) -> &'static str {
+        match self.interface_language {
+            InterfaceLanguage::German => "Ganzer Call",
+            InterfaceLanguage::English => "Whole call",
+        }
+    }
+
     /// Sends the consent request from the cockpit.
     pub(crate) fn transcript_consent_send_label(&self) -> &'static str {
         match self.interface_language {

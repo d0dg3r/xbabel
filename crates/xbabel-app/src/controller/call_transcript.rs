@@ -57,6 +57,8 @@ pub struct CallTranscriptControl {
     pub label: String,
     /// The microphone is captured now.
     pub running: bool,
+    /// «Ganzer Call», offered before capture when the **Provider** lists remote **Participant**s.
+    pub whole_call_label: Option<String>,
 }
 
 /// One stored **Transcript** as the **Conversation** shows it.
@@ -93,9 +95,12 @@ impl HubController {
         } else {
             self.call_transcript_start_label()
         };
+        let whole_call_label = (!running && self.transcript_has_remote_participants())
+            .then(|| self.call_transcript_whole_call_label().into());
         Some(CallTranscriptControl {
             label: label.into(),
             running,
+            whole_call_label,
         })
     }
 

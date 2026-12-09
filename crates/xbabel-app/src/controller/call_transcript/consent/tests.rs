@@ -155,3 +155,17 @@ fn a_reply_is_stored_as_the_transcript_consent_record() {
         }]
     );
 }
+
+#[test]
+fn a_one_to_one_call_offers_ganzer_call_beside_transkript() {
+    let call = one_to_one(ungated());
+    let control = call.hub.call_transcript_control().expect("control");
+    assert_eq!(control.whole_call_label.as_deref(), Some("Ganzer Call"));
+}
+
+#[test]
+fn a_call_whose_provider_lists_no_participants_offers_no_ganzer_call() {
+    let call = in_call(ungated());
+    let control = call.hub.call_transcript_control().expect("control");
+    assert_eq!(control.whole_call_label, None);
+}
