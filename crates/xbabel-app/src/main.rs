@@ -30,7 +30,7 @@ use chrono::{
 use controller::{
     CalendarView, CdpGraphProbe, EventDraft, HubController, HubOpenMode, HubSection, HubTextSize,
     InterfaceLanguage, MeetingLinkChoice, OnboardingProviderKind, PaletteItem, PaletteOutcome,
-    RailIcon, SettingsAccountAction, SettingsAccountStatus, SettingsArea, SettingsAreaEntry,
+    SettingsAccountAction, SettingsAccountStatus, SettingsArea, SettingsAreaEntry,
     SettingsField, SettingsPageShape, SettingsStudioCard, SettingsStudioPaneMode, TopbarLivePill,
     composer_text_on_enter, format_reaction_emoji, insert_code_fence, is_image_filename,
     local_day_changed, meeting_platform_label as platform_label, summarize_adaptive_card,
@@ -1724,7 +1724,7 @@ impl XbabelHubView {
                     }))
                     .child(
                         svg()
-                            .path(rail_lucide_icon(entry.icon).asset_path())
+                            .path(entry.icon.lucide_icon().asset_path())
                             .size(px(18.))
                             .text_color(if active { accent } else { text_muted }),
                     )
@@ -1800,20 +1800,6 @@ impl XbabelHubView {
             .justify_between()
             .child(primary)
             .child(footer)
-    }
-}
-
-fn rail_lucide_icon(icon: RailIcon) -> surface::LucideIcon {
-    match icon {
-        RailIcon::Today => surface::LucideIcon::Sun,
-        RailIcon::Calendar => surface::LucideIcon::Calendar,
-        RailIcon::Chats => surface::LucideIcon::MessageSquare,
-        RailIcon::Groups => surface::LucideIcon::Users,
-        RailIcon::Channels => surface::LucideIcon::Hash,
-        RailIcon::Personen => surface::LucideIcon::Users,
-        RailIcon::Calls => surface::LucideIcon::Phone,
-        RailIcon::Drafts => surface::LucideIcon::FileText,
-        RailIcon::Settings => surface::LucideIcon::Settings,
     }
 }
 

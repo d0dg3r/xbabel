@@ -53,7 +53,7 @@ fn chat_list_header_names_the_section_icon() {
     let mut hub = hub_with_mixed_unread();
     for (section, icon) in [
         (HubSection::Chats, LucideIcon::MessageSquare),
-        (HubSection::Groups, LucideIcon::Users),
+        (HubSection::Groups, LucideIcon::MessagesSquare),
         (HubSection::Channels, LucideIcon::Hash),
     ] {
         hub.set_section(section);

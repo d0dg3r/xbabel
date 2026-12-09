@@ -102,6 +102,24 @@ pub enum RailIcon {
     Settings,
 }
 
+impl RailIcon {
+    /// The Lucide glyph the rail paints. Groups and **Personen** never share one.
+    pub fn lucide_icon(self) -> crate::surface::LucideIcon {
+        use crate::surface::LucideIcon;
+        match self {
+            Self::Today => LucideIcon::Sun,
+            Self::Calendar => LucideIcon::Calendar,
+            Self::Chats => LucideIcon::MessageSquare,
+            Self::Groups => LucideIcon::MessagesSquare,
+            Self::Channels => LucideIcon::Hash,
+            Self::Personen => LucideIcon::Users,
+            Self::Calls => LucideIcon::Phone,
+            Self::Drafts => LucideIcon::FileText,
+            Self::Settings => LucideIcon::Settings,
+        }
+    }
+}
+
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct RailEntry {
     pub id: &'static str,

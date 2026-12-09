@@ -248,7 +248,7 @@ impl HubController {
         };
         match self.section {
             HubSection::Groups => ChatListHeader {
-                icon: LucideIcon::Users,
+                icon: LucideIcon::MessagesSquare,
                 unread_rows: conversations_unread(false),
             },
             HubSection::Channels => ChatListHeader {
