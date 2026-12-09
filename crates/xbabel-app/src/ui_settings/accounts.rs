@@ -234,6 +234,7 @@ impl XbabelHubView {
             .id("settings-account-detail")
             .p_4()
             .rounded_lg()
+            .w_full()
             .bg(Self::settings_rgba(surface::settings_card()))
             .border_1()
             .border_color(Self::settings_rgba(
