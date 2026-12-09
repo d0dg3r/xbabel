@@ -358,12 +358,14 @@ pub struct ChatListRow {
     pub meeting_label: Option<String>,
 }
 
-/// One Channels list row: title, **Account** badge, latest line, and unread count.
+/// One Channels list row: title, **Provider** micro-icon, latest line and its time, unread count.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct ChannelListRow {
     pub channel_id: String,
     pub title: String,
-    pub account_badge: String,
+    pub provider_micro_icon: crate::surface::ProviderMicroIcon,
+    /// Time of the latest message; empty when the **Provider** has none.
+    pub time: String,
     pub image: Option<String>,
     pub latest_line: String,
     pub unread_count: u32,

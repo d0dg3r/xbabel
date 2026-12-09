@@ -30,8 +30,8 @@ use chrono::{
 use controller::{
     CalendarView, CdpGraphProbe, EventDraft, HubController, HubOpenMode, HubSection, HubTextSize,
     InterfaceLanguage, MeetingLinkChoice, OnboardingProviderKind, PaletteItem, PaletteOutcome,
-    RailIcon, SettingsAccountAction, SettingsAccountStatus, SettingsArea, SettingsAreaEntry,
-    SettingsField, SettingsPageShape, SettingsStudioCard, SettingsStudioPaneMode, TopbarLivePill,
+    SettingsAccountAction, SettingsAccountStatus, SettingsArea, SettingsAreaEntry, SettingsField,
+    SettingsPageShape, SettingsStudioCard, SettingsStudioPaneMode, TopbarLivePill,
     composer_text_on_enter, format_reaction_emoji, insert_code_fence, is_image_filename,
     local_day_changed, meeting_platform_label as platform_label, summarize_adaptive_card,
 };
@@ -186,8 +186,6 @@ struct XbabelHubView {
     personen_reconcile_selected: Vec<String>,
     neuer_chat_input: Entity<InputState>,
     _neuer_chat_sub: Subscription,
-    dial_input: Entity<InputState>,
-    _dial_sub: Subscription,
     meeting_link_input: Entity<InputState>,
     _meeting_link_sub: Subscription,
     ed_repeat: SimpleRepeat,
@@ -312,7 +310,6 @@ impl XbabelHubView {
         );
         let directory_search_input = cx
             .new(|cx| InputState::new(window, cx).placeholder(hub.directory_search_placeholder()));
-        let (dial_input, _dial_sub) = Self::new_dial_input(&hub, window, cx);
         let (meeting_link_input, _meeting_link_sub) =
             Self::new_meeting_link_input(&hub, window, cx);
         let quick_link_label_input = cx.new(|cx| {
@@ -332,6 +329,9 @@ impl XbabelHubView {
                 InputEvent::Change | InputEvent::PressEnter { .. } => {
                     let query = input.read(cx).value().to_string();
                     this.hub.set_calls_people_search_text(&query);
+                    if matches!(event, InputEvent::PressEnter { .. }) {
+                        this.hub.submit_call_field();
+                    }
                     cx.notify();
                 }
                 InputEvent::Blur => {}
@@ -560,8 +560,6 @@ impl XbabelHubView {
             personen_reconcile_selected: Vec::new(),
             neuer_chat_input,
             _neuer_chat_sub,
-            dial_input,
-            _dial_sub,
             meeting_link_input,
             _meeting_link_sub,
             ed_repeat: SimpleRepeat::None,
@@ -1202,7 +1200,6 @@ impl XbabelHubView {
             &self.personen_write_name,
             &self.personen_write_email,
             &self.personen_write_phone,
-            &self.dial_input,
             &self.meeting_link_input,
         ]
         .into_iter()
@@ -1724,7 +1721,7 @@ impl XbabelHubView {
                     }))
                     .child(
                         svg()
-                            .path(rail_lucide_icon(entry.icon).asset_path())
+                            .path(entry.icon.lucide_icon().asset_path())
                             .size(px(18.))
                             .text_color(if active { accent } else { text_muted }),
                     )
@@ -1800,20 +1797,6 @@ impl XbabelHubView {
             .justify_between()
             .child(primary)
             .child(footer)
-    }
-}
-
-fn rail_lucide_icon(icon: RailIcon) -> surface::LucideIcon {
-    match icon {
-        RailIcon::Today => surface::LucideIcon::Sun,
-        RailIcon::Calendar => surface::LucideIcon::Calendar,
-        RailIcon::Chats => surface::LucideIcon::MessageSquare,
-        RailIcon::Groups => surface::LucideIcon::Users,
-        RailIcon::Channels => surface::LucideIcon::Hash,
-        RailIcon::Personen => surface::LucideIcon::Users,
-        RailIcon::Calls => surface::LucideIcon::Phone,
-        RailIcon::Drafts => surface::LucideIcon::FileText,
-        RailIcon::Settings => surface::LucideIcon::Settings,
     }
 }
 

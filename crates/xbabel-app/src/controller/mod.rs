@@ -102,6 +102,24 @@ pub enum RailIcon {
     Settings,
 }
 
+impl RailIcon {
+    /// The Lucide glyph the rail paints. Groups and **Personen** never share one.
+    pub fn lucide_icon(self) -> crate::surface::LucideIcon {
+        use crate::surface::LucideIcon;
+        match self {
+            Self::Today => LucideIcon::Sun,
+            Self::Calendar => LucideIcon::Calendar,
+            Self::Chats => LucideIcon::MessageSquare,
+            Self::Groups => LucideIcon::MessagesSquare,
+            Self::Channels => LucideIcon::Hash,
+            Self::Personen => LucideIcon::Users,
+            Self::Calls => LucideIcon::Phone,
+            Self::Drafts => LucideIcon::FileText,
+            Self::Settings => LucideIcon::Settings,
+        }
+    }
+}
+
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct RailEntry {
     pub id: &'static str,
@@ -246,6 +264,7 @@ pub struct HubController {
     cached_conversations: Vec<ConversationSummary>,
     chat_triage_tab: chats::ChatTriageTab,
     groups_triage_tab: chats::ChatTriageTab,
+    channels_triage_tab: chats::ChatTriageTab,
     /// Three remembered opens, three filters, and the active rail icon and **Context**.
     stream: stream::Stream,
     selected_conversation_id: Option<String>,
@@ -453,7 +472,10 @@ mod outlook_token_renewal;
 mod palette;
 mod people;
 mod people_list_view;
+mod person_detail_view;
+mod personen_new_entry;
 pub(crate) use people::{CallsPeoplePath, CallsPeopleRow, NeuerChatRow, PersonenListEntry};
+pub(crate) use personen_new_entry::PersonenNewEntry;
 mod search;
 mod secret_presence;
 mod session_lifecycle;
@@ -588,6 +610,7 @@ impl HubController {
             cached_conversations,
             chat_triage_tab: chats::ChatTriageTab::All,
             groups_triage_tab: chats::ChatTriageTab::All,
+            channels_triage_tab: chats::ChatTriageTab::All,
             stream: stream::Stream::new(),
             selected_conversation_id: None,
             selected_conversation_account: None,

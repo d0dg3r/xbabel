@@ -28,11 +28,14 @@ pub enum CallHistoryFilter {
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct CallHistoryRow {
     pub direction: CallHistoryDirection,
+    /// `PhoneOutgoing`, `PhoneIncoming`, or `PhoneMissed`; `direction_label` is its tooltip.
+    pub direction_icon: crate::surface::LucideIcon,
     pub direction_label: String,
     pub counterpart: String,
     pub time: String,
     pub duration: String,
-    pub account_badge: String,
+    /// The **Provider** micro-icon; the row never shows the **Account** label.
+    pub provider_micro_icon: crate::surface::ProviderMicroIcon,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -85,11 +88,22 @@ impl HubController {
             .rev()
             .map(|row| CallHistoryRow {
                 direction: row.direction,
-                direction_label: self.call_history_direction_label(row.direction),
+                direction_icon: match (row.missed, row.direction) {
+                    (true, _) => crate::surface::LucideIcon::PhoneMissed,
+                    (false, CallHistoryDirection::Incoming) => {
+                        crate::surface::LucideIcon::PhoneIncoming
+                    }
+                    (false, CallHistoryDirection::Outgoing) => {
+                        crate::surface::LucideIcon::PhoneOutgoing
+                    }
+                },
+                direction_label: self.call_history_direction_label(row.direction, row.missed),
                 counterpart: row.counterpart.clone(),
                 time: self.format_call_history_time(row.started_at_epoch_secs),
                 duration: format_call_duration(row.duration_secs),
-                account_badge: self.account_display_name(&row.account_id),
+                provider_micro_icon: crate::surface::provider_micro_icon(
+                    &self.provider_of_account(&row.account_id),
+                ),
             })
             .collect()
     }
@@ -313,7 +327,18 @@ impl HubController {
             .unwrap_or_else(|| Utc::now().timestamp())
     }
 
-    fn call_history_direction_label(&self, direction: CallHistoryDirection) -> String {
+    fn call_history_direction_label(
+        &self,
+        direction: CallHistoryDirection,
+        missed: bool,
+    ) -> String {
+        if missed {
+            return match self.interface_language {
+                InterfaceLanguage::German => "Verpasst",
+                InterfaceLanguage::English => "Missed",
+            }
+            .to_owned();
+        }
         match (self.interface_language, direction) {
             (InterfaceLanguage::German, CallHistoryDirection::Incoming) => "Eingehend",
             (InterfaceLanguage::German, CallHistoryDirection::Outgoing) => "Ausgehend",
@@ -491,7 +516,7 @@ mod tests {
     }
 
     #[test]
-    fn idle_calls_list_a_past_call_with_direction_counterpart_time_duration_and_account_badge() {
+    fn idle_calls_list_a_past_call_with_direction_icon_time_duration_and_provider_not_account() {
         let mut hub = boot_work_hub();
         hub.set_call_clock(CALL_START_EPOCH);
         hub.place_call("ada").expect("place");
@@ -503,11 +528,12 @@ mod tests {
             hub.call_history(),
             vec![CallHistoryRow {
                 direction: CallHistoryDirection::Outgoing,
+                direction_icon: crate::surface::LucideIcon::PhoneOutgoing,
                 direction_label: "Ausgehend".into(),
                 counterpart: "Ada".into(),
                 time: "09.10.2026 14:00".into(),
                 duration: "0:45".into(),
-                account_badge: "Arbeit".into(),
+                provider_micro_icon: crate::surface::provider_micro_icon(&ProviderKind::TeamsOrg),
             }]
         );
     }
@@ -527,11 +553,12 @@ mod tests {
             hub.call_history(),
             vec![CallHistoryRow {
                 direction: CallHistoryDirection::Outgoing,
+                direction_icon: crate::surface::LucideIcon::PhoneOutgoing,
                 direction_label: "Ausgehend".into(),
                 counterpart: "Ada".into(),
                 time: "09.10.2026 14:00".into(),
                 duration: "0:45".into(),
-                account_badge: "Arbeit".into(),
+                provider_micro_icon: crate::surface::provider_micro_icon(&ProviderKind::TeamsOrg),
             }]
         );
     }
@@ -588,6 +615,36 @@ mod tests {
             .map(|row| row.counterpart)
             .collect();
         assert_eq!(names, vec!["Mia".to_string()]);
+    }
+
+    #[test]
+    fn a_missed_call_row_shows_the_missed_icon_and_verpasst() {
+        let mut hub = hub_with_mixed_history();
+        hub.set_call_history_filter(CallHistoryFilter::Missed);
+        let row = hub.call_history().remove(0);
+        assert_eq!(
+            (row.direction_icon, row.direction_label.as_str()),
+            (crate::surface::LucideIcon::PhoneMissed, "Verpasst")
+        );
+    }
+
+    #[test]
+    fn an_english_missed_call_row_says_missed() {
+        let mut hub = hub_with_mixed_history();
+        hub.set_interface_language(InterfaceLanguage::English)
+            .expect("english");
+        hub.set_call_history_filter(CallHistoryFilter::Missed);
+        assert_eq!(hub.call_history()[0].direction_label, "Missed");
+    }
+
+    #[test]
+    fn an_answered_incoming_call_row_shows_the_incoming_icon() {
+        let mut hub = hub_with_mixed_history();
+        hub.set_call_history_filter(CallHistoryFilter::Incoming);
+        assert_eq!(
+            hub.call_history()[0].direction_icon,
+            crate::surface::LucideIcon::PhoneIncoming
+        );
     }
 
     #[test]

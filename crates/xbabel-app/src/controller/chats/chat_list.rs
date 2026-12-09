@@ -4,15 +4,18 @@ use super::*;
 const WEB_WINDOW_SECS: i64 = 183 * 86_400;
 
 impl HubController {
-    /// Channels has a filter and no triage. Chats and Groups each keep a triage tab.
+    /// Chats, Groups, and Channels each show `All | Unread | @Mentioned`.
     pub fn list_shows_triage(&self) -> bool {
-        matches!(self.section, HubSection::Chats | HubSection::Groups)
+        matches!(
+            self.section,
+            HubSection::Chats | HubSection::Groups | HubSection::Channels
+        )
     }
 
     pub fn chat_triage_tab(&self) -> ChatTriageTab {
         match self.section {
             HubSection::Groups => self.groups_triage_tab,
-            HubSection::Channels => ChatTriageTab::All,
+            HubSection::Channels => self.channels_triage_tab,
             _ => self.chat_triage_tab,
         }
     }
@@ -20,7 +23,7 @@ impl HubController {
     pub fn set_chat_triage_tab(&mut self, tab: ChatTriageTab) {
         match self.section {
             HubSection::Groups => self.groups_triage_tab = tab,
-            HubSection::Channels => {}
+            HubSection::Channels => self.channels_triage_tab = tab,
             _ => self.chat_triage_tab = tab,
         }
     }
@@ -116,6 +119,20 @@ impl HubController {
     }
 
     pub fn chat_triage_counts(&self) -> ChatTriageCounts {
+        if self.section == HubSection::Channels {
+            let base = self.channel_query_matches();
+            return ChatTriageCounts {
+                all: base.len(),
+                unread: base
+                    .iter()
+                    .filter(|channel| channel.unread_count > 0)
+                    .count(),
+                mentions: base
+                    .iter()
+                    .filter(|channel| contains_chat_mention(&channel.latest_line))
+                    .count(),
+            };
+        }
         let icon = if self.section == HubSection::Groups {
             HubSection::Groups
         } else {
@@ -208,10 +225,15 @@ impl HubController {
     }
 
     fn conversation_activity(&self, chat: &ConversationSummary) -> Option<i64> {
+        self.conversation_activity_on(&chat.account_id, &chat.id)
+    }
+
+    /// Epoch seconds of the latest message on a **Conversation** or **Channel**, if the **Provider** has it.
+    fn conversation_activity_on(&self, account_id: &AccountId, id: &str) -> Option<i64> {
         self.chat_providers
             .iter()
-            .find(|provider| provider.account_id() == &chat.account_id)
-            .and_then(|provider| provider.latest_message_epoch_secs(&chat.id))
+            .find(|provider| provider.account_id() == account_id)
+            .and_then(|provider| provider.latest_message_epoch_secs(id))
     }
 
     fn chat_preview(&self, chat: &xbabel_core::ConversationSummary) -> String {
@@ -248,7 +270,7 @@ impl HubController {
         };
         match self.section {
             HubSection::Groups => ChatListHeader {
-                icon: LucideIcon::Users,
+                icon: LucideIcon::MessagesSquare,
                 unread_rows: conversations_unread(false),
             },
             HubSection::Channels => ChatListHeader {
@@ -285,6 +307,32 @@ impl HubController {
 
     /// Channels rows in the active **Context**: title, **Account** badge, latest line, unread.
     pub fn channel_list_rows(&self) -> Vec<ChannelListRow> {
+        self.channel_query_matches()
+            .into_iter()
+            .filter(|channel| match self.channels_triage_tab {
+                ChatTriageTab::All => true,
+                ChatTriageTab::Unread => channel.unread_count > 0,
+                ChatTriageTab::Mentions => contains_chat_mention(&channel.latest_line),
+            })
+            .map(|channel| ChannelListRow {
+                channel_id: channel.id.clone(),
+                title: channel.title.clone(),
+                provider_micro_icon: crate::surface::provider_micro_icon(
+                    &self.provider_of_account(&channel.account_id),
+                ),
+                time: chat_list_time(
+                    self.conversation_activity_on(&channel.account_id, &channel.id),
+                ),
+                image: self.resolve_channel_image(channel),
+                latest_line: channel.latest_line.clone(),
+                unread_count: channel.unread_count,
+                selected: self.selected_conversation_id() == Some(channel.id.as_str()),
+            })
+            .collect()
+    }
+
+    /// **Channel**s of the active **Context** that match the Channels filter text.
+    fn channel_query_matches(&self) -> Vec<&ChannelSummary> {
         let needle = self
             .stream
             .filter_of(HubSection::Channels)
@@ -300,15 +348,6 @@ impl HubController {
                         .account_display_name(&channel.account_id)
                         .to_lowercase()
                         .contains(&needle)
-            })
-            .map(|channel| ChannelListRow {
-                channel_id: channel.id.clone(),
-                title: channel.title.clone(),
-                account_badge: self.account_display_name(&channel.account_id),
-                image: self.resolve_channel_image(channel),
-                latest_line: channel.latest_line.clone(),
-                unread_count: channel.unread_count,
-                selected: self.selected_conversation_id() == Some(channel.id.as_str()),
             })
             .collect()
     }
@@ -374,17 +413,18 @@ impl HubController {
                     })
                     .or(chat.presence);
                 let mentioned = contains_chat_mention(&chat.latest_line);
+                let title = self.conversation_row_title(chat);
                 ChatListRow {
                     conversation_id: chat.id.clone(),
                     account_id: chat.account_id.clone(),
-                    title: chat.title.clone(),
+                    initials: initials_from_name(&title),
+                    title,
                     account_badge: self.account_display_name(&chat.account_id),
                     provider,
                     provider_micro_icon,
                     presence_label: presence.map(|status| self.presence_label(status)),
                     presence,
                     direct_participant_email: Self::direct_participant_email_line(chat),
-                    initials: initials_from_name(&chat.title),
                     image: self.resolve_conversation_image(chat),
                     preview: self.chat_preview(chat),
                     time: chat_list_time(
@@ -405,6 +445,55 @@ impl HubController {
                 }
             })
             .collect()
+    }
+
+    /// A row never renders blank: the **Conversation** name, else its **Participant** names,
+    /// else «Unbenannter Chat».
+    fn conversation_row_title(&self, chat: &ConversationSummary) -> String {
+        if !chat.title.trim().is_empty() {
+            return chat.title.clone();
+        }
+        let names = self.conversation_participant_names(chat);
+        if !names.is_empty() {
+            return names.join(", ");
+        }
+        match self.interface_language {
+            InterfaceLanguage::German => "Unbenannter Chat",
+            InterfaceLanguage::English => "Untitled chat",
+        }
+        .to_string()
+    }
+
+    /// Other **Participant**s the **Hub** already holds lines from, in order of first message.
+    fn conversation_participant_names(&self, chat: &ConversationSummary) -> Vec<String> {
+        let mut lines: Vec<ChatLine> = Vec::new();
+        if let Some((id, remembered)) = self
+            .stream
+            .remembered_on(stream::Stream::icon_for(chat.kind))
+            && id == chat.id
+        {
+            lines = remembered;
+        }
+        if let Some(open) = self
+            .open_thread
+            .as_ref()
+            .filter(|open| open.conversation_id == chat.id)
+        {
+            lines.extend(open.lines.iter().cloned());
+        }
+        let mut names: Vec<String> = Vec::new();
+        for name in lines
+            .iter()
+            .filter(|line| !line.from_self)
+            .filter_map(|line| line.sender_name.as_deref())
+            .map(str::trim)
+            .filter(|name| !name.is_empty())
+        {
+            if !names.iter().any(|known| known == name) {
+                names.push(name.to_string());
+            }
+        }
+        names
     }
 
     pub(crate) fn provider_of_account(&self, account_id: &AccountId) -> ProviderKind {
