@@ -2,8 +2,8 @@
 //! page still shows call controls. Each runs a page script that can take seconds, so the
 //! transport runs them in the background and the caller never waits for the page.
 
-use std::sync::mpsc::{self, Receiver, RecvTimeoutError, Sender};
 use std::sync::atomic::{AtomicUsize, Ordering};
+use std::sync::mpsc::{self, Receiver, RecvTimeoutError, Sender};
 use std::sync::{Arc, Mutex};
 use std::thread::{self, JoinHandle};
 use std::time::Duration;
