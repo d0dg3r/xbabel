@@ -6,6 +6,14 @@ impl HubController {
         if let Some(sentence) = self.call_failure_sentence(message) {
             return sentence.to_string();
         }
+        if crate::controller::session_lifecycle::teams_no_fresh_token_needs_sign_in(message)
+            || crate::controller::session_lifecycle::teams_browser_gap_needs_sign_in(message)
+        {
+            return self.status_error_sentence(
+                crate::controller::chats::StatusErrorKind::SignInNeeded,
+                "Teams",
+            );
+        }
         if let Some(named) = message.strip_prefix("presence choice rejected:\n") {
             return self.settings_presence_choice_rejected(named);
         }

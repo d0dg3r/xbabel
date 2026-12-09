@@ -370,6 +370,35 @@ fn teams_auth_failure_surfaces_on_account_error_banner() {
 }
 
 #[test]
+fn german_account_banner_asks_for_a_new_sign_in_instead_of_the_raw_token_error() {
+    use xbabel_core::{AccountId, ContextKind, ProviderKind};
+    use xbabel_store::AccountConfig;
+
+    let store = SqliteHubStore::open_in_memory().expect("store");
+    let config = HubConfig {
+        accounts: vec![AccountConfig {
+            id: AccountId("teams:org:1".into()),
+            display_name: "Beispiel AG".into(),
+            provider: ProviderKind::TeamsOrg,
+            context: ContextKind::Work,
+        }],
+        ..HubConfig::default()
+    };
+    let mut hub = HubController::boot(config, Box::new(store)).expect("boot");
+    hub.resolve_interface_language("de");
+    hub.teams_start_errors.insert(
+        AccountId("teams:org:1".into()),
+        "no fresh token for https://graph.microsoft.com/User.Read".into(),
+    );
+    hub.select_settings_account(AccountId("teams:org:1".into()));
+    let detail = hub.settings_account_detail().expect("detail");
+    assert_eq!(
+        detail.error_banner.as_deref(),
+        Some("Teams braucht eine neue Anmeldung. Bereits geladene Chats bleiben sichtbar.")
+    );
+}
+
+#[test]
 fn settings_account_detail_error_banner_uses_shown_message_never_raw_json() {
     use xbabel_core::{
         AccountId, CalendarSourceConfig, CalendarSourceKind, ContextKind, ProviderKind,
