@@ -3,17 +3,8 @@
 #   <path> "<literal>"
 # This file only shrinks. A row the tree no longer needs fails the guardrail: delete it.
 # obsidian-craft-pass-2 tickets 03–13 remove their rows; ticket 14 deletes the empty file.
-crates/xbabel-app/src/controller/interface_language/copy_hub_2.rs "Keine aktive MeetingStage zum Stummschalten"
-crates/xbabel-app/src/controller/interface_language/copy_hub_2.rs "Laufende Session kann nicht als MeetingStage gezeigt werden"
-crates/xbabel-app/src/controller/interface_language/copy_hub_2.rs "SIP/NativeCall wird noch nicht über die Embedded MeetingStage geöffnet"
 crates/xbabel-app/src/controller/interface_language/copy_hub_3.rs "{reason}: Meeting in der MeetingStage geöffnet."
 crates/xbabel-app/src/controller/interface_language/copy_hub_3.rs "{reason}: meeting opened in the MeetingStage."
-crates/xbabel-app/src/controller/interface_language/copy_teams.rs "Keine aktive MeetingStage zum Stummschalten"
-crates/xbabel-app/src/controller/interface_language/copy_teams.rs "Laufende Session kann nicht als MeetingStage gezeigt werden"
-crates/xbabel-app/src/controller/interface_language/copy_teams.rs "No active MeetingStage to mute"
-crates/xbabel-app/src/controller/interface_language/copy_teams.rs "SIP/NativeCall is not opened in the embedded MeetingStage yet"
-crates/xbabel-app/src/controller/interface_language/copy_teams.rs "SIP/NativeCall wird noch nicht über die Embedded MeetingStage geöffnet"
-crates/xbabel-app/src/controller/interface_language/copy_teams.rs "The running Session cannot be shown as a MeetingStage"
 crates/xbabel-app/src/controller/stage.rs "Aktiver Call blockiert den MeetingStage-Join"
 crates/xbabel-app/src/controller/stage.rs "An active Call blocks joining the MeetingStage"
 crates/xbabel-app/src/controller/today_news.rs "NewsFeed sync failed ({feed_id})"

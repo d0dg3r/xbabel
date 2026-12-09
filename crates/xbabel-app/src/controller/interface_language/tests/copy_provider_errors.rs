@@ -105,3 +105,79 @@ fn english_shell_shows_a_google_write_on_another_source_from_the_calendar_provid
         "Calendar source 'Feiertage' is not a writable Google calendar"
     );
 }
+
+fn sip_link() -> xbabel_core::MeetingLink {
+    xbabel_core::MeetingLink {
+        platform: xbabel_core::MeetingPlatform::Sip,
+        url: "sip:1002@pbx.example.test".into(),
+    }
+}
+
+/// A stage that keeps every default of the **Provider** trait.
+struct DefaultStage;
+
+impl xbabel_stage::MeetingStageController for DefaultStage {
+    fn open_stage(
+        &mut self,
+        _account_id: &AccountId,
+        _link: &xbabel_core::MeetingLink,
+    ) -> Result<(), xbabel_core::ProviderError> {
+        Ok(())
+    }
+
+    fn toggle_mute(&mut self) -> Result<String, xbabel_core::ProviderError> {
+        Ok(String::new())
+    }
+
+    fn close_stage(&mut self) -> Result<(), xbabel_core::ProviderError> {
+        Ok(())
+    }
+}
+
+#[test]
+fn german_shell_shows_a_mute_without_a_meeting_window_from_the_stage_provider() {
+    use xbabel_stage::MeetingStageController;
+    let dir = tempfile::tempdir().expect("tempdir");
+    let mut stage = xbabel_stage::chromium::ChromiumStageController::new(dir.path().to_path_buf());
+    let err = stage.toggle_mute().expect_err("no stage");
+    assert_eq!(
+        german_hub().settings_shown_message(&err.message),
+        "Kein offenes Meeting-Fenster zum Stummschalten"
+    );
+}
+
+#[test]
+fn english_shell_shows_a_sip_link_from_the_stage_provider() {
+    use xbabel_stage::MeetingStageController;
+    let dir = tempfile::tempdir().expect("tempdir");
+    let mut stage = xbabel_stage::chromium::ChromiumStageController::new(dir.path().to_path_buf());
+    let err = stage
+        .show_borrowed_session(
+            &AccountId("sip:pbx:1".into()),
+            ContextKind::Work,
+            &sip_link(),
+            9222,
+        )
+        .expect_err("SIP");
+    assert_eq!(
+        english_hub().settings_shown_message(&err.message),
+        "SIP calls do not open in the meeting window yet"
+    );
+}
+
+#[test]
+fn english_shell_shows_a_borrowed_session_the_stage_provider_cannot_show() {
+    use xbabel_stage::MeetingStageController;
+    let err = DefaultStage
+        .show_borrowed_session(
+            &AccountId("teams:org:1".into()),
+            ContextKind::Work,
+            &sip_link(),
+            9222,
+        )
+        .expect_err("default");
+    assert_eq!(
+        english_hub().settings_shown_message(&err.message),
+        "The running session cannot be shown in the meeting window"
+    );
+}

@@ -901,7 +901,7 @@ impl HubController {
         if let Some(error) = message.strip_prefix("URL öffnen fehlgeschlagen: ") {
             return self.settings_url_open_failed(error);
         }
-        if message == "Keine aktive MeetingStage zum Stummschalten" {
+        if message == "Kein offenes Meeting-Fenster zum Stummschalten" {
             return self.settings_stage_mute_without_stage();
         }
         if let Some(rest) = message.strip_prefix("Stage-Profilverzeichnis '")
@@ -909,13 +909,13 @@ impl HubController {
         {
             return self.settings_stage_profile_dir_failed(name, error);
         }
-        if message == "SIP/NativeCall wird noch nicht über die Embedded MeetingStage geöffnet" {
+        if message == "SIP-Anrufe öffnen sich noch nicht im Meeting-Fenster" {
             return self.settings_stage_native_call_unsupported();
         }
         if message == "Kein Chromium/Chrome-Binary gefunden (/usr/bin/chromium, google-chrome)" {
             return self.settings_stage_chromium_binary_missing();
         }
-        if message == "Laufende Session kann nicht als MeetingStage gezeigt werden" {
+        if message == "Die laufende Session kann nicht im Meeting-Fenster gezeigt werden" {
             return self.settings_stage_borrowed_session_unsupported();
         }
         if message == "SIP password fehlt" {

@@ -128,7 +128,16 @@ fn english_stage_mute_without_a_stage_names_the_gap() {
     let hub = english_hub();
     assert_eq!(
         hub.settings_stage_mute_without_stage(),
-        "No active MeetingStage to mute"
+        "No open meeting window to mute"
+    );
+}
+
+#[test]
+fn german_stage_mute_without_a_stage_names_the_gap() {
+    let hub = german_hub();
+    assert_eq!(
+        hub.settings_stage_mute_without_stage(),
+        "Kein offenes Meeting-Fenster zum Stummschalten"
     );
 }
 
@@ -146,7 +155,16 @@ fn english_stage_native_call_names_the_limit() {
     let hub = english_hub();
     assert_eq!(
         hub.settings_stage_native_call_unsupported(),
-        "SIP/NativeCall is not opened in the embedded MeetingStage yet"
+        "SIP calls do not open in the meeting window yet"
+    );
+}
+
+#[test]
+fn german_stage_native_call_names_the_limit() {
+    let hub = german_hub();
+    assert_eq!(
+        hub.settings_stage_native_call_unsupported(),
+        "SIP-Anrufe öffnen sich noch nicht im Meeting-Fenster"
     );
 }
 
@@ -164,7 +182,16 @@ fn english_stage_borrowed_session_names_the_limit() {
     let hub = english_hub();
     assert_eq!(
         hub.settings_stage_borrowed_session_unsupported(),
-        "The running Session cannot be shown as a MeetingStage"
+        "The running session cannot be shown in the meeting window"
+    );
+}
+
+#[test]
+fn german_stage_borrowed_session_names_the_limit() {
+    let hub = german_hub();
+    assert_eq!(
+        hub.settings_stage_borrowed_session_unsupported(),
+        "Die laufende Session kann nicht im Meeting-Fenster gezeigt werden"
     );
 }
 
