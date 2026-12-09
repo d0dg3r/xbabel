@@ -1,4 +1,5 @@
 use super::*;
+use super::settings_transcript::{transcript_field_labels, transcript_settings_fields};
 use crate::surface::{SettingsPageArrangement, SettingsSurfacePage, settings_page_arrangement};
 
 /// One **Settings** area on the left of the Hub.
@@ -66,6 +67,10 @@ pub enum SettingsField {
     TranscriptionCompute,
     TranscriptionCpuCores,
     TranscriptionLanguage,
+    TranscriptionStartMode,
+    TranscriptionFallback,
+    TranscriptionRequestLanguage,
+    TranscriptionWriteMode,
     HubBackupName,
     HubBackupPassphrase,
     HubBackupPassphraseAgain,
@@ -310,15 +315,7 @@ impl HubController {
                 SettingsField::BabelfishModel,
                 SettingsField::BabelfishTranslateDefault,
             ],
-            SettingsArea::Transcription => vec![
-                SettingsField::TranscriptionEnabled,
-                SettingsField::TranscriptionModel,
-                SettingsField::TranscriptionModelFolder,
-                SettingsField::TranscriptionModelFile,
-                SettingsField::TranscriptionCompute,
-                SettingsField::TranscriptionCpuCores,
-                SettingsField::TranscriptionLanguage,
-            ],
+            SettingsArea::Transcription => transcript_settings_fields(),
             SettingsArea::HubBackup => vec![
                 SettingsField::HubBackupName,
                 SettingsField::HubBackupPassphrase,
@@ -450,15 +447,17 @@ impl HubController {
             SettingsField::BabelfishOllamaUrl => ("Ollama-URL", "Ollama URL"),
             SettingsField::BabelfishModel => ("Modell", "Model"),
             SettingsField::BabelfishTranslateDefault => ("Übersetzen nach", "Translate to"),
-            SettingsField::TranscriptionEnabled => ("Transkription", "Transcription"),
-            SettingsField::TranscriptionModel => ("Modell", "Model"),
-            SettingsField::TranscriptionModelFolder => ("Modellordner", "Model folder"),
-            SettingsField::TranscriptionModelFile => {
-                ("Vorhandene Datei wählen…", "Choose existing file…")
-            }
-            SettingsField::TranscriptionCompute => ("Rechenwerk", "Compute unit"),
-            SettingsField::TranscriptionCpuCores => ("CPU-Kerne", "CPU cores"),
-            SettingsField::TranscriptionLanguage => ("Sprache", "Language"),
+            SettingsField::TranscriptionEnabled
+            | SettingsField::TranscriptionModel
+            | SettingsField::TranscriptionModelFolder
+            | SettingsField::TranscriptionModelFile
+            | SettingsField::TranscriptionCompute
+            | SettingsField::TranscriptionCpuCores
+            | SettingsField::TranscriptionLanguage
+            | SettingsField::TranscriptionStartMode
+            | SettingsField::TranscriptionFallback
+            | SettingsField::TranscriptionRequestLanguage
+            | SettingsField::TranscriptionWriteMode => transcript_field_labels(field),
             SettingsField::HubBackupName => ("Name", "Name"),
             SettingsField::HubBackupPassphrase => ("Passphrase", "Passphrase"),
             SettingsField::HubBackupPassphraseAgain => {

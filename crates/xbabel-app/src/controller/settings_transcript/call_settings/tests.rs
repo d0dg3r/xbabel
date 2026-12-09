@@ -22,3 +22,46 @@ fn the_request_preview_shows_the_english_request_when_english_is_chosen() {
          Please reply «ja» / «yes» to agree, or «nein» / «no» to decline."
     );
 }
+
+fn transcript_search_labels(hub: &mut HubController, query: &str) -> Vec<String> {
+    hub.set_settings_search_query(query);
+    hub.settings_search_hits()
+        .into_iter()
+        .filter(|hit| hit.area == SettingsArea::Transcription)
+        .map(|hit| hit.label)
+        .collect()
+}
+
+#[test]
+fn german_settings_search_finds_the_call_fields_of_transkription() {
+    let mut hub = fresh_hub("de");
+    for query in [
+        "Startmodus",
+        "Rückfall auf eigene Stimme",
+        "Sprache der Anfrage",
+        "Transkript schreiben",
+    ] {
+        let labels = transcript_search_labels(&mut hub, query);
+        assert!(
+            labels.iter().any(|label| label == query),
+            "{query}: {labels:?}"
+        );
+    }
+}
+
+#[test]
+fn english_settings_search_finds_the_call_fields_of_transcription() {
+    let mut hub = fresh_hub("en");
+    for query in [
+        "Start mode",
+        "Fall back to own voice",
+        "Request language",
+        "Write transcript",
+    ] {
+        let labels = transcript_search_labels(&mut hub, query);
+        assert!(
+            labels.iter().any(|label| label == query),
+            "{query}: {labels:?}"
+        );
+    }
+}

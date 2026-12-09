@@ -6,9 +6,11 @@ use xbabel_store::TranscriptModelFileConfig;
 use xbabel_transcribe::{ModelStatus, TranscriptModel};
 
 mod call_settings;
+mod fields;
 mod model_files;
 mod run_settings;
 pub use call_settings::{TranscriptRequestLanguage, TranscriptStartMode, TranscriptWriteMode};
+pub(in crate::controller) use fields::{transcript_field_labels, transcript_settings_fields};
 pub(crate) use model_files::TranscriptModels;
 pub use model_files::TranscriptPick;
 
