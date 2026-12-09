@@ -211,13 +211,22 @@ pub fn sync_window(now_epoch_secs: i64) -> (i64, i64) {
     (now_epoch_secs - past, now_epoch_secs + future)
 }
 
+/// The fetch half of a calendar sync. It never touches an `EventCache`, so it runs in the
+/// background; the Hub writes it into the store on the UI side.
+#[derive(Debug, Clone, PartialEq, Eq, Default)]
+pub struct FetchedCalendar {
+    pub events: Vec<UnifiedEvent>,
+    pub synced_sources: usize,
+    pub errors: Vec<SourceSyncError>,
+}
+
 /// Fetches events from enabled `CalendarSource`s without writing them to an `EventCache`
 /// (useful for non-blocking background threads).
 pub fn fetch_all_enabled_sources(
     sources: &[CalendarSourceConfig],
     secrets: &dyn SecretStore,
     now_epoch_secs: i64,
-) -> (Vec<UnifiedEvent>, usize, Vec<SourceSyncError>) {
+) -> FetchedCalendar {
     let (window_start, window_end) = sync_window(now_epoch_secs);
     let mut records: Vec<SourceEventRecord> = Vec::new();
     let mut synced_sources = 0usize;
@@ -238,8 +247,11 @@ pub fn fetch_all_enabled_sources(
         }
     }
 
-    let unified = merge_calendar_events(records);
-    (unified, synced_sources, errors)
+    FetchedCalendar {
+        events: merge_calendar_events(records),
+        synced_sources,
+        errors,
+    }
 }
 
 pub fn sync_calendar_sources(
@@ -248,11 +260,14 @@ pub fn sync_calendar_sources(
     cache: &mut dyn EventCache,
     now_epoch_secs: i64,
 ) -> Result<SyncReport, ProviderError> {
-    let (unified, synced_sources, errors) =
-        fetch_all_enabled_sources(sources, secrets, now_epoch_secs);
+    let FetchedCalendar {
+        events,
+        synced_sources,
+        errors,
+    } = fetch_all_enabled_sources(sources, secrets, now_epoch_secs);
 
     let mut upserted_events = 0usize;
-    for event in &unified {
+    for event in &events {
         cache.upsert_unified_event(event)?;
         upserted_events += 1;
     }

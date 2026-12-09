@@ -5,6 +5,7 @@
 //! each finished result here. No network call or keyring read happens on this side.
 
 use super::*;
+use xbabel_calendar::sync::FetchedCalendar;
 use xbabel_store::CalendarSourceConfig;
 
 /// What one sync fetches in the background. A snapshot: the config may change meanwhile.
@@ -49,13 +50,16 @@ impl HubController {
     /// The calendar half landed.
     pub fn apply_calendar_sync(
         &mut self,
-        events: Vec<UnifiedEvent>,
-        synced_sources: usize,
-        errors: Vec<SourceSyncError>,
+        fetched: FetchedCalendar,
         now_epoch_secs: i64,
     ) -> Result<SyncReport, StoreError> {
         self.hub_sync.calendar_pending = false;
-        self.renew_graph_tokens_after_outlook_lifetime_errors(&errors);
+        self.renew_graph_tokens_after_outlook_lifetime_errors(&fetched.errors);
+        let FetchedCalendar {
+            events,
+            synced_sources,
+            errors,
+        } = fetched;
         self.apply_fetched_sync(events, synced_sources, errors, now_epoch_secs)
     }
 

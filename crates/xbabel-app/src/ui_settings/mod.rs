@@ -217,7 +217,7 @@ impl XbabelHubView {
         .detach();
 
         cx.spawn(async move |this, cx| {
-            let (events, synced, errors) = cx
+            let fetched = cx
                 .background_executor()
                 .spawn(async move {
                     let secrets = OsKeyringSecretStore;
@@ -225,9 +225,7 @@ impl XbabelHubView {
                 })
                 .await;
             let _ = this.update(cx, |view, cx| {
-                let _ = view
-                    .hub
-                    .apply_calendar_sync(events, synced, errors, now_secs);
+                let _ = view.hub.apply_calendar_sync(fetched, now_secs);
                 view.poll_and_notify_reminders(cx);
                 cx.notify();
             });
@@ -244,7 +242,7 @@ impl XbabelHubView {
         let sources = refetch.sources.clone();
         let now_secs = Utc::now().timestamp();
         cx.spawn(async move |this, cx| {
-            let (events, _synced, errors) = cx
+            let fetched = cx
                 .background_executor()
                 .spawn(async move {
                     let secrets = OsKeyringSecretStore;
@@ -252,7 +250,7 @@ impl XbabelHubView {
                 })
                 .await;
             let _ = this.update(cx, |view, cx| {
-                let _ = view.hub.apply_calendar_refetch(refetch, events, errors);
+                let _ = view.hub.apply_calendar_refetch(refetch, fetched);
                 view.poll_and_notify_reminders(cx);
                 cx.notify();
             });

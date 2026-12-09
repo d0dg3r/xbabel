@@ -2,6 +2,7 @@
 //! (network-off-the-ui-callbacks ticket 06).
 
 use super::*;
+use xbabel_calendar::sync::FetchedCalendar;
 use xbabel_core::{ChannelSummary, DraftProposal, NewsFeedState, NewsItem};
 use xbabel_store::{CallHistoryRecord, DraftStore, InMemorySecretStore, NewsStore};
 
@@ -190,8 +191,15 @@ fn a_calendar_sync_stores_its_events_through_the_batch_write() {
         holiday("ev-2", &source, NOW + 7_200),
     ];
 
-    hub.apply_calendar_sync(events, 1, Vec::new(), NOW)
-        .expect("calendar result");
+    hub.apply_calendar_sync(
+        FetchedCalendar {
+            events,
+            synced_sources: 1,
+            errors: Vec::new(),
+        },
+        NOW,
+    )
+    .expect("calendar result");
 
     let listed: Vec<&str> = hub
         .visible_events()
