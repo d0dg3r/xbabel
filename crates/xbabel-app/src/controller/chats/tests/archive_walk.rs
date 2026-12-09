@@ -17,6 +17,8 @@ struct WalkControl {
     walked: Rc<Cell<bool>>,
     walks_started: Rc<RefCell<Vec<ArchiveWalkReach>>>,
     in_flight: Rc<Cell<bool>>,
+    /// Pages the running walk has already stored on the cursor, like Org's `older`.
+    walked_so_far: Rc<RefCell<Vec<ConversationSummary>>>,
     finished: Rc<RefCell<Option<ArchiveWalk>>>,
 }
 
@@ -30,6 +32,11 @@ impl WalkControl {
                 failed: Some(err),
             },
         });
+    }
+
+    /// The running walk stored one more page on the cursor; it is not finished.
+    fn walk_page(&self, rows: Vec<ConversationSummary>) {
+        self.walked_so_far.borrow_mut().extend(rows);
     }
 
     fn finish_walk(&self, walk: ArchiveWalk) {
@@ -62,10 +69,13 @@ impl ChatProvider for HeldArchive {
         Ok(self.newest.clone())
     }
 
-    /// Like Org, a fresh newest page resets the cursor to the first older page.
+    /// Like Org, the list holds the newest page and every older page walked so far; a fresh
+    /// newest page then resets the cursor to the first older page.
     fn conversation_list(&self) -> Result<Vec<ConversationSummary>, ProviderError> {
         self.control.walked.set(false);
-        self.list_conversations()
+        let mut listed = self.newest.clone();
+        listed.append(&mut self.control.walked_so_far.borrow_mut());
+        Ok(listed)
     }
 
     fn syncs_older_conversation_pages(&self) -> bool {
@@ -314,4 +324,16 @@ fn a_failed_first_walk_keeps_the_conversations_walked_before_the_failed_page() {
     shell_tick(&mut hub);
 
     assert_eq!(listed(&hub), ["19:new", "19:old-a"]);
+}
+
+#[test]
+fn an_inbox_refresh_during_the_first_walk_lists_no_older_conversation() {
+    let (mut hub, control) = org_hub(&["19:new"], &["19:old-a", "19:old-b"]);
+    hub.refresh_live_inbox();
+    shell_tick(&mut hub);
+    control.walk_page(rows(&["19:old-a"]));
+
+    hub.refresh_live_inbox_at(12);
+
+    assert_eq!(listed(&hub), ["19:new"]);
 }
