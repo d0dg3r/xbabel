@@ -15,6 +15,8 @@ use super::*;
 /// Records every page exchange and hands out a TURN grant.
 struct RecordingPage {
     calls: Rc<RefCell<Vec<String>>>,
+    /// Answer like Skype flightproxy for a `conv/…` id it does not know: HTTP 404.
+    refuses_chat_ids_as_conv: bool,
 }
 
 impl PersonalPageExchange for RecordingPage {
@@ -32,7 +34,15 @@ impl PersonalPageExchange for RecordingPage {
                 "tokens": [{ "realm": "edge.skype.com", "username": "turn-user" }]
             }));
         }
+        if self.refuses_chat_ids_as_conv && url.contains("/conv.skype.com/conv/19%3A") {
+            return Err(ProviderError::new("Personal signalling answered HTTP 404"));
+        }
         Ok(serde_json::json!({}))
+    }
+
+    fn accept_ringing(&mut self, label: &str) -> Result<(), ProviderError> {
+        self.calls.borrow_mut().push(format!("page:{label}"));
+        Ok(())
     }
 
     fn press_call_control(&mut self, label: &str) -> Result<(), ProviderError> {
@@ -49,12 +59,17 @@ struct PersonalOnPage {
 }
 
 fn personal_call_on_page() -> PersonalOnPage {
+    personal_call_on_a_page(false)
+}
+
+fn personal_call_on_a_page(refuses_chat_ids_as_conv: bool) -> PersonalOnPage {
     let (mut hub, _org, personal) = hub_with_org_and_personal_directory();
     let calls = Rc::new(RefCell::new(Vec::new()));
     let (reads, answers) = held_personal_page_reads();
     let page: Rc<RefCell<Box<dyn PersonalPageExchange>>> =
         Rc::new(RefCell::new(Box::new(RecordingPage {
             calls: Rc::clone(&calls),
+            refuses_chat_ids_as_conv,
         })));
     hub.attach_personal_library_call(TeamsPersonalLibraryCall::with_transport(
         personal.clone(),
@@ -184,14 +199,33 @@ fn answering_personal_page_progress_connects_on_the_call_surface() {
     );
     let posted = on_page.calls.borrow().join("\n");
     assert!(
-        posted.contains("https://api.flightproxy.skype.com/api/v2/cp/conv.skype.com/conv/19%3Ame-personal_ada%40unq.gbl.spaces/updateEndpointMetadata"),
-        "Annehmen posts the Personal metadata path, got {posted}"
+        posted.contains("page:Accept with audio"),
+        "Annehmen presses Accept on the Personal page, got {posted}"
     );
     assert!(
         !posted.contains("epconv") && !posted.contains("TURN-PASSWORD-FAKE"),
         "Annehmen stays off the Org route and out of the TURN password, got {posted}"
     );
     assert!(on_page.hub.active_stage().is_none());
+}
+
+#[test]
+fn answering_a_personal_ring_presses_accept_on_the_page_when_flightproxy_refuses_the_chat_id() {
+    let mut on_page = personal_call_on_a_page(true);
+    ring_from_page(&mut on_page);
+
+    let answered = on_page.hub.answer_call(&on_page.personal);
+
+    let pressed = on_page.calls.borrow().join("\n");
+    assert!(
+        pressed.contains("page:Accept with audio"),
+        "Annehmen must press Accept on the Personal page, got {pressed}"
+    );
+    assert!(answered.is_ok(), "Annehmen failed: {answered:?}");
+    assert_eq!(
+        on_page.hub.call_banner().map(|banner| banner.state),
+        Some(CallState::Connected)
+    );
 }
 
 #[test]

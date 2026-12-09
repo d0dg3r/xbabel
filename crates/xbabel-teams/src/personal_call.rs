@@ -276,11 +276,9 @@ impl PersonalCallTransport for LivePersonalCallTransport {
 
     fn answer_with_media(&mut self, media: CallStartMedia) -> Result<(), ProviderError> {
         self.fetch_turn()?;
-        if let Some(conversation_id) = self.conversation_id.clone() {
-            self.post(&calling::personal_signalling::update_endpoint_metadata_url(
-                &conversation_id,
-            ))?;
-        }
+        // The page Accept is the answer: the page posts its own endpoint metadata on the
+        // call's conv id. The id kept from the ring is the chat's `19:` id, which flightproxy
+        // refuses, so a Rust-side post here stopped the answer before Accept was pressed.
         let label = match media {
             CallStartMedia::Audio => "Accept with audio",
             CallStartMedia::Video => "Accept with video",
