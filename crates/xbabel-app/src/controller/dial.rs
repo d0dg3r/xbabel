@@ -173,6 +173,21 @@ impl HubController {
         self.place_dial_on(target, &account_id)
     }
 
+    /// The one call field of Calls: its text is the shared person search, so it lists directory
+    /// **Person**s while typing, and the `Phone` button places a number, an email, or a name.
+    pub fn place_from_call_field(&mut self) -> Result<(), ProviderError> {
+        let target = self.search.shared_text().to_string();
+        self.place_from_dial_field(&target)
+    }
+
+    /// Enter in the shared person field. It places only on idle Calls; on Chats the same field
+    /// keeps searching.
+    pub fn submit_call_field(&mut self) {
+        if self.section() == HubSection::Calls && self.active_call_account().is_none() {
+            let _ = self.place_from_call_field();
+        }
+    }
+
     /// Places the waiting dial on the chosen **Account**.
     pub fn choose_dial_account(&mut self, account_id: &AccountId) -> Result<(), ProviderError> {
         let pending = self.pending_dial.clone().ok_or_else(|| {
@@ -376,6 +391,82 @@ mod tests {
             hub.calls_side_card_titles(),
             ["Call", "Join meeting", "Speed dial"]
         );
+    }
+
+    #[test]
+    fn the_call_field_places_a_number_on_its_sip_account() {
+        let mut hub = boot_mixed_accounts();
+        hub.set_calls_people_search_text("+41 79 123 45 67");
+        hub.place_from_call_field().expect("place");
+        assert_eq!(
+            hub.active_call_account().map(|id| id.0.as_str()),
+            Some("sip-1")
+        );
+    }
+
+    #[test]
+    fn the_call_field_places_an_email_on_the_account_that_reaches_it() {
+        let mut hub = boot_mixed_accounts();
+        let mut ada = direct_chat("ada", "teams-work", ContextKind::Work, "Ada Lovelace");
+        ada.direct_participant_email = Some("ada@example.com".into());
+        hub.cached_conversations.push(ada);
+        hub.note_live_session(AccountId("teams-work".into()), 9222);
+        hub.attach_call_provider(Box::new(ReadyCall::idle(AccountId("teams-work".into()))));
+        hub.set_calls_people_search_text("ada@example.com");
+        hub.place_from_call_field().expect("place");
+        assert_eq!(
+            hub.active_call_account().map(|id| id.0.as_str()),
+            Some("teams-work")
+        );
+    }
+
+    #[test]
+    fn the_call_field_lists_a_directory_person_from_the_same_text() {
+        use xbabel_core::DirectoryPerson;
+        use xbabel_teams::org_chat::TeamsOrgLibraryChat;
+        let mut hub = boot_mixed_accounts();
+        hub.attach_org_library_chat(
+            TeamsOrgLibraryChat::connected(AccountId("teams-work".into()), Vec::new())
+                .with_directory_hits(vec![DirectoryPerson {
+                    id: "nia".into(),
+                    account_id: AccountId("teams-work".into()),
+                    display_name: "Nia".into(),
+                    email: Some("nia@example.com".into()),
+                }]),
+        );
+        hub.set_calls_people_search_text("Nia");
+        let names: Vec<String> = hub
+            .calls_people_rows()
+            .into_iter()
+            .filter_map(|row| match row {
+                CallsPeopleRow::Directory {
+                    directory_person, ..
+                } => Some(directory_person.display_name),
+                CallsPeopleRow::Person { .. } => None,
+            })
+            .collect();
+        assert_eq!(names, vec!["Nia".to_string()]);
+    }
+
+    #[test]
+    fn enter_in_the_call_field_on_calls_places_the_number() {
+        let mut hub = boot_mixed_accounts();
+        hub.set_section(HubSection::Calls);
+        hub.set_calls_people_search_text("+41 79 123 45 67");
+        hub.submit_call_field();
+        assert_eq!(
+            hub.active_call_account().map(|id| id.0.as_str()),
+            Some("sip-1")
+        );
+    }
+
+    #[test]
+    fn enter_in_the_shared_field_on_chats_places_no_call() {
+        let mut hub = boot_mixed_accounts();
+        hub.set_section(HubSection::Chats);
+        hub.set_calls_people_search_text("+41 79 123 45 67");
+        hub.submit_call_field();
+        assert!(hub.active_call_account().is_none());
     }
 
     #[test]
