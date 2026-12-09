@@ -524,7 +524,7 @@ fn english_create_draft_error_names_the_failure() {
     let hub = english_hub();
     assert_eq!(
         hub.settings_create_draft_proposal_failed("denied"),
-        "create DraftProposal failed: denied"
+        "create draft failed: denied"
     );
 }
 
@@ -535,7 +535,7 @@ fn german_create_draft_proposal_error_names_the_failure() {
     hub.resolve_interface_language("de");
     assert_eq!(
         hub.settings_create_draft_proposal_failed("denied"),
-        "DraftProposal erstellen fehlgeschlagen: denied"
+        "Entwurf erstellen fehlgeschlagen: denied"
     );
 }
 
@@ -544,7 +544,7 @@ fn english_prepare_draft_list_error_names_the_failure() {
     let hub = english_hub();
     assert_eq!(
         hub.settings_prepare_draft_proposal_list_failed("denied"),
-        "prepare DraftProposal list failed: denied"
+        "prepare draft list failed: denied"
     );
 }
 
@@ -555,7 +555,7 @@ fn german_prepare_draft_proposal_list_error_names_the_failure() {
     hub.resolve_interface_language("de");
     assert_eq!(
         hub.settings_prepare_draft_proposal_list_failed("denied"),
-        "DraftProposal-Liste vorbereiten fehlgeschlagen: denied"
+        "Entwurfsliste vorbereiten fehlgeschlagen: denied"
     );
 }
 
@@ -564,7 +564,7 @@ fn english_query_drafts_error_names_the_failure() {
     let hub = english_hub();
     assert_eq!(
         hub.settings_query_draft_proposals_failed("denied"),
-        "query DraftProposals failed: denied"
+        "query drafts failed: denied"
     );
 }
 
@@ -575,7 +575,7 @@ fn german_query_draft_proposals_error_names_the_failure() {
     hub.resolve_interface_language("de");
     assert_eq!(
         hub.settings_query_draft_proposals_failed("denied"),
-        "DraftProposals abfragen fehlgeschlagen: denied"
+        "Entwürfe abfragen fehlgeschlagen: denied"
     );
 }
 
@@ -584,7 +584,7 @@ fn english_discard_draft_error_names_the_failure() {
     let hub = english_hub();
     assert_eq!(
         hub.settings_discard_draft_proposal_failed("denied"),
-        "discard DraftProposal failed: denied"
+        "discard draft failed: denied"
     );
 }
 
@@ -595,7 +595,7 @@ fn german_discard_draft_proposal_error_names_the_failure() {
     hub.resolve_interface_language("de");
     assert_eq!(
         hub.settings_discard_draft_proposal_failed("denied"),
-        "DraftProposal verwerfen fehlgeschlagen: denied"
+        "Entwurf verwerfen fehlgeschlagen: denied"
     );
 }
 
@@ -604,7 +604,7 @@ fn english_unknown_draft_kind_names_the_kind() {
     let hub = english_hub();
     assert_eq!(
         hub.settings_unknown_draft_proposal_kind("Nope"),
-        "unknown DraftProposal kind Nope"
+        "unknown draft kind Nope"
     );
 }
 
@@ -615,7 +615,7 @@ fn german_unknown_draft_proposal_kind_names_the_kind() {
     hub.resolve_interface_language("de");
     assert_eq!(
         hub.settings_unknown_draft_proposal_kind("Nope"),
-        "Unbekannte DraftProposal-Art Nope"
+        "Unbekannte Entwurfsart Nope"
     );
 }
 
