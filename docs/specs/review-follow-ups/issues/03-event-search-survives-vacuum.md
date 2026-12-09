@@ -6,7 +6,7 @@
 
 **Touches:** `crates/xbabel-store/src/sqlite.rs`, `crates/xbabel-store/tests/`
 
-**Status:** ready-for-agent
+**Status:** claimed
 
 - [ ] **xbabel-store**: after inserting events, deleting some so rowids have gaps, running `VACUUM` and reopening, a search by title finds exactly the matching **UnifiedEvent**s.
 - [ ] **xbabel-store**: a store in the layout of ticket 07 migrates on open and keeps finding its events by title.
