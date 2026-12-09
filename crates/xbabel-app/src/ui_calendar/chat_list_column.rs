@@ -5,7 +5,6 @@ impl XbabelHubView {
         let paints = self.chats_and_calls_paints();
         let pane = surface::chat_list_pane_geometry();
         let panel_bg = surface_rgba(pane.panel_bg);
-        let selected_bg = surface_rgba(pane.selected_row_bg);
         let accent = surface_rgba(pane.selected_indicator_color);
         let unread_dot_color = surface_rgba(pane.unread_dot_color);
         let border_subtle = surface_rgba(surface::ObsidianBorder::Subtle.color());
@@ -14,7 +13,6 @@ impl XbabelHubView {
         let text_secondary = surface_rgba(surface::ObsidianText::Secondary.color());
         let text_muted = surface_rgba(surface::ObsidianText::Muted.color());
         let elevated_bg = surface_rgba(surface::ObsidianElevation::Elevated.color());
-        let active_bg = surface_rgba(surface::ObsidianElevation::Active.color());
         let input_bg = surface_rgba(surface::ObsidianElevation::Input.color());
         let hover_bg = surface_rgba(surface::ObsidianElevation::Hover.color());
         let accent_tint = surface_rgba(surface::ObsidianAccent::Tint.color());
