@@ -316,3 +316,27 @@ fn a_jitsi_join_during_a_live_call_is_refused_before_the_provider() {
     assert_eq!(joins, 1);
     assert!(opened.borrow().is_empty());
 }
+
+#[test]
+fn a_connected_jitsi_call_without_tiles_opens_no_teams_window() {
+    use std::time::Duration;
+    use xbabel_core::{ChromiumProfileLock, RecordingProcessSpawner};
+    use xbabel_teams::session::TeamsSessionManager;
+
+    let (mut hub, _log, _opened) = boot_jitsi_hub(two_teams_config());
+    let profiles = tempfile::tempdir().expect("profiles");
+    let spawn = RecordingProcessSpawner::with_binary("chromium-test");
+    hub.attach_teams_runtime(TeamsSessionManager::with_runtime(
+        profiles.path().to_path_buf(),
+        std::sync::Arc::new(std::sync::Mutex::new(ChromiumProfileLock::default())),
+        Box::new(spawn.clone()),
+        Duration::ZERO,
+    ));
+    hub.cached_events.push(jitsi_event(JITSI_URL));
+    hub.join_event_meeting("standup", 11).expect("Jitsi Call");
+    let before = spawn.commands().len();
+
+    hub.apply_call_event(jitsi_hub_account_id(), CallEvent::State(CallState::Connected));
+
+    assert_eq!(spawn.commands().len(), before);
+}

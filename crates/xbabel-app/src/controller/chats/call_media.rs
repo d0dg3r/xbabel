@@ -889,7 +889,8 @@ impl HubController {
             .find(|provider| provider.account_id() == &account_id)
             .and_then(|provider| provider.call_media())
             .is_some();
-        if !hub_media {
+        // Only a Teams **Session** has a client window; the Jitsi **Call** shows in the cockpit.
+        if !hub_media && account_id != jitsi_hub_account_id() {
             self.show_teams_client_call_window(&account_id);
         }
         self.stop_device_check();
