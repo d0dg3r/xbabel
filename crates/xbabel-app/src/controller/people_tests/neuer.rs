@@ -6,21 +6,21 @@ fn neuer_chat_stays_on_chats_and_calls_and_is_absent_on_groups_and_channels() {
 
     hub.set_section(HubSection::Chats);
     hub.begin_neuer_chat();
-    assert!(hub.neuer_chat_replaces_conversation_list());
+    assert!(hub.neuer_chat_card_open());
     hub.cancel_neuer_chat();
 
     hub.set_section(HubSection::Calls);
     hub.begin_neuer_chat();
-    assert!(hub.neuer_chat_replaces_conversation_list());
+    assert!(hub.neuer_chat_card_open());
     hub.cancel_neuer_chat();
 
     hub.set_section(HubSection::Groups);
     hub.begin_neuer_chat();
-    assert!(!hub.neuer_chat_replaces_conversation_list());
+    assert!(!hub.neuer_chat_card_open());
 
     hub.set_section(HubSection::Channels);
     hub.begin_neuer_chat();
-    assert!(!hub.neuer_chat_replaces_conversation_list());
+    assert!(!hub.neuer_chat_card_open());
 }
 
 #[test]
@@ -134,12 +134,12 @@ fn neuer_chat_replaces_the_list_and_searches_the_active_context_without_adding()
         ]),
     );
     hub.refresh_live_inbox();
-    assert!(!hub.neuer_chat_replaces_conversation_list());
+    assert!(!hub.neuer_chat_card_open());
 
     hub.begin_neuer_chat();
     hub.set_neuer_chat_text("Ada");
 
-    assert!(hub.neuer_chat_replaces_conversation_list());
+    assert!(hub.neuer_chat_card_open());
     assert_eq!(hub.neuer_chat_text(), "Ada");
     assert_eq!(hub.personen_search_text(), "Personen needle");
     assert_eq!(hub.calls_people_search_text(), "Calls needle");
@@ -201,7 +201,7 @@ fn one_chat_path_opens_the_existing_conversation_and_ends_neuer_chat() {
     hub.choose_neuer_chat_row(0)
         .expect("open the one chat path");
 
-    assert!(!hub.neuer_chat_replaces_conversation_list());
+    assert!(!hub.neuer_chat_card_open());
     assert_eq!(
         hub.open_thread().map(|open| open.conversation_id.as_str()),
         Some("19:ada")
@@ -277,7 +277,7 @@ fn cancel_neuer_chat_restores_the_conversation_list_and_writes_nothing() {
     hub.refresh_live_inbox();
     hub.begin_neuer_chat();
     hub.set_neuer_chat_text("Nia");
-    assert!(hub.neuer_chat_replaces_conversation_list());
+    assert!(hub.neuer_chat_card_open());
     assert!(hub.neuer_chat_rows().iter().any(|row| matches!(
         row,
         NeuerChatRow::Directory { directory_person, .. } if directory_person.display_name == "Nia"
@@ -285,7 +285,7 @@ fn cancel_neuer_chat_restores_the_conversation_list_and_writes_nothing() {
 
     hub.cancel_neuer_chat();
 
-    assert!(!hub.neuer_chat_replaces_conversation_list());
+    assert!(!hub.neuer_chat_card_open());
     assert_eq!(hub.neuer_chat_text(), "");
     assert_eq!(hub.visible_conversations()[0].title, "Existing");
     assert_eq!(hub.visible_conversations()[0].unread_count, 1);
@@ -347,7 +347,7 @@ fn neuer_chat_opens_a_directory_person_who_is_not_a_person_without_creating_one(
     hub.choose_neuer_chat_row(0)
         .expect("open the DirectoryPerson");
 
-    assert!(!hub.neuer_chat_replaces_conversation_list());
+    assert!(!hub.neuer_chat_card_open());
     assert_eq!(
         hub.open_thread().map(|open| open.conversation_id.as_str()),
         Some("19:me_nia-org@unq.gbl.spaces")

@@ -21,7 +21,7 @@ impl XbabelHubView {
         let on_channels = self.hub.section() == HubSection::Channels;
         let on_groups = self.hub.section() == HubSection::Groups;
         let neuer_chat = self.hub.conversation_list_shows_neuer_chat()
-            && self.hub.neuer_chat_replaces_conversation_list();
+            && self.hub.neuer_chat_card_open();
         let list_rows = if on_channels {
             Vec::new()
         } else if self.hub.section() == HubSection::Groups {

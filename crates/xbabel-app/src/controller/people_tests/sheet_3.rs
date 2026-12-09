@@ -86,12 +86,12 @@ fn several_chat_paths_ignore_a_row_click_and_open_from_the_button() {
 
     hub.choose_neuer_chat_row(0).expect("row click");
     assert!(hub.open_thread().is_none());
-    assert!(hub.neuer_chat_replaces_conversation_list());
+    assert!(hub.neuer_chat_card_open());
 
     hub.choose_neuer_chat_path(0, 1)
         .expect("open the Privat path");
 
-    assert!(!hub.neuer_chat_replaces_conversation_list());
+    assert!(!hub.neuer_chat_card_open());
     assert_eq!(
         hub.open_thread().map(|open| open.conversation_id.as_str()),
         Some("19:ada-personal")
@@ -157,7 +157,7 @@ fn one_directory_path_on_a_person_opens_that_account_without_creating_another() 
     hub.choose_neuer_chat_row(0)
         .expect("open the one chat path");
 
-    assert!(!hub.neuer_chat_replaces_conversation_list());
+    assert!(!hub.neuer_chat_card_open());
     assert_eq!(
         hub.open_thread().map(|open| open.conversation_id.as_str()),
         Some("19:ada-id_me@unq.gbl.spaces")

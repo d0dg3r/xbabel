@@ -473,6 +473,7 @@ mod palette;
 mod people;
 mod people_list_view;
 mod person_detail_view;
+mod neuer_chat_card;
 mod personen_new_entry;
 pub(crate) use people::{CallsPeoplePath, CallsPeopleRow, NeuerChatRow, PersonenListEntry};
 pub(crate) use personen_new_entry::PersonenNewEntry;

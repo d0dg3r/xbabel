@@ -1,0 +1,94 @@
+//! The new-chat card above the Chats rows: open, close, its one field, Escape.
+
+use super::*;
+
+impl HubController {
+    /// The new-chat card sits above the list rows. The rows stay as they are.
+    pub fn neuer_chat_card_open(&self) -> bool {
+        self.neuer_chat_open
+    }
+
+    /// Close the card. Writes no **Person** and no **AddressBookSource**.
+    pub fn cancel_neuer_chat(&mut self) {
+        self.neuer_chat_open = false;
+        self.search.set_neuer_chat_text("");
+        self.search.store_neuer_chat(Vec::new());
+    }
+
+    /// **Neuer Chat** stays on Chats and on Calls. Groups and Channels do not gain it.
+    pub fn conversation_list_shows_neuer_chat(&self) -> bool {
+        matches!(self.section, HubSection::Chats | HubSection::Calls)
+    }
+
+    /// Open the new-chat card above the list rows. Does not write a **Person**.
+    /// Groups and Channels do not open it. The button is painted only on Chats and Calls.
+    pub fn begin_neuer_chat(&mut self) {
+        if matches!(self.section, HubSection::Groups | HubSection::Channels) {
+            return;
+        }
+        self.neuer_chat_open = true;
+        self.person_sheet = None;
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use xbabel_core::{ConversationKind, ConversationSummary, DirectoryPerson};
+    use xbabel_store::SqliteHubStore;
+    use xbabel_teams::org_chat::TeamsOrgLibraryChat;
+
+    fn hub_with_one_direct_and_nia_in_the_directory() -> HubController {
+        let org = AccountId("teams-org".into());
+        let config = HubConfig {
+            accounts: vec![AccountConfig {
+                id: org.clone(),
+                display_name: "Arbeit".into(),
+                provider: ProviderKind::TeamsOrg,
+                context: ContextKind::Work,
+            }],
+            ..HubConfig::default()
+        };
+        let store = SqliteHubStore::open_in_memory().expect("store");
+        let mut hub = HubController::boot(config, Box::new(store)).expect("boot");
+        hub.attach_org_library_chat(
+            TeamsOrgLibraryChat::connected(
+                org.clone(),
+                vec![ConversationSummary {
+                    id: "19:existing@unq.gbl.spaces".into(),
+                    account_id: org.clone(),
+                    context: ContextKind::Work,
+                    kind: ConversationKind::Direct,
+                    title: "Existing".into(),
+                    unread_count: 1,
+                    latest_line: "Ship the hub".into(),
+                    latest_from_self: false,
+                    presence: None,
+                    direct_participant_email: None,
+                    direct_participant_id: None,
+                }],
+            )
+            .with_directory_hits(vec![DirectoryPerson {
+                id: "nia-org".into(),
+                account_id: org,
+                display_name: "Nia".into(),
+                email: Some("nia@org.example".into()),
+            }]),
+        );
+        hub.refresh_live_inbox();
+        hub.set_section(HubSection::Chats);
+        hub
+    }
+
+    #[test]
+    fn opening_the_new_chat_card_keeps_the_visible_conversation_rows() {
+        let mut hub = hub_with_one_direct_and_nia_in_the_directory();
+        let rows_before = hub.chat_list_rows();
+
+        hub.begin_neuer_chat();
+
+        assert!(hub.neuer_chat_card_open());
+        assert_eq!(hub.chat_list_rows(), rows_before);
+        assert_eq!(rows_before[0].title, "Existing");
+    }
+}
