@@ -524,6 +524,15 @@ pub trait CallProvider {
     }
 }
 
+/// The microphone of a native **Call** after the mic chain, as 16 kHz mono samples held in
+/// memory only. The **Hub** starts it for a **Transcript**, stops it, and takes the samples.
+pub trait CallAudioTap: Send {
+    fn start(&mut self);
+    fn stop(&mut self);
+    /// The samples so far. The tap is empty afterwards.
+    fn take(&mut self) -> Vec<i16>;
+}
+
 /// Offline cache seam used by calendar sync. Persistence stays in `xbabel-store`.
 pub trait EventCache {
     fn upsert_unified_event(&mut self, event: &UnifiedEvent) -> Result<(), ProviderError>;

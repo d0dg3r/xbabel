@@ -386,6 +386,36 @@ pub enum CallState {
     Ended,
 }
 
+/// Who spoke one line of a **Transcript**.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum TranscriptSide {
+    /// The user's microphone: «Ich».
+    Own,
+    /// The other side of the **Call**.
+    Remote,
+}
+
+/// One timed line of a **Transcript**.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct TranscriptSegment {
+    /// Time from the start of capture, in milliseconds.
+    pub offset_ms: u64,
+    pub side: TranscriptSide,
+    pub text: String,
+}
+
+/// The text of one native **Call**, written on this computer after it ended. No audio.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Transcript {
+    /// Store id; `0` before the store saved it.
+    pub id: i64,
+    pub account_id: AccountId,
+    /// The **Conversation** of the **Call**.
+    pub conversation_id: String,
+    pub call_started_epoch_secs: Option<i64>,
+    pub segments: Vec<TranscriptSegment>,
+}
+
 /// Media configuration when placing or answering a `Call`.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum CallStartMedia {
