@@ -140,7 +140,12 @@ pub(crate) fn work() -> AccountId {
 fn transcribing_hub(
     config: HubConfig,
     transcriber: impl Transcriber + 'static,
-) -> (HubController, Arc<Mutex<TapLog>>, Arc<Mutex<TapLog>>, tempfile::TempDir) {
+) -> (
+    HubController,
+    Arc<Mutex<TapLog>>,
+    Arc<Mutex<TapLog>>,
+    tempfile::TempDir,
+) {
     let store = SqliteHubStore::open_in_memory().expect("store");
     let mut hub = HubController::boot(config, Box::new(store)).expect("boot");
     hub.resolve_interface_language("de");

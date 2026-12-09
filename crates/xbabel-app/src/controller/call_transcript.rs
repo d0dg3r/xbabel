@@ -160,14 +160,12 @@ impl HubController {
             threads: transcript_threads(),
             samples,
         };
-        let sides: Vec<(TranscriptSide, TranscribeRequest)> = [
-            (TranscriptSide::Own, own),
-            (TranscriptSide::Remote, remote),
-        ]
-        .into_iter()
-        .filter(|(_, samples)| !samples.is_empty())
-        .map(|(side, samples)| (side, request(samples)))
-        .collect();
+        let sides: Vec<(TranscriptSide, TranscribeRequest)> =
+            [(TranscriptSide::Own, own), (TranscriptSide::Remote, remote)]
+                .into_iter()
+                .filter(|(_, samples)| !samples.is_empty())
+                .map(|(side, samples)| (side, request(samples)))
+                .collect();
         let progress = Arc::new(AtomicU8::new(0));
         let outcome = JobOutcome::default();
         let transcriber = Arc::clone(&self.call_transcripts.transcriber);

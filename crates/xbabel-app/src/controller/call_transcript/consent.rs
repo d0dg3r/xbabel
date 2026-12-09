@@ -91,7 +91,12 @@ impl HubController {
 
     /// The consent strip of the cockpit, while *Whole call* runs.
     pub fn transcript_consent_view(&self) -> Option<TranscriptConsentView> {
-        let whole_call = self.call_transcripts.capture.as_ref()?.whole_call.as_ref()?;
+        let whole_call = self
+            .call_transcripts
+            .capture
+            .as_ref()?
+            .whole_call
+            .as_ref()?;
         let preview = if whole_call.request_sent {
             None
         } else {
