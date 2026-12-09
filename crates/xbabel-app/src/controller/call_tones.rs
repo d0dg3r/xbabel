@@ -8,6 +8,8 @@ use super::*;
 pub enum CallSound {
     /// The incoming **Ringtone**. It repeats while the **Call** rings.
     Ringtone,
+    /// The CEPT ringback while the other side of an outgoing **Call** rings.
+    Ringback,
 }
 
 /// Sample rate of every sound the **Hub** renders: mono, signed 16-bit.
@@ -55,21 +57,55 @@ impl CallSound {
                 samples.resize(burst + quiet, 0);
                 samples
             }
+            // CEPT: 425 Hz, 1 s on, 4 s off.
+            Self::Ringback => cept_cycle(CALL_SOUND_RATE as usize, 4 * CALL_SOUND_RATE as usize),
         }
     }
 
     fn repeats(self) -> bool {
         match self {
-            Self::Ringtone => true,
+            Self::Ringtone | Self::Ringback => true,
         }
     }
+}
+
+/// One CEPT cycle: `on` samples of 425 Hz with soft edges, then `off` samples of quiet.
+fn cept_cycle(on: usize, off: usize) -> Vec<i16> {
+    let step = std::f32::consts::TAU * 425.0 / CALL_SOUND_RATE as f32;
+    let fade = (CALL_SOUND_RATE / 100) as usize;
+    let mut samples: Vec<i16> = (0..on)
+        .map(|index| {
+            // Ramp in and out so the tone does not click.
+            let ramp = (index.min(on - 1 - index) as f32 / fade as f32).min(1.0);
+            ((index as f32 * step).sin() * LEVEL * ramp) as i16
+        })
+        .collect();
+    samples.resize(on + off, 0);
+    samples
 }
 
 impl HubController {
     /// The sound the **Call** wants now and its speaker, or none.
     fn wanted_call_sound(&self) -> Option<(CallSound, xbabel_core::DeviceChoice)> {
-        self.ringtone_allowed()
-            .then(|| (CallSound::Ringtone, self.hub_call_devices().speaker))
+        let sound = if self.ringtone_allowed() {
+            CallSound::Ringtone
+        } else if self.remote_rings() {
+            CallSound::Ringback
+        } else {
+            return None;
+        };
+        Some((sound, self.hub_call_devices().speaker))
+    }
+
+    /// The other side of an outgoing **Call** rings and the **Call** has not connected yet.
+    /// A **CallTone** reports on a **Call** the user chose, so neither the notification sound
+    /// switch nor **QuietHours** silence it (ADR-0034).
+    fn remote_rings(&self) -> bool {
+        self.call
+            .call_banner
+            .as_ref()
+            .is_some_and(|banner| banner.state == CallState::Dialing)
+            && self.call.outgoing_call_progress == Some(xbabel_core::CallProgress::Ringing)
     }
 
     /// An incoming **Call** rings, the **Hub** notification sound is on, and **QuietHours**

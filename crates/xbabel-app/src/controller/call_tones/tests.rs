@@ -300,3 +300,72 @@ fn a_call_ringing_during_a_device_check_releases_the_check_before_the_ringtone()
         ]
     );
 }
+
+/// A Hub with one Teams Org **Account** and the listening computer installed.
+fn listening_org_hub() -> (HubController, AccountId, Rc<RefCell<Vec<Heard>>>) {
+    let work = AccountId("teams-work".into());
+    let config = HubConfig {
+        accounts: vec![AccountConfig {
+            id: work.clone(),
+            display_name: "Arbeit".into(),
+            provider: ProviderKind::TeamsOrg,
+            context: ContextKind::Work,
+        }],
+        ..HubConfig::default()
+    };
+    let store = SqliteHubStore::open_in_memory().expect("store");
+    let mut hub = HubController::boot(config, Box::new(store)).expect("boot");
+    let log = Rc::new(RefCell::new(Vec::new()));
+    hub.install_computer_call_devices(Box::new(ListeningComputer {
+        log: Rc::clone(&log),
+    }));
+    (hub, work, log)
+}
+
+/// The Teams Org **Provider** reports an engine update the way the live bridge does:
+/// through the real Teams Org call mapping, one Hub event at a time.
+fn org_reports(
+    hub: &mut HubController,
+    account_id: &AccountId,
+    update: xbabel_teams::teams_engine::calling::CallUpdate,
+) {
+    for event in xbabel_teams::org_call::map_call_update(update) {
+        hub.apply_live_teams_event(LiveTeamsEvent::Call {
+            account_id: account_id.clone(),
+            event,
+        });
+    }
+}
+
+/// The Teams Org engine starts an outgoing **Call**: connecting, then calling.
+fn org_places_a_call(hub: &mut HubController, account_id: &AccountId) {
+    use xbabel_teams::teams_engine::calling::{CallState as EngineState, CallUpdate, Progress};
+    org_reports(hub, account_id, CallUpdate::State(EngineState::Connecting));
+    org_reports(hub, account_id, CallUpdate::Progress(Progress::Calling));
+}
+
+/// The other side of the Teams Org **Call** rings.
+fn org_remote_rings(hub: &mut HubController, account_id: &AccountId) {
+    use xbabel_teams::teams_engine::calling::{CallUpdate, Progress};
+    org_reports(hub, account_id, CallUpdate::Progress(Progress::Ringing));
+}
+
+#[test]
+fn a_ringing_teams_org_call_asks_for_the_ringback_on_the_saved_speaker() {
+    let (mut hub, account_id, log) = listening_org_hub();
+    hub.set_hub_call_speaker(DeviceChoice::Device("spk-usb".into()))
+        .expect("save speaker");
+    org_places_a_call(&mut hub, &account_id);
+    org_remote_rings(&mut hub, &account_id);
+    assert_eq!(
+        hub.call_banner().map(|banner| banner.state),
+        Some(CallState::Dialing)
+    );
+    assert_eq!(
+        log.borrow().as_slice(),
+        [Heard::Play(
+            CallSound::Ringback,
+            DeviceChoice::Device("spk-usb".into())
+        )]
+    );
+}
