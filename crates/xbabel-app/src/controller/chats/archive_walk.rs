@@ -139,7 +139,8 @@ impl HubController {
     }
 
     /// Start the recheck walk of every finished archive that is due. An inbox refresh only
-    /// renews what the recheck compares against; it does not start one.
+    /// renews what the recheck compares against; it does not start one. A page-1 refresh in
+    /// flight resets the cursor the walk would follow, so the recheck waits for it.
     fn start_due_archive_rechecks(&mut self) {
         let due: Vec<AccountId> = self
             .archive_seen
@@ -147,6 +148,7 @@ impl HubController {
             .filter(|account_id| {
                 self.older_pages_complete.contains(*account_id)
                     && !self.archive_walks.contains_key(*account_id)
+                    && !self.inbox_refresh_in_flight(account_id)
                     && self
                         .archive_recheck_due
                         .get(*account_id)
@@ -170,6 +172,13 @@ impl HubController {
                     .insert(account_id, ArchiveWalkPurpose::Recheck);
             }
         }
+    }
+
+    /// A background page-1 refresh of this Account has started and not been taken yet.
+    fn inbox_refresh_in_flight(&self, account_id: &AccountId) -> bool {
+        self.chat_providers.iter().any(|provider| {
+            provider.account_id() == account_id && provider.background_inbox_refresh_pending()
+        })
     }
 
     /// The recheck walk is back: drop hidden rows, list new ones, prune what it no longer found.

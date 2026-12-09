@@ -20,6 +20,9 @@ struct WalkControl {
     /// Pages the running walk has already stored on the cursor, like Org's `older`.
     walked_so_far: Rc<RefCell<Vec<ConversationSummary>>>,
     finished: Rc<RefCell<Option<ArchiveWalk>>>,
+    /// `true`: an inbox refresh runs in the background and stays in flight.
+    hold_inbox: Rc<Cell<bool>>,
+    inbox_in_flight: Rc<Cell<bool>>,
 }
 
 impl WalkControl {
@@ -96,6 +99,17 @@ impl ChatProvider for HeldArchive {
             .set(self.control.load_more_calls.get() + 1);
         self.control.walked.set(true);
         Ok(self.older.clone())
+    }
+
+    fn begin_background_inbox_refresh(&self) -> bool {
+        if self.control.hold_inbox.get() {
+            self.control.inbox_in_flight.set(true);
+        }
+        self.control.hold_inbox.get()
+    }
+
+    fn background_inbox_refresh_pending(&self) -> bool {
+        self.control.inbox_in_flight.get()
     }
 
     fn begin_background_archive_walk(&self, reach: ArchiveWalkReach) -> bool {
@@ -336,4 +350,18 @@ fn an_inbox_refresh_during_the_first_walk_lists_no_older_conversation() {
     hub.refresh_live_inbox_at(12);
 
     assert_eq!(listed(&hub), ["19:new"]);
+}
+
+#[test]
+fn the_recheck_waits_while_a_page_one_refresh_is_in_flight() {
+    let (mut hub, control) = walked_org_hub(&["19:new"], &["19:old"]);
+    hub.refresh_live_inbox();
+    control.hold_inbox.set(true);
+    hub.refresh_live_inbox_at(12);
+
+    for _ in 0..300 {
+        shell_tick(&mut hub);
+    }
+
+    assert_eq!(control.started(), 1);
 }
