@@ -165,9 +165,9 @@ fn english_teams_org_row_carries_badge_kind_identity_status_and_capabilities() {
             "Channel".to_string(),
             "Call".to_string(),
             "Presence".to_string(),
-            "CalendarSource".to_string(),
-            "MailSource".to_string(),
-            "MeetingStage".to_string(),
+            "Calendar".to_string(),
+            "Mail".to_string(),
+            "Meeting".to_string(),
         ]
     );
 }

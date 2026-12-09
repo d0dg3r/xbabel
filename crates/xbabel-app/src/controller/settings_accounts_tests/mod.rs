@@ -2,6 +2,7 @@ use super::*;
 use xbabel_store::SqliteHubStore;
 
 mod accounts;
+mod capabilities;
 mod context;
 mod context_2;
 mod reauth;

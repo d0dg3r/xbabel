@@ -5,7 +5,9 @@ use xbabel_sip::sip_secret_key;
 use xbabel_slack::slack_secret_key;
 use xbabel_talk::talk_secret_key;
 
+mod capabilities;
 mod reauthentication;
+pub(crate) use capabilities::{AccountCapability, capability_labels};
 pub use reauthentication::SettingsAccountReauthenticationKind;
 
 /// One **Settings** **Account** row in the Master list.
@@ -1347,12 +1349,7 @@ impl HubController {
             identity,
             status,
             status_text,
-            capability_tags: provider
-                .capability_tags(self.interface_language)
-                .iter()
-                .copied()
-                .map(str::to_string)
-                .collect(),
+            capability_tags: capability_labels(provider.capabilities(), self.interface_language),
         }
     }
 
@@ -1746,66 +1743,6 @@ impl StudioProvider {
             (Self::CardDav, _) => "CardDAV",
             (Self::Plugin, InterfaceLanguage::German) => "IPC-Plugin",
             (Self::Plugin, InterfaceLanguage::English) => "IPC Plugin",
-        }
-    }
-
-    fn capability_tags(self, language: InterfaceLanguage) -> &'static [&'static str] {
-        match (self, language) {
-            (Self::TeamsOrg, InterfaceLanguage::German) => &[
-                "Chat",
-                "Kanal",
-                "Anruf",
-                "Präsenz",
-                "Kalenderquelle",
-                "Mailquelle",
-                "MeetingStage",
-            ],
-            (Self::TeamsOrg, InterfaceLanguage::English) => &[
-                "Chat",
-                "Channel",
-                "Call",
-                "Presence",
-                "CalendarSource",
-                "MailSource",
-                "MeetingStage",
-            ],
-            (Self::TeamsPersonal, InterfaceLanguage::German) => {
-                &["Chat", "MeetingStage", "Kalenderquelle"]
-            }
-            (Self::TeamsPersonal, InterfaceLanguage::English) => {
-                &["Chat", "MeetingStage", "CalendarSource"]
-            }
-            (Self::Google, InterfaceLanguage::German) => &[
-                "Kalenderquelle",
-                "MeetingStage",
-                "Adressbuchquelle",
-                "Mailquelle",
-            ],
-            (Self::Google, InterfaceLanguage::English) => &[
-                "CalendarSource",
-                "MeetingStage",
-                "AddressBookSource",
-                "MailSource",
-            ],
-            (
-                Self::AppleIcloud | Self::Nextcloud | Self::CustomCaldav | Self::Ics,
-                InterfaceLanguage::German,
-            ) => &["Kalenderquelle"],
-            (
-                Self::AppleIcloud | Self::Nextcloud | Self::CustomCaldav | Self::Ics,
-                InterfaceLanguage::English,
-            ) => &["CalendarSource"],
-            (Self::Slack, InterfaceLanguage::German) => &["Chat", "Kanal"],
-            (Self::Slack, InterfaceLanguage::English) => &["Chat", "Channel"],
-            (Self::Matrix, _) => &["Chat"],
-            (Self::Talk, _) => &["Chat", "MeetingStage"],
-            (Self::Sip, InterfaceLanguage::German) => &["Anruf"],
-            (Self::Sip, InterfaceLanguage::English) => &["Call"],
-            (Self::Imap, InterfaceLanguage::German) => &["Mailquelle"],
-            (Self::Imap, InterfaceLanguage::English) => &["MailSource"],
-            (Self::CardDav, InterfaceLanguage::German) => &["Adressbuchquelle"],
-            (Self::CardDav, InterfaceLanguage::English) => &["AddressBookSource"],
-            (Self::Plugin, _) => &["Chat"],
         }
     }
 

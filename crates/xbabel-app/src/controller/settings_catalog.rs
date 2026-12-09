@@ -1,3 +1,4 @@
+use super::settings_accounts::{AccountCapability, capability_labels};
 use super::*;
 
 /// One of the 14 supported onboarding **Provider** modes in the Settings Studio catalog.
@@ -146,7 +147,8 @@ impl HubController {
             badge_code: badge_code.into(),
             badge_accent_hex: badge_accent_hex.into(),
             title,
-            capability_summary: kind.capability_summary(self.interface_language).into(),
+            capability_summary: capability_labels(kind.capabilities(), self.interface_language)
+                .join(" · "),
             security_hint: self.onboarding_security_hint(kind).into(),
             required_fields: kind.required_fields(),
             primary_commit_label: self.onboarding_commit_label(kind).into(),
@@ -253,45 +255,19 @@ impl OnboardingProviderKind {
         }
     }
 
-    fn capability_summary(self, language: InterfaceLanguage) -> &'static str {
-        match (self, language) {
-            (Self::TeamsOrg, InterfaceLanguage::German) => {
-                "Chat · Kanal · Anruf · Präsenz · Kalenderquelle · Mailquelle · MeetingStage"
-            }
-            (Self::TeamsOrg, InterfaceLanguage::English) => {
-                "Chat · Channel · Call · Presence · CalendarSource · MailSource · MeetingStage"
-            }
-            (Self::TeamsPersonal, InterfaceLanguage::German) => {
-                "Chat · MeetingStage · Kalenderquelle"
-            }
-            (Self::TeamsPersonal, InterfaceLanguage::English) => {
-                "Chat · MeetingStage · CalendarSource"
-            }
-            (Self::GoogleWorkspace, InterfaceLanguage::German) => {
-                "Kalenderquelle · MeetingStage · Adressbuchquelle · Mailquelle"
-            }
-            (Self::GoogleWorkspace, InterfaceLanguage::English) => {
-                "CalendarSource · MeetingStage · AddressBookSource · MailSource"
-            }
-            (
-                Self::AppleIcloud | Self::Nextcloud | Self::CustomCaldav | Self::Ics,
-                InterfaceLanguage::German,
-            ) => "Kalenderquelle",
-            (
-                Self::AppleIcloud | Self::Nextcloud | Self::CustomCaldav | Self::Ics,
-                InterfaceLanguage::English,
-            ) => "CalendarSource",
-            (Self::Slack, InterfaceLanguage::German) => "Chat · Kanal",
-            (Self::Slack, InterfaceLanguage::English) => "Chat · Channel",
-            (Self::Matrix, _) => "Chat",
-            (Self::NextcloudTalk, _) => "Chat · MeetingStage",
-            (Self::SipVoip, InterfaceLanguage::German) => "Anruf",
-            (Self::SipVoip, InterfaceLanguage::English) => "Call",
-            (Self::Imap, InterfaceLanguage::German) => "Mailquelle",
-            (Self::Imap, InterfaceLanguage::English) => "MailSource",
-            (Self::CardDav, InterfaceLanguage::German) => "Adressbuchquelle",
-            (Self::CardDav, InterfaceLanguage::English) => "AddressBookSource",
-            (Self::IpcPlugin, _) => "Chat",
+    fn capabilities(self) -> &'static [AccountCapability] {
+        use AccountCapability::*;
+        match self {
+            Self::TeamsOrg => &[Chat, Channel, Call, Presence, Calendar, Mail, Meeting],
+            Self::TeamsPersonal => &[Chat, Meeting, Calendar],
+            Self::GoogleWorkspace => &[Calendar, Meeting, AddressBook, Mail],
+            Self::AppleIcloud | Self::Nextcloud | Self::CustomCaldav | Self::Ics => &[Calendar],
+            Self::Slack => &[Chat, Channel],
+            Self::Matrix | Self::IpcPlugin => &[Chat],
+            Self::NextcloudTalk => &[Chat, Meeting],
+            Self::SipVoip => &[Call],
+            Self::Imap => &[Mail],
+            Self::CardDav => &[AddressBook],
         }
     }
 
@@ -378,6 +354,22 @@ mod tests {
     }
 
     #[test]
+    fn english_google_catalog_tile_lists_plain_word_capabilities() {
+        let store = SqliteHubStore::open_in_memory().expect("store");
+        let mut hub = HubController::boot(HubConfig::default(), Box::new(store)).expect("boot");
+        hub.resolve_interface_language("en");
+        let google = hub
+            .settings_onboarding_catalog()
+            .into_iter()
+            .find(|entry| entry.kind == OnboardingProviderKind::GoogleWorkspace)
+            .expect("Google");
+        assert_eq!(
+            google.capability_summary,
+            "Calendar · Meeting · Address book · Mail"
+        );
+    }
+
+    #[test]
     fn settings_onboarding_catalog_entries_carry_badge_summary_hint_fields_and_commit_label() {
         let store = SqliteHubStore::open_in_memory().expect("store");
         let mut hub = HubController::boot(HubConfig::default(), Box::new(store)).expect("boot");
@@ -392,7 +384,7 @@ mod tests {
         assert_eq!(teams.badge_accent_hex, "#3B49DF");
         assert_eq!(teams.title, "Teams Org");
         assert!(teams.capability_summary.contains("Chat"));
-        assert!(teams.capability_summary.contains("MeetingStage"));
+        assert!(teams.capability_summary.contains("Meeting"));
         assert!(teams.security_hint.contains("OS keyring"));
         assert_eq!(
             teams.required_fields,
