@@ -847,7 +847,7 @@ impl HubController {
                 Ok(list) => list,
                 Err(err) => {
                     self.note_teams_chat_token_failure(&account_id, &err);
-                    errors.push(err);
+                    errors.push((account_id, err));
                     continue;
                 }
             };
@@ -855,7 +855,7 @@ impl HubController {
                 continue;
             }
             if let Some(message) = list_error {
-                errors.push(message);
+                errors.push((account_id.clone(), message));
             } else {
                 self.note_teams_chat_list_recovered(&account_id);
             }
@@ -895,7 +895,7 @@ impl HubController {
                     if err.is_gated() {
                         self.replace_account_channels(&account_id, Vec::new());
                     } else {
-                        errors.push(err.message);
+                        errors.push((account_id.clone(), err.message));
                     }
                 }
             }
@@ -906,9 +906,10 @@ impl HubController {
             }
         }
         if saw_listed {
-            self.chat_error = errors
-                .into_iter()
-                .next()
+            let first = errors.into_iter().next();
+            self.status_error_origin.inbox = first.clone();
+            self.chat_error = first
+                .map(|(_, message)| message)
                 .or_else(|| self.teams_start_errors.values().next().cloned())
                 .or(presence_rejection);
         }

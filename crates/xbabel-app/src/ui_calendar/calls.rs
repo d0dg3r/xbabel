@@ -194,13 +194,13 @@ impl XbabelHubView {
             .h_full()
             .min_h_0()
             .min_w_0()
-            .children(self.hub.shown_status_error().map(|err| {
+            .children(self.hub.shown_status_error().map(|sentence| {
                 div()
                     .px(px(20.))
                     .pt(px(10.))
                     .text_xs()
                     .text_color(surface_rgba(error.color))
-                    .child(self.hub.settings_shown_message(err))
+                    .child(sentence)
             }))
             .child(if let Some(prompt) = self.hub.jitsi_join_prompt() {
                 // A native Jitsi join waits for its password or its host.

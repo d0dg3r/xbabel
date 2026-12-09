@@ -290,11 +290,11 @@ impl XbabelHubView {
                             .child(entry.open_label),
                     )
             }))
-            .children(self.hub.shown_status_error().map(|err| {
+            .children(self.hub.shown_status_error().map(|sentence| {
                 div()
                     .text_xs()
                     .text_color(surface_rgba(error.color))
-                    .child(self.hub.settings_shown_message(err))
+                    .child(sentence)
             }))
             .when(!typing.is_empty(), |col| {
                 col.child(Self::shell_text(

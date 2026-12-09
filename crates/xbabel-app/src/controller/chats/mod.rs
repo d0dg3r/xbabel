@@ -423,6 +423,10 @@ mod hub_tray;
 mod jitsi_meeting_chat;
 mod open_conversation;
 mod open_send;
+mod status_error;
+
+pub use status_error::StatusErrorKind;
+pub(super) use status_error::StatusErrorOrigin;
 
 fn chat_list_time(epoch_secs: Option<i64>) -> String {
     epoch_secs

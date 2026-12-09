@@ -1,0 +1,102 @@
+//! The status error above Chats, Calls and the **Call** cockpit: one sentence per failure kind.
+//! The raw **Provider** or browser text stays here for the log; the screen never shows it.
+
+use super::*;
+use crate::controller::session_lifecycle::{
+    teams_browser_gap_needs_sign_in, teams_no_fresh_token_needs_sign_in,
+};
+
+/// What failed, as far as the Hub can tell from where the error was set.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum StatusErrorKind {
+    DirectorySearchFailed,
+    InboxFailed,
+    /// The Teams page is gone or holds no fresh token: only a new sign-in helps.
+    SignInNeeded,
+}
+
+/// Which **Account** each status error came from.
+#[derive(Debug, Default)]
+pub(in crate::controller) struct StatusErrorOrigin {
+    pub(super) directory_account: Option<AccountId>,
+    /// The raw inbox text the last refresh set, and the **Account** whose list failed.
+    pub(super) inbox: Option<(AccountId, String)>,
+    /// The raw text of the last failed Teams session, and its **Account**.
+    pub(in crate::controller) session: Option<(AccountId, String)>,
+    /// The raw text the log saw last, so a steady error is written once, not every tick.
+    logged: Option<String>,
+    #[cfg(test)]
+    log_count: u64,
+}
+
+impl HubController {
+    /// Calls and Chats show a directory search failure ahead of an inbox error.
+    pub fn shown_status_error(&self) -> Option<String> {
+        if self.directory_search_error().is_some() {
+            let provider =
+                self.status_error_provider(self.status_error_origin.directory_account.as_ref());
+            return Some(
+                self.status_error_sentence(StatusErrorKind::DirectorySearchFailed, &provider),
+            );
+        }
+        let message = self.chat_error()?;
+        if teams_browser_gap_needs_sign_in(message) || teams_no_fresh_token_needs_sign_in(message) {
+            let provider = self.status_error_provider(None);
+            return Some(self.status_error_sentence(StatusErrorKind::SignInNeeded, &provider));
+        }
+        let origin = &self.status_error_origin;
+        if let Some((account_id, _)) = [&origin.inbox, &origin.session]
+            .into_iter()
+            .flatten()
+            .find(|(_, raw)| raw == message)
+        {
+            let provider = self.status_error_provider(Some(account_id));
+            return Some(self.status_error_sentence(StatusErrorKind::InboxFailed, &provider));
+        }
+        Some(self.settings_shown_message(message))
+    }
+
+    /// The one-second tick writes the raw text to the log when it changes; the screen never shows it.
+    pub(crate) fn log_status_error_change(&mut self) {
+        let raw = self
+            .directory_search_error
+            .clone()
+            .or_else(|| self.chat_error.clone());
+        if raw == self.status_error_origin.logged {
+            return;
+        }
+        if let Some(raw) = &raw {
+            // The Hub has no logger; stderr is the diagnostics log (like the frame probe).
+            eprintln!("xbabel-status-error {raw}");
+            #[cfg(test)]
+            {
+                self.status_error_origin.log_count += 1;
+            }
+        }
+        self.status_error_origin.logged = raw;
+    }
+
+    #[cfg(test)]
+    pub(crate) fn status_error_log_count(&self) -> u64 {
+        self.status_error_origin.log_count
+    }
+
+    /// The **Provider** in plain words: both Teams kinds read «Teams».
+    fn status_error_provider(&self, account_id: Option<&AccountId>) -> String {
+        let Some(account_id) = account_id else {
+            return "Teams".to_string();
+        };
+        match self.provider_of_account(account_id) {
+            ProviderKind::TeamsOrg | ProviderKind::TeamsPersonal => "Teams".to_string(),
+            ProviderKind::Slack => "Slack".to_string(),
+            ProviderKind::Matrix => "Matrix".to_string(),
+            ProviderKind::NextcloudTalk => "Nextcloud Talk".to_string(),
+            ProviderKind::Sip => "SIP".to_string(),
+            ProviderKind::Jitsi => "Jitsi".to_string(),
+            ProviderKind::GoogleMeet => "Google Meet".to_string(),
+            ProviderKind::Zoom => "Zoom".to_string(),
+            ProviderKind::BigBlueButton => "BigBlueButton".to_string(),
+            ProviderKind::ExternalPlugin(name) => name,
+        }
+    }
+}

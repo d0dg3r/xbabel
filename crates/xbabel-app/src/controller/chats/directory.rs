@@ -74,7 +74,7 @@ impl HubController {
             })
             .collect();
         let mut combined_hits = Vec::new();
-        let mut first_error: Option<ProviderError> = None;
+        let mut first_error: Option<(AccountId, ProviderError)> = None;
         for account_id in matching_accounts {
             let Some(provider) = self
                 .chat_providers
@@ -95,19 +95,23 @@ impl HubController {
                     if err.kind != xbabel_core::ProviderErrorKind::Unsupported
                         && first_error.is_none()
                     {
-                        first_error = Some(err);
+                        first_error = Some((account_id.clone(), err));
                     }
                 }
             }
         }
         if combined_hits.is_empty()
-            && let Some(err) = first_error
+            && let Some((account_id, err)) = first_error
         {
+            self.status_error_origin.directory_account = Some(account_id);
             self.directory_search_error = Some(err.message.clone());
             return Err(err);
         }
         self.directory_hits = combined_hits;
-        self.directory_search_error = first_error.map(|err| err.message);
+        if let Some((account_id, _)) = &first_error {
+            self.status_error_origin.directory_account = Some(account_id.clone());
+        }
+        self.directory_search_error = first_error.map(|(_, err)| err.message);
         Ok(self.visible_directory_dropdown_rows())
     }
 
@@ -198,6 +202,7 @@ impl HubController {
                     if err.kind != xbabel_core::ProviderErrorKind::Unsupported
                         && self.directory_hits.is_empty()
                     {
+                        self.status_error_origin.directory_account = Some(account_id.clone());
                         self.directory_search_error = Some(err.message);
                     }
                 }

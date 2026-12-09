@@ -5,6 +5,7 @@ mod copy_hub;
 mod copy_hub_2;
 mod copy_hub_3;
 mod copy_jitsi;
+mod copy_status_error;
 mod copy_teams;
 
 use super::*;

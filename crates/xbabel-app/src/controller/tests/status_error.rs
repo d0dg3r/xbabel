@@ -1,0 +1,185 @@
+//! Chats, Calls and the Call cockpit show one localized sentence per failure kind.
+//! The raw **Provider** text stays in the log.
+
+use super::*;
+use xbabel_teams::org_chat::TeamsOrgLibraryChat;
+
+const RAW_SEARCH: &str = "no fresh token for https://graph.microsoft.com/User.Read";
+
+fn teams_hub_with_directory_error(language: InterfaceLanguage) -> HubController {
+    let store = SqliteHubStore::open_in_memory().expect("store");
+    let mut hub = HubController::boot(dual_teams_hub_config(), Box::new(store)).expect("boot");
+    hub.set_interface_language(language).expect("language");
+    hub.attach_org_library_chat(
+        TeamsOrgLibraryChat::connected(AccountId("teams-org".into()), Vec::new())
+            .with_directory_search_error(RAW_SEARCH),
+    );
+    let _ = hub.search_directory_in_context("Ada");
+    hub
+}
+
+#[test]
+fn directory_search_failure_shows_a_german_sentence_without_the_raw_text() {
+    let hub = teams_hub_with_directory_error(InterfaceLanguage::German);
+
+    assert_eq!(
+        hub.shown_status_error().as_deref(),
+        Some(
+            "Die Personensuche von Teams antwortet gerade nicht. Chats und Anrufe funktionieren weiter."
+        )
+    );
+}
+
+#[test]
+fn directory_search_failure_shows_an_english_sentence_without_the_raw_text() {
+    let hub = teams_hub_with_directory_error(InterfaceLanguage::English);
+
+    assert_eq!(
+        hub.shown_status_error().as_deref(),
+        Some("Teams people search is not answering right now. Chats and calls still work.")
+    );
+}
+
+const RAW_INBOX: &str = "browser protocol error: page script failed: SecurityError: Failed to read the 'localStorage' property from 'Window'\n    at <anonymous>:127:4";
+
+struct ListFailsChat {
+    account_id: AccountId,
+}
+
+impl ChatProvider for ListFailsChat {
+    fn account_id(&self) -> &AccountId {
+        &self.account_id
+    }
+    fn session_health(&self) -> SessionHealth {
+        SessionHealth::Connected
+    }
+    fn list_conversations(&self) -> Result<Vec<ConversationSummary>, ProviderError> {
+        Err(ProviderError::new(RAW_INBOX))
+    }
+    fn latest_messages(&self, _: &str) -> Result<Vec<ChatLine>, ProviderError> {
+        Ok(Vec::new())
+    }
+    fn send_text(&mut self, _: &str, _: &str) -> Result<(), ProviderError> {
+        Ok(())
+    }
+    fn mark_read(&mut self, _: &str) -> Result<(), ProviderError> {
+        Ok(())
+    }
+}
+
+fn teams_hub_with_inbox_error(language: InterfaceLanguage) -> HubController {
+    let store = SqliteHubStore::open_in_memory().expect("store");
+    let mut hub = HubController::boot(dual_teams_hub_config(), Box::new(store)).expect("boot");
+    hub.set_interface_language(language).expect("language");
+    hub.attach_chat_provider(Box::new(ListFailsChat {
+        account_id: AccountId("teams-org".into()),
+    }));
+    hub.refresh_live_inbox();
+    hub
+}
+
+#[test]
+fn inbox_failure_shows_a_german_sentence_without_the_raw_text() {
+    let hub = teams_hub_with_inbox_error(InterfaceLanguage::German);
+
+    assert_eq!(
+        hub.shown_status_error().as_deref(),
+        Some(
+            "Die Chats von Teams lassen sich gerade nicht laden. Bereits geladene Chats und Anrufe bleiben verfügbar."
+        )
+    );
+}
+
+#[test]
+fn inbox_failure_shows_an_english_sentence_without_the_raw_text() {
+    let hub = teams_hub_with_inbox_error(InterfaceLanguage::English);
+
+    assert_eq!(
+        hub.shown_status_error().as_deref(),
+        Some("Teams chats cannot load right now. Chats already loaded and calls stay available.")
+    );
+}
+
+const RAW_TAB_GONE: &str = "no open Teams or Outlook tab in the browser";
+
+fn teams_hub_whose_session_lost_its_tab(language: InterfaceLanguage) -> HubController {
+    let store = SqliteHubStore::open_in_memory().expect("store");
+    let mut hub = HubController::boot(dual_teams_hub_config(), Box::new(store)).expect("boot");
+    hub.set_interface_language(language).expect("language");
+    hub.apply_live_teams_event(LiveTeamsEvent::SessionFailed {
+        account_id: AccountId("teams-org".into()),
+        message: RAW_TAB_GONE.to_string(),
+    });
+    hub
+}
+
+#[test]
+fn a_teams_session_without_its_tab_shows_the_german_sign_in_sentence() {
+    let hub = teams_hub_whose_session_lost_its_tab(InterfaceLanguage::German);
+
+    assert_eq!(
+        hub.shown_status_error().as_deref(),
+        Some("Teams braucht eine neue Anmeldung. Bereits geladene Chats bleiben sichtbar.")
+    );
+}
+
+#[test]
+fn a_teams_session_without_its_tab_shows_the_english_sign_in_sentence() {
+    let hub = teams_hub_whose_session_lost_its_tab(InterfaceLanguage::English);
+
+    assert_eq!(
+        hub.shown_status_error().as_deref(),
+        Some("Teams needs you to sign in again. Chats already loaded stay visible.")
+    );
+}
+
+#[test]
+fn a_failed_teams_session_shows_the_inbox_sentence_without_the_browser_text() {
+    let store = SqliteHubStore::open_in_memory().expect("store");
+    let mut hub = HubController::boot(dual_teams_hub_config(), Box::new(store)).expect("boot");
+    hub.set_interface_language(InterfaceLanguage::English)
+        .expect("language");
+    hub.apply_live_teams_event(LiveTeamsEvent::SessionFailed {
+        account_id: AccountId("teams-org".into()),
+        message: RAW_INBOX.to_string(),
+    });
+
+    assert_eq!(
+        hub.shown_status_error().as_deref(),
+        Some("Teams chats cannot load right now. Chats already loaded and calls stay available.")
+    );
+}
+
+#[test]
+fn a_directory_search_failure_shows_ahead_of_an_inbox_failure() {
+    let store = SqliteHubStore::open_in_memory().expect("store");
+    let mut hub = HubController::boot(dual_teams_hub_config(), Box::new(store)).expect("boot");
+    hub.set_interface_language(InterfaceLanguage::English)
+        .expect("language");
+    hub.attach_org_library_chat(
+        TeamsOrgLibraryChat::connected(AccountId("teams-org".into()), Vec::new())
+            .with_directory_search_error(RAW_SEARCH),
+    );
+    hub.attach_chat_provider(Box::new(ListFailsChat {
+        account_id: AccountId("teams-personal".into()),
+    }));
+    hub.refresh_live_inbox();
+    let _ = hub.search_directory_in_context("Ada");
+    assert!(hub.chat_error().is_some());
+
+    assert_eq!(
+        hub.shown_status_error().as_deref(),
+        Some("Teams people search is not answering right now. Chats and calls still work.")
+    );
+}
+
+#[test]
+fn the_raw_status_error_is_logged_once_per_change_not_every_tick() {
+    let mut hub = teams_hub_with_inbox_error(InterfaceLanguage::English);
+
+    hub.refresh_stream(12);
+    hub.refresh_search();
+    hub.refresh_stream(12);
+
+    assert_eq!(hub.status_error_log_count(), 1);
+}
