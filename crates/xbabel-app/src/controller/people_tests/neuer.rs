@@ -7,12 +7,12 @@ fn neuer_chat_stays_on_chats_and_calls_and_is_absent_on_groups_and_channels() {
     hub.set_section(HubSection::Chats);
     hub.begin_neuer_chat();
     assert!(hub.neuer_chat_card_open());
-    hub.cancel_neuer_chat();
+    hub.close_neuer_chat();
 
     hub.set_section(HubSection::Calls);
     hub.begin_neuer_chat();
     assert!(hub.neuer_chat_card_open());
-    hub.cancel_neuer_chat();
+    hub.close_neuer_chat();
 
     hub.set_section(HubSection::Groups);
     hub.begin_neuer_chat();
@@ -219,7 +219,7 @@ fn one_chat_path_opens_the_existing_conversation_and_ends_neuer_chat() {
 }
 
 #[test]
-fn cancel_neuer_chat_restores_the_conversation_list_and_writes_nothing() {
+fn close_neuer_chat_restores_the_conversation_list_and_writes_nothing() {
     use xbabel_core::{ConversationKind, ConversationSummary, DirectoryPerson};
     use xbabel_teams::org_chat::TeamsOrgLibraryChat;
 
@@ -283,7 +283,7 @@ fn cancel_neuer_chat_restores_the_conversation_list_and_writes_nothing() {
         NeuerChatRow::Directory { directory_person, .. } if directory_person.display_name == "Nia"
     )));
 
-    hub.cancel_neuer_chat();
+    hub.close_neuer_chat();
 
     assert!(!hub.neuer_chat_card_open());
     assert_eq!(hub.neuer_chat_text(), "");

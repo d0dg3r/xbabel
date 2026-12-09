@@ -8,8 +8,8 @@ impl HubController {
         self.neuer_chat_open
     }
 
-    /// Close the card. Writes no **Person** and no **AddressBookSource**.
-    pub fn cancel_neuer_chat(&mut self) {
+    /// Close the card and clear its query. Writes no **Person** and no **AddressBookSource**.
+    pub fn close_neuer_chat(&mut self) {
         self.neuer_chat_open = false;
         self.search.set_neuer_chat_text("");
         self.search.store_neuer_chat(Vec::new());
@@ -90,5 +90,19 @@ mod tests {
         assert!(hub.neuer_chat_card_open());
         assert_eq!(hub.chat_list_rows(), rows_before);
         assert_eq!(rows_before[0].title, "Existing");
+    }
+
+    #[test]
+    fn closing_the_new_chat_card_clears_its_query() {
+        let mut hub = hub_with_one_direct_and_nia_in_the_directory();
+        hub.begin_neuer_chat();
+        hub.set_neuer_chat_text("Nia");
+        assert!(!hub.neuer_chat_rows().is_empty());
+
+        hub.close_neuer_chat();
+
+        assert!(!hub.neuer_chat_card_open());
+        assert_eq!(hub.neuer_chat_text(), "");
+        assert!(hub.neuer_chat_rows().is_empty());
     }
 }

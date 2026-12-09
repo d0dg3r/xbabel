@@ -185,7 +185,7 @@ impl XbabelHubView {
                                     surface::ShellAction::Back,
                                     &paints,
                                     |this, _, cx| {
-                                        this.hub.cancel_neuer_chat();
+                                        this.hub.close_neuer_chat();
                                         cx.notify();
                                     },
                                     cx,
