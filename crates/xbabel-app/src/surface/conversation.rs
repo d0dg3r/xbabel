@@ -245,3 +245,16 @@ pub fn stream_message_rendered_lines(body: &str) -> usize {
 pub fn stream_message_folds(body: &str) -> bool {
     stream_message_rendered_lines(body) > stream_message_fold().max_lines
 }
+
+/// Largest box an image in the stream may take.
+pub const STREAM_IMAGE_MAX_WIDTH_PX: f32 = 480.0;
+pub const STREAM_IMAGE_MAX_HEIGHT_PX: f32 = 360.0;
+
+/// The whole image at its own aspect ratio, scaled down to fit 480 × 360 and never scaled up.
+pub fn stream_image_size(width: u32, height: u32) -> (f32, f32) {
+    let (w, h) = (width.max(1) as f32, height.max(1) as f32);
+    let scale = (STREAM_IMAGE_MAX_WIDTH_PX / w)
+        .min(STREAM_IMAGE_MAX_HEIGHT_PX / h)
+        .min(1.0);
+    (w * scale, h * scale)
+}
