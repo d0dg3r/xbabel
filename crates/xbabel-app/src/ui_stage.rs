@@ -129,20 +129,7 @@ impl XbabelHubView {
         }
         let local_hour = Local::now().hour() as u8;
         self.hub.poll_teams_sessions();
-        for spec in self.hub.teams_session_specs() {
-            if self
-                .hub
-                .teams_runtime()
-                .launch_mode(&spec.account_id)
-                .is_some()
-            {
-                let health = self
-                    .hub
-                    .teams_runtime_mut()
-                    .session_health(&spec.account_id);
-                self.hub.observe_session_health(&spec.account_id, health);
-            }
-        }
+        self.hub.refresh_teams_session_health();
         self.hub.refresh_teams_graph_tokens();
         self.hub.refresh_live_inbox_at(local_hour);
         let banner_before = self

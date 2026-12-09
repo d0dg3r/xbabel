@@ -70,3 +70,15 @@ fn a_session_probe_still_running_is_not_started_a_second_time() {
 
     assert_eq!(session.reader.probes(), 1);
 }
+
+#[test]
+fn the_shell_leaves_the_session_health_probe_to_the_hub() {
+    let ui_stage = include_str!("../../ui_stage.rs");
+    let round = ui_stage
+        .split("fn poll_and_notify_reminders")
+        .nth(1)
+        .expect("15-second round");
+
+    assert!(round.contains("self.hub.refresh_teams_session_health()"));
+    assert!(!round.contains("teams_runtime"));
+}

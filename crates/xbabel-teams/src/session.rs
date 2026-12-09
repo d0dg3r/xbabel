@@ -551,12 +551,6 @@ impl TeamsSessionManager {
         teams_session_profile_dir(&self.profiles_root, spec)
     }
 
-    pub fn session_health(&mut self, account_id: &AccountId) -> SessionHealth {
-        self.probe(account_id)
-            .map(|p| p.session_health())
-            .unwrap_or(SessionHealth::Offline)
-    }
-
     pub fn stop_session(&mut self, account_id: &AccountId) {
         if let Some(mut session) = self.sessions.remove(account_id) {
             session.child.stop();
