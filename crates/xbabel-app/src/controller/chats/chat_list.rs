@@ -657,12 +657,16 @@ impl HubController {
 
     /// The one-second tick refreshes the stream. It does not see a page number.
     pub fn refresh_stream(&mut self, local_hour: u8) -> bool {
-        self.apply_background_inbox_refresh(local_hour)
+        let changed = self.apply_background_inbox_refresh(local_hour);
+        self.log_status_error_change();
+        changed
     }
 
     /// The one-second tick refreshes the active search the shared field reads.
     pub fn refresh_search(&mut self) -> bool {
-        self.apply_background_directory_search()
+        let changed = self.apply_background_directory_search();
+        self.log_status_error_change();
+        changed
     }
 
     #[cfg_attr(not(test), allow(dead_code))]

@@ -149,3 +149,37 @@ fn a_failed_teams_session_shows_the_inbox_sentence_without_the_browser_text() {
         Some("Teams chats cannot load right now. Chats already loaded and calls stay available.")
     );
 }
+
+#[test]
+fn a_directory_search_failure_shows_ahead_of_an_inbox_failure() {
+    let store = SqliteHubStore::open_in_memory().expect("store");
+    let mut hub = HubController::boot(dual_teams_hub_config(), Box::new(store)).expect("boot");
+    hub.set_interface_language(InterfaceLanguage::English)
+        .expect("language");
+    hub.attach_org_library_chat(
+        TeamsOrgLibraryChat::connected(AccountId("teams-org".into()), Vec::new())
+            .with_directory_search_error(RAW_SEARCH),
+    );
+    hub.attach_chat_provider(Box::new(ListFailsChat {
+        account_id: AccountId("teams-personal".into()),
+    }));
+    hub.refresh_live_inbox();
+    let _ = hub.search_directory_in_context("Ada");
+    assert!(hub.chat_error().is_some());
+
+    assert_eq!(
+        hub.shown_status_error().as_deref(),
+        Some("Teams people search is not answering right now. Chats and calls still work.")
+    );
+}
+
+#[test]
+fn the_raw_status_error_is_logged_once_per_change_not_every_tick() {
+    let mut hub = teams_hub_with_inbox_error(InterfaceLanguage::English);
+
+    hub.refresh_stream(12);
+    hub.refresh_search();
+    hub.refresh_stream(12);
+
+    assert_eq!(hub.status_error_log_count(), 1);
+}
