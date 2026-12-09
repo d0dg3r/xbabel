@@ -94,6 +94,8 @@ pub struct TranscriptionConfig {
     pub request_language: Option<String>,
     /// «Transkript schreiben»: `on_click`; `None` is right after the **Call**.
     pub write_mode: Option<String>,
+    /// «Aufbewahren» in days; `None` is «Immer».
+    pub retention_days: Option<u16>,
 }
 
 /// The default model folder: the **Hub**'s user data directory, subfolder `models`.

@@ -402,6 +402,11 @@ impl HubController {
         Some(lines.join("\n"))
     }
 
+    /// Every stored **Transcript**, oldest first.
+    pub(super) fn stored_transcripts(&self) -> &[Transcript] {
+        &self.call_transcripts.stored
+    }
+
     /// Deletes a **Transcript** from the store and the **Conversation**.
     pub fn delete_transcript(&mut self, id: i64) -> Result<(), StoreError> {
         self.store.delete_transcript(id)?;

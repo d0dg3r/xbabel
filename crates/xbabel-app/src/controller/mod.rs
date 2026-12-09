@@ -220,6 +220,7 @@ pub struct HubController {
     config_path: Option<PathBuf>,
     /// Model files of «Transkription»: hashes, picks, folder, downloads.
     transcript_models: settings_transcript::TranscriptModels,
+    transcript_keeping: settings_transcript::TranscriptKeeping,
     /// Capture, speech runs and stored **Transcript**s of native **Call**s.
     call_transcripts: call_transcript::CallTranscripts,
     store: Box<dyn HubStore>,
@@ -579,6 +580,7 @@ impl HubController {
             config,
             config_path,
             transcript_models: settings_transcript::TranscriptModels::new(),
+            transcript_keeping: Default::default(),
             call_transcripts,
             store,
             secrets: secret_presence::PresenceCachedSecrets::new(secrets),
