@@ -90,11 +90,15 @@ impl HubController {
 
     /// The password for the locked room: retry the native join with it. Held in memory only.
     pub fn submit_jitsi_password(&mut self, password: &str) -> Result<(), ProviderError> {
-        let url = self
+        let Some(url) = self
             .jitsi_fallback
             .as_ref()
             .map(|stage| stage.link.url.clone())
-            .unwrap_or_default();
+        else {
+            return Err(ProviderError::new(
+                self.jitsi_password_without_meeting_message(),
+            ));
+        };
         self.join_jitsi(&url, Some(password))?;
         self.jitsi_wait = None;
         Ok(())

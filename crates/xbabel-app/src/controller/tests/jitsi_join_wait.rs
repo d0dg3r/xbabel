@@ -336,3 +336,15 @@ fn the_shell_tick_retries_the_join_while_waiting_for_the_host() {
 
     assert_eq!(j.joins.borrow().len(), joins + 1);
 }
+
+#[test]
+fn a_password_with_no_meeting_waiting_for_it_is_refused_and_joins_nothing() {
+    let mut j = joined();
+    j.refuse(MeetingRefusal::PasswordRequired);
+    j.hub.cancel_jitsi_join();
+
+    let submitted = j.hub.submit_jitsi_password("s3cret");
+
+    assert!(submitted.is_err());
+    assert_eq!(j.joins.borrow().clone(), vec![JITSI_URL.to_string()]);
+}

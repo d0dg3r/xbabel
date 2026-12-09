@@ -12,3 +12,7 @@
 - [x] **Hub**: `PasswordRequired` puts the attempt into a password-prompt state instead of opening the **MeetingStage**; submitting retries natively with that password, a wrong one prompts again, and cancelling leaves no live **Call** and no **MeetingStage**.
 - [x] **Hub**: `WaitingForHost` shows the waiting state and retries on an interval until the join succeeds or the user cancels; the **MeetingStage** stays inactive.
 - [x] `ui_call_cockpit/mod.rs` renders the password field and the waiting state from the **Hub**, with bilingual catalog labels; `main.rs` wires submit and cancel. The password is held in memory only.
+
+## Comments
+
+- Review fix: `submit_jitsi_password` with no meeting waiting for it returns a bilingual error (`jitsi_password_without_meeting_message` in the new catalog file `copy_jitsi.rs`) instead of joining `""` (`a_password_with_no_meeting_waiting_for_it_is_refused_and_joins_nothing`).
