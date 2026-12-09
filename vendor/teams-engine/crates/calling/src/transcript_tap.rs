@@ -175,4 +175,14 @@ mod tests {
         tap.push(&[1000; 480], 48_000);
         assert_eq!(tap.take(), vec![0; 160]);
     }
+
+    #[test]
+    fn a_full_tap_stops_at_its_cap() {
+        let tap = TranscriptTap::with_cap(200);
+        tap.start();
+        tap.push(&[1000; 480], 48_000);
+        tap.push(&[1000; 480], 48_000);
+        tap.push(&[1000; 480], 48_000);
+        assert_eq!((tap.take().len(), tap.is_on()), (200, false));
+    }
 }
