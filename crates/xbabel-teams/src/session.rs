@@ -499,6 +499,35 @@ impl TeamsSessionManager {
         self.session_probes.insert(account_id.clone(), probe);
     }
 
+    /// A background health probe for this **Account** has not finished yet.
+    pub fn session_probe_pending(&self, account_id: &AccountId) -> bool {
+        self.session_probes
+            .get(account_id)
+            .is_some_and(|probe| !probe.is_finished())
+    }
+
+    /// The health probes that finished since the last take. Never waits.
+    pub fn take_session_probes(
+        &mut self,
+    ) -> Vec<(AccountId, Result<TeamsSessionProbe, ProviderError>)> {
+        let finished: Vec<AccountId> = self
+            .session_probes
+            .iter()
+            .filter(|(_, probe)| probe.is_finished())
+            .map(|(account_id, _)| account_id.clone())
+            .collect();
+        finished
+            .into_iter()
+            .filter_map(|account_id| {
+                let probe = self.session_probes.remove(&account_id)?;
+                let result = probe
+                    .join()
+                    .unwrap_or_else(|_| Err(ProviderError::new("Teams-Probe abgebrochen")));
+                Some((account_id, result))
+            })
+            .collect()
+    }
+
     pub fn probe(&mut self, account_id: &AccountId) -> Result<TeamsSessionProbe, ProviderError> {
         let port = self
             .sessions
