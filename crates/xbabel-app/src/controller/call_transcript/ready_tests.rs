@@ -30,3 +30,10 @@ fn notifications_off_raise_no_transkript_bereit() {
     written(&mut call);
     assert_eq!(call.hub.take_transcript_ready_notice(12), None);
 }
+
+#[test]
+fn work_quiet_hours_silence_transkript_bereit() {
+    let mut call = in_call(ungated());
+    written(&mut call);
+    assert_eq!(call.hub.take_transcript_ready_notice(22), None);
+}

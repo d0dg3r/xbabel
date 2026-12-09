@@ -24,8 +24,7 @@ impl HubController {
             .iter()
             .find(|account| account.id == account_id)
             .map_or(ContextKind::Work, |account| account.context);
-        let _ = (context, local_hour);
-        if !self.hub_notification_sound() {
+        if !self.hub_notification_sound() || !self.quiet_allows(context, local_hour) {
             return None;
         }
         let body = self
