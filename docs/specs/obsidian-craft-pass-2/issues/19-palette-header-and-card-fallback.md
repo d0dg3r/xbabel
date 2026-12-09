@@ -4,7 +4,7 @@
 
 **Blocked by:** None
 
-**Status:** ready-for-agent
+**Status:** claimed
 
 **Touches:** `crates/xbabel-app/src/ui_palette.rs`, a `surface` sibling for the palette header geometry (`crates/xbabel-app/src/surface/mod.rs` is near its ceiling), `crates/xbabel-app/src/ui_calendar/chat_thread.rs`, `crates/xbabel-app/src/controller/catalog/conversation_view.rs`
 
