@@ -1,3 +1,4 @@
+use super::settings_transcript::{transcript_field_labels, transcript_settings_fields};
 use super::*;
 use crate::surface::{SettingsPageArrangement, SettingsSurfacePage, settings_page_arrangement};
 
@@ -12,6 +13,7 @@ pub enum SettingsArea {
     NewsFeeds,
     Hub,
     Babelfish,
+    Transcription,
     HubBackup,
 }
 
@@ -28,6 +30,7 @@ impl SettingsArea {
             Self::NewsFeeds => LucideIcon::Rss,
             Self::Hub => LucideIcon::Settings,
             Self::Babelfish => LucideIcon::Sparkles,
+            Self::Transcription => LucideIcon::AudioLines,
             Self::HubBackup => LucideIcon::FileText,
         }
     }
@@ -57,6 +60,20 @@ pub enum SettingsField {
     BabelfishOllamaUrl,
     BabelfishModel,
     BabelfishTranslateDefault,
+    TranscriptionEnabled,
+    TranscriptionModel,
+    TranscriptionModelFolder,
+    TranscriptionModelFile,
+    TranscriptionCompute,
+    TranscriptionCpuCores,
+    TranscriptionLanguage,
+    TranscriptionStartMode,
+    TranscriptionFallback,
+    TranscriptionRequestLanguage,
+    TranscriptionWriteMode,
+    TranscriptionRetention,
+    TranscriptionAccounts,
+    TranscriptionStorage,
     HubBackupName,
     HubBackupPassphrase,
     HubBackupPassphraseAgain,
@@ -217,6 +234,7 @@ impl HubController {
                 subtitle: babelfish_subtitle.into(),
                 count_badge: babelfish_badge,
             },
+            self.transcript_settings_area_entry(),
             SettingsAreaEntry {
                 area: SettingsArea::HubBackup,
                 name: backup.into(),
@@ -234,7 +252,8 @@ impl HubController {
             SettingsArea::Notifications
             | SettingsArea::Startup
             | SettingsArea::Sync
-            | SettingsArea::NewsFeeds => {
+            | SettingsArea::NewsFeeds
+            | SettingsArea::Transcription => {
                 return SettingsPageShape::Flat;
             }
             SettingsArea::Hub | SettingsArea::Babelfish | SettingsArea::HubBackup => {
@@ -299,6 +318,7 @@ impl HubController {
                 SettingsField::BabelfishModel,
                 SettingsField::BabelfishTranslateDefault,
             ],
+            SettingsArea::Transcription => transcript_settings_fields(),
             SettingsArea::HubBackup => vec![
                 SettingsField::HubBackupName,
                 SettingsField::HubBackupPassphrase,
@@ -458,6 +478,7 @@ impl HubController {
             SettingsField::SyncInterval => ("Intervall", "Interval"),
             SettingsField::TimeZone => ("Zeitzone", "Time zone"),
             SettingsField::NewsFeeds => ("News-Feeds", "News Feeds"),
+            transcription => transcript_field_labels(transcription),
         };
         match self.interface_language {
             InterfaceLanguage::German => german,
@@ -485,6 +506,7 @@ mod tests {
             (SettingsArea::NewsFeeds, LucideIcon::Rss),
             (SettingsArea::Hub, LucideIcon::Settings),
             (SettingsArea::Babelfish, LucideIcon::Sparkles),
+            (SettingsArea::Transcription, LucideIcon::AudioLines),
             (SettingsArea::HubBackup, LucideIcon::FileText),
         ];
         for (area, icon) in icons {
@@ -574,6 +596,7 @@ mod tests {
                 "News-Feeds".to_string(),
                 "Hub".to_string(),
                 "Babelfish".to_string(),
+                "Transkription".to_string(),
                 "Sicherung".to_string(),
             ]
         );
@@ -600,6 +623,7 @@ mod tests {
                 "News Feeds".to_string(),
                 "Hub".to_string(),
                 "Babelfish".to_string(),
+                "Transcription".to_string(),
                 "Backup".to_string(),
             ]
         );
@@ -710,18 +734,29 @@ mod tests {
     }
 
     #[test]
-    fn german_search_for_sprache_hits_the_language_field() {
+    fn german_search_for_sprache_hits_the_interface_and_transcript_language() {
         let store = SqliteHubStore::open_in_memory().expect("store");
         let mut hub = HubController::boot(HubConfig::default(), Box::new(store)).expect("boot");
         hub.resolve_interface_language("de");
         hub.set_settings_search_query("sprache");
+        let fields: Vec<_> = hub
+            .settings_search_hits()
+            .into_iter()
+            .map(|hit| (hit.area, hit.field))
+            .collect();
         assert_eq!(
-            hub.settings_search_hits(),
-            vec![SettingsSearchHit {
-                area: SettingsArea::Hub,
-                field: Some(SettingsField::InterfaceLanguage),
-                label: "Sprache".into(),
-            }]
+            fields,
+            vec![
+                (SettingsArea::Hub, Some(SettingsField::InterfaceLanguage)),
+                (
+                    SettingsArea::Transcription,
+                    Some(SettingsField::TranscriptionLanguage)
+                ),
+                (
+                    SettingsArea::Transcription,
+                    Some(SettingsField::TranscriptionRequestLanguage)
+                ),
+            ]
         );
     }
 

@@ -19,6 +19,7 @@ use crate::mic_processing::{ApmConfig, MicSettings};
 use crate::mixer::mix_frames;
 use crate::pcm::SampleQueue;
 use crate::sound_capture::{LoopbackKind, start_loopback, start_microphone};
+use crate::transcript_tap::{TranscriptTap, microphone_tap};
 use crate::wav_dump::StageDumps;
 use crate::win_timer::HighResSleep;
 
@@ -28,6 +29,7 @@ const FRAME_PERIOD: Duration = Duration::from_millis(10);
 const MAX_LAG: Duration = Duration::from_millis(100);
 const SYSTEM_TONE_HZ: f32 = 660.0;
 const SYNTHETIC_AMPLITUDE: f32 = 0.3;
+const SILENT_FRAME: [i16; FRAME_SAMPLES] = [0; FRAME_SAMPLES];
 
 enum FrameSource {
     Captured(SampleQueue),
@@ -61,6 +63,7 @@ struct Feeder {
     far_end: SampleQueue,
     microphone_muted: Arc<AtomicBool>,
     running: Arc<AtomicBool>,
+    tap: TranscriptTap,
 }
 
 impl Feeder {
@@ -94,6 +97,13 @@ impl Feeder {
                 // Underrun: send silence without feeding AEC/gain a zero-padded partial.
                 None => vec![0; FRAME_SAMPLES],
             };
+            // A muted microphone keeps the transcript clock running with silence.
+            let heard = if muted {
+                &SILENT_FRAME[..]
+            } else {
+                &microphone[..]
+            };
+            self.tap.push(heard, SAMPLE_RATE);
             let computer = self
                 .computer
                 .next_frame()
@@ -155,6 +165,31 @@ impl SoftwareAudio {
         plan: SoftwareAudioPlan,
         microphone_muted: bool,
         remote: Option<RtcAudioTrack>,
+    ) -> Result<Self> {
+        let tap = microphone_tap().clone();
+        Self::start_with_tap(
+            factory,
+            mode,
+            tone_hz,
+            input,
+            plan,
+            microphone_muted,
+            remote,
+            tap,
+        )
+    }
+
+    /// As [`SoftwareAudio::start`], feeding the microphone after the mic chain into `tap`.
+    #[allow(clippy::too_many_arguments)]
+    pub fn start_with_tap(
+        factory: &PeerConnectionFactory,
+        mode: AudioMode,
+        tone_hz: f32,
+        input: &DeviceChoice,
+        plan: SoftwareAudioPlan,
+        microphone_muted: bool,
+        remote: Option<RtcAudioTrack>,
+        tap: TranscriptTap,
     ) -> Result<Self> {
         let mut captures = Vec::new();
         let mut warning = None;
@@ -256,6 +291,7 @@ impl SoftwareAudio {
             far_end,
             microphone_muted: microphone_muted.clone(),
             running: running.clone(),
+            tap,
         };
         let thread = std::thread::Builder::new()
             .name("share-audio".into())
@@ -408,6 +444,68 @@ mod tests {
         assert!(!ml_noise(NoiseSuppression::Low, false));
         assert!(!ml_noise(NoiseSuppression::Off, false));
         assert!(!ml_noise(NoiseSuppression::Auto, true));
+    }
+
+    /// A 440 Hz tone through a pass-through mic chain into a tap that holds `cap` samples.
+    async fn tap_a_tone(cap: usize) -> TranscriptTap {
+        tap_a_tone_muted(cap, false).await
+    }
+
+    async fn tap_a_tone_muted(cap: usize, muted: bool) -> TranscriptTap {
+        let off = MicSettings {
+            noise_suppression: NoiseSuppression::Off,
+            music_mode: false,
+        };
+        let plan = SoftwareAudioPlan {
+            processing: off.apm_config(),
+            ml_noise: false,
+            computer_sound: false,
+        };
+        let tap = TranscriptTap::with_cap(cap);
+        tap.start();
+        let audio = SoftwareAudio::start_with_tap(
+            &shared_factory(),
+            AudioMode::Tone,
+            440.0,
+            &DeviceChoice::SystemDefault,
+            plan,
+            muted,
+            None,
+            tap.clone(),
+        )
+        .unwrap();
+        for _ in 0..200 {
+            if !tap.is_on() {
+                break;
+            }
+            tokio::time::sleep(Duration::from_millis(10)).await;
+        }
+        drop(audio);
+        tap
+    }
+
+    #[tokio::test(flavor = "multi_thread")]
+    async fn the_microphone_tap_hears_the_mic_chain_output_at_16_khz() {
+        let samples = tap_a_tone(1600).await.take();
+        let crossings = samples
+            .windows(2)
+            .filter(|pair| (pair[0] < 0) != (pair[1] < 0))
+            .count();
+        // 0.1 s of 440 Hz crosses zero about 88 times.
+        assert!((80..=96).contains(&crossings), "{crossings} crossings");
+    }
+
+    #[tokio::test(flavor = "multi_thread")]
+    async fn a_muted_microphone_reaches_the_tap_as_silence() {
+        let samples = tap_a_tone_muted(800, true).await.take();
+        assert_eq!(samples, vec![0; 800]);
+    }
+
+    #[tokio::test(flavor = "multi_thread")]
+    async fn the_microphone_tap_stops_at_the_cap() {
+        let tap = tap_a_tone(800).await;
+        assert!(!tap.is_on());
+        assert_eq!(tap.take().len(), 800);
     }
 
     #[tokio::test(flavor = "multi_thread")]

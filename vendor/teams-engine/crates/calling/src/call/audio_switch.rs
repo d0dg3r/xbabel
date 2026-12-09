@@ -142,6 +142,8 @@ pub(super) fn apply_mute(
 ) -> bool {
     let effect = MuteEffect::for_muted(command.target(currently_muted));
     audio.set_device_tracks_enabled(effect.track_enabled);
+    // The device track keeps recording while muted; the **Transcript** tap hears silence.
+    crate::transcript_tap::microphone_tap().set_silenced(effect.muted);
     if let Some(software_audio) = software_audio {
         software_audio.set_microphone_muted(effect.muted);
     }
@@ -167,6 +169,7 @@ pub(super) fn silence_for_server_mute(
 ) {
     let effect = MuteEffect::for_muted(true);
     audio.set_device_tracks_enabled(effect.track_enabled);
+    crate::transcript_tap::microphone_tap().set_silenced(true);
     if let Some(software_audio) = software_audio {
         software_audio.set_microphone_muted(true);
     }
@@ -180,6 +183,7 @@ pub(super) fn silence_for_hold(
     software_audio: Option<&SoftwareAudio>,
 ) {
     let silent = on_hold || muted;
+    crate::transcript_tap::microphone_tap().set_silenced(silent);
     if let Some(audio) = audio {
         audio.set_device_tracks_enabled(MuteEffect::for_muted(silent).track_enabled);
     }

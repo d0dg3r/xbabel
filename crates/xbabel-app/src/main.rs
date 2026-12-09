@@ -23,7 +23,10 @@ mod ui_people;
 mod ui_settings;
 mod ui_stage;
 
-use chrono::{DateTime, Datelike, Duration, Local, NaiveDate, NaiveTime, Timelike, Utc, Weekday};
+use chrono::{
+    DateTime, Datelike, Duration, Local, NaiveDate, NaiveDateTime, NaiveTime, TimeZone, Timelike,
+    Utc, Weekday,
+};
 use controller::{
     CalendarView, CdpGraphProbe, HubController, HubOpenMode, HubSection, HubTextSize,
     InterfaceLanguage, MeetingLinkChoice, OnboardingProviderKind, PaletteItem, PaletteOutcome,
@@ -52,7 +55,7 @@ use xbabel_calendar::google::{
     PkceSession, discover_google_calendars, exchange_pkce_code, resolve_google_client_credentials,
 };
 use xbabel_calendar::layout::{SimpleRepeat, layout_day_events};
-use xbabel_calendar::sync::fetch_all_enabled_sources;
+use xbabel_calendar::sync::{FetchedCalendar, fetch_all_enabled_sources};
 use xbabel_core::{
     AccountId, ChromiumProfileLock, ContextFilter, ContextKind, MeetingPlatform, UnifiedEvent,
     UrlOpener, XdgUrlOpener,
@@ -1994,33 +1997,12 @@ fn parse_hex_color(hex: &str) -> u32 {
     u32::from_str_radix(trimmed, 16).unwrap_or(0xD4_A8_4B)
 }
 
-/// Split `host` or `host:port` for IMAP onboarding (default port stays unset → 993).
-fn parse_imap_host_port(raw: &str) -> (String, Option<u16>) {
-    let raw = raw.trim();
-    if let Some((host, port)) = raw.rsplit_once(':')
-        && !host.is_empty()
-        && !host.contains(']')
-        && let Ok(port) = port.parse::<u16>()
-    {
-        return (host.to_string(), Some(port));
-    }
-    (raw.to_string(), None)
-}
-
 fn system_language_code() -> String {
     ["LC_ALL", "LC_MESSAGES", "LANG"]
         .into_iter()
         .find_map(|key| std::env::var(key).ok())
         .filter(|value| !value.is_empty())
         .unwrap_or_default()
-}
-
-fn next_swatch(current: &str) -> &'static str {
-    let pos = COLOR_SWATCHES
-        .iter()
-        .position(|c| c.eq_ignore_ascii_case(current.trim()))
-        .unwrap_or(0);
-    COLOR_SWATCHES[(pos + 1) % COLOR_SWATCHES.len()]
 }
 
 fn main() {

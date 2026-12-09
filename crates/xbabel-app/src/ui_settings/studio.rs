@@ -84,6 +84,7 @@ impl XbabelHubView {
             || fields.contains(&SettingsField::TimeZone);
         let sync_flat = self.hub.settings_page_shape(SettingsArea::Sync) == SettingsPageShape::Flat;
         let show_news_feeds = fields.contains(&SettingsField::NewsFeeds);
+        let show_transcription = fields.contains(&SettingsField::TranscriptionEnabled);
         let news_feeds_flat =
             self.hub.settings_page_shape(SettingsArea::NewsFeeds) == SettingsPageShape::Flat;
         let show_hub = show_jitsi
@@ -240,6 +241,7 @@ impl XbabelHubView {
             .child(
             v_flex()
             .id("settings-detail-column")
+            .w_full()
             .flex_1()
             .min_h_0()
             .min_w_0()
@@ -247,6 +249,9 @@ impl XbabelHubView {
             .child(
             v_flex()
             .id("settings-detail-scroll")
+            // A definite width down to every card: a stretched width makes the layout pass
+            // measure each card again per nesting level, which cost Settings about 10 ms a frame.
+            .w_full()
             .flex_1()
             .min_h_0()
             .when(surface::vertical_scrollbar_owned(detail_scroll), |el| {
@@ -285,6 +290,7 @@ impl XbabelHubView {
                         v_flex()
                             .p_4()
                             .rounded_lg()
+                            .w_full()
                             .bg(Self::settings_rgba(surface::settings_card()))
                             .border_1()
                             .border_color(Self::settings_rgba(
@@ -409,6 +415,7 @@ impl XbabelHubView {
                         v_flex()
                             .p_4()
                             .rounded_lg()
+                            .w_full()
                             .bg(Self::settings_rgba(surface::settings_card()))
                             .border_1()
                             .border_color(Self::settings_rgba(
@@ -577,6 +584,7 @@ impl XbabelHubView {
                     v_flex()
                         .p_4()
                         .rounded_lg()
+                        .w_full()
                         .bg(Self::settings_rgba(surface::settings_card()))
                         .border_1()
                         .border_color(Self::settings_rgba(
@@ -676,6 +684,7 @@ impl XbabelHubView {
                 v_flex()
                     .p_4()
                     .rounded_lg()
+                    .w_full()
                     .bg(Self::settings_rgba(surface::settings_card()))
                     .border_1()
                     .border_color(Self::settings_rgba(
@@ -858,6 +867,7 @@ impl XbabelHubView {
                     v_flex()
                         .p_4()
                         .rounded_lg()
+                        .w_full()
                         .bg(Self::settings_rgba(surface::settings_card()))
                         .border_1()
                         .border_color(Self::settings_rgba(
@@ -1011,6 +1021,9 @@ impl XbabelHubView {
             })
             .when(show_news_feeds && news_feeds_flat, |el| {
                 el.child(self.news_feeds_page(identified, cx))
+            })
+            .when(show_transcription, |el| {
+                el.child(self.transcription_page(identified, cx))
             })
             .when(show_babelfish, |el| {
                 el.child(self.render_settings_babelfish_card(&filled_gold, cx))

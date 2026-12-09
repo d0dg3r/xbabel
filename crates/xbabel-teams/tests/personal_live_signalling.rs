@@ -277,27 +277,34 @@ fn personal_hangup_posts_skype_flightproxy_leave() {
 }
 
 #[test]
-fn personal_answer_posts_skype_flightproxy_endpoint_metadata() {
+fn personal_answer_presses_the_page_accept_and_posts_no_conv_metadata() {
     let calls = Rc::new(RefCell::new(Vec::new()));
     let page: Rc<RefCell<Box<dyn PersonalPageExchange>>> =
         Rc::new(RefCell::new(Box::new(RecordingPage {
             calls: Rc::clone(&calls),
         })));
-    let mut transport = LivePersonalCallTransport::on_page(page);
-    transport
-        .place("19:me-personal_mia-personal@unq.gbl.spaces")
-        .expect("place before answer");
+    let mut call = TeamsPersonalLibraryCall::with_transport(
+        AccountId("teams:personal:4".into()),
+        LivePersonalCallTransport::on_page(page),
+    );
+    call.ingest_incoming_progress(&json!({
+        "participants": {
+            "from": { "id": "8:live:ada", "displayName": "Ada" }
+        },
+        "groupChat": { "threadId": "19:me-personal_ada@unq.gbl.spaces" }
+    }))
+    .expect("incoming progress rings");
 
-    transport.answer().expect("answer the Personal call");
+    call.answer().expect("answer the Personal call");
 
     let lines = calls.borrow().join("\n");
     assert!(
-        lines.contains("updateEndpointMetadata"),
-        "answer must post conversation endpoint metadata, got {lines}"
+        lines.contains("accept-audio"),
+        "answer must press the page Accept with audio, got {lines}"
     );
     assert!(
-        !lines.contains("epconv"),
-        "answer must not use Org epconv, got {lines}"
+        !lines.contains("updateEndpointMetadata") && !lines.contains("epconv"),
+        "the page posts the endpoint metadata on the call's own conv id, got {lines}"
     );
 }
 

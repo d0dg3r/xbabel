@@ -316,19 +316,10 @@ impl HubController {
             self.chat_error = None;
             return Ok(());
         }
-        let round = &mut self.presence_choice_round;
-        round.sequence += 1;
-        round.awaiting = targets;
-        round.accepted = 0;
-        round.rejected.clear();
-        let sequence = round.sequence;
+        let sequence = self.presence_choice_round.begin(targets);
         self.presence_choice = Some(choice);
         for provider in &mut self.presence_providers {
-            if self
-                .presence_choice_round
-                .awaiting
-                .contains(provider.account_id())
-            {
+            if self.presence_choice_round.awaits(provider.account_id()) {
                 provider.begin_presence_choice(choice, sequence);
             }
         }
@@ -350,38 +341,30 @@ impl HubController {
                 Some((provider.account_id().clone(), sequence, answer))
             })
             .collect();
-        if self.presence_choice_round.awaiting.is_empty() {
+        if !self.presence_choice_round.is_open() {
             return false;
         }
         for (account_id, sequence, answer) in answers {
-            let round = &self.presence_choice_round;
-            if sequence != round.sequence || !round.awaiting.contains(&account_id) {
-                continue;
-            }
-            let round = &mut self.presence_choice_round;
-            round.awaiting.retain(|awaiting| awaiting != &account_id);
-            match answer {
-                Ok(()) => round.accepted += 1,
-                Err(_) => round.rejected.push(account_id),
-            }
+            self.presence_choice_round
+                .note_answer(&account_id, sequence, answer);
         }
         let providers = &self.presence_providers;
-        self.presence_choice_round.awaiting.retain(|awaiting| {
+        self.presence_choice_round.drop_detached(|awaiting| {
             providers
                 .iter()
                 .any(|provider| provider.account_id() == awaiting)
         });
-        if !self.presence_choice_round.awaiting.is_empty() {
+        let Some(settled) = self.presence_choice_round.settle() else {
             return false;
-        }
-        let mut rejecting = std::mem::take(&mut self.presence_choice_round.rejected);
+        };
+        let mut rejecting = settled.rejected;
         let accounts = &self.config.accounts;
         rejecting.sort_by_key(|id| accounts.iter().position(|account| &account.id == id));
         let rejected: Vec<String> = rejecting
             .iter()
             .map(|id| self.account_display_name(id))
             .collect();
-        if self.presence_choice_round.accepted == 0 {
+        if !settled.any_accepted {
             self.presence_choice = None;
         }
         self.chat_error = if rejected.is_empty() {

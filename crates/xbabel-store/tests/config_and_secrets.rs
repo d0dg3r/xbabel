@@ -125,6 +125,7 @@ fn missing_config_returns_defaults_and_round_trips_without_secrets() {
         talk_accounts: Vec::new(),
         plugin_accounts: Vec::new(),
         babelfish: BabelfishConfig::default(),
+        transcription: xbabel_store::TranscriptionConfig::default(),
         interface_language: None,
         hub_text_size: xbabel_core::HubTextSize::Standard,
         hub_call_devices: xbabel_core::HubCallDevices::default(),

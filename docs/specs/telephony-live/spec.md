@@ -1,6 +1,6 @@
 # Feature Spec: Live Telephony
 
-**Status:** ready-for-agent
+**Status:** done (2026-12-09). Ticket 02 closed with call-tones 01.
 
 ## Problem Statement
 

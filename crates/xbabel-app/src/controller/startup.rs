@@ -657,11 +657,18 @@ active_end_hour = 18
         let hits = hub.settings_search_hits();
         assert_eq!(
             hits,
-            vec![SettingsSearchHit {
-                area: SettingsArea::Startup,
-                field: Some(SettingsField::LaunchSection),
-                label: "Start".into(),
-            }]
+            vec![
+                SettingsSearchHit {
+                    area: SettingsArea::Startup,
+                    field: Some(SettingsField::LaunchSection),
+                    label: "Start".into(),
+                },
+                SettingsSearchHit {
+                    area: SettingsArea::Transcription,
+                    field: Some(SettingsField::TranscriptionStartMode),
+                    label: "Startmodus".into(),
+                },
+            ]
         );
         let hit = &hits[0];
         hub.choose_settings_search_hit(hit.area, hit.field);

@@ -7,6 +7,7 @@ mod copy_hub_3;
 mod copy_jitsi;
 mod copy_status_error;
 mod copy_teams;
+mod copy_transcript;
 
 use super::*;
 

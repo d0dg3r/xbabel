@@ -36,7 +36,7 @@ Current specs:
 - [Settings Hub Text Size](settings-hub-text-size/spec.md)
 - [Settings Hub Call Devices](settings-hub-call-devices/spec.md)
 - [Hub Reference Surfaces](hub-reference-surfaces/spec.md)
-- [Live Telephony](telephony-live/spec.md) (`ready-for-agent`)
+- [Live Telephony](telephony-live/spec.md)
 - [Hub Obsidian Craft UI](hub-obsidian-craft/spec.md)
 - [Tray Window](tray-window/spec.md)
 - [Personen](people/spec.md)
@@ -59,6 +59,8 @@ Current specs:
 - [Network Work Leaves the Hub Tick](network-off-the-hub-tick/spec.md)
 - [Network Work Leaves the UI Callbacks](network-off-the-ui-callbacks/spec.md)
 - [Obsidian Craft Pass 2](obsidian-craft-pass-2/spec.md) (`ready-for-agent`)
+- [Review Follow-ups after the Responsiveness Specs](review-follow-ups/spec.md)
 - [Call Tones](call-tones/spec.md) (`ready-for-agent`)
+- [Local Call Transcript with Participant Consent](local-call-transcript/spec.md)
 
 See [docs/agents/issue-tracker.md](../agents/issue-tracker.md) for status conventions.

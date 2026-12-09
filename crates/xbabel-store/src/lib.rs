@@ -5,13 +5,16 @@ pub mod config;
 pub mod news;
 pub mod secrets;
 pub mod sqlite;
+mod sqlite_event_search;
 mod sqlite_news;
+mod sqlite_transcripts;
 
 pub use avatar_cache::{AvatarCache, AvatarLookup};
 
 pub use config::{
     AccountConfig, BabelfishConfig, HubConfig, QuickLinkConfig, QuietHoursConfig, SpeedDialConfig,
-    XdgPaths, load_config, save_config,
+    TranscriptModelFileConfig, TranscriptionConfig, XdgPaths, default_model_folder, load_config,
+    save_config,
 };
 pub use news::{
     NewsFetchOutcome, ParsedNewsFeed, ParsedNewsItem, fetch_news_feed, parse_news_feed_xml,
@@ -26,7 +29,7 @@ pub use xbabel_core::{
 use std::fmt;
 use xbabel_core::{
     AccountId, ChannelSummary, ContextKind, ConversationSummary, DraftProposal, EventCache,
-    ProviderError, UnifiedEvent,
+    ProviderError, Transcript, UnifiedEvent,
 };
 
 impl From<ProviderError> for StoreError {
@@ -99,10 +102,19 @@ pub trait NewsStore {
     fn list_news_feed_states(&self) -> Result<Vec<NewsFeedState>, StoreError>;
 }
 
+/// Persistence for **Transcript**s of native **Call**s. Text only, outside a **HubBackup**.
+pub trait TranscriptStore {
+    /// Stores `transcript` and returns its new id.
+    fn save_transcript(&mut self, transcript: &Transcript) -> Result<i64, StoreError>;
+    /// Every stored **Transcript**, oldest first.
+    fn list_transcripts(&self) -> Result<Vec<Transcript>, StoreError>;
+    fn delete_transcript(&mut self, id: i64) -> Result<(), StoreError>;
+}
+
 /// Repository contract backing instant startup, offline reading, and `Ctrl+K` FTS.
 ///
 /// Includes [`DraftStore`] and [`NewsStore`] so the Hub shares one SQLite handle.
-pub trait HubStore: DraftStore + NewsStore {
+pub trait HubStore: DraftStore + NewsStore + TranscriptStore {
     fn upsert_conversation(&mut self, conversation: &ConversationSummary)
     -> Result<(), StoreError>;
     fn delete_conversation(

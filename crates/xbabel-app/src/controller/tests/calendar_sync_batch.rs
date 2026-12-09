@@ -2,8 +2,11 @@
 //! (network-off-the-ui-callbacks ticket 06).
 
 use super::*;
+use xbabel_calendar::sync::FetchedCalendar;
 use xbabel_core::{ChannelSummary, DraftProposal, NewsFeedState, NewsItem};
-use xbabel_store::{CallHistoryRecord, DraftStore, InMemorySecretStore, NewsStore};
+use xbabel_store::{
+    CallHistoryRecord, DraftStore, InMemorySecretStore, NewsStore, TranscriptStore,
+};
 
 const NOW: i64 = 1_800_000_000;
 
@@ -55,6 +58,18 @@ impl NewsStore for SingleRowRefusingStore {
     }
     fn list_news_feed_states(&self) -> Result<Vec<NewsFeedState>, StoreError> {
         self.0.list_news_feed_states()
+    }
+}
+
+impl TranscriptStore for SingleRowRefusingStore {
+    fn save_transcript(&mut self, transcript: &xbabel_core::Transcript) -> Result<i64, StoreError> {
+        self.0.save_transcript(transcript)
+    }
+    fn list_transcripts(&self) -> Result<Vec<xbabel_core::Transcript>, StoreError> {
+        self.0.list_transcripts()
+    }
+    fn delete_transcript(&mut self, id: i64) -> Result<(), StoreError> {
+        self.0.delete_transcript(id)
     }
 }
 
@@ -190,8 +205,15 @@ fn a_calendar_sync_stores_its_events_through_the_batch_write() {
         holiday("ev-2", &source, NOW + 7_200),
     ];
 
-    hub.apply_calendar_sync(events, 1, Vec::new(), NOW)
-        .expect("calendar result");
+    hub.apply_calendar_sync(
+        FetchedCalendar {
+            events,
+            synced_sources: 1,
+            errors: Vec::new(),
+        },
+        NOW,
+    )
+    .expect("calendar result");
 
     let listed: Vec<&str> = hub
         .visible_events()

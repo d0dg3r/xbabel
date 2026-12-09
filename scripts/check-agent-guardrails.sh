@@ -19,9 +19,8 @@ source "$ROOT/scripts/lib/visible-copy.sh"
 # shellcheck source=scripts/lib/catalog-copy.sh
 source "$ROOT/scripts/lib/catalog-copy.sh"
 
-# Eigenes Temp-Verzeichnis pro Lauf: parallele Worktrees teilten sonst feste /tmp-Dateien und
-# meldeten falsche Treffer (z. B. «Ceiling row has no source file»).
-GUARD_TMP="$(mktemp -d)"
+# Eigenes Temp-Verzeichnis pro Lauf: parallele Läufe (zwei Worktrees) teilen keine Dateien.
+GUARD_TMP="$(mktemp -d "${TMPDIR:-/tmp}/xbabel-guard.XXXXXX")"
 trap 'rm -rf "$GUARD_TMP"' EXIT
 
 fail=0

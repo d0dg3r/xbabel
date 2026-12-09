@@ -89,13 +89,13 @@ impl Call {
 
 impl HubController {
     /// Hangup and `CallEvent::State(Ended)` leave the **Call** the same way.
-    ///
     /// The banner move saves and returns **Presence**. **Session** use and the
     /// window after the **Call** stay on this sequence. A borrowed **MeetingStage**
     /// keeps the **Session**. History records one finished row and does not clear
     /// these fields.
     pub(crate) fn end_call(&mut self, account_id: &AccountId) {
         self.finish_call_history(account_id);
+        self.finish_call_transcript();
         let was_locked = self.call_locks_presence();
         let restore_window = self.call.end(account_id);
         self.settle_call_banner(was_locked);
@@ -456,7 +456,7 @@ impl HubController {
         self.call.active_call_health = None;
         self.call.incoming_on_stage = false;
         self.mark_call_history_answered(account_id);
-        self.finish_connected_call(account_id.clone());
+        self.finish_answered_call(account_id.clone());
         Ok(())
     }
 
