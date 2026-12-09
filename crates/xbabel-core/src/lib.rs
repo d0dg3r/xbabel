@@ -18,9 +18,9 @@ pub use browser::{
     stage_profile_dir_for_partition, stage_talk_partition_from_base_url,
 };
 pub use contracts::{
-    AddressBookProvider, AddressBookWrite, CONVERSATION_ARCHIVE_PAGE_CAP, CalendarProvider,
-    CallProvider, ChatProvider, EventCache, MailProvider, PersonMailCache, PresenceProvider,
-    ProviderError, ProviderErrorKind, ProviderPhotoFetcher, ProviderPhotoKind,
+    AddressBookProvider, AddressBookWrite, ArchiveWalkReach, CONVERSATION_ARCHIVE_PAGE_CAP,
+    CalendarProvider, CallProvider, ChatProvider, EventCache, MailProvider, PersonMailCache,
+    PresenceProvider, ProviderError, ProviderErrorKind, ProviderPhotoFetcher, ProviderPhotoKind,
 };
 pub use domain::{
     AccountId, AddressBookSourceConfig, AddressBookSourceKind, AudioDevice, CalendarSourceConfig,

@@ -11,6 +11,13 @@ pub enum SessionUse {
     BorrowedByMeeting,
 }
 
+/// Why the **Hub** started an Account's background archive walk.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(super) enum ArchiveWalkPurpose {
+    /// The Org sync's first walk to the oldest page.
+    FirstWalk,
+}
+
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct OpenThread {
     pub conversation_id: String,
@@ -395,6 +402,7 @@ pub(super) enum PresenceBeforeCall {
     Agreed(PresenceStatus),
 }
 
+mod archive_walk;
 mod call_from_chat;
 mod call_media;
 mod chat_list;

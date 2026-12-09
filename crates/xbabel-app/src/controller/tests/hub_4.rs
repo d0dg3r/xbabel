@@ -134,6 +134,7 @@ fn hub_refresh_keeps_the_newest_org_page_visible_while_older_pages_load() {
         older_error: None,
         sync_older_pages: true,
         released: std::sync::atomic::AtomicU32::new(1),
+        walk: WalkAtOnce::default(),
     }));
     hub.refresh_live_inbox();
 
@@ -171,6 +172,7 @@ fn hub_continue_appends_the_next_older_org_page() {
         older_error: None,
         sync_older_pages: true,
         released: std::sync::atomic::AtomicU32::new(1),
+        walk: WalkAtOnce::default(),
     }));
     hub.refresh_live_inbox();
     hub.continue_older_conversations();
@@ -326,6 +328,7 @@ fn hub_offers_load_more_when_an_older_org_page_fails_past_the_old_cap() {
     struct LateFail {
         account_id: AccountId,
         released: std::sync::atomic::AtomicU32,
+        walk: WalkAtOnce,
     }
 
     impl LateFail {
@@ -392,6 +395,8 @@ fn hub_offers_load_more_when_an_older_org_page_fails_past_the_old_cap() {
         fn has_older_conversations(&self) -> bool {
             self.released.load(std::sync::atomic::Ordering::Acquire) < 6
         }
+
+        walks_at_once!();
     }
 
     let store = SqliteHubStore::open_in_memory().expect("store");
@@ -399,6 +404,7 @@ fn hub_offers_load_more_when_an_older_org_page_fails_past_the_old_cap() {
     hub.attach_chat_provider(Box::new(LateFail {
         account_id: AccountId("teams-org".into()),
         released: std::sync::atomic::AtomicU32::new(1),
+        walk: WalkAtOnce::default(),
     }));
     hub.refresh_live_inbox();
     for _ in 0..6 {
@@ -435,6 +441,7 @@ fn hub_sync_lists_org_pages_past_the_old_cap() {
         older_error: None,
         sync_older_pages: true,
         released: std::sync::atomic::AtomicU32::new(1),
+        walk: WalkAtOnce::default(),
     }));
     hub.refresh_live_inbox();
     for _ in 0..6 {
@@ -480,6 +487,7 @@ fn hub_shows_page_one_and_offers_load_more_when_a_visible_account_has_a_next_pag
         older_error: None,
         sync_older_pages: false,
         released: std::sync::atomic::AtomicU32::new(1),
+        walk: WalkAtOnce::default(),
     }));
     hub.refresh_live_inbox();
 
@@ -519,6 +527,7 @@ fn hub_load_more_appends_the_next_conversation_page() {
         older_error: None,
         sync_older_pages: false,
         released: std::sync::atomic::AtomicU32::new(1),
+        walk: WalkAtOnce::default(),
     }));
     hub.refresh_live_inbox();
     hub.load_more_conversations();
@@ -558,6 +567,7 @@ fn hub_load_more_in_context_all_appends_the_next_page_for_every_account() {
         older_error: None,
         sync_older_pages: false,
         released: std::sync::atomic::AtomicU32::new(1),
+        walk: WalkAtOnce::default(),
     }));
     hub.attach_chat_provider(Box::new(PagedChat {
         account_id: AccountId("teams-personal".into()),
@@ -581,6 +591,7 @@ fn hub_load_more_in_context_all_appends_the_next_page_for_every_account() {
         older_error: None,
         sync_older_pages: false,
         released: std::sync::atomic::AtomicU32::new(1),
+        walk: WalkAtOnce::default(),
     }));
     hub.set_context_filter(ContextFilter::All);
     hub.refresh_live_inbox();
@@ -909,6 +920,7 @@ fn hub_load_more_failure_keeps_listed_conversations_and_shows_the_error() {
         older_error: Some("Archivseite nicht geladen".into()),
         sync_older_pages: false,
         released: std::sync::atomic::AtomicU32::new(1),
+        walk: WalkAtOnce::default(),
     }));
     hub.refresh_live_inbox();
     hub.load_more_conversations();

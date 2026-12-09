@@ -1,0 +1,184 @@
+//! The Org archive walk runs off the one-second tick (network-off-the-hub-tick 03, ADR-0033).
+//! A fake **Provider** counts its network calls and holds its background walk open until the
+//! test finishes it, so each test sees what the **Hub** shows on which tick.
+
+use super::*;
+use std::cell::{Cell, RefCell};
+use std::rc::Rc;
+use xbabel_core::{ArchiveWalkReach, ProviderError, SessionHealth};
+
+type Walked = Result<Vec<ConversationSummary>, ProviderError>;
+
+/// What the test sees of the fake: network calls, and the walk it may finish.
+#[derive(Clone, Default)]
+struct WalkControl {
+    load_more_calls: Rc<Cell<usize>>,
+    /// The fake's archive cursor: `true` once the walk reached the oldest page.
+    walked: Rc<Cell<bool>>,
+    walks_started: Rc<RefCell<Vec<ArchiveWalkReach>>>,
+    in_flight: Rc<Cell<bool>>,
+    finished: Rc<RefCell<Option<Walked>>>,
+}
+
+impl WalkControl {
+    /// The background walk ends with `walked`; the **Hub** has not taken it yet.
+    fn finish(&self, walked: Walked) {
+        self.in_flight.set(false);
+        *self.finished.borrow_mut() = Some(walked);
+    }
+
+    fn started(&self) -> usize {
+        self.walks_started.borrow().len()
+    }
+}
+
+struct HeldArchive {
+    account_id: AccountId,
+    newest: Vec<ConversationSummary>,
+    older: Vec<ConversationSummary>,
+    control: WalkControl,
+}
+
+impl ChatProvider for HeldArchive {
+    fn account_id(&self) -> &AccountId {
+        &self.account_id
+    }
+
+    fn session_health(&self) -> SessionHealth {
+        SessionHealth::Connected
+    }
+
+    fn list_conversations(&self) -> Result<Vec<ConversationSummary>, ProviderError> {
+        Ok(self.newest.clone())
+    }
+
+    /// Like Org, a fresh newest page resets the cursor to the first older page.
+    fn conversation_list(&self) -> Result<Vec<ConversationSummary>, ProviderError> {
+        self.control.walked.set(false);
+        self.list_conversations()
+    }
+
+    fn syncs_older_conversation_pages(&self) -> bool {
+        true
+    }
+
+    fn has_conversation_list(&self) -> bool {
+        true
+    }
+
+    fn has_older_conversations(&self) -> bool {
+        !self.control.walked.get()
+    }
+
+    fn load_more_conversations(&self) -> Result<Vec<ConversationSummary>, ProviderError> {
+        self.control
+            .load_more_calls
+            .set(self.control.load_more_calls.get() + 1);
+        self.control.walked.set(true);
+        Ok(self.older.clone())
+    }
+
+    fn begin_background_archive_walk(&self, reach: ArchiveWalkReach) -> bool {
+        self.control.walks_started.borrow_mut().push(reach);
+        self.control.in_flight.set(true);
+        true
+    }
+
+    fn background_archive_walk_pending(&self) -> bool {
+        self.control.in_flight.get() || self.control.finished.borrow().is_some()
+    }
+
+    /// Like Org, a taken walk moves the cursor past the pages it returned.
+    fn take_background_archive_walk(&self) -> Option<Walked> {
+        let walked = self.control.finished.borrow_mut().take()?;
+        if walked.is_ok() {
+            self.control.walked.set(true);
+        }
+        Some(walked)
+    }
+
+    fn latest_messages(&self, _: &str) -> Result<Vec<ChatLine>, ProviderError> {
+        Ok(Vec::new())
+    }
+
+    fn send_text(&mut self, _: &str, _: &str) -> Result<(), ProviderError> {
+        Ok(())
+    }
+
+    fn mark_read(&mut self, _: &str) -> Result<(), ProviderError> {
+        Ok(())
+    }
+}
+
+fn rows(ids: &[&str]) -> Vec<ConversationSummary> {
+    let org = AccountId("teams-org".into());
+    ids.iter()
+        .map(|id| direct_summary(&org, id, ContextKind::Work, 0))
+        .collect()
+}
+
+/// The **Conversation** ids the Chats list shows, sorted.
+fn listed(hub: &HubController) -> Vec<String> {
+    let mut ids: Vec<String> = hub
+        .visible_conversations()
+        .iter()
+        .map(|chat| chat.id.clone())
+        .collect();
+    ids.sort();
+    ids
+}
+
+fn org_hub(newest: &[&str], older: &[&str]) -> (HubController, WalkControl) {
+    let org = AccountId("teams-org".into());
+    let config = HubConfig {
+        accounts: vec![AccountConfig {
+            id: org.clone(),
+            display_name: "Arbeit".into(),
+            provider: ProviderKind::TeamsOrg,
+            context: ContextKind::Work,
+        }],
+        ..HubConfig::default()
+    };
+    let store = SqliteHubStore::open_in_memory().expect("store");
+    let mut hub = HubController::boot(config, Box::new(store)).expect("boot");
+    let control = WalkControl::default();
+    hub.attach_chat_provider(Box::new(HeldArchive {
+        account_id: org.clone(),
+        newest: rows(newest),
+        older: rows(older),
+        control: control.clone(),
+    }));
+    (hub, control)
+}
+
+/// The two list steps of `hub_tick`, in the shell's order.
+fn shell_tick(hub: &mut HubController) {
+    hub.ask_conversation_list();
+    hub.refresh_stream(12);
+}
+
+#[test]
+fn ticks_never_call_load_more_conversations() {
+    let (mut hub, control) = org_hub(&["19:new"], &["19:old"]);
+    hub.refresh_live_inbox();
+
+    for _ in 0..5 {
+        shell_tick(&mut hub);
+    }
+
+    assert_eq!(control.load_more_calls.get(), 0);
+}
+
+#[test]
+fn older_conversations_appear_together_on_the_tick_that_takes_the_walk() {
+    let (mut hub, control) = org_hub(&["19:new"], &["19:old-a", "19:old-b"]);
+    hub.refresh_live_inbox();
+    shell_tick(&mut hub);
+    assert_eq!(listed(&hub), ["19:new"]);
+
+    control.finish(Ok(rows(&["19:old-a", "19:old-b"])));
+    assert_eq!(listed(&hub), ["19:new"]);
+    shell_tick(&mut hub);
+
+    assert_eq!(listed(&hub), ["19:new", "19:old-a", "19:old-b"]);
+}

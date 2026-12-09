@@ -1,4 +1,5 @@
 use super::*;
+use crate::controller::tests::{WalkAtOnce, walks_at_once};
 
 #[test]
 fn the_open_channel_send_stays_on_that_channel() {
@@ -75,6 +76,7 @@ fn an_org_walk_does_not_count_a_page_on_the_hub() {
     struct WalkingChat {
         account_id: AccountId,
         walked: std::sync::atomic::AtomicBool,
+        walk: WalkAtOnce,
     }
 
     impl ChatProvider for WalkingChat {
@@ -147,6 +149,8 @@ fn an_org_walk_does_not_count_a_page_on_the_hub() {
         fn mark_read(&mut self, _: &str) -> Result<(), xbabel_core::ProviderError> {
             Ok(())
         }
+
+        walks_at_once!();
     }
 
     let account_id = AccountId("teams-org".into());
@@ -164,6 +168,7 @@ fn an_org_walk_does_not_count_a_page_on_the_hub() {
     hub.attach_chat_provider(Box::new(WalkingChat {
         account_id: account_id.clone(),
         walked: std::sync::atomic::AtomicBool::new(false),
+        walk: WalkAtOnce::default(),
     }));
     hub.refresh_live_inbox();
     assert_eq!(hub.listed_conversation_pages(&account_id), 1);
@@ -891,6 +896,7 @@ fn a_chat_missing_from_the_newest_page_leaves_and_an_older_chat_stays() {
         account_id: AccountId,
         phase: Rc<RefCell<u8>>,
         older_open: Rc<std::cell::Cell<bool>>,
+        walk: WalkAtOnce,
     }
 
     fn row(account: &AccountId, id: &str, title: &str) -> ConversationSummary {
@@ -961,6 +967,8 @@ fn a_chat_missing_from_the_newest_page_leaves_and_an_older_chat_stays() {
         fn mark_read(&mut self, _: &str) -> Result<(), ProviderError> {
             Ok(())
         }
+
+        walks_at_once!();
     }
 
     let org = AccountId("teams-org".into());
@@ -981,6 +989,7 @@ fn a_chat_missing_from_the_newest_page_leaves_and_an_older_chat_stays() {
         account_id: org,
         phase: Rc::clone(&phase),
         older_open: Rc::new(std::cell::Cell::new(false)),
+        walk: WalkAtOnce::default(),
     }));
     hub.refresh_live_inbox();
     hub.ask_conversation_list();
@@ -1017,6 +1026,7 @@ fn a_cached_chat_missing_on_the_next_walk_leaves_and_the_archive_stays() {
         account_id: AccountId,
         generation: Rc<Cell<u8>>,
         older_open: Rc<Cell<bool>>,
+        walk: WalkAtOnce,
     }
 
     fn row(account: &AccountId, id: &str, title: &str) -> ConversationSummary {
@@ -1088,6 +1098,8 @@ fn a_cached_chat_missing_on_the_next_walk_leaves_and_the_archive_stays() {
         fn mark_read(&mut self, _: &str) -> Result<(), ProviderError> {
             Ok(())
         }
+
+        walks_at_once!();
     }
 
     let org = AccountId("teams-org".into());
@@ -1112,6 +1124,7 @@ fn a_cached_chat_missing_on_the_next_walk_leaves_and_the_archive_stays() {
             account_id: org.clone(),
             generation: Rc::clone(&generation),
             older_open: Rc::clone(&older_open),
+            walk: WalkAtOnce::default(),
         }));
         hub.refresh_live_inbox();
         hub.ask_conversation_list();
@@ -1125,6 +1138,7 @@ fn a_cached_chat_missing_on_the_next_walk_leaves_and_the_archive_stays() {
         account_id: org,
         generation,
         older_open,
+        walk: WalkAtOnce::default(),
     }));
     hub.refresh_live_inbox();
     hub.ask_conversation_list();

@@ -143,6 +143,7 @@ fn hub_load_more_keeps_an_org_chat_whose_id_the_personal_account_also_has() {
         older_error: None,
         sync_older_pages: false,
         released: std::sync::atomic::AtomicU32::new(1),
+        walk: WalkAtOnce::default(),
     }));
     hub.attach_chat_provider(Box::new(PagedChat {
         account_id: AccountId("teams-org".into()),
@@ -166,6 +167,7 @@ fn hub_load_more_keeps_an_org_chat_whose_id_the_personal_account_also_has() {
         older_error: None,
         sync_older_pages: false,
         released: std::sync::atomic::AtomicU32::new(1),
+        walk: WalkAtOnce::default(),
     }));
     hub.refresh_live_inbox();
 
@@ -249,7 +251,7 @@ fn hub_shows_older_chats_loading_without_a_page_number() {
 }
 
 #[test]
-fn hub_keeps_loading_older_chats_while_older_conversations_remain() {
+fn hub_keeps_loading_older_chats_while_the_background_walk_runs() {
     use std::sync::atomic::{AtomicU32, Ordering};
 
     struct WalkingChat {
@@ -315,6 +317,15 @@ fn hub_keeps_loading_older_chats_while_older_conversations_remain() {
         fn mark_read(&mut self, _: &str) -> Result<(), ProviderError> {
             Ok(())
         }
+
+        /// The walk has started and not finished.
+        fn begin_background_archive_walk(&self, _: xbabel_core::ArchiveWalkReach) -> bool {
+            true
+        }
+
+        fn background_archive_walk_pending(&self) -> bool {
+            true
+        }
     }
 
     let store = SqliteHubStore::open_in_memory().expect("store");
@@ -326,10 +337,7 @@ fn hub_keeps_loading_older_chats_while_older_conversations_remain() {
     hub.refresh_live_inbox();
     hub.ask_conversation_list();
 
-    assert_eq!(
-        visible_titles(&hub),
-        vec!["Archive 1".to_string(), "Archive 2".to_string()]
-    );
+    assert_eq!(visible_titles(&hub), vec!["Archive 1".to_string()]);
     assert_eq!(
         hub.older_chats_label(),
         Some("Ältere Chats werden geladen…")
@@ -429,6 +437,7 @@ fn hub_refresh_keeps_older_org_chats_after_the_walk_finished() {
         older_error: None,
         sync_older_pages: true,
         released: std::sync::atomic::AtomicU32::new(1),
+        walk: WalkAtOnce::default(),
     }));
     hub.refresh_live_inbox();
     hub.continue_older_conversations();
@@ -471,6 +480,7 @@ fn hub_reboot_keeps_older_org_chats_after_the_archive_walk_finished() {
             older_error: None,
             sync_older_pages: true,
             released: std::sync::atomic::AtomicU32::new(1),
+            walk: WalkAtOnce::default(),
         }));
         hub.refresh_live_inbox();
         hub.continue_older_conversations();
@@ -484,6 +494,7 @@ fn hub_reboot_keeps_older_org_chats_after_the_archive_walk_finished() {
         older_error: None,
         sync_older_pages: true,
         released: std::sync::atomic::AtomicU32::new(1),
+        walk: WalkAtOnce::default(),
     }));
     hub.refresh_live_inbox();
 
@@ -520,6 +531,7 @@ fn weitere_laden_is_absent_on_channels() {
         older_error: None,
         sync_older_pages: false,
         released: std::sync::atomic::AtomicU32::new(1),
+        walk: WalkAtOnce::default(),
     }));
     hub.refresh_live_inbox();
 
