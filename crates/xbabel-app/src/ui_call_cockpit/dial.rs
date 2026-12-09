@@ -20,6 +20,33 @@ pub(crate) fn press_call_transcript(
     hub.call_transcript_control()
 }
 
+/// The cockpit «Ganzer Call» pressed: the microphone runs and the request waits for the click.
+/// Returns the consent strip to show.
+pub(crate) fn press_whole_call_transcript(
+    hub: &mut HubController,
+) -> Option<controller::TranscriptConsentView> {
+    hub.start_whole_call_transcript();
+    hub.transcript_consent_view()
+}
+
+/// The cockpit «Anfrage senden» pressed: the user's click sends the request into the
+/// **Conversation** of the **Call** (ADR-0013). A failed send shows as the chat error.
+pub(crate) fn press_send_consent_request(
+    hub: &mut HubController,
+) -> Option<controller::TranscriptConsentView> {
+    let _ = hub.send_transcript_consent_request();
+    hub.transcript_consent_view()
+}
+
+/// The cockpit «mündlich» pressed on a chip: the **Participant** agreed aloud, now.
+pub(crate) fn press_spoken_consent(
+    hub: &mut HubController,
+    participant_id: &str,
+) -> Option<controller::TranscriptConsentView> {
+    hub.mark_transcript_consent_spoken(participant_id, chrono::Utc::now().timestamp());
+    hub.transcript_consent_view()
+}
+
 impl XbabelHubView {
     /// The SIP/phone dial field: Enter places the **Call**.
     pub(crate) fn new_dial_input(
@@ -308,6 +335,9 @@ impl XbabelHubView {
             .min_h_0()
             .gap_2()
             .child(self.render_cockpit_toolbar(&account_id, &view.pills, view.reset_label, cx))
+            .when_some(self.hub.transcript_consent_view(), |col, consent| {
+                col.child(self.render_transcript_consent_strip(consent, cx))
+            })
             .child(
                 super::cockpit_workspace_row()
                     .child(
@@ -380,6 +410,112 @@ impl XbabelHubView {
             )
     }
 
+    /// *Whole call*: the request before it is sent with its send button, and one chip per remote
+    /// **Participant** with the «mündlich» mark while they have not answered.
+    fn render_transcript_consent_strip(
+        &self,
+        consent: controller::TranscriptConsentView,
+        cx: &mut Context<Self>,
+    ) -> impl IntoElement {
+        let calls_surface = surface::calls_obsidian_surface();
+        let secondary = surface_rgba(surface::ObsidianText::Secondary.color());
+        let primary = surface_rgba(surface::ObsidianText::Primary.color());
+        let champagne = surface_rgba(surface::ObsidianAccent::Champagne.color());
+        let champagne_tint = surface_rgba(surface::ObsidianAccent::Tint.color());
+        let champagne_border = surface_rgba(surface::ObsidianAccent::Border.color());
+        let hover_bg = surface_rgba(surface::ObsidianElevation::SubtleHover.color());
+        let controller::TranscriptConsentView {
+            preview,
+            send_label,
+            spoken_label,
+            chips,
+        } = consent;
+        v_flex()
+            .id("cockpit-transcript-consent")
+            .flex_none()
+            .gap_2()
+            .px_3()
+            .py_2()
+            .rounded_md()
+            .bg(surface_rgba(calls_surface.side_panel_bg))
+            .border_1()
+            .border_color(surface_rgba(calls_surface.border_default))
+            .when_some(preview, |col, preview| {
+                col.child(
+                    h_flex()
+                        .items_start()
+                        .gap_2()
+                        .child(
+                            div()
+                                .id("cockpit-transcript-request-preview")
+                                .flex_1()
+                                .min_w_0()
+                                .text_size(px(12.))
+                                .text_color(secondary)
+                                .child(preview),
+                        )
+                        .child(
+                            div()
+                                .id("cockpit-transcript-request-send")
+                                .flex_none()
+                                .h(px(26.))
+                                .px(px(8.))
+                                .flex()
+                                .items_center()
+                                .rounded(px(6.))
+                                .cursor_pointer()
+                                .border_1()
+                                .bg(champagne_tint)
+                                .border_color(champagne_border)
+                                .text_size(px(12.))
+                                .text_color(champagne)
+                                .on_click(cx.listener(|this, _, _, cx| {
+                                    press_send_consent_request(&mut this.hub);
+                                    cx.notify();
+                                }))
+                                .child(send_label),
+                        ),
+                )
+            })
+            .child(
+                h_flex()
+                    .flex_wrap()
+                    .gap_1()
+                    .children(chips.into_iter().enumerate().map(|(index, chip)| {
+                        let participant_id = chip.participant_id;
+                        let spoken_label = spoken_label.clone();
+                        h_flex()
+                            .id(("cockpit-transcript-chip", index))
+                            .items_center()
+                            .gap_1()
+                            .h(px(24.))
+                            .px(px(8.))
+                            .rounded(px(12.))
+                            .border_1()
+                            .border_color(surface_rgba(calls_surface.border_default))
+                            .text_size(px(12.))
+                            .text_color(primary)
+                            .child(chip.label)
+                            .when(chip.waiting, |row| {
+                                row.child(
+                                    div()
+                                        .id(("cockpit-transcript-spoken", index))
+                                        .px(px(6.))
+                                        .rounded(px(6.))
+                                        .cursor_pointer()
+                                        .text_color(secondary)
+                                        .hover(move |s| s.bg(hover_bg))
+                                        .on_click(cx.listener(move |this, _, _, cx| {
+                                            press_spoken_consent(&mut this.hub, &participant_id);
+                                            cx.notify();
+                                        }))
+                                        .child(spoken_label),
+                                )
+                            })
+                    })),
+            )
+    }
+
     fn render_cockpit_toolbar(
         &self,
         account_id: &AccountId,
@@ -405,6 +541,9 @@ impl XbabelHubView {
         let icon_inactive = surface_rgba(surface::ObsidianText::Secondary.color());
         let hover_bg = surface_rgba(surface::ObsidianElevation::SubtleHover.color());
         let transcript = self.hub.call_transcript_control();
+        let whole_call = transcript
+            .as_ref()
+            .and_then(|control| control.whole_call_label.clone());
 
         h_flex()
             .id("call-cockpit-toolbar")
@@ -489,6 +628,28 @@ impl XbabelHubView {
                                     cx.notify();
                                 }))
                                 .child(control.label),
+                        )
+                    })
+                    .when_some(whole_call, |row, label| {
+                        row.child(
+                            div()
+                                .id("cockpit-transcript-whole-call")
+                                .h(px(26.))
+                                .px(px(8.))
+                                .flex()
+                                .items_center()
+                                .rounded(px(6.))
+                                .cursor_pointer()
+                                .border_1()
+                                .border_color(gpui::transparent_black())
+                                .text_size(px(12.))
+                                .text_color(icon_inactive)
+                                .hover(move |s| s.bg(hover_bg))
+                                .on_click(cx.listener(|this, _, _, cx| {
+                                    press_whole_call_transcript(&mut this.hub);
+                                    cx.notify();
+                                }))
+                                .child(label),
                         )
                     })
                     .child(
@@ -666,8 +827,45 @@ impl XbabelHubView {
 
 #[cfg(test)]
 mod transcript_control_tests {
-    use super::press_call_transcript;
-    use crate::controller::call_transcript_fixture::{in_call, ungated};
+    use super::{
+        press_call_transcript, press_send_consent_request, press_spoken_consent,
+        press_whole_call_transcript,
+    };
+    use crate::controller::call_transcript_fixture::{in_call, one_to_one, ungated};
+
+    #[test]
+    fn pressing_ganzer_call_in_the_cockpit_shows_the_request_before_it_is_sent() {
+        let mut call = one_to_one(ungated());
+        let view = press_whole_call_transcript(&mut call.hub).expect("consent strip");
+        assert!(
+            view.preview
+                .is_some_and(|text| text.starts_with("Arbeit möchte diesen Call"))
+        );
+    }
+
+    #[test]
+    fn the_cockpit_chip_shows_ada_waiting_until_she_answers() {
+        let mut call = one_to_one(ungated());
+        let view = press_whole_call_transcript(&mut call.hub).expect("consent strip");
+        let labels: Vec<String> = view.chips.into_iter().map(|chip| chip.label).collect();
+        assert_eq!(labels, vec!["Ada · wartet"]);
+    }
+
+    #[test]
+    fn pressing_anfrage_senden_in_the_cockpit_sends_the_request_and_ends_the_preview() {
+        let mut call = one_to_one(ungated());
+        press_whole_call_transcript(&mut call.hub);
+        let view = press_send_consent_request(&mut call.hub).expect("consent strip");
+        assert_eq!(view.preview, None);
+    }
+
+    #[test]
+    fn pressing_muendlich_in_the_cockpit_marks_ada_as_agreed_aloud() {
+        let mut call = one_to_one(ungated());
+        press_whole_call_transcript(&mut call.hub);
+        let view = press_spoken_consent(&mut call.hub, "8:orgid:ada").expect("consent strip");
+        assert_eq!(view.chips[0].label, "Ada · zugestimmt (mündlich)");
+    }
 
     #[test]
     fn pressing_transkript_in_the_cockpit_shows_transkript_laeuft() {

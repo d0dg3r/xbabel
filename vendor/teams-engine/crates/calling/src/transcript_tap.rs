@@ -4,6 +4,7 @@
 //! The tap is off until the **Hub** starts it, stops by itself at the cap, and never writes
 //! to disk. A silenced tap (mute, hold) keeps the clock with zeros.
 
+use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Arc, Mutex, OnceLock};
 
 /// The rate the speech model wants.
@@ -132,6 +133,35 @@ impl TranscriptTap {
         }
     }
 
+    /// How many 16 kHz samples the tap holds now.
+    pub fn len(&self) -> usize {
+        self.lock().samples.len()
+    }
+
+    /// Whether the tap holds no samples.
+    pub fn is_empty(&self) -> bool {
+        self.len() == 0
+    }
+
+    /// One frame of the remote side, on the clock of `leader` (the microphone tap): a tap that
+    /// started later or missed frames is filled with silence so this frame ends where the
+    /// leader is now. A tap ahead of the leader just appends.
+    pub fn push_following(&self, frame: &[i16], rate: u32, leader: &TranscriptTap) {
+        let leader_len = leader.len();
+        {
+            let mut state = self.lock();
+            if !state.on {
+                return;
+            }
+            let incoming = frame.len() * TAP_SAMPLE_RATE as usize / rate.max(1) as usize;
+            let target = leader_len.saturating_sub(incoming).min(state.cap);
+            if state.samples.len() < target {
+                state.samples.resize(target, 0);
+            }
+        }
+        self.push(frame, rate);
+    }
+
     /// One frame of float PCM in the 16-bit range, as WebRTC's audio processing hands it over.
     pub fn push_float(&self, frame: &[f32], rate: u32) {
         let pcm: Vec<i16> = frame
@@ -146,6 +176,37 @@ impl TranscriptTap {
 pub fn microphone_tap() -> &'static TranscriptTap {
     static TAP: OnceLock<TranscriptTap> = OnceLock::new();
     TAP.get_or_init(TranscriptTap::default)
+}
+
+/// The remote side of the live **Call**, on the clock of [`microphone_tap`]. The **Hub** starts
+/// it only after every remote **Participant** agreed.
+pub fn remote_tap() -> &'static TranscriptTap {
+    static TAP: OnceLock<TranscriptTap> = OnceLock::new();
+    TAP.get_or_init(TranscriptTap::default)
+}
+
+/// Which remote audio track feeds [`remote_tap`]; a newer track ends the older feed.
+fn remote_feed_generation() -> &'static AtomicU64 {
+    static GENERATION: AtomicU64 = AtomicU64::new(0);
+    &GENERATION
+}
+
+/// Copies the remote audio track of the live **Call** into [`remote_tap`] until a newer track
+/// replaces it or the track ends. Nothing is kept while the tap is off.
+pub async fn feed_remote_tap(track: libwebrtc::prelude::RtcAudioTrack) {
+    use futures_util::StreamExt;
+    use libwebrtc::audio_stream::native::NativeAudioStream;
+
+    let generation = remote_feed_generation().fetch_add(1, Ordering::SeqCst) + 1;
+    let rate = crate::audio::SAMPLE_RATE;
+    let mut stream = NativeAudioStream::new(track, rate as i32, 1);
+    while let Some(frame) = stream.next().await {
+        if remote_feed_generation().load(Ordering::SeqCst) != generation {
+            break;
+        }
+        remote_tap().push_following(&frame.data, frame.sample_rate, microphone_tap());
+    }
+    stream.close();
 }
 
 #[cfg(test)]
@@ -174,6 +235,19 @@ mod tests {
         tap.set_silenced(true);
         tap.push(&[1000; 480], 48_000);
         assert_eq!(tap.take(), vec![0; 160]);
+    }
+
+    #[test]
+    fn the_remote_tap_delivers_16_khz_on_the_microphone_clock() {
+        let (microphone, remote) = (TranscriptTap::default(), TranscriptTap::default());
+        microphone.start();
+        microphone.push(&[1000; 480], 48_000);
+        microphone.push(&[1000; 480], 48_000);
+        remote.start();
+        remote.push_following(&[500; 480], 48_000, &microphone);
+        let mut expected = vec![0; 160];
+        expected.extend([500; 160]);
+        assert_eq!(remote.take(), expected);
     }
 
     #[test]

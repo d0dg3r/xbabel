@@ -3,6 +3,7 @@
 
 use super::*;
 use std::sync::mpsc;
+use xbabel_core::{CallTile, Participant};
 use xbabel_store::SqliteHubStore;
 use xbabel_transcribe::{ProgressSink, TranscriptModel};
 
@@ -60,6 +61,24 @@ impl Transcriber for StandInTranscriber {
     }
 }
 
+/// Echoes each side: one segment `Ton <first sample>` starting at `first sample × 100` ms.
+pub(crate) struct SampleEcho;
+
+impl Transcriber for SampleEcho {
+    fn transcribe(
+        &self,
+        request: TranscribeRequest,
+        _progress: ProgressSink,
+    ) -> Result<Vec<SpeechSegment>, String> {
+        let first = request.samples.first().copied().unwrap_or_default();
+        Ok(vec![SpeechSegment {
+            start_ms: u64::from(first.unsigned_abs()) * 100,
+            end_ms: u64::from(first.unsigned_abs()) * 100 + 500,
+            text: format!("Ton {first}"),
+        }])
+    }
+}
+
 pub(crate) struct LiveCall {
     pub(crate) account_id: AccountId,
 }
@@ -106,6 +125,8 @@ impl xbabel_transcribe::FileHasher for DigestInFile {
 pub(crate) struct InCall {
     pub(crate) hub: HubController,
     pub(crate) tap: Arc<Mutex<TapLog>>,
+    /// The remote side of the **Call**.
+    pub(crate) remote: Arc<Mutex<TapLog>>,
     pub(crate) account_id: AccountId,
     pub(crate) _models: tempfile::TempDir,
 }
@@ -114,20 +135,18 @@ pub(crate) fn work() -> AccountId {
     AccountId("work".into())
 }
 
-/// A German **Hub** with transcription on, «Schnell» ready, in a connected **Call** of the
-/// **Conversation** `19:ada`.
-pub(crate) fn in_call(transcriber: StandInTranscriber) -> InCall {
-    let account_id = work();
+/// A German **Hub** with transcription on and «Schnell» ready, with stand-in taps and
+/// transcriber. No **Call** yet.
+fn transcribing_hub(
+    config: HubConfig,
+    transcriber: impl Transcriber + 'static,
+) -> (
+    HubController,
+    Arc<Mutex<TapLog>>,
+    Arc<Mutex<TapLog>>,
+    tempfile::TempDir,
+) {
     let store = SqliteHubStore::open_in_memory().expect("store");
-    let config = HubConfig {
-        accounts: vec![AccountConfig {
-            id: account_id.clone(),
-            display_name: "Arbeit".into(),
-            provider: ProviderKind::TeamsOrg,
-            context: ContextKind::Work,
-        }],
-        ..HubConfig::default()
-    };
     let mut hub = HubController::boot(config, Box::new(store)).expect("boot");
     hub.resolve_interface_language("de");
     let models = tempfile::tempdir().expect("tempdir");
@@ -139,7 +158,29 @@ pub(crate) fn in_call(transcriber: StandInTranscriber) -> InCall {
     hub.set_transcription_enabled(true).expect("turn on");
     let tap = Arc::new(Mutex::new(TapLog::default()));
     hub.use_call_audio_tap(Box::new(StandInTap(Arc::clone(&tap))));
+    let remote = Arc::new(Mutex::new(TapLog::default()));
+    hub.use_remote_call_audio_tap(Box::new(StandInTap(Arc::clone(&remote))));
     hub.use_transcriber(Arc::new(transcriber));
+    (hub, tap, remote, models)
+}
+
+fn work_config(account_id: &AccountId) -> HubConfig {
+    HubConfig {
+        accounts: vec![AccountConfig {
+            id: account_id.clone(),
+            display_name: "Arbeit".into(),
+            provider: ProviderKind::TeamsOrg,
+            context: ContextKind::Work,
+        }],
+        ..HubConfig::default()
+    }
+}
+
+/// A German **Hub** with transcription on, «Schnell» ready, in a connected **Call** of the
+/// **Conversation** `19:ada`.
+pub(crate) fn in_call(transcriber: StandInTranscriber) -> InCall {
+    let account_id = work();
+    let (mut hub, tap, remote, models) = transcribing_hub(work_config(&account_id), transcriber);
     hub.attach_call_provider(Box::new(LiveCall {
         account_id: account_id.clone(),
     }));
@@ -148,9 +189,79 @@ pub(crate) fn in_call(transcriber: StandInTranscriber) -> InCall {
     InCall {
         hub,
         tap,
+        remote,
         account_id,
         _models: models,
     }
+}
+
+/// The 1:1 **Conversation** with Ada.
+pub(crate) const ADA_CHAT: &str = "19:ada_me@unq.gbl.spaces";
+
+/// As [`in_call`], but a Teams Org 1:1 **Call** with Ada: her **Call** tile, and the
+/// **Conversation** of the **Call** to send the request into and read her replies from.
+pub(crate) fn one_to_one(transcriber: impl Transcriber + 'static) -> InCall {
+    use std::cell::RefCell;
+    use std::rc::Rc;
+    use xbabel_teams::org_call::{FakeOrgCallTransport, TeamsOrgLibraryCall};
+    use xbabel_teams::org_chat::TeamsOrgLibraryChat;
+
+    let account_id = work();
+    let (mut hub, tap, remote, models) = transcribing_hub(work_config(&account_id), transcriber);
+    hub.attach_org_library_chat(TeamsOrgLibraryChat::connected(
+        account_id.clone(),
+        vec![ConversationSummary {
+            id: ADA_CHAT.into(),
+            account_id: account_id.clone(),
+            context: ContextKind::Work,
+            kind: ConversationKind::Direct,
+            title: "Ada".into(),
+            unread_count: 0,
+            latest_line: "hi".into(),
+            latest_from_self: false,
+            presence: None,
+            direct_participant_email: None,
+            direct_participant_id: None,
+        }],
+    ));
+    let ada = Participant {
+        id: "8:orgid:ada".into(),
+        display_name: "Ada".into(),
+        email: None,
+    };
+    hub.attach_org_library_call(
+        TeamsOrgLibraryCall::connected(
+            account_id.clone(),
+            FakeOrgCallTransport::recording(Rc::new(RefCell::new(Vec::new()))),
+        )
+        .with_media_fixture(vec![CallTile { participant: ada }], None),
+    );
+    hub.refresh_live_inbox();
+    hub.place_call(ADA_CHAT).expect("place");
+    InCall {
+        hub,
+        tap,
+        remote,
+        account_id,
+        _models: models,
+    }
+}
+
+/// Ada writes `text` into the **Conversation** of the **Call**.
+pub(crate) fn ada_writes(call: &mut InCall, id: &str, text: &str) {
+    use xbabel_teams::teams_engine::chatsvc::{EventKind, MessageEvent};
+    call.hub
+        .apply_live_teams_event(LiveTeamsEvent::OrgRealtimeMessage {
+            account_id: call.account_id.clone(),
+            event: MessageEvent {
+                resource_type: "NewMessage".into(),
+                kind: EventKind::NewMessage,
+                conversation_id: Some(ADA_CHAT.into()),
+                message_id: Some(id.into()),
+                received_at: chrono::DateTime::from_timestamp(1_765_300_000, 0).expect("time"),
+            },
+            line: Some(ChatLine::plain(id, text)),
+        });
 }
 
 pub(crate) fn ungated() -> StandInTranscriber {

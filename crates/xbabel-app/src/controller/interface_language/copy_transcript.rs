@@ -71,4 +71,65 @@ impl HubController {
             InterfaceLanguage::English => "Delete",
         }
     }
+
+    /// The consent request sent into the **Conversation** of the **Call**: German and English,
+    /// whatever the **InterfaceLanguage**, because the other **Participant** reads it.
+    pub(crate) fn transcript_consent_request(&self, account_name: &str) -> String {
+        format!(
+            "{account_name} möchte diesen Call lokal auf diesem Computer transkribieren \
+             (keine Cloud). Bitte antworte mit «ja» / «yes», um zuzustimmen, oder \
+             «nein» / «no», um abzulehnen.\n{account_name} would like to transcribe this call \
+             locally on this computer (no cloud). Please reply «ja» / «yes» to agree, or \
+             «nein» / «no» to decline."
+        )
+    }
+
+    /// The cockpit choice that also transcribes the other side, after consent.
+    pub(crate) fn call_transcript_whole_call_label(&self) -> &'static str {
+        match self.interface_language {
+            InterfaceLanguage::German => "Ganzer Call",
+            InterfaceLanguage::English => "Whole call",
+        }
+    }
+
+    /// Sends the consent request from the cockpit.
+    pub(crate) fn transcript_consent_send_label(&self) -> &'static str {
+        match self.interface_language {
+            InterfaceLanguage::German => "Anfrage senden",
+            InterfaceLanguage::English => "Send request",
+        }
+    }
+
+    /// Marks a **Participant** who agreed aloud.
+    pub(crate) fn transcript_consent_spoken_label(&self) -> &'static str {
+        match self.interface_language {
+            InterfaceLanguage::German => "mündlich",
+            InterfaceLanguage::English => "verbally",
+        }
+    }
+
+    /// One cockpit chip: the **Participant** and their **TranscriptConsent**.
+    pub(crate) fn transcript_consent_chip_label(
+        &self,
+        consent: &xbabel_core::TranscriptConsent,
+    ) -> String {
+        use xbabel_core::{TranscriptConsentAnswer, TranscriptConsentWay};
+        let german = self.interface_language == InterfaceLanguage::German;
+        let answer = match (consent.answer, german) {
+            (TranscriptConsentAnswer::Waiting, true) => "wartet",
+            (TranscriptConsentAnswer::Waiting, false) => "waiting",
+            (TranscriptConsentAnswer::Agreed, true) => "zugestimmt",
+            (TranscriptConsentAnswer::Agreed, false) => "agreed",
+            (TranscriptConsentAnswer::Refused, true) => "abgelehnt",
+            (TranscriptConsentAnswer::Refused, false) => "declined",
+        };
+        match consent.way {
+            Some(TranscriptConsentWay::Spoken) => format!(
+                "{} · {answer} ({})",
+                consent.display_name,
+                self.transcript_consent_spoken_label()
+            ),
+            _ => format!("{} · {answer}", consent.display_name),
+        }
+    }
 }
