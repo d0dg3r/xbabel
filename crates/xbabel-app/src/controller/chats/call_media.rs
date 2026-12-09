@@ -134,7 +134,7 @@ impl HubController {
 
     /// Sends the speaker choice to the **Provider** without counting it as the user's switch.
     /// Applying the saved **HubCallDevices** goes this way.
-    pub(crate) fn send_call_audio_output(
+    pub(in super::super) fn send_call_audio_output(
         &mut self,
         account_id: &AccountId,
         choice: xbabel_core::DeviceChoice,
