@@ -63,9 +63,10 @@ impl HubController {
     pub fn apply_mail_sync(
         &mut self,
         fetched: xbabel_mail::FetchedPersonMail,
-        _now_epoch_secs: i64,
+        now_epoch_secs: i64,
     ) -> Option<String> {
         self.hub_sync.mail_pending = false;
+        self.last_mail_sync_epoch_secs = Some(now_epoch_secs);
         // A source removed or switched off while its fetch ran is no longer live.
         let live: HashSet<String> = self
             .config

@@ -252,3 +252,19 @@ fn a_failed_mail_source_shows_the_mail_sync_notice() {
         Some("Mail-Sync: IMAP login refused (Postfach)")
     );
 }
+
+#[test]
+fn the_mail_sync_clock_moves_when_the_mail_result_is_applied() {
+    let mut syncing = hub_with_calendar_book_and_inbox();
+    let start = syncing.hub.begin_hub_sync(NOW).expect("sync starts");
+    let held_mail = fetch_mail(&mut syncing.hub, &start);
+    syncing
+        .hub
+        .apply_calendar_sync(Vec::new(), 1, Vec::new(), NOW)
+        .expect("calendar result");
+    assert!(syncing.hub.is_mail_sync_due(NOW + 60));
+
+    syncing.hub.apply_mail_sync(held_mail, NOW);
+
+    assert!(!syncing.hub.is_mail_sync_due(NOW + 60));
+}
