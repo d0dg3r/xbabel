@@ -309,6 +309,7 @@ impl XbabelHubView {
         let hub_save = self.hub.settings_hub_studio_save_label();
         let language = hub_studio.first().cloned().map(|card| {
             let card_el = v_flex()
+                .w_full()
                 .p_4()
                 .rounded_lg()
                 .bg(Self::settings_rgba(surface::settings_card()))
@@ -467,6 +468,7 @@ impl XbabelHubView {
         });
         let quiet = hub_studio.get(1).cloned().map(|card| {
             let card_el = v_flex()
+                .w_full()
                 .p_4()
                 .rounded_lg()
                 .bg(Self::settings_rgba(surface::settings_card()))
@@ -722,9 +724,11 @@ impl XbabelHubView {
         let babelfish_card = self.hub.settings_babelfish_studio_card();
         let babelfish_save = self.hub.settings_babelfish_studio_save_label();
         let babelfish_enabled = self.hub.babelfish_enabled();
+        let translate_target = self.hub.babelfish_translate_target();
         let identified = self.hub.selected_settings_field();
         let _ = surface::settings_babelfish_studio_actions();
         let card = v_flex()
+            .w_full()
             .p_4()
             .rounded_lg()
             .bg(Self::settings_rgba(surface::settings_card()))
@@ -908,7 +912,36 @@ impl XbabelHubView {
                                         SettingsField::BabelfishTranslateDefault,
                                     )),
                             )
-                            .child(Input::new(&self.babelfish_translate_input)),
+                            .child(
+                                h_flex().gap_1().flex_wrap().children(
+                                    self.hub
+                                        .babelfish_translate_target_choices()
+                                        .into_iter()
+                                        .enumerate()
+                                        .map(|(index, (language, label))| {
+                                            self.settings_choice_button(
+                                                ("babelfish-translate-target", index),
+                                                label,
+                                                translate_target == Some(language),
+                                                move |this, _, _| {
+                                                    if let Err(err) = this
+                                                        .hub
+                                                        .set_babelfish_translate_target(language)
+                                                    {
+                                                        this.onboarding_status =
+                                                            Some(onboarding_notice(
+                                                                this.hub.visible_failure(
+                                                                    &err.to_string(),
+                                                                ),
+                                                                true,
+                                                            ));
+                                                    }
+                                                },
+                                                cx,
+                                            )
+                                        }),
+                                ),
+                            ),
                     )
                     .child(div().flex_1()),
             )
@@ -920,12 +953,10 @@ impl XbabelHubView {
                 |this, _, cx| {
                     let ollama = this.babelfish_ollama_input.read(cx).value().to_string();
                     let model = this.babelfish_model_input.read(cx).value().to_string();
-                    let translate = this.babelfish_translate_input.read(cx).value().to_string();
                     let result = this
                         .hub
                         .set_babelfish_ollama_base_url(&ollama)
-                        .and_then(|_| this.hub.set_babelfish_model(&model))
-                        .and_then(|_| this.hub.set_babelfish_translate_default(&translate));
+                        .and_then(|_| this.hub.set_babelfish_model(&model));
                     match result {
                         Ok(()) => {
                             this.onboarding_status = Some(onboarding_notice(

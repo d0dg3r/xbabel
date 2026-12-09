@@ -115,6 +115,7 @@ impl XbabelHubView {
         let search_empty = self.hub.settings_search_empty_result();
         let filled_gold = std::cell::Cell::new(false);
         let obsidian = surface::settings_obsidian_surface();
+        let card_measure = surface::settings_card_measure();
         let mut areas = v_flex()
             .id("settings-area-navigation")
             .w(px(224.))
@@ -260,7 +261,7 @@ impl XbabelHubView {
             .gap_4()
             .px(px(28.))
             .py(px(24.))
-            .max_w(px(820.))
+            .max_w(surface::shell_geometry_px(card_measure.max_measure_px))
             .when(selected == SettingsArea::Accounts, |column| {
                 if let Some(detail) = self.render_settings_account_detail(&filled_gold, cx) {
                     column.child(detail)

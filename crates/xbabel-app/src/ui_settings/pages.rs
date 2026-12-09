@@ -22,6 +22,20 @@ impl XbabelHubView {
         .detach();
     }
 
+    /// One **Settings** page card: fills the detail column, which the card measure caps.
+    fn settings_page_card(&self) -> Div {
+        v_flex()
+            .w_full()
+            .p_4()
+            .rounded_lg()
+            .bg(Self::settings_rgba(surface::settings_card()))
+            .border_1()
+            .border_color(Self::settings_rgba(
+                surface::settings_obsidian_surface().border_default,
+            ))
+            .gap_3()
+    }
+
     pub(super) fn startup_page(
         &self,
         identified: Option<SettingsField>,
@@ -37,15 +51,7 @@ impl XbabelHubView {
             .into_iter()
             .map(|(choice_section, label)| (label, choice_section == section, choice_section))
             .collect();
-        v_flex()
-            .p_4()
-            .rounded_lg()
-            .bg(Self::settings_rgba(surface::settings_card()))
-            .border_1()
-            .border_color(Self::settings_rgba(
-                surface::settings_obsidian_surface().border_default,
-            ))
-            .gap_3()
+        self.settings_page_card()
             .child(self.devices_switch_row(
                 "startup-login",
                 login_label,
@@ -114,15 +120,7 @@ impl XbabelHubView {
         let label = self
             .hub
             .settings_field_label(SettingsField::NotificationSound);
-        v_flex()
-            .p_4()
-            .rounded_lg()
-            .bg(Self::settings_rgba(surface::settings_card()))
-            .border_1()
-            .border_color(Self::settings_rgba(
-                surface::settings_obsidian_surface().border_default,
-            ))
-            .gap_3()
+        self.settings_page_card()
             .child(self.devices_switch_row(
                 "notifications-sound",
                 label,
@@ -157,15 +155,7 @@ impl XbabelHubView {
             xbabel_core::NoiseSuppression::Low,
             xbabel_core::NoiseSuppression::Off,
         ];
-        v_flex()
-            .p_4()
-            .rounded_lg()
-            .bg(Self::settings_rgba(surface::settings_card()))
-            .border_1()
-            .border_color(Self::settings_rgba(
-                surface::settings_obsidian_surface().border_default,
-            ))
-            .gap_3()
+        self.settings_page_card()
             .child(
                 self.devices_choice_row(
                     "devices-noise",
@@ -299,16 +289,9 @@ impl XbabelHubView {
         let feedback = check.feedback.clone();
         let sentence = check.sentence.clone();
         let picture = check.picture.clone();
-        let running = check.running;
-        v_flex()
-            .p_4()
-            .rounded_lg()
-            .bg(Self::settings_rgba(surface::settings_card()))
-            .border_1()
-            .border_color(Self::settings_rgba(
-                surface::settings_obsidian_surface().border_default,
-            ))
-            .gap_3()
+        // «Device check» and «Refresh devices» are actions, not choices: no filled commit here.
+        let filled = std::cell::Cell::new(false);
+        self.settings_page_card()
             .child(
                 div()
                     .font_family(surface::settings_body().family)
@@ -389,15 +372,16 @@ impl XbabelHubView {
                         },
                     )
             }))
-            .child(self.settings_choice_button(
+            .child(h_flex().child(self.settings_action_button(
                 "hub-device-check",
                 button_label,
-                running,
+                false,
+                &filled,
                 |this, _, _| {
                     this.press_device_check();
                 },
                 cx,
-            ))
+            )))
             .when_some(feedback, |column, feedback| {
                 column.child(
                     div()
@@ -428,15 +412,16 @@ impl XbabelHubView {
                         .child(hint),
                 )
             })
-            .child(self.settings_choice_button(
+            .child(h_flex().child(self.settings_action_button(
                 "hub-call-devices-refresh",
                 refresh,
                 false,
+                &filled,
                 |this, _, _| {
                     let _ = this.hub.refresh_hub_call_devices();
                 },
                 cx,
-            ))
+            )))
     }
 
     pub(super) fn news_feeds_page(
@@ -524,15 +509,7 @@ impl XbabelHubView {
                 ))
         });
         let model_files: Vec<_> = model_files.collect();
-        v_flex()
-            .p_4()
-            .rounded_lg()
-            .bg(Self::settings_rgba(surface::settings_card()))
-            .border_1()
-            .border_color(Self::settings_rgba(
-                surface::settings_obsidian_surface().border_default,
-            ))
-            .gap_3()
+        self.settings_page_card()
             .child(self.devices_switch_row(
                 "transcription-enabled",
                 switch_label,

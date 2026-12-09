@@ -49,3 +49,43 @@ fn shared_switch_draws_its_focus_ring_under_keyboard_focus() {
     ));
     assert!(calls(SWITCH, ".focus_visible(move |s|"));
 }
+
+#[test]
+fn device_check_and_refresh_devices_draw_as_buttons() {
+    assert!(calls(
+        PAGES,
+        "self.settings_action_button(\"hub-device-check\", button_label,"
+    ));
+    assert!(calls(
+        PAGES,
+        "self.settings_action_button(\"hub-call-devices-refresh\", refresh,"
+    ));
+}
+
+#[test]
+fn settings_detail_column_fills_up_to_the_card_measure() {
+    assert!(calls(STUDIO, "let card_measure = surface::settings_card_measure();"));
+    assert!(calls(
+        STUDIO,
+        ".max_w(surface::shell_geometry_px(card_measure.max_measure_px))"
+    ));
+}
+
+#[test]
+fn settings_page_cards_fill_the_measured_column() {
+    assert!(calls(PAGES, "fn settings_page_card(&self) -> Div { v_flex() .w_full()"));
+    let compact: String = PAGES.split_whitespace().collect();
+    assert_eq!(compact.matches("self.settings_page_card()").count(), 5);
+}
+
+#[test]
+fn babelfish_target_draws_the_interface_language_choice() {
+    assert!(calls(
+        STUDIO_CARDS,
+        "self.hub.babelfish_translate_target_choices()"
+    ));
+    assert!(calls(
+        STUDIO_CARDS,
+        "this.hub.set_babelfish_translate_target(language)"
+    ));
+}

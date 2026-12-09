@@ -129,7 +129,6 @@ struct XbabelHubView {
     jitsi_base_input: Entity<InputState>,
     babelfish_ollama_input: Entity<InputState>,
     babelfish_model_input: Entity<InputState>,
-    babelfish_translate_input: Entity<InputState>,
     settings_search_input: Entity<InputState>,
     sync_time_zone_input: Entity<InputState>,
     _sync_time_zone_sub: Subscription,
@@ -406,11 +405,6 @@ impl XbabelHubView {
                 .default_value(babelfish_cfg.model.clone())
                 .placeholder("llama3.2")
         });
-        let babelfish_translate_input = cx.new(|cx| {
-            InputState::new(window, cx)
-                .default_value(babelfish_cfg.translate_default.clone())
-                .placeholder("de-CH")
-        });
         let settings_search_input =
             cx.new(|cx| InputState::new(window, cx).placeholder(hub.settings_search_placeholder()));
         let sync_time_zone_input = cx.new(|cx| {
@@ -500,7 +494,6 @@ impl XbabelHubView {
             jitsi_base_input,
             babelfish_ollama_input,
             babelfish_model_input,
-            babelfish_translate_input,
             settings_search_input,
             sync_time_zone_input,
             _sync_time_zone_sub,
@@ -1164,7 +1157,6 @@ impl XbabelHubView {
             &self.jitsi_base_input,
             &self.babelfish_ollama_input,
             &self.babelfish_model_input,
-            &self.babelfish_translate_input,
             &self.settings_search_input,
             &self.sync_time_zone_input,
             &self.hub_backup_name_input,
