@@ -6,7 +6,7 @@
 
 **Touches:** `crates/xbabel-app/src/ui_settings/` (narrowed by the attribution)
 
-**Status:** ready-for-agent
+**Status:** claimed
 
 - [ ] The attribution (which part of the **Settings** render costs what) is quoted under `## Comments`.
 - [ ] `scripts/dev/frame-budget.sh 3 3` shows **Settings** draw p95 within 16 ms; the output line is quoted under `## Comments`.
