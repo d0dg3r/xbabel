@@ -266,14 +266,16 @@ fn a_choice_whose_every_publishing_account_was_removed_before_answering_is_clear
         ("Privat", PresenceStatus::Available, &[]),
     ]);
     let privat = AccountId("privat".into());
-    tray.hub.observe_session_health(&privat, SessionHealth::Offline);
+    tray.hub
+        .observe_session_health(&privat, SessionHealth::Offline);
     tray.choose(PresenceStatus::Busy);
 
     tray.hub
         .remove_account(&AccountId("arbeit".into()))
         .expect("remove");
     tray.tick_until_the_choice_settles();
-    tray.hub.observe_session_health(&privat, SessionHealth::Connected);
+    tray.hub
+        .observe_session_health(&privat, SessionHealth::Connected);
 
     assert_eq!(tray.marked(), vec![PresenceStatus::Available]);
     assert_eq!(tray.notice(), None);
