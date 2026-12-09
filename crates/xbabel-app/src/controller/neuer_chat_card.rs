@@ -45,6 +45,14 @@ impl HubController {
         self.close_neuer_chat();
         true
     }
+
+    /// Tooltip of the card's `X` icon button.
+    pub fn neuer_chat_close_label(&self) -> &'static str {
+        match self.interface_language {
+            InterfaceLanguage::German => "Neuen Chat schliessen",
+            InterfaceLanguage::English => "Close new chat",
+        }
+    }
 }
 
 #[cfg(test)]
@@ -162,5 +170,15 @@ mod tests {
 
         assert!(!hub.neuer_chat_card_open());
         assert_eq!(hub.neuer_chat_text(), "");
+    }
+
+    #[test]
+    fn new_chat_close_button_label_follows_the_interface_language() {
+        let mut hub = hub_with_one_direct_and_nia_in_the_directory();
+        hub.resolve_interface_language("de");
+        assert_eq!(hub.neuer_chat_close_label(), "Neuen Chat schliessen");
+        hub.set_interface_language(InterfaceLanguage::English)
+            .expect("english");
+        assert_eq!(hub.neuer_chat_close_label(), "Close new chat");
     }
 }
