@@ -336,3 +336,38 @@ fn hanging_up_an_answered_personal_ring_presses_hang_up_on_the_page_that_holds_i
     assert!(hung_up.is_ok(), "Auflegen failed: {hung_up:?}");
     assert!(on_page.hub.call_banner().is_none());
 }
+
+#[test]
+fn an_answered_personal_ring_survives_the_page_showing_no_controls_before_it_is_in_the_call() {
+    let mut on_page = personal_call_on_page();
+    ring_from_page(&mut on_page);
+    on_page
+        .hub
+        .answer_call(&on_page.personal)
+        .expect("Annehmen presses Accept on the ringing page");
+
+    // Live 2026-12-09: right after Accept the page shows no call controls for ~2 s, then Leave.
+    on_page
+        .answers
+        .answer_controls(Some(PageCallControls::Ringing));
+    on_page
+        .answers
+        .answer_controls(Some(PageCallControls::Gone));
+    on_page
+        .answers
+        .answer_controls(Some(PageCallControls::InCall));
+    let deadline = Instant::now() + Duration::from_secs(5);
+    while on_page.hub.call_banner().map(|banner| banner.state) != Some(CallState::Connected) {
+        assert!(
+            on_page.hub.call_banner().is_some(),
+            "the Hub dropped the Call while the page was still connecting"
+        );
+        assert!(
+            Instant::now() < deadline,
+            "the page never connected the Call"
+        );
+        on_page.hub.poll_calls(9);
+        on_page.hub.follow_call_state();
+        std::thread::sleep(Duration::from_millis(5));
+    }
+}

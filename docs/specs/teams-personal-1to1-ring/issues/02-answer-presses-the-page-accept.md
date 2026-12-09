@@ -12,6 +12,7 @@
 - [x] Hub: Annehmen eines klingelnden Personal-**Call**s startet die Teams-Personal-**Session** nicht neu (kein Wechsel von windowless auf Fenster, also auch kein Zurückwechseln nach dem **Call**). Der **Call** bleibt auf der Seite, die geklingelt hat. Getestet über `HubController::answer_call` mit dem Recording-Spawner der **Session**-Laufzeit.
 - [x] Hub: Nach Annehmen zeigt der Banner Wählen, nicht Verbunden. Verbunden erst, wenn die Personal-Seite den **Call** meldet (sie zeigt Hang up und kein Accept mehr). Verschwinden die Call-Controls der Seite, endet der **Call** im **Hub**.
 - [x] Hub: Auflegen eines angenommenen Personal-**Call**s drückt Hang up auf der Seite, die ihn hält, auch wenn der Ring-Frame eine `19:`-Chat-ID trug. Ablehnen drückt Decline call. Keine `conv/19%3A…/leave`-Post mehr mit der Chat-ID.
+- [x] Hub: Zeigt die Seite direkt nach Accept kurz keine Call-Controls, bleibt der angenommene **Call** im **Hub** stehen und wird verbunden, sobald die Seite Leave zeigt. Erst ohne Controls nach dem **Call** (oder länger als `ACCEPT_GAP_READS` Seiten-Reads am Stück) endet er.
 - [ ] **Manual:** Ein eingehender Teams-Personal-1:1-**Call** wird über Annehmen im **Hub** angenommen, und beide Seiten hören sich. Ergebnis unter `## Comments`.
 
 ## Comments
@@ -34,3 +35,14 @@ Rot vor dem Fix: `answering_a_personal_ring_keeps_the_call_on_the_windowless_pag
 Ausgehend: Ein ausgehender Live-Personal-**Call** lief bisher nicht in den Neustart, weil `LivePersonalCallTransport` nie `remote_connected` meldete; `finish_connected_call` lief für ihn nie, und der **Hub** blieb auf «klingelt». Der Schutz in `finish_connected_call` gilt auch für ihn. Ob ein ausgehender **Call** verbunden ist, sagen die Seiten-Controls nicht (Hang up steht schon beim Klingeln); das bleibt offen. Ebenso offen: Auflegen eines ausgehenden **Call**s postet weiter `conv/<Conversation-ID>/leave` laut Spec; ob flightproxy diese ID annimmt, ist live nicht gemessen.
 
 Offen, nur live prüfbar: ob die Seite nach Accept wirklich Hang up ohne Accept zeigt, und ob Hang up / Decline call die Labels im laufenden `teams.live.com` sind.
+
+2026-12-09 (Live-E2E mit `5de8a03a3`): Annehmen funktioniert, kein Neustart, Ton in beide Richtungen. Der **Hub** verlor den **Call** aber nach etwa 5 s («No connected Call», Verlauf «Incoming 0:05»), während der **Call** auf der Seite weiterlief. Capture der Button-`aria-label`s der Personal-Seite (nur Labels, ein Page-Target, keine iframes, alle 1.5 s):
+
+| Zeit | Seite zeigt |
+|------|-------------|
+| 22:58:42 klingelt | «Accept with video», «Accept with audio», «Decline call» (dazu «Video call», «Audio call», «Unmuted», «Send») |
+| 22:58:46 direkt nach Accept | nur «Calendar»: kein Accept, kein Decline, kein Hang up/Leave |
+| 22:58:48 im **Call** | «Mute mic», «Turn camera on», «Leave» (dazu ein Profil-Label «… status In a call …») |
+| 22:59:15 | wieder die Chat-Labels |
+
+Es gibt keinen «Hang up»-Button; das Control im **Call** heisst «Leave». Beide Seiten-Scripts kennen «Leave» schon (Call-Controls-Read und Auflegen als Fallback). Ursache: die rund 2 s ohne Controls nach Accept las der Transport als `Gone`, und weil die Seite vorher geklingelt hatte, galt das als Ende. Fix: nach Accept beendet `Gone` den **Call** erst, wenn die Seite vorher `InCall` gezeigt hat oder wenn `Gone` länger als `ACCEPT_GAP_READS` (8) Seiten-Reads am Stück anhält. Die Grenze zählt Reads, keine Uhrzeit. Rot: `an_answered_personal_ring_survives_the_page_showing_no_controls_before_it_is_in_the_call` (Panic «the Hub dropped the Call while the page was still connecting»).

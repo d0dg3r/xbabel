@@ -142,6 +142,8 @@ pub struct LivePersonalCallTransport {
     /// Accept was pressed on the page; its Hang up now means the page is in the **Call**.
     accepted: bool,
     page_in_call: bool,
+    /// Reads in a row without call controls since Accept, before the page was in the **Call**.
+    gone_since_accept: u8,
 }
 
 impl LivePersonalCallTransport {
@@ -158,6 +160,7 @@ impl LivePersonalCallTransport {
             saw_page_call: false,
             accepted: false,
             page_in_call: false,
+            gone_since_accept: 0,
         }
     }
 
@@ -175,6 +178,7 @@ impl LivePersonalCallTransport {
             saw_page_call: false,
             accepted: false,
             page_in_call: false,
+            gone_since_accept: 0,
         }
     }
 
@@ -342,10 +346,21 @@ impl PersonalCallTransport for LivePersonalCallTransport {
         else {
             return false;
         };
-        let open = controls != PageCallControls::Gone;
         if self.accepted && controls == PageCallControls::InCall {
             self.page_in_call = true;
         }
+        // Right after Accept the page shows no call controls for a moment (live: ~2 s), then
+        // Leave. That gap is not an end, unless it outlasts a few reads.
+        let connecting = self.accepted && !self.page_in_call;
+        if connecting && controls == PageCallControls::Gone {
+            self.gone_since_accept = self.gone_since_accept.saturating_add(1);
+            if self.gone_since_accept < ACCEPT_GAP_READS {
+                return false;
+            }
+        } else {
+            self.gone_since_accept = 0;
+        }
+        let open = controls != PageCallControls::Gone;
         let ended = self.saw_page_call && !open;
         if open {
             self.saw_page_call = true;
@@ -353,6 +368,7 @@ impl PersonalCallTransport for LivePersonalCallTransport {
             self.saw_page_call = false;
             self.accepted = false;
             self.page_in_call = false;
+            self.gone_since_accept = 0;
         }
         ended
     }
@@ -767,6 +783,9 @@ impl PersonalPageExchange for SessionPageExchange {
         })
     }
 }
+
+/// Call-controls reads without controls after Accept that still count as connecting.
+const ACCEPT_GAP_READS: u8 = 8;
 
 fn call_signalling_gate() -> ProviderError {
     personal_not_researched(PersonalOperation::CallSignalling)
