@@ -1,10 +1,9 @@
 //! The Graph access token read of the 15-second round runs off the tick (ticket 01).
 
 use super::teams_session_page::{RunningOrgSession, running_org_session, wait_until};
-use super::*;
 use std::sync::atomic::Ordering;
 use std::time::{Duration, Instant};
-use xbabel_core::{SecretStore, outlook_graph_secret_key};
+use xbabel_core::outlook_graph_secret_key;
 
 #[test]
 fn the_graph_token_round_returns_while_the_page_reader_holds() {

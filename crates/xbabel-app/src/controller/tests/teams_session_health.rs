@@ -1,7 +1,6 @@
 //! The Session health probe of the 15-second round runs off the tick (ticket 02).
 
 use super::teams_session_page::{RunningOrgSession, running_org_session, wait_until};
-use super::*;
 use std::time::{Duration, Instant};
 use xbabel_teams::session::{MsalStorageSummary, TeamsSessionProbe, TeamsSessionState};
 
