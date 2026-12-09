@@ -49,7 +49,7 @@ fn looks_like_raw_json_or_http_body(message: &str) -> bool {
 
 fn hub_backup_quoted_name<'a>(message: &'a str, suffix: &str) -> Option<&'a str> {
     message
-        .strip_prefix("HubBackup '")
+        .strip_prefix("Sicherung '")
         .and_then(|rest| rest.strip_suffix(suffix))
 }
 

@@ -71,7 +71,7 @@ impl HubController {
     }
 
     /// Join `link` of `event`: a native **Call** where one is ready, else the **MeetingStage**.
-    /// «Jitsi immer in der MeetingStage öffnen» sends every Jitsi link to the **MeetingStage**.
+    /// «Jitsi immer im Meeting-Fenster öffnen» sends every Jitsi link to the **MeetingStage**.
     fn join_event_link(
         &mut self,
         event: UnifiedEvent,

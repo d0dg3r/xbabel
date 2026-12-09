@@ -33,12 +33,12 @@ pub fn jitsi_hub_account_id() -> AccountId {
 }
 
 impl HubController {
-    /// Saved «Jitsi immer in der MeetingStage öffnen». A fresh Hub reports off.
+    /// Saved «Jitsi immer im Meeting-Fenster öffnen». A fresh Hub reports off.
     pub fn hub_jitsi_always_meeting_stage(&self) -> bool {
         self.config.jitsi_always_meeting_stage
     }
 
-    /// Saves «Jitsi immer in der MeetingStage öffnen». The value already saved writes nothing.
+    /// Saves «Jitsi immer im Meeting-Fenster öffnen». The value already saved writes nothing.
     pub fn set_hub_jitsi_always_meeting_stage(&mut self, enabled: bool) -> Result<(), StoreError> {
         if self.config.jitsi_always_meeting_stage == enabled {
             return Ok(());

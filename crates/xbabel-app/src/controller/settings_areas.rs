@@ -469,8 +469,8 @@ impl HubController {
             SettingsField::MusicMode => ("Music Mode", "Music mode"),
             SettingsField::MirrorSelfView => ("Spiegel", "Mirror"),
             SettingsField::JitsiAlwaysMeetingStage => (
-                "Jitsi immer in der MeetingStage öffnen",
-                "Always open Jitsi in the MeetingStage",
+                "Jitsi immer im Meeting-Fenster öffnen",
+                "Always open Jitsi in the meeting window",
             ),
             SettingsField::NotificationSound => ("Benachrichtigungen", "Notifications"),
             SettingsField::StartAtLogin => ("Beim Anmelden öffnen", "Open at login"),
@@ -911,7 +911,7 @@ mod tests {
                 SettingsSearchHit {
                     area: SettingsArea::Devices,
                     field: Some(SettingsField::JitsiAlwaysMeetingStage),
-                    label: "Always open Jitsi in the MeetingStage".into(),
+                    label: "Always open Jitsi in the meeting window".into(),
                 },
                 SettingsSearchHit {
                     area: SettingsArea::Hub,

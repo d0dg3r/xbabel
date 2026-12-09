@@ -3,10 +3,7 @@ use super::*;
 #[test]
 fn english_hub_backup_file_error_rejects_a_foreign_file() {
     let hub = english_hub();
-    assert_eq!(
-        hub.settings_hub_backup_not_a_file(),
-        "File is not a HubBackup"
-    );
+    assert_eq!(hub.settings_hub_backup_not_a_file(), "File is not a backup");
 }
 
 #[test]
@@ -14,7 +11,7 @@ fn english_hub_backup_import_error_says_nothing_is_waiting() {
     let hub = english_hub();
     assert_eq!(
         hub.settings_hub_backup_import_not_waiting(),
-        "No HubBackup import is waiting for confirmation"
+        "No backup import is waiting for confirmation"
     );
 }
 
@@ -23,7 +20,7 @@ fn english_hub_backup_directory_error_names_the_missing_directory() {
     let hub = english_hub();
     assert_eq!(
         hub.settings_hub_backup_directory_missing(),
-        "No hub directory for HubBackup"
+        "No Hub directory for backups"
     );
 }
 
@@ -32,7 +29,7 @@ fn english_hub_backup_passphrase_error_rejects_the_wrong_passphrase() {
     let hub = english_hub();
     assert_eq!(
         hub.settings_hub_backup_passphrase_wrong(),
-        "HubBackup passphrase does not match"
+        "Backup passphrase does not match"
     );
 }
 
@@ -41,7 +38,7 @@ fn english_hub_backup_passphrase_error_rejects_a_mismatch() {
     let hub = english_hub();
     assert_eq!(
         hub.settings_hub_backup_passphrase_mismatch(),
-        "HubBackup passphrases do not match"
+        "Backup passphrases do not match"
     );
 }
 
@@ -50,17 +47,14 @@ fn english_hub_backup_passphrase_error_rejects_an_empty_passphrase() {
     let hub = english_hub();
     assert_eq!(
         hub.settings_hub_backup_passphrase_empty(),
-        "HubBackup passphrase is empty"
+        "Backup passphrase is empty"
     );
 }
 
 #[test]
 fn english_hub_backup_name_error_rejects_an_empty_name() {
     let hub = english_hub();
-    assert_eq!(
-        hub.settings_hub_backup_name_empty(),
-        "HubBackup name is empty"
-    );
+    assert_eq!(hub.settings_hub_backup_name_empty(), "Backup name is empty");
 }
 
 #[test]

@@ -862,7 +862,7 @@ fn english_hub_backup_read_error_names_the_backup() {
     let hub = english_hub();
     assert_eq!(
         hub.settings_hub_backup_read_failed("morning.xbabel", "denied"),
-        "Could not read HubBackup 'morning.xbabel': denied"
+        "Could not read backup 'morning.xbabel': denied"
     );
 }
 
@@ -871,7 +871,7 @@ fn english_hub_backup_copy_error_names_the_backup() {
     let hub = english_hub();
     assert_eq!(
         hub.settings_hub_backup_copy_failed("morning.xbabel", "denied"),
-        "Could not copy HubBackup 'morning.xbabel': denied"
+        "Could not copy backup 'morning.xbabel': denied"
     );
 }
 
@@ -889,7 +889,7 @@ fn english_hub_backup_delete_error_names_the_backup() {
     let hub = english_hub();
     assert_eq!(
         hub.settings_hub_backup_delete_failed("morning.xbabel", "denied"),
-        "Could not delete HubBackup 'morning.xbabel': denied"
+        "Could not delete backup 'morning.xbabel': denied"
     );
 }
 
@@ -898,7 +898,7 @@ fn english_hub_backup_payload_error_names_the_failure() {
     let hub = english_hub();
     assert_eq!(
         hub.settings_hub_backup_payload_failed("bad"),
-        "Could not build the HubBackup payload: bad"
+        "Could not build the backup payload: bad"
     );
 }
 
@@ -916,7 +916,7 @@ fn english_hub_backup_write_error_names_the_backup() {
     let hub = english_hub();
     assert_eq!(
         hub.settings_hub_backup_write_failed("morning", "denied"),
-        "Could not write HubBackup 'morning': denied"
+        "Could not write backup 'morning': denied"
     );
 }
 
@@ -925,7 +925,7 @@ fn english_hub_backup_directory_error_names_the_create_failure() {
     let hub = english_hub();
     assert_eq!(
         hub.settings_hub_backup_directory_create_failed("denied"),
-        "Could not create the HubBackup directory: denied"
+        "Could not create the backup directory: denied"
     );
 }
 
@@ -934,7 +934,7 @@ fn english_hub_backup_missing_error_names_the_backup() {
     let hub = english_hub();
     assert_eq!(
         hub.settings_hub_backup_missing("morning"),
-        "HubBackup 'morning' is missing"
+        "Backup 'morning' is missing"
     );
 }
 
@@ -943,7 +943,7 @@ fn english_hub_backup_exists_error_names_the_backup() {
     let hub = english_hub();
     assert_eq!(
         hub.settings_hub_backup_exists("morning"),
-        "HubBackup 'morning' already exists"
+        "Backup 'morning' already exists"
     );
 }
 
@@ -986,6 +986,6 @@ fn english_hub_backup_profile_error_names_a_damaged_profile() {
     let hub = english_hub();
     assert_eq!(
         hub.settings_hub_backup_profile_damaged(),
-        "Teams profile in the HubBackup is damaged"
+        "Teams profile in the backup is damaged"
     );
 }
