@@ -61,8 +61,8 @@ impl HubController {
             .cloned()
             .ok_or_else(|| {
                 ProviderError::new(match self.interface_language {
-                    InterfaceLanguage::German => "Diese SpeedDial fehlt.",
-                    InterfaceLanguage::English => "This SpeedDial is missing.",
+                    InterfaceLanguage::German => "Diese Kurzwahl fehlt.",
+                    InterfaceLanguage::English => "This speed dial is missing.",
                 })
             })?;
         let offers = self.dial_account_offers(&saved.target);
@@ -112,14 +112,18 @@ impl HubController {
     /// Save action in the active **InterfaceLanguage**.
     pub fn dial_save_speed_dial_label(&self) -> &'static str {
         match self.interface_language {
-            InterfaceLanguage::German => "SpeedDial speichern",
-            InterfaceLanguage::English => "Save SpeedDial",
+            InterfaceLanguage::German => "Kurzwahl speichern",
+            InterfaceLanguage::English => "Save speed dial",
         }
     }
 
-    /// **SpeedDial** heading in the active **InterfaceLanguage**.
-    pub fn speed_dial_heading(&self) -> &'static str {
-        "SpeedDial"
+    /// Titles of the three Calls side cards (call, join meeting, speed dial) in the active
+    /// **InterfaceLanguage**.
+    pub fn calls_side_card_titles(&self) -> [&'static str; 3] {
+        match self.interface_language {
+            InterfaceLanguage::German => ["Anrufen", "Meeting beitreten", "Kurzwahl"],
+            InterfaceLanguage::English => ["Call", "Join meeting", "Speed dial"],
+        }
     }
 
     /// Accounts that can place `target` from the idle dial field.
@@ -352,6 +356,26 @@ mod tests {
         hub.set_context_filter(ContextFilter::Work);
         let _ = personal;
         hub
+    }
+
+    #[test]
+    fn german_calls_cards_are_anrufen_meeting_beitreten_and_kurzwahl() {
+        let hub = boot_mixed_accounts();
+        assert_eq!(
+            hub.calls_side_card_titles(),
+            ["Anrufen", "Meeting beitreten", "Kurzwahl"]
+        );
+    }
+
+    #[test]
+    fn english_calls_cards_are_call_join_meeting_and_speed_dial() {
+        let mut hub = boot_mixed_accounts();
+        hub.set_interface_language(InterfaceLanguage::English)
+            .expect("english");
+        assert_eq!(
+            hub.calls_side_card_titles(),
+            ["Call", "Join meeting", "Speed dial"]
+        );
     }
 
     #[test]

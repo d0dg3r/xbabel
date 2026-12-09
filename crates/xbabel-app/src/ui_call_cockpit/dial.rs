@@ -170,7 +170,7 @@ impl XbabelHubView {
                         })),
                 )
             })
-            .child(Self::shell_text(meta, self.hub.speed_dial_heading()))
+            .child(Self::shell_text(meta, self.hub.calls_side_card_titles()[2]))
             .child(
                 v_flex()
                     .gap_1()
