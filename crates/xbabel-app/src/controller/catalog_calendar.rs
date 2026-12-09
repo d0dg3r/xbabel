@@ -5,7 +5,7 @@ mod agenda;
 mod editor;
 mod inspector;
 pub use agenda::AgendaRow;
-pub use editor::{CalendarEditor, CalendarRightColumn, EditorForm, EditorTargetSource};
+pub use editor::{CalendarEditor, CalendarRightColumn, EditorForm};
 pub use inspector::EventInspector;
 
 impl HubController {
@@ -210,13 +210,6 @@ impl HubController {
         self.phrase(
             "Bitte einen Termin-Titel eingeben.",
             "Enter an event title.",
-        )
-    }
-
-    pub fn calendar_date_invalid(&self) -> &'static str {
-        self.phrase(
-            "Datum bitte im Format YYYY-MM-DD eingeben.",
-            "Enter the date as YYYY-MM-DD.",
         )
     }
 
@@ -932,21 +925,6 @@ mod tests {
     fn english_calendar_title_required() {
         let hub = hub_in("en");
         assert_eq!(hub.calendar_title_required(), "Enter an event title.");
-    }
-
-    #[test]
-    fn german_calendar_date_invalid() {
-        let hub = hub_in("de");
-        assert_eq!(
-            hub.calendar_date_invalid(),
-            "Datum bitte im Format YYYY-MM-DD eingeben."
-        );
-    }
-
-    #[test]
-    fn english_calendar_date_invalid() {
-        let hub = hub_in("en");
-        assert_eq!(hub.calendar_date_invalid(), "Enter the date as YYYY-MM-DD.");
     }
 
     #[test]

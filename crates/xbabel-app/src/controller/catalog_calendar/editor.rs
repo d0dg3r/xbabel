@@ -144,7 +144,6 @@ impl HubController {
         });
     }
 
-
     /// The mini month of the open editor, `None` while the inspector shows.
     pub fn editor_mini_month(&self) -> Option<EditorMiniMonth> {
         let editor = self.calendar_editor.as_ref()?;
@@ -161,7 +160,11 @@ impl HubController {
             })
             .collect();
         Some(EditorMiniMonth {
-            title: format!("{} {}", self.calendar_month_name(first.month()), first.year()),
+            title: format!(
+                "{} {}",
+                self.calendar_month_name(first.month()),
+                first.year()
+            ),
             days,
         })
     }
@@ -263,7 +266,6 @@ impl HubController {
             _ => self.calendar_editor_new(),
         }
     }
-
 
     /// Cancel: the right column shows the inspector of the selected **UnifiedEvent** again.
     pub fn cancel_event_editor(&mut self) {
@@ -398,7 +400,12 @@ mod tests {
         let month = hub.editor_mini_month().expect("editor open");
         assert_eq!(month.title, "June 2026");
         assert_eq!(month.days.first().map(|d| d.date), Some(day(2026, 6, 1)));
-        let picked: Vec<_> = month.days.iter().filter(|d| d.picked).map(|d| d.date).collect();
+        let picked: Vec<_> = month
+            .days
+            .iter()
+            .filter(|d| d.picked)
+            .map(|d| d.date)
+            .collect();
         assert_eq!(picked, vec![day(2026, 6, 15)]);
     }
 
@@ -469,10 +476,7 @@ mod tests {
             .expect("instant")
             .with_timezone(&Local)
             .naive_local();
-        assert_eq!(
-            start,
-            day(2026, 6, 20).and_hms_opt(10, 0, 0).expect("time")
-        );
+        assert_eq!(start, day(2026, 6, 20).and_hms_opt(10, 0, 0).expect("time"));
     }
 
     /// Two writable work calendars, «Team» the work default, in the work **Context**.

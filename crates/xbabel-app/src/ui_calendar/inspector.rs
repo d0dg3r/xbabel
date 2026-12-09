@@ -317,6 +317,7 @@ impl XbabelHubView {
         }
     }
 
+    /// The calendar's right column: the inspector, or the event editor in its second mode.
     pub(crate) fn render_inspector(&self, cx: &mut Context<Self>) -> impl IntoElement {
         let inspector_w = surface::shell_geometry_px(surface::shell_geometry().inspector_width_px);
         v_flex()
@@ -326,9 +327,18 @@ impl XbabelHubView {
             .bg(surface_rgba(surface::ObsidianElevation::Panel.color()))
             .border_l_1()
             .border_color(surface_rgba(surface::ObsidianBorder::Subtle.color()))
+            .id("calendar-right-column")
+            .overflow_y_scroll()
             .p_4()
             .gap_3()
-            .child(self.inspector_details(None, cx))
+            .child(match self.hub.calendar_right_column() {
+                controller::CalendarRightColumn::Editor => {
+                    self.render_event_editor(cx).into_any_element()
+                }
+                controller::CalendarRightColumn::Inspector => {
+                    self.inspector_details(None, cx).into_any_element()
+                }
+            })
     }
 
     /// «Zusagen | Vielleicht | Absagen» as the shared segmented control.

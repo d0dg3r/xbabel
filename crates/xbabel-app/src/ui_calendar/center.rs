@@ -13,11 +13,11 @@ impl XbabelHubView {
         let new_event_paint = today_paints.as_mut().map(|paints| paints.take());
         let sync_paint = today_paints.as_mut().map(|paints| paints.take());
         let on_calendar = self.hub.section() == HubSection::Calendar;
-        let empty_connect = on_calendar
-            && !self.editor_open
-            && events.is_empty()
-            && self.hub.config().calendar_sources.is_empty();
-        let new_event_role = if on_calendar && !self.editor_open && !empty_connect {
+        let editor_open =
+            self.hub.calendar_right_column() == controller::CalendarRightColumn::Editor;
+        let empty_connect =
+            on_calendar && events.is_empty() && self.hub.config().calendar_sources.is_empty();
+        let new_event_role = if on_calendar && !editor_open && !empty_connect {
             surface::CalendarAction::CommitOrEnter
         } else {
             surface::CalendarAction::Secondary
@@ -198,9 +198,7 @@ impl XbabelHubView {
                 .render_today(today_paints.as_mut().expect("Today paints"), cx)
                 .into_any_element(),
             HubSection::Calendar => {
-                if self.editor_open {
-                    self.render_event_editor(cx).into_any_element()
-                } else if empty_connect {
+                if empty_connect {
                     let mut body = surface::calendar_body();
                     body.size_px = self.step_size(surface::ShellStep::Body);
                     let mut hint = surface::calendar_meta();
@@ -285,9 +283,9 @@ impl XbabelHubView {
                 | HubSection::Settings
                 | HubSection::Drafts
         );
-        let flush_calendar = on_calendar && !self.editor_open;
+        // The header keeps its height and style while the right column shows the editor.
         let mut root = v_flex().flex_1().h_full().min_h_0().min_w_0();
-        if flush_calendar {
+        if on_calendar {
             root = root.child(div().px(px(18.)).pt(px(10.)).child(header));
         } else if !flush_section {
             root = root.p_5().gap_4().child(header);

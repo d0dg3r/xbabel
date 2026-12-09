@@ -503,7 +503,7 @@ pub use call_history::CallHistoryFilter;
 #[cfg(test)]
 pub use call_sounds::CallSound;
 pub use call_sounds::{CALL_SOUND_RATE, CallSoundPlayback};
-pub use catalog_calendar::{AgendaRow, EventInspector};
+pub use catalog_calendar::{AgendaRow, CalendarRightColumn, EditorForm, EventInspector};
 #[cfg(test)]
 pub use chats::CallNoiseOption;
 #[cfg(test)]

@@ -141,9 +141,6 @@ impl HubController {
             .filter(|s| s.enabled && s.writable && self.context_filter.matches(s.context))
             .collect()
     }
-    pub fn create_event(&mut self, draft: EventDraft) -> Result<UnifiedEvent, StoreError> {
-        self.create_event_into(draft, None)
-    }
     /// Creates the **UnifiedEvent** in `target` when given, else in the default
     /// **CalendarSource** of the active **Context**, plus the draft's extra calendars.
     pub(super) fn create_event_into(
