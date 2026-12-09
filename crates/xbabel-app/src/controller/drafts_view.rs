@@ -13,10 +13,7 @@ impl HubController {
     /// Title and **DraftProposal** count of the active **Context** for the **Drafts** list header.
     pub fn drafts_list_header(&self) -> DraftsListHeader {
         DraftsListHeader {
-            title: match self.interface_language {
-                InterfaceLanguage::German => "Entwürfe",
-                InterfaceLanguage::English => "Drafts",
-            },
+            title: self.drafts_heading(),
             count: self
                 .list_drafts_for_active_context()
                 .map(|drafts| drafts.len())

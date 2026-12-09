@@ -305,12 +305,6 @@ impl HubController {
             InterfaceLanguage::English => "Accept",
         }
     }
-    pub fn drafts_empty(&self) -> &'static str {
-        match self.interface_language {
-            InterfaceLanguage::German => "Keine Entwürfe in diesem Kontext.",
-            InterfaceLanguage::English => "No drafts in this Context.",
-        }
-    }
     pub fn drafts_heading(&self) -> &'static str {
         match self.interface_language {
             InterfaceLanguage::German => "Entwürfe",
@@ -349,22 +343,6 @@ mod tests {
         let mut hub = HubController::boot(HubConfig::default(), Box::new(store)).expect("boot");
         hub.resolve_interface_language("de");
         assert_eq!(hub.drafts_heading(), "Entwürfe");
-    }
-
-    #[test]
-    fn english_drafts_empty_state_names_the_context() {
-        let store = SqliteHubStore::open_in_memory().expect("store");
-        let mut hub = HubController::boot(HubConfig::default(), Box::new(store)).expect("boot");
-        hub.resolve_interface_language("en");
-        assert_eq!(hub.drafts_empty(), "No drafts in this Context.");
-    }
-
-    #[test]
-    fn german_drafts_empty_state_names_the_context() {
-        let store = SqliteHubStore::open_in_memory().expect("store");
-        let mut hub = HubController::boot(HubConfig::default(), Box::new(store)).expect("boot");
-        hub.resolve_interface_language("de");
-        assert_eq!(hub.drafts_empty(), "Keine Entwürfe in diesem Kontext.");
     }
 
     #[test]

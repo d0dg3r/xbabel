@@ -112,5 +112,8 @@ fn drafts_context_filter_note_is_muted_meta_text() {
 
 #[test]
 fn drafts_preview_card_is_as_tall_as_its_content() {
-    assert_eq!(drafts_preview_card_height(), DraftsPreviewCardHeight::Content);
+    assert_eq!(
+        drafts_preview_card_height(),
+        DraftsPreviewCardHeight::Content
+    );
 }
