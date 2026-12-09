@@ -2,7 +2,9 @@
 
 use super::teams_session_page::{RunningOrgSession, running_org_session, wait_until};
 use std::time::{Duration, Instant};
-use xbabel_teams::session::{MsalStorageSummary, TeamsSessionProbe, TeamsSessionState};
+use xbabel_teams::session::{
+    MsalStorageSummary, TeamsLaunchMode, TeamsSessionProbe, TeamsSessionState,
+};
 
 #[test]
 fn the_teams_session_round_returns_while_the_page_reader_holds_a_live_session() {
@@ -56,6 +58,29 @@ fn a_session_whose_probe_finishes_offline_shows_as_offline_after_the_next_round(
     session.hub.poll_teams_sessions();
 
     assert_eq!(account_status_text(&mut session), "Offline");
+}
+
+#[test]
+fn a_session_whose_probe_finds_sign_in_needed_opens_its_window_after_the_next_round() {
+    let mut session = running_org_session();
+    session.reader.answer_probe(TeamsSessionProbe {
+        session_state: TeamsSessionState::SignInRequired,
+        ..offline_probe()
+    });
+    session.hub.poll_teams_sessions();
+    wait_until(|| {
+        !session
+            .hub
+            .teams_runtime()
+            .session_probe_pending(&session.account_id)
+    });
+
+    session.hub.poll_teams_sessions();
+
+    assert_eq!(
+        session.hub.teams_runtime().launch_mode(&session.account_id),
+        Some(TeamsLaunchMode::Visible)
+    );
 }
 
 #[test]

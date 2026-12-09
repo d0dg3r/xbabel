@@ -1,6 +1,7 @@
 //! The 15-second Teams **Session** round. The page probe and the Graph access token read run
 //! in the background of the Teams **Session** manager; the round never waits for a page.
 
+use super::session_lifecycle::TeamsProbeStatus;
 use super::*;
 
 impl HubController {
@@ -30,7 +31,9 @@ impl HubController {
         }
     }
 
-    /// A probe that cannot reach the page leaves the **Session** offline. A probe of a **Session** that stopped since is dropped.
+    /// A finished probe sets the health badge and the window rules (a sign-in window opens,
+    /// a connected sign-in window closes). A probe that cannot reach the page leaves the
+    /// **Session** offline and its window as it is. A probe of a **Session** that stopped since is dropped.
     fn apply_finished_session_probes(&mut self) {
         let Some(runtime) = self.teams_runtime.as_mut() else {
             return;
@@ -48,6 +51,12 @@ impl HubController {
             .collect();
         for (account_id, health) in finished {
             self.observe_session_health(&account_id, health);
+            let status = match health {
+                SessionHealth::Connected => TeamsProbeStatus::Connected,
+                SessionHealth::NeedsSignIn => TeamsProbeStatus::NeedsSignIn,
+                SessionHealth::Offline => TeamsProbeStatus::Loading,
+            };
+            self.apply_teams_probe_status(&account_id, status);
         }
     }
 }
