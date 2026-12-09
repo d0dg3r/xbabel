@@ -436,6 +436,7 @@ mod chats;
 mod connect_copy;
 mod dial;
 mod drafts;
+mod drafts_view;
 mod frame;
 mod google_session;
 pub use frame::TopbarLivePill;
