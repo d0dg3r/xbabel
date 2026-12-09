@@ -20,8 +20,8 @@ impl XbabelHubView {
         let error = surface::status(surface::StatusRole::Error);
         let on_channels = self.hub.section() == HubSection::Channels;
         let on_groups = self.hub.section() == HubSection::Groups;
-        let neuer_chat = self.hub.conversation_list_shows_neuer_chat()
-            && self.hub.neuer_chat_replaces_conversation_list();
+        let neuer_chat =
+            self.hub.conversation_list_shows_neuer_chat() && self.hub.neuer_chat_card_open();
         let list_rows = if on_channels {
             Vec::new()
         } else if self.hub.section() == HubSection::Groups {
@@ -173,24 +173,11 @@ impl XbabelHubView {
                                         "neuer-chat",
                                         surface::LucideIcon::Plus,
                                         self.hub.neuer_chat_label(),
-                                        |this, _, _| this.hub.begin_neuer_chat(),
+                                        |this, window, cx| this.open_neuer_chat_card(window, cx),
                                         cx,
                                     ))
                                 },
                             )
-                            .when(neuer_chat, |actions| {
-                                actions.child(Self::shell_action(
-                                    "neuer-chat-cancel",
-                                    self.hub.neuer_chat_cancel_label(),
-                                    surface::ShellAction::Back,
-                                    &paints,
-                                    |this, _, cx| {
-                                        this.hub.cancel_neuer_chat();
-                                        cx.notify();
-                                    },
-                                    cx,
-                                ))
-                            })
                             .children(self.hub.load_more_conversations_label().map(|label| {
                                 self.obsidian_icon_button(
                                     "chat-load-more",
@@ -290,6 +277,9 @@ impl XbabelHubView {
                         }),
                 )
             })
+            .when(neuer_chat, |column| {
+                column.child(self.render_neuer_chat_hits(meta, &paints, cx))
+            })
             .child(
                 v_flex()
                     .id("chat-conv-scroll")
@@ -307,7 +297,7 @@ impl XbabelHubView {
                             .text_color(surface_rgba(error.color))
                             .child(self.hub.settings_shown_message(err))
                     }))
-                    .when(!neuer_chat && list_empty, |el| {
+                    .when(list_empty, |el| {
                         let empty_label = if filter_active {
                             self.hub.chats_empty_filtered_label()
                         } else {
@@ -322,10 +312,7 @@ impl XbabelHubView {
                                 .child(empty_label),
                         )
                     })
-                    .when(neuer_chat, |scroll| {
-                        scroll.child(self.render_neuer_chat_hits(meta, &paints, cx))
-                    })
-                    .when(!neuer_chat && !on_channels, |scroll| {
+                    .when(!on_channels, |scroll| {
                         let rows = list_rows;
                         let view = cx.entity().clone();
                         let text = self.row_card_text();
@@ -418,7 +405,7 @@ impl XbabelHubView {
                                 .child(gpui_kit::base::Scrollbar::vertical(&chat_list)),
                         )
                     })
-                    .when(on_channels && !neuer_chat, |list| {
+                    .when(on_channels, |list| {
                         let view = cx.entity().clone();
                         let text = self.row_card_text();
                         list.children(channel_rows.into_iter().enumerate().map(|(idx, row)| {

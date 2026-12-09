@@ -530,36 +530,9 @@ impl HubController {
         self.address_book.kept_accounts(person_id)
     }
 
-    /// **Neuer Chat** is showing in place of the conversation list.
-    pub fn neuer_chat_replaces_conversation_list(&self) -> bool {
-        self.neuer_chat_open
-    }
-
     #[cfg_attr(not(test), allow(dead_code))]
     pub fn neuer_chat_text(&self) -> &str {
         self.search.neuer_chat_text()
-    }
-
-    /// Restore the conversation list. Writes no **Person** and no **AddressBookSource**.
-    pub fn cancel_neuer_chat(&mut self) {
-        self.neuer_chat_open = false;
-        self.search.set_neuer_chat_text("");
-        self.search.store_neuer_chat(Vec::new());
-    }
-
-    /// **Neuer Chat** stays on Chats and on Calls. Groups and Channels do not gain it.
-    pub fn conversation_list_shows_neuer_chat(&self) -> bool {
-        matches!(self.section, HubSection::Chats | HubSection::Calls)
-    }
-
-    /// Replace the conversation list with **Neuer Chat**. Does not write a **Person**.
-    /// Groups and Channels do not open it. The button is painted only on Chats and Calls.
-    pub fn begin_neuer_chat(&mut self) {
-        if matches!(self.section, HubSection::Groups | HubSection::Channels) {
-            return;
-        }
-        self.neuer_chat_open = true;
-        self.person_sheet = None;
     }
 
     /// Calls people search text. It is not the **Personen** text and not the **Neuer Chat** text.
