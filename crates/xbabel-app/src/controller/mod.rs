@@ -698,6 +698,7 @@ impl HubController {
     pub fn secrets(&self) -> &dyn SecretStore {
         &self.secrets
     }
+    #[cfg(test)]
     pub fn secrets_mut(&mut self) -> &mut dyn SecretStore {
         &mut self.secrets
     }
