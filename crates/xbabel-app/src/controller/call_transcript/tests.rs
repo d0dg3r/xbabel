@@ -90,6 +90,24 @@ fn turning_transcription_off_mid_call_writes_no_transcript() {
 }
 
 #[test]
+fn turning_transcription_off_during_the_speech_run_stores_no_transcript() {
+    let (release, gate) = mpsc::channel();
+    let mut call = in_call(StandInTranscriber {
+        gate: Some(Mutex::new(gate)),
+    });
+    speak_and_hang_up(&mut call);
+    call.hub
+        .set_transcription_enabled(false)
+        .expect("turn transcription off");
+    release.send(()).expect("release the run");
+    for _ in 0..50 {
+        call.hub.poll_call_transcripts();
+        std::thread::sleep(std::time::Duration::from_millis(10));
+    }
+    assert!(call.hub.store.list_transcripts().expect("list").is_empty());
+}
+
+#[test]
 fn deleting_a_transcript_removes_it_from_the_store_and_the_conversation() {
     let mut call = in_call(ungated());
     speak_and_hang_up(&mut call);

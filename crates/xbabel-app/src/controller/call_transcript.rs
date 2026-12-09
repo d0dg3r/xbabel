@@ -253,9 +253,11 @@ impl HubController {
     }
 
     /// Transcription turned off: stop capture and drop the audio, also of a **Call** that waits
-    /// for «Jetzt schreiben».
+    /// for «Jetzt schreiben». A speech run already going is forgotten: its result is never
+    /// stored, and its audio goes with its thread when the run returns.
     pub(crate) fn drop_call_transcript(&mut self) {
         self.call_transcripts.waiting.clear();
+        self.call_transcripts.jobs.clear();
         self.drop_call_capture(None);
     }
 
