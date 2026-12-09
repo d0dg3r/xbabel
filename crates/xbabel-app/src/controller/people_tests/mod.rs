@@ -137,3 +137,4 @@ mod sheet;
 mod sheet_2;
 mod sheet_3;
 mod sheet_4;
+mod detail;

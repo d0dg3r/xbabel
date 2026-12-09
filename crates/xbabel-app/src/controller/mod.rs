@@ -453,6 +453,7 @@ mod outlook_token_renewal;
 mod palette;
 mod people;
 mod people_list_view;
+mod person_detail_view;
 mod personen_new_entry;
 pub(crate) use people::{CallsPeoplePath, CallsPeopleRow, NeuerChatRow, PersonenListEntry};
 mod search;
