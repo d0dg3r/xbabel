@@ -118,6 +118,13 @@ impl HubController {
         }
     }
 
+    /// «Abbrechen»: stops the download of `model`; its thread deletes the `.part` file.
+    pub fn cancel_transcript_model_download(&mut self, model: TranscriptModel) {
+        if let Some(download) = self.transcript_models.downloads.get(&model) {
+            download.cancel.store(true, Ordering::Relaxed);
+        }
+    }
+
     /// The download of `model` in percent, while it runs.
     pub(super) fn transcript_download_percent(&self, model: TranscriptModel) -> Option<u8> {
         let download = self.transcript_models.downloads.get(&model)?;

@@ -154,3 +154,28 @@ fn a_download_with_the_right_hash_reports_bereit() {
     download.release.send(()).expect("release");
     settle_on(&mut download.hub, "bereit");
 }
+
+#[test]
+fn a_download_with_a_bad_hash_leaves_no_model_file() {
+    let mut download = download_of("0000", roomy_computer());
+    download.release.send(()).expect("release");
+    settle_on(&mut download.hub, "nicht vorhanden");
+    let left: Vec<_> = std::fs::read_dir(download.folder.path())
+        .expect("folder")
+        .flatten()
+        .map(|entry| entry.file_name())
+        .collect();
+    assert!(left.is_empty(), "{left:?}");
+}
+
+#[test]
+fn cancel_removes_the_part_file() {
+    let mut download = download_of(SMALL_Q5_1_SHA256, roomy_computer());
+    settle_on(&mut download.hub, "lädt 40 %");
+    download
+        .hub
+        .cancel_transcript_model_download(TranscriptModel::Fast);
+    settle_on(&mut download.hub, "nicht vorhanden");
+    let part = download.folder.path().join("ggml-small-q5_1.bin.part");
+    assert!(!part.exists());
+}
