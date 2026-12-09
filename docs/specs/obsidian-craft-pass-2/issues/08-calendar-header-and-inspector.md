@@ -4,7 +4,7 @@
 
 **Blocked by:** 01, 02
 
-**Status:** ready-for-agent
+**Status:** claimed
 
 **Touches:** `crates/xbabel-app/src/ui_calendar/center.rs` (1166 lines: the inspector moves out first), a new inspector sibling under `crates/xbabel-app/src/ui_calendar/`, the calendar controller and its catalog sibling (`crates/xbabel-app/src/controller/catalog_calendar.rs` is frozen: new copy goes to a sibling)
 
