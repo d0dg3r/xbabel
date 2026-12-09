@@ -337,8 +337,9 @@ impl HubController {
     }
 
     /// Every tick: the answers to the tray choice that finished in the background. Never waits.
-    /// Once every publishing Account answered, at least one accept keeps the choice; all
-    /// rejected clear it and name the Accounts. Answers of an older choice are dropped.
+    /// Once every publishing Account answered or detached, at least one accept keeps the
+    /// choice; no accept clears it, and rejecting Accounts are named. Answers of an older
+    /// choice are dropped.
     /// `true` when the choice settled.
     pub(crate) fn take_presence_choice_answers(&mut self) -> bool {
         let answers: Vec<(AccountId, u64, Result<(), ProviderError>)> = self
@@ -380,7 +381,7 @@ impl HubController {
             .iter()
             .map(|id| self.account_display_name(id))
             .collect();
-        if self.presence_choice_round.accepted == 0 && !rejected.is_empty() {
+        if self.presence_choice_round.accepted == 0 {
             self.presence_choice = None;
         }
         self.chat_error = if rejected.is_empty() {

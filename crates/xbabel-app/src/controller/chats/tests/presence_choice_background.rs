@@ -258,3 +258,23 @@ fn the_notice_names_the_rejecting_accounts_in_account_order_whichever_answers_fi
         Some("Erreichbarkeit für «Arbeit» und «Privat» fehlgeschlagen")
     );
 }
+
+#[test]
+fn a_choice_whose_every_publishing_account_was_removed_before_answering_is_cleared() {
+    let mut tray = held_tray(&[
+        ("Arbeit", PresenceStatus::Available, &[("Busy", 200)]),
+        ("Privat", PresenceStatus::Available, &[]),
+    ]);
+    let privat = AccountId("privat".into());
+    tray.hub.observe_session_health(&privat, SessionHealth::Offline);
+    tray.choose(PresenceStatus::Busy);
+
+    tray.hub
+        .remove_account(&AccountId("arbeit".into()))
+        .expect("remove");
+    tray.tick_until_the_choice_settles();
+    tray.hub.observe_session_health(&privat, SessionHealth::Connected);
+
+    assert_eq!(tray.marked(), vec![PresenceStatus::Available]);
+    assert_eq!(tray.notice(), None);
+}

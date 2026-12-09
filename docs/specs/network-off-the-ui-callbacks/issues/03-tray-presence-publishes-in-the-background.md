@@ -14,3 +14,7 @@
 - [x] **Hub**: two choices in a row; the late answer of the first changes neither the choice nor the notice.
 - [x] `publish_presence_choice` no longer calls `accept_presence_choice` synchronously.
 - [x] `./scripts/check-agent-guardrails.sh` and `./scripts/quality-gate.sh` are green.
+
+## Comments
+
+- Review fix: a round that settles with no accept now clears the tray choice, also when every awaited publishing **Account** detached (Account removal, Session stop) before answering; no notice when nobody rejected. Hub test: `a_choice_whose_every_publishing_account_was_removed_before_answering_is_cleared`.
