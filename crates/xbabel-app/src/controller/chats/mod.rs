@@ -18,6 +18,8 @@ pub(super) enum ArchiveWalkPurpose {
     FirstWalk,
     /// The walk that checks a finished archive, at most every [`ARCHIVE_RECHECK_TICKS`].
     Recheck,
+    /// «Weitere laden…»: the next older page.
+    NextPage,
 }
 
 /// One-second ticks between two rechecks of a finished archive (network-off-the-hub-tick).

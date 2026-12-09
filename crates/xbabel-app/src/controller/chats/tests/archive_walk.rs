@@ -238,3 +238,20 @@ fn a_failed_recheck_page_keeps_every_listed_conversation() {
     assert_eq!(listed(&hub), ["19:new", "19:old"]);
     assert_eq!(hub.chat_error(), Some("Archivseite nicht geladen"));
 }
+
+#[test]
+fn load_more_returns_at_once_and_the_next_page_appears_when_taken() {
+    let (mut hub, control) = org_hub(&["19:new"], &["19:old"]);
+    hub.refresh_live_inbox();
+    shell_tick(&mut hub);
+    control.finish(Err(ProviderError::new("Archivseite nicht geladen")));
+    shell_tick(&mut hub);
+
+    hub.load_more_conversations();
+    assert_eq!(control.load_more_calls.get(), 0);
+    assert_eq!(listed(&hub), ["19:new"]);
+    control.finish(Ok(rows(&["19:old"])));
+    shell_tick(&mut hub);
+
+    assert_eq!(listed(&hub), ["19:new", "19:old"]);
+}

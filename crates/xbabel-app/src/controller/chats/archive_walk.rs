@@ -26,6 +26,7 @@ impl HubController {
     }
 
     /// Append the next older conversations for every visible Account that still has room.
+    /// A provider that walks in the background returns at once; the tick takes its page.
     pub fn load_more_conversations(&mut self) {
         let targets: Vec<AccountId> = self
             .chat_providers
@@ -43,27 +44,42 @@ impl HubController {
                 else {
                     continue;
                 };
+                if provider.begin_background_archive_walk(ArchiveWalkReach::NextPage) {
+                    self.archive_walks
+                        .insert(account_id, ArchiveWalkPurpose::NextPage);
+                    continue;
+                }
                 provider.load_more_conversations()
             };
-            match listed {
-                Ok(rows) => {
-                    if rows.is_empty() {
-                        continue;
-                    }
-                    self.append_account_conversations(&account_id, rows);
-                    let next = self
-                        .conversation_pages_listed
-                        .get(&account_id)
-                        .copied()
-                        .unwrap_or(0)
-                        + 1;
-                    self.conversation_pages_listed.insert(account_id, next);
-                }
-                Err(err) if err.is_gated() => {}
-                Err(err) => errors.push(err.message),
+            if let Err(message) = self.list_next_page(account_id, listed) {
+                errors.push(message);
             }
         }
         self.chat_error = errors.into_iter().next();
+    }
+
+    /// One more older page for an Account. A gated page is silent.
+    fn list_next_page(
+        &mut self,
+        account_id: AccountId,
+        listed: Result<Vec<ConversationSummary>, ProviderError>,
+    ) -> Result<(), String> {
+        match listed {
+            Ok(rows) if rows.is_empty() => Ok(()),
+            Ok(rows) => {
+                self.append_account_conversations(&account_id, rows);
+                let next = self
+                    .conversation_pages_listed
+                    .get(&account_id)
+                    .copied()
+                    .unwrap_or(0)
+                    + 1;
+                self.conversation_pages_listed.insert(account_id, next);
+                Ok(())
+            }
+            Err(err) if err.is_gated() => Ok(()),
+            Err(err) => Err(err.message),
+        }
     }
 
     pub(in super::super) fn note_older_pages_pending(&mut self, account_id: &AccountId) {
@@ -284,6 +300,11 @@ impl HubController {
             match purpose {
                 ArchiveWalkPurpose::FirstWalk => self.finish_first_walk(account_id, walked),
                 ArchiveWalkPurpose::Recheck => self.finish_archive_recheck(account_id, walked),
+                ArchiveWalkPurpose::NextPage => {
+                    if let Err(message) = self.list_next_page(account_id, walked) {
+                        self.chat_error = Some(message);
+                    }
+                }
             }
         }
     }
@@ -328,7 +349,10 @@ impl HubController {
 
     fn account_can_load_more(&self, provider: &dyn ChatProvider) -> bool {
         let account_id = provider.account_id();
-        if self.older_pages_pending.contains(account_id) || self.chat_account_disabled(account_id) {
+        if self.older_pages_pending.contains(account_id)
+            || self.archive_walks.contains_key(account_id)
+            || self.chat_account_disabled(account_id)
+        {
             return false;
         }
         let Some(context) = self
