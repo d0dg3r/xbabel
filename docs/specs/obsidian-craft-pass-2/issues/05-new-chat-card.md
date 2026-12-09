@@ -4,12 +4,12 @@
 
 **Blocked by:** 04
 
-**Status:** claimed
+**Status:** done
 
 **Touches:** `crates/xbabel-app/src/ui_calendar/chat_list_column.rs`, `crates/xbabel-app/src/ui_calendar/chats.rs`, the chats controller
 
-- [ ] **Hub** (new-chat state): opening the card keeps the visible **Conversation** rows unchanged; closing it clears the query.
-- [ ] **Hub** (field): one localized placeholder; its hits are the existing directory search hits.
-- [ ] **Hub** (Escape): Escape with the field focused closes the card.
-- [ ] `crates/xbabel-app/src/ui_calendar/chat_list_column.rs` renders the card with one field and the `X` icon button above the rows.
-- [ ] `./scripts/check-agent-guardrails.sh` and `./scripts/quality-gate.sh` are green.
+- [x] **Hub** (new-chat state): opening the card keeps the visible **Conversation** rows unchanged; closing it clears the query.
+- [x] **Hub** (field): one localized placeholder; its hits are the existing directory search hits.
+- [x] **Hub** (Escape): Escape with the field focused closes the card.
+- [x] `crates/xbabel-app/src/ui_calendar/chat_list_column.rs` renders the card with one field and the `X` icon button above the rows.
+- [x] `./scripts/check-agent-guardrails.sh` and `./scripts/quality-gate.sh` are green.
