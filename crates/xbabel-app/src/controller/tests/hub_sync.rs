@@ -169,3 +169,44 @@ fn a_second_sync_while_either_half_runs_starts_nothing() {
     assert!(!syncing.hub.hub_sync_running());
     assert!(syncing.hub.begin_hub_sync(NOW + 3).is_some());
 }
+
+fn remove_source(hub: &mut HubController, source_id: &str) {
+    hub.arm_settings_source_removal(source_id)
+        .expect("removal armed");
+    hub.commit_settings_source_removal()
+        .expect("source removed");
+}
+
+fn source_id_named(hub: &HubController, name: &str) -> String {
+    let config = hub.config();
+    config
+        .mail_sources
+        .iter()
+        .map(|source| (&source.id, &source.name))
+        .chain(
+            config
+                .address_book_sources
+                .iter()
+                .map(|source| (&source.id, &source.name)),
+        )
+        .find(|(_, source_name)| source_name.as_str() == name)
+        .map(|(id, _)| id.clone())
+        .expect("source")
+}
+
+#[test]
+fn a_mail_source_removed_while_its_fetch_runs_adds_no_mail_message() {
+    let mut syncing = hub_with_calendar_book_and_inbox();
+    let start = syncing.hub.begin_hub_sync(NOW).expect("sync starts");
+    let held_mail = fetch_mail(&mut syncing.hub, &start);
+    let inbox = source_id_named(&syncing.hub, "Postfach");
+    remove_source(&mut syncing.hub, &inbox);
+
+    syncing.hub.apply_mail_sync(held_mail, NOW);
+
+    syncing
+        .hub
+        .open_person_sheet_for_participant("Ada Lovelace", Some("ada@example.com"), NOW);
+    let sheet = syncing.hub.person_sheet().expect("person sheet");
+    assert!(sheet.messages.is_empty(), "{:?}", sheet.messages);
+}

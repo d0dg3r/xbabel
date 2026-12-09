@@ -61,11 +61,20 @@ impl HubController {
     /// The mail half landed: ingest it into the **Person** index.
     pub fn apply_mail_sync(&mut self, fetched: xbabel_mail::FetchedPersonMail, _now_epoch_secs: i64) {
         self.hub_sync.mail_pending = false;
-        let live: HashSet<String> = fetched
-            .address_books
+        // A source removed or switched off while its fetch ran is no longer live.
+        let live: HashSet<String> = self
+            .config
+            .address_book_sources
             .iter()
-            .map(|book| book.source_id.clone())
-            .chain(fetched.mailboxes.iter().map(|mailbox| mailbox.source_id.clone()))
+            .filter(|source| source.enabled)
+            .map(|source| source.id.clone())
+            .chain(
+                self.config
+                    .mail_sources
+                    .iter()
+                    .filter(|source| source.enabled)
+                    .map(|source| source.id.clone()),
+            )
             .collect();
         xbabel_mail::ingest_person_mail(
             fetched,
