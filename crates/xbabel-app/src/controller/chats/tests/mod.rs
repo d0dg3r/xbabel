@@ -756,5 +756,6 @@ mod hub_tray_2;
 mod open_conversation;
 mod open_conversation_2;
 mod open_conversation_3;
+mod own_org_presence;
 mod personal_call_rings;
 mod presence_publication;

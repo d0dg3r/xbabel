@@ -561,6 +561,12 @@ pub trait PresenceProvider {
     fn accept_presence_choice(&mut self, _choice: PresenceStatus) -> Result<(), ProviderError> {
         Err(ProviderError::unsupported("accept_presence_choice"))
     }
+
+    /// Keep the own Presence that a finished background read found. Never waits.
+    /// `true` when a read finished since the last take. The default has no background read.
+    fn take_own_presence(&mut self) -> bool {
+        false
+    }
 }
 
 /// One explicit create or replace on a single **AddressBookSource**.

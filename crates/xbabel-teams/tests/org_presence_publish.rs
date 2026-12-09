@@ -153,10 +153,12 @@ fn org_presence_refresh_reads_the_signed_in_account() {
     );
     let mut provider = publishing(&runtime, &recorder, PresenceStatus::Offline);
 
-    assert_eq!(
-        provider.refresh_own_presence().expect("own Presence"),
-        PresenceStatus::Busy
-    );
+    provider.begin_own_presence_read();
+    let deadline = std::time::Instant::now() + std::time::Duration::from_secs(5);
+    while !provider.take_own_presence() {
+        assert!(std::time::Instant::now() < deadline, "own Presence read");
+        std::thread::sleep(std::time::Duration::from_millis(5));
+    }
     assert_eq!(provider.current_presence().unwrap(), PresenceStatus::Busy);
     let (request, _) = recorder.sent().pop().unwrap();
     assert_eq!(
