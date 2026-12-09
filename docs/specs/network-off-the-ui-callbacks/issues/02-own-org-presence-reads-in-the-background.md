@@ -6,7 +6,7 @@
 
 **Touches:** `crates/xbabel-teams/src/org_presence.rs`, `crates/xbabel-app/src/controller/chats/chat_providers.rs`, `crates/xbabel-app/src/hub_tick.rs`, `crates/xbabel-app/src/controller/chats/tests/`
 
-**Status:** ready-for-agent
+**Status:** claimed
 
 - [ ] **Hub**: with a fake `CardTransport` that holds the own **Presence** read, the `OrgChatAttached` live event returns without waiting and the Org list is attached.
 - [ ] **Hub**: once the read lands, a later tick shows the own Org **Presence** in the tray.
