@@ -41,7 +41,7 @@ impl CallSound {
                 let mut phase = 0.0_f32;
                 let mut samples = Vec::with_capacity(burst + quiet);
                 for index in 0..burst {
-                    let frequency = if (index / step) % 2 == 0 {
+                    let frequency = if (index / step).is_multiple_of(2) {
                         784.0
                     } else {
                         988.0

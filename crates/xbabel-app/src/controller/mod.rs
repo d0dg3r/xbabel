@@ -434,7 +434,9 @@ pub use avatars::{AvatarFetchSource, FetchedAvatarBytes, PendingAvatarFetch};
 pub use calendar::CalendarStage;
 pub use call_cockpit::{CockpitParticipantChip, CockpitWidgetPanel, CockpitWidgetPill};
 pub use call_history::CallHistoryFilter;
-pub use call_tones::{CALL_SOUND_RATE, CallSound, CallSoundPlayback};
+#[cfg(test)]
+pub use call_tones::CallSound;
+pub use call_tones::{CALL_SOUND_RATE, CallSoundPlayback};
 #[cfg(test)]
 pub use chats::CallNoiseOption;
 #[cfg_attr(not(test), allow(unused_imports))]
