@@ -286,7 +286,7 @@ pub fn write_event_to_source(
 ) -> Result<Option<String>, String> {
     if !source.writable || source.kind == CalendarSourceKind::IcsFeed {
         return Err(format!(
-            "CalendarSource '{}' is read-only and cannot be modified",
+            "Calendar source '{}' is read-only and cannot be modified",
             source.name
         ));
     }
@@ -360,7 +360,7 @@ pub fn write_outlook_event_to_source(
 ) -> Result<OutlookWriteResult, String> {
     if !source.writable || source.kind != CalendarSourceKind::OutlookTeams {
         return Err(format!(
-            "CalendarSource '{}' unterstützt keinen Outlook/Teams-Kalender-Write",
+            "Calendar source '{}' unterstützt keinen Outlook/Teams-Kalender-Write",
             source.name
         ));
     }
@@ -410,7 +410,7 @@ pub fn write_google_event_to_source(
 ) -> Result<GoogleWriteResult, String> {
     if !source.writable || source.kind != CalendarSourceKind::GoogleCalendar {
         return Err(format!(
-            "CalendarSource '{}' unterstützt keine beschreibbare Google Calendar API",
+            "Calendar source '{}' unterstützt keine beschreibbare Google Calendar API",
             source.name
         ));
     }
@@ -473,7 +473,7 @@ pub fn rsvp_on_source(
 ) -> Result<Option<String>, String> {
     if !source.writable || source.kind == CalendarSourceKind::IcsFeed {
         return Err(format!(
-            "CalendarSource '{}' is read-only and does not support RSVP",
+            "Calendar source '{}' is read-only and does not support RSVP",
             source.name
         ));
     }

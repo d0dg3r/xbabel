@@ -157,17 +157,17 @@ impl HubController {
         {
             return self.settings_google_rsvp_http_status(status, body);
         }
-        if let Some(rest) = message.strip_prefix("CalendarSource '")
+        if let Some(rest) = message.strip_prefix("Calendar source '")
             && let Some(name) = rest.strip_suffix("' is read-only and cannot be modified")
         {
             return self.settings_calendar_source_readonly(name);
         }
-        if let Some(rest) = message.strip_prefix("CalendarSource '")
+        if let Some(rest) = message.strip_prefix("Calendar source '")
             && let Some(name) = rest.strip_suffix("' is read-only and does not support RSVP")
         {
             return self.settings_calendar_source_rsvp_readonly(name);
         }
-        if let Some(rest) = message.strip_prefix("CalendarSource '")
+        if let Some(rest) = message.strip_prefix("Calendar source '")
             && let Some(name) =
                 rest.strip_suffix("' unterstützt keine beschreibbare Google Calendar API")
         {
@@ -273,7 +273,7 @@ impl HubController {
         {
             return self.settings_outlook_rsvp_http_status(status, body);
         }
-        if let Some(rest) = message.strip_prefix("CalendarSource '")
+        if let Some(rest) = message.strip_prefix("Calendar source '")
             && let Some(name) =
                 rest.strip_suffix("' unterstützt keinen Outlook/Teams-Kalender-Write")
         {
