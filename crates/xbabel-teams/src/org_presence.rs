@@ -341,7 +341,11 @@ impl PresenceProvider for TeamsOrgLibraryPresence {
     }
 
     fn take_own_presence(&mut self) -> bool {
-        let Some(answer) = self.own_presence_read.as_mut().and_then(PresenceRequest::take) else {
+        let Some(answer) = self
+            .own_presence_read
+            .as_mut()
+            .and_then(PresenceRequest::take)
+        else {
             return false;
         };
         self.own_presence_read = None;

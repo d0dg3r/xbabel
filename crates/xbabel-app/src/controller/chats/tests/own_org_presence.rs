@@ -150,7 +150,10 @@ fn the_tray_marks_the_own_org_presence_on_a_tick_after_teams_answers() {
         if presence_marks(&org.hub.tray_snapshot().menu).contains(&(PresenceStatus::Busy, true)) {
             break;
         }
-        assert!(Instant::now() < deadline, "the own Presence never reached the tray");
+        assert!(
+            Instant::now() < deadline,
+            "the own Presence never reached the tray"
+        );
         std::thread::sleep(Duration::from_millis(5));
     }
 }
@@ -163,7 +166,10 @@ fn a_failed_own_presence_read_leaves_the_tray_unmarked_and_the_provider_attached
 
     let deadline = Instant::now() + Duration::from_secs(5);
     while !org.hub.take_own_presence_reads() {
-        assert!(Instant::now() < deadline, "the own Presence read never finished");
+        assert!(
+            Instant::now() < deadline,
+            "the own Presence read never finished"
+        );
         std::thread::sleep(Duration::from_millis(5));
     }
 
