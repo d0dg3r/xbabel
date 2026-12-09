@@ -58,8 +58,13 @@ impl HubController {
         self.apply_fetched_sync(events, synced_sources, errors, now_epoch_secs)
     }
 
-    /// The mail half landed: ingest it into the **Person** index.
-    pub fn apply_mail_sync(&mut self, fetched: xbabel_mail::FetchedPersonMail, _now_epoch_secs: i64) {
+    /// The mail half landed: ingest it into the **Person** index. Returns the notice for the
+    /// first failed source that is still live.
+    pub fn apply_mail_sync(
+        &mut self,
+        fetched: xbabel_mail::FetchedPersonMail,
+        _now_epoch_secs: i64,
+    ) -> Option<String> {
         self.hub_sync.mail_pending = false;
         // A source removed or switched off while its fetch ran is no longer live.
         let live: HashSet<String> = self
@@ -76,12 +81,16 @@ impl HubController {
                     .map(|source| source.id.clone()),
             )
             .collect();
-        xbabel_mail::ingest_person_mail(
+        let report = xbabel_mail::ingest_person_mail(
             fetched,
             &live,
             &mut self.person_mail_index,
             &mut NoPersonMailCache,
         );
+        report
+            .errors
+            .first()
+            .map(|error| self.settings_mail_sync_notice(&error.message, &error.source_name))
     }
 }
 

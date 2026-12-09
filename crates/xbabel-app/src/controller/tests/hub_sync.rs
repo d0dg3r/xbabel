@@ -226,3 +226,29 @@ fn an_address_book_source_switched_off_while_its_fetch_runs_adds_no_person() {
 
     assert!(personen_names(&syncing.hub).is_empty());
 }
+
+fn failed_inbox(hub: &HubController) -> FetchedPersonMail {
+    FetchedPersonMail {
+        errors: vec![xbabel_mail::MailSyncError {
+            source_id: source_id_named(hub, "Postfach"),
+            source_name: "Postfach".into(),
+            message: "IMAP login refused".into(),
+        }],
+        ..FetchedPersonMail::default()
+    }
+}
+
+#[test]
+fn a_failed_mail_source_shows_the_mail_sync_notice() {
+    let mut syncing = hub_with_calendar_book_and_inbox();
+    syncing.hub.resolve_interface_language("de");
+    syncing.hub.begin_hub_sync(NOW).expect("sync starts");
+    let failed = failed_inbox(&syncing.hub);
+
+    let notice = syncing.hub.apply_mail_sync(failed, NOW);
+
+    assert_eq!(
+        notice.as_deref(),
+        Some("Mail-Sync: IMAP login refused (Postfach)")
+    );
+}
