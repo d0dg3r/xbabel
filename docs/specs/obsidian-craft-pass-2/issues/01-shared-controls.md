@@ -4,7 +4,7 @@
 
 **Blocked by:** None (can start immediately)
 
-**Status:** ready-for-agent
+**Status:** claimed
 
 **Touches:** a new sibling of `crates/xbabel-app/src/surface/mod.rs` (that file is at 1148 of 1200 lines), new component files under `crates/xbabel-app/src/ui_calendar/`, `crates/xbabel-app/src/ui_people.rs`, `crates/xbabel-app/src/ui_calendar/center.rs`, `crates/xbabel-app/src/controller/catalog_calendar.rs` (frozen: may only shrink)
 
