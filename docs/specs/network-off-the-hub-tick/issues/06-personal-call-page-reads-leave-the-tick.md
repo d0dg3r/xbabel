@@ -6,7 +6,7 @@
 
 **Touches:** `crates/xbabel-teams/src/personal_call.rs`, `crates/xbabel-app/src/controller/chats/call_from_chat.rs`, `crates/xbabel-app/src/hub_tick.rs`, `crates/xbabel-app/src/ui_stage.rs`, tests
 
-**Status:** ready-for-agent
+**Status:** claimed
 
 - [ ] **Provider** (Teams Personal): with a page exchange that holds its answer, `take_incoming_offer` and `page_call_ended` return without waiting for the page.
 - [ ] **Provider** (Teams Personal): a progress body the background read finished yields the incoming offer on the next take; a page read still running is not started again.
