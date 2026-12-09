@@ -279,7 +279,7 @@ impl XbabelHubView {
                                             .font_family(calls_surface.timer_font_family)
                                             .child(Self::shell_text(meta, row.duration.clone())),
                                     )
-                                    .child(Self::shell_text(meta, row.account_badge.clone())),
+                                    .child(Self::shell_text(meta, row.provider_micro_icon.code)),
                             )
                     }))
                     .into_any_element()

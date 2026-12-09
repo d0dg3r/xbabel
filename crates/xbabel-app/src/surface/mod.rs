@@ -292,11 +292,15 @@ pub enum LucideIcon {
     Power,
     RefreshCw,
     Languages,
+    PhoneIncoming,
+    PhoneOutgoing,
+    PhoneMissed,
+    LogIn,
 }
 
 #[allow(dead_code)]
 impl LucideIcon {
-    pub fn all() -> [Self; 44] {
+    pub fn all() -> [Self; 48] {
         [
             Self::Sun,
             Self::Calendar,
@@ -342,6 +346,10 @@ impl LucideIcon {
             Self::Power,
             Self::RefreshCw,
             Self::Languages,
+            Self::PhoneIncoming,
+            Self::PhoneOutgoing,
+            Self::PhoneMissed,
+            Self::LogIn,
         ]
     }
 
@@ -391,6 +399,10 @@ impl LucideIcon {
             Self::Power => "icons/lucide/power.svg",
             Self::RefreshCw => "icons/lucide/refresh-cw.svg",
             Self::Languages => "icons/lucide/languages.svg",
+            Self::PhoneIncoming => "icons/lucide/phone-incoming.svg",
+            Self::PhoneOutgoing => "icons/lucide/phone-outgoing.svg",
+            Self::PhoneMissed => "icons/lucide/phone-missed.svg",
+            Self::LogIn => "icons/lucide/log-in.svg",
         }
     }
 
@@ -446,6 +458,14 @@ impl LucideIcon {
             Self::Power => include_str!("../../../../assets/icons/lucide/power.svg"),
             Self::RefreshCw => include_str!("../../../../assets/icons/lucide/refresh-cw.svg"),
             Self::Languages => include_str!("../../../../assets/icons/lucide/languages.svg"),
+            Self::PhoneIncoming => {
+                include_str!("../../../../assets/icons/lucide/phone-incoming.svg")
+            }
+            Self::PhoneOutgoing => {
+                include_str!("../../../../assets/icons/lucide/phone-outgoing.svg")
+            }
+            Self::PhoneMissed => include_str!("../../../../assets/icons/lucide/phone-missed.svg"),
+            Self::LogIn => include_str!("../../../../assets/icons/lucide/log-in.svg"),
         }
     }
 
