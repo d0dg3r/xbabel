@@ -47,6 +47,17 @@ impl PersonalPageExchange for RecordingPage {
                 }]
             }));
         }
+        if url == "https://api.flightproxy.skype.com/api/v2/cpconv" {
+            // The `cpconv` 201 answer names the **Call**'s own conv backend links.
+            return Ok(serde_json::json!({
+                "state": { "isMultiParty": false },
+                "links": {
+                    "leave": "https://conv-euno-06-prod-aks.conv.skype.com/conv/CALL-1/leave",
+                    "updateEndpointState":
+                        "https://conv-euno-06-prod-aks.conv.skype.com/conv/CALL-1/updateEndpointState"
+                }
+            }));
+        }
         Ok(serde_json::json!({}))
     }
 
@@ -265,10 +276,14 @@ fn personal_hangup_posts_skype_flightproxy_leave() {
 
     let lines = calls.borrow().join("\n");
     assert!(
-        lines.contains("POST https://api.flightproxy.skype.com/api/v2/cp/")
-            && lines.contains("conv.skype.com/conv/")
-            && lines.contains("/leave"),
-        "hang up must post Skype flightproxy leave, got {lines}"
+        lines.contains(
+            "POST https://api.flightproxy.skype.com/api/v2/cp/conv-euno-06-prod-aks.conv.skype.com/conv/CALL-1/leave"
+        ),
+        "hang up must post the Call's own flightproxy leave, got {lines}"
+    );
+    assert!(
+        !lines.contains("conv/19%3A"),
+        "the chat id is not the Call's conv id, got {lines}"
     );
     assert!(
         !lines.contains("epconv"),
@@ -356,8 +371,8 @@ fn personal_reject_posts_skype_flightproxy_leave() {
 
     let lines = calls.borrow().join("\n");
     assert!(
-        lines.contains("/leave") && lines.contains("\"reason\":\"reject\""),
-        "reject must post Skype flightproxy leave, got {lines}"
+        lines.contains("conv/CALL-1/leave") && lines.contains("\"reason\":\"reject\""),
+        "reject must post the Call's own flightproxy leave, got {lines}"
     );
     assert!(
         !lines.contains("epconv"),
@@ -381,8 +396,8 @@ fn personal_mute_posts_skype_flightproxy_endpoint_state() {
 
     let lines = calls.borrow().join("\n");
     assert!(
-        lines.contains("updateEndpointState") && lines.contains("\"isMuted\":true"),
-        "mute must post endpoint state, got {lines}"
+        lines.contains("conv/CALL-1/updateEndpointState") && lines.contains("\"isMuted\":true"),
+        "mute must post the Call's own endpoint state, got {lines}"
     );
     assert!(
         !lines.contains("epconv"),

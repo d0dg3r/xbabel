@@ -212,6 +212,11 @@ fn hanging_up_a_personal_1to1_clears_the_call_surface() {
                     "tokens": [{ "realm": "edge.skype.com", "username": "turn-user" }]
                 }));
             }
+            if url == "https://api.flightproxy.skype.com/api/v2/cpconv" {
+                return Ok(serde_json::json!({
+                    "links": { "leave": "https://conv.skype.com/conv/CALL-ADA/leave" }
+                }));
+            }
             Ok(serde_json::json!({}))
         }
     }
@@ -251,8 +256,10 @@ fn hanging_up_a_personal_1to1_clears_the_call_surface() {
     assert!(hub.call_banner().is_none());
     let posted = calls.borrow().join("\n");
     assert!(
-        posted.contains("https://api.flightproxy.skype.com/api/v2/cp/conv.skype.com/conv/19%3Ame-personal_ada%40unq.gbl.spaces/leave"),
-        "Auflegen posts Personal leave, got {posted}"
+        posted.contains(
+            "https://api.flightproxy.skype.com/api/v2/cp/conv.skype.com/conv/CALL-ADA/leave"
+        ),
+        "Auflegen posts the Call's own Personal leave, got {posted}"
     );
     assert!(
         !posted.contains("epconv"),

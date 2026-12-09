@@ -135,7 +135,9 @@ pub struct LivePersonalCallTransport {
     reads: Option<Arc<dyn PersonalPageReads>>,
     progress_read: BackgroundRead<Result<Option<serde_json::Value>, ProviderError>>,
     controls_read: BackgroundRead<Option<PageCallControls>>,
-    conversation_id: Option<String>,
+    /// Links of a placed **Call** from the `cpconv` answer. They carry the **Call**'s own `conv`
+    /// id; the chat's `19:` id is not one, and flightproxy refuses it (live 2026-12-10).
+    placed: Option<PlacedCallLinks>,
     turn_ready: bool,
     callees: Vec<String>,
     saw_page_call: bool,
@@ -154,7 +156,7 @@ impl LivePersonalCallTransport {
             reads: None,
             progress_read: BackgroundRead::default(),
             controls_read: BackgroundRead::default(),
-            conversation_id: None,
+            placed: None,
             turn_ready: false,
             callees: Vec::new(),
             saw_page_call: false,
@@ -172,7 +174,7 @@ impl LivePersonalCallTransport {
             reads: None,
             progress_read: BackgroundRead::default(),
             controls_read: BackgroundRead::default(),
-            conversation_id: None,
+            placed: None,
             turn_ready: false,
             callees: Vec::new(),
             saw_page_call: false,
@@ -216,22 +218,45 @@ impl LivePersonalCallTransport {
         Ok(())
     }
 
-    fn post(&mut self, url: &str) -> Result<(), ProviderError> {
-        self.post_body(url, &serde_json::json!({}))
-    }
-
-    fn post_body(&mut self, url: &str, body: &serde_json::Value) -> Result<(), ProviderError> {
+    fn post_body(
+        &mut self,
+        url: &str,
+        body: &serde_json::Value,
+    ) -> Result<serde_json::Value, ProviderError> {
         let page = self.page.as_ref().ok_or_else(call_signalling_gate)?;
-        page.borrow_mut().exchange("POST", url, body)?;
+        let answer = page.borrow_mut().exchange("POST", url, body)?;
         self.log.borrow_mut().push(format!("POST {url}"));
-        Ok(())
+        Ok(answer)
     }
 
-    fn conversation(&self) -> Result<String, ProviderError> {
-        self.conversation_id
-            .clone()
-            .ok_or_else(call_signalling_gate)
+    fn press(&mut self, label: &str) -> Result<(), ProviderError> {
+        let page = self.page.as_ref().ok_or_else(call_signalling_gate)?;
+        page.borrow_mut().press_call_control(label)
     }
+
+    /// Leaves a placed **Call** on its own `leave` link, then presses `label` on the page as
+    /// well: a failing post does not stop the rest. The post decides the result; without a
+    /// link the page press does. A rung-in **Call** has no link and lives on its page.
+    fn leave(&mut self, label: &str, body: serde_json::Value) -> Result<(), ProviderError> {
+        let link = self.placed.as_ref().and_then(|placed| placed.leave.clone());
+        let left = link.map(|url| self.post_body(&url, &body).map(|_| ()));
+        let pressed = self.press(label);
+        match left {
+            Some(Ok(())) => {
+                self.placed = None;
+                Ok(())
+            }
+            Some(Err(error)) => Err(error),
+            None => pressed,
+        }
+    }
+}
+
+/// The links a `cpconv` answer names for the placed **Call**, routed through flightproxy.
+#[derive(Debug, Clone, Default)]
+struct PlacedCallLinks {
+    leave: Option<String>,
+    endpoint_state: Option<String>,
 }
 
 impl std::fmt::Debug for LivePersonalCallTransport {
@@ -251,13 +276,16 @@ impl PersonalCallTransport for LivePersonalCallTransport {
     }
 
     fn ring(&mut self, offer: &IncomingCallOffer) -> Result<(), ProviderError> {
+        // A rung-in **Call** lives on its page; links of an earlier placed **Call** are stale.
+        self.placed = None;
         self.log
             .borrow_mut()
             .push(format!("ring:{}", offer.caller.id));
         Ok(())
     }
 
-    fn place(&mut self, conversation_id: &str) -> Result<(), ProviderError> {
+    /// `_conversation_id` is the chat's `19:` id; the **Call**'s own id comes back in the answer.
+    fn place(&mut self, _conversation_id: &str) -> Result<(), ProviderError> {
         if self.page.is_none() {
             return Err(call_signalling_gate());
         }
@@ -271,11 +299,14 @@ impl PersonalCallTransport for LivePersonalCallTransport {
                 .collect::<Vec<_>>();
             invitation["participants"] = serde_json::json!({ "to": to });
         }
-        self.post_body(
+        let answer = self.post_body(
             calling::personal_signalling::PERSONAL_CPCONV_URL,
             &invitation,
         )?;
-        self.conversation_id = Some(conversation_id.to_owned());
+        self.placed = Some(PlacedCallLinks {
+            leave: calling::personal_signalling::call_link(&answer, "leave"),
+            endpoint_state: calling::personal_signalling::call_link(&answer, "updateEndpointState"),
+        });
         Ok(())
     }
 
@@ -299,30 +330,21 @@ impl PersonalCallTransport for LivePersonalCallTransport {
     }
 
     fn reject(&mut self) -> Result<(), ProviderError> {
-        if let Some(conversation_id) = self.conversation_id.clone() {
-            return self.post_body(
-                &calling::personal_signalling::leave_url(&conversation_id),
-                &serde_json::json!({"reason": "reject"}),
-            );
-        }
-        let page = self.page.as_ref().ok_or_else(call_signalling_gate)?;
-        page.borrow_mut().press_call_control("Decline call")
+        self.leave("Decline call", serde_json::json!({"reason": "reject"}))
     }
 
     fn hangup(&mut self) -> Result<(), ProviderError> {
-        if let Some(conversation_id) = self.conversation_id.clone() {
-            return self.post(&calling::personal_signalling::leave_url(&conversation_id));
-        }
-        let page = self.page.as_ref().ok_or_else(call_signalling_gate)?;
-        page.borrow_mut().press_call_control("Hang up")
+        self.leave("Hang up", serde_json::json!({}))
     }
 
     fn set_muted(&mut self, muted: bool) -> Result<(), ProviderError> {
-        let conversation_id = self.conversation()?;
-        self.post_body(
-            &calling::personal_signalling::update_endpoint_state_url(&conversation_id),
-            &serde_json::json!({"isMuted": muted}),
-        )
+        let url = self
+            .placed
+            .as_ref()
+            .and_then(|placed| placed.endpoint_state.clone())
+            .ok_or_else(call_signalling_gate)?;
+        self.post_body(&url, &serde_json::json!({"isMuted": muted}))
+            .map(|_| ())
     }
 
     fn live_commands_ready(&self) -> bool {

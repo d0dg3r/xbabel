@@ -35,7 +35,21 @@ fn is_personal_signalling_url(url: &str) -> bool {
     let Some(path) = url.strip_prefix("https://api.flightproxy.skype.com/api/v2/cp/") else {
         return false;
     };
-    path.starts_with("conv.skype.com/conv/") || path.starts_with("cc.skype.com/cc/v1/")
+    // A `cpconv` answer names the **Call**'s regional `conv` backend, e.g.
+    // `conv-euno-06-prod-aks.conv.skype.com`; leave and mute go there through flightproxy.
+    let backend = path.split('/').next().unwrap_or_default();
+    (is_conv_host(backend) && path[backend.len()..].starts_with("/conv/"))
+        || path.starts_with("cc.skype.com/cc/v1/")
+}
+
+/// `conv.skype.com` or a regional backend under it. Same rule as
+/// `calling::personal_signalling::is_conv_host`, which builds the routed links.
+fn is_conv_host(host: &str) -> bool {
+    host.bytes().all(|byte| {
+        byte.is_ascii_lowercase() || byte.is_ascii_digit() || byte == b'.' || byte == b'-'
+    }) && !host.starts_with('.')
+        && !host.contains("..")
+        && (host == "conv.skype.com" || host.ends_with(".conv.skype.com"))
 }
 
 pub struct PersonalCookieTransport {
@@ -144,5 +158,22 @@ mod tests {
             ),
             "Org epconv stays off the Personal page"
         );
+    }
+
+    #[test]
+    fn personal_page_fetch_allows_the_calls_regional_conv_backend() {
+        assert!(personal_page_fetch_allowed(
+            "https://api.flightproxy.skype.com/api/v2/cp/conv-euno-06-prod-aks.conv.skype.com/conv/CALL-1/leave"
+        ));
+        assert!(personal_page_fetch_allowed(
+            "https://api.flightproxy.skype.com/api/v2/cp/conv.skype.com/conv/CALL-1/leave"
+        ));
+        for refused in [
+            "https://api.flightproxy.skype.com/api/v2/cp/evil.example/conv/1/leave",
+            "https://api.flightproxy.skype.com/api/v2/cp/conv.skype.com.evil.example/conv/1",
+            "https://api.flightproxy.skype.com/api/v2/cp/x.conv.skype.com/other/1",
+        ] {
+            assert!(!personal_page_fetch_allowed(refused), "{refused}");
+        }
     }
 }

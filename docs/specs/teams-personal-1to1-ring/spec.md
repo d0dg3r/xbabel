@@ -1,6 +1,6 @@
 # Feature Spec: Teams Personal 1:1 Ring (Wave 3)
 
-**Status:** done
+**Status:** ready-for-agent. Ticket 03 (2026-12-10) reopens it: hang-up of a placed **Call**, caller cancel before answer, Connected for a placed **Call**.
 
 ## Problem Statement
 
@@ -32,7 +32,7 @@ A **Hub** user can press **Anrufen** on a Teams Personal 1:1 **Conversation**, a
 - **One Hub seam.** Outgoing place, incoming banner, answer, reject, and hang up use the **CallProvider** commands and the **Hub** **Call** surface that Org already uses. No second call screen.
 - **Outgoing invitation.** The Personal page posts `POST api.flightproxy.skype.com/api/v2/cpconv`. The 2026-12-06 Firefox capture returned 201 and the caller UI showed «Calling...». Decision-rich body keys from that capture: `callInvitation.callModalities` is `Audio`; `callInvitation.mediaContent.contentType` is `application/sdp-ngc-1.0`; `conversationRequest.applicationType` is `TFL`; `conversationRequest.suppressDialout` is false; `participants.from` and `participants.to` are `8:live`. Response `state.isMultiParty` was false. An empty post is not this invitation.
 - **Incoming ring.** The callee **Session** in that capture posted `cc/v1/forked/…/attach` (200) and `cc/v1/incoming/…/progress` (202) with MRI class `8:live`. That progress is what becomes the **Hub** incoming **Call**. The **Hub** does not scrape the headless page for a banner.
-- **Hang-up.** Leave stays the flightproxy `conv/…/leave` path from the 2026-12-03 capture (204). It does not use the Org `epconv` host.
+- **Hang-up.** Leave stays the flightproxy `conv/…/leave` path from the 2026-12-03 capture (204). It does not use the Org `epconv` host. The `conv` ID is the **Call**'s own, not the chat's `19:` ID: a placed **Call** leaves, declines, and mutes on the `leave` and `updateEndpointState` links the `cpconv` answer names, routed through flightproxy (ticket 03, 2026-12-10). Without such a link the transport posts no `conv` ID and presses the page. A failing `leave` post does not stop hang-up from pressing the page as well; the post decides the result.
 - **Answer and reject.** They use the same incoming call-control leg the Personal page already uses. The test records the path the transport posts. It does not invent a body that the capture did not keep.
 - **Windowless Personal Call (2026-12-09, ticket 02).** A Personal **Call** lives in the windowless page that rang or placed it. The **Hub** does not restart that **Session** with a window when the **Call** connects, and therefore does not restore it afterwards. Sound comes from the windowless page. This deliberately changes the window rule of [ADR-0015](../../adr/0015-teams-session-without-a-window.md) for Teams Personal: a restart killed the page and the **Call** with it.
 - **Connected comes from the page.** Annehmen presses the page Accept and leaves the **Call** at Dialing. The **Hub** shows Connected once the page that rang shows Leave (or Hang up) and no Accept. Right after Accept the page shows no call controls for about 2 s (live capture 2026-12-09); that gap is not an end. A page without call controls ends the **Call** in the **Hub** only after it was in the **Call**, or when the gap outlasts a bounded number of page reads. A ring's `groupChat.threadId` is the chat's `19:` ID, not the **Call**'s `conv` ID, so reject and hang-up of an incoming **Call** press Decline call and Hang up on that page.
@@ -62,7 +62,8 @@ Live audio between two Personal **Account**s is a human smoke after the seams ar
 ## Open Follow-ups
 
 - A Personal video **Call** has no picture while the page stays windowless. Not solved here.
-- An outgoing Personal **Call** stays at ringing in the **Hub**: the page shows Hang up while it still rings out, so the controls do not say connected.
+- An outgoing Personal **Call** stays at ringing in the **Hub**. The page takes no part in a **Call** placed from Rust (its labels never change, live 2026-12-10), and the `cpconv` invitation carries no callback links, so nothing reports the callee's answer. Open until a capture (ticket 03).
+- A caller who hangs up before the Personal ring is answered leaves the page ringing for about 60 s (live 2026-12-10), and the **Hub** with it: no caller-cancel signal reaches the **Hub**. Open until a capture (ticket 03).
 
 ## Further Notes
 
