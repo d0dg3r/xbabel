@@ -447,7 +447,7 @@ impl HubController {
 
     /// A row never renders blank: the **Conversation** name, else its **Participant** names,
     /// else «Unbenannter Chat».
-    fn conversation_row_title(&self, chat: &ConversationSummary) -> String {
+    pub(crate) fn conversation_row_title(&self, chat: &ConversationSummary) -> String {
         if !chat.title.trim().is_empty() {
             return chat.title.clone();
         }

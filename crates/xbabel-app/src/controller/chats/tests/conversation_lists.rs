@@ -276,3 +276,50 @@ fn main_paints_the_rail_icon_the_hub_names() {
     let main = include_str!("../../../main.rs");
     assert!(main.contains("entry.icon.lucide_icon().asset_path()"));
 }
+
+/// Ticket 17: the **Today** unread card uses the list title rule, not a copy.
+fn unread_nameless_group(account_id: &AccountId, id: &str) -> ConversationSummary {
+    ConversationSummary {
+        unread_count: 2,
+        ..nameless_group(account_id, id)
+    }
+}
+
+#[test]
+fn today_unread_names_a_nameless_conversation_like_the_groups_list() {
+    let (mut hub, work) = work_hub();
+    hub.cached_conversations = vec![unread_nameless_group(&work, "19:empty")];
+    hub.set_section(HubSection::Groups);
+    for language in [InterfaceLanguage::German, InterfaceLanguage::English] {
+        hub.set_interface_language(language).expect("language");
+        let today = hub.today_unread_column();
+        assert_eq!(today.rows[0].title, hub.group_list_rows()[0].title);
+    }
+    assert_eq!(hub.today_unread_column().rows[0].title, "Untitled chat");
+
+    let (mut spoken, work) = work_hub();
+    spoken.attach_chat_provider(Box::new(SpokenGroup {
+        account_id: work.clone(),
+        conversations: vec![unread_nameless_group(&work, "19:spoken")],
+    }));
+    spoken.refresh_live_inbox();
+    spoken.set_section(HubSection::Groups);
+    spoken.open_conversation("19:spoken").expect("open");
+    // Opening marks it read; a new message arrives while the lines are still held.
+    for chat in &mut spoken.cached_conversations {
+        chat.unread_count = 1;
+    }
+    let today = spoken.today_unread_column();
+    assert_eq!(today.rows[0].title, "Ada Lovelace, Ben Ito");
+}
+
+#[test]
+fn today_unread_monogram_of_a_nameless_conversation_comes_from_its_title() {
+    let (mut hub, work) = work_hub();
+    hub.cached_conversations = vec![unread_nameless_group(&work, "19:empty")];
+    hub.set_interface_language(InterfaceLanguage::English)
+        .expect("en");
+    let row = &hub.today_unread_column().rows[0];
+    assert!(!row.initials.is_empty());
+    assert_eq!(row.initials, crate::surface::monogram(&row.title));
+}
