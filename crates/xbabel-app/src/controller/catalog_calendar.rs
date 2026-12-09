@@ -2,8 +2,10 @@ use super::*;
 use chrono::Timelike;
 
 mod agenda;
+mod editor;
 mod inspector;
 pub use agenda::AgendaRow;
+pub use editor::{CalendarEditor, CalendarRightColumn, EditorForm};
 pub use inspector::EventInspector;
 
 impl HubController {
@@ -148,14 +150,6 @@ impl HubController {
         self.phrase("Ort / Raum (optional)", "Location / room (optional)")
     }
 
-    pub fn calendar_editor_new(&self) -> &'static str {
-        self.phrase("Neuer Termin", "New event")
-    }
-
-    pub fn calendar_editor_edit(&self) -> &'static str {
-        self.phrase("Termin bearbeiten", "Edit event")
-    }
-
     pub fn calendar_cancel(&self) -> &'static str {
         self.phrase("Abbrechen", "Cancel")
     }
@@ -216,13 +210,6 @@ impl HubController {
         self.phrase(
             "Bitte einen Termin-Titel eingeben.",
             "Enter an event title.",
-        )
-    }
-
-    pub fn calendar_date_invalid(&self) -> &'static str {
-        self.phrase(
-            "Datum bitte im Format YYYY-MM-DD eingeben.",
-            "Enter the date as YYYY-MM-DD.",
         )
     }
 
@@ -758,30 +745,6 @@ mod tests {
     }
 
     #[test]
-    fn german_calendar_editor_new_is_neuer_termin() {
-        let hub = hub_in("de");
-        assert_eq!(hub.calendar_editor_new(), "Neuer Termin");
-    }
-
-    #[test]
-    fn english_calendar_editor_new_is_new_event() {
-        let hub = hub_in("en");
-        assert_eq!(hub.calendar_editor_new(), "New event");
-    }
-
-    #[test]
-    fn german_calendar_editor_edit_is_termin_bearbeiten() {
-        let hub = hub_in("de");
-        assert_eq!(hub.calendar_editor_edit(), "Termin bearbeiten");
-    }
-
-    #[test]
-    fn english_calendar_editor_edit_is_edit_event() {
-        let hub = hub_in("en");
-        assert_eq!(hub.calendar_editor_edit(), "Edit event");
-    }
-
-    #[test]
     fn german_calendar_cancel_is_abbrechen() {
         let hub = hub_in("de");
         assert_eq!(hub.calendar_cancel(), "Abbrechen");
@@ -962,21 +925,6 @@ mod tests {
     fn english_calendar_title_required() {
         let hub = hub_in("en");
         assert_eq!(hub.calendar_title_required(), "Enter an event title.");
-    }
-
-    #[test]
-    fn german_calendar_date_invalid() {
-        let hub = hub_in("de");
-        assert_eq!(
-            hub.calendar_date_invalid(),
-            "Datum bitte im Format YYYY-MM-DD eingeben."
-        );
-    }
-
-    #[test]
-    fn english_calendar_date_invalid() {
-        let hub = hub_in("en");
-        assert_eq!(hub.calendar_date_invalid(), "Enter the date as YYYY-MM-DD.");
     }
 
     #[test]

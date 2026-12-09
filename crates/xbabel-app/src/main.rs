@@ -23,12 +23,9 @@ mod ui_people;
 mod ui_settings;
 mod ui_stage;
 
-use chrono::{
-    DateTime, Datelike, Duration, Local, NaiveDate, NaiveDateTime, NaiveTime, TimeZone, Timelike,
-    Utc, Weekday,
-};
+use chrono::{DateTime, Datelike, Duration, Local, NaiveDate, NaiveTime, Timelike, Utc, Weekday};
 use controller::{
-    CalendarView, CdpGraphProbe, EventDraft, HubController, HubOpenMode, HubSection, HubTextSize,
+    CalendarView, CdpGraphProbe, HubController, HubOpenMode, HubSection, HubTextSize,
     InterfaceLanguage, MeetingLinkChoice, OnboardingProviderKind, PaletteItem, PaletteOutcome,
     SettingsAccountAction, SettingsAccountStatus, SettingsArea, SettingsAreaEntry, SettingsField,
     SettingsPageShape, SettingsStudioCard, SettingsStudioPaneMode, TopbarLivePill,
@@ -155,10 +152,7 @@ struct XbabelHubView {
     palette_selected_idx: usize,
     _palette_sub: Subscription,
     // Event editor state
-    editor_open: bool,
-    editing_event_id: Option<String>,
     ed_title_input: Entity<InputState>,
-    ed_date_input: Entity<InputState>,
     ed_start_input: Entity<InputState>,
     ed_end_input: Entity<InputState>,
     ed_location_input: Entity<InputState>,
@@ -231,10 +225,8 @@ impl XbabelHubView {
         let password_input = cx
             .new(|cx| InputState::new(window, cx).placeholder(hub.settings_password_placeholder()));
         password_input.update(cx, |input, cx| input.toggle_masked(window, cx));
-        let today_str = Local::now().date_naive().format("%Y-%m-%d").to_string();
         let ed_title_input =
             cx.new(|cx| InputState::new(window, cx).placeholder(hub.calendar_title_placeholder()));
-        let ed_date_input = cx.new(|cx| InputState::new(window, cx).default_value(today_str));
         let ed_start_input = cx.new(|cx| InputState::new(window, cx).default_value("10:00"));
         let ed_end_input = cx.new(|cx| InputState::new(window, cx).default_value("11:00"));
         let ed_location_input = cx
@@ -529,10 +521,7 @@ impl XbabelHubView {
             palette_input,
             palette_selected_idx: 0,
             _palette_sub,
-            editor_open: false,
-            editing_event_id: None,
             ed_title_input,
-            ed_date_input,
             ed_start_input,
             ed_end_input,
             ed_location_input,
@@ -751,7 +740,7 @@ impl XbabelHubView {
     fn front_surface(&self) -> surface::FrontSurface {
         if self.palette_open {
             surface::FrontSurface::Cover(surface::FrontCover::CommandPalette)
-        } else if self.editor_open {
+        } else if self.hub.calendar_right_column() == controller::CalendarRightColumn::Editor {
             surface::FrontSurface::Cover(surface::FrontCover::Editor)
         } else if self.hub.person_sheet().is_some() {
             surface::FrontSurface::Cover(surface::FrontCover::Sheet)
@@ -1188,7 +1177,6 @@ impl XbabelHubView {
             &self.jitsi_password_input,
             &self.palette_input,
             &self.ed_title_input,
-            &self.ed_date_input,
             &self.ed_start_input,
             &self.ed_end_input,
             &self.ed_location_input,
@@ -1898,7 +1886,7 @@ impl Render for XbabelHubView {
             }))
             .on_key_down(cx.listener(|this, event: &KeyDownEvent, window, cx| {
                 if this.palette_open
-                    || this.editor_open
+                    || this.hub.calendar_right_column() == controller::CalendarRightColumn::Editor
                     || event.keystroke.modifiers.control
                     || event.keystroke.modifiers.alt
                     || event.keystroke.modifiers.platform
@@ -1946,11 +1934,9 @@ impl Render for XbabelHubView {
                             .rounded(surface::shell_geometry_px(inset.workspace_radius_px))
                             .overflow_hidden()
                             .child(self.render_center(cx))
-                            .when(
-                                self.hub.calendar_inspector_visible()
-                                    && self.hub.selected_event().is_some(),
-                                |el| el.child(self.render_inspector(cx)),
-                            ),
+                            .when(self.hub.calendar_right_column_shown(), |el| {
+                                el.child(self.render_inspector(cx))
+                            }),
                     )
             })
             .when(self.palette_open, |el| {

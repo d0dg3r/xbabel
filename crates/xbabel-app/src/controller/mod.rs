@@ -360,6 +360,8 @@ pub struct HubController {
     selected_draft_id: Option<String>,
     composer_prefill: Option<ComposerPrefill>,
     event_editor_prefill: Option<EventEditorPrefill>,
+    /// The event editor in the calendar's right column, `None` while it shows the inspector.
+    calendar_editor: Option<catalog_calendar::CalendarEditor>,
     last_sync_epoch_secs: Option<i64>,
     last_mail_sync_epoch_secs: Option<i64>,
     /// Which half of the running sync (calendar, mail) has not landed yet.
@@ -502,7 +504,7 @@ pub use call_history::CallHistoryFilter;
 #[cfg(test)]
 pub use call_sounds::CallSound;
 pub use call_sounds::{CALL_SOUND_RATE, CallSoundPlayback};
-pub use catalog_calendar::{AgendaRow, EventInspector};
+pub use catalog_calendar::{AgendaRow, CalendarRightColumn, EditorForm, EventInspector};
 #[cfg(test)]
 pub use chats::CallNoiseOption;
 #[cfg(test)]
@@ -675,6 +677,7 @@ impl HubController {
             selected_draft_id: None,
             composer_prefill: None,
             event_editor_prefill: None,
+            calendar_editor: None,
             last_sync_epoch_secs: None,
             last_mail_sync_epoch_secs: None,
             hub_sync: hub_sync::HubSync::default(),

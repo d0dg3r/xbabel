@@ -977,16 +977,19 @@ fn adds_google_sources_storing_refresh_token_only_in_secret_store_and_creates_me
         .unwrap()
         .timestamp();
     let created = hub
-        .create_event(EventDraft {
-            title: "Google Meet Design".into(),
-            start_epoch_secs: start,
-            end_epoch_secs: start + 1800,
-            location: None,
-            description: None,
-            repeat: SimpleRepeat::None,
-            meeting_link: MeetingLinkChoice::GoogleMeet,
-            extra_target_source_ids: Vec::new(),
-        })
+        .create_event_into(
+            EventDraft {
+                title: "Google Meet Design".into(),
+                start_epoch_secs: start,
+                end_epoch_secs: start + 1800,
+                location: None,
+                description: None,
+                repeat: SimpleRepeat::None,
+                meeting_link: MeetingLinkChoice::GoogleMeet,
+                extra_target_source_ids: Vec::new(),
+            },
+            None,
+        )
         .expect("create google meet event");
 
     srv.join().unwrap();
