@@ -449,7 +449,10 @@ fn with_the_notification_sound_off_the_teams_org_ringback_still_plays() {
     org_remote_rings(&mut hub, &account_id);
     assert_eq!(
         log.borrow().as_slice(),
-        [Heard::Play(CallSound::Ringback, DeviceChoice::SystemDefault)]
+        [Heard::Play(
+            CallSound::Ringback,
+            DeviceChoice::SystemDefault
+        )]
     );
 }
 
@@ -469,7 +472,10 @@ fn inside_quiet_hours_the_teams_org_ringback_still_plays() {
     org_remote_rings(&mut hub, &account_id);
     assert_eq!(
         log.borrow().as_slice(),
-        [Heard::Play(CallSound::Ringback, DeviceChoice::SystemDefault)]
+        [Heard::Play(
+            CallSound::Ringback,
+            DeviceChoice::SystemDefault
+        )]
     );
 }
 
@@ -482,6 +488,75 @@ fn with_the_notification_sound_off_inside_quiet_hours_the_teams_org_ringback_sti
     org_remote_rings(&mut hub, &account_id);
     assert_eq!(
         log.borrow().as_slice(),
-        [Heard::Play(CallSound::Ringback, DeviceChoice::SystemDefault)]
+        [Heard::Play(
+            CallSound::Ringback,
+            DeviceChoice::SystemDefault
+        )]
     );
+}
+
+#[test]
+fn a_teams_org_meeting_join_asks_for_no_ringback() {
+    use xbabel_teams::teams_engine::calling::{CallState as EngineState, CallUpdate};
+
+    let (mut hub, account_id, log) = listening_org_hub();
+    // The live Teams Org adapter: the Hub dials through it, the engine answers through the bridge.
+    let (commands, _engine_commands) = tokio::sync::mpsc::unbounded_channel();
+    let (_engine_events, events) = tokio::sync::mpsc::unbounded_channel();
+    hub.attach_call_provider(Box::new(
+        xbabel_teams::org_call::TeamsOrgLiveCallProvider::new(account_id.clone(), commands, events),
+    ));
+    hub.cached_events.push(UnifiedEvent {
+        id: "townhall".into(),
+        title: "Townhall".into(),
+        start_epoch_secs: 10,
+        end_epoch_secs: 20,
+        source_accounts: vec![account_id.clone()],
+        meeting_links: vec![MeetingLink {
+            platform: MeetingPlatform::Teams,
+            url: "https://teams.microsoft.com/l/meetup-join/org-room".into(),
+        }],
+        ..UnifiedEvent::default()
+    });
+    hub.join_event_meeting("townhall", 11)
+        .expect("Teams Org meeting joins as a Call");
+    org_reports(
+        &mut hub,
+        &account_id,
+        CallUpdate::State(EngineState::Connecting),
+    );
+    assert_eq!(
+        hub.call_banner().map(|banner| banner.state),
+        Some(CallState::Dialing)
+    );
+    org_reports(
+        &mut hub,
+        &account_id,
+        CallUpdate::State(EngineState::Connected {
+            since: std::time::Instant::now(),
+        }),
+    );
+    assert_eq!(
+        hub.call_banner().map(|banner| banner.state),
+        Some(CallState::Connected)
+    );
+    assert!(log.borrow().is_empty());
+}
+
+#[test]
+fn a_reconnecting_teams_org_call_asks_for_no_sound() {
+    use xbabel_teams::teams_engine::calling::{CallSignal, CallState as EngineState, CallUpdate};
+
+    let (mut hub, account_id, log) = listening_org_hub();
+    org_places_a_call(&mut hub, &account_id);
+    let now = std::time::Instant::now();
+    let connected = EngineState::Connecting.next(CallSignal::MediaConnected, now);
+    org_reports(&mut hub, &account_id, CallUpdate::State(connected.clone()));
+    let reconnecting = connected.next(CallSignal::MediaDisconnected, now);
+    org_reports(&mut hub, &account_id, CallUpdate::State(reconnecting));
+    assert_eq!(
+        hub.call_banner().map(|banner| banner.state),
+        Some(CallState::Connected)
+    );
+    assert!(log.borrow().is_empty());
 }
