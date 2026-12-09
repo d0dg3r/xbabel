@@ -631,17 +631,19 @@ impl XbabelHubView {
                 |hub, mode| hub.set_transcript_start_mode(mode),
                 cx,
             ))
-            .child(self.devices_switch_row(
-                "transcription-fallback",
-                self.hub
-                    .settings_field_label(SettingsField::TranscriptionFallback),
-                identified == Some(SettingsField::TranscriptionFallback),
-                self.hub.transcript_own_voice_fallback(),
-                |this, on| {
-                    let _ = this.hub.set_transcript_own_voice_fallback(on);
-                },
-                cx,
-            ))
+            .child(
+                self.devices_switch_row(
+                    "transcription-fallback",
+                    self.hub
+                        .settings_field_label(SettingsField::TranscriptionFallback),
+                    identified == Some(SettingsField::TranscriptionFallback),
+                    self.hub.transcript_own_voice_fallback(),
+                    |this, on| {
+                        let _ = this.hub.set_transcript_own_voice_fallback(on);
+                    },
+                    cx,
+                ),
+            )
             .child(self.transcript_choice_row(
                 "transcription-request-language",
                 SettingsField::TranscriptionRequestLanguage,

@@ -38,9 +38,7 @@ pub(in crate::controller) fn transcript_field_labels(
         SettingsField::TranscriptionFallback => {
             ("Rückfall auf eigene Stimme", "Fall back to own voice")
         }
-        SettingsField::TranscriptionRequestLanguage => {
-            ("Sprache der Anfrage", "Request language")
-        }
+        SettingsField::TranscriptionRequestLanguage => ("Sprache der Anfrage", "Request language"),
         SettingsField::TranscriptionWriteMode => ("Transkript schreiben", "Write transcript"),
         _ => ("", ""),
     }

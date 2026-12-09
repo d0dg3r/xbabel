@@ -1,5 +1,5 @@
-use super::*;
 use super::settings_transcript::{transcript_field_labels, transcript_settings_fields};
+use super::*;
 use crate::surface::{SettingsPageArrangement, SettingsSurfacePage, settings_page_arrangement};
 
 /// One **Settings** area on the left of the Hub.

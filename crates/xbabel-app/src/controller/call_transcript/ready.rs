@@ -15,7 +15,10 @@ impl HubController {
     /// The notice for the **Transcript**s stored since the last call, at `local_hour` of the
     /// shell's clock. `None` when there is none, the notification switch is off, or
     /// **QuietHours** silence it. Either way the stored ones are taken.
-    pub fn take_transcript_ready_notice(&mut self, local_hour: u8) -> Option<TranscriptReadyNotice> {
+    pub fn take_transcript_ready_notice(
+        &mut self,
+        local_hour: u8,
+    ) -> Option<TranscriptReadyNotice> {
         let ready = std::mem::take(&mut self.call_transcripts.ready);
         let (account_id, conversation_id) = ready.into_iter().last()?;
         let context = self

@@ -373,7 +373,10 @@ impl HubController {
             .as_ref()
             .is_some_and(WholeCall::allows_remote);
         let own = capture.whole_call.is_none() || fallback || allowed;
-        let open = capture.own_windows.last_mut().filter(|(_, end)| end.is_none());
+        let open = capture
+            .own_windows
+            .last_mut()
+            .filter(|(_, end)| end.is_none());
         match (own, open) {
             (true, None) => capture.own_windows.push((position, None)),
             (false, Some(window)) => window.1 = Some(position),

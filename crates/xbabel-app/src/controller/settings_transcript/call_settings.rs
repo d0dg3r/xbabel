@@ -137,7 +137,10 @@ impl HubController {
     }
 
     /// Stores «Transkript schreiben» at once.
-    pub fn set_transcript_write_mode(&mut self, mode: TranscriptWriteMode) -> Result<(), StoreError> {
+    pub fn set_transcript_write_mode(
+        &mut self,
+        mode: TranscriptWriteMode,
+    ) -> Result<(), StoreError> {
         let stored = (mode == TranscriptWriteMode::OnClick).then(|| "on_click".to_string());
         if self.config.transcription.write_mode == stored {
             return Ok(());

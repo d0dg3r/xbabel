@@ -489,6 +489,6 @@ pub use ready::TranscriptReadyNotice;
 #[cfg(test)]
 pub(crate) mod fixture;
 #[cfg(test)]
-mod tests;
-#[cfg(test)]
 mod ready_tests;
+#[cfg(test)]
+mod tests;
