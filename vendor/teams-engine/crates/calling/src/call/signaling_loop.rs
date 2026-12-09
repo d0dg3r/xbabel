@@ -82,6 +82,8 @@ pub(super) async fn promote_escalation(
         }
         if let Some(track) = pending.remote_audio {
             s.remote_audio = Some(track.clone());
+            // The new peer's audio feeds the **Transcript** remote tap; the old feed ends.
+            tokio::spawn(crate::transcript_tap::feed_remote_tap(track.clone()));
             if options.record_remote {
                 tokio::spawn(record_track(track, recording.clone(), options.tone_hz));
             }
@@ -1493,6 +1495,7 @@ pub(super) async fn on_peer_event(
         PeerEvent::Track(remote_track) => {
             timeline.record("remote audio track", "receiving");
             let had_far_end = s.remote_audio.replace(remote_track.clone()).is_some();
+            tokio::spawn(crate::transcript_tap::feed_remote_tap(remote_track.clone()));
             if !had_far_end && s.software_audio.is_some() {
                 sync_software_audio(
                     &s.factory,
