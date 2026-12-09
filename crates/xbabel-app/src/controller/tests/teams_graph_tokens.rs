@@ -182,3 +182,18 @@ fn two_rounds_reading_the_same_graph_token_write_the_keyring_once() {
     assert_eq!(session.reader.reads(), 2);
     assert_eq!(session.keyring_writes.load(Ordering::SeqCst), 1);
 }
+
+#[test]
+fn a_round_whose_reader_finds_no_graph_token_deletes_the_keyring_entry() {
+    let mut session = running_org_session();
+    finish_round(&mut session, Some("graph-token-a"));
+
+    finish_round(&mut session, None);
+
+    let stored = session
+        .hub
+        .secrets_mut()
+        .get_secret(&outlook_graph_secret_key(&session.account_id))
+        .expect("keyring");
+    assert_eq!(stored, None);
+}
