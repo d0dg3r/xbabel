@@ -2,6 +2,7 @@
 //! several **Participant**s, its **MeetingChat**, newcomers, withdrawal, and the labels.
 
 use super::super::fixture::*;
+use super::*;
 
 const GRACE: (&str, &str) = ("c9d8e7f6", "Grace");
 const LINUS: (&str, &str) = ("b7c41d02", "Linus");
@@ -123,4 +124,20 @@ fn the_request_in_a_jitsi_meeting_goes_out_through_its_meeting_chat() {
         posted.len() == 1 && posted[0].contains("möchte diesen Call lokal"),
         "{posted:?}"
     );
+}
+
+#[test]
+fn start_mode_ganzer_call_prepares_the_request_once_tiles_arrive_after_connected() {
+    let mut call = jitsi_meeting(ungated(), &[]);
+    call.hub
+        .set_transcript_start_mode(TranscriptStartMode::WholeCall)
+        .expect("start mode");
+    call.hub.poll_call_transcripts();
+    report_tiles(&mut call, &[GRACE]);
+    call.hub.poll_call_transcripts();
+    let preview = call
+        .hub
+        .transcript_consent_view()
+        .and_then(|view| view.preview);
+    assert!(preview.is_some() && call.meeting_chat.lock().unwrap().is_empty());
 }

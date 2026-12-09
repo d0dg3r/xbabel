@@ -295,7 +295,9 @@ impl HubController {
     }
 
     /// The first tick of a connected **Call** where the control is offered applies «Startmodus»
-    /// once. A capture the user already started stays as it is.
+    /// once. A capture the user already started stays as it is. «Ganzer Call» waits for the
+    /// **Provider** to report **Participant**s (Jitsi reports its tiles after `Connected`), and
+    /// still only prepares the request.
     fn apply_transcript_start_mode(&mut self) {
         let Some(banner) = self.call.call_banner.as_ref() else {
             return;
@@ -306,14 +308,17 @@ impl HubController {
         {
             return;
         }
-        self.call_transcripts.start_mode_call = Some(this_call);
-        if self.call_transcripts.capture.is_some() {
-            return;
+        if self.call_transcripts.capture.is_none() {
+            match self.transcript_start_mode() {
+                TranscriptStartMode::Off => {}
+                TranscriptStartMode::OwnVoice => self.begin_call_transcript(None),
+                TranscriptStartMode::WholeCall => self.start_whole_call_transcript(),
+            }
         }
-        match self.transcript_start_mode() {
-            TranscriptStartMode::Off => {}
-            TranscriptStartMode::OwnVoice => self.begin_call_transcript(None),
-            TranscriptStartMode::WholeCall => self.start_whole_call_transcript(),
+        let waits_for_tiles = self.transcript_start_mode() == TranscriptStartMode::WholeCall
+            && self.call_transcripts.capture.is_none();
+        if !waits_for_tiles {
+            self.call_transcripts.start_mode_call = Some(this_call);
         }
     }
 
