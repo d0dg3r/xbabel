@@ -147,3 +147,20 @@ fn the_graph_token_round_returns_while_the_page_reader_holds() {
         .expect("keyring");
     assert_eq!(stored, None);
 }
+
+#[test]
+fn a_finished_graph_token_is_in_the_keyring_after_the_next_tick() {
+    let mut session = running_org_session();
+    session.reader.answer(Some("graph-token-a"));
+
+    session.hub.refresh_teams_graph_tokens();
+    wait_until(|| !session.hub.teams_runtime().graph_token_read_pending(&session.account_id));
+    session.hub.take_teams_graph_tokens();
+
+    let stored = session
+        .hub
+        .secrets_mut()
+        .get_secret(&outlook_graph_secret_key(&session.account_id))
+        .expect("keyring");
+    assert_eq!(stored.as_deref(), Some("graph-token-a"));
+}

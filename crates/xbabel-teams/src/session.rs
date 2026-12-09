@@ -456,6 +456,35 @@ impl TeamsSessionManager {
         self.graph_token_reads.insert(account_id.clone(), read);
     }
 
+    /// A background Graph access token read for this **Account** has not finished yet.
+    pub fn graph_token_read_pending(&self, account_id: &AccountId) -> bool {
+        self.graph_token_reads
+            .get(account_id)
+            .is_some_and(|read| !read.is_finished())
+    }
+
+    /// The Graph access token reads that finished since the last take. Never waits.
+    pub fn take_graph_token_reads(
+        &mut self,
+    ) -> Vec<(AccountId, Result<Option<String>, ProviderError>)> {
+        let finished: Vec<AccountId> = self
+            .graph_token_reads
+            .iter()
+            .filter(|(_, read)| read.is_finished())
+            .map(|(account_id, _)| account_id.clone())
+            .collect();
+        finished
+            .into_iter()
+            .filter_map(|account_id| {
+                let read = self.graph_token_reads.remove(&account_id)?;
+                let result = read
+                    .join()
+                    .unwrap_or_else(|_| Err(ProviderError::new("Graph-Token-Lesen abgebrochen")));
+                Some((account_id, result))
+            })
+            .collect()
+    }
+
     pub fn probe(&mut self, account_id: &AccountId) -> Result<TeamsSessionProbe, ProviderError> {
         let port = self
             .sessions

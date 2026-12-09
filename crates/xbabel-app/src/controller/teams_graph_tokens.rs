@@ -1,6 +1,8 @@
 //! The Graph access token of each running Teams **Session** reaches the keyring off the tick.
 //! The page read runs in the background of the Teams **Session** manager (ADR-0004 / ADR-0018).
 
+use xbabel_teams::session::install_runtime_graph_token;
+
 use super::*;
 
 impl HubController {
@@ -18,6 +20,18 @@ impl HubController {
         for account_id in &accounts {
             if runtime.launch_mode(account_id).is_some() {
                 runtime.begin_graph_token_read(account_id);
+            }
+        }
+    }
+
+    /// Every tick: writes the Graph access tokens whose background read finished.
+    pub(crate) fn take_teams_graph_tokens(&mut self) {
+        let Some(runtime) = self.teams_runtime.as_mut() else {
+            return;
+        };
+        for (account_id, read) in runtime.take_graph_token_reads() {
+            if let Ok(Some(token)) = read {
+                let _ = install_runtime_graph_token(&mut self.secrets, &account_id, &token);
             }
         }
     }
