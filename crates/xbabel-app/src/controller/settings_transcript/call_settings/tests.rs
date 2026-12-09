@@ -87,3 +87,12 @@ fn english_request_language_choices_name_both_languages_first() {
         vec!["Deutsch + English", "Deutsch", "English"]
     );
 }
+
+#[test]
+fn german_write_mode_choices_are_gleich_nach_dem_call_and_nur_auf_klick() {
+    let hub = fresh_hub("de");
+    assert_eq!(
+        labels(hub.transcript_write_mode_choices()),
+        vec!["Gleich nach dem Call", "Nur auf Klick"]
+    );
+}

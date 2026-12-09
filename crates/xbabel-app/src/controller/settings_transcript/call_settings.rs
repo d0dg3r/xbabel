@@ -146,6 +146,18 @@ impl HubController {
         self.persist_config()
     }
 
+    /// «Gleich nach dem Call», «Nur auf Klick».
+    pub fn transcript_write_mode_choices(&self) -> Vec<(TranscriptWriteMode, String)> {
+        let (after, on_click) = match self.interface_language {
+            InterfaceLanguage::German => ("Gleich nach dem Call", "Nur auf Klick"),
+            InterfaceLanguage::English => ("Right after the call", "Only on click"),
+        };
+        vec![
+            (TranscriptWriteMode::AfterCall, after.into()),
+            (TranscriptWriteMode::OnClick, on_click.into()),
+        ]
+    }
+
     /// The request exactly as the others will read it, with a stand-in for the **Account** name.
     pub fn transcript_request_preview(&self) -> String {
         let name = match self.interface_language {
