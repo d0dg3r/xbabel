@@ -852,6 +852,7 @@ mod settings;
 mod slack;
 mod stage;
 mod status_error;
+mod status_error_shell;
 mod talk;
 mod teams_graph_tokens;
 mod teams_session_health;
