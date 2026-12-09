@@ -39,3 +39,63 @@ fn directory_search_failure_shows_an_english_sentence_without_the_raw_text() {
         Some("Teams people search is not answering right now. Chats and calls still work.")
     );
 }
+
+const RAW_INBOX: &str = "browser protocol error: page script failed: SecurityError: Failed to read the 'localStorage' property from 'Window'\n    at <anonymous>:127:4";
+
+struct ListFailsChat {
+    account_id: AccountId,
+}
+
+impl ChatProvider for ListFailsChat {
+    fn account_id(&self) -> &AccountId {
+        &self.account_id
+    }
+    fn session_health(&self) -> SessionHealth {
+        SessionHealth::Connected
+    }
+    fn list_conversations(&self) -> Result<Vec<ConversationSummary>, ProviderError> {
+        Err(ProviderError::new(RAW_INBOX))
+    }
+    fn latest_messages(&self, _: &str) -> Result<Vec<ChatLine>, ProviderError> {
+        Ok(Vec::new())
+    }
+    fn send_text(&mut self, _: &str, _: &str) -> Result<(), ProviderError> {
+        Ok(())
+    }
+    fn mark_read(&mut self, _: &str) -> Result<(), ProviderError> {
+        Ok(())
+    }
+}
+
+fn teams_hub_with_inbox_error(language: InterfaceLanguage) -> HubController {
+    let store = SqliteHubStore::open_in_memory().expect("store");
+    let mut hub = HubController::boot(dual_teams_hub_config(), Box::new(store)).expect("boot");
+    hub.set_interface_language(language).expect("language");
+    hub.attach_chat_provider(Box::new(ListFailsChat {
+        account_id: AccountId("teams-org".into()),
+    }));
+    hub.refresh_live_inbox();
+    hub
+}
+
+#[test]
+fn inbox_failure_shows_a_german_sentence_without_the_raw_text() {
+    let hub = teams_hub_with_inbox_error(InterfaceLanguage::German);
+
+    assert_eq!(
+        hub.shown_status_error().as_deref(),
+        Some(
+            "Die Chats von Teams lassen sich gerade nicht laden. Bereits geladene Chats und Anrufe bleiben verfügbar."
+        )
+    );
+}
+
+#[test]
+fn inbox_failure_shows_an_english_sentence_without_the_raw_text() {
+    let hub = teams_hub_with_inbox_error(InterfaceLanguage::English);
+
+    assert_eq!(
+        hub.shown_status_error().as_deref(),
+        Some("Teams chats cannot load right now. Chats already loaded and calls stay available.")
+    );
+}

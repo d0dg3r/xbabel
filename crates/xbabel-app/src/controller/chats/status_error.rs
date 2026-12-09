@@ -7,12 +7,15 @@ use super::*;
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum StatusErrorKind {
     DirectorySearchFailed,
+    InboxFailed,
 }
 
 /// Which **Account** each status error came from.
 #[derive(Debug, Default)]
 pub(in crate::controller) struct StatusErrorOrigin {
     pub(super) directory_account: Option<AccountId>,
+    /// The raw inbox text the last refresh set, and the **Account** whose list failed.
+    pub(super) inbox: Option<(AccountId, String)>,
 }
 
 impl HubController {
@@ -25,8 +28,14 @@ impl HubController {
                 self.status_error_sentence(StatusErrorKind::DirectorySearchFailed, &provider),
             );
         }
-        self.chat_error()
-            .map(|message| self.settings_shown_message(message))
+        let message = self.chat_error()?;
+        if let Some((account_id, raw)) = &self.status_error_origin.inbox
+            && raw == message
+        {
+            let provider = self.status_error_provider(Some(account_id));
+            return Some(self.status_error_sentence(StatusErrorKind::InboxFailed, &provider));
+        }
+        Some(self.settings_shown_message(message))
     }
 
     /// The **Provider** in plain words: both Teams kinds read «Teams».

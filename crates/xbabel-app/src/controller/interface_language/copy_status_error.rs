@@ -13,6 +13,12 @@ impl HubController {
             (StatusErrorKind::DirectorySearchFailed, InterfaceLanguage::English) => format!(
                 "{provider} people search is not answering right now. Chats and calls still work."
             ),
+            (StatusErrorKind::InboxFailed, InterfaceLanguage::German) => format!(
+                "Die Chats von {provider} lassen sich gerade nicht laden. Bereits geladene Chats und Anrufe bleiben verfügbar."
+            ),
+            (StatusErrorKind::InboxFailed, InterfaceLanguage::English) => format!(
+                "{provider} chats cannot load right now. Chats already loaded and calls stay available."
+            ),
         }
     }
 }
