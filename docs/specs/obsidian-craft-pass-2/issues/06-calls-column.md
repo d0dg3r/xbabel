@@ -4,7 +4,7 @@
 
 **Blocked by:** 01, 02
 
-**Status:** ready-for-agent
+**Status:** claimed
 
 **Touches:** `crates/xbabel-app/src/ui_calendar/calls.rs`, `crates/xbabel-app/src/surface/calls.rs`, `crates/xbabel-app/src/controller/dial.rs`, the **InterfaceLanguage** catalog
 
