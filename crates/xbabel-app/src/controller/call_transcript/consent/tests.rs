@@ -227,3 +227,19 @@ fn without_the_own_voice_fallback_a_call_nobody_agreed_to_writes_no_transcript()
         ConversationTranscripts::default()
     );
 }
+
+#[test]
+fn request_language_deutsch_sends_only_the_german_request() {
+    let mut call = one_to_one(ungated());
+    call.hub
+        .set_transcript_request_language(TranscriptRequestLanguage::German)
+        .expect("request language");
+    asked(&mut call);
+    assert_eq!(
+        sent_lines(&call),
+        vec![
+            "Arbeit möchte diesen Call lokal auf diesem Computer transkribieren (keine Cloud). \
+             Bitte antworte mit «ja» / «yes», um zuzustimmen, oder «nein» / «no», um abzulehnen."
+        ]
+    );
+}

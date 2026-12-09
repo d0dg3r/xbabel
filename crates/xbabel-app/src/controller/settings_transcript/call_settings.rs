@@ -15,6 +15,15 @@ pub enum TranscriptStartMode {
     WholeCall,
 }
 
+/// «Sprache der Anfrage»: the language of the consent request the others read.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum TranscriptRequestLanguage {
+    /// «Deutsch + English».
+    Both,
+    German,
+    English,
+}
+
 impl HubController {
     /// The chosen «Startmodus». A fresh **Hub** reports «Aus».
     pub fn transcript_start_mode(&self) -> TranscriptStartMode {
@@ -55,6 +64,32 @@ impl HubController {
             return Ok(());
         }
         self.config.transcription.own_voice_fallback = stored;
+        self.persist_config()
+    }
+
+    /// The chosen «Sprache der Anfrage». A fresh **Hub** reports «Deutsch + English».
+    pub fn transcript_request_language(&self) -> TranscriptRequestLanguage {
+        match self.config.transcription.request_language.as_deref() {
+            Some("de") => TranscriptRequestLanguage::German,
+            Some("en") => TranscriptRequestLanguage::English,
+            _ => TranscriptRequestLanguage::Both,
+        }
+    }
+
+    /// Stores «Sprache der Anfrage» at once.
+    pub fn set_transcript_request_language(
+        &mut self,
+        language: TranscriptRequestLanguage,
+    ) -> Result<(), StoreError> {
+        let stored = match language {
+            TranscriptRequestLanguage::Both => None,
+            TranscriptRequestLanguage::German => Some("de".to_string()),
+            TranscriptRequestLanguage::English => Some("en".to_string()),
+        };
+        if self.config.transcription.request_language == stored {
+            return Ok(());
+        }
+        self.config.transcription.request_language = stored;
         self.persist_config()
     }
 }

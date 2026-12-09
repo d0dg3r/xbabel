@@ -90,6 +90,8 @@ pub struct TranscriptionConfig {
     pub start_mode: Option<String>,
     /// «Rückfall auf eigene Stimme»; `None` is on.
     pub own_voice_fallback: Option<bool>,
+    /// «Sprache der Anfrage»: `de` or `en`; `None` is Deutsch + English.
+    pub request_language: Option<String>,
 }
 
 /// The default model folder: the **Hub**'s user data directory, subfolder `models`.

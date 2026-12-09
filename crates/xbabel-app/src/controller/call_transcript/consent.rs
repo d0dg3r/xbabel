@@ -153,7 +153,7 @@ impl HubController {
         let capture = self.call_transcripts.capture.as_ref()?;
         capture.whole_call.as_ref()?;
         let name = self.account_display_name(&capture.account_id);
-        Some(self.transcript_consent_request(&name))
+        Some(self.transcript_consent_request(&name, self.transcript_request_language()))
     }
 
     /// The user's click: sends the request into the **Conversation** of the **Call**. Replies
