@@ -6,7 +6,7 @@
 
 **Touches:** `crates/xbabel-app/src/controller/call_tones.rs`, `crates/xbabel-app/src/controller/chats/call_media.rs`
 
-**Status:** ready-for-agent
+**Status:** claimed
 
 - [ ] After a Teams Org **Provider** fixture reports `Calling`, `HubController` asks for no sound.
 - [ ] After it reports `Ringing`, `HubController` asks the stand-in computer for the ringback on the saved **HubCallDevices** speaker, before the **Call** connects.
