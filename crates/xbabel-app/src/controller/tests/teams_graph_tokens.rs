@@ -74,7 +74,8 @@ struct RunningOrgSession {
     account_id: AccountId,
     reader: PageReaderHandle,
     keyring_writes: Arc<AtomicUsize>,
-    _profiles: tempfile::TempDir,
+    /// Config, store and Chromium profiles of this Hub: every file it writes.
+    root: tempfile::TempDir,
 }
 
 fn running_org_session() -> RunningOrgSession {
@@ -83,10 +84,15 @@ fn running_org_session() -> RunningOrgSession {
         inner: InMemorySecretStore::default(),
         writes: keyring_writes.clone(),
     };
-    let store = SqliteHubStore::open_in_memory().expect("store");
-    let mut hub =
-        HubController::boot_with_secrets(HubConfig::default(), None, Box::new(store), Box::new(secrets))
-            .expect("boot");
+    let root = tempfile::tempdir().expect("hub root");
+    let store = SqliteHubStore::open(&root.path().join("hub.sqlite")).expect("store");
+    let mut hub = HubController::boot_with_secrets(
+        HubConfig::default(),
+        Some(root.path().join("config.toml")),
+        Box::new(store),
+        Box::new(secrets),
+    )
+    .expect("boot");
     hub.add_teams_account("Arbeit", TeamsAccountKind::Org, ContextKind::Work)
         .expect("org");
     let spec = hub
@@ -94,9 +100,8 @@ fn running_org_session() -> RunningOrgSession {
         .into_iter()
         .next()
         .expect("org spec");
-    let profiles = tempfile::tempdir().expect("profiles");
     let mut manager = TeamsSessionManager::with_runtime(
-        profiles.path().to_path_buf(),
+        root.path().join("profiles"),
         Arc::new(Mutex::new(ChromiumProfileLock::default())),
         Box::new(RecordingProcessSpawner::with_binary("chromium-test")),
         Duration::ZERO,
@@ -119,7 +124,7 @@ fn running_org_session() -> RunningOrgSession {
             answers: answers_tx,
         },
         keyring_writes,
-        _profiles: profiles,
+        root,
     }
 }
 
@@ -196,4 +201,42 @@ fn a_round_whose_reader_finds_no_graph_token_deletes_the_keyring_entry() {
         .get_secret(&outlook_graph_secret_key(&session.account_id))
         .expect("keyring");
     assert_eq!(stored, None);
+}
+
+fn files_under(dir: &std::path::Path) -> Vec<std::path::PathBuf> {
+    let mut files = Vec::new();
+    for entry in std::fs::read_dir(dir).expect("read dir").flatten() {
+        let path = entry.path();
+        if path.is_dir() {
+            files.extend(files_under(&path));
+        } else {
+            files.push(path);
+        }
+    }
+    files
+}
+
+#[test]
+fn the_graph_token_round_writes_the_token_to_no_file() {
+    let mut session = running_org_session();
+
+    finish_round(&mut session, Some("graph-token-zero-file"));
+
+    let stored = session
+        .hub
+        .secrets_mut()
+        .get_secret(&outlook_graph_secret_key(&session.account_id))
+        .expect("keyring");
+    assert_eq!(stored.as_deref(), Some("graph-token-zero-file"));
+    let files = files_under(session.root.path());
+    assert!(!files.is_empty());
+    for file in files {
+        let bytes = std::fs::read(&file).expect("read file");
+        let needle = b"graph-token-zero-file";
+        assert!(
+            !bytes.windows(needle.len()).any(|window| window == needle),
+            "token written to {}",
+            file.display()
+        );
+    }
 }
