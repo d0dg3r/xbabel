@@ -184,6 +184,16 @@ impl HubController {
         })
     }
 
+    /// Month and year above the week rail's mini month («Dezember 2026» / «December 2026»).
+    pub fn calendar_rail_month_title(&self) -> String {
+        let anchor = self.anchor_date;
+        format!(
+            "{} {}",
+            self.calendar_month_name(anchor.month()),
+            anchor.year()
+        )
+    }
+
     /// The day picked in the mini month, `None` while the inspector shows.
     pub fn editor_date(&self) -> Option<NaiveDate> {
         self.calendar_editor.as_ref().map(|ed| ed.date)
@@ -368,6 +378,20 @@ mod tests {
             hub.calendar_new_event_role(),
             crate::surface::CalendarAction::CommitOrEnter
         );
+    }
+
+    #[test]
+    fn german_calendar_rail_month_title_names_the_anchor_month_in_german() {
+        let mut hub = hub_in("de");
+        hub.set_anchor_date(day(2026, 12, 10));
+        assert_eq!(hub.calendar_rail_month_title(), "Dezember 2026");
+    }
+
+    #[test]
+    fn english_calendar_rail_month_title_names_the_anchor_month_in_english() {
+        let mut hub = hub_in("en");
+        hub.set_anchor_date(day(2026, 12, 10));
+        assert_eq!(hub.calendar_rail_month_title(), "December 2026");
     }
 
     #[test]

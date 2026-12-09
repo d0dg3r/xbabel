@@ -6,6 +6,7 @@ const MAIN: &str = include_str!("../../main.rs");
 const EDITOR: &str = include_str!("../../ui_calendar/editor.rs");
 const CENTER: &str = include_str!("../../ui_calendar/center.rs");
 const GRIDS: &str = include_str!("../../ui_calendar/grids.rs");
+const WEEK: &str = include_str!("../../ui_calendar/week.rs");
 
 fn calls(source: &str, call: &str) -> bool {
     let compact: String = source.split_whitespace().collect();
@@ -72,4 +73,9 @@ fn calendar_header_shell_paints_new_event_with_the_hub_role() {
         CENTER,
         "let new_event_role = self.hub.calendar_new_event_role();"
     ));
+}
+
+#[test]
+fn week_rail_shell_draws_the_rail_month_title_the_hub_names() {
+    assert!(calls(WEEK, ".child(self.hub.calendar_rail_month_title())"));
 }

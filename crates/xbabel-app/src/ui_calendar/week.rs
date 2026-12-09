@@ -39,7 +39,7 @@ impl XbabelHubView {
                                     .text_size(px(13.))
                                     .font_weight(FontWeight::SEMIBOLD)
                                     .text_color(text_primary)
-                                    .child(first.format("%B %Y").to_string()),
+                                    .child(self.hub.calendar_rail_month_title()),
                             )
                             .child(
                                 div()
