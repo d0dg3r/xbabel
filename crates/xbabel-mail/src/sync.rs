@@ -1,4 +1,9 @@
 //! Orchestrate address-book and mail sync into a **PersonMailIndex** / cache.
+//!
+//! A sync is a fetch (network and secret store, no index; runs in the background) and an
+//! ingest into the index (runs where the index lives).
+
+use std::collections::HashSet;
 
 use xbabel_core::{
     AddressBookEntry, AddressBookProvider, AddressBookSourceConfig, AddressBookSourceKind,
@@ -259,33 +264,32 @@ fn fetch_mailbox(
     }
 }
 
-pub fn sync_address_book_sources(
-    sources: &[AddressBookSourceConfig],
-    secrets: &dyn SecretStore,
+/// The ingest half of a mail sync. Results and errors of a source id outside `live_source_ids`
+/// are dropped: that **AddressBookSource** or **MailSource** was removed or switched off while
+/// its fetch ran.
+pub fn ingest_person_mail(
+    fetched: FetchedPersonMail,
+    live_source_ids: &HashSet<String>,
     index: &mut PersonMailIndex,
     cache: &mut dyn PersonMailCache,
-    carddav_directory: Option<&dyn CardDavDirectory>,
 ) -> MailSyncReport {
-    let mut report = MailSyncReport::default();
+    let mut report = MailSyncReport {
+        errors: fetched
+            .errors
+            .into_iter()
+            .filter(|error| live_source_ids.contains(&error.source_id))
+            .collect(),
+        ..MailSyncReport::default()
+    };
+
     let mut all_entries = Vec::new();
-
-    for source in sources.iter().filter(|s| s.enabled) {
-        let result = fetch_address_book(source, secrets, carddav_directory);
-
-        match result {
-            Ok(entries) => {
-                report.synced_address_books += 1;
-                all_entries.extend(entries);
-            }
-            Err(err) => report.errors.push(MailSyncError {
-                source_id: source.id.clone(),
-                source_name: source.name.clone(),
-                message: err.message,
-            }),
+    for book in fetched.address_books {
+        if live_source_ids.contains(&book.source_id) {
+            report.synced_address_books += 1;
+            all_entries.extend(book.entries);
         }
     }
-
-    if !all_entries.is_empty() || report.synced_address_books > 0 {
+    if report.synced_address_books > 0 {
         index.ingest_address_book(all_entries);
         for person in index.people() {
             if cache.upsert_person(person).is_ok() {
@@ -294,7 +298,43 @@ pub fn sync_address_book_sources(
         }
     }
 
+    let mut all_messages = Vec::new();
+    for mailbox in fetched.mailboxes {
+        if live_source_ids.contains(&mailbox.source_id) {
+            report.synced_mailboxes += 1;
+            all_messages.extend(mailbox.messages);
+        }
+    }
+    if !all_messages.is_empty() {
+        // Messages merge by id, so a failed source keeps what the index already holds.
+        index.ingest_mail(all_messages.clone());
+        for message in &all_messages {
+            if cache.upsert_mail_message(message).is_ok() {
+                report.upserted_messages += 1;
+            }
+        }
+    }
+
     report
+}
+
+/// Ids of the enabled sources: the live set when fetch and ingest run back to back.
+fn enabled_ids<'a>(ids: impl Iterator<Item = (&'a String, bool)>) -> HashSet<String> {
+    ids.filter(|(_, enabled)| *enabled)
+        .map(|(id, _)| id.clone())
+        .collect()
+}
+
+pub fn sync_address_book_sources(
+    sources: &[AddressBookSourceConfig],
+    secrets: &dyn SecretStore,
+    index: &mut PersonMailIndex,
+    cache: &mut dyn PersonMailCache,
+    carddav_directory: Option<&dyn CardDavDirectory>,
+) -> MailSyncReport {
+    let fetched = fetch_person_mail(sources, &[], secrets, 0, carddav_directory, None);
+    let live = enabled_ids(sources.iter().map(|s| (&s.id, s.enabled)));
+    ingest_person_mail(fetched, &live, index, cache)
 }
 
 pub fn sync_mail_sources(
@@ -305,36 +345,9 @@ pub fn sync_mail_sources(
     now_epoch_secs: i64,
     imap_mailbox: Option<&dyn ImapMailbox>,
 ) -> MailSyncReport {
-    let mut report = MailSyncReport::default();
-    let mut all_messages = Vec::new();
-
-    for source in sources.iter().filter(|s| s.enabled) {
-        let result = fetch_mailbox(source, secrets, now_epoch_secs, imap_mailbox);
-
-        match result {
-            Ok(messages) => {
-                report.synced_mailboxes += 1;
-                all_messages.extend(messages);
-            }
-            Err(err) => report.errors.push(MailSyncError {
-                source_id: source.id.clone(),
-                source_name: source.name.clone(),
-                message: err.message,
-            }),
-        }
-    }
-
-    if !all_messages.is_empty() {
-        // Preserve previously cached messages on partial failure by merging ids.
-        index.ingest_mail(all_messages.clone());
-        for message in &all_messages {
-            if cache.upsert_mail_message(message).is_ok() {
-                report.upserted_messages += 1;
-            }
-        }
-    }
-
-    report
+    let fetched = fetch_person_mail(&[], sources, secrets, now_epoch_secs, None, imap_mailbox);
+    let live = enabled_ids(sources.iter().map(|s| (&s.id, s.enabled)));
+    ingest_person_mail(fetched, &live, index, cache)
 }
 
 /// Convenience for unit tests that only have a fake IMAP mailbox.

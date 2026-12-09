@@ -1,12 +1,18 @@
 //! The mail sync splits into a fetch (no index) and an ingest into the **PersonMailIndex**.
 
+use std::collections::HashSet;
+
 use xbabel_core::{
-    AccountId, AddressBookEntry, AddressBookSourceConfig, AddressBookSourceKind, ContextKind,
-    InMemorySecretStore, MailMessage, MailSourceConfig, MailSourceKind, SecretStore,
+    AccountId, AddressBookEntry, AddressBookSourceConfig, AddressBookSourceKind, ContextFilter,
+    ContextKind, InMemorySecretStore, MailMessage, MailSourceConfig, MailSourceKind, Person,
+    PersonMailCache, PersonMailIndex, ProviderError, SecretStore,
 };
 use xbabel_mail::carddav::{FakeCardDavDirectory, carddav_secret_key};
 use xbabel_mail::imap_mail::{FakeImapMailbox, imap_secret_key};
-use xbabel_mail::sync::fetch_person_mail;
+use xbabel_mail::sync::{
+    FetchedAddressBook, FetchedMailbox, FetchedPersonMail, MailSyncError, fetch_person_mail,
+    ingest_person_mail,
+};
 
 const NOW: i64 = 1_800_000_000;
 
@@ -106,4 +112,63 @@ fn the_fetch_returns_entries_messages_and_errors_without_an_index() {
     assert_eq!(fetched.errors.len(), 1);
     assert_eq!(fetched.errors[0].source_id, "mail-locked");
     assert_eq!(fetched.errors[0].source_name, "Gesperrt");
+}
+
+struct NoCache;
+
+impl PersonMailCache for NoCache {
+    fn upsert_person(&mut self, _person: &Person) -> Result<(), ProviderError> {
+        Ok(())
+    }
+
+    fn upsert_mail_message(&mut self, _message: &MailMessage) -> Result<(), ProviderError> {
+        Ok(())
+    }
+}
+
+fn grace_entry() -> AddressBookEntry {
+    AddressBookEntry {
+        display_name: "Grace Hopper".into(),
+        emails: vec!["grace@example.com".into()],
+        ..ada_entry()
+    }
+}
+
+#[test]
+fn the_ingest_drops_the_results_of_a_source_not_in_the_live_set() {
+    let fetched = FetchedPersonMail {
+        address_books: vec![
+            FetchedAddressBook {
+                source_id: "ab-live".into(),
+                entries: vec![ada_entry()],
+            },
+            FetchedAddressBook {
+                source_id: "ab-gone".into(),
+                entries: vec![grace_entry()],
+            },
+        ],
+        mailboxes: vec![FetchedMailbox {
+            source_id: "mail-gone".into(),
+            messages: vec![mail_from_ada()],
+        }],
+        errors: vec![MailSyncError {
+            source_id: "mail-gone".into(),
+            source_name: "Postfach".into(),
+            message: "timeout".into(),
+        }],
+    };
+    let live: HashSet<String> = ["ab-live".to_string()].into_iter().collect();
+    let mut index = PersonMailIndex::default();
+
+    let report = ingest_person_mail(fetched, &live, &mut index, &mut NoCache);
+
+    let names: Vec<&str> = index
+        .people()
+        .iter()
+        .map(|person| person.display_name.as_str())
+        .collect();
+    assert_eq!(names, vec!["Ada Lovelace"]);
+    let ada = index.resolve_by_email("ada@example.com").unwrap();
+    assert!(index.history_for(&ada.id, ContextFilter::All, NOW).is_empty());
+    assert!(report.errors.is_empty(), "{:?}", report.errors);
 }
