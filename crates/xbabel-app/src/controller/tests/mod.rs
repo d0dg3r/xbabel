@@ -820,6 +820,7 @@ mod avatars_personal_in_org;
 mod avatars_personal_surfaces;
 mod boot;
 mod calendar;
+mod calendar_sync_batch;
 mod calls;
 mod calls_2;
 mod chats;
