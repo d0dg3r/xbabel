@@ -114,20 +114,33 @@ impl XbabelHubView {
                 .when_some(view.write_now, |col, label| {
                     let conversation_id = conversation_id.to_string();
                     col.child(
-                        div()
-                            .id("conversation-transcript-write-now")
-                            .px(px(8.))
-                            .py(px(2.))
-                            .rounded(px(5.))
-                            .cursor_pointer()
-                            .text_size(px(12.))
-                            .text_color(text_primary)
-                            .hover(move |s| s.bg(hover_bg))
-                            .child(label)
-                            .on_click(cx.listener(move |this, _, _, cx| {
-                                write_transcript_now_at(&mut this.hub, &conversation_id);
-                                cx.notify();
-                            })),
+                        h_flex()
+                            .items_center()
+                            .gap(px(8.))
+                            .child(
+                                div()
+                                    .id("conversation-transcript-write-now")
+                                    .px(px(8.))
+                                    .py(px(2.))
+                                    .rounded(px(5.))
+                                    .cursor_pointer()
+                                    .text_size(px(12.))
+                                    .text_color(text_primary)
+                                    .hover(move |s| s.bg(hover_bg))
+                                    .child(label)
+                                    .on_click(cx.listener(move |this, _, _, cx| {
+                                        write_transcript_now_at(&mut this.hub, &conversation_id);
+                                        cx.notify();
+                                    })),
+                            )
+                            .when_some(view.write_now_hint, |row, hint| {
+                                row.child(
+                                    div()
+                                        .text_size(px(11.5))
+                                        .text_color(text_muted)
+                                        .child(hint),
+                                )
+                            }),
                     )
                 })
                 .when_some(view.progress, |col, progress| {

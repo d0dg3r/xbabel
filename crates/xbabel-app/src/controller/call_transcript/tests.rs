@@ -179,6 +179,20 @@ fn nur_auf_klick_keeps_the_call_waiting_with_jetzt_schreiben() {
 }
 
 #[test]
+fn nur_auf_klick_says_beside_jetzt_schreiben_that_the_audio_is_lost_when_xbabel_quits() {
+    let mut call = in_call(ungated());
+    on_click(&mut call);
+    speak_and_hang_up(&mut call);
+    assert_eq!(
+        call.hub
+            .conversation_transcripts("19:ada")
+            .write_now_hint
+            .as_deref(),
+        Some("Der Ton geht verloren, wenn xbabel beendet wird.")
+    );
+}
+
+#[test]
 fn jetzt_schreiben_writes_the_waiting_transcript() {
     let mut call = in_call(ungated());
     on_click(&mut call);

@@ -97,6 +97,8 @@ pub struct ConversationTranscripts {
     pub progress: Option<String>,
     /// «Jetzt schreiben», while a finished **Call** waits for the click.
     pub write_now: Option<String>,
+    /// Beside «Jetzt schreiben»: the waiting audio is lost when xbabel quits.
+    pub write_now_hint: Option<String>,
     pub cards: Vec<TranscriptCard>,
 }
 
@@ -400,15 +402,15 @@ impl HubController {
                 }
             })
             .collect();
-        let write_now = self
+        let waiting = self
             .call_transcripts
             .waiting
             .iter()
-            .any(|run| run.call.conversation_id == conversation_id)
-            .then(|| self.transcript_write_now_label().into());
+            .any(|run| run.call.conversation_id == conversation_id);
         ConversationTranscripts {
             progress,
-            write_now,
+            write_now: waiting.then(|| self.transcript_write_now_label().into()),
+            write_now_hint: waiting.then(|| self.transcript_write_now_hint().into()),
             cards,
         }
     }

@@ -120,6 +120,14 @@ impl HubController {
         }
     }
 
+    /// Beside «Jetzt schreiben»: the waiting audio stays in memory only.
+    pub(crate) fn transcript_write_now_hint(&self) -> &'static str {
+        match self.interface_language {
+            InterfaceLanguage::German => "Der Ton geht verloren, wenn xbabel beendet wird.",
+            InterfaceLanguage::English => "The audio is lost when xbabel quits.",
+        }
+    }
+
     /// The cockpit choice that also transcribes the other side, after consent.
     pub(crate) fn call_transcript_whole_call_label(&self) -> &'static str {
         match self.interface_language {
