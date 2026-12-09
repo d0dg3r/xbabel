@@ -122,4 +122,24 @@ mod tests {
             .expect("english");
         assert_eq!(hub.neuer_chat_placeholder(), "To: person, name, or email");
     }
+
+    #[test]
+    fn new_chat_field_hits_are_the_directory_search_hits() {
+        let mut hub = hub_with_one_direct_and_nia_in_the_directory();
+        hub.begin_neuer_chat();
+
+        hub.set_neuer_chat_text("Nia");
+
+        let names: Vec<String> = hub
+            .neuer_chat_rows()
+            .into_iter()
+            .filter_map(|row| match row {
+                NeuerChatRow::Directory {
+                    directory_person, ..
+                } => Some(directory_person.display_name),
+                NeuerChatRow::Person { .. } => None,
+            })
+            .collect();
+        assert_eq!(names, vec!["Nia".to_string()]);
+    }
 }
