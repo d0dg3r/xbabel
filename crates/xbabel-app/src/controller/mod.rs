@@ -435,6 +435,7 @@ mod frame;
 mod google_session;
 pub use frame::TopbarLivePill;
 mod hub_backup;
+mod hub_sync;
 mod hub_call_devices;
 mod hub_text_size;
 mod interface_language;

@@ -1,0 +1,152 @@
+//! One sync fetches the calendar and the mail side by side; the Hub applies each result
+//! when it lands (network-off-the-ui-callbacks ticket 01).
+
+use super::*;
+use crate::controller::hub_sync::HubSyncStart;
+use xbabel_core::{AddressBookEntry, MailMessage};
+use xbabel_mail::{FakeCardDavDirectory, FakeImapMailbox, FetchedPersonMail};
+use xbabel_store::InMemorySecretStore;
+
+const NOW: i64 = 1_800_000_000;
+
+struct SyncingHub {
+    hub: HubController,
+    calendar_id: String,
+}
+
+/// A Hub with an ICS **CalendarSource**, a CardDAV **AddressBookSource** «Kontakte» and an
+/// IMAP **MailSource** «Postfach».
+fn hub_with_calendar_book_and_inbox() -> SyncingHub {
+    let store = SqliteHubStore::open_in_memory().expect("store");
+    let mut hub = HubController::boot_with_secrets(
+        HubConfig::default(),
+        None,
+        Box::new(store),
+        Box::new(InMemorySecretStore::default()),
+    )
+    .expect("boot");
+    let calendar_id = hub
+        .add_ics_source(
+            "Feiertage",
+            "http://127.0.0.1:9/feiertage.ics",
+            ContextKind::Personal,
+            "#2DD4BF",
+        )
+        .expect("ics");
+    hub.add_carddav_address_book(
+        "Kontakte",
+        "https://carddav.example.com/addressbooks/joe/default/",
+        "joe",
+        "s3cret",
+        ContextKind::Personal,
+    )
+    .expect("carddav");
+    hub.add_imap_mail_source(
+        "Postfach",
+        "imap.example.com",
+        "joe",
+        "s3cret",
+        ContextKind::Personal,
+        Some(993),
+    )
+    .expect("imap");
+    SyncingHub { hub, calendar_id }
+}
+
+fn ada_directory() -> FakeCardDavDirectory {
+    FakeCardDavDirectory {
+        entries: vec![AddressBookEntry {
+            source_id: String::new(),
+            display_name: "Ada Lovelace".into(),
+            emails: vec!["ada@example.com".into()],
+            phones: Vec::new(),
+            image: None,
+            context: ContextKind::Personal,
+        }],
+    }
+}
+
+fn ada_mailbox() -> FakeImapMailbox {
+    FakeImapMailbox {
+        messages: vec![MailMessage {
+            id: "imap-ada-1".into(),
+            source_id: String::new(),
+            context: ContextKind::Personal,
+            subject: "Notes".into(),
+            snippet: "Engine".into(),
+            sent_at_epoch_secs: NOW - 60,
+            from: vec!["ada@example.com".into()],
+            to: vec!["joe@example.com".into()],
+            cc: Vec::new(),
+            bcc: Vec::new(),
+            body: None,
+            attachments: Vec::new(),
+        }],
+        bodies: Default::default(),
+    }
+}
+
+/// The background mail fetch, run against the fakes with the Hub's own secrets.
+fn fetch_mail(hub: &mut HubController, start: &HubSyncStart) -> FetchedPersonMail {
+    xbabel_mail::fetch_person_mail(
+        &start.address_book_sources,
+        &start.mail_sources,
+        hub.secrets_mut(),
+        start.now_epoch_secs,
+        Some(&ada_directory()),
+        Some(&ada_mailbox()),
+    )
+}
+
+fn holiday(syncing: &SyncingHub) -> UnifiedEvent {
+    let source = syncing
+        .hub
+        .config()
+        .calendar_sources
+        .iter()
+        .find(|source| source.id == syncing.calendar_id)
+        .expect("calendar source")
+        .clone();
+    UnifiedEvent {
+        id: "ev-holiday".into(),
+        title: "Feiertag".into(),
+        start_epoch_secs: NOW + 3_600,
+        end_epoch_secs: NOW + 7_200,
+        source_accounts: vec![source.account_id],
+        source_ids: vec![source.id],
+        ..UnifiedEvent::default()
+    }
+}
+
+fn personen_names(hub: &HubController) -> Vec<String> {
+    hub.personen_list()
+        .into_iter()
+        .map(|row| row.display_name)
+        .collect()
+}
+
+#[test]
+fn the_calendar_result_applies_while_the_mail_fetch_holds() {
+    let mut syncing = hub_with_calendar_book_and_inbox();
+    let start = syncing.hub.begin_hub_sync(NOW).expect("sync starts");
+    let held_mail = fetch_mail(&mut syncing.hub, &start);
+    let event = holiday(&syncing);
+
+    syncing
+        .hub
+        .apply_calendar_sync(vec![event], 1, Vec::new(), NOW)
+        .expect("calendar result");
+
+    let listed: Vec<&str> = syncing
+        .hub
+        .visible_events()
+        .into_iter()
+        .map(|event| event.id.as_str())
+        .collect();
+    assert_eq!(listed, vec!["ev-holiday"]);
+    assert!(personen_names(&syncing.hub).is_empty());
+
+    syncing.hub.apply_mail_sync(held_mail, NOW);
+
+    assert_eq!(personen_names(&syncing.hub), vec!["Ada Lovelace"]);
+}
