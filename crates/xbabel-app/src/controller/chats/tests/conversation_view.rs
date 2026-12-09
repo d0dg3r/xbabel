@@ -129,3 +129,19 @@ fn scheduled_count_says_scheduled_in_an_english_hub() {
     let hub = hub_with_open_direct("Joe", "en");
     assert_eq!(hub.chats_scheduled_count(2), "2 scheduled");
 }
+
+#[test]
+fn adaptive_card_without_summary_reads_karte_in_a_german_hub() {
+    assert_eq!(
+        hub_with_open_direct("Joe", "de").chats_adaptive_card_fallback(),
+        "Karte"
+    );
+}
+
+#[test]
+fn adaptive_card_without_summary_reads_card_in_an_english_hub() {
+    assert_eq!(
+        hub_with_open_direct("Joe", "en").chats_adaptive_card_fallback(),
+        "Card"
+    );
+}

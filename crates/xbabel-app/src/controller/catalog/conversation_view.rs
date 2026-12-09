@@ -79,6 +79,14 @@ impl HubController {
         Some(sentence.to_string())
     }
 
+    /// The line of an adaptive card in the stream whose summary is empty; never its id.
+    pub fn chats_adaptive_card_fallback(&self) -> &'static str {
+        match self.interface_language {
+            InterfaceLanguage::German => "Karte",
+            InterfaceLanguage::English => "Card",
+        }
+    }
+
     /// The control under a folded message that expands it in place.
     pub fn chats_show_more_label(&self) -> &'static str {
         match self.interface_language {
