@@ -60,6 +60,23 @@ impl HubController {
         self.persist_config()
     }
 
+    /// «Aus», «Eigene Stimme», «Ganzer Call».
+    pub fn transcript_start_mode_choices(&self) -> Vec<(TranscriptStartMode, String)> {
+        let labels = match self.interface_language {
+            InterfaceLanguage::German => ["Aus", "Eigene Stimme", "Ganzer Call"],
+            InterfaceLanguage::English => ["Off", "Own voice", "Whole call"],
+        };
+        [
+            TranscriptStartMode::Off,
+            TranscriptStartMode::OwnVoice,
+            TranscriptStartMode::WholeCall,
+        ]
+        .into_iter()
+        .zip(labels)
+        .map(|(mode, label)| (mode, label.to_string()))
+        .collect()
+    }
+
     /// «Rückfall auf eigene Stimme»: while *Whole call* is not allowed, the microphone still
     /// counts. A fresh **Hub** reports on.
     pub fn transcript_own_voice_fallback(&self) -> bool {

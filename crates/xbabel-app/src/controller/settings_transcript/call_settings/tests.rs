@@ -65,3 +65,16 @@ fn english_settings_search_finds_the_call_fields_of_transcription() {
         );
     }
 }
+
+fn labels<T>(choices: Vec<(T, String)>) -> Vec<String> {
+    choices.into_iter().map(|(_, label)| label).collect()
+}
+
+#[test]
+fn german_start_mode_choices_are_aus_eigene_stimme_ganzer_call() {
+    let hub = fresh_hub("de");
+    assert_eq!(
+        labels(hub.transcript_start_mode_choices()),
+        vec!["Aus", "Eigene Stimme", "Ganzer Call"]
+    );
+}
