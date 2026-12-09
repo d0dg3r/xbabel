@@ -44,6 +44,15 @@ fn a_newcomer_without_consent_pauses_the_remote_capture() {
 }
 
 #[test]
+fn a_waiting_newcomer_who_leaves_again_resumes_the_remote_capture() {
+    let mut call = jitsi_meeting(ungated(), &[GRACE, LINUS]);
+    alan_joins_after_everyone_agreed(&mut call);
+    report_tiles(&mut call, &[GRACE, LINUS]);
+    call.hub.poll_call_transcripts();
+    assert!(call.remote.lock().unwrap().on);
+}
+
+#[test]
 fn erneut_anfragen_sends_the_request_to_a_newcomer_only_on_the_click() {
     let mut call = jitsi_meeting(ungated(), &[GRACE, LINUS]);
     alan_joins_after_everyone_agreed(&mut call);

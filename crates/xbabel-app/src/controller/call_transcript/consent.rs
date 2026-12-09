@@ -306,7 +306,9 @@ impl HubController {
     }
 
     /// The **Hub** tick: a **Participant** who joined since gets a waiting **TranscriptConsent**,
-    /// so the remote side pauses until they agree. The request is never re-sent by itself.
+    /// so the remote side pauses until they agree. One who left while still waiting no longer
+    /// holds the pause; an answer already given stays in the record. The request is never
+    /// re-sent by itself.
     pub(super) fn note_transcript_newcomers(&mut self) {
         let tiles = self
             .call_media_surface()
@@ -315,7 +317,18 @@ impl HubController {
         let Some(whole_call) = self.whole_call_mut() else {
             return;
         };
-        let mut joined = false;
+        let mut changed = false;
+        if !tiles.is_empty() {
+            let present = |id: &String| tiles.iter().any(|tile| tile.participant.id == *id);
+            let before = whole_call.consents.len();
+            whole_call.consents.retain(|consent| {
+                consent.answer != TranscriptConsentAnswer::Waiting
+                    || present(&consent.participant_id)
+            });
+            whole_call.newcomers.retain(present);
+            whole_call.unasked.retain(present);
+            changed = whole_call.consents.len() != before;
+        }
         for tile in tiles {
             let id = tile.participant.id;
             if whole_call
@@ -336,9 +349,9 @@ impl HubController {
                 way: None,
                 answered_epoch_secs: None,
             });
-            joined = true;
+            changed = true;
         }
-        if joined {
+        if changed {
             self.sync_remote_transcript_capture();
         }
     }
