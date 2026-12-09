@@ -235,6 +235,31 @@ impl XbabelHubView {
         .detach();
     }
 
+    /// After a token renewal: fetches the due Outlook **CalendarSource**s again in the
+    /// background and hands the result to the Hub.
+    pub(crate) fn start_calendar_refetch(&mut self, cx: &mut Context<Self>) {
+        let Some(refetch) = self.hub.take_calendar_refetch() else {
+            return;
+        };
+        let sources = refetch.sources.clone();
+        let now_secs = Utc::now().timestamp();
+        cx.spawn(async move |this, cx| {
+            let (events, _synced, errors) = cx
+                .background_executor()
+                .spawn(async move {
+                    let secrets = OsKeyringSecretStore;
+                    fetch_all_enabled_sources(&sources, &secrets, now_secs)
+                })
+                .await;
+            let _ = this.update(cx, |view, cx| {
+                let _ = view.hub.apply_calendar_refetch(refetch, events, errors);
+                view.poll_and_notify_reminders(cx);
+                cx.notify();
+            });
+        })
+        .detach();
+    }
+
     fn sync_page(
         &self,
         identified: Option<SettingsField>,

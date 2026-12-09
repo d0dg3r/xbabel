@@ -139,3 +139,13 @@ fn a_refetched_outlook_calendar_clears_its_lifetime_error() {
 
     assert!(session.hub.last_sync_errors().is_empty());
 }
+
+#[test]
+fn the_shell_fetches_the_outlook_calendar_again_from_the_tick() {
+    let ui_settings = include_str!("../../ui_settings/mod.rs");
+    let hub_tick = include_str!("../../hub_tick.rs");
+
+    assert!(!ui_settings.contains("renew_graph_tokens_after_outlook_lifetime_errors"));
+    assert!(ui_settings.contains("self.hub.take_calendar_refetch()"));
+    assert!(hub_tick.contains("self.start_calendar_refetch(cx)"));
+}
