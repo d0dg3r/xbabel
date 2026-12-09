@@ -570,6 +570,7 @@ struct RecordingPresenceState {
 struct RecordingPresence {
     account_id: AccountId,
     state: Rc<RefCell<RecordingPresenceState>>,
+    answer: Option<(u64, Result<(), xbabel_core::ProviderError>)>,
 }
 
 impl RecordingPresence {
@@ -591,6 +592,7 @@ impl RecordingPresence {
             Self {
                 account_id,
                 state: Rc::clone(&state),
+                answer: None,
             },
             state,
         )
@@ -610,16 +612,20 @@ impl PresenceProvider for RecordingPresence {
         self.state.borrow().accepts
     }
 
-    fn accept_presence_choice(
-        &mut self,
-        choice: PresenceStatus,
-    ) -> Result<(), xbabel_core::ProviderError> {
+    /// Answers at once: the choice holds no network.
+    fn begin_presence_choice(&mut self, choice: PresenceStatus, sequence: u64) {
         let mut state = self.state.borrow_mut();
-        if state.reject || !state.accepts {
-            return Err(xbabel_core::ProviderError::new("rejected"));
-        }
-        state.status = choice;
-        Ok(())
+        let answer = if state.reject || !state.accepts {
+            Err(xbabel_core::ProviderError::new("rejected"))
+        } else {
+            state.status = choice;
+            Ok(())
+        };
+        self.answer = Some((sequence, answer));
+    }
+
+    fn take_presence_choice(&mut self) -> Option<(u64, Result<(), xbabel_core::ProviderError>)> {
+        self.answer.take()
     }
 }
 
@@ -758,4 +764,5 @@ mod open_conversation_2;
 mod open_conversation_3;
 mod own_org_presence;
 mod personal_call_rings;
+mod presence_choice_background;
 mod presence_publication;

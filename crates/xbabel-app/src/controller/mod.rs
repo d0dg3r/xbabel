@@ -290,6 +290,8 @@ pub struct HubController {
     /// The user's Presence pick after at least one Account accepted it.
     /// Absent when the mark follows what the publishing Accounts report.
     presence_choice: Option<PresenceStatus>,
+    /// The tray choice still being published in the background.
+    presence_choice_round: chats::PresenceChoiceRound,
     /// Local hour captured when the current Call started ringing.
     ringing_local_hour: Option<u8>,
     incoming_offer: Option<(AccountId, xbabel_core::IncomingCallOffer)>,
@@ -611,6 +613,7 @@ impl HubController {
             presence_clock: 0,
             presence_before_call: chats::PresenceBeforeCall::NoCall,
             presence_choice: None,
+            presence_choice_round: chats::PresenceChoiceRound::default(),
             ringing_local_hour: None,
             incoming_offer: None,
             live_ports: HashMap::new(),

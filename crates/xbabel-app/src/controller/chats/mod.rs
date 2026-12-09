@@ -399,6 +399,17 @@ pub(super) enum PresenceBeforeCall {
     Agreed(PresenceStatus),
 }
 
+/// The tray **Presence** choice whose answers the Hub still waits for. Each choice gets the
+/// next `sequence`; an answer that names another sequence belongs to an older choice.
+#[derive(Debug, Default)]
+pub(super) struct PresenceChoiceRound {
+    sequence: u64,
+    awaiting: Vec<AccountId>,
+    accepted: usize,
+    /// Rejecting Accounts; the notice names them in Account order, not in answer order.
+    rejected: Vec<AccountId>,
+}
+
 mod archive_walk;
 mod call_from_chat;
 mod call_media;

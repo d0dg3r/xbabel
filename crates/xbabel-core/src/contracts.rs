@@ -557,9 +557,15 @@ pub trait PresenceProvider {
         false
     }
 
-    /// Store one Presence choice. Unsupported when the Account cannot accept one.
-    fn accept_presence_choice(&mut self, _choice: PresenceStatus) -> Result<(), ProviderError> {
-        Err(ProviderError::unsupported("accept_presence_choice"))
+    /// Start publishing one Presence choice, named by `sequence`. Never waits for the Account:
+    /// the answer comes back from `take_presence_choice`. A new choice replaces an older one
+    /// that has not answered yet. The default cannot accept a choice and starts nothing.
+    fn begin_presence_choice(&mut self, _choice: PresenceStatus, _sequence: u64) {}
+
+    /// The answer to the last begun choice once the Account gave it: its `sequence`, and `Ok`
+    /// when the Account accepted. Never waits. `None` while the publish runs or after a take.
+    fn take_presence_choice(&mut self) -> Option<(u64, Result<(), ProviderError>)> {
+        None
     }
 
     /// Keep the own Presence that a finished background read found. Never waits.
