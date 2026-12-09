@@ -20,6 +20,25 @@ impl HubController {
         self.persist_config()
     }
 
+    /// The chosen model. Without a choice: «Schnell».
+    pub fn transcript_model(&self) -> TranscriptModel {
+        self.config
+            .transcription
+            .model
+            .as_deref()
+            .and_then(TranscriptModel::from_id)
+            .unwrap_or(TranscriptModel::Fast)
+    }
+
+    /// Stores the model choice at once.
+    pub fn set_transcript_model(&mut self, model: TranscriptModel) -> Result<(), StoreError> {
+        if self.config.transcription.model.as_deref() == Some(model.id()) {
+            return Ok(());
+        }
+        self.config.transcription.model = Some(model.id().into());
+        self.persist_config()
+    }
+
     /// Where the file of `model` is: a refused pick first, then the file in use.
     fn transcript_model_file(&self, model: TranscriptModel) -> Option<PathBuf> {
         if let Some(refused) = self.transcript_refused_picks.get(&model) {
@@ -237,5 +256,17 @@ mod tests {
             let labels = transcript_search_labels(&mut hub, query);
             assert!(labels.iter().any(|label| label == query), "{query}: {labels:?}");
         }
+    }
+
+    #[test]
+    fn the_genau_model_choice_stays_after_a_restart() {
+        let dir = tempfile::tempdir().expect("tempdir");
+        let path = dir.path().join("config.toml");
+        let mut hub = hub_with_config_at(&path, HubConfig::default());
+        hub.set_transcript_model(TranscriptModel::Accurate)
+            .expect("choose Genau");
+        let reloaded = xbabel_store::load_config(&path).expect("reload");
+        let hub = hub_with_config_at(&path, reloaded);
+        assert_eq!(hub.transcript_model(), TranscriptModel::Accurate);
     }
 }

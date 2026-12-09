@@ -74,6 +74,8 @@ impl Default for BabelfishConfig {
 #[serde(default)]
 pub struct TranscriptionConfig {
     pub enabled: bool,
+    /// The chosen model id; `None` until the user picks «Schnell» or «Genau».
+    pub model: Option<String>,
     /// Model files the user picked on disk, used in place.
     pub model_files: Vec<TranscriptModelFileConfig>,
 }
