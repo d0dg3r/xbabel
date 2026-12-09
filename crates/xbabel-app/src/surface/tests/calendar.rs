@@ -162,3 +162,29 @@ fn calendar_period_steps_use_lucide_chevrons() {
         LucideIcon::ChevronRight
     );
 }
+
+#[test]
+fn every_meeting_platform_has_its_own_logo_mark() {
+    use xbabel_core::MeetingPlatform::*;
+    let platforms = [
+        Teams,
+        Jitsi,
+        GoogleMeet,
+        Zoom,
+        NextcloudTalk,
+        BigBlueButton,
+        Sip,
+    ];
+    let marks: Vec<MeetingPlatformMark> =
+        platforms.into_iter().map(meeting_platform_mark).collect();
+    for (index, mark) in marks.iter().enumerate() {
+        assert!(!marks[..index].contains(mark), "{mark:?} repeats");
+    }
+    assert_eq!(
+        meeting_platform_mark(Teams),
+        MeetingPlatformMark {
+            glyph: "T",
+            color: SurfaceColor::Opaque(0x50_59_C9),
+        }
+    );
+}

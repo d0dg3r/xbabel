@@ -678,104 +678,103 @@ impl XbabelHubView {
             }))
         }))
     }
+    /// The agenda: one localized date heading per local day, then its rows. A row shows
+    /// the title and time; the join action is an icon button with the platform logo.
     pub(crate) fn render_agenda_list(
         &self,
-        events: &[&UnifiedEvent],
         selected_id: Option<&str>,
         cx: &mut Context<Self>,
     ) -> impl IntoElement {
         let cal = surface::calendar_obsidian_surface();
+        let mut heading = surface::calendar_meta();
+        heading.size_px = self.step_size(surface::ShellStep::Meta);
+        let mut row_index = 0usize;
         v_flex()
             .flex_1()
-            .gap_2()
-            .children(events.iter().copied().enumerate().map(|(idx, ev)| {
-                let ev_id = ev.id.clone();
-                let join_ev_id = ev.id.clone();
-                let is_selected = selected_id == Some(ev.id.as_str());
-                let border = if is_selected {
-                    surface::ObsidianAccent::Champagne.color()
-                } else {
-                    cal.grid_border
-                };
-                let first_link = ev.meeting_links.first().cloned();
-                let platform_badge = first_link
-                    .as_ref()
-                    .map(|l| platform_label(l.platform))
-                    .unwrap_or(self.hub.calendar_plain_badge());
-                let time_summary = format_event_time(&self.hub, ev);
-
-                div()
-                    .id(("ev-row", idx))
-                    .p_3()
-                    .rounded_md()
-                    .bg(surface_rgba(cal.cell_bg))
-                    .border_1()
-                    .border_color(surface_rgba(border))
-                    .cursor_pointer()
-                    .on_click(cx.listener(move |this, _, _, cx| {
-                        this.hub.select_event(&ev_id);
-                        cx.notify();
-                    }))
-                    .child(
-                        h_flex()
-                            .items_center()
-                            .justify_between()
-                            .gap_2()
-                            .child(div().text_sm().font_semibold().child(ev.title.clone()))
-                            .child(
-                                h_flex()
-                                    .items_center()
-                                    .gap_2()
-                                    .child(
-                                        div()
-                                            .px_2()
-                                            .py_1()
-                                            .rounded_sm()
-                                            .bg(surface_rgba(surface::calendar_card()))
-                                            .text_xs()
-                                            .text_color(surface_rgba(
-                                                surface::calendar_meta().color,
-                                            ))
-                                            .child(platform_badge),
-                                    )
-                                    .when_some(first_link, |el, link| {
-                                        let paint = surface::calendar_action(
-                                            surface::CalendarAction::Secondary,
-                                        );
-                                        let mut copy = surface::calendar_body();
-                                        copy.size_px = self.step_size(surface::ShellStep::Body);
-                                        el.child(
-                                            div()
-                                                .id(("agenda-join", idx))
-                                                .px_2()
-                                                .py_1()
-                                                .rounded_sm()
-                                                .font_family(copy.family)
-                                                .font_weight(FontWeight(f32::from(copy.weight)))
-                                                .text_size(px(f32::from(copy.size_px)))
-                                                .text_color(surface_rgba(paint.text))
-                                                .cursor_pointer()
-                                                .on_click(cx.listener(move |this, _, _, cx| {
-                                                    cx.stop_propagation();
-                                                    this.join_meeting(&join_ev_id, cx);
-                                                }))
-                                                .child(self.hub.calendar_join_label(
-                                                    platform_label(link.platform),
-                                                )),
-                                        )
-                                    }),
-                            ),
-                    )
+            .gap_4()
+            .children(self.hub.calendar_agenda().into_iter().map(|day| {
+                let rows: Vec<AnyElement> = day
+                    .rows
+                    .into_iter()
+                    .map(|row| {
+                        row_index += 1;
+                        self.render_agenda_row(row_index, row, selected_id, &cal, cx)
+                    })
+                    .collect();
+                v_flex()
+                    .gap_2()
                     .child(
                         div()
-                            .font_family(cal.mono_font_family)
-                            .text_xs()
+                            .font_family(heading.family)
+                            .font_weight(FontWeight(600.))
+                            .text_size(px(f32::from(heading.size_px)))
                             .text_color(surface_rgba(surface::ObsidianText::Secondary.color()))
+                            .child(day.heading),
+                    )
+                    .children(rows)
+            }))
+    }
+
+    fn render_agenda_row(
+        &self,
+        idx: usize,
+        row: controller::AgendaRow,
+        selected_id: Option<&str>,
+        cal: &surface::CalendarObsidianSurface,
+        cx: &mut Context<Self>,
+    ) -> AnyElement {
+        let ev_id = row.event_id.clone();
+        let join_ev_id = row.event_id.clone();
+        let border = if selected_id == Some(row.event_id.as_str()) {
+            surface::ObsidianAccent::Champagne.color()
+        } else {
+            cal.grid_border
+        };
+        div()
+            .id(("ev-row", idx))
+            .p_3()
+            .rounded_md()
+            .bg(surface_rgba(cal.cell_bg))
+            .border_1()
+            .border_color(surface_rgba(border))
+            .cursor_pointer()
+            .on_click(cx.listener(move |this, _, _, cx| {
+                this.hub.select_event(&ev_id);
+                cx.notify();
+            }))
+            .child(
+                h_flex()
+                    .items_center()
+                    .justify_between()
+                    .gap_2()
+                    .child(
+                        v_flex()
+                            .gap_1()
+                            .min_w_0()
+                            .child(div().text_sm().font_semibold().child(row.title))
                             .child(
-                                self.hub
-                                    .calendar_agenda_meta(&time_summary, ev.source_accounts.len()),
+                                div()
+                                    .font_family(cal.mono_font_family)
+                                    .text_xs()
+                                    .text_color(surface_rgba(
+                                        surface::ObsidianText::Secondary.color(),
+                                    ))
+                                    .child(row.time_label),
                             ),
                     )
-            }))
+                    .when_some(row.join, |el, join| {
+                        el.child(self.obsidian_mark_button(
+                            ("agenda-join", idx),
+                            surface::meeting_platform_mark(join.platform),
+                            join.tooltip,
+                            move |this, _, cx| {
+                                cx.stop_propagation();
+                                this.join_meeting(&join_ev_id, cx);
+                            },
+                            cx,
+                        ))
+                    }),
+            )
+            .into_any_element()
     }
 }

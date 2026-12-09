@@ -251,7 +251,7 @@ impl XbabelHubView {
                             .render_month_grid(&events, selected_id.as_deref(), cx)
                             .into_any_element(),
                         CalendarView::Agenda => self
-                            .render_agenda_list(&events, selected_id.as_deref(), cx)
+                            .render_agenda_list(selected_id.as_deref(), cx)
                             .into_any_element(),
                     }
                 }
