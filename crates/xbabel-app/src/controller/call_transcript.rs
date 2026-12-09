@@ -6,7 +6,6 @@ use super::*;
 use std::sync::atomic::{AtomicU8, Ordering};
 use std::sync::{Arc, Mutex};
 use xbabel_core::{CallAudioTap, Transcript, TranscriptSegment, TranscriptSide};
-use xbabel_store::TranscriptStore;
 use xbabel_transcribe::{ModelStatus, SpeechSegment, TranscribeRequest, Transcriber};
 
 /// The **Call** a capture belongs to.
