@@ -1,5 +1,6 @@
 use super::*;
 
+mod calls;
 mod conversation_view;
 
 impl HubController {
@@ -204,11 +205,6 @@ impl HubController {
             InterfaceLanguage::German => "Keine verknüpften Mails.",
             InterfaceLanguage::English => "No linked mail.",
         }
-    }
-
-    pub fn calls_heading(&self) -> &'static str {
-        let _ = self;
-        "Calls & Meetings"
     }
 
     pub fn chats_untitled_label(&self) -> &'static str {
@@ -799,15 +795,6 @@ mod tests {
         hub.set_interface_language(InterfaceLanguage::English)
             .expect("save language");
         assert_eq!(hub.chats_heading(), "Chats");
-    }
-
-    #[test]
-    fn calls_heading_keeps_the_product_names_when_language_changes() {
-        let mut hub = hub_with_language("de");
-        assert_eq!(hub.calls_heading(), "Calls & Meetings");
-        hub.set_interface_language(InterfaceLanguage::English)
-            .expect("save language");
-        assert_eq!(hub.calls_heading(), "Calls & Meetings");
     }
 
     #[test]
