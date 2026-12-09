@@ -455,6 +455,7 @@ mod settings_catalog;
 mod settings_news_feeds;
 mod settings_studio;
 mod settings_sync;
+mod settings_transcript;
 mod stage;
 mod startup;
 mod stream;

@@ -12,6 +12,7 @@ pub enum SettingsArea {
     NewsFeeds,
     Hub,
     Babelfish,
+    Transcription,
     HubBackup,
 }
 
@@ -28,6 +29,7 @@ impl SettingsArea {
             Self::NewsFeeds => LucideIcon::Rss,
             Self::Hub => LucideIcon::Settings,
             Self::Babelfish => LucideIcon::Sparkles,
+            Self::Transcription => LucideIcon::AudioLines,
             Self::HubBackup => LucideIcon::FileText,
         }
     }
@@ -217,6 +219,7 @@ impl HubController {
                 subtitle: babelfish_subtitle.into(),
                 count_badge: babelfish_badge,
             },
+            self.transcript_settings_area_entry(),
             SettingsAreaEntry {
                 area: SettingsArea::HubBackup,
                 name: backup.into(),
@@ -234,7 +237,8 @@ impl HubController {
             SettingsArea::Notifications
             | SettingsArea::Startup
             | SettingsArea::Sync
-            | SettingsArea::NewsFeeds => {
+            | SettingsArea::NewsFeeds
+            | SettingsArea::Transcription => {
                 return SettingsPageShape::Flat;
             }
             SettingsArea::Hub | SettingsArea::Babelfish | SettingsArea::HubBackup => {
@@ -299,6 +303,7 @@ impl HubController {
                 SettingsField::BabelfishModel,
                 SettingsField::BabelfishTranslateDefault,
             ],
+            SettingsArea::Transcription => Vec::new(),
             SettingsArea::HubBackup => vec![
                 SettingsField::HubBackupName,
                 SettingsField::HubBackupPassphrase,
@@ -485,6 +490,7 @@ mod tests {
             (SettingsArea::NewsFeeds, LucideIcon::Rss),
             (SettingsArea::Hub, LucideIcon::Settings),
             (SettingsArea::Babelfish, LucideIcon::Sparkles),
+            (SettingsArea::Transcription, LucideIcon::AudioLines),
             (SettingsArea::HubBackup, LucideIcon::FileText),
         ];
         for (area, icon) in icons {
@@ -574,6 +580,7 @@ mod tests {
                 "News-Feeds".to_string(),
                 "Hub".to_string(),
                 "Babelfish".to_string(),
+                "Transkription".to_string(),
                 "Sicherung".to_string(),
             ]
         );
@@ -600,6 +607,7 @@ mod tests {
                 "News Feeds".to_string(),
                 "Hub".to_string(),
                 "Babelfish".to_string(),
+                "Transcription".to_string(),
                 "Backup".to_string(),
             ]
         );

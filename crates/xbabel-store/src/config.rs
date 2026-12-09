@@ -68,6 +68,14 @@ impl Default for BabelfishConfig {
     }
 }
 
+/// Settings area «Transkription» (ADR-0036). Default **off**.
+/// The model status is never stored: it comes from the model file each time.
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct TranscriptionConfig {
+    pub enabled: bool,
+}
+
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct AccountConfig {
     pub id: AccountId,
@@ -104,6 +112,8 @@ pub struct HubConfig {
     pub plugin_accounts: Vec<PluginAccountConfig>,
     #[serde(default)]
     pub babelfish: BabelfishConfig,
+    #[serde(default)]
+    pub transcription: TranscriptionConfig,
     #[serde(default)]
     pub interface_language: Option<InterfaceLanguage>,
     #[serde(default)]
@@ -306,6 +316,7 @@ impl Default for HubConfig {
             talk_accounts: Vec::new(),
             plugin_accounts: Vec::new(),
             babelfish: BabelfishConfig::default(),
+            transcription: TranscriptionConfig::default(),
             interface_language: None,
             hub_text_size: HubTextSize::Standard,
             hub_call_devices: HubCallDevices::default(),

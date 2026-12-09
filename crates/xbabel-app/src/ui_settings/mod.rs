@@ -59,6 +59,7 @@ fn settings_area_button_id(area: SettingsArea) -> &'static str {
         SettingsArea::NewsFeeds => "settings-area-news-feeds",
         SettingsArea::Hub => "settings-area-hub",
         SettingsArea::Babelfish => "settings-area-babelfish",
+        SettingsArea::Transcription => "settings-area-transcription",
         SettingsArea::HubBackup => "settings-area-backup",
     }
 }
