@@ -1,6 +1,6 @@
 # Feature Spec: Obsidian Craft Pass 2
 
-**Status:** ready-for-agent. Tickets are not cut yet.
+**Status:** ready-for-agent. Fourteen tickets under `issues/`: 01 ∥ 02; then 03 ∥ 04 ∥ 06 ∥ 07 ∥ 08 ∥ 11; 04 → 05; 08 → 09 → 10; 12 after 01, 02 and the merge of local-call-transcript, then 13; all → 14.
 
 Follows [obsidian-remaining-screens](../obsidian-remaining-screens/spec.md), which brought the list headers, the **Personen** list, and the **Settings** navigation onto the **Today** / **Call** cockpit level. This pass covers everything that pass left behind. A screen-by-screen audit of `main` at `6de9ce1f3` (2026-12-09) found the gaps below.
 
@@ -142,6 +142,23 @@ Bring every remaining main screen onto the **Today** / **Call** cockpit level wi
 - **Shell wiring.** Every story naming a visible control has a checkbox naming its `ui_*.rs` file and `main.rs`; it stays open until those files call the controller method ([issue tracker](../../agents/issue-tracker.md)).
 - **Guardrail.** A script test in the style of the existing `scripts/test-guardrail-*.sh` feeds a catalog string with a compound glossary identifier and one with a raw id and expects the check to fail, then expects the real tree to pass.
 - **Visual evidence.** No pixel snapshots. The closing ticket repeats the screen-by-screen screenshot run of the audit as evidence for the PR.
+
+## Tickets
+
+- [01: Shared controls — switch, segmented control, row card](issues/01-shared-controls.md)
+- [02: Visible-copy rule and guardrail](issues/02-visible-copy-rule.md)
+- [03: Conversation and Channel view](issues/03-conversation-view.md)
+- [04: Chats, Groups, and Channels lists](issues/04-conversation-lists.md)
+- [05: New-chat card](issues/05-new-chat-card.md)
+- [06: Calls side column](issues/06-calls-column.md)
+- [07: Drafts](issues/07-drafts.md)
+- [08: Calendar header and inspector](issues/08-calendar-header-and-inspector.md)
+- [09: Agenda grouped by day](issues/09-agenda-by-day.md)
+- [10: Event editor in the right column](issues/10-event-editor-in-right-column.md)
+- [11: Personen form, address-book hint, and detail](issues/11-personen-form-and-detail.md)
+- [12: Settings pages](issues/12-settings-pages.md)
+- [13: Settings Accounts](issues/13-settings-accounts.md)
+- [14: Close-out — empty allowlist and screen evidence](issues/14-close-out.md)
 
 ## Out of Scope
 
