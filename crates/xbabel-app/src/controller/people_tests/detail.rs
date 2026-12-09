@@ -198,3 +198,39 @@ fn person_detail_offers_a_switched_on_address_book_without_the_person_as_a_card_
         }
     );
 }
+
+#[test]
+fn person_detail_source_card_shows_its_own_fields_when_the_books_disagree() {
+    let mut hub = ada_on_one_of_two_address_books("Ada");
+    hub.person_mail_index_mut().ingest_address_book(vec![
+        AddressBookEntry {
+            source_id: "work-book".into(),
+            display_name: "Ada".into(),
+            emails: vec!["ada@work.example".into()],
+            phones: vec!["+41 79 111 11 11".into()],
+            image: None,
+            context: ContextKind::Work,
+        },
+        AddressBookEntry {
+            source_id: "home-book".into(),
+            display_name: "Ada L.".into(),
+            emails: vec!["ada@work.example".into()],
+            phones: Vec::new(),
+            image: None,
+            context: ContextKind::Personal,
+        },
+    ]);
+    assert_eq!(
+        hub.person_detail_sources()[0].note.as_deref(),
+        Some("Ada L. · ada@work.example"),
+        "{:?}",
+        hub.person_detail_sources()
+    );
+}
+
+#[test]
+fn english_person_detail_titles_the_source_cards_address_books() {
+    let mut hub = boot_hub();
+    hub.resolve_interface_language("en");
+    assert_eq!(hub.person_detail_sources_heading(), "Address books");
+}

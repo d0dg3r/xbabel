@@ -1492,27 +1492,6 @@ impl HubController {
         }
     }
 
-    /// Sheet title. **Person** stays the shared product name.
-    pub fn person_sheet_title(&self, display_name: &str) -> String {
-        match self.interface_language {
-            InterfaceLanguage::German | InterfaceLanguage::English => {
-                format!("Person · {display_name}")
-            }
-        }
-    }
-
-    /// Sheet heading. The mail address sits with the name when the **Participant** has one.
-    pub fn person_sheet_heading(&self) -> Option<String> {
-        let sheet = self.person_sheet.as_ref()?;
-        let title = self.person_sheet_title(&sheet.display_name);
-        Some(
-            match sheet.email.as_deref().filter(|email| !email.is_empty()) {
-                Some(email) => format!("{title} · {email}"),
-                None => title,
-            },
-        )
-    }
-
     pub fn person_close(&self) -> &'static str {
         match self.interface_language {
             InterfaceLanguage::German => "Schliessen",

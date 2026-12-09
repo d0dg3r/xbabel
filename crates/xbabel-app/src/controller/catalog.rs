@@ -542,13 +542,6 @@ impl HubController {
         }
     }
 
-    pub fn personen_add_to_source_label(&self) -> &'static str {
-        match self.interface_language {
-            InterfaceLanguage::German => "Zur Quelle",
-            InterfaceLanguage::English => "Add to source",
-        }
-    }
-
     pub fn personen_reconcile_label(&self) -> &'static str {
         match self.interface_language {
             InterfaceLanguage::German => "Abgleichen",

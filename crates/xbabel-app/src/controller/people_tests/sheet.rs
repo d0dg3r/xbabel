@@ -1,13 +1,6 @@
 use super::*;
 
 #[test]
-fn english_person_sheet_title_keeps_the_word_person() {
-    let mut hub = boot_hub();
-    hub.resolve_interface_language("en");
-    assert_eq!(hub.person_sheet_title("Ada"), "Person · Ada");
-}
-
-#[test]
 fn the_person_card_reads_the_directory_hit_the_search_keeps() {
     use xbabel_core::DirectoryPerson;
     use xbabel_teams::org_chat::TeamsOrgLibraryChat;
@@ -55,7 +48,6 @@ fn personen_write_labels_follow_interface_language() {
     assert_eq!(hub.personen_phone_placeholder(), "Telefon");
     assert_eq!(hub.personen_edit_label(), "Bearbeiten");
     assert_eq!(hub.personen_remove_label(), "Entfernen");
-    assert_eq!(hub.personen_add_to_source_label(), "Zur Quelle");
     assert_eq!(hub.personen_reconcile_label(), "Abgleichen");
     hub.set_interface_language(InterfaceLanguage::English)
         .expect("english");
@@ -68,7 +60,6 @@ fn personen_write_labels_follow_interface_language() {
     assert_eq!(hub.personen_phone_placeholder(), "Phone");
     assert_eq!(hub.personen_edit_label(), "Edit");
     assert_eq!(hub.personen_remove_label(), "Remove");
-    assert_eq!(hub.personen_add_to_source_label(), "Add to source");
     assert_eq!(hub.personen_reconcile_label(), "Reconcile");
 }
 

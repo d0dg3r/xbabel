@@ -407,16 +407,16 @@ impl XbabelHubView {
         let body_face = self.shell_face(surface::ShellPage::PersonSheet, surface::ShellStep::Body);
         let meta = self.shell_face(surface::ShellPage::PersonSheet, surface::ShellStep::Meta);
         let warning = surface::status(surface::StatusRole::Warning);
-        let paints = self.chats_and_calls_paints();
         let mut actions = h_flex()
             .id("person-detail-actions")
             .items_center()
-            .gap(px(4.));
+            .gap(px(6.));
         for action in self.hub.person_detail_actions() {
             let index = action.path_index;
-            actions = actions.child(self.obsidian_icon_button(
+            actions = actions.child(self.obsidian_marked_icon_button(
                 format!("person-path-{index}"),
                 action.icon,
+                Some(action.provider),
                 action.tooltip,
                 move |this, _, _| {
                     let _ = this.hub.activate_person_path(index);
@@ -453,159 +453,9 @@ impl XbabelHubView {
             );
         }
 
-        let mut list = v_flex().gap_1().w_full();
+        let mut list = v_flex().gap(px(6.)).w_full();
         if let Some(person_id) = sheet.person_id.clone() {
-            let fields = self.hub.person_address_book_source_fields(&person_id);
-            let on_source: Vec<String> = fields
-                .iter()
-                .map(|source| source.source_id.clone())
-                .collect();
-            let editing = self.personen_edit_source.clone();
-            let switched_on = self.hub.switched_on_address_book_sources();
-            let reconcile_selected = self.personen_reconcile_selected.clone();
-            for (index, source) in fields.into_iter().enumerate() {
-                let detail = format!(
-                    "{}  {}  {}",
-                    source.source_name,
-                    source.emails.join(", "),
-                    source.phones.join(", ")
-                );
-                let edit_id = source.source_id.clone();
-                let remove_id = source.source_id.clone();
-                let remove_person = person_id.clone();
-                list = list.child(
-                    div()
-                        .id(SharedString::from(format!(
-                            "person-source-{index}-{}",
-                            source.source_id
-                        )))
-                        .child(Self::shell_text(body_face, source.display_name))
-                        .child(Self::shell_text(meta, detail))
-                        .child(Self::shell_action(
-                            format!("person-source-edit-{index}"),
-                            self.hub.personen_edit_label(),
-                            surface::ShellAction::OpenPerson,
-                            &paints,
-                            move |this, _, cx| {
-                                this.personen_new_open = false;
-                                this.hub.cancel_new_person();
-                                this.personen_edit_source = Some(edit_id.clone());
-                                cx.notify();
-                            },
-                            cx,
-                        ))
-                        .child(Self::shell_action(
-                            format!("person-source-remove-{index}"),
-                            self.hub.personen_remove_label(),
-                            surface::ShellAction::Back,
-                            &paints,
-                            move |this, _, cx| {
-                                let _ = this.hub.remove_person_from_address_book_source(
-                                    &remove_person,
-                                    &remove_id,
-                                );
-                                cx.notify();
-                            },
-                            cx,
-                        )),
-                );
-            }
-            if editing.is_some() {
-                let save_person = person_id.clone();
-                list = list
-                    .child(Self::shell_action(
-                        "person-source-save",
-                        self.hub.personen_save_label(),
-                        surface::ShellAction::OpenPerson,
-                        &paints,
-                        move |this, _, cx| {
-                            let Some(source_id) = this.personen_edit_source.clone() else {
-                                return;
-                            };
-                            let _ = this
-                                .hub
-                                .replace_person_on_address_book_source(&save_person, &source_id);
-                            this.personen_edit_source = None;
-                            cx.notify();
-                        },
-                        cx,
-                    ))
-                    .child(Self::shell_action(
-                        "person-source-cancel",
-                        self.hub.neuer_chat_cancel_label(),
-                        surface::ShellAction::Back,
-                        &paints,
-                        |this, _, cx| {
-                            this.personen_edit_source = None;
-                            cx.notify();
-                        },
-                        cx,
-                    ));
-            }
-            for (index, source) in switched_on.iter().enumerate() {
-                if on_source.iter().any(|id| id == &source.id) {
-                    continue;
-                }
-                let source_id = source.id.clone();
-                let add_person = person_id.clone();
-                list = list.child(Self::shell_action(
-                    format!("person-source-add-{index}"),
-                    format!(
-                        "{}  {}",
-                        self.hub.personen_add_to_source_label(),
-                        source.name
-                    ),
-                    surface::ShellAction::OpenPerson,
-                    &paints,
-                    move |this, _, cx| {
-                        let _ = this
-                            .hub
-                            .add_person_to_address_book_source(&add_person, &source_id);
-                        cx.notify();
-                    },
-                    cx,
-                ));
-            }
-            for (index, source) in switched_on.iter().enumerate() {
-                let source_id = source.id.clone();
-                let selected = reconcile_selected.iter().any(|id| id == &source.id);
-                list = list.child(Self::navigation_control(
-                    format!("person-reconcile-source-{index}"),
-                    source.name.clone(),
-                    selected,
-                    move |this, _, cx| {
-                        if let Some(pos) = this
-                            .personen_reconcile_selected
-                            .iter()
-                            .position(|id| id == &source_id)
-                        {
-                            this.personen_reconcile_selected.remove(pos);
-                        } else {
-                            this.personen_reconcile_selected.push(source_id.clone());
-                        }
-                        cx.notify();
-                    },
-                    cx,
-                ));
-            }
-            let reconcile_person = person_id.clone();
-            list = list.child(Self::shell_action(
-                "person-reconcile",
-                self.hub.personen_reconcile_label(),
-                surface::ShellAction::OpenPerson,
-                &paints,
-                move |this, _, cx| {
-                    let source_ids = this.personen_reconcile_selected.clone();
-                    let _ = this
-                        .hub
-                        .reconcile_person_onto_selected_address_book_sources(
-                            &reconcile_person,
-                            &source_ids,
-                        );
-                    cx.notify();
-                },
-                cx,
-            ));
+            list = list.child(self.render_person_detail_sources(&person_id, card, cx));
         }
         if let Some(reason) = &sheet.empty_reason {
             list = list.child(
@@ -691,9 +541,9 @@ impl XbabelHubView {
                             ))
                             .child(Self::shell_text(
                                 title,
-                                self.hub.person_sheet_heading().unwrap_or_else(|| {
-                                    self.hub.person_sheet_title(&sheet.display_name)
-                                }),
+                                self.hub
+                                    .person_detail_heading()
+                                    .unwrap_or_else(|| sheet.display_name.clone()),
                             )),
                     )
                     .child(actions),
@@ -716,5 +566,188 @@ impl XbabelHubView {
             .when(!attachments.is_empty(), |el| {
                 el.child(Self::shell_text(meta, attachments))
             })
+    }
+
+    /// The **AddressBookSource** cards under the rows: Edit / Remove on a source that holds the
+    /// **Person**, Add on a switched-on one that does not, then the reconcile choice. Each write
+    /// goes to the one source it names (ADR-0028).
+    fn render_person_detail_sources(
+        &mut self,
+        person_id: &xbabel_core::PersonId,
+        card: Rgba,
+        cx: &mut Context<Self>,
+    ) -> AnyElement {
+        let body_face = self.shell_face(surface::ShellPage::PersonSheet, surface::ShellStep::Body);
+        let meta = self.shell_face(surface::ShellPage::PersonSheet, surface::ShellStep::Meta);
+        let text_muted = surface_rgba(surface::ObsidianText::Muted.color());
+        let editing = self.personen_edit_source.clone();
+        let mut section = v_flex()
+            .id("person-detail-sources")
+            .gap(px(4.))
+            .pt(px(8.))
+            .child(
+                div()
+                    .font_family("Inter")
+                    .text_size(px(11.))
+                    .font_weight(FontWeight::SEMIBOLD)
+                    .text_color(text_muted)
+                    .child(self.hub.person_detail_sources_heading()),
+            );
+        let sources = self.hub.person_detail_sources();
+        for (index, source) in sources.iter().enumerate() {
+            let mut buttons = h_flex().flex_none().items_center().gap(px(6.));
+            if !source.holds_person {
+                let add_person = person_id.clone();
+                let source_id = source.source_id.clone();
+                buttons = buttons.child(self.obsidian_text_button(
+                    format!("person-source-add-{index}"),
+                    Some(surface::LucideIcon::Plus),
+                    self.hub.personen_add_label(),
+                    move |this, _, _| {
+                        let _ = this
+                            .hub
+                            .add_person_to_address_book_source(&add_person, &source_id);
+                    },
+                    cx,
+                ));
+            } else if editing.as_deref() == Some(source.source_id.as_str()) {
+                let save_person = person_id.clone();
+                buttons = buttons
+                    .child(self.obsidian_text_button(
+                        "person-source-cancel",
+                        None,
+                        self.hub.neuer_chat_cancel_label(),
+                        |this, _, _| this.personen_edit_source = None,
+                        cx,
+                    ))
+                    .child(self.obsidian_text_button(
+                        "person-source-save",
+                        Some(surface::LucideIcon::Check),
+                        self.hub.personen_save_label(),
+                        move |this, _, _| {
+                            let Some(source_id) = this.personen_edit_source.clone() else {
+                                return;
+                            };
+                            let _ = this
+                                .hub
+                                .replace_person_on_address_book_source(&save_person, &source_id);
+                            this.personen_edit_source = None;
+                        },
+                        cx,
+                    ));
+            } else {
+                let edit_id = source.source_id.clone();
+                let remove_id = source.source_id.clone();
+                let remove_person = person_id.clone();
+                buttons = buttons
+                    .child(self.obsidian_text_button(
+                        format!("person-source-edit-{index}"),
+                        None,
+                        self.hub.personen_edit_label(),
+                        move |this, _, _| {
+                            this.personen_new_open = false;
+                            this.hub.cancel_new_person();
+                            this.personen_edit_source = Some(edit_id.clone());
+                        },
+                        cx,
+                    ))
+                    .child(self.obsidian_text_button(
+                        format!("person-source-remove-{index}"),
+                        None,
+                        self.hub.personen_remove_label(),
+                        move |this, _, _| {
+                            let _ = this
+                                .hub
+                                .remove_person_from_address_book_source(&remove_person, &remove_id);
+                        },
+                        cx,
+                    ));
+            }
+            let name_face = if source.holds_person { body_face } else { meta };
+            section = section.child(
+                h_flex()
+                    .id(SharedString::from(format!(
+                        "person-source-{index}-{}",
+                        source.source_id
+                    )))
+                    .items_center()
+                    .gap(px(8.))
+                    .px(px(10.))
+                    .py(px(6.))
+                    .rounded(px(8.))
+                    .bg(card)
+                    .child(
+                        svg()
+                            .path(surface::LucideIcon::Users.asset_path())
+                            .size(px(14.))
+                            .text_color(text_muted),
+                    )
+                    .child(
+                        v_flex()
+                            .flex_1()
+                            .min_w_0()
+                            .child(Self::shell_text(name_face, source.name.clone()))
+                            .when_some(source.note.clone(), |column, note| {
+                                column.child(Self::shell_text(meta, note))
+                            }),
+                    )
+                    .child(buttons),
+            );
+        }
+        let reconcile_selected = self.personen_reconcile_selected.clone();
+        let segments: Vec<Segment> = sources
+            .iter()
+            .map(|source| {
+                let source_id = source.source_id.clone();
+                Segment {
+                    id: SharedString::from(format!("person-reconcile-source-{}", source.source_id))
+                        .into(),
+                    label: source.name.clone().into(),
+                    active: reconcile_selected.iter().any(|id| id == &source.source_id),
+                    on_click: Box::new(move |this, _, cx| {
+                        if let Some(pos) = this
+                            .personen_reconcile_selected
+                            .iter()
+                            .position(|id| id == &source_id)
+                        {
+                            this.personen_reconcile_selected.remove(pos);
+                        } else {
+                            this.personen_reconcile_selected.push(source_id.clone());
+                        }
+                        cx.notify();
+                    }),
+                }
+            })
+            .collect();
+        if !segments.is_empty() {
+            let reconcile_person = person_id.clone();
+            section = section.child(
+                h_flex()
+                    .pt(px(4.))
+                    .gap(px(8.))
+                    .items_center()
+                    .child(self.obsidian_segmented_control(
+                        "person-reconcile-sources",
+                        segments,
+                        cx,
+                    ))
+                    .child(self.obsidian_text_button(
+                        "person-reconcile",
+                        Some(surface::LucideIcon::RefreshCw),
+                        self.hub.personen_reconcile_label(),
+                        move |this, _, _| {
+                            let source_ids = this.personen_reconcile_selected.clone();
+                            let _ = this
+                                .hub
+                                .reconcile_person_onto_selected_address_book_sources(
+                                    &reconcile_person,
+                                    &source_ids,
+                                );
+                        },
+                        cx,
+                    )),
+            );
+        }
+        section.into_any_element()
     }
 }

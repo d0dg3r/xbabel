@@ -24,3 +24,21 @@ fn person_detail_shell_draws_icon_actions_and_mail_phone_rows() {
     assert!(PEOPLE.contains("self.hub.person_detail_actions()"));
     assert!(PEOPLE.contains("self.hub.person_detail_rows()"));
 }
+
+#[test]
+fn person_detail_shell_heads_with_the_name_not_the_type_prefixed_mail_heading() {
+    assert!(PEOPLE.contains(".person_detail_heading()"));
+    assert!(!PEOPLE.contains("person_sheet_heading"));
+}
+
+#[test]
+fn person_detail_shell_marks_each_reach_out_button_with_its_provider() {
+    assert!(PEOPLE.contains("Some(action.provider)"));
+}
+
+#[test]
+fn person_detail_shell_draws_source_cards_with_styled_buttons() {
+    assert!(PEOPLE.contains("self.hub.person_detail_sources()"));
+    assert!(PEOPLE.contains("self.obsidian_text_button("));
+    assert!(!PEOPLE.contains("\"person-reconcile\",\n                self.hub.personen_reconcile_label(),\n                surface::ShellAction"));
+}

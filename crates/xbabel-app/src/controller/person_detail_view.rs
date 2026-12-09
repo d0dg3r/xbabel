@@ -1,6 +1,6 @@
 //! View data for the **Person** detail: reach-out icon buttons and mail / phone rows.
 
-use super::people::PersonPath;
+use super::people::{PersonAddressBookSourceFields, PersonPath};
 use super::*;
 use crate::surface::{LucideIcon, ProviderMicroIcon, provider_micro_icon};
 
@@ -45,10 +45,10 @@ impl HubController {
             .person_address_book_source_fields(&person_id)
             .into_iter()
             .map(|source| PersonDetailSource {
+                note: self.person_detail_source_note(&source),
                 source_id: source.source_id,
                 name: source.source_name,
                 holds_person: true,
-                note: None,
             })
             .collect();
         let offered: Vec<PersonDetailSource> = self
@@ -70,6 +70,45 @@ impl HubController {
     /// a participant's mail is already a row because opening the sheet ensures a **Person**.
     pub(crate) fn person_detail_heading(&self) -> Option<String> {
         self.person_sheet().map(|sheet| sheet.display_name.clone())
+    }
+
+    /// Small heading above the **AddressBookSource** cards.
+    pub(crate) fn person_detail_sources_heading(&self) -> &'static str {
+        match self.interface_language {
+            InterfaceLanguage::German => "Adressbücher",
+            InterfaceLanguage::English => "Address books",
+        }
+    }
+
+    /// The source's own name, mails, and phones when they differ from the header and rows;
+    /// `None` when the card would only repeat them.
+    fn person_detail_source_note(&self, source: &PersonAddressBookSourceFields) -> Option<String> {
+        let sheet = self.person_sheet()?;
+        let person = self.person_mail_index.person(sheet.person_id.as_ref()?)?;
+        let mut mails: Vec<String> = source
+            .emails
+            .iter()
+            .map(|m| xbabel_core::normalize_email(m))
+            .collect();
+        let mut phones: Vec<String> = source
+            .phones
+            .iter()
+            .map(|p| xbabel_core::normalize_phone(p))
+            .collect();
+        let (mut own_mails, mut own_phones) = (person.emails.clone(), person.phones.clone());
+        for list in [&mut mails, &mut phones, &mut own_mails, &mut own_phones] {
+            list.sort();
+            list.dedup();
+        }
+        if source.display_name == sheet.display_name && mails == own_mails && phones == own_phones {
+            return None;
+        }
+        let parts: Vec<&str> = std::iter::once(source.display_name.as_str())
+            .chain(source.emails.iter().map(String::as_str))
+            .chain(source.phones.iter().map(String::as_str))
+            .filter(|part| !part.is_empty())
+            .collect();
+        Some(parts.join(" · "))
     }
 
     /// Mails first, then phones, of the open **Person**.
