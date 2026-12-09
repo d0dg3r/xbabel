@@ -130,6 +130,14 @@ pub struct MediaAnswer {
     pub links: BTreeMap<String, String>,
 }
 
+impl MediaAnswer {
+    /// The progress a provisional answer of an outgoing call reports: `Ringing`, unless
+    /// `noRingBack` says the network plays its own ringback.
+    pub fn ring_progress(&self) -> Option<crate::control::Progress> {
+        (!self.no_ring_back).then_some(crate::control::Progress::Ringing)
+    }
+}
+
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Renegotiation {
     pub sdp: String,

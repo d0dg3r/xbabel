@@ -398,8 +398,8 @@ pub(super) async fn on_callback(
                 },
             );
             s.outgoing_deadline = Some(Instant::now() + OUTGOING_TIMEOUT);
-            if !answer.no_ring_back {
-                control.send(CallUpdate::Progress(Progress::Ringing));
+            if let Some(progress) = answer.ring_progress() {
+                control.send(CallUpdate::Progress(progress));
             }
         }
         Ok(CallEvent::MediaAnswer(answer))
