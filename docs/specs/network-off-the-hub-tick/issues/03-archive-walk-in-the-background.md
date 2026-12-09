@@ -6,7 +6,7 @@
 
 **Touches:** `crates/xbabel-core/src/contracts.rs`, `crates/xbabel-teams/src/org_chat/mod.rs`, `crates/xbabel-teams/src/org_chat/org_listing.rs`, `crates/xbabel-app/src/controller/chats/chat_list.rs`, `crates/xbabel-app/src/controller/chats/open_conversation.rs`, `crates/xbabel-app/src/controller/chats/tests/`, `crates/xbabel-app/src/hub_tick.rs`, `crates/xbabel-app/src/ui_calendar/chat_list_column.rs`
 
-**Status:** ready-for-agent
+**Status:** claimed
 
 - [ ] **Hub**: ticks with a counting fake `ChatProvider` that has older **Conversation**s never call `load_more_conversations`.
 - [ ] **Hub**: the older **Conversation**s appear in the Chats list on the tick that takes the finished walk, all at once.
