@@ -12,8 +12,10 @@ fn calls(source: &str, call: &str) -> bool {
 }
 
 fn draws_the_hub_status_sentence(source: &str) -> bool {
-    calls(source, ".children(self.hub.shown_status_error().map(|sentence| {")
-        && calls(source, ".child(sentence) }))")
+    calls(
+        source,
+        ".children(self.hub.shown_status_error().map(|sentence| {",
+    ) && calls(source, ".child(sentence) }))")
 }
 
 #[test]
