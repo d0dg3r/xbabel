@@ -86,6 +86,8 @@ pub struct TranscriptionConfig {
     pub cpu_cores: Option<u16>,
     /// «Sprache»: `de`, `en` or `detect`; `None` follows the **InterfaceLanguage**.
     pub language: Option<String>,
+    /// «Startmodus»: `own` or `whole`; `None` is «Aus».
+    pub start_mode: Option<String>,
 }
 
 /// The default model folder: the **Hub**'s user data directory, subfolder `models`.

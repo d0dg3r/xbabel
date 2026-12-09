@@ -35,6 +35,8 @@ pub(crate) struct CallTranscripts {
     capture: Option<Capture>,
     jobs: Vec<Job>,
     stored: Vec<Transcript>,
+    /// The **Call** whose «Startmodus» is applied: its **Account** and start.
+    start_mode_call: Option<(AccountId, Option<i64>)>,
 }
 
 impl CallTranscripts {
@@ -47,6 +49,7 @@ impl CallTranscripts {
             capture: None,
             jobs: Vec::new(),
             stored,
+            start_mode_call: None,
         }
     }
 }
@@ -205,6 +208,7 @@ impl HubController {
 
     /// Stores finished speech runs. `true` when something visible changed.
     pub fn poll_call_transcripts(&mut self) -> bool {
+        self.apply_transcript_start_mode();
         self.note_transcript_newcomers();
         let jobs = std::mem::take(&mut self.call_transcripts.jobs);
         let changed = !jobs.is_empty();
@@ -221,6 +225,29 @@ impl HubController {
             }
         }
         changed
+    }
+
+    /// The first tick of a connected **Call** where the control is offered applies «Startmodus»
+    /// once. A capture the user already started stays as it is.
+    fn apply_transcript_start_mode(&mut self) {
+        let Some(banner) = self.call.call_banner.as_ref() else {
+            return;
+        };
+        let this_call = (banner.account_id.clone(), self.call.call_started_epoch_secs);
+        if self.call_transcripts.start_mode_call.as_ref() == Some(&this_call)
+            || self.call_transcript_control().is_none()
+        {
+            return;
+        }
+        self.call_transcripts.start_mode_call = Some(this_call);
+        if self.call_transcripts.capture.is_some() {
+            return;
+        }
+        match self.transcript_start_mode() {
+            TranscriptStartMode::Off => {}
+            TranscriptStartMode::OwnVoice => self.begin_call_transcript(None),
+            TranscriptStartMode::WholeCall => {}
+        }
     }
 
     /// Stores the merged lines of both sides. The audio is already gone.

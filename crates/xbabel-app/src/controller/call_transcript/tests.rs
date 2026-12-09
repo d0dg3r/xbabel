@@ -109,3 +109,13 @@ fn copying_a_transcript_gives_its_lines_as_plain_text() {
         Some("00:00 Ich: Hallo Ada\n01:05 Ich: Bis morgen")
     );
 }
+
+#[test]
+fn start_mode_eigene_stimme_starts_the_microphone_tap_when_the_call_starts() {
+    let mut call = in_call(ungated());
+    call.hub
+        .set_transcript_start_mode(TranscriptStartMode::OwnVoice)
+        .expect("start mode");
+    call.hub.poll_call_transcripts();
+    assert!(call.tap.lock().unwrap().on);
+}
