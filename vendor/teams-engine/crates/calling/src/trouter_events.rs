@@ -138,6 +138,28 @@ impl MediaAnswer {
     }
 }
 
+/// What an outgoing call reports as ringing. Once a provisional answer said `noRingBack`,
+/// the network plays the ringback for the rest of the call, so a later `progress`
+/// callback reports no `Ringing` either.
+#[derive(Debug, Default, Clone, Copy)]
+pub struct OutgoingRinging {
+    network_ringback: bool,
+}
+
+impl OutgoingRinging {
+    /// The progress a provisional answer reports, remembering its `noRingBack`.
+    pub fn provisional_answer(&mut self, answer: &MediaAnswer) -> Option<crate::control::Progress> {
+        self.network_ringback |= answer.no_ring_back;
+        answer.ring_progress().filter(|_| !self.network_ringback)
+    }
+
+    /// The progress a `progress` callback reports.
+    pub fn progress(&self, status: &ProgressStatus) -> Option<crate::control::Progress> {
+        (*status == ProgressStatus::Ringing && !self.network_ringback)
+            .then_some(crate::control::Progress::Ringing)
+    }
+}
+
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Renegotiation {
     pub sdp: String,

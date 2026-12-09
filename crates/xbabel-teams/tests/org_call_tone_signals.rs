@@ -8,7 +8,7 @@ use std::time::Instant;
 use serde_json::json;
 use xbabel_core::{CallEndKind, CallEvent, CallProgress, CallState};
 use xbabel_teams::org_call::map_call_update;
-use xbabel_teams::teams_engine::calling::trouter_events::{self, MediaAnswer};
+use xbabel_teams::teams_engine::calling::trouter_events::{self, MediaAnswer, OutgoingRinging};
 use xbabel_teams::teams_engine::calling::{
     CallSignal, CallState as EngineState, CallUpdate, EndKind, EndReason,
 };
@@ -64,6 +64,39 @@ fn an_engine_provisional_answer_without_no_ring_back_yields_ringing() {
         hub_events_for(&answer),
         vec![CallEvent::Progress(CallProgress::Ringing)]
     );
+}
+
+/// The engine reads a `progress` callback of an outgoing **Call**.
+fn progress_callback(status: &str) -> trouter_events::ProgressStatus {
+    let (_, event) = trouter_events::classify(
+        "callAgent/abc/1/call/progress/",
+        json!({"callProgress": {"status": status}}),
+    )
+    .expect("progress parses");
+    let trouter_events::CallEvent::Progress(status) = event else {
+        panic!("not a progress callback");
+    };
+    status
+}
+
+#[test]
+fn a_ringing_progress_after_a_no_ring_back_answer_yields_no_ringing() {
+    let mut ringing = OutgoingRinging::default();
+    let answer = provisional_answer(json!({"mediaAnswer": {
+        "mediaContent": {"blob": "v=0\r\n"},
+        "noRingBack": true
+    }}));
+    let progress = [
+        ringing.provisional_answer(&answer),
+        ringing.progress(&progress_callback("ringing")),
+    ];
+    let events: Vec<CallEvent> = progress
+        .into_iter()
+        .flatten()
+        .map(CallUpdate::Progress)
+        .flat_map(map_call_update)
+        .collect();
+    assert!(!events.contains(&CallEvent::Progress(CallProgress::Ringing)));
 }
 
 /// What the Teams Org call mapping sends the **Hub** when the engine ends a **Call** for `reason`.

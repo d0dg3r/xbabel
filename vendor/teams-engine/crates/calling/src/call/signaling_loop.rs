@@ -398,7 +398,7 @@ pub(super) async fn on_callback(
                 },
             );
             s.outgoing_deadline = Some(Instant::now() + OUTGOING_TIMEOUT);
-            if let Some(progress) = answer.ring_progress() {
+            if let Some(progress) = s.outgoing_ringing.provisional_answer(&answer) {
                 control.send(CallUpdate::Progress(progress));
             }
         }
@@ -1179,7 +1179,9 @@ pub(super) async fn on_callback(
         }
         Ok(CallEvent::Progress(status)) => {
             if status == ProgressStatus::Ringing {
-                control.send(CallUpdate::Progress(Progress::Ringing));
+                if let Some(progress) = s.outgoing_ringing.progress(&status) {
+                    control.send(CallUpdate::Progress(progress));
+                }
                 if s.outgoing_deadline.is_some() {
                     s.outgoing_deadline = Some(Instant::now() + OUTGOING_TIMEOUT);
                 }
