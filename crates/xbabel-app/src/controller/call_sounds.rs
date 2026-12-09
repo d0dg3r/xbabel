@@ -132,14 +132,14 @@ impl HubController {
             }
             (None, None) => {}
         }
-        let sound = if self.ringtone_allowed() {
-            CallSound::Ringtone
+        if self.ringtone_allowed() {
+            // An incoming **Call** has no speaker chosen during it yet.
+            Some((CallSound::Ringtone, self.hub_call_devices().speaker))
         } else if self.remote_rings() {
-            CallSound::Ringback
+            Some((CallSound::Ringback, self.call_speaker()))
         } else {
-            return self.call_sounds.after_call.clone();
-        };
-        Some((sound, self.hub_call_devices().speaker))
+            self.call_sounds.after_call.clone()
+        }
     }
 
     /// The sound after a **Call** that got as far as `reached` and ended with `end_kind`.
@@ -159,8 +159,8 @@ impl HubController {
         }
     }
 
-    /// A **CallTone** plays on the speaker the user switched to during the **Call**,
-    /// otherwise on the saved **HubCallDevices** speaker (ADR-0034).
+    /// A **CallTone** plays on the speaker the user switched to during the **Call**, also before
+    /// it connects, otherwise on the saved **HubCallDevices** speaker (ADR-0034).
     fn call_speaker(&self) -> xbabel_core::DeviceChoice {
         self.call_sounds
             .switched_speaker
@@ -168,10 +168,11 @@ impl HubController {
             .unwrap_or_else(|| self.hub_call_devices().speaker)
     }
 
-    /// The user switched the speaker of the running **Call**.
+    /// The user switched the speaker of the running **Call**. A sound that plays moves with it.
     pub(super) fn note_call_speaker(&mut self, speaker: xbabel_core::DeviceChoice) {
         if self.call.call_banner.is_some() {
             self.call_sounds.switched_speaker = Some(speaker);
+            self.sync_call_sound();
         }
     }
 

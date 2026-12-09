@@ -174,22 +174,6 @@ fn a_connected_teams_org_call_the_user_hangs_up_in_the_engine_asks_for_the_end_t
     );
 }
 
-/// The live Teams Org adapter. The returned channel ends stay with the test so it stays open.
-fn attach_org_provider(
-    hub: &mut HubController,
-    account_id: &AccountId,
-) -> (
-    tokio::sync::mpsc::UnboundedReceiver<xbabel_core::CallCommand>,
-    tokio::sync::mpsc::UnboundedSender<xbabel_core::CallEvent>,
-) {
-    let (commands, engine_commands) = tokio::sync::mpsc::unbounded_channel();
-    let (engine_events, events) = tokio::sync::mpsc::unbounded_channel();
-    hub.attach_call_provider(Box::new(
-        xbabel_teams::org_call::TeamsOrgLiveCallProvider::new(account_id.clone(), commands, events),
-    ));
-    (engine_commands, engine_events)
-}
-
 #[test]
 fn hanging_up_a_connected_teams_org_call_in_the_hub_asks_for_the_end_tone_once() {
     let (mut hub, account_id, log) = listening_org_hub();

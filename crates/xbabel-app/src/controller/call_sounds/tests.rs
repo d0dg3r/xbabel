@@ -350,6 +350,42 @@ fn org_remote_rings(hub: &mut HubController, account_id: &AccountId) {
     org_reports(hub, account_id, CallUpdate::Progress(Progress::Ringing));
 }
 
+/// The live Teams Org adapter. The returned channel ends stay with the test so it stays open.
+fn attach_org_provider(
+    hub: &mut HubController,
+    account_id: &AccountId,
+) -> (
+    tokio::sync::mpsc::UnboundedReceiver<xbabel_core::CallCommand>,
+    tokio::sync::mpsc::UnboundedSender<xbabel_core::CallEvent>,
+) {
+    let (commands, engine_commands) = tokio::sync::mpsc::unbounded_channel();
+    let (engine_events, events) = tokio::sync::mpsc::unbounded_channel();
+    hub.attach_call_provider(Box::new(
+        xbabel_teams::org_call::TeamsOrgLiveCallProvider::new(account_id.clone(), commands, events),
+    ));
+    (engine_commands, engine_events)
+}
+
+#[test]
+fn switching_the_speaker_while_the_teams_org_call_rings_moves_the_ringback_to_it() {
+    let (mut hub, account_id, log) = listening_org_hub();
+    let _engine = attach_org_provider(&mut hub, &account_id);
+    hub.set_hub_call_speaker(DeviceChoice::Device("spk-usb".into()))
+        .expect("save speaker");
+    org_places_a_call(&mut hub, &account_id);
+    org_remote_rings(&mut hub, &account_id);
+    hub.select_call_audio_output(&account_id, DeviceChoice::Device("spk-bt".into()))
+        .expect("switch speaker");
+    assert_eq!(
+        log.borrow().as_slice(),
+        [
+            Heard::Play(CallSound::Ringback, DeviceChoice::Device("spk-usb".into())),
+            Heard::Stop,
+            Heard::Play(CallSound::Ringback, DeviceChoice::Device("spk-bt".into())),
+        ]
+    );
+}
+
 #[test]
 fn a_ringing_teams_org_call_asks_for_the_ringback_on_the_saved_speaker() {
     let (mut hub, account_id, log) = listening_org_hub();
