@@ -5,7 +5,7 @@
 use super::*;
 use std::cell::{Cell, RefCell};
 use std::rc::Rc;
-use xbabel_core::{ArchiveWalkReach, ProviderError, SessionHealth};
+use xbabel_core::{ArchiveWalk, ArchiveWalkReach, ProviderError, SessionHealth};
 
 type Walked = Result<Vec<ConversationSummary>, ProviderError>;
 
@@ -17,14 +17,24 @@ struct WalkControl {
     walked: Rc<Cell<bool>>,
     walks_started: Rc<RefCell<Vec<ArchiveWalkReach>>>,
     in_flight: Rc<Cell<bool>>,
-    finished: Rc<RefCell<Option<Walked>>>,
+    finished: Rc<RefCell<Option<ArchiveWalk>>>,
 }
 
 impl WalkControl {
     /// The background walk ends with `walked`; the **Hub** has not taken it yet.
     fn finish(&self, walked: Walked) {
+        self.finish_walk(match walked {
+            Ok(rows) => ArchiveWalk { rows, failed: None },
+            Err(err) => ArchiveWalk {
+                rows: Vec::new(),
+                failed: Some(err),
+            },
+        });
+    }
+
+    fn finish_walk(&self, walk: ArchiveWalk) {
         self.in_flight.set(false);
-        *self.finished.borrow_mut() = Some(walked);
+        *self.finished.borrow_mut() = Some(walk);
     }
 
     fn started(&self) -> usize {
@@ -89,12 +99,12 @@ impl ChatProvider for HeldArchive {
     }
 
     /// Like Org, a taken walk moves the cursor past the pages it returned.
-    fn take_background_archive_walk(&self) -> Option<Walked> {
-        let walked = self.control.finished.borrow_mut().take()?;
-        if walked.is_ok() {
+    fn take_background_archive_walk(&self) -> Option<ArchiveWalk> {
+        let walk = self.control.finished.borrow_mut().take()?;
+        if walk.failed.is_none() {
             self.control.walked.set(true);
         }
-        Some(walked)
+        Some(walk)
     }
 
     fn latest_messages(&self, _: &str) -> Result<Vec<ChatLine>, ProviderError> {
@@ -289,4 +299,19 @@ fn a_walk_whose_session_stopped_does_not_finish_the_archive() {
     shell_tick(&mut hub);
 
     assert_eq!(fresh.started(), 1);
+}
+
+#[test]
+fn a_failed_first_walk_keeps_the_conversations_walked_before_the_failed_page() {
+    let (mut hub, control) = org_hub(&["19:new"], &["19:old-a", "19:old-b"]);
+    hub.refresh_live_inbox();
+    shell_tick(&mut hub);
+    control.finish_walk(ArchiveWalk {
+        rows: rows(&["19:old-a"]),
+        failed: Some(ProviderError::new("Archivseite nicht geladen")),
+    });
+
+    shell_tick(&mut hub);
+
+    assert_eq!(listed(&hub), ["19:new", "19:old-a"]);
 }

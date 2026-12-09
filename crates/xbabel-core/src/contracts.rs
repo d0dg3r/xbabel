@@ -86,6 +86,14 @@ pub enum ArchiveWalkReach {
     EveryPage,
 }
 
+/// One finished background archive walk: the rows of every page it walked, and the error of
+/// the page that ended it early. A failed page keeps the pages walked before it.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct ArchiveWalk {
+    pub rows: Vec<ConversationSummary>,
+    pub failed: Option<ProviderError>,
+}
+
 /// Kind of avatar or logo requested from a live [`ChatProvider`] session transport.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum ProviderPhotoKind {
@@ -144,10 +152,8 @@ pub trait ChatProvider {
     }
 
     /// The rows of one finished background archive walk, all pages at once, if it is ready.
-    /// A failed page ends the walk with that error.
-    fn take_background_archive_walk(
-        &self,
-    ) -> Option<Result<Vec<ConversationSummary>, ProviderError>> {
+    /// A failed page ends the walk; the rows of the pages before it stay in the result.
+    fn take_background_archive_walk(&self) -> Option<ArchiveWalk> {
         None
     }
 
