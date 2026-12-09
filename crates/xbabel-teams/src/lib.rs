@@ -10,6 +10,7 @@ pub mod participant_avatar;
 pub mod personal_call;
 pub mod personal_chat;
 pub mod session;
+pub mod transcript_tap;
 
 /// In-tree Teams engine libraries re-exported at the Provider seam.
 pub mod teams_engine {

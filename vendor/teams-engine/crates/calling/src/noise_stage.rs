@@ -109,7 +109,16 @@ fn should_arm_hook(settings: MicSettings, device_track_outgoing: bool) -> bool {
     settings.ml_noise_suppression() && settings.uses_device_track() && device_track_outgoing
 }
 
+/// Denoises the device track when armed, then hands channel 0 to the **Transcript** tap.
+/// WebRTC hands over 10 ms, so the frame length names the rate.
 fn capture_hook(channel_index: usize, samples: &mut [f32]) {
+    denoise_device_track(channel_index, samples);
+    if channel_index == 0 {
+        crate::transcript_tap::microphone_tap().push_float(samples, samples.len() as u32 * 100);
+    }
+}
+
+fn denoise_device_track(channel_index: usize, samples: &mut [f32]) {
     if !HOOK_ARMED.load(Ordering::Relaxed) {
         return;
     }
@@ -130,7 +139,8 @@ fn capture_hook(channel_index: usize, samples: &mut [f32]) {
 
 fn install_hook(armed: bool) {
     HOOK_ARMED.store(armed, Ordering::Relaxed);
-    webrtc_sys::noise_hook::set_capture_hook(armed.then_some(capture_hook));
+    // Always installed: the **Transcript** tap listens even when DeepFilterNet is off.
+    webrtc_sys::noise_hook::set_capture_hook(Some(capture_hook));
 }
 
 /// Arms the capture hook while the platform ADM device track is outgoing in Auto mode.
@@ -302,6 +312,22 @@ impl Default for NoiseStage {
 mod tests {
     use super::*;
     use crate::mic_processing::NoiseSuppression;
+
+    #[test]
+    fn the_device_track_hook_feeds_the_started_microphone_tap() {
+        let tap = crate::transcript_tap::microphone_tap();
+        tap.start();
+        capture_hook(0, &mut [1000.0; FRAME_SAMPLES]);
+        tap.stop();
+        let samples = tap.take();
+        assert!(
+            samples
+                .windows(160)
+                .any(|run| run.iter().all(|s| *s == 1000)),
+            "{} samples",
+            samples.len()
+        );
+    }
 
     fn white_noise(frame_len: usize, amplitude: f32, state: &mut u32) -> Vec<f32> {
         (0..frame_len)

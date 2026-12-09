@@ -6,6 +6,7 @@ use super::teams_session_page::{RunningOrgSession, running_org_session, wait_unt
 use super::*;
 use std::sync::atomic::Ordering;
 use std::time::{Duration, Instant};
+use xbabel_calendar::sync::FetchedCalendar;
 use xbabel_core::outlook_graph_secret_key;
 
 const NOW: i64 = 1_800_000_000;
@@ -44,7 +45,13 @@ fn sync_with_outlook_lifetime_error(session: &mut RunningOrgSession) {
     session.hub.begin_hub_sync(NOW).expect("sync starts");
     session
         .hub
-        .apply_calendar_sync(Vec::new(), 0, vec![outlook_lifetime_error()], NOW)
+        .apply_calendar_sync(
+            FetchedCalendar {
+                errors: vec![outlook_lifetime_error()],
+                ..FetchedCalendar::default()
+            },
+            NOW,
+        )
         .expect("applied");
 }
 
@@ -134,7 +141,7 @@ fn a_refetched_outlook_calendar_clears_its_lifetime_error() {
 
     session
         .hub
-        .apply_calendar_refetch(refetch, Vec::new(), Vec::new())
+        .apply_calendar_refetch(refetch, FetchedCalendar::default())
         .expect("applied");
 
     assert!(session.hub.last_sync_errors().is_empty());

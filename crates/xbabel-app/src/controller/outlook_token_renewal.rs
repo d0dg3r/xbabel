@@ -4,6 +4,7 @@
 //! the calendar fetch of that **Account** is due again; the view runs it in the background.
 
 use super::*;
+use xbabel_calendar::sync::FetchedCalendar;
 use xbabel_store::CalendarSourceConfig;
 
 /// Teams **Account**s whose renewal read runs, and those whose calendar fetch is due again.
@@ -83,20 +84,19 @@ impl HubController {
     pub fn apply_calendar_refetch(
         &mut self,
         refetch: CalendarRefetch,
-        events: Vec<UnifiedEvent>,
-        errors: Vec<SourceSyncError>,
+        fetched: FetchedCalendar,
     ) -> Result<(), StoreError> {
-        for event in &events {
+        for event in &fetched.events {
             self.store.upsert_unified_event(event)?;
         }
-        let fetched: HashSet<&str> = refetch
+        let refetched_ids: HashSet<&str> = refetch
             .sources
             .iter()
             .map(|source| source.id.as_str())
             .collect();
         self.last_sync_errors
-            .retain(|error| !fetched.contains(error.source_id.as_str()));
-        self.last_sync_errors.extend(errors);
+            .retain(|error| !refetched_ids.contains(error.source_id.as_str()));
+        self.last_sync_errors.extend(fetched.errors);
         self.refresh_from_store()
     }
 }

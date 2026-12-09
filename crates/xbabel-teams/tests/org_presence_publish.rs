@@ -175,3 +175,15 @@ fn org_presence_refresh_reads_the_signed_in_account() {
     );
     assert_eq!(request.body, Some(json!([{"mri": "8:orgid:me-guid"}])));
 }
+
+#[test]
+fn a_choice_without_a_publisher_answers_on_the_first_take() {
+    let mut plain =
+        TeamsOrgLibraryPresence::connected(AccountId("teams-org".into()), PresenceStatus::Away);
+
+    plain.begin_presence_choice(PresenceStatus::Busy, 7);
+
+    let (sequence, answer) = plain.take_presence_choice().expect("answered at once");
+    assert_eq!(sequence, 7);
+    assert!(answer.is_err());
+}

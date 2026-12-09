@@ -412,6 +412,70 @@ pub(super) struct PresenceChoiceRound {
     rejected: Vec<AccountId>,
 }
 
+/// How a tray **Presence** choice ended once every publishing Account answered or detached.
+#[derive(Debug, PartialEq, Eq)]
+pub(super) struct SettledPresenceChoice {
+    /// At least one Account accepted, so the choice stays.
+    pub(super) any_accepted: bool,
+    /// The rejecting Accounts, in answer order.
+    pub(super) rejected: Vec<AccountId>,
+}
+
+impl PresenceChoiceRound {
+    /// Opens the next round, awaiting `targets`. Returns the sequence of the new choice.
+    pub(super) fn begin(&mut self, targets: Vec<AccountId>) -> u64 {
+        self.sequence += 1;
+        self.awaiting = targets;
+        self.accepted = 0;
+        self.rejected.clear();
+        self.sequence
+    }
+
+    /// The round still waits for `account_id`.
+    pub(super) fn awaits(&self, account_id: &AccountId) -> bool {
+        self.awaiting.contains(account_id)
+    }
+
+    /// A round runs until every awaited Account answered or detached.
+    pub(super) fn is_open(&self) -> bool {
+        !self.awaiting.is_empty()
+    }
+
+    /// Notes one Account's answer. An answer of an older choice, or of an Account the round
+    /// does not await, changes nothing.
+    pub(super) fn note_answer(
+        &mut self,
+        account_id: &AccountId,
+        sequence: u64,
+        answer: Result<(), ProviderError>,
+    ) {
+        if sequence != self.sequence || !self.awaits(account_id) {
+            return;
+        }
+        self.awaiting.retain(|awaiting| awaiting != account_id);
+        match answer {
+            Ok(()) => self.accepted += 1,
+            Err(_) => self.rejected.push(account_id.clone()),
+        }
+    }
+
+    /// Stops waiting for Accounts that `attached` no longer knows.
+    pub(super) fn drop_detached(&mut self, attached: impl Fn(&AccountId) -> bool) {
+        self.awaiting.retain(|awaiting| attached(awaiting));
+    }
+
+    /// The outcome once nobody is awaited. `None` while an answer is still out.
+    pub(super) fn settle(&mut self) -> Option<SettledPresenceChoice> {
+        if self.is_open() {
+            return None;
+        }
+        Some(SettledPresenceChoice {
+            any_accepted: self.accepted > 0,
+            rejected: std::mem::take(&mut self.rejected),
+        })
+    }
+}
+
 mod archive_walk;
 mod call_from_chat;
 mod call_media;

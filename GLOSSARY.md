@@ -68,6 +68,14 @@ _Avoid_: Klingelton picker, ring sound theme, CallTone
 A sound the **Hub** plays so that the user hears what happens in a **Call** they placed or held: the ringback while the other side rings, the busy tone when it declines or is busy, and the end tone when a connected **Call** ends. A tone from the network takes its place. A **CallTone** is not a notification, and **QuietHours** do not silence it.
 _Avoid_: Ringtone, Klingelton, notification sound, Freizeichen (as a code name)
 
+**Transcript**:
+The text of one native **Call**, written on this computer by a local speech model after the **Call** ends. Its segments carry a time and a side («Ich» or the remote side). The audio is never stored.
+_Avoid_: Recording, Aufnahme, Mitschnitt, minutes, captions
+
+**TranscriptConsent**:
+One remote **Participant**'s answer to the request to transcribe a **Call**: agreed, refused, or waiting, and how it was given (reply, reaction, or spoken). Every remote **Participant** must have agreed before the remote side of a **Call** enters a **Transcript**.
+_Avoid_: Vote, Abstimmung, opt-in (as a group decision)
+
 **SpeedDial**:
 A saved target on the idle **Calls** surface that places a **Call** through one **Account**.
 _Avoid_: Favorite, contact shortcut, buddy, quick dial

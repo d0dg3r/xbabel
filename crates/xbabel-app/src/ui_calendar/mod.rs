@@ -1,4 +1,5 @@
 mod avatar;
+mod call_transcripts;
 mod calls;
 mod center;
 mod chat_list_column;
