@@ -28,6 +28,10 @@ impl CallAudioTap for StandInTap {
     fn take(&mut self) -> Vec<i16> {
         std::mem::take(&mut self.0.lock().unwrap().samples)
     }
+
+    fn position_ms(&self) -> u64 {
+        self.0.lock().unwrap().samples.len() as u64 / 16
+    }
 }
 
 /// Returns two fixed segments. With a gate it reports 40 % and waits for the test.

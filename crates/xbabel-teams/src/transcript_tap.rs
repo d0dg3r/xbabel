@@ -25,6 +25,10 @@ impl CallAudioTap for EngineMicrophoneTap {
     fn take(&mut self) -> Vec<i16> {
         self.0.take()
     }
+
+    fn position_ms(&self) -> u64 {
+        self.0.len() as u64 / 16
+    }
 }
 
 /// The remote side of whichever native **Call** runs, on the microphone's clock (ADR-0036).
@@ -48,5 +52,9 @@ impl CallAudioTap for EngineRemoteTap {
 
     fn take(&mut self) -> Vec<i16> {
         self.0.take()
+    }
+
+    fn position_ms(&self) -> u64 {
+        self.0.len() as u64 / 16
     }
 }

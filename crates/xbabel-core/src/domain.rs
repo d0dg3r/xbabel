@@ -401,6 +401,9 @@ pub struct TranscriptSegment {
     /// Time from the start of capture, in milliseconds.
     pub offset_ms: u64,
     pub side: TranscriptSide,
+    /// A remote line: the **Participant** the **Provider** reported as dominant speaker at the
+    /// line's start. `None` for «Ich», or when the **Provider** reports none («Gegenseite»).
+    pub speaker: Option<String>,
     pub text: String,
 }
 

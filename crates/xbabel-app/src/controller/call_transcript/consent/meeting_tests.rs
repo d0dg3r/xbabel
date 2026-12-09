@@ -80,3 +80,32 @@ fn a_meeting_whose_provider_reports_no_participants_offers_only_own_voice() {
         ("Transkript", None)
     );
 }
+
+/// The **Provider** reports `endpoint` as the dominant speaker now.
+fn speaks(call: &mut InCall, endpoint: &str) {
+    call.hub.apply_call_event(
+        call.account_id.clone(),
+        xbabel_core::CallEvent::ParticipantMarks(xbabel_core::CallParticipantMarks {
+            states: Vec::new(),
+            dominant_speaker: Some(endpoint.into()),
+        }),
+    );
+}
+
+#[test]
+fn remote_segments_carry_the_dominant_speaker_at_their_start() {
+    let mut call = jitsi_meeting(SampleEcho, &[GRACE, LINUS]);
+    asked(&mut call);
+    meeting_writes(&mut call, GRACE.0, "ja");
+    meeting_writes(&mut call, LINUS.0, "ja");
+    speaks(&mut call, GRACE.0);
+    call.tap.lock().unwrap().samples = vec![100; 64_000];
+    speaks(&mut call, LINUS.0);
+    call.remote.lock().unwrap().samples = vec![50; 16_000];
+    let chat = call.hub.active_call_meeting_chat().expect("chat").conversation_id;
+    call.hub.hangup_call(&call.account_id).expect("hangup");
+    assert_eq!(
+        wait_for_cards(&mut call.hub, &chat)[0].lines,
+        vec!["00:05 Linus: Ton 50", "00:10 Ich: Ton 100"]
+    );
+}

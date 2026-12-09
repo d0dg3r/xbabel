@@ -531,6 +531,8 @@ pub trait CallAudioTap: Send {
     fn stop(&mut self);
     /// The samples so far. The tap is empty afterwards.
     fn take(&mut self) -> Vec<i16>;
+    /// How far capture has come on the tap's clock, in milliseconds of 16 kHz samples held.
+    fn position_ms(&self) -> u64;
 }
 
 /// Offline cache seam used by calendar sync. Persistence stays in `xbabel-store`.

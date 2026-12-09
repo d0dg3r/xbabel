@@ -166,6 +166,11 @@ impl HubController {
                 .filter(|(_, samples)| !samples.is_empty())
                 .map(|(side, samples)| (side, request(samples)))
                 .collect();
+        let speakers = call
+            .whole_call
+            .as_ref()
+            .map(|whole_call| whole_call.speakers.clone())
+            .unwrap_or_default();
         let progress = Arc::new(AtomicU8::new(0));
         let outcome = JobOutcome::default();
         let transcriber = Arc::clone(&self.call_transcripts.transcriber);
@@ -175,7 +180,7 @@ impl HubController {
             .spawn(move || {
                 let sink: xbabel_transcribe::ProgressSink =
                     Arc::new(move |percent| run_progress.store(percent, Ordering::Relaxed));
-                let result = transcribe_sides(transcriber.as_ref(), sides, &sink);
+                let result = transcribe_sides(transcriber.as_ref(), sides, &speakers, &sink);
                 *run_outcome.lock().unwrap_or_else(|err| err.into_inner()) = Some(result);
             });
         if spawned.is_ok() {
@@ -254,9 +259,10 @@ impl HubController {
         } else {
             format!("{minutes:02}:{seconds:02}")
         };
-        let side = match segment.side {
-            TranscriptSide::Own => self.transcript_own_side_label(),
-            TranscriptSide::Remote => self.transcript_remote_side_label(),
+        let side = match (segment.side, segment.speaker.as_deref()) {
+            (TranscriptSide::Own, _) => self.transcript_own_side_label(),
+            (TranscriptSide::Remote, Some(speaker)) => speaker,
+            (TranscriptSide::Remote, None) => self.transcript_remote_side_label(),
         };
         format!("{time} {side}: {}", segment.text)
     }
@@ -334,18 +340,30 @@ impl HubController {
 }
 
 /// Runs the speech model once per side and merges the lines by their time from the start of
-/// capture; both sides share that clock.
+/// capture; both sides share that clock. A remote line carries the dominant speaker at its
+/// start, from `speakers`.
 fn transcribe_sides(
     transcriber: &dyn Transcriber,
     sides: Vec<(TranscriptSide, TranscribeRequest)>,
+    speakers: &[(u64, Option<String>)],
     sink: &xbabel_transcribe::ProgressSink,
 ) -> Result<Vec<TranscriptSegment>, String> {
+    let speaker_at = |offset_ms: u64| {
+        speakers
+            .iter()
+            .rev()
+            .find(|(from, _)| *from <= offset_ms)
+            .and_then(|(_, name)| name.clone())
+    };
     let mut merged = Vec::new();
     for (side, request) in sides {
         let segments: Vec<SpeechSegment> = transcriber.transcribe(request, Arc::clone(sink))?;
         merged.extend(segments.into_iter().map(|segment| TranscriptSegment {
             offset_ms: segment.start_ms,
             side,
+            speaker: (side == TranscriptSide::Remote)
+                .then(|| speaker_at(segment.start_ms))
+                .flatten(),
             text: segment.text,
         }));
     }

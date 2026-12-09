@@ -27,6 +27,7 @@ impl SqliteHubStore {
                     offset_ms INTEGER NOT NULL,
                     side TEXT NOT NULL,
                     text TEXT NOT NULL,
+                    speaker TEXT,
                     PRIMARY KEY (transcript_id, position)
                 );
                 CREATE TABLE IF NOT EXISTS transcript_consents (
@@ -42,7 +43,18 @@ impl SqliteHubStore {
                 );
                 ",
             )
-            .map_err(|err| StoreError::new(format!("init transcript schema failed: {err}")))
+            .map_err(|err| StoreError::new(format!("init transcript schema failed: {err}")))?;
+        // A store from before the dominant speaker label has no `speaker` column yet.
+        let has_speaker = self
+            .conn
+            .prepare("SELECT speaker FROM transcript_segments LIMIT 0")
+            .is_ok();
+        if !has_speaker {
+            self.conn
+                .execute("ALTER TABLE transcript_segments ADD COLUMN speaker TEXT", [])
+                .map_err(|err| StoreError::new(format!("add transcript speaker failed: {err}")))?;
+        }
+        Ok(())
     }
 }
 
@@ -111,14 +123,16 @@ impl TranscriptStore for SqliteHubStore {
         let id = tx.last_insert_rowid();
         for (position, segment) in transcript.segments.iter().enumerate() {
             tx.execute(
-                "INSERT INTO transcript_segments (transcript_id, position, offset_ms, side, text)
-                 VALUES (?1, ?2, ?3, ?4, ?5)",
+                "INSERT INTO transcript_segments
+                     (transcript_id, position, offset_ms, side, text, speaker)
+                 VALUES (?1, ?2, ?3, ?4, ?5, ?6)",
                 params![
                     id,
                     position as i64,
                     segment.offset_ms as i64,
                     side_code(segment.side),
-                    segment.text
+                    segment.text,
+                    segment.speaker
                 ],
             )
             .map_err(error)?;
@@ -171,7 +185,7 @@ impl TranscriptStore for SqliteHubStore {
         let mut lines = self
             .conn
             .prepare(
-                "SELECT offset_ms, side, text FROM transcript_segments
+                "SELECT offset_ms, side, text, speaker FROM transcript_segments
                  WHERE transcript_id = ?1 ORDER BY position",
             )
             .map_err(error)?;
@@ -189,6 +203,7 @@ impl TranscriptStore for SqliteHubStore {
                     Ok(TranscriptSegment {
                         offset_ms: row.get::<_, i64>(0)?.max(0) as u64,
                         side: side_from_code(&side),
+                        speaker: row.get(3)?,
                         text: row.get(2)?,
                     })
                 })
@@ -242,6 +257,7 @@ mod tests {
         TranscriptSegment {
             offset_ms,
             side: TranscriptSide::Own,
+            speaker: None,
             text: text.into(),
         }
     }
@@ -277,5 +293,28 @@ mod tests {
             .expect("save");
         store.delete_transcript(id).expect("delete");
         assert!(store.list_transcripts().expect("list").is_empty());
+    }
+
+    #[test]
+    fn a_remote_line_keeps_its_speaker_in_the_store() {
+        let mut store = SqliteHubStore::open_in_memory().expect("store");
+        let line = TranscriptSegment {
+            offset_ms: 5_000,
+            side: TranscriptSide::Remote,
+            speaker: Some("Linus".into()),
+            text: "Ton 50".into(),
+        };
+        store
+            .save_transcript(&Transcript {
+                id: 0,
+                account_id: AccountId("jitsi".into()),
+                conversation_id: "jitsi:0".into(),
+                call_started_epoch_secs: None,
+                segments: vec![line.clone()],
+                consents: Vec::new(),
+            })
+            .expect("save");
+        let listed = store.list_transcripts().expect("list");
+        assert_eq!(listed[0].segments, vec![line]);
     }
 }

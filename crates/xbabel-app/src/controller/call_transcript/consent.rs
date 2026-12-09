@@ -16,6 +16,9 @@ pub(super) struct WholeCall {
     /// Newcomers the request has not reached yet: their replies count only after
     /// «Erneut anfragen».
     unasked: Vec<String>,
+    /// The dominant speaker from each change on, in ms on the capture clock; `None` when the
+    /// **Provider** names nobody of the **Call**.
+    pub(super) speakers: Vec<(u64, Option<String>)>,
 }
 
 impl WholeCall {
@@ -90,6 +93,7 @@ impl HubController {
             consents,
             newcomers: Vec::new(),
             unasked: Vec::new(),
+            speakers: Vec::new(),
         }));
     }
 
@@ -334,6 +338,25 @@ impl HubController {
         }
         if joined {
             self.sync_remote_transcript_capture();
+        }
+    }
+
+    /// The **Provider** reported the dominant speaker of the live **Call**: remote lines from
+    /// now on carry that **Participant**'s name.
+    pub(crate) fn note_transcript_speaker(&mut self, dominant: Option<&str>) {
+        let position = self.call_transcripts.tap.position_ms();
+        let Some(whole_call) = self.whole_call_mut() else {
+            return;
+        };
+        let name = dominant.and_then(|id| {
+            whole_call
+                .consents
+                .iter()
+                .find(|consent| consent.participant_id == id)
+                .map(|consent| consent.display_name.clone())
+        });
+        if whole_call.speakers.last().map(|(_, last)| last) != Some(&name) {
+            whole_call.speakers.push((position, name));
         }
     }
 
