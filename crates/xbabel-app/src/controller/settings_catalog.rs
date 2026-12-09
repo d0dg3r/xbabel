@@ -600,7 +600,7 @@ mod tests {
             SettingsStudioPaneMode::AddProviderCatalog(_)
         ));
 
-        hub.set_settings_search_query("Remove account");
+        hub.set_settings_search_query("All calendars");
         hub.choose_settings_search_hit(SettingsArea::Accounts, Some(SettingsField::AccountRemove));
 
         assert_eq!(hub.selected_settings_area(), SettingsArea::Accounts);

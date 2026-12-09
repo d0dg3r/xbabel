@@ -434,7 +434,7 @@ impl HubController {
     pub fn settings_field_label(&self, field: SettingsField) -> String {
         let (german, english) = match field {
             SettingsField::AccountConnect => ("Account verbinden", "Connect account"),
-            SettingsField::AccountRemove => ("Account entfernen", "Remove account"),
+            SettingsField::AccountRemove => ("Alle Kalender", "All calendars"),
             SettingsField::WorkDefaultCalendar => {
                 ("Standardkalender Arbeit", "Work default calendar")
             }

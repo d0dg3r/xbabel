@@ -186,3 +186,14 @@ fn babelfish_target_choice_keeps_the_stored_language_tag_format() {
         "de-CH"
     );
 }
+
+#[test]
+fn english_card_of_every_calendar_is_headed_all_calendars() {
+    let store = SqliteHubStore::open_in_memory().expect("store");
+    let mut hub = HubController::boot(HubConfig::default(), Box::new(store)).expect("boot");
+    hub.resolve_interface_language("en");
+    assert_eq!(
+        hub.settings_field_label(SettingsField::AccountRemove),
+        "All calendars"
+    );
+}
