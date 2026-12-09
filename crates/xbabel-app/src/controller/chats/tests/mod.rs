@@ -765,4 +765,5 @@ mod open_conversation_3;
 mod own_org_presence;
 mod personal_call_rings;
 mod presence_choice_background;
+mod presence_choice_round;
 mod presence_publication;

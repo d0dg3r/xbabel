@@ -3,6 +3,7 @@
 
 use super::*;
 use crate::controller::hub_sync::HubSyncStart;
+use xbabel_calendar::sync::FetchedCalendar;
 use xbabel_core::{AddressBookEntry, MailMessage};
 use xbabel_mail::{FakeCardDavDirectory, FakeImapMailbox, FetchedPersonMail};
 use xbabel_store::InMemorySecretStore;
@@ -134,7 +135,14 @@ fn the_calendar_result_applies_while_the_mail_fetch_holds() {
 
     syncing
         .hub
-        .apply_calendar_sync(vec![event], 1, Vec::new(), NOW)
+        .apply_calendar_sync(
+            FetchedCalendar {
+                events: vec![event],
+                synced_sources: 1,
+                errors: Vec::new(),
+            },
+            NOW,
+        )
         .expect("calendar result");
 
     let listed: Vec<&str> = syncing
@@ -163,7 +171,13 @@ fn a_second_sync_while_either_half_runs_starts_nothing() {
     assert!(syncing.hub.begin_hub_sync(NOW + 2).is_none());
     syncing
         .hub
-        .apply_calendar_sync(Vec::new(), 1, Vec::new(), NOW)
+        .apply_calendar_sync(
+            FetchedCalendar {
+                synced_sources: 1,
+                ..FetchedCalendar::default()
+            },
+            NOW,
+        )
         .expect("calendar result");
 
     assert!(!syncing.hub.hub_sync_running());
@@ -260,7 +274,13 @@ fn the_mail_sync_clock_moves_when_the_mail_result_is_applied() {
     let held_mail = fetch_mail(&mut syncing.hub, &start);
     syncing
         .hub
-        .apply_calendar_sync(Vec::new(), 1, Vec::new(), NOW)
+        .apply_calendar_sync(
+            FetchedCalendar {
+                synced_sources: 1,
+                ..FetchedCalendar::default()
+            },
+            NOW,
+        )
         .expect("calendar result");
     assert!(syncing.hub.is_mail_sync_due(NOW + 60));
 

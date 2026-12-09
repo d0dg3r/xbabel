@@ -240,6 +240,7 @@ impl XbabelHubView {
             .child(
             v_flex()
             .id("settings-detail-column")
+            .w_full()
             .flex_1()
             .min_h_0()
             .min_w_0()
@@ -247,6 +248,9 @@ impl XbabelHubView {
             .child(
             v_flex()
             .id("settings-detail-scroll")
+            // A definite width down to every card: a stretched width makes the layout pass
+            // measure each card again per nesting level, which cost Settings about 10 ms a frame.
+            .w_full()
             .flex_1()
             .min_h_0()
             .when(surface::vertical_scrollbar_owned(detail_scroll), |el| {
@@ -285,6 +289,7 @@ impl XbabelHubView {
                         v_flex()
                             .p_4()
                             .rounded_lg()
+                            .w_full()
                             .bg(Self::settings_rgba(surface::settings_card()))
                             .border_1()
                             .border_color(Self::settings_rgba(
@@ -409,6 +414,7 @@ impl XbabelHubView {
                         v_flex()
                             .p_4()
                             .rounded_lg()
+                            .w_full()
                             .bg(Self::settings_rgba(surface::settings_card()))
                             .border_1()
                             .border_color(Self::settings_rgba(
@@ -577,6 +583,7 @@ impl XbabelHubView {
                     v_flex()
                         .p_4()
                         .rounded_lg()
+                        .w_full()
                         .bg(Self::settings_rgba(surface::settings_card()))
                         .border_1()
                         .border_color(Self::settings_rgba(
@@ -676,6 +683,7 @@ impl XbabelHubView {
                 v_flex()
                     .p_4()
                     .rounded_lg()
+                    .w_full()
                     .bg(Self::settings_rgba(surface::settings_card()))
                     .border_1()
                     .border_color(Self::settings_rgba(
@@ -858,6 +866,7 @@ impl XbabelHubView {
                     v_flex()
                         .p_4()
                         .rounded_lg()
+                        .w_full()
                         .bg(Self::settings_rgba(surface::settings_card()))
                         .border_1()
                         .border_color(Self::settings_rgba(

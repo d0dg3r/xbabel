@@ -5,6 +5,7 @@
 //! each finished result here. No network call or keyring read happens on this side.
 
 use super::*;
+use xbabel_calendar::sync::FetchedCalendar;
 use xbabel_store::CalendarSourceConfig;
 
 /// What one sync fetches in the background. A snapshot: the config may change meanwhile.
@@ -49,13 +50,16 @@ impl HubController {
     /// The calendar half landed.
     pub fn apply_calendar_sync(
         &mut self,
-        events: Vec<UnifiedEvent>,
-        synced_sources: usize,
-        errors: Vec<SourceSyncError>,
+        fetched: FetchedCalendar,
         now_epoch_secs: i64,
     ) -> Result<SyncReport, StoreError> {
         self.hub_sync.calendar_pending = false;
-        self.renew_graph_tokens_after_outlook_lifetime_errors(&errors);
+        self.renew_graph_tokens_after_outlook_lifetime_errors(&fetched.errors);
+        let FetchedCalendar {
+            events,
+            synced_sources,
+            errors,
+        } = fetched;
         self.apply_fetched_sync(events, synced_sources, errors, now_epoch_secs)
     }
 
@@ -69,20 +73,10 @@ impl HubController {
         self.hub_sync.mail_pending = false;
         self.last_mail_sync_epoch_secs = Some(now_epoch_secs);
         // A source removed or switched off while its fetch ran is no longer live.
-        let live: HashSet<String> = self
-            .config
-            .address_book_sources
-            .iter()
-            .filter(|source| source.enabled)
-            .map(|source| source.id.clone())
-            .chain(
-                self.config
-                    .mail_sources
-                    .iter()
-                    .filter(|source| source.enabled)
-                    .map(|source| source.id.clone()),
-            )
-            .collect();
+        let live = xbabel_mail::live_source_ids(
+            &self.config.address_book_sources,
+            &self.config.mail_sources,
+        );
         let report = xbabel_mail::ingest_person_mail(
             fetched,
             &live,

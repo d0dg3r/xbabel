@@ -55,7 +55,7 @@ use xbabel_calendar::google::{
     PkceSession, discover_google_calendars, exchange_pkce_code, resolve_google_client_credentials,
 };
 use xbabel_calendar::layout::{SimpleRepeat, layout_day_events};
-use xbabel_calendar::sync::fetch_all_enabled_sources;
+use xbabel_calendar::sync::{FetchedCalendar, fetch_all_enabled_sources};
 use xbabel_core::{
     AccountId, ChromiumProfileLock, ContextFilter, ContextKind, MeetingPlatform, RsvpStatus,
     UnifiedEvent, UrlOpener, XdgUrlOpener,

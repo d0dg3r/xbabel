@@ -102,21 +102,33 @@ async fn within_timeout<T>(
 /// the answer is there and takes it on a later tick.
 #[derive(Debug)]
 pub struct PresenceRequest<T> {
-    answer: Option<std::thread::JoinHandle<Result<T, ProviderError>>>,
+    answer: Option<PresenceAnswer<T>>,
+}
+
+/// The answer of a `PresenceRequest`: already known, or still with Teams.
+#[derive(Debug)]
+enum PresenceAnswer<T> {
+    Ready(Result<T, ProviderError>),
+    Running(std::thread::JoinHandle<Result<T, ProviderError>>),
 }
 
 impl<T: Send + 'static> PresenceRequest<T> {
     fn begin(work: impl FnOnce() -> Result<T, ProviderError> + Send + 'static) -> Self {
         Self {
-            answer: Some(std::thread::spawn(work)),
+            answer: Some(PresenceAnswer::Running(std::thread::spawn(work))),
+        }
+    }
+
+    /// A request whose answer is known without asking Teams. No background job starts.
+    fn ready(answer: Result<T, ProviderError>) -> Self {
+        Self {
+            answer: Some(PresenceAnswer::Ready(answer)),
         }
     }
 
     /// The request still waits for Teams.
     pub fn is_pending(&self) -> bool {
-        self.answer
-            .as_ref()
-            .is_some_and(|answer| !answer.is_finished())
+        matches!(&self.answer, Some(PresenceAnswer::Running(job)) if !job.is_finished())
     }
 
     /// The answer, once Teams gave it. `None` while the request runs or after a take.
@@ -124,12 +136,12 @@ impl<T: Send + 'static> PresenceRequest<T> {
         if self.is_pending() {
             return None;
         }
-        let answer = self.answer.take()?;
-        Some(
-            answer
+        Some(match self.answer.take()? {
+            PresenceAnswer::Ready(answer) => answer,
+            PresenceAnswer::Running(job) => job
                 .join()
-                .unwrap_or_else(|_| Err(ProviderError::new("Teams-Presence-Anfrage abgebrochen"))),
-        )
+                .unwrap_or_else(|_| Err(ProviderError::new("abgebrochene Presence-Anfrage"))),
+        })
     }
 }
 
@@ -350,9 +362,9 @@ impl PresenceProvider for TeamsOrgLibraryPresence {
         let request = match (self.publisher.as_ref(), forced_kind(choice)) {
             (Some(publisher), Some(kind)) => publisher.begin_publish(kind),
             (None, _) => {
-                PresenceRequest::begin(|| Err(ProviderError::unsupported("begin_presence_choice")))
+                PresenceRequest::ready(Err(ProviderError::unsupported("begin_presence_choice")))
             }
-            (Some(_), None) => PresenceRequest::begin(|| Err(ProviderError::unsupported("InCall"))),
+            (Some(_), None) => PresenceRequest::ready(Err(ProviderError::unsupported("InCall"))),
         };
         self.pending_choice = Some(PendingChoice {
             sequence,
