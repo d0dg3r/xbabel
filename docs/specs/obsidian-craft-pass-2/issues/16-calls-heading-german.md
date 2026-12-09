@@ -4,7 +4,7 @@
 
 **Blocked by:** None
 
-**Status:** ready-for-agent
+**Status:** claimed
 
 **Touches:** `crates/xbabel-app/src/controller/catalog.rs` (only shrinks or keeps its length; new copy may go to a catalog sibling)
 
