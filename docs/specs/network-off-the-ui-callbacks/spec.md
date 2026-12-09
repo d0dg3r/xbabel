@@ -1,6 +1,6 @@
 # Feature Spec: Network Work Leaves the UI Callbacks
 
-**Status:** ready-for-agent. Six tickets under `issues/`: 01 ∥ 02 ∥ 04, 02 → 03, 01 ∥ 04 → 06, then all → 05. 06 comes from the acceptance run of 05 (2026-12-09).
+**Status:** done. Six tickets under `issues/`: 01 ∥ 02 ∥ 04, 02 → 03, 01 ∥ 04 → 06, then all → 05. 06 comes from the acceptance run of 05 (2026-12-09).
 
 Follows [network-off-the-hub-tick](../network-off-the-hub-tick/spec.md), whose ticket 05 left this gap.
 
