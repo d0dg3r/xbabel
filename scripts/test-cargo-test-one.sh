@@ -95,6 +95,10 @@ export STUB_CALLS="$tmp/calls"
 "$ONE" appbin ctl::tests::t_bin >/dev/null || fail "targeted run was not green"
 [[ "$(wc -l <"$STUB_CALLS")" -eq 1 ]] || fail "targeted run called cargo $(wc -l <"$STUB_CALLS") times"
 grep -q -- '-p appbin --bins' "$STUB_CALLS" || fail "cargo did not get --bins: $(cat "$STUB_CALLS")"
+# --exact muss beim Test-Runner als Option ankommen: nach einem zweiten `--` wäre es
+# nur ein weiterer Suchbegriff, und «tests::x» träfe auch «modul::tests::x».
+grep -qxF -- 'test --locked -p appbin --bins -- ctl::tests::t_bin --exact' "$STUB_CALLS" \
+  || fail "cargo args are not «… -- <test> --exact»: $(cat "$STUB_CALLS")"
 
 # --- 3) Trifft das Ziel nichts: einmal ohne Ziel wiederholen ------------------
 : >"$STUB_CALLS"
