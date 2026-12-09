@@ -846,6 +846,7 @@ mod palette_channels;
 mod palette_conversation_rules;
 mod palette_conversations;
 mod palette_people;
+mod palette_shell;
 mod people;
 mod plugin;
 mod settings;

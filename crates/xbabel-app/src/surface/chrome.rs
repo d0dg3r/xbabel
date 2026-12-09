@@ -320,21 +320,15 @@ pub fn shell_geometry() -> &'static ShellGeometry {
 pub struct PaletteHeader {
     /// Space that always stays between the title and the key hint.
     pub title_key_hint_gap_px: u16,
-    /// The part that gives way (shrinks, then ellipsis) when the row is too narrow.
-    pub truncates: PaletteHeaderPart,
-}
-
-/// One of the two texts in the palette header row.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum PaletteHeaderPart {
-    Title,
-    KeyHint,
+    /// The key hint gives way (shrinks, then ellipsis) before it touches the title;
+    /// the title keeps its full width.
+    pub key_hint_truncates: bool,
 }
 
 pub fn palette_header() -> PaletteHeader {
     PaletteHeader {
         title_key_hint_gap_px: 16,
-        truncates: PaletteHeaderPart::KeyHint,
+        key_hint_truncates: true,
     }
 }
 

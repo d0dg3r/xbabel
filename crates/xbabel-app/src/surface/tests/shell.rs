@@ -46,5 +46,5 @@ fn palette_header_keeps_a_sixteen_px_gap_between_title_and_key_hint() {
 
 #[test]
 fn palette_header_key_hint_is_the_part_that_truncates() {
-    assert_eq!(palette_header().truncates, PaletteHeaderPart::KeyHint);
+    assert!(palette_header().key_hint_truncates);
 }

@@ -139,6 +139,7 @@ impl XbabelHubView {
         let border_subtle = surface_rgba(surface::ObsidianBorder::Subtle.color());
         let text_muted = surface_rgba(surface::ObsidianText::Muted.color());
         let accent = surface_rgba(surface::ObsidianAccent::Champagne.color());
+        let header = surface::palette_header();
 
         v_flex()
             .id("palette-backdrop")
@@ -173,6 +174,7 @@ impl XbabelHubView {
                             .flex_shrink_0()
                             .items_center()
                             .justify_between()
+                            .gap(surface::shell_geometry_px(header.title_key_hint_gap_px))
                             .pb_2()
                             .border_b_1()
                             .border_color(border_subtle)
@@ -180,6 +182,7 @@ impl XbabelHubView {
                                 h_flex()
                                     .items_center()
                                     .gap_2()
+                                    .when(header.key_hint_truncates, |title| title.flex_shrink_0())
                                     .child(
                                         svg()
                                             .path(surface::LucideIcon::Search.asset_path())
@@ -200,6 +203,7 @@ impl XbabelHubView {
                                     .font_family("JetBrains Mono")
                                     .text_size(px(11.))
                                     .text_color(text_muted)
+                                    .when(header.key_hint_truncates, |hint| hint.min_w_0().truncate())
                                     .child(self.hub.palette_key_hint()),
                             ),
                     )
