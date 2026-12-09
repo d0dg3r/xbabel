@@ -3,7 +3,7 @@
 //! on a network page (ADR-0033, network-off-the-hub-tick).
 
 use super::*;
-use xbabel_core::ArchiveWalkReach;
+use xbabel_core::{ArchiveWalk, ArchiveWalkReach};
 
 impl HubController {
     /// «Weitere laden…» when a visible Account still has an older page under the cap.
@@ -139,7 +139,8 @@ impl HubController {
     }
 
     /// Start the recheck walk of every finished archive that is due. An inbox refresh only
-    /// renews what the recheck compares against; it does not start one.
+    /// renews what the recheck compares against; it does not start one. A page-1 refresh in
+    /// flight resets the cursor the walk would follow, so the recheck waits for it.
     fn start_due_archive_rechecks(&mut self) {
         let due: Vec<AccountId> = self
             .archive_seen
@@ -147,6 +148,7 @@ impl HubController {
             .filter(|account_id| {
                 self.older_pages_complete.contains(*account_id)
                     && !self.archive_walks.contains_key(*account_id)
+                    && !self.inbox_refresh_in_flight(account_id)
                     && self
                         .archive_recheck_due
                         .get(*account_id)
@@ -170,6 +172,13 @@ impl HubController {
                     .insert(account_id, ArchiveWalkPurpose::Recheck);
             }
         }
+    }
+
+    /// A background page-1 refresh of this Account has started and not been taken yet.
+    fn inbox_refresh_in_flight(&self, account_id: &AccountId) -> bool {
+        self.chat_providers.iter().any(|provider| {
+            provider.account_id() == account_id && provider.background_inbox_refresh_pending()
+        })
     }
 
     /// The recheck walk is back: drop hidden rows, list new ones, prune what it no longer found.
@@ -253,7 +262,8 @@ impl HubController {
     }
 
     /// Start the background walk of every Account whose older pages are still to come.
-    /// The provider chooses the pages. A failed page keeps the chats already listed.
+    /// The provider chooses the pages. A failed page keeps the chats already listed and the
+    /// rows walked before it.
     pub fn continue_older_conversations(&mut self) {
         let accounts: Vec<AccountId> = self.older_pages_pending.iter().cloned().collect();
         for account_id in accounts {
@@ -285,48 +295,58 @@ impl HubController {
             .map(|(account_id, purpose)| (account_id.clone(), *purpose))
             .collect();
         for (account_id, purpose) in walking {
-            let taken = match self
+            let provider = self
                 .chat_providers
                 .iter()
-                .find(|provider| provider.account_id() == &account_id)
-            {
-                Some(provider) => provider.take_background_archive_walk(),
-                None => Some(Ok(Vec::new())),
-            };
-            let Some(walked) = taken else {
+                .find(|provider| provider.account_id() == &account_id);
+            let taken = provider.and_then(|provider| provider.take_background_archive_walk());
+            let Some(walk) = taken else {
+                // A stopped or replaced **Provider** lost the walk: drop it unfinished, so a
+                // first walk starts again on the next tick.
+                if !provider.is_some_and(|provider| provider.background_archive_walk_pending()) {
+                    self.archive_walks.remove(&account_id);
+                }
                 continue;
             };
             self.archive_walks.remove(&account_id);
             match purpose {
-                ArchiveWalkPurpose::FirstWalk => self.finish_first_walk(account_id, walked),
-                ArchiveWalkPurpose::Recheck => self.finish_archive_recheck(account_id, walked),
+                ArchiveWalkPurpose::FirstWalk => self.finish_first_walk(account_id, walk),
+                ArchiveWalkPurpose::Recheck => {
+                    let walked = match walk.failed {
+                        Some(err) => Err(err),
+                        None => Ok(walk.rows),
+                    };
+                    self.finish_archive_recheck(account_id, walked);
+                }
                 ArchiveWalkPurpose::NextPage => {
-                    if let Err(message) = self.list_next_page(account_id, walked) {
-                        self.chat_error = Some(message);
-                    }
+                    let _ = self.list_next_page(account_id, Ok(walk.rows));
+                    self.note_failed_walk_page(walk.failed);
                 }
             }
         }
     }
 
-    fn finish_first_walk(
-        &mut self,
-        account_id: AccountId,
-        walked: Result<Vec<ConversationSummary>, ProviderError>,
-    ) {
+    /// The first walk is back. A failed page ends it unfinished and keeps the rows walked
+    /// before it; the next inbox refresh starts the walk again.
+    fn finish_first_walk(&mut self, account_id: AccountId, walk: ArchiveWalk) {
         self.older_pages_pending.remove(&account_id);
-        match walked {
-            Ok(rows) => {
-                self.append_account_conversations(&account_id, rows);
-                let _ = self
-                    .store
-                    .mark_conversation_archive_walk_finished(&account_id);
-                self.archive_recheck_due
-                    .insert(account_id.clone(), self.list_ticks + ARCHIVE_RECHECK_TICKS);
-                self.older_pages_complete.insert(account_id);
-            }
-            Err(err) if err.is_gated() => {}
-            Err(err) => self.chat_error = Some(err.message),
+        self.append_account_conversations(&account_id, walk.rows);
+        if walk.failed.is_some() {
+            self.note_failed_walk_page(walk.failed);
+            return;
+        }
+        let _ = self
+            .store
+            .mark_conversation_archive_walk_finished(&account_id);
+        self.archive_recheck_due
+            .insert(account_id.clone(), self.list_ticks + ARCHIVE_RECHECK_TICKS);
+        self.older_pages_complete.insert(account_id);
+    }
+
+    /// A gated page is silent; any other failed page shows its error.
+    fn note_failed_walk_page(&mut self, failed: Option<ProviderError>) {
+        if let Some(err) = failed.filter(|err| !err.is_gated()) {
+            self.chat_error = Some(err.message);
         }
     }
 
@@ -351,6 +371,7 @@ impl HubController {
         let account_id = provider.account_id();
         if self.older_pages_pending.contains(account_id)
             || self.archive_walks.contains_key(account_id)
+            || self.inbox_refresh_in_flight(account_id)
             || self.chat_account_disabled(account_id)
         {
             return false;

@@ -4,7 +4,7 @@
 //! as pinned (ADR-0033 window exemption).
 
 use super::*;
-use xbabel_core::ArchiveWalkReach;
+use xbabel_core::{ArchiveWalk, ArchiveWalkReach};
 
 impl TeamsOrgLibraryChat {
     /// Re-request page 1 off the caller; the tick takes it (`take_inbox_refresh`).
@@ -91,8 +91,7 @@ impl TeamsOrgLibraryChat {
                 my_user_id,
                 reach,
             ));
-            *paging.archive_walk.result.lock().expect("Org-Archiv") =
-                Some(walked.map_err(|err| err.message));
+            *paging.archive_walk.result.lock().expect("Org-Archiv") = Some(walked);
             paging.archive_walk.running.store(false, Ordering::Release);
         });
         true
@@ -110,17 +109,14 @@ impl TeamsOrgLibraryChat {
         })
     }
 
-    pub(super) fn take_archive_walk(
-        &self,
-    ) -> Option<Result<Vec<ConversationSummary>, ProviderError>> {
+    pub(super) fn take_archive_walk(&self) -> Option<ArchiveWalk> {
         let paging = self.paging.as_ref()?;
-        let walked = paging
+        paging
             .archive_walk
             .result
             .lock()
             .expect("Org-Archiv")
-            .take()?;
-        Some(walked.map_err(ProviderError::new))
+            .take()
     }
 
     /// Pin, mute, and hide flags for a Hub list test when no live page is attached.
@@ -289,24 +285,30 @@ fn store_org_older_page(paging: &OrgPaging, loaded: OrgOlderPage) -> Vec<Convers
     loaded.summaries
 }
 
-/// Every older page up to the oldest, or the next one only. A failed page ends the walk.
+/// Every older page up to the oldest, or the next one only. A failed page ends the walk and
+/// keeps the rows of the pages walked before it; the cursor stays on the failed page.
 async fn walk_org_archive(
     paging: OrgPaging,
     account_id: AccountId,
     my_user_id: String,
     reach: ArchiveWalkReach,
-) -> Result<Vec<ConversationSummary>, ProviderError> {
-    let mut rows = Vec::new();
+) -> ArchiveWalk {
+    let mut walk = ArchiveWalk::default();
     loop {
         let next_url = paging.state.lock().expect("Org-Paging").next_url.clone();
         let Some(url) = next_url else {
-            return Ok(rows);
+            return walk;
         };
-        let page = load_org_older_page(paging.clone(), url, account_id.clone(), my_user_id.clone())
-            .await?;
-        rows.extend(store_org_older_page(&paging, page));
+        match load_org_older_page(paging.clone(), url, account_id.clone(), my_user_id.clone()).await
+        {
+            Ok(page) => walk.rows.extend(store_org_older_page(&paging, page)),
+            Err(err) => {
+                walk.failed = Some(err);
+                return walk;
+            }
+        }
         if reach == ArchiveWalkReach::NextPage {
-            return Ok(rows);
+            return walk;
         }
     }
 }

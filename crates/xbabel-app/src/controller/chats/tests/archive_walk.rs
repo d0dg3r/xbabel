@@ -5,7 +5,7 @@
 use super::*;
 use std::cell::{Cell, RefCell};
 use std::rc::Rc;
-use xbabel_core::{ArchiveWalkReach, ProviderError, SessionHealth};
+use xbabel_core::{ArchiveWalk, ArchiveWalkReach, ProviderError, SessionHealth};
 
 type Walked = Result<Vec<ConversationSummary>, ProviderError>;
 
@@ -17,14 +17,34 @@ struct WalkControl {
     walked: Rc<Cell<bool>>,
     walks_started: Rc<RefCell<Vec<ArchiveWalkReach>>>,
     in_flight: Rc<Cell<bool>>,
-    finished: Rc<RefCell<Option<Walked>>>,
+    /// Pages the running walk has already stored on the cursor, like Org's `older`.
+    walked_so_far: Rc<RefCell<Vec<ConversationSummary>>>,
+    finished: Rc<RefCell<Option<ArchiveWalk>>>,
+    /// `true`: an inbox refresh runs in the background and stays in flight.
+    hold_inbox: Rc<Cell<bool>>,
+    inbox_in_flight: Rc<Cell<bool>>,
 }
 
 impl WalkControl {
     /// The background walk ends with `walked`; the **Hub** has not taken it yet.
     fn finish(&self, walked: Walked) {
+        self.finish_walk(match walked {
+            Ok(rows) => ArchiveWalk { rows, failed: None },
+            Err(err) => ArchiveWalk {
+                rows: Vec::new(),
+                failed: Some(err),
+            },
+        });
+    }
+
+    /// The running walk stored one more page on the cursor; it is not finished.
+    fn walk_page(&self, rows: Vec<ConversationSummary>) {
+        self.walked_so_far.borrow_mut().extend(rows);
+    }
+
+    fn finish_walk(&self, walk: ArchiveWalk) {
         self.in_flight.set(false);
-        *self.finished.borrow_mut() = Some(walked);
+        *self.finished.borrow_mut() = Some(walk);
     }
 
     fn started(&self) -> usize {
@@ -52,10 +72,13 @@ impl ChatProvider for HeldArchive {
         Ok(self.newest.clone())
     }
 
-    /// Like Org, a fresh newest page resets the cursor to the first older page.
+    /// Like Org, the list holds the newest page and every older page walked so far; a fresh
+    /// newest page then resets the cursor to the first older page.
     fn conversation_list(&self) -> Result<Vec<ConversationSummary>, ProviderError> {
         self.control.walked.set(false);
-        self.list_conversations()
+        let mut listed = self.newest.clone();
+        listed.append(&mut self.control.walked_so_far.borrow_mut());
+        Ok(listed)
     }
 
     fn syncs_older_conversation_pages(&self) -> bool {
@@ -78,6 +101,17 @@ impl ChatProvider for HeldArchive {
         Ok(self.older.clone())
     }
 
+    fn begin_background_inbox_refresh(&self) -> bool {
+        if self.control.hold_inbox.get() {
+            self.control.inbox_in_flight.set(true);
+        }
+        self.control.hold_inbox.get()
+    }
+
+    fn background_inbox_refresh_pending(&self) -> bool {
+        self.control.inbox_in_flight.get()
+    }
+
     fn begin_background_archive_walk(&self, reach: ArchiveWalkReach) -> bool {
         self.control.walks_started.borrow_mut().push(reach);
         self.control.in_flight.set(true);
@@ -89,12 +123,12 @@ impl ChatProvider for HeldArchive {
     }
 
     /// Like Org, a taken walk moves the cursor past the pages it returned.
-    fn take_background_archive_walk(&self) -> Option<Walked> {
-        let walked = self.control.finished.borrow_mut().take()?;
-        if walked.is_ok() {
+    fn take_background_archive_walk(&self) -> Option<ArchiveWalk> {
+        let walk = self.control.finished.borrow_mut().take()?;
+        if walk.failed.is_none() {
             self.control.walked.set(true);
         }
-        Some(walked)
+        Some(walk)
     }
 
     fn latest_messages(&self, _: &str) -> Result<Vec<ChatLine>, ProviderError> {
@@ -128,11 +162,23 @@ fn listed(hub: &HubController) -> Vec<String> {
     ids
 }
 
+/// Attach a fresh Org **Provider**, the way a restarted **Session** replaces the old one.
+fn attach_held(hub: &mut HubController, newest: &[&str], older: &[&str]) -> WalkControl {
+    let control = WalkControl::default();
+    hub.attach_chat_provider(Box::new(HeldArchive {
+        account_id: AccountId("teams-org".into()),
+        newest: rows(newest),
+        older: rows(older),
+        control: control.clone(),
+    }));
+    control
+}
+
 fn org_hub(newest: &[&str], older: &[&str]) -> (HubController, WalkControl) {
     let org = AccountId("teams-org".into());
     let config = HubConfig {
         accounts: vec![AccountConfig {
-            id: org.clone(),
+            id: org,
             display_name: "Arbeit".into(),
             provider: ProviderKind::TeamsOrg,
             context: ContextKind::Work,
@@ -141,13 +187,7 @@ fn org_hub(newest: &[&str], older: &[&str]) -> (HubController, WalkControl) {
     };
     let store = SqliteHubStore::open_in_memory().expect("store");
     let mut hub = HubController::boot(config, Box::new(store)).expect("boot");
-    let control = WalkControl::default();
-    hub.attach_chat_provider(Box::new(HeldArchive {
-        account_id: org.clone(),
-        newest: rows(newest),
-        older: rows(older),
-        control: control.clone(),
-    }));
+    let control = attach_held(&mut hub, newest, older);
     (hub, control)
 }
 
@@ -254,4 +294,89 @@ fn load_more_returns_at_once_and_the_next_page_appears_when_taken() {
     shell_tick(&mut hub);
 
     assert_eq!(listed(&hub), ["19:new", "19:old"]);
+}
+
+#[test]
+fn a_replaced_provider_walks_its_archive_again() {
+    let (mut hub, _replaced) = org_hub(&["19:new"], &["19:old"]);
+    hub.refresh_live_inbox();
+    shell_tick(&mut hub);
+
+    let fresh = attach_held(&mut hub, &["19:new"], &["19:old"]);
+    shell_tick(&mut hub);
+    shell_tick(&mut hub);
+
+    assert_eq!(fresh.started(), 1);
+}
+
+#[test]
+fn a_walk_whose_session_stopped_does_not_finish_the_archive() {
+    let (mut hub, _stopped) = org_hub(&["19:new"], &["19:old"]);
+    hub.refresh_live_inbox();
+    shell_tick(&mut hub);
+    hub.stop_teams_account(&AccountId("teams-org".into()));
+    shell_tick(&mut hub);
+    shell_tick(&mut hub);
+
+    let fresh = attach_held(&mut hub, &["19:new"], &["19:old"]);
+    hub.refresh_live_inbox();
+    shell_tick(&mut hub);
+
+    assert_eq!(fresh.started(), 1);
+}
+
+#[test]
+fn a_failed_first_walk_keeps_the_conversations_walked_before_the_failed_page() {
+    let (mut hub, control) = org_hub(&["19:new"], &["19:old-a", "19:old-b"]);
+    hub.refresh_live_inbox();
+    shell_tick(&mut hub);
+    control.finish_walk(ArchiveWalk {
+        rows: rows(&["19:old-a"]),
+        failed: Some(ProviderError::new("Archivseite nicht geladen")),
+    });
+
+    shell_tick(&mut hub);
+
+    assert_eq!(listed(&hub), ["19:new", "19:old-a"]);
+}
+
+#[test]
+fn an_inbox_refresh_during_the_first_walk_lists_no_older_conversation() {
+    let (mut hub, control) = org_hub(&["19:new"], &["19:old-a", "19:old-b"]);
+    hub.refresh_live_inbox();
+    shell_tick(&mut hub);
+    control.walk_page(rows(&["19:old-a"]));
+
+    hub.refresh_live_inbox_at(12);
+
+    assert_eq!(listed(&hub), ["19:new"]);
+}
+
+#[test]
+fn the_recheck_waits_while_a_page_one_refresh_is_in_flight() {
+    let (mut hub, control) = walked_org_hub(&["19:new"], &["19:old"]);
+    hub.refresh_live_inbox();
+    control.hold_inbox.set(true);
+    hub.refresh_live_inbox_at(12);
+
+    for _ in 0..300 {
+        shell_tick(&mut hub);
+    }
+
+    assert_eq!(control.started(), 1);
+}
+
+#[test]
+fn load_more_starts_no_walk_while_a_page_one_refresh_is_in_flight() {
+    let (mut hub, control) = org_hub(&["19:new"], &["19:old"]);
+    hub.refresh_live_inbox();
+    shell_tick(&mut hub);
+    control.finish(Err(ProviderError::new("Archivseite nicht geladen")));
+    shell_tick(&mut hub);
+    control.hold_inbox.set(true);
+    hub.refresh_live_inbox_at(12);
+
+    hub.load_more_conversations();
+
+    assert_eq!(control.started(), 1);
 }

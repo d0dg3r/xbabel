@@ -424,13 +424,20 @@ impl Default for OrgBackgroundInbox {
     }
 }
 
+/// The background archive walk's slot: running, then the finished walk until the tick takes it.
+#[derive(Debug, Default)]
+pub(super) struct OrgBackgroundWalk {
+    pub(super) running: AtomicBool,
+    pub(super) result: Mutex<Option<xbabel_core::ArchiveWalk>>,
+}
+
 #[derive(Clone, Debug)]
 pub(super) struct OrgPaging {
     pub(super) transport: OrgPageTransport,
     pub(super) runtime: tokio::runtime::Handle,
     pub(super) region: String,
     /// The background archive walk (`org_listing.rs`); its pages move `state`'s cursor.
-    pub(super) archive_walk: Arc<OrgBackgroundInbox>,
+    pub(super) archive_walk: Arc<OrgBackgroundWalk>,
     pub(super) state: Arc<Mutex<OrgPagingState>>,
 }
 

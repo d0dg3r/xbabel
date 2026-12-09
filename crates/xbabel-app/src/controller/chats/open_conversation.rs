@@ -796,7 +796,8 @@ impl HubController {
                 };
                 let listed = if let Some(result) = finished {
                     Some(result.map_err(|err| err.message))
-                } else if background || !start_background {
+                } else if background || !start_background || walk_pending {
+                    // While an archive walk runs, the list would show its pages early.
                     None
                 } else {
                     Some(provider.conversation_list().map_err(|err| err.message))

@@ -9,7 +9,7 @@ use chatsvc::Result as ChatResult;
 use chatsvc::messages::MessageTransport;
 use serde_json::{Value, json};
 use session::{ApiResponse, Request};
-use xbabel_core::{AccountId, ArchiveWalkReach, ChatProvider, ConversationSummary, ProviderError};
+use xbabel_core::{AccountId, ArchiveWalk, ArchiveWalkReach, ChatProvider, ConversationSummary};
 use xbabel_teams::org_chat::TeamsOrgLibraryChat;
 
 #[derive(Clone)]
@@ -99,7 +99,7 @@ fn connected(runtime: &tokio::runtime::Runtime, recorded: &Recorded) -> TeamsOrg
         .expect("first Org page")
 }
 
-fn taken_walk(provider: &TeamsOrgLibraryChat) -> Result<Vec<ConversationSummary>, ProviderError> {
+fn taken_walk(provider: &TeamsOrgLibraryChat) -> ArchiveWalk {
     let deadline = Instant::now() + Duration::from_secs(10);
     loop {
         if let Some(walked) = provider.take_background_archive_walk() {
@@ -121,11 +121,39 @@ fn org_background_walk_returns_every_older_page_as_one_result() {
     let provider = connected(&runtime, &recorded);
 
     assert!(provider.begin_background_archive_walk(ArchiveWalkReach::EveryPage));
-    let walked = taken_walk(&provider).expect("walked archive");
+    let walked = taken_walk(&provider);
 
-    assert_eq!(titles(&walked), ["Page Two", "Page Three"]);
+    assert!(walked.failed.is_none());
+    assert_eq!(titles(&walked.rows), ["Page Two", "Page Three"]);
     assert!(!provider.has_older_conversations());
     let urls = recorded.urls();
     assert!(urls.iter().any(|url| url == "https://chatsvc.test/page-2"));
     assert!(urls.iter().any(|url| url == "https://chatsvc.test/page-3"));
+}
+
+#[test]
+fn org_background_walk_keeps_the_pages_before_a_failed_page() {
+    let runtime = tokio::runtime::Runtime::new().expect("tokio runtime");
+    let recorded = Recorded::new(vec![
+        listing_page(
+            "19:p1_me@unq.gbl.spaces",
+            "Page One",
+            Some("https://chatsvc.test/page-2"),
+        ),
+        empty_profiles(),
+        listing_page(
+            "19:p2_me@unq.gbl.spaces",
+            "Page Two",
+            Some("https://chatsvc.test/page-3"),
+        ),
+        empty_profiles(),
+        (500, json!({"error": "page three failed"})),
+    ]);
+    let provider = connected(&runtime, &recorded);
+
+    assert!(provider.begin_background_archive_walk(ArchiveWalkReach::EveryPage));
+    let walked = taken_walk(&provider);
+
+    assert_eq!(titles(&walked.rows), ["Page Two"]);
+    assert!(walked.failed.is_some());
 }

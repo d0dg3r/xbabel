@@ -575,12 +575,10 @@ fn boot_sip_hub() -> (HubController, String, AccountId) {
     (hub, endpoint_id, account_id)
 }
 
-type Walked = Result<Vec<ConversationSummary>, ProviderError>;
-
 /// A fake **Provider**'s background archive walk that finishes inside `begin`, so the tick that
 /// starts it also takes it. It walks with the fake's own `load_more_conversations`.
 #[derive(Default)]
-pub(in crate::controller) struct WalkAtOnce(std::cell::RefCell<Option<Walked>>);
+pub(in crate::controller) struct WalkAtOnce(std::cell::RefCell<Option<xbabel_core::ArchiveWalk>>);
 
 impl WalkAtOnce {
     pub(in crate::controller) fn begin(
@@ -588,21 +586,24 @@ impl WalkAtOnce {
         provider: &dyn ChatProvider,
         reach: xbabel_core::ArchiveWalkReach,
     ) -> bool {
-        let mut rows = Vec::new();
-        let walked = loop {
+        let mut walk = xbabel_core::ArchiveWalk::default();
+        loop {
             let page = match provider.load_more_conversations() {
                 Ok(page) => page,
-                Err(err) => break Err(err),
+                Err(err) => {
+                    walk.failed = Some(err);
+                    break;
+                }
             };
             let last = page.is_empty()
                 || reach == xbabel_core::ArchiveWalkReach::NextPage
                 || !provider.has_older_conversations();
-            rows.extend(page);
+            walk.rows.extend(page);
             if last {
-                break Ok(rows);
+                break;
             }
-        };
-        *self.0.borrow_mut() = Some(walked);
+        }
+        *self.0.borrow_mut() = Some(walk);
         true
     }
 
@@ -610,7 +611,7 @@ impl WalkAtOnce {
         self.0.borrow().is_some()
     }
 
-    pub(in crate::controller) fn take(&self) -> Option<Walked> {
+    pub(in crate::controller) fn take(&self) -> Option<xbabel_core::ArchiveWalk> {
         self.0.borrow_mut().take()
     }
 }
@@ -626,9 +627,7 @@ macro_rules! walks_at_once {
             self.walk.pending()
         }
 
-        fn take_background_archive_walk(
-            &self,
-        ) -> Option<Result<Vec<xbabel_core::ConversationSummary>, xbabel_core::ProviderError>> {
+        fn take_background_archive_walk(&self) -> Option<xbabel_core::ArchiveWalk> {
             self.walk.take()
         }
     };
@@ -724,7 +723,7 @@ impl ChatProvider for PagedChat {
         self.walk.pending()
     }
 
-    fn take_background_archive_walk(&self) -> Option<Walked> {
+    fn take_background_archive_walk(&self) -> Option<xbabel_core::ArchiveWalk> {
         self.walk.take()
     }
 }

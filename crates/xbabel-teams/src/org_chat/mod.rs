@@ -635,9 +635,7 @@ impl ChatProvider for TeamsOrgLibraryChat {
         self.archive_walk_pending()
     }
 
-    fn take_background_archive_walk(
-        &self,
-    ) -> Option<Result<Vec<ConversationSummary>, ProviderError>> {
+    fn take_background_archive_walk(&self) -> Option<xbabel_core::ArchiveWalk> {
         self.take_archive_walk()
     }
 
