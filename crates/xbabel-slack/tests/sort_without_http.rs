@@ -86,7 +86,10 @@ fn slack_list_row_update_time_is_the_conversation_activity_time() {
 
     provider.list_conversations().expect("list");
 
-    assert_eq!(provider.latest_message_epoch_secs("D1"), Some(1_678_229_664));
+    assert_eq!(
+        provider.latest_message_epoch_secs("D1"),
+        Some(1_678_229_664)
+    );
 }
 
 #[test]
