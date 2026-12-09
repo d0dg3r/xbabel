@@ -739,6 +739,7 @@ fn channel_summary(account_id: &AccountId, id: &str, unread_count: u32) -> Chann
     }
 }
 
+mod archive_walk;
 mod call_media;
 mod call_media_2;
 mod chat_list;
@@ -755,4 +756,5 @@ mod hub_tray_2;
 mod open_conversation;
 mod open_conversation_2;
 mod open_conversation_3;
+mod personal_call_rings;
 mod presence_publication;

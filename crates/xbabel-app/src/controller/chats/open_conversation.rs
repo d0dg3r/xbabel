@@ -786,7 +786,7 @@ impl HubController {
                 let finished = provider.take_background_inbox_refresh();
                 let from_background = finished.is_some();
                 let walk_pending = self.older_pages_pending.contains(&account_id)
-                    || self.archive_recheck.contains(&account_id);
+                    || self.archive_walks.contains_key(&account_id);
                 let background = if !start_background {
                     from_background || provider.background_inbox_refresh_pending()
                 } else if walk_pending {
@@ -796,7 +796,8 @@ impl HubController {
                 };
                 let listed = if let Some(result) = finished {
                     Some(result.map_err(|err| err.message))
-                } else if background || !start_background {
+                } else if background || !start_background || walk_pending {
+                    // While an archive walk runs, the list would show its pages early.
                     None
                 } else {
                     Some(provider.conversation_list().map_err(|err| err.message))

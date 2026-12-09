@@ -65,7 +65,7 @@ use xbabel_stage::chromium::ChromiumStageController;
 use xbabel_store::{
     HubConfig, OsKeyringSecretStore, SecretStore, SqliteHubStore, XdgPaths, load_config,
 };
-use xbabel_teams::session::{TeamsLaunchMode, TeamsSessionManager, install_runtime_graph_token};
+use xbabel_teams::session::{TeamsLaunchMode, TeamsSessionManager};
 use xbabel_teams::{TeamsAccountKind, TeamsSessionSpec};
 
 const COLOR_SWATCHES: [&str; 4] = ["#D4A84B", "#3FB97C", "#E09F3E", "#5B8DEF"];

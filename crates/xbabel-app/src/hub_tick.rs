@@ -25,6 +25,7 @@ impl XbabelHubView {
         self.poll_manual_news_feed_refresh(cx);
         let media_changed = self.apply_background_chat_media();
         repaint_hub_window |= self.poll_jitsi_call();
+        repaint_hub_window |= self.poll_call_rings(now.hour() as u8);
         self.poll_background_avatars(cx);
         if inbox_changed || directory_changed || presence_changed || media_changed {
             cx.notify();
@@ -37,6 +38,7 @@ impl XbabelHubView {
         {
             repaint_hub_window = true;
         }
+        self.hub.take_teams_graph_tokens();
         if ticks.is_multiple_of(15) {
             self.poll_and_notify_reminders(cx);
         }
@@ -84,5 +86,30 @@ impl XbabelHubView {
         if self.hub.hub_window_visible() && (repaint_hub_window || showed_hub_window) {
             cx.notify();
         }
+    }
+
+    /// Every tick: the **Call** rings and **Call** ends the background page reads finished,
+    /// with the desktop note for a ring. `true` when the **Call** banner changed.
+    pub(crate) fn poll_call_rings(&mut self, local_hour: u8) -> bool {
+        let banner_before = self
+            .hub
+            .call_banner()
+            .map(|banner| (banner.account_id.clone(), banner.state));
+        if let Some(alert) = self.hub.poll_calls(local_hour)
+            && alert.desktop
+        {
+            let mut note = notify_rust::Notification::new();
+            note.summary(self.hub.desktop_call_summary())
+                .body(self.hub.desktop_call_body());
+            if alert.sound {
+                note.sound_name("phone-incoming-call");
+            }
+            let _ = note.show();
+        }
+        let banner_after = self
+            .hub
+            .call_banner()
+            .map(|banner| (banner.account_id.clone(), banner.state));
+        banner_before != banner_after
     }
 }

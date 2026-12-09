@@ -2,6 +2,7 @@
 
 use std::cell::{Cell, RefCell};
 use std::rc::Rc;
+use std::sync::Arc;
 
 use chatsvc::messages::MessageTransport;
 use chatsvc::personal::{PersonalCookieTransport, PersonalOperation};
@@ -15,6 +16,11 @@ pub use calling::personal_turn::PersonalTurnGrant;
 
 use crate::personal_chat::personal_not_researched;
 
+mod page_reads;
+
+use page_reads::{BackgroundRead, SessionPageReads};
+pub use page_reads::{HeldPageAnswers, PersonalPageReads, held_personal_page_reads};
+
 /// Sync page exchange for Personal signalling and TURN. The page holds SkypeToken and TURN passwords.
 pub trait PersonalPageExchange {
     fn exchange(
@@ -24,11 +30,6 @@ pub trait PersonalPageExchange {
         body: &serde_json::Value,
     ) -> Result<serde_json::Value, ProviderError>;
 
-    /// Last calling-Trouter frame, if the page kept one. Default is none.
-    fn last_progress(&mut self) -> Result<Option<serde_json::Value>, ProviderError> {
-        Ok(None)
-    }
-
     /// Press the in-page accept control for a ringing Personal Call.
     fn accept_ringing(&mut self, _label: &str) -> Result<(), ProviderError> {
         Ok(())
@@ -37,11 +38,6 @@ pub trait PersonalPageExchange {
     /// Press Hang up / Leave on the page when the Call has no conversation id.
     fn press_call_control(&mut self, _label: &str) -> Result<(), ProviderError> {
         Err(call_signalling_gate())
-    }
-
-    /// Whether the page still shows Accept, Decline, or Hang up. Unknown stays `None`.
-    fn call_controls_open(&mut self) -> Option<bool> {
-        None
     }
 }
 
@@ -107,12 +103,12 @@ pub trait PersonalCallTransport {
         false
     }
 
-    /// True once, when a page call that was open is gone.
+    /// True once, when a page call that was open is gone. Never waits for the page.
     fn observe_page_call(&mut self) -> bool {
         false
     }
 
-    /// One unread calling-Trouter progress frame. Default is none.
+    /// One unread calling-Trouter progress frame. Default is none. Never waits for the page.
     fn poll_progress(&mut self) -> Result<Option<serde_json::Value>, ProviderError> {
         Ok(None)
     }
@@ -130,10 +126,13 @@ impl PersonalCallTransport for UnconnectedPersonalCallTransport {
 
 /// Personal 1:1 signalling on the Skype flightproxy `conv` and `cc` routes.
 /// Without a page exchange, place fails. Org `epconv` is not used. No tokens or passwords.
-#[derive(Clone)]
+/// The page reads run in the background: a take answers what the last read finished.
 pub struct LivePersonalCallTransport {
     log: Rc<RefCell<Vec<String>>>,
     page: Option<Rc<RefCell<Box<dyn PersonalPageExchange>>>>,
+    reads: Option<Arc<dyn PersonalPageReads>>,
+    progress_read: BackgroundRead<Result<Option<serde_json::Value>, ProviderError>>,
+    controls_read: BackgroundRead<Option<bool>>,
     conversation_id: Option<String>,
     turn_ready: bool,
     callees: Vec<String>,
@@ -145,6 +144,9 @@ impl LivePersonalCallTransport {
         Self {
             log,
             page: None,
+            reads: None,
+            progress_read: BackgroundRead::default(),
+            controls_read: BackgroundRead::default(),
             conversation_id: None,
             turn_ready: false,
             callees: Vec::new(),
@@ -157,6 +159,9 @@ impl LivePersonalCallTransport {
         Self {
             log: Rc::new(RefCell::new(Vec::new())),
             page: Some(page),
+            reads: None,
+            progress_read: BackgroundRead::default(),
+            controls_read: BackgroundRead::default(),
             conversation_id: None,
             turn_ready: false,
             callees: Vec::new(),
@@ -164,12 +169,23 @@ impl LivePersonalCallTransport {
         }
     }
 
+    /// The page reads this transport runs in the background.
+    pub fn with_page_reads(mut self, reads: Arc<dyn PersonalPageReads>) -> Self {
+        self.reads = Some(reads);
+        self
+    }
+
     /// Live Personal page fetch. SkypeToken and the TURN password stay in the page.
     pub fn from_session(runtime: tokio::runtime::Handle, session: session::Session) -> Self {
+        let reads = Arc::new(SessionPageReads {
+            runtime: runtime.clone(),
+            session: session.clone(),
+        });
         Self::on_page(Rc::new(RefCell::new(Box::new(SessionPageExchange {
             runtime,
             session,
         }))))
+        .with_page_reads(reads)
     }
 
     fn fetch_turn(&mut self) -> Result<(), ProviderError> {
@@ -305,10 +321,14 @@ impl PersonalCallTransport for LivePersonalCallTransport {
     }
 
     fn observe_page_call(&mut self) -> bool {
-        let Some(page) = self.page.as_ref() else {
+        let Some(reads) = self.reads.clone() else {
             return false;
         };
-        let Some(open) = page.borrow_mut().call_controls_open() else {
+        let Some(open) = self
+            .controls_read
+            .take_or_begin(move || reads.call_controls_open())
+            .flatten()
+        else {
             return false;
         };
         let ended = self.saw_page_call && !open;
@@ -321,10 +341,12 @@ impl PersonalCallTransport for LivePersonalCallTransport {
     }
 
     fn poll_progress(&mut self) -> Result<Option<serde_json::Value>, ProviderError> {
-        let Some(page) = self.page.as_ref() else {
+        let Some(reads) = self.reads.clone() else {
             return Ok(None);
         };
-        page.borrow_mut().last_progress()
+        self.progress_read
+            .take_or_begin(move || reads.last_progress())
+            .unwrap_or(Ok(None))
     }
 }
 
@@ -648,33 +670,6 @@ struct SessionPageExchange {
 }
 
 impl PersonalPageExchange for SessionPageExchange {
-    fn last_progress(&mut self) -> Result<Option<serde_json::Value>, ProviderError> {
-        let session = self.session.clone();
-        crate::org_chat::run_on_runtime(&self.runtime, move || async move {
-            // The page drops the listener on navigation. Put it back before reading.
-            let _ = session
-                .run_page_script(
-                    session::App::Personal,
-                    PERSONAL_CALLING_TROUTER_JS,
-                    &serde_json::json!({}),
-                )
-                .await;
-            let value = session
-                .run_page_script(
-                    session::App::Personal,
-                    PERSONAL_CALLING_PROGRESS_JS,
-                    &serde_json::json!({}),
-                )
-                .await
-                .map_err(|error| ProviderError::new(error.to_string()))?;
-            if value.is_null() {
-                Ok(None)
-            } else {
-                Ok(Some(value))
-            }
-        })
-    }
-
     fn exchange(
         &mut self,
         method: &str,
@@ -753,25 +748,6 @@ impl PersonalPageExchange for SessionPageExchange {
                 )))
             }
         })
-    }
-
-    fn call_controls_open(&mut self) -> Option<bool> {
-        let session = self.session.clone();
-        crate::org_chat::run_on_runtime(&self.runtime, move || async move {
-            let value = session
-                .run_page_script(
-                    session::App::Personal,
-                    PERSONAL_CALL_CONTROLS_JS,
-                    &serde_json::json!({}),
-                )
-                .await
-                .map_err(|error| ProviderError::new(error.to_string()))?;
-            Ok::<Option<bool>, ProviderError>(
-                value.get("open").and_then(serde_json::Value::as_bool),
-            )
-        })
-        .ok()
-        .flatten()
     }
 }
 

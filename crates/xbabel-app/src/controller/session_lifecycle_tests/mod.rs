@@ -30,6 +30,25 @@ fn attach_recording_runtime(
     profiles
 }
 
+impl HubController {
+    pub(crate) fn set_teams_session_probe(&mut self, probe: Box<dyn TeamsSessionStatusProbe>) {
+        self.teams_session_probe = Some(probe);
+    }
+
+    /// Hands the window rules the status the test probe answers, as a finished background
+    /// probe of the 15-second round does.
+    pub(crate) fn apply_teams_session_probe(&mut self, account_id: &AccountId) {
+        let Some(port) = self.live_ports.get(account_id).copied() else {
+            return;
+        };
+        let Some(probe) = self.teams_session_probe.as_mut() else {
+            return;
+        };
+        let status = probe.status(account_id, port);
+        self.apply_teams_probe_status(account_id, status);
+    }
+}
+
 struct ScriptedSessionProbe {
     status: TeamsProbeStatus,
 }

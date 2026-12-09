@@ -6,6 +6,7 @@ use rand::RngCore;
 use serde::Deserialize;
 use sha2::{Digest, Sha256};
 use std::collections::HashMap;
+use std::sync::Mutex;
 use std::time::Duration;
 use url::Url;
 use xbabel_core::{
@@ -268,6 +269,35 @@ pub struct SlackHttpChatProvider {
     api_base: String,
     context: ContextKind,
     client: reqwest::blocking::Client,
+    /// Activity time per Conversation (epoch seconds) from data already fetched. Sorting reads
+    /// only this, so the Chats list never asks Slack once per Conversation.
+    activity: Mutex<ConversationActivity>,
+}
+
+#[derive(Debug, Default)]
+struct ConversationActivity {
+    /// `updated` from the `conversations.list` row, when Slack sent one.
+    listed: HashMap<String, i64>,
+    /// Newest message `conversations.history` already returned.
+    newest_read: HashMap<String, i64>,
+}
+
+impl ConversationActivity {
+    fn epoch_secs(&self, conversation_id: &str) -> Option<i64> {
+        self.listed
+            .get(conversation_id)
+            .or_else(|| self.newest_read.get(conversation_id))
+            .copied()
+    }
+}
+
+/// Slack message `ts` (`"1700000000.000100"`) as whole epoch seconds.
+fn slack_ts_epoch_secs(ts: &str) -> Option<i64> {
+    let ts = ts.parse::<f64>().ok()?;
+    if !ts.is_finite() || ts < 0.0 {
+        return None;
+    }
+    Some(ts.trunc() as i64)
 }
 
 impl SlackHttpChatProvider {
@@ -291,6 +321,7 @@ impl SlackHttpChatProvider {
             api_base: api_base.into().trim_end_matches('/').to_string(),
             context,
             client,
+            activity: Mutex::new(ConversationActivity::default()),
         }
     }
 
@@ -416,6 +447,9 @@ impl ChatProvider for SlackHttpChatProvider {
             user: Option<String>,
             #[serde(default)]
             unread_count_display: u32,
+            /// Epoch milliseconds of the Conversation's last update.
+            #[serde(default)]
+            updated: Option<i64>,
         }
 
         let listed: ListResp = self.get_json(
@@ -434,7 +468,11 @@ impl ChatProvider for SlackHttpChatProvider {
             ));
         }
         let mut out = Vec::new();
+        let mut listed_activity = HashMap::new();
         for ch in listed.channels {
+            if let Some(ms) = ch.updated.filter(|ms| *ms > 0) {
+                listed_activity.insert(ch.id.clone(), ms / 1000);
+            }
             let Some(kind) = map_slack_conversation_kind(ch.is_im, ch.is_mpim, ch.is_private)
             else {
                 continue;
@@ -460,16 +498,14 @@ impl ChatProvider for SlackHttpChatProvider {
                 direct_participant_id: None,
             });
         }
+        if let Ok(mut activity) = self.activity.lock() {
+            activity.listed = listed_activity;
+        }
         Ok(filter_inbox_conversations(&out))
     }
 
     fn latest_message_epoch_secs(&self, conversation_id: &str) -> Option<i64> {
-        let lines = self.latest_messages(conversation_id).ok()?;
-        let ts = lines.last()?.id.parse::<f64>().ok()?;
-        if !ts.is_finite() || ts < 0.0 {
-            return None;
-        }
-        Some(ts.trunc() as i64)
+        self.activity.lock().ok()?.epoch_secs(conversation_id)
     }
 
     fn latest_messages(&self, conversation_id: &str) -> Result<Vec<ChatLine>, ProviderError> {
@@ -497,6 +533,16 @@ impl ChatProvider for SlackHttpChatProvider {
                 hist.error
                     .unwrap_or_else(|| "conversations.history failed".into()),
             ));
+        }
+        let newest = hist
+            .messages
+            .iter()
+            .filter_map(|m| slack_ts_epoch_secs(&m.ts))
+            .max();
+        if let (Some(secs), Ok(mut activity)) = (newest, self.activity.lock()) {
+            activity
+                .newest_read
+                .insert(conversation_id.to_string(), secs);
         }
         Ok(hist
             .messages

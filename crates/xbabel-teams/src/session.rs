@@ -6,7 +6,7 @@ use std::fs;
 use std::path::{Path, PathBuf};
 use std::process::Command;
 use std::sync::{Arc, Mutex};
-use std::thread;
+use std::thread::{self, JoinHandle};
 use std::time::{Duration, Instant};
 
 use serde::Deserialize;
@@ -275,6 +275,29 @@ pub fn wait_for_msal_hydration(
     last_probe.ok_or_else(|| ProviderError::new("Teams MSAL-Hydration Timeout"))
 }
 
+/// Reads a running Teams **Session**'s page. Production reads it over DevTools; a test installs
+/// a reader that answers or holds. Token values stay in memory (ADR-0004).
+pub trait TeamsSessionPageReader: Send + Sync {
+    fn graph_token(&self, debug_port: u16) -> Result<Option<String>, ProviderError>;
+    fn probe(&self, debug_port: u16) -> Result<TeamsSessionProbe, ProviderError>;
+}
+
+/// The page reader of a real Chromium: `Runtime.evaluate` over the DevTools port.
+pub struct DevToolsPageReader;
+
+impl TeamsSessionPageReader for DevToolsPageReader {
+    fn graph_token(&self, debug_port: u16) -> Result<Option<String>, ProviderError> {
+        read_graph_access_token(debug_port)
+    }
+
+    fn probe(&self, debug_port: u16) -> Result<TeamsSessionProbe, ProviderError> {
+        probe_teams_session(debug_port)
+    }
+}
+
+type GraphTokenRead = JoinHandle<Result<Option<String>, ProviderError>>;
+type SessionProbeRead = JoinHandle<Result<TeamsSessionProbe, ProviderError>>;
+
 struct RunningTeamsSession {
     partition: String,
     mode: TeamsLaunchMode,
@@ -289,6 +312,9 @@ pub struct TeamsSessionManager {
     spawner: Box<dyn ProcessSpawner>,
     profile_lock: Arc<Mutex<ChromiumProfileLock>>,
     startup_timeout: Duration,
+    page_reader: Arc<dyn TeamsSessionPageReader>,
+    graph_token_reads: HashMap<AccountId, GraphTokenRead>,
+    session_probes: HashMap<AccountId, SessionProbeRead>,
 }
 
 impl TeamsSessionManager {
@@ -313,7 +339,15 @@ impl TeamsSessionManager {
             spawner,
             profile_lock,
             startup_timeout,
+            page_reader: Arc::new(DevToolsPageReader),
+            graph_token_reads: HashMap::new(),
+            session_probes: HashMap::new(),
         }
+    }
+
+    /// Replaces the DevTools page reader (tests).
+    pub fn set_page_reader(&mut self, reader: Arc<dyn TeamsSessionPageReader>) {
+        self.page_reader = reader;
     }
 
     fn lock(&self) -> std::sync::MutexGuard<'_, ChromiumProfileLock> {
@@ -408,7 +442,93 @@ impl TeamsSessionManager {
             .ok_or_else(|| {
                 ProviderError::new(format!("Keine laufende Teams-Session für {}", account_id.0))
             })?;
-        read_graph_access_token(port)
+        self.page_reader.graph_token(port)
+    }
+
+    /// Starts a background Graph access token read for this running **Session**, unless one is
+    /// still running. The caller never waits for the page.
+    pub fn begin_graph_token_read(&mut self, account_id: &AccountId) {
+        if self.graph_token_reads.contains_key(account_id) {
+            return;
+        }
+        let Some(port) = self.sessions.get(account_id).map(|s| s.debug_port) else {
+            return;
+        };
+        let reader = Arc::clone(&self.page_reader);
+        let read = thread::spawn(move || reader.graph_token(port));
+        self.graph_token_reads.insert(account_id.clone(), read);
+    }
+
+    /// A background Graph access token read for this **Account** has not finished yet.
+    pub fn graph_token_read_pending(&self, account_id: &AccountId) -> bool {
+        self.graph_token_reads
+            .get(account_id)
+            .is_some_and(|read| !read.is_finished())
+    }
+
+    /// The Graph access token reads that finished since the last take. Never waits.
+    pub fn take_graph_token_reads(
+        &mut self,
+    ) -> Vec<(AccountId, Result<Option<String>, ProviderError>)> {
+        let finished: Vec<AccountId> = self
+            .graph_token_reads
+            .iter()
+            .filter(|(_, read)| read.is_finished())
+            .map(|(account_id, _)| account_id.clone())
+            .collect();
+        finished
+            .into_iter()
+            .filter_map(|account_id| {
+                let read = self.graph_token_reads.remove(&account_id)?;
+                let result = read
+                    .join()
+                    .unwrap_or_else(|_| Err(ProviderError::new("Graph-Token-Lesen abgebrochen")));
+                Some((account_id, result))
+            })
+            .collect()
+    }
+
+    /// Starts a background health probe for this running **Session**, unless one is still
+    /// running or waits to be taken. The caller never waits for the page.
+    pub fn begin_session_probe(&mut self, account_id: &AccountId) {
+        if self.session_probes.contains_key(account_id) {
+            return;
+        }
+        let Some(port) = self.sessions.get(account_id).map(|s| s.debug_port) else {
+            return;
+        };
+        let reader = Arc::clone(&self.page_reader);
+        let probe = thread::spawn(move || reader.probe(port));
+        self.session_probes.insert(account_id.clone(), probe);
+    }
+
+    /// A background health probe for this **Account** has not finished yet.
+    pub fn session_probe_pending(&self, account_id: &AccountId) -> bool {
+        self.session_probes
+            .get(account_id)
+            .is_some_and(|probe| !probe.is_finished())
+    }
+
+    /// The health probes that finished since the last take. Never waits.
+    pub fn take_session_probes(
+        &mut self,
+    ) -> Vec<(AccountId, Result<TeamsSessionProbe, ProviderError>)> {
+        let finished: Vec<AccountId> = self
+            .session_probes
+            .iter()
+            .filter(|(_, probe)| probe.is_finished())
+            .map(|(account_id, _)| account_id.clone())
+            .collect();
+        finished
+            .into_iter()
+            .filter_map(|account_id| {
+                let probe = self.session_probes.remove(&account_id)?;
+                let result = probe
+                    .join()
+                    .unwrap_or_else(|_| Err(ProviderError::new("Teams-Probe abgebrochen")));
+                Some((account_id, result))
+            })
+            .collect()
     }
 
     pub fn probe(&mut self, account_id: &AccountId) -> Result<TeamsSessionProbe, ProviderError> {
@@ -419,7 +539,7 @@ impl TeamsSessionManager {
             .ok_or_else(|| {
                 ProviderError::new(format!("Keine laufende Teams-Session für {}", account_id.0))
             })?;
-        probe_teams_session(port)
+        self.page_reader.probe(port)
     }
 
     pub fn launch_mode(&self, account_id: &AccountId) -> Option<TeamsLaunchMode> {
@@ -431,13 +551,11 @@ impl TeamsSessionManager {
         teams_session_profile_dir(&self.profiles_root, spec)
     }
 
-    pub fn session_health(&mut self, account_id: &AccountId) -> SessionHealth {
-        self.probe(account_id)
-            .map(|p| p.session_health())
-            .unwrap_or(SessionHealth::Offline)
-    }
-
+    /// Stops this **Account**'s Chromium. A page read still running for it is dropped, so
+    /// its answer never reaches the **Hub**.
     pub fn stop_session(&mut self, account_id: &AccountId) {
+        self.graph_token_reads.remove(account_id);
+        self.session_probes.remove(account_id);
         if let Some(mut session) = self.sessions.remove(account_id) {
             session.child.stop();
             self.lock().release(&session.partition);

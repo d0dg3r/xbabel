@@ -259,10 +259,14 @@ pub struct HubController {
     older_pages_complete: HashSet<AccountId>,
     /// Conversation ids on the newest page of each Account. A later newest page drops the ones that left.
     newest_page_ids: HashMap<AccountId, HashSet<String>>,
-    /// Accounts whose finished archive is being checked against a fresh walk.
-    archive_recheck: HashSet<AccountId>,
+    /// Tick at which each Account's finished archive is next checked against a fresh walk.
+    archive_recheck_due: HashMap<AccountId, u64>,
+    /// One-second ticks that asked for the Conversation list since boot.
+    list_ticks: u64,
     /// Conversation ids the fresh walk has already seen for an Account.
     archive_seen: HashMap<AccountId, HashSet<String>>,
+    /// Background archive walks started and not taken yet, per Account.
+    archive_walks: HashMap<AccountId, chats::ArchiveWalkPurpose>,
     cached_channels: Vec<ChannelSummary>,
     chat_providers: Vec<Box<dyn ChatProvider>>,
     call_providers: Vec<Box<dyn CallProvider>>,
@@ -353,6 +357,11 @@ pub struct HubController {
     teams_runtime: Option<xbabel_teams::session::TeamsSessionManager>,
     teams_start_errors: HashMap<AccountId, String>,
     teams_graph_probe: Option<Box<dyn session_lifecycle::TeamsGraphProbe>>,
+    /// The Graph access token last written to the keyring per **Account** in this run, with
+    /// the key's write count right after that write. Memory only, never a file (ADR-0004 /
+    /// ADR-0018).
+    written_graph_tokens: HashMap<AccountId, (String, u64)>,
+    #[cfg(test)]
     teams_session_probe: Option<Box<dyn session_lifecycle::TeamsSessionStatusProbe>>,
     teams_probe_status: HashMap<AccountId, session_lifecycle::TeamsProbeStatus>,
     live_teams_bridge: Option<Box<dyn session_lifecycle::LiveTeamsBridge>>,
@@ -449,6 +458,8 @@ mod settings_sync;
 mod stage;
 mod startup;
 mod stream;
+mod teams_graph_tokens;
+mod teams_session_health;
 mod today;
 mod today_news;
 
@@ -575,8 +586,10 @@ impl HubController {
             older_pages_pending: HashSet::new(),
             older_pages_complete,
             newest_page_ids: HashMap::new(),
-            archive_recheck: HashSet::new(),
+            archive_recheck_due: HashMap::new(),
+            list_ticks: 0,
             archive_seen: HashMap::new(),
+            archive_walks: HashMap::new(),
             cached_channels,
             chat_providers: Vec::new(),
             call_providers: Vec::new(),
@@ -641,6 +654,8 @@ impl HubController {
             teams_runtime: None,
             teams_start_errors: HashMap::new(),
             teams_graph_probe: None,
+            written_graph_tokens: HashMap::new(),
+            #[cfg(test)]
             teams_session_probe: None,
             teams_probe_status: HashMap::new(),
             live_teams_bridge: None,
@@ -697,6 +712,7 @@ impl HubController {
     pub fn secrets(&self) -> &dyn SecretStore {
         &self.secrets
     }
+    #[cfg(test)]
     pub fn secrets_mut(&mut self) -> &mut dyn SecretStore {
         &mut self.secrets
     }

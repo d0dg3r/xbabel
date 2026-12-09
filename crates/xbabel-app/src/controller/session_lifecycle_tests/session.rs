@@ -825,7 +825,7 @@ fn a_recovered_chat_list_closes_the_spa_sign_in_window() {
 }
 
 #[test]
-fn the_interactive_poll_opens_a_sign_in_window_when_the_probe_needs_sign_in() {
+fn a_probe_that_needs_sign_in_opens_the_sign_in_window_and_keeps_the_start_control() {
     let spawn = RecordingProcessSpawner::with_binary("chromium-test");
     let store = SqliteHubStore::open_in_memory().expect("store");
     let mut hub = HubController::boot(HubConfig::default(), Box::new(store)).expect("boot");
@@ -838,10 +838,10 @@ fn the_interactive_poll_opens_a_sign_in_window_when_the_probe_needs_sign_in() {
     }));
     let account_id = hub.teams_session_specs()[0].account_id.clone();
 
-    hub.poll_teams_sessions();
+    hub.apply_teams_session_probe(&account_id);
 
     let commands = spawn.commands();
-    assert_eq!(commands.len(), 2, "the interactive poll applies the probe");
+    assert_eq!(commands.len(), 2, "the probe reading applies");
     assert!(
         commands[1]
             .args

@@ -77,6 +77,23 @@ impl std::error::Error for ProviderError {}
 /// «Weitere laden…» pages for a provider that does not walk older pages itself (ADR-0022).
 pub const CONVERSATION_ARCHIVE_PAGE_CAP: u32 = 5;
 
+/// How far a background archive walk goes before it returns its rows.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum ArchiveWalkReach {
+    /// «Weitere laden…»: the next older page only.
+    NextPage,
+    /// Every older page up to the oldest (the Org sync and its recheck, ADR-0033).
+    EveryPage,
+}
+
+/// One finished background archive walk: the rows of every page it walked, and the error of
+/// the page that ended it early. A failed page keeps the pages walked before it.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct ArchiveWalk {
+    pub rows: Vec<ConversationSummary>,
+    pub failed: Option<ProviderError>,
+}
+
 /// Kind of avatar or logo requested from a live [`ChatProvider`] session transport.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum ProviderPhotoKind {
@@ -121,6 +138,23 @@ pub trait ChatProvider {
     /// The Hub does not pass a page number.
     fn has_older_conversations(&self) -> bool {
         false
+    }
+
+    /// Start walking older conversations off the caller, as far as `reach` says.
+    /// `false` means no background walk: the tick drops the walk, «Weitere laden…» loads on the caller.
+    fn begin_background_archive_walk(&self, _reach: ArchiveWalkReach) -> bool {
+        false
+    }
+
+    /// A background archive walk has been started and not taken yet.
+    fn background_archive_walk_pending(&self) -> bool {
+        false
+    }
+
+    /// The rows of one finished background archive walk, all pages at once, if it is ready.
+    /// A failed page ends the walk; the rows of the pages before it stay in the result.
+    fn take_background_archive_walk(&self) -> Option<ArchiveWalk> {
+        None
     }
 
     /// A conversation list snapshot exists, including an empty one.

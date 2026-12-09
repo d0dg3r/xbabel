@@ -9,8 +9,8 @@
 
 | Kennzahl | Stand | Quelle |
 | :--- | :--- | :--- |
-| **Spezifikationen (`docs/specs/*/spec.md`)** | **48 / 51 fertig (`done`)** | [docs/specs/README.md](specs/README.md) |
-| **Umsetzungs-Tickets (`docs/specs/*/issues/*.md`)** | **285 / 295 abgeschlossen (`done`)** | Alle Ticket-Dateien unter `docs/specs/` |
+| **Spezifikationen (`docs/specs/*/spec.md`)** | **49 / 51 fertig (`done`)** | [docs/specs/README.md](specs/README.md) |
+| **Umsetzungs-Tickets (`docs/specs/*/issues/*.md`)** | **291 / 296 abgeschlossen (`done`)** | Alle Ticket-Dateien unter `docs/specs/` |
 | **Aktive Feature-Branches / Worktrees** | **0 offen** (`main` sauber) | `git branch --list 'feat/*'`, `git worktree list` |
 | **Architekturentscheidungen (ADRs)** | **38 ADRs** (`0001`–`0035`, inkl. Doppelnummern `0019`/`0021`/`0029`) | [docs/adr/](adr/) |
 | **Workspace-Crates** | **13 Crates** (`xbabel-app` bindet alle 12 Bibliotheks-Crates ein) + **3 In-Tree Teams-Engine-Crates** | [Cargo.toml](../Cargo.toml) |
@@ -94,6 +94,7 @@ Diese vier Punkte stehen als Nächstes an (`P1` = Jetzt, `P2` = Danach, `P3` = S
 
 ### 9. Architektur & In-Tree Engine
 
+- [x] **Netzwerkarbeit verlässt den UI-Takt** — Graph-Token-Lesen, Session-Zustandsabfrage und der Org-Archivgang laufen im Hintergrund statt im Sekundentakt; das Token geht nur bei Änderung in den Keyring, die Archiv-Nachprüfung läuft höchstens alle fünf Minuten, Slack sortiert ohne HTTP; Zeichnen p95 von 10,9 auf 7,0 ms, keine wiederkehrenden Hänger mehr ([network-off-the-hub-tick](specs/network-off-the-hub-tick/spec.md), [ADR-0033](adr/0033-conversation-list-follows-the-teams-web-window.md))
 - [x] **In-Tree Teams Engine (Self-Contained)** — Vollständig ins Repository übernommene Teams-Bibliotheken (`session`, `chatsvc`, `calling`) unter `vendor/teams-engine/` ohne externe Pfadabhängigkeiten ([teams-engine-in-tree](specs/teams-engine-in-tree/spec.md), [ADR-0021](adr/0021-in-tree-teams-engine.md))
 - [x] **Five Hub Modules** — Klare Zustands-Eigentümerschaft in fünf Modulen (einheitliches **Call**-Ende inkl. **MeetingStage**-Zusammenspiel, konsolidierte Personensuche, Adressbuch-Schreibpfade, **ChatProvider**-Listenantworten) ([hub-modules](specs/hub-modules/spec.md), [ADR-0030](adr/0030-five-hub-modules-own-their-state.md))
 
@@ -102,8 +103,6 @@ Diese vier Punkte stehen als Nächstes an (`P1` = Jetzt, `P2` = Danach, `P3` = S
 ## In Arbeit / Teilweise umgesetzt
 
 **Aktive Specs, Tickets & Branches:** Auf `main` sind alle 44 Spezifikationen (264 Tickets) abgeschlossen. Laufende Arbeit liegt auf den Branches im Status-Dashboard.
-
-- [ ] `[P1]` **Netzwerkarbeit verlässt den UI-Takt** — Graph-Token-Lesen, Session-Zustandsabfrage und der Org-Archivgang laufen im Hintergrund statt im Sekundentakt; das Token geht nur bei Änderung in den Keyring, die Archiv-Nachprüfung läuft höchstens alle fünf Minuten, Slack sortiert ohne HTTP; Abnahme mit `scripts/dev/frame-budget.sh` ohne Hänger über 100 ms ([network-off-the-hub-tick](specs/network-off-the-hub-tick/spec.md), [ADR-0033](adr/0033-conversation-list-follows-the-teams-web-window.md))
 
 Die folgenden Bereiche sind im **Hub** bereits mit Fundament/Regelwerk umgesetzt, haben aber laut Specs/ADRs noch eine explizit offene zweite Ausbaustufe:
 
@@ -134,6 +133,7 @@ Die folgenden Bereiche sind im **Hub** bereits mit Fundament/Regelwerk umgesetzt
 - [ ] `[P2]` **Nextcloud-Talk-Tiefe** — Dateien, Reaktionen, Bearbeiten, OIDC-/Loopback-Login und natives Talk-VoIP ([work-chats-nextcloud-talk](specs/work-chats-nextcloud-talk/spec.md))
 
 ### UI, Themes, Layout & Settings
+- [ ] `[P2]` **Rest-Hänger ausserhalb des UI-Takts** — Zwei UI-Rückrufe blockieren noch einmalig: das Übernehmen des Kalender-/Mail-Syncs (`sync_person_mail_now`, etwa 550 ms, bei jedem Sync) und das Verbinden einer Teams-Personal-**Session** (`apply_live_teams_event`, etwa 250 ms); beide gemessen mit `scripts/dev/frame-budget.sh` ([network-off-the-hub-tick](specs/network-off-the-hub-tick/issues/05-frame-budget-green.md))
 - [x] `[P1]` **Obsidian-Craft-Feinschliff für restliche Haupt-Screens** — Personen, Kalender, Chats/Gruppen/Kanäle und Settings auf **Today**-/Cockpit-Niveau ([obsidian-remaining-screens](specs/obsidian-remaining-screens/spec.md))
 - [ ] `[P2]` **Echte Profilbilder (Welle 2: Matrix, Slack, Nextcloud Talk)** — Weitere Provider (`mxc://`, Slack `image_72`/Team-Icons, OCS-Avatare) an die bestehende `AvatarCache`-Pipeline anbinden ([avatars-and-channel-logos](specs/avatars-and-channel-logos/spec.md))
 - [ ] `[P3]` **Light Theme** — Helles Theme auf denselben semantischen Obsidian-Craft-Token-Rollen ([hub-obsidian-craft](specs/hub-obsidian-craft/spec.md), [ADR-0025](adr/0025-obsidian-craft-surface-system.md))

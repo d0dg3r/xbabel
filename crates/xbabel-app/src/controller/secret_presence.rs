@@ -9,9 +9,11 @@ use super::*;
 /// again on every frame, so that question must not reach the keyring each time.
 /// Every keyring write of the Hub passes through here, so the memory follows it.
 /// Only presence is remembered; secret values are read from the keyring each time.
+/// It also counts the writes per key, so a caller can tell whether anyone wrote a key since.
 pub(crate) struct PresenceCachedSecrets {
     inner: Box<dyn SecretStore>,
     present: RefCell<HashMap<String, bool>>,
+    writes: HashMap<String, u64>,
 }
 
 impl PresenceCachedSecrets {
@@ -19,7 +21,13 @@ impl PresenceCachedSecrets {
         Self {
             inner,
             present: RefCell::new(HashMap::new()),
+            writes: HashMap::new(),
         }
+    }
+
+    /// How often the **Hub** wrote or deleted `key` in this run, failed attempts included.
+    pub(crate) fn writes_to(&self, key: &str) -> u64 {
+        self.writes.get(key).copied().unwrap_or(0)
     }
 
     /// Whether `key` holds a non-empty secret; reads the keyring once per key.
@@ -46,6 +54,7 @@ impl SecretStore for PresenceCachedSecrets {
     }
 
     fn set_secret(&mut self, key: &str, value: &str) -> Result<(), ProviderError> {
+        *self.writes.entry(key.to_string()).or_default() += 1;
         self.present.get_mut().remove(key);
         self.inner.set_secret(key, value)?;
         self.present
@@ -55,6 +64,7 @@ impl SecretStore for PresenceCachedSecrets {
     }
 
     fn delete_secret(&mut self, key: &str) -> Result<(), ProviderError> {
+        *self.writes.entry(key.to_string()).or_default() += 1;
         self.present.get_mut().remove(key);
         self.inner.delete_secret(key)?;
         self.present.get_mut().insert(key.to_string(), false);

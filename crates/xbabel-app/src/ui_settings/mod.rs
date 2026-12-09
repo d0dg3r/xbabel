@@ -184,7 +184,7 @@ impl XbabelHubView {
             return;
         }
         self.sync_in_flight = true;
-        self.refresh_teams_graph_tokens();
+        self.hub.refresh_teams_graph_tokens();
         let config_snapshot: HubConfig = self.hub.config().clone();
         let now_secs = Utc::now().timestamp();
 

@@ -575,6 +575,65 @@ fn boot_sip_hub() -> (HubController, String, AccountId) {
     (hub, endpoint_id, account_id)
 }
 
+/// A fake **Provider**'s background archive walk that finishes inside `begin`, so the tick that
+/// starts it also takes it. It walks with the fake's own `load_more_conversations`.
+#[derive(Default)]
+pub(in crate::controller) struct WalkAtOnce(std::cell::RefCell<Option<xbabel_core::ArchiveWalk>>);
+
+impl WalkAtOnce {
+    pub(in crate::controller) fn begin(
+        &self,
+        provider: &dyn ChatProvider,
+        reach: xbabel_core::ArchiveWalkReach,
+    ) -> bool {
+        let mut walk = xbabel_core::ArchiveWalk::default();
+        loop {
+            let page = match provider.load_more_conversations() {
+                Ok(page) => page,
+                Err(err) => {
+                    walk.failed = Some(err);
+                    break;
+                }
+            };
+            let last = page.is_empty()
+                || reach == xbabel_core::ArchiveWalkReach::NextPage
+                || !provider.has_older_conversations();
+            walk.rows.extend(page);
+            if last {
+                break;
+            }
+        }
+        *self.0.borrow_mut() = Some(walk);
+        true
+    }
+
+    pub(in crate::controller) fn pending(&self) -> bool {
+        self.0.borrow().is_some()
+    }
+
+    pub(in crate::controller) fn take(&self) -> Option<xbabel_core::ArchiveWalk> {
+        self.0.borrow_mut().take()
+    }
+}
+
+/// The three background archive walk methods of a fake with a `walk: WalkAtOnce` field.
+macro_rules! walks_at_once {
+    () => {
+        fn begin_background_archive_walk(&self, reach: xbabel_core::ArchiveWalkReach) -> bool {
+            self.walk.begin(self, reach)
+        }
+
+        fn background_archive_walk_pending(&self) -> bool {
+            self.walk.pending()
+        }
+
+        fn take_background_archive_walk(&self) -> Option<xbabel_core::ArchiveWalk> {
+            self.walk.take()
+        }
+    };
+}
+pub(in crate::controller) use walks_at_once;
+
 struct PagedChat {
     account_id: AccountId,
     pages: Vec<Vec<ConversationSummary>>,
@@ -582,6 +641,7 @@ struct PagedChat {
     older_error: Option<String>,
     sync_older_pages: bool,
     released: std::sync::atomic::AtomicU32,
+    walk: WalkAtOnce,
 }
 
 impl ChatProvider for PagedChat {
@@ -653,6 +713,19 @@ impl ChatProvider for PagedChat {
         }
         usize::try_from(next).is_ok_and(|index| index >= 1 && index <= self.pages.len())
     }
+
+    /// Only a provider that syncs its older pages walks them in the background.
+    fn begin_background_archive_walk(&self, reach: xbabel_core::ArchiveWalkReach) -> bool {
+        self.sync_older_pages && self.walk.begin(self, reach)
+    }
+
+    fn background_archive_walk_pending(&self) -> bool {
+        self.walk.pending()
+    }
+
+    fn take_background_archive_walk(&self) -> Option<xbabel_core::ArchiveWalk> {
+        self.walk.take()
+    }
 }
 
 fn archive_summary(
@@ -692,6 +765,7 @@ fn paged_chat(account: &str, pages: Vec<Vec<ConversationSummary>>) -> PagedChat 
         older_error: None,
         sync_older_pages: false,
         released: std::sync::atomic::AtomicU32::new(1),
+        walk: WalkAtOnce::default(),
     }
 }
 
@@ -774,4 +848,7 @@ mod settings;
 mod slack;
 mod stage;
 mod talk;
+mod teams_graph_tokens;
+mod teams_session_health;
+mod teams_session_page;
 mod today;

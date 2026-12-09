@@ -1,4 +1,5 @@
 use super::*;
+use crate::controller::tests::{WalkAtOnce, walks_at_once};
 
 #[test]
 fn the_open_channel_send_stays_on_that_channel() {
@@ -75,6 +76,7 @@ fn an_org_walk_does_not_count_a_page_on_the_hub() {
     struct WalkingChat {
         account_id: AccountId,
         walked: std::sync::atomic::AtomicBool,
+        walk: WalkAtOnce,
     }
 
     impl ChatProvider for WalkingChat {
@@ -147,6 +149,8 @@ fn an_org_walk_does_not_count_a_page_on_the_hub() {
         fn mark_read(&mut self, _: &str) -> Result<(), xbabel_core::ProviderError> {
             Ok(())
         }
+
+        walks_at_once!();
     }
 
     let account_id = AccountId("teams-org".into());
@@ -164,6 +168,7 @@ fn an_org_walk_does_not_count_a_page_on_the_hub() {
     hub.attach_chat_provider(Box::new(WalkingChat {
         account_id: account_id.clone(),
         walked: std::sync::atomic::AtomicBool::new(false),
+        walk: WalkAtOnce::default(),
     }));
     hub.refresh_live_inbox();
     assert_eq!(hub.listed_conversation_pages(&account_id), 1);
@@ -306,134 +311,6 @@ fn org_direct_from_the_list_dials_the_participant_not_an_empty_roster() {
         Some(CallState::Dialing)
     );
     assert_eq!(log.borrow().as_slice(), [participant_id.to_string()]);
-}
-
-#[test]
-fn personal_page_progress_shows_the_hub_banner() {
-    use std::cell::Cell;
-    use std::cell::RefCell;
-    use std::rc::Rc;
-    use xbabel_teams::personal_call::{
-        LivePersonalCallTransport, PersonalPageExchange, TeamsPersonalLibraryCall,
-    };
-
-    struct ProgressPage {
-        given: Cell<bool>,
-    }
-    impl PersonalPageExchange for ProgressPage {
-        fn exchange(
-            &mut self,
-            _method: &str,
-            _url: &str,
-            _body: &serde_json::Value,
-        ) -> Result<serde_json::Value, ProviderError> {
-            Ok(serde_json::json!({}))
-        }
-
-        fn last_progress(&mut self) -> Result<Option<serde_json::Value>, ProviderError> {
-            if self.given.get() {
-                return Ok(None);
-            }
-            self.given.set(true);
-            Ok(Some(serde_json::json!({
-                "participants": {
-                    "from": { "id": "8:live:ada", "displayName": "Ada" }
-                },
-                "turnPassword": "TURN-PASSWORD-FAKE"
-            })))
-        }
-    }
-
-    let (mut hub, _org, personal) = hub_with_org_and_personal_directory();
-    hub.attach_personal_library_call(TeamsPersonalLibraryCall::with_transport(
-        personal,
-        LivePersonalCallTransport::on_page(Rc::new(RefCell::new(Box::new(ProgressPage {
-            given: Cell::new(false),
-        })))),
-    ));
-
-    hub.poll_calls(9);
-    let banner = hub
-        .incoming_call_banner()
-        .expect("a page progress frame uses the Hub banner");
-    assert_eq!(banner.caller_name, "Ada");
-    assert!(
-        !banner.title.contains("TURN-PASSWORD-FAKE"),
-        "the banner must not show the TURN password, got {}",
-        banner.title
-    );
-    assert!(hub.active_stage().is_none());
-}
-
-#[test]
-fn rejecting_personal_page_progress_stops_the_ring() {
-    use std::cell::{Cell, RefCell};
-    use std::rc::Rc;
-    use xbabel_core::CallState;
-    use xbabel_teams::personal_call::{
-        LivePersonalCallTransport, PersonalPageExchange, TeamsPersonalLibraryCall,
-    };
-
-    struct ProgressPage {
-        calls: Rc<RefCell<Vec<String>>>,
-        given: Cell<bool>,
-    }
-    impl PersonalPageExchange for ProgressPage {
-        fn exchange(
-            &mut self,
-            method: &str,
-            url: &str,
-            body: &serde_json::Value,
-        ) -> Result<serde_json::Value, ProviderError> {
-            self.calls
-                .borrow_mut()
-                .push(format!("{method} {url} {body}"));
-            Ok(serde_json::json!({}))
-        }
-
-        fn last_progress(&mut self) -> Result<Option<serde_json::Value>, ProviderError> {
-            if self.given.get() {
-                return Ok(None);
-            }
-            self.given.set(true);
-            Ok(Some(serde_json::json!({
-                "participants": {
-                    "from": { "id": "8:live:ada", "displayName": "Ada" }
-                },
-                "groupChat": { "threadId": "19:me-personal_ada@unq.gbl.spaces" }
-            })))
-        }
-    }
-
-    let (mut hub, _org, personal) = hub_with_org_and_personal_directory();
-    let calls = Rc::new(RefCell::new(Vec::new()));
-    hub.attach_personal_library_call(TeamsPersonalLibraryCall::with_transport(
-        personal.clone(),
-        LivePersonalCallTransport::on_page(Rc::new(RefCell::new(Box::new(ProgressPage {
-            calls: Rc::clone(&calls),
-            given: Cell::new(false),
-        })))),
-    ));
-    hub.poll_calls(9);
-
-    hub.reject_call(&personal)
-        .expect("Ablehnen stops the Personal ring");
-
-    assert!(hub.incoming_call_banner().is_none());
-    assert_ne!(
-        hub.call_banner().map(|banner| banner.state),
-        Some(CallState::Connected)
-    );
-    let posted = calls.borrow().join("\n");
-    assert!(
-        posted.contains("https://api.flightproxy.skype.com/api/v2/cp/conv.skype.com/conv/19%3Ame-personal_ada%40unq.gbl.spaces/leave"),
-        "Ablehnen posts Personal leave, got {posted}"
-    );
-    assert!(
-        !posted.contains("epconv"),
-        "Ablehnen must not use the Org route, got {posted}"
-    );
-    assert!(hub.active_stage().is_none());
 }
 
 #[test]
@@ -891,6 +768,7 @@ fn a_chat_missing_from_the_newest_page_leaves_and_an_older_chat_stays() {
         account_id: AccountId,
         phase: Rc<RefCell<u8>>,
         older_open: Rc<std::cell::Cell<bool>>,
+        walk: WalkAtOnce,
     }
 
     fn row(account: &AccountId, id: &str, title: &str) -> ConversationSummary {
@@ -961,6 +839,8 @@ fn a_chat_missing_from_the_newest_page_leaves_and_an_older_chat_stays() {
         fn mark_read(&mut self, _: &str) -> Result<(), ProviderError> {
             Ok(())
         }
+
+        walks_at_once!();
     }
 
     let org = AccountId("teams-org".into());
@@ -981,6 +861,7 @@ fn a_chat_missing_from_the_newest_page_leaves_and_an_older_chat_stays() {
         account_id: org,
         phase: Rc::clone(&phase),
         older_open: Rc::new(std::cell::Cell::new(false)),
+        walk: WalkAtOnce::default(),
     }));
     hub.refresh_live_inbox();
     hub.ask_conversation_list();
@@ -1017,6 +898,7 @@ fn a_cached_chat_missing_on_the_next_walk_leaves_and_the_archive_stays() {
         account_id: AccountId,
         generation: Rc<Cell<u8>>,
         older_open: Rc<Cell<bool>>,
+        walk: WalkAtOnce,
     }
 
     fn row(account: &AccountId, id: &str, title: &str) -> ConversationSummary {
@@ -1088,6 +970,8 @@ fn a_cached_chat_missing_on_the_next_walk_leaves_and_the_archive_stays() {
         fn mark_read(&mut self, _: &str) -> Result<(), ProviderError> {
             Ok(())
         }
+
+        walks_at_once!();
     }
 
     let org = AccountId("teams-org".into());
@@ -1112,6 +996,7 @@ fn a_cached_chat_missing_on_the_next_walk_leaves_and_the_archive_stays() {
             account_id: org.clone(),
             generation: Rc::clone(&generation),
             older_open: Rc::clone(&older_open),
+            walk: WalkAtOnce::default(),
         }));
         hub.refresh_live_inbox();
         hub.ask_conversation_list();
@@ -1125,6 +1010,7 @@ fn a_cached_chat_missing_on_the_next_walk_leaves_and_the_archive_stays() {
         account_id: org,
         generation,
         older_open,
+        walk: WalkAtOnce::default(),
     }));
     hub.refresh_live_inbox();
     hub.ask_conversation_list();

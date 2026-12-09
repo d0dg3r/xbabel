@@ -492,6 +492,20 @@ async fn personal_calling_trouter_starts_on_go_trouter_without_chat_realtime() {
     );
 }
 
+/// Takes until the background page read finished; `None` when it found no ring in time.
+fn take_offer_once_read(call: &mut impl CallProvider) -> Option<xbabel_core::IncomingCallOffer> {
+    let deadline = std::time::Instant::now() + std::time::Duration::from_secs(5);
+    loop {
+        if let Some(offer) = call.take_incoming_offer() {
+            return Some(offer);
+        }
+        if std::time::Instant::now() >= deadline {
+            return None;
+        }
+        std::thread::sleep(std::time::Duration::from_millis(5));
+    }
+}
+
 #[test]
 fn personal_calling_trouter_progress_becomes_an_incoming_call() {
     let runtime = tokio::runtime::Builder::new_multi_thread()
@@ -517,9 +531,8 @@ fn personal_calling_trouter_progress_becomes_an_incoming_call() {
         LivePersonalCallTransport::from_session(runtime.handle().clone(), session),
     );
 
-    let offer = call
-        .take_incoming_offer()
-        .expect("the Trouter progress frame is an incoming Call");
+    let offer =
+        take_offer_once_read(&mut call).expect("the Trouter progress frame is an incoming Call");
     assert_eq!(offer.caller.id, "8:live:ada");
     assert_eq!(offer.caller.display_name, "Ada");
     assert!(
@@ -553,7 +566,7 @@ fn personal_page_forked_attach_reaches_the_hub_when_the_side_socket_is_empty() {
         LivePersonalCallTransport::from_session(runtime.handle().clone(), session),
     );
 
-    let offer = call.take_incoming_offer().expect(
+    let offer = take_offer_once_read(&mut call).expect(
         "the page incoming progress is an incoming Call when the side socket stored nothing",
     );
     assert_eq!(offer.caller.id, "8:live:ada");
@@ -579,8 +592,7 @@ fn personal_poll_installs_the_attach_listener_when_the_page_lost_it() {
         LivePersonalCallTransport::from_session(runtime.handle().clone(), session),
     );
 
-    let offer = call
-        .take_incoming_offer()
+    let offer = take_offer_once_read(&mut call)
         .expect("a poll with no listener still keeps the forked attach caller");
     assert_eq!(offer.caller.id, "8:live:ada");
     assert_eq!(offer.caller.display_name, "Ada");

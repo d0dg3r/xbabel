@@ -920,7 +920,7 @@ impl XbabelHubView {
                                             move |this, _, cx| {
                                                 let account_id = spec_vis.account_id.clone();
                                                 this.hub.open_teams_window_from_settings(&account_id);
-                                                this.refresh_teams_graph_tokens();
+                                                this.hub.refresh_teams_graph_tokens();
                                                 this.onboarding_status = Some(onboarding_notice(match this
                                                     .hub
                                                     .teams_runtime()

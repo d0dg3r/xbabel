@@ -11,6 +11,20 @@ pub enum SessionUse {
     BorrowedByMeeting,
 }
 
+/// Why the **Hub** started an Account's background archive walk.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(super) enum ArchiveWalkPurpose {
+    /// The Org sync's first walk to the oldest page.
+    FirstWalk,
+    /// The walk that checks a finished archive, at most every [`ARCHIVE_RECHECK_TICKS`].
+    Recheck,
+    /// «Weitere laden…»: the next older page.
+    NextPage,
+}
+
+/// One-second ticks between two rechecks of a finished archive (network-off-the-hub-tick).
+pub(super) const ARCHIVE_RECHECK_TICKS: u64 = 300;
+
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct OpenThread {
     pub conversation_id: String,
@@ -385,6 +399,7 @@ pub(super) enum PresenceBeforeCall {
     Agreed(PresenceStatus),
 }
 
+mod archive_walk;
 mod call_from_chat;
 mod call_media;
 mod chat_list;
