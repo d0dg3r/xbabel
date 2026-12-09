@@ -2,8 +2,17 @@
 //! download, cancel and delete. Hashing, downloading and moving run off the **Hub** tick.
 
 use super::*;
-use std::sync::{Arc, OnceLock};
-use xbabel_transcribe::{ModelComputer, ModelShelf};
+use std::path::Path;
+use std::sync::atomic::{AtomicBool, AtomicU8, Ordering};
+use std::sync::{Arc, Mutex, OnceLock};
+use xbabel_transcribe::{DownloadEnd, ModelComputer, ModelDownloader, ModelShelf};
+
+/// One download on its own thread.
+struct Download {
+    progress: Arc<AtomicU8>,
+    cancel: Arc<AtomicBool>,
+    end: Arc<Mutex<Option<DownloadEnd>>>,
+}
 
 /// What the **Hub** knows about model files besides the configuration.
 pub(crate) struct TranscriptModels {
@@ -13,6 +22,10 @@ pub(crate) struct TranscriptModels {
     computer: Arc<dyn ModelComputer>,
     /// The GPU the computer reported, asked once.
     gpu: OnceLock<Option<String>>,
+    downloader: Arc<dyn ModelDownloader>,
+    /// The model folder when the configuration names none.
+    default_folder: PathBuf,
+    downloads: HashMap<TranscriptModel, Download>,
 }
 
 impl TranscriptModels {
@@ -22,6 +35,9 @@ impl TranscriptModels {
             refused_picks: HashMap::new(),
             computer: Arc::new(xbabel_transcribe::LocalComputer),
             gpu: OnceLock::new(),
+            downloader: Arc::new(xbabel_transcribe::HttpModelDownloader),
+            default_folder: default_folder(),
+            downloads: HashMap::new(),
         }
     }
 
@@ -32,6 +48,14 @@ impl TranscriptModels {
     }
 }
 
+/// The user data directory of the **Hub**, subfolder `models`. Tests never look there.
+fn default_folder() -> PathBuf {
+    if cfg!(test) {
+        return std::env::temp_dir().join("xbabel-tests-without-a-model-folder");
+    }
+    xbabel_store::default_model_folder().unwrap_or_else(|| PathBuf::from("models"))
+}
+
 impl HubController {
     /// The model without a choice: «Genau» when the computer has a usable GPU.
     pub(super) fn transcript_default_model(&self) -> TranscriptModel {
@@ -39,6 +63,76 @@ impl HubController {
             Some(_) => TranscriptModel::Accurate,
             None => TranscriptModel::Fast,
         }
+    }
+
+    /// The folder models are downloaded to.
+    pub fn transcript_model_folder(&self) -> PathBuf {
+        self.config
+            .transcription
+            .model_folder
+            .clone()
+            .unwrap_or_else(|| self.transcript_models.default_folder.clone())
+    }
+
+    /// Stores a new model folder.
+    pub fn set_transcript_model_folder(&mut self, folder: &Path) -> Result<(), StoreError> {
+        self.config.transcription.model_folder = Some(folder.to_path_buf());
+        self.persist_config()
+    }
+
+    /// «Herunterladen»: fetches `model` into the model folder off the **Hub** tick.
+    pub fn start_transcript_model_download(&mut self, model: TranscriptModel) {
+        if self.transcript_models.downloads.contains_key(&model) {
+            return;
+        }
+        let folder = self.transcript_model_folder();
+        let download = Download {
+            progress: Arc::default(),
+            cancel: Arc::default(),
+            end: Arc::default(),
+        };
+        let downloader = Arc::clone(&self.transcript_models.downloader);
+        let hasher = self.transcript_models.shelf.hasher();
+        let (progress, cancel, end) = (
+            Arc::clone(&download.progress),
+            Arc::clone(&download.cancel),
+            Arc::clone(&download.end),
+        );
+        let spawned = std::thread::Builder::new()
+            .name("transcript-model-download".into())
+            .spawn(move || {
+                let sink: xbabel_transcribe::ProgressSink =
+                    Arc::new(move |percent| progress.store(percent, Ordering::Relaxed));
+                let finished = xbabel_transcribe::fetch_model(
+                    &*downloader,
+                    &*hasher,
+                    model,
+                    &folder,
+                    sink,
+                    &cancel,
+                );
+                *end.lock().unwrap_or_else(|err| err.into_inner()) = Some(finished);
+            });
+        if spawned.is_ok() {
+            self.transcript_models.downloads.insert(model, download);
+        }
+    }
+
+    /// The download of `model` in percent, while it runs.
+    pub(super) fn transcript_download_percent(&self, model: TranscriptModel) -> Option<u8> {
+        let download = self.transcript_models.downloads.get(&model)?;
+        Some(download.progress.load(Ordering::Relaxed))
+    }
+
+    /// Applies finished downloads. `true` while something runs, so the shell repaints.
+    pub fn poll_transcript_models(&mut self) -> bool {
+        !self.transcript_models.downloads.is_empty()
+    }
+
+    /// Tests swap the downloader for a stand-in that never touches the network.
+    #[cfg(test)]
+    pub(crate) fn use_transcript_downloader(&mut self, downloader: Arc<dyn ModelDownloader>) {
+        self.transcript_models.downloader = downloader;
     }
 
     /// Tests swap the computer for a stand-in.

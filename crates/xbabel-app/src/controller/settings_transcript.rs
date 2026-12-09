@@ -77,23 +77,26 @@ impl HubController {
 
     /// The status of `model`, read from its file now.
     pub fn transcript_model_status(&self, model: TranscriptModel) -> ModelStatus {
+        if let Some(percent) = self.transcript_download_percent(model) {
+            return ModelStatus::Downloading { percent };
+        }
         let file = self.transcript_model_file(model);
         self.transcript_models.shelf.status(model, file.as_deref())
     }
 
     /// The status of `model` in the active **InterfaceLanguage**.
     pub fn transcript_model_status_label(&self, model: TranscriptModel) -> String {
-        let (german, english) = match self.transcript_model_status(model) {
-            ModelStatus::Missing => ("nicht vorhanden", "not there"),
-            ModelStatus::Ready => ("bereit", "ready"),
-            ModelStatus::FileMissing => ("Datei fehlt", "file missing"),
-            ModelStatus::WrongHash => ("Prüfsumme falsch", "wrong checksum"),
-        };
-        match self.interface_language {
-            InterfaceLanguage::German => german,
-            InterfaceLanguage::English => english,
+        let german = self.interface_language == InterfaceLanguage::German;
+        let word = |de: &str, en: &str| if german { de.to_string() } else { en.to_string() };
+        match self.transcript_model_status(model) {
+            ModelStatus::Missing => word("nicht vorhanden", "not there"),
+            ModelStatus::Ready => word("bereit", "ready"),
+            ModelStatus::FileMissing => word("Datei fehlt", "file missing"),
+            ModelStatus::WrongHash => word("Prüfsumme falsch", "wrong checksum"),
+            ModelStatus::Downloading { percent } => {
+                word(&format!("lädt {percent} %"), &format!("downloading {percent} %"))
+            }
         }
-        .into()
     }
 
     /// «Vorhandene Datei wählen…»: uses `path` in place for `model` when its hash matches.

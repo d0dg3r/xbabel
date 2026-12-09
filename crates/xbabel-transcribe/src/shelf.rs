@@ -3,7 +3,7 @@
 use crate::TranscriptModel;
 use std::collections::HashMap;
 use std::path::{Path, PathBuf};
-use std::sync::Mutex;
+use std::sync::{Arc, Mutex};
 use std::time::SystemTime;
 
 /// Reads the SHA-256 of a file. Tests use a stand-in that reads no model.
@@ -48,6 +48,8 @@ pub enum ModelStatus {
     FileMissing,
     /// The file is there, but its hash is not the model's.
     WrongHash,
+    /// The file is being downloaded.
+    Downloading { percent: u8 },
 }
 
 /// Size and modification time of a file when its digest was read.
@@ -58,16 +60,21 @@ type FileStamp = (u64, Option<SystemTime>);
 /// A model file is hundreds of MB. The digest of a file is kept in memory while its
 /// size and modification time stay the same, so a **Settings** repaint does not hash again.
 pub struct ModelShelf {
-    hasher: Box<dyn FileHasher>,
+    hasher: Arc<dyn FileHasher>,
     digests: Mutex<HashMap<PathBuf, (FileStamp, String)>>,
 }
 
 impl ModelShelf {
     pub fn new(hasher: Box<dyn FileHasher>) -> Self {
         Self {
-            hasher,
+            hasher: Arc::from(hasher),
             digests: Mutex::new(HashMap::new()),
         }
+    }
+
+    /// The hasher, for a download that checks its `.part` file off the **Hub** tick.
+    pub fn hasher(&self) -> Arc<dyn FileHasher> {
+        Arc::clone(&self.hasher)
     }
 
     fn digest(&self, file: &Path) -> std::io::Result<String> {

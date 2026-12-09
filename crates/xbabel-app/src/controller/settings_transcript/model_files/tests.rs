@@ -2,16 +2,39 @@
 //! stand-in downloader. No network, no real model.
 
 use super::*;
+use std::sync::Mutex;
+use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::mpsc;
+use std::time::Duration;
 use xbabel_store::SqliteHubStore;
 
 /// The computer as the test sets it: a GPU or none, free space, a writable or locked folder.
 struct StandInComputer {
     gpu: Option<String>,
+    free_bytes: u64,
+    writable: bool,
+}
+
+/// No GPU, 10 GB free, a writable folder.
+fn roomy_computer() -> StandInComputer {
+    StandInComputer {
+        gpu: None,
+        free_bytes: 10_000_000_000,
+        writable: true,
+    }
 }
 
 impl xbabel_transcribe::ModelComputer for StandInComputer {
     fn gpu_name(&self) -> Option<String> {
         self.gpu.clone()
+    }
+
+    fn free_bytes(&self, _folder: &std::path::Path) -> Option<u64> {
+        Some(self.free_bytes)
+    }
+
+    fn folder_writable(&self, folder: &std::path::Path) -> bool {
+        self.writable && std::fs::create_dir_all(folder).is_ok()
     }
 }
 
@@ -27,6 +50,7 @@ fn a_computer_with_a_gpu_defaults_to_genau() {
     let mut hub = fresh_hub();
     hub.use_transcript_computer(Arc::new(StandInComputer {
         gpu: Some("NVIDIA GeForce RTX 4070".into()),
+        ..roomy_computer()
     }));
     assert_eq!(hub.transcript_model(), TranscriptModel::Accurate);
 }
@@ -34,6 +58,92 @@ fn a_computer_with_a_gpu_defaults_to_genau() {
 #[test]
 fn a_computer_without_a_gpu_defaults_to_schnell() {
     let mut hub = fresh_hub();
-    hub.use_transcript_computer(Arc::new(StandInComputer { gpu: None }));
+    hub.use_transcript_computer(Arc::new(roomy_computer()));
     assert_eq!(hub.transcript_model(), TranscriptModel::Fast);
+}
+
+/// Stand-in hasher: the file holds its own digest as text, so no model is read.
+struct DigestInFile;
+
+impl xbabel_transcribe::FileHasher for DigestInFile {
+    fn sha256_hex(&self, path: &std::path::Path) -> std::io::Result<String> {
+        Ok(std::fs::read_to_string(path)?.trim().to_string())
+    }
+}
+
+/// Writes `body` as the model, reports 40 % and waits for the test or for cancel.
+struct StandInDownloader {
+    body: String,
+    gate: Mutex<mpsc::Receiver<()>>,
+}
+
+impl xbabel_transcribe::ModelDownloader for StandInDownloader {
+    fn download(
+        &self,
+        _url: &str,
+        to: &std::path::Path,
+        progress: xbabel_transcribe::ProgressSink,
+        cancel: &AtomicBool,
+    ) -> Result<(), String> {
+        std::fs::write(to, &self.body).map_err(|err| err.to_string())?;
+        progress(40);
+        let gate = self.gate.lock().unwrap();
+        while !cancel.load(Ordering::Relaxed) {
+            match gate.recv_timeout(Duration::from_millis(5)) {
+                Err(mpsc::RecvTimeoutError::Timeout) => {}
+                _ => return Ok(()),
+            }
+        }
+        Err("cancelled".into())
+    }
+}
+
+/// A **Hub** whose download of «Schnell» into a fresh folder waits at 40 % for `release`.
+struct Download {
+    hub: HubController,
+    folder: tempfile::TempDir,
+    release: mpsc::Sender<()>,
+}
+
+fn download_of(body: &str, computer: StandInComputer) -> Download {
+    let mut hub = fresh_hub();
+    let folder = tempfile::tempdir().expect("tempdir");
+    let (release, gate) = mpsc::channel();
+    hub.use_transcript_file_hasher(Box::new(DigestInFile));
+    hub.use_transcript_computer(Arc::new(computer));
+    hub.use_transcript_downloader(Arc::new(StandInDownloader {
+        body: body.into(),
+        gate: Mutex::new(gate),
+    }));
+    hub.set_transcript_model_folder(folder.path())
+        .expect("model folder");
+    hub.start_transcript_model_download(TranscriptModel::Fast);
+    Download {
+        hub,
+        folder,
+        release,
+    }
+}
+
+/// Polls the **Hub** like its tick until the status of «Schnell» reads `label`.
+fn settle_on(hub: &mut HubController, label: &str) {
+    for _ in 0..1000 {
+        hub.poll_transcript_models();
+        if hub.transcript_model_status_label(TranscriptModel::Fast) == label {
+            return;
+        }
+        std::thread::sleep(Duration::from_millis(5));
+    }
+    panic!(
+        "status stayed {}",
+        hub.transcript_model_status_label(TranscriptModel::Fast)
+    );
+}
+
+const SMALL_Q5_1_SHA256: &str = "ae85e4a935d7a567bd102fe55afc16bb595bdb618e11b2fc7591bc08120411bb";
+
+#[test]
+fn a_running_download_shows_laedt_with_its_progress() {
+    let mut download = download_of(SMALL_Q5_1_SHA256, roomy_computer());
+    settle_on(&mut download.hub, "lädt 40 %");
 }
