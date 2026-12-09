@@ -1,6 +1,6 @@
 # Feature Spec: Jitsi Meeting as a Native Call
 
-**Status:** ready-for-agent
+**Status:** done
 
 ## Problem Statement
 
