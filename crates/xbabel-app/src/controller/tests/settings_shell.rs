@@ -187,3 +187,11 @@ fn account_card_server_url_stays_on_one_truncated_line() {
         ".id(\"settings-account-identity\") .w_full() .min_w_0() .truncate()"
     ));
 }
+
+#[test]
+fn account_list_row_identity_stays_on_one_truncated_line() {
+    assert!(calls(
+        ACCOUNTS,
+        ".min_w_0() .truncate() .font_family(meta.family) .font_weight(FontWeight(f32::from(meta.weight))) .text_size(px(f32::from(meta.size_px))) .text_color(Self::settings_rgba(meta.color)) .child(account.identity.clone())"
+    ));
+}
