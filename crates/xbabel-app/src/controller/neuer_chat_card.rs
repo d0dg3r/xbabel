@@ -36,6 +36,15 @@ impl HubController {
             InterfaceLanguage::English => "To: person, name, or email",
         }
     }
+
+    /// Escape while the card's field has focus. Closes an open card; reports whether it did.
+    pub fn on_neuer_chat_escape(&mut self) -> bool {
+        if !self.neuer_chat_open {
+            return false;
+        }
+        self.close_neuer_chat();
+        true
+    }
 }
 
 #[cfg(test)]
@@ -141,5 +150,17 @@ mod tests {
             })
             .collect();
         assert_eq!(names, vec!["Nia".to_string()]);
+    }
+
+    #[test]
+    fn escape_in_the_new_chat_field_closes_the_card() {
+        let mut hub = hub_with_one_direct_and_nia_in_the_directory();
+        hub.begin_neuer_chat();
+        hub.set_neuer_chat_text("Nia");
+
+        assert!(hub.on_neuer_chat_escape());
+
+        assert!(!hub.neuer_chat_card_open());
+        assert_eq!(hub.neuer_chat_text(), "");
     }
 }
