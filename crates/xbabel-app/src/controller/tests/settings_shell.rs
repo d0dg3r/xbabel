@@ -3,6 +3,7 @@
 
 const PAGES: &str = include_str!("../../ui_settings/pages.rs");
 const SWITCH: &str = include_str!("../../ui_calendar/switch.rs");
+const BACKUP: &str = include_str!("../../ui_settings/backup.rs");
 const STUDIO: &str = include_str!("../../ui_settings/studio.rs");
 const STUDIO_CARDS: &str = include_str!("../../ui_settings/studio_cards.rs");
 
@@ -64,7 +65,10 @@ fn device_check_and_refresh_devices_draw_as_buttons() {
 
 #[test]
 fn settings_detail_column_fills_up_to_the_card_measure() {
-    assert!(calls(STUDIO, "let card_measure = surface::settings_card_measure();"));
+    assert!(calls(
+        STUDIO,
+        "let card_measure = surface::settings_card_measure();"
+    ));
     assert!(calls(
         STUDIO,
         ".max_w(surface::shell_geometry_px(card_measure.max_measure_px))"
@@ -73,7 +77,10 @@ fn settings_detail_column_fills_up_to_the_card_measure() {
 
 #[test]
 fn settings_page_cards_fill_the_measured_column() {
-    assert!(calls(PAGES, "fn settings_page_card(&self) -> Div { v_flex() .w_full()"));
+    assert!(calls(
+        PAGES,
+        "fn settings_page_card(&self) -> Div { v_flex() .w_full()"
+    ));
     let compact: String = PAGES.split_whitespace().collect();
     assert_eq!(compact.matches("self.settings_page_card()").count(), 5);
 }
@@ -87,5 +94,31 @@ fn babelfish_target_draws_the_interface_language_choice() {
     assert!(calls(
         STUDIO_CARDS,
         "this.hub.set_babelfish_translate_target(language)"
+    ));
+}
+
+#[test]
+fn backup_page_labels_use_the_shared_label_step() {
+    assert!(calls(
+        STUDIO,
+        "self.hub_backup_page(identified, &filled_gold, cx)"
+    ));
+    for field in [
+        "HubBackupName",
+        "HubBackupPassphrase",
+        "HubBackupPassphraseAgain",
+        "HubBackupPath",
+    ] {
+        assert!(
+            calls(
+                BACKUP,
+                &format!("self.hub_backup_field_label(identified, SettingsField::{field}")
+            ),
+            "{field}"
+        );
+    }
+    assert!(calls(
+        BACKUP,
+        ".text_size(px(f32::from(self.step_size(surface::ShellStep::Meta))))"
     ));
 }

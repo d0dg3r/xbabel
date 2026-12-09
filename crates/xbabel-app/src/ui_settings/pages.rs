@@ -120,17 +120,16 @@ impl XbabelHubView {
         let label = self
             .hub
             .settings_field_label(SettingsField::NotificationSound);
-        self.settings_page_card()
-            .child(self.devices_switch_row(
-                "notifications-sound",
-                label,
-                identified == Some(SettingsField::NotificationSound),
-                enabled,
-                |this, enabled| {
-                    let _ = this.hub.set_hub_notification_sound(enabled);
-                },
-                cx,
-            ))
+        self.settings_page_card().child(self.devices_switch_row(
+            "notifications-sound",
+            label,
+            identified == Some(SettingsField::NotificationSound),
+            enabled,
+            |this, enabled| {
+                let _ = this.hub.set_hub_notification_sound(enabled);
+            },
+            cx,
+        ))
     }
 
     pub(super) fn devices_page_choices(
@@ -271,9 +270,13 @@ impl XbabelHubView {
                     .text_color(Self::settings_rgba(surface::settings_meta().color))
                     .child(label.clone()),
             )
-            .child(self.obsidian_switch((id, 0usize), enabled, label, move |this, _, _| {
-                on_set(this, !enabled)
-            }, cx))
+            .child(self.obsidian_switch(
+                (id, 0usize),
+                enabled,
+                label,
+                move |this, _, _| on_set(this, !enabled),
+                cx,
+            ))
     }
 
     pub(super) fn hub_call_devices_settings_card(
@@ -687,7 +690,9 @@ impl XbabelHubView {
                     allowed,
                     name.clone(),
                     move |this, _, _| {
-                        let _ = this.hub.set_transcript_account_allowed(&account_id, !allowed);
+                        let _ = this
+                            .hub
+                            .set_transcript_account_allowed(&account_id, !allowed);
                     },
                     cx,
                 );
