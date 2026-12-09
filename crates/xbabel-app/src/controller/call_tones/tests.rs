@@ -369,3 +369,119 @@ fn a_ringing_teams_org_call_asks_for_the_ringback_on_the_saved_speaker() {
         )]
     );
 }
+
+#[test]
+fn a_teams_org_call_that_is_still_calling_asks_for_no_sound() {
+    let (mut hub, account_id, log) = listening_org_hub();
+    org_places_a_call(&mut hub, &account_id);
+    assert_eq!(
+        hub.call_banner().map(|banner| banner.state),
+        Some(CallState::Dialing)
+    );
+    assert!(log.borrow().is_empty());
+}
+
+#[test]
+fn the_ringback_stops_when_the_teams_org_call_connects() {
+    use xbabel_teams::teams_engine::calling::{CallState as EngineState, CallUpdate};
+
+    let (mut hub, account_id, log) = listening_org_hub();
+    org_places_a_call(&mut hub, &account_id);
+    org_remote_rings(&mut hub, &account_id);
+    org_reports(
+        &mut hub,
+        &account_id,
+        CallUpdate::State(EngineState::Connected {
+            since: std::time::Instant::now(),
+        }),
+    );
+    assert_eq!(
+        hub.call_banner().map(|banner| banner.state),
+        Some(CallState::Connected)
+    );
+    assert_eq!(
+        log.borrow().as_slice(),
+        [
+            Heard::Play(CallSound::Ringback, DeviceChoice::SystemDefault),
+            Heard::Stop
+        ]
+    );
+}
+
+#[test]
+fn the_ringback_stops_when_the_teams_org_call_ends_before_it_connects() {
+    use xbabel_teams::teams_engine::calling::{
+        CallState as EngineState, CallUpdate, EndKind, EndReason,
+    };
+
+    let (mut hub, account_id, log) = listening_org_hub();
+    org_places_a_call(&mut hub, &account_id);
+    org_remote_rings(&mut hub, &account_id);
+    org_reports(
+        &mut hub,
+        &account_id,
+        CallUpdate::State(EngineState::Ended {
+            reason: EndReason::Remote(EndKind::Declined),
+        }),
+    );
+    assert!(hub.call_banner().is_none());
+    let heard = log.borrow();
+    // What plays after the end is ticket 03's busy tone; here only the ringback must stop.
+    assert_eq!(
+        heard[..2],
+        [
+            Heard::Play(CallSound::Ringback, DeviceChoice::SystemDefault),
+            Heard::Stop
+        ]
+    );
+    assert!(
+        !heard[2..]
+            .iter()
+            .any(|entry| matches!(entry, Heard::Play(CallSound::Ringback, _)))
+    );
+}
+
+#[test]
+fn with_the_notification_sound_off_the_teams_org_ringback_still_plays() {
+    let (mut hub, account_id, log) = listening_org_hub();
+    hub.set_hub_notification_sound(false).expect("sound off");
+    org_places_a_call(&mut hub, &account_id);
+    org_remote_rings(&mut hub, &account_id);
+    assert_eq!(
+        log.borrow().as_slice(),
+        [Heard::Play(CallSound::Ringback, DeviceChoice::SystemDefault)]
+    );
+}
+
+/// **QuietHours** for Work apply at every hour, whatever the clock says when the test runs.
+fn quiet_hours_all_day(hub: &mut HubController) {
+    hub.config.work_quiet_hours.enabled = true;
+    hub.config.work_quiet_hours.active_start_hour = 9;
+    hub.config.work_quiet_hours.active_end_hour = 9;
+    assert!((0..24).all(|hour| !hub.quiet_allows(ContextKind::Work, hour)));
+}
+
+#[test]
+fn inside_quiet_hours_the_teams_org_ringback_still_plays() {
+    let (mut hub, account_id, log) = listening_org_hub();
+    quiet_hours_all_day(&mut hub);
+    org_places_a_call(&mut hub, &account_id);
+    org_remote_rings(&mut hub, &account_id);
+    assert_eq!(
+        log.borrow().as_slice(),
+        [Heard::Play(CallSound::Ringback, DeviceChoice::SystemDefault)]
+    );
+}
+
+#[test]
+fn with_the_notification_sound_off_inside_quiet_hours_the_teams_org_ringback_still_plays() {
+    let (mut hub, account_id, log) = listening_org_hub();
+    hub.set_hub_notification_sound(false).expect("sound off");
+    quiet_hours_all_day(&mut hub);
+    org_places_a_call(&mut hub, &account_id);
+    org_remote_rings(&mut hub, &account_id);
+    assert_eq!(
+        log.borrow().as_slice(),
+        [Heard::Play(CallSound::Ringback, DeviceChoice::SystemDefault)]
+    );
+}
