@@ -9,7 +9,7 @@ The 183 days are observed, not documented by Microsoft. On 2026-12-07 the Org we
 - **Keep the full archive (ADR-0022):** rejected. The **Hub** showed 153 Org **Conversation**s where the web client showed 21, and the user reads the web client as the truth.
 - **A «Weitere laden…» for chats older than the window:** rejected for now. Nobody asked for it. Teams search still finds old chats.
 - **Count the window from the wall clock:** rejected. For an active user the newest activity is now, so the list is the same. The wall clock made the list depend on the day a test runs, and fixtures with old epochs emptied it. A user idle for six months still sees their last six months instead of an empty list.
-- **Stop walking older pages:** rejected. The walk is cheap, and a **Conversation** that gets a new message comes back into the window without a refresh.
+- **Stop walking older pages:** rejected. The walk was taken to be cheap, and a **Conversation** that gets a new message comes back into the window without a refresh.
 
 ## Consequences
 
@@ -19,3 +19,7 @@ The 183 days are observed, not documented by Microsoft. On 2026-12-07 the Org we
 - Pinned means what the web client shows under Favorites: `properties.favorite` on the chatsvc row, or membership in the CSA folder «Favorites». New Teams writes only the folder. A failed first folder read counts as not pinned; a failed read on a later refresh keeps the last folder read. Neither fails the list.
 - If Microsoft changes its window, the constant changes. It is not a setting.
 - Spec: `docs/specs/conversation-list-web-parity/spec.md`.
+
+## Amendment 2026-12-09: the walk is not cheap
+
+Measured with `scripts/dev/frame-budget.sh`, the walk cost 450–1200 ms per page on the **Hub**'s one-second tick, and every inbox refresh started the recheck walk again: 3–7 s of frozen window every 15 s. The **Hub** still walks the Org archive, but in the background, and takes the whole walk as one result. The recheck that prunes **Conversation**s the **Provider** no longer lists runs at most every five minutes, so such a **Conversation** can stay listed up to five minutes longer. Spec: `docs/specs/network-off-the-hub-tick/spec.md`.
