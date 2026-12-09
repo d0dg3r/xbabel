@@ -179,28 +179,52 @@ impl XbabelHubView {
                     ),
             )
     }
+    /// One sync: the calendar fetch and the mail fetch run side by side in the background.
+    /// The Hub applies each result when it lands and counts the sync as running until both
+    /// have landed.
     pub(crate) fn trigger_sync(&mut self, cx: &mut Context<Self>) {
-        if self.sync_in_flight {
+        let Some(start) = self.hub.begin_hub_sync(Utc::now().timestamp()) else {
             return;
-        }
-        self.sync_in_flight = true;
+        };
         self.hub.refresh_teams_graph_tokens();
-        let config_snapshot: HubConfig = self.hub.config().clone();
-        let now_secs = Utc::now().timestamp();
+        let now_secs = start.now_epoch_secs;
+        let calendar_sources = start.calendar_sources;
+        let address_book_sources = start.address_book_sources;
+        let mail_sources = start.mail_sources;
+
+        cx.spawn(async move |this, cx| {
+            let fetched = cx
+                .background_executor()
+                .spawn(async move {
+                    let secrets = OsKeyringSecretStore;
+                    xbabel_mail::fetch_person_mail(
+                        &address_book_sources,
+                        &mail_sources,
+                        &secrets,
+                        now_secs,
+                        None,
+                        None,
+                    )
+                })
+                .await;
+            let _ = this.update(cx, |view, cx| {
+                if let Some(notice) = view.hub.apply_mail_sync(fetched, now_secs) {
+                    view.onboarding_status = Some(onboarding_notice(notice, false));
+                }
+                cx.notify();
+            });
+        })
+        .detach();
 
         cx.spawn(async move |this, cx| {
             let first = cx
                 .background_executor()
                 .spawn({
-                    let config_snapshot = config_snapshot.clone();
+                    let calendar_sources = calendar_sources.clone();
                     async move {
                         let secrets = OsKeyringSecretStore;
                         let _ = &secrets as &dyn SecretStore;
-                        fetch_all_enabled_sources(
-                            &config_snapshot.calendar_sources,
-                            &secrets,
-                            now_secs,
-                        )
+                        fetch_all_enabled_sources(&calendar_sources, &secrets, now_secs)
                     }
                 })
                 .await;
@@ -217,11 +241,7 @@ impl XbabelHubView {
                     .spawn(async move {
                         let secrets = OsKeyringSecretStore;
                         let _ = &secrets as &dyn SecretStore;
-                        fetch_all_enabled_sources(
-                            &config_snapshot.calendar_sources,
-                            &secrets,
-                            now_secs,
-                        )
+                        fetch_all_enabled_sources(&calendar_sources, &secrets, now_secs)
                     })
                     .await
             } else {
@@ -229,19 +249,9 @@ impl XbabelHubView {
             };
 
             let _ = this.update(cx, |view, cx| {
-                view.sync_in_flight = false;
                 let _ = view
                     .hub
-                    .apply_fetched_sync(events, synced, errors, now_secs);
-                let mail_report = view.hub.sync_person_mail_now(now_secs);
-                if !mail_report.errors.is_empty() {
-                    let first = &mail_report.errors[0];
-                    view.onboarding_status = Some(onboarding_notice(
-                        view.hub
-                            .settings_mail_sync_notice(&first.message, &first.source_name),
-                        false,
-                    ));
-                }
+                    .apply_calendar_sync(events, synced, errors, now_secs);
                 view.poll_and_notify_reminders(cx);
                 cx.notify();
             });
