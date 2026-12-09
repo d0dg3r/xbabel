@@ -134,6 +134,8 @@ Die folgenden Bereiche sind im **Hub** bereits mit Fundament/Regelwerk umgesetzt
 - [ ] `[P2]` **Nextcloud-Talk-Tiefe** — Dateien, Reaktionen, Bearbeiten, OIDC-/Loopback-Login und natives Talk-VoIP ([work-chats-nextcloud-talk](specs/work-chats-nextcloud-talk/spec.md))
 
 ### UI, Themes, Layout & Settings
+- [ ] `[P1]` **Obsidian Craft Pass 2** — Alle übrigen Screens auf **Today**-/Cockpit-Niveau: Chat-Detail mit Icon-Kopfzeile, «Du» als eigener Absender, eingeklappte lange Nachrichten; Kanal-Filter, gemeinsame Zeilenkarte, Neuer-Chat-Karte; Calls-Spalte, Drafts-Kopf; Kalender-Kopf, -Inspector, -Agenda und Editor in der rechten Spalte; Personen-Formular mit Adressbuch-Hinweis; Settings mit Schalter, Breite und Klartext-Chips; keine Glossar-IDs und rohen IDs mehr in sichtbarem Text ([obsidian-craft-pass-2](specs/obsidian-craft-pass-2/spec.md))
+- [ ] `[P1]` **Kalender-Raster** — Tagesansicht mit Zeitachse, Monatszellen ohne Kollaps und Versatz, Wochenraster über die volle Höhe. Noch ohne Spec — vor Umsetzung `/grill-with-docs` → `/to-spec`.
 - [x] `[P1]` **Obsidian-Craft-Feinschliff für restliche Haupt-Screens** — Personen, Kalender, Chats/Gruppen/Kanäle und Settings auf **Today**-/Cockpit-Niveau ([obsidian-remaining-screens](specs/obsidian-remaining-screens/spec.md))
 - [ ] `[P2]` **Echte Profilbilder (Welle 2: Matrix, Slack, Nextcloud Talk)** — Weitere Provider (`mxc://`, Slack `image_72`/Team-Icons, OCS-Avatare) an die bestehende `AvatarCache`-Pipeline anbinden ([avatars-and-channel-logos](specs/avatars-and-channel-logos/spec.md))
 - [ ] `[P3]` **Light Theme** — Helles Theme auf denselben semantischen Obsidian-Craft-Token-Rollen ([hub-obsidian-craft](specs/hub-obsidian-craft/spec.md), [ADR-0025](adr/0025-obsidian-craft-surface-system.md))

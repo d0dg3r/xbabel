@@ -58,6 +58,7 @@ Current specs:
 - [Jitsi Meeting as a Native Call](jitsi-native-call/spec.md)
 - [Network Work Leaves the Hub Tick](network-off-the-hub-tick/spec.md)
 - [Network Work Leaves the UI Callbacks](network-off-the-ui-callbacks/spec.md)
+- [Obsidian Craft Pass 2](obsidian-craft-pass-2/spec.md) (`ready-for-agent`)
 - [Call Tones](call-tones/spec.md) (`ready-for-agent`)
 
 See [docs/agents/issue-tracker.md](../agents/issue-tracker.md) for status conventions.
