@@ -23,10 +23,7 @@ mod ui_people;
 mod ui_settings;
 mod ui_stage;
 
-use chrono::{
-    DateTime, Datelike, Duration, Local, NaiveDate, NaiveDateTime, NaiveTime, TimeZone, Timelike,
-    Utc, Weekday,
-};
+use chrono::{DateTime, Datelike, Duration, Local, NaiveDate, NaiveTime, Timelike, Utc, Weekday};
 use controller::{
     CalendarView, CdpGraphProbe, HubController, HubOpenMode, HubSection, HubTextSize,
     InterfaceLanguage, MeetingLinkChoice, OnboardingProviderKind, PaletteItem, PaletteOutcome,
