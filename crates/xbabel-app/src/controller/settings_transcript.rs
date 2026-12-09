@@ -369,10 +369,9 @@ mod tests {
     }
 
     #[test]
-    fn ui_settings_draws_transkription_and_main_opens_the_file_chooser() {
+    fn ui_settings_draws_transkription_and_opens_the_file_chooser() {
         let studio = include_str!("../ui_settings/studio.rs");
         let pages = include_str!("../ui_settings/pages.rs");
-        let main = include_str!("../main.rs");
         assert!(studio.contains("self.transcription_page(identified, cx)"));
         for call in [
             "hub.set_transcription_enabled(",
@@ -386,7 +385,7 @@ mod tests {
         ] {
             assert!(pages.contains(call), "pages.rs does not call {call}");
         }
-        assert!(main.contains("cx.prompt_for_paths("));
-        assert!(main.contains("view.hub.take_transcript_path(pick, path)"));
+        assert!(pages.contains("cx.prompt_for_paths("));
+        assert!(pages.contains("view.hub.take_transcript_path(pick, path)"));
     }
 }
