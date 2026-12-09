@@ -48,6 +48,8 @@ pub(crate) struct CallTranscripts {
     jobs: Vec<Job>,
     waiting: Vec<WaitingRun>,
     stored: Vec<Transcript>,
+    /// **Account** and **Conversation** of each **Transcript** stored since the last notice.
+    ready: Vec<(AccountId, String)>,
     /// The **Call** whose «Startmodus» is applied: its **Account** and start.
     start_mode_call: Option<(AccountId, Option<i64>)>,
 }
@@ -63,6 +65,7 @@ impl CallTranscripts {
             jobs: Vec::new(),
             waiting: Vec::new(),
             stored,
+            ready: Vec::new(),
             start_mode_call: None,
         }
     }
@@ -317,6 +320,10 @@ impl HubController {
         };
         if let Ok(id) = self.store.save_transcript(&transcript) {
             transcript.id = id;
+            self.call_transcripts.ready.push((
+                transcript.account_id.clone(),
+                transcript.conversation_id.clone(),
+            ));
             self.call_transcripts.stored.push(transcript);
         }
     }
@@ -476,8 +483,12 @@ fn transcribe_sides(
 }
 
 mod consent;
+mod ready;
 pub use consent::TranscriptConsentView;
+pub use ready::TranscriptReadyNotice;
 #[cfg(test)]
 pub(crate) mod fixture;
 #[cfg(test)]
 mod tests;
+#[cfg(test)]
+mod ready_tests;

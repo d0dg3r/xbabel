@@ -96,6 +96,14 @@ impl HubController {
         }
     }
 
+    /// The desktop notice when a **Transcript** is stored.
+    pub(crate) fn transcript_ready_summary(&self) -> &'static str {
+        match self.interface_language {
+            InterfaceLanguage::German => "Transkript bereit",
+            InterfaceLanguage::English => "Transcript ready",
+        }
+    }
+
     /// Starts the speech run of a **Call** that waits («Nur auf Klick»).
     pub(crate) fn transcript_write_now_label(&self) -> &'static str {
         match self.interface_language {
