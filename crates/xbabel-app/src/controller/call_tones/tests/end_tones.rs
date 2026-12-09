@@ -113,3 +113,149 @@ fn a_teams_org_call_the_user_cancels_before_it_connects_asks_for_no_sound() {
         ]
     );
 }
+
+/// The other side answers the Teams Org **Call**.
+fn org_connects(hub: &mut HubController, account_id: &AccountId) {
+    org_reports(
+        hub,
+        account_id,
+        CallUpdate::State(EngineState::Connected {
+            since: std::time::Instant::now(),
+        }),
+    );
+    assert_eq!(
+        hub.call_banner().map(|banner| banner.state),
+        Some(CallState::Connected)
+    );
+}
+
+#[test]
+fn a_connected_teams_org_call_the_other_side_hangs_up_asks_for_the_end_tone() {
+    let (mut hub, account_id, log) = listening_org_hub();
+    hub.set_hub_call_speaker(DeviceChoice::Device("spk-usb".into()))
+        .expect("save speaker");
+    org_places_a_call(&mut hub, &account_id);
+    org_connects(&mut hub, &account_id);
+    org_ends(&mut hub, &account_id, EndReason::Remote(EndKind::Normal));
+    assert_eq!(
+        log.borrow().as_slice(),
+        [Heard::Play(
+            CallSound::EndTone,
+            DeviceChoice::Device("spk-usb".into())
+        )]
+    );
+}
+
+#[test]
+fn the_end_tone_plays_its_three_pips_once() {
+    let (mut hub, account_id, _) = listening_org_hub();
+    let playbacks = Rc::new(RefCell::new(Vec::new()));
+    hub.install_computer_call_devices(Box::new(RecordingComputer {
+        playbacks: Rc::clone(&playbacks),
+    }));
+    org_places_a_call(&mut hub, &account_id);
+    org_connects(&mut hub, &account_id);
+    org_ends(&mut hub, &account_id, EndReason::Remote(EndKind::Normal));
+    let playbacks = playbacks.borrow();
+    let end = playbacks.last().expect("end tone");
+    assert_eq!(end.sound, CallSound::EndTone);
+    assert!(!end.repeats);
+}
+
+#[test]
+fn a_connected_teams_org_call_the_user_hangs_up_in_the_engine_asks_for_the_end_tone() {
+    let (mut hub, account_id, log) = listening_org_hub();
+    org_places_a_call(&mut hub, &account_id);
+    org_connects(&mut hub, &account_id);
+    org_ends(&mut hub, &account_id, EndReason::LocalHangup);
+    assert_eq!(
+        log.borrow().as_slice(),
+        [Heard::Play(CallSound::EndTone, DeviceChoice::SystemDefault)]
+    );
+}
+
+/// The live Teams Org adapter. The returned channel ends stay with the test so it stays open.
+fn attach_org_provider(
+    hub: &mut HubController,
+    account_id: &AccountId,
+) -> (
+    tokio::sync::mpsc::UnboundedReceiver<xbabel_core::CallCommand>,
+    tokio::sync::mpsc::UnboundedSender<xbabel_core::CallEvent>,
+) {
+    let (commands, engine_commands) = tokio::sync::mpsc::unbounded_channel();
+    let (engine_events, events) = tokio::sync::mpsc::unbounded_channel();
+    hub.attach_call_provider(Box::new(
+        xbabel_teams::org_call::TeamsOrgLiveCallProvider::new(account_id.clone(), commands, events),
+    ));
+    (engine_commands, engine_events)
+}
+
+#[test]
+fn hanging_up_a_connected_teams_org_call_in_the_hub_asks_for_the_end_tone_once() {
+    let (mut hub, account_id, log) = listening_org_hub();
+    let _engine = attach_org_provider(&mut hub, &account_id);
+    org_places_a_call(&mut hub, &account_id);
+    org_connects(&mut hub, &account_id);
+    hub.hangup_call(&account_id).expect("hang up");
+    // The engine confirms the hang-up afterwards.
+    org_ends(&mut hub, &account_id, EndReason::LocalHangup);
+    assert_eq!(
+        log.borrow().as_slice(),
+        [Heard::Play(CallSound::EndTone, DeviceChoice::SystemDefault)]
+    );
+}
+
+#[test]
+fn a_connected_teams_org_call_that_drops_asks_for_the_end_tone() {
+    let (mut hub, account_id, log) = listening_org_hub();
+    org_places_a_call(&mut hub, &account_id);
+    org_connects(&mut hub, &account_id);
+    org_ends(&mut hub, &account_id, EndReason::Dropped);
+    assert_eq!(
+        log.borrow().as_slice(),
+        [Heard::Play(CallSound::EndTone, DeviceChoice::SystemDefault)]
+    );
+}
+
+#[test]
+fn a_connected_teams_org_call_that_ends_for_another_reason_asks_for_the_end_tone() {
+    let (mut hub, account_id, log) = listening_org_hub();
+    org_places_a_call(&mut hub, &account_id);
+    org_connects(&mut hub, &account_id);
+    org_ends(&mut hub, &account_id, EndReason::Remote(EndKind::Removed));
+    assert_eq!(
+        log.borrow().as_slice(),
+        [Heard::Play(CallSound::EndTone, DeviceChoice::SystemDefault)]
+    );
+}
+
+#[test]
+fn leaving_a_connected_teams_org_meeting_asks_for_the_end_tone() {
+    let (mut hub, account_id, log) = listening_org_hub();
+    let _engine = attach_org_provider(&mut hub, &account_id);
+    hub.cached_events.push(UnifiedEvent {
+        id: "townhall".into(),
+        title: "Townhall".into(),
+        start_epoch_secs: 10,
+        end_epoch_secs: 20,
+        source_accounts: vec![account_id.clone()],
+        meeting_links: vec![MeetingLink {
+            platform: MeetingPlatform::Teams,
+            url: "https://teams.microsoft.com/l/meetup-join/org-room".into(),
+        }],
+        ..UnifiedEvent::default()
+    });
+    hub.join_event_meeting("townhall", 11)
+        .expect("Teams Org meeting joins as a Call");
+    org_reports(
+        &mut hub,
+        &account_id,
+        CallUpdate::State(EngineState::Connecting),
+    );
+    org_connects(&mut hub, &account_id);
+    hub.hangup_call(&account_id).expect("leave the meeting");
+    assert_eq!(
+        log.borrow().as_slice(),
+        [Heard::Play(CallSound::EndTone, DeviceChoice::SystemDefault)]
+    );
+}

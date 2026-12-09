@@ -13,6 +13,8 @@ pub enum CallSound {
     /// The CEPT busy tone after an outgoing **Call** that never connected was declined,
     /// not answered, or could not reach the other side. It plays three cycles once.
     BusyTone,
+    /// Three short 425 Hz pips after a connected **Call** ended, whoever hung up.
+    EndTone,
 }
 
 /// What the call-sound model remembers between two looks at the **Call**.
@@ -80,13 +82,18 @@ impl CallSound {
                 let half = (CALL_SOUND_RATE / 2) as usize;
                 cept_cycle(half, half).repeat(3)
             }
+            // Three pips: 425 Hz, 0.15 s on, 0.15 s off.
+            Self::EndTone => {
+                let pip = (CALL_SOUND_RATE / 20 * 3) as usize;
+                cept_cycle(pip, pip).repeat(3)
+            }
         }
     }
 
     fn repeats(self) -> bool {
         match self {
             Self::Ringtone | Self::Ringback => true,
-            Self::BusyTone => false,
+            Self::BusyTone | Self::EndTone => false,
         }
     }
 }
@@ -141,6 +148,9 @@ impl HubController {
             (CallState::Dialing, Some(Declined | NoAnswer | Unavailable)) => {
                 Some(CallSound::BusyTone)
             }
+            // Whoever hung up and whyever it dropped. A hang-up in the **Hub** ends the **Call**
+            // before any end kind arrives.
+            (CallState::Connected, _) => Some(CallSound::EndTone),
             _ => None,
         }
     }
