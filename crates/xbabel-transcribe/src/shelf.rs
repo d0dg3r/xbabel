@@ -77,6 +77,16 @@ impl ModelShelf {
         Arc::clone(&self.hasher)
     }
 
+    /// Records the digest of a file the **Hub** already checked, so it is not read again.
+    pub fn remember(&self, file: &Path, sha256: &str) {
+        let Ok(meta) = std::fs::metadata(file) else {
+            return;
+        };
+        let stamp = (meta.len(), meta.modified().ok());
+        let mut digests = self.digests.lock().unwrap_or_else(|err| err.into_inner());
+        digests.insert(file.to_path_buf(), (stamp, sha256.to_string()));
+    }
+
     fn digest(&self, file: &Path) -> std::io::Result<String> {
         let meta = std::fs::metadata(file)?;
         let stamp = (meta.len(), meta.modified().ok());

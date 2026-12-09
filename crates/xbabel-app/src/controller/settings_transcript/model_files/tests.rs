@@ -147,3 +147,10 @@ fn a_running_download_shows_laedt_with_its_progress() {
     let mut download = download_of(SMALL_Q5_1_SHA256, roomy_computer());
     settle_on(&mut download.hub, "lädt 40 %");
 }
+
+#[test]
+fn a_download_with_the_right_hash_reports_bereit() {
+    let mut download = download_of(SMALL_Q5_1_SHA256, roomy_computer());
+    download.release.send(()).expect("release");
+    settle_on(&mut download.hub, "bereit");
+}

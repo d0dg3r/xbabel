@@ -126,7 +126,30 @@ impl HubController {
 
     /// Applies finished downloads. `true` while something runs, so the shell repaints.
     pub fn poll_transcript_models(&mut self) -> bool {
-        !self.transcript_models.downloads.is_empty()
+        let running = !self.transcript_models.downloads.is_empty();
+        let models: Vec<TranscriptModel> =
+            self.transcript_models.downloads.keys().copied().collect();
+        for model in models {
+            let end = self.transcript_models.downloads[&model]
+                .end
+                .lock()
+                .unwrap_or_else(|err| err.into_inner())
+                .take();
+            let Some(end) = end else {
+                continue;
+            };
+            self.transcript_models.downloads.remove(&model);
+            if let DownloadEnd::Ready { file, sha256 } = end {
+                self.transcript_models.shelf.remember(&file, &sha256);
+            }
+        }
+        running
+    }
+
+    /// The file of `model` in the model folder, when it is there.
+    pub(super) fn transcript_folder_file(&self, model: TranscriptModel) -> Option<PathBuf> {
+        let file = self.transcript_model_folder().join(model.file_name());
+        file.is_file().then_some(file)
     }
 
     /// Tests swap the downloader for a stand-in that never touches the network.

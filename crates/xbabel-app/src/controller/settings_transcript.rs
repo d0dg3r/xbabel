@@ -62,7 +62,7 @@ impl HubController {
             .collect()
     }
 
-    /// Where the file of `model` is: a refused pick first, then the file in use.
+    /// Where the file of `model` is: a refused pick first, then a picked file, then the folder.
     pub(super) fn transcript_model_file(&self, model: TranscriptModel) -> Option<PathBuf> {
         if let Some(refused) = self.transcript_models.refused_picks.get(&model) {
             return Some(refused.clone());
@@ -73,6 +73,7 @@ impl HubController {
             .iter()
             .find(|file| file.model == model.id())
             .map(|file| file.path.clone())
+            .or_else(|| self.transcript_folder_file(model))
     }
 
     /// The status of `model`, read from its file now.
