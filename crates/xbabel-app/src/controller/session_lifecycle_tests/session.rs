@@ -448,60 +448,6 @@ fn slack_matrix_and_talk_attach_without_chromium() {
 }
 
 #[test]
-fn lifetime_invalid_outlook_sync_renews_the_graph_token_in_the_secret_store() {
-    let store = SqliteHubStore::open_in_memory().expect("store");
-    let mut hub = HubController::boot_with_secrets(
-        HubConfig::default(),
-        None,
-        Box::new(store),
-        Box::new(InMemorySecretStore::default()),
-    )
-    .expect("boot");
-    hub.add_teams_account("Arbeit", TeamsAccountKind::Org, ContextKind::Work)
-        .expect("teams");
-    let account_id = hub.teams_session_specs()[0].account_id.clone();
-    hub.config.calendar_sources.push(CalendarSourceConfig {
-        id: "cal-1".into(),
-        account_id: account_id.clone(),
-        kind: CalendarSourceKind::OutlookTeams,
-        context: ContextKind::Work,
-        name: "Tresorhaus Berlin Calendar".into(),
-        color_hex: "#60A5FA".into(),
-        enabled: true,
-        writable: false,
-        url: "https://graph.microsoft.com/v1.0/me/calendars/primary".into(),
-        username: None,
-    });
-    hub.secrets_mut()
-        .set_secret(
-            &xbabel_core::outlook_graph_secret_key(&account_id),
-            "stale-graph-token",
-        )
-        .expect("stale");
-
-    struct FreshGraphProbe;
-    impl TeamsGraphProbe for FreshGraphProbe {
-        fn graph_token(&mut self, _account_id: &AccountId, _port: u16) -> Option<String> {
-            Some("fresh-graph-token".into())
-        }
-    }
-    hub.set_teams_graph_probe(Box::new(FreshGraphProbe));
-    hub.live_ports.insert(account_id.clone(), 19_290);
-
-    let renewed = hub.renew_graph_tokens_after_outlook_lifetime_errors(&[SourceSyncError {
-        source_id: "cal-1".into(),
-        source_name: "Tresorhaus Berlin Calendar".into(),
-        message: "Outlook calendarView HTTP 401: {\"error\":{\"code\":\"InvalidAuthenticationToken\",\"message\":\"Invalid token lifetime.\"}}".into(),
-    }]);
-    assert_eq!(renewed, 1);
-    let stored = hub
-        .secrets()
-        .get_secret(&xbabel_core::outlook_graph_secret_key(&account_id))
-        .expect("secret read");
-    assert_eq!(stored.as_deref(), Some("fresh-graph-token"));
-}
-
-#[test]
 fn running_session_stores_graph_token_only_in_the_secret_store() {
     let dir = tempfile::tempdir().expect("dir");
     let cfg_path = dir.path().join("config.toml");

@@ -55,6 +55,7 @@ impl HubController {
         now_epoch_secs: i64,
     ) -> Result<SyncReport, StoreError> {
         self.hub_sync.calendar_pending = false;
+        self.renew_graph_tokens_after_outlook_lifetime_errors(&errors);
         self.apply_fetched_sync(events, synced_sources, errors, now_epoch_secs)
     }
 
