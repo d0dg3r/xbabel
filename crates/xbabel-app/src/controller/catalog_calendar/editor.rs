@@ -22,6 +22,17 @@ pub struct CalendarEditor {
     date: NaiveDate,
     /// The first day of the month the mini month shows.
     shown_month: NaiveDate,
+    /// The **CalendarSource** a new **UnifiedEvent** is saved into.
+    target_source_id: Option<String>,
+}
+
+/// One writable **CalendarSource** a new **UnifiedEvent** can be saved into.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct EditorTargetSource {
+    pub id: String,
+    pub name: String,
+    pub color_hex: String,
+    pub chosen: bool,
 }
 
 /// One day cell of the editor's mini month.
@@ -85,12 +96,14 @@ impl HubController {
 
     /// «+ New event»: the right column switches to the editor for a new **UnifiedEvent**.
     pub fn begin_new_event(&mut self) {
-        let date = self.anchor_date();
-        self.calendar_editor = Some(CalendarEditor {
-            editing_event_id: None,
-            date,
-            shown_month: first_of_month(date),
-        });
+        self.open_calendar_editor(None, self.anchor_date());
+    }
+
+    /// An accepted calendar **DraftProposal** or a picked slot: the editor opens prefilled,
+    /// on the day the prefill starts.
+    pub fn begin_prefilled_event(&mut self, prefill: &EventEditorPrefill) {
+        let date = local_day(prefill.start_epoch_secs).unwrap_or(self.anchor_date());
+        self.open_calendar_editor(prefill.event_id.clone(), date);
     }
 
     /// «Edit event»: the right column switches to the editor for the selected, writable
@@ -99,14 +112,31 @@ impl HubController {
         let Some(event) = self.selected_event().filter(|ev| !ev.read_only) else {
             return false;
         };
+        let editing = Some(event.id.clone());
         let date = local_day(event.start_epoch_secs).unwrap_or(self.anchor_date());
-        self.calendar_editor = Some(CalendarEditor {
-            editing_event_id: Some(event.id.clone()),
-            date,
-            shown_month: first_of_month(date),
-        });
+        self.open_calendar_editor(editing, date);
         true
     }
+
+    /// A new **UnifiedEvent** preselects the default **CalendarSource** of the active
+    /// **Context**; an edited one keeps its calendars.
+    fn open_calendar_editor(&mut self, editing_event_id: Option<String>, date: NaiveDate) {
+        let target_source_id = if editing_event_id.is_none() {
+            self.resolve_write_targets(None, &[])
+                .into_iter()
+                .next()
+                .map(|source| source.id)
+        } else {
+            None
+        };
+        self.calendar_editor = Some(CalendarEditor {
+            editing_event_id,
+            date,
+            shown_month: first_of_month(date),
+            target_source_id,
+        });
+    }
+
 
     /// The mini month of the open editor, `None` while the inspector shows.
     pub fn editor_mini_month(&self) -> Option<EditorMiniMonth> {
@@ -158,9 +188,13 @@ impl HubController {
     /// Save: writes the **UnifiedEvent** on the day picked in the mini month, then the right
     /// column shows the inspector of the saved **UnifiedEvent**. On an error the editor stays.
     pub fn save_event_editor(&mut self, form: EditorForm) -> Result<UnifiedEvent, StoreError> {
-        let (editing, date) = match &self.calendar_editor {
-            Some(editor) => (editor.editing_event_id.clone(), editor.date),
-            None => (None, self.anchor_date()),
+        let (editing, date, target) = match &self.calendar_editor {
+            Some(editor) => (
+                editor.editing_event_id.clone(),
+                editor.date,
+                editor.target_source_id.clone(),
+            ),
+            None => (None, self.anchor_date(), None),
         };
         let start_epoch_secs = local_epoch(date, form.start);
         let end_epoch_secs = local_epoch(date, form.end).max(start_epoch_secs + 300);
@@ -176,11 +210,43 @@ impl HubController {
         };
         let saved = match editing {
             Some(id) => self.update_event(&id, draft)?,
-            None => self.create_event(draft)?,
+            None => self.create_event_into(draft, target.as_deref())?,
         };
         self.calendar_editor = None;
         self.select_event(&saved.id);
         Ok(saved)
+    }
+
+    /// The target choice of a new **UnifiedEvent**: every enabled, writable **CalendarSource**
+    /// of the active **Context**, the chosen one marked. Empty while editing or closed.
+    pub fn editor_target_sources(&self) -> Vec<EditorTargetSource> {
+        let Some(editor) = self
+            .calendar_editor
+            .as_ref()
+            .filter(|ed| ed.editing_event_id.is_none())
+        else {
+            return Vec::new();
+        };
+        self.writable_sources_for_active_context()
+            .into_iter()
+            .map(|source| EditorTargetSource {
+                id: source.id.clone(),
+                name: source.name.clone(),
+                color_hex: source.color_hex.clone(),
+                chosen: editor.target_source_id.as_deref() == Some(source.id.as_str()),
+            })
+            .collect()
+    }
+
+    /// A click on a calendar of the target choice: the new **UnifiedEvent** goes there.
+    pub fn choose_editor_target_source(&mut self, source_id: &str) {
+        let offered = self
+            .writable_sources_for_active_context()
+            .iter()
+            .any(|source| source.id == source_id);
+        if let Some(editor) = self.calendar_editor.as_mut().filter(|_| offered) {
+            editor.target_source_id = Some(source_id.to_string());
+        }
     }
 
     /// «Neuer Termin» / «Termin bearbeiten» over the open editor.
@@ -190,6 +256,7 @@ impl HubController {
             _ => self.calendar_editor_new(),
         }
     }
+
 
     /// Cancel: the right column shows the inspector of the selected **UnifiedEvent** again.
     pub fn cancel_event_editor(&mut self) {
@@ -394,5 +461,83 @@ mod tests {
             start,
             day(2026, 6, 20).and_hms_opt(10, 0, 0).expect("time")
         );
+    }
+
+    /// Two writable work calendars, «Team» the work default, in the work **Context**.
+    fn hub_with_work_default_team() -> HubController {
+        let mut hub = hub_with(HubConfig {
+            calendar_sources: vec![
+                source("src-arbeit", ContextKind::Work, "Arbeit"),
+                source("src-team", ContextKind::Work, "Team"),
+            ],
+            work_default_calendar_id: Some("src-team".into()),
+            ..HubConfig::default()
+        });
+        hub.set_context_filter(ContextFilter::Work);
+        hub
+    }
+
+    #[test]
+    fn new_event_preselects_the_default_calendar_of_the_active_context() {
+        let mut hub = hub_with_work_default_team();
+        hub.begin_new_event();
+        let chosen: Vec<_> = hub
+            .editor_target_sources()
+            .into_iter()
+            .filter(|source| source.chosen)
+            .map(|source| source.name)
+            .collect();
+        assert_eq!(chosen, vec!["Team".to_string()]);
+    }
+
+    #[test]
+    fn target_choice_lists_only_enabled_writable_calendars() {
+        let mut hub = hub_with(HubConfig {
+            calendar_sources: vec![
+                source("src-arbeit", ContextKind::Work, "Arbeit"),
+                CalendarSourceConfig {
+                    enabled: false,
+                    ..source("src-off", ContextKind::Work, "Aus")
+                },
+                CalendarSourceConfig {
+                    writable: false,
+                    ..source("src-feed", ContextKind::Work, "Feiertage")
+                },
+            ],
+            ..HubConfig::default()
+        });
+        hub.begin_new_event();
+        let names: Vec<_> = hub
+            .editor_target_sources()
+            .into_iter()
+            .map(|source| source.name)
+            .collect();
+        assert_eq!(names, vec!["Arbeit".to_string()]);
+    }
+
+    #[test]
+    fn new_event_is_saved_into_the_calendar_the_user_chose() {
+        let mut hub = hub_with_work_default_team();
+        hub.begin_new_event();
+        hub.choose_editor_target_source("src-arbeit");
+        let saved = hub.save_event_editor(review_form()).expect("saved");
+        assert_eq!(saved.source_ids, vec!["src-arbeit".to_string()]);
+    }
+
+    #[test]
+    fn prefilled_event_opens_the_editor_on_the_day_of_its_start() {
+        let mut hub = hub();
+        hub.set_anchor_date(day(2026, 6, 1));
+        hub.begin_prefilled_event(&EventEditorPrefill {
+            event_id: None,
+            title: "Sync".into(),
+            start_epoch_secs: 1_781_490_600,
+            end_epoch_secs: 1_781_492_400,
+            description: None,
+            location: None,
+            attendee_email: None,
+        });
+        assert_eq!(hub.calendar_right_column(), CalendarRightColumn::Editor);
+        assert_eq!(hub.editor_date(), Some(day(2026, 6, 15)));
     }
 }

@@ -5,7 +5,7 @@ mod agenda;
 mod editor;
 mod inspector;
 pub use agenda::AgendaRow;
-pub use editor::{CalendarEditor, CalendarRightColumn, EditorForm};
+pub use editor::{CalendarEditor, CalendarRightColumn, EditorForm, EditorTargetSource};
 pub use inspector::EventInspector;
 
 impl HubController {
