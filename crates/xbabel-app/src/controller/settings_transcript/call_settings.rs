@@ -92,4 +92,16 @@ impl HubController {
         self.config.transcription.request_language = stored;
         self.persist_config()
     }
+
+    /// The request exactly as the others will read it, with a stand-in for the **Account** name.
+    pub fn transcript_request_preview(&self) -> String {
+        let name = match self.interface_language {
+            InterfaceLanguage::German => "<Account-Name>",
+            InterfaceLanguage::English => "<Account name>",
+        };
+        self.transcript_consent_request(name, self.transcript_request_language())
+    }
 }
+
+#[cfg(test)]
+mod tests;
