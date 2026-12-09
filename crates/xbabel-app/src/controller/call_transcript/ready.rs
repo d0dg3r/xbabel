@@ -25,6 +25,9 @@ impl HubController {
             .find(|account| account.id == account_id)
             .map_or(ContextKind::Work, |account| account.context);
         let _ = (context, local_hour);
+        if !self.hub_notification_sound() {
+            return None;
+        }
         let body = self
             .conversation_for(&conversation_id)
             .map(|conversation| conversation.title.clone())

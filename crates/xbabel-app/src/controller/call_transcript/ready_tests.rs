@@ -20,3 +20,13 @@ fn a_stored_transcript_raises_transkript_bereit_outside_quiet_hours() {
         Some("Transkript bereit")
     );
 }
+
+#[test]
+fn notifications_off_raise_no_transkript_bereit() {
+    let mut call = in_call(ungated());
+    call.hub
+        .set_hub_notification_sound(false)
+        .expect("notifications off");
+    written(&mut call);
+    assert_eq!(call.hub.take_transcript_ready_notice(12), None);
+}
