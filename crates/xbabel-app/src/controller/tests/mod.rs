@@ -826,6 +826,7 @@ mod calls;
 mod calls_2;
 mod chats;
 mod chats_2;
+mod conversation_shell;
 mod hub;
 mod hub_2;
 mod hub_3;

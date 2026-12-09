@@ -203,7 +203,9 @@ impl XbabelHubView {
                                     .font_family("JetBrains Mono")
                                     .text_size(px(11.))
                                     .text_color(text_muted)
-                                    .when(header.key_hint_truncates, |hint| hint.min_w_0().truncate())
+                                    .when(header.key_hint_truncates, |hint| {
+                                        hint.min_w_0().truncate()
+                                    })
                                     .child(self.hub.palette_key_hint()),
                             ),
                     )

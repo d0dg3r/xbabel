@@ -20,10 +20,8 @@ fn palette_header_shell_keeps_the_surface_gap_between_title_and_key_hint() {
 
 #[test]
 fn palette_header_shell_truncates_the_key_hint_and_keeps_the_title_whole() {
-    assert!(calls(
-        PALETTE,
-        ".when(header.key_hint_truncates, |hint| hint.min_w_0().truncate())"
-    ));
+    assert!(calls(PALETTE, ".when(header.key_hint_truncates, |hint|"));
+    assert!(calls(PALETTE, "hint.min_w_0().truncate()"));
     assert!(calls(
         PALETTE,
         ".when(header.key_hint_truncates, |title| title.flex_shrink_0())"

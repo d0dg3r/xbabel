@@ -450,10 +450,7 @@ impl XbabelHubView {
                                         .child(Self::shell_text(meta, chip_label)),
                                 );
                             }
-                            xbabel_core::MessagePart::AdaptiveCard {
-                                card_id,
-                                content_json,
-                            } => {
+                            xbabel_core::MessagePart::AdaptiveCard { content_json, .. } => {
                                 let lines = summarize_adaptive_card(content_json);
                                 let mut card_box = v_flex()
                                     .gap(px(4.))
@@ -465,8 +462,10 @@ impl XbabelHubView {
                                     .border_1()
                                     .border_color(border_default);
                                 if lines.is_empty() {
-                                    card_box = card_box
-                                        .child(Self::shell_text(meta, format!("Card · {card_id}")));
+                                    card_box = card_box.child(Self::shell_text(
+                                        meta,
+                                        self.hub.chats_adaptive_card_fallback(),
+                                    ));
                                 } else {
                                     for (idx, text) in lines.into_iter().enumerate() {
                                         card_box = card_box.child(
