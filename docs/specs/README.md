@@ -55,6 +55,7 @@ Current specs:
 - [Google Sign-In from the Notice](google-sign-in-from-the-notice/spec.md)
 - [Presence Publication to Teams Org](presence-publication/spec.md)
 - [Obsidian Craft Pass for the Remaining Main Screens](obsidian-remaining-screens/spec.md)
+- [Jitsi Meeting as a Native Call](jitsi-native-call/spec.md)
 - [Network Work Leaves the Hub Tick](network-off-the-hub-tick/spec.md) (`ready-for-agent`)
 
 See [docs/agents/issue-tracker.md](../agents/issue-tracker.md) for status conventions.

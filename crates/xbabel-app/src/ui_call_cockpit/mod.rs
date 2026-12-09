@@ -1,5 +1,7 @@
-mod dial;
+pub(crate) mod dial;
+pub(crate) mod jitsi_wait;
 mod media;
+mod tile_marks;
 mod widgets;
 
 use super::*;
@@ -303,6 +305,9 @@ mod tests {
             image: None,
             video_key: VideoKey::Participant("8:orgid:ada".into()),
             has_video: true,
+            muted: None,
+            dominant_speaker: false,
+            reaction: None,
         };
         let sharing_vm = controller::CallStageViewModel {
             account_id: AccountId("teams-org".into()),

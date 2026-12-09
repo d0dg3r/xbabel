@@ -505,6 +505,10 @@ impl HubController {
                 .map(|b| b.account_id.clone())
         })?;
         let media = self.call_media_surface();
+        let rows = self.active_call_participant_rows();
+        let row = |id: &str| rows.iter().find(|r| r.participant.id == id);
+        let muted = |id: &str| row(id).and_then(|r| r.muted);
+        let dominant = |id: &str| row(id).is_some_and(|r| r.dominant_speaker);
         let mut remote_tiles = Vec::new();
         let mut seen_ids = HashSet::new();
         if let Some(surface) = &media {
@@ -521,6 +525,9 @@ impl HubController {
                     ),
                     video_key: key,
                     has_video,
+                    muted: muted(&tile.participant.id),
+                    dominant_speaker: dominant(&tile.participant.id),
+                    reaction: self.shown_call_reaction(&tile.participant.id),
                 });
             }
         }
@@ -534,6 +541,9 @@ impl HubController {
                     image: self.resolve_participant_avatar(id, None),
                     video_key: key.clone(),
                     has_video: true,
+                    muted: muted(id),
+                    dominant_speaker: dominant(id),
+                    reaction: self.shown_call_reaction(id),
                 });
             }
         }
@@ -611,6 +621,34 @@ impl HubController {
         })
     }
 
+    /// The live **Call**'s **Participant**s with mute, camera and the dominant speaker marked.
+    pub fn active_call_participant_rows(&self) -> Vec<CallParticipantRow> {
+        let marks = self.active_call_participant_marks();
+        self.active_call_participants()
+            .into_iter()
+            .map(|participant| {
+                let state = marks
+                    .and_then(|m| m.states.iter().find(|s| s.participant_id == participant.id));
+                let dominant_speaker = marks
+                    .and_then(|m| m.dominant_speaker.as_deref())
+                    .is_some_and(|id| id == participant.id);
+                CallParticipantRow {
+                    muted: state.map(|s| s.muted),
+                    camera: state.map(|s| s.camera),
+                    dominant_speaker,
+                    reaction: self.shown_call_reaction(&participant.id),
+                    participant,
+                }
+            })
+            .collect()
+    }
+
+    /// The markers the live **Call**'s **Provider** reported, if it reported any.
+    fn active_call_participant_marks(&self) -> Option<&xbabel_core::CallParticipantMarks> {
+        let (account_id, marks) = self.call_participant_marks.as_ref()?;
+        (self.active_call_account() == Some(account_id)).then_some(marks)
+    }
+
     /// Flush queued video frame uploads, stopped streams, and hangup clears into `CallPictures`.
     pub(crate) fn flush_call_pictures(
         &mut self,
@@ -634,7 +672,19 @@ impl HubController {
     pub fn apply_call_event(&mut self, account_id: AccountId, event: xbabel_core::CallEvent) {
         match event {
             xbabel_core::CallEvent::State(state) => match state {
-                CallState::Ended => self.end_call(&account_id),
+                CallState::Ended => {
+                    self.call_participant_marks
+                        .take_if(|(marked, _)| marked == &account_id);
+                    self.forget_call_reactions(&account_id);
+                    if account_id == jitsi_hub_account_id() {
+                        self.end_jitsi_meeting_chat();
+                    }
+                    self.end_call(&account_id)
+                }
+                CallState::Connected if account_id == jitsi_hub_account_id() => {
+                    self.apply_reported_call(account_id, Some(CallState::Connected));
+                    self.start_jitsi_meeting_chat();
+                }
                 other => self.apply_reported_call(account_id, Some(other)),
             },
             xbabel_core::CallEvent::Muted(muted) => {
@@ -720,6 +770,9 @@ impl HubController {
             xbabel_core::CallEvent::Failed(message) => {
                 self.chat_error = Some(message);
             }
+            xbabel_core::CallEvent::Refused(refusal) => {
+                self.on_meeting_refused(&account_id, &refusal);
+            }
             xbabel_core::CallEvent::IncomingRing(offer) => {
                 let alert =
                     self.receive_incoming_call_offer(&account_id, offer, Local::now().hour() as u8);
@@ -750,6 +803,14 @@ impl HubController {
             xbabel_core::CallEvent::Media(surface) => {
                 self.call.call_media_override = Some(surface);
             }
+            xbabel_core::CallEvent::ParticipantMarks(marks) => {
+                self.call_participant_marks = Some((account_id, marks));
+            }
+            xbabel_core::CallEvent::MeetingChat(line) => self.on_jitsi_meeting_chat_line(line),
+            xbabel_core::CallEvent::Reactions {
+                participant_id,
+                reactions,
+            } => self.on_call_reactions(account_id, participant_id, &reactions),
             xbabel_core::CallEvent::Progress(progress) => {
                 self.call.outgoing_call_progress = Some(progress);
             }
@@ -828,7 +889,8 @@ impl HubController {
             .find(|provider| provider.account_id() == &account_id)
             .and_then(|provider| provider.call_media())
             .is_some();
-        if !hub_media {
+        // Only a Teams **Session** has a client window; the Jitsi **Call** shows in the cockpit.
+        if !hub_media && account_id != jitsi_hub_account_id() {
             self.show_teams_client_call_window(&account_id);
         }
         self.stop_device_check();
