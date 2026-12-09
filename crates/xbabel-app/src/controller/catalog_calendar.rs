@@ -1,7 +1,9 @@
 use super::*;
 use chrono::Timelike;
 
+mod agenda;
 mod inspector;
+pub use agenda::AgendaRow;
 pub use inspector::EventInspector;
 
 impl HubController {
@@ -449,20 +451,8 @@ impl HubController {
         }
     }
 
-    pub fn calendar_agenda_meta(&self, time_summary: &str, source_count: usize) -> String {
-        match self.interface_language {
-            InterfaceLanguage::German => format!("{time_summary} | Quellen: {source_count}"),
-            InterfaceLanguage::English => format!("{time_summary} | Sources: {source_count}"),
-        }
-    }
-
-    #[cfg_attr(not(test), allow(dead_code))]
     pub fn calendar_all_day_word(&self) -> &'static str {
         self.phrase("Ganztägig", "All day")
-    }
-
-    pub fn calendar_plain_badge(&self) -> &'static str {
-        self.phrase("Kalender", "Calendar")
     }
 }
 
@@ -1331,24 +1321,6 @@ mod tests {
     }
 
     #[test]
-    fn german_calendar_agenda_meta_says_quellen() {
-        let hub = hub_in("de");
-        assert_eq!(
-            hub.calendar_agenda_meta("09:00–10:00", 2),
-            "09:00–10:00 | Quellen: 2"
-        );
-    }
-
-    #[test]
-    fn english_calendar_agenda_meta_says_sources() {
-        let hub = hub_in("en");
-        assert_eq!(
-            hub.calendar_agenda_meta("09:00–10:00", 2),
-            "09:00–10:00 | Sources: 2"
-        );
-    }
-
-    #[test]
     fn english_today_agenda_labels_an_all_day_event_all_day() {
         let mut hub = hub_in("en");
         let now = Local
@@ -1386,18 +1358,6 @@ mod tests {
     fn english_calendar_all_day_word_is_all_day() {
         let hub = hub_in("en");
         assert_eq!(hub.calendar_all_day_word(), "All day");
-    }
-
-    #[test]
-    fn german_calendar_plain_badge_is_kalender() {
-        let hub = hub_in("de");
-        assert_eq!(hub.calendar_plain_badge(), "Kalender");
-    }
-
-    #[test]
-    fn english_calendar_plain_badge_is_calendar() {
-        let hub = hub_in("en");
-        assert_eq!(hub.calendar_plain_badge(), "Calendar");
     }
 
     #[test]

@@ -136,3 +136,28 @@ pub fn calendar_step_icon(step: CalendarStep) -> LucideIcon {
         CalendarStep::Next => LucideIcon::ChevronRight,
     }
 }
+
+/// Logo mark of a meeting platform on the agenda's join icon button: the platform's
+/// initial in its brand colour (no vendored brand artwork).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct MeetingPlatformMark {
+    pub glyph: &'static str,
+    pub color: SurfaceColor,
+}
+
+pub fn meeting_platform_mark(platform: xbabel_core::MeetingPlatform) -> MeetingPlatformMark {
+    use xbabel_core::MeetingPlatform;
+    let (glyph, hex) = match platform {
+        MeetingPlatform::Teams => ("T", 0x50_59_C9),
+        MeetingPlatform::Jitsi => ("J", 0x1D_76_BA),
+        MeetingPlatform::GoogleMeet => ("M", 0x00_AC_47),
+        MeetingPlatform::Zoom => ("Z", 0x2D_8C_FF),
+        MeetingPlatform::NextcloudTalk => ("N", 0x00_82_C9),
+        MeetingPlatform::BigBlueButton => ("B", 0xF1_6A_2B),
+        MeetingPlatform::Sip => ("S", 0x9C_A3_AF),
+    };
+    MeetingPlatformMark {
+        glyph,
+        color: SurfaceColor::Opaque(hex),
+    }
+}
