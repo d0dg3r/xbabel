@@ -300,11 +300,7 @@ impl XbabelHubView {
             .gap_2()
             .child(self.render_cockpit_toolbar(&account_id, &view.pills, view.reset_label, cx))
             .child(
-                h_flex()
-                    .id("call-cockpit-workspace")
-                    .flex_1()
-                    .min_h_0()
-                    .gap_2()
+                super::cockpit_workspace_row()
                     .child(
                         v_flex()
                             .flex_1()
