@@ -185,3 +185,22 @@ fn every_account_rejecting_clears_the_choice_and_shows_the_notice_after_the_answ
         Some("Erreichbarkeit für «Arbeit» und «Privat» fehlgeschlagen")
     );
 }
+
+#[test]
+fn one_account_accepting_keeps_the_choice_and_the_notice_names_the_rejecting_account() {
+    let mut tray = held_tray(&[
+        ("Arbeit", PresenceStatus::Available, &[("Away", 200)]),
+        ("Privat", PresenceStatus::Available, &[("Away", 500)]),
+    ]);
+    tray.choose(PresenceStatus::Away);
+
+    tray.accounts[0].release("Away");
+    tray.accounts[1].release("Away");
+    tray.tick_until_the_choice_settles();
+
+    assert_eq!(tray.marked(), vec![PresenceStatus::Away]);
+    assert_eq!(
+        tray.notice().as_deref(),
+        Some("Erreichbarkeit für «Privat» fehlgeschlagen")
+    );
+}
