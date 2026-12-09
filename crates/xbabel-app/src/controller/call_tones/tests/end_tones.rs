@@ -259,3 +259,27 @@ fn leaving_a_connected_teams_org_meeting_asks_for_the_end_tone() {
         [Heard::Play(CallSound::EndTone, DeviceChoice::SystemDefault)]
     );
 }
+
+#[test]
+fn after_a_speaker_switch_during_the_call_the_end_tone_goes_to_that_speaker() {
+    let (mut hub, account_id, log) = listening_org_hub();
+    let _engine = attach_org_provider(&mut hub, &account_id);
+    hub.set_hub_call_speaker(DeviceChoice::Device("spk-usb".into()))
+        .expect("save speaker");
+    org_places_a_call(&mut hub, &account_id);
+    org_connects(&mut hub, &account_id);
+    hub.select_call_audio_output(&account_id, DeviceChoice::Device("spk-bt".into()))
+        .expect("switch speaker");
+    org_ends(&mut hub, &account_id, EndReason::Remote(EndKind::Normal));
+    assert_eq!(
+        log.borrow().as_slice(),
+        [Heard::Play(
+            CallSound::EndTone,
+            DeviceChoice::Device("spk-bt".into())
+        )]
+    );
+    assert_eq!(
+        hub.hub_call_devices().speaker,
+        DeviceChoice::Device("spk-usb".into())
+    );
+}

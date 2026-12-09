@@ -127,6 +127,18 @@ impl HubController {
         account_id: &AccountId,
         choice: xbabel_core::DeviceChoice,
     ) -> Result<(), ProviderError> {
+        self.send_call_audio_output(account_id, choice.clone())?;
+        self.note_call_speaker(choice);
+        Ok(())
+    }
+
+    /// Sends the speaker choice to the **Provider** without counting it as the user's switch.
+    /// Applying the saved **HubCallDevices** goes this way.
+    pub(crate) fn send_call_audio_output(
+        &mut self,
+        account_id: &AccountId,
+        choice: xbabel_core::DeviceChoice,
+    ) -> Result<(), ProviderError> {
         if self.sip_call_is_up(account_id) {
             self.selected_audio_output = choice;
             return Ok(());

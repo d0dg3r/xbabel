@@ -26,6 +26,8 @@ pub(crate) struct CallTones {
     last_state: Option<CallState>,
     /// How the **Provider** said the **Call** ended.
     end_kind: Option<xbabel_core::CallEndKind>,
+    /// The speaker the user switched to during the **Call**. The saved one stays as it was.
+    switched_speaker: Option<xbabel_core::DeviceChoice>,
     /// The sound after the last **Call**. It plays once and is over when the next **Call** starts.
     after_call: Option<(CallSound, xbabel_core::DeviceChoice)>,
 }
@@ -123,8 +125,10 @@ impl HubController {
             (_, Some(_)) => self.call_tones.after_call = None,
             (Some(reached), None) => {
                 let end_kind = self.call_tones.end_kind.take();
-                self.call_tones.after_call = Self::sound_after_call(reached, end_kind)
-                    .map(|sound| (sound, self.hub_call_devices().speaker));
+                let speaker = self.call_speaker();
+                self.call_tones.switched_speaker = None;
+                self.call_tones.after_call =
+                    Self::sound_after_call(reached, end_kind).map(|sound| (sound, speaker));
             }
             (None, None) => {}
         }
@@ -152,6 +156,22 @@ impl HubController {
             // before any end kind arrives.
             (CallState::Connected, _) => Some(CallSound::EndTone),
             _ => None,
+        }
+    }
+
+    /// A **CallTone** plays on the speaker the user switched to during the **Call**,
+    /// otherwise on the saved **HubCallDevices** speaker (ADR-0034).
+    fn call_speaker(&self) -> xbabel_core::DeviceChoice {
+        self.call_tones
+            .switched_speaker
+            .clone()
+            .unwrap_or_else(|| self.hub_call_devices().speaker)
+    }
+
+    /// The user switched the speaker of the running **Call**.
+    pub(super) fn note_call_speaker(&mut self, speaker: xbabel_core::DeviceChoice) {
+        if self.call.call_banner.is_some() {
+            self.call_tones.switched_speaker = Some(speaker);
         }
     }
 

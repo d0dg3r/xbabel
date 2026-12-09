@@ -184,7 +184,7 @@ impl HubController {
             )
             .is_ok()
             && self
-                .select_call_audio_output(
+                .send_call_audio_output(
                     account_id,
                     Self::listed_device_or_default(saved.speaker.clone(), &output_keys),
                 )
