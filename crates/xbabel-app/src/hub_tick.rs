@@ -39,6 +39,9 @@ impl XbabelHubView {
             repaint_hub_window = true;
         }
         self.hub.take_teams_graph_tokens();
+        self.start_calendar_refetch(cx);
+        repaint_hub_window |= self.hub.take_own_presence_reads();
+        repaint_hub_window |= self.hub.take_presence_choice_answers();
         if ticks.is_multiple_of(15) {
             self.poll_and_notify_reminders(cx);
         }

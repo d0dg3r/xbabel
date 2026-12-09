@@ -112,7 +112,16 @@ fn search_chat_call_and_sync_timer_do_not_reconcile() {
     hub.place_person_call_path(&org, CallStartMedia::Audio)
         .expect("call");
     assert_eq!(hub.section(), HubSection::Calls);
-    let _ = hub.sync_person_mail_now(1_700_000_300);
+    let start = hub.begin_hub_sync(1_700_000_300).expect("sync starts");
+    let fetched = xbabel_mail::fetch_person_mail(
+        &start.address_book_sources,
+        &start.mail_sources,
+        hub.secrets_mut(),
+        start.now_epoch_secs,
+        None,
+        None,
+    );
+    let _ = hub.apply_mail_sync(fetched, start.now_epoch_secs);
     let _ = hub.poll_calls(14);
     let _ = hub.poll_reminders(1_700_000_300, 14);
     let _ = hub.apply_background_inbox_refresh(14);

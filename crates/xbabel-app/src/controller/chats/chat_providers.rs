@@ -67,19 +67,28 @@ impl HubController {
         self.attach_presence_provider(Box::new(provider));
     }
 
-    /// The live Org Session can publish Presence: read its own value once, then publish (ADR-0027).
+    /// The live Org Session can publish Presence (ADR-0027). Its own value is read in the
+    /// background; the tick takes it.
     fn attach_publishing_org_presence(
         &mut self,
         account_id: AccountId,
         publisher: xbabel_teams::org_presence::OrgPresencePublisher,
     ) {
-        let mut presence = xbabel_teams::org_presence::TeamsOrgLibraryPresence::connected(
-            account_id,
-            PresenceStatus::Offline,
-        )
-        .with_publisher(publisher);
-        let _ = presence.refresh_own_presence();
+        let mut presence =
+            xbabel_teams::org_presence::TeamsOrgLibraryPresence::awaiting_own_presence(account_id)
+                .with_publisher(publisher);
+        presence.begin_own_presence_read();
         self.attach_org_library_presence(presence);
+    }
+
+    /// Every tick: the own **Presence** reads that finished in the background since the last
+    /// tick. `true` when one finished. Never waits for Teams.
+    pub(crate) fn take_own_presence_reads(&mut self) -> bool {
+        let mut finished = false;
+        for provider in &mut self.presence_providers {
+            finished |= provider.take_own_presence();
+        }
+        finished
     }
 
     /// Org Call surface from the library Provider (fake transport in Hub tests).

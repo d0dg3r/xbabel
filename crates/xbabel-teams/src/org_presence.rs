@@ -98,6 +98,63 @@ async fn within_timeout<T>(
     }
 }
 
+/// One Presence request that runs in the background. The caller never waits: it asks whether
+/// the answer is there and takes it on a later tick.
+#[derive(Debug)]
+pub struct PresenceRequest<T> {
+    answer: Option<std::thread::JoinHandle<Result<T, ProviderError>>>,
+}
+
+impl<T: Send + 'static> PresenceRequest<T> {
+    fn begin(work: impl FnOnce() -> Result<T, ProviderError> + Send + 'static) -> Self {
+        Self {
+            answer: Some(std::thread::spawn(work)),
+        }
+    }
+
+    /// The request still waits for Teams.
+    pub fn is_pending(&self) -> bool {
+        self.answer
+            .as_ref()
+            .is_some_and(|answer| !answer.is_finished())
+    }
+
+    /// The answer, once Teams gave it. `None` while the request runs or after a take.
+    pub fn take(&mut self) -> Option<Result<T, ProviderError>> {
+        if self.is_pending() {
+            return None;
+        }
+        let answer = self.answer.take()?;
+        Some(
+            answer
+                .join()
+                .unwrap_or_else(|_| Err(ProviderError::new("Teams-Presence-Anfrage abgebrochen"))),
+        )
+    }
+}
+
+impl OrgPresencePublisher {
+    /// Starts the read of the signed-in Account's own Presence in the background.
+    pub fn begin_own_presence(&self) -> PresenceRequest<PresenceStatus> {
+        let own_presence = Arc::clone(&self.own_presence);
+        PresenceRequest::begin(move || own_presence())
+    }
+
+    /// Starts publishing one forced availability in the background.
+    pub fn begin_publish(&self, kind: ForcedKind) -> PresenceRequest<()> {
+        let publish = Arc::clone(&self.publish);
+        PresenceRequest::begin(move || publish(kind))
+    }
+}
+
+/// A Presence choice whose publish may still wait for Teams.
+#[derive(Debug)]
+struct PendingChoice {
+    sequence: u64,
+    choice: PresenceStatus,
+    request: PresenceRequest<()>,
+}
+
 fn forced_kind(choice: PresenceStatus) -> Option<ForcedKind> {
     match choice {
         PresenceStatus::Available => Some(ForcedKind::Available),
@@ -109,13 +166,15 @@ fn forced_kind(choice: PresenceStatus) -> Option<ForcedKind> {
 }
 
 /// Org PresenceProvider backed by a chatsvc presence snapshot (no Chromium).
-#[derive(Debug, Clone)]
+#[derive(Debug)]
 pub struct TeamsOrgLibraryPresence {
     account_id: AccountId,
     health: SessionHealth,
     account_presence: Option<PresenceStatus>,
     participant_presence: HashMap<String, PresenceStatus>,
     publisher: Option<OrgPresencePublisher>,
+    own_presence_read: Option<PresenceRequest<PresenceStatus>>,
+    pending_choice: Option<PendingChoice>,
 }
 
 impl TeamsOrgLibraryPresence {
@@ -127,6 +186,16 @@ impl TeamsOrgLibraryPresence {
             account_presence: Some(account_presence),
             participant_presence: HashMap::new(),
             publisher: None,
+            own_presence_read: None,
+            pending_choice: None,
+        }
+    }
+
+    /// Connected Org PresenceProvider whose own Presence is unknown until a read lands.
+    pub fn awaiting_own_presence(account_id: AccountId) -> Self {
+        Self {
+            account_presence: None,
+            ..Self::connected(account_id, PresenceStatus::Offline)
         }
     }
 
@@ -136,15 +205,15 @@ impl TeamsOrgLibraryPresence {
         self
     }
 
-    /// Read the signed-in Account's own Presence through the publisher and keep it.
-    pub fn refresh_own_presence(&mut self) -> Result<PresenceStatus, ProviderError> {
-        let publisher = self
-            .publisher
-            .as_ref()
-            .ok_or_else(|| ProviderError::unsupported("refresh_own_presence"))?;
-        let presence = (publisher.own_presence)()?;
-        self.account_presence = Some(presence);
-        Ok(presence)
+    /// Start reading the signed-in Account's own Presence in the background through the
+    /// publisher, unless a read still runs. Never waits for Teams.
+    pub fn begin_own_presence_read(&mut self) {
+        if self.own_presence_read.is_some() {
+            return;
+        }
+        if let Some(publisher) = self.publisher.as_ref() {
+            self.own_presence_read = Some(publisher.begin_own_presence());
+        }
     }
 
     /// Load Org Account Presence through a `CardTransport` (fake in tests).
@@ -277,14 +346,45 @@ impl PresenceProvider for TeamsOrgLibraryPresence {
         self.publisher.is_some() && self.health == SessionHealth::Connected
     }
 
-    fn accept_presence_choice(&mut self, choice: PresenceStatus) -> Result<(), ProviderError> {
-        let Some(publisher) = self.publisher.as_ref() else {
-            return Err(ProviderError::unsupported("accept_presence_choice"));
+    fn begin_presence_choice(&mut self, choice: PresenceStatus, sequence: u64) {
+        let request = match (self.publisher.as_ref(), forced_kind(choice)) {
+            (Some(publisher), Some(kind)) => publisher.begin_publish(kind),
+            (None, _) => {
+                PresenceRequest::begin(|| Err(ProviderError::unsupported("begin_presence_choice")))
+            }
+            (Some(_), None) => PresenceRequest::begin(|| Err(ProviderError::unsupported("InCall"))),
         };
-        let kind = forced_kind(choice).ok_or_else(|| ProviderError::unsupported("InCall"))?;
-        (publisher.publish)(kind)?;
-        self.account_presence = Some(choice);
-        Ok(())
+        self.pending_choice = Some(PendingChoice {
+            sequence,
+            choice,
+            request,
+        });
+    }
+
+    fn take_presence_choice(&mut self) -> Option<(u64, Result<(), ProviderError>)> {
+        let pending = self.pending_choice.as_mut()?;
+        let answer = pending.request.take()?;
+        let (sequence, choice) = (pending.sequence, pending.choice);
+        self.pending_choice = None;
+        if answer.is_ok() {
+            self.account_presence = Some(choice);
+        }
+        Some((sequence, answer))
+    }
+
+    fn take_own_presence(&mut self) -> bool {
+        let Some(answer) = self
+            .own_presence_read
+            .as_mut()
+            .and_then(PresenceRequest::take)
+        else {
+            return false;
+        };
+        self.own_presence_read = None;
+        if let Ok(presence) = answer {
+            self.account_presence = Some(presence);
+        }
+        true
     }
 }
 

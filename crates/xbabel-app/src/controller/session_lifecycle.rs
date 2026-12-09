@@ -841,52 +841,6 @@ impl HubController {
         self.teams_graph_probe = Some(probe);
     }
 
-    /// Re-reads Graph tokens from the live Teams page when Outlook sync got `Invalid token lifetime`.
-    pub(crate) fn renew_graph_tokens_after_outlook_lifetime_errors(
-        &mut self,
-        errors: &[SourceSyncError],
-    ) -> usize {
-        use xbabel_calendar::outlook::outlook_token_lifetime_invalid;
-
-        let mut renewed = 0usize;
-        let mut seen = HashSet::new();
-        for error in errors {
-            if !outlook_token_lifetime_invalid(&error.message) {
-                continue;
-            }
-            let Some(source) = self
-                .config
-                .calendar_sources
-                .iter()
-                .find(|source| source.id == error.source_id)
-            else {
-                continue;
-            };
-            if source.kind != CalendarSourceKind::OutlookTeams {
-                continue;
-            }
-            let account_id = source.account_id.clone();
-            if !seen.insert(account_id.clone()) {
-                continue;
-            }
-            let Some(port) = self.live_ports.get(&account_id).copied() else {
-                continue;
-            };
-            let token = if let Some(probe) = self.teams_graph_probe.as_mut() {
-                probe.graph_token(&account_id, port)
-            } else {
-                CdpGraphProbe.graph_token(&account_id, port)
-            };
-            let Some(token) = token else {
-                continue;
-            };
-            if install_runtime_graph_token(&mut self.secrets, &account_id, &token).is_ok() {
-                renewed += 1;
-            }
-        }
-        renewed
-    }
-
     fn teams_window_mode(&self, account_id: &AccountId) -> TeamsWindow {
         self.teams_window
             .get(account_id)

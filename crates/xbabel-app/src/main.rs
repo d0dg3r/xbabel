@@ -62,9 +62,7 @@ use xbabel_core::{
 };
 use xbabel_slack::{SlackOauthPkce, exchange_slack_oauth_code};
 use xbabel_stage::chromium::ChromiumStageController;
-use xbabel_store::{
-    HubConfig, OsKeyringSecretStore, SecretStore, SqliteHubStore, XdgPaths, load_config,
-};
+use xbabel_store::{OsKeyringSecretStore, SqliteHubStore, XdgPaths, load_config};
 use xbabel_teams::session::{TeamsLaunchMode, TeamsSessionManager};
 use xbabel_teams::{TeamsAccountKind, TeamsSessionSpec};
 
@@ -150,7 +148,6 @@ struct XbabelHubView {
     account_label_bound: Option<AccountId>,
     _account_label_sub: Subscription,
     _settings_search_sub: Subscription,
-    sync_in_flight: bool,
     stage_status: Option<String>,
     // Command Palette state
     palette_open: bool,
@@ -546,7 +543,6 @@ impl XbabelHubView {
             account_label_bound: None,
             _account_label_sub,
             _settings_search_sub,
-            sync_in_flight: false,
             stage_status: None,
             palette_open: false,
             palette_input,

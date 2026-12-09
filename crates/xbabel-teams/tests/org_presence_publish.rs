@@ -64,6 +64,24 @@ fn publishing(
         .with_publisher(publisher)
 }
 
+/// Starts one choice and waits for the answer the way a test may (the Hub never waits).
+fn answer_to(
+    provider: &mut TeamsOrgLibraryPresence,
+    choice: PresenceStatus,
+    sequence: u64,
+) -> Result<(), xbabel_core::ProviderError> {
+    provider.begin_presence_choice(choice, sequence);
+    let deadline = std::time::Instant::now() + std::time::Duration::from_secs(5);
+    loop {
+        if let Some((answered, answer)) = provider.take_presence_choice() {
+            assert_eq!(answered, sequence);
+            return answer;
+        }
+        assert!(std::time::Instant::now() < deadline, "choice answer");
+        std::thread::sleep(std::time::Duration::from_millis(5));
+    }
+}
+
 #[test]
 fn org_presence_accepts_a_choice_only_with_a_publisher_while_connected() {
     let runtime = runtime();
@@ -85,9 +103,7 @@ fn org_presence_choice_puts_forced_availability_and_reports_it() {
     let recorder = Recorder::answering(200, Value::Null);
     let mut provider = publishing(&runtime, &recorder, PresenceStatus::Available);
 
-    provider
-        .accept_presence_choice(PresenceStatus::Busy)
-        .expect("Teams accepts Busy");
+    answer_to(&mut provider, PresenceStatus::Busy, 1).expect("Teams accepts Busy");
 
     let sent = recorder.sent();
     assert_eq!(sent.len(), 1);
@@ -112,7 +128,7 @@ fn org_presence_choice_puts_forced_availability_and_reports_it() {
             json!({"availability": "Offline", "activity": "OffWork"}),
         ),
     ] {
-        provider.accept_presence_choice(choice).unwrap();
+        answer_to(&mut provider, choice, 2).unwrap();
         let (request, _) = recorder.sent().pop().unwrap();
         assert_eq!(request.body, Some(body));
         assert_eq!(provider.current_presence().unwrap(), choice);
@@ -125,19 +141,11 @@ fn org_presence_rejection_keeps_the_previous_value() {
     let recorder = Recorder::answering(500, json!({"error": "nope"}));
     let mut provider = publishing(&runtime, &recorder, PresenceStatus::Away);
 
-    assert!(
-        provider
-            .accept_presence_choice(PresenceStatus::Busy)
-            .is_err()
-    );
+    assert!(answer_to(&mut provider, PresenceStatus::Busy, 1).is_err());
     assert_eq!(provider.current_presence().unwrap(), PresenceStatus::Away);
 
     let before = recorder.sent().len();
-    assert!(
-        provider
-            .accept_presence_choice(PresenceStatus::InCall)
-            .is_err()
-    );
+    assert!(answer_to(&mut provider, PresenceStatus::InCall, 2).is_err());
     assert_eq!(recorder.sent().len(), before, "InCall sends no request");
 }
 
@@ -153,10 +161,12 @@ fn org_presence_refresh_reads_the_signed_in_account() {
     );
     let mut provider = publishing(&runtime, &recorder, PresenceStatus::Offline);
 
-    assert_eq!(
-        provider.refresh_own_presence().expect("own Presence"),
-        PresenceStatus::Busy
-    );
+    provider.begin_own_presence_read();
+    let deadline = std::time::Instant::now() + std::time::Duration::from_secs(5);
+    while !provider.take_own_presence() {
+        assert!(std::time::Instant::now() < deadline, "own Presence read");
+        std::thread::sleep(std::time::Duration::from_millis(5));
+    }
     assert_eq!(provider.current_presence().unwrap(), PresenceStatus::Busy);
     let (request, _) = recorder.sent().pop().unwrap();
     assert_eq!(
