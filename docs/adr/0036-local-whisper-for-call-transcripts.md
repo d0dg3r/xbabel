@@ -21,7 +21,7 @@ The decision rests on a manual test on 2026-12-09 with whisper.cpp built from so
 | Memory | 574 MB VRAM, about 640 MB RAM | about 1.1 GB RAM |
 | Result | every word right, with punctuation and capitals | words right except one split compound, but no punctuation and all lower case |
 
-One 15 s sample says little about an hour. Model load is a large share of these times. The test does not explain why the CPU run lost punctuation and capitals. A longer recording on both paths, and a run with `small` on the CPU, should come before the *fast* model is the default for computers without a GPU.
+One 15 s sample says little about an hour. Model load is a large share of these times. The test does not explain why the CPU run lost punctuation and capitals. A longer recording on both paths, and a run with `small` on the CPU, should come before the *fast* model is the default for computers without a GPU. A second run on 2026-12-09 with the language set (`-l de` or `-l auto`) gave punctuation and capitals on the CPU for both `small` q5_1 (2.7 s) and `large-v3-turbo` (8.2 s); the details are in ticket 04 of the spec. A longer recording is still open.
 
 ## Consequences
 

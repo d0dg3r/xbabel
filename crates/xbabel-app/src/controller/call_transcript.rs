@@ -156,8 +156,9 @@ impl HubController {
         };
         let request = |samples| TranscribeRequest {
             model_file: model_file.clone(),
-            language: Some(self.transcript_language().into()),
-            threads: transcript_threads(),
+            language: self.transcript_run_language(),
+            gpu: self.transcript_run_gpu(),
+            threads: self.transcript_run_threads(),
             samples,
         };
         let sides: Vec<(TranscriptSide, TranscribeRequest)> =
@@ -189,15 +190,6 @@ impl HubController {
                 progress,
                 outcome,
             });
-        }
-    }
-
-    /// Whisper language code for the speech run: the **InterfaceLanguage** until **Settings**
-    /// has its own choice.
-    fn transcript_language(&self) -> &'static str {
-        match self.interface_language {
-            InterfaceLanguage::German => "de",
-            InterfaceLanguage::English => "en",
         }
     }
 
@@ -371,14 +363,6 @@ fn transcribe_sides(
     }
     merged.sort_by_key(|segment| segment.offset_ms);
     Ok(merged)
-}
-
-/// «Automatisch»: half the cores, at least one.
-fn transcript_threads() -> u16 {
-    std::thread::available_parallelism()
-        .map(|cores| (cores.get() / 2).max(1))
-        .unwrap_or(1)
-        .min(usize::from(u16::MAX)) as u16
 }
 
 mod consent;

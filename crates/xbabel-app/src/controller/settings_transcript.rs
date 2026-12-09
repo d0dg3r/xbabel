@@ -1,13 +1,15 @@
 //! **Settings** area «Transkription»: the on/off switch, the model choice and a model file
-//! the user already has on disk. The model status comes from the file, never from a flag.
+//! the user already has on disk; compute unit, cores and language in `run_settings`. The model status comes from the file, never from a flag.
 
 use super::*;
 use xbabel_store::TranscriptModelFileConfig;
 use xbabel_transcribe::{ModelStatus, TranscriptModel};
 
 mod model_files;
+mod run_settings;
 pub(crate) use model_files::TranscriptModels;
 pub use model_files::TranscriptPick;
+pub use run_settings::{TranscriptCompute, TranscriptLanguage};
 
 impl HubController {
     /// The «Transkription» switch. A fresh **Hub** reports off.
@@ -302,7 +304,14 @@ mod tests {
     #[test]
     fn german_settings_search_finds_every_transkription_field() {
         let mut hub = fresh_hub("de");
-        for query in ["Transkription", "Modell", "Vorhandene Datei wählen…"] {
+        for query in [
+            "Transkription",
+            "Modell",
+            "Vorhandene Datei wählen…",
+            "Rechenwerk",
+            "CPU-Kerne",
+            "Sprache",
+        ] {
             let labels = transcript_search_labels(&mut hub, query);
             assert!(
                 labels.iter().any(|label| label == query),
@@ -314,7 +323,14 @@ mod tests {
     #[test]
     fn english_settings_search_finds_every_transcription_field() {
         let mut hub = fresh_hub("en");
-        for query in ["Transcription", "Model", "Choose existing file…"] {
+        for query in [
+            "Transcription",
+            "Model",
+            "Choose existing file…",
+            "Compute unit",
+            "CPU cores",
+            "Language",
+        ] {
             let labels = transcript_search_labels(&mut hub, query);
             assert!(
                 labels.iter().any(|label| label == query),
@@ -356,6 +372,10 @@ mod tests {
             "hub.set_transcription_enabled(",
             "hub.set_transcript_model(",
             "hub.transcript_model_status_label(",
+            "hub.set_transcript_compute(",
+            "hub.transcript_gpu_line(",
+            "hub.set_transcript_cpu_cores(",
+            "hub.set_transcript_language(",
             "this.pick_transcript_path(TranscriptPick::ModelFile(model), cx)",
         ] {
             assert!(pages.contains(call), "pages.rs does not call {call}");

@@ -442,8 +442,9 @@ impl XbabelHubView {
         self.render_news_feeds_page(identified, cx)
     }
 
-    /// **Settings** «Transkription»: switch, model choice, model folder, and per model its status
-    /// with «Herunterladen» / «Abbrechen» / «Löschen» and «Vorhandene Datei wählen…».
+    /// **Settings** «Transkription»: switch, model choice, model folder, per model its status
+    /// with «Herunterladen» / «Abbrechen» / «Löschen» and «Vorhandene Datei wählen…», then
+    /// «Rechenwerk» with the GPU found, «CPU-Kerne» and «Sprache».
     pub(super) fn transcription_page(
         &self,
         identified: Option<SettingsField>,
@@ -588,5 +589,84 @@ impl XbabelHubView {
                     .children(model_files)
                     .children(notice.map(|notice| meta(false, notice))),
             )
+            .child(self.transcript_choice_row(
+                "transcription-compute",
+                SettingsField::TranscriptionCompute,
+                identified,
+                self.hub.transcript_compute_choices(),
+                self.hub.transcript_compute(),
+                Some(self.hub.transcript_gpu_line()),
+                |hub, compute| hub.set_transcript_compute(compute),
+                cx,
+            ))
+            .child(self.transcript_choice_row(
+                "transcription-cpu-cores",
+                SettingsField::TranscriptionCpuCores,
+                identified,
+                self.hub.transcript_cpu_core_choices(),
+                self.hub.transcript_cpu_cores(),
+                None,
+                |hub, cores| hub.set_transcript_cpu_cores(cores),
+                cx,
+            ))
+            .child(self.transcript_choice_row(
+                "transcription-language",
+                SettingsField::TranscriptionLanguage,
+                identified,
+                self.hub.transcript_language_choices(),
+                self.hub.transcript_language(),
+                None,
+                |hub, language| hub.set_transcript_language(language),
+                cx,
+            ))
+    }
+
+    /// One «Transkription» field: its label, a note under it, and one button per choice that
+    /// stores the choice through `store`.
+    #[allow(clippy::too_many_arguments)]
+    fn transcript_choice_row<T: Copy + PartialEq + 'static>(
+        &self,
+        id: &'static str,
+        field: SettingsField,
+        identified: Option<SettingsField>,
+        choices: Vec<(T, String)>,
+        chosen: T,
+        note: Option<String>,
+        store: fn(&mut HubController, T) -> Result<(), xbabel_store::StoreError>,
+        cx: &mut Context<Self>,
+    ) -> impl IntoElement + use<T> {
+        let meta = |marked: bool, text: String| {
+            div()
+                .when(marked, Self::tint_identified)
+                .font_family(surface::settings_meta().family)
+                .font_weight(FontWeight(f32::from(surface::settings_meta().weight)))
+                .text_size(px(f32::from(self.step_size(surface::ShellStep::Meta))))
+                .text_color(Self::settings_rgba(surface::settings_meta().color))
+                .child(text)
+        };
+        let buttons: Vec<_> = choices
+            .into_iter()
+            .enumerate()
+            .map(|(index, (choice, label))| {
+                self.settings_choice_button(
+                    (id, index),
+                    label,
+                    choice == chosen,
+                    move |this, _, _| {
+                        let _ = store(&mut this.hub, choice);
+                    },
+                    cx,
+                )
+            })
+            .collect();
+        v_flex()
+            .id(id)
+            .gap_2()
+            .child(meta(
+                identified == Some(field),
+                self.hub.settings_field_label(field),
+            ))
+            .children(note.map(|note| meta(false, note)))
+            .child(h_flex().gap_1().flex_wrap().children(buttons))
     }
 }

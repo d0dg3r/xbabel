@@ -18,12 +18,14 @@ pub struct SpeechSegment {
     pub text: String,
 }
 
-/// What one run needs: the model file, the language, the samples and the cores to use.
+/// What one run needs: the model file, the language, the compute unit, the cores and the samples.
 #[derive(Debug, Clone)]
 pub struct TranscribeRequest {
     pub model_file: PathBuf,
     /// Whisper language code (`de`, `en`). `None` detects the language.
     pub language: Option<String>,
+    /// Run on the GPU. Only a `cuda` build honours it; otherwise the run stays on the CPU.
+    pub gpu: bool,
     /// CPU threads for the run.
     pub threads: u16,
     /// 16 kHz mono samples.

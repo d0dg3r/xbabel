@@ -29,6 +29,11 @@ impl xbabel_transcribe::ModelComputer for StandInComputer {
         self.gpu.clone()
     }
 
+    /// A CUDA build: the GPU counts whenever the computer reports one.
+    fn cuda_build(&self) -> bool {
+        true
+    }
+
     fn free_bytes(&self, _folder: &std::path::Path) -> Option<u64> {
         Some(self.free_bytes)
     }

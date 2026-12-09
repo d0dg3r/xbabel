@@ -1,5 +1,6 @@
-//! What the **Hub** asks the computer before it picks or fetches a model: a usable GPU, the
-//! free space and whether the model folder takes a file. **Hub** tests use a stand-in.
+//! What the **Hub** asks the computer before it picks, fetches or runs a model: an NVIDIA GPU,
+//! whether this build can use it, the CPU cores, the free space and whether the model folder
+//! takes a file. **Hub** tests use a stand-in.
 
 use std::path::Path;
 
@@ -8,8 +9,18 @@ pub const CUDA_BUILD: bool = cfg!(feature = "cuda");
 
 /// The computer the **Hub** runs on, as far as the speech models care.
 pub trait ModelComputer: Send + Sync {
-    /// Name of a GPU whisper.cpp can use in this build. `None`: the run stays on the CPU.
+    /// Name of the NVIDIA GPU the computer reports, whether or not this build can use it.
     fn gpu_name(&self) -> Option<String>;
+
+    /// Whether this build runs whisper.cpp on an NVIDIA GPU. The GPU is offered only with both.
+    fn cuda_build(&self) -> bool {
+        CUDA_BUILD
+    }
+
+    /// CPU cores the speech run may use at most.
+    fn cpu_cores(&self) -> usize {
+        std::thread::available_parallelism().map_or(1, |cores| cores.get())
+    }
 
     /// Free bytes in `folder`, or in its nearest existing parent. `None`: unknown.
     fn free_bytes(&self, _folder: &Path) -> Option<u64> {
@@ -25,14 +36,11 @@ pub trait ModelComputer: Send + Sync {
     }
 }
 
-/// The real computer: the NVIDIA driver in `/proc` and `statvfs` of the folder.
+/// The real computer: the NVIDIA driver in `/proc`, the cores and `statvfs` of the folder.
 pub struct LocalComputer;
 
 impl ModelComputer for LocalComputer {
     fn gpu_name(&self) -> Option<String> {
-        if !CUDA_BUILD {
-            return None;
-        }
         let gpus = std::fs::read_dir("/proc/driver/nvidia/gpus").ok()?;
         gpus.flatten().find_map(|gpu| {
             let info = std::fs::read_to_string(gpu.path().join("information")).ok()?;

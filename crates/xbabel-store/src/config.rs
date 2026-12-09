@@ -80,6 +80,12 @@ pub struct TranscriptionConfig {
     pub model_files: Vec<TranscriptModelFileConfig>,
     /// The folder models are downloaded to; `None` is [`default_model_folder`].
     pub model_folder: Option<PathBuf>,
+    /// «Rechenwerk»: `gpu` or `cpu`; `None` is «Automatisch».
+    pub compute: Option<String>,
+    /// «CPU-Kerne»; `None` is «Automatisch» (half the cores).
+    pub cpu_cores: Option<u16>,
+    /// «Sprache»: `de`, `en` or `detect`; `None` follows the **InterfaceLanguage**.
+    pub language: Option<String>,
 }
 
 /// The default model folder: the **Hub**'s user data directory, subfolder `models`.

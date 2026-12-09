@@ -83,8 +83,24 @@ impl TranscriptModels {
         }
     }
 
-    fn gpu_name(&self) -> Option<&str> {
+    /// The NVIDIA GPU the computer reported, whether or not this build can use it.
+    pub(super) fn gpu_name(&self) -> Option<&str> {
         self.gpu.get_or_init(|| self.computer.gpu_name()).as_deref()
+    }
+
+    /// Whether this build runs whisper.cpp on an NVIDIA GPU.
+    pub(super) fn cuda_build(&self) -> bool {
+        self.computer.cuda_build()
+    }
+
+    /// The GPU the speech run can use: a CUDA build and an NVIDIA GPU, both.
+    pub(super) fn usable_gpu(&self) -> Option<&str> {
+        self.gpu_name().filter(|_| self.cuda_build())
+    }
+
+    /// CPU cores the speech run may use at most, at least one.
+    pub(super) fn cpu_cores(&self) -> usize {
+        self.computer.cpu_cores().max(1)
     }
 }
 
@@ -108,7 +124,7 @@ fn move_file(from: &Path, to: &Path) -> std::io::Result<()> {
 impl HubController {
     /// The model without a choice: «Genau» when the computer has a usable GPU.
     pub(super) fn transcript_default_model(&self) -> TranscriptModel {
-        match self.transcript_models.gpu_name() {
+        match self.transcript_models.usable_gpu() {
             Some(_) => TranscriptModel::Accurate,
             None => TranscriptModel::Fast,
         }

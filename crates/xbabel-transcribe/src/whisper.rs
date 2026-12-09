@@ -1,7 +1,7 @@
 //! The real transcriber: whisper.cpp through `whisper-rs` (ADR-0036).
 //!
 //! The model is loaded for each run, because a run happens once after a **Call**.
-//! With the `cuda` feature whisper.cpp uses the GPU; without it the CPU.
+//! With the `cuda` feature whisper.cpp uses the GPU when the request asks for it; otherwise the CPU.
 
 use crate::transcriber::{ProgressSink, SpeechSegment, TranscribeRequest, Transcriber};
 use whisper_rs::{FullParams, SamplingStrategy, WhisperContext, WhisperContextParameters};
@@ -20,7 +20,7 @@ impl Transcriber for WhisperTranscriber {
             .to_str()
             .ok_or_else(|| "model path is not UTF-8".to_string())?;
         let mut context_params = WhisperContextParameters::default();
-        context_params.use_gpu(cfg!(feature = "cuda"));
+        context_params.use_gpu(cfg!(feature = "cuda") && request.gpu);
         let context = WhisperContext::new_with_params(model, context_params)
             .map_err(|err| format!("load model: {err}"))?;
         let mut state = context

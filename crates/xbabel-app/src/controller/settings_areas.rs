@@ -63,6 +63,9 @@ pub enum SettingsField {
     TranscriptionModel,
     TranscriptionModelFolder,
     TranscriptionModelFile,
+    TranscriptionCompute,
+    TranscriptionCpuCores,
+    TranscriptionLanguage,
     HubBackupName,
     HubBackupPassphrase,
     HubBackupPassphraseAgain,
@@ -312,6 +315,9 @@ impl HubController {
                 SettingsField::TranscriptionModel,
                 SettingsField::TranscriptionModelFolder,
                 SettingsField::TranscriptionModelFile,
+                SettingsField::TranscriptionCompute,
+                SettingsField::TranscriptionCpuCores,
+                SettingsField::TranscriptionLanguage,
             ],
             SettingsArea::HubBackup => vec![
                 SettingsField::HubBackupName,
@@ -450,6 +456,9 @@ impl HubController {
             SettingsField::TranscriptionModelFile => {
                 ("Vorhandene Datei wählen…", "Choose existing file…")
             }
+            SettingsField::TranscriptionCompute => ("Rechenwerk", "Compute unit"),
+            SettingsField::TranscriptionCpuCores => ("CPU-Kerne", "CPU cores"),
+            SettingsField::TranscriptionLanguage => ("Sprache", "Language"),
             SettingsField::HubBackupName => ("Name", "Name"),
             SettingsField::HubBackupPassphrase => ("Passphrase", "Passphrase"),
             SettingsField::HubBackupPassphraseAgain => {
