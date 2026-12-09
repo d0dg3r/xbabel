@@ -93,14 +93,6 @@ impl HubController {
             .collect()
     }
 
-    /// Dial field placeholder in the active **InterfaceLanguage**.
-    pub fn dial_field_placeholder(&self) -> &'static str {
-        match self.interface_language {
-            InterfaceLanguage::German => "Nummer, Name oder E-Mail",
-            InterfaceLanguage::English => "Number, name, or email",
-        }
-    }
-
     /// Place action in the active **InterfaceLanguage**.
     pub fn dial_place_label(&self) -> &'static str {
         match self.interface_language {
@@ -467,6 +459,26 @@ mod tests {
         hub.set_calls_people_search_text("+41 79 123 45 67");
         hub.submit_call_field();
         assert!(hub.active_call_account().is_none());
+    }
+
+    #[test]
+    fn the_calls_shell_paints_three_cards_with_icon_buttons_and_history_row_cards() {
+        let calls = include_str!("../ui_calendar/calls.rs");
+        let main = include_str!("../main.rs");
+        for needle in [
+            "calls_side_card_titles()",
+            "place_from_call_field()",
+            "LucideIcon::Phone,",
+            "LucideIcon::LogIn",
+            "speed_dials()",
+            "obsidian_row_card(",
+            "provider_micro_icon",
+        ] {
+            assert!(calls.contains(needle), "calls.rs misses {needle}");
+        }
+        assert!(!calls.contains("account_badge.clone()"));
+        assert!(main.contains("submit_call_field()"));
+        assert!(!main.contains("dial_input"));
     }
 
     #[test]

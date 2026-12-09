@@ -327,7 +327,11 @@ impl HubController {
             .unwrap_or_else(|| Utc::now().timestamp())
     }
 
-    fn call_history_direction_label(&self, direction: CallHistoryDirection, missed: bool) -> String {
+    fn call_history_direction_label(
+        &self,
+        direction: CallHistoryDirection,
+        missed: bool,
+    ) -> String {
         if missed {
             return match self.interface_language {
                 InterfaceLanguage::German => "Verpasst",

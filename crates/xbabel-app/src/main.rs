@@ -186,8 +186,6 @@ struct XbabelHubView {
     personen_reconcile_selected: Vec<String>,
     neuer_chat_input: Entity<InputState>,
     _neuer_chat_sub: Subscription,
-    dial_input: Entity<InputState>,
-    _dial_sub: Subscription,
     meeting_link_input: Entity<InputState>,
     _meeting_link_sub: Subscription,
     ed_repeat: SimpleRepeat,
@@ -312,7 +310,6 @@ impl XbabelHubView {
         );
         let directory_search_input = cx
             .new(|cx| InputState::new(window, cx).placeholder(hub.directory_search_placeholder()));
-        let (dial_input, _dial_sub) = Self::new_dial_input(&hub, window, cx);
         let (meeting_link_input, _meeting_link_sub) =
             Self::new_meeting_link_input(&hub, window, cx);
         let quick_link_label_input = cx.new(|cx| {
@@ -332,6 +329,9 @@ impl XbabelHubView {
                 InputEvent::Change | InputEvent::PressEnter { .. } => {
                     let query = input.read(cx).value().to_string();
                     this.hub.set_calls_people_search_text(&query);
+                    if matches!(event, InputEvent::PressEnter { .. }) {
+                        this.hub.submit_call_field();
+                    }
                     cx.notify();
                 }
                 InputEvent::Blur => {}
@@ -560,8 +560,6 @@ impl XbabelHubView {
             personen_reconcile_selected: Vec::new(),
             neuer_chat_input,
             _neuer_chat_sub,
-            dial_input,
-            _dial_sub,
             meeting_link_input,
             _meeting_link_sub,
             ed_repeat: SimpleRepeat::None,
@@ -1202,7 +1200,6 @@ impl XbabelHubView {
             &self.personen_write_name,
             &self.personen_write_email,
             &self.personen_write_phone,
-            &self.dial_input,
             &self.meeting_link_input,
         ]
         .into_iter()
