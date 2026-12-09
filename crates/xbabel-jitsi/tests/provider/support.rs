@@ -10,7 +10,9 @@ use tokio::runtime::Runtime;
 use tokio::sync::mpsc;
 use std::sync::Mutex;
 
-use xbabel_core::{AccountId, CallEvent, CallProvider, DeviceChoice};
+use xbabel_core::{
+    AccountId, AudioDevice, CallEvent, CallProvider, DeviceChoice, DeviceLists, MicSettings,
+};
 use xbabel_jitsi::{
     CallAudioDevices, ConfigSource, FrameLink, JitsiCallProvider, JitsiJoinOptions, JitsiPorts,
     XmppTransport,
@@ -57,12 +59,34 @@ impl RecordingDevices {
     }
 }
 
+/// The computer's audio devices as the scripted platform lists them.
+pub fn platform_devices() -> DeviceLists {
+    let device = |key: &str, name: &str| AudioDevice {
+        index: 0,
+        key: key.into(),
+        name: name.into(),
+    };
+    DeviceLists {
+        inputs: vec![device("usb-mic", "USB Mic")],
+        outputs: vec![device("headset", "Headset")],
+    }
+}
+
 impl CallAudioDevices for RecordingDevices {
+    fn list(&self) -> DeviceLists {
+        platform_devices()
+    }
     fn select_input(&self, choice: &DeviceChoice) -> bool {
         self.record("input", choice)
     }
     fn select_output(&self, choice: &DeviceChoice) -> bool {
         self.record("output", choice)
+    }
+    fn set_mic_settings(&self, settings: &MicSettings) {
+        self.0.lock().unwrap().push(format!(
+            "mic:{:?}:{}",
+            settings.noise_suppression, settings.music_mode
+        ));
     }
 }
 

@@ -258,6 +258,13 @@ impl Meeting {
                         Some(CallCommand::SelectOutput(choice)) => {
                             self.devices.select_output(&choice);
                         }
+                        Some(CallCommand::SetMicSettings(settings)) => {
+                            self.devices.set_mic_settings(&settings);
+                            let _ = self.events.send(CallEvent::MicSettings(settings));
+                        }
+                        Some(CallCommand::RefreshDevices) => {
+                            let _ = self.events.send(CallEvent::Devices(self.devices.list()));
+                        }
                         Some(CallCommand::Hangup) | None => {
                             self.leave().await;
                             return;

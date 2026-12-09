@@ -12,7 +12,7 @@ use tokio_tungstenite::tungstenite::client::IntoClientRequest;
 use crate::ports::{
     BoxFuture, CallAudioDevices, ConfigSource, FrameLink, JitsiPorts, XmppTransport,
 };
-use xbabel_core::DeviceChoice;
+use xbabel_core::{AudioDevice, DeviceChoice, DeviceLists, MicSettings, NoiseSuppression};
 
 const CONFIG_TIMEOUT: Duration = Duration::from_secs(10);
 
@@ -103,7 +103,23 @@ fn calling_choice(choice: &DeviceChoice) -> calling::devices::DeviceChoice {
     }
 }
 
+fn core_device(device: calling::devices::AudioDevice) -> AudioDevice {
+    AudioDevice {
+        index: device.index,
+        key: device.key(),
+        name: device.name,
+    }
+}
+
 impl CallAudioDevices for PlatformAudioDevices {
+    fn list(&self) -> DeviceLists {
+        let lists = calling::devices::list_devices(&calling::devices::shared_factory());
+        DeviceLists {
+            inputs: lists.inputs.into_iter().map(core_device).collect(),
+            outputs: lists.outputs.into_iter().map(core_device).collect(),
+        }
+    }
+
     fn select_input(&self, choice: &DeviceChoice) -> bool {
         let factory = calling::devices::shared_factory();
         calling::devices::select_input(&factory, &calling_choice(choice))
@@ -112,5 +128,20 @@ impl CallAudioDevices for PlatformAudioDevices {
     fn select_output(&self, choice: &DeviceChoice) -> bool {
         let factory = calling::devices::shared_factory();
         calling::devices::select_output(&factory, &calling_choice(choice))
+    }
+
+    /// The capture hook Teams arms for the device track. Low gets no classical-NS track swap:
+    /// the meeting keeps one outgoing track.
+    fn set_mic_settings(&self, settings: &MicSettings) {
+        let noise_suppression = match settings.noise_suppression {
+            NoiseSuppression::Auto => calling::NoiseSuppression::Auto,
+            NoiseSuppression::Low => calling::NoiseSuppression::Low,
+            NoiseSuppression::Off => calling::NoiseSuppression::Off,
+        };
+        let settings = calling::MicSettings {
+            noise_suppression,
+            music_mode: settings.music_mode,
+        };
+        calling::noise_stage::apply_for_outgoing(settings, true);
     }
 }

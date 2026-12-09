@@ -1,7 +1,10 @@
-use xbabel_core::{CallCommand, CallEvent, CallProvider, CallState, DeviceChoice};
+use xbabel_core::{
+    CallCommand, CallEvent, CallProvider, CallState, DeviceChoice, MicSettings, NoiseSuppression,
+};
 
 use crate::support::{
     BOUND_JID, DOCKER_CONFIG_JS, ENDPOINT, Harness, MEETING_URL, ROOM_JID, ServerLink,
+    platform_devices,
 };
 
 fn connected() -> (Harness, ServerLink) {
@@ -113,4 +116,49 @@ fn select_input_and_select_output_switch_the_call_audio_devices() {
         .unwrap();
 
     assert!(h.devices_switched(&["input:usb-mic", "output:headset"]));
+}
+
+#[test]
+fn refresh_devices_reports_the_platform_input_and_output_lists() {
+    let (mut h, _link) = connected();
+
+    h.provider
+        .dispatch_call_command(CallCommand::RefreshDevices)
+        .unwrap();
+
+    let events = h.events_until(|e| matches!(e, CallEvent::Devices(_)));
+    assert_eq!(
+        events.last(),
+        Some(&CallEvent::Devices(platform_devices()))
+    );
+}
+
+#[test]
+fn set_mic_settings_switches_the_microphone_processing() {
+    let (mut h, _link) = connected();
+
+    h.provider
+        .dispatch_call_command(CallCommand::SetMicSettings(MicSettings {
+            noise_suppression: NoiseSuppression::Off,
+            music_mode: true,
+        }))
+        .unwrap();
+
+    assert!(h.devices_switched(&["mic:Off:true"]));
+}
+
+#[test]
+fn set_mic_settings_reports_the_applied_settings() {
+    let (mut h, _link) = connected();
+    let settings = MicSettings {
+        noise_suppression: NoiseSuppression::Off,
+        music_mode: true,
+    };
+
+    h.provider
+        .dispatch_call_command(CallCommand::SetMicSettings(settings))
+        .unwrap();
+
+    let events = h.events_until(|e| matches!(e, CallEvent::MicSettings(_)));
+    assert_eq!(events.last(), Some(&CallEvent::MicSettings(settings)));
 }

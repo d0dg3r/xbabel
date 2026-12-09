@@ -14,3 +14,7 @@
 - [x] **Hub**: after the provider reports the **Call** connected, the saved microphone and speaker are applied once through `apply_saved_hub_call_devices_once`.
 - [x] **Hub**: `mute_call`, `toggle_mute` and `hangup_call` reach the Jitsi provider; hang-up leaves no live **Call**. A Jitsi join during a live **Call** follows the same rule as a Teams Org meeting join.
 - [x] `main.rs` registers the Jitsi provider at boot with the existing Tokio runtime handle. Shell test: the provider is attached after boot.
+
+## Comments
+
+- Review fix: the Provider answers `CallCommand::RefreshDevices` with `CallEvent::Devices` from the platform list through the `CallAudioDevices` port (`refresh_devices_reports_the_platform_input_and_output_lists`). `SetMicSettings` goes through the same port to `calling::noise_stage::apply_for_outgoing`, the capture hook Teams arms, and is reported back as `CallEvent::MicSettings` (`set_mic_settings_switches_the_microphone_processing`, `set_mic_settings_reports_the_applied_settings`). Note: Teams swaps to a classical-NS device track for «Low»; the Jitsi meeting keeps its one outgoing track, so «Low» arms no suppression there.
