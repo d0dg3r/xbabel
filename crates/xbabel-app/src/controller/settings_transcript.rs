@@ -211,4 +211,31 @@ mod tests {
             "Datei fehlt"
         );
     }
+
+    fn transcript_search_labels(hub: &mut HubController, query: &str) -> Vec<String> {
+        hub.set_settings_search_query(query);
+        hub.settings_search_hits()
+            .into_iter()
+            .filter(|hit| hit.area == SettingsArea::Transcription)
+            .map(|hit| hit.label)
+            .collect()
+    }
+
+    #[test]
+    fn german_settings_search_finds_every_transkription_field() {
+        let mut hub = fresh_hub("de");
+        for query in ["Transkription", "Modell", "Vorhandene Datei wählen…"] {
+            let labels = transcript_search_labels(&mut hub, query);
+            assert!(labels.iter().any(|label| label == query), "{query}: {labels:?}");
+        }
+    }
+
+    #[test]
+    fn english_settings_search_finds_every_transcription_field() {
+        let mut hub = fresh_hub("en");
+        for query in ["Transcription", "Model", "Choose existing file…"] {
+            let labels = transcript_search_labels(&mut hub, query);
+            assert!(labels.iter().any(|label| label == query), "{query}: {labels:?}");
+        }
+    }
 }

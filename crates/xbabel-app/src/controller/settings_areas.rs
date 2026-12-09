@@ -59,6 +59,9 @@ pub enum SettingsField {
     BabelfishOllamaUrl,
     BabelfishModel,
     BabelfishTranslateDefault,
+    TranscriptionEnabled,
+    TranscriptionModel,
+    TranscriptionModelFile,
     HubBackupName,
     HubBackupPassphrase,
     HubBackupPassphraseAgain,
@@ -303,7 +306,11 @@ impl HubController {
                 SettingsField::BabelfishModel,
                 SettingsField::BabelfishTranslateDefault,
             ],
-            SettingsArea::Transcription => Vec::new(),
+            SettingsArea::Transcription => vec![
+                SettingsField::TranscriptionEnabled,
+                SettingsField::TranscriptionModel,
+                SettingsField::TranscriptionModelFile,
+            ],
             SettingsArea::HubBackup => vec![
                 SettingsField::HubBackupName,
                 SettingsField::HubBackupPassphrase,
@@ -435,6 +442,11 @@ impl HubController {
             SettingsField::BabelfishOllamaUrl => ("Ollama-URL", "Ollama URL"),
             SettingsField::BabelfishModel => ("Modell", "Model"),
             SettingsField::BabelfishTranslateDefault => ("Übersetzen nach", "Translate to"),
+            SettingsField::TranscriptionEnabled => ("Transkription", "Transcription"),
+            SettingsField::TranscriptionModel => ("Modell", "Model"),
+            SettingsField::TranscriptionModelFile => {
+                ("Vorhandene Datei wählen…", "Choose existing file…")
+            }
             SettingsField::HubBackupName => ("Name", "Name"),
             SettingsField::HubBackupPassphrase => ("Passphrase", "Passphrase"),
             SettingsField::HubBackupPassphraseAgain => {
