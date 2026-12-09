@@ -775,4 +775,6 @@ mod slack;
 mod stage;
 mod talk;
 mod teams_graph_tokens;
+mod teams_session_health;
+mod teams_session_page;
 mod today;

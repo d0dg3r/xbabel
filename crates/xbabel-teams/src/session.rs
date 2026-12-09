@@ -296,6 +296,7 @@ impl TeamsSessionPageReader for DevToolsPageReader {
 }
 
 type GraphTokenRead = JoinHandle<Result<Option<String>, ProviderError>>;
+type SessionProbeRead = JoinHandle<Result<TeamsSessionProbe, ProviderError>>;
 
 struct RunningTeamsSession {
     partition: String,
@@ -313,6 +314,7 @@ pub struct TeamsSessionManager {
     startup_timeout: Duration,
     page_reader: Arc<dyn TeamsSessionPageReader>,
     graph_token_reads: HashMap<AccountId, GraphTokenRead>,
+    session_probes: HashMap<AccountId, SessionProbeRead>,
 }
 
 impl TeamsSessionManager {
@@ -339,6 +341,7 @@ impl TeamsSessionManager {
             startup_timeout,
             page_reader: Arc::new(DevToolsPageReader),
             graph_token_reads: HashMap::new(),
+            session_probes: HashMap::new(),
         }
     }
 
@@ -483,6 +486,17 @@ impl TeamsSessionManager {
                 Some((account_id, result))
             })
             .collect()
+    }
+
+    /// Starts a background health probe for this running **Session**. The caller never waits
+    /// for the page.
+    pub fn begin_session_probe(&mut self, account_id: &AccountId) {
+        let Some(port) = self.sessions.get(account_id).map(|s| s.debug_port) else {
+            return;
+        };
+        let reader = Arc::clone(&self.page_reader);
+        let probe = thread::spawn(move || reader.probe(port));
+        self.session_probes.insert(account_id.clone(), probe);
     }
 
     pub fn probe(&mut self, account_id: &AccountId) -> Result<TeamsSessionProbe, ProviderError> {
