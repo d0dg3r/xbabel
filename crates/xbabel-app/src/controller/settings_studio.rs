@@ -122,6 +122,55 @@ impl HubController {
         }
     }
 
+    /// **Babelfish**'s translation target: one choice per **InterfaceLanguage**, named in the
+    /// active one.
+    pub fn babelfish_translate_target_choices(&self) -> Vec<(InterfaceLanguage, String)> {
+        let control = self.interface_language_control();
+        vec![
+            (InterfaceLanguage::German, control.german_option),
+            (InterfaceLanguage::English, control.english_option),
+        ]
+    }
+
+    /// The **InterfaceLanguage** the stored translation tag names («de-CH» → German, «en-GB» →
+    /// English). A tag of another language (an older free-text value) names none.
+    pub fn babelfish_translate_target(&self) -> Option<InterfaceLanguage> {
+        let tag = self.config.babelfish.translate_default.trim();
+        let primary = tag.split(['-', '_']).next().unwrap_or_default();
+        match primary.to_ascii_lowercase().as_str() {
+            "de" => Some(InterfaceLanguage::German),
+            "en" => Some(InterfaceLanguage::English),
+            _ => None,
+        }
+    }
+
+    /// Stores the chosen target as the language tag the config has always held.
+    pub fn set_babelfish_translate_target(
+        &mut self,
+        language: InterfaceLanguage,
+    ) -> Result<(), StoreError> {
+        self.set_babelfish_translate_default(match language {
+            InterfaceLanguage::German => "de-CH",
+            InterfaceLanguage::English => "en",
+        })
+    }
+
+    /// The config and database path line. It belongs to the Backup page only; every other
+    /// **Settings** page ends with its own content.
+    pub fn settings_storage_line(
+        &self,
+        config_file: &std::path::Path,
+        sqlite_db: &std::path::Path,
+    ) -> Option<String> {
+        (self.selected_settings_area() == SettingsArea::HubBackup).then(|| {
+            format!(
+                "Config: {} | SQLite: {} | Secrets: OS-Keyring",
+                config_file.display(),
+                sqlite_db.display()
+            )
+        })
+    }
+
     /// Restore action on a listed **HubBackup** (distinct from external import).
     pub fn hub_backup_restore_label(&self) -> &'static str {
         match self.interface_language {
