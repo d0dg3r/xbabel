@@ -179,3 +179,11 @@ fn account_card_draws_each_capability_as_a_chip() {
         ".children(detail.capability_tags.iter().map(|tag| self.account_capability_chip(tag)"
     ));
 }
+
+#[test]
+fn account_card_server_url_stays_on_one_truncated_line() {
+    assert!(calls(
+        ACCOUNTS,
+        ".id(\"settings-account-identity\") .w_full() .min_w_0() .truncate()"
+    ));
+}
