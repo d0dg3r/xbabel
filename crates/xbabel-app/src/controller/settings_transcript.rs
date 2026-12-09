@@ -5,6 +5,9 @@ use super::*;
 use xbabel_store::TranscriptModelFileConfig;
 use xbabel_transcribe::{ModelStatus, TranscriptModel};
 
+mod model_files;
+pub(crate) use model_files::TranscriptModels;
+
 impl HubController {
     /// The «Transkription» switch. A fresh **Hub** reports off.
     pub fn transcription_enabled(&self) -> bool {
@@ -24,14 +27,14 @@ impl HubController {
         self.persist_config()
     }
 
-    /// The chosen model. Without a choice: «Schnell».
+    /// The chosen model. Without a choice: «Genau» with a GPU, «Schnell» without.
     pub fn transcript_model(&self) -> TranscriptModel {
         self.config
             .transcription
             .model
             .as_deref()
             .and_then(TranscriptModel::from_id)
-            .unwrap_or(TranscriptModel::Fast)
+            .unwrap_or_else(|| self.transcript_default_model())
     }
 
     /// Stores the model choice at once.
@@ -61,7 +64,7 @@ impl HubController {
 
     /// Where the file of `model` is: a refused pick first, then the file in use.
     pub(super) fn transcript_model_file(&self, model: TranscriptModel) -> Option<PathBuf> {
-        if let Some(refused) = self.transcript_refused_picks.get(&model) {
+        if let Some(refused) = self.transcript_models.refused_picks.get(&model) {
             return Some(refused.clone());
         }
         self.config
@@ -75,7 +78,7 @@ impl HubController {
     /// The status of `model`, read from its file now.
     pub fn transcript_model_status(&self, model: TranscriptModel) -> ModelStatus {
         let file = self.transcript_model_file(model);
-        self.transcript_shelf.status(model, file.as_deref())
+        self.transcript_models.shelf.status(model, file.as_deref())
     }
 
     /// The status of `model` in the active **InterfaceLanguage**.
@@ -99,13 +102,13 @@ impl HubController {
         model: TranscriptModel,
         path: &std::path::Path,
     ) -> Result<ModelStatus, StoreError> {
-        let status = self.transcript_shelf.status(model, Some(path));
+        let status = self.transcript_models.shelf.status(model, Some(path));
         if status != ModelStatus::Ready {
-            self.transcript_refused_picks
+            self.transcript_models.refused_picks
                 .insert(model, path.to_path_buf());
             return Ok(status);
         }
-        self.transcript_refused_picks.remove(&model);
+        self.transcript_models.refused_picks.remove(&model);
         {
             let files = &mut self.config.transcription.model_files;
             files.retain(|file| file.model != model.id());
@@ -124,7 +127,7 @@ impl HubController {
         &mut self,
         hasher: Box<dyn xbabel_transcribe::FileHasher>,
     ) {
-        self.transcript_shelf = xbabel_transcribe::ModelShelf::new(hasher);
+        self.transcript_models.shelf = xbabel_transcribe::ModelShelf::new(hasher);
     }
 
     /// The «Transkription» row in the **Settings** navigation.

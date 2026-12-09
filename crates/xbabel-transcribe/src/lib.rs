@@ -6,11 +6,13 @@
 //! **Hub** tests never read a real model. The speech run sits behind
 //! [`Transcriber`] so that **Hub** tests never load a model either.
 
+mod computer;
 mod model;
 mod shelf;
 mod transcriber;
 mod whisper;
 
+pub use computer::{CUDA_BUILD, LocalComputer, ModelComputer};
 pub use model::TranscriptModel;
 pub use shelf::{FileHasher, ModelShelf, ModelStatus, Sha256FileHasher};
 pub use transcriber::{
