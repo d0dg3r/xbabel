@@ -10,6 +10,22 @@ pub enum CallSound {
     Ringtone,
     /// The CEPT ringback while the other side of an outgoing **Call** rings.
     Ringback,
+    /// The CEPT busy tone after an outgoing **Call** that never connected was declined,
+    /// not answered, or could not reach the other side. It plays three cycles once.
+    BusyTone,
+}
+
+/// What the call-sound model remembers between two looks at the **Call**.
+#[derive(Debug, Default)]
+pub(crate) struct CallTones {
+    /// The sound the computer is playing, and on which speaker.
+    playing: Option<(CallSound, xbabel_core::DeviceChoice)>,
+    /// The **Call** state at the last look. How far the **Call** got decides the sound after it.
+    last_state: Option<CallState>,
+    /// How the **Provider** said the **Call** ended.
+    end_kind: Option<xbabel_core::CallEndKind>,
+    /// The sound after the last **Call**. It plays once and is over when the next **Call** starts.
+    after_call: Option<(CallSound, xbabel_core::DeviceChoice)>,
 }
 
 /// Sample rate of every sound the **Hub** renders: mono, signed 16-bit.
@@ -22,7 +38,7 @@ pub struct CallSoundPlayback {
     pub speaker: xbabel_core::DeviceChoice,
     /// One cycle of mono signed 16-bit PCM at [`CALL_SOUND_RATE`].
     pub samples: Vec<i16>,
-    /// `true` loops the cycle until the **Hub** asks to stop.
+    /// `true` loops the cycle until the **Hub** asks to stop. `false` plays it once.
     pub repeats: bool,
 }
 
@@ -59,12 +75,18 @@ impl CallSound {
             }
             // CEPT: 425 Hz, 1 s on, 4 s off.
             Self::Ringback => cept_cycle(CALL_SOUND_RATE as usize, 4 * CALL_SOUND_RATE as usize),
+            // CEPT: 425 Hz, 0.5 s on, 0.5 s off, three cycles.
+            Self::BusyTone => {
+                let half = (CALL_SOUND_RATE / 2) as usize;
+                cept_cycle(half, half).repeat(3)
+            }
         }
     }
 
     fn repeats(self) -> bool {
         match self {
             Self::Ringtone | Self::Ringback => true,
+            Self::BusyTone => false,
         }
     }
 }
@@ -86,15 +108,48 @@ fn cept_cycle(on: usize, off: usize) -> Vec<i16> {
 
 impl HubController {
     /// The sound the **Call** wants now and its speaker, or none.
-    fn wanted_call_sound(&self) -> Option<(CallSound, xbabel_core::DeviceChoice)> {
+    /// A **Call** that just ended leaves the sound after it; a new **Call** ends that sound.
+    fn wanted_call_sound(&mut self) -> Option<(CallSound, xbabel_core::DeviceChoice)> {
+        let state = self.call.call_banner.as_ref().map(|banner| banner.state);
+        let before = std::mem::replace(&mut self.call_tones.last_state, state);
+        match (before, state) {
+            (_, Some(_)) => self.call_tones.after_call = None,
+            (Some(reached), None) => {
+                let end_kind = self.call_tones.end_kind.take();
+                self.call_tones.after_call = Self::sound_after_call(reached, end_kind)
+                    .map(|sound| (sound, self.hub_call_devices().speaker));
+            }
+            (None, None) => {}
+        }
         let sound = if self.ringtone_allowed() {
             CallSound::Ringtone
         } else if self.remote_rings() {
             CallSound::Ringback
         } else {
-            return None;
+            return self.call_tones.after_call.clone();
         };
         Some((sound, self.hub_call_devices().speaker))
+    }
+
+    /// The sound after a **Call** that got as far as `reached` and ended with `end_kind`.
+    fn sound_after_call(
+        reached: CallState,
+        end_kind: Option<xbabel_core::CallEndKind>,
+    ) -> Option<CallSound> {
+        use xbabel_core::CallEndKind::{Declined, NoAnswer, Unavailable};
+        match (reached, end_kind) {
+            (CallState::Dialing, Some(Declined | NoAnswer | Unavailable)) => {
+                Some(CallSound::BusyTone)
+            }
+            _ => None,
+        }
+    }
+
+    /// The **Provider** said how the **Call** ends. A stray end kind without a **Call** is ignored.
+    pub(super) fn note_call_end_kind(&mut self, kind: xbabel_core::CallEndKind) {
+        if self.call.call_banner.is_some() {
+            self.call_tones.end_kind = Some(kind);
+        }
     }
 
     /// The other side of an outgoing **Call** rings and the **Call** has not connected yet.
@@ -133,7 +188,7 @@ impl HubController {
     /// Asks the computer to play the wanted sound. A new sound replaces the one before.
     pub(super) fn sync_call_sound(&mut self) {
         let wanted = self.wanted_call_sound();
-        if wanted == self.playing_call_sound || self.computer_call_devices.is_none() {
+        if wanted == self.call_tones.playing || self.computer_call_devices.is_none() {
             return;
         }
         // ADR-0029: a **DeviceCheck** lets go of its devices before a **Call** sound takes the speaker.
@@ -143,7 +198,7 @@ impl HubController {
         let Some(source) = self.computer_call_devices.as_mut() else {
             return;
         };
-        if self.playing_call_sound.take().is_some() {
+        if self.call_tones.playing.take().is_some() {
             source.stop_call_sound();
         }
         if let Some((sound, speaker)) = wanted {
@@ -153,7 +208,7 @@ impl HubController {
                 samples: sound.render(),
                 repeats: sound.repeats(),
             });
-            self.playing_call_sound = Some((sound, speaker));
+            self.call_tones.playing = Some((sound, speaker));
         }
     }
 }

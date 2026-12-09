@@ -719,9 +719,8 @@ impl HubController {
                 self.call.outgoing_call_progress = Some(progress);
                 self.sync_call_sound();
             }
-            xbabel_core::CallEvent::Renegotiating { .. }
-            | xbabel_core::CallEvent::Notice(_)
-            | xbabel_core::CallEvent::EndKind(_) => {}
+            xbabel_core::CallEvent::EndKind(kind) => self.note_call_end_kind(kind),
+            xbabel_core::CallEvent::Renegotiating { .. } | xbabel_core::CallEvent::Notice(_) => {}
         }
     }
 

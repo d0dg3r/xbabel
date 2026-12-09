@@ -560,3 +560,5 @@ fn a_reconnecting_teams_org_call_asks_for_no_sound() {
     );
     assert!(log.borrow().is_empty());
 }
+
+mod end_tones;

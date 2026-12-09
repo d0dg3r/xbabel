@@ -308,8 +308,8 @@ pub struct HubController {
     selected_audio_input: xbabel_core::DeviceChoice,
     selected_audio_output: xbabel_core::DeviceChoice,
     call_share_picker: xbabel_core::SharePicker,
-    /// The sound the computer is playing for the **Call**, and on which speaker.
-    playing_call_sound: Option<(call_tones::CallSound, xbabel_core::DeviceChoice)>,
+    /// What the call-sound model plays and remembers across one **Call**.
+    call_tones: call_tones::CallTones,
     conversation_participants: HashMap<String, Vec<xbabel_core::Participant>>,
     /// Live **Call**. Saved **HubCallDevices** and history stay outside.
     call: call::Call,
@@ -588,7 +588,7 @@ impl HubController {
             selected_audio_input: xbabel_core::DeviceChoice::SystemDefault,
             selected_audio_output: xbabel_core::DeviceChoice::SystemDefault,
             call_share_picker: xbabel_core::SharePicker::List,
-            playing_call_sound: None,
+            call_tones: call_tones::CallTones::default(),
             conversation_participants: HashMap::new(),
             call: call::Call::new(),
             selected_event_id: None,
