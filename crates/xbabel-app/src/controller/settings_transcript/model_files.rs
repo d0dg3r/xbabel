@@ -18,6 +18,22 @@ pub enum TranscriptModelAction {
     Delete,
 }
 
+/// What the file chooser portal picks for «Transkription».
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum TranscriptPick {
+    /// «Vorhandene Datei wählen…» for a model.
+    ModelFile(TranscriptModel),
+    /// «Ordner wählen…» for the model folder.
+    Folder,
+}
+
+impl TranscriptPick {
+    /// Whether the portal asks for a folder rather than a file.
+    pub fn is_folder(self) -> bool {
+        self == Self::Folder
+    }
+}
+
 /// One download on its own thread.
 struct Download {
     progress: Arc<AtomicU8>,
@@ -65,9 +81,7 @@ impl TranscriptModels {
     }
 
     fn gpu_name(&self) -> Option<&str> {
-        self.gpu
-            .get_or_init(|| self.computer.gpu_name())
-            .as_deref()
+        self.gpu.get_or_init(|| self.computer.gpu_name()).as_deref()
     }
 }
 
@@ -116,6 +130,45 @@ impl HubController {
         self.transcript_models.move_from = (former != folder && holds_models).then_some(former);
         self.config.transcription.model_folder = Some(folder.to_path_buf());
         self.persist_config()
+    }
+
+    /// A path the file chooser portal returned for `pick`.
+    pub fn take_transcript_path(
+        &mut self,
+        pick: TranscriptPick,
+        path: &Path,
+    ) -> Result<(), StoreError> {
+        match pick {
+            TranscriptPick::ModelFile(model) => {
+                self.pick_transcript_model_file(model, path).map(drop)
+            }
+            TranscriptPick::Folder => self.set_transcript_model_folder(path),
+        }
+    }
+
+    /// The model folder and its free space, as **Settings** shows it.
+    pub fn transcript_model_folder_line(&self) -> String {
+        let folder = self.transcript_model_folder();
+        let shown = folder.display().to_string();
+        match self.transcript_models.computer.free_bytes(&folder) {
+            Some(free) => {
+                let free_mb = free / 1_000_000;
+                match self.interface_language {
+                    InterfaceLanguage::German => format!("{shown} · {free_mb} MB frei"),
+                    InterfaceLanguage::English => format!("{shown} · {free_mb} MB free"),
+                }
+            }
+            None => shown,
+        }
+    }
+
+    /// The label of the folder button and of «Modelle mitnehmen».
+    pub fn transcript_folder_labels(&self) -> (String, String) {
+        let (choose, take) = match self.interface_language {
+            InterfaceLanguage::German => ("Ordner wählen…", "Modelle mitnehmen"),
+            InterfaceLanguage::English => ("Choose folder…", "Bring the models along"),
+        };
+        (choose.into(), take.into())
     }
 
     /// Whether «Modelle mitnehmen» is offered.
@@ -220,11 +273,15 @@ impl HubController {
     /// **Hub** cannot write to, or no room.
     fn transcript_download_refusal(&self, model: TranscriptModel, folder: &Path) -> Option<String> {
         if !self.transcript_models.computer.folder_writable(folder) {
-            return Some(match self.interface_language {
-                InterfaceLanguage::German => "In den Modellordner kann der Hub nicht schreiben.",
-                InterfaceLanguage::English => "The Hub cannot write to the model folder.",
-            }
-            .into());
+            return Some(
+                match self.interface_language {
+                    InterfaceLanguage::German => {
+                        "In den Modellordner kann der Hub nicht schreiben."
+                    }
+                    InterfaceLanguage::English => "The Hub cannot write to the model folder.",
+                }
+                .into(),
+            );
         }
         let free = self.transcript_models.computer.free_bytes(folder)?;
         let needed = u64::from(model.size_mb()) * 1_000_000;
@@ -233,9 +290,9 @@ impl HubController {
         }
         let (free_mb, needed_mb) = (free / 1_000_000, model.size_mb());
         Some(match self.interface_language {
-            InterfaceLanguage::German => format!(
-                "Zu wenig Platz im Modellordner: {free_mb} MB frei, {needed_mb} MB nötig."
-            ),
+            InterfaceLanguage::German => {
+                format!("Zu wenig Platz im Modellordner: {free_mb} MB frei, {needed_mb} MB nötig.")
+            }
             InterfaceLanguage::English => format!(
                 "Not enough room in the model folder: {free_mb} MB free, {needed_mb} MB needed."
             ),

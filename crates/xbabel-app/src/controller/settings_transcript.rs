@@ -6,8 +6,8 @@ use xbabel_store::TranscriptModelFileConfig;
 use xbabel_transcribe::{ModelStatus, TranscriptModel};
 
 mod model_files;
-pub use model_files::TranscriptModelAction;
 pub(crate) use model_files::TranscriptModels;
+pub use model_files::{TranscriptModelAction, TranscriptPick};
 
 impl HubController {
     /// The «Transkription» switch. A fresh **Hub** reports off.
@@ -93,16 +93,23 @@ impl HubController {
     /// The status of `model` in the active **InterfaceLanguage**.
     pub fn transcript_model_status_label(&self, model: TranscriptModel) -> String {
         let german = self.interface_language == InterfaceLanguage::German;
-        let word = |de: &str, en: &str| if german { de.to_string() } else { en.to_string() };
+        let word = |de: &str, en: &str| {
+            if german {
+                de.to_string()
+            } else {
+                en.to_string()
+            }
+        };
         match self.transcript_model_status(model) {
             ModelStatus::Missing => word("nicht vorhanden", "not there"),
             ModelStatus::Ready => word("bereit", "ready"),
             ModelStatus::FileMissing => word("Datei fehlt", "file missing"),
             ModelStatus::WrongHash => word("Prüfsumme falsch", "wrong checksum"),
             ModelStatus::Checking => word("wird geprüft", "checking"),
-            ModelStatus::Downloading { percent } => {
-                word(&format!("lädt {percent} %"), &format!("downloading {percent} %"))
-            }
+            ModelStatus::Downloading { percent } => word(
+                &format!("lädt {percent} %"),
+                &format!("downloading {percent} %"),
+            ),
         }
     }
 
@@ -349,11 +356,11 @@ mod tests {
             "hub.set_transcription_enabled(",
             "hub.set_transcript_model(",
             "hub.transcript_model_status_label(",
-            "this.pick_transcript_model_file(model, cx)",
+            "this.pick_transcript_path(TranscriptPick::ModelFile(model), cx)",
         ] {
             assert!(pages.contains(call), "pages.rs does not call {call}");
         }
         assert!(main.contains("cx.prompt_for_paths("));
-        assert!(main.contains("view.hub.pick_transcript_model_file(model, path)"));
+        assert!(main.contains("view.hub.take_transcript_path(pick, path)"));
     }
 }

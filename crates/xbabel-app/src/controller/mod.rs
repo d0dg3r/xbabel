@@ -484,7 +484,6 @@ pub use call_history::CallHistoryFilter;
 pub use call_sounds::CallSound;
 pub use call_sounds::{CALL_SOUND_RATE, CallSoundPlayback};
 pub use call_transcript::CallTranscriptControl;
-pub use settings_transcript::TranscriptModelAction;
 #[cfg(test)]
 pub(crate) use call_transcript::fixture as call_transcript_fixture;
 #[cfg(test)]
@@ -515,6 +514,7 @@ pub use settings_catalog::{
 };
 pub use settings_news_feeds::SettingsNewsFeedRow;
 pub use settings_studio::SettingsStudioCard;
+pub use settings_transcript::{TranscriptModelAction, TranscriptPick};
 pub(crate) use today::meeting_platform_label;
 pub use today::{TodayEventTiming, TodaySlot, TodayStageLine, local_day_changed};
 pub use today_news::{TODAY_NEWS_PAGE_CAP, fetch_news_feed_jobs};

@@ -27,6 +27,7 @@ use chrono::{
     DateTime, Datelike, Duration, Local, NaiveDate, NaiveDateTime, NaiveTime, TimeZone, Timelike,
     Utc, Weekday,
 };
+use controller::TranscriptPick;
 use controller::{
     CalendarView, CdpGraphProbe, EventDraft, HubController, HubOpenMode, HubSection, HubTextSize,
     InterfaceLanguage, MeetingLinkChoice, OnboardingProviderKind, PaletteItem, PaletteOutcome,
@@ -65,7 +66,6 @@ use xbabel_stage::chromium::ChromiumStageController;
 use xbabel_store::{OsKeyringSecretStore, SqliteHubStore, XdgPaths, load_config};
 use xbabel_teams::session::{TeamsLaunchMode, TeamsSessionManager};
 use xbabel_teams::{TeamsAccountKind, TeamsSessionSpec};
-use xbabel_transcribe::TranscriptModel;
 
 const COLOR_SWATCHES: [&str; 4] = ["#D4A84B", "#3FB97C", "#E09F3E", "#5B8DEF"];
 
@@ -940,11 +940,11 @@ impl XbabelHubView {
         }
     }
 
-    /// «Vorhandene Datei wählen…»: the XDG file chooser portal, then the **Hub** checks the hash.
-    fn pick_transcript_model_file(&mut self, model: TranscriptModel, cx: &mut Context<Self>) {
+    /// «Vorhandene Datei wählen…» / «Ordner wählen…»: the XDG file chooser portal, then the Hub.
+    fn pick_transcript_path(&mut self, pick: TranscriptPick, cx: &mut Context<Self>) {
         let picked = cx.prompt_for_paths(PathPromptOptions {
-            files: true,
-            directories: false,
+            files: !pick.is_folder(),
+            directories: pick.is_folder(),
             multiple: false,
             prompt: None,
         });
@@ -952,7 +952,7 @@ impl XbabelHubView {
             let paths = picked.await.ok().and_then(Result::ok).flatten();
             let _ = this.update(cx, |view, cx| {
                 for path in paths.iter().flatten() {
-                    let _ = view.hub.pick_transcript_model_file(model, path);
+                    let _ = view.hub.take_transcript_path(pick, path);
                 }
                 cx.notify();
             });

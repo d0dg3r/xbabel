@@ -236,8 +236,10 @@ fn modelle_mitnehmen_moves_a_ready_model_to_the_new_folder() {
     std::fs::write(&ready, SMALL_Q5_1_SHA256).expect("stand-in model");
     let mut hub = fresh_hub();
     hub.use_transcript_file_hasher(Box::new(DigestInFile));
-    hub.set_transcript_model_folder(old.path()).expect("old folder");
-    hub.set_transcript_model_folder(new.path()).expect("new folder");
+    hub.set_transcript_model_folder(old.path())
+        .expect("old folder");
+    hub.set_transcript_model_folder(new.path())
+        .expect("new folder");
     hub.move_transcript_models();
     settle_on(&mut hub, "bereit");
     assert!(new.path().join("ggml-small-q5_1.bin").is_file() && !ready.exists());
@@ -305,7 +307,8 @@ fn a_pick_checked_off_the_tick_is_stored_for_the_next_start() {
     let reloaded = xbabel_store::load_config(&path).expect("reload");
     let mut restarted = hub_with_config_at(&path, reloaded);
     restarted.use_transcript_file_hasher(Box::new(DigestInFile));
-    restarted.set_transcript_model_folder(dir.path().join("elsewhere").as_path())
+    restarted
+        .set_transcript_model_folder(dir.path().join("elsewhere").as_path())
         .expect("another folder");
     assert_eq!(
         restarted.transcript_model_status_label(TranscriptModel::Fast),
@@ -334,4 +337,23 @@ fn settings_search_finds_the_modellordner() {
             .any(|hit| hit.area == SettingsArea::Transcription && hit.label == "Modellordner"),
         "{hits:?}"
     );
+}
+
+#[test]
+fn ui_settings_draws_the_model_buttons_and_the_tick_drives_downloads() {
+    let pages = include_str!("../../../ui_settings/pages.rs");
+    let main = include_str!("../../../main.rs");
+    let tick = include_str!("../../../hub_tick.rs");
+    for call in [
+        "this.hub.press_transcript_model_action(model)",
+        "self.hub.transcript_model_action(model)",
+        "self.hub.transcript_model_notice()",
+        "self.hub.transcript_model_folder_line()",
+        "this.pick_transcript_path(TranscriptPick::Folder, cx)",
+        "this.hub.move_transcript_models()",
+    ] {
+        assert!(pages.contains(call), "pages.rs does not call {call}");
+    }
+    assert!(main.contains("view.hub.take_transcript_path(pick, path)"));
+    assert!(tick.contains("self.hub.poll_transcript_models()"));
 }
