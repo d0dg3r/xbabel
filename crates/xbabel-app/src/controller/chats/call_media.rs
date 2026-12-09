@@ -673,7 +673,9 @@ impl HubController {
         match event {
             xbabel_core::CallEvent::State(state) => match state {
                 CallState::Ended => {
-                    self.call_participant_marks = None;
+                    self.call_participant_marks
+                        .take_if(|(marked, _)| marked == &account_id);
+                    self.forget_call_reactions(&account_id);
                     if account_id == jitsi_hub_account_id() {
                         self.end_jitsi_meeting_chat();
                     }

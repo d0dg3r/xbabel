@@ -16,3 +16,7 @@
 - [x] The `#[ignore]` live test asserts that a browser **Participant**'s video decodes.
 
 **Note:** `active_call_participants` keeps returning plain **Participant**s (names, join and leave). Mute, camera and the dominant speaker come with them from `active_call_participant_rows`, fed by the new `CallEvent::ParticipantMarks`; `CallTile` and `CallMediaSurface` stay unchanged so no frozen file grows.
+
+## Comments
+
+- Review fix: `CallState::Ended` clears the **Participant** markers only when the ending **Account** reported them; a Teams end keeps the Jitsi markers (`a_teams_call_that_ends_keeps_the_live_jitsi_calls_markers`).

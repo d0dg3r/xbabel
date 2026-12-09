@@ -84,3 +84,21 @@ fn the_call_stage_tile_carries_the_reaction_of_its_participant() {
         ]
     );
 }
+
+#[test]
+fn the_next_jitsi_call_starts_without_the_last_calls_reactions() {
+    let mut hub = connected_jitsi_call();
+    report_tiles(&mut hub, &[("b7c41d02", "Browser")]);
+    react(&mut hub, "b7c41d02", vec![CallReaction::RaisedHand]);
+    hub.apply_call_event(jitsi_hub_account_id(), CallEvent::State(CallState::Ended));
+    hub.join_event_meeting("standup", 12)
+        .expect("second Jitsi Call");
+    hub.apply_call_event(
+        jitsi_hub_account_id(),
+        CallEvent::State(CallState::Connected),
+    );
+
+    report_tiles(&mut hub, &[("b7c41d02", "Browser")]);
+
+    assert_eq!(row_reactions(&hub), vec![("Browser".to_string(), None)]);
+}

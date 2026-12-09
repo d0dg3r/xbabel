@@ -13,3 +13,7 @@
 - [x] `ui_call_cockpit/media.rs` renders the reaction the **Hub** returned.
 
 **Note:** `CallEvent::Reactions { participant_id, reactions }` carries `CallReaction`s (the jitsi-meet set plus `RaisedHand`, which comes from `jitsi_participant_raisedHand` in MUC presence when the hand goes up). The **Hub** keeps the last reaction per **Participant** (`controller/call_reactions.rs`) on `CallParticipantRow::reaction` and `CallRemoteTile::reaction`, and clears it four seconds after `expire_call_reactions` first saw it; the shell ticks that clock in `poll_jitsi_call` (`ui_stage.rs`), so `main.rs` needed no new line. The tile markers moved from `ui_call_cockpit/media.rs` into the sibling `tile_marks.rs`, which renders the reaction as an emoji badge in the tile corner.
+
+## Comments
+
+- Review fix: `CallState::Ended` forgets the reactions of the ending **Account** only (`forget_call_reactions`), so the next Jitsi **Call** starts without the last one's (`the_next_jitsi_call_starts_without_the_last_calls_reactions`).

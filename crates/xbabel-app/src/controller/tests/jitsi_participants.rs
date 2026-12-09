@@ -286,6 +286,35 @@ fn the_next_jitsi_call_starts_without_the_last_calls_markers() {
 }
 
 #[test]
+fn a_teams_call_that_ends_keeps_the_live_jitsi_calls_markers() {
+    let mut hub = connected_jitsi_call();
+    report_tiles(&mut hub, &[("b7c41d02", "Browser")]);
+    hub.apply_call_event(
+        jitsi_hub_account_id(),
+        CallEvent::ParticipantMarks(CallParticipantMarks {
+            states: vec![state("b7c41d02", true, false)],
+            dominant_speaker: Some("b7c41d02".into()),
+        }),
+    );
+
+    // A stale end from another **Account** wipes the cockpit (one live **Call**), so the
+    // markers the Jitsi **Provider** reported are read where the Hub keeps them.
+    hub.apply_call_event(
+        AccountId("teams:org:1".into()),
+        CallEvent::State(CallState::Ended),
+    );
+
+    let kept = hub
+        .call_participant_marks
+        .as_ref()
+        .map(|(account, marks)| (account.clone(), marks.dominant_speaker.clone()));
+    assert_eq!(
+        kept,
+        Some((jitsi_hub_account_id(), Some("b7c41d02".to_string())))
+    );
+}
+
+#[test]
 fn the_call_stage_tiles_carry_the_dominant_speaker_and_mute_the_hub_returned() {
     let mut hub = connected_jitsi_call();
     report_tiles(&mut hub, &[("b7c41d02", "Browser"), ("c9d8e7f6", "Grace")]);
