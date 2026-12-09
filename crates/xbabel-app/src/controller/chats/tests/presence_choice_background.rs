@@ -218,7 +218,10 @@ fn the_late_answer_of_an_older_choice_changes_neither_the_choice_nor_the_notice(
     tray.accounts[0].release("Busy");
     let deadline = Instant::now() + Duration::from_secs(5);
     while tray.accounts[0].answered() < 1 {
-        assert!(Instant::now() < deadline, "Teams never answered the first choice");
+        assert!(
+            Instant::now() < deadline,
+            "Teams never answered the first choice"
+        );
         std::thread::sleep(Duration::from_millis(5));
     }
     std::thread::sleep(Duration::from_millis(20));

@@ -349,9 +349,9 @@ impl PresenceProvider for TeamsOrgLibraryPresence {
     fn begin_presence_choice(&mut self, choice: PresenceStatus, sequence: u64) {
         let request = match (self.publisher.as_ref(), forced_kind(choice)) {
             (Some(publisher), Some(kind)) => publisher.begin_publish(kind),
-            (None, _) => PresenceRequest::begin(|| {
-                Err(ProviderError::unsupported("begin_presence_choice"))
-            }),
+            (None, _) => {
+                PresenceRequest::begin(|| Err(ProviderError::unsupported("begin_presence_choice")))
+            }
             (Some(_), None) => PresenceRequest::begin(|| Err(ProviderError::unsupported("InCall"))),
         };
         self.pending_choice = Some(PendingChoice {
