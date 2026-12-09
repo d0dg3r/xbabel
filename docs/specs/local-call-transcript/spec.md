@@ -1,6 +1,6 @@
 # Feature Spec: Local Call Transcript with Participant Consent
 
-**Status:** ready-for-agent. Decision: [ADR-0036](../../adr/0036-local-whisper-for-call-transcripts.md). Tickets: [issues/](issues/).
+**Status:** done. Manual checks pending (user): real Teams Call (ticket 02) and a real model download (ticket 03). Decision: [ADR-0036](../../adr/0036-local-whisper-for-call-transcripts.md). Tickets: [issues/](issues/).
 
 ## Problem Statement
 
