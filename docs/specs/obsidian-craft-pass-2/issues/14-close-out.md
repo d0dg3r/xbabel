@@ -12,3 +12,12 @@
 - [ ] The screenshot run covers every screen and state listed above, in German and English, and no screen shows a compound glossary identifier, a raw id, or a sentence in the wrong **InterfaceLanguage**.
 - [ ] `docs/specs/obsidian-craft-pass-2/spec.md` is `**Status:** done`, its `docs/specs/README.md` row drops `ready-for-agent`, and `docs/FEATURES.md` marks Obsidian Craft Pass 2 done.
 - [ ] `./scripts/check-agent-guardrails.sh` and `./scripts/quality-gate.sh` are green.
+
+## Comments
+
+- Review sweep (screenshot run after tickets 01–11): blockers that no ticket of this spec owns. They are out of scope for the review fix and must be owned before this ticket can tick «no screen shows … a sentence in the wrong **InterfaceLanguage**»:
+  - Raw **Provider** / webview status errors (`shown_status_error`) show in red above the Chats, Groups, **Channels** and **Calls** lists (`ui_calendar/chat_list_column.rs`, `ui_calendar/calls.rs`); the text is English or JavaScript error text in a German **Hub**.
+  - `calls_heading` in `controller/catalog.rs` returns «Calls & Meetings» for both languages.
+  - **Today** unread card: a nameless **Group** shows a blank title (spec story 16).
+  - Command palette: the German title runs into the key hint.
+  - The rail unread count and the list-header unread count disagree.

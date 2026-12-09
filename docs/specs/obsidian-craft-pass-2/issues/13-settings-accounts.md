@@ -14,3 +14,7 @@
 - [ ] `crates/xbabel-app/src/ui_settings/accounts.rs` renders the one-line URL and the chips; `crates/xbabel-app/src/ui_settings/studio.rs` renders the new heading and each **CalendarSource** switch.
 - [ ] The allowlist rows of ticket 02 for **Account**s are removed.
 - [ ] `./scripts/check-agent-guardrails.sh` and `./scripts/quality-gate.sh` are green.
+
+## Comments
+
+- Review sweep: the calendar week sidebar (`crates/xbabel-app/src/ui_calendar/week.rs`, the sources heading above the source list) calls the same `settings_calendar_sources_heading(n)` as Settings, so an English **Hub** shows «CalendarSources (n)» there too. Fix it together with the Settings heading in this ticket (one catalog method, both call sites), and keep a shell test for both.
