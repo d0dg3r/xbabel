@@ -132,3 +132,20 @@ fn a_teams_session_without_its_tab_shows_the_english_sign_in_sentence() {
         Some("Teams needs you to sign in again. Chats already loaded stay visible.")
     );
 }
+
+#[test]
+fn a_failed_teams_session_shows_the_inbox_sentence_without_the_browser_text() {
+    let store = SqliteHubStore::open_in_memory().expect("store");
+    let mut hub = HubController::boot(dual_teams_hub_config(), Box::new(store)).expect("boot");
+    hub.set_interface_language(InterfaceLanguage::English)
+        .expect("language");
+    hub.apply_live_teams_event(LiveTeamsEvent::SessionFailed {
+        account_id: AccountId("teams-org".into()),
+        message: RAW_INBOX.to_string(),
+    });
+
+    assert_eq!(
+        hub.shown_status_error().as_deref(),
+        Some("Teams chats cannot load right now. Chats already loaded and calls stay available.")
+    );
+}

@@ -21,6 +21,8 @@ pub(in crate::controller) struct StatusErrorOrigin {
     pub(super) directory_account: Option<AccountId>,
     /// The raw inbox text the last refresh set, and the **Account** whose list failed.
     pub(super) inbox: Option<(AccountId, String)>,
+    /// The raw text of the last failed Teams session, and its **Account**.
+    pub(in crate::controller) session: Option<(AccountId, String)>,
 }
 
 impl HubController {
@@ -38,8 +40,11 @@ impl HubController {
             let provider = self.status_error_provider(None);
             return Some(self.status_error_sentence(StatusErrorKind::SignInNeeded, &provider));
         }
-        if let Some((account_id, raw)) = &self.status_error_origin.inbox
-            && raw == message
+        let origin = &self.status_error_origin;
+        if let Some((account_id, _)) = [&origin.inbox, &origin.session]
+            .into_iter()
+            .flatten()
+            .find(|(_, raw)| raw == message)
         {
             let provider = self.status_error_provider(Some(account_id));
             return Some(self.status_error_sentence(StatusErrorKind::InboxFailed, &provider));
