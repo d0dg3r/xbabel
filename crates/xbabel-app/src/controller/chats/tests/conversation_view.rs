@@ -51,3 +51,10 @@ fn own_message_is_labelled_you_in_an_english_hub() {
     let stream = hub.prepared_stream().expect("open stream");
     assert_eq!(stream.messages[1].author_label, "You");
 }
+
+#[test]
+fn own_monogram_skips_dashes_digits_and_symbols() {
+    let hub = hub_with_open_direct("TH - Ich", "de");
+    let stream = hub.prepared_stream().expect("open stream");
+    assert_eq!(stream.messages[1].initials, "TI");
+}
