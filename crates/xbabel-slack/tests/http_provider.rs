@@ -89,6 +89,7 @@ fn slack_history_reports_the_message_ts_as_epoch_seconds() {
     let base = serve_once(r#"{"ok":true,"messages":[{"ts":"2.0","text":"use `let` here"}]}"#);
     let provider =
         SlackHttpChatProvider::new(AccountId("slack-1".into()), "xoxp-test".into(), base);
+    provider.latest_messages("D1").expect("history");
 
     assert_eq!(provider.latest_message_epoch_secs("D1"), Some(2));
 }
