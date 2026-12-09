@@ -6,10 +6,10 @@
 
 **Touches:** `crates/xbabel-teams/src/session.rs`, `crates/xbabel-app/src/controller/session_lifecycle.rs`, `crates/xbabel-app/src/ui_stage.rs`, `crates/xbabel-app/src/controller/tests/`
 
-**Status:** claimed
+**Status:** done
 
-- [ ] **Hub**: the 15-second round with a fake page reader that holds its probe returns without waiting for it.
-- [ ] **Hub**: a **Session** whose probe finishes offline shows as offline after the next round.
-- [ ] **Hub**: a probe still running is not started a second time; the reader counts one call.
-- [ ] `ui_stage.rs` no longer calls `session_health` on the tick.
-- [ ] `./scripts/check-agent-guardrails.sh` and `./scripts/quality-gate.sh` are green.
+- [x] **Hub**: the 15-second round with a fake page reader that holds its probe returns without waiting for it.
+- [x] **Hub**: a **Session** whose probe finishes offline shows as offline after the next round.
+- [x] **Hub**: a probe still running is not started a second time; the reader counts one call.
+- [x] `ui_stage.rs` no longer calls `session_health` on the tick.
+- [x] `./scripts/check-agent-guardrails.sh` and `./scripts/quality-gate.sh` are green.
