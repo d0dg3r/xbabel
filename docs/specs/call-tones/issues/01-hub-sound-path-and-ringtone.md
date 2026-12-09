@@ -6,7 +6,7 @@
 
 **Touches:** `crates/xbabel-app/src/controller/call_sounds.rs` (new), `crates/xbabel-app/src/controller/hub_call_devices.rs`, `crates/xbabel-app/src/computer_call_devices.rs`, `crates/xbabel-app/src/controller/chats/call_from_chat.rs`, `crates/xbabel-app/src/controller/chats/call_media.rs`, `crates/xbabel-app/src/controller/chats/mod.rs`, `crates/xbabel-app/src/controller/mod.rs`
 
-**Status:** ready-for-human
+**Status:** done
 
 - [x] While an incoming **Call** rings, the **Hub** notification sound is on, and **QuietHours** for the active **Context** do not apply, `HubController` asks the stand-in computer to play the **Ringtone** on the saved **HubCallDevices** speaker.
 - [x] With no saved speaker, `HubController` asks for the **Ringtone** on the system default.
@@ -17,7 +17,7 @@
 - [x] When a **Call** rings during a **DeviceCheck**, the check releases its devices as [ADR-0029](../../../adr/0029-computer-lists-call-devices.md) says before `HubController` asks for the **Ringtone**. Tested on `HubController`.
 - [x] The queued-ringtone value and its `allow(dead_code)` are gone from the **Hub** controller; `scripts/check-agent-guardrails.sh` stays green.
 - [x] The PipeWire computer plays the **Hub**-rendered sound on the speaker key it is given and stops it on request. Its tests do not open a sound card.
-- [ ] **Manual:** A person hears the **Ringtone** on a headset saved in **HubCallDevices** when a Teams Org 1:1 **Call** comes in. It repeats while the **Call** rings, sounds different from the CEPT ringback, and stops on Answer. The result is noted under `## Comments` with date and setup. This check also closes telephony-live 02.
+- [x] **Manual:** A person hears the **Ringtone** on a headset saved in **HubCallDevices** when a Teams Org 1:1 **Call** comes in. It repeats while the **Call** rings, sounds different from the CEPT ringback, and stops on Answer. The result is noted under `## Comments` with date and setup. This check also closes telephony-live 02.
 
 ## Comments
 
@@ -29,3 +29,4 @@
   5. Answer in xbabel: the trill stops at once and nothing else plays. Optionally repeat and let the caller hang up: the trill stops.
   6. While it rings, `pw-dump | rg pw-cat` (or `pw-top`) shows one `pw-cat` stream linked to the headset sink.
   7. Note the result here with date and setup (desktop, PipeWire version, headset), then tick the **Manual** box, set this ticket to `done`, and close telephony-live 02.
+- 2026-12-09: Manual check passed. The user heard the **Ringtone** on the saved headset for an incoming Teams Org 1:1 **Call**; it repeated while ringing, differed from the ringback and stopped on Answer. This also closes telephony-live 02. Setup: Hyprland (Wayland), PipeWire 1.6.12, the user's saved headset in **HubCallDevices**.

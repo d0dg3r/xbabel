@@ -6,7 +6,7 @@
 
 **Touches:** `crates/xbabel-app/src/controller/call_sounds.rs`, `crates/xbabel-app/src/controller/chats/call_media.rs`
 
-**Status:** ready-for-human
+**Status:** done
 
 - [x] After a Teams Org **Provider** fixture reports `Calling`, `HubController` asks for no sound.
 - [x] After it reports `Ringing`, `HubController` asks the stand-in computer for the ringback on the saved **HubCallDevices** speaker, before the **Call** connects.
@@ -16,7 +16,7 @@
 - [x] A Teams Org meeting join asks for no ringback. Tested on `HubController`.
 - [x] Teams **Provider**: an engine `Reconnecting` on a connected **Call** maps to `CallState::Connected` and no end, so `HubController` asks for no sound. The test drives the real Teams Org call mapping in the new test file beside the frozen `org_call` tests.
 - [x] Teams **Provider**: an engine provisional answer with `noRingBack` yields no `CallProgress::Ringing` from the Teams Org call mapping. The test goes in a new test file beside the frozen `org_call` tests. The engine already behaves this way, so it is a characterization test: it pins the behaviour and is green on arrival.
-- [ ] **Manual:** A person places a Teams Org 1:1 **Call** to a second account and hears the ringback on the saved headset until the other side answers. The result is noted under `## Comments`.
+- [x] **Manual:** A person places a Teams Org 1:1 **Call** to a second account and hears the ringback on the saved headset until the other side answers. The result is noted under `## Comments`.
 
 ## Comments
 
@@ -30,3 +30,4 @@
   7. If Teams sends `noRingBack` for the callee (for example a PSTN-forwarded user), the **Hub** stays quiet and the network's own ringback is the only one heard.
   8. Note the result here with date and setup (desktop, PipeWire version, headset), then tick the **Manual** box and set this ticket to `done`.
 - 2026-12-09: Review fix: the engine sent `Ringing` for a `progress` callback even after a provisional answer had said `noRingBack`. The engine now remembers `noRingBack` for the rest of the outgoing **Call** (`trouter_events::OutgoingRinging`, used by the signaling loop for both callbacks). Test: `a_ringing_progress_after_a_no_ring_back_answer_yields_no_ringing` in `crates/xbabel-teams/tests/org_call_tone_signals.rs`. The ringback now also moves to the speaker the user switches to while the **Call** rings (`switching_the_speaker_while_the_teams_org_call_rings_moves_the_ringback_to_it`).
+- 2026-12-09: Manual check passed. The user heard the ringback on the saved headset for an outgoing Teams Org 1:1 **Call** until the other side answered. Setup: Hyprland (Wayland), PipeWire 1.6.12, the user's saved headset in **HubCallDevices**.
