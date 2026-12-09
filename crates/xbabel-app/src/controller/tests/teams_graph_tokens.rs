@@ -159,7 +159,12 @@ fn a_finished_graph_token_is_in_the_keyring_after_the_next_tick() {
     session.reader.answer(Some("graph-token-a"));
 
     session.hub.refresh_teams_graph_tokens();
-    wait_until(|| !session.hub.teams_runtime().graph_token_read_pending(&session.account_id));
+    wait_until(|| {
+        !session
+            .hub
+            .teams_runtime()
+            .graph_token_read_pending(&session.account_id)
+    });
     session.hub.take_teams_graph_tokens();
 
     let stored = session
@@ -173,7 +178,12 @@ fn a_finished_graph_token_is_in_the_keyring_after_the_next_tick() {
 fn finish_round(session: &mut RunningOrgSession, token: Option<&str>) {
     session.reader.answer(token);
     session.hub.refresh_teams_graph_tokens();
-    wait_until(|| !session.hub.teams_runtime().graph_token_read_pending(&session.account_id));
+    wait_until(|| {
+        !session
+            .hub
+            .teams_runtime()
+            .graph_token_read_pending(&session.account_id)
+    });
     session.hub.take_teams_graph_tokens();
 }
 

@@ -37,8 +37,7 @@ impl HubController {
                     if self.written_graph_tokens.get(&account_id) == Some(&token) {
                         continue;
                     }
-                    if install_runtime_graph_token(&mut self.secrets, &account_id, &token).is_ok()
-                    {
+                    if install_runtime_graph_token(&mut self.secrets, &account_id, &token).is_ok() {
                         self.written_graph_tokens.insert(account_id, token);
                     }
                 }
