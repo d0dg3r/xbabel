@@ -323,3 +323,15 @@ fn a_running_download_offers_abbrechen() {
         .expect("an action");
     assert_eq!(label, "Abbrechen");
 }
+
+#[test]
+fn settings_search_finds_the_modellordner() {
+    let mut hub = fresh_hub();
+    hub.set_settings_search_query("Modellordner");
+    let hits = hub.settings_search_hits();
+    assert!(
+        hits.iter()
+            .any(|hit| hit.area == SettingsArea::Transcription && hit.label == "Modellordner"),
+        "{hits:?}"
+    );
+}

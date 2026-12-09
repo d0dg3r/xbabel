@@ -61,6 +61,7 @@ pub enum SettingsField {
     BabelfishTranslateDefault,
     TranscriptionEnabled,
     TranscriptionModel,
+    TranscriptionModelFolder,
     TranscriptionModelFile,
     HubBackupName,
     HubBackupPassphrase,
@@ -309,6 +310,7 @@ impl HubController {
             SettingsArea::Transcription => vec![
                 SettingsField::TranscriptionEnabled,
                 SettingsField::TranscriptionModel,
+                SettingsField::TranscriptionModelFolder,
                 SettingsField::TranscriptionModelFile,
             ],
             SettingsArea::HubBackup => vec![
@@ -444,6 +446,7 @@ impl HubController {
             SettingsField::BabelfishTranslateDefault => ("Übersetzen nach", "Translate to"),
             SettingsField::TranscriptionEnabled => ("Transkription", "Transcription"),
             SettingsField::TranscriptionModel => ("Modell", "Model"),
+            SettingsField::TranscriptionModelFolder => ("Modellordner", "Model folder"),
             SettingsField::TranscriptionModelFile => {
                 ("Vorhandene Datei wählen…", "Choose existing file…")
             }
