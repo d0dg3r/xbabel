@@ -13,7 +13,7 @@ The incoming **Ringtone** is silent too. [telephony-live ticket 02](../telephony
 The **Hub** plays the **Ringtone** and every **CallTone** itself, on the speaker the **Call** uses, the same way for every **Account**:
 
 - While the other side rings, the user hears a ringback (425 Hz, 1 s on, 4 s off).
-- When the other side declines, is busy, does not answer, or cannot be reached, the user hears a busy tone (425 Hz, 0.5 s on, 0.5 s off, three cycles).
+- When the other side declines, is busy, does not answer, or cannot be reached, or the **Call** fails before it connects, the user hears a busy tone (425 Hz, 0.5 s on, 0.5 s off, three cycles).
 - When a connected **Call** ends, whoever hung up, the user hears an end tone (three short 425 Hz pips).
 - While an incoming **Call** rings, the user hears the **Ringtone**, unless the **Hub** notification sound is off or **QuietHours** apply.
 
@@ -26,7 +26,7 @@ When the network plays its own ringback, the **Hub** stays quiet so the user nev
 3. As a user placing a **Call**, I want no ringback while the **Call** is still being set up and the other side does not ring yet, so that the ringback means what it says.
 4. As a user placing a Teams Org **Call** where Teams says the network plays the ringback, I want the **Hub** to stay quiet, so that I never hear two tones at once.
 5. As a user whose **Call** is declined, I want to hear a busy tone, so that I know without looking that nobody will answer.
-6. As a user whose **Call** reaches someone who is busy or cannot be reached, I want to hear the busy tone, so that I can try again later.
+6. As a user whose **Call** reaches someone who is busy or cannot be reached, or fails before it connects, I want to hear the busy tone, so that I can try again later.
 7. As a user whose **Call** rings out unanswered, I want to hear the busy tone, so that I know the **Call** has ended.
 8. As a user who cancels my own outgoing **Call** before it connects, I want silence, so that the **Hub** does not answer my own action with noise.
 9. As a user in a connected **Call**, I want to hear an end tone when the other side hangs up, so that I notice on a headset that I am alone.
@@ -61,7 +61,7 @@ When the network plays its own ringback, the **Hub** stays quiet so the user nev
   | Outgoing, not yet ringing | `Calling` | none |
   | Outgoing, remote rings | `Ringing` | ringback, until connected or ended |
   | Outgoing, network plays ringback | no `Ringing` (Teams `noRingBack`) | none |
-  | Outgoing, never connected | `Declined`, `Unavailable`, `NoAnswer` | busy tone, three cycles |
+  | Outgoing, never connected | `Declined`, `Unavailable`, `NoAnswer`, `Other` (also a failed **Call**) | busy tone, three cycles |
   | Outgoing, never connected | `Cancelled` | none |
   | Connected, any end kind | `Ended` | end tone |
   | Connected | `Reconnecting` | none |

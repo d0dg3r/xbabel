@@ -1,6 +1,6 @@
 # 03: Busy tone and end tone
 
-**What to build:** An outgoing **Call** that never connects and ends as declined, unavailable, or unanswered plays the busy tone (425 Hz, 0.5 s on, 0.5 s off, three cycles). An outgoing **Call** the user cancels stays silent. Every connected **Call** that ends, whoever hung up and for whatever reason, plays the end tone (three short 425 Hz pips). The end tone plays on the speaker chosen during the **Call**, if the user switched. A new **Call** stops a tone that is still playing. Today the Teams Org mapping ends a placed or connected **Call** with a bare `CallState::Ended`, so the **Provider** contract first gains its `CallEndKind`. See [spec](../spec.md).
+**What to build:** An outgoing **Call** that never connects and ends as declined, unavailable, unanswered, or failed plays the busy tone (425 Hz, 0.5 s on, 0.5 s off, three cycles). An outgoing **Call** the user cancels stays silent. Every connected **Call** that ends, whoever hung up and for whatever reason, plays the end tone (three short 425 Hz pips). The end tone plays on the speaker chosen during the **Call**, if the user switched. A new **Call** stops a tone that is still playing. Today the Teams Org mapping ends a placed or connected **Call** with a bare `CallState::Ended`, so the **Provider** contract first gains its `CallEndKind`. See [spec](../spec.md).
 
 **Blocked by:** 01. Shares `call_sounds.rs` and `call_media.rs` with 02, so it runs after 02.
 
@@ -9,7 +9,7 @@
 **Status:** ready-for-human
 
 - [x] Teams **Provider**: each engine end reason of a placed or connected **Call** reaches the **Hub** as its `CallEndKind`. The test drives the real Teams Org call mapping in the new test file beside the frozen `org_call` tests.
-- [x] An outgoing **Call** that ends before connecting with `Declined`, `Unavailable`, or `NoAnswer` makes `HubController` ask for the busy tone, three cycles, on the **Call**'s speaker.
+- [x] An outgoing **Call** that ends before connecting with `Declined`, `Unavailable`, `NoAnswer`, or `Other` (an engine `Failed` maps to `Other`) makes `HubController` ask for the busy tone, three cycles, on the **Call**'s speaker.
 - [x] An outgoing **Call** that ends before connecting with `Cancelled` makes `HubController` ask for no sound.
 - [x] A connected **Call** that ends with `Normal`, whichever side hung up, makes `HubController` ask for the end tone.
 - [x] A connected **Call** that ends with `MediaError` or any other end kind makes `HubController` ask for the end tone.
@@ -33,3 +33,4 @@
   7. Optional: start a new **Call** while the busy tone still plays; it stops at once.
   8. While a tone plays, `pw-dump | rg pw-cat` (or `pw-top`) shows one `pw-cat` stream linked to the headset sink.
   9. Note the result here with date and setup (desktop, PipeWire version, headset), then tick the **Manual** box and set this ticket to `done`.
+- 2026-12-09: Review decision (user): an outgoing **Call** that ends before it ever connected with `Other`, which includes an engine `Failed` mapped to `Other`, plays the busy tone like `Declined`, `Unavailable`, and `NoAnswer`. `Cancelled` stays silent. The spec mapping table and story 6 say so. Test: `a_teams_org_call_that_fails_before_it_connects_asks_for_the_busy_tone` in `controller/call_sounds/tests/end_tones.rs` (the call-sound model is now `controller/call_sounds.rs`, struct `CallSounds`). The same review moved the ringback to the speaker the user switches to while the **Call** rings, and made the end kind and the speaker switch stay with their **Call** when the banner moves to another one.

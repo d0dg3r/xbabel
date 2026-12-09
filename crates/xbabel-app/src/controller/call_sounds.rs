@@ -11,7 +11,7 @@ pub enum CallSound {
     /// The CEPT ringback while the other side of an outgoing **Call** rings.
     Ringback,
     /// The CEPT busy tone after an outgoing **Call** that never connected was declined,
-    /// not answered, or could not reach the other side. It plays three cycles once.
+    /// not answered, could not reach the other side, or failed. It plays three cycles once.
     BusyTone,
     /// Three short 425 Hz pips after a connected **Call** ended, whoever hung up.
     EndTone,
@@ -161,9 +161,10 @@ impl HubController {
         reached: CallState,
         end_kind: Option<xbabel_core::CallEndKind>,
     ) -> Option<CallSound> {
-        use xbabel_core::CallEndKind::{Declined, NoAnswer, Unavailable};
+        use xbabel_core::CallEndKind::{Declined, NoAnswer, Other, Unavailable};
         match (reached, end_kind) {
-            (CallState::Dialing, Some(Declined | NoAnswer | Unavailable)) => {
+            // `Other` covers a **Call** that failed before it connected.
+            (CallState::Dialing, Some(Declined | NoAnswer | Unavailable | Other)) => {
                 Some(CallSound::BusyTone)
             }
             // Whoever hung up and whyever it dropped. A hang-up in the **Hub** ends the **Call**

@@ -99,6 +99,20 @@ fn an_unanswered_teams_org_call_asks_for_the_busy_tone() {
 }
 
 #[test]
+fn a_teams_org_call_that_fails_before_it_connects_asks_for_the_busy_tone() {
+    let (mut hub, account_id, log) = listening_org_hub();
+    org_places_a_call(&mut hub, &account_id);
+    org_ends(&mut hub, &account_id, EndReason::Failed("boom".into()));
+    assert_eq!(
+        log.borrow().as_slice(),
+        [Heard::Play(
+            CallSound::BusyTone,
+            DeviceChoice::SystemDefault
+        )]
+    );
+}
+
+#[test]
 fn a_teams_org_call_the_user_cancels_before_it_connects_asks_for_no_sound() {
     let (mut hub, account_id, log) = listening_org_hub();
     org_places_a_call(&mut hub, &account_id);
