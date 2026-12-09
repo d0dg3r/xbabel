@@ -62,6 +62,15 @@ impl HubController {
             InterfaceLanguage::English => "Directory",
         }
     }
+
+    /// Secondary line of a **DirectoryPerson** hit: its mail, never the **Account** label.
+    /// A **DirectoryPerson** carries no phone, so without a mail the row shows the name only.
+    pub(crate) fn personen_directory_secondary(
+        &self,
+        directory_person: &xbabel_core::DirectoryPerson,
+    ) -> Option<String> {
+        directory_person.email.clone()
+    }
 }
 
 #[cfg(test)]
@@ -191,5 +200,25 @@ mod tests {
         hub.set_interface_language(InterfaceLanguage::English)
             .expect("english");
         assert_eq!(hub.personen_directory_heading(), "Directory");
+    }
+    #[test]
+    fn personen_directory_hit_secondary_line_is_its_mail_not_the_account_label() {
+        let mut hub = hub_with_people(&[]);
+        hub.config.accounts.push(AccountConfig {
+            id: AccountId("work".into()),
+            display_name: "Arbeit".into(),
+            provider: ProviderKind::TeamsOrg,
+            context: ContextKind::Work,
+        });
+        let adam = DirectoryPerson {
+            id: "8:orgid:adam".into(),
+            display_name: "Adam".into(),
+            email: Some("adam@example.org".into()),
+            account_id: AccountId("work".into()),
+        };
+        assert_eq!(
+            hub.personen_directory_secondary(&adam),
+            Some("adam@example.org".to_string())
+        );
     }
 }
