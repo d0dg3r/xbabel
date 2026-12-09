@@ -7,6 +7,7 @@ const BACKUP: &str = include_str!("../../ui_settings/backup.rs");
 const STUDIO: &str = include_str!("../../ui_settings/studio.rs");
 const STUDIO_CARDS: &str = include_str!("../../ui_settings/studio_cards.rs");
 const ACCOUNTS: &str = include_str!("../../ui_settings/accounts.rs");
+const WEEK: &str = include_str!("../../ui_calendar/week.rs");
 
 fn calls(source: &str, call: &str) -> bool {
     let compact: String = source.split_whitespace().collect();
@@ -193,5 +194,25 @@ fn account_list_row_identity_stays_on_one_truncated_line() {
     assert!(calls(
         ACCOUNTS,
         ".min_w_0() .truncate() .font_family(meta.family) .font_weight(FontWeight(f32::from(meta.weight))) .text_size(px(f32::from(meta.size_px))) .text_color(Self::settings_rgba(meta.color)) .child(account.identity.clone())"
+    ));
+}
+
+#[test]
+fn all_calendars_card_draws_its_hub_heading() {
+    assert!(calls(
+        STUDIO,
+        ".child(self.hub.settings_field_label(SettingsField::AccountRemove)"
+    ));
+}
+
+#[test]
+fn account_card_and_week_sidebar_draw_the_same_calendar_sources_heading() {
+    assert!(calls(
+        ACCOUNTS,
+        ".settings_calendar_sources_heading(detail.calendar_sources.len()"
+    ));
+    assert!(calls(
+        WEEK,
+        ".settings_calendar_sources_heading(stage.sources.len()"
     ));
 }
