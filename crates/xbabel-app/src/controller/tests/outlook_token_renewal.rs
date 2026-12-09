@@ -125,3 +125,17 @@ fn a_renewal_that_finds_no_graph_token_leaves_the_calendar_error_in_place() {
         .collect();
     assert_eq!(errors, ["src-teams-1"]);
 }
+
+#[test]
+fn a_refetched_outlook_calendar_clears_its_lifetime_error() {
+    let mut session = org_session_with_outlook_calendar();
+    renewal_lands(&mut session, Some("graph-token-fresh"));
+    let refetch = session.hub.take_calendar_refetch().expect("refetch due");
+
+    session
+        .hub
+        .apply_calendar_refetch(refetch, Vec::new(), Vec::new())
+        .expect("applied");
+
+    assert!(session.hub.last_sync_errors().is_empty());
+}

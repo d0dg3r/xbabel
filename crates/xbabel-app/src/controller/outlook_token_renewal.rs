@@ -77,4 +77,26 @@ impl HubController {
             .collect();
         (!sources.is_empty()).then_some(CalendarRefetch { sources })
     }
+
+    /// The fetch again landed: its events go into the store, and the errors of the fetched
+    /// **CalendarSource**s are replaced by its own. Errors of other sources stay.
+    pub fn apply_calendar_refetch(
+        &mut self,
+        refetch: CalendarRefetch,
+        events: Vec<UnifiedEvent>,
+        errors: Vec<SourceSyncError>,
+    ) -> Result<(), StoreError> {
+        for event in &events {
+            self.store.upsert_unified_event(event)?;
+        }
+        let fetched: HashSet<&str> = refetch
+            .sources
+            .iter()
+            .map(|source| source.id.as_str())
+            .collect();
+        self.last_sync_errors
+            .retain(|error| !fetched.contains(error.source_id.as_str()));
+        self.last_sync_errors.extend(errors);
+        self.refresh_from_store()
+    }
 }
