@@ -138,7 +138,9 @@ impl HubController {
             }
             (None, None) => {}
         }
-        if self.ringtone_allowed() {
+        if self.page_plays_ringing() {
+            None
+        } else if self.ringtone_allowed() {
             // An incoming **Call** has no speaker chosen during it yet.
             Some((CallSound::Ringtone, self.hub_call_devices().speaker))
         } else if self.remote_rings() {
@@ -196,6 +198,21 @@ impl HubController {
         if self.call.call_banner.is_some() {
             self.call_sounds.end_kind = Some(kind);
         }
+    }
+
+    /// A Teams Personal **Call** rings, incoming or outgoing: the Teams Personal page plays its
+    /// own **Ringtone** and ringback (live check 2026-12-09), so the **Hub** stays quiet and the
+    /// user never hears two at once. Busy tone and end tone stay with the **Hub**.
+    fn page_plays_ringing(&self) -> bool {
+        let Some(banner) = self.call.call_banner.as_ref() else {
+            return false;
+        };
+        matches!(
+            banner.state,
+            CallState::RingingIncoming | CallState::Dialing
+        ) && self.config.accounts.iter().any(|account| {
+            account.id == banner.account_id && account.provider == ProviderKind::TeamsPersonal
+        })
     }
 
     /// The other side of an outgoing **Call** rings and the **Call** has not connected yet.

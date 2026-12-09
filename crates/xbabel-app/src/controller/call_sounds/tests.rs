@@ -598,3 +598,4 @@ fn a_reconnecting_teams_org_call_asks_for_no_sound() {
 }
 
 mod end_tones;
+mod personal_tones;
