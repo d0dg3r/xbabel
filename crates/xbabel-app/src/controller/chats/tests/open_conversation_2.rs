@@ -165,7 +165,12 @@ fn hub_sync_appends_the_org_providers_older_direct() {
     let mut hub = HubController::boot(config, Box::new(store)).expect("boot");
     hub.attach_org_library_chat(provider);
     hub.refresh_live_inbox();
-    hub.continue_older_conversations();
+    let deadline = std::time::Instant::now() + std::time::Duration::from_secs(10);
+    while hub.older_chats_label().is_some() {
+        assert!(std::time::Instant::now() < deadline, "Org archive walk never taken");
+        hub.continue_older_conversations();
+        std::thread::sleep(std::time::Duration::from_millis(5));
+    }
 
     assert_eq!(hub.older_chats_label(), None);
     assert_eq!(hub.load_more_conversations_label(), None);
