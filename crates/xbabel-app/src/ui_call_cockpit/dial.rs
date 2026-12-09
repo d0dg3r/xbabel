@@ -29,6 +29,15 @@ pub(crate) fn press_whole_call_transcript(
     hub.transcript_consent_view()
 }
 
+/// The cockpit «Anfrage senden» pressed: the user's click sends the request into the
+/// **Conversation** of the **Call** (ADR-0013). A failed send shows as the chat error.
+pub(crate) fn press_send_consent_request(
+    hub: &mut HubController,
+) -> Option<controller::TranscriptConsentView> {
+    let _ = hub.send_transcript_consent_request();
+    hub.transcript_consent_view()
+}
+
 impl XbabelHubView {
     /// The SIP/phone dial field: Enter places the **Call**.
     pub(crate) fn new_dial_input(
@@ -675,7 +684,7 @@ impl XbabelHubView {
 
 #[cfg(test)]
 mod transcript_control_tests {
-    use super::{press_call_transcript, press_whole_call_transcript};
+    use super::{press_call_transcript, press_send_consent_request, press_whole_call_transcript};
     use crate::controller::call_transcript_fixture::{in_call, one_to_one, ungated};
 
     #[test]
@@ -686,6 +695,22 @@ mod transcript_control_tests {
             view.preview
                 .is_some_and(|text| text.starts_with("Arbeit möchte diesen Call"))
         );
+    }
+
+    #[test]
+    fn the_cockpit_chip_shows_ada_waiting_until_she_answers() {
+        let mut call = one_to_one(ungated());
+        let view = press_whole_call_transcript(&mut call.hub).expect("consent strip");
+        let labels: Vec<String> = view.chips.into_iter().map(|chip| chip.label).collect();
+        assert_eq!(labels, vec!["Ada · wartet"]);
+    }
+
+    #[test]
+    fn pressing_anfrage_senden_in_the_cockpit_sends_the_request_and_ends_the_preview() {
+        let mut call = one_to_one(ungated());
+        press_whole_call_transcript(&mut call.hub);
+        let view = press_send_consent_request(&mut call.hub).expect("consent strip");
+        assert_eq!(view.preview, None);
     }
 
     #[test]
