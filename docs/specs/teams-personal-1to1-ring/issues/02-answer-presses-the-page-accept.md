@@ -13,7 +13,7 @@
 - [x] Hub: Nach Annehmen zeigt der Banner Wählen, nicht Verbunden. Verbunden erst, wenn die Personal-Seite den **Call** meldet (sie zeigt Hang up und kein Accept mehr). Verschwinden die Call-Controls der Seite, endet der **Call** im **Hub**.
 - [x] Hub: Auflegen eines angenommenen Personal-**Call**s drückt Hang up auf der Seite, die ihn hält, auch wenn der Ring-Frame eine `19:`-Chat-ID trug. Ablehnen drückt Decline call. Keine `conv/19%3A…/leave`-Post mehr mit der Chat-ID.
 - [x] Hub: Zeigt die Seite direkt nach Accept kurz keine Call-Controls, bleibt der angenommene **Call** im **Hub** stehen und wird verbunden, sobald die Seite Leave zeigt. Erst ohne Controls nach dem **Call** (oder länger als `ACCEPT_GAP_READS` Seiten-Reads am Stück) endet er.
-- [ ] **Manual:** Ein eingehender Teams-Personal-1:1-**Call** wird über Annehmen im **Hub** angenommen, und beide Seiten hören sich. Ergebnis unter `## Comments`.
+- [x] **Manual:** Ein eingehender Teams-Personal-1:1-**Call** wird über Annehmen im **Hub** angenommen, und beide Seiten hören sich. Ergebnis unter `## Comments`.
 
 ## Comments
 
@@ -46,3 +46,5 @@ Offen, nur live prüfbar: ob die Seite nach Accept wirklich Hang up ohne Accept 
 | 22:59:15 | wieder die Chat-Labels |
 
 Es gibt keinen «Hang up»-Button; das Control im **Call** heisst «Leave». Beide Seiten-Scripts kennen «Leave» schon (Call-Controls-Read und Auflegen als Fallback). Ursache: die rund 2 s ohne Controls nach Accept las der Transport als `Gone`, und weil die Seite vorher geklingelt hatte, galt das als Ende. Fix: nach Accept beendet `Gone` den **Call** erst, wenn die Seite vorher `InCall` gezeigt hat oder wenn `Gone` länger als `ACCEPT_GAP_READS` (8) Seiten-Reads am Stück anhält. Die Grenze zählt Reads, keine Uhrzeit. Rot: `an_answered_personal_ring_survives_the_page_showing_no_controls_before_it_is_in_the_call` (Panic «the Hub dropped the Call while the page was still connecting»).
+
+- 2026-12-09: Manueller Check bestanden (777b74221). Firefox mit einem zweiten Teams-Personal-Konto ruft das Personal-**Account** in xbabel an (Hyprland, PipeWire 1.6.12, Arctis-Headset). Annehmen im **Hub** verbindet ohne neues Fenster, beide Seiten hören sich, der **Hub** bleibt auf verbunden, und Auflegen im **Hub** beendet den **Call** auch in Firefox.
