@@ -6,7 +6,7 @@
 
 **Touches:** `crates/xbabel-teams/src/org_presence.rs`, `crates/xbabel-app/src/controller/chats/hub_tray.rs`, `crates/xbabel-app/src/hub_tick.rs`, `crates/xbabel-app/src/controller/chats/tests/`
 
-**Status:** ready-for-agent
+**Status:** claimed
 
 - [ ] **Hub**: with a fake `CardTransport` that holds the publish, a tray choice returns without waiting and the tray shows the choice at once.
 - [ ] **Hub**: when every publishing **Account** rejects, the choice clears and the existing notice shows after the answers land.
