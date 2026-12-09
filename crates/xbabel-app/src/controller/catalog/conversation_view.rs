@@ -38,4 +38,12 @@ impl HubController {
             InterfaceLanguage::English => "Translate",
         }
     }
+
+    /// How many **Participant**s have read the open stream, for the meta line above it.
+    pub fn chats_read_receipt(&self, count: usize) -> String {
+        match self.interface_language {
+            InterfaceLanguage::German => format!("{count} gelesen"),
+            InterfaceLanguage::English => format!("{count} read"),
+        }
+    }
 }

@@ -58,3 +58,9 @@ fn own_monogram_skips_dashes_digits_and_symbols() {
     let stream = hub.prepared_stream().expect("open stream");
     assert_eq!(stream.messages[1].initials, "TI");
 }
+
+#[test]
+fn read_receipt_sentence_follows_the_interface_language() {
+    assert_eq!(hub_with_open_direct("Joe", "de").chats_read_receipt(2), "2 gelesen");
+    assert_eq!(hub_with_open_direct("Joe", "en").chats_read_receipt(2), "2 read");
+}

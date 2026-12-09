@@ -277,7 +277,7 @@ impl XbabelHubView {
                 let scheduled_n = self.hub.scheduled_messages().len();
                 let meta_bits = [
                     (!typing.is_empty()).then(|| format!("{} tippt…", typing[0].display_name)),
-                    (!receipts.is_empty()).then(|| format!("{} gelesen", receipts.len())),
+                    (!receipts.is_empty()).then(|| self.hub.chats_read_receipt(receipts.len())),
                     (scheduled_n > 0).then(|| format!("{scheduled_n} geplant")),
                 ]
                 .into_iter()
