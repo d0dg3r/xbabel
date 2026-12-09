@@ -442,14 +442,6 @@ impl XbabelHubView {
         self.render_news_feeds_page(identified, cx)
     }
 
-    fn press_device_check(&mut self) {
-        if self.hub.device_check().running {
-            self.hub.stop_device_check();
-        } else {
-            self.hub.start_device_check();
-        }
-    }
-
     /// **Settings** «Transkription»: switch, model choice, and a model file already on disk.
     pub(super) fn transcription_page(
         &self,

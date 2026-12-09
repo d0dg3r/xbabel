@@ -305,4 +305,22 @@ mod tests {
             .collect();
         assert_eq!(labels, vec!["Fast · 190 MB", "Accurate · 574 MB"]);
     }
+
+    #[test]
+    fn ui_settings_draws_transkription_and_main_opens_the_file_chooser() {
+        let studio = include_str!("../ui_settings/studio.rs");
+        let pages = include_str!("../ui_settings/pages.rs");
+        let main = include_str!("../main.rs");
+        assert!(studio.contains("self.transcription_page(identified, cx)"));
+        for call in [
+            "hub.set_transcription_enabled(",
+            "hub.set_transcript_model(",
+            "hub.transcript_model_status_label(",
+            "this.pick_transcript_model_file(model, cx)",
+        ] {
+            assert!(pages.contains(call), "pages.rs does not call {call}");
+        }
+        assert!(main.contains("cx.prompt_for_paths("));
+        assert!(main.contains("view.hub.pick_transcript_model_file(model, path)"));
+    }
 }

@@ -936,6 +936,14 @@ impl XbabelHubView {
         }
     }
 
+    fn press_device_check(&mut self) {
+        if self.hub.device_check().running {
+            self.hub.stop_device_check();
+        } else {
+            self.hub.start_device_check();
+        }
+    }
+
     /// «Vorhandene Datei wählen…»: the XDG file chooser portal, then the **Hub** checks the hash.
     fn pick_transcript_model_file(&mut self, model: TranscriptModel, cx: &mut Context<Self>) {
         let picked = cx.prompt_for_paths(PathPromptOptions {
@@ -2104,14 +2112,6 @@ fn system_language_code() -> String {
         .find_map(|key| std::env::var(key).ok())
         .filter(|value| !value.is_empty())
         .unwrap_or_default()
-}
-
-fn next_swatch(current: &str) -> &'static str {
-    let pos = COLOR_SWATCHES
-        .iter()
-        .position(|c| c.eq_ignore_ascii_case(current.trim()))
-        .unwrap_or(0);
-    COLOR_SWATCHES[(pos + 1) % COLOR_SWATCHES.len()]
 }
 
 fn main() {
