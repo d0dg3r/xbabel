@@ -310,4 +310,6 @@ fn transcript_threads() -> u16 {
 }
 
 #[cfg(test)]
+pub(crate) mod fixture;
+#[cfg(test)]
 mod tests;

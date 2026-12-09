@@ -11,6 +11,15 @@ pub(crate) fn submit_meeting_link(
         .map(|err| hub.settings_shown_message(&err.to_string()))
 }
 
+/// The cockpit «Transkript» control pressed: capture starts, or ends and the speech run begins.
+/// Returns the control to show next.
+pub(crate) fn press_call_transcript(
+    hub: &mut HubController,
+) -> Option<controller::CallTranscriptControl> {
+    hub.toggle_call_transcript();
+    hub.call_transcript_control()
+}
+
 impl XbabelHubView {
     /// The SIP/phone dial field: Enter places the **Call**.
     pub(crate) fn new_dial_input(
@@ -395,6 +404,7 @@ impl XbabelHubView {
         let champagne_border = surface_rgba(surface::ObsidianAccent::Border.color());
         let icon_inactive = surface_rgba(surface::ObsidianText::Secondary.color());
         let hover_bg = surface_rgba(surface::ObsidianElevation::SubtleHover.color());
+        let transcript = self.hub.call_transcript_control();
 
         h_flex()
             .id("call-cockpit-toolbar")
@@ -452,6 +462,35 @@ impl XbabelHubView {
                 h_flex()
                     .items_center()
                     .gap_1()
+                    .when_some(transcript, |row, control| {
+                        row.child(
+                            div()
+                                .id("cockpit-transcript")
+                                .h(px(26.))
+                                .px(px(8.))
+                                .flex()
+                                .items_center()
+                                .rounded(px(6.))
+                                .cursor_pointer()
+                                .border_1()
+                                .text_size(px(12.))
+                                .when(control.running, |el| {
+                                    el.bg(champagne_tint)
+                                        .border_color(champagne_border)
+                                        .text_color(champagne)
+                                })
+                                .when(!control.running, |el| {
+                                    el.border_color(gpui::transparent_black())
+                                        .text_color(icon_inactive)
+                                        .hover(move |s| s.bg(hover_bg))
+                                })
+                                .on_click(cx.listener(|this, _, _, cx| {
+                                    press_call_transcript(&mut this.hub);
+                                    cx.notify();
+                                }))
+                                .child(control.label),
+                        )
+                    })
                     .child(
                         div()
                             .id("cockpit-people-toggle")
@@ -622,5 +661,18 @@ impl XbabelHubView {
             self.sync_call_pictures(cx);
         }
         cx.notify();
+    }
+}
+
+#[cfg(test)]
+mod transcript_control_tests {
+    use super::press_call_transcript;
+    use crate::controller::call_transcript_fixture::{in_call, ungated};
+
+    #[test]
+    fn pressing_transkript_in_the_cockpit_shows_transkript_laeuft() {
+        let mut call = in_call(ungated());
+        let control = press_call_transcript(&mut call.hub).expect("control");
+        assert_eq!(control.label, "Transkript läuft");
     }
 }

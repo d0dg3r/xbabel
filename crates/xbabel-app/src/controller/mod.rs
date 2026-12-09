@@ -485,6 +485,9 @@ pub use call_history::CallHistoryFilter;
 pub use call_sounds::CallSound;
 pub use call_sounds::{CALL_SOUND_RATE, CallSoundPlayback};
 #[cfg(test)]
+pub(crate) use call_transcript::fixture as call_transcript_fixture;
+pub use call_transcript::{CallTranscriptControl, ConversationTranscripts, TranscriptCard};
+#[cfg(test)]
 pub use chats::CallNoiseOption;
 #[cfg(test)]
 pub use chats::CallSharedScreenStage;
