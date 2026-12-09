@@ -87,3 +87,11 @@ fn chats_rail_badge_equals_the_chats_header_count() {
     assert_eq!(hub.chat_list_header().unread_rows, 2);
     assert_eq!(rail_badge(&hub, HubSection::Chats), Some(2));
 }
+
+#[test]
+fn groups_rail_badge_equals_the_groups_header_count() {
+    let mut hub = hub_with_mixed_unread();
+    hub.set_section(HubSection::Groups);
+    assert_eq!(hub.chat_list_header().unread_rows, 1);
+    assert_eq!(rail_badge(&hub, HubSection::Groups), Some(1));
+}
