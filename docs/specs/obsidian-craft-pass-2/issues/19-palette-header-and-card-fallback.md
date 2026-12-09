@@ -4,12 +4,12 @@
 
 **Blocked by:** None
 
-**Status:** claimed
+**Status:** done
 
 **Touches:** `crates/xbabel-app/src/ui_palette.rs`, a `surface` sibling for the palette header geometry (`crates/xbabel-app/src/surface/mod.rs` is near its ceiling), `crates/xbabel-app/src/ui_calendar/chat_thread.rs`, `crates/xbabel-app/src/controller/catalog/conversation_view.rs`
 
-- [ ] **`surface`**: the palette header has a minimum gap between title and key hint, and the key hint is the element that shrinks/truncates.
-- [ ] `crates/xbabel-app/src/ui_palette.rs` renders the header with that gap and truncation (shell test in the source-scan style of `controller/tests/calendar_shell.rs`).
-- [ ] **Hub** (card fallback): an adaptive card with an empty summary yields «Karte» in German and «Card» in English, never its id.
-- [ ] `crates/xbabel-app/src/ui_calendar/chat_thread.rs` renders the Hub fallback instead of `Card · {card_id}` (shell test).
-- [ ] `./scripts/check-agent-guardrails.sh` and `./scripts/quality-gate.sh` are green.
+- [x] **`surface`**: the palette header has a minimum gap between title and key hint, and the key hint is the element that shrinks/truncates.
+- [x] `crates/xbabel-app/src/ui_palette.rs` renders the header with that gap and truncation (shell test in the source-scan style of `controller/tests/calendar_shell.rs`).
+- [x] **Hub** (card fallback): an adaptive card with an empty summary yields «Karte» in German and «Card» in English, never its id.
+- [x] `crates/xbabel-app/src/ui_calendar/chat_thread.rs` renders the Hub fallback instead of `Card · {card_id}` (shell test).
+- [x] `./scripts/check-agent-guardrails.sh` and `./scripts/quality-gate.sh` are green.
