@@ -39,6 +39,22 @@ impl HubController {
         self.persist_config()
     }
 
+    /// «Schnell» and «Genau» with their file size, in **Settings** order.
+    pub fn transcript_model_choices(&self) -> Vec<(TranscriptModel, String)> {
+        TranscriptModel::ALL
+            .into_iter()
+            .map(|model| {
+                let name = match (model, self.interface_language) {
+                    (TranscriptModel::Fast, InterfaceLanguage::German) => "Schnell",
+                    (TranscriptModel::Fast, InterfaceLanguage::English) => "Fast",
+                    (TranscriptModel::Accurate, InterfaceLanguage::German) => "Genau",
+                    (TranscriptModel::Accurate, InterfaceLanguage::English) => "Accurate",
+                };
+                (model, format!("{name} · {} MB", model.size_mb()))
+            })
+            .collect()
+    }
+
     /// Where the file of `model` is: a refused pick first, then the file in use.
     fn transcript_model_file(&self, model: TranscriptModel) -> Option<PathBuf> {
         if let Some(refused) = self.transcript_refused_picks.get(&model) {
@@ -197,7 +213,10 @@ mod tests {
         hub.use_transcript_file_hasher(Box::new(DigestInFile));
         hub.pick_transcript_model_file(TranscriptModel::Fast, &file)
             .expect("pick");
-        assert_eq!(hub.transcript_model_status_label(TranscriptModel::Fast), "bereit");
+        assert_eq!(
+            hub.transcript_model_status_label(TranscriptModel::Fast),
+            "bereit"
+        );
     }
 
     #[test]
@@ -245,7 +264,10 @@ mod tests {
         let mut hub = fresh_hub("de");
         for query in ["Transkription", "Modell", "Vorhandene Datei wählen…"] {
             let labels = transcript_search_labels(&mut hub, query);
-            assert!(labels.iter().any(|label| label == query), "{query}: {labels:?}");
+            assert!(
+                labels.iter().any(|label| label == query),
+                "{query}: {labels:?}"
+            );
         }
     }
 
@@ -254,7 +276,10 @@ mod tests {
         let mut hub = fresh_hub("en");
         for query in ["Transcription", "Model", "Choose existing file…"] {
             let labels = transcript_search_labels(&mut hub, query);
-            assert!(labels.iter().any(|label| label == query), "{query}: {labels:?}");
+            assert!(
+                labels.iter().any(|label| label == query),
+                "{query}: {labels:?}"
+            );
         }
     }
 
@@ -268,5 +293,16 @@ mod tests {
         let reloaded = xbabel_store::load_config(&path).expect("reload");
         let hub = hub_with_config_at(&path, reloaded);
         assert_eq!(hub.transcript_model(), TranscriptModel::Accurate);
+    }
+
+    #[test]
+    fn english_model_choices_name_speed_and_size() {
+        let hub = fresh_hub("en");
+        let labels: Vec<String> = hub
+            .transcript_model_choices()
+            .into_iter()
+            .map(|(_, label)| label)
+            .collect();
+        assert_eq!(labels, vec!["Fast · 190 MB", "Accurate · 574 MB"]);
     }
 }

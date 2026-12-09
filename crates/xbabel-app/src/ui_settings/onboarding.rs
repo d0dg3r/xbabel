@@ -782,3 +782,16 @@ impl XbabelHubView {
         .detach();
     }
 }
+
+/// Split `host` or `host:port` for IMAP onboarding (default port stays unset → 993).
+fn parse_imap_host_port(raw: &str) -> (String, Option<u16>) {
+    let raw = raw.trim();
+    if let Some((host, port)) = raw.rsplit_once(':')
+        && !host.is_empty()
+        && !host.contains(']')
+        && let Ok(port) = port.parse::<u16>()
+    {
+        return (host.to_string(), Some(port));
+    }
+    (raw.to_string(), None)
+}

@@ -67,6 +67,7 @@ use xbabel_store::{
 };
 use xbabel_teams::session::{TeamsLaunchMode, TeamsSessionManager};
 use xbabel_teams::{TeamsAccountKind, TeamsSessionSpec};
+use xbabel_transcribe::TranscriptModel;
 
 const COLOR_SWATCHES: [&str; 4] = ["#D4A84B", "#3FB97C", "#E09F3E", "#5B8DEF"];
 
@@ -935,12 +936,24 @@ impl XbabelHubView {
         }
     }
 
-    fn press_device_check(&mut self) {
-        if self.hub.device_check().running {
-            self.hub.stop_device_check();
-        } else {
-            self.hub.start_device_check();
-        }
+    /// «Vorhandene Datei wählen…»: the XDG file chooser portal, then the **Hub** checks the hash.
+    fn pick_transcript_model_file(&mut self, model: TranscriptModel, cx: &mut Context<Self>) {
+        let picked = cx.prompt_for_paths(PathPromptOptions {
+            files: true,
+            directories: false,
+            multiple: false,
+            prompt: None,
+        });
+        cx.spawn(async move |this, cx| {
+            let paths = picked.await.ok().and_then(Result::ok).flatten();
+            let _ = this.update(cx, |view, cx| {
+                for path in paths.iter().flatten() {
+                    let _ = view.hub.pick_transcript_model_file(model, path);
+                }
+                cx.notify();
+            });
+        })
+        .detach();
     }
 
     fn settings_choice_button<
@@ -2083,19 +2096,6 @@ fn format_short_time(ev: &UnifiedEvent, all_day: &str) -> String {
 fn parse_hex_color(hex: &str) -> u32 {
     let trimmed = hex.trim().trim_start_matches('#');
     u32::from_str_radix(trimmed, 16).unwrap_or(0xD4_A8_4B)
-}
-
-/// Split `host` or `host:port` for IMAP onboarding (default port stays unset → 993).
-fn parse_imap_host_port(raw: &str) -> (String, Option<u16>) {
-    let raw = raw.trim();
-    if let Some((host, port)) = raw.rsplit_once(':')
-        && !host.is_empty()
-        && !host.contains(']')
-        && let Ok(port) = port.parse::<u16>()
-    {
-        return (host.to_string(), Some(port));
-    }
-    (raw.to_string(), None)
 }
 
 fn system_language_code() -> String {

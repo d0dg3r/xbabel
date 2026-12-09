@@ -441,4 +441,109 @@ impl XbabelHubView {
     ) -> impl IntoElement + use<> {
         self.render_news_feeds_page(identified, cx)
     }
+
+    fn press_device_check(&mut self) {
+        if self.hub.device_check().running {
+            self.hub.stop_device_check();
+        } else {
+            self.hub.start_device_check();
+        }
+    }
+
+    /// **Settings** «Transkription»: switch, model choice, and a model file already on disk.
+    pub(super) fn transcription_page(
+        &self,
+        identified: Option<SettingsField>,
+        cx: &mut Context<Self>,
+    ) -> impl IntoElement + use<> {
+        let enabled = self.hub.transcription_enabled();
+        let chosen = self.hub.transcript_model();
+        let choices = self.hub.transcript_model_choices();
+        let switch_label = self
+            .hub
+            .settings_field_label(SettingsField::TranscriptionEnabled);
+        let model_label = self
+            .hub
+            .settings_field_label(SettingsField::TranscriptionModel);
+        let pick_label = self
+            .hub
+            .settings_field_label(SettingsField::TranscriptionModelFile);
+        let meta = |marked: bool, text: String| {
+            div()
+                .when(marked, Self::tint_identified)
+                .font_family(surface::settings_meta().family)
+                .font_weight(FontWeight(f32::from(surface::settings_meta().weight)))
+                .text_size(px(f32::from(self.step_size(surface::ShellStep::Meta))))
+                .text_color(Self::settings_rgba(surface::settings_meta().color))
+                .child(text)
+        };
+        let model_buttons = choices.iter().enumerate().map(|(index, (model, label))| {
+            let model = *model;
+            self.settings_choice_button(
+                ("transcription-model", index),
+                label.clone(),
+                model == chosen,
+                move |this, _, _| {
+                    let _ = this.hub.set_transcript_model(model);
+                },
+                cx,
+            )
+        });
+        let model_buttons: Vec<_> = model_buttons.collect();
+        let model_files = choices.iter().enumerate().map(|(index, (model, label))| {
+            let model = *model;
+            let status = self.hub.transcript_model_status_label(model);
+            h_flex()
+                .gap_2()
+                .items_center()
+                .child(meta(false, format!("{label}: {status}")))
+                .child(self.settings_choice_button(
+                    ("transcription-model-file", index),
+                    pick_label.clone(),
+                    false,
+                    move |this, _, cx| this.pick_transcript_model_file(model, cx),
+                    cx,
+                ))
+        });
+        let model_files: Vec<_> = model_files.collect();
+        v_flex()
+            .p_4()
+            .rounded_lg()
+            .bg(Self::settings_rgba(surface::settings_card()))
+            .border_1()
+            .border_color(Self::settings_rgba(
+                surface::settings_obsidian_surface().border_default,
+            ))
+            .gap_3()
+            .child(self.devices_switch_row(
+                "transcription-enabled",
+                switch_label,
+                identified == Some(SettingsField::TranscriptionEnabled),
+                enabled,
+                |this, enabled| {
+                    let _ = this.hub.set_transcription_enabled(enabled);
+                },
+                cx,
+            ))
+            .child(
+                v_flex()
+                    .id("transcription-model")
+                    .gap_2()
+                    .child(meta(
+                        identified == Some(SettingsField::TranscriptionModel),
+                        model_label,
+                    ))
+                    .child(h_flex().gap_1().flex_wrap().children(model_buttons)),
+            )
+            .child(
+                v_flex()
+                    .id("transcription-model-files")
+                    .gap_2()
+                    .when(
+                        identified == Some(SettingsField::TranscriptionModelFile),
+                        |column| column.child(meta(true, pick_label.clone())),
+                    )
+                    .children(model_files),
+            )
+    }
 }

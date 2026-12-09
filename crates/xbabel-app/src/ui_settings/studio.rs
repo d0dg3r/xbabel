@@ -84,6 +84,7 @@ impl XbabelHubView {
             || fields.contains(&SettingsField::TimeZone);
         let sync_flat = self.hub.settings_page_shape(SettingsArea::Sync) == SettingsPageShape::Flat;
         let show_news_feeds = fields.contains(&SettingsField::NewsFeeds);
+        let show_transcription = fields.contains(&SettingsField::TranscriptionEnabled);
         let news_feeds_flat =
             self.hub.settings_page_shape(SettingsArea::NewsFeeds) == SettingsPageShape::Flat;
         let show_hub = show_jitsi
@@ -1011,6 +1012,9 @@ impl XbabelHubView {
             })
             .when(show_news_feeds && news_feeds_flat, |el| {
                 el.child(self.news_feeds_page(identified, cx))
+            })
+            .when(show_transcription, |el| {
+                el.child(self.transcription_page(identified, cx))
             })
             .when(show_babelfish, |el| {
                 el.child(self.render_settings_babelfish_card(&filled_gold, cx))
