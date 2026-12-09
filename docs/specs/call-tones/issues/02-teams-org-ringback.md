@@ -6,14 +6,26 @@
 
 **Touches:** `crates/xbabel-app/src/controller/call_tones.rs`, `crates/xbabel-app/src/controller/chats/call_media.rs`
 
-**Status:** claimed
+**Status:** ready-for-human
 
-- [ ] After a Teams Org **Provider** fixture reports `Calling`, `HubController` asks for no sound.
-- [ ] After it reports `Ringing`, `HubController` asks the stand-in computer for the ringback on the saved **HubCallDevices** speaker, before the **Call** connects.
-- [ ] The ringback stops when the **Call** connects. Tested on `HubController`.
-- [ ] The ringback stops when the **Call** ends before it connects. Tested on `HubController`; the sound after that end belongs to ticket 03.
-- [ ] With the **Hub** notification sound off, with **QuietHours** applying, and with both at once, the ringback still plays. Tested on `HubController`.
-- [ ] A Teams Org meeting join asks for no ringback. Tested on `HubController`.
-- [ ] Teams **Provider**: an engine `Reconnecting` on a connected **Call** maps to `CallState::Connected` and no end, so `HubController` asks for no sound. The test drives the real Teams Org call mapping in the new test file beside the frozen `org_call` tests.
-- [ ] Teams **Provider**: an engine provisional answer with `noRingBack` yields no `CallProgress::Ringing` from the Teams Org call mapping. The test goes in a new test file beside the frozen `org_call` tests. The engine already behaves this way, so it is a characterization test: it pins the behaviour and is green on arrival.
+- [x] After a Teams Org **Provider** fixture reports `Calling`, `HubController` asks for no sound.
+- [x] After it reports `Ringing`, `HubController` asks the stand-in computer for the ringback on the saved **HubCallDevices** speaker, before the **Call** connects.
+- [x] The ringback stops when the **Call** connects. Tested on `HubController`.
+- [x] The ringback stops when the **Call** ends before it connects. Tested on `HubController`; the sound after that end belongs to ticket 03.
+- [x] With the **Hub** notification sound off, with **QuietHours** applying, and with both at once, the ringback still plays. Tested on `HubController`.
+- [x] A Teams Org meeting join asks for no ringback. Tested on `HubController`.
+- [x] Teams **Provider**: an engine `Reconnecting` on a connected **Call** maps to `CallState::Connected` and no end, so `HubController` asks for no sound. The test drives the real Teams Org call mapping in the new test file beside the frozen `org_call` tests.
+- [x] Teams **Provider**: an engine provisional answer with `noRingBack` yields no `CallProgress::Ringing` from the Teams Org call mapping. The test goes in a new test file beside the frozen `org_call` tests. The engine already behaves this way, so it is a characterization test: it pins the behaviour and is green on arrival.
 - [ ] **Manual:** A person places a Teams Org 1:1 **Call** to a second account and hears the ringback on the saved headset until the other side answers. The result is noted under `## Comments`.
+
+## Comments
+
+- 2026-12-09: Every automated checkbox is green. The **Hub** checkboxes drive `HubController` with a stand-in computer and the real Teams Org call mapping (`map_call_update` through `LiveTeamsEvent::Call`, as the live bridge does) in `controller/call_tones/tests.rs`. The **Provider** checkboxes live in the new `crates/xbabel-teams/tests/org_call_tone_signals.rs`. The `noRingBack` test is a characterization test and was green once it compiled: the engine's provisional-answer decision moved from the private signaling loop into `MediaAnswer::ring_progress` without a behaviour change, so the test drives the real engine code. The **Manual** check is open; the ticket waits for a person with a headset. Steps:
+  1. Plug in the headset. In xbabel, open Settings → Geräte, press refresh, and pick the headset as speaker under **HubCallDevices**.
+  2. Leave the Geräte page (no **DeviceCheck** running). Optional: turn the **Hub** notification sound off; the ringback must play anyway.
+  3. From your Teams Org **Account** in xbabel, place a 1:1 audio **Call** to a second Teams Org user who is signed in and does not answer at once.
+  4. While the banner says «wählt», listen: silence. As soon as it says «klingelt», a steady 425 Hz tone plays on the headset for 1 s, then 4 s quiet, and repeats. It must not come out of the laptop speaker and must not sound like the two-pitch **Ringtone** trill.
+  5. Let the second user answer: the ringback stops at once and you hear their first word. Repeat once and let the second user decline: the ringback stops (what plays after that end is ticket 03).
+  6. While it rings, `pw-dump | rg pw-cat` (or `pw-top`) shows one `pw-cat` stream linked to the headset sink.
+  7. If Teams sends `noRingBack` for the callee (for example a PSTN-forwarded user), the **Hub** stays quiet and the network's own ringback is the only one heard.
+  8. Note the result here with date and setup (desktop, PipeWire version, headset), then tick the **Manual** box and set this ticket to `done`.
