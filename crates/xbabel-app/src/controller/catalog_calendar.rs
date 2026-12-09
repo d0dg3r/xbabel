@@ -1,6 +1,9 @@
 use super::*;
 use chrono::Timelike;
 
+mod inspector;
+pub use inspector::EventInspector;
+
 impl HubController {
     /// Calendar section title in the active **InterfaceLanguage**.
     pub fn calendar_heading(&self) -> &'static str {
@@ -243,14 +246,6 @@ impl HubController {
         self.phrase("Ausblenden", "Dismiss")
     }
 
-    pub fn calendar_status_read_only(&self) -> &'static str {
-        self.phrase("Status: Nur Lesen (ICS)", "Status: Read-only (ICS)")
-    }
-
-    pub fn calendar_status_writable(&self) -> &'static str {
-        self.phrase("Status: Schreibbar", "Status: Writable")
-    }
-
     pub fn calendar_rsvp(&self) -> &'static str {
         self.phrase("RSVP", "RSVP")
     }
@@ -274,20 +269,12 @@ impl HubController {
         )
     }
 
-    pub fn calendar_inspector(&self) -> &'static str {
-        self.phrase("EINZELHEITEN", "INSPECTOR")
-    }
-
     pub fn calendar_context_work(&self) -> &'static str {
         self.phrase("Arbeit", "Work")
     }
 
     pub fn calendar_context_personal(&self) -> &'static str {
         self.phrase("Privat", "Personal")
-    }
-
-    pub fn calendar_context_unknown(&self) -> &'static str {
-        self.phrase("Unbekannt", "Unknown")
     }
 
     pub fn calendar_summarize(&self) -> &'static str {
@@ -441,13 +428,6 @@ impl HubController {
         }
     }
 
-    pub fn calendar_sources_line(&self, sources: &str) -> String {
-        match self.interface_language {
-            InterfaceLanguage::German => format!("Quellen: {sources}"),
-            InterfaceLanguage::English => format!("Sources: {sources}"),
-        }
-    }
-
     pub fn calendar_join_label(&self, platform: &str) -> String {
         match self.interface_language {
             InterfaceLanguage::German => format!("Beitreten ({platform})"),
@@ -460,10 +440,6 @@ impl HubController {
             InterfaceLanguage::German => format!("Termin-Konflikt mit: {names}"),
             InterfaceLanguage::English => format!("Event conflict with: {names}"),
         }
-    }
-
-    pub fn calendar_ical_line(&self, uid: &str) -> String {
-        format!("iCal UID: {uid}")
     }
 
     pub fn calendar_location_line(&self, location: &str) -> String {
@@ -1071,30 +1047,6 @@ mod tests {
     }
 
     #[test]
-    fn german_calendar_read_only_status_keeps_ics() {
-        let hub = hub_in("de");
-        assert_eq!(hub.calendar_status_read_only(), "Status: Nur Lesen (ICS)");
-    }
-
-    #[test]
-    fn english_calendar_read_only_status_keeps_ics() {
-        let hub = hub_in("en");
-        assert_eq!(hub.calendar_status_read_only(), "Status: Read-only (ICS)");
-    }
-
-    #[test]
-    fn german_calendar_writable_status() {
-        let hub = hub_in("de");
-        assert_eq!(hub.calendar_status_writable(), "Status: Schreibbar");
-    }
-
-    #[test]
-    fn english_calendar_writable_status() {
-        let hub = hub_in("en");
-        assert_eq!(hub.calendar_status_writable(), "Status: Writable");
-    }
-
-    #[test]
     fn german_calendar_rsvp_stays_rsvp() {
         let hub = hub_in("de");
         assert_eq!(hub.calendar_rsvp(), "RSVP");
@@ -1161,18 +1113,6 @@ mod tests {
     }
 
     #[test]
-    fn german_calendar_inspector_is_einzelheiten() {
-        let hub = hub_in("de");
-        assert_eq!(hub.calendar_inspector(), "EINZELHEITEN");
-    }
-
-    #[test]
-    fn english_calendar_inspector_is_inspector() {
-        let hub = hub_in("en");
-        assert_eq!(hub.calendar_inspector(), "INSPECTOR");
-    }
-
-    #[test]
     fn german_calendar_context_work_is_arbeit() {
         let hub = hub_in("de");
         assert_eq!(hub.calendar_context_work(), "Arbeit");
@@ -1194,18 +1134,6 @@ mod tests {
     fn english_calendar_context_personal_is_personal() {
         let hub = hub_in("en");
         assert_eq!(hub.calendar_context_personal(), "Personal");
-    }
-
-    #[test]
-    fn german_calendar_context_unknown_is_unbekannt() {
-        let hub = hub_in("de");
-        assert_eq!(hub.calendar_context_unknown(), "Unbekannt");
-    }
-
-    #[test]
-    fn english_calendar_context_unknown_is_unknown() {
-        let hub = hub_in("en");
-        assert_eq!(hub.calendar_context_unknown(), "Unknown");
     }
 
     #[test]
@@ -1361,24 +1289,6 @@ mod tests {
     }
 
     #[test]
-    fn german_calendar_sources_line() {
-        let hub = hub_in("de");
-        assert_eq!(
-            hub.calendar_sources_line("Arbeit (Arbeit)"),
-            "Quellen: Arbeit (Arbeit)"
-        );
-    }
-
-    #[test]
-    fn english_calendar_sources_line() {
-        let hub = hub_in("en");
-        assert_eq!(
-            hub.calendar_sources_line("Work (Work)"),
-            "Sources: Work (Work)"
-        );
-    }
-
-    #[test]
     fn german_calendar_join_label_keeps_teams() {
         let hub = hub_in("de");
         assert_eq!(hub.calendar_join_label("Teams"), "Beitreten (Teams)");
@@ -1406,18 +1316,6 @@ mod tests {
             hub.calendar_conflict_line("Planung"),
             "Event conflict with: Planung"
         );
-    }
-
-    #[test]
-    fn german_calendar_ical_uid_keeps_the_product_name() {
-        let hub = hub_in("de");
-        assert_eq!(hub.calendar_ical_line("abc"), "iCal UID: abc");
-    }
-
-    #[test]
-    fn english_calendar_ical_uid_keeps_the_product_name() {
-        let hub = hub_in("en");
-        assert_eq!(hub.calendar_ical_line("abc"), "iCal UID: abc");
     }
 
     #[test]

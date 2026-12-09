@@ -57,8 +57,8 @@ use xbabel_calendar::google::{
 use xbabel_calendar::layout::{SimpleRepeat, layout_day_events};
 use xbabel_calendar::sync::fetch_all_enabled_sources;
 use xbabel_core::{
-    AccountId, ChromiumProfileLock, ContextFilter, ContextKind, MeetingPlatform, RsvpStatus,
-    UnifiedEvent, UrlOpener, XdgUrlOpener,
+    AccountId, ChromiumProfileLock, ContextFilter, ContextKind, MeetingPlatform, UnifiedEvent,
+    UrlOpener, XdgUrlOpener,
 };
 use xbabel_slack::{SlackOauthPkce, exchange_slack_oauth_code};
 use xbabel_stage::chromium::ChromiumStageController;

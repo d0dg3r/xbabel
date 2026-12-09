@@ -65,6 +65,7 @@ Geschwister, die es noch nicht gibt, sind der Ort für den nächsten Change. Sie
 | Calls-Seite | [`ui_calendar/calls.rs`](../../crates/xbabel-app/src/ui_calendar/calls.rs) | — |
 | Today-Seite | [`ui_calendar/today.rs`](../../crates/xbabel-app/src/ui_calendar/today.rs), [`ui_calendar/today_slot.rs`](../../crates/xbabel-app/src/ui_calendar/today_slot.rs) | — |
 | Kalendergitter | [`ui_calendar/grids.rs`](../../crates/xbabel-app/src/ui_calendar/grids.rs), [`ui_calendar/week.rs`](../../crates/xbabel-app/src/ui_calendar/week.rs) | `render_center` bleibt in `ui_calendar/center.rs` |
+| Termin-Inspector (rechte Kalenderspalte, Termindetail auf **Today**) | [`ui_calendar/inspector.rs`](../../crates/xbabel-app/src/ui_calendar/inspector.rs) | Kopfzeile und Ansichtsumschalter bleiben in `ui_calendar/center.rs` |
 | Settings-Konten | [`ui_settings/accounts.rs`](../../crates/xbabel-app/src/ui_settings/accounts.rs) | Seitenrahmen: `ui_settings/studio.rs`. Onboarding-Formular: `ui_settings/studio_cards.rs` |
 | Google-Browser-Anmeldung (Loopback, PKCE, Token-Tausch), gemeinsam für Verbinden und «Erneut anmelden» | [`ui_settings/google_sign_in.rs`](../../crates/xbabel-app/src/ui_settings/google_sign_in.rs) | Speichern des Grants bleibt im Hub: `controller/settings_accounts/reauthentication.rs` |
 | Call-Cockpit | [`ui_call_cockpit/dial.rs`](../../crates/xbabel-app/src/ui_call_cockpit/dial.rs) | Medienbühne: `ui_call_cockpit/media.rs`. Widgets: `ui_call_cockpit/widgets.rs` |

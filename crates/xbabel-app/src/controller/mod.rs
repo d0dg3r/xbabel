@@ -482,6 +482,7 @@ pub use call_history::CallHistoryFilter;
 #[cfg(test)]
 pub use call_sounds::CallSound;
 pub use call_sounds::{CALL_SOUND_RATE, CallSoundPlayback};
+pub use catalog_calendar::EventInspector;
 #[cfg(test)]
 pub use chats::CallNoiseOption;
 #[cfg(test)]
