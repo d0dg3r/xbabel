@@ -4,14 +4,18 @@
 
 **Blocked by:** 01, 02
 
-**Status:** claimed
+**Status:** done
 
 **Touches:** `crates/xbabel-app/src/ui_calendar/chat_list_column.rs`, `crates/xbabel-app/src/ui_calendar/chats.rs`, `crates/xbabel-app/src/controller/chats/chat_list.rs`, `crates/xbabel-app/src/controller/mod.rs`, `crates/xbabel-app/src/main.rs` (frozen: the rail icon swap must not add lines), `assets/` (Lucide icon)
 
-- [ ] **Hub** (row title): a nameless **Conversation** shows its **Participant** names; with none, the localized «Unbenannter Chat» / «Untitled chat».
-- [ ] **Hub** (Channels filter): `All`, `Unread`, `@Mentioned` with counts, filtering the **Channel** rows of the active **Context**.
-- [ ] **Hub** (Channel row): the right-hand meta is the latest message time, not the **Account** label.
-- [ ] **Hub** (rail): the Groups `RailIcon` maps to `MessagesSquare`; **Personen** keep `Users`.
-- [ ] `crates/xbabel-app/src/ui_calendar/chat_list_column.rs` renders rows through the row card, the full-width search field, the Channels filter pills, and the 34px logos; `crates/xbabel-app/src/main.rs` paints the new Groups icon.
-- [ ] The allowlist rows of ticket 02 for these lists are removed.
-- [ ] `./scripts/check-agent-guardrails.sh` and `./scripts/quality-gate.sh` are green.
+- [x] **Hub** (row title): a nameless **Conversation** shows its **Participant** names; with none, the localized «Unbenannter Chat» / «Untitled chat».
+- [x] **Hub** (Channels filter): `All`, `Unread`, `@Mentioned` with counts, filtering the **Channel** rows of the active **Context**.
+- [x] **Hub** (Channel row): the right-hand meta is the latest message time, not the **Account** label.
+- [x] **Hub** (rail): the Groups `RailIcon` maps to `MessagesSquare`; **Personen** keep `Users`.
+- [x] `crates/xbabel-app/src/ui_calendar/chat_list_column.rs` renders rows through the row card, the full-width search field, the Channels filter pills, and the 34px logos; `crates/xbabel-app/src/main.rs` paints the new Groups icon.
+- [x] The allowlist rows of ticket 02 for these lists are removed.
+- [x] `./scripts/check-agent-guardrails.sh` and `./scripts/quality-gate.sh` are green.
+
+## Comments
+
+- Done. Hub tests in `crates/xbabel-app/src/controller/chats/tests/conversation_lists.rs`. **Participant** names for a nameless row come from the lines the **Hub** already holds for that **Conversation** (remembered or open stream); no **Provider** or data model change. Ticket 02 seeded no visible-copy allowlist rows for these lists, so none were removed. The Channels triage tab is kept per section like Chats and Groups.
