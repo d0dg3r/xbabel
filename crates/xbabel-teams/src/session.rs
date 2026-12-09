@@ -551,7 +551,11 @@ impl TeamsSessionManager {
         teams_session_profile_dir(&self.profiles_root, spec)
     }
 
+    /// Stops this **Account**'s Chromium. A page read still running for it is dropped, so
+    /// its answer never reaches the **Hub**.
     pub fn stop_session(&mut self, account_id: &AccountId) {
+        self.graph_token_reads.remove(account_id);
+        self.session_probes.remove(account_id);
         if let Some(mut session) = self.sessions.remove(account_id) {
             session.child.stop();
             self.lock().release(&session.partition);

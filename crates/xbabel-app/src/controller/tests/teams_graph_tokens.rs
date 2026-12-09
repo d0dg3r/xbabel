@@ -82,6 +82,32 @@ fn a_round_whose_reader_finds_no_graph_token_deletes_the_keyring_entry() {
     assert_eq!(stored, None);
 }
 
+#[test]
+fn a_graph_token_read_that_finishes_after_the_account_is_removed_stays_out_of_the_keyring() {
+    let mut session = running_org_session();
+    session.hub.poll_teams_sessions();
+    wait_until(|| session.reader.reads() == 1);
+    session
+        .hub
+        .arm_settings_account_removal(&session.account_id)
+        .expect("armed");
+    session
+        .hub
+        .commit_settings_account_removal()
+        .expect("removed");
+
+    session.reader.answer(Some("graph-token-late"));
+    std::thread::sleep(Duration::from_millis(100));
+    session.hub.take_teams_graph_tokens();
+
+    let stored = session
+        .hub
+        .secrets_mut()
+        .get_secret(&outlook_graph_secret_key(&session.account_id))
+        .expect("keyring");
+    assert_eq!(stored, None);
+}
+
 fn files_under(dir: &std::path::Path) -> Vec<std::path::PathBuf> {
     let mut files = Vec::new();
     for entry in std::fs::read_dir(dir).expect("read dir").flatten() {
