@@ -181,4 +181,24 @@ mod tests {
             .expect("english");
         assert_eq!(hub.neuer_chat_close_label(), "Close new chat");
     }
+
+    #[test]
+    fn chat_list_column_renders_the_new_chat_card_with_one_field_and_x_above_the_rows() {
+        let column = include_str!("../ui_calendar/chat_list_column.rs");
+        let card = include_str!("../ui_calendar/chats.rs")
+            .split("fn render_neuer_chat_hits")
+            .nth(1)
+            .expect("card")
+            .split("fn schedule_list_filter_sync")
+            .next()
+            .expect("card body");
+        let card_at = column.find("render_neuer_chat_hits(").expect("card call");
+        let rows_at = column.find("\"chat-conv-scroll\"").expect("rows");
+        assert!(card_at < rows_at);
+        assert_eq!(card.matches("Input::new(").count(), 1);
+        assert!(card.contains("LucideIcon::Close"));
+        assert!(card.contains("neuer_chat_close_label()"));
+        assert!(card.contains("on_neuer_chat_escape()"));
+        assert!(!column.contains("neuer_chat_cancel_label()"));
+    }
 }

@@ -188,10 +188,65 @@ impl XbabelHubView {
         cx: &mut Context<Self>,
     ) -> impl IntoElement + use<> {
         let rows = self.hub.neuer_chat_rows();
+        let card_bg = surface_rgba(surface::ObsidianElevation::Elevated.color());
+        let input_bg = surface_rgba(surface::ObsidianElevation::Input.color());
+        let border_subtle = surface_rgba(surface::ObsidianBorder::Subtle.color());
+        let text_muted = surface_rgba(surface::ObsidianText::Muted.color());
+        let field = h_flex()
+            .items_center()
+            .gap(px(6.))
+            .child(
+                h_flex()
+                    .flex_1()
+                    .min_w_0()
+                    .h(px(30.))
+                    .px(px(9.))
+                    .rounded(px(6.))
+                    .bg(input_bg)
+                    .border_1()
+                    .border_color(border_subtle)
+                    .items_center()
+                    .gap(px(7.))
+                    .child(
+                        svg()
+                            .path(surface::LucideIcon::Search.asset_path())
+                            .size(px(13.))
+                            .flex_none()
+                            .text_color(text_muted),
+                    )
+                    .child(
+                        div()
+                            .flex_1()
+                            .min_w_0()
+                            .child(Input::new(&self.neuer_chat_input).appearance(false)),
+                    ),
+            )
+            .child(self.obsidian_icon_button(
+                "neuer-chat-close",
+                surface::LucideIcon::Close,
+                self.hub.neuer_chat_close_label(),
+                |this, window, cx| this.close_neuer_chat_card(window, cx),
+                cx,
+            ));
         let mut list = v_flex()
             .id("neuer-chat")
+            .mx(px(10.))
+            .my(px(8.))
+            .p(px(8.))
             .gap(px(4.))
-            .child(Input::new(&self.neuer_chat_input));
+            .rounded(px(8.))
+            .bg(card_bg)
+            .border_1()
+            .border_color(border_subtle)
+            .capture_key_down(cx.listener(|this, event: &KeyDownEvent, window, cx| {
+                if event.keystroke.key.as_str() == "escape" && this.hub.on_neuer_chat_escape() {
+                    this.neuer_chat_input
+                        .update(cx, |input, cx| input.set_value("", window, cx));
+                    cx.stop_propagation();
+                    cx.notify();
+                }
+            }))
+            .child(field);
         for (index, row) in rows.into_iter().enumerate() {
             match row {
                 crate::controller::NeuerChatRow::Person {
@@ -251,6 +306,26 @@ impl XbabelHubView {
             }
         }
         list
+    }
+
+    /// «+» opens the new-chat card above the rows and puts the caret in its one field.
+    pub(super) fn open_neuer_chat_card(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        self.hub.begin_neuer_chat();
+        let placeholder = self.hub.neuer_chat_placeholder();
+        self.neuer_chat_input.update(cx, |input, cx| {
+            input.set_placeholder(placeholder, window, cx);
+            input.set_value("", window, cx);
+            input.focus(window, cx);
+        });
+        cx.notify();
+    }
+
+    /// The `X` icon button: close the card and clear its query.
+    fn close_neuer_chat_card(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        self.hub.close_neuer_chat();
+        self.neuer_chat_input
+            .update(cx, |input, cx| input.set_value("", window, cx));
+        cx.notify();
     }
 
     pub(crate) fn schedule_list_filter_sync(

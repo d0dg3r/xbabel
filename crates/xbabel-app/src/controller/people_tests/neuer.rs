@@ -24,7 +24,7 @@ fn neuer_chat_stays_on_chats_and_calls_and_is_absent_on_groups_and_channels() {
 }
 
 #[test]
-fn neuer_chat_replaces_the_list_and_searches_the_active_context_without_adding() {
+fn neuer_chat_card_searches_the_active_context_without_adding() {
     use xbabel_core::{ConversationKind, ConversationSummary, DirectoryPerson};
     use xbabel_teams::org_chat::TeamsOrgLibraryChat;
     use xbabel_teams::personal_chat::TeamsPersonalLibraryChat;
