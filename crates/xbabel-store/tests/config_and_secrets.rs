@@ -22,6 +22,21 @@ active_end_hour = 18
 }
 
 #[test]
+fn legacy_config_without_jitsi_always_meeting_stage_defaults_off() {
+    let raw = r#"
+default_jitsi_base_url = "https://meet.jit.si"
+mirror_self_view = true
+
+[work_quiet_hours]
+enabled = true
+active_start_hour = 8
+active_end_hour = 18
+"#;
+    let cfg: HubConfig = toml::from_str(raw).expect("parse legacy config");
+    assert!(!cfg.jitsi_always_meeting_stage);
+}
+
+#[test]
 fn legacy_config_without_babelfish_defaults_off_with_safe_ollama() {
     let raw = r#"
 default_jitsi_base_url = "https://meet.jit.si"
@@ -116,6 +131,7 @@ fn missing_config_returns_defaults_and_round_trips_without_secrets() {
         noise_suppression: xbabel_core::NoiseSuppression::Auto,
         music_mode: false,
         mirror_self_view: true,
+        jitsi_always_meeting_stage: false,
         notification_sound: true,
         start_at_login: false,
         launch_section: xbabel_core::HubLaunchSection::Today,

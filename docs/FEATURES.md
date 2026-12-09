@@ -9,10 +9,10 @@
 
 | Kennzahl | Stand | Quelle |
 | :--- | :--- | :--- |
-| **Spezifikationen (`docs/specs/*/spec.md`)** | **48 / 48 fertig (`done`)** | [docs/specs/README.md](specs/README.md) |
-| **Umsetzungs-Tickets (`docs/specs/*/issues/*.md`)** | **277 / 277 abgeschlossen (`done`)** | Alle Ticket-Dateien unter `docs/specs/` |
+| **Spezifikationen (`docs/specs/*/spec.md`)** | **49 / 49 fertig (`done`)** | [docs/specs/README.md](specs/README.md) |
+| **Umsetzungs-Tickets (`docs/specs/*/issues/*.md`)** | **286 / 286 abgeschlossen (`done`)** | Alle Ticket-Dateien unter `docs/specs/` |
 | **Aktive Feature-Branches / Worktrees** | **0 offen** (`main` sauber) | `git branch --list 'feat/*'`, `git worktree list` |
-| **Architekturentscheidungen (ADRs)** | **36 ADRs** (`0001`–`0033`, inkl. Doppelnummern `0019`/`0021`/`0029`) | [docs/adr/](adr/) |
+| **Architekturentscheidungen (ADRs)** | **37 ADRs** (`0001`–`0034`, inkl. Doppelnummern `0019`/`0021`/`0029`) | [docs/adr/](adr/) |
 | **Workspace-Crates** | **13 Crates** (`xbabel-app` bindet alle 12 Bibliotheks-Crates ein) + **3 In-Tree Teams-Engine-Crates** | [Cargo.toml](../Cargo.toml) |
 
 **Pflege-Hinweis:** Diese Datei fasst den verifizierten Ist-Stand aus Specs, Tickets, ADRs und Code zusammen und wird beim Abschluss jeder Spec verbindlich aktualisiert (siehe [issue-tracker.md](agents/issue-tracker.md)). `scripts/check-agent-guardrails.sh` prüft automatisch, dass kein Spec-Slug aus [docs/specs/README.md](specs/README.md) hier fehlt. Neue Ideen können direkt ganz unten in der **Wunschliste / Neue Ideen (Backlog)** ergänzt werden.
@@ -118,6 +118,7 @@ Die folgenden Bereiche sind im **Hub** bereits mit Fundament/Regelwerk umgesetzt
 - [ ] `[P2]` **Mid-Call TURN-Refresh & Reconnect** — Robuste Wiederverbindung und TURN-Erneuerung bei langen **Call**s über einen einzelnen Grant hinaus ([teams-personal-1to1-calling](specs/teams-personal-1to1-calling/spec.md), [teams-personal-1to1-ring](specs/teams-personal-1to1-ring/spec.md))
 - [ ] `[P3]` **Teams-Meeting-Zusatzfunktionen** — Breakout-Rooms, Whiteboards, Polls, Live-Captions/Transkripte und PSTN-Dialpad ([teams-live-1to1-calling](specs/teams-live-1to1-calling/spec.md))
 - [ ] `[P2]` **Echtzeit-Geräteüberwachung (Hotplug Watch)** — Automatisches Aktualisieren der **HubCallDevices**-Liste beim An-/Abstecken unter Linux ohne manuelles «Geräte aktualisieren» ([desktop-call-devices](specs/desktop-call-devices/spec.md), [ADR-0019](adr/0019-live-teams-calling-runtime-and-media-seam.md))
+- [x] `[P2]` **Jitsi als nativer Call** — Smart-Join und eingefügter Link treten Jitsi-Meetings als Gast nativ bei (Audio, Video, **Participant**s, **MeetingChat**), mit automatischem Rückfall auf die **MeetingStage** bei Lobby, E2EE oder Ablehnung ([jitsi-native-call](specs/jitsi-native-call/spec.md), [ADR-0034](adr/0034-jitsi-meeting-as-native-call.md))
 
 ### SIP / Telefonie
 - [ ] `[P2]` **SIP-Sicherheit & NAT-Traversal (TLS / `sips:` / TURN)** — Verschlüsselte SIP-Signalisierung und TURN-Relay für den Softphone-Pfad ([telephony-focus](specs/telephony-focus/spec.md), [telephony-live](specs/telephony-live/spec.md))

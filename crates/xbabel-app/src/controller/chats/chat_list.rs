@@ -146,6 +146,7 @@ impl HubController {
         let mut keyed: Vec<(bool, Option<i64>, &ConversationSummary)> = self
             .cached_conversations
             .iter()
+            .chain(self.live_jitsi_meeting_chat())
             .filter(|chat| {
                 self.context_filter.matches(chat.context)
                     && !self.conversation_is_hidden(chat)
@@ -454,6 +455,9 @@ impl HubController {
             .find(|account| &account.account_id == account_id)
         {
             return ProviderKind::ExternalPlugin(account.id.clone());
+        }
+        if account_id == &jitsi_hub_account_id() {
+            return ProviderKind::Jitsi;
         }
         ProviderKind::TeamsOrg
     }

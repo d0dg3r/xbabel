@@ -682,4 +682,113 @@ impl HubController {
             InterfaceLanguage::German | InterfaceLanguage::English => "Person",
         }
     }
+
+    /// One-line notice after a refused native Jitsi **Call** opened in the **MeetingStage**.
+    pub(crate) fn meeting_fallback_notice(&self, refusal: &xbabel_core::MeetingRefusal) -> String {
+        use xbabel_core::MeetingRefusal;
+        let german = self.interface_language == InterfaceLanguage::German;
+        let pick = |de: &str, en: &str| if german { de } else { en }.to_string();
+        let reason = match refusal {
+            MeetingRefusal::Lobby => pick("Lobby", "Lobby"),
+            MeetingRefusal::E2ee => pick("Ende-zu-Ende-verschlüsselt", "End-to-end encrypted"),
+            MeetingRefusal::ClientRefused(features) => format!(
+                "{} ({})",
+                pick(
+                    "Server lehnt diesen Client ab",
+                    "Server refuses this client"
+                ),
+                features.join(", ")
+            ),
+            MeetingRefusal::SignInRequired => pick("Anmeldung nötig", "Sign-in required"),
+            MeetingRefusal::Unsupported => pick("Besucher-Weiterleitung", "Visitor redirect"),
+            MeetingRefusal::Unavailable => {
+                pick("Nativer Beitritt nicht möglich", "Native join unavailable")
+            }
+            MeetingRefusal::PasswordRequired => pick("Passwort nötig", "Password required"),
+            MeetingRefusal::WaitingForHost => {
+                pick("Wartet auf den Gastgeber", "Waiting for the host")
+            }
+        };
+        match self.interface_language {
+            InterfaceLanguage::German => format!("{reason}: Meeting in der MeetingStage geöffnet."),
+            InterfaceLanguage::English => format!("{reason}: meeting opened in the MeetingStage."),
+        }
+    }
+
+    /// Title of the cockpit's password field for a locked Jitsi room.
+    pub fn jitsi_password_title(&self) -> &'static str {
+        match self.interface_language {
+            InterfaceLanguage::German => "Dieses Meeting braucht ein Passwort",
+            InterfaceLanguage::English => "This meeting needs a password",
+        }
+    }
+
+    /// Placeholder of the Jitsi room password field.
+    pub fn jitsi_password_placeholder(&self) -> &'static str {
+        match self.interface_language {
+            InterfaceLanguage::German => "Meeting-Passwort",
+            InterfaceLanguage::English => "Meeting password",
+        }
+    }
+
+    pub fn jitsi_password_wrong_hint(&self) -> &'static str {
+        match self.interface_language {
+            InterfaceLanguage::German => "Falsches Passwort. Bitte erneut versuchen.",
+            InterfaceLanguage::English => "Wrong password. Try again.",
+        }
+    }
+
+    pub fn jitsi_password_submit_label(&self) -> &'static str {
+        match self.interface_language {
+            InterfaceLanguage::German => "Beitreten",
+            InterfaceLanguage::English => "Join",
+        }
+    }
+
+    pub fn jitsi_waiting_for_host_title(&self) -> &'static str {
+        match self.interface_language {
+            InterfaceLanguage::German => "Warten auf Gastgeber",
+            InterfaceLanguage::English => "Waiting for the host",
+        }
+    }
+
+    pub fn jitsi_waiting_for_host_hint(&self) -> &'static str {
+        match self.interface_language {
+            InterfaceLanguage::German => {
+                "Der Beitritt startet von selbst, sobald der Gastgeber da ist."
+            }
+            InterfaceLanguage::English => "The join starts by itself once the host is there.",
+        }
+    }
+
+    pub fn jitsi_join_cancel_label(&self) -> &'static str {
+        match self.interface_language {
+            InterfaceLanguage::German => "Abbrechen",
+            InterfaceLanguage::English => "Cancel",
+        }
+    }
+
+    /// Refusal of pasted text in the Calls meeting-link field that is not an `http(s)` URL.
+    pub fn meeting_link_not_http_message(&self) -> &'static str {
+        match self.interface_language {
+            InterfaceLanguage::German => "Kein Meeting-Link: bitte eine http(s)-Adresse einfügen.",
+            InterfaceLanguage::English => "Not a meeting link: paste an http(s) address.",
+        }
+    }
+
+    /// Placeholder of the meeting-link field in Calls.
+    pub fn meeting_link_placeholder(&self) -> &'static str {
+        match self.interface_language {
+            InterfaceLanguage::German => "Meeting-Link einfügen",
+            InterfaceLanguage::English => "Paste a meeting link",
+        }
+    }
+
+    /// Join action beside the meeting-link field in Calls.
+    pub fn meeting_link_join_label(&self) -> &'static str {
+        match self.interface_language {
+            InterfaceLanguage::German => "Beitreten",
+            InterfaceLanguage::English => "Join",
+        }
+    }
 }

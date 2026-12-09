@@ -116,14 +116,19 @@ impl HubController {
                 self.settings_session_not_on_teams_client(),
             ));
         }
-        let Some(provider) = self
-            .chat_providers
-            .iter_mut()
-            .find(|provider| provider.account_id() == account_id)
-        else {
-            return Err(ProviderError::new("Kein Chat-Provider für dieses Konto"));
+        let sent = if account_id == &jitsi_hub_account_id() {
+            self.send_jitsi_meeting_chat(text)
+        } else {
+            let Some(provider) = self
+                .chat_providers
+                .iter_mut()
+                .find(|provider| provider.account_id() == account_id)
+            else {
+                return Err(ProviderError::new("Kein Chat-Provider für dieses Konto"));
+            };
+            provider.send_text(target_id, text)
         };
-        if let Err(err) = provider.send_text(target_id, text) {
+        if let Err(err) = sent {
             self.chat_error = Some(err.message.clone());
             return Err(err);
         }

@@ -52,6 +52,7 @@ thiserror = "2"
 tokio-tungstenite = { version = "0.28", default-features = false, features = ["connect", "handshake", "rustls-tls-native-roots"] }
 xbabel-stage = { path = "crates/xbabel-stage" }
 xbabel-teams = { path = "crates/xbabel-teams" }
+xbabel-jitsi = { path = "crates/xbabel-jitsi" }
 session = { path = "vendor/teams-engine/crates/session" }
 chatsvc = { path = "vendor/teams-engine/crates/chatsvc" }
 calling = { path = "vendor/teams-engine/crates/calling" }
