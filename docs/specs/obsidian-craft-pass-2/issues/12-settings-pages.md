@@ -4,7 +4,7 @@
 
 **Blocked by:** 01, 02, and the merge of `feat/local-call-transcript` into `main` (it adds the «Transkription» page to the same files)
 
-**Status:** ready-for-agent
+**Status:** claimed
 
 **Touches:** `crates/xbabel-app/src/ui_settings/pages.rs`, `crates/xbabel-app/src/ui_settings/studio.rs`, `crates/xbabel-app/src/ui_settings/backup.rs`, `crates/xbabel-app/src/ui_settings/mod.rs`, `crates/xbabel-app/src/surface/settings.rs`, the settings controller
 
