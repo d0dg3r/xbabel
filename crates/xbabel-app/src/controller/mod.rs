@@ -796,9 +796,8 @@ impl HubController {
     }
 
     pub fn area_rail(&self) -> Vec<RailEntry> {
-        let chats_unread =
-            self.stream
-                .unread_sum(HubSection::Chats, self.visible_conversations(), &[]);
+        let rows_badge = |section| u32::try_from(self.unread_rows_in(section)).unwrap_or(u32::MAX);
+        let chats_unread = rows_badge(HubSection::Chats);
         let groups_unread =
             self.stream
                 .unread_sum(HubSection::Groups, self.visible_conversations(), &[]);
