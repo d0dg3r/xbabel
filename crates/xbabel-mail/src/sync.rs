@@ -1,8 +1,8 @@
 //! Orchestrate address-book and mail sync into a **PersonMailIndex** / cache.
 
 use xbabel_core::{
-    AddressBookProvider, AddressBookSourceConfig, AddressBookSourceKind, MAIL_HISTORY_WINDOW_SECS,
-    MailProvider, MailSourceConfig, MailSourceKind, PersonMailCache, PersonMailIndex,
+    AddressBookEntry, AddressBookProvider, AddressBookSourceConfig, AddressBookSourceKind,
+    MAIL_HISTORY_WINDOW_SECS, MailMessage, MailProvider, MailSourceConfig, MailSourceKind, PersonMailCache, PersonMailIndex,
     ProviderError, SecretStore,
 };
 
@@ -46,6 +46,219 @@ fn token_from_secret(
     }
 }
 
+/// What one **AddressBookSource** returned.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct FetchedAddressBook {
+    pub source_id: String,
+    pub entries: Vec<AddressBookEntry>,
+}
+
+/// What one **MailSource** returned.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct FetchedMailbox {
+    pub source_id: String,
+    pub messages: Vec<MailMessage>,
+}
+
+/// The fetch half of a mail sync. It never touches a **PersonMailIndex**, so it runs in the
+/// background; the ingest writes it into the index on the UI side.
+#[derive(Debug, Clone, PartialEq, Eq, Default)]
+pub struct FetchedPersonMail {
+    pub address_books: Vec<FetchedAddressBook>,
+    pub mailboxes: Vec<FetchedMailbox>,
+    pub errors: Vec<MailSyncError>,
+}
+
+/// Fetch every enabled **AddressBookSource** and **MailSource**. Fakes replace the live
+/// CardDAV directory and IMAP mailbox in tests.
+pub fn fetch_person_mail(
+    address_book_sources: &[AddressBookSourceConfig],
+    mail_sources: &[MailSourceConfig],
+    secrets: &dyn SecretStore,
+    now_epoch_secs: i64,
+    carddav_directory: Option<&dyn CardDavDirectory>,
+    imap_mailbox: Option<&dyn ImapMailbox>,
+) -> FetchedPersonMail {
+    let mut fetched = FetchedPersonMail::default();
+    for source in address_book_sources.iter().filter(|s| s.enabled) {
+        match fetch_address_book(source, secrets, carddav_directory) {
+            Ok(entries) => fetched.address_books.push(FetchedAddressBook {
+                source_id: source.id.clone(),
+                entries,
+            }),
+            Err(err) => fetched.errors.push(MailSyncError {
+                source_id: source.id.clone(),
+                source_name: source.name.clone(),
+                message: err.message,
+            }),
+        }
+    }
+    for source in mail_sources.iter().filter(|s| s.enabled) {
+        match fetch_mailbox(source, secrets, now_epoch_secs, imap_mailbox) {
+            Ok(messages) => fetched.mailboxes.push(FetchedMailbox {
+                source_id: source.id.clone(),
+                messages,
+            }),
+            Err(err) => fetched.errors.push(MailSyncError {
+                source_id: source.id.clone(),
+                source_name: source.name.clone(),
+                message: err.message,
+            }),
+        }
+    }
+    fetched
+}
+
+/// Fetch one **AddressBookSource**. Network and secret store only; no index.
+fn fetch_address_book(
+    source: &AddressBookSourceConfig,
+    secrets: &dyn SecretStore,
+    carddav_directory: Option<&dyn CardDavDirectory>,
+) -> Result<Vec<AddressBookEntry>, ProviderError> {
+    match source.kind {
+        AddressBookSourceKind::GraphContacts => {
+            let key = graph_mail_secret_key(&source.account_id);
+            match token_from_secret(secrets, &key) {
+                Ok(Some(token)) => {
+                    let api_base = if source.url.is_empty() {
+                        GRAPH_API_BASE
+                    } else {
+                        source.url.as_str()
+                    };
+                    let provider = GraphContactsProvider {
+                        source,
+                        access_token: &token,
+                        api_base,
+                    };
+                    provider.list_entries()
+                }
+                Ok(None) => Err(ProviderError::new("missing Graph access token")),
+                Err(err) => Err(err),
+            }
+        }
+        AddressBookSourceKind::GooglePeople => {
+            let key = gmail_secret_key(&source.account_id);
+            match token_from_secret(secrets, &key) {
+                Ok(Some(token)) => {
+                    let api_base = if source.url.is_empty() {
+                        PEOPLE_API_BASE
+                    } else {
+                        source.url.as_str()
+                    };
+                    let provider = GooglePeopleProvider {
+                        source,
+                        access_token: &token,
+                        api_base,
+                    };
+                    provider.list_entries()
+                }
+                Ok(None) => Err(ProviderError::new("missing Google access token")),
+                Err(err) => Err(err),
+            }
+        }
+        AddressBookSourceKind::CardDav => {
+            match load_carddav_password(secrets, &source.account_id, &source.id) {
+                Ok(None) => Err(ProviderError::new(
+                    "missing CardDAV password in secret store",
+                )),
+                Ok(Some(password)) => {
+                    if let Some(directory) = carddav_directory {
+                        let provider = CardDavAddressBookProvider { source, directory };
+                        provider.list_entries()
+                    } else {
+                        match LiveCardDavDirectory::from_source(source, &password) {
+                            Ok(live) => {
+                                let provider = CardDavAddressBookProvider {
+                                    source,
+                                    directory: &live,
+                                };
+                                provider.list_entries()
+                            }
+                            Err(err) => Err(ProviderError::new(err)),
+                        }
+                    }
+                }
+                Err(err) => Err(err),
+            }
+        }
+    }
+}
+
+/// Fetch one **MailSource** inside the mail history window. Network and secret store only.
+fn fetch_mailbox(
+    source: &MailSourceConfig,
+    secrets: &dyn SecretStore,
+    now_epoch_secs: i64,
+    imap_mailbox: Option<&dyn ImapMailbox>,
+) -> Result<Vec<MailMessage>, ProviderError> {
+    let from = now_epoch_secs.saturating_sub(MAIL_HISTORY_WINDOW_SECS);
+    match source.kind {
+        MailSourceKind::GraphMail => {
+            let key = graph_mail_secret_key(&source.account_id);
+            match token_from_secret(secrets, &key) {
+                Ok(Some(token)) => {
+                    let api_base = if source.url.is_empty() {
+                        GRAPH_API_BASE
+                    } else {
+                        source.url.as_str()
+                    };
+                    let provider = GraphMailProvider {
+                        source,
+                        access_token: &token,
+                        api_base,
+                    };
+                    provider.list_messages(from, now_epoch_secs)
+                }
+                Ok(None) => Err(ProviderError::new("missing Graph access token")),
+                Err(err) => Err(err),
+            }
+        }
+        MailSourceKind::Gmail => {
+            let key = gmail_secret_key(&source.account_id);
+            match token_from_secret(secrets, &key) {
+                Ok(Some(token)) => {
+                    let api_base = if source.url.is_empty() {
+                        GMAIL_API_BASE
+                    } else {
+                        source.url.as_str()
+                    };
+                    let provider = GoogleGmailProvider {
+                        source,
+                        access_token: &token,
+                        api_base,
+                    };
+                    provider.list_messages(from, now_epoch_secs)
+                }
+                Ok(None) => Err(ProviderError::new("missing Google access token")),
+                Err(err) => Err(err),
+            }
+        }
+        MailSourceKind::Imap => {
+            match load_imap_password(secrets, &source.account_id, &source.id) {
+                Ok(None) => Err(ProviderError::new("missing IMAP password in secret store")),
+                Ok(Some(password)) => {
+                    if let Some(mailbox) = imap_mailbox {
+                        let provider = ImapMailProvider { source, mailbox };
+                        provider.list_messages(from, now_epoch_secs)
+                    } else {
+                        match LiveImapMailbox::from_source(source, &password) {
+                            Ok(live) => {
+                                let provider = ImapMailProvider {
+                                    source,
+                                    mailbox: &live,
+                                };
+                                provider.list_messages(from, now_epoch_secs)
+                            }
+                            Err(err) => Err(ProviderError::new(err)),
+                        }
+                    }
+                }
+                Err(err) => Err(err),
+            }
+        }
+    }
+}
+
 pub fn sync_address_book_sources(
     sources: &[AddressBookSourceConfig],
     secrets: &dyn SecretStore,
@@ -57,73 +270,7 @@ pub fn sync_address_book_sources(
     let mut all_entries = Vec::new();
 
     for source in sources.iter().filter(|s| s.enabled) {
-        let result = match source.kind {
-            AddressBookSourceKind::GraphContacts => {
-                let key = graph_mail_secret_key(&source.account_id);
-                match token_from_secret(secrets, &key) {
-                    Ok(Some(token)) => {
-                        let api_base = if source.url.is_empty() {
-                            GRAPH_API_BASE
-                        } else {
-                            source.url.as_str()
-                        };
-                        let provider = GraphContactsProvider {
-                            source,
-                            access_token: &token,
-                            api_base,
-                        };
-                        provider.list_entries()
-                    }
-                    Ok(None) => Err(ProviderError::new("missing Graph access token")),
-                    Err(err) => Err(err),
-                }
-            }
-            AddressBookSourceKind::GooglePeople => {
-                let key = gmail_secret_key(&source.account_id);
-                match token_from_secret(secrets, &key) {
-                    Ok(Some(token)) => {
-                        let api_base = if source.url.is_empty() {
-                            PEOPLE_API_BASE
-                        } else {
-                            source.url.as_str()
-                        };
-                        let provider = GooglePeopleProvider {
-                            source,
-                            access_token: &token,
-                            api_base,
-                        };
-                        provider.list_entries()
-                    }
-                    Ok(None) => Err(ProviderError::new("missing Google access token")),
-                    Err(err) => Err(err),
-                }
-            }
-            AddressBookSourceKind::CardDav => {
-                match load_carddav_password(secrets, &source.account_id, &source.id) {
-                    Ok(None) => Err(ProviderError::new(
-                        "missing CardDAV password in secret store",
-                    )),
-                    Ok(Some(password)) => {
-                        if let Some(directory) = carddav_directory {
-                            let provider = CardDavAddressBookProvider { source, directory };
-                            provider.list_entries()
-                        } else {
-                            match LiveCardDavDirectory::from_source(source, &password) {
-                                Ok(live) => {
-                                    let provider = CardDavAddressBookProvider {
-                                        source,
-                                        directory: &live,
-                                    };
-                                    provider.list_entries()
-                                }
-                                Err(err) => Err(ProviderError::new(err)),
-                            }
-                        }
-                    }
-                    Err(err) => Err(err),
-                }
-            }
-        };
+        let result = fetch_address_book(source, secrets, carddav_directory);
 
         match result {
             Ok(entries) => {
@@ -159,75 +306,10 @@ pub fn sync_mail_sources(
     imap_mailbox: Option<&dyn ImapMailbox>,
 ) -> MailSyncReport {
     let mut report = MailSyncReport::default();
-    let from = now_epoch_secs.saturating_sub(MAIL_HISTORY_WINDOW_SECS);
     let mut all_messages = Vec::new();
 
     for source in sources.iter().filter(|s| s.enabled) {
-        let result = match source.kind {
-            MailSourceKind::GraphMail => {
-                let key = graph_mail_secret_key(&source.account_id);
-                match token_from_secret(secrets, &key) {
-                    Ok(Some(token)) => {
-                        let api_base = if source.url.is_empty() {
-                            GRAPH_API_BASE
-                        } else {
-                            source.url.as_str()
-                        };
-                        let provider = GraphMailProvider {
-                            source,
-                            access_token: &token,
-                            api_base,
-                        };
-                        provider.list_messages(from, now_epoch_secs)
-                    }
-                    Ok(None) => Err(ProviderError::new("missing Graph access token")),
-                    Err(err) => Err(err),
-                }
-            }
-            MailSourceKind::Gmail => {
-                let key = gmail_secret_key(&source.account_id);
-                match token_from_secret(secrets, &key) {
-                    Ok(Some(token)) => {
-                        let api_base = if source.url.is_empty() {
-                            GMAIL_API_BASE
-                        } else {
-                            source.url.as_str()
-                        };
-                        let provider = GoogleGmailProvider {
-                            source,
-                            access_token: &token,
-                            api_base,
-                        };
-                        provider.list_messages(from, now_epoch_secs)
-                    }
-                    Ok(None) => Err(ProviderError::new("missing Google access token")),
-                    Err(err) => Err(err),
-                }
-            }
-            MailSourceKind::Imap => {
-                match load_imap_password(secrets, &source.account_id, &source.id) {
-                    Ok(None) => Err(ProviderError::new("missing IMAP password in secret store")),
-                    Ok(Some(password)) => {
-                        if let Some(mailbox) = imap_mailbox {
-                            let provider = ImapMailProvider { source, mailbox };
-                            provider.list_messages(from, now_epoch_secs)
-                        } else {
-                            match LiveImapMailbox::from_source(source, &password) {
-                                Ok(live) => {
-                                    let provider = ImapMailProvider {
-                                        source,
-                                        mailbox: &live,
-                                    };
-                                    provider.list_messages(from, now_epoch_secs)
-                                }
-                                Err(err) => Err(ProviderError::new(err)),
-                            }
-                        }
-                    }
-                    Err(err) => Err(err),
-                }
-            }
-        };
+        let result = fetch_mailbox(source, secrets, now_epoch_secs, imap_mailbox);
 
         match result {
             Ok(messages) => {
