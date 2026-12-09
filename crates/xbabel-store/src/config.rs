@@ -8,8 +8,7 @@ use xbabel_core::{
     AccountId, AddressBookSourceConfig, CalendarSourceConfig, CallCockpitLayout, ContextKind,
     HubCallDevices, HubLaunchSection, HubTextSize, InterfaceLanguage, MailSourceConfig,
     MatrixAccountConfig, NewsFeedConfig, NoiseSuppression, PluginAccountConfig, ProviderKind,
-    SipEndpointConfig,
-    SlackAccountConfig, TalkAccountConfig,
+    SipEndpointConfig, SlackAccountConfig, TalkAccountConfig,
 };
 
 #[derive(Debug, Clone, PartialEq, Eq)]

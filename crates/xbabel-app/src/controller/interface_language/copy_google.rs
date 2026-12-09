@@ -472,4 +472,52 @@ impl HubController {
             }
         }
     }
+
+    /// Google refused the grant of this **Account** identity. «Erneut anmelden» fixes it.
+    pub fn settings_google_session_expired(&self, identity: &str) -> String {
+        let sign_in_again = self.settings_account_action_label(SettingsAccountAction::SignInAgain);
+        match self.interface_language {
+            InterfaceLanguage::German => format!(
+                "Die Google-Anmeldung von {identity} ist abgelaufen. In den Einstellungen meldet «{sign_in_again}» das Konto wieder an."
+            ),
+            InterfaceLanguage::English => format!(
+                "The Google sign-in of {identity} has expired. «{sign_in_again}» in Settings signs the Account back in."
+            ),
+        }
+    }
+
+    /// Google refused a grant of this **Account** identity that was 7 days old or more. Names
+    /// the publishing status «Testing» of the OAuth client and the step that stops it.
+    pub fn settings_google_session_expired_in_testing(&self, identity: &str) -> String {
+        let sign_in_again = self.settings_account_action_label(SettingsAccountAction::SignInAgain);
+        match self.interface_language {
+            InterfaceLanguage::German => format!(
+                "Die Google-Anmeldung von {identity} ist abgelaufen. Google beendet Anmeldungen eines OAuth-Clients im Veröffentlichungsstatus «Testing» nach 7 Tagen. Wer die App in der Google Cloud Console veröffentlicht (Google Auth Platform → Audience → Publish app), stoppt das. Danach meldet «{sign_in_again}» in den Einstellungen das Konto einmal wieder an."
+            ),
+            InterfaceLanguage::English => format!(
+                "The Google sign-in of {identity} has expired. Google ends the sign-ins of an OAuth client in the publishing status «Testing» after 7 days. Publishing the app in the Google Cloud Console (Google Auth Platform → Audience → Publish app) stops this. Then «{sign_in_again}» in Settings signs the Account back in once."
+            ),
+        }
+    }
+
+    /// Google refused a grant of this **Account** identity that was younger than 7 days.
+    pub fn settings_google_access_revoked(&self, identity: &str) -> String {
+        let sign_in_again = self.settings_account_action_label(SettingsAccountAction::SignInAgain);
+        match self.interface_language {
+            InterfaceLanguage::German => format!(
+                "Google hat den Zugriff von {identity} widerrufen. In den Einstellungen meldet «{sign_in_again}» das Konto wieder an."
+            ),
+            InterfaceLanguage::English => format!(
+                "Google revoked the access of {identity}. «{sign_in_again}» in Settings signs the Account back in."
+            ),
+        }
+    }
+
+    /// A Google browser sign-in again stored the new grant of this **Account** identity.
+    pub fn settings_google_signed_in_again(&self, identity: &str) -> String {
+        match self.interface_language {
+            InterfaceLanguage::German => format!("{identity} ist wieder bei Google angemeldet."),
+            InterfaceLanguage::English => format!("{identity} is signed in to Google again."),
+        }
+    }
 }

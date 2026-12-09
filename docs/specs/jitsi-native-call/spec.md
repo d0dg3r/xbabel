@@ -8,7 +8,7 @@ A Jitsi meeting opens in the **MeetingStage** today. There it is a second Chromi
 
 ## Solution
 
-The **Hub** joins a Jitsi meeting natively as a **Call**, as decided in [ADR-0031](../../adr/0031-jitsi-meeting-as-native-call.md). The join happens as a guest by link: no **Account**, no sign-in, microphone on, camera off, and the display name from the profile. The meeting shows in the same cockpit as Teams and SIP, with the saved call devices, mute, hang-up, the **Participant** list, the dominant speaker, the remote video and the **MeetingChat**.
+The **Hub** joins a Jitsi meeting natively as a **Call**, as decided in [ADR-0034](../../adr/0034-jitsi-meeting-as-native-call.md). The join happens as a guest by link: no **Account**, no sign-in, microphone on, camera off, and the display name from the profile. The meeting shows in the same cockpit as Teams and SIP, with the saved call devices, mute, hang-up, the **Participant** list, the dominant speaker, the remote video and the **MeetingChat**.
 
 When the native join is not possible, the **Hub** opens the same meeting in the **MeetingStage** with a short notice and never leaves the user outside the meeting. That covers a lobby, an E2EE room, a server that refuses the client, or a link that is not Jitsi after all. A meeting that is waiting for its host is different: there the **Hub** waits. A password-protected room asks for the password in the **Hub**. A setting «Jitsi immer in der MeetingStage öffnen» (off by default) skips the native path completely.
 
@@ -69,7 +69,7 @@ The protocol path was proven by the throwaway spike `spikes/jitsi-native/` on br
 
 ## Implementation Decisions
 
-- **A new Provider crate, `xbabel-jitsi`,** implements `CallProvider` on the workspace `libwebrtc` (ADR-0031). It contains the XMPP-over-WebSocket transport (RFC 7395, SASL ANONYMOUS, resource bind), the Jicofo conference request, the MUC, the Jingle answerer, the Jingle↔SDP translation, and the SCTP bridge channel. The spike shows that its own WebSocket framing on `tokio-tungstenite` is small, so no XMPP crate is needed.
+- **A new Provider crate, `xbabel-jitsi`,** implements `CallProvider` on the workspace `libwebrtc` (ADR-0034). It contains the XMPP-over-WebSocket transport (RFC 7395, SASL ANONYMOUS, resource bind), the Jicofo conference request, the MUC, the Jingle answerer, the Jingle↔SDP translation, and the SCTP bridge channel. The spike shows that its own WebSocket framing on `tokio-tungstenite` is small, so no XMPP crate is needed.
 - **Discovering the deployment.** From the meeting URL, the Provider reads the deployment's `config.js` (`hosts.domain`, `hosts.anonymousdomain`, `hosts.muc`, `hosts.focus`, `websocket`, `bridgeChannel.preferSctp`) and derives the room from the URL path. A URL whose origin serves no Jitsi `config.js` is reported as «not Jitsi». That is what lets a pasted link on any host be recognised (story 3) without widening `detect_meeting_platform`.
 - **Required capabilities**, advertised by the Provider in disco#info, following the spike and the LJM set:
   - Jingle, RTP, ICE-UDP, DTLS and DTLS-SCTP
@@ -142,7 +142,7 @@ The protocol path was proven by the throwaway spike `spikes/jitsi-native/` on br
 ## Out of Scope
 
 - Sending our own camera, simulcast, and screen sharing (the next step after this spec)
-- E2EE, lobby knocking and breakout rooms. These stay in the **MeetingStage**, per ADR-0031.
+- E2EE, lobby knocking and breakout rooms. These stay in the **MeetingStage**, per ADR-0034.
 - Sign-in, JWT **Account**s, and creating rooms on meet.jit.si
 - Visitor mode (vnode redirect), which falls back
 - Sending reactions, polls, file sharing and recording control

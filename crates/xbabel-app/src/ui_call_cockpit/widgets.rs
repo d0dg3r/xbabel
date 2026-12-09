@@ -316,7 +316,7 @@ impl XbabelHubView {
                     .when(surface::vertical_scrollbar_owned(companion_scroll), |col| {
                         col.overflow_y_scroll()
                     })
-                    .children(lines.into_iter().map(|line| {
+                    .children(lines.into_iter().filter(|line| !line.deleted).map(|line| {
                         if is_call_chat_system_event(&line) {
                             return h_flex()
                                 .items_center()
@@ -340,13 +340,12 @@ impl XbabelHubView {
                         };
                         let row_paint = surface::pro_stream_message(side);
                         let sender = line.sender_name.clone().filter(|_| !line.from_self);
-                        let body = if line.deleted {
-                            format!("(gelöscht) {}", line.body)
-                        } else if line.edited {
-                            format!("{} (bearbeitet)", line.body)
-                        } else {
-                            line.body
-                        };
+                        let body = crate::ui_calendar::transcript::transcript_line(
+                            line.deleted,
+                            line.edited,
+                            &line.body,
+                        )
+                        .unwrap_or_default();
 
                         div()
                             .px_2()
@@ -358,12 +357,7 @@ impl XbabelHubView {
                                 el.border_l(px(f32::from(row_paint.accent_bar_width_px)))
                                     .border_color(surface_rgba(bar))
                             })
-                            .text_color(if line.deleted {
-                                muted_text
-                            } else {
-                                surface_rgba(row_paint.body_color)
-                            })
-                            .when(line.deleted, |el| el.italic())
+                            .text_color(surface_rgba(row_paint.body_color))
                             .children(sender.map(|name| {
                                 div()
                                     .text_xs()

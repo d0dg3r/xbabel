@@ -740,6 +740,10 @@ fn boot_work_and_personal_archive() -> HubController {
 }
 
 mod avatars;
+mod avatars_participant;
+mod avatars_personal;
+mod avatars_personal_in_org;
+mod avatars_personal_surfaces;
 mod boot;
 mod calendar;
 mod calls;
@@ -756,8 +760,8 @@ mod jitsi_fallback;
 mod jitsi_join_wait;
 mod jitsi_meeting_chat;
 mod jitsi_participants;
-mod jitsi_reactions;
 mod jitsi_pasted_link;
+mod jitsi_reactions;
 mod matrix;
 mod palette;
 mod palette_channels;

@@ -406,6 +406,21 @@ impl HubController {
             InterfaceLanguage::English => "Account deleted.",
         }
     }
+    /// **Settings** status of an **Account** whose **Session** needs a new sign-in
+    /// (Teams, SIP, an expired Google **Session**).
+    pub fn settings_account_status_needs_sign_in(&self) -> &'static str {
+        match self.interface_language {
+            InterfaceLanguage::German => "Anmeldung nötig",
+            InterfaceLanguage::English => "Needs sign-in",
+        }
+    }
+    /// **Settings** status of an **Account** whose last sync reported an error.
+    pub fn settings_account_status_sync_error(&self) -> &'static str {
+        match self.interface_language {
+            InterfaceLanguage::German => "Sync-Fehler",
+            InterfaceLanguage::English => "Sync error",
+        }
+    }
     /// Connected chat accounts heading in the active **InterfaceLanguage**.
     pub fn settings_connected_chats(&self) -> &'static str {
         match self.interface_language {

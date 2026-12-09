@@ -1,4 +1,5 @@
 use super::*;
+use crate::controller::SettingsAccountReauthenticationKind;
 
 impl XbabelHubView {
     pub(super) fn render_settings_account_master(
@@ -240,81 +241,75 @@ impl XbabelHubView {
             ))
             .gap_3()
             .child(
-                h_flex()
-                    .items_start()
-                    .justify_between()
-                    .gap_3()
-                    .child(
-                        h_flex()
-                            .items_center()
-                            .gap_3()
-                            .child(
-                                div()
-                                    .w(px(36.))
-                                    .h(px(36.))
-                                    .rounded_md()
-                                    .bg(rgb(badge_color))
-                                    .flex()
-                                    .items_center()
-                                    .justify_center()
-                                    .font_family(body.family)
-                                    .font_weight(FontWeight(600.))
-                                    .text_size(px(12.))
-                                    .text_color(Self::settings_rgba(
-                                        surface::ObsidianText::Primary.color(),
-                                    ))
-                                    .child(detail.provider_badge_code.clone()),
-                            )
-                            .child(
-                                v_flex()
-                                    .gap_1()
-                                    .child(
-                                        h_flex()
-                                            .items_center()
-                                            .gap_2()
-                                            .child(
-                                                v_flex()
-                                                    .gap_1()
-                                                    .w(px(240.))
-                                                    .child(
-                                                        div()
-                                                            .font_family(meta.family)
-                                                            .font_weight(FontWeight(f32::from(
-                                                                meta.weight,
-                                                            )))
-                                                            .text_size(px(f32::from(meta.size_px)))
-                                                            .text_color(Self::settings_rgba(
-                                                                meta.color,
-                                                            ))
-                                                            .child(self.hub.settings_name_label()),
-                                                    )
-                                                    .child(
-                                                        div()
-                                                            .px(px(9.))
-                                                            .py(px(5.))
-                                                            .rounded(px(6.))
-                                                            .bg(Self::settings_rgba(
-                                                                surface::ObsidianElevation::Input
-                                                                    .color(),
-                                                            ))
-                                                            .border_1()
-                                                            .border_color(Self::settings_rgba(
-                                                                surface::ObsidianBorder::Default
-                                                                    .color(),
-                                                            ))
-                                                            .child(
-                                                                Input::new(
-                                                                    &self.account_label_input,
-                                                                )
+                h_flex().items_start().justify_between().gap_3().child(
+                    h_flex()
+                        .items_center()
+                        .gap_3()
+                        .child(
+                            div()
+                                .w(px(36.))
+                                .h(px(36.))
+                                .rounded_md()
+                                .bg(rgb(badge_color))
+                                .flex()
+                                .items_center()
+                                .justify_center()
+                                .font_family(body.family)
+                                .font_weight(FontWeight(600.))
+                                .text_size(px(12.))
+                                .text_color(Self::settings_rgba(
+                                    surface::ObsidianText::Primary.color(),
+                                ))
+                                .child(detail.provider_badge_code.clone()),
+                        )
+                        .child(
+                            v_flex()
+                                .gap_1()
+                                .child(
+                                    h_flex()
+                                        .flex_wrap()
+                                        .items_center()
+                                        .gap_2()
+                                        .child(
+                                            v_flex()
+                                                .gap_1()
+                                                .w(px(240.))
+                                                .child(
+                                                    div()
+                                                        .font_family(meta.family)
+                                                        .font_weight(FontWeight(f32::from(
+                                                            meta.weight,
+                                                        )))
+                                                        .text_size(px(f32::from(meta.size_px)))
+                                                        .text_color(Self::settings_rgba(meta.color))
+                                                        .child(self.hub.settings_name_label()),
+                                                )
+                                                .child(
+                                                    div()
+                                                        .px(px(9.))
+                                                        .py(px(5.))
+                                                        .rounded(px(6.))
+                                                        .bg(Self::settings_rgba(
+                                                            surface::ObsidianElevation::Input
+                                                                .color(),
+                                                        ))
+                                                        .border_1()
+                                                        .border_color(Self::settings_rgba(
+                                                            surface::ObsidianBorder::Default
+                                                                .color(),
+                                                        ))
+                                                        .child(
+                                                            Input::new(&self.account_label_input)
                                                                 .appearance(false),
-                                                            )
-                                                            .id("settings-account-label"),
-                                                    ),
-                                            )
-                                            .child(
-                                                h_flex()
-                                                    .gap_2()
-                                                    .child(self.settings_choice_button(
+                                                        )
+                                                        .id("settings-account-label"),
+                                                ),
+                                        )
+                                        .child(
+                                            h_flex()
+                                                .gap_2()
+                                                .child(
+                                                    self.settings_choice_button(
                                                         "settings-account-ctx-work",
                                                         self.hub.context_choice_label(
                                                             ContextKind::Work,
@@ -332,52 +327,62 @@ impl XbabelHubView {
                                                             }
                                                         },
                                                         cx,
-                                                    ))
-                                                    .child(self.settings_choice_button(
-                                                        "settings-account-ctx-personal",
-                                                        self.hub.context_choice_label(
-                                                            ContextKind::Personal,
-                                                        ),
-                                                        detail.context == ContextKind::Personal,
-                                                        {
-                                                            let account_id = account_id.clone();
-                                                            move |this, _, _| {
-                                                                let _ = this
-                                                                    .hub
-                                                                    .set_settings_account_context(
-                                                                        &account_id,
-                                                                        ContextKind::Personal,
-                                                                    );
-                                                            }
-                                                        },
-                                                        cx,
-                                                    )),
-                                            )
-                                            .child(
-                                                div()
-                                                    .font_family(meta.family)
-                                                    .font_weight(FontWeight(f32::from(meta.weight)))
-                                                    .text_size(px(f32::from(meta.size_px)))
-                                                    .text_color(Self::settings_rgba(meta.color))
-                                                    .child(detail.status_text.clone()),
-                                            ),
-                                    )
-                                    .child(
-                                        div()
-                                            .font_family(meta.family)
-                                            .font_weight(FontWeight(f32::from(meta.weight)))
-                                            .text_size(px(f32::from(meta.size_px)))
-                                            .text_color(Self::settings_rgba(meta.color))
-                                            .child(format!(
-                                                "{} · {}",
-                                                detail.provider_kind_label, detail.identity
-                                            )),
-                                    ),
-                            ),
-                    )
+                                                    ),
+                                                )
+                                                .child(self.settings_choice_button(
+                                                    "settings-account-ctx-personal",
+                                                    self.hub.context_choice_label(
+                                                        ContextKind::Personal,
+                                                    ),
+                                                    detail.context == ContextKind::Personal,
+                                                    {
+                                                        let account_id = account_id.clone();
+                                                        move |this, _, _| {
+                                                            let _ = this
+                                                                .hub
+                                                                .set_settings_account_context(
+                                                                    &account_id,
+                                                                    ContextKind::Personal,
+                                                                );
+                                                        }
+                                                    },
+                                                    cx,
+                                                )),
+                                        )
+                                        .child(
+                                            div()
+                                                .font_family(meta.family)
+                                                .font_weight(FontWeight(f32::from(meta.weight)))
+                                                .text_size(px(f32::from(meta.size_px)))
+                                                .text_color(Self::settings_rgba(meta.color))
+                                                .child(detail.status_text.clone()),
+                                        ),
+                                )
+                                .child(
+                                    div()
+                                        .font_family(meta.family)
+                                        .font_weight(FontWeight(f32::from(meta.weight)))
+                                        .text_size(px(f32::from(meta.size_px)))
+                                        .text_color(Self::settings_rgba(meta.color))
+                                        .child(format!(
+                                            "{} · {}",
+                                            detail.provider_kind_label, detail.identity
+                                        )),
+                                ),
+                        ),
+                ),
+            )
+            .child(
+                h_flex()
+                    .id("settings-account-actions-row")
+                    .flex_wrap()
+                    .items_center()
+                    .gap_3()
                     .when_some(
                         self.hub.settings_account_reauthentication_form(&account_id),
                         |card, form| {
+                            let asks_secret =
+                                form.kind == SettingsAccountReauthenticationKind::Secret;
                             card.child(
                                 v_flex()
                                     .id("settings-account-reauthentication")
@@ -393,24 +398,26 @@ impl XbabelHubView {
                                             .text_color(Self::settings_rgba(meta.color))
                                             .child(form.identity),
                                     )
-                                    .child(
-                                        div()
-                                            .px(px(9.))
-                                            .py(px(5.))
-                                            .rounded(px(6.))
-                                            .bg(Self::settings_rgba(
-                                                surface::ObsidianElevation::Input.color(),
-                                            ))
-                                            .border_1()
-                                            .border_color(Self::settings_rgba(
-                                                surface::ObsidianBorder::Default.color(),
-                                            ))
-                                            .child(
-                                                Input::new(&self.reauth_secret_input)
-                                                    .appearance(false)
-                                                    .mask_toggle(),
-                                            ),
-                                    ),
+                                    .when(asks_secret, |form_col| {
+                                        form_col.child(
+                                            div()
+                                                .px(px(9.))
+                                                .py(px(5.))
+                                                .rounded(px(6.))
+                                                .bg(Self::settings_rgba(
+                                                    surface::ObsidianElevation::Input.color(),
+                                                ))
+                                                .border_1()
+                                                .border_color(Self::settings_rgba(
+                                                    surface::ObsidianBorder::Default.color(),
+                                                ))
+                                                .child(
+                                                    Input::new(&self.reauth_secret_input)
+                                                        .appearance(false)
+                                                        .mask_toggle(),
+                                                ),
+                                        )
+                                    }),
                             )
                         },
                     )
@@ -429,7 +436,7 @@ impl XbabelHubView {
                         },
                     )
                     .child({
-                        let mut actions = h_flex().gap_2().items_center();
+                        let mut actions = h_flex().flex_wrap().gap_2().items_center();
                         for (idx, action) in detail.actions.iter().copied().enumerate() {
                             let label = self.hub.settings_account_action_label(action);
                             let commit = matches!(
@@ -482,33 +489,12 @@ impl XbabelHubView {
                                             }
                                         }
                                         SettingsAccountAction::SignInAgain => {
-                                            let secret = this
-                                                .reauth_secret_input
-                                                .read(cx)
-                                                .value()
-                                                .trim()
-                                                .to_string();
-                                            match this.hub.commit_settings_account_reauthentication(
-                                                &account_id,
-                                                &secret,
-                                            ) {
-                                                Ok(()) => {
-                                                    this.reauth_secret_input.update(
-                                                        cx,
-                                                        |input, cx| {
-                                                            input.set_value("", window, cx);
-                                                        },
-                                                    );
-                                                }
-                                                Err(err) => {
-                                                    this.onboarding_status =
-                                                        Some(onboarding_notice(
-                                                            this.hub.settings_shown_message(
-                                                                &err.to_string(),
-                                                            ),
-                                                            false,
-                                                        ));
-                                                }
+                                            if !this.sign_google_account_in_again(&account_id, cx) {
+                                                this.commit_secret_reauthentication(
+                                                    &account_id,
+                                                    window,
+                                                    cx,
+                                                );
                                             }
                                         }
                                         SettingsAccountAction::Remove => {
@@ -549,9 +535,26 @@ impl XbabelHubView {
             );
         if let Some(banner) = detail.error_banner.clone() {
             let warn = surface::status_banner_paint(surface::StatusRole::Warning);
+            let sign_in = self.hub.offers_google_sign_in(&account_id).then(|| {
+                let account_id = account_id.clone();
+                self.settings_action_button(
+                    "settings-account-banner-sign-in",
+                    self.hub
+                        .settings_account_action_label(SettingsAccountAction::SignInAgain),
+                    true,
+                    filled_gold,
+                    move |this, _, cx| {
+                        this.sign_google_account_in_again(&account_id, cx);
+                    },
+                    cx,
+                )
+            });
             card = card.child(
-                div()
+                h_flex()
                     .id("settings-account-error-banner")
+                    .items_center()
+                    .justify_between()
+                    .gap_3()
                     .p_3()
                     .rounded_md()
                     .bg(Self::settings_rgba(warn.background))
@@ -561,7 +564,8 @@ impl XbabelHubView {
                     .font_weight(FontWeight(f32::from(meta.weight)))
                     .text_size(px(f32::from(meta.size_px)))
                     .text_color(Self::settings_rgba(warn.text))
-                    .child(banner),
+                    .child(div().flex_1().min_w_0().child(banner))
+                    .children(sign_in),
             );
         }
         card = card
@@ -981,5 +985,96 @@ impl XbabelHubView {
             card = card.child(books);
         }
         Some(card)
+    }
+
+    /// «Erneut anmelden» on a secret **Account** (CalDAV, IMAP, …): the pasted secret
+    /// replaces the keyring secret.
+    fn commit_secret_reauthentication(
+        &mut self,
+        account_id: &AccountId,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        let secret = self.reauth_secret_input.read(cx).value().trim().to_string();
+        match self
+            .hub
+            .commit_settings_account_reauthentication(account_id, &secret)
+        {
+            Ok(()) => {
+                self.reauth_secret_input.update(cx, |input, cx| {
+                    input.set_value("", window, cx);
+                });
+            }
+            Err(err) => {
+                self.onboarding_status = Some(onboarding_notice(
+                    self.hub.settings_shown_message(&err.to_string()),
+                    false,
+                ));
+            }
+        }
+    }
+
+    /// «Erneut anmelden» on a Google **Account**: the browser sign-in with the OAuth client
+    /// of its grant, then the **Hub** commit and a sync. A cancelled or failed sign-in keeps
+    /// the old grant and shows why. `false` when the **Account** asks for a secret instead.
+    pub(crate) fn sign_google_account_in_again(
+        &mut self,
+        account_id: &AccountId,
+        cx: &mut Context<Self>,
+    ) -> bool {
+        let Some(form) = self.hub.settings_account_reauthentication_form(account_id) else {
+            return false;
+        };
+        let SettingsAccountReauthenticationKind::GoogleBrowserSignIn {
+            client_id,
+            client_secret,
+        } = form.kind
+        else {
+            return false;
+        };
+        let sign_in = match self.start_google_browser_sign_in(client_id, client_secret) {
+            Ok(sign_in) => sign_in,
+            Err(shown) => {
+                self.onboarding_status = Some(onboarding_notice(shown, false));
+                return true;
+            }
+        };
+        self.onboarding_status = Some(onboarding_notice(self.hub.settings_browser_google(), false));
+        let account_id = account_id.clone();
+        let identity = form.identity;
+        cx.spawn(async move |this, cx| {
+            let result = cx
+                .background_executor()
+                .spawn(async move { sign_in.finish() })
+                .await;
+            let _ = this.update(cx, |view, cx| {
+                let committed = result.and_then(|tokens| {
+                    view.hub
+                        .commit_settings_account_google_reauthentication(
+                            &account_id,
+                            &tokens.refresh_token,
+                            tokens.granted_at_epoch_secs,
+                        )
+                        .map_err(|err| err.to_string())
+                });
+                view.onboarding_status = Some(match committed {
+                    Ok(()) => {
+                        view.trigger_sync(cx);
+                        onboarding_notice(
+                            view.hub.settings_google_signed_in_again(&identity),
+                            false,
+                        )
+                    }
+                    Err(err) => onboarding_notice(
+                        view.hub
+                            .settings_google_oauth_failed(&view.hub.settings_shown_message(&err)),
+                        false,
+                    ),
+                });
+                cx.notify();
+            });
+        })
+        .detach();
+        true
     }
 }

@@ -39,6 +39,10 @@ pub struct GoogleOAuthSecret {
     pub refresh_token: String,
     #[serde(default)]
     pub token_endpoint: Option<String>,
+    /// When Google granted this refresh token, in epoch seconds. A grant stored before
+    /// xbabel recorded it has none.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub granted_at_epoch_secs: Option<i64>,
 }
 
 /// Resolves OAuth Client ID and optional Client Secret from Settings inputs or environment.
@@ -320,6 +324,22 @@ pub fn refresh_access_token(secret: &GoogleOAuthSecret) -> Result<GoogleTokenRes
         ));
     }
     serde_json::from_str(&text).map_err(|err| format!("Google Refresh-JSON ungültig: {err}"))
+}
+
+/// True when a Google sync error is a refused grant: the token refresh answered HTTP 400
+/// with OAuth error `invalid_grant` (the refresh token expired or was revoked).
+pub fn is_refused_google_grant(message: &str) -> bool {
+    let Some(body) = message.strip_prefix("Google Token-Refresh HTTP 400: ") else {
+        return false;
+    };
+    serde_json::from_str::<serde_json::Value>(body)
+        .ok()
+        .and_then(|json| {
+            json.get("error")?
+                .as_str()
+                .map(|error| error == "invalid_grant")
+        })
+        .unwrap_or(false)
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]

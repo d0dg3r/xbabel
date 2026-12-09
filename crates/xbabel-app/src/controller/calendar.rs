@@ -209,7 +209,7 @@ impl HubController {
                     rrule: draft.repeat.to_rrule().map(ToString::to_string),
                     recurrence_id_epoch_secs: None,
                 };
-                match write_event_to_source(src, &*self.secrets, &write) {
+                match write_event_to_source(src, &self.secrets, &write) {
                     Ok(new_etag) => {
                         if remote_href.is_none() {
                             remote_href =
@@ -236,7 +236,7 @@ impl HubController {
                     location: location.clone(),
                     create_meet_link: want_meet,
                 };
-                match write_google_event_to_source(src, &*self.secrets, &g_write) {
+                match write_google_event_to_source(src, &self.secrets, &g_write) {
                     Ok(res) => {
                         if remote_href.is_none() {
                             remote_href = Some(res.remote_href);
@@ -272,7 +272,7 @@ impl HubController {
                     location: location.clone(),
                     create_teams_meeting: want_teams,
                 };
-                match write_outlook_event_to_source(src, &*self.secrets, &o_write) {
+                match write_outlook_event_to_source(src, &self.secrets, &o_write) {
                     Ok(res) => {
                         if remote_href.is_none() {
                             remote_href = Some(res.remote_href);
@@ -412,7 +412,7 @@ impl HubController {
                         },
                         recurrence_id_epoch_secs: recurrence_id,
                     };
-                    if let Err(msg) = write_event_to_source(src, &*self.secrets, &write) {
+                    if let Err(msg) = write_event_to_source(src, &self.secrets, &write) {
                         self.last_sync_errors.push(SourceSyncError {
                             source_id: src.id.clone(),
                             source_name: src.name.clone(),
@@ -433,7 +433,7 @@ impl HubController {
                         location: updated.location.clone(),
                         create_meet_link: want_meet,
                     };
-                    match write_google_event_to_source(src, &*self.secrets, &g_write) {
+                    match write_google_event_to_source(src, &self.secrets, &g_write) {
                         Ok(res) => {
                             updated.remote_href = Some(res.remote_href);
                             if let Some(meet_url) = res.meet_url
@@ -466,7 +466,7 @@ impl HubController {
                         location: updated.location.clone(),
                         create_teams_meeting: draft.meeting_link == MeetingLinkChoice::TeamsMeeting,
                     };
-                    match write_outlook_event_to_source(src, &*self.secrets, &o_write) {
+                    match write_outlook_event_to_source(src, &self.secrets, &o_write) {
                         Ok(res) => {
                             updated.remote_href = Some(res.remote_href);
                             if let Some(join_url) = res.teams_join_url
@@ -525,7 +525,7 @@ impl HubController {
                 let attendee = src.username.as_deref().unwrap_or("user@xbabel.local");
                 if let Err(msg) = rsvp_on_source(
                     src,
-                    &*self.secrets,
+                    &self.secrets,
                     &uid,
                     &selected.title,
                     selected.start_epoch_secs,
@@ -757,6 +757,19 @@ impl HubController {
     }
 }
 
+impl HubController {
+    /// Tooltip for one Calendar period step, in the active **InterfaceLanguage**.
+    pub fn calendar_step_label(&self, step: crate::surface::CalendarStep) -> &'static str {
+        use crate::surface::CalendarStep;
+        match (self.interface_language, step) {
+            (InterfaceLanguage::German, CalendarStep::Previous) => "Zurück",
+            (InterfaceLanguage::German, CalendarStep::Next) => "Weiter",
+            (InterfaceLanguage::English, CalendarStep::Previous) => "Previous",
+            (InterfaceLanguage::English, CalendarStep::Next) => "Next",
+        }
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -766,6 +779,19 @@ mod tests {
     const NEW_YORK_EDGE_EPOCH: i64 = 1_781_490_600;
     /// 2026-06-14 23:30 UTC is 2026-06-15 01:30 in Europe/Zurich (CEST).
     const ZURICH_EDGE_EPOCH: i64 = 1_781_479_800;
+
+    #[test]
+    fn calendar_step_labels_follow_the_interface_language() {
+        use crate::surface::CalendarStep;
+
+        let mut hub = hub_with_zone("Europe/Zurich");
+        assert_eq!(hub.calendar_step_label(CalendarStep::Previous), "Zurück");
+        assert_eq!(hub.calendar_step_label(CalendarStep::Next), "Weiter");
+        hub.set_interface_language(InterfaceLanguage::English)
+            .expect("english");
+        assert_eq!(hub.calendar_step_label(CalendarStep::Previous), "Previous");
+        assert_eq!(hub.calendar_step_label(CalendarStep::Next), "Next");
+    }
 
     #[test]
     fn calendar_stage_reports_mini_month_sources_and_a_seven_day_grid_in_the_hub_zone() {

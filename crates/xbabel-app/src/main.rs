@@ -5,6 +5,7 @@ mod babelfish;
 mod call_pictures;
 mod computer_call_devices;
 mod controller;
+mod hub_tick;
 mod jitsi_call;
 mod linux_dbus;
 mod linux_hotkeys;
@@ -603,7 +604,9 @@ impl XbabelHubView {
             quick_link_url_input,
             today_news_form: None,
         };
-        if view.hub.sync_clock_has_calendar_or_mail() { view.trigger_sync(cx); }
+        if view.hub.sync_clock_has_calendar_or_mail() {
+            view.trigger_sync(cx);
+        }
         cx.spawn(async move |this, cx| {
             while let Some(first) = live_rx.recv().await {
                 let keep_going = this
@@ -618,7 +621,9 @@ impl XbabelHubView {
                         }
                     })
                     .is_ok();
-                if !keep_going { break; }
+                if !keep_going {
+                    break;
+                }
             }
         })
         .detach();
@@ -641,7 +646,9 @@ impl XbabelHubView {
                         }
                     })
                     .is_ok();
-                if !keep_going { break; }
+                if !keep_going {
+                    break;
+                }
             }
         })
         .detach();
@@ -654,94 +661,12 @@ impl XbabelHubView {
                 ticks = ticks.wrapping_add(1);
                 let keep_going = this
                     .update(cx, |view, cx| {
-                        let now = Local::now();
-                        let day_changed = local_day_changed(view.noted_local_day, now);
-                        if day_changed {
-                            view.noted_local_day = now.date_naive();
-                        }
-                        let mut repaint_hub_window = false;
-                        if view.hub.ask_conversation_list() {
-                            repaint_hub_window = true;
-                        }
-                        let inbox_changed = view.hub.refresh_stream(now.hour() as u8);
-                        let directory_changed = view.hub.refresh_search();
-                        if HubController::personal_listing_poll_due(ticks) {
-                            view.hub.refresh_personal_conversations();
-                        }
-                        view.hub.request_missing_direct_presence();
-                        let presence_changed = view.hub.apply_background_direct_presence();
-                        view.hub.request_open_thread_media();
-                        view.poll_manual_news_feed_refresh(cx);
-                        let media_changed = view.apply_background_chat_media();
-                        repaint_hub_window |= view.poll_jitsi_call();
-                        view.poll_background_avatars(cx);
-                        if inbox_changed || directory_changed || presence_changed || media_changed {
-                            cx.notify();
-                        }
-                        if view.hub.active_stage().is_some()
-                            || view.hub.call_video_account().is_some()
-                            || view.hub.call_banner().is_some()
-                            || ticks.is_multiple_of(30)
-                            || day_changed
-                        {
-                            repaint_hub_window = true;
-                        }
-                        if ticks.is_multiple_of(15) {
-                            view.poll_and_notify_reminders(cx);
-                        }
-                        let shell_decisions = apply_status_notifier_clicks(view);
-                        let mut menu_show = false;
-                        let mut end_process = false;
-                        for row in linux_tray::take_status_notifier_rows() {
-                            if matches!(row, xbabel_core::TrayMenuRow::PresenceChoice { .. }) {
-                                repaint_hub_window = true;
-                            }
-                            match view.hub.choose_tray_row(&row) {
-                                Ok(Some(xbabel_core::TrayShellRequest::Show)) => menu_show = true,
-                                Ok(Some(xbabel_core::TrayShellRequest::EndProcess)) => {
-                                    end_process = true;
-                                }
-                                Ok(None) | Err(_) => {}
-                            }
-                        }
-                        if menu_show {
-                            view.hub
-                                .apply_window_visibility(xbabel_core::TrayPointerDecision::Show);
-                            view.window_focused = true;
-                        }
-                        for id in linux_hotkeys::take_portal_shortcut_presses() {
-                            let _ = view.hub.dispatch_hotkey(id);
-                        }
-                        linux_hotkeys::apply_portal_grant(&mut view.hub);
-                        view.hub.sync_tray();
-                        let showed_hub_window = menu_show
-                            || shell_decisions.iter().any(|decision| {
-                                matches!(decision, xbabel_core::TrayPointerDecision::Show)
-                            });
-                        let entity_id = cx.entity_id();
-                        let _ = cx.with_window(entity_id, |window, cx| {
-                            if menu_show {
-                                apply_hub_window_on_shell(
-                                    window,
-                                    cx,
-                                    xbabel_core::TrayPointerDecision::Show,
-                                );
-                            }
-                            for decision in shell_decisions {
-                                apply_hub_window_on_shell(window, cx, decision);
-                            }
-                        });
-                        if end_process {
-                            cx.quit();
-                        }
-                        if view.hub.hub_window_visible()
-                            && (repaint_hub_window || showed_hub_window)
-                        {
-                            cx.notify();
-                        }
+                        view.hub_tick(ticks, cx);
                     })
                     .is_ok();
-                if !keep_going { break; }
+                if !keep_going {
+                    break;
+                }
             }
         })
         .detach();

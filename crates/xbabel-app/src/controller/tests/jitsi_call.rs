@@ -52,20 +52,21 @@ impl CallProvider for FakeJitsiCall {
             DeviceChoice::Device(key) => key.clone(),
         };
         match command {
-            CallCommand::RefreshDevices => self.events.push(CallEvent::Devices(
-                xbabel_core::DeviceLists {
-                    inputs: vec![xbabel_core::AudioDevice {
-                        index: 1,
-                        key: "usb-mic".into(),
-                        name: "USB Mic".into(),
-                    }],
-                    outputs: vec![xbabel_core::AudioDevice {
-                        index: 1,
-                        key: "headset".into(),
-                        name: "Headset".into(),
-                    }],
-                },
-            )),
+            CallCommand::RefreshDevices => {
+                self.events
+                    .push(CallEvent::Devices(xbabel_core::DeviceLists {
+                        inputs: vec![xbabel_core::AudioDevice {
+                            index: 1,
+                            key: "usb-mic".into(),
+                            name: "USB Mic".into(),
+                        }],
+                        outputs: vec![xbabel_core::AudioDevice {
+                            index: 1,
+                            key: "headset".into(),
+                            name: "Headset".into(),
+                        }],
+                    }))
+            }
             CallCommand::ListCameras => self.events.push(CallEvent::Cameras(Vec::new())),
             CallCommand::SelectInput(choice) => self
                 .log
@@ -107,9 +108,7 @@ type JitsiHub = (
 );
 
 /// Hub with a `FakeStage` and the fake Jitsi provider under the reserved account.
-fn boot_jitsi_hub(
-    config: HubConfig,
-) -> JitsiHub {
+fn boot_jitsi_hub(config: HubConfig) -> JitsiHub {
     let opened = Rc::new(RefCell::new(Vec::new()));
     let store = SqliteHubStore::open_in_memory().expect("store");
     let mut hub = HubController::boot_with_stage(
@@ -243,8 +242,14 @@ fn a_connected_jitsi_call_uses_the_saved_microphone_and_speaker_once() {
     hub.cached_events.push(jitsi_event(JITSI_URL));
     hub.join_event_meeting("standup", 11).expect("Jitsi Call");
 
-    hub.apply_call_event(jitsi_hub_account_id(), CallEvent::State(CallState::Connected));
-    hub.apply_call_event(jitsi_hub_account_id(), CallEvent::State(CallState::Connected));
+    hub.apply_call_event(
+        jitsi_hub_account_id(),
+        CallEvent::State(CallState::Connected),
+    );
+    hub.apply_call_event(
+        jitsi_hub_account_id(),
+        CallEvent::State(CallState::Connected),
+    );
 
     let selects: Vec<String> = log
         .borrow()
@@ -266,7 +271,10 @@ fn connected_jitsi_hub() -> JitsiHub {
     let (mut hub, log, opened) = boot_jitsi_hub(HubConfig::default());
     hub.cached_events.push(jitsi_event(JITSI_URL));
     hub.join_event_meeting("standup", 11).expect("Jitsi Call");
-    hub.apply_call_event(jitsi_hub_account_id(), CallEvent::State(CallState::Connected));
+    hub.apply_call_event(
+        jitsi_hub_account_id(),
+        CallEvent::State(CallState::Connected),
+    );
     (hub, log, opened)
 }
 
@@ -284,7 +292,10 @@ fn mute_and_toggle_mute_on_the_active_call_reach_the_jitsi_provider() {
         .filter(|line| line.starts_with("muted:"))
         .cloned()
         .collect();
-    assert_eq!(mutes, vec!["muted:true".to_string(), "muted:false".to_string()]);
+    assert_eq!(
+        mutes,
+        vec!["muted:true".to_string(), "muted:false".to_string()]
+    );
 }
 
 #[test]
@@ -336,7 +347,10 @@ fn a_connected_jitsi_call_without_tiles_opens_no_teams_window() {
     hub.join_event_meeting("standup", 11).expect("Jitsi Call");
     let before = spawn.commands().len();
 
-    hub.apply_call_event(jitsi_hub_account_id(), CallEvent::State(CallState::Connected));
+    hub.apply_call_event(
+        jitsi_hub_account_id(),
+        CallEvent::State(CallState::Connected),
+    );
 
     assert_eq!(spawn.commands().len(), before);
 }

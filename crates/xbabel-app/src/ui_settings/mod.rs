@@ -1,5 +1,6 @@
 mod accounts;
 mod backup;
+mod google_sign_in;
 mod news_feeds;
 mod onboarding;
 mod pages;
@@ -79,6 +80,7 @@ impl XbabelHubView {
         let mut meta = surface::settings_meta();
         meta.size_px = self.step_size(surface::ShellStep::Meta);
         let id = settings_area_button_id(entry.area);
+        let icon = entry.area.icon();
         let subtitle = entry.subtitle.clone();
         let badge = entry.count_badge.clone();
         let hover_bg = Self::settings_rgba(surface::ObsidianElevation::Hover.color());
@@ -87,6 +89,7 @@ impl XbabelHubView {
         let text_primary = Self::settings_rgba(surface::ObsidianText::Primary.color());
         div()
             .id(id)
+            .relative()
             .px(px(10.))
             .py(px(7.))
             .gap_0p5()
@@ -102,42 +105,78 @@ impl XbabelHubView {
                 on_click(this, window, cx);
                 cx.notify();
             }))
+            .when(active, |row| {
+                row.child(
+                    div()
+                        .absolute()
+                        .left(px(0.))
+                        .top(px(7.))
+                        .bottom(px(7.))
+                        .w(px(2.))
+                        .rounded_full()
+                        .bg(active_text),
+                )
+            })
             .child(
                 h_flex()
                     .w_full()
-                    .items_center()
-                    .justify_between()
-                    .gap_2()
+                    .items_start()
+                    .gap(px(10.))
                     .child(
-                        div()
-                            .font_family(body.family)
-                            .font_weight(if active {
-                                FontWeight::MEDIUM
-                            } else {
-                                FontWeight(f32::from(body.weight))
-                            })
-                            .text_size(px(13.))
-                            .text_color(if active { active_text } else { text_secondary })
-                            .child(entry.name),
+                        svg()
+                            .path(icon.asset_path())
+                            .size(px(15.))
+                            .mt(px(2.))
+                            .flex_none()
+                            .text_color(if active { active_text } else { text_secondary }),
                     )
-                    .when_some(badge, |row, badge| {
-                        row.child(
-                            div()
-                                .font_family(meta.family)
-                                .font_weight(FontWeight(f32::from(meta.weight)))
-                                .text_size(px(f32::from(meta.size_px)))
-                                .text_color(Self::settings_rgba(meta.color))
-                                .child(badge),
-                        )
-                    }),
-            )
-            .child(
-                div()
-                    .font_family(meta.family)
-                    .font_weight(FontWeight(f32::from(meta.weight)))
-                    .text_size(px(f32::from(meta.size_px)))
-                    .text_color(Self::settings_rgba(meta.color))
-                    .child(subtitle),
+                    .child(
+                        v_flex()
+                            .flex_1()
+                            .min_w_0()
+                            .gap_0p5()
+                            .child(
+                                h_flex()
+                                    .w_full()
+                                    .items_center()
+                                    .justify_between()
+                                    .gap_2()
+                                    .child(
+                                        div()
+                                            .font_family(body.family)
+                                            .font_weight(if active {
+                                                FontWeight::MEDIUM
+                                            } else {
+                                                FontWeight(f32::from(body.weight))
+                                            })
+                                            .text_size(px(13.))
+                                            .text_color(if active {
+                                                active_text
+                                            } else {
+                                                text_secondary
+                                            })
+                                            .child(entry.name),
+                                    )
+                                    .when_some(badge, |row, badge| {
+                                        row.child(
+                                            div()
+                                                .font_family(meta.family)
+                                                .font_weight(FontWeight(f32::from(meta.weight)))
+                                                .text_size(px(f32::from(meta.size_px)))
+                                                .text_color(Self::settings_rgba(meta.color))
+                                                .child(badge),
+                                        )
+                                    }),
+                            )
+                            .child(
+                                div()
+                                    .font_family(meta.family)
+                                    .font_weight(FontWeight(f32::from(meta.weight)))
+                                    .text_size(px(f32::from(meta.size_px)))
+                                    .text_color(Self::settings_rgba(meta.color))
+                                    .child(subtitle),
+                            ),
+                    ),
             )
     }
     pub(crate) fn trigger_sync(&mut self, cx: &mut Context<Self>) {

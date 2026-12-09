@@ -1,4 +1,4 @@
-//! A Jitsi meeting joined natively as a **Call** (ADR-0031). The Jitsi `CallProvider`
+//! A Jitsi meeting joined natively as a **Call** (ADR-0034). The Jitsi `CallProvider`
 //! lives under a reserved, Hub-owned `AccountId` that is not an **Account** in **Settings**.
 
 use super::*;

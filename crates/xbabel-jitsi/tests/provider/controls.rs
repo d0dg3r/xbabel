@@ -127,10 +127,7 @@ fn refresh_devices_reports_the_platform_input_and_output_lists() {
         .unwrap();
 
     let events = h.events_until(|e| matches!(e, CallEvent::Devices(_)));
-    assert_eq!(
-        events.last(),
-        Some(&CallEvent::Devices(platform_devices()))
-    );
+    assert_eq!(events.last(), Some(&CallEvent::Devices(platform_devices())));
 }
 
 #[test]

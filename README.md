@@ -42,6 +42,7 @@ Person-centric mail history — a person's messages, not an inbox — is specifi
 | **5** | Babelfish | Local MCP that may only draft. Translation and summaries stay opt-in. Spike H + [ADR-0013](docs/adr/0013-babelfish-draft-only-mcp.md) + [spec](docs/specs/babelfish-draft-mcp/spec.md) tickets `01`–`08` **done**. |
 | **6** | Settings a daily driver misses | **Account** label, **Context**, replace a secret, disconnect after a question. Then sources, appearance, call devices, notifications, startup, sync interval and time zone. First spec: [settings-account-lifecycle](docs/specs/settings-account-lifecycle/spec.md). |
 | **7** | Live telephony | Linux tray, global shortcuts, and audible SIP on the seams that already exist. Spec: [telephony-live](docs/specs/telephony-live/spec.md). |
+| **8** | Meeting notes | Take notes during a **Call** or **MeetingStage** and save them to Obsidian, Nextcloud Notes, or another notes tool, linked to the **UnifiedEvent** and its **Participant**s. Planned; no spec yet. See [FEATURES](docs/FEATURES.md). |
 
 ## Crates
 

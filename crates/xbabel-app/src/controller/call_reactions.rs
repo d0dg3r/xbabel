@@ -44,7 +44,9 @@ impl HubController {
 
     /// The **Call** of this **Account** ended: its reactions go, another **Account**'s stay.
     pub(crate) fn forget_call_reactions(&mut self, account_id: &AccountId) {
-        self.call_reactions.0.retain(|s| &s.account_id != account_id);
+        self.call_reactions
+            .0
+            .retain(|s| &s.account_id != account_id);
     }
 
     /// The shell's clock tick: reactions shown for a few seconds clear. `true` when one cleared.

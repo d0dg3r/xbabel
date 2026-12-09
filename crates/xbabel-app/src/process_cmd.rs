@@ -16,7 +16,18 @@ pub(crate) fn start_process(
     command: ProcessCommand,
     start_providers: impl FnOnce() -> Result<(), String>,
 ) -> Result<(), String> {
-    xbabel_core::diagnostics::install_in(data_dir);
+    let rust_log = std::env::var("RUST_LOG").ok();
+    start_process_with(data_dir, rust_log.as_deref(), command, start_providers)
+}
+
+/// Like [`start_process`], with `rust_log` as the filter instead of the process `RUST_LOG`.
+fn start_process_with(
+    data_dir: &std::path::Path,
+    rust_log: Option<&str>,
+    command: ProcessCommand,
+    start_providers: impl FnOnce() -> Result<(), String>,
+) -> Result<(), String> {
+    xbabel_core::diagnostics::install_in_with(data_dir, rust_log);
     xbabel_core::diagnostics::install_panic_hook();
     xbabel_core::diagnostics::install_teams_log();
     let result = start_providers();
@@ -56,6 +67,17 @@ pub(crate) fn run_process_command(
     command: ProcessCommand,
     start_providers: impl FnOnce() -> Result<(), String>,
 ) -> Result<(), String> {
+    let rust_log = std::env::var("RUST_LOG").ok();
+    run_process_command_with(resolved, rust_log.as_deref(), command, start_providers)
+}
+
+/// Like [`run_process_command`], with `rust_log` as the filter instead of the process `RUST_LOG`.
+fn run_process_command_with(
+    resolved: Result<XdgPaths, xbabel_store::StoreError>,
+    rust_log: Option<&str>,
+    command: ProcessCommand,
+    start_providers: impl FnOnce() -> Result<(), String>,
+) -> Result<(), String> {
     let paths = match resolved {
         Ok(paths) => paths,
         Err(_) => {
@@ -71,7 +93,7 @@ pub(crate) fn run_process_command(
         .parent()
         .expect("local data directory")
         .to_path_buf();
-    start_process(&data_dir, command, start_providers)
+    start_process_with(&data_dir, rust_log, command, start_providers)
 }
 
 pub(crate) fn exit_unless(result: Result<(), String>) {
@@ -127,7 +149,9 @@ pub(crate) fn run_mcp() -> Result<(), String> {
 
 #[cfg(test)]
 mod process_start_tests {
-    use super::{ProcessCommand, run_process_command, start_process};
+    use super::{
+        ProcessCommand, run_process_command, run_process_command_with, start_process_with,
+    };
     use std::sync::Mutex;
     use xbabel_core::diagnostics::test_stderr::CapturedStderr;
     use xbabel_store::XdgPaths;
@@ -137,10 +161,9 @@ mod process_start_tests {
     #[test]
     fn process_start_installs_the_stream_before_a_provider_starts() {
         let _lock = START_LOCK.lock().expect("start lock");
-        let _log = RustLogGuard::clear();
         let dir = tempfile::tempdir().expect("temp dir");
         let mut stderr = CapturedStderr::terminal();
-        start_process(dir.path(), ProcessCommand::Hub, || {
+        start_process_with(dir.path(), None, ProcessCommand::Hub, || {
             log::warn!(target: "calling", "teams ice agent warned");
             let panicked = std::panic::catch_unwind(|| panic!("provider-start-panic"));
             assert!(panicked.is_err(), "panic was swallowed");
@@ -216,7 +239,6 @@ mod process_start_tests {
     #[test]
     fn check_failure_keeps_the_foreign_error_off_stderr() {
         let _lock = START_LOCK.lock().expect("start lock");
-        let _log = RustLogGuard::clear();
         let dir = tempfile::tempdir().expect("temp dir");
         let paths = XdgPaths {
             config_file: dir.path().join("config.toml"),
@@ -224,7 +246,7 @@ mod process_start_tests {
             profiles_dir: dir.path().join("profiles"),
         };
         let mut stderr = CapturedStderr::terminal();
-        let err = run_process_command(Ok(paths), ProcessCommand::Check, || {
+        let err = run_process_command_with(Ok(paths), None, ProcessCommand::Check, || {
             Err("https://user:s3cret@calendar.example/config".into())
         });
         assert!(err.is_err(), "check failure was swallowed");
@@ -239,9 +261,8 @@ mod process_start_tests {
     #[test]
     fn check_command_failure_is_an_error_diagnostic_event() {
         let _lock = START_LOCK.lock().expect("start lock");
-        let _log = RustLogGuard::clear();
         let dir = tempfile::tempdir().expect("temp dir");
-        let err = start_process(dir.path(), ProcessCommand::Check, || {
+        let err = start_process_with(dir.path(), None, ProcessCommand::Check, || {
             Err("https://user:s3cret@calendar.example/config".into())
         });
         assert!(err.is_err(), "check failure was swallowed");
@@ -260,9 +281,8 @@ mod process_start_tests {
     #[test]
     fn mcp_command_failure_is_an_error_diagnostic_event() {
         let _lock = START_LOCK.lock().expect("start lock");
-        let _log = RustLogGuard::clear();
         let dir = tempfile::tempdir().expect("temp dir");
-        let err = start_process(dir.path(), ProcessCommand::Mcp, || {
+        let err = start_process_with(dir.path(), None, ProcessCommand::Mcp, || {
             Err("https://user:s3cret@calendar.example/mcp".into())
         });
         assert!(err.is_err(), "mcp failure was swallowed");
@@ -279,11 +299,22 @@ mod process_start_tests {
     }
 
     #[test]
+    fn process_start_takes_its_filter_as_an_argument() {
+        let _lock = START_LOCK.lock().expect("start lock");
+        let dir = tempfile::tempdir().expect("temp dir");
+        let err = start_process_with(dir.path(), Some("off"), ProcessCommand::Check, || {
+            Err("check broke".into())
+        });
+        assert!(err.is_err(), "check failure was swallowed");
+        let file = std::fs::read_to_string(dir.path().join("diagnostics.log")).unwrap_or_default();
+        assert!(!file.contains("check failed"), "RUST_LOG=off kept: {file}");
+    }
+
+    #[test]
     fn mcp_listening_banner_stays_the_stdio_line() {
         let _lock = START_LOCK.lock().expect("start lock");
-        let _log = RustLogGuard::clear();
         let dir = tempfile::tempdir().expect("temp dir");
-        let started = start_process(dir.path(), ProcessCommand::Mcp, || Ok(()));
+        let started = start_process_with(dir.path(), None, ProcessCommand::Mcp, || Ok(()));
         assert!(started.is_ok(), "mcp start failed");
         let file = std::fs::read_to_string(dir.path().join("diagnostics.log")).unwrap_or_default();
         assert!(
@@ -307,7 +338,7 @@ mod process_start_tests {
             !saved_text.to_ascii_lowercase().contains("diagnos"),
             "{saved_text}"
         );
-        start_process(dir.path(), ProcessCommand::Hub, || Ok(())).expect("start");
+        start_process_with(dir.path(), None, ProcessCommand::Hub, || Ok(())).expect("start");
         for source in [
             concat!(
                 include_str!("controller/interface_language/mod.rs"),
@@ -342,6 +373,7 @@ mod process_start_tests {
     }
 
     impl RustLogGuard {
+        /// The resolve-failure tests record before any file is installed; that stderr path reads the process `RUST_LOG`.
         fn clear() -> Self {
             let previous = std::env::var("RUST_LOG").ok();
             // SAFETY: this test holds `START_LOCK` for the whole install.

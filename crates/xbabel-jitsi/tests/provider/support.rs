@@ -6,9 +6,9 @@ use std::sync::Arc;
 use std::sync::atomic::{AtomicUsize, Ordering};
 use std::time::{Duration, Instant};
 
+use std::sync::Mutex;
 use tokio::runtime::Runtime;
 use tokio::sync::mpsc;
-use std::sync::Mutex;
 
 use xbabel_core::{
     AccountId, AudioDevice, CallEvent, CallProvider, DeviceChoice, DeviceLists, MicSettings,

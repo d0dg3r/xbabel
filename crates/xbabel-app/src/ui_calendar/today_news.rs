@@ -10,12 +10,10 @@ pub(crate) struct TodayNewsFormState {
 
 impl TodayNewsFormState {
     fn new(hub: &HubController, window: &mut Window, cx: &mut Context<XbabelHubView>) -> Self {
-        let url_input = cx.new(|cx| {
-            InputState::new(window, cx).placeholder(hub.today_news_url_placeholder())
-        });
-        let title_input = cx.new(|cx| {
-            InputState::new(window, cx).placeholder(hub.today_news_title_placeholder())
-        });
+        let url_input =
+            cx.new(|cx| InputState::new(window, cx).placeholder(hub.today_news_url_placeholder()));
+        let title_input = cx
+            .new(|cx| InputState::new(window, cx).placeholder(hub.today_news_title_placeholder()));
         let category_input = cx.new(|cx| {
             InputState::new(window, cx).placeholder(hub.today_news_category_placeholder())
         });
@@ -56,10 +54,7 @@ impl XbabelHubView {
         let meta_size = px(f32::from(self.step_size(surface::ShellStep::Meta)));
 
         let section = self.hub.today_news_section(Local::now());
-        let form_open = self
-            .today_news_form
-            .as_ref()
-            .is_some_and(|form| form.open);
+        let form_open = self.today_news_form.as_ref().is_some_and(|form| form.open);
         let refresh_pending = self.hub.news_feed_refresh_pending();
         let refresh_tooltip = self.hub.today_news_refresh_label();
         let add_tooltip = self.hub.today_news_add_feed_label();
@@ -189,82 +184,86 @@ impl XbabelHubView {
                     ),
             );
 
-        let inline_form = self.today_news_form.as_ref().filter(|f| f.open).map(|form| {
-            let error_line = form.error.clone();
-            v_flex()
-                .id("today-news-add-form")
-                .p(px(10.))
-                .gap_2()
-                .rounded(px(7.))
-                .bg(row_bg)
-                .border_1()
-                .border_color(row_border)
-                .child(Input::new(&form.url_input))
-                .child(Input::new(&form.title_input))
-                .child(Input::new(&form.category_input))
-                .when_some(error_line, |box_el, err| {
-                    box_el.child(
-                        div()
-                            .font_family("Inter")
-                            .text_size(meta_size)
-                            .text_color(accent)
-                            .child(err),
+        let inline_form = self
+            .today_news_form
+            .as_ref()
+            .filter(|f| f.open)
+            .map(|form| {
+                let error_line = form.error.clone();
+                v_flex()
+                    .id("today-news-add-form")
+                    .p(px(10.))
+                    .gap_2()
+                    .rounded(px(7.))
+                    .bg(row_bg)
+                    .border_1()
+                    .border_color(row_border)
+                    .child(Input::new(&form.url_input))
+                    .child(Input::new(&form.title_input))
+                    .child(Input::new(&form.category_input))
+                    .when_some(error_line, |box_el, err| {
+                        box_el.child(
+                            div()
+                                .font_family("Inter")
+                                .text_size(meta_size)
+                                .text_color(accent)
+                                .child(err),
+                        )
+                    })
+                    .child(
+                        h_flex().justify_end().child(
+                            div()
+                                .id("today-news-add-save")
+                                .px(px(12.))
+                                .py(px(5.))
+                                .rounded(px(6.))
+                                .bg(accent)
+                                .font_family("Inter")
+                                .text_size(meta_size)
+                                .font_weight(FontWeight::MEDIUM)
+                                .text_color(on_accent)
+                                .cursor_pointer()
+                                .hover(move |s| s.bg(accent_hover))
+                                .on_click(cx.listener(|this, _, window, cx| {
+                                    let Some(form) = this.today_news_form.as_ref() else {
+                                        return;
+                                    };
+                                    let url = form.url_input.read(cx).value().to_string();
+                                    let title = form.title_input.read(cx).value().to_string();
+                                    let category = form.category_input.read(cx).value().to_string();
+                                    match this.hub.add_today_news_feed(
+                                        &url,
+                                        Some(&title),
+                                        Some(&category),
+                                    ) {
+                                        Ok(_) => {
+                                            if let Some(form) = this.today_news_form.as_mut() {
+                                                form.url_input.update(cx, |input, cx| {
+                                                    input.set_value("", window, cx)
+                                                });
+                                                form.title_input.update(cx, |input, cx| {
+                                                    input.set_value("", window, cx)
+                                                });
+                                                form.category_input.update(cx, |input, cx| {
+                                                    input.set_value("", window, cx)
+                                                });
+                                                form.error = None;
+                                                form.open = false;
+                                            }
+                                        }
+                                        Err(err) => {
+                                            if let Some(form) = this.today_news_form.as_mut() {
+                                                form.error = Some(err.message);
+                                            }
+                                        }
+                                    }
+                                    cx.notify();
+                                }))
+                                .child(self.hub.today_news_save_label()),
+                        ),
                     )
-                })
-                .child(
-                    h_flex().justify_end().child(
-                        div()
-                            .id("today-news-add-save")
-                            .px(px(12.))
-                            .py(px(5.))
-                            .rounded(px(6.))
-                            .bg(accent)
-                            .font_family("Inter")
-                            .text_size(meta_size)
-                            .font_weight(FontWeight::MEDIUM)
-                            .text_color(on_accent)
-                            .cursor_pointer()
-                            .hover(move |s| s.bg(accent_hover))
-                            .on_click(cx.listener(|this, _, window, cx| {
-                                let Some(form) = this.today_news_form.as_ref() else {
-                                    return;
-                                };
-                                let url = form.url_input.read(cx).value().to_string();
-                                let title = form.title_input.read(cx).value().to_string();
-                                let category = form.category_input.read(cx).value().to_string();
-                                match this.hub.add_today_news_feed(
-                                    &url,
-                                    Some(&title),
-                                    Some(&category),
-                                ) {
-                                    Ok(_) => {
-                                        if let Some(form) = this.today_news_form.as_mut() {
-                                            form.url_input.update(cx, |input, cx| {
-                                                input.set_value("", window, cx)
-                                            });
-                                            form.title_input.update(cx, |input, cx| {
-                                                input.set_value("", window, cx)
-                                            });
-                                            form.category_input.update(cx, |input, cx| {
-                                                input.set_value("", window, cx)
-                                            });
-                                            form.error = None;
-                                            form.open = false;
-                                        }
-                                    }
-                                    Err(err) => {
-                                        if let Some(form) = this.today_news_form.as_mut() {
-                                            form.error = Some(err.message);
-                                        }
-                                    }
-                                }
-                                cx.notify();
-                            }))
-                            .child(self.hub.today_news_save_label()),
-                    ),
-                )
-                .into_any_element()
-        });
+                    .into_any_element()
+            });
 
         let category_bar = (!section.categories.is_empty()).then(|| {
             let all_selected = section.selected_category.is_none();
@@ -566,10 +565,9 @@ impl XbabelHubView {
                 let label = if section.expanded {
                     self.hub.today_news_show_less_label().to_string()
                 } else {
-                    self.hub
-                        .today_news_show_more_label(
-                            section.total_matching - controller::TODAY_NEWS_PAGE_CAP,
-                        )
+                    self.hub.today_news_show_more_label(
+                        section.total_matching - controller::TODAY_NEWS_PAGE_CAP,
+                    )
                 };
                 div()
                     .id("today-news-expand-toggle")

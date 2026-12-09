@@ -1,5 +1,5 @@
 //! The Hub start attaches the Jitsi `CallProvider` under the reserved Hub account
-//! (ADR-0031). It runs on the app's Tokio runtime.
+//! (ADR-0034). It runs on the app's Tokio runtime.
 
 use std::time::Duration;
 

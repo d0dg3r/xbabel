@@ -1,9 +1,9 @@
-//! Jitsi **Provider**: a Jitsi meeting joined natively as a **Call** (ADR-0031).
+//! Jitsi **Provider**: a Jitsi meeting joined natively as a **Call** (ADR-0034).
 
 pub mod answer;
 mod bridge;
-pub mod chat;
 pub mod caps;
+pub mod chat;
 pub mod colibri;
 pub mod deployment;
 mod live_ports;

@@ -1,11 +1,8 @@
 use xbabel_store::{AvatarCache, AvatarLookup};
 
-use super::*;
+use crate::participant_avatar::{participant_avatar_cache_key, participant_mri};
 
-/// Canonical [`AvatarCache`] key for a Teams Org user's profile photo.
-pub fn org_profile_photo_cache_key(user_id: &str) -> String {
-    format!("teams-org:user:{user_id}")
-}
+use super::*;
 
 /// Canonical [`AvatarCache`] key for a Teams Org Team/Group logo.
 pub fn org_team_photo_cache_key(team_id: &str) -> String {
@@ -54,13 +51,30 @@ pub async fn fetch_org_profile_photo_bytes_with_region<T: MessageTransport + Clo
     region: &str,
 ) -> Result<Option<OrgPhotoBytes>, ProviderError> {
     if !user_id.starts_with("8:") {
-        let sized = format!("https://graph.microsoft.com/v1.0/users/{user_id}/photos/240x240/$value");
-        if let Some(photo) = fetch_graph_photo_bytes(transport.clone(), sized, "Org-Profilbild").await? {
-            return Ok(Some(photo));
-        }
-        let default = format!("https://graph.microsoft.com/v1.0/users/{user_id}/photo/$value");
-        if let Some(photo) = fetch_graph_photo_bytes(transport.clone(), default, "Org-Profilbild").await? {
-            return Ok(Some(photo));
+        let sized =
+            format!("https://graph.microsoft.com/v1.0/users/{user_id}/photos/240x240/$value");
+        match fetch_graph_photo_bytes(transport.clone(), sized, "Org-Profilbild").await {
+            Ok(Some(photo)) => return Ok(Some(photo)),
+            Ok(None) => {
+                let default =
+                    format!("https://graph.microsoft.com/v1.0/users/{user_id}/photo/$value");
+                match fetch_graph_photo_bytes(transport.clone(), default, "Org-Profilbild").await {
+                    Ok(Some(photo)) => return Ok(Some(photo)),
+                    Ok(None) => {}
+                    Err(err) => {
+                        // Only auth/permission errors should fall through to MT; transient
+                        // failures should propagate so callers back off instead of caching .missing.
+                        if !err.message.contains("HTTP 401") && !err.message.contains("HTTP 403") {
+                            return Err(err);
+                        }
+                    }
+                }
+            }
+            Err(err) => {
+                if !err.message.contains("HTTP 401") && !err.message.contains("HTTP 403") {
+                    return Err(err);
+                }
+            }
         }
     }
     let mri = if user_id.starts_with("8:") {
@@ -76,10 +90,29 @@ pub async fn fetch_org_profile_photo_bytes_with_region<T: MessageTransport + Clo
     let mt_url = format!(
         "https://teams.cloud.microsoft/api/mt/{region}/beta/users/{mri}/profilepicturev2?size=HR96x96"
     );
-    match fetch_graph_photo_bytes(transport, mt_url, "Org-MT-Profilbild").await {
-        Ok(photo) => Ok(photo),
-        Err(_) => Ok(None),
+    match fetch_graph_photo_bytes(transport, mt_url, "Org-MT-Profilbild").await? {
+        Some(photo) if is_teams_default_silhouette(&photo.bytes) => Ok(None),
+        other => Ok(other),
     }
+}
+
+/// Teams Middle-Tier `profilepicturev2` returns HTTP 200 with a fixed 2305-byte generic grey
+/// silhouette JPEG when a user has no uploaded profile photo. Treat it as missing so xbabel
+/// renders clean monograms instead of identical placeholder icons.
+fn is_teams_default_silhouette(bytes: &[u8]) -> bool {
+    const PLACEHOLDER_LEN: usize = 2305;
+    const PLACEHOLDER_FNV1A_128: u128 = 0xafa7_cbfb_f411_d362_e238_2305_720a_e709;
+    if bytes.len() != PLACEHOLDER_LEN {
+        return false;
+    }
+    const OFFSET_BASIS: u128 = 0x6c62_272e_07bb_0142_62b8_2175_6295_c58d;
+    const PRIME: u128 = 0x0000_0000_0100_0000_0000_0000_0000_013b;
+    let mut hash = OFFSET_BASIS;
+    for byte in bytes {
+        hash ^= u128::from(*byte);
+        hash = hash.wrapping_mul(PRIME);
+    }
+    hash == PLACEHOLDER_FNV1A_128
 }
 
 /// Merge Teams Org **Channel**s and their backing M365 `group_id` from `Pins::team_layout()`
@@ -117,7 +150,11 @@ pub fn merge_channels_from_team_layout(
                 .as_deref()
                 .map(str::trim)
                 .filter(|name| !name.is_empty())
-                .unwrap_or(if channel.general { "General" } else { "Channel" });
+                .unwrap_or(if channel.general {
+                    "General"
+                } else {
+                    "Channel"
+                });
             let title = match team_name {
                 Some(tname) => format!("{tname} · {chan_name}"),
                 None => chan_name.to_owned(),
@@ -187,8 +224,8 @@ async fn fetch_graph_photo_bytes<T: MessageTransport>(
         .and_then(Value::as_str)
         .filter(|value| !value.is_empty())
         .ok_or_else(|| ProviderError::new(format!("{label} ohne Inhalt")))?;
-    let bytes =
-        decode_base64(encoded).ok_or_else(|| ProviderError::new(format!("{label} ungültiges Base64")))?;
+    let bytes = decode_base64(encoded)
+        .ok_or_else(|| ProviderError::new(format!("{label} ungültiges Base64")))?;
     let content_type = answer
         .body
         .get("contentType")
@@ -248,7 +285,8 @@ impl TeamsOrgLibraryChat {
     /// Fetch (or serve from [`AvatarCache`]) a Graph user profile photo and expose the local cached
     /// file path via [`ChatProvider::supplied_conversation_image`].
     ///
-    /// Returns `Ok(None)` and records a 24-hour negative marker on HTTP `404`.
+    /// Returns `Ok(None)` and records a 24-hour negative marker on HTTP `404`. An identity that
+    /// never has an **Avatar** (a bot such as `28:…`) is `Ok(None)` with no request and no key.
     pub fn load_profile_photo_into_cache(
         &mut self,
         cache: &AvatarCache,
@@ -256,7 +294,10 @@ impl TeamsOrgLibraryChat {
         user_id: &str,
         now: SystemTime,
     ) -> Result<Option<String>, ProviderError> {
-        let key = org_profile_photo_cache_key(user_id);
+        let Some(mri) = participant_mri(user_id) else {
+            return Ok(None);
+        };
+        let key = participant_avatar_cache_key(&mri);
         match cache.lookup(&key, now) {
             AvatarLookup::Hit(path) => {
                 let path_str = path.to_string_lossy().into_owned();

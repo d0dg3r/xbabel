@@ -936,6 +936,7 @@ fn adds_google_sources_storing_refresh_token_only_in_secret_store_and_creates_me
         client_secret: Some("super-secret-client-secret".into()),
         refresh_token: "1//super-secret-refresh-token".into(),
         token_endpoint: Some(format!("{base_url}/token")),
+        granted_at_epoch_secs: None,
     };
     let discovered = vec![GoogleCalendarInfo {
         id: "primary".into(),

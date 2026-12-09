@@ -23,69 +23,42 @@ use xbabel_core::{
     ScheduledMessage, SessionHealth, TypingHint, split_message_code_blocks,
 };
 
-mod org_directory;
+pub(crate) mod org_directory;
+mod org_listing;
 mod org_message;
 mod org_message_io;
 mod org_photos;
+mod org_presence_publish;
 
 use org_directory::*;
+use org_listing::*;
 use org_message::*;
 use org_message_io::*;
 
 pub use org_photos::{
     OrgPhotoBytes, fetch_org_profile_photo_bytes, fetch_org_profile_photo_bytes_with_region,
-    fetch_org_team_photo_bytes, merge_channels_from_team_layout, org_profile_photo_cache_key,
-    org_team_photo_cache_key,
+    fetch_org_team_photo_bytes, merge_channels_from_team_layout, org_team_photo_cache_key,
 };
 
 pub use org_directory::{
-    OrgLiveDirectoryTransport,
-    OrgChatsvcDirectoryTransport,
-    OrgSessionDirectoryTransport,
-    open_org_directory_person_for_session,
-    resolve_org_search_identity,
+    OrgChatsvcDirectoryTransport, OrgLiveDirectoryTransport, OrgSessionDirectoryTransport,
+    open_org_directory_person_for_session, resolve_org_search_identity,
     search_org_directory_people_for_session,
 };
-pub(crate) use org_directory::{
-    fetch_session_media_bytes,
-    run_on_runtime,
-};
+pub(crate) use org_directory::{fetch_session_media_bytes, run_on_runtime};
+pub(crate) use org_message::{chat_line_from_message, decode_base64};
 pub use org_message::{
-    open_org_directory_person,
+    fetch_org_message, fetch_org_message_for_session, fetch_org_profile_photo, latest_org_messages,
+    list_org_channels, list_org_conversations, open_org_directory_person,
     search_org_directory_people,
-    list_org_conversations,
-    list_org_channels,
-    latest_org_messages,
-    fetch_org_message,
-    fetch_org_message_for_session,
-    fetch_org_profile_photo,
 };
 pub use org_message_io::{
-    send_org_text,
-    send_org_mention,
-    send_org_reply,
-    edit_org_message,
-    soft_delete_org_message,
-    undo_delete_org_message,
-    set_org_typing,
-    org_read_receipts,
-    add_org_reaction,
-    remove_org_reaction,
-    send_org_gif,
-    invoke_org_card_action,
-    send_org_channel_text,
-    create_org_scheduled_message,
-    cancel_org_scheduled_message,
-    mark_org_read,
+    add_org_reaction, cancel_org_scheduled_message, create_org_scheduled_message, edit_org_message,
+    invoke_org_card_action, mark_org_read, org_read_receipts, remove_org_reaction,
+    send_org_channel_text, send_org_gif, send_org_mention, send_org_reply, send_org_text,
+    set_org_typing, soft_delete_org_message, undo_delete_org_message,
 };
-pub(crate) use org_message::{
-    chat_line_from_message,
-    decode_base64,
-};
-pub(crate) use org_message_io::{
-    format_outgoing_chat_html,
-    last_message_epochs,
-};
+pub(crate) use org_message_io::{format_outgoing_chat_html, last_message_epochs};
 
 /// Org ChatProvider backed by a chatsvc listing / thread snapshot (no Chromium).
 #[derive(Debug, Clone)]
@@ -113,6 +86,7 @@ pub struct TeamsOrgLibraryChat {
     live_directory: Option<OrgLiveDirectoryHandle>,
     /// Present after a chatsvc list fetch. Sync without this cursor does not offer older pages.
     paging: Option<OrgPaging>,
+    presence_publisher: Option<crate::org_presence::OrgPresencePublisher>,
     background_inbox: Arc<OrgBackgroundInbox>,
     background_directory: Arc<OrgBackgroundDirectory>,
     background_presence: Arc<OrgBackgroundPresence>,
@@ -157,6 +131,7 @@ impl TeamsOrgLibraryChat {
             read_receipts: Vec::new(),
             live_directory: None,
             paging: None,
+            presence_publisher: None,
             background_inbox: Arc::new(OrgBackgroundInbox::default()),
             background_directory: Arc::new(OrgBackgroundDirectory::default()),
             background_presence: Arc::new(OrgBackgroundPresence::default()),
@@ -166,42 +141,6 @@ impl TeamsOrgLibraryChat {
             channel_team_ids: HashMap::new(),
             list_flags_override: HashMap::new(),
         }
-    }
-
-    /// Pin, mute, and hide flags for a Hub list test when no live page is attached.
-    pub fn with_list_flags(mut self, flags: Vec<(String, bool, bool, bool)>) -> Self {
-        self.list_flags_override = flags
-            .into_iter()
-            .map(|(id, pinned, muted, hidden)| {
-                (
-                    id,
-                    ConversationListFlags {
-                        pinned,
-                        muted,
-                        hidden,
-                    },
-                )
-            })
-            .collect();
-        self
-    }
-
-    fn list_flag(&self, conversation_id: &str) -> ConversationListFlags {
-        if let Some(flags) = self.list_flags_override.get(conversation_id) {
-            return *flags;
-        }
-        self.paging
-            .as_ref()
-            .and_then(|paging| {
-                paging
-                    .state
-                    .lock()
-                    .expect("Org-Paging")
-                    .list_flags
-                    .get(conversation_id)
-                    .copied()
-            })
-            .unwrap_or_default()
     }
 
     /// Connected Org ChatProvider with Conversation and Channel summaries.
@@ -323,7 +262,10 @@ impl TeamsOrgLibraryChat {
 
     /// Append a live incoming `ChatLine` to a cached Conversation (deduped by message id).
     pub fn apply_live_message(&mut self, conversation_id: &str, line: ChatLine) {
-        let lines = self.histories.entry(conversation_id.to_string()).or_default();
+        let lines = self
+            .histories
+            .entry(conversation_id.to_string())
+            .or_default();
         if let Some(existing) = lines.iter_mut().find(|existing| existing.id == line.id) {
             *existing = line.clone();
         } else {
@@ -446,6 +388,7 @@ impl TeamsOrgLibraryChat {
                 older: Vec::new(),
                 activity: last_message_epochs(&page.conversations).collect(),
                 list_flags: list_flags_from_rows(&page.conversations),
+                favorites: None,
             })),
         });
         Ok(provider)
@@ -466,11 +409,22 @@ impl TeamsOrgLibraryChat {
             session: session.clone(),
         };
         let mut provider = Self::fetch_with_transport(
-            transport, account_id.clone(), chatsvc::pins::DEFAULT_REGION, &signed_in_mri,
+            transport,
+            account_id.clone(),
+            chatsvc::pins::DEFAULT_REGION,
+            &signed_in_mri,
         )
         .await?;
-        provider.attach_live_team_layout(&session, &account_id).await;
+        provider.follow_favorites_folder().await;
+        provider
+            .attach_live_team_layout(&session, &account_id)
+            .await;
         provider.display_name = display_name.into();
+        provider.presence_publisher = Some(crate::org_presence::OrgPresencePublisher::for_session(
+            runtime.clone(),
+            session.clone(),
+            signed_in_mri,
+        ));
         provider.live_directory = Some(OrgLiveDirectoryHandle {
             runtime,
             transport: Arc::new(OrgSessionDirectoryTransport::new(session, identity)),
@@ -535,135 +489,6 @@ impl TeamsOrgLibraryChat {
     pub fn refresh_newest_conversations(&self) -> Result<Vec<ConversationSummary>, ProviderError> {
         self.refresh_first_page()
     }
-
-    /// Follow one `backwardLink` inside the adapter. The Hub does not pass a page number.
-    fn follow_backward_link(&self) -> Result<Vec<ConversationSummary>, ProviderError> {
-        let paging = self.paging.as_ref().ok_or_else(|| {
-            ProviderError::new("keine weitere Org-Conversation-Seite")
-        })?;
-        let (page, url) = {
-            let state = paging.state.lock().expect("Org-Paging");
-            let url = state.next_url.clone().ok_or_else(|| {
-                ProviderError::new("keine weitere Org-Conversation-Seite")
-            })?;
-            (state.pages_loaded + 1, url)
-        };
-        let transport = paging.transport.clone();
-        let region = paging.region.clone();
-        let account_id = self.account_id.clone();
-        let my_user_id = self.my_user_id.clone();
-        let (summaries, next_url, activity, list_flags) =
-            run_on_runtime(&paging.runtime, move || async move {
-                let page = ChatListing::with_transport(transport.clone(), &region)
-                    .page(&url)
-                    .await
-                    .map_err(|err| ProviderError::new(err.to_string()))?;
-                let mut summaries = summaries_from_conversations(
-                    &page.conversations,
-                    &account_id,
-                    ContextKind::Work,
-                    &my_user_id,
-                );
-                enrich_direct_emails(
-                    transport.clone(),
-                    &region,
-                    &page.conversations,
-                    &mut summaries,
-                    &my_user_id,
-                )
-                .await?;
-                enrich_missing_titles(transport, &region, &mut summaries, &my_user_id).await?;
-                let activity: Vec<(String, i64)> =
-                    last_message_epochs(&page.conversations).collect();
-                let list_flags = list_flags_from_rows(&page.conversations);
-                Ok((summaries, page.next_url, activity, list_flags))
-            })?;
-        let mut state = paging.state.lock().expect("Org-Paging");
-        state.pages_loaded = page;
-        state.next_url = next_url;
-        state.older.extend(summaries.iter().cloned());
-        state.activity.extend(activity);
-        state.list_flags.extend(list_flags);
-        Ok(summaries)
-    }
-
-    /// Re-request Org page 1 and reset the older-page cursor. A failed fetch leaves the cache.
-    fn refresh_first_page(&self) -> Result<Vec<ConversationSummary>, ProviderError> {
-        let Some(paging) = &self.paging else {
-            return Ok(self.conversations.clone());
-        };
-        let loaded = run_on_runtime(&paging.runtime, {
-            let transport = paging.transport.clone();
-            let region = paging.region.clone();
-            let account_id = self.account_id.clone();
-            let my_user_id = self.my_user_id.clone();
-            move || load_org_first_page(transport, region, account_id, my_user_id)
-        })?;
-        Ok(store_org_first_page(paging, loaded))
-    }
-}
-
-async fn load_org_first_page(
-    transport: OrgPageTransport,
-    region: String,
-    account_id: AccountId,
-    my_user_id: String,
-) -> Result<OrgFirstPage, ProviderError> {
-    let listing = ChatListing::with_transport(transport.clone(), &region);
-    let url = listing.first_page_url(50);
-    let page = listing
-        .page(&url)
-        .await
-        .map_err(|err| ProviderError::new(err.to_string()))?;
-    let mut summaries = summaries_from_conversations(
-        &page.conversations,
-        &account_id,
-        ContextKind::Work,
-        &my_user_id,
-    );
-    enrich_direct_emails(
-        transport.clone(),
-        &region,
-        &page.conversations,
-        &mut summaries,
-        &my_user_id,
-    )
-    .await?;
-    enrich_missing_titles(transport, &region, &mut summaries, &my_user_id).await?;
-    let activity: Vec<(String, i64)> = last_message_epochs(&page.conversations).collect();
-    let list_flags = list_flags_from_rows(&page.conversations);
-    Ok(OrgFirstPage {
-        summaries,
-        next_url: page.next_url,
-        activity,
-        list_flags,
-    })
-}
-
-fn store_org_first_page(paging: &OrgPaging, loaded: OrgFirstPage) -> Vec<ConversationSummary> {
-    let OrgFirstPage {
-        summaries,
-        next_url,
-        activity,
-        list_flags,
-    } = loaded;
-    let mut state = paging.state.lock().expect("Org-Paging");
-    let vanished: Vec<String> = state
-        .conversations
-        .iter()
-        .filter(|chat| !summaries.iter().any(|row| row.id == chat.id))
-        .map(|chat| chat.id.clone())
-        .collect();
-    for id in vanished {
-        state.list_flags.remove(&id);
-    }
-    state.list_flags.extend(list_flags);
-    state.pages_loaded = 1;
-    state.next_url = next_url;
-    state.conversations = summaries.clone();
-    state.older.clear();
-    state.activity.extend(activity);
-    summaries
 }
 
 impl ChatProvider for TeamsOrgLibraryChat {
@@ -761,13 +586,7 @@ impl ChatProvider for TeamsOrgLibraryChat {
         let Some(paging) = &self.paging else {
             return Ok(Vec::new());
         };
-        if paging
-            .state
-            .lock()
-            .expect("Org-Paging")
-            .next_url
-            .is_none()
-        {
+        if paging.state.lock().expect("Org-Paging").next_url.is_none() {
             return Ok(Vec::new());
         }
         self.follow_backward_link()
@@ -785,23 +604,13 @@ impl ChatProvider for TeamsOrgLibraryChat {
         let Some(paging) = &self.paging else {
             return false;
         };
-        paging
-            .state
-            .lock()
-            .expect("Org-Paging")
-            .next_url
-            .is_some()
+        paging.state.lock().expect("Org-Paging").next_url.is_some()
     }
 
     fn has_conversation_list(&self) -> bool {
-        self.paging.as_ref().is_some_and(|paging| {
-            paging
-                .state
-                .lock()
-                .expect("Org-Paging")
-                .pages_loaded
-                > 0
-        })
+        self.paging
+            .as_ref()
+            .is_some_and(|paging| paging.state.lock().expect("Org-Paging").pages_loaded > 0)
     }
 
     fn begin_background_inbox_refresh(&self) -> bool {
@@ -811,17 +620,14 @@ impl ChatProvider for TeamsOrgLibraryChat {
         if self.background_inbox.running.swap(true, Ordering::AcqRel) {
             return true;
         }
-        let transport = paging.transport.clone();
-        let region = paging.region.clone();
         let account_id = self.account_id.clone();
         let my_user_id = self.my_user_id.clone();
         let paging = paging.clone();
         let background = Arc::clone(&self.background_inbox);
         let runtime = paging.runtime.clone();
         std::thread::spawn(move || {
-            let loaded = runtime.block_on(load_org_first_page(
-                transport, region, account_id, my_user_id,
-            ));
+            let loaded =
+                runtime.block_on(load_org_first_page(paging.clone(), account_id, my_user_id));
             let stored = loaded.map(|page| store_org_first_page(&paging, page));
             *background.result.lock().expect("Org-Inbox") = Some(stored.map_err(|err| err.message));
             background.running.store(false, Ordering::Release);
@@ -1156,9 +962,15 @@ impl ChatProvider for TeamsOrgLibraryChat {
                 .await
             })?;
         }
-        let lines = self.histories.entry(conversation_id.to_string()).or_default();
+        let lines = self
+            .histories
+            .entry(conversation_id.to_string())
+            .or_default();
         lines.push(ChatLine {
-            parts: vec![MessagePart::Gif { url: gif_url.to_string(), title: title.to_string() }],
+            parts: vec![MessagePart::Gif {
+                url: gif_url.to_string(),
+                title: title.to_string(),
+            }],
             ..ChatLine::plain(format!("gif-{}", lines.len() + 1), title).with_from_self(true)
         });
         Ok(())
@@ -1482,4 +1294,3 @@ impl ChatProvider for TeamsOrgLibraryChat {
             .collect())
     }
 }
-

@@ -1,10 +1,112 @@
 //! Org Account and Participant Presence via chatsvc (library path, no page bridge).
 
 use std::collections::HashMap;
+use std::sync::Arc;
+use std::time::Duration;
 
 use chatsvc::PresenceService;
-use chatsvc::cards::CardTransport;
+use chatsvc::cards::{CardTransport, SessionCardTransport};
+use chatsvc::presence::{ForcedAvailability, ForcedKind};
 use xbabel_core::{AccountId, PresenceProvider, PresenceStatus, ProviderError, SessionHealth};
+
+use crate::org_chat::org_directory::run_on_runtime;
+
+/// How long a Presence choice or own-Presence read waits for Teams.
+const PRESENCE_WRITE_TIMEOUT: Duration = Duration::from_secs(5);
+
+type PublishFn = dyn Fn(ForcedKind) -> Result<(), ProviderError> + Send + Sync;
+type OwnPresenceFn = dyn Fn() -> Result<PresenceStatus, ProviderError> + Send + Sync;
+
+/// Writes the signed-in Org Account's Presence through the Teams presence service.
+/// Each request builds its own `CardTransport` on the given runtime; no token leaves the Session.
+#[derive(Clone)]
+pub struct OrgPresencePublisher {
+    publish: Arc<PublishFn>,
+    own_presence: Arc<OwnPresenceFn>,
+}
+
+impl std::fmt::Debug for OrgPresencePublisher {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("OrgPresencePublisher")
+            .finish_non_exhaustive()
+    }
+}
+
+impl OrgPresencePublisher {
+    /// Publisher on a live Org **Session**.
+    pub fn for_session(
+        runtime: tokio::runtime::Handle,
+        session: session::Session,
+        signed_in_mri: impl Into<String>,
+    ) -> Self {
+        Self::with_transport(
+            runtime,
+            move || SessionCardTransport::new(&session),
+            signed_in_mri,
+        )
+    }
+
+    /// Publisher over any `CardTransport` factory (fake in tests).
+    pub fn with_transport<T, Make>(
+        runtime: tokio::runtime::Handle,
+        make_transport: Make,
+        signed_in_mri: impl Into<String>,
+    ) -> Self
+    where
+        T: CardTransport + 'static,
+        Make: Fn() -> T + Send + Sync + 'static,
+    {
+        let make_transport = Arc::new(make_transport);
+        let signed_in_mri = signed_in_mri.into();
+        let publish_runtime = runtime.clone();
+        let publish_make = Arc::clone(&make_transport);
+        let publish = move |kind: ForcedKind| {
+            let make = Arc::clone(&publish_make);
+            run_on_runtime(&publish_runtime, move || async move {
+                let forced = ForcedAvailability {
+                    kind,
+                    expires_at: None,
+                };
+                let service = PresenceService::with_transport(make());
+                within_timeout(service.set_availability(Some(&forced))).await
+            })
+        };
+        let own_presence = move || {
+            let make = Arc::clone(&make_transport);
+            let mri = signed_in_mri.clone();
+            run_on_runtime(&runtime, move || async move {
+                let service = PresenceService::with_transport(make());
+                let status = within_timeout(service.status(&mri)).await?;
+                map_service_presence(&status.availability, status.activity.as_deref())
+                    .ok_or_else(|| ProviderError::new("unbekannte Presence-Antwort"))
+            })
+        };
+        Self {
+            publish: Arc::new(publish),
+            own_presence: Arc::new(own_presence),
+        }
+    }
+}
+
+async fn within_timeout<T>(
+    request: impl std::future::Future<Output = chatsvc::Result<T>>,
+) -> Result<T, ProviderError> {
+    match tokio::time::timeout(PRESENCE_WRITE_TIMEOUT, request).await {
+        Ok(Ok(value)) => Ok(value),
+        Ok(Err(err)) => Err(ProviderError::new(err.to_string())),
+        Err(_) => Err(ProviderError::new("Teams-Presence antwortet nicht")),
+    }
+}
+
+fn forced_kind(choice: PresenceStatus) -> Option<ForcedKind> {
+    match choice {
+        PresenceStatus::Available => Some(ForcedKind::Available),
+        PresenceStatus::Busy => Some(ForcedKind::Busy),
+        PresenceStatus::Away => Some(ForcedKind::Away),
+        PresenceStatus::Offline => Some(ForcedKind::Offline),
+        PresenceStatus::InCall => None,
+    }
+}
 
 /// Org PresenceProvider backed by a chatsvc presence snapshot (no Chromium).
 #[derive(Debug, Clone)]
@@ -13,6 +115,7 @@ pub struct TeamsOrgLibraryPresence {
     health: SessionHealth,
     account_presence: Option<PresenceStatus>,
     participant_presence: HashMap<String, PresenceStatus>,
+    publisher: Option<OrgPresencePublisher>,
 }
 
 impl TeamsOrgLibraryPresence {
@@ -23,7 +126,25 @@ impl TeamsOrgLibraryPresence {
             health: SessionHealth::Connected,
             account_presence: Some(account_presence),
             participant_presence: HashMap::new(),
+            publisher: None,
         }
+    }
+
+    /// Let this Account accept a Presence choice through `publisher`.
+    pub fn with_publisher(mut self, publisher: OrgPresencePublisher) -> Self {
+        self.publisher = Some(publisher);
+        self
+    }
+
+    /// Read the signed-in Account's own Presence through the publisher and keep it.
+    pub fn refresh_own_presence(&mut self) -> Result<PresenceStatus, ProviderError> {
+        let publisher = self
+            .publisher
+            .as_ref()
+            .ok_or_else(|| ProviderError::unsupported("refresh_own_presence"))?;
+        let presence = (publisher.own_presence)()?;
+        self.account_presence = Some(presence);
+        Ok(presence)
     }
 
     /// Load Org Account Presence through a `CardTransport` (fake in tests).
@@ -150,6 +271,20 @@ impl PresenceProvider for TeamsOrgLibraryPresence {
             .get(participant_id)
             .copied()
             .ok_or_else(|| ProviderError::new("keine Participant-Presence gecacht"))
+    }
+
+    fn accepts_presence_choice(&self) -> bool {
+        self.publisher.is_some() && self.health == SessionHealth::Connected
+    }
+
+    fn accept_presence_choice(&mut self, choice: PresenceStatus) -> Result<(), ProviderError> {
+        let Some(publisher) = self.publisher.as_ref() else {
+            return Err(ProviderError::unsupported("accept_presence_choice"));
+        };
+        let kind = forced_kind(choice).ok_or_else(|| ProviderError::unsupported("InCall"))?;
+        (publisher.publish)(kind)?;
+        self.account_presence = Some(choice);
+        Ok(())
     }
 }
 

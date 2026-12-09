@@ -727,4 +727,3 @@ pub async fn fetch_org_profile_photo<T: MessageTransport>(
         .ok_or_else(|| ProviderError::new("Org-Profilbild ohne Inhalt"))?;
     Ok(format!("data:image/jpeg;base64,{encoded}"))
 }
-

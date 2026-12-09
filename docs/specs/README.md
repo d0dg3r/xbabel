@@ -48,7 +48,13 @@ Current specs:
 - [Today Obsidian Executive Briefing](today-obsidian/spec.md)
 - [Real Person Avatars & Team/Channel Logos (Wave 1)](avatars-and-channel-logos/spec.md)
 - [Today Wave 2 — RSS & News Feeds](today-news-feeds/spec.md)
+- [Teams Personal Avatars (Wave 2, Consumer Participants)](teams-personal-avatars/spec.md)
 - [Command Palette Search](command-palette-search/spec.md)
+- [Conversation List Web Parity](conversation-list-web-parity/spec.md)
+- [Google Session Renewal](google-session-renewal/spec.md)
+- [Google Sign-In from the Notice](google-sign-in-from-the-notice/spec.md)
+- [Presence Publication to Teams Org](presence-publication/spec.md)
+- [Obsidian Craft Pass for the Remaining Main Screens](obsidian-remaining-screens/spec.md)
 - [Jitsi Meeting as a Native Call](jitsi-native-call/spec.md)
 
 See [docs/agents/issue-tracker.md](../agents/issue-tracker.md) for status conventions.

@@ -79,6 +79,23 @@ impl XbabelHubView {
             ),
         ];
 
+        let list_header = self.hub.chat_list_header();
+        let header_accent = surface_rgba(surface::ObsidianAccent::Champagne.color());
+        let text_secondary_header = surface_rgba(surface::ObsidianText::Secondary.color());
+        let today_unread = surface::today_unread_surface();
+        let header_pill = if list_header.unread_rows > 0 {
+            (
+                surface_rgba(today_unread.count_pill_bg),
+                surface_rgba(today_unread.count_pill_border),
+                surface_rgba(today_unread.count_pill_text),
+            )
+        } else {
+            (
+                surface_rgba(today_unread.muted_pill_bg),
+                surface_rgba(today_unread.muted_pill_border),
+                surface_rgba(today_unread.muted_pill_text),
+            )
+        };
         let left_pane = v_flex()
             .id("chat-list-pane")
             .w(surface::shell_geometry_px(pane.width_px))
@@ -98,39 +115,67 @@ impl XbabelHubView {
                     .border_b_1()
                     .border_color(border_subtle)
                     .child(
-                        div()
-                            .text_size(px(14.))
-                            .font_weight(FontWeight::SEMIBOLD)
-                            .text_color(text_primary)
-                            .child(pane_heading),
+                        h_flex()
+                            .items_center()
+                            .gap(px(8.))
+                            .min_w_0()
+                            .child(
+                                svg()
+                                    .path(list_header.icon.asset_path())
+                                    .size(px(15.))
+                                    .flex_none()
+                                    .text_color(if list_header.unread_rows > 0 {
+                                        header_accent
+                                    } else {
+                                        text_secondary_header
+                                    }),
+                            )
+                            .child(
+                                div()
+                                    .text_size(px(14.))
+                                    .font_weight(FontWeight::SEMIBOLD)
+                                    .text_color(text_primary)
+                                    .truncate()
+                                    .child(pane_heading),
+                            )
+                            .child(
+                                div()
+                                    .flex_none()
+                                    .px(px(7.))
+                                    .py(px(1.))
+                                    .rounded_full()
+                                    .bg(header_pill.0)
+                                    .border_1()
+                                    .border_color(header_pill.1)
+                                    .font_family("JetBrains Mono")
+                                    .text_size(px(11.))
+                                    .font_weight(FontWeight::SEMIBOLD)
+                                    .text_color(header_pill.2)
+                                    .child(list_header.unread_rows.to_string()),
+                            ),
                     )
                     .child(
                         h_flex()
                             .gap_1()
                             .items_center()
-                            .child(Self::shell_action(
+                            .child(self.obsidian_icon_button(
                                 "chat-refresh",
+                                surface::LucideIcon::RefreshCw,
                                 self.hub.chats_refresh_label(),
-                                surface::ShellAction::Refresh,
-                                &paints,
-                                |this, _, cx| {
+                                |this, _, _| {
+                                    this.hub.retry_missing_avatars();
                                     this.hub.refresh_live_inbox_at(Local::now().hour() as u8);
-                                    cx.notify();
                                 },
                                 cx,
                             ))
                             .when(
                                 self.hub.conversation_list_shows_neuer_chat() && !neuer_chat,
                                 |actions| {
-                                    actions.child(Self::shell_action(
+                                    actions.child(self.obsidian_icon_button(
                                         "neuer-chat",
+                                        surface::LucideIcon::Plus,
                                         self.hub.neuer_chat_label(),
-                                        surface::ShellAction::Refresh,
-                                        &paints,
-                                        |this, _, cx| {
-                                            this.hub.begin_neuer_chat();
-                                            cx.notify();
-                                        },
+                                        |this, _, _| this.hub.begin_neuer_chat(),
                                         cx,
                                     ))
                                 },
@@ -150,15 +195,11 @@ impl XbabelHubView {
                                 },
                             )
                             .children(self.hub.load_more_conversations_label().map(|label| {
-                                Self::shell_action(
+                                self.obsidian_icon_button(
                                     "chat-load-more",
+                                    surface::LucideIcon::ChevronDown,
                                     label,
-                                    surface::ShellAction::Refresh,
-                                    &paints,
-                                    |this, _, cx| {
-                                        this.hub.load_more_conversations();
-                                        cx.notify();
-                                    },
+                                    |this, _, _| this.hub.load_more_conversations(),
                                     cx,
                                 )
                             })),

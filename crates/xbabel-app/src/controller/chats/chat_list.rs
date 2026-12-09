@@ -1,5 +1,8 @@
 use super::*;
 
+/// Observed Teams web client window for the chat list (ADR-0033).
+const WEB_WINDOW_SECS: i64 = 183 * 86_400;
+
 impl HubController {
     /// Channels has a filter and no triage. Chats and Groups each keep a triage tab.
     pub fn list_shows_triage(&self) -> bool {
@@ -133,24 +136,54 @@ impl HubController {
     }
 
     pub fn visible_conversations(&self) -> Vec<&ConversationSummary> {
-        let mut visible: Vec<&ConversationSummary> = self
+        let newest_activity = self
+            .cached_conversations
+            .iter()
+            .filter_map(|chat| self.conversation_activity(chat))
+            .max();
+        // Pin and activity are read once per Conversation: each read is a Provider call that
+        // can take a lock, and a comparator would repeat it for every comparison.
+        let mut keyed: Vec<(bool, Option<i64>, &ConversationSummary)> = self
             .cached_conversations
             .iter()
             .chain(self.live_jitsi_meeting_chat())
             .filter(|chat| {
-                self.context_filter.matches(chat.context) && !self.conversation_is_hidden(chat)
+                self.context_filter.matches(chat.context)
+                    && !self.conversation_is_hidden(chat)
+                    && self.conversation_in_web_window(chat, newest_activity)
+            })
+            .map(|chat| {
+                (
+                    self.conversation_is_pinned(chat),
+                    self.conversation_activity(chat),
+                    chat,
+                )
             })
             .collect();
-        visible.sort_by(|left, right| {
-            self.conversation_is_pinned(right)
-                .cmp(&self.conversation_is_pinned(left))
-                .then_with(|| {
-                    self.conversation_activity(right)
-                        .cmp(&self.conversation_activity(left))
-                })
-                .then_with(|| left.title.cmp(&right.title))
+        keyed.sort_by(|left, right| {
+            right
+                .0
+                .cmp(&left.0)
+                .then_with(|| right.1.cmp(&left.1))
+                .then_with(|| left.2.title.cmp(&right.2.title))
         });
-        visible
+        keyed.into_iter().map(|(_, _, chat)| chat).collect()
+    }
+
+    /// The Teams web client lists a chat only with activity in the last 183 days, or pinned.
+    /// The window counts from the newest activity in the **Hub**, not the wall clock (ADR-0033).
+    fn conversation_in_web_window(
+        &self,
+        chat: &ConversationSummary,
+        newest_activity: Option<i64>,
+    ) -> bool {
+        if self.conversation_is_pinned(chat) {
+            return true;
+        }
+        match (self.conversation_activity(chat), newest_activity) {
+            (Some(last_active), Some(newest)) => last_active >= newest - WEB_WINDOW_SECS,
+            _ => true,
+        }
     }
 
     fn conversation_is_pinned(&self, chat: &ConversationSummary) -> bool {
@@ -191,6 +224,46 @@ impl HubController {
             InterfaceLanguage::English => "You",
         };
         format!("{prefix}: {body}")
+    }
+
+    /// Header for the open list section: its icon and how many of its rows are unread.
+    /// Counts follow the active **Context**, not the triage tab or the filter text.
+    pub fn chat_list_header(&self) -> ChatListHeader {
+        use crate::surface::LucideIcon;
+        let conversations_unread = |direct: bool| {
+            self.visible_conversations()
+                .into_iter()
+                .filter(|chat| {
+                    let in_section = if direct {
+                        matches!(chat.kind, ConversationKind::Direct | ConversationKind::Bot)
+                    } else {
+                        matches!(
+                            chat.kind,
+                            ConversationKind::Group | ConversationKind::MeetingChat
+                        )
+                    };
+                    in_section && chat.unread_count > 0
+                })
+                .count()
+        };
+        match self.section {
+            HubSection::Groups => ChatListHeader {
+                icon: LucideIcon::Users,
+                unread_rows: conversations_unread(false),
+            },
+            HubSection::Channels => ChatListHeader {
+                icon: LucideIcon::Hash,
+                unread_rows: self
+                    .visible_channels()
+                    .into_iter()
+                    .filter(|channel| channel.unread_count > 0)
+                    .count(),
+            },
+            _ => ChatListHeader {
+                icon: LucideIcon::MessageSquare,
+                unread_rows: conversations_unread(true),
+            },
+        }
     }
 
     /// Chats rows for the active **Context** and triage filter, keeping **Provider** micro-badge and Direct email beside the preview.
@@ -921,6 +994,12 @@ impl HubController {
             .collect();
         self.cached_conversations
             .retain(|chat| &chat.account_id != account_id);
+        for gone in previous
+            .iter()
+            .filter(|old| !list.iter().any(|chat| chat.id == old.id))
+        {
+            let _ = self.store.delete_conversation(account_id, &gone.id);
+        }
         for chat in list {
             if !chat.kind.is_stored() {
                 continue;
