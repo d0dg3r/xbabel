@@ -47,6 +47,14 @@ impl HubController {
         }
     }
 
+    /// Who is typing in the open stream, for the meta line above it.
+    pub fn chats_typing_hint(&self, display_name: &str) -> String {
+        match self.interface_language {
+            InterfaceLanguage::German => format!("{display_name} tippt…"),
+            InterfaceLanguage::English => format!("{display_name} is typing…"),
+        }
+    }
+
     /// The sentence of the calm empty view while no **Conversation** or **Channel** is open.
     pub fn conversation_empty_view(&self) -> Option<String> {
         if self.prepared_stream().is_some() {

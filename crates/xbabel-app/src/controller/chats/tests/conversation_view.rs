@@ -117,3 +117,9 @@ fn fold_control_reads_mehr_anzeigen_or_show_more() {
         "Show more"
     );
 }
+
+#[test]
+fn typing_hint_names_the_participant_in_an_english_hub() {
+    let hub = hub_with_open_direct("Joe", "en");
+    assert_eq!(hub.chats_typing_hint("Mara Vance"), "Mara Vance is typing…");
+}
