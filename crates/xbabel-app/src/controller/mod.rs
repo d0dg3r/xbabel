@@ -264,6 +264,7 @@ pub struct HubController {
     cached_conversations: Vec<ConversationSummary>,
     chat_triage_tab: chats::ChatTriageTab,
     groups_triage_tab: chats::ChatTriageTab,
+    channels_triage_tab: chats::ChatTriageTab,
     /// Three remembered opens, three filters, and the active rail icon and **Context**.
     stream: stream::Stream,
     selected_conversation_id: Option<String>,
@@ -605,6 +606,7 @@ impl HubController {
             cached_conversations,
             chat_triage_tab: chats::ChatTriageTab::All,
             groups_triage_tab: chats::ChatTriageTab::All,
+            channels_triage_tab: chats::ChatTriageTab::All,
             stream: stream::Stream::new(),
             selected_conversation_id: None,
             selected_conversation_account: None,

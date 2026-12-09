@@ -112,3 +112,66 @@ fn a_nameless_conversation_shows_its_participant_names() {
     hub.open_conversation("19:spoken").expect("open");
     assert_eq!(hub.group_list_rows()[0].title, "Ada Lovelace, Ben Ito");
 }
+
+/// Work channels `dev` (3 unread), `ops` (1 unread, mentions Ada), `random`; a Personal `family`.
+fn channels_hub() -> HubController {
+    let work = AccountId("work".into());
+    let personal = AccountId("personal".into());
+    let config = HubConfig {
+        accounts: vec![
+            AccountConfig {
+                id: work.clone(),
+                display_name: "Arbeit".into(),
+                provider: ProviderKind::TeamsOrg,
+                context: ContextKind::Work,
+            },
+            AccountConfig {
+                id: personal.clone(),
+                display_name: "Privat".into(),
+                provider: ProviderKind::TeamsPersonal,
+                context: ContextKind::Personal,
+            },
+        ],
+        ..HubConfig::default()
+    };
+    let store = SqliteHubStore::open_in_memory().expect("store");
+    let mut hub = HubController::boot(config, Box::new(store)).expect("boot");
+    let mut ops = channel_summary(&work, "ops", 1);
+    ops.latest_line = "@Ada deploy landed".into();
+    hub.cached_channels = vec![
+        channel_summary(&work, "dev", 3),
+        ops,
+        channel_summary(&work, "random", 0),
+        channel_summary(&personal, "family", 7),
+    ];
+    hub.set_context_filter(ContextFilter::Work);
+    hub.set_section(HubSection::Channels);
+    hub
+}
+
+#[test]
+fn channels_filter_counts_all_unread_and_mentioned_channels_of_the_context() {
+    let hub = channels_hub();
+    assert!(hub.list_shows_triage());
+    assert_eq!(
+        hub.chat_triage_counts(),
+        ChatTriageCounts {
+            all: 3,
+            unread: 2,
+            mentions: 1,
+        }
+    );
+}
+
+#[test]
+fn channels_unread_tab_keeps_only_unread_channels() {
+    let mut hub = channels_hub();
+    hub.set_chat_triage_tab(ChatTriageTab::Unread);
+    assert_eq!(hub.chat_triage_tab(), ChatTriageTab::Unread);
+    let ids: Vec<String> = hub
+        .channel_list_rows()
+        .into_iter()
+        .map(|row| row.channel_id)
+        .collect();
+    assert_eq!(ids, vec!["dev".to_string(), "ops".to_string()]);
+}

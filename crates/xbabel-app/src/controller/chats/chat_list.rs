@@ -4,15 +4,18 @@ use super::*;
 const WEB_WINDOW_SECS: i64 = 183 * 86_400;
 
 impl HubController {
-    /// Channels has a filter and no triage. Chats and Groups each keep a triage tab.
+    /// Chats, Groups, and Channels each show `All | Unread | @Mentioned`.
     pub fn list_shows_triage(&self) -> bool {
-        matches!(self.section, HubSection::Chats | HubSection::Groups)
+        matches!(
+            self.section,
+            HubSection::Chats | HubSection::Groups | HubSection::Channels
+        )
     }
 
     pub fn chat_triage_tab(&self) -> ChatTriageTab {
         match self.section {
             HubSection::Groups => self.groups_triage_tab,
-            HubSection::Channels => ChatTriageTab::All,
+            HubSection::Channels => self.channels_triage_tab,
             _ => self.chat_triage_tab,
         }
     }
@@ -20,7 +23,7 @@ impl HubController {
     pub fn set_chat_triage_tab(&mut self, tab: ChatTriageTab) {
         match self.section {
             HubSection::Groups => self.groups_triage_tab = tab,
-            HubSection::Channels => {}
+            HubSection::Channels => self.channels_triage_tab = tab,
             _ => self.chat_triage_tab = tab,
         }
     }
@@ -116,6 +119,20 @@ impl HubController {
     }
 
     pub fn chat_triage_counts(&self) -> ChatTriageCounts {
+        if self.section == HubSection::Channels {
+            let base = self.channel_query_matches();
+            return ChatTriageCounts {
+                all: base.len(),
+                unread: base
+                    .iter()
+                    .filter(|channel| channel.unread_count > 0)
+                    .count(),
+                mentions: base
+                    .iter()
+                    .filter(|channel| contains_chat_mention(&channel.latest_line))
+                    .count(),
+            };
+        }
         let icon = if self.section == HubSection::Groups {
             HubSection::Groups
         } else {
@@ -285,6 +302,27 @@ impl HubController {
 
     /// Channels rows in the active **Context**: title, **Account** badge, latest line, unread.
     pub fn channel_list_rows(&self) -> Vec<ChannelListRow> {
+        self.channel_query_matches()
+            .into_iter()
+            .filter(|channel| match self.channels_triage_tab {
+                ChatTriageTab::All => true,
+                ChatTriageTab::Unread => channel.unread_count > 0,
+                ChatTriageTab::Mentions => contains_chat_mention(&channel.latest_line),
+            })
+            .map(|channel| ChannelListRow {
+                channel_id: channel.id.clone(),
+                title: channel.title.clone(),
+                account_badge: self.account_display_name(&channel.account_id),
+                image: self.resolve_channel_image(channel),
+                latest_line: channel.latest_line.clone(),
+                unread_count: channel.unread_count,
+                selected: self.selected_conversation_id() == Some(channel.id.as_str()),
+            })
+            .collect()
+    }
+
+    /// **Channel**s of the active **Context** that match the Channels filter text.
+    fn channel_query_matches(&self) -> Vec<&ChannelSummary> {
         let needle = self
             .stream
             .filter_of(HubSection::Channels)
@@ -300,15 +338,6 @@ impl HubController {
                         .account_display_name(&channel.account_id)
                         .to_lowercase()
                         .contains(&needle)
-            })
-            .map(|channel| ChannelListRow {
-                channel_id: channel.id.clone(),
-                title: channel.title.clone(),
-                account_badge: self.account_display_name(&channel.account_id),
-                image: self.resolve_channel_image(channel),
-                latest_line: channel.latest_line.clone(),
-                unread_count: channel.unread_count,
-                selected: self.selected_conversation_id() == Some(channel.id.as_str()),
             })
             .collect()
     }
