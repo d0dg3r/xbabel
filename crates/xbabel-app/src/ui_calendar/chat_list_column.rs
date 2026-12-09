@@ -289,13 +289,13 @@ impl XbabelHubView {
                     .p(px(6.))
                     .gap(px(2.))
                     .child(self.render_session_starts("chat-session", cx))
-                    .children(self.hub.shown_status_error().map(|err| {
+                    .children(self.hub.shown_status_error().map(|sentence| {
                         div()
                             .px(px(8.))
                             .py(px(4.))
                             .text_xs()
                             .text_color(surface_rgba(error.color))
-                            .child(self.hub.settings_shown_message(err))
+                            .child(sentence)
                     }))
                     .when(list_empty, |el| {
                         let empty_label = if filter_active {

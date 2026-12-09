@@ -655,11 +655,6 @@ impl HubController {
         self.directory_search_error.as_deref()
     }
 
-    /// Calls and Chats show a directory search failure ahead of an inbox error.
-    pub fn shown_status_error(&self) -> Option<&str> {
-        self.directory_search_error().or(self.chat_error())
-    }
-
     /// The one-second tick refreshes the stream. It does not see a page number.
     pub fn refresh_stream(&mut self, local_hour: u8) -> bool {
         self.apply_background_inbox_refresh(local_hour)

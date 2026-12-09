@@ -292,6 +292,7 @@ pub struct HubController {
     presence_providers: Vec<Box<dyn PresenceProvider>>,
     chat_error: Option<String>,
     directory_search_error: Option<String>,
+    status_error_origin: chats::StatusErrorOrigin,
     open_thread: Option<OpenThread>,
     live_conversation_lines: HashMap<String, Vec<ChatLine>>,
     /// The **MeetingChat** of the live Jitsi **Call**; in memory only, never stored.
@@ -629,6 +630,7 @@ impl HubController {
             presence_providers: Vec::new(),
             chat_error: None,
             directory_search_error: None,
+            status_error_origin: chats::StatusErrorOrigin::default(),
             open_thread: None,
             live_conversation_lines: HashMap::new(),
             jitsi_meeting_chat: None,
