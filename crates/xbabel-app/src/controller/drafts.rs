@@ -531,6 +531,23 @@ mod tests {
     }
 
     #[test]
+    fn drafts_rail_badge_counts_pending_drafts_of_the_active_context() {
+        let mut hub = boot_with_drafts(&[
+            sample_draft("draft-work-a", ContextKind::Work, "A"),
+            sample_draft("draft-work-b", ContextKind::Work, "B"),
+            sample_draft("draft-personal", ContextKind::Personal, "P"),
+        ]);
+        hub.set_context_filter(ContextFilter::Work);
+
+        let drafts = hub
+            .area_rail()
+            .into_iter()
+            .find(|entry| entry.section == HubSection::Drafts)
+            .expect("drafts rail");
+        assert_eq!(drafts.unread_count, Some(2));
+    }
+
+    #[test]
     fn discard_draft_removes_it_from_active_context_list() {
         let mut hub = boot_with_drafts(&[
             sample_draft("draft-keep", ContextKind::Work, "keep"),

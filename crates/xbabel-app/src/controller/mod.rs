@@ -799,19 +799,7 @@ impl HubController {
         let rows_badge = |section| u32::try_from(self.unread_rows_in(section)).unwrap_or(u32::MAX);
         let chats_unread = rows_badge(HubSection::Chats);
         let groups_unread = rows_badge(HubSection::Groups);
-        let channel_unreads: Vec<(ContextKind, u32)> = self
-            .cached_channels
-            .iter()
-            .map(|channel| {
-                (
-                    self.context_of_account(&channel.account_id),
-                    channel.unread_count,
-                )
-            })
-            .collect();
-        let channels_unread =
-            self.stream
-                .unread_sum(HubSection::Channels, std::iter::empty(), &channel_unreads);
+        let channels_unread = rows_badge(HubSection::Channels);
         let pending_drafts = self.drafts_badge_count().unwrap_or(0) as u32;
         [
             ("nav-today", RailIcon::Today, HubSection::Today, '1'),

@@ -95,3 +95,17 @@ fn groups_rail_badge_equals_the_groups_header_count() {
     assert_eq!(hub.chat_list_header().unread_rows, 1);
     assert_eq!(rail_badge(&hub, HubSection::Groups), Some(1));
 }
+
+#[test]
+fn channels_rail_badge_equals_the_channels_header_count() {
+    let mut hub = hub_with_mixed_unread();
+    hub.set_section(HubSection::Channels);
+    assert_eq!(hub.chat_list_header().unread_rows, 2);
+    assert_eq!(rail_badge(&hub, HubSection::Channels), Some(2));
+}
+
+#[test]
+fn calls_rail_entry_carries_no_badge_beside_unread_rows() {
+    let hub = hub_with_mixed_unread();
+    assert_eq!(rail_badge(&hub, HubSection::Calls), None);
+}
