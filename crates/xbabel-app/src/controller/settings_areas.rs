@@ -742,18 +742,25 @@ mod tests {
     }
 
     #[test]
-    fn german_search_for_sprache_hits_the_language_field() {
+    fn german_search_for_sprache_hits_the_interface_and_transcript_language() {
         let store = SqliteHubStore::open_in_memory().expect("store");
         let mut hub = HubController::boot(HubConfig::default(), Box::new(store)).expect("boot");
         hub.resolve_interface_language("de");
         hub.set_settings_search_query("sprache");
+        let fields: Vec<_> = hub
+            .settings_search_hits()
+            .into_iter()
+            .map(|hit| (hit.area, hit.field))
+            .collect();
         assert_eq!(
-            hub.settings_search_hits(),
-            vec![SettingsSearchHit {
-                area: SettingsArea::Hub,
-                field: Some(SettingsField::InterfaceLanguage),
-                label: "Sprache".into(),
-            }]
+            fields,
+            vec![
+                (SettingsArea::Hub, Some(SettingsField::InterfaceLanguage)),
+                (
+                    SettingsArea::Transcription,
+                    Some(SettingsField::TranscriptionLanguage)
+                ),
+            ]
         );
     }
 

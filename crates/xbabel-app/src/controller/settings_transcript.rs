@@ -9,7 +9,6 @@ mod model_files;
 mod run_settings;
 pub(crate) use model_files::TranscriptModels;
 pub use model_files::TranscriptPick;
-pub use run_settings::{TranscriptCompute, TranscriptLanguage};
 
 impl HubController {
     /// The «Transkription» switch. A fresh **Hub** reports off.
