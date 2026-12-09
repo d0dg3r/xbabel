@@ -153,13 +153,14 @@ impl HubController {
             .and_then(|capture| capture.whole_call.as_mut())
     }
 
-    /// A new line in a **Conversation**: a reply to the request when it is in the **Call**'s
-    /// **Conversation**, came after the request, and is a whole word from the lists.
+    /// A new line in a **Conversation** or **MeetingChat**: a reply to the request when it is in
+    /// the chat of the **Call**, came after the request, and is a whole word from the lists.
+    /// `received_epoch_secs` is `None` when the **Provider** gives no time (Jitsi).
     pub(crate) fn note_transcript_consent_reply(
         &mut self,
         conversation_id: &str,
         line: &ChatLine,
-        received_epoch_secs: i64,
+        received_epoch_secs: Option<i64>,
     ) {
         if line.from_self
             || self
@@ -187,7 +188,7 @@ impl HubController {
         };
         consent.answer = answer;
         consent.way = Some(TranscriptConsentWay::Reply);
-        consent.answered_epoch_secs = Some(received_epoch_secs);
+        consent.answered_epoch_secs = received_epoch_secs;
         self.sync_remote_transcript_capture();
     }
 
@@ -224,5 +225,7 @@ impl HubController {
     }
 }
 
+#[cfg(test)]
+mod meeting_tests;
 #[cfg(test)]
 mod tests;

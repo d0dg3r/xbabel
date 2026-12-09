@@ -77,6 +77,7 @@ impl HubController {
         chat.latest_line = line.body.clone();
         chat.latest_from_self = line.from_self;
         let id = chat.id.clone();
+        self.note_transcript_consent_reply(&id, &line, None);
         if let Some(thread) = self
             .open_thread
             .as_mut()

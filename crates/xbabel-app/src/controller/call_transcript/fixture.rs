@@ -128,6 +128,8 @@ pub(crate) struct InCall {
     /// The remote side of the **Call**.
     pub(crate) remote: Arc<Mutex<TapLog>>,
     pub(crate) account_id: AccountId,
+    /// What the Jitsi stand-in posted into the **MeetingChat**.
+    pub(crate) meeting_chat: Arc<Mutex<Vec<String>>>,
     pub(crate) _models: tempfile::TempDir,
 }
 
@@ -191,6 +193,7 @@ pub(crate) fn in_call(transcriber: StandInTranscriber) -> InCall {
         tap,
         remote,
         account_id,
+        meeting_chat: Arc::default(),
         _models: models,
     }
 }
@@ -243,6 +246,7 @@ pub(crate) fn one_to_one(transcriber: impl Transcriber + 'static) -> InCall {
         tap,
         remote,
         account_id,
+        meeting_chat: Arc::default(),
         _models: models,
     }
 }
@@ -289,4 +293,104 @@ pub(crate) fn speak_and_hang_up(call: &mut InCall) {
     call.hub.toggle_call_transcript();
     call.tap.lock().unwrap().samples = vec![100; 16_000];
     call.hub.hangup_call(&call.account_id).expect("hangup");
+}
+
+/// The Jitsi `CallProvider` stand-in: connected, and records what it posts into the
+/// **MeetingChat**.
+struct JitsiMeeting {
+    account_id: AccountId,
+    meeting_chat: Arc<Mutex<Vec<String>>>,
+}
+
+impl CallProvider for JitsiMeeting {
+    fn account_id(&self) -> &AccountId {
+        &self.account_id
+    }
+
+    fn call_state(&self) -> Option<CallState> {
+        Some(CallState::Connected)
+    }
+
+    fn place_call(&mut self, _conversation_id: &str) -> Result<(), ProviderError> {
+        Err(ProviderError::unsupported("place_call"))
+    }
+
+    fn answer(&mut self) -> Result<(), ProviderError> {
+        Err(ProviderError::unsupported("answer"))
+    }
+
+    fn reject(&mut self) -> Result<(), ProviderError> {
+        Err(ProviderError::unsupported("reject"))
+    }
+
+    fn hangup(&mut self) -> Result<(), ProviderError> {
+        Ok(())
+    }
+
+    fn set_muted(&mut self, _muted: bool) -> Result<(), ProviderError> {
+        Ok(())
+    }
+
+    fn send_meeting_chat(&mut self, text: &str) -> Result<(), ProviderError> {
+        self.meeting_chat.lock().unwrap().push(text.to_string());
+        Ok(())
+    }
+}
+
+/// As [`in_call`], but a connected Jitsi meeting whose **Provider** reports `people` as
+/// **Call** tiles (`(endpoint, name)`), with its **MeetingChat**.
+pub(crate) fn jitsi_meeting(
+    transcriber: impl Transcriber + 'static,
+    people: &[(&str, &str)],
+) -> InCall {
+    let account_id = jitsi_hub_account_id();
+    let (mut hub, tap, remote, models) = transcribing_hub(work_config(&work()), transcriber);
+    let meeting_chat = Arc::new(Mutex::new(Vec::new()));
+    hub.attach_call_provider(Box::new(JitsiMeeting {
+        account_id: account_id.clone(),
+        meeting_chat: Arc::clone(&meeting_chat),
+    }));
+    hub.apply_call_event(
+        account_id.clone(),
+        xbabel_core::CallEvent::State(CallState::Connected),
+    );
+    let mut call = InCall {
+        hub,
+        tap,
+        remote,
+        account_id,
+        meeting_chat,
+        _models: models,
+    };
+    report_tiles(&mut call, people);
+    call
+}
+
+/// The Jitsi **Provider** reports these **Participant**s as tiles, in this order.
+pub(crate) fn report_tiles(call: &mut InCall, people: &[(&str, &str)]) {
+    let tiles = people
+        .iter()
+        .map(|(id, name)| CallTile {
+            participant: Participant {
+                id: (*id).into(),
+                display_name: (*name).into(),
+                email: None,
+            },
+        })
+        .collect();
+    call.hub.apply_call_event(
+        call.account_id.clone(),
+        xbabel_core::CallEvent::Media(xbabel_core::CallMediaSurface {
+            tiles,
+            shared_screen: None,
+        }),
+    );
+}
+
+/// `endpoint` writes `text` into the **MeetingChat** of the Jitsi **Call**.
+pub(crate) fn meeting_writes(call: &mut InCall, endpoint: &str, text: &str) {
+    let mut line = ChatLine::plain(format!("jitsi-chat-{endpoint}-{text}"), text);
+    line.sender_id = Some(endpoint.into());
+    call.hub
+        .apply_call_event(call.account_id.clone(), xbabel_core::CallEvent::MeetingChat(line));
 }

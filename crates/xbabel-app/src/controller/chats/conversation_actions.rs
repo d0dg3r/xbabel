@@ -46,7 +46,7 @@ impl HubController {
             self.note_transcript_consent_reply(
                 conversation_id,
                 reply,
-                event.received_at.timestamp(),
+                Some(event.received_at.timestamp()),
             );
         }
         if event.kind == EventKind::NewMessage && is_new_message {
