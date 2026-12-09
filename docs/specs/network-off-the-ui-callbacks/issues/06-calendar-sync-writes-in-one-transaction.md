@@ -6,7 +6,7 @@
 
 **Touches:** `crates/xbabel-store/src/lib.rs`, `crates/xbabel-store/src/sqlite.rs`, `crates/xbabel-store/tests/`, `crates/xbabel-app/src/controller/settings.rs`, `crates/xbabel-app/src/controller/tests/`
 
-**Status:** ready-for-agent
+**Status:** claimed
 
 - [ ] **xbabel-store**: a batch upsert of **UnifiedEvent**s stores every event, and a batch whose write fails part-way leaves none of its events stored.
 - [ ] **Hub**: applying a calendar sync result stores its events through the batch write; the Calendar shows them as before.
