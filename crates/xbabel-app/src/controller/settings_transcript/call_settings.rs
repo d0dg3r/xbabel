@@ -41,4 +41,20 @@ impl HubController {
         self.config.transcription.start_mode = stored;
         self.persist_config()
     }
+
+    /// «Rückfall auf eigene Stimme»: while *Whole call* is not allowed, the microphone still
+    /// counts. A fresh **Hub** reports on.
+    pub fn transcript_own_voice_fallback(&self) -> bool {
+        self.config.transcription.own_voice_fallback.unwrap_or(true)
+    }
+
+    /// Stores «Rückfall auf eigene Stimme» at once.
+    pub fn set_transcript_own_voice_fallback(&mut self, on: bool) -> Result<(), StoreError> {
+        let stored = (!on).then_some(false);
+        if self.config.transcription.own_voice_fallback == stored {
+            return Ok(());
+        }
+        self.config.transcription.own_voice_fallback = stored;
+        self.persist_config()
+    }
 }

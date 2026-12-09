@@ -15,6 +15,10 @@ struct Capture {
     call_started_epoch_secs: Option<i64>,
     /// *Whole call* was chosen: the consent of each remote **Participant**.
     whole_call: Option<consent::WholeCall>,
+    /// When the microphone counts, in ms on the capture clock; an open end runs on. Without
+    /// «Rückfall auf eigene Stimme» *Whole call* counts it only while every remote
+    /// **Participant** agreed.
+    own_windows: Vec<(u64, Option<u64>)>,
 }
 
 type JobOutcome = Arc<Mutex<Option<Result<Vec<TranscriptSegment>, String>>>>;
@@ -134,9 +138,11 @@ impl HubController {
                 .unwrap_or_default(),
             call_started_epoch_secs: self.call.call_started_epoch_secs,
             whole_call,
+            own_windows: Vec::new(),
         });
         drop(self.call_transcripts.remote_tap.take());
         self.call_transcripts.tap.start();
+        self.sync_remote_transcript_capture();
     }
 
     /// The **Call** ended: the capture goes to a speech run off the **Hub** tick.
@@ -146,7 +152,7 @@ impl HubController {
         };
         self.call_transcripts.tap.stop();
         self.call_transcripts.remote_tap.stop();
-        let own = self.call_transcripts.tap.take();
+        let own = own_voice_in_windows(self.call_transcripts.tap.take(), &call.own_windows);
         let remote = self.call_transcripts.remote_tap.take();
         let model = self.transcript_model();
         if (own.is_empty() && remote.is_empty())
@@ -356,6 +362,27 @@ impl HubController {
     pub(crate) fn use_transcriber(&mut self, transcriber: Arc<dyn Transcriber>) {
         self.call_transcripts.transcriber = transcriber;
     }
+}
+
+/// The microphone samples inside `windows`, silence outside; nothing when it never counted.
+fn own_voice_in_windows(mut samples: Vec<i16>, windows: &[(u64, Option<u64>)]) -> Vec<i16> {
+    if windows.is_empty() {
+        return Vec::new();
+    }
+    let index = |ms: u64| usize::try_from(ms * 16).unwrap_or(usize::MAX);
+    let mut counted = vec![false; samples.len()];
+    for (from, to) in windows {
+        let end = to.map_or(samples.len(), index).min(samples.len());
+        for flag in counted.iter_mut().take(end).skip(index(*from)) {
+            *flag = true;
+        }
+    }
+    for (sample, counted) in samples.iter_mut().zip(counted) {
+        if !counted {
+            *sample = 0;
+        }
+    }
+    samples
 }
 
 /// Runs the speech model once per side and merges the lines by their time from the start of

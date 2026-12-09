@@ -360,14 +360,25 @@ impl HubController {
         }
     }
 
-    /// The remote side runs exactly while every remote **Participant** agreed.
-    fn sync_remote_transcript_capture(&mut self) {
-        let allowed = self
-            .call_transcripts
-            .capture
+    /// The remote side runs exactly while every remote **Participant** agreed. The microphone
+    /// counts with *Own voice*, with «Rückfall auf eigene Stimme», or while the remote side runs.
+    pub(super) fn sync_remote_transcript_capture(&mut self) {
+        let position = self.call_transcripts.tap.position_ms();
+        let fallback = self.transcript_own_voice_fallback();
+        let Some(capture) = self.call_transcripts.capture.as_mut() else {
+            return;
+        };
+        let allowed = capture
+            .whole_call
             .as_ref()
-            .and_then(|capture| capture.whole_call.as_ref())
             .is_some_and(WholeCall::allows_remote);
+        let own = capture.whole_call.is_none() || fallback || allowed;
+        let open = capture.own_windows.last_mut().filter(|(_, end)| end.is_none());
+        match (own, open) {
+            (true, None) => capture.own_windows.push((position, None)),
+            (false, Some(window)) => window.1 = Some(position),
+            _ => {}
+        }
         if allowed {
             self.call_transcripts.remote_tap.start();
         } else {

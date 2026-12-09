@@ -119,3 +119,10 @@ fn start_mode_eigene_stimme_starts_the_microphone_tap_when_the_call_starts() {
     call.hub.poll_call_transcripts();
     assert!(call.tap.lock().unwrap().on);
 }
+
+#[test]
+fn start_mode_aus_leaves_the_microphone_tap_off_when_the_call_starts() {
+    let mut call = in_call(ungated());
+    call.hub.poll_call_transcripts();
+    assert!(!call.tap.lock().unwrap().on);
+}

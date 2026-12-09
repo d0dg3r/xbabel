@@ -212,3 +212,18 @@ fn start_mode_ganzer_call_prepares_the_request_without_sending_it() {
         .and_then(|view| view.preview);
     assert!(preview.is_some() && sent_lines(&call).is_empty());
 }
+
+#[test]
+fn without_the_own_voice_fallback_a_call_nobody_agreed_to_writes_no_transcript() {
+    let mut call = one_to_one(SampleEcho);
+    call.hub
+        .set_transcript_own_voice_fallback(false)
+        .expect("fallback off");
+    asked(&mut call);
+    call.tap.lock().unwrap().samples = vec![7; 16_000];
+    call.hub.hangup_call(&call.account_id).expect("hangup");
+    assert_eq!(
+        call.hub.conversation_transcripts(ADA_CHAT),
+        ConversationTranscripts::default()
+    );
+}
