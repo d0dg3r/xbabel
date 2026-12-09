@@ -52,6 +52,14 @@ fn ja_after_the_request_starts_the_remote_capture() {
 }
 
 #[test]
+fn another_chat_members_ok_does_not_start_the_remote_capture() {
+    let mut call = one_to_one(ungated());
+    asked(&mut call);
+    chat_member_writes(&mut call, "m-1", Some("8:orgid:bob"), "ok");
+    assert!(!call.remote.lock().unwrap().on);
+}
+
+#[test]
 fn nein_after_the_request_does_not_start_the_remote_capture() {
     let mut call = one_to_one(ungated());
     asked(&mut call);

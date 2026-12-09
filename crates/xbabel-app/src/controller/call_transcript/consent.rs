@@ -217,7 +217,9 @@ impl HubController {
         if sender.is_some_and(|id| whole_call.unasked.iter().any(|unasked| unasked == id)) {
             return;
         }
-        let single = whole_call.consents.len() == 1;
+        // A lone **Participant** also answers through a reply that names no sender; a reply from
+        // another member of the chat never counts.
+        let single = whole_call.consents.len() == 1 && sender.is_none();
         let Some(consent) = whole_call
             .consents
             .iter_mut()
