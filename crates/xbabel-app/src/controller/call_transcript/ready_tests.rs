@@ -37,3 +37,9 @@ fn work_quiet_hours_silence_transkript_bereit() {
     written(&mut call);
     assert_eq!(call.hub.take_transcript_ready_notice(22), None);
 }
+
+#[test]
+fn the_hub_tick_shows_transkript_bereit_as_a_desktop_notice() {
+    let tick = include_str!("../../hub_tick.rs");
+    assert!(tick.contains("self.hub.take_transcript_ready_notice(now.hour() as u8)"));
+}

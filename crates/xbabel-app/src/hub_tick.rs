@@ -27,6 +27,12 @@ impl XbabelHubView {
         repaint_hub_window |= self.poll_jitsi_call();
         repaint_hub_window |= self.poll_call_rings(now.hour() as u8);
         repaint_hub_window |= self.hub.poll_call_transcripts();
+        if let Some(notice) = self.hub.take_transcript_ready_notice(now.hour() as u8) {
+            let _ = notify_rust::Notification::new()
+                .summary(&notice.summary)
+                .body(&notice.body)
+                .show();
+        }
         repaint_hub_window |= self.hub.poll_transcript_models();
         self.poll_background_avatars(cx);
         if inbox_changed || directory_changed || presence_changed || media_changed {
