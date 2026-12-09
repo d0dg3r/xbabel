@@ -26,6 +26,8 @@ pub(crate) struct TranscriptModels {
     /// The model folder when the configuration names none.
     default_folder: PathBuf,
     downloads: HashMap<TranscriptModel, Download>,
+    /// Why the last download did not start, in the **InterfaceLanguage** of that moment.
+    notice: Option<String>,
 }
 
 impl TranscriptModels {
@@ -38,6 +40,7 @@ impl TranscriptModels {
             downloader: Arc::new(xbabel_transcribe::HttpModelDownloader),
             default_folder: default_folder(),
             downloads: HashMap::new(),
+            notice: None,
         }
     }
 
@@ -86,6 +89,10 @@ impl HubController {
             return;
         }
         let folder = self.transcript_model_folder();
+        self.transcript_models.notice = self.transcript_download_refusal(model, &folder);
+        if self.transcript_models.notice.is_some() {
+            return;
+        }
         let download = Download {
             progress: Arc::default(),
             cancel: Arc::default(),
@@ -116,6 +123,29 @@ impl HubController {
         if spawned.is_ok() {
             self.transcript_models.downloads.insert(model, download);
         }
+    }
+
+    /// Why a download of `model` into `folder` would fail before it starts: no room.
+    fn transcript_download_refusal(&self, model: TranscriptModel, folder: &Path) -> Option<String> {
+        let free = self.transcript_models.computer.free_bytes(folder)?;
+        let needed = u64::from(model.size_mb()) * 1_000_000;
+        if free >= needed {
+            return None;
+        }
+        let (free_mb, needed_mb) = (free / 1_000_000, model.size_mb());
+        Some(match self.interface_language {
+            InterfaceLanguage::German => format!(
+                "Zu wenig Platz im Modellordner: {free_mb} MB frei, {needed_mb} MB nötig."
+            ),
+            InterfaceLanguage::English => format!(
+                "Not enough room in the model folder: {free_mb} MB free, {needed_mb} MB needed."
+            ),
+        })
+    }
+
+    /// Why the last «Herunterladen» did not start.
+    pub fn transcript_model_notice(&self) -> Option<String> {
+        self.transcript_models.notice.clone()
     }
 
     /// «Abbrechen»: stops the download of `model`; its thread deletes the `.part` file.

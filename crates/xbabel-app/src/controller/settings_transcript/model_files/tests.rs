@@ -179,3 +179,16 @@ fn cancel_removes_the_part_file() {
     let part = download.folder.path().join("ggml-small-q5_1.bin.part");
     assert!(!part.exists());
 }
+
+#[test]
+fn a_folder_without_room_refuses_the_download_with_a_message() {
+    let computer = StandInComputer {
+        free_bytes: 1_000_000,
+        ..roomy_computer()
+    };
+    let download = download_of(SMALL_Q5_1_SHA256, computer);
+    assert_eq!(
+        download.hub.transcript_model_notice().as_deref(),
+        Some("Zu wenig Platz im Modellordner: 1 MB frei, 190 MB nötig.")
+    );
+}
