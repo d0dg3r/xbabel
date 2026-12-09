@@ -78,6 +78,11 @@ fn org_hub_with_live_publisher(
     hub.apply_org_library_chat(
         TeamsOrgLibraryChat::connected(work, Vec::new()).with_presence_publisher(publisher),
     );
+    let deadline = std::time::Instant::now() + std::time::Duration::from_secs(5);
+    while !hub.take_own_presence_reads() {
+        assert!(std::time::Instant::now() < deadline, "own Presence read");
+        std::thread::sleep(std::time::Duration::from_millis(5));
+    }
     (hub, sent, runtime)
 }
 

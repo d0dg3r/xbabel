@@ -757,4 +757,5 @@ mod open_conversation;
 mod open_conversation_2;
 mod open_conversation_3;
 mod personal_call_rings;
+mod own_org_presence;
 mod presence_publication;
