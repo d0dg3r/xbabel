@@ -7,7 +7,7 @@ use xbabel_transcribe::{ModelStatus, TranscriptModel};
 
 mod model_files;
 pub(crate) use model_files::TranscriptModels;
-pub use model_files::{TranscriptModelAction, TranscriptPick};
+pub use model_files::TranscriptPick;
 
 impl HubController {
     /// The «Transkription» switch. A fresh **Hub** reports off.

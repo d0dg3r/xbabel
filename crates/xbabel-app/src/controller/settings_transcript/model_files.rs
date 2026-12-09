@@ -34,6 +34,9 @@ impl TranscriptPick {
     }
 }
 
+/// Model files a move put in place, with their digests; `None` until the move is done.
+type MovedModels = Arc<Mutex<Option<Vec<(PathBuf, String)>>>>;
+
 /// One download on its own thread.
 struct Download {
     progress: Arc<AtomicU8>,
@@ -60,7 +63,7 @@ pub(crate) struct TranscriptModels {
     /// The former model folder while «Modelle mitnehmen» is offered.
     move_from: Option<PathBuf>,
     /// Model files moved off the **Hub** tick, with their digests, once the move is done.
-    moving: Option<Arc<Mutex<Option<Vec<(PathBuf, String)>>>>>,
+    moving: Option<MovedModels>,
 }
 
 impl TranscriptModels {
