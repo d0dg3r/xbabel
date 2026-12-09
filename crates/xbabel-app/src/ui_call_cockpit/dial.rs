@@ -20,6 +20,15 @@ pub(crate) fn press_call_transcript(
     hub.call_transcript_control()
 }
 
+/// The cockpit «Ganzer Call» pressed: the microphone runs and the request waits for the click.
+/// Returns the consent strip to show.
+pub(crate) fn press_whole_call_transcript(
+    hub: &mut HubController,
+) -> Option<controller::TranscriptConsentView> {
+    hub.start_whole_call_transcript();
+    hub.transcript_consent_view()
+}
+
 impl XbabelHubView {
     /// The SIP/phone dial field: Enter places the **Call**.
     pub(crate) fn new_dial_input(
@@ -666,8 +675,18 @@ impl XbabelHubView {
 
 #[cfg(test)]
 mod transcript_control_tests {
-    use super::press_call_transcript;
-    use crate::controller::call_transcript_fixture::{in_call, ungated};
+    use super::{press_call_transcript, press_whole_call_transcript};
+    use crate::controller::call_transcript_fixture::{in_call, one_to_one, ungated};
+
+    #[test]
+    fn pressing_ganzer_call_in_the_cockpit_shows_the_request_before_it_is_sent() {
+        let mut call = one_to_one(ungated());
+        let view = press_whole_call_transcript(&mut call.hub).expect("consent strip");
+        assert!(
+            view.preview
+                .is_some_and(|text| text.starts_with("Arbeit möchte diesen Call"))
+        );
+    }
 
     #[test]
     fn pressing_transkript_in_the_cockpit_shows_transkript_laeuft() {

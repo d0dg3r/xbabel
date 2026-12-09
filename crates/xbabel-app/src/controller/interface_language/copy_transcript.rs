@@ -83,4 +83,45 @@ impl HubController {
              «nein» / «no» to decline."
         )
     }
+
+    /// Sends the consent request from the cockpit.
+    pub(crate) fn transcript_consent_send_label(&self) -> &'static str {
+        match self.interface_language {
+            InterfaceLanguage::German => "Anfrage senden",
+            InterfaceLanguage::English => "Send request",
+        }
+    }
+
+    /// Marks a **Participant** who agreed aloud.
+    pub(crate) fn transcript_consent_spoken_label(&self) -> &'static str {
+        match self.interface_language {
+            InterfaceLanguage::German => "mündlich",
+            InterfaceLanguage::English => "verbally",
+        }
+    }
+
+    /// One cockpit chip: the **Participant** and their **TranscriptConsent**.
+    pub(crate) fn transcript_consent_chip_label(
+        &self,
+        consent: &xbabel_core::TranscriptConsent,
+    ) -> String {
+        use xbabel_core::{TranscriptConsentAnswer, TranscriptConsentWay};
+        let german = self.interface_language == InterfaceLanguage::German;
+        let answer = match (consent.answer, german) {
+            (TranscriptConsentAnswer::Waiting, true) => "wartet",
+            (TranscriptConsentAnswer::Waiting, false) => "waiting",
+            (TranscriptConsentAnswer::Agreed, true) => "zugestimmt",
+            (TranscriptConsentAnswer::Agreed, false) => "agreed",
+            (TranscriptConsentAnswer::Refused, true) => "abgelehnt",
+            (TranscriptConsentAnswer::Refused, false) => "declined",
+        };
+        match consent.way {
+            Some(TranscriptConsentWay::Spoken) => format!(
+                "{} · {answer} ({})",
+                consent.display_name,
+                self.transcript_consent_spoken_label()
+            ),
+            _ => format!("{} · {answer}", consent.display_name),
+        }
+    }
 }

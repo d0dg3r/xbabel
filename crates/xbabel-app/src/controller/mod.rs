@@ -484,7 +484,7 @@ pub use call_history::CallHistoryFilter;
 #[cfg(test)]
 pub use call_sounds::CallSound;
 pub use call_sounds::{CALL_SOUND_RATE, CallSoundPlayback};
-pub use call_transcript::CallTranscriptControl;
+pub use call_transcript::{CallTranscriptControl, TranscriptConsentChip, TranscriptConsentView};
 #[cfg(test)]
 pub(crate) use call_transcript::fixture as call_transcript_fixture;
 #[cfg(test)]

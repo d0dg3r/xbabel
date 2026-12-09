@@ -24,6 +24,26 @@ impl WholeCall {
     }
 }
 
+/// One remote **Participant** in the cockpit.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct TranscriptConsentChip {
+    pub participant_id: String,
+    /// `Ada · wartet`.
+    pub label: String,
+    /// Still waiting: the «mündlich» mark is offered.
+    pub waiting: bool,
+}
+
+/// The consent strip of the cockpit while *Whole call* is chosen.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct TranscriptConsentView {
+    /// The request as it will be sent; `None` once it is sent.
+    pub preview: Option<String>,
+    pub send_label: String,
+    pub spoken_label: String,
+    pub chips: Vec<TranscriptConsentChip>,
+}
+
 /// A whole reply from the fixed word lists; anything else is no answer.
 fn answer_in_reply(body: &str) -> Option<TranscriptConsentAnswer> {
     match body.trim().to_lowercase().as_str() {
@@ -60,6 +80,31 @@ impl HubController {
             request_sent: false,
             consents,
         }));
+    }
+
+    /// The consent strip of the cockpit, while *Whole call* runs.
+    pub fn transcript_consent_view(&self) -> Option<TranscriptConsentView> {
+        let whole_call = self.call_transcripts.capture.as_ref()?.whole_call.as_ref()?;
+        let preview = if whole_call.request_sent {
+            None
+        } else {
+            self.transcript_consent_request_text()
+        };
+        let chips = whole_call
+            .consents
+            .iter()
+            .map(|consent| TranscriptConsentChip {
+                participant_id: consent.participant_id.clone(),
+                label: self.transcript_consent_chip_label(consent),
+                waiting: consent.answer == TranscriptConsentAnswer::Waiting,
+            })
+            .collect();
+        Some(TranscriptConsentView {
+            preview,
+            send_label: self.transcript_consent_send_label().into(),
+            spoken_label: self.transcript_consent_spoken_label().into(),
+            chips,
+        })
     }
 
     /// The request text for the **Call**'s **Account**, as it will be sent.
