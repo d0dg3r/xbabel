@@ -88,3 +88,18 @@ fn slack_list_row_update_time_is_the_conversation_activity_time() {
 
     assert_eq!(provider.latest_message_epoch_secs("D1"), Some(1_678_229_664));
 }
+
+#[test]
+fn slack_conversation_with_no_known_time_has_none_and_stays_listed() {
+    let server = fixture_server(
+        r#"{"ok":true,"channels":[
+          {"id":"G1","name":"ops","is_private":true}
+        ]}"#,
+    );
+    let provider = provider(&server);
+
+    let listed = provider.list_conversations().expect("list");
+
+    assert_eq!(provider.latest_message_epoch_secs("G1"), None);
+    assert!(listed.iter().any(|c| c.id == "G1"));
+}
