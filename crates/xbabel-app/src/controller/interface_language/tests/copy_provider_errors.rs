@@ -181,3 +181,22 @@ fn english_shell_shows_a_borrowed_session_the_stage_provider_cannot_show() {
         "The running session cannot be shown in the meeting window"
     );
 }
+
+/// The text `xbabel-teams` returns when an Org chat has no live history paging.
+const ORG_HISTORY_MISSING: &str = "Org-Conversation-Verlauf fehlt";
+
+#[test]
+fn german_shell_shows_a_missing_teams_chat_history_in_plain_words() {
+    assert_eq!(
+        german_hub().settings_shown_message(ORG_HISTORY_MISSING),
+        "Der Chatverlauf lässt sich ohne Verbindung zu Teams nicht laden."
+    );
+}
+
+#[test]
+fn english_shell_shows_a_missing_teams_chat_history_in_plain_words() {
+    assert_eq!(
+        english_hub().settings_shown_message(ORG_HISTORY_MISSING),
+        "The chat history cannot load without a connection to Teams."
+    );
+}

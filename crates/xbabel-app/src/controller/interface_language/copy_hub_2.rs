@@ -926,6 +926,16 @@ impl HubController {
         if message == "Die laufende Session kann nicht im Meeting-Fenster gezeigt werden" {
             return self.settings_stage_borrowed_session_unsupported();
         }
+        if message == "Org-Conversation-Verlauf fehlt" {
+            return match self.interface_language {
+                InterfaceLanguage::German => {
+                    "Der Chatverlauf lässt sich ohne Verbindung zu Teams nicht laden.".to_string()
+                }
+                InterfaceLanguage::English => {
+                    "The chat history cannot load without a connection to Teams.".to_string()
+                }
+            };
+        }
         if message == "SIP password fehlt" {
             return self.settings_sip_password_missing_runtime();
         }
