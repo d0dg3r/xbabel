@@ -204,3 +204,26 @@ fn one_account_accepting_keeps_the_choice_and_the_notice_names_the_rejecting_acc
         Some("Erreichbarkeit für «Privat» fehlgeschlagen")
     );
 }
+
+#[test]
+fn the_late_answer_of_an_older_choice_changes_neither_the_choice_nor_the_notice() {
+    let mut tray = held_tray(&[(
+        "Arbeit",
+        PresenceStatus::Available,
+        &[("Busy", 500), ("Away", 200)],
+    )]);
+    tray.choose(PresenceStatus::Busy);
+    tray.choose(PresenceStatus::Away);
+
+    tray.accounts[0].release("Busy");
+    let deadline = Instant::now() + Duration::from_secs(5);
+    while tray.accounts[0].answered() < 1 {
+        assert!(Instant::now() < deadline, "Teams never answered the first choice");
+        std::thread::sleep(Duration::from_millis(5));
+    }
+    std::thread::sleep(Duration::from_millis(20));
+    tray.hub.take_presence_choice_answers();
+
+    assert_eq!(tray.marked(), vec![PresenceStatus::Away]);
+    assert_eq!(tray.notice(), None);
+}
