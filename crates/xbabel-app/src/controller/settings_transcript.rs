@@ -5,6 +5,7 @@ use super::*;
 use xbabel_store::TranscriptModelFileConfig;
 use xbabel_transcribe::{ModelStatus, TranscriptModel};
 
+mod accounts;
 mod call_settings;
 mod fields;
 mod model_files;

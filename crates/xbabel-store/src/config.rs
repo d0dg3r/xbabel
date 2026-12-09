@@ -96,6 +96,8 @@ pub struct TranscriptionConfig {
     pub write_mode: Option<String>,
     /// «Aufbewahren» in days; `None` is «Immer».
     pub retention_days: Option<u16>,
+    /// «Pro Account»: the **Account**s that may not transcribe; every other one may.
+    pub forbidden_accounts: Vec<AccountId>,
 }
 
 /// The default model folder: the **Hub**'s user data directory, subfolder `models`.

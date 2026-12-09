@@ -105,7 +105,10 @@ impl HubController {
     /// chosen model is ready.
     pub fn call_transcript_control(&self) -> Option<CallTranscriptControl> {
         let banner = self.call.call_banner.as_ref()?;
-        if banner.state != CallState::Connected || !self.transcription_enabled() {
+        if banner.state != CallState::Connected
+            || !self.transcription_enabled()
+            || !self.transcript_account_allowed(&banner.account_id)
+        {
             return None;
         }
         let running = self.call_transcripts.capture.is_some();
@@ -253,12 +256,21 @@ impl HubController {
     /// for «Jetzt schreiben».
     pub(crate) fn drop_call_transcript(&mut self) {
         self.call_transcripts.waiting.clear();
-        if self.call_transcripts.capture.take().is_some() {
-            self.call_transcripts.tap.stop();
-            drop(self.call_transcripts.tap.take());
-            self.call_transcripts.remote_tap.stop();
-            drop(self.call_transcripts.remote_tap.take());
+        self.drop_call_capture(None);
+    }
+
+    /// Stops a running capture and drops its audio; with `account_id`, only a capture of that
+    /// **Account**.
+    pub(super) fn drop_call_capture(&mut self, account_id: Option<&AccountId>) {
+        let capture = self.call_transcripts.capture.as_ref();
+        if capture.is_none_or(|capture| account_id.is_some_and(|id| *id != capture.account_id)) {
+            return;
         }
+        self.call_transcripts.capture = None;
+        self.call_transcripts.tap.stop();
+        drop(self.call_transcripts.tap.take());
+        self.call_transcripts.remote_tap.stop();
+        drop(self.call_transcripts.remote_tap.take());
     }
 
     /// Stores finished speech runs. `true` when something visible changed.
