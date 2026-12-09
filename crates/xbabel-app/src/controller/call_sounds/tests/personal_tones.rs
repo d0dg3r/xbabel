@@ -1,5 +1,7 @@
 //! Teams Personal tones (call-tones ticket 04). The Teams Personal page plays its own
-//! **Ringtone** and ringback (live 2026-12-09), so the **Hub** asks for neither.
+//! **Ringtone** for an incoming **Call** (live 2026-12-09), so the **Hub** stays quiet there.
+//! An outgoing Personal **Call** is placed from Rust and the page plays nothing (live
+//! 2026-12-10), so the **Hub** plays the ringback.
 
 use super::*;
 use xbabel_teams::personal_call::{FakePersonalCallTransport, TeamsPersonalLibraryCall};
@@ -122,13 +124,15 @@ fn personal_reports(hub: &mut HubController, personal: &AccountId) {
 }
 
 #[test]
-fn a_ringing_outgoing_teams_personal_call_asks_for_no_ringback() {
+fn a_ringing_outgoing_teams_personal_call_asks_for_the_ringback_on_the_saved_speaker() {
     let PlacingPersonal {
         mut hub,
         personal,
         log,
         ..
     } = placing_personal_hub();
+    hub.set_hub_call_speaker(DeviceChoice::Device("spk-usb".into()))
+        .expect("save speaker");
     hub.place_call(MIA)
         .expect("Anrufen places the Personal Call");
     personal_reports(&mut hub, &personal);
@@ -137,10 +141,13 @@ fn a_ringing_outgoing_teams_personal_call_asks_for_no_ringback() {
         Some(CallState::Dialing)
     );
     assert_eq!(
-        hub.call.outgoing_call_progress,
-        Some(xbabel_core::CallProgress::Ringing)
+        log.borrow().last(),
+        Some(&Heard::Play(
+            CallSound::Ringback,
+            DeviceChoice::Device("spk-usb".into())
+        )),
+        "the page plays no ringback for a Call placed from Rust, so the Hub must"
     );
-    assert!(log.borrow().is_empty());
 }
 
 #[test]
@@ -165,10 +172,10 @@ fn a_connected_teams_personal_call_that_ends_asks_for_the_end_tone_on_the_saved_
     hub.hangup_call(&personal)
         .expect("Auflegen ends the Personal Call");
     assert_eq!(
-        log.borrow().as_slice(),
-        [Heard::Play(
+        log.borrow().last(),
+        Some(&Heard::Play(
             CallSound::EndTone,
             DeviceChoice::Device("spk-usb".into())
-        )]
+        ))
     );
 }
