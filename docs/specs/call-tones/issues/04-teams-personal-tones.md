@@ -14,3 +14,11 @@
 - [ ] A Personal **Call** the other side declines reaches the **Hub** as `Declined`, and `HubController` asks for the busy tone. If the **Provider** cannot tell a declined **Call** from a normal end, that gap is noted here and in the spec, and the spec decides how Personal gets its busy tone before this checkbox closes.
 - [ ] Personal tones play on the saved **HubCallDevices** speaker, even though the page window ignores that speaker. Tested on `HubController`.
 - [ ] **Manual:** A person hears ringback (if the **Hub** plays it), busy tone, and end tone for a Teams Personal 1:1 **Call** on the saved headset, with no doubled tone. The result is noted under `## Comments`.
+
+## Comments
+
+- 2026-12-09: First manual observation (Hyprland, PipeWire 1.6.12, default sink and saved speaker are both the Arctis Pro Wireless headset). A second Teams Personal account in Firefox called the xbabel Teams Personal **Account** and was called back; PipeWire output streams were logged once a second.
+  - The Teams Personal page (the headless Chromium of the **Account**) plays its own sounds: `Chromium | Playback` streams run while an incoming **Call** rings and while an outgoing **Call** dials and rings, and short ones around the end. They go to the default sink; whether the page would ignore a saved speaker that differs from the default could not be told on this setup.
+  - The **Hub** plays at the same time: `pw-cat` streams on the headset during ringing and around the end of each **Call**. Ringback and **Ringtone** are therefore doubled today for Teams Personal.
+  - Incoming: the **Call** rang, but Answer in xbabel brought up the page window and did not answer the **Call**. A connected incoming Personal **Call**, and so the end tone after hanging up in xbabel, could not be checked. Separate bug, not part of this ticket.
+  - Outgoing, declined in Firefox: worked; the user heard nothing wrong. Which of the page and the **Hub** played the busy sound is not distinguishable from the log alone.
