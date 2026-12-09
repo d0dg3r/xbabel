@@ -94,6 +94,13 @@ impl HubController {
         }
     }
 
+    /// Whether the shell docks the right column: on **Calendar**, while the editor is open
+    /// or a **UnifiedEvent** is selected.
+    pub fn calendar_right_column_shown(&self) -> bool {
+        self.calendar_inspector_visible()
+            && (self.calendar_editor.is_some() || self.selected_event().is_some())
+    }
+
     /// «+ New event»: the right column switches to the editor for a new **UnifiedEvent**.
     pub fn begin_new_event(&mut self) {
         self.open_calendar_editor(None, self.anchor_date());
@@ -269,6 +276,11 @@ impl HubController {
 
     pub fn calendar_editor_edit(&self) -> &'static str {
         self.phrase("Termin bearbeiten", "Edit event")
+    }
+
+    /// Heading over the target **CalendarSource** choice of a new **UnifiedEvent**.
+    pub fn calendar_editor_target_heading(&self) -> &'static str {
+        self.phrase("Kalender", "Calendar")
     }
 }
 
@@ -539,5 +551,20 @@ mod tests {
         });
         assert_eq!(hub.calendar_right_column(), CalendarRightColumn::Editor);
         assert_eq!(hub.editor_date(), Some(day(2026, 6, 15)));
+    }
+
+    #[test]
+    fn target_choice_is_headed_calendar_in_the_active_language() {
+        assert_eq!(hub_in("de").calendar_editor_target_heading(), "Kalender");
+        assert_eq!(hub_in("en").calendar_editor_target_heading(), "Calendar");
+    }
+
+    #[test]
+    fn calendar_shows_the_right_column_for_the_editor_with_nothing_selected() {
+        let mut hub = hub();
+        hub.set_section(HubSection::Calendar);
+        assert!(!hub.calendar_right_column_shown());
+        hub.begin_new_event();
+        assert!(hub.calendar_right_column_shown());
     }
 }
