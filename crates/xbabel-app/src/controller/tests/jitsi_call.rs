@@ -340,3 +340,20 @@ fn a_connected_jitsi_call_without_tiles_opens_no_teams_window() {
 
     assert_eq!(spawn.commands().len(), before);
 }
+
+#[test]
+fn a_jitsi_join_during_a_live_call_says_to_hang_up_first_in_english() {
+    let (mut hub, _log, _opened) = connected_jitsi_hub();
+    hub.set_interface_language(InterfaceLanguage::English)
+        .expect("English");
+    let mut second = jitsi_event("https://meet.jit.si/xbabel-retro");
+    second.id = "retro".into();
+    hub.cached_events.push(second);
+
+    let refused = hub.join_event_meeting("retro", 12).expect_err("refused");
+
+    assert_eq!(
+        refused.message,
+        "A Call is already live. Hang up first, then join the Jitsi meeting."
+    );
+}

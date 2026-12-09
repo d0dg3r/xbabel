@@ -74,10 +74,9 @@ impl HubController {
         password: Option<&str>,
     ) -> Result<(), ProviderError> {
         if self.active_call_media() {
-            return Err(ProviderError::new(match self.interface_language {
-                InterfaceLanguage::German => "Aktiver Call blockiert den MeetingStage-Join",
-                InterfaceLanguage::English => "An active Call blocks joining the MeetingStage",
-            }));
+            return Err(ProviderError::new(
+                self.jitsi_join_during_live_call_message(),
+            ));
         }
         let account_id = jitsi_hub_account_id();
         self.join_meeting_as_call_with(&account_id, |provider| match password {

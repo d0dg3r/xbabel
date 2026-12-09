@@ -20,10 +20,7 @@ impl HubController {
         Some(CockpitMeetingChat {
             conversation_id: chat.id.clone(),
             title: chat.title.clone(),
-            open_label: match self.interface_language {
-                InterfaceLanguage::German => "In Gruppen öffnen",
-                InterfaceLanguage::English => "Open in Groups",
-            },
+            open_label: self.jitsi_meeting_chat_open_label(),
         })
     }
 

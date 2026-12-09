@@ -253,3 +253,29 @@ fn opening_the_cockpit_entry_shows_the_meeting_chat_under_groups() {
         (HubSection::Groups, Some(id))
     );
 }
+
+#[test]
+fn the_cockpit_entry_offers_to_open_the_meeting_chat_in_english() {
+    let mut hub = connected_jitsi_call(Rc::default());
+    hub.set_interface_language(InterfaceLanguage::English)
+        .expect("English");
+
+    let entry = hub.active_call_meeting_chat().expect("cockpit entry");
+
+    assert_eq!(entry.open_label, "Open in Groups");
+}
+
+#[test]
+fn the_meeting_chat_row_names_the_jitsi_account_in_english() {
+    let mut hub = connected_jitsi_call(Rc::default());
+    hub.set_interface_language(InterfaceLanguage::English)
+        .expect("English");
+
+    let badge = hub
+        .group_list_rows()
+        .into_iter()
+        .find(|row| row.account_id == jitsi_hub_account_id())
+        .map(|row| row.account_badge);
+
+    assert_eq!(badge, Some("Jitsi".to_string()));
+}

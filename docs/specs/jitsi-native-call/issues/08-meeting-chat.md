@@ -14,3 +14,7 @@
 - [x] `ui_call_cockpit/widgets.rs` shows the chat entry point the **Hub** returned; `main.rs` wires it.
 
 **Note:** The Hub keeps the **MeetingChat** in memory only (`HubController::jitsi_meeting_chat` and `live_conversation_lines`); it is listed while it is the live **Call**'s chat and is never passed to `upsert_conversation`. Sending goes through the new `CallProvider::send_meeting_chat` (default Unsupported) rather than a new `CallCommand`, so the frozen `org_call.rs` stays unchanged. `main.rs` needed no new lines: the cockpit chat composer (`send_call_chat_text`) and `poll_jitsi_call` were already wired there; the new «In Gruppen öffnen» entry is rendered and handled in `ui_call_cockpit/widgets.rs`.
+
+## Comments
+
+- Review fix: the cockpit's «In Gruppen öffnen» / "Open in Groups" moved from `jitsi_meeting_chat.rs` into the catalog (`jitsi_meeting_chat_open_label` in `copy_jitsi.rs`); `the_cockpit_entry_offers_to_open_the_meeting_chat_in_english` locks the English path (green before the move, which changed no wording).
