@@ -794,10 +794,10 @@ impl XbabelHubView {
                                             .settings_field_label(SettingsField::BabelfishOptIn),
                                     ),
                             )
-                            .child(self.settings_choice_button(
+                            .child(self.obsidian_switch(
                                 "babelfish-toggle",
-                                self.hub.settings_switch_label(babelfish_enabled),
                                 babelfish_enabled,
+                                self.hub.settings_field_label(SettingsField::BabelfishOptIn),
                                 move |this, _, cx| {
                                     let next = !this.hub.babelfish_enabled();
                                     match this.hub.set_babelfish_enabled(next) {

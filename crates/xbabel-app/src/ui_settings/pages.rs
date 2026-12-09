@@ -256,6 +256,7 @@ impl XbabelHubView {
             )
     }
 
+    /// One on/off field: its label, then the shared switch on the right.
     fn devices_switch_row(
         &self,
         id: &'static str,
@@ -265,14 +266,12 @@ impl XbabelHubView {
         on_set: impl Fn(&mut Self, bool) + 'static,
         cx: &mut Context<Self>,
     ) -> impl IntoElement {
-        let on_label = self.hub.settings_switch_label(true).to_owned();
-        let off_label = self.hub.settings_switch_label(false).to_owned();
-        let on_set = std::rc::Rc::new(on_set);
-        let set_on = std::rc::Rc::clone(&on_set);
-        let set_off = on_set;
-        v_flex()
+        h_flex()
             .id(id)
-            .gap_2()
+            .w_full()
+            .gap_3()
+            .items_center()
+            .justify_between()
             .child(
                 div()
                     .when(marked, Self::tint_identified)
@@ -280,26 +279,11 @@ impl XbabelHubView {
                     .font_weight(FontWeight(f32::from(surface::settings_meta().weight)))
                     .text_size(px(f32::from(self.step_size(surface::ShellStep::Meta))))
                     .text_color(Self::settings_rgba(surface::settings_meta().color))
-                    .child(label),
+                    .child(label.clone()),
             )
-            .child(
-                h_flex()
-                    .gap_1()
-                    .child(self.settings_choice_button(
-                        (id, 0usize),
-                        on_label,
-                        enabled,
-                        move |this, _, _| set_on(this, true),
-                        cx,
-                    ))
-                    .child(self.settings_choice_button(
-                        (id, 1usize),
-                        off_label,
-                        !enabled,
-                        move |this, _, _| set_off(this, false),
-                        cx,
-                    )),
-            )
+            .child(self.obsidian_switch((id, 0usize), enabled, label, move |this, _, _| {
+                on_set(this, !enabled)
+            }, cx))
     }
 
     pub(super) fn hub_call_devices_settings_card(
@@ -699,7 +683,7 @@ impl XbabelHubView {
             .child(self.transcript_storage_rows(identified, cx))
     }
 
-    /// «Pro Account»: per **Account** its name with «Ein» / «Aus».
+    /// «Pro Account»: per **Account** its name with the shared switch.
     fn transcript_accounts_rows(
         &self,
         identified: Option<SettingsField>,
@@ -721,23 +705,22 @@ impl XbabelHubView {
             .into_iter()
             .enumerate()
             .map(|(index, (account_id, name, allowed))| {
-                let buttons = [true, false].map(|allow| {
-                    let account_id = account_id.clone();
-                    self.settings_choice_button(
-                        ("transcription-account", index * 2 + usize::from(!allow)),
-                        self.hub.settings_switch_label(allow).to_owned(),
-                        allowed == allow,
-                        move |this, _, _| {
-                            let _ = this.hub.set_transcript_account_allowed(&account_id, allow);
-                        },
-                        cx,
-                    )
-                });
+                let switch = self.obsidian_switch(
+                    ("transcription-account", index),
+                    allowed,
+                    name.clone(),
+                    move |this, _, _| {
+                        let _ = this.hub.set_transcript_account_allowed(&account_id, !allowed);
+                    },
+                    cx,
+                );
                 h_flex()
+                    .w_full()
                     .gap_2()
                     .items_center()
+                    .justify_between()
                     .child(meta(false, name))
-                    .children(buttons)
+                    .child(switch)
             })
             .collect();
         v_flex()

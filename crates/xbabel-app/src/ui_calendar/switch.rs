@@ -5,8 +5,7 @@ use super::*;
 
 impl XbabelHubView {
     /// A track with a sliding thumb; `label` is the tooltip and keeps the setting named.
-    // First caller: obsidian-craft-pass-2 ticket 12 (Settings on/off choices).
-    #[allow(dead_code)]
+    /// Every on/off choice in **Settings** draws through it.
     pub(crate) fn obsidian_switch<V>(
         &self,
         id: impl Into<ElementId>,
@@ -26,6 +25,7 @@ impl XbabelHubView {
         };
         let rest = surface::switch_paint(state, surface::ControlInteraction::Rest);
         let hover = surface::switch_paint(state, surface::ControlInteraction::Hover);
+        let focus = surface::switch_paint(state, surface::ControlInteraction::Focus);
         let tooltip: SharedString = label.into();
         div()
             .id(id.into())
@@ -41,6 +41,12 @@ impl XbabelHubView {
             .border_1()
             .border_color(surface_rgba(rest.border))
             .cursor_pointer()
+            // A tab stop: keyboard focus draws the accent ring, Enter / Space click it.
+            .tab_index(0)
+            .focus_visible(move |s| match focus.focus_ring {
+                Some(ring) => s.border_color(surface_rgba(ring)),
+                None => s,
+            })
             .hover(move |s| {
                 s.bg(surface_rgba(hover.track_bg))
                     .border_color(surface_rgba(hover.border))

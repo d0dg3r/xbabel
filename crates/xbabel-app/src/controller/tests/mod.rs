@@ -851,6 +851,7 @@ mod palette_shell;
 mod people;
 mod plugin;
 mod settings;
+mod settings_shell;
 mod slack;
 mod stage;
 mod status_error;

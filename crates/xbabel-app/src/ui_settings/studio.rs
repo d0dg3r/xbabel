@@ -608,14 +608,15 @@ impl XbabelHubView {
                                     .p_2()
                                     .rounded_md()
                                     .bg(Self::settings_rgba(surface::settings_card()))
-                                    .child(div().font_family(surface::settings_body().family).font_weight(FontWeight(f32::from(surface::settings_body().weight))).text_size(px(f32::from(self.step_size(surface::ShellStep::Body)))).text_color(Self::settings_rgba(surface::settings_body().color)).child(label))
+                                    .child(div().font_family(surface::settings_body().family).font_weight(FontWeight(f32::from(surface::settings_body().weight))).text_size(px(f32::from(self.step_size(surface::ShellStep::Body)))).text_color(Self::settings_rgba(surface::settings_body().color)).child(label.clone()))
                                     .child(
                                         h_flex()
                                             .gap_2()
-                                            .child(self.settings_choice_button(
+                                            .items_center()
+                                            .child(self.obsidian_switch(
                                                 ("chat-toggle", idx),
-                                                self.hub.settings_switch_label(enabled),
                                                 enabled,
+                                                label.clone(),
                                                 move |this, _, cx| {
                                                     let result = match kind_toggle.as_str() {
                                                         "matrix" => this
