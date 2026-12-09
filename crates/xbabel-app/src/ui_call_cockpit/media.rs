@@ -954,97 +954,90 @@ impl XbabelHubView {
                         }
                     }
                     MediaStageSection::CameraTileGrid => {
-                        stage = stage.child(
-                            h_flex()
-                                .id("call-tile-grid")
-                                .flex_1()
-                                .flex_wrap()
-                                .gap_3()
-                                .children(vm.remote_tiles.iter().map(|tile| {
-                                    let tile_image = self.call_pictures.live(&tile.video_key, now);
-                                    let has_live_video = tile_image.is_some();
-                                    let monogram = call_participant_monogram(&tile.display_name);
-                                    let frame = remote_tile_frame(tile);
-                                    div()
-                                        .relative()
-                                        .flex_1()
-                                        .min_w(px(240.))
-                                        .min_h(px(160.))
-                                        .rounded_lg()
-                                        .overflow_hidden()
-                                        .bg(surface_rgba(calls_surface.tile_bg))
-                                        .border_1()
-                                        .border_color(if frame.speaker_outline {
-                                            speaker_border
-                                        } else {
-                                            border_subtle
-                                        })
-                                        .child(if let Some(image) = tile_image {
-                                            img(ImageSource::Render(image))
-                                                .size_full()
-                                                .object_fit(ObjectFit::Cover)
-                                                .into_any_element()
-                                        } else {
-                                            div()
-                                                .size_full()
-                                                .flex()
-                                                .items_center()
-                                                .justify_center()
-                                                .child(crate::ui_calendar::obsidian_avatar(
-                                                    crate::ui_calendar::ObsidianAvatarProps {
-                                                        image: tile.image.as_deref(),
-                                                        initials: monogram,
-                                                        shape: surface::AvatarShape::Circle,
-                                                        size: px(64.),
-                                                        text_size: px(22.),
-                                                        bg_override: Some(avatar_bg),
-                                                        border_override: Some(avatar_border),
-                                                        text_color_override: Some(icon_primary),
-                                                    },
-                                                ))
-                                                .into_any_element()
-                                        })
-                                        .child(
-                                            h_flex()
-                                                .absolute()
-                                                .left_2()
-                                                .bottom_2()
-                                                .items_center()
-                                                .gap_1p5()
-                                                .px_2p5()
-                                                .py_1()
-                                                .rounded_full()
-                                                .bg(surface_rgba(calls_surface.overlay_chip_bg))
-                                                .border_1()
-                                                .border_color(border_subtle)
-                                                .child(
-                                                    div()
-                                                        .size(px(6.))
-                                                        .flex_none()
-                                                        .rounded_full()
-                                                        .bg(if has_live_video {
-                                                            live_status_dot
-                                                        } else {
-                                                            off_status_dot
-                                                        }),
-                                                )
-                                                .when(frame.mic_off, |chip| {
-                                                    chip.child(mic_off_icon(icon_secondary))
-                                                })
-                                                .child(Self::shell_text(
-                                                    meta,
-                                                    tile.display_name.clone(),
-                                                )),
-                                        )
-                                        .when_some(frame.reaction, |tile_el, glyph| {
-                                            tile_el.child(reaction_badge(
-                                                glyph,
-                                                surface_rgba(calls_surface.overlay_chip_bg),
-                                                border_subtle,
+                        stage = stage.child(camera_tile_grid().children(
+                            vm.remote_tiles.iter().map(|tile| {
+                                let tile_image = self.call_pictures.live(&tile.video_key, now);
+                                let has_live_video = tile_image.is_some();
+                                let monogram = call_participant_monogram(&tile.display_name);
+                                let frame = remote_tile_frame(tile);
+                                div()
+                                    .relative()
+                                    .flex_1()
+                                    .min_w(px(240.))
+                                    .min_h(px(160.))
+                                    .rounded_lg()
+                                    .overflow_hidden()
+                                    .bg(surface_rgba(calls_surface.tile_bg))
+                                    .border_1()
+                                    .border_color(if frame.speaker_outline {
+                                        speaker_border
+                                    } else {
+                                        border_subtle
+                                    })
+                                    .child(if let Some(image) = tile_image {
+                                        img(ImageSource::Render(image))
+                                            .size_full()
+                                            .object_fit(ObjectFit::Cover)
+                                            .into_any_element()
+                                    } else {
+                                        div()
+                                            .size_full()
+                                            .flex()
+                                            .items_center()
+                                            .justify_center()
+                                            .child(crate::ui_calendar::obsidian_avatar(
+                                                crate::ui_calendar::ObsidianAvatarProps {
+                                                    image: tile.image.as_deref(),
+                                                    initials: monogram,
+                                                    shape: surface::AvatarShape::Circle,
+                                                    size: px(64.),
+                                                    text_size: px(22.),
+                                                    bg_override: Some(avatar_bg),
+                                                    border_override: Some(avatar_border),
+                                                    text_color_override: Some(icon_primary),
+                                                },
                                             ))
-                                        })
-                                })),
-                        );
+                                            .into_any_element()
+                                    })
+                                    .child(
+                                        h_flex()
+                                            .absolute()
+                                            .left_2()
+                                            .bottom_2()
+                                            .items_center()
+                                            .gap_1p5()
+                                            .px_2p5()
+                                            .py_1()
+                                            .rounded_full()
+                                            .bg(surface_rgba(calls_surface.overlay_chip_bg))
+                                            .border_1()
+                                            .border_color(border_subtle)
+                                            .child(
+                                                div().size(px(6.)).flex_none().rounded_full().bg(
+                                                    if has_live_video {
+                                                        live_status_dot
+                                                    } else {
+                                                        off_status_dot
+                                                    },
+                                                ),
+                                            )
+                                            .when(frame.mic_off, |chip| {
+                                                chip.child(mic_off_icon(icon_secondary))
+                                            })
+                                            .child(Self::shell_text(
+                                                meta,
+                                                tile.display_name.clone(),
+                                            )),
+                                    )
+                                    .when_some(frame.reaction, |tile_el, glyph| {
+                                        tile_el.child(reaction_badge(
+                                            glyph,
+                                            surface_rgba(calls_surface.overlay_chip_bg),
+                                            border_subtle,
+                                        ))
+                                    })
+                            }),
+                        ));
                     }
                     MediaStageSection::EmptyHint => {
                         stage = stage

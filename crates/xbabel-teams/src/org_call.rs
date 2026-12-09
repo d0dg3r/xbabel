@@ -391,6 +391,7 @@ pub fn map_end_kind(kind: calling::EndKind) -> CallEndKind {
 }
 
 mod call_end;
+mod roster_tiles;
 
 /// Map `calling::CallState` into framework-free `CallState`.
 pub fn map_call_state(state: calling::CallState) -> Option<CallState> {
@@ -669,31 +670,7 @@ pub fn map_call_update(update: calling::CallUpdate) -> Vec<CallEvent> {
             ]
         }
         calling::CallUpdate::Roster(entries) => {
-            let tiles = entries
-                .iter()
-                .map(|entry| CallTile {
-                    participant: Participant {
-                        id: entry.mri.clone(),
-                        display_name: entry.display_name.clone(),
-                        email: None,
-                    },
-                })
-                .collect();
-            let shared_screen =
-                entries
-                    .iter()
-                    .find(|entry| entry.sharing)
-                    .map(|entry| CallScreenShare {
-                        participant: Participant {
-                            id: entry.mri.clone(),
-                            display_name: entry.display_name.clone(),
-                            email: None,
-                        },
-                    });
-            vec![CallEvent::Media(CallMediaSurface {
-                tiles,
-                shared_screen,
-            })]
+            vec![CallEvent::Media(roster_tiles::media_surface(&entries))]
         }
         calling::CallUpdate::Notice(notice) => vec![CallEvent::Notice(notice)],
         _ => Vec::new(),
