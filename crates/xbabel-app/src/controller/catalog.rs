@@ -473,13 +473,6 @@ impl HubController {
         }
     }
 
-    pub fn neuer_chat_placeholder(&self) -> &'static str {
-        match self.interface_language {
-            InterfaceLanguage::German => "Person suchen …",
-            InterfaceLanguage::English => "Search person …",
-        }
-    }
-
     pub fn personen_search_placeholder(&self) -> &'static str {
         match self.interface_language {
             InterfaceLanguage::German => "Personen suchen …",
