@@ -4,12 +4,17 @@
 
 **Blocked by:** None (can start immediately)
 
-**Status:** claimed
+**Status:** done
 
 **Touches:** `crates/xbabel-app/src/controller/settings_areas.rs`, `crates/xbabel-app/src/controller/settings_catalog.rs`, new `crates/xbabel-app/src/controller/settings_transcript.rs`, `crates/xbabel-app/src/ui_settings/pages.rs`, `crates/xbabel-store/src/config.rs`, new `crates/xbabel-transcribe/`, `crates/xbabel-app/src/main.rs` (net zero lines)
 
-- [ ] `HubController` test: the area «Transkription» exists, the switch is off by default and its value survives a restart through the config.
-- [ ] `HubController` test: picking an existing file with the right hash reports «bereit»; a wrong hash reports «Prüfsumme falsch»; a removed file reports «Datei fehlt» (stand-in hasher).
-- [ ] `HubController` test: Settings search finds «Transkription», «Modell» and «Vorhandene Datei wählen…» in DE and EN.
-- [ ] `ui_settings/pages.rs` renders the area and calls the controller methods; `main.rs` opens the file chooser portal for «Vorhandene Datei wählen…» without growing.
-- [ ] `./scripts/check-agent-guardrails.sh` and `./scripts/quality-gate.sh` are green.
+- [x] `HubController` test: the area «Transkription» exists, the switch is off by default and its value survives a restart through the config.
+- [x] `HubController` test: picking an existing file with the right hash reports «bereit»; a wrong hash reports «Prüfsumme falsch»; a removed file reports «Datei fehlt» (stand-in hasher).
+- [x] `HubController` test: Settings search finds «Transkription», «Modell» and «Vorhandene Datei wählen…» in DE and EN.
+- [x] `ui_settings/pages.rs` renders the area and calls the controller methods; `main.rs` opens the file chooser portal for «Vorhandene Datei wählen…» without growing.
+- [x] `./scripts/check-agent-guardrails.sh` and `./scripts/quality-gate.sh` are green.
+
+## Comments
+
+- Implemented on `ticket/local-call-transcript-01`. New crate `xbabel-transcribe` (model list, SHA-256 of `ggml-small-q5_1.bin` and `ggml-large-v3-turbo-q5_0.bin` from the whisper.cpp Hugging Face repository, `ModelShelf` status with a `FileHasher` trait). Tests in `controller/settings_transcript.rs`. A refused pick («Prüfsumme falsch») is held in memory only, never in the configuration. Hashing a picked file still runs in the shell click handler, not in a background job (about a second for «Genau»); the digest is cached per size and modification time. Without a model choice the Hub shows «Schnell» until ticket 03 adds the GPU default.
+
