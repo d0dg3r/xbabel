@@ -6,7 +6,7 @@
 
 **Touches:** `crates/xbabel-mail/src/sync.rs`, `crates/xbabel-mail/tests/`, `crates/xbabel-app/src/controller/address_book.rs`, `crates/xbabel-app/src/controller/settings_sync.rs`, `crates/xbabel-app/src/ui_settings/mod.rs`, `crates/xbabel-app/src/controller/tests/`
 
-**Status:** ready-for-agent
+**Status:** claimed
 
 - [ ] **xbabel-mail**: the fetch against the fake `ImapMailbox` and `CardDavDirectory` returns entries, messages and errors without an index.
 - [ ] **xbabel-mail**: the ingest drops the results of a source id that is not in the live set.
