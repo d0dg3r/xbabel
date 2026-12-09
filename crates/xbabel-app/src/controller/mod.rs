@@ -472,7 +472,10 @@ mod outlook_token_renewal;
 mod palette;
 mod people;
 mod people_list_view;
+mod person_detail_view;
+mod personen_new_entry;
 pub(crate) use people::{CallsPeoplePath, CallsPeopleRow, NeuerChatRow, PersonenListEntry};
+pub(crate) use personen_new_entry::PersonenNewEntry;
 mod search;
 mod secret_presence;
 mod session_lifecycle;
@@ -498,6 +501,7 @@ pub use call_history::CallHistoryFilter;
 #[cfg(test)]
 pub use call_sounds::CallSound;
 pub use call_sounds::{CALL_SOUND_RATE, CallSoundPlayback};
+pub use catalog_calendar::EventInspector;
 #[cfg(test)]
 pub use chats::CallNoiseOption;
 #[cfg(test)]

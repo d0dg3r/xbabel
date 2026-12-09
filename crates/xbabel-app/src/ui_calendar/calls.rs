@@ -309,16 +309,314 @@ impl XbabelHubView {
                             .border_l_1()
                             .border_color(border_subtle)
                             .child(self.render_session_starts("call-session", cx))
-                            .child(self.render_compact_directory_search(
-                                "call-idle",
-                                meta,
-                                &paints,
-                                cx,
-                            ))
-                            .child(self.render_dial_and_speed_dials(meta, &paints, cx))
+                            .child(self.render_call_card(meta, &paints, cx))
+                            .child(self.render_join_meeting_card(cx))
+                            .children(self.render_speed_dial_card(meta, &paints, cx))
                             .child(self.render_call_history(meta, cx)),
                     )
                     .into_any_element()
             })
+    }
+
+    /// One side card of idle Calls: a title, an optional icon button, then the body.
+    fn calls_side_card(
+        &self,
+        id: &'static str,
+        title: &'static str,
+        action: Option<AnyElement>,
+    ) -> gpui::Stateful<gpui::Div> {
+        let calls_surface = surface::calls_obsidian_surface();
+        v_flex()
+            .id(id)
+            .p(px(12.))
+            .gap(px(8.))
+            .rounded(px(8.))
+            .bg(surface_rgba(calls_surface.card_bg))
+            .border_1()
+            .border_color(surface_rgba(calls_surface.border_subtle))
+            .child(
+                h_flex()
+                    .items_center()
+                    .justify_between()
+                    .gap_2()
+                    .child(
+                        div()
+                            .text_size(px(13.))
+                            .font_weight(FontWeight::SEMIBOLD)
+                            .text_color(surface_rgba(surface::ObsidianText::Primary.color()))
+                            .child(title),
+                    )
+                    .children(action),
+            )
+    }
+
+    /// «Anrufen» / «Call»: one field for a **Person**, a number, or an email, and `Phone`.
+    fn render_call_card(
+        &self,
+        meta: surface::TypeFace,
+        paints: &[surface::ShellActionPaint],
+        cx: &mut Context<Self>,
+    ) -> impl IntoElement {
+        let [title, _, _] = self.hub.calls_side_card_titles();
+        let place = self.obsidian_icon_button(
+            "call-field-place",
+            surface::LucideIcon::Phone,
+            self.hub.dial_place_label(),
+            |this, _, _| {
+                let _ = this.hub.place_from_call_field();
+            },
+            cx,
+        );
+        let sentence = self.hub.dial_field_sentence();
+        let choice = self.hub.dial_account_choice();
+        self.calls_side_card("calls-call-card", title, Some(place))
+            .child(self.render_compact_directory_search("call-idle", meta, paints, cx))
+            .when_some(sentence, |card, sentence| {
+                card.child(Self::shell_text(meta, sentence))
+            })
+            .when(!choice.is_empty(), |card| {
+                card.child(h_flex().gap_1().flex_wrap().children(
+                    choice.into_iter().enumerate().map(|(idx, account_id)| {
+                        let label = self.hub.account_display_name(&account_id);
+                        Self::shell_action(
+                            ("dial-choice", idx),
+                            label,
+                            surface::ShellAction::PlaceCall,
+                            paints,
+                            move |this, _, _cx| {
+                                let _ = this.hub.choose_dial_account(&account_id);
+                            },
+                            cx,
+                        )
+                    }),
+                ))
+            })
+    }
+
+    /// «Meeting beitreten» / «Join meeting»: the link field and `LogIn`.
+    fn render_join_meeting_card(&self, cx: &mut Context<Self>) -> impl IntoElement {
+        let [_, title, _] = self.hub.calls_side_card_titles();
+        let link_input = self.meeting_link_input.clone();
+        let join = self.obsidian_icon_button(
+            "meeting-link-join",
+            surface::LucideIcon::LogIn,
+            self.hub.meeting_link_join_label(),
+            move |this, window, cx| this.join_pasted_meeting_link(&link_input, window, cx),
+            cx,
+        );
+        self.calls_side_card("calls-join-meeting-card", title, Some(join))
+            .child(Input::new(&self.meeting_link_input))
+    }
+
+    /// «Kurzwahl» / «Speed dial»: the stored entries, and saving what the call field holds.
+    /// Without either the card stays away.
+    fn render_speed_dial_card(
+        &self,
+        meta: surface::TypeFace,
+        paints: &[surface::ShellActionPaint],
+        cx: &mut Context<Self>,
+    ) -> Option<AnyElement> {
+        let [_, _, title] = self.hub.calls_side_card_titles();
+        let target = self.hub.people_search().shared_text().trim().to_string();
+        let offers = self.hub.dial_account_offers(&target);
+        let speed_dials = self.hub.speed_dials();
+        if offers.is_empty() && speed_dials.is_empty() {
+            return None;
+        }
+        let muted = surface_rgba(surface::ObsidianText::Muted.color());
+        let card = self
+            .calls_side_card("calls-speed-dial-card", title, None)
+            .children(speed_dials.into_iter().enumerate().map(|(idx, row)| {
+                let id = row.id.clone();
+                h_flex()
+                    .id(("speed-dial", idx))
+                    .items_center()
+                    .justify_between()
+                    .gap_2()
+                    .child(
+                        v_flex()
+                            .min_w_0()
+                            .child(Self::shell_text(meta, row.label))
+                            .child(div().text_xs().text_color(muted).child(row.account_badge)),
+                    )
+                    .child(self.obsidian_icon_button(
+                        ("speed-dial-place", idx),
+                        surface::LucideIcon::Phone,
+                        self.hub.dial_place_label(),
+                        move |this, _, _| {
+                            let _ = this.hub.place_speed_dial(&id);
+                        },
+                        cx,
+                    ))
+            }))
+            .when(!offers.is_empty(), |card| {
+                card.child(h_flex().gap_1().flex_wrap().children(
+                    offers.into_iter().enumerate().map(|(idx, account_id)| {
+                        let label = format!(
+                            "{} · {}",
+                            self.hub.dial_save_speed_dial_label(),
+                            self.hub.account_display_name(&account_id)
+                        );
+                        let target = target.clone();
+                        Self::shell_action(
+                            ("dial-save", idx),
+                            label,
+                            surface::ShellAction::Refresh,
+                            paints,
+                            move |this, _, _cx| {
+                                let _ = this.hub.save_speed_dial(&target, &account_id);
+                            },
+                            cx,
+                        )
+                    }),
+                ))
+            });
+        Some(card.into_any_element())
+    }
+
+    /// History filters, then each past **Call** as a row card: avatar, date, direction icon,
+    /// duration, and the **Provider** micro-icon.
+    fn render_call_history(
+        &self,
+        meta: surface::TypeFace,
+        cx: &mut Context<Self>,
+    ) -> impl IntoElement {
+        let labels = self.hub.call_history_filter_labels();
+        let selected = self.hub.call_history_filter();
+        let filters = [
+            controller::CallHistoryFilter::All,
+            controller::CallHistoryFilter::Missed,
+            controller::CallHistoryFilter::Incoming,
+            controller::CallHistoryFilter::Outgoing,
+        ];
+        let rows = self.hub.call_history();
+        let calls_surface = surface::calls_obsidian_surface();
+        v_flex()
+            .flex_1()
+            .min_h_0()
+            .gap_2()
+            .child(
+                h_flex()
+                    .gap_1()
+                    .children(filters.into_iter().enumerate().map(|(idx, filter)| {
+                        let active = filter == selected;
+                        div()
+                            .id(("call-history-filter", idx))
+                            .px_2()
+                            .py_1()
+                            .rounded_sm()
+                            .cursor_pointer()
+                            .border_1()
+                            .border_color(surface_rgba(if active {
+                                calls_surface.active_border
+                            } else {
+                                calls_surface.border_default
+                            }))
+                            .on_click(cx.listener(move |this, _, _, cx| {
+                                this.hub.set_call_history_filter(filter);
+                                cx.notify();
+                            }))
+                            .child(Self::shell_text(meta, labels[idx]))
+                    })),
+            )
+            .child(if rows.is_empty() {
+                v_flex()
+                    .flex_1()
+                    .min_h_0()
+                    .justify_center()
+                    .child(Self::shell_text(meta, self.hub.calls_empty_label()))
+                    .into_any_element()
+            } else {
+                let mut list = v_flex()
+                    .id("call-history-scroll")
+                    .flex_1()
+                    .min_h_0()
+                    .overflow_y_scroll()
+                    .gap_1();
+                for (idx, row) in rows.into_iter().enumerate() {
+                    let trailing = Self::call_history_trailing(
+                        idx,
+                        row.direction_icon,
+                        row.direction_label.into(),
+                        row.duration,
+                        row.provider_micro_icon,
+                    );
+                    list = list.child(self.obsidian_row_card(
+                        crate::ui_calendar::RowCard {
+                            id: ("call-history-row", idx).into(),
+                            image: None,
+                            initials: crate::ui_call_cockpit::call_participant_monogram(
+                                &row.counterpart,
+                            ),
+                            shape: surface::AvatarShape::Circle,
+                            name: row.counterpart.into(),
+                            secondary: Some(row.time.into()),
+                            active: false,
+                            trailing: Some(trailing),
+                            on_click: None,
+                        },
+                        cx,
+                    ));
+                }
+                list.into_any_element()
+            })
+    }
+
+    /// Right side of a history row: direction icon (label as tooltip), duration, **Provider**.
+    fn call_history_trailing(
+        idx: usize,
+        direction_icon: surface::LucideIcon,
+        tooltip: SharedString,
+        duration: String,
+        micro: surface::ProviderMicroIcon,
+    ) -> AnyElement {
+        let calls_surface = surface::calls_obsidian_surface();
+        let icon_color = if direction_icon == surface::LucideIcon::PhoneMissed {
+            surface::status(surface::StatusRole::Error).color
+        } else {
+            surface::ObsidianText::Secondary.color()
+        };
+        h_flex()
+            .flex_none()
+            .items_center()
+            .gap(px(8.))
+            .child(
+                div()
+                    .id(("call-history-direction", idx))
+                    .tooltip(move |window, cx| {
+                        gpui_kit::component::tooltip::Tooltip::new(tooltip.clone())
+                            .build(window, cx)
+                    })
+                    .child(
+                        svg()
+                            .path(direction_icon.asset_path())
+                            .size(px(14.))
+                            .text_color(surface_rgba(icon_color)),
+                    ),
+            )
+            .child(
+                div()
+                    .font_family(calls_surface.timer_font_family)
+                    .text_xs()
+                    .text_color(surface_rgba(surface::ObsidianText::Secondary.color()))
+                    .child(duration),
+            )
+            .child(
+                div()
+                    .size(surface::shell_geometry_px(micro.size_px))
+                    .flex_none()
+                    .rounded(px(4.))
+                    .bg(surface_rgba(surface::ObsidianElevation::Panel.color()))
+                    .border_1()
+                    .border_color(surface_rgba(calls_surface.border_subtle))
+                    .flex()
+                    .items_center()
+                    .justify_center()
+                    .text_size(px(8.5))
+                    .font_weight(FontWeight::BOLD)
+                    .text_color(surface_rgba(micro.accent))
+                    .child(micro.code),
+            )
+            .into_any_element()
     }
 }

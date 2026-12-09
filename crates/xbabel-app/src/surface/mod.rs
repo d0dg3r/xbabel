@@ -292,12 +292,16 @@ pub enum LucideIcon {
     Power,
     RefreshCw,
     Languages,
+    PhoneIncoming,
+    PhoneOutgoing,
+    PhoneMissed,
+    LogIn,
     MessagesSquare,
 }
 
 #[allow(dead_code)]
 impl LucideIcon {
-    pub fn all() -> [Self; 45] {
+    pub fn all() -> [Self; 49] {
         [
             Self::Sun,
             Self::Calendar,
@@ -343,6 +347,10 @@ impl LucideIcon {
             Self::Power,
             Self::RefreshCw,
             Self::Languages,
+            Self::PhoneIncoming,
+            Self::PhoneOutgoing,
+            Self::PhoneMissed,
+            Self::LogIn,
             Self::MessagesSquare,
         ]
     }
@@ -393,6 +401,10 @@ impl LucideIcon {
             Self::Power => "icons/lucide/power.svg",
             Self::RefreshCw => "icons/lucide/refresh-cw.svg",
             Self::Languages => "icons/lucide/languages.svg",
+            Self::PhoneIncoming => "icons/lucide/phone-incoming.svg",
+            Self::PhoneOutgoing => "icons/lucide/phone-outgoing.svg",
+            Self::PhoneMissed => "icons/lucide/phone-missed.svg",
+            Self::LogIn => "icons/lucide/log-in.svg",
             Self::MessagesSquare => "icons/lucide/messages-square.svg",
         }
     }
@@ -449,6 +461,14 @@ impl LucideIcon {
             Self::Power => include_str!("../../../../assets/icons/lucide/power.svg"),
             Self::RefreshCw => include_str!("../../../../assets/icons/lucide/refresh-cw.svg"),
             Self::Languages => include_str!("../../../../assets/icons/lucide/languages.svg"),
+            Self::PhoneIncoming => {
+                include_str!("../../../../assets/icons/lucide/phone-incoming.svg")
+            }
+            Self::PhoneOutgoing => {
+                include_str!("../../../../assets/icons/lucide/phone-outgoing.svg")
+            }
+            Self::PhoneMissed => include_str!("../../../../assets/icons/lucide/phone-missed.svg"),
+            Self::LogIn => include_str!("../../../../assets/icons/lucide/log-in.svg"),
             Self::MessagesSquare => {
                 include_str!("../../../../assets/icons/lucide/messages-square.svg")
             }
