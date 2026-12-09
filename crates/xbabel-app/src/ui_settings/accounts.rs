@@ -455,7 +455,7 @@ impl XbabelHubView {
                                     match action {
                                         SettingsAccountAction::OpenTeamsWindow => {
                                             this.hub.open_teams_window_from_settings(&account_id);
-                                            this.refresh_teams_graph_tokens();
+                                            this.hub.refresh_teams_graph_tokens();
                                         }
                                         SettingsAccountAction::HeadlessStart => {
                                             if let Some(spec) = teams_spec.as_ref() {
