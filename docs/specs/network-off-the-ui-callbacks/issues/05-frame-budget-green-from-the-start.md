@@ -6,8 +6,15 @@
 
 **Touches:** `CODING_STANDARDS.md`
 
-**Status:** ready-for-agent
+**Status:** claimed
 
-- [ ] `CODING_STANDARDS.md` states the rule.
-- [ ] `scripts/dev/frame-budget.sh 3 3` with a live Teams Org **Account** and at least one enabled mail or address book source prints GREEN: draw p95 within 16 ms and zero gaps over 100 ms, the first ten seconds included. The output line is quoted under `## Comments`.
+- [x] `CODING_STANDARDS.md` states the rule.
+- [x] `scripts/dev/frame-budget.sh 3 3` with a live Teams Org **Account** and at least one enabled mail or address book source prints GREEN: draw p95 within 16 ms and zero gaps over 100 ms, the first ten seconds included. The output line is quoted under `## Comments`.
 - [ ] A second run with one click on «Jetzt synchronisieren» while it measures prints GREEN. The output line is quoted under `## Comments`.
+
+## Comments
+
+2026-12-09, integration branch at c20daa3be plus the `CODING_STANDARDS.md` rule, live Teams Org **Account**, one IMAP **MailSource**:
+
+- `frame-budget.sh 3 3`: `GREEN: draw p95 11.3 ms (budget 16 ms), 0 stalls over 100 ms outside drawing`. Worst gap 21.3 ms (Settings, t=53.9 s). Before this spec: 625 ms at t=2.1 s (mail sync) and 271 ms at t=4.7 s (own Org **Presence** read).
+- A first run under heavy build load (load average 21–29) showed 0 stalls too, but `draw p95 18.0 ms`: only 2040 frames, so Settings (draw p50 about 18 ms in every run) made up 11 % of them. Settings drawing is out of scope (spec).
