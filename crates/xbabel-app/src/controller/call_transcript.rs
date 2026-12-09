@@ -17,7 +17,7 @@ struct Capture {
     whole_call: Option<consent::WholeCall>,
 }
 
-type JobOutcome = Arc<Mutex<Option<Result<Vec<SpeechSegment>, String>>>>;
+type JobOutcome = Arc<Mutex<Option<Result<Vec<TranscriptSegment>, String>>>>;
 
 /// One speech run after a **Call**, on its own thread.
 struct Job {
@@ -137,20 +137,32 @@ impl HubController {
             return;
         };
         self.call_transcripts.tap.stop();
-        let samples = self.call_transcripts.tap.take();
+        self.call_transcripts.remote_tap.stop();
+        let own = self.call_transcripts.tap.take();
+        let remote = self.call_transcripts.remote_tap.take();
         let model = self.transcript_model();
-        if samples.is_empty() || self.transcript_model_status(model) != ModelStatus::Ready {
+        if (own.is_empty() && remote.is_empty())
+            || self.transcript_model_status(model) != ModelStatus::Ready
+        {
             return;
         }
         let Some(model_file) = self.transcript_model_file(model) else {
             return;
         };
-        let request = TranscribeRequest {
-            model_file,
+        let request = |samples| TranscribeRequest {
+            model_file: model_file.clone(),
             language: Some(self.transcript_language().into()),
             threads: transcript_threads(),
             samples,
         };
+        let sides: Vec<(TranscriptSide, TranscribeRequest)> = [
+            (TranscriptSide::Own, own),
+            (TranscriptSide::Remote, remote),
+        ]
+        .into_iter()
+        .filter(|(_, samples)| !samples.is_empty())
+        .map(|(side, samples)| (side, request(samples)))
+        .collect();
         let progress = Arc::new(AtomicU8::new(0));
         let outcome = JobOutcome::default();
         let transcriber = Arc::clone(&self.call_transcripts.transcriber);
@@ -160,7 +172,7 @@ impl HubController {
             .spawn(move || {
                 let sink: xbabel_transcribe::ProgressSink =
                     Arc::new(move |percent| run_progress.store(percent, Ordering::Relaxed));
-                let result = transcriber.transcribe(request, sink);
+                let result = transcribe_sides(transcriber.as_ref(), sides, &sink);
                 *run_outcome.lock().unwrap_or_else(|err| err.into_inner()) = Some(result);
             });
         if spawned.is_ok() {
@@ -208,21 +220,14 @@ impl HubController {
         changed
     }
 
-    /// Stores the segments of the microphone as «Ich» lines. The audio is already gone.
-    fn store_transcript(&mut self, call: Capture, segments: Vec<SpeechSegment>) {
+    /// Stores the merged lines of both sides. The audio is already gone.
+    fn store_transcript(&mut self, call: Capture, segments: Vec<TranscriptSegment>) {
         let mut transcript = Transcript {
             id: 0,
             account_id: call.account_id,
             conversation_id: call.conversation_id,
             call_started_epoch_secs: call.call_started_epoch_secs,
-            segments: segments
-                .into_iter()
-                .map(|segment| TranscriptSegment {
-                    offset_ms: segment.start_ms,
-                    side: TranscriptSide::Own,
-                    text: segment.text,
-                })
-                .collect(),
+            segments,
         };
         if let Ok(id) = self.store.save_transcript(&transcript) {
             transcript.id = id;
@@ -316,6 +321,26 @@ impl HubController {
     pub(crate) fn use_transcriber(&mut self, transcriber: Arc<dyn Transcriber>) {
         self.call_transcripts.transcriber = transcriber;
     }
+}
+
+/// Runs the speech model once per side and merges the lines by their time from the start of
+/// capture; both sides share that clock.
+fn transcribe_sides(
+    transcriber: &dyn Transcriber,
+    sides: Vec<(TranscriptSide, TranscribeRequest)>,
+    sink: &xbabel_transcribe::ProgressSink,
+) -> Result<Vec<TranscriptSegment>, String> {
+    let mut merged = Vec::new();
+    for (side, request) in sides {
+        let segments: Vec<SpeechSegment> = transcriber.transcribe(request, Arc::clone(sink))?;
+        merged.extend(segments.into_iter().map(|segment| TranscriptSegment {
+            offset_ms: segment.start_ms,
+            side,
+            text: segment.text,
+        }));
+    }
+    merged.sort_by_key(|segment| segment.offset_ms);
+    Ok(merged)
 }
 
 /// «Automatisch»: half the cores, at least one.

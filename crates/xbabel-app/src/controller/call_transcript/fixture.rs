@@ -61,6 +61,24 @@ impl Transcriber for StandInTranscriber {
     }
 }
 
+/// Echoes each side: one segment `Ton <first sample>` starting at `first sample × 100` ms.
+pub(crate) struct SampleEcho;
+
+impl Transcriber for SampleEcho {
+    fn transcribe(
+        &self,
+        request: TranscribeRequest,
+        _progress: ProgressSink,
+    ) -> Result<Vec<SpeechSegment>, String> {
+        let first = request.samples.first().copied().unwrap_or_default();
+        Ok(vec![SpeechSegment {
+            start_ms: u64::from(first.unsigned_abs()) * 100,
+            end_ms: u64::from(first.unsigned_abs()) * 100 + 500,
+            text: format!("Ton {first}"),
+        }])
+    }
+}
+
 pub(crate) struct LiveCall {
     pub(crate) account_id: AccountId,
 }
@@ -121,7 +139,7 @@ pub(crate) fn work() -> AccountId {
 /// transcriber. No **Call** yet.
 fn transcribing_hub(
     config: HubConfig,
-    transcriber: StandInTranscriber,
+    transcriber: impl Transcriber + 'static,
 ) -> (HubController, Arc<Mutex<TapLog>>, Arc<Mutex<TapLog>>, tempfile::TempDir) {
     let store = SqliteHubStore::open_in_memory().expect("store");
     let mut hub = HubController::boot(config, Box::new(store)).expect("boot");
@@ -177,7 +195,7 @@ pub(crate) const ADA_CHAT: &str = "19:ada_me@unq.gbl.spaces";
 
 /// As [`in_call`], but a Teams Org 1:1 **Call** with Ada: her **Call** tile, and the
 /// **Conversation** of the **Call** to send the request into and read her replies from.
-pub(crate) fn one_to_one(transcriber: StandInTranscriber) -> InCall {
+pub(crate) fn one_to_one(transcriber: impl Transcriber + 'static) -> InCall {
     use std::cell::RefCell;
     use std::rc::Rc;
     use xbabel_teams::org_call::{FakeOrgCallTransport, TeamsOrgLibraryCall};

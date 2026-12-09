@@ -93,3 +93,17 @@ fn the_muendlich_mark_counts_as_consent() {
         .mark_transcript_consent_spoken("8:orgid:ada", 1_765_300_100);
     assert!(call.remote.lock().unwrap().on);
 }
+
+#[test]
+fn after_the_call_the_transcript_has_ich_and_gegenseite_lines_in_time_order() {
+    let mut call = one_to_one(SampleEcho);
+    asked(&mut call);
+    ada_writes(&mut call, "m-1", "ja");
+    call.tap.lock().unwrap().samples = vec![100; 16_000];
+    call.remote.lock().unwrap().samples = vec![50; 16_000];
+    call.hub.hangup_call(&call.account_id).expect("hangup");
+    assert_eq!(
+        wait_for_cards(&mut call.hub, ADA_CHAT)[0].lines,
+        vec!["00:05 Gegenseite: Ton 50", "00:10 Ich: Ton 100"]
+    );
+}
