@@ -83,6 +83,31 @@ fn a_round_whose_reader_finds_no_graph_token_deletes_the_keyring_entry() {
 }
 
 #[test]
+fn a_backup_import_that_restores_an_older_graph_token_is_overwritten_by_the_next_round() {
+    let mut session = running_org_session();
+    finish_round(&mut session, Some("graph-token-a"));
+    session
+        .hub
+        .create_hub_backup("Koffer", "correct horse", "correct horse")
+        .expect("backup");
+    finish_round(&mut session, Some("graph-token-b"));
+    session
+        .hub
+        .begin_hub_backup_import_from_list("Koffer", "correct horse")
+        .expect("unseal");
+    session.hub.confirm_hub_backup_import().expect("import");
+
+    finish_round(&mut session, Some("graph-token-b"));
+
+    let stored = session
+        .hub
+        .secrets_mut()
+        .get_secret(&outlook_graph_secret_key(&session.account_id))
+        .expect("keyring");
+    assert_eq!(stored.as_deref(), Some("graph-token-b"));
+}
+
+#[test]
 fn a_graph_token_read_that_finishes_after_the_account_is_removed_stays_out_of_the_keyring() {
     let mut session = running_org_session();
     session.hub.poll_teams_sessions();

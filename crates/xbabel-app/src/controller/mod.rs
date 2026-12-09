@@ -357,9 +357,10 @@ pub struct HubController {
     teams_runtime: Option<xbabel_teams::session::TeamsSessionManager>,
     teams_start_errors: HashMap<AccountId, String>,
     teams_graph_probe: Option<Box<dyn session_lifecycle::TeamsGraphProbe>>,
-    /// The Graph access token last written to the keyring per **Account** in this run.
-    /// Memory only, never a file (ADR-0004 / ADR-0018).
-    written_graph_tokens: HashMap<AccountId, String>,
+    /// The Graph access token last written to the keyring per **Account** in this run, with
+    /// the key's write count right after that write. Memory only, never a file (ADR-0004 /
+    /// ADR-0018).
+    written_graph_tokens: HashMap<AccountId, (String, u64)>,
     #[cfg(test)]
     teams_session_probe: Option<Box<dyn session_lifecycle::TeamsSessionStatusProbe>>,
     teams_probe_status: HashMap<AccountId, session_lifecycle::TeamsProbeStatus>,

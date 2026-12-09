@@ -25,8 +25,9 @@ impl HubController {
     }
 
     /// Every tick: writes the Graph access tokens whose background read finished. A token
-    /// equal to the last one written for that **Account** in this run is not written again; a
-    /// read that finds no token deletes the keyring entry.
+    /// equal to the last one written for that **Account** in this run is not written again,
+    /// unless something else wrote or deleted that keyring entry since (a source removal, a
+    /// **HubBackup** import, the start). A read that finds no token deletes the keyring entry.
     pub(crate) fn take_teams_graph_tokens(&mut self) {
         let Some(runtime) = self.teams_runtime.as_mut() else {
             return;
@@ -34,11 +35,15 @@ impl HubController {
         for (account_id, read) in runtime.take_graph_token_reads() {
             match read {
                 Ok(Some(token)) => {
-                    if self.written_graph_tokens.get(&account_id) == Some(&token) {
+                    let key = xbabel_core::outlook_graph_secret_key(&account_id);
+                    let unchanged = (token.clone(), self.secrets.writes_to(&key));
+                    if self.written_graph_tokens.get(&account_id) == Some(&unchanged) {
                         continue;
                     }
                     if install_runtime_graph_token(&mut self.secrets, &account_id, &token).is_ok() {
-                        self.written_graph_tokens.insert(account_id, token);
+                        let written = self.secrets.writes_to(&key);
+                        self.written_graph_tokens
+                            .insert(account_id, (token, written));
                     }
                 }
                 Ok(None) => {
