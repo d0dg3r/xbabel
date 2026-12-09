@@ -14,13 +14,14 @@ pub(crate) fn poll_meeting_notice(
 }
 
 impl XbabelHubView {
-    /// Every tick: apply the Jitsi **Call**'s events, retry a join waiting for its host, and show
-    /// a fallback notice. `true` repaints.
+    /// Every tick: apply the Jitsi **Call**'s events, retry a join waiting for its host, show
+    /// a fallback notice, and clear reactions shown long enough. `true` repaints.
     pub(crate) fn poll_jitsi_call(&mut self) -> bool {
         let before = (self.stage_status.clone(), self.hub.jitsi_join_wait());
         let now = Utc::now().timestamp();
+        let reaction_cleared = self.hub.expire_call_reactions(now);
         self.stage_status = poll_meeting_notice(&mut self.hub, self.stage_status.take(), now);
-        before != (self.stage_status.clone(), self.hub.jitsi_join_wait())
+        reaction_cleared || before != (self.stage_status.clone(), self.hub.jitsi_join_wait())
     }
     /// «Beitreten» on the topbar pill.
     pub(crate) fn join_topbar_meeting(&mut self, event_id: &str, cx: &mut Context<Self>) {

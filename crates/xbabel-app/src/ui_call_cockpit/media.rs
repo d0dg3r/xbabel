@@ -1132,6 +1132,7 @@ mod tests {
             has_video: true,
             muted,
             dominant_speaker,
+            reaction: None,
         }
     }
 

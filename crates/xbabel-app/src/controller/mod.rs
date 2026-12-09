@@ -234,6 +234,8 @@ pub struct HubController {
     meeting_notice: Option<String>,
     /// Mute, camera and dominant speaker of the live **Call**, from the **Account** that reported them.
     call_participant_marks: Option<(AccountId, xbabel_core::CallParticipantMarks)>,
+    /// Reactions shown next to their sender on the live **Call**, until they clear.
+    call_reactions: call_reactions::ShownReactions,
     reminders: ReminderScheduler,
     pending_reminders: Vec<DueReminder>,
     section: HubSection,
@@ -410,6 +412,7 @@ mod calendar;
 mod call;
 mod call_cockpit;
 mod call_history;
+mod call_reactions;
 mod catalog;
 mod catalog_calendar;
 mod chats;
@@ -542,6 +545,7 @@ impl HubController {
             jitsi_retry_at: None,
             meeting_notice: None,
             call_participant_marks: None,
+            call_reactions: Default::default(),
             reminders: ReminderScheduler::default(),
             pending_reminders: Vec::new(),
             section: HubSection::Today,

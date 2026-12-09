@@ -47,7 +47,7 @@ impl CallProvider for FakeJitsiCall {
 }
 
 /// A Hub whose Jitsi **Call** joined from a **UnifiedEvent** and is connected.
-fn connected_jitsi_call() -> HubController {
+pub(super) fn connected_jitsi_call() -> HubController {
     let store = SqliteHubStore::open_in_memory().expect("store");
     let mut hub = HubController::boot_with_stage(
         HubConfig::default(),
@@ -85,7 +85,7 @@ fn connected_jitsi_call() -> HubController {
 }
 
 /// The Provider reports these **Participant**s as tiles, in this order.
-fn report_tiles(hub: &mut HubController, people: &[(&str, &str)]) {
+pub(super) fn report_tiles(hub: &mut HubController, people: &[(&str, &str)]) {
     let tiles = people
         .iter()
         .map(|(id, name)| CallTile {

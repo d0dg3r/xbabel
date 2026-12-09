@@ -15,6 +15,8 @@ struct Member {
     nick: String,
     muted: bool,
     camera: bool,
+    /// `jitsi_participant_raisedHand` is in the presence.
+    hand: bool,
 }
 
 /// The other **Participant**s in the room, in the order they joined. Our own occupant and the
@@ -25,6 +27,8 @@ pub struct Roster {
     own: String,
     members: Vec<Member>,
     dominant: Option<String>,
+    /// Endpoints whose hand went up since the last `take_raised_hands`.
+    raised: Vec<String>,
 }
 
 impl Roster {
@@ -34,6 +38,7 @@ impl Roster {
             own: own_endpoint.to_string(),
             members: Vec::new(),
             dominant: None,
+            raised: Vec::new(),
         }
     }
 
@@ -53,17 +58,24 @@ impl Roster {
             .filter(|n| !n.is_empty())
             .unwrap_or_else(|| endpoint.clone());
         let (muted, camera) = media_state(e, &endpoint);
+        let hand = e
+            .child("jitsi_participant_raisedHand")
+            .is_some_and(|h| !h.text.trim().is_empty());
         let member = Member {
             endpoint,
             nick,
             muted,
             camera,
+            hand,
         };
-        match self
+        let known = self
             .members
             .iter_mut()
-            .find(|m| m.endpoint == member.endpoint)
-        {
+            .find(|m| m.endpoint == member.endpoint);
+        if member.hand && !known.as_ref().is_some_and(|k| k.hand) {
+            self.raised.push(member.endpoint.clone());
+        }
+        match known {
             Some(known) => {
                 let changed = (&known.nick, known.muted, known.camera)
                     != (&member.nick, member.muted, member.camera);
@@ -90,6 +102,11 @@ impl Roster {
             return None;
         }
         Some(resource.to_string())
+    }
+
+    /// The **Participant**s who raised their hand since the last call.
+    pub fn take_raised_hands(&mut self) -> Vec<String> {
+        std::mem::take(&mut self.raised)
     }
 
     /// Our own MUC resource.

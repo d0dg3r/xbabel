@@ -527,6 +527,7 @@ impl HubController {
                     has_video,
                     muted: muted(&tile.participant.id),
                     dominant_speaker: dominant(&tile.participant.id),
+                    reaction: self.shown_call_reaction(&tile.participant.id),
                 });
             }
         }
@@ -542,6 +543,7 @@ impl HubController {
                     has_video: true,
                     muted: muted(id),
                     dominant_speaker: dominant(id),
+                    reaction: self.shown_call_reaction(id),
                 });
             }
         }
@@ -634,6 +636,7 @@ impl HubController {
                     muted: state.map(|s| s.muted),
                     camera: state.map(|s| s.camera),
                     dominant_speaker,
+                    reaction: self.shown_call_reaction(&participant.id),
                     participant,
                 }
             })
@@ -802,6 +805,10 @@ impl HubController {
                 self.call_participant_marks = Some((account_id, marks));
             }
             xbabel_core::CallEvent::MeetingChat(line) => self.on_jitsi_meeting_chat_line(line),
+            xbabel_core::CallEvent::Reactions {
+                participant_id,
+                reactions,
+            } => self.on_call_reactions(account_id, participant_id, &reactions),
             xbabel_core::CallEvent::Progress(progress) => {
                 self.call.outgoing_call_progress = Some(progress);
             }

@@ -306,6 +306,7 @@ mod tests {
             has_video: true,
             muted: None,
             dominant_speaker: false,
+            reaction: None,
         };
         let sharing_vm = controller::CallStageViewModel {
             account_id: AccountId("teams-org".into()),

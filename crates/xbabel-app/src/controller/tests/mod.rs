@@ -756,6 +756,7 @@ mod jitsi_fallback;
 mod jitsi_join_wait;
 mod jitsi_meeting_chat;
 mod jitsi_participants;
+mod jitsi_reactions;
 mod jitsi_pasted_link;
 mod matrix;
 mod palette;

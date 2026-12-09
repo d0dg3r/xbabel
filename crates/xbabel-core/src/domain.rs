@@ -680,6 +680,24 @@ pub enum CallEvent {
     ParticipantMarks(CallParticipantMarks),
     /// One message in the meeting's own chat, the **MeetingChat** of the live **Call**.
     MeetingChat(ChatLine),
+    /// Reactions one **Participant** of the live **Call** sent. The **Hub** shows them, never sends.
+    Reactions {
+        participant_id: String,
+        reactions: Vec<CallReaction>,
+    },
+}
+
+/// A reaction a **Participant** sends in a meeting (the jitsi-meet set and the raised hand).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum CallReaction {
+    Like,
+    Love,
+    Clap,
+    Laugh,
+    Surprised,
+    Boo,
+    Silence,
+    RaisedHand,
 }
 
 /// One participant tile on the Hub **Call** surface (no raw video frames).

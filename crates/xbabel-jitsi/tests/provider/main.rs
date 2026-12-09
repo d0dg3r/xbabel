@@ -10,6 +10,7 @@ mod join;
 mod meeting_chat;
 mod muc;
 mod participants;
+mod reactions;
 mod password;
 mod refusals;
 mod session;

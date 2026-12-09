@@ -21,6 +21,7 @@ use crate::media::{MediaCounters, MediaEvent, MediaSession, spawn_video_pump};
 use crate::ns;
 use crate::ports::{CallAudioDevices, JitsiPorts};
 use crate::provider::JitsiJoinOptions;
+use crate::reactions;
 use crate::refusal::classify;
 use crate::remote_sdp::RemoteSdp;
 use crate::roster::Roster;
@@ -224,6 +225,9 @@ impl Meeting {
                 Some(_) = self.video_rx.recv() => self.on_video(),
                 Some(ev) = self.media_rx.recv() => {
                     if let Some(message) = self.on_media(ev) {
+                        if let Some(reaction) = reactions::from_bridge(&message) {
+                            let _ = self.events.send(reaction);
+                        }
                         if self.roster.on_bridge(&message) {
                             let _ = self
                                 .events
@@ -357,7 +361,8 @@ impl Meeting {
         }
     }
 
-    /// Another **Participant** joined, left or changed: the cockpit gets the new tiles.
+    /// Another **Participant** joined, left or changed: the cockpit gets the new tiles, and a
+    /// raised hand as a reaction.
     fn on_presence(&mut self, e: &Elem) {
         if self.roster.on_presence(e) {
             let _ = self.events.send(CallEvent::Media(self.roster.surface()));
@@ -365,6 +370,12 @@ impl Meeting {
             let _ = self
                 .events
                 .send(CallEvent::ParticipantMarks(self.roster.marks()));
+        }
+        for participant_id in self.roster.take_raised_hands() {
+            let _ = self.events.send(CallEvent::Reactions {
+                participant_id,
+                reactions: vec![xbabel_core::CallReaction::RaisedHand],
+            });
         }
     }
 

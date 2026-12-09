@@ -174,6 +174,8 @@ pub struct CallParticipantRow {
     pub muted: Option<bool>,
     pub camera: Option<bool>,
     pub dominant_speaker: bool,
+    /// The reaction this **Participant** just sent, shown for a short time.
+    pub reaction: Option<xbabel_core::CallReaction>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -186,6 +188,8 @@ pub struct CallRemoteTile {
     /// `None` when the **Provider** reports no mute state for this **Participant**.
     pub muted: Option<bool>,
     pub dominant_speaker: bool,
+    /// The reaction this **Participant** just sent, shown for a short time.
+    pub reaction: Option<xbabel_core::CallReaction>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
