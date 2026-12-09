@@ -361,7 +361,7 @@ fn transcript_threads() -> u16 {
 }
 
 mod consent;
-pub use consent::{TranscriptConsentChip, TranscriptConsentView};
+pub use consent::TranscriptConsentView;
 #[cfg(test)]
 pub(crate) mod fixture;
 #[cfg(test)]
