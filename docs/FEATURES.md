@@ -9,8 +9,8 @@
 
 | Kennzahl | Stand | Quelle |
 | :--- | :--- | :--- |
-| **Spezifikationen (`docs/specs/*/spec.md`)** | **50 / 52 fertig (`done`)** | [docs/specs/README.md](specs/README.md) |
-| **Umsetzungs-Tickets (`docs/specs/*/issues/*.md`)** | **298 / 303 abgeschlossen (`done`)** | Alle Ticket-Dateien unter `docs/specs/` |
+| **Spezifikationen (`docs/specs/*/spec.md`)** | **50 / 53 fertig (`done`)** | [docs/specs/README.md](specs/README.md) |
+| **Umsetzungs-Tickets (`docs/specs/*/issues/*.md`)** | **298 / 307 abgeschlossen (`done`)** | Alle Ticket-Dateien unter `docs/specs/` |
 | **Aktive Feature-Branches / Worktrees** | **0 offen** (`main` sauber) | `git branch --list 'feat/*'`, `git worktree list` |
 | **Architekturentscheidungen (ADRs)** | **38 ADRs** (`0001`–`0035`, inkl. Doppelnummern `0019`/`0021`/`0029`) | [docs/adr/](adr/) |
 | **Workspace-Crates** | **13 Crates** (`xbabel-app` bindet alle 12 Bibliotheks-Crates ein) + **3 In-Tree Teams-Engine-Crates** | [Cargo.toml](../Cargo.toml) |
@@ -104,6 +104,8 @@ Diese vier Punkte stehen als Nächstes an (`P1` = Jetzt, `P2` = Danach, `P3` = S
 ## In Arbeit / Teilweise umgesetzt
 
 **Aktive Specs, Tickets & Branches:** Auf `main` sind alle 44 Spezifikationen (264 Tickets) abgeschlossen. Laufende Arbeit liegt auf den Branches im Status-Dashboard.
+
+- [ ] `[P2]` **Nacharbeiten zur Reaktionsfähigkeit** — sieben Review-Befunde aufräumen, «Settings» unter 16 ms pro Frame zeichnen (heute etwa 18 ms), Termin-Suche robust gegen `VACUUM`, Guardrails-Läufe ohne geteilte Temp-Dateien ([review-follow-ups](specs/review-follow-ups/spec.md))
 
 Die folgenden Bereiche sind im **Hub** bereits mit Fundament/Regelwerk umgesetzt, haben aber laut Specs/ADRs noch eine explizit offene zweite Ausbaustufe:
 
