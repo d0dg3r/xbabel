@@ -37,6 +37,7 @@ impl XbabelHubView {
         {
             repaint_hub_window = true;
         }
+        self.hub.take_teams_graph_tokens();
         if ticks.is_multiple_of(15) {
             self.poll_and_notify_reminders(cx);
         }

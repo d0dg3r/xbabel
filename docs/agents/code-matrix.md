@@ -44,6 +44,7 @@ Geschwister, die es noch nicht gibt, sind der Ort für den nächsten Change. Sie
 | Settings-Katalog, Studio, Sync | `controller/settings_catalog.rs`, `settings_studio.rs`, `settings_sync.rs` | — |
 | Satzkatalog InterfaceLanguage | [`controller/interface_language/`](../../crates/xbabel-app/src/controller/interface_language/) | `copy_google.rs`, `copy_chat_accounts.rs`, `copy_calendar.rs`, `copy_teams.rs`, `copy_hub.rs`, `copy_jitsi.rs` (native Jitsi **Call**). Methodenname bleibt der Schlüssel |
 | Teams-Session, Start, Graph | [`controller/session_lifecycle.rs`](../../crates/xbabel-app/src/controller/session_lifecycle.rs) | Tests in `controller/session_lifecycle_tests/`. Produktion bleibt diese Datei |
+| Graph-Zugriffstoken der Teams-**Session** im Hintergrund lesen, nur geänderte Tokens in den Schlüsselbund | [`controller/teams_graph_tokens.rs`](../../crates/xbabel-app/src/controller/teams_graph_tokens.rs) | Tests in `controller/tests/teams_graph_tokens.rs`. Den Seitenleser stellt `xbabel-teams` `session.rs` (`TeamsSessionPageReader`) |
 | HubBackup | [`controller/hub_backup.rs`](../../crates/xbabel-app/src/controller/hub_backup.rs) | Tests in `controller/hub_backup_tests/` |
 | Rahmen, Stream, Palette, Stage, Startup | `frame.rs`, `stream.rs`, `palette.rs`, `stage.rs`, `startup.rs` | — |
 | Sichtbare Sätze ausserhalb des Katalogs | [`controller/connect_copy.rs`](../../crates/xbabel-app/src/controller/connect_copy.rs) | — |

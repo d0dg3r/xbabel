@@ -240,3 +240,14 @@ fn the_graph_token_round_writes_the_token_to_no_file() {
         );
     }
 }
+
+#[test]
+fn the_shell_leaves_the_graph_token_to_the_hub() {
+    let ui_stage = include_str!("../../ui_stage.rs");
+    let hub_tick = include_str!("../../hub_tick.rs");
+
+    assert!(ui_stage.contains("self.hub.refresh_teams_graph_tokens()"));
+    assert!(!ui_stage.contains("install_runtime_graph_token"));
+    assert!(!ui_stage.contains("read_graph_token"));
+    assert!(hub_tick.contains("self.hub.take_teams_graph_tokens()"));
+}

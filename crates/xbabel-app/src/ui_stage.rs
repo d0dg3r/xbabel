@@ -40,7 +40,7 @@ impl XbabelHubView {
                 // Library Provider owns Chat / Presence / Call; page bridge is not attached.
                 self.hub.note_live_session(spec.account_id.clone(), port);
                 self.hub.refresh_live_inbox();
-                self.refresh_teams_graph_tokens();
+                self.hub.refresh_teams_graph_tokens();
                 self.onboarding_status = Some(onboarding_notice(
                     self.hub.settings_teams_started(
                         &spec.partition_name,
@@ -64,9 +64,7 @@ impl XbabelHubView {
     pub(crate) fn probe_teams_account_session(&mut self, account_id: &xbabel_core::AccountId) {
         match self.hub.teams_runtime_mut().probe(account_id) {
             Ok(probe) => {
-                if let Ok(Some(token)) = self.hub.teams_runtime_mut().read_graph_token(account_id) {
-                    let _ = install_runtime_graph_token(self.hub.secrets_mut(), account_id, &token);
-                }
+                self.hub.refresh_teams_graph_tokens();
                 let health = probe.session_health();
                 self.onboarding_status = Some(onboarding_notice(
                     self.hub.settings_teams_check_result(
@@ -81,32 +79,6 @@ impl XbabelHubView {
                     self.hub.visible_failure(&err.to_string()),
                     true,
                 ))
-            }
-        }
-    }
-    pub(crate) fn refresh_teams_graph_tokens(&mut self) {
-        let account_ids: Vec<_> = self
-            .hub
-            .teams_session_specs()
-            .iter()
-            .map(|spec| spec.account_id.clone())
-            .collect();
-        for account_id in account_ids {
-            if self.hub.teams_runtime().launch_mode(&account_id).is_none() {
-                continue;
-            }
-            match self.hub.teams_runtime_mut().read_graph_token(&account_id) {
-                Ok(Some(token)) => {
-                    let _ =
-                        install_runtime_graph_token(self.hub.secrets_mut(), &account_id, &token);
-                }
-                Ok(None) => {
-                    let _ = self
-                        .hub
-                        .secrets_mut()
-                        .delete_secret(&xbabel_core::outlook_graph_secret_key(&account_id));
-                }
-                Err(_) => {}
             }
         }
     }
@@ -171,7 +143,7 @@ impl XbabelHubView {
                 self.hub.observe_session_health(&spec.account_id, health);
             }
         }
-        self.refresh_teams_graph_tokens();
+        self.hub.refresh_teams_graph_tokens();
         self.hub.refresh_live_inbox_at(local_hour);
         let banner_before = self
             .hub
