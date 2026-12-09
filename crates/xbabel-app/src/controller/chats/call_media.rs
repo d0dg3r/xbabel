@@ -845,6 +845,21 @@ impl HubController {
         }
     }
 
+    /// An answered **Call** is connected when its **Provider** says so. A Teams Personal page
+    /// still reports Dialing after Accept; `follow_call_state` connects it once the page is in.
+    pub(crate) fn finish_answered_call(&mut self, account_id: AccountId) {
+        let state = self
+            .call_providers
+            .iter()
+            .find(|provider| provider.account_id() == &account_id)
+            .and_then(|provider| provider.call_state());
+        if state == Some(CallState::Dialing) {
+            self.apply_reported_call(account_id, state);
+        } else {
+            self.finish_connected_call(account_id);
+        }
+    }
+
     pub(crate) fn finish_connected_call(&mut self, account_id: AccountId) {
         if self.session_use(&account_id) == SessionUse::BorrowedByMeeting {
             return;
@@ -869,7 +884,12 @@ impl HubController {
             .and_then(|provider| provider.call_media())
             .is_some();
         // Only a Teams **Session** has a client window; the Jitsi **Call** shows in the cockpit.
-        if !hub_media && account_id != jitsi_hub_account_id() {
+        // A Teams Personal **Call** lives in the windowless page that rang or dialed it: a
+        // relaunch kills that page and the **Call** with it, so it stays windowless.
+        if !hub_media
+            && account_id != jitsi_hub_account_id()
+            && !self.account_is_personal_teams(&account_id)
+        {
             self.show_teams_client_call_window(&account_id);
         }
         self.stop_device_check();
@@ -885,6 +905,12 @@ impl HubController {
                 &banner.account_id == account_id
                     && matches!(banner.state, CallState::Dialing | CallState::Connected)
             })
+    }
+
+    fn account_is_personal_teams(&self, account_id: &AccountId) -> bool {
+        self.config.accounts.iter().any(|account| {
+            &account.id == account_id && account.provider == ProviderKind::TeamsPersonal
+        })
     }
 
     pub(in super::super) fn account_is_sip(&self, account_id: &AccountId) -> bool {
