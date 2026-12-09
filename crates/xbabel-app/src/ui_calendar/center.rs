@@ -146,18 +146,19 @@ impl XbabelHubView {
                         }
                     })
                     .child(if on_calendar {
-                        self.calendar_action_control(
+                        // RefreshCw with the old label as tooltip: «+ New event» stays the
+                        // one filled primary action of the header.
+                        self.obsidian_icon_button(
                             "btn-sync-now",
+                            surface::LucideIcon::RefreshCw,
                             if self.hub.hub_sync_running() {
                                 self.hub.calendar_sync_busy()
                             } else {
                                 self.hub.calendar_sync_idle()
                             },
-                            paints[4],
                             |this, _, cx| this.trigger_sync(cx),
                             cx,
                         )
-                        .into_any_element()
                     } else {
                         match sync_paint {
                             Some(paint) => self
