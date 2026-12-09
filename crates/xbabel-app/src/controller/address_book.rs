@@ -324,7 +324,7 @@ impl AddressBook {
                 .find(|(id, _)| id == source_id)
                 .map(|(_, provider)| provider)
             else {
-                return Err(ProviderError::new("AddressBookSource fehlt"));
+                return Err(ProviderError::new("Adressbuch fehlt"));
             };
             let write = AddressBookWrite {
                 source_id: source_id.clone(),
