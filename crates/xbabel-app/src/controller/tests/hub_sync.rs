@@ -210,3 +210,19 @@ fn a_mail_source_removed_while_its_fetch_runs_adds_no_mail_message() {
     let sheet = syncing.hub.person_sheet().expect("person sheet");
     assert!(sheet.messages.is_empty(), "{:?}", sheet.messages);
 }
+
+#[test]
+fn an_address_book_source_switched_off_while_its_fetch_runs_adds_no_person() {
+    let mut syncing = hub_with_calendar_book_and_inbox();
+    let start = syncing.hub.begin_hub_sync(NOW).expect("sync starts");
+    let held_mail = fetch_mail(&mut syncing.hub, &start);
+    let book = source_id_named(&syncing.hub, "Kontakte");
+    syncing
+        .hub
+        .toggle_address_book_source(&book, false)
+        .expect("switched off");
+
+    syncing.hub.apply_mail_sync(held_mail, NOW);
+
+    assert!(personen_names(&syncing.hub).is_empty());
+}
