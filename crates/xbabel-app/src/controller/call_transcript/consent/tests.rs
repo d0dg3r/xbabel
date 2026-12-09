@@ -169,3 +169,16 @@ fn a_call_whose_provider_lists_no_participants_offers_no_ganzer_call() {
     let control = call.hub.call_transcript_control().expect("control");
     assert_eq!(control.whole_call_label, None);
 }
+
+#[test]
+fn turning_transcription_off_during_whole_call_drops_the_remote_audio() {
+    let mut call = one_to_one(ungated());
+    asked(&mut call);
+    ada_writes(&mut call, "m-1", "ja");
+    call.remote.lock().unwrap().samples = vec![50; 16_000];
+    call.hub
+        .set_transcription_enabled(false)
+        .expect("turn transcription off");
+    let remote = call.remote.lock().unwrap();
+    assert!(!remote.on && remote.samples.is_empty());
+}

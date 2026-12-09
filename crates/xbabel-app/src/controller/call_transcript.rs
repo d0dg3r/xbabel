@@ -203,6 +203,8 @@ impl HubController {
         if self.call_transcripts.capture.take().is_some() {
             self.call_transcripts.tap.stop();
             drop(self.call_transcripts.tap.take());
+            self.call_transcripts.remote_tap.stop();
+            drop(self.call_transcripts.remote_tap.take());
         }
     }
 
