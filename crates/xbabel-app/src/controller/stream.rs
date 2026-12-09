@@ -75,13 +75,13 @@ impl Stream {
         title: &str,
         lines: &[ChatLine],
         peer: &str,
-        own: &str,
+        (own_label, own_name): (&str, &str),
         header_image: Option<String>,
         is_direct: bool,
         resolve_sender_image: impl Fn(&ChatLine) -> Option<String>,
     ) -> PreparedStream {
         let peer_initials = super::frame::initials_from_name(peer);
-        let own_initials = super::frame::initials_from_name(own);
+        let own_initials = super::frame::initials_from_name(own_name);
         PreparedStream {
             id: id.to_string(),
             title: title.to_string(),
@@ -94,7 +94,11 @@ impl Stream {
                         && lines[idx - 1].from_self == line.from_self
                         && (is_direct || lines[idx - 1].sender_id == line.sender_id);
                     let (author_label, initials, sender_image) = if line.from_self {
-                        (own.to_string(), own_initials.clone(), None)
+                        (
+                            own_label.to_string(),
+                            own_initials.clone(),
+                            resolve_sender_image(line),
+                        )
                     } else {
                         let author = line
                             .sender_name
@@ -369,7 +373,7 @@ impl Stream {
             &open.title,
             &open.lines,
             &open.title,
-            &open.title,
+            (&open.title, &open.title),
             None,
             true,
             |_| None,

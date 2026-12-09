@@ -1,5 +1,7 @@
 use super::*;
 
+mod conversation_view;
+
 impl HubController {
     pub fn chats_refresh_label(&self) -> &'static str {
         match self.interface_language {
@@ -26,34 +28,6 @@ impl HubController {
         match self.interface_language {
             InterfaceLanguage::German => "Senden",
             InterfaceLanguage::English => "Send",
-        }
-    }
-
-    pub fn chats_back_label(&self) -> &'static str {
-        match self.interface_language {
-            InterfaceLanguage::German => "Zurück",
-            InterfaceLanguage::English => "Back",
-        }
-    }
-
-    pub fn chats_place_call_label(&self) -> &'static str {
-        match self.interface_language {
-            InterfaceLanguage::German => "Anrufen",
-            InterfaceLanguage::English => "Call",
-        }
-    }
-
-    pub fn chats_summarize_label(&self) -> &'static str {
-        match self.interface_language {
-            InterfaceLanguage::German => "Zusammenfassen",
-            InterfaceLanguage::English => "Summarize",
-        }
-    }
-
-    pub fn chats_translate_label(&self) -> &'static str {
-        match self.interface_language {
-            InterfaceLanguage::German => "Übersetzen",
-            InterfaceLanguage::English => "Translate",
         }
     }
 

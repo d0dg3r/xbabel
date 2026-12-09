@@ -27,9 +27,10 @@ impl HubController {
         let Some(open) = self.open_thread.as_ref() else {
             return Vec::new();
         };
-        let (peer_label, own_label) = self.resolve_open_stream_authors(&open.conversation_id);
+        let (peer_label, own_name) = self.resolve_open_stream_authors(&open.conversation_id);
+        let own_label = self.chats_own_sender_label().to_string();
         let peer_initials = initials_from_name(&peer_label);
-        let own_initials = initials_from_name(&own_label);
+        let own_initials = initials_from_name(&own_name);
         open.lines
             .iter()
             .enumerate()
@@ -267,7 +268,7 @@ impl HubController {
             &title,
             &open.lines,
             &peer,
-            &own,
+            (self.chats_own_sender_label(), &own),
             self.resolve_open_stream_header_image(&open.conversation_id),
             is_direct,
             |line| self.resolve_chat_line_sender_image(line),

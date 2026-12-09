@@ -858,7 +858,7 @@ fn pro_stream_groups_consecutive_same_author_messages() {
 
     assert!(stream[2].from_self);
     assert!(!stream[2].grouped);
-    assert_eq!(stream[2].author_label, "Joe Meier");
+    assert_eq!(stream[2].author_label, "Du");
     assert_eq!(stream[2].initials, "JM");
 
     assert!(stream[3].from_self);
