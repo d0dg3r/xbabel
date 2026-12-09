@@ -225,10 +225,15 @@ impl HubController {
     }
 
     fn conversation_activity(&self, chat: &ConversationSummary) -> Option<i64> {
+        self.conversation_activity_on(&chat.account_id, &chat.id)
+    }
+
+    /// Epoch seconds of the latest message on a **Conversation** or **Channel**, if the **Provider** has it.
+    fn conversation_activity_on(&self, account_id: &AccountId, id: &str) -> Option<i64> {
         self.chat_providers
             .iter()
-            .find(|provider| provider.account_id() == &chat.account_id)
-            .and_then(|provider| provider.latest_message_epoch_secs(&chat.id))
+            .find(|provider| provider.account_id() == account_id)
+            .and_then(|provider| provider.latest_message_epoch_secs(id))
     }
 
     fn chat_preview(&self, chat: &xbabel_core::ConversationSummary) -> String {
@@ -312,7 +317,12 @@ impl HubController {
             .map(|channel| ChannelListRow {
                 channel_id: channel.id.clone(),
                 title: channel.title.clone(),
-                account_badge: self.account_display_name(&channel.account_id),
+                provider_micro_icon: crate::surface::provider_micro_icon(
+                    &self.provider_of_account(&channel.account_id),
+                ),
+                time: chat_list_time(
+                    self.conversation_activity_on(&channel.account_id, &channel.id),
+                ),
                 image: self.resolve_channel_image(channel),
                 latest_line: channel.latest_line.clone(),
                 unread_count: channel.unread_count,

@@ -647,7 +647,7 @@ impl XbabelHubView {
                                                                         .flex_none()
                                                                         .text_size(px(10.5))
                                                                         .text_color(text_muted)
-                                                                        .child(row.account_badge),
+                                                                        .child(row.time),
                                                                 )
                                                                 .when(unread > 0, |line| {
                                                                     line.child(

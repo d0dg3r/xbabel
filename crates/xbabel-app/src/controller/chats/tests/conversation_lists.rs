@@ -175,3 +175,54 @@ fn channels_unread_tab_keeps_only_unread_channels() {
         .collect();
     assert_eq!(ids, vec!["dev".to_string(), "ops".to_string()]);
 }
+
+struct ChannelActivity {
+    account_id: AccountId,
+    latest_at: i64,
+}
+
+impl ChatProvider for ChannelActivity {
+    fn account_id(&self) -> &AccountId {
+        &self.account_id
+    }
+
+    fn session_health(&self) -> xbabel_core::SessionHealth {
+        xbabel_core::SessionHealth::Connected
+    }
+
+    fn list_conversations(&self) -> Result<Vec<ConversationSummary>, xbabel_core::ProviderError> {
+        Ok(Vec::new())
+    }
+
+    fn latest_message_epoch_secs(&self, _: &str) -> Option<i64> {
+        Some(self.latest_at)
+    }
+
+    fn latest_messages(&self, _: &str) -> Result<Vec<ChatLine>, xbabel_core::ProviderError> {
+        Ok(Vec::new())
+    }
+
+    fn send_text(&mut self, _: &str, _: &str) -> Result<(), xbabel_core::ProviderError> {
+        Ok(())
+    }
+
+    fn mark_read(&mut self, _: &str) -> Result<(), xbabel_core::ProviderError> {
+        Ok(())
+    }
+}
+
+#[test]
+fn channel_row_meta_is_the_latest_message_time_not_the_account_label() {
+    use chrono::TimeZone;
+    let mut hub = channels_hub();
+    let at = chrono::Local
+        .with_ymd_and_hms(2026, 3, 14, 9, 41, 0)
+        .single()
+        .expect("09:41 local");
+    hub.attach_chat_provider(Box::new(ChannelActivity {
+        account_id: AccountId("work".into()),
+        latest_at: at.timestamp(),
+    }));
+    let row = hub.channel_list_rows().into_iter().next().expect("row");
+    assert_eq!(row.time, "09:41");
+}
