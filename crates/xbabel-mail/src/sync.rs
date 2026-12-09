@@ -316,11 +316,22 @@ pub fn ingest_person_mail(
     report
 }
 
-/// Ids of the enabled sources: the live set when fetch and ingest run back to back.
-fn enabled_ids<'a>(ids: impl Iterator<Item = (&'a String, bool)>) -> HashSet<String> {
-    ids.filter(|(_, enabled)| *enabled)
-        .map(|(id, _)| id.clone())
-        .collect()
+/// Ids of the enabled **AddressBookSource**s and **MailSource**s: the live set that
+/// `ingest_person_mail` keeps. A source removed or switched off while its fetch ran is not
+/// in it.
+pub fn live_source_ids(
+    address_book_sources: &[AddressBookSourceConfig],
+    mail_sources: &[MailSourceConfig],
+) -> HashSet<String> {
+    let books = address_book_sources
+        .iter()
+        .filter(|source| source.enabled)
+        .map(|source| source.id.clone());
+    let mailboxes = mail_sources
+        .iter()
+        .filter(|source| source.enabled)
+        .map(|source| source.id.clone());
+    books.chain(mailboxes).collect()
 }
 
 pub fn sync_address_book_sources(
@@ -331,7 +342,7 @@ pub fn sync_address_book_sources(
     carddav_directory: Option<&dyn CardDavDirectory>,
 ) -> MailSyncReport {
     let fetched = fetch_person_mail(sources, &[], secrets, 0, carddav_directory, None);
-    let live = enabled_ids(sources.iter().map(|s| (&s.id, s.enabled)));
+    let live = live_source_ids(sources, &[]);
     ingest_person_mail(fetched, &live, index, cache)
 }
 
@@ -344,7 +355,7 @@ pub fn sync_mail_sources(
     imap_mailbox: Option<&dyn ImapMailbox>,
 ) -> MailSyncReport {
     let fetched = fetch_person_mail(&[], sources, secrets, now_epoch_secs, None, imap_mailbox);
-    let live = enabled_ids(sources.iter().map(|s| (&s.id, s.enabled)));
+    let live = live_source_ids(&[], sources);
     ingest_person_mail(fetched, &live, index, cache)
 }
 

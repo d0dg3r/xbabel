@@ -5,6 +5,7 @@ pub mod config;
 pub mod news;
 pub mod secrets;
 pub mod sqlite;
+mod sqlite_event_search;
 mod sqlite_news;
 mod sqlite_transcripts;
 

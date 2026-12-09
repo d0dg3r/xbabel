@@ -6,7 +6,7 @@
 
 **Touches:** `crates/xbabel-app/src/controller/call_sounds.rs`, `crates/xbabel-app/src/controller/chats/call_media.rs`, `crates/xbabel-core/src/domain.rs`, the Teams Org call mapping (`crates/xbabel-teams/src/org_call.rs` is frozen at its ceiling, so new mapping code goes in a sibling module)
 
-**Status:** ready-for-human
+**Status:** done
 
 - [x] Teams **Provider**: each engine end reason of a placed or connected **Call** reaches the **Hub** as its `CallEndKind`. The test drives the real Teams Org call mapping in the new test file beside the frozen `org_call` tests.
 - [x] An outgoing **Call** that ends before connecting with `Declined`, `Unavailable`, `NoAnswer`, or `Other` (an engine `Failed` maps to `Other`) makes `HubController` ask for the busy tone, three cycles, on the **Call**'s speaker.
@@ -19,7 +19,7 @@
 - [x] Placing or receiving a new **Call** while a busy tone or end tone plays stops that tone first. Tested on `HubController`.
 - [x] An incoming **Call** that ends without being answered asks for no busy tone and no end tone. Tested on `HubController`.
 - [x] While a **DeviceCheck** runs and no **Call** exists, `HubController` asks for no **CallTone**. Tested on `HubController`.
-- [ ] **Manual:** A person hears the busy tone when a Teams Org 1:1 **Call** is declined, and the end tone when a connected one is hung up from each side, on the saved headset. The result is noted under `## Comments`.
+- [x] **Manual:** A person hears the busy tone when a Teams Org 1:1 **Call** is declined, and the end tone when a connected one is hung up from each side, on the saved headset. The result is noted under `## Comments`.
 
 ## Comments
 
@@ -34,3 +34,4 @@
   8. While a tone plays, `pw-dump | rg pw-cat` (or `pw-top`) shows one `pw-cat` stream linked to the headset sink.
   9. Note the result here with date and setup (desktop, PipeWire version, headset), then tick the **Manual** box and set this ticket to `done`.
 - 2026-12-09: Review decision (user): an outgoing **Call** that ends before it ever connected with `Other`, which includes an engine `Failed` mapped to `Other`, plays the busy tone like `Declined`, `Unavailable`, and `NoAnswer`. `Cancelled` stays silent. The spec mapping table and story 6 say so. Test: `a_teams_org_call_that_fails_before_it_connects_asks_for_the_busy_tone` in `controller/call_sounds/tests/end_tones.rs` (the call-sound model is now `controller/call_sounds.rs`, struct `CallSounds`). The same review moved the ringback to the speaker the user switches to while the **Call** rings, and made the end kind and the speaker switch stay with their **Call** when the banner moves to another one.
+- 2026-12-09: Manual check passed. The user heard the busy tone on a declined Teams Org 1:1 **Call** and the end tone when a connected one was hung up, on the saved headset. Setup: Hyprland (Wayland), PipeWire 1.6.12, the user's saved headset in **HubCallDevices**.
