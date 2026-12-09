@@ -424,6 +424,8 @@ pub(crate) fn report_tiles(call: &mut InCall, people: &[(&str, &str)]) {
 pub(crate) fn meeting_writes(call: &mut InCall, endpoint: &str, text: &str) {
     let mut line = ChatLine::plain(format!("jitsi-chat-{endpoint}-{text}"), text);
     line.sender_id = Some(endpoint.into());
-    call.hub
-        .apply_call_event(call.account_id.clone(), xbabel_core::CallEvent::MeetingChat(line));
+    call.hub.apply_call_event(
+        call.account_id.clone(),
+        xbabel_core::CallEvent::MeetingChat(line),
+    );
 }

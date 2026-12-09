@@ -358,13 +358,15 @@ fn transcribe_sides(
     let mut merged = Vec::new();
     for (side, request) in sides {
         let segments: Vec<SpeechSegment> = transcriber.transcribe(request, Arc::clone(sink))?;
-        merged.extend(segments.into_iter().map(|segment| TranscriptSegment {
-            offset_ms: segment.start_ms,
-            side,
-            speaker: (side == TranscriptSide::Remote)
-                .then(|| speaker_at(segment.start_ms))
-                .flatten(),
-            text: segment.text,
+        merged.extend(segments.into_iter().map(|segment| {
+            TranscriptSegment {
+                offset_ms: segment.start_ms,
+                side,
+                speaker: (side == TranscriptSide::Remote)
+                    .then(|| speaker_at(segment.start_ms))
+                    .flatten(),
+                text: segment.text,
+            }
         }));
     }
     merged.sort_by_key(|segment| segment.offset_ms);

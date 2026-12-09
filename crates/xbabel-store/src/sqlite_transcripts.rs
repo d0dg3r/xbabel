@@ -51,7 +51,10 @@ impl SqliteHubStore {
             .is_ok();
         if !has_speaker {
             self.conn
-                .execute("ALTER TABLE transcript_segments ADD COLUMN speaker TEXT", [])
+                .execute(
+                    "ALTER TABLE transcript_segments ADD COLUMN speaker TEXT",
+                    [],
+                )
                 .map_err(|err| StoreError::new(format!("add transcript speaker failed: {err}")))?;
         }
         Ok(())

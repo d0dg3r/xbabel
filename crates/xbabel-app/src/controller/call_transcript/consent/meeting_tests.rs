@@ -102,7 +102,11 @@ fn remote_segments_carry_the_dominant_speaker_at_their_start() {
     call.tap.lock().unwrap().samples = vec![100; 64_000];
     speaks(&mut call, LINUS.0);
     call.remote.lock().unwrap().samples = vec![50; 16_000];
-    let chat = call.hub.active_call_meeting_chat().expect("chat").conversation_id;
+    let chat = call
+        .hub
+        .active_call_meeting_chat()
+        .expect("chat")
+        .conversation_id;
     call.hub.hangup_call(&call.account_id).expect("hangup");
     assert_eq!(
         wait_for_cards(&mut call.hub, &chat)[0].lines,
