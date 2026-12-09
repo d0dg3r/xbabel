@@ -38,6 +38,15 @@ pub(crate) fn press_send_consent_request(
     hub.transcript_consent_view()
 }
 
+/// The cockpit «mündlich» pressed on a chip: the **Participant** agreed aloud, now.
+pub(crate) fn press_spoken_consent(
+    hub: &mut HubController,
+    participant_id: &str,
+) -> Option<controller::TranscriptConsentView> {
+    hub.mark_transcript_consent_spoken(participant_id, chrono::Utc::now().timestamp());
+    hub.transcript_consent_view()
+}
+
 impl XbabelHubView {
     /// The SIP/phone dial field: Enter places the **Call**.
     pub(crate) fn new_dial_input(
@@ -684,7 +693,10 @@ impl XbabelHubView {
 
 #[cfg(test)]
 mod transcript_control_tests {
-    use super::{press_call_transcript, press_send_consent_request, press_whole_call_transcript};
+    use super::{
+        press_call_transcript, press_send_consent_request, press_spoken_consent,
+        press_whole_call_transcript,
+    };
     use crate::controller::call_transcript_fixture::{in_call, one_to_one, ungated};
 
     #[test]
@@ -711,6 +723,14 @@ mod transcript_control_tests {
         press_whole_call_transcript(&mut call.hub);
         let view = press_send_consent_request(&mut call.hub).expect("consent strip");
         assert_eq!(view.preview, None);
+    }
+
+    #[test]
+    fn pressing_muendlich_in_the_cockpit_marks_ada_as_agreed_aloud() {
+        let mut call = one_to_one(ungated());
+        press_whole_call_transcript(&mut call.hub);
+        let view = press_spoken_consent(&mut call.hub, "8:orgid:ada").expect("consent strip");
+        assert_eq!(view.chips[0].label, "Ada · zugestimmt (mündlich)");
     }
 
     #[test]
