@@ -73,3 +73,18 @@ fn sorting_a_listed_slack_account_sends_no_history_request() {
 
     assert_eq!(server.history_requests.load(Ordering::SeqCst), 0);
 }
+
+#[test]
+fn slack_list_row_update_time_is_the_conversation_activity_time() {
+    // Slack's conversation object carries `updated` in epoch milliseconds.
+    let server = fixture_server(
+        r#"{"ok":true,"channels":[
+          {"id":"D1","name":"ada","is_im":true,"is_private":true,"user":"UADA","updated":1678229664302}
+        ]}"#,
+    );
+    let provider = provider(&server);
+
+    provider.list_conversations().expect("list");
+
+    assert_eq!(provider.latest_message_epoch_secs("D1"), Some(1_678_229_664));
+}

@@ -276,12 +276,18 @@ pub struct SlackHttpChatProvider {
 
 #[derive(Debug, Default)]
 struct ConversationActivity {
+    /// `updated` from the `conversations.list` row, when Slack sent one.
+    listed: HashMap<String, i64>,
+    /// Newest message `conversations.history` already returned.
     newest_read: HashMap<String, i64>,
 }
 
 impl ConversationActivity {
     fn epoch_secs(&self, conversation_id: &str) -> Option<i64> {
-        self.newest_read.get(conversation_id).copied()
+        self.listed
+            .get(conversation_id)
+            .or_else(|| self.newest_read.get(conversation_id))
+            .copied()
     }
 }
 
@@ -441,6 +447,9 @@ impl ChatProvider for SlackHttpChatProvider {
             user: Option<String>,
             #[serde(default)]
             unread_count_display: u32,
+            /// Epoch milliseconds of the Conversation's last update.
+            #[serde(default)]
+            updated: Option<i64>,
         }
 
         let listed: ListResp = self.get_json(
@@ -459,7 +468,11 @@ impl ChatProvider for SlackHttpChatProvider {
             ));
         }
         let mut out = Vec::new();
+        let mut listed_activity = HashMap::new();
         for ch in listed.channels {
+            if let Some(ms) = ch.updated.filter(|ms| *ms > 0) {
+                listed_activity.insert(ch.id.clone(), ms / 1000);
+            }
             let Some(kind) = map_slack_conversation_kind(ch.is_im, ch.is_mpim, ch.is_private)
             else {
                 continue;
@@ -484,6 +497,9 @@ impl ChatProvider for SlackHttpChatProvider {
                 direct_participant_email: None,
                 direct_participant_id: None,
             });
+        }
+        if let Ok(mut activity) = self.activity.lock() {
+            activity.listed = listed_activity;
         }
         Ok(filter_inbox_conversations(&out))
     }
