@@ -137,3 +137,21 @@ fn the_muendlich_mark_is_stored_as_spoken_consent_with_the_transcript() {
         }]
     );
 }
+
+#[test]
+fn a_reply_is_stored_as_the_transcript_consent_record() {
+    let stored = stored_after(|call| {
+        asked(call);
+        ada_writes(call, "m-1", "einverstanden");
+    });
+    assert_eq!(
+        stored.consents,
+        vec![TranscriptConsent {
+            participant_id: "8:orgid:ada".into(),
+            display_name: "Ada".into(),
+            answer: TranscriptConsentAnswer::Agreed,
+            way: Some(TranscriptConsentWay::Reply),
+            answered_epoch_secs: Some(1_765_300_000),
+        }]
+    );
+}
