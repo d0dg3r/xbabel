@@ -49,6 +49,29 @@ fn slot_element_tag(slot: CockpitSlot) -> &'static str {
     }
 }
 
+/// The cockpit row under the toolbar: the media column, then the side column.
+/// `h_flex` centers on the cross axis; that shrank the media column to its content and
+/// left an empty band above the **Participant** tiles, so the row stretches its columns.
+fn cockpit_workspace_row() -> Stateful<Div> {
+    h_flex()
+        .id("call-cockpit-workspace")
+        .items_stretch()
+        .flex_1()
+        .min_h_0()
+        .gap_2()
+}
+
+/// The remote **Participant** tiles of a **Call** without a shared screen. They fill the
+/// stage from the top instead of sitting centered in it.
+fn camera_tile_grid() -> Stateful<Div> {
+    h_flex()
+        .id("call-tile-grid")
+        .items_stretch()
+        .flex_1()
+        .flex_wrap()
+        .gap_3()
+}
+
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 enum MediaStageSection {
     CompactCameraStrip,
@@ -639,6 +662,16 @@ mod tests {
         assert_eq!(call_participant_monogram("a"), "A");
         assert_eq!(call_participant_monogram("   "), "?");
         assert_eq!(call_participant_monogram(""), "?");
+    }
+
+    #[test]
+    fn cockpit_row_and_tile_grid_stretch_so_no_empty_band_sits_above_the_participants() {
+        use gpui_kit::{AlignItems, Styled as _};
+
+        let mut row = super::cockpit_workspace_row();
+        assert_eq!(row.style().align_items, Some(AlignItems::Stretch));
+        let mut grid = super::camera_tile_grid();
+        assert_eq!(grid.style().align_items, Some(AlignItems::Stretch));
     }
 
     #[test]
