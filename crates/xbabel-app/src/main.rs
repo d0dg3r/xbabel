@@ -5,6 +5,7 @@ mod babelfish;
 mod call_pictures;
 mod computer_call_devices;
 mod controller;
+mod frame_probe;
 mod hub_tick;
 mod linux_dbus;
 mod linux_hotkeys;
@@ -1922,8 +1923,7 @@ fn hub_assets() -> HubAssets {
 
 impl Render for XbabelHubView {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
-        self.schedule_account_label_sync(window, cx);
-        self.schedule_list_filter_sync(window, cx);
+        self.before_frame(window, cx);
         v_flex()
             .id("xbabel-root")
             .relative()
