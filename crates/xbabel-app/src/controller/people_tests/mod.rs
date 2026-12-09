@@ -132,8 +132,10 @@ impl CallProvider for ReadyCall {
 mod address;
 mod address_2;
 mod address_3;
+mod detail;
 mod neuer;
 mod sheet;
 mod sheet_2;
 mod sheet_3;
 mod sheet_4;
+mod shell;

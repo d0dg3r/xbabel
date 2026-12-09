@@ -3,7 +3,6 @@
 #   <path> "<literal>"
 # This file only shrinks. A row the tree no longer needs fails the guardrail: delete it.
 # obsidian-craft-pass-2 tickets 03–13 remove their rows; ticket 14 deletes the empty file.
-crates/xbabel-app/src/controller/address_book.rs "AddressBookSource fehlt"
 crates/xbabel-app/src/controller/interface_language/copy_calendar.rs "CalendarSource '{name}' does not support a writable Google Calendar API"
 crates/xbabel-app/src/controller/interface_language/copy_calendar.rs "CalendarSource '{name}' does not support an Outlook/Teams calendar write"
 crates/xbabel-app/src/controller/interface_language/copy_calendar.rs "CalendarSource '{name}' is read-only and cannot be modified"
