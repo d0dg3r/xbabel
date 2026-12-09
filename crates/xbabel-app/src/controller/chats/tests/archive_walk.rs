@@ -365,3 +365,18 @@ fn the_recheck_waits_while_a_page_one_refresh_is_in_flight() {
 
     assert_eq!(control.started(), 1);
 }
+
+#[test]
+fn load_more_starts_no_walk_while_a_page_one_refresh_is_in_flight() {
+    let (mut hub, control) = org_hub(&["19:new"], &["19:old"]);
+    hub.refresh_live_inbox();
+    shell_tick(&mut hub);
+    control.finish(Err(ProviderError::new("Archivseite nicht geladen")));
+    shell_tick(&mut hub);
+    control.hold_inbox.set(true);
+    hub.refresh_live_inbox_at(12);
+
+    hub.load_more_conversations();
+
+    assert_eq!(control.started(), 1);
+}

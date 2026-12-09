@@ -371,6 +371,7 @@ impl HubController {
         let account_id = provider.account_id();
         if self.older_pages_pending.contains(account_id)
             || self.archive_walks.contains_key(account_id)
+            || self.inbox_refresh_in_flight(account_id)
             || self.chat_account_disabled(account_id)
         {
             return false;
