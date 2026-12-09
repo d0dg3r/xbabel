@@ -8,6 +8,7 @@ mod chats;
 mod empty_state;
 mod grids;
 mod icon_button;
+mod inspector;
 mod row_card;
 mod segmented;
 mod switch;
