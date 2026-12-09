@@ -5,8 +5,13 @@ version.workspace = true
 license.workspace = true
 publish.workspace = true
 
+[features]
+# whisper.cpp on an NVIDIA GPU. Needs the CUDA toolkit at build time; off by default (ADR-0036).
+cuda = ["whisper-rs/cuda"]
+
 [dependencies]
 sha2 = { workspace = true }
+whisper-rs = { version = "0.16", default-features = false }
 
 [dev-dependencies]
 tempfile = "3"
