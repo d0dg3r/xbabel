@@ -29,6 +29,13 @@ impl HubController {
         self.neuer_chat_open = true;
         self.person_sheet = None;
     }
+    /// The one field of the new-chat card. It drives the directory search.
+    pub fn neuer_chat_placeholder(&self) -> &'static str {
+        match self.interface_language {
+            InterfaceLanguage::German => "An: Person, Name oder E-Mail",
+            InterfaceLanguage::English => "To: person, name, or email",
+        }
+    }
 }
 
 #[cfg(test)]
@@ -104,5 +111,15 @@ mod tests {
         assert!(!hub.neuer_chat_card_open());
         assert_eq!(hub.neuer_chat_text(), "");
         assert!(hub.neuer_chat_rows().is_empty());
+    }
+
+    #[test]
+    fn new_chat_field_placeholder_follows_the_interface_language() {
+        let mut hub = hub_with_one_direct_and_nia_in_the_directory();
+        hub.resolve_interface_language("de");
+        assert_eq!(hub.neuer_chat_placeholder(), "An: Person, Name oder E-Mail");
+        hub.set_interface_language(InterfaceLanguage::English)
+            .expect("english");
+        assert_eq!(hub.neuer_chat_placeholder(), "To: person, name, or email");
     }
 }
