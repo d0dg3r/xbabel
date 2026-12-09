@@ -1,6 +1,7 @@
 pub(crate) mod dial;
 pub(crate) mod jitsi_wait;
 mod media;
+mod tile_marks;
 mod widgets;
 
 use super::*;
