@@ -19,6 +19,8 @@ pub(crate) struct TranscriptModels {
     pub(super) shelf: ModelShelf,
     /// A picked file whose hash matched no model: shown, never stored.
     pub(super) refused_picks: HashMap<TranscriptModel, PathBuf>,
+    /// A picked file whose hash is still being read.
+    pub(super) pending_picks: HashMap<TranscriptModel, PathBuf>,
     computer: Arc<dyn ModelComputer>,
     /// The GPU the computer reported, asked once.
     gpu: OnceLock<Option<String>>,
@@ -39,6 +41,7 @@ impl TranscriptModels {
         Self {
             shelf: ModelShelf::new(Box::new(xbabel_transcribe::Sha256FileHasher)),
             refused_picks: HashMap::new(),
+            pending_picks: HashMap::new(),
             computer: Arc::new(xbabel_transcribe::LocalComputer),
             gpu: OnceLock::new(),
             downloader: Arc::new(xbabel_transcribe::HttpModelDownloader),
@@ -296,6 +299,15 @@ impl HubController {
     #[cfg(test)]
     pub(crate) fn use_transcript_downloader(&mut self, downloader: Arc<dyn ModelDownloader>) {
         self.transcript_models.downloader = downloader;
+    }
+
+    /// Tests swap the real hasher for a stand-in that hashes on a thread, as the **Hub** does.
+    #[cfg(test)]
+    pub(crate) fn use_background_transcript_hasher(
+        &mut self,
+        hasher: Box<dyn xbabel_transcribe::FileHasher>,
+    ) {
+        self.transcript_models.shelf = ModelShelf::new(hasher);
     }
 
     /// Tests swap the computer for a stand-in.

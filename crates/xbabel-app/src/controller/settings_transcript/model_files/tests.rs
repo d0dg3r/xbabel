@@ -254,3 +254,35 @@ fn loeschen_removes_a_downloaded_model() {
         .expect("delete");
     assert!(!download.folder.path().join("ggml-small-q5_1.bin").exists());
 }
+
+/// Answers only when the test lets it, like a large model that takes a while to hash.
+struct GatedHasher(Mutex<mpsc::Receiver<()>>);
+
+impl xbabel_transcribe::FileHasher for GatedHasher {
+    fn sha256_hex(&self, path: &std::path::Path) -> std::io::Result<String> {
+        let _ = self.0.lock().unwrap().recv();
+        Ok(std::fs::read_to_string(path)?.trim().to_string())
+    }
+}
+
+/// A **Hub** that picked a stand-in «Schnell» file whose hash waits for `release`.
+fn picked_with_a_slow_hash() -> (HubController, mpsc::Sender<()>, tempfile::TempDir) {
+    let dir = tempfile::tempdir().expect("tempdir");
+    let file = dir.path().join("ggml-small-q5_1.bin");
+    std::fs::write(&file, SMALL_Q5_1_SHA256).expect("stand-in model");
+    let (release, gate) = mpsc::channel();
+    let mut hub = fresh_hub();
+    hub.use_background_transcript_hasher(Box::new(GatedHasher(Mutex::new(gate))));
+    hub.pick_transcript_model_file(TranscriptModel::Fast, &file)
+        .expect("pick");
+    (hub, release, dir)
+}
+
+#[test]
+fn a_picked_file_reads_wird_geprueft_while_it_is_hashed() {
+    let (hub, _release, _dir) = picked_with_a_slow_hash();
+    assert_eq!(
+        hub.transcript_model_status_label(TranscriptModel::Fast),
+        "wird geprüft"
+    );
+}
