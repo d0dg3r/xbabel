@@ -86,3 +86,50 @@ async fn personal_list_leaves_out_a_meeting_chat_nobody_wrote_in() {
 
     assert_eq!(ids, ["19:meeting_talked@thread.v2"]);
 }
+
+/// Live CSA shape of 2026-12-10: Teams hid this 1:1 once, then an incoming message arrived.
+/// The web client lists it again; the quarantined, read one stays hidden.
+#[tokio::test]
+async fn personal_list_shows_a_hidden_direct_again_once_an_unread_message_arrives() {
+    let ids = listed_ids(json!([
+        {
+            "id": "19:uni01_unreadagain@thread.v2",
+            "chatType": "chat",
+            "chatSubType": 0,
+            "threadType": "chat",
+            "isOneOnOne": true,
+            "hidden": true,
+            "isEmptyConversation": false,
+            "relationshipState": { "inQuarantine": false },
+            "isRead": false,
+            "isLastMessageFromMe": false,
+            "members": [{ "mri": "8:live:me" }, { "mri": "8:live:joe" }],
+            "lastMessage": {
+                "content": "xbdiag1",
+                "from": "8:live:joe",
+                "composeTime": "2026-12-09T23:34:51.723Z"
+            }
+        },
+        {
+            "id": "19:uni01_quarantined@thread.v2",
+            "chatType": "chat",
+            "chatSubType": 0,
+            "threadType": "chat",
+            "isOneOnOne": true,
+            "hidden": true,
+            "isEmptyConversation": false,
+            "relationshipState": { "inQuarantine": true },
+            "isRead": true,
+            "isLastMessageFromMe": true,
+            "members": [{ "mri": "8:live:me" }, { "mri": "8:live:other" }],
+            "lastMessage": {
+                "content": "hi",
+                "from": "8:live:me",
+                "composeTime": "2026-12-05T10:00:00.000Z"
+            }
+        }
+    ]))
+    .await;
+
+    assert_eq!(ids, ["19:uni01_unreadagain@thread.v2"]);
+}

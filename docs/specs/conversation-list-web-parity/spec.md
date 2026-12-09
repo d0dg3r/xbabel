@@ -1,6 +1,6 @@
 # Feature Spec: Conversation List Web Parity
 
-**Status:** done. Six tickets under `issues/`: 01 ∥ 02 ∥ 03 ∥ 04 ∥ 05 ∥ 06. 05 and 06 come from the live check after 01–04 (2026-12-08). Decisions: [ADR-0033](../../adr/0033-conversation-list-follows-the-teams-web-window.md), which replaces part of [ADR-0022](../../adr/0022-bounded-conversation-list-archive.md).
+**Status:** ready-for-agent. Seven tickets under `issues/`: 01 ∥ 02 ∥ 03 ∥ 04 ∥ 05 ∥ 06 ∥ 07. 05 and 06 come from the live check after 01–04 (2026-12-08); 07 is the bug of 2026-12-10 (hidden Personal chat with an unread message), open until its manual check. Decisions: [ADR-0033](../../adr/0033-conversation-list-follows-the-teams-web-window.md), which replaces part of [ADR-0022](../../adr/0022-bounded-conversation-list-archive.md).
 
 ## Problem Statement
 
@@ -32,7 +32,7 @@ The Chats and Groups lists follow the web client (ADR-0033). The Org **Provider*
 ## Implementation Decisions
 
 - **Org deleted chat.** `clearHistoryTime` joins `unpinnedTime` / `historyHiddenTime` as a hide time: the row is hidden while its last message is not newer than the latest of them.
-- **Personal filter.** The CSA row's `hidden: true` and `isEmptyConversation: true` leave the Personal listing, like empty meetings already leave the Org listing.
+- **Personal filter.** The CSA row's `hidden: true` and `isEmptyConversation: true` leave the Personal listing, like empty meetings already leave the Org listing. A hidden row that carries `isRead: false` stays listed, as in the web client (ticket 07, bug of 2026-12-10).
 - **Cache.** A full Personal snapshot and an Org newest page that drop a **Conversation** delete it from the store, not only from memory.
 - **Pinned (Org).** `properties.favorite` or the CSA folder «Favorites», which new Teams writes instead. A failed first folder read counts as not pinned; a failed read on a later refresh keeps the last folder read.
 - **Window.** 183 days between a **Conversation**'s latest message time (from its **Provider**) and the newest activity in the **Hub**; not the wall clock (ADR-0033). The **Hub** applies it in its visible **Conversation** list, beside the hidden rule, so Chats, Groups, the unread badges and **Today** read the same list. Pinned **Conversation**s and **Conversation**s without a known time are exempt.
@@ -58,3 +58,4 @@ The Chats and Groups lists follow the web client (ADR-0033). The Org **Provider*
 - [04 Chats ohne Aktivität seit 183 Tagen verlassen die Liste](issues/04-activity-window.md)
 - [05 Leere Org-Chats jeder Art verlassen die Liste](issues/05-org-empty-chats-of-every-kind.md)
 - [06 «Angeheftet» liest auch den Teams-Favoriten-Ordner](issues/06-org-pinned-reads-the-favorites-folder.md)
+- [07 Ein versteckter Personal-Chat kommt mit einer ungelesenen Nachricht zurück](issues/07-personal-hidden-chat-returns-on-unread.md)
