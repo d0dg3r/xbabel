@@ -312,3 +312,14 @@ fn a_pick_checked_off_the_tick_is_stored_for_the_next_start() {
         "bereit"
     );
 }
+
+#[test]
+fn a_running_download_offers_abbrechen() {
+    let mut download = download_of(SMALL_Q5_1_SHA256, roomy_computer());
+    settle_on(&mut download.hub, "lädt 40 %");
+    let (_, label) = download
+        .hub
+        .transcript_model_action(TranscriptModel::Fast)
+        .expect("an action");
+    assert_eq!(label, "Abbrechen");
+}

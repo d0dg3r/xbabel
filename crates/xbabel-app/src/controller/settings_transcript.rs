@@ -6,6 +6,7 @@ use xbabel_store::TranscriptModelFileConfig;
 use xbabel_transcribe::{ModelStatus, TranscriptModel};
 
 mod model_files;
+pub use model_files::TranscriptModelAction;
 pub(crate) use model_files::TranscriptModels;
 
 impl HubController {

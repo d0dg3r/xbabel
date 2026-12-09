@@ -7,6 +7,17 @@ use std::sync::atomic::{AtomicBool, AtomicU8, Ordering};
 use std::sync::{Arc, Mutex, OnceLock};
 use xbabel_transcribe::{DownloadEnd, ModelComputer, ModelDownloader, ModelShelf};
 
+/// The button next to a model in **Settings**.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum TranscriptModelAction {
+    /// «Herunterladen»
+    Download,
+    /// «Abbrechen»
+    Cancel,
+    /// «Löschen»
+    Delete,
+}
+
 /// One download on its own thread.
 struct Download {
     progress: Arc<AtomicU8>,
@@ -245,6 +256,47 @@ impl HubController {
             return Ok(());
         }
         self.persist_config()
+    }
+
+    /// The button next to `model`, with its label. None while the file is being checked.
+    pub fn transcript_model_action(
+        &self,
+        model: TranscriptModel,
+    ) -> Option<(TranscriptModelAction, String)> {
+        let action = match self.transcript_model_status(model) {
+            ModelStatus::Checking => return None,
+            ModelStatus::Downloading { .. } => TranscriptModelAction::Cancel,
+            ModelStatus::Ready => TranscriptModelAction::Delete,
+            ModelStatus::Missing | ModelStatus::FileMissing | ModelStatus::WrongHash => {
+                TranscriptModelAction::Download
+            }
+        };
+        let (german, english) = match action {
+            TranscriptModelAction::Download => ("Herunterladen", "Download"),
+            TranscriptModelAction::Cancel => ("Abbrechen", "Cancel"),
+            TranscriptModelAction::Delete => ("Löschen", "Delete"),
+        };
+        let label = match self.interface_language {
+            InterfaceLanguage::German => german,
+            InterfaceLanguage::English => english,
+        };
+        Some((action, label.into()))
+    }
+
+    /// Presses the button next to `model`.
+    pub fn press_transcript_model_action(&mut self, model: TranscriptModel) {
+        match self.transcript_model_action(model) {
+            Some((TranscriptModelAction::Download, _)) => {
+                self.start_transcript_model_download(model)
+            }
+            Some((TranscriptModelAction::Cancel, _)) => {
+                self.cancel_transcript_model_download(model)
+            }
+            Some((TranscriptModelAction::Delete, _)) => {
+                let _ = self.delete_transcript_model(model);
+            }
+            None => {}
+        }
     }
 
     /// Why the last «Herunterladen» did not start.
