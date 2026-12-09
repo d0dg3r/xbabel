@@ -6,7 +6,7 @@
 
 **Touches:** `crates/xbabel-slack/src/lib.rs`
 
-**Status:** ready-for-agent
+**Status:** claimed
 
 - [ ] **Provider** (Slack): sorting a listed Slack **Account** against a fixture server sends no `conversations.history` request.
 - [ ] **Provider** (Slack): a **Conversation** whose list row carries an update time returns that time.
