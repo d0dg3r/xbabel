@@ -584,3 +584,21 @@ fn english_address_book_sources_heading_is_plain_words() {
         "Address books (3)"
     );
 }
+
+#[test]
+fn english_work_quiet_hours_window_reads_work() {
+    let hub = english_hub();
+    assert_eq!(
+        hub.settings_quiet_hours_window(xbabel_core::ContextKind::Work),
+        "Work (08-18h)"
+    );
+}
+
+#[test]
+fn english_personal_quiet_hours_window_reads_personal() {
+    let hub = english_hub();
+    assert_eq!(
+        hub.settings_quiet_hours_window(xbabel_core::ContextKind::Personal),
+        "Personal (08-22h)"
+    );
+}

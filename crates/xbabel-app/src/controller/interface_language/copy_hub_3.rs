@@ -1,6 +1,20 @@
 use super::*;
 
 impl HubController {
+    /// A **Context**'s **QuietHours** window, «Arbeit (08-18h)» / «Work (08-18h)».
+    pub fn settings_quiet_hours_window(&self, context: ContextKind) -> String {
+        let (name, hours) = match context {
+            ContextKind::Work => (self.calendar_context_work(), &self.config.work_quiet_hours),
+            ContextKind::Personal => (
+                self.calendar_context_personal(),
+                &self.config.personal_quiet_hours,
+            ),
+        };
+        format!(
+            "{name} ({:02}-{:02}h)",
+            hours.active_start_hour, hours.active_end_hour
+        )
+    }
     /// Sync/auth failure banner when the Provider returned raw JSON or an HTTP body.
     pub fn settings_account_sync_failed_cache_available(&self) -> &'static str {
         match self.interface_language {
