@@ -146,3 +146,13 @@ fn nur_auf_klick_keeps_the_call_waiting_with_jetzt_schreiben() {
         (Some("Jetzt schreiben"), None)
     );
 }
+
+#[test]
+fn jetzt_schreiben_writes_the_waiting_transcript() {
+    let mut call = in_call(ungated());
+    on_click(&mut call);
+    speak_and_hang_up(&mut call);
+    call.hub.write_transcript_now("19:ada");
+    let cards = wait_for_cards(&mut call.hub, "19:ada");
+    assert_eq!(cards[0].lines[0], "00:00 Ich: Hallo Ada");
+}

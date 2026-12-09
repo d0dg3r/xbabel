@@ -205,6 +205,19 @@ impl HubController {
         }
     }
 
+    /// «Jetzt schreiben» at the **Conversation**: the waiting **Call**s of it go to their speech
+    /// run.
+    pub fn write_transcript_now(&mut self, conversation_id: &str) {
+        let (now, later): (Vec<WaitingRun>, Vec<WaitingRun>) =
+            std::mem::take(&mut self.call_transcripts.waiting)
+                .into_iter()
+                .partition(|run| run.call.conversation_id == conversation_id);
+        self.call_transcripts.waiting = later;
+        for run in now {
+            self.spawn_transcript_run(run);
+        }
+    }
+
     /// The speech run of one finished capture, on its own thread off the **Hub** tick.
     fn spawn_transcript_run(&mut self, run: WaitingRun) {
         let WaitingRun {
