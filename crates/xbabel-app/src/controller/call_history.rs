@@ -88,11 +88,16 @@ impl HubController {
             .rev()
             .map(|row| CallHistoryRow {
                 direction: row.direction,
-                direction_icon: match row.direction {
-                    CallHistoryDirection::Incoming => crate::surface::LucideIcon::PhoneIncoming,
-                    CallHistoryDirection::Outgoing => crate::surface::LucideIcon::PhoneOutgoing,
+                direction_icon: match (row.missed, row.direction) {
+                    (true, _) => crate::surface::LucideIcon::PhoneMissed,
+                    (false, CallHistoryDirection::Incoming) => {
+                        crate::surface::LucideIcon::PhoneIncoming
+                    }
+                    (false, CallHistoryDirection::Outgoing) => {
+                        crate::surface::LucideIcon::PhoneOutgoing
+                    }
                 },
-                direction_label: self.call_history_direction_label(row.direction),
+                direction_label: self.call_history_direction_label(row.direction, row.missed),
                 counterpart: row.counterpart.clone(),
                 time: self.format_call_history_time(row.started_at_epoch_secs),
                 duration: format_call_duration(row.duration_secs),
@@ -322,7 +327,14 @@ impl HubController {
             .unwrap_or_else(|| Utc::now().timestamp())
     }
 
-    fn call_history_direction_label(&self, direction: CallHistoryDirection) -> String {
+    fn call_history_direction_label(&self, direction: CallHistoryDirection, missed: bool) -> String {
+        if missed {
+            return match self.interface_language {
+                InterfaceLanguage::German => "Verpasst",
+                InterfaceLanguage::English => "Missed",
+            }
+            .to_owned();
+        }
         match (self.interface_language, direction) {
             (InterfaceLanguage::German, CallHistoryDirection::Incoming) => "Eingehend",
             (InterfaceLanguage::German, CallHistoryDirection::Outgoing) => "Ausgehend",
@@ -599,6 +611,36 @@ mod tests {
             .map(|row| row.counterpart)
             .collect();
         assert_eq!(names, vec!["Mia".to_string()]);
+    }
+
+    #[test]
+    fn a_missed_call_row_shows_the_missed_icon_and_verpasst() {
+        let mut hub = hub_with_mixed_history();
+        hub.set_call_history_filter(CallHistoryFilter::Missed);
+        let row = hub.call_history().remove(0);
+        assert_eq!(
+            (row.direction_icon, row.direction_label.as_str()),
+            (crate::surface::LucideIcon::PhoneMissed, "Verpasst")
+        );
+    }
+
+    #[test]
+    fn an_english_missed_call_row_says_missed() {
+        let mut hub = hub_with_mixed_history();
+        hub.set_interface_language(InterfaceLanguage::English)
+            .expect("english");
+        hub.set_call_history_filter(CallHistoryFilter::Missed);
+        assert_eq!(hub.call_history()[0].direction_label, "Missed");
+    }
+
+    #[test]
+    fn an_answered_incoming_call_row_shows_the_incoming_icon() {
+        let mut hub = hub_with_mixed_history();
+        hub.set_call_history_filter(CallHistoryFilter::Incoming);
+        assert_eq!(
+            hub.call_history()[0].direction_icon,
+            crate::surface::LucideIcon::PhoneIncoming
+        );
     }
 
     #[test]
