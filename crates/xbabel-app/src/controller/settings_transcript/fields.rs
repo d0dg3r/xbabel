@@ -17,6 +17,9 @@ pub(in crate::controller) fn transcript_settings_fields() -> Vec<SettingsField> 
         SettingsField::TranscriptionFallback,
         SettingsField::TranscriptionRequestLanguage,
         SettingsField::TranscriptionWriteMode,
+        SettingsField::TranscriptionRetention,
+        SettingsField::TranscriptionAccounts,
+        SettingsField::TranscriptionStorage,
     ]
 }
 
@@ -40,6 +43,9 @@ pub(in crate::controller) fn transcript_field_labels(
         }
         SettingsField::TranscriptionRequestLanguage => ("Sprache der Anfrage", "Request language"),
         SettingsField::TranscriptionWriteMode => ("Transkript schreiben", "Write transcript"),
+        SettingsField::TranscriptionRetention => ("Aufbewahren", "Keep"),
+        SettingsField::TranscriptionAccounts => ("Pro Account", "Per Account"),
+        SettingsField::TranscriptionStorage => ("Speicher", "Storage"),
         _ => ("", ""),
     }
 }

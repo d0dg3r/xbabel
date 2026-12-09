@@ -112,3 +112,54 @@ fn a_confirmation_without_alle_transkripte_loeschen_deletes_nothing() {
     hub.confirm_delete_all_transcripts().expect("confirm");
     assert_eq!(stored_texts(&hub), vec!["Hallo Ada"]);
 }
+
+fn transcript_search_labels(hub: &mut HubController, query: &str) -> Vec<String> {
+    hub.set_settings_search_query(query);
+    hub.settings_search_hits()
+        .into_iter()
+        .filter(|hit| hit.area == SettingsArea::Transcription)
+        .map(|hit| hit.label)
+        .collect()
+}
+
+#[test]
+fn german_settings_search_finds_aufbewahren_pro_account_and_speicher() {
+    let mut hub = hub_with(&[]);
+    for query in ["Aufbewahren", "Pro Account", "Speicher"] {
+        let labels = transcript_search_labels(&mut hub, query);
+        assert!(
+            labels.iter().any(|label| label == query),
+            "{query}: {labels:?}"
+        );
+    }
+}
+
+#[test]
+fn german_retention_choices_are_immer_and_three_ages() {
+    let hub = hub_with(&[]);
+    let labels: Vec<String> = hub
+        .transcript_retention_choices()
+        .into_iter()
+        .map(|(_, label)| label)
+        .collect();
+    assert_eq!(labels, vec!["Immer", "30 Tage", "90 Tage", "365 Tage"]);
+}
+
+#[test]
+fn german_speicher_line_names_models_and_transcripts_in_mb() {
+    let hub = hub_with(&[transcript(NOW, &"a".repeat(1_500_000))]);
+    assert_eq!(
+        hub.transcript_storage_line(),
+        "Modelle 0.0 MB · Transkripte 1.5 MB"
+    );
+}
+
+#[test]
+fn alle_transkripte_loeschen_asks_before_it_deletes() {
+    let mut hub = hub_with(&[transcript(NOW, "Hallo Ada"), transcript(NOW, "Tschüss")]);
+    hub.ask_delete_all_transcripts();
+    assert_eq!(
+        hub.transcript_delete_all_question().as_deref(),
+        Some("2 Transkripte endgültig löschen?")
+    );
+}

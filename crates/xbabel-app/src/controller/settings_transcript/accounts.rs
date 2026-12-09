@@ -13,6 +13,21 @@ impl HubController {
             .contains(account_id)
     }
 
+    /// «Pro Account»: one row per **Account**, with its name and whether it may transcribe.
+    pub fn transcript_account_rows(&self) -> Vec<(AccountId, String, bool)> {
+        self.config
+            .accounts
+            .iter()
+            .map(|account| {
+                (
+                    account.id.clone(),
+                    account.display_name.clone(),
+                    self.transcript_account_allowed(&account.id),
+                )
+            })
+            .collect()
+    }
+
     /// Stores «Pro Account» for one **Account** at once.
     pub fn set_transcript_account_allowed(
         &mut self,

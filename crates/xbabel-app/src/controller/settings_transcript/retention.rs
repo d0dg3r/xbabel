@@ -58,6 +58,20 @@ impl HubController {
         self.persist_config()
     }
 
+    /// «Immer», «30 Tage», «90 Tage», «365 Tage».
+    pub fn transcript_retention_choices(&self) -> Vec<(TranscriptRetention, String)> {
+        let (forever, days) = match self.interface_language {
+            InterfaceLanguage::German => ("Immer", "Tage"),
+            InterfaceLanguage::English => ("Forever", "days"),
+        };
+        let mut choices = vec![(TranscriptRetention::Forever, forever.to_string())];
+        choices.extend(
+            [30, 90, 365]
+                .map(|count| (TranscriptRetention::Days(count), format!("{count} {days}"))),
+        );
+        choices
+    }
+
     /// The retention pass, called by the **Hub** tick with its time: it runs on the first tick
     /// and then once a day, and deletes **Transcript**s whose **Call** started before the chosen
     /// age. A **Transcript** without a start time stays.
@@ -109,9 +123,48 @@ impl HubController {
         }
     }
 
+    /// «Speicher» as one line: `Modelle 190.0 MB · Transkripte 0.1 MB`.
+    pub fn transcript_storage_line(&self) -> String {
+        let storage = self.transcript_storage();
+        let mb = |bytes: u64| bytes as f64 / 1_000_000.0;
+        let (models, transcripts) = match self.interface_language {
+            InterfaceLanguage::German => ("Modelle", "Transkripte"),
+            InterfaceLanguage::English => ("Models", "Transcripts"),
+        };
+        format!(
+            "{models} {:.1} MB · {transcripts} {:.1} MB",
+            mb(storage.models_bytes),
+            mb(storage.transcripts_bytes)
+        )
+    }
+
     /// «Alle Transkripte löschen»: deletes nothing yet, the confirmation follows.
     pub fn ask_delete_all_transcripts(&mut self) {
         self.transcript_keeping.delete_all_asked = true;
+    }
+
+    /// The question under «Alle Transkripte löschen» while it waits for the confirmation.
+    pub fn transcript_delete_all_question(&self) -> Option<String> {
+        let count = self.stored_transcripts().len();
+        self.transcript_keeping
+            .delete_all_asked
+            .then(|| match self.interface_language {
+                InterfaceLanguage::German => format!("{count} Transkripte endgültig löschen?"),
+                InterfaceLanguage::English => format!("Delete {count} transcripts for good?"),
+            })
+    }
+
+    /// The button «Alle Transkripte löschen», then «Löschen» and «Abbrechen» of its question.
+    pub fn transcript_delete_all_labels(&self) -> [&'static str; 3] {
+        match self.interface_language {
+            InterfaceLanguage::German => ["Alle Transkripte löschen", "Löschen", "Abbrechen"],
+            InterfaceLanguage::English => ["Delete all transcripts", "Delete", "Cancel"],
+        }
+    }
+
+    /// «Abbrechen» under the question: nothing is deleted.
+    pub fn cancel_delete_all_transcripts(&mut self) {
+        self.transcript_keeping.delete_all_asked = false;
     }
 
     /// The confirmation of «Alle Transkripte löschen»: deletes every stored **Transcript**.

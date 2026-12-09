@@ -4,7 +4,6 @@
 use super::*;
 use crate::controller::call_transcript::fixture::DigestInFile;
 use xbabel_core::{Transcript, TranscriptSegment, TranscriptSide};
-use xbabel_store::TranscriptStore;
 use xbabel_transcribe::TranscriptModel;
 
 /// Seals `hub` as «Reise» and imports it into a fresh **Hub**.

@@ -71,6 +71,9 @@ pub enum SettingsField {
     TranscriptionFallback,
     TranscriptionRequestLanguage,
     TranscriptionWriteMode,
+    TranscriptionRetention,
+    TranscriptionAccounts,
+    TranscriptionStorage,
     HubBackupName,
     HubBackupPassphrase,
     HubBackupPassphraseAgain,
@@ -447,17 +450,6 @@ impl HubController {
             SettingsField::BabelfishOllamaUrl => ("Ollama-URL", "Ollama URL"),
             SettingsField::BabelfishModel => ("Modell", "Model"),
             SettingsField::BabelfishTranslateDefault => ("Übersetzen nach", "Translate to"),
-            SettingsField::TranscriptionEnabled
-            | SettingsField::TranscriptionModel
-            | SettingsField::TranscriptionModelFolder
-            | SettingsField::TranscriptionModelFile
-            | SettingsField::TranscriptionCompute
-            | SettingsField::TranscriptionCpuCores
-            | SettingsField::TranscriptionLanguage
-            | SettingsField::TranscriptionStartMode
-            | SettingsField::TranscriptionFallback
-            | SettingsField::TranscriptionRequestLanguage
-            | SettingsField::TranscriptionWriteMode => transcript_field_labels(field),
             SettingsField::HubBackupName => ("Name", "Name"),
             SettingsField::HubBackupPassphrase => ("Passphrase", "Passphrase"),
             SettingsField::HubBackupPassphraseAgain => {
@@ -486,6 +478,7 @@ impl HubController {
             SettingsField::SyncInterval => ("Intervall", "Interval"),
             SettingsField::TimeZone => ("Zeitzone", "Time zone"),
             SettingsField::NewsFeeds => ("News-Feeds", "News Feeds"),
+            transcription => transcript_field_labels(transcription),
         };
         match self.interface_language {
             InterfaceLanguage::German => german,
