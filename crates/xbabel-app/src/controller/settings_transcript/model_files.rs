@@ -265,10 +265,15 @@ impl HubController {
         Some(download.progress.load(Ordering::Relaxed))
     }
 
-    /// Applies finished downloads. `true` while something runs, so the shell repaints.
+    /// Applies finished hashes, downloads and moves on the **Hub** tick. `true` while something
+    /// ran since the last call, so the shell repaints.
     pub fn poll_transcript_models(&mut self) -> bool {
-        let running =
-            !self.transcript_models.downloads.is_empty() || self.transcript_models.moving.is_some();
+        let models = &self.transcript_models;
+        let running = !models.downloads.is_empty()
+            || models.moving.is_some()
+            || !models.pending_picks.is_empty()
+            || models.shelf.is_checking();
+        let _ = self.settle_transcript_picks();
         self.take_moved_transcript_models();
         let models: Vec<TranscriptModel> =
             self.transcript_models.downloads.keys().copied().collect();

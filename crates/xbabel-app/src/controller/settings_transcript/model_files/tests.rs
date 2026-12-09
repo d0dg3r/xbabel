@@ -286,3 +286,29 @@ fn a_picked_file_reads_wird_geprueft_while_it_is_hashed() {
         "wird geprüft"
     );
 }
+
+#[test]
+fn a_pick_checked_off_the_tick_is_stored_for_the_next_start() {
+    let dir = tempfile::tempdir().expect("tempdir");
+    let path = dir.path().join("config.toml");
+    let file = dir.path().join("ggml-small-q5_1.bin");
+    std::fs::write(&file, SMALL_Q5_1_SHA256).expect("stand-in model");
+    let (release, gate) = mpsc::channel();
+    let mut hub = hub_with_config_at(&path, HubConfig::default());
+    hub.use_background_transcript_hasher(Box::new(GatedHasher(Mutex::new(gate))));
+    hub.pick_transcript_model_file(TranscriptModel::Fast, &file)
+        .expect("pick");
+    release.send(()).expect("release");
+    while hub.poll_transcript_models() {
+        std::thread::sleep(Duration::from_millis(5));
+    }
+    let reloaded = xbabel_store::load_config(&path).expect("reload");
+    let mut restarted = hub_with_config_at(&path, reloaded);
+    restarted.use_transcript_file_hasher(Box::new(DigestInFile));
+    restarted.set_transcript_model_folder(dir.path().join("elsewhere").as_path())
+        .expect("another folder");
+    assert_eq!(
+        restarted.transcript_model_status_label(TranscriptModel::Fast),
+        "bereit"
+    );
+}
