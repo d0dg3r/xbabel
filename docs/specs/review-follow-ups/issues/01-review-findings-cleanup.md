@@ -6,7 +6,7 @@
 
 **Touches:** `crates/xbabel-app/src/ui_settings/mod.rs`, `crates/xbabel-app/src/controller/hub_sync.rs`, `crates/xbabel-app/src/controller/outlook_token_renewal.rs`, `crates/xbabel-mail/src/sync.rs`, `crates/xbabel-app/src/controller/chats/hub_tray.rs`, `crates/xbabel-teams/src/org_presence.rs`, `crates/xbabel-core/src/contracts.rs`
 
-**Status:** ready-for-agent
+**Status:** claimed
 
 - [ ] One helper starts the background calendar fetch for both `trigger_sync` and `start_calendar_refetch`.
 - [ ] `apply_mail_sync` uses a live source id set exported by `xbabel-mail` instead of building its own.
