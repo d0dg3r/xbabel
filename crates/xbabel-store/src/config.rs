@@ -78,6 +78,13 @@ pub struct TranscriptionConfig {
     pub model: Option<String>,
     /// Model files the user picked on disk, used in place.
     pub model_files: Vec<TranscriptModelFileConfig>,
+    /// The folder models are downloaded to; `None` is [`default_model_folder`].
+    pub model_folder: Option<PathBuf>,
+}
+
+/// The default model folder: the **Hub**'s user data directory, subfolder `models`.
+pub fn default_model_folder() -> Option<PathBuf> {
+    ProjectDirs::from("dev", "xbabel", "xbabel").map(|proj| proj.data_local_dir().join("models"))
 }
 
 /// A model file used in place: the model id and where the file is.

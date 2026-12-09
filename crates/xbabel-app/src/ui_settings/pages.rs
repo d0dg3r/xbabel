@@ -442,7 +442,8 @@ impl XbabelHubView {
         self.render_news_feeds_page(identified, cx)
     }
 
-    /// **Settings** «Transkription»: switch, model choice, and a model file already on disk.
+    /// **Settings** «Transkription»: switch, model choice, model folder, and per model its status
+    /// with «Herunterladen» / «Abbrechen» / «Löschen» and «Vorhandene Datei wählen…».
     pub(super) fn transcription_page(
         &self,
         identified: Option<SettingsField>,
@@ -460,6 +461,11 @@ impl XbabelHubView {
         let pick_label = self
             .hub
             .settings_field_label(SettingsField::TranscriptionModelFile);
+        let folder_label = self
+            .hub
+            .settings_field_label(SettingsField::TranscriptionModelFolder);
+        let (choose_folder, take_models) = self.hub.transcript_folder_labels();
+        let notice = self.hub.transcript_model_notice();
         let meta = |marked: bool, text: String| {
             div()
                 .when(marked, Self::tint_identified)
@@ -485,15 +491,27 @@ impl XbabelHubView {
         let model_files = choices.iter().enumerate().map(|(index, (model, label))| {
             let model = *model;
             let status = self.hub.transcript_model_status_label(model);
+            let action = self.hub.transcript_model_action(model);
             h_flex()
                 .gap_2()
                 .items_center()
                 .child(meta(false, format!("{label}: {status}")))
+                .children(action.map(|(_, action_label)| {
+                    self.settings_choice_button(
+                        ("transcription-model-action", index),
+                        action_label,
+                        false,
+                        move |this, _, _| this.hub.press_transcript_model_action(model),
+                        cx,
+                    )
+                }))
                 .child(self.settings_choice_button(
                     ("transcription-model-file", index),
                     pick_label.clone(),
                     false,
-                    move |this, _, cx| this.pick_transcript_model_file(model, cx),
+                    move |this, _, cx| {
+                        this.pick_transcript_path(TranscriptPick::ModelFile(model), cx)
+                    },
                     cx,
                 ))
         });
@@ -529,13 +547,46 @@ impl XbabelHubView {
             )
             .child(
                 v_flex()
+                    .id("transcription-model-folder")
+                    .gap_2()
+                    .child(meta(
+                        identified == Some(SettingsField::TranscriptionModelFolder),
+                        folder_label,
+                    ))
+                    .child(
+                        h_flex()
+                            .gap_2()
+                            .items_center()
+                            .flex_wrap()
+                            .child(meta(false, self.hub.transcript_model_folder_line()))
+                            .child(self.settings_choice_button(
+                                "transcription-model-folder-pick",
+                                choose_folder,
+                                false,
+                                |this, _, cx| this.pick_transcript_path(TranscriptPick::Folder, cx),
+                                cx,
+                            ))
+                            .when(self.hub.transcript_model_move_offered(), |row| {
+                                row.child(self.settings_choice_button(
+                                    "transcription-model-move",
+                                    take_models,
+                                    false,
+                                    |this, _, _| this.hub.move_transcript_models(),
+                                    cx,
+                                ))
+                            }),
+                    ),
+            )
+            .child(
+                v_flex()
                     .id("transcription-model-files")
                     .gap_2()
                     .when(
                         identified == Some(SettingsField::TranscriptionModelFile),
                         |column| column.child(meta(true, pick_label.clone())),
                     )
-                    .children(model_files),
+                    .children(model_files)
+                    .children(notice.map(|notice| meta(false, notice))),
             )
     }
 }

@@ -1,9 +1,9 @@
 //! Status of a model file: missing, ready, file missing, or wrong hash.
 
 use crate::TranscriptModel;
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 use std::path::{Path, PathBuf};
-use std::sync::Mutex;
+use std::sync::{Arc, Mutex};
 use std::time::SystemTime;
 
 /// Reads the SHA-256 of a file. Tests use a stand-in that reads no model.
@@ -48,40 +48,102 @@ pub enum ModelStatus {
     FileMissing,
     /// The file is there, but its hash is not the model's.
     WrongHash,
+    /// The file is being downloaded.
+    Downloading { percent: u8 },
+    /// The file is there and its hash is being read.
+    Checking,
 }
 
 /// Size and modification time of a file when its digest was read.
 type FileStamp = (u64, Option<SystemTime>);
 
+/// Digests by file: `None` when the file could not be read.
+type Digests = HashMap<PathBuf, (FileStamp, Option<String>)>;
+
+/// Runs one hash job: on its own thread, or at once in tests.
+type Spawner = Arc<dyn Fn(Box<dyn FnOnce() + Send>) + Send + Sync>;
+
 /// Checks model files against the fixed hash list.
 ///
-/// A model file is hundreds of MB. The digest of a file is kept in memory while its
-/// size and modification time stay the same, so a **Settings** repaint does not hash again.
+/// A model file is hundreds of MB. Its digest is read off the caller's thread, so a **Settings**
+/// repaint never waits for it; until then the status is [`ModelStatus::Checking`]. The digest
+/// stays in memory while the size and modification time of the file stay the same.
 pub struct ModelShelf {
-    hasher: Box<dyn FileHasher>,
-    digests: Mutex<HashMap<PathBuf, (FileStamp, String)>>,
+    hasher: Arc<dyn FileHasher>,
+    digests: Arc<Mutex<Digests>>,
+    pending: Arc<Mutex<HashSet<PathBuf>>>,
+    spawn: Spawner,
 }
 
 impl ModelShelf {
+    /// Hashes each file on a thread of its own.
     pub fn new(hasher: Box<dyn FileHasher>) -> Self {
-        Self {
+        Self::with_spawner(
             hasher,
-            digests: Mutex::new(HashMap::new()),
+            Arc::new(|job| {
+                let _ = std::thread::Builder::new()
+                    .name("transcript-model-hash".into())
+                    .spawn(job);
+            }),
+        )
+    }
+
+    /// Hashes at once on the caller's thread. For tests with a stand-in hasher.
+    pub fn inline(hasher: Box<dyn FileHasher>) -> Self {
+        Self::with_spawner(hasher, Arc::new(|job| job()))
+    }
+
+    fn with_spawner(hasher: Box<dyn FileHasher>, spawn: Spawner) -> Self {
+        Self {
+            hasher: Arc::from(hasher),
+            digests: Arc::default(),
+            pending: Arc::default(),
+            spawn,
         }
     }
 
-    fn digest(&self, file: &Path) -> std::io::Result<String> {
-        let meta = std::fs::metadata(file)?;
-        let stamp = (meta.len(), meta.modified().ok());
-        let mut digests = self.digests.lock().unwrap_or_else(|err| err.into_inner());
-        if let Some((seen, digest)) = digests.get(file)
+    /// The hasher, for a download that checks its `.part` file off the **Hub** tick.
+    pub fn hasher(&self) -> Arc<dyn FileHasher> {
+        Arc::clone(&self.hasher)
+    }
+
+    /// Whether a digest is still being read.
+    pub fn is_checking(&self) -> bool {
+        !lock(&self.pending).is_empty()
+    }
+
+    /// Records the digest of a file the **Hub** already checked, so it is not read again.
+    pub fn remember(&self, file: &Path, sha256: &str) {
+        let Some(stamp) = stamp_of(file) else {
+            return;
+        };
+        lock(&self.digests).insert(file.to_path_buf(), (stamp, Some(sha256.to_string())));
+    }
+
+    /// The digest of `file` when it is known for its current stamp; else starts reading it.
+    fn digest(&self, file: &Path) -> Option<Option<String>> {
+        let stamp = stamp_of(file)?;
+        if let Some((seen, digest)) = lock(&self.digests).get(file)
             && *seen == stamp
         {
-            return Ok(digest.clone());
+            return Some(digest.clone());
         }
-        let digest = self.hasher.sha256_hex(file)?;
-        digests.insert(file.to_path_buf(), (stamp, digest.clone()));
-        Ok(digest)
+        if lock(&self.pending).insert(file.to_path_buf()) {
+            let (hasher, digests, pending) = (
+                Arc::clone(&self.hasher),
+                Arc::clone(&self.digests),
+                Arc::clone(&self.pending),
+            );
+            let file = file.to_path_buf();
+            (self.spawn)(Box::new(move || {
+                let digest = hasher.sha256_hex(&file).ok();
+                lock(&digests).insert(file.clone(), (stamp, digest));
+                lock(&pending).remove(&file);
+            }));
+        }
+        let digests = lock(&self.digests);
+        let (seen, digest) = digests.get(file)?;
+        (*seen == stamp).then(|| digest.clone())
     }
 
     /// The status of `model` whose file is at `file` (`None`: no file known).
@@ -93,11 +155,21 @@ impl ModelShelf {
             return ModelStatus::FileMissing;
         }
         match self.digest(file) {
-            Ok(digest) if digest == model.sha256() => ModelStatus::Ready,
-            Ok(_) => ModelStatus::WrongHash,
-            Err(_) => ModelStatus::Missing,
+            None => ModelStatus::Checking,
+            Some(Some(digest)) if digest == model.sha256() => ModelStatus::Ready,
+            Some(Some(_)) => ModelStatus::WrongHash,
+            Some(None) => ModelStatus::Missing,
         }
     }
+}
+
+fn stamp_of(file: &Path) -> Option<FileStamp> {
+    let meta = std::fs::metadata(file).ok()?;
+    Some((meta.len(), meta.modified().ok()))
+}
+
+fn lock<T>(mutex: &Mutex<T>) -> std::sync::MutexGuard<'_, T> {
+    mutex.lock().unwrap_or_else(|err| err.into_inner())
 }
 
 #[cfg(test)]
@@ -121,7 +193,7 @@ mod tests {
         let file = dir.path().join("ggml-small-q5_1.bin");
         std::fs::write(&file, TranscriptModel::Fast.sha256()).expect("write");
         let reads = Arc::new(AtomicUsize::new(0));
-        let shelf = ModelShelf::new(Box::new(CountingHasher(Arc::clone(&reads))));
+        let shelf = ModelShelf::inline(Box::new(CountingHasher(Arc::clone(&reads))));
         shelf.status(TranscriptModel::Fast, Some(&file));
         shelf.status(TranscriptModel::Fast, Some(&file));
         assert_eq!(reads.load(Ordering::SeqCst), 1);

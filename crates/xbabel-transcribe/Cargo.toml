@@ -10,6 +10,8 @@ publish.workspace = true
 cuda = ["whisper-rs/cuda"]
 
 [dependencies]
+libc = "0.2"
+reqwest = { workspace = true }
 sha2 = { workspace = true }
 whisper-rs = { version = "0.16", default-features = false }
 

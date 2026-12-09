@@ -218,9 +218,8 @@ impl MeetingStageController for NoopStageController {
 pub struct HubController {
     config: HubConfig,
     config_path: Option<PathBuf>,
-    transcript_shelf: xbabel_transcribe::ModelShelf,
-    /// A picked file whose hash matched no model: shown, never stored.
-    transcript_refused_picks: HashMap<xbabel_transcribe::TranscriptModel, PathBuf>,
+    /// Model files of «Transkription»: hashes, picks, folder, downloads.
+    transcript_models: settings_transcript::TranscriptModels,
     /// Capture, speech runs and stored **Transcript**s of native **Call**s.
     call_transcripts: call_transcript::CallTranscripts,
     store: Box<dyn HubStore>,
@@ -515,6 +514,7 @@ pub use settings_catalog::{
 };
 pub use settings_news_feeds::SettingsNewsFeedRow;
 pub use settings_studio::SettingsStudioCard;
+pub use settings_transcript::TranscriptPick;
 pub(crate) use today::meeting_platform_label;
 pub use today::{TodayEventTiming, TodaySlot, TodayStageLine, local_day_changed};
 pub use today_news::{TODAY_NEWS_PAGE_CAP, fetch_news_feed_jobs};
@@ -576,10 +576,7 @@ impl HubController {
         let mut hub = Self {
             config,
             config_path,
-            transcript_shelf: xbabel_transcribe::ModelShelf::new(Box::new(
-                xbabel_transcribe::Sha256FileHasher,
-            )),
-            transcript_refused_picks: HashMap::new(),
+            transcript_models: settings_transcript::TranscriptModels::new(),
             call_transcripts,
             store,
             secrets: secret_presence::PresenceCachedSecrets::new(secrets),

@@ -5,6 +5,10 @@ use super::*;
 use xbabel_store::TranscriptModelFileConfig;
 use xbabel_transcribe::{ModelStatus, TranscriptModel};
 
+mod model_files;
+pub(crate) use model_files::TranscriptModels;
+pub use model_files::TranscriptPick;
+
 impl HubController {
     /// The «Transkription» switch. A fresh **Hub** reports off.
     pub fn transcription_enabled(&self) -> bool {
@@ -24,14 +28,14 @@ impl HubController {
         self.persist_config()
     }
 
-    /// The chosen model. Without a choice: «Schnell».
+    /// The chosen model. Without a choice: «Genau» with a GPU, «Schnell» without.
     pub fn transcript_model(&self) -> TranscriptModel {
         self.config
             .transcription
             .model
             .as_deref()
             .and_then(TranscriptModel::from_id)
-            .unwrap_or(TranscriptModel::Fast)
+            .unwrap_or_else(|| self.transcript_default_model())
     }
 
     /// Stores the model choice at once.
@@ -59,10 +63,14 @@ impl HubController {
             .collect()
     }
 
-    /// Where the file of `model` is: a refused pick first, then the file in use.
+    /// Where the file of `model` is: a refused or unchecked pick first, then a picked file, then
+    /// the folder.
     pub(super) fn transcript_model_file(&self, model: TranscriptModel) -> Option<PathBuf> {
-        if let Some(refused) = self.transcript_refused_picks.get(&model) {
+        if let Some(refused) = self.transcript_models.refused_picks.get(&model) {
             return Some(refused.clone());
+        }
+        if let Some(pending) = self.transcript_models.pending_picks.get(&model) {
+            return Some(pending.clone());
         }
         self.config
             .transcription
@@ -70,61 +78,89 @@ impl HubController {
             .iter()
             .find(|file| file.model == model.id())
             .map(|file| file.path.clone())
+            .or_else(|| self.transcript_folder_file(model))
     }
 
     /// The status of `model`, read from its file now.
     pub fn transcript_model_status(&self, model: TranscriptModel) -> ModelStatus {
+        if let Some(percent) = self.transcript_download_percent(model) {
+            return ModelStatus::Downloading { percent };
+        }
         let file = self.transcript_model_file(model);
-        self.transcript_shelf.status(model, file.as_deref())
+        self.transcript_models.shelf.status(model, file.as_deref())
     }
 
     /// The status of `model` in the active **InterfaceLanguage**.
     pub fn transcript_model_status_label(&self, model: TranscriptModel) -> String {
-        let (german, english) = match self.transcript_model_status(model) {
-            ModelStatus::Missing => ("nicht vorhanden", "not there"),
-            ModelStatus::Ready => ("bereit", "ready"),
-            ModelStatus::FileMissing => ("Datei fehlt", "file missing"),
-            ModelStatus::WrongHash => ("Prüfsumme falsch", "wrong checksum"),
+        let german = self.interface_language == InterfaceLanguage::German;
+        let word = |de: &str, en: &str| {
+            if german {
+                de.to_string()
+            } else {
+                en.to_string()
+            }
         };
-        match self.interface_language {
-            InterfaceLanguage::German => german,
-            InterfaceLanguage::English => english,
+        match self.transcript_model_status(model) {
+            ModelStatus::Missing => word("nicht vorhanden", "not there"),
+            ModelStatus::Ready => word("bereit", "ready"),
+            ModelStatus::FileMissing => word("Datei fehlt", "file missing"),
+            ModelStatus::WrongHash => word("Prüfsumme falsch", "wrong checksum"),
+            ModelStatus::Checking => word("wird geprüft", "checking"),
+            ModelStatus::Downloading { percent } => word(
+                &format!("lädt {percent} %"),
+                &format!("downloading {percent} %"),
+            ),
         }
-        .into()
     }
 
-    /// «Vorhandene Datei wählen…»: uses `path` in place for `model` when its hash matches.
+    /// «Vorhandene Datei wählen…»: uses `path` in place for `model` once its hash matches.
+    /// The hash is read off the **Hub** tick; until then the status reads «wird geprüft».
     pub fn pick_transcript_model_file(
         &mut self,
         model: TranscriptModel,
         path: &std::path::Path,
     ) -> Result<ModelStatus, StoreError> {
-        let status = self.transcript_shelf.status(model, Some(path));
-        if status != ModelStatus::Ready {
-            self.transcript_refused_picks
-                .insert(model, path.to_path_buf());
-            return Ok(status);
-        }
-        self.transcript_refused_picks.remove(&model);
-        {
-            let files = &mut self.config.transcription.model_files;
-            files.retain(|file| file.model != model.id());
-            files.push(TranscriptModelFileConfig {
-                model: model.id().into(),
-                path: path.to_path_buf(),
-            });
-            self.persist_config()?;
-        }
-        Ok(status)
+        self.transcript_models.refused_picks.remove(&model);
+        self.transcript_models
+            .pending_picks
+            .insert(model, path.to_path_buf());
+        self.settle_transcript_picks()?;
+        Ok(self.transcript_model_status(model))
     }
 
-    /// Tests swap the real hasher for a stand-in that reads no model.
+    /// Keeps a pick whose hash is known: a match is stored, anything else is refused.
+    pub(super) fn settle_transcript_picks(&mut self) -> Result<(), StoreError> {
+        let picks: Vec<(TranscriptModel, PathBuf)> =
+            self.transcript_models.pending_picks.drain().collect();
+        for (model, path) in picks {
+            match self.transcript_models.shelf.status(model, Some(&path)) {
+                ModelStatus::Checking => {
+                    self.transcript_models.pending_picks.insert(model, path);
+                }
+                ModelStatus::Ready => {
+                    let files = &mut self.config.transcription.model_files;
+                    files.retain(|file| file.model != model.id());
+                    files.push(TranscriptModelFileConfig {
+                        model: model.id().into(),
+                        path,
+                    });
+                    self.persist_config()?;
+                }
+                _ => {
+                    self.transcript_models.refused_picks.insert(model, path);
+                }
+            }
+        }
+        Ok(())
+    }
+
+    /// Tests swap the real hasher for a stand-in that reads no model, hashing at once.
     #[cfg(test)]
     pub(crate) fn use_transcript_file_hasher(
         &mut self,
         hasher: Box<dyn xbabel_transcribe::FileHasher>,
     ) {
-        self.transcript_shelf = xbabel_transcribe::ModelShelf::new(hasher);
+        self.transcript_models.shelf = xbabel_transcribe::ModelShelf::inline(hasher);
     }
 
     /// The «Transkription» row in the **Settings** navigation.
@@ -320,11 +356,11 @@ mod tests {
             "hub.set_transcription_enabled(",
             "hub.set_transcript_model(",
             "hub.transcript_model_status_label(",
-            "this.pick_transcript_model_file(model, cx)",
+            "this.pick_transcript_path(TranscriptPick::ModelFile(model), cx)",
         ] {
             assert!(pages.contains(call), "pages.rs does not call {call}");
         }
         assert!(main.contains("cx.prompt_for_paths("));
-        assert!(main.contains("view.hub.pick_transcript_model_file(model, path)"));
+        assert!(main.contains("view.hub.take_transcript_path(pick, path)"));
     }
 }

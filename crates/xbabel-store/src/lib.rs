@@ -12,7 +12,8 @@ pub use avatar_cache::{AvatarCache, AvatarLookup};
 
 pub use config::{
     AccountConfig, BabelfishConfig, HubConfig, QuickLinkConfig, QuietHoursConfig, SpeedDialConfig,
-    TranscriptModelFileConfig, TranscriptionConfig, XdgPaths, load_config, save_config,
+    TranscriptModelFileConfig, TranscriptionConfig, XdgPaths, default_model_folder, load_config,
+    save_config,
 };
 pub use news::{
     NewsFetchOutcome, ParsedNewsFeed, ParsedNewsItem, fetch_news_feed, parse_news_feed_xml,
