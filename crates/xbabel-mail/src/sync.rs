@@ -7,8 +7,8 @@ use std::collections::HashSet;
 
 use xbabel_core::{
     AddressBookEntry, AddressBookProvider, AddressBookSourceConfig, AddressBookSourceKind,
-    MAIL_HISTORY_WINDOW_SECS, MailMessage, MailProvider, MailSourceConfig, MailSourceKind, PersonMailCache, PersonMailIndex,
-    ProviderError, SecretStore,
+    MAIL_HISTORY_WINDOW_SECS, MailMessage, MailProvider, MailSourceConfig, MailSourceKind,
+    PersonMailCache, PersonMailIndex, ProviderError, SecretStore,
 };
 
 use crate::carddav::{
@@ -238,29 +238,27 @@ fn fetch_mailbox(
                 Err(err) => Err(err),
             }
         }
-        MailSourceKind::Imap => {
-            match load_imap_password(secrets, &source.account_id, &source.id) {
-                Ok(None) => Err(ProviderError::new("missing IMAP password in secret store")),
-                Ok(Some(password)) => {
-                    if let Some(mailbox) = imap_mailbox {
-                        let provider = ImapMailProvider { source, mailbox };
-                        provider.list_messages(from, now_epoch_secs)
-                    } else {
-                        match LiveImapMailbox::from_source(source, &password) {
-                            Ok(live) => {
-                                let provider = ImapMailProvider {
-                                    source,
-                                    mailbox: &live,
-                                };
-                                provider.list_messages(from, now_epoch_secs)
-                            }
-                            Err(err) => Err(ProviderError::new(err)),
+        MailSourceKind::Imap => match load_imap_password(secrets, &source.account_id, &source.id) {
+            Ok(None) => Err(ProviderError::new("missing IMAP password in secret store")),
+            Ok(Some(password)) => {
+                if let Some(mailbox) = imap_mailbox {
+                    let provider = ImapMailProvider { source, mailbox };
+                    provider.list_messages(from, now_epoch_secs)
+                } else {
+                    match LiveImapMailbox::from_source(source, &password) {
+                        Ok(live) => {
+                            let provider = ImapMailProvider {
+                                source,
+                                mailbox: &live,
+                            };
+                            provider.list_messages(from, now_epoch_secs)
                         }
+                        Err(err) => Err(ProviderError::new(err)),
                     }
                 }
-                Err(err) => Err(err),
             }
-        }
+            Err(err) => Err(err),
+        },
     }
 }
 

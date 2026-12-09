@@ -169,6 +169,10 @@ fn the_ingest_drops_the_results_of_a_source_not_in_the_live_set() {
         .collect();
     assert_eq!(names, vec!["Ada Lovelace"]);
     let ada = index.resolve_by_email("ada@example.com").unwrap();
-    assert!(index.history_for(&ada.id, ContextFilter::All, NOW).is_empty());
+    assert!(
+        index
+            .history_for(&ada.id, ContextFilter::All, NOW)
+            .is_empty()
+    );
     assert!(report.errors.is_empty(), "{:?}", report.errors);
 }

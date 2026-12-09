@@ -148,7 +148,7 @@ impl XbabelHubView {
                     .child(if on_calendar {
                         self.calendar_action_control(
                             "btn-sync-now",
-                            if self.sync_in_flight {
+                            if self.hub.hub_sync_running() {
                                 self.hub.calendar_sync_busy()
                             } else {
                                 self.hub.calendar_sync_idle()
@@ -163,7 +163,7 @@ impl XbabelHubView {
                             Some(paint) => self
                                 .today_role_button(
                                     "btn-sync-now",
-                                    if self.sync_in_flight {
+                                    if self.hub.hub_sync_running() {
                                         self.hub.calendar_sync_busy()
                                     } else {
                                         self.hub.calendar_sync_idle()
@@ -175,7 +175,7 @@ impl XbabelHubView {
                                 .into_any_element(),
                             None => Self::pill_button(
                                 "btn-sync-now",
-                                if self.sync_in_flight {
+                                if self.hub.hub_sync_running() {
                                     self.hub.calendar_sync_busy()
                                 } else {
                                     self.hub.calendar_sync_idle()
