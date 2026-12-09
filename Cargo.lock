@@ -12367,6 +12367,7 @@ dependencies = [
  "xbabel-store",
  "xbabel-talk",
  "xbabel-teams",
+ "xbabel-transcribe",
 ]
 
 [[package]]
@@ -12535,6 +12536,14 @@ dependencies = [
  "tungstenite 0.26.2",
  "xbabel-core",
  "xbabel-store",
+]
+
+[[package]]
+name = "xbabel-transcribe"
+version = "0.1.0"
+dependencies = [
+ "sha2 0.10.9",
+ "tempfile",
 ]
 
 [[package]]

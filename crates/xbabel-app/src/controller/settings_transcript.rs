@@ -2,6 +2,8 @@
 //! the user already has on disk. The model status comes from the file, never from a flag.
 
 use super::*;
+use xbabel_store::TranscriptModelFileConfig;
+use xbabel_transcribe::{ModelStatus, TranscriptModel};
 
 impl HubController {
     /// The «Transkription» switch. A fresh **Hub** reports off.
@@ -16,6 +18,74 @@ impl HubController {
         }
         self.config.transcription.enabled = enabled;
         self.persist_config()
+    }
+
+    /// Where the file of `model` is: a refused pick first, then the file in use.
+    fn transcript_model_file(&self, model: TranscriptModel) -> Option<PathBuf> {
+        if let Some(refused) = self.transcript_refused_picks.get(&model) {
+            return Some(refused.clone());
+        }
+        self.config
+            .transcription
+            .model_files
+            .iter()
+            .find(|file| file.model == model.id())
+            .map(|file| file.path.clone())
+    }
+
+    /// The status of `model`, read from its file now.
+    pub fn transcript_model_status(&self, model: TranscriptModel) -> ModelStatus {
+        let file = self.transcript_model_file(model);
+        self.transcript_shelf.status(model, file.as_deref())
+    }
+
+    /// The status of `model` in the active **InterfaceLanguage**.
+    pub fn transcript_model_status_label(&self, model: TranscriptModel) -> String {
+        let (german, english) = match self.transcript_model_status(model) {
+            ModelStatus::Missing => ("nicht vorhanden", "not there"),
+            ModelStatus::Ready => ("bereit", "ready"),
+            ModelStatus::FileMissing => ("Datei fehlt", "file missing"),
+            ModelStatus::WrongHash => ("Prüfsumme falsch", "wrong checksum"),
+        };
+        match self.interface_language {
+            InterfaceLanguage::German => german,
+            InterfaceLanguage::English => english,
+        }
+        .into()
+    }
+
+    /// «Vorhandene Datei wählen…»: uses `path` in place for `model` when its hash matches.
+    pub fn pick_transcript_model_file(
+        &mut self,
+        model: TranscriptModel,
+        path: &std::path::Path,
+    ) -> Result<ModelStatus, StoreError> {
+        let status = self.transcript_shelf.status(model, Some(path));
+        if status != ModelStatus::Ready {
+            self.transcript_refused_picks
+                .insert(model, path.to_path_buf());
+            return Ok(status);
+        }
+        self.transcript_refused_picks.remove(&model);
+        {
+            let files = &mut self.config.transcription.model_files;
+            files.retain(|file| file.model != model.id());
+            files.push(TranscriptModelFileConfig {
+                model: model.id().into(),
+                path: path.to_path_buf(),
+            });
+            self.persist_config()?;
+        }
+        Ok(status)
+    }
+
+    /// Tests swap the real hasher for a stand-in that reads no model.
+    #[cfg(test)]
+    pub(crate) fn use_transcript_file_hasher(
+        &mut self,
+        hasher: Box<dyn xbabel_transcribe::FileHasher>,
+    ) {
+        self.transcript_shelf = xbabel_transcribe::ModelShelf::new(hasher);
     }
 
     /// The «Transkription» row in the **Settings** navigation.
@@ -37,6 +107,7 @@ impl HubController {
 mod tests {
     use super::*;
     use xbabel_store::SqliteHubStore;
+    use xbabel_transcribe::TranscriptModel;
 
     fn fresh_hub(language: &str) -> HubController {
         let store = SqliteHubStore::open_in_memory().expect("store");
@@ -84,5 +155,60 @@ mod tests {
         let reloaded = xbabel_store::load_config(&path).expect("reload");
         let hub = hub_with_config_at(&path, reloaded);
         assert!(hub.transcription_enabled());
+    }
+
+    /// Stand-in hasher: the file holds its own digest as text, so no model is read.
+    struct DigestInFile;
+
+    impl xbabel_transcribe::FileHasher for DigestInFile {
+        fn sha256_hex(&self, path: &std::path::Path) -> std::io::Result<String> {
+            Ok(std::fs::read_to_string(path)?.trim().to_string())
+        }
+    }
+
+    const SMALL_Q5_1_SHA256: &str =
+        "ae85e4a935d7a567bd102fe55afc16bb595bdb618e11b2fc7591bc08120411bb";
+
+    #[test]
+    fn picking_a_file_with_the_right_hash_reports_bereit() {
+        let dir = tempfile::tempdir().expect("tempdir");
+        let file = dir.path().join("ggml-small-q5_1.bin");
+        std::fs::write(&file, SMALL_Q5_1_SHA256).expect("write stand-in model");
+        let mut hub = fresh_hub("de");
+        hub.use_transcript_file_hasher(Box::new(DigestInFile));
+        hub.pick_transcript_model_file(TranscriptModel::Fast, &file)
+            .expect("pick");
+        assert_eq!(hub.transcript_model_status_label(TranscriptModel::Fast), "bereit");
+    }
+
+    #[test]
+    fn picking_a_file_with_a_wrong_hash_reports_pruefsumme_falsch() {
+        let dir = tempfile::tempdir().expect("tempdir");
+        let file = dir.path().join("ggml-small-q5_1.bin");
+        std::fs::write(&file, "0000").expect("write a damaged stand-in model");
+        let mut hub = fresh_hub("de");
+        hub.use_transcript_file_hasher(Box::new(DigestInFile));
+        hub.pick_transcript_model_file(TranscriptModel::Fast, &file)
+            .expect("pick");
+        assert_eq!(
+            hub.transcript_model_status_label(TranscriptModel::Fast),
+            "Prüfsumme falsch"
+        );
+    }
+
+    #[test]
+    fn a_picked_model_file_that_was_removed_reports_datei_fehlt() {
+        let dir = tempfile::tempdir().expect("tempdir");
+        let file = dir.path().join("ggml-small-q5_1.bin");
+        std::fs::write(&file, SMALL_Q5_1_SHA256).expect("write stand-in model");
+        let mut hub = fresh_hub("de");
+        hub.use_transcript_file_hasher(Box::new(DigestInFile));
+        hub.pick_transcript_model_file(TranscriptModel::Fast, &file)
+            .expect("pick");
+        std::fs::remove_file(&file).expect("remove the model file");
+        assert_eq!(
+            hub.transcript_model_status_label(TranscriptModel::Fast),
+            "Datei fehlt"
+        );
     }
 }

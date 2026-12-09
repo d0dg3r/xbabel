@@ -74,6 +74,15 @@ impl Default for BabelfishConfig {
 #[serde(default)]
 pub struct TranscriptionConfig {
     pub enabled: bool,
+    /// Model files the user picked on disk, used in place.
+    pub model_files: Vec<TranscriptModelFileConfig>,
+}
+
+/// A model file used in place: the model id and where the file is.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct TranscriptModelFileConfig {
+    pub model: String,
+    pub path: PathBuf,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]

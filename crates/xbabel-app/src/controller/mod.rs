@@ -218,6 +218,9 @@ impl MeetingStageController for NoopStageController {
 pub struct HubController {
     config: HubConfig,
     config_path: Option<PathBuf>,
+    transcript_shelf: xbabel_transcribe::ModelShelf,
+    /// A picked file whose hash matched no model: shown, never stored.
+    transcript_refused_picks: HashMap<xbabel_transcribe::TranscriptModel, PathBuf>,
     store: Box<dyn HubStore>,
     secrets: secret_presence::PresenceCachedSecrets,
     stage: Box<dyn MeetingStageController>,
@@ -558,6 +561,10 @@ impl HubController {
         let mut hub = Self {
             config,
             config_path,
+            transcript_shelf: xbabel_transcribe::ModelShelf::new(Box::new(
+                xbabel_transcribe::Sha256FileHasher,
+            )),
+            transcript_refused_picks: HashMap::new(),
             store,
             secrets: secret_presence::PresenceCachedSecrets::new(secrets),
             stage,
