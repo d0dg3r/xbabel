@@ -130,3 +130,27 @@ fn storage_line_draws_from_the_hub_on_the_backup_page() {
         "self.hub.settings_storage_line(&self.paths.config_file, &self.paths.sqlite_db)"
     ));
 }
+
+#[test]
+fn work_quiet_hours_row_draws_the_shared_switch_with_the_hub_window() {
+    assert!(calls(
+        STUDIO_CARDS,
+        "self.obsidian_switch(\"qh-work-toggle\", work_qh.enabled, work_window,"
+    ));
+    assert!(calls(
+        STUDIO_CARDS,
+        "self.hub.settings_quiet_hours_window(ContextKind::Work)"
+    ));
+}
+
+#[test]
+fn personal_quiet_hours_row_draws_the_shared_switch_with_the_hub_window() {
+    assert!(calls(
+        STUDIO_CARDS,
+        "self.obsidian_switch(\"qh-pers-toggle\", pers_qh.enabled, personal_window,"
+    ));
+    assert!(calls(
+        STUDIO_CARDS,
+        "self.hub.settings_quiet_hours_window(ContextKind::Personal)"
+    ));
+}

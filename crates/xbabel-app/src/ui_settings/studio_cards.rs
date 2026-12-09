@@ -293,6 +293,8 @@ impl XbabelHubView {
         let pers_default_id = self.hub.config().personal_default_calendar_id.clone();
         let work_qh = self.hub.config().work_quiet_hours.clone();
         let pers_qh = self.hub.config().personal_quiet_hours.clone();
+        let work_window = self.hub.settings_quiet_hours_window(ContextKind::Work);
+        let personal_window = self.hub.settings_quiet_hours_window(ContextKind::Personal);
         let selected = self.hub.selected_settings_area();
         let fields = self.hub.settings_fields(selected);
         let show_jitsi = fields.contains(&SettingsField::JitsiBaseUrl);
@@ -515,21 +517,20 @@ impl XbabelHubView {
                                             ),
                                         ),
                                 )
-                                .child(self.settings_choice_button(
-                                    "qh-work-toggle",
-                                    format!(
-                                        "Arbeit ({:02}-{:02}h): {}",
-                                        work_qh.active_start_hour,
-                                        work_qh.active_end_hour,
-                                        self.hub.settings_switch_label(work_qh.enabled)
+                                .child(self.quiet_hours_switch(
+                                    work_window.clone(),
+                                    self.obsidian_switch(
+                                        "qh-work-toggle",
+                                        work_qh.enabled,
+                                        work_window,
+                                        move |this, _, _| {
+                                            let _ = this.hub.set_quiet_hours(
+                                                ContextKind::Work,
+                                                !work_qh.enabled,
+                                            );
+                                        },
+                                        cx,
                                     ),
-                                    work_qh.enabled,
-                                    move |this, _, _| {
-                                        let _ = this
-                                            .hub
-                                            .set_quiet_hours(ContextKind::Work, !work_qh.enabled);
-                                    },
-                                    cx,
                                 )),
                         )
                         .child(
@@ -558,22 +559,20 @@ impl XbabelHubView {
                                             SettingsField::PersonalQuietHours,
                                         )),
                                 )
-                                .child(self.settings_choice_button(
-                                    "qh-pers-toggle",
-                                    format!(
-                                        "Privat ({:02}-{:02}h): {}",
-                                        pers_qh.active_start_hour,
-                                        pers_qh.active_end_hour,
-                                        self.hub.settings_switch_label(pers_qh.enabled)
+                                .child(self.quiet_hours_switch(
+                                    personal_window.clone(),
+                                    self.obsidian_switch(
+                                        "qh-pers-toggle",
+                                        pers_qh.enabled,
+                                        personal_window,
+                                        move |this, _, _| {
+                                            let _ = this.hub.set_quiet_hours(
+                                                ContextKind::Personal,
+                                                !pers_qh.enabled,
+                                            );
+                                        },
+                                        cx,
                                     ),
-                                    pers_qh.enabled,
-                                    move |this, _, _| {
-                                        let _ = this.hub.set_quiet_hours(
-                                            ContextKind::Personal,
-                                            !pers_qh.enabled,
-                                        );
-                                    },
-                                    cx,
                                 )),
                         )
                 })
@@ -976,5 +975,21 @@ impl XbabelHubView {
                 cx,
             )));
         card.into_any_element()
+    }
+
+    /// The **QuietHours** window text next to its switch, «Work (08-18h)».
+    fn quiet_hours_switch(&self, window: String, switch: AnyElement) -> Div {
+        h_flex()
+            .items_center()
+            .gap_2()
+            .child(
+                div()
+                    .font_family(surface::settings_meta().family)
+                    .font_weight(FontWeight(f32::from(surface::settings_meta().weight)))
+                    .text_size(px(f32::from(self.step_size(surface::ShellStep::Meta))))
+                    .text_color(Self::settings_rgba(surface::settings_meta().color))
+                    .child(window),
+            )
+            .child(switch)
     }
 }
