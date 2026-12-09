@@ -242,3 +242,15 @@ fn modelle_mitnehmen_moves_a_ready_model_to_the_new_folder() {
     settle_on(&mut hub, "bereit");
     assert!(new.path().join("ggml-small-q5_1.bin").is_file() && !ready.exists());
 }
+
+#[test]
+fn loeschen_removes_a_downloaded_model() {
+    let mut download = download_of(SMALL_Q5_1_SHA256, roomy_computer());
+    download.release.send(()).expect("release");
+    settle_on(&mut download.hub, "bereit");
+    download
+        .hub
+        .delete_transcript_model(TranscriptModel::Fast)
+        .expect("delete");
+    assert!(!download.folder.path().join("ggml-small-q5_1.bin").exists());
+}

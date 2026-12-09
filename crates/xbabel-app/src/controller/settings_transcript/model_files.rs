@@ -228,6 +228,22 @@ impl HubController {
         })
     }
 
+    /// «Löschen»: deletes the downloaded file of `model` and forgets a picked one. A file
+    /// picked from elsewhere stays on disk.
+    pub fn delete_transcript_model(&mut self, model: TranscriptModel) -> Result<(), StoreError> {
+        if let Some(file) = self.transcript_folder_file(model) {
+            std::fs::remove_file(&file).map_err(|err| StoreError::new(err.to_string()))?;
+        }
+        self.transcript_models.refused_picks.remove(&model);
+        let files = &mut self.config.transcription.model_files;
+        let before = files.len();
+        files.retain(|file| file.model != model.id());
+        if files.len() == before {
+            return Ok(());
+        }
+        self.persist_config()
+    }
+
     /// Why the last «Herunterladen» did not start.
     pub fn transcript_model_notice(&self) -> Option<String> {
         self.transcript_models.notice.clone()
