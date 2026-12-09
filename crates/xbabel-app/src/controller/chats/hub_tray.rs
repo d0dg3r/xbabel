@@ -247,7 +247,13 @@ impl HubController {
     pub(in super::super) fn set_call_banner(&mut self, banner: Option<CallBanner>) {
         let was_locked = self.call_locks_presence();
         self.call.call_banner = banner;
+        self.settle_call_banner(was_locked);
+    }
+
+    /// After the **Call** banner changed: presence follows the lock, and the call sound follows the **Call**.
+    pub(in super::super) fn settle_call_banner(&mut self, was_locked: bool) {
         self.release_presence_if_unlocked(was_locked);
+        self.sync_call_sound();
     }
 
     pub(in super::super) fn release_presence_if_unlocked(&mut self, was_locked: bool) {

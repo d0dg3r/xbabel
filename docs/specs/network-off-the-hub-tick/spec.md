@@ -1,6 +1,6 @@
 # Feature Spec: Network Work Leaves the Hub Tick
 
-**Status:** ready-for-agent (`ready-for-agent`)
+**Status:** done. Six tickets under `issues/`: 01 ∥ 02 ∥ 03 ∥ 04 ∥ 06 → 05. The gap left after 05 lies outside the tick and is tracked in [FEATURES](../../FEATURES.md).
 
 Follows [conversation-list-web-parity](../conversation-list-web-parity/spec.md) and [ADR-0033](../../adr/0033-conversation-list-follows-the-teams-web-window.md).
 

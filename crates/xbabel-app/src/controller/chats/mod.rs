@@ -305,16 +305,6 @@ pub struct HubAlert {
     pub desktop: bool,
 }
 
-/// The one ringtone built into the Hub. Not a file and not a desktop sound theme.
-pub const HUB_RINGTONE_SAMPLES: &[i16] = &[0, 8_000, 16_000, 8_000, 0, -8_000, -16_000, -8_000];
-
-/// Ringtone playing on the saved speaker while a Call is ringing.
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub struct CallRingtone {
-    pub speaker: xbabel_core::DeviceChoice,
-    pub samples: &'static [i16],
-}
-
 /// One **DirectoryPerson** hit plus an optional linked **Person** (never an AddressBook write).
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct DirectorySearchHit {

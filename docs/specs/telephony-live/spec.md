@@ -1,6 +1,6 @@
 # Feature Spec: Live Telephony
 
-**Status:** done
+**Status:** ready-for-agent
 
 ## Problem Statement
 

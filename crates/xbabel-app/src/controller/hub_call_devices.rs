@@ -123,6 +123,13 @@ pub trait ComputerCallDeviceSource {
     /// Opens `role` for a **DeviceCheck** on the saved device key, or the system default.
     /// The stand-in records this. The real session is outside the test.
     fn open_role(&mut self, _role: HubCallDeviceRole, _choice: xbabel_core::DeviceChoice) {}
+
+    /// Plays a **Hub**-rendered sound on the speaker it names, until [`Self::stop_call_sound`].
+    /// The stand-in records this. The real speaker is outside the test.
+    fn play_call_sound(&mut self, _playback: &CallSoundPlayback) {}
+
+    /// Stops the sound [`Self::play_call_sound`] started.
+    fn stop_call_sound(&mut self) {}
 }
 
 /// A computer list that stays as installed until the test replaces it.

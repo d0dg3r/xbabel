@@ -330,8 +330,8 @@ pub struct HubController {
     selected_audio_input: xbabel_core::DeviceChoice,
     selected_audio_output: xbabel_core::DeviceChoice,
     call_share_picker: xbabel_core::SharePicker,
-    /// Tone the start/poll path queued for the saved speaker. No sound card.
-    queued_ringtone: Option<chats::CallRingtone>,
+    /// What the call-sound model plays and remembers across one **Call**.
+    call_sounds: call_sounds::CallSounds,
     conversation_participants: HashMap<String, Vec<xbabel_core::Participant>>,
     /// Live **Call**. Saved **HubCallDevices** and history stay outside.
     call: call::Call,
@@ -424,6 +424,7 @@ mod call;
 mod call_cockpit;
 mod call_history;
 mod call_reactions;
+mod call_sounds;
 mod catalog;
 mod catalog_calendar;
 mod chats;
@@ -466,6 +467,9 @@ pub use avatars::{AvatarFetchSource, FetchedAvatarBytes, PendingAvatarFetch};
 pub use calendar::CalendarStage;
 pub use call_cockpit::{CockpitParticipantChip, CockpitWidgetPanel, CockpitWidgetPill};
 pub use call_history::CallHistoryFilter;
+#[cfg(test)]
+pub use call_sounds::CallSound;
+pub use call_sounds::{CALL_SOUND_RATE, CallSoundPlayback};
 #[cfg(test)]
 pub use chats::CallNoiseOption;
 #[cfg(test)]
@@ -629,7 +633,7 @@ impl HubController {
             selected_audio_input: xbabel_core::DeviceChoice::SystemDefault,
             selected_audio_output: xbabel_core::DeviceChoice::SystemDefault,
             call_share_picker: xbabel_core::SharePicker::List,
-            queued_ringtone: None,
+            call_sounds: call_sounds::CallSounds::default(),
             conversation_participants: HashMap::new(),
             call: call::Call::new(),
             selected_event_id: None,

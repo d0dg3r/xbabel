@@ -60,6 +60,14 @@ _Avoid_: DraftProposal, draft, outbox
 A **Hub**-owned real-time audio, video, and screen-share session: a 1:1, a call started from a group **Conversation**, a scheduled Teams meeting, or a telephony session (SIP/VoIP). A Teams Org meeting is a **Call**. A Teams Personal 1:1 is a **Call** once that **Account**'s calling path is live; a Personal group **Call** and a Personal scheduled meeting are not. A Jitsi meeting is a **Call** when the **Hub** joins it natively.
 _Avoid_: Web meeting, conference tab, MeetingStage
 
+**Ringtone**:
+The one sound the **Hub** plays on the saved speaker, or on the system default when none is saved, while an incoming **Call** rings. It stays silent when the **Hub** notification sound is off or **QuietHours** apply.
+_Avoid_: Klingelton picker, ring sound theme, CallTone
+
+**CallTone**:
+A sound the **Hub** plays so that the user hears what happens in a **Call** they placed or held: the ringback while the other side rings, the busy tone when it declines or is busy, and the end tone when a connected **Call** ends. A tone from the network takes its place. A **CallTone** is not a notification, and **QuietHours** do not silence it.
+_Avoid_: Ringtone, Klingelton, notification sound, Freizeichen (as a code name)
+
 **SpeedDial**:
 A saved target on the idle **Calls** surface that places a **Call** through one **Account**.
 _Avoid_: Favorite, contact shortcut, buddy, quick dial
