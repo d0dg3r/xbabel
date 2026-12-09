@@ -896,18 +896,7 @@ impl XbabelHubView {
                     .child(composer_wrap)
                     .into_any_element()
             } else {
-                v_flex()
-                    .flex_1()
-                    .h_full()
-                    .items_center()
-                    .justify_center()
-                    .child(
-                        div()
-                            .text_size(px(13.))
-                            .text_color(text_muted)
-                            .child(self.hub.chats_select_conversation_hint()),
-                    )
-                    .into_any_element()
+                self.render_conversation_empty_view()
             });
 
         let inspector_pane = self.render_chat_context_inspector(cx);

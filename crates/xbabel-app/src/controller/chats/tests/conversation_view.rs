@@ -64,3 +64,31 @@ fn read_receipt_sentence_follows_the_interface_language() {
     assert_eq!(hub_with_open_direct("Joe", "de").chats_read_receipt(2), "2 gelesen");
     assert_eq!(hub_with_open_direct("Joe", "en").chats_read_receipt(2), "2 read");
 }
+
+#[test]
+fn empty_view_names_the_section_while_nothing_is_selected() {
+    let mut hub = hub_with_open_direct("Joe", "en");
+    hub.open_thread = None;
+    for (section, sentence) in [
+        (HubSection::Chats, "Select a chat"),
+        (HubSection::Groups, "Select a group"),
+        (HubSection::Channels, "Select a channel"),
+    ] {
+        hub.set_section(section);
+        assert_eq!(hub.conversation_empty_view().as_deref(), Some(sentence), "{section:?}");
+    }
+    hub.resolve_interface_language("de");
+    hub.set_section(HubSection::Channels);
+    assert_eq!(hub.conversation_empty_view().as_deref(), Some("Wähle einen Kanal"));
+}
+
+#[test]
+fn empty_view_is_none_once_a_conversation_is_open() {
+    let mut hub = hub_with_open_direct("Joe", "en");
+    hub.set_section(HubSection::Chats);
+    hub.open_thread = Some(OpenThread {
+        conversation_id: "19:mara".into(),
+        lines: vec![ChatLine::plain("1", "Hallo")],
+    });
+    assert_eq!(hub.conversation_empty_view(), None);
+}

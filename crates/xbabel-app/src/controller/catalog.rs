@@ -112,13 +112,6 @@ impl HubController {
         }
     }
 
-    pub fn chats_select_conversation_hint(&self) -> &'static str {
-        match self.interface_language {
-            InterfaceLanguage::German => "Conversation auswählen oder J/K drücken",
-            InterfaceLanguage::English => "Select a Conversation or press J/K",
-        }
-    }
-
     pub fn chats_composer_reply_as_prefix(&self) -> &'static str {
         match self.interface_language {
             InterfaceLanguage::German => "Antworten als",
@@ -1182,10 +1175,6 @@ mod tests {
         assert_eq!(de.chats_navigation_hint_label(), "Navigation");
         assert_eq!(de.chats_navigation_keys(), ("J", "K"));
         assert_eq!(de.chats_empty_filtered_label(), "Keine passenden Chats");
-        assert_eq!(
-            de.chats_select_conversation_hint(),
-            "Conversation auswählen oder J/K drücken"
-        );
 
         let en = hub_with_language("en");
         assert_eq!(en.chats_triage_tab_label(ChatTriageTab::All), "All");
@@ -1198,9 +1187,5 @@ mod tests {
         assert_eq!(en.chats_navigation_hint_label(), "Navigation");
         assert_eq!(en.chats_navigation_keys(), ("J", "K"));
         assert_eq!(en.chats_empty_filtered_label(), "No matching chats");
-        assert_eq!(
-            en.chats_select_conversation_hint(),
-            "Select a Conversation or press J/K"
-        );
     }
 }

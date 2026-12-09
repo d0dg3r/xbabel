@@ -46,4 +46,20 @@ impl HubController {
             InterfaceLanguage::English => format!("{count} read"),
         }
     }
+
+    /// The sentence of the calm empty view while no **Conversation** or **Channel** is open.
+    pub fn conversation_empty_view(&self) -> Option<String> {
+        if self.prepared_stream().is_some() {
+            return None;
+        }
+        let sentence = match (self.interface_language, self.section) {
+            (InterfaceLanguage::German, HubSection::Groups) => "Wähle eine Gruppe",
+            (InterfaceLanguage::German, HubSection::Channels) => "Wähle einen Kanal",
+            (InterfaceLanguage::German, _) => "Wähle einen Chat",
+            (InterfaceLanguage::English, HubSection::Groups) => "Select a group",
+            (InterfaceLanguage::English, HubSection::Channels) => "Select a channel",
+            (InterfaceLanguage::English, _) => "Select a chat",
+        };
+        Some(sentence.to_string())
+    }
 }
