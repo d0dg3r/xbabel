@@ -505,3 +505,18 @@ fn a_stray_end_kind_without_a_call_does_not_reach_the_next_call() {
     hub.hangup_call(&account_id).expect("cancel");
     assert!(log.borrow().is_empty());
 }
+
+#[test]
+fn an_end_kind_left_from_the_last_call_does_not_reach_the_next_call_placed_on_the_account() {
+    let (mut hub, account_id, log) = listening_org_hub();
+    let _engine = attach_org_provider(&mut hub, &account_id);
+    org_places_a_call(&mut hub, &account_id);
+    org_connects(&mut hub, &account_id);
+    hub.apply_call_event(
+        account_id.clone(),
+        xbabel_core::CallEvent::EndKind(xbabel_core::CallEndKind::Declined),
+    );
+    org_places_a_call(&mut hub, &account_id);
+    hub.hangup_call(&account_id).expect("cancel");
+    assert!(log.borrow().is_empty());
+}

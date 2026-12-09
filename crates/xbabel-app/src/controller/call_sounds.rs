@@ -125,6 +125,7 @@ impl HubController {
             (before, Some(now)) => {
                 self.call_sounds.after_call = None;
                 if before.is_some_and(|before| Self::another_call(&before, &now)) {
+                    self.call_sounds.end_kind = None;
                     self.call_sounds.switched_speaker = None;
                 }
             }
