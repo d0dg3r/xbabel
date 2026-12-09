@@ -151,4 +151,18 @@ prep "$tmp/ticket5" >/dev/null
   || fail "ticket/foo-05 seeded from $(seeded_from ticket-foo-05), want the finished ticket-foo-01"
 [[ ! -e "$shared/ticket-foo-01" ]] || fail "finished ticket-foo-01 was not removed after seeding"
 
+# --- 10) Kopie wartet, solange Cargo in der Quelle baut ----------------------
+# Cargo hält während eines Builds flock auf <dir>/debug/.cargo-lock.
+git -C "$repo" branch ticket/foo-06
+git -C "$repo" worktree add -q "$tmp/ticket6" ticket/foo-06
+fake_target "$shared/ticket-foo-05" 4
+flock "$shared/ticket-foo-05/debug/.cargo-lock" sleep 1.5 &
+sleep 0.2
+started=$(date +%s%N)
+prep "$tmp/ticket6" >/dev/null
+waited_ms=$(( ($(date +%s%N) - started) / 1000000 ))
+[[ "$waited_ms" -ge 1000 ]] || fail "seed copy did not wait for cargo's lock on the source (${waited_ms} ms)"
+[[ "$(seeded_from ticket-foo-06)" == ticket-foo-05 ]] || fail "ticket/foo-06 not seeded after the build finished"
+wait
+
 echo "[test-worktree-prep] OK"
