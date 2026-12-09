@@ -15,6 +15,7 @@ Measured on 2026-12-09 with `scripts/dev/frame-budget.sh 3 3`: drawing a frame c
 | Reading the Graph access token from each running Teams **Session** page, then writing it to the OS keyring | every 15 s, per Teams **Account** | 250–515 ms |
 | Probing each Teams **Session** page for its health | every 15 s, per Teams **Account** | 3–10 ms, up to 300 ms |
 | Walking the Org **Conversation** archive again after every inbox refresh, one network page per tick | about 6 pages every 15 s | 450–1200 ms per page |
+| Reading the Teams Personal call page for an incoming ring and for a call end (found after tickets 01–04) | every 15 s | 1.1–6.3 s |
 | Asking Slack for each **Conversation**'s latest message while the list sorts | on every frame that draws the list, per Slack **Conversation** | one HTTP round trip each |
 
 ADR-0033 kept the archive walk «because it is cheap». Measured, it is 3–7 s of network time every 15 s, all of it on the tick.

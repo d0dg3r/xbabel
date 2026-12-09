@@ -2,7 +2,7 @@
 
 **What to build:** Nothing new. Prove the spec on the running **Hub**: with a live Teams Org **Account**, `scripts/dev/frame-budget.sh 3 3` reports no gap over 100 ms. If a gap remains, attribute it (see `docs/agents/frame-budget.md`) and cut a follow-up ticket instead of closing this one.
 
-**Blocked by:** 01, 02, 03, 04
+**Blocked by:** 01, 02, 03, 04, 06
 
 **Touches:** none
 
