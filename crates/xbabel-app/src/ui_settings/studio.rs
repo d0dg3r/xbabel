@@ -407,10 +407,10 @@ impl XbabelHubView {
                             .settings_source_removal_question()
                             .filter(|q| q.source_id == src.source_id);
                         let armed = src.removal_armed;
-                        let mut actions = h_flex().gap_2().child(self.settings_choice_button(
+                        let mut actions = h_flex().gap_2().items_center().child(self.obsidian_switch(
                             ("src-toggle", idx),
-                            self.hub.settings_switch_label(src.enabled),
                             src.enabled,
+                            src.name.clone(),
                             move |this, _, _| {
                                 let _ = this
                                     .hub

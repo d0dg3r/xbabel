@@ -154,3 +154,11 @@ fn personal_quiet_hours_row_draws_the_shared_switch_with_the_hub_window() {
         "self.hub.settings_quiet_hours_window(ContextKind::Personal)"
     ));
 }
+
+#[test]
+fn all_calendars_rows_draw_the_shared_switch() {
+    assert!(calls(
+        STUDIO,
+        "self.obsidian_switch((\"src-toggle\", idx), src.enabled, src.name.clone(),"
+    ));
+}
