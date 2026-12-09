@@ -59,28 +59,13 @@ pub(crate) fn teams_browser_gap_needs_sign_in(message: &str) -> bool {
     message.contains("no open Teams or Outlook tab") || message.contains("no browser on ")
 }
 
-#[cfg_attr(not(test), allow(dead_code))]
+/// A test's stand-in for a finished background probe: it hands the window rules a status.
+#[cfg(test)]
 pub(crate) trait TeamsSessionStatusProbe: Send {
     fn status(&mut self, account_id: &AccountId, port: u16) -> TeamsProbeStatus;
 }
 
 pub struct CdpGraphProbe;
-
-/// Reads the live Teams page. A page that is not ready stays `Loading`.
-pub struct CdpSessionProbe;
-
-impl TeamsSessionStatusProbe for CdpSessionProbe {
-    fn status(&mut self, _account_id: &AccountId, port: u16) -> TeamsProbeStatus {
-        let Ok(probe) = xbabel_teams::session::probe_teams_session(port) else {
-            return TeamsProbeStatus::Loading;
-        };
-        match probe.session_health() {
-            SessionHealth::Connected => TeamsProbeStatus::Connected,
-            SessionHealth::NeedsSignIn => TeamsProbeStatus::NeedsSignIn,
-            SessionHealth::Offline => TeamsProbeStatus::Loading,
-        }
-    }
-}
 
 impl TeamsGraphProbe for CdpGraphProbe {
     fn graph_token(&mut self, _account_id: &AccountId, port: u16) -> Option<String> {
@@ -902,11 +887,6 @@ impl HubController {
         renewed
     }
 
-    #[cfg_attr(not(test), allow(dead_code))]
-    pub(crate) fn set_teams_session_probe(&mut self, probe: Box<dyn TeamsSessionStatusProbe>) {
-        self.teams_session_probe = Some(probe);
-    }
-
     fn teams_window_mode(&self, account_id: &AccountId) -> TeamsWindow {
         self.teams_window
             .get(account_id)
@@ -956,15 +936,15 @@ impl HubController {
         }
     }
 
-    /// Applies one probe reading for a running Session.
-    pub(crate) fn apply_teams_session_probe(&mut self, account_id: &AccountId) {
-        let Some(port) = self.live_ports.get(account_id).copied() else {
+    /// Applies one finished probe reading to a running Session's window.
+    pub(super) fn apply_teams_probe_status(
+        &mut self,
+        account_id: &AccountId,
+        status: TeamsProbeStatus,
+    ) {
+        if !self.live_ports.contains_key(account_id) {
             return;
-        };
-        let Some(probe) = self.teams_session_probe.as_mut() else {
-            return;
-        };
-        let status = probe.status(account_id, port);
+        }
         self.teams_probe_status.insert(account_id.clone(), status);
         match status {
             TeamsProbeStatus::NeedsSignIn => self.open_sign_in_window(account_id),
@@ -1197,23 +1177,11 @@ impl HubController {
     pub(crate) fn open_hub(&mut self, mode: HubOpenMode) {
         match mode {
             HubOpenMode::Interactive => {
-                if self.teams_session_probe.is_none() {
-                    self.teams_session_probe = Some(Box::new(CdpSessionProbe));
-                }
                 self.teams_window.clear();
                 self.teams_probe_status.clear();
                 self.start_windowless_teams_sessions();
             }
             HubOpenMode::Check | HubOpenMode::Mcp => {}
-        }
-    }
-
-    /// The interactive Hub tick: a closed window or an exit stays down, then the probe runs.
-    pub(crate) fn poll_teams_sessions(&mut self) {
-        self.reconcile_teams_processes();
-        let accounts: Vec<AccountId> = self.live_ports.keys().cloned().collect();
-        for account_id in accounts {
-            self.apply_teams_session_probe(&account_id);
         }
     }
 

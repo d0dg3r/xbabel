@@ -1,18 +1,18 @@
-//! The Session health probe of the 15-second round runs off the tick (ticket 02).
+//! The 15-second Teams **Session** round probes the page off the tick (ticket 02).
 
 use super::teams_session_page::{RunningOrgSession, running_org_session, wait_until};
 use std::time::{Duration, Instant};
 use xbabel_teams::session::{MsalStorageSummary, TeamsSessionProbe, TeamsSessionState};
 
 #[test]
-fn the_session_health_round_returns_while_the_page_reader_holds_its_probe() {
+fn the_teams_session_round_returns_while_the_page_reader_holds_a_live_session() {
     let mut session = running_org_session();
 
     let started = Instant::now();
-    session.hub.refresh_teams_session_health();
+    session.hub.poll_teams_sessions();
 
     assert!(started.elapsed() < Duration::from_secs(1));
-    wait_until(|| session.reader.probes() == 1);
+    wait_until(|| session.reader.probes() == 1 && session.reader.reads() == 1);
 }
 
 /// A page that is still loading: the **Session** is offline.
@@ -44,7 +44,7 @@ fn a_session_whose_probe_finishes_offline_shows_as_offline_after_the_next_round(
     let mut session = running_org_session();
     session.hub.resolve_interface_language("en");
     session.reader.answer_probe(offline_probe());
-    session.hub.refresh_teams_session_health();
+    session.hub.poll_teams_sessions();
     wait_until(|| {
         !session
             .hub
@@ -53,7 +53,7 @@ fn a_session_whose_probe_finishes_offline_shows_as_offline_after_the_next_round(
     });
     assert_eq!(account_status_text(&mut session), "Ready");
 
-    session.hub.refresh_teams_session_health();
+    session.hub.poll_teams_sessions();
 
     assert_eq!(account_status_text(&mut session), "Offline");
 }
@@ -61,10 +61,10 @@ fn a_session_whose_probe_finishes_offline_shows_as_offline_after_the_next_round(
 #[test]
 fn a_session_probe_still_running_is_not_started_a_second_time() {
     let mut session = running_org_session();
-    session.hub.refresh_teams_session_health();
+    session.hub.poll_teams_sessions();
     wait_until(|| session.reader.probes() == 1);
 
-    session.hub.refresh_teams_session_health();
+    session.hub.poll_teams_sessions();
     std::thread::sleep(Duration::from_millis(100));
 
     assert_eq!(session.reader.probes(), 1);
@@ -78,6 +78,8 @@ fn the_shell_leaves_the_session_health_probe_to_the_hub() {
         .nth(1)
         .expect("15-second round");
 
-    assert!(round.contains("self.hub.refresh_teams_session_health()"));
+    assert!(round.contains("self.hub.poll_teams_sessions()"));
+    assert!(!round.contains("refresh_teams_session_health"));
+    assert!(!round.contains("refresh_teams_graph_tokens"));
     assert!(!round.contains("teams_runtime"));
 }

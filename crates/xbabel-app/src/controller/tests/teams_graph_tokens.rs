@@ -10,7 +10,7 @@ fn the_graph_token_round_returns_while_the_page_reader_holds() {
     let mut session = running_org_session();
 
     let started = Instant::now();
-    session.hub.refresh_teams_graph_tokens();
+    session.hub.poll_teams_sessions();
 
     assert!(started.elapsed() < Duration::from_secs(1));
     wait_until(|| session.reader.reads() == 1);
@@ -27,7 +27,7 @@ fn a_finished_graph_token_is_in_the_keyring_after_the_next_tick() {
     let mut session = running_org_session();
     session.reader.answer(Some("graph-token-a"));
 
-    session.hub.refresh_teams_graph_tokens();
+    session.hub.poll_teams_sessions();
     wait_until(|| {
         !session
             .hub
@@ -46,7 +46,7 @@ fn a_finished_graph_token_is_in_the_keyring_after_the_next_tick() {
 
 fn finish_round(session: &mut RunningOrgSession, token: Option<&str>) {
     session.reader.answer(token);
-    session.hub.refresh_teams_graph_tokens();
+    session.hub.poll_teams_sessions();
     wait_until(|| {
         !session
             .hub
@@ -125,7 +125,7 @@ fn the_shell_leaves_the_graph_token_to_the_hub() {
     let ui_stage = include_str!("../../ui_stage.rs");
     let hub_tick = include_str!("../../hub_tick.rs");
 
-    assert!(ui_stage.contains("self.hub.refresh_teams_graph_tokens()"));
+    assert!(ui_stage.contains("self.hub.poll_teams_sessions()"));
     assert!(!ui_stage.contains("install_runtime_graph_token"));
     assert!(!ui_stage.contains("read_graph_token"));
     assert!(hub_tick.contains("self.hub.take_teams_graph_tokens()"));

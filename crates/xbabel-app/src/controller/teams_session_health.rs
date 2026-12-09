@@ -1,14 +1,20 @@
-//! The health of each running Teams **Session** reaches the **Hub** off the tick. The page
-//! probe runs in the background of the Teams **Session** manager.
+//! The 15-second Teams **Session** round. The page probe and the Graph access token read run
+//! in the background of the Teams **Session** manager; the round never waits for a page.
 
 use super::*;
 
 impl HubController {
-    /// The 15-second round: applies the health of each probe that finished since the last
-    /// round, then starts a background health probe per running Teams **Session**. It never
-    /// waits for a page.
-    pub(crate) fn refresh_teams_session_health(&mut self) {
+    /// The 15-second round: a closed window or an exit stays down, the health of each probe
+    /// that finished since the last round applies, then each running Teams **Session** starts
+    /// a background health probe and a background Graph access token read.
+    pub(crate) fn poll_teams_sessions(&mut self) {
+        self.reconcile_teams_processes();
         self.apply_finished_session_probes();
+        self.begin_session_probes();
+        self.refresh_teams_graph_tokens();
+    }
+
+    fn begin_session_probes(&mut self) {
         let accounts: Vec<AccountId> = self
             .teams_session_specs()
             .into_iter()
@@ -24,8 +30,7 @@ impl HubController {
         }
     }
 
-    /// A probe that cannot reach the page leaves the **Session** offline. A probe of a
-    /// **Session** that stopped since is dropped.
+    /// A probe that cannot reach the page leaves the **Session** offline. A probe of a **Session** that stopped since is dropped.
     fn apply_finished_session_probes(&mut self) {
         let Some(runtime) = self.teams_runtime.as_mut() else {
             return;

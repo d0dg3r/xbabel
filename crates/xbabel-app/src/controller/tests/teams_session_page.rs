@@ -1,5 +1,6 @@
 //! A Hub with one running Teams Org **Session** whose page reader the test drives: it counts
-//! its Graph token reads and health probes and answers what the test hands it, or holds.
+//! its Graph token reads and health probes and answers what the test hands it, or holds. The
+//! **Session** starts the way the interactive **Hub** open starts it, so it has a live port.
 
 use super::*;
 use std::sync::atomic::{AtomicUsize, Ordering};
@@ -143,9 +144,11 @@ pub(super) fn running_org_session() -> RunningOrgSession {
         },
     }));
     hub.attach_teams_runtime(manager);
-    hub.teams_runtime_mut()
-        .start_session(&spec, TeamsLaunchMode::Headless)
-        .expect("session");
+    hub.open_hub(HubOpenMode::Interactive);
+    assert_eq!(
+        hub.teams_runtime().launch_mode(&spec.account_id),
+        Some(TeamsLaunchMode::Headless)
+    );
     RunningOrgSession {
         hub,
         account_id: spec.account_id,
