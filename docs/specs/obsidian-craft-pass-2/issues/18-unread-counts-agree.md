@@ -4,7 +4,7 @@
 
 **Blocked by:** None
 
-**Status:** ready-for-agent
+**Status:** claimed
 
 **Touches:** `crates/xbabel-app/src/controller/mod.rs` (`area_rail`), `crates/xbabel-app/src/controller/stream.rs`, `crates/xbabel-app/src/controller/chats/chat_list.rs`
 
