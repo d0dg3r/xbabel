@@ -55,6 +55,14 @@ impl HubController {
         }
     }
 
+    /// How many messages wait to be sent later, for the meta line above the stream.
+    pub fn chats_scheduled_count(&self, count: usize) -> String {
+        match self.interface_language {
+            InterfaceLanguage::German => format!("{count} geplant"),
+            InterfaceLanguage::English => format!("{count} scheduled"),
+        }
+    }
+
     /// The sentence of the calm empty view while no **Conversation** or **Channel** is open.
     pub fn conversation_empty_view(&self) -> Option<String> {
         if self.prepared_stream().is_some() {

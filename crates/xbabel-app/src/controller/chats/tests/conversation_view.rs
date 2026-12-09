@@ -123,3 +123,9 @@ fn typing_hint_names_the_participant_in_an_english_hub() {
     let hub = hub_with_open_direct("Joe", "en");
     assert_eq!(hub.chats_typing_hint("Mara Vance"), "Mara Vance is typing…");
 }
+
+#[test]
+fn scheduled_count_says_scheduled_in_an_english_hub() {
+    let hub = hub_with_open_direct("Joe", "en");
+    assert_eq!(hub.chats_scheduled_count(2), "2 scheduled");
+}

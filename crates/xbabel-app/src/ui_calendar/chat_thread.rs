@@ -247,7 +247,7 @@ impl XbabelHubView {
                     (!typing.is_empty())
                         .then(|| self.hub.chats_typing_hint(&typing[0].display_name)),
                     (!receipts.is_empty()).then(|| self.hub.chats_read_receipt(receipts.len())),
-                    (scheduled_n > 0).then(|| format!("{scheduled_n} geplant")),
+                    (scheduled_n > 0).then(|| self.hub.chats_scheduled_count(scheduled_n)),
                 ]
                 .into_iter()
                 .flatten()
