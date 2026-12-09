@@ -488,9 +488,12 @@ impl TeamsSessionManager {
             .collect()
     }
 
-    /// Starts a background health probe for this running **Session**. The caller never waits
-    /// for the page.
+    /// Starts a background health probe for this running **Session**, unless one is still
+    /// running or waits to be taken. The caller never waits for the page.
     pub fn begin_session_probe(&mut self, account_id: &AccountId) {
+        if self.session_probes.contains_key(account_id) {
+            return;
+        }
         let Some(port) = self.sessions.get(account_id).map(|s| s.debug_port) else {
             return;
         };

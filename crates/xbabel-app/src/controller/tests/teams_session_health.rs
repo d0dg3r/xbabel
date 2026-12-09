@@ -58,3 +58,15 @@ fn a_session_whose_probe_finishes_offline_shows_as_offline_after_the_next_round(
 
     assert_eq!(account_status_text(&mut session), "Offline");
 }
+
+#[test]
+fn a_session_probe_still_running_is_not_started_a_second_time() {
+    let mut session = running_org_session();
+    session.hub.refresh_teams_session_health();
+    wait_until(|| session.reader.probes() == 1);
+
+    session.hub.refresh_teams_session_health();
+    std::thread::sleep(Duration::from_millis(100));
+
+    assert_eq!(session.reader.probes(), 1);
+}
