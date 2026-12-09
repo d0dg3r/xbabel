@@ -94,4 +94,17 @@ rm -rf "$shared/ticket-foo-04"
 XBABEL_TARGET_SEED=none prep "$tmp/ticket4" >/dev/null
 [[ -z "$(ls -A "$shared/ticket-foo-04")" ]] || fail "XBABEL_TARGET_SEED=none did not leave an empty cargo dir"
 
+# --- 7) Viele Worktrees: die Liste ist länger als ein Pipe-Puffer -------------
+# Bricht awk nach der ersten Zeile ab, bekommt git SIGPIPE, und mit pipefail
+# endet worktree-prep still mit 141. Lange Pfade machen die Liste > 64 KiB.
+long="$tmp/$(printf 'w%.0s' {1..150})"
+mkdir -p "$long"
+for i in $(seq 1 300); do
+  git -C "$repo" worktree add -q --detach "$long/wt-$i" 2>/dev/null
+done
+rm -rf "$shared/chore-bar"
+rc=0; out="$(XBABEL_TARGET_SEED=none prep "$tmp/chore")" || rc=$?
+[[ $rc -eq 0 ]] || fail "prep exited $rc with a worktree list longer than a pipe buffer"
+[[ "$out" == "export CARGO_TARGET_DIR="* ]] || fail "stdout is not one export line with many worktrees: $out"
+
 echo "[test-worktree-prep] OK"
