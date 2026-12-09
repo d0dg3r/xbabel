@@ -122,3 +122,11 @@ fn backup_page_labels_use_the_shared_label_step() {
         ".text_size(px(f32::from(self.step_size(surface::ShellStep::Meta))))"
     ));
 }
+
+#[test]
+fn storage_line_draws_from_the_hub_on_the_backup_page() {
+    assert!(calls(
+        BACKUP,
+        "self.hub.settings_storage_line(&self.paths.config_file, &self.paths.sqlite_db)"
+    ));
+}

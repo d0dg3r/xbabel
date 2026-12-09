@@ -718,11 +718,6 @@ impl XbabelHubView {
             .when(show_babelfish, |el| {
                 el.child(self.render_settings_babelfish_card(&filled_gold, cx))
             })
-            .child(div().font_family(surface::settings_meta().family).font_weight(FontWeight(f32::from(surface::settings_meta().weight))).text_size(px(f32::from(self.step_size(surface::ShellStep::Meta)))).text_color(Self::settings_rgba(surface::settings_meta().color)).child(format!(
-                "Config: {} | SQLite: {} | Secrets: OS-Keyring",
-                self.paths.config_file.display(),
-                self.paths.sqlite_db.display()
-            ))),
             ),
             ),
             ),

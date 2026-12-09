@@ -147,7 +147,8 @@ impl XbabelHubView {
             .child(self.hub.settings_field_label(field))
     }
 
-    /// The Backup page: the seal card, the list card, and the pending replace question.
+    /// The Backup page: the seal card, the list card, the pending replace question, and the
+    /// config and database path line that no other page shows.
     pub(super) fn hub_backup_page(
         &self,
         identified: Option<SettingsField>,
@@ -426,6 +427,20 @@ impl XbabelHubView {
                         )
                 })
         };
-        page.into_any_element()
+        page.when_some(
+            self.hub
+                .settings_storage_line(&self.paths.config_file, &self.paths.sqlite_db),
+            |page, line| {
+                page.child(
+                    div()
+                        .font_family(surface::settings_meta().family)
+                        .font_weight(FontWeight(f32::from(surface::settings_meta().weight)))
+                        .text_size(px(f32::from(self.step_size(surface::ShellStep::Meta))))
+                        .text_color(Self::settings_rgba(surface::settings_meta().color))
+                        .child(line),
+                )
+            },
+        )
+        .into_any_element()
     }
 }
