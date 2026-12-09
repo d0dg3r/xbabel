@@ -217,12 +217,12 @@ fn settings_studio_chrome_strings_are_bilingual() {
     );
     assert_eq!(
         hub.settings_calendar_sources_heading(2),
-        "CalendarSources (2)"
+        "Calendar sources (2)"
     );
-    assert_eq!(hub.settings_mail_sources_heading(1), "MailSources (1)");
+    assert_eq!(hub.settings_mail_sources_heading(1), "Mail sources (1)");
     assert_eq!(
         hub.settings_address_book_sources_heading(3),
-        "AddressBookSources (3)"
+        "Address books (3)"
     );
     hub.resolve_interface_language("de");
     assert_eq!(
@@ -553,4 +553,34 @@ fn english_rail_heading_is_areas() {
 fn english_code_block_copy_label_reads_copy() {
     let hub = english_hub();
     assert_eq!(hub.code_block_copy_label(), "Copy");
+}
+
+#[test]
+fn english_calendar_sources_heading_is_plain_words() {
+    let store = SqliteHubStore::open_in_memory().expect("store");
+    let mut hub = HubController::boot(HubConfig::default(), Box::new(store)).expect("boot");
+    hub.resolve_interface_language("en");
+    assert_eq!(
+        hub.settings_calendar_sources_heading(2),
+        "Calendar sources (2)"
+    );
+}
+
+#[test]
+fn english_mail_sources_heading_is_plain_words() {
+    let store = SqliteHubStore::open_in_memory().expect("store");
+    let mut hub = HubController::boot(HubConfig::default(), Box::new(store)).expect("boot");
+    hub.resolve_interface_language("en");
+    assert_eq!(hub.settings_mail_sources_heading(1), "Mail sources (1)");
+}
+
+#[test]
+fn english_address_book_sources_heading_is_plain_words() {
+    let store = SqliteHubStore::open_in_memory().expect("store");
+    let mut hub = HubController::boot(HubConfig::default(), Box::new(store)).expect("boot");
+    hub.resolve_interface_language("en");
+    assert_eq!(
+        hub.settings_address_book_sources_heading(3),
+        "Address books (3)"
+    );
 }

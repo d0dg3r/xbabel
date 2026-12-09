@@ -476,7 +476,7 @@ impl HubController {
     pub fn settings_calendar_sources_heading(&self, count: usize) -> String {
         match self.interface_language {
             InterfaceLanguage::German => format!("Kalenderquellen ({count})"),
-            InterfaceLanguage::English => format!("CalendarSources ({count})"),
+            InterfaceLanguage::English => format!("Calendar sources ({count})"),
         }
     }
 }

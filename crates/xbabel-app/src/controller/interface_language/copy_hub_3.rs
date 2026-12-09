@@ -439,14 +439,14 @@ impl HubController {
     pub fn settings_mail_sources_heading(&self, count: usize) -> String {
         match self.interface_language {
             InterfaceLanguage::German => format!("Mailquellen ({count})"),
-            InterfaceLanguage::English => format!("MailSources ({count})"),
+            InterfaceLanguage::English => format!("Mail sources ({count})"),
         }
     }
     /// **AddressBookSource** list heading in the active **InterfaceLanguage**.
     pub fn settings_address_book_sources_heading(&self, count: usize) -> String {
         match self.interface_language {
             InterfaceLanguage::German => format!("Adressbuchquellen ({count})"),
-            InterfaceLanguage::English => format!("AddressBookSources ({count})"),
+            InterfaceLanguage::English => format!("Address books ({count})"),
         }
     }
     /// Shown when «Erneut anmelden» has no secret it can replace.
