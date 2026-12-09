@@ -24,10 +24,13 @@ fn an_event_upserted_twice_is_found_by_its_new_title_only() {
     let renamed = event("ev-1", "Platform Review");
 
     store
-        .upsert_unified_events(&[renamed.clone()])
+        .upsert_unified_events(std::slice::from_ref(&renamed))
         .expect("second upsert");
 
-    assert_eq!(store.search_events("plat").expect("new title"), vec![renamed]);
+    assert_eq!(
+        store.search_events("plat").expect("new title"),
+        vec![renamed]
+    );
     assert_eq!(
         store.search_events("arch").expect("old title"),
         Vec::<UnifiedEvent>::new()

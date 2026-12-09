@@ -1103,7 +1103,10 @@ fn delete_event_on(conn: &Connection, event_id: &str) -> Result<(), StoreError> 
         params![event_id],
     )
     .map_err(|err| StoreError::new(format!("delete event search failed: {err}")))?;
-    conn.execute("DELETE FROM unified_events WHERE id = ?1", params![event_id])
-        .map_err(|err| StoreError::new(format!("delete event failed: {err}")))?;
+    conn.execute(
+        "DELETE FROM unified_events WHERE id = ?1",
+        params![event_id],
+    )
+    .map_err(|err| StoreError::new(format!("delete event failed: {err}")))?;
     Ok(())
 }
