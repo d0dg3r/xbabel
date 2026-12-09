@@ -11,6 +11,11 @@ pub(super) struct WholeCall {
     request_sent: bool,
     /// One per remote **Participant** of the **Call**.
     pub(super) consents: Vec<TranscriptConsent>,
+    /// Joined after the request was sent and not yet agreed: the remote side pauses for them.
+    newcomers: Vec<String>,
+    /// Newcomers the request has not reached yet: their replies count only after
+    /// «Erneut anfragen».
+    unasked: Vec<String>,
 }
 
 impl WholeCall {
@@ -79,6 +84,8 @@ impl HubController {
         self.begin_call_transcript(Some(WholeCall {
             request_sent: false,
             consents,
+            newcomers: Vec::new(),
+            unasked: Vec::new(),
         }));
     }
 
@@ -142,8 +149,15 @@ impl HubController {
         self.send_conversation_text(&conversation_id, &text)?;
         if let Some(whole_call) = self.whole_call_mut() {
             whole_call.request_sent = true;
+            whole_call.unasked.clear();
         }
         Ok(())
+    }
+
+    /// The user's click on «Erneut anfragen» after a newcomer joined: the same request again,
+    /// into the same chat. Never sent by the **Hub** itself (ADR-0013).
+    pub fn ask_transcript_consent_again(&mut self) -> Result<(), ProviderError> {
+        self.send_transcript_consent_request()
     }
 
     fn whole_call_mut(&mut self) -> Option<&mut WholeCall> {
@@ -178,6 +192,9 @@ impl HubController {
             return;
         };
         let sender = line.sender_id.as_deref();
+        if sender.is_some_and(|id| whole_call.unasked.iter().any(|unasked| unasked == id)) {
+            return;
+        }
         let single = whole_call.consents.len() == 1;
         let Some(consent) = whole_call
             .consents
@@ -207,6 +224,44 @@ impl HubController {
         consent.way = Some(TranscriptConsentWay::Spoken);
         consent.answered_epoch_secs = Some(now_epoch_secs);
         self.sync_remote_transcript_capture();
+    }
+
+    /// The **Hub** tick: a **Participant** who joined since gets a waiting **TranscriptConsent**,
+    /// so the remote side pauses until they agree. The request is never re-sent by itself.
+    pub(super) fn note_transcript_newcomers(&mut self) {
+        let tiles = self
+            .call_media_surface()
+            .map(|surface| surface.tiles)
+            .unwrap_or_default();
+        let Some(whole_call) = self.whole_call_mut() else {
+            return;
+        };
+        let mut joined = false;
+        for tile in tiles {
+            let id = tile.participant.id;
+            if whole_call
+                .consents
+                .iter()
+                .any(|consent| consent.participant_id == id)
+            {
+                continue;
+            }
+            if whole_call.request_sent {
+                whole_call.newcomers.push(id.clone());
+                whole_call.unasked.push(id.clone());
+            }
+            whole_call.consents.push(TranscriptConsent {
+                participant_id: id,
+                display_name: tile.participant.display_name,
+                answer: TranscriptConsentAnswer::Waiting,
+                way: None,
+                answered_epoch_secs: None,
+            });
+            joined = true;
+        }
+        if joined {
+            self.sync_remote_transcript_capture();
+        }
     }
 
     /// The remote side runs exactly while every remote **Participant** agreed.

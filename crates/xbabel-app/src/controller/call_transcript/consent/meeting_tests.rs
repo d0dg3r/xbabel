@@ -23,3 +23,51 @@ fn stopp_after_ja_in_the_meeting_chat_withdraws_and_stops_the_remote_capture() {
     meeting_writes(&mut call, LINUS.0, "stopp");
     assert!(!call.remote.lock().unwrap().on);
 }
+
+const ALAN: (&str, &str) = ("a1b2c3d4", "Alan");
+
+/// Grace and Linus agreed; then Alan joins, and the **Hub** ticks.
+fn alan_joins_after_everyone_agreed(call: &mut InCall) {
+    asked(call);
+    meeting_writes(call, GRACE.0, "ja");
+    meeting_writes(call, LINUS.0, "ja");
+    assert!(call.remote.lock().unwrap().on, "both agreed first");
+    report_tiles(call, &[GRACE, LINUS, ALAN]);
+    call.hub.poll_call_transcripts();
+}
+
+#[test]
+fn a_newcomer_without_consent_pauses_the_remote_capture() {
+    let mut call = jitsi_meeting(ungated(), &[GRACE, LINUS]);
+    alan_joins_after_everyone_agreed(&mut call);
+    assert!(!call.remote.lock().unwrap().on);
+}
+
+#[test]
+fn erneut_anfragen_sends_the_request_to_a_newcomer_only_on_the_click() {
+    let mut call = jitsi_meeting(ungated(), &[GRACE, LINUS]);
+    alan_joins_after_everyone_agreed(&mut call);
+    let before_click = call.meeting_chat.lock().unwrap().len();
+    call.hub.ask_transcript_consent_again().expect("ask again");
+    assert_eq!(
+        (before_click, call.meeting_chat.lock().unwrap().len()),
+        (1, 2)
+    );
+}
+
+#[test]
+fn a_newcomers_ja_before_erneut_anfragen_does_not_count() {
+    let mut call = jitsi_meeting(ungated(), &[GRACE, LINUS]);
+    alan_joins_after_everyone_agreed(&mut call);
+    meeting_writes(&mut call, ALAN.0, "ja");
+    assert!(!call.remote.lock().unwrap().on);
+}
+
+#[test]
+fn a_newcomers_ja_after_erneut_anfragen_resumes_the_remote_capture() {
+    let mut call = jitsi_meeting(ungated(), &[GRACE, LINUS]);
+    alan_joins_after_everyone_agreed(&mut call);
+    call.hub.ask_transcript_consent_again().expect("ask again");
+    meeting_writes(&mut call, ALAN.0, "ja");
+    assert!(call.remote.lock().unwrap().on);
+}

@@ -208,6 +208,7 @@ impl HubController {
 
     /// Stores finished speech runs. `true` when something visible changed.
     pub fn poll_call_transcripts(&mut self) -> bool {
+        self.note_transcript_newcomers();
         let jobs = std::mem::take(&mut self.call_transcripts.jobs);
         let changed = !jobs.is_empty();
         for job in jobs {
