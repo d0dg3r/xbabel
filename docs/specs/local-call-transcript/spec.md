@@ -1,6 +1,6 @@
 # Feature Spec: Local Call Transcript with Participant Consent
 
-**Status:** ready-for-agent. Decision: [ADR-0036](../../adr/0036-local-whisper-for-call-transcripts.md). Tickets are not cut yet.
+**Status:** ready-for-agent. Decision: [ADR-0036](../../adr/0036-local-whisper-for-call-transcripts.md). Tickets: [issues/](issues/).
 
 ## Problem Statement
 
