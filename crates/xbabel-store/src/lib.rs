@@ -5,6 +5,7 @@ pub mod config;
 pub mod news;
 pub mod secrets;
 pub mod sqlite;
+mod sqlite_event_search;
 mod sqlite_news;
 
 pub use avatar_cache::{AvatarCache, AvatarLookup};
