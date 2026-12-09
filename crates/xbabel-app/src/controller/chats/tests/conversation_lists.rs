@@ -226,3 +226,53 @@ fn channel_row_meta_is_the_latest_message_time_not_the_account_label() {
     let row = hub.channel_list_rows().into_iter().next().expect("row");
     assert_eq!(row.time, "09:41");
 }
+
+const CHAT_LIST_COLUMN: &str = include_str!("../../../ui_calendar/chat_list_column.rs");
+
+#[test]
+fn chat_list_column_paints_conversation_rows_through_the_row_card() {
+    let rows = CHAT_LIST_COLUMN
+        .split("list(chat_list.clone()")
+        .nth(1)
+        .expect("conversation list");
+    assert!(rows.contains("row_card_element("));
+    assert!(!rows.contains("obsidian_avatar("));
+}
+
+#[test]
+fn chat_list_column_paints_channel_rows_as_row_cards_with_squircle_logos() {
+    let rows = CHAT_LIST_COLUMN
+        .split("channel_rows.into_iter()")
+        .nth(1)
+        .expect("channel list");
+    assert!(rows.contains("row_card_element("));
+    assert!(rows.contains("AvatarShape::Squircle"));
+    assert!(rows.contains("row.provider_micro_icon"));
+    assert!(!rows.contains("size: px(28.)"));
+}
+
+#[test]
+fn chat_list_column_puts_the_person_search_full_width_in_the_filter_block() {
+    let filters = CHAT_LIST_COLUMN
+        .split("chat_filter_input")
+        .nth(1)
+        .expect("filter block")
+        .split("chat-conv-scroll")
+        .next()
+        .expect("filter block body");
+    assert!(filters.contains("render_compact_directory_search("));
+    let compact = include_str!("../../../ui_calendar/chats.rs")
+        .split("fn render_compact_directory_search")
+        .nth(1)
+        .expect("compact field")
+        .split(".child(")
+        .next()
+        .expect("compact box");
+    assert!(compact.contains(".w_full()"));
+}
+
+#[test]
+fn main_paints_the_rail_icon_the_hub_names() {
+    let main = include_str!("../../../main.rs");
+    assert!(main.contains("entry.icon.lucide_icon().asset_path()"));
+}

@@ -181,19 +181,18 @@ impl XbabelHubView {
                                 },
                             )
                             .when(neuer_chat, |actions| {
-                                    actions.child(Self::shell_action(
-                                        "neuer-chat-cancel",
-                                        self.hub.neuer_chat_cancel_label(),
-                                        surface::ShellAction::Back,
-                                        &paints,
-                                        |this, _, cx| {
-                                            this.hub.cancel_neuer_chat();
-                                            cx.notify();
-                                        },
-                                        cx,
-                                    ))
-                                },
-                            )
+                                actions.child(Self::shell_action(
+                                    "neuer-chat-cancel",
+                                    self.hub.neuer_chat_cancel_label(),
+                                    surface::ShellAction::Back,
+                                    &paints,
+                                    |this, _, cx| {
+                                        this.hub.cancel_neuer_chat();
+                                        cx.notify();
+                                    },
+                                    cx,
+                                ))
+                            })
                             .children(self.hub.load_more_conversations_label().map(|label| {
                                 self.obsidian_icon_button(
                                     "chat-load-more",
@@ -216,37 +215,50 @@ impl XbabelHubView {
                 )
             })
             .when(!neuer_chat, |column| {
-                    column.child(
-                        v_flex()
-                            .px(px(10.))
-                            .py(px(8.))
-                            .gap(px(8.))
-                            .border_b_1()
-                            .border_color(border_subtle)
-                            .child(
-                                h_flex()
-                                    .h(px(30.))
-                                    .px(px(9.))
-                                    .rounded(px(6.))
-                                    .bg(input_bg)
-                                    .border_1()
-                                    .border_color(border_subtle)
-                                    .items_center()
-                                    .gap(px(7.))
-                                    .child(
-                                        svg()
-                                            .path(surface::LucideIcon::Search.asset_path())
-                                            .size(px(13.))
-                                            .flex_none()
-                                            .text_color(text_muted),
-                                    )
-                                    .child(div().flex_1().min_w_0().child(
+                column.child(
+                    v_flex()
+                        .px(px(10.))
+                        .py(px(8.))
+                        .gap(px(8.))
+                        .border_b_1()
+                        .border_color(border_subtle)
+                        .child(
+                            h_flex()
+                                .h(px(30.))
+                                .px(px(9.))
+                                .rounded(px(6.))
+                                .bg(input_bg)
+                                .border_1()
+                                .border_color(border_subtle)
+                                .items_center()
+                                .gap(px(7.))
+                                .child(
+                                    svg()
+                                        .path(surface::LucideIcon::Search.asset_path())
+                                        .size(px(13.))
+                                        .flex_none()
+                                        .text_color(text_muted),
+                                )
+                                .child(
+                                    div().flex_1().min_w_0().child(
                                         Input::new(&self.chat_filter_input).appearance(false),
-                                    )),
-                            )
-                            .when(self.hub.list_shows_triage(), |filters| {
-                                filters.child(h_flex().gap(px(4.)).children(triage_tabs.into_iter().map(
-                                |(tab, count, id)| {
+                                    ),
+                                ),
+                        )
+                        .when(
+                            self.hub.conversation_list_shows_people_search(),
+                            |filters| {
+                                filters.child(self.render_compact_directory_search(
+                                    "chats-list",
+                                    meta,
+                                    &paints,
+                                    cx,
+                                ))
+                            },
+                        )
+                        .when(self.hub.list_shows_triage(), |filters| {
+                            filters.child(h_flex().gap(px(4.)).children(
+                                triage_tabs.into_iter().map(|(tab, count, id)| {
                                     let is_active = active_tab == tab;
                                     let label = self.hub.chats_triage_tab_label(tab);
                                     div()
@@ -275,12 +287,11 @@ impl XbabelHubView {
                                                     .child(count.to_string()),
                                             ),
                                         )
-                                },
-                            )))
-                            }),
-                    )
-                },
-            )
+                                }),
+                            ))
+                        }),
+                )
+            })
             .child(
                 v_flex()
                     .id("chat-conv-scroll")
@@ -298,384 +309,170 @@ impl XbabelHubView {
                             .text_color(surface_rgba(error.color))
                             .child(self.hub.settings_shown_message(err))
                     }))
-                    .when(self.hub.conversation_list_shows_people_search(), |pane| {
-                        pane.child(self.render_compact_directory_search(
-                            "chats-list",
-                            meta,
-                            &paints,
-                            cx,
-                        ))
+                    .when(!neuer_chat && list_empty, |el| {
+                        let empty_label = if filter_active {
+                            self.hub.chats_empty_filtered_label()
+                        } else {
+                            self.hub.chats_empty_label()
+                        };
+                        el.child(
+                            div()
+                                .px(px(10.))
+                                .py(px(14.))
+                                .text_size(px(12.))
+                                .text_color(text_muted)
+                                .child(empty_label),
+                        )
                     })
-                    .when(
-                        !neuer_chat && list_empty,
-                        |el| {
-                            let empty_label = if filter_active {
-                                self.hub.chats_empty_filtered_label()
-                            } else {
-                                self.hub.chats_empty_label()
-                            };
-                            el.child(
-                                div()
-                                    .px(px(10.))
-                                    .py(px(14.))
-                                    .text_size(px(12.))
-                                    .text_color(text_muted)
-                                    .child(empty_label),
-                            )
-                        },
-                    )
                     .when(neuer_chat, |scroll| {
                         scroll.child(self.render_neuer_chat_hits(meta, &paints, cx))
                     })
-                    .when(
-                        !neuer_chat && !on_channels,
-                        |scroll| {
-                            scroll.child({
-                                let rows = list_rows;
-                                let view = cx.entity().clone();
-                                div()
-                                    .relative()
-                                    .flex_1()
-                                    .min_h(px(0.))
-                                    .child(
-                                        list(chat_list.clone(), move |idx, _window, _cx| {
-                                            let Some(row) = rows.get(idx).cloned() else {
-                                                return div().into_any_element();
-                                            };
-                                            let chat_id = row.conversation_id.clone();
-                                            let chat_account = row.account_id.clone();
-                                            let is_unread = row.unread_count > 0;
-                                            let presence_color = row.presence.map(|status| {
-                                                surface_rgba(surface::presence_status_color(status))
-                                            });
-                                            let avatar_px =
-                                                surface::shell_geometry_px(pane.avatar_size_px);
-                                            let badge_px = surface::shell_geometry_px(
-                                                row.provider_micro_icon.size_px,
-                                            );
-                                            let presence_px = surface::shell_geometry_px(
-                                                pane.presence_dot_size_px,
-                                            );
-                                            let avatar_shape = if on_groups {
-                                                surface::AvatarShape::Squircle
-                                            } else {
-                                                surface::AvatarShape::Circle
-                                            };
-                                            let avatar = div()
-                                                .relative()
-                                                .w(avatar_px)
-                                                .h(avatar_px)
-                                                .flex_none()
-                                                .child(obsidian_avatar(ObsidianAvatarProps {
-                                                    image: row.image.as_deref(),
-                                                    initials: row.initials.clone(),
-                                                    shape: avatar_shape,
-                                                    size: avatar_px,
-                                                    text_size: px(12.),
-                                                    bg_override: Some(active_bg),
-                                                    border_override: Some(border_default),
-                                                    text_color_override: Some(text_primary),
-                                                }))
-                                                .when_some(presence_color, |wrap, dot_color| {
-                                                    wrap.child(
-                                                        div()
-                                                            .absolute()
-                                                            .top(px(-1.))
-                                                            .right(px(-1.))
-                                                            .w(presence_px)
-                                                            .h(presence_px)
-                                                            .rounded_full()
-                                                            .bg(dot_color)
-                                                            .border(px(1.5))
-                                                            .border_color(panel_bg),
-                                                    )
-                                                })
-                                                .child(
+                    .when(!neuer_chat && !on_channels, |scroll| {
+                        let rows = list_rows;
+                        let view = cx.entity().clone();
+                        let text = self.row_card_text();
+                        let dot_px = surface::shell_geometry_px(pane.unread_dot_size_px);
+                        let shape = if on_groups {
+                            surface::AvatarShape::Squircle
+                        } else {
+                            surface::AvatarShape::Circle
+                        };
+                        scroll.child(
+                            div()
+                                .relative()
+                                .flex_1()
+                                .min_h(px(0.))
+                                .child(
+                                    list(chat_list.clone(), move |idx, _window, _cx| {
+                                        let Some(row) = rows.get(idx).cloned() else {
+                                            return div().into_any_element();
+                                        };
+                                        let chat_id = row.conversation_id.clone();
+                                        let chat_account = row.account_id.clone();
+                                        let secondary = if row.preview.is_empty() {
+                                            row.direct_participant_email.clone()
+                                        } else {
+                                            Some(row.preview.clone())
+                                        };
+                                        let trailing = v_flex()
+                                            .flex_none()
+                                            .items_end()
+                                            .gap(px(4.))
+                                            .when(!row.time.is_empty(), |col| {
+                                                col.child(
                                                     div()
-                                                        .absolute()
-                                                        .bottom(px(-2.))
-                                                        .right(px(-2.))
-                                                        .w(badge_px)
-                                                        .h(badge_px)
-                                                        .rounded(px(4.))
-                                                        .bg(elevated_bg)
-                                                        .border(px(1.5))
-                                                        .border_color(panel_bg)
-                                                        .flex()
-                                                        .items_center()
-                                                        .justify_center()
-                                                        .text_size(px(8.5))
-                                                        .font_weight(FontWeight::BOLD)
-                                                        .text_color(surface_rgba(
-                                                            row.provider_micro_icon.accent,
-                                                        ))
-                                                        .child(row.provider_micro_icon.code),
-                                                );
-
-                                            div()
-                                        .id(("chat-row", idx))
-                                        .relative()
-                                        .px(px(10.))
-                                        .py(px(9.))
-                                        .rounded(px(7.))
-                                        .border_1()
-                                        .when(row.selected, |el| {
-                                            el.bg(selected_bg).border_color(border_subtle)
-                                        })
-                                        .when(!row.selected, |el| {
-                                            el.border_color(gpui::transparent_black())
-                                                .hover(move |style| style.bg(hover_bg))
-                                        })
-                                        .cursor_pointer()
-                                        .on_click({
-                                            let view = view.clone();
-                                            move |_, _, cx| {
-                                                view.update(cx, |this, cx| {
-                                                    let _ = this.hub.open_account_conversation(
-                                                        &chat_account,
-                                                        &chat_id,
-                                                    );
-                                                    cx.notify();
-                                                });
-                                            }
-                                        })
-                                        .when(row.selected, |el| {
-                                            el.child(
-                                                div()
-                                                    .absolute()
-                                                    .left(px(0.))
-                                                    .top(px(10.))
-                                                    .bottom(px(10.))
-                                                    .w(surface::shell_geometry_px(
-                                                        pane.selected_indicator_width_px,
-                                                    ))
-                                                    .rounded(px(2.))
-                                                    .bg(accent),
-                                            )
-                                        })
-                                        .child(
-                                            h_flex()
-                                                .items_start()
-                                                .gap(px(10.))
-                                                .child(avatar)
-                                                .child(
-                                                    v_flex()
-                                                        .flex_1()
-                                                        .min_w_0()
-                                                        .gap(px(2.))
-                                                        .child(
-                                                            h_flex()
-                                                                .items_center()
-                                                                .justify_between()
-                                                                .gap(px(6.))
-                                                                .child(
-                                                                    div()
-                                                                        .flex_1()
-                                                                        .min_w_0()
-                                                                        .truncate()
-                                                                        .text_size(px(13.))
-                                                                        .font_weight(if is_unread {
-                                                                            FontWeight::SEMIBOLD
-                                                                        } else {
-                                                                            FontWeight::MEDIUM
-                                                                        })
-                                                                        .text_color(text_primary)
-                                                                        .child(row.title.clone()),
-                                                                )
-                                                                .when_some(row.presence_label, |top, label| {
-                                                                    let color = row
-                                                                        .presence
-                                                                        .map(surface::presence_status_color)
-                                                                        .map(surface_rgba)
-                                                                        .unwrap_or(text_muted);
-                                                                    top.child(
-                                                                        div()
-                                                                            .flex_none()
-                                                                            .text_size(px(11.))
-                                                                            .font_weight(
-                                                                                FontWeight::MEDIUM,
-                                                                            )
-                                                                            .text_color(color)
-                                                                            .child(label),
-                                                                    )
-                                                                })
-                                                                .when_some(
-                                                                    row.meeting_label.clone(),
-                                                                    |top, mark| {
-                                                                        top.child(
-                                                                            div()
-                                                                                .flex_none()
-                                                                                .text_size(px(10.5))
-                                                                                .text_color(
-                                                                                    text_muted,
-                                                                                )
-                                                                                .child(mark),
-                                                                        )
-                                                                    },
-                                                                )
-                                                                .when(
-                                                                    !row.time.is_empty(),
-                                                                    |top| {
-                                                                        top.child(
-                                                        div()
-                                                            .flex_none()
-                                                            .font_family(pane.timestamp_font_family)
-                                                            .text_size(px(10.5))
-                                                            .text_color(text_muted)
-                                                            .child(row.time.clone()),
-                                                    )
-                                                                    },
-                                                                ),
+                                                        .font_family(pane.timestamp_font_family)
+                                                        .text_size(px(10.5))
+                                                        .text_color(text_muted)
+                                                        .child(row.time.clone()),
+                                                )
+                                            })
+                                            .when_some(row.meeting_label.clone(), |col, mark| {
+                                                col.child(
+                                                    div()
+                                                        .text_size(px(10.5))
+                                                        .text_color(text_muted)
+                                                        .child(mark),
+                                                )
+                                            })
+                                            .when(row.unread_count > 0, |col| {
+                                                col.child(
+                                                    div()
+                                                        .size(dot_px)
+                                                        .rounded_full()
+                                                        .bg(unread_dot_color),
+                                                )
+                                            });
+                                        div()
+                                            .pb(px(2.))
+                                            .child(row_card_element(
+                                                RowCard {
+                                                    id: ("chat-row", idx).into(),
+                                                    image: row.image.clone(),
+                                                    initials: row.initials.clone(),
+                                                    shape,
+                                                    name: row.title.clone().into(),
+                                                    secondary: secondary.map(Into::into),
+                                                    active: row.selected,
+                                                    trailing: Some(trailing.into_any_element()),
+                                                    on_click: Some(Box::new(move |this, _, _| {
+                                                        let _ = this.hub.open_account_conversation(
+                                                            &chat_account,
+                                                            &chat_id,
+                                                        );
+                                                    })),
+                                                },
+                                                RowCardMarks {
+                                                    presence: row.presence.map(|status| {
+                                                        surface_rgba(
+                                                            surface::presence_status_color(status),
                                                         )
-                                                        .when_some(
-                                                            row.direct_participant_email.clone(),
-                                                            |col, email| {
-                                                                col.child(
-                                                                    div()
-                                                                        .truncate()
-                                                                        .text_size(px(11.))
-                                                                        .text_color(text_muted)
-                                                                        .child(email),
-                                                                )
-                                                            },
-                                                        )
-                                                        .child(
-                                                            h_flex()
-                                                                .items_center()
-                                                                .justify_between()
-                                                                .gap(px(8.))
-                                                                .child(
-                                                                    div()
-                                                                        .flex_1()
-                                                                        .min_w_0()
-                                                                        .truncate()
-                                                                        .text_size(px(12.))
-                                                                        .text_color(if is_unread {
-                                                                            text_primary
-                                                                        } else {
-                                                                            text_secondary
-                                                                        })
-                                                                        .child(row.preview.clone()),
-                                                                )
-                                                                .when(is_unread, |prow| {
-                                                                    let dot_px =
-                                                                        surface::shell_geometry_px(
-                                                                            pane.unread_dot_size_px,
-                                                                        );
-                                                                    prow.child(
-                                                                        div()
-                                                                            .w(dot_px)
-                                                                            .h(dot_px)
-                                                                            .rounded_full()
-                                                                            .flex_none()
-                                                                            .bg(unread_dot_color),
-                                                                    )
-                                                                }),
-                                                        ),
-                                                ),
-                                        )
-                                        .into_any_element()
-                                        })
-                                        .size_full(),
+                                                    }),
+                                                    provider: Some(row.provider_micro_icon),
+                                                },
+                                                text,
+                                                view.clone(),
+                                            ))
+                                            .into_any_element()
+                                    })
+                                    .size_full(),
+                                )
+                                .child(gpui_kit::base::Scrollbar::vertical(&chat_list)),
+                        )
+                    })
+                    .when(on_channels && !neuer_chat, |list| {
+                        let view = cx.entity().clone();
+                        let text = self.row_card_text();
+                        list.children(channel_rows.into_iter().enumerate().map(|(idx, row)| {
+                            let channel_id = row.channel_id.clone();
+                            let trailing = v_flex()
+                                .flex_none()
+                                .items_end()
+                                .gap(px(4.))
+                                .when(!row.time.is_empty(), |col| {
+                                    col.child(
+                                        div()
+                                            .font_family(pane.timestamp_font_family)
+                                            .text_size(px(10.5))
+                                            .text_color(text_muted)
+                                            .child(row.time.clone()),
                                     )
-                                    .child(gpui_kit::base::Scrollbar::vertical(&chat_list))
-                            })
-                        },
-                    )
-                    .when(
-                        on_channels && !neuer_chat,
-                        |list| {
-                            list.children(channel_rows.into_iter().enumerate().map(
-                                |(idx, row)| {
-                                    let channel_id = row.channel_id.clone();
-                                    let unread = row.unread_count;
-                                    let channel_logo = obsidian_avatar(ObsidianAvatarProps {
-                                        image: row.image.as_deref(),
-                                        initials: crate::ui_call_cockpit::call_participant_monogram(
-                                            &row.title,
-                                        ),
-                                        shape: surface::AvatarShape::Squircle,
-                                        size: px(28.),
-                                        text_size: px(11.),
-                                        bg_override: Some(active_bg),
-                                        border_override: Some(border_default),
-                                        text_color_override: Some(text_primary),
-                                    });
-                                    div()
-                                        .id(("channel-row", idx))
-                                        .px(px(10.))
-                                        .py(px(8.))
-                                        .rounded(px(7.))
-                                        .cursor_pointer()
-                                        .when(row.selected, |el| el.bg(selected_bg))
-                                        .when(!row.selected, |el| {
-                                            el.hover(move |style| style.bg(hover_bg))
-                                        })
-                                        .on_click(cx.listener(move |this, _, _, cx| {
-                                            let _ = this.hub.open_channel(&channel_id);
-                                            cx.notify();
-                                        }))
-                                        .child(
-                                            h_flex()
-                                                .items_center()
-                                                .gap(px(10.))
-                                                .child(channel_logo)
-                                                .child(
-                                                    v_flex()
-                                                        .flex_1()
-                                                        .min_w_0()
-                                                        .gap(px(2.))
-                                                        .child(
-                                                            h_flex()
-                                                                .items_center()
-                                                                .justify_between()
-                                                                .gap(px(6.))
-                                                                .child(
-                                                                    div()
-                                                                        .flex_1()
-                                                                        .min_w_0()
-                                                                        .truncate()
-                                                                        .text_size(px(12.5))
-                                                                        .font_weight(
-                                                                            FontWeight::MEDIUM,
-                                                                        )
-                                                                        .text_color(text_primary)
-                                                                        .child(row.title),
-                                                                )
-                                                                .child(
-                                                                    div()
-                                                                        .flex_none()
-                                                                        .text_size(px(10.5))
-                                                                        .text_color(text_muted)
-                                                                        .child(row.time),
-                                                                )
-                                                                .when(unread > 0, |line| {
-                                                                    line.child(
-                                                                        div()
-                                                                            .flex_none()
-                                                                            .text_size(px(10.5))
-                                                                            .text_color(
-                                                                                text_primary,
-                                                                            )
-                                                                            .child(
-                                                                                unread.to_string(),
-                                                                            ),
-                                                                    )
-                                                                }),
-                                                        )
-                                                        .child(
-                                                            div()
-                                                                .truncate()
-                                                                .text_size(px(11.5))
-                                                                .text_color(text_secondary)
-                                                                .child(row.latest_line),
-                                                        ),
-                                                ),
-                                        )
+                                })
+                                .when(row.unread_count > 0, |col| {
+                                    col.child(
+                                        div()
+                                            .font_family(pane.timestamp_font_family)
+                                            .text_size(px(10.5))
+                                            .text_color(text_primary)
+                                            .child(row.unread_count.to_string()),
+                                    )
+                                });
+                            row_card_element(
+                                RowCard {
+                                    id: ("channel-row", idx).into(),
+                                    initials: crate::ui_call_cockpit::call_participant_monogram(
+                                        &row.title,
+                                    ),
+                                    image: row.image,
+                                    shape: surface::AvatarShape::Squircle,
+                                    name: row.title.into(),
+                                    secondary: (!row.latest_line.is_empty())
+                                        .then(|| row.latest_line.into()),
+                                    active: row.selected,
+                                    trailing: Some(trailing.into_any_element()),
+                                    on_click: Some(Box::new(move |this, _, _| {
+                                        let _ = this.hub.open_channel(&channel_id);
+                                    })),
                                 },
-                            ))
-                        },
-                    ),
+                                RowCardMarks {
+                                    presence: None,
+                                    provider: Some(row.provider_micro_icon),
+                                },
+                                text,
+                                view.clone(),
+                            )
+                        }))
+                    }),
             )
             .child(
                 h_flex()

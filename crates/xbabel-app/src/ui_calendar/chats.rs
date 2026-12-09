@@ -50,7 +50,8 @@ impl XbabelHubView {
         div()
             .id(SharedString::from(format!("{scope}-directory-search-box")))
             .relative()
-            .w(px(265.))
+            .when(scope == "chats-list", |field| field.w_full())
+            .when(scope != "chats-list", |field| field.w(px(265.)))
             .child(
                 h_flex()
                     .items_center()
