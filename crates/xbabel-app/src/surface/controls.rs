@@ -141,3 +141,66 @@ pub fn segment_paint(state: NavigationState) -> SegmentPaint {
         },
     }
 }
+
+/// Whether a row card carries a secondary line under the name. The height never changes.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum RowCardLines {
+    NameOnly,
+    NameAndSecondary,
+}
+
+/// Pixel geometry of the shared row card for **Person**, **Conversation**, and **Channel** rows.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct RowCardGeometry {
+    pub height_px: u16,
+    pub avatar_px: u16,
+    pub padding_x_px: u16,
+    pub gap_px: u16,
+    pub radius_px: u16,
+    pub active_bar_width_px: u16,
+    pub active_bar_inset_y_px: u16,
+}
+
+/// One fixed height: a row without a secondary line keeps the slot instead of shrinking.
+pub fn row_card_geometry(lines: RowCardLines) -> RowCardGeometry {
+    let _ = lines;
+    RowCardGeometry {
+        height_px: 54,
+        avatar_px: 34,
+        padding_x_px: 10,
+        gap_px: 10,
+        radius_px: 7,
+        active_bar_width_px: 2,
+        active_bar_inset_y_px: 12,
+    }
+}
+
+/// Token roles of the shared row card.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct RowCardPaint {
+    pub background: SurfaceColor,
+    pub hover_background: SurfaceColor,
+    pub border: SurfaceColor,
+    /// The 2px Champagne bar on the left edge of the active row.
+    pub active_bar: Option<SurfaceColor>,
+    pub name_text: SurfaceColor,
+    pub name_weight: u16,
+    pub secondary_text: SurfaceColor,
+}
+
+pub fn row_card_paint(state: NavigationState) -> RowCardPaint {
+    let active = state == NavigationState::Active;
+    RowCardPaint {
+        background: ObsidianElevation::Elevated.color(),
+        hover_background: ObsidianElevation::Hover.color(),
+        border: if active {
+            ObsidianAccent::Border.color()
+        } else {
+            ObsidianBorder::Subtle.color()
+        },
+        active_bar: active.then(|| ObsidianAccent::Champagne.color()),
+        name_text: ObsidianText::Primary.color(),
+        name_weight: 500,
+        secondary_text: ObsidianText::Muted.color(),
+    }
+}

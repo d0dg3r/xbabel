@@ -75,3 +75,35 @@ fn segmented_inactive_segment_sits_on_the_track_with_secondary_text_and_a_hover_
     assert_eq!(paint.text, SurfaceColor::Opaque(0x9B_A3_B0));
     assert_eq!(paint.weight, 400);
 }
+
+#[test]
+fn row_card_height_is_54px_with_and_without_a_secondary_line() {
+    assert_eq!(row_card_geometry(RowCardLines::NameOnly).height_px, 54);
+    assert_eq!(row_card_geometry(RowCardLines::NameAndSecondary).height_px, 54);
+}
+
+#[test]
+fn row_card_avatar_is_34px_inside_the_card_with_a_2px_active_bar() {
+    let geometry = row_card_geometry(RowCardLines::NameAndSecondary);
+    assert_eq!(geometry.avatar_px, 34);
+    assert_eq!(geometry.active_bar_width_px, 2);
+    assert_eq!(geometry.padding_x_px, 10);
+}
+
+#[test]
+fn row_card_active_bar_is_champagne_over_an_accent_border() {
+    let paint = row_card_paint(NavigationState::Active);
+    assert_eq!(paint.active_bar, Some(SurfaceColor::Opaque(0xD4_A8_4B)));
+    assert_eq!(paint.border, SurfaceColor::Wash(0xD4A8_4B4D));
+}
+
+#[test]
+fn row_card_idle_is_an_elevated_card_with_a_hover_wash_and_a_medium_name() {
+    let paint = row_card_paint(NavigationState::Inactive);
+    assert_eq!(paint.background, SurfaceColor::Opaque(0x19_1E_27));
+    assert_eq!(paint.hover_background, SurfaceColor::Opaque(0x1E_24_30));
+    assert_eq!(paint.border, SurfaceColor::Wash(0xFFFF_FF0E));
+    assert_eq!(paint.active_bar, None);
+    assert_eq!(paint.name_weight, 500);
+    assert_eq!(paint.secondary_text, SurfaceColor::Opaque(0x63_6B_78));
+}
