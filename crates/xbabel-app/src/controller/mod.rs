@@ -343,6 +343,7 @@ pub struct HubController {
     last_mail_sync_epoch_secs: Option<i64>,
     /// Which half of the running sync (calendar, mail) has not landed yet.
     hub_sync: hub_sync::HubSync,
+    outlook_token_renewal: outlook_token_renewal::OutlookTokenRenewal,
     last_sync_errors: Vec<SourceSyncError>,
     /// Google **Account**s whose grant Google refused, with the sync time of that refusal.
     expired_google_sessions: HashMap<AccountId, i64>,
@@ -647,6 +648,7 @@ impl HubController {
             last_sync_epoch_secs: None,
             last_mail_sync_epoch_secs: None,
             hub_sync: hub_sync::HubSync::default(),
+            outlook_token_renewal: outlook_token_renewal::OutlookTokenRenewal::default(),
             last_sync_errors: Vec::new(),
             expired_google_sessions: HashMap::new(),
             person_mail_index: PersonMailIndex::default(),
