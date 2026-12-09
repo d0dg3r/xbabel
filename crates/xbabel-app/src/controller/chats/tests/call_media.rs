@@ -1,4 +1,4 @@
-use std::cell::{Cell, RefCell};
+use std::cell::RefCell;
 use std::rc::Rc;
 
 use super::*;
@@ -181,87 +181,6 @@ fn personal_1to1_leaves_the_org_call_up() {
         hub.call_banner()
             .map(|banner| (banner.account_id.0.as_str(), banner.state)),
         Some(("teams-personal", CallState::Dialing))
-    );
-    assert!(hub.active_stage().is_none());
-}
-
-#[test]
-fn answering_personal_page_progress_connects_on_the_call_surface() {
-    use std::cell::{Cell, RefCell};
-    use std::rc::Rc;
-    use xbabel_core::CallState;
-    use xbabel_teams::personal_call::{
-        LivePersonalCallTransport, PersonalPageExchange, TeamsPersonalLibraryCall,
-    };
-
-    struct ProgressPage {
-        calls: Rc<RefCell<Vec<String>>>,
-        given: Cell<bool>,
-    }
-    impl PersonalPageExchange for ProgressPage {
-        fn exchange(
-            &mut self,
-            method: &str,
-            url: &str,
-            body: &serde_json::Value,
-        ) -> Result<serde_json::Value, ProviderError> {
-            self.calls
-                .borrow_mut()
-                .push(format!("{method} {url} {body}"));
-            if url == "https://edge.skype.com/trap/tokens" {
-                return Ok(serde_json::json!({
-                    "tokens": [{ "realm": "edge.skype.com", "username": "turn-user" }]
-                }));
-            }
-            Ok(serde_json::json!({}))
-        }
-
-        fn last_progress(&mut self) -> Result<Option<serde_json::Value>, ProviderError> {
-            if self.given.get() {
-                return Ok(None);
-            }
-            self.given.set(true);
-            Ok(Some(serde_json::json!({
-                "participants": {
-                    "from": { "id": "8:live:ada", "displayName": "Ada" }
-                },
-                "groupChat": { "threadId": "19:me-personal_ada@unq.gbl.spaces" },
-                "turnPassword": "TURN-PASSWORD-FAKE"
-            })))
-        }
-    }
-
-    let (mut hub, _org, personal) = hub_with_org_and_personal_directory();
-    let calls = Rc::new(RefCell::new(Vec::new()));
-    hub.attach_personal_library_call(TeamsPersonalLibraryCall::with_transport(
-        personal.clone(),
-        LivePersonalCallTransport::on_page(Rc::new(RefCell::new(Box::new(ProgressPage {
-            calls: Rc::clone(&calls),
-            given: Cell::new(false),
-        })))),
-    ));
-    hub.poll_calls(9);
-    assert_eq!(
-        hub.incoming_call_banner().map(|banner| banner.caller_name),
-        Some("Ada".to_string())
-    );
-
-    hub.answer_call(&personal)
-        .expect("Annehmen connects the Personal Call");
-
-    assert!(hub.incoming_call_banner().is_none());
-    assert_eq!(
-        hub.call_banner().map(|banner| banner.state),
-        Some(CallState::Connected)
-    );
-    let posted = calls.borrow().join("\n");
-    assert!(
-        posted.contains("https://api.flightproxy.skype.com/api/v2/cp/conv.skype.com/conv/19%3Ame-personal_ada%40unq.gbl.spaces/updateEndpointMetadata"),
-        "Annehmen posts the Personal metadata path, got {posted}"
-    );
-    assert!(
-        !posted.contains("epconv") && !posted.contains("TURN-PASSWORD-FAKE"),
-        "Annehmen stays off the Org route and out of the TURN password, got {posted}"
     );
     assert!(hub.active_stage().is_none());
 }
@@ -649,7 +568,6 @@ fn hanging_up_connected_personal_call_ends_it() {
 
 struct PageCallControls {
     calls: Rc<RefCell<Vec<String>>>,
-    open: Rc<Cell<bool>>,
 }
 
 impl xbabel_teams::personal_call::PersonalPageExchange for PageCallControls {
@@ -677,10 +595,6 @@ impl xbabel_teams::personal_call::PersonalPageExchange for PageCallControls {
         self.calls.borrow_mut().push(label.to_owned());
         Ok(())
     }
-
-    fn call_controls_open(&mut self) -> Option<bool> {
-        Some(self.open.get())
-    }
 }
 
 #[test]
@@ -692,7 +606,6 @@ fn hanging_up_an_answered_personal_call_without_a_conversation_id_clears_the_ban
     let page: Rc<RefCell<Box<dyn xbabel_teams::personal_call::PersonalPageExchange>>> =
         Rc::new(RefCell::new(Box::new(PageCallControls {
             calls: Rc::clone(&calls),
-            open: Rc::new(Cell::new(true)),
         })));
     let mut call = TeamsPersonalLibraryCall::with_transport(
         personal.clone(),
@@ -726,44 +639,6 @@ fn hanging_up_an_answered_personal_call_without_a_conversation_id_clears_the_ban
 }
 
 #[test]
-fn polling_drops_the_personal_banner_when_the_page_call_ends() {
-    use xbabel_teams::personal_call::{LivePersonalCallTransport, TeamsPersonalLibraryCall};
-
-    let (mut hub, _org, personal) = hub_with_org_and_personal_directory();
-    let open = Rc::new(Cell::new(true));
-    let page: Rc<RefCell<Box<dyn xbabel_teams::personal_call::PersonalPageExchange>>> =
-        Rc::new(RefCell::new(Box::new(PageCallControls {
-            calls: Rc::new(RefCell::new(Vec::new())),
-            open: Rc::clone(&open),
-        })));
-    let mut call = TeamsPersonalLibraryCall::with_transport(
-        personal.clone(),
-        LivePersonalCallTransport::on_page(page),
-    );
-    call.ingest_incoming_progress(&serde_json::json!({
-        "participants": {
-            "from": { "id": "8:live:ada", "displayName": "Ada" }
-        }
-    }))
-    .expect("incoming progress rings");
-    hub.attach_personal_library_call(call);
-    hub.poll_calls(14);
-    assert!(
-        hub.call_banner().is_some(),
-        "the banner is up while the page call is open"
-    );
-
-    open.set(false);
-    hub.poll_calls(14);
-
-    assert!(
-        hub.call_banner().is_none(),
-        "the banner stays after the page call has ended"
-    );
-    assert!(hub.active_call_account().is_none());
-}
-
-#[test]
 fn rejecting_a_personal_call_without_a_conversation_id_clears_the_banner() {
     use xbabel_teams::personal_call::{LivePersonalCallTransport, TeamsPersonalLibraryCall};
 
@@ -772,7 +647,6 @@ fn rejecting_a_personal_call_without_a_conversation_id_clears_the_banner() {
     let page: Rc<RefCell<Box<dyn xbabel_teams::personal_call::PersonalPageExchange>>> =
         Rc::new(RefCell::new(Box::new(PageCallControls {
             calls: Rc::clone(&calls),
-            open: Rc::new(Cell::new(true)),
         })));
     let mut call = TeamsPersonalLibraryCall::with_transport(
         personal.clone(),

@@ -1,0 +1,208 @@
+//! A Personal ring and a Personal call end come from page reads that run in the background;
+//! the Hub takes what they finished on every tick (network-off-the-hub-tick 06).
+
+use std::cell::RefCell;
+use std::rc::Rc;
+use std::time::{Duration, Instant};
+
+use xbabel_teams::personal_call::{
+    HeldPageAnswers, LivePersonalCallTransport, PersonalPageExchange, TeamsPersonalLibraryCall,
+    held_personal_page_reads,
+};
+
+use super::*;
+
+/// Records every page exchange and hands out a TURN grant.
+struct RecordingPage {
+    calls: Rc<RefCell<Vec<String>>>,
+}
+
+impl PersonalPageExchange for RecordingPage {
+    fn exchange(
+        &mut self,
+        method: &str,
+        url: &str,
+        body: &serde_json::Value,
+    ) -> Result<serde_json::Value, ProviderError> {
+        self.calls
+            .borrow_mut()
+            .push(format!("{method} {url} {body}"));
+        if url == "https://edge.skype.com/trap/tokens" {
+            return Ok(serde_json::json!({
+                "tokens": [{ "realm": "edge.skype.com", "username": "turn-user" }]
+            }));
+        }
+        Ok(serde_json::json!({}))
+    }
+
+    fn press_call_control(&mut self, label: &str) -> Result<(), ProviderError> {
+        self.calls.borrow_mut().push(label.to_owned());
+        Ok(())
+    }
+}
+
+struct PersonalOnPage {
+    hub: HubController,
+    personal: AccountId,
+    answers: HeldPageAnswers,
+    calls: Rc<RefCell<Vec<String>>>,
+}
+
+fn personal_call_on_page() -> PersonalOnPage {
+    let (mut hub, _org, personal) = hub_with_org_and_personal_directory();
+    let calls = Rc::new(RefCell::new(Vec::new()));
+    let (reads, answers) = held_personal_page_reads();
+    let page: Rc<RefCell<Box<dyn PersonalPageExchange>>> =
+        Rc::new(RefCell::new(Box::new(RecordingPage {
+            calls: Rc::clone(&calls),
+        })));
+    hub.attach_personal_library_call(TeamsPersonalLibraryCall::with_transport(
+        personal.clone(),
+        LivePersonalCallTransport::on_page(page).with_page_reads(reads),
+    ));
+    PersonalOnPage {
+        hub,
+        personal,
+        answers,
+        calls,
+    }
+}
+
+fn ada_frame() -> serde_json::Value {
+    serde_json::json!({
+        "participants": {
+            "from": { "id": "8:live:ada", "displayName": "Ada" }
+        },
+        "groupChat": { "threadId": "19:me-personal_ada@unq.gbl.spaces" },
+        "turnPassword": "TURN-PASSWORD-FAKE"
+    })
+}
+
+/// Ticks until `done`; the page reads finish in the background meanwhile.
+fn tick_until(hub: &mut HubController, mut done: impl FnMut(&HubController) -> bool) {
+    let deadline = Instant::now() + Duration::from_secs(5);
+    loop {
+        hub.poll_calls(9);
+        if done(hub) {
+            return;
+        }
+        assert!(Instant::now() < deadline, "timed out");
+        std::thread::sleep(Duration::from_millis(5));
+    }
+}
+
+fn ring_from_page(on_page: &mut PersonalOnPage) {
+    on_page.answers.answer_progress(Some(ada_frame()));
+    tick_until(&mut on_page.hub, |hub| hub.incoming_call_banner().is_some());
+}
+
+#[test]
+fn a_ring_the_personal_page_read_finished_shows_on_the_next_tick() {
+    let mut on_page = personal_call_on_page();
+    on_page.hub.poll_calls(9);
+    assert!(on_page.hub.incoming_call_banner().is_none());
+
+    ring_from_page(&mut on_page);
+
+    assert_eq!(
+        on_page
+            .hub
+            .incoming_call_banner()
+            .map(|banner| banner.caller_name),
+        Some("Ada".to_string())
+    );
+}
+
+#[test]
+fn the_tick_takes_the_call_page_reads_and_the_round_does_not() {
+    let ui_stage = include_str!("../../../ui_stage.rs");
+    let hub_tick = include_str!("../../../hub_tick.rs");
+
+    assert!(hub_tick.contains("self.hub.poll_calls("));
+    assert!(!ui_stage.contains("self.hub.poll_calls("));
+}
+
+#[test]
+fn personal_page_progress_shows_the_hub_banner_without_the_turn_password() {
+    let mut on_page = personal_call_on_page();
+
+    ring_from_page(&mut on_page);
+
+    let banner = on_page
+        .hub
+        .incoming_call_banner()
+        .expect("a page progress frame uses the Hub banner");
+    assert_eq!(banner.caller_name, "Ada");
+    assert!(
+        !banner.title.contains("TURN-PASSWORD-FAKE"),
+        "the banner must not show the TURN password, got {}",
+        banner.title
+    );
+    assert!(on_page.hub.active_stage().is_none());
+}
+
+#[test]
+fn rejecting_personal_page_progress_stops_the_ring() {
+    let mut on_page = personal_call_on_page();
+    ring_from_page(&mut on_page);
+
+    on_page
+        .hub
+        .reject_call(&on_page.personal)
+        .expect("Ablehnen stops the Personal ring");
+
+    assert!(on_page.hub.incoming_call_banner().is_none());
+    assert_ne!(
+        on_page.hub.call_banner().map(|banner| banner.state),
+        Some(CallState::Connected)
+    );
+    let posted = on_page.calls.borrow().join("\n");
+    assert!(
+        posted.contains("https://api.flightproxy.skype.com/api/v2/cp/conv.skype.com/conv/19%3Ame-personal_ada%40unq.gbl.spaces/leave"),
+        "Ablehnen posts Personal leave, got {posted}"
+    );
+    assert!(
+        !posted.contains("epconv"),
+        "Ablehnen must not use the Org route, got {posted}"
+    );
+}
+
+#[test]
+fn answering_personal_page_progress_connects_on_the_call_surface() {
+    let mut on_page = personal_call_on_page();
+    ring_from_page(&mut on_page);
+
+    on_page
+        .hub
+        .answer_call(&on_page.personal)
+        .expect("Annehmen connects the Personal Call");
+
+    assert!(on_page.hub.incoming_call_banner().is_none());
+    assert_eq!(
+        on_page.hub.call_banner().map(|banner| banner.state),
+        Some(CallState::Connected)
+    );
+    let posted = on_page.calls.borrow().join("\n");
+    assert!(
+        posted.contains("https://api.flightproxy.skype.com/api/v2/cp/conv.skype.com/conv/19%3Ame-personal_ada%40unq.gbl.spaces/updateEndpointMetadata"),
+        "Annehmen posts the Personal metadata path, got {posted}"
+    );
+    assert!(
+        !posted.contains("epconv") && !posted.contains("TURN-PASSWORD-FAKE"),
+        "Annehmen stays off the Org route and out of the TURN password, got {posted}"
+    );
+    assert!(on_page.hub.active_stage().is_none());
+}
+
+#[test]
+fn a_call_end_the_page_read_finished_ends_the_call_on_the_next_tick() {
+    let mut on_page = personal_call_on_page();
+    ring_from_page(&mut on_page);
+    on_page.answers.answer_controls(Some(true));
+    on_page.answers.answer_controls(Some(false));
+
+    tick_until(&mut on_page.hub, |hub| hub.call_banner().is_none());
+
+    assert!(on_page.hub.incoming_call_banner().is_none());
+    assert!(on_page.hub.active_call_account().is_none());
+}

@@ -146,20 +146,6 @@ impl XbabelHubView {
                 let _ = note.show();
             }
         }
-        if let Some(alert) = self.hub.poll_calls(local_hour) {
-            if alert.desktop {
-                let mut note = notify_rust::Notification::new();
-                note.summary(self.hub.desktop_call_summary())
-                    .body(self.hub.desktop_call_body());
-                if alert.sound {
-                    note.sound_name("phone-incoming-call");
-                }
-                let _ = note.show();
-            }
-            if self.hub.hub_window_visible() {
-                cx.notify();
-            }
-        }
         let banner_after = self
             .hub
             .call_banner()

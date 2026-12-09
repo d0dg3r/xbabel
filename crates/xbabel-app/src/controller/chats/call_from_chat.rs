@@ -263,6 +263,8 @@ impl HubController {
         }
     }
 
+    /// Every tick: takes the incoming offers and page call ends the **Provider**s finished
+    /// reading. A Provider answers what its background read finished; none waits for a page.
     pub fn poll_calls(&mut self, local_hour: u8) -> Option<HubAlert> {
         let incoming: Vec<(AccountId, xbabel_core::IncomingCallOffer)> = self
             .call_providers
