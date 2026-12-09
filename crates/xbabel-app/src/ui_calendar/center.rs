@@ -188,34 +188,7 @@ impl XbabelHubView {
                         }
                     })
                     .when(self.hub.shows_calendar_view_controls(), |row| {
-                        row.child(self.calendar_view_control(
-                            "view-day",
-                            self.hub.calendar_view_day(),
-                            view == CalendarView::Day,
-                            |this, _, _| this.hub.set_calendar_view(CalendarView::Day),
-                            cx,
-                        ))
-                        .child(self.calendar_view_control(
-                            "view-week",
-                            self.hub.calendar_view_week(),
-                            view == CalendarView::Week,
-                            |this, _, _| this.hub.set_calendar_view(CalendarView::Week),
-                            cx,
-                        ))
-                        .child(self.calendar_view_control(
-                            "view-month",
-                            self.hub.calendar_view_month(),
-                            view == CalendarView::Month,
-                            |this, _, _| this.hub.set_calendar_view(CalendarView::Month),
-                            cx,
-                        ))
-                        .child(self.calendar_view_control(
-                            "view-agenda",
-                            self.hub.calendar_view_agenda(),
-                            view == CalendarView::Agenda,
-                            |this, _, _| this.hub.set_calendar_view(CalendarView::Agenda),
-                            cx,
-                        ))
+                        row.child(self.calendar_view_switch(view, cx))
                     }),
             );
 
@@ -1143,6 +1116,28 @@ impl XbabelHubView {
                 .into_any_element(),
         }
     }
+    /// «Tag | Woche | Monat | Agenda» as one segmented control.
+    fn calendar_view_switch(&self, view: CalendarView, cx: &mut Context<Self>) -> AnyElement {
+        let segment = |id: &'static str, label: &'static str, value: CalendarView| Segment {
+            id: id.into(),
+            label: label.into(),
+            active: view == value,
+            on_click: Box::new(move |this: &mut Self, _: &mut Window, _: &mut Context<Self>| {
+                this.hub.set_calendar_view(value)
+            }),
+        };
+        self.obsidian_segmented_control(
+            "calendar-view-switch",
+            vec![
+                segment("view-day", self.hub.calendar_view_day(), CalendarView::Day),
+                segment("view-week", self.hub.calendar_view_week(), CalendarView::Week),
+                segment("view-month", self.hub.calendar_view_month(), CalendarView::Month),
+                segment("view-agenda", self.hub.calendar_view_agenda(), CalendarView::Agenda),
+            ],
+            cx,
+        )
+    }
+
     pub(crate) fn render_inspector(&self, cx: &mut Context<Self>) -> impl IntoElement {
         let inspector_w = surface::shell_geometry_px(surface::shell_geometry().inspector_width_px);
         v_flex()

@@ -8,6 +8,9 @@ mod chats;
 mod empty_state;
 mod grids;
 mod icon_button;
+mod row_card;
+mod segmented;
+mod switch;
 mod today;
 mod today_news;
 mod today_slot;
@@ -15,6 +18,8 @@ pub(crate) mod transcript;
 mod week;
 
 pub(crate) use avatar::{ObsidianAvatarProps, obsidian_avatar};
+pub(crate) use row_card::RowCard;
+pub(crate) use segmented::Segment;
 pub(crate) use today_news::TodayNewsFormState;
 
 use super::*;

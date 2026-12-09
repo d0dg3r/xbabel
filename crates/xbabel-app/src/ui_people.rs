@@ -186,82 +186,26 @@ impl XbabelHubView {
                 PersonenListEntry::Person(row) => {
                     let person_id = row.person_id.clone();
                     let active = selected.as_ref() == Some(&row.person_id);
-                    let avatar = crate::ui_calendar::obsidian_avatar(
-                        crate::ui_calendar::ObsidianAvatarProps {
-                            image: row.image.as_deref(),
-                            initials: crate::ui_call_cockpit::call_participant_monogram(
-                                &row.display_name,
-                            ),
-                            shape: surface::AvatarShape::Circle,
-                            size: px(34.),
-                            text_size: meta_size,
-                            bg_override: Some(surface_rgba(unread.avatar_bg)),
-                            border_override: Some(surface_rgba(unread.avatar_border)),
-                            text_color_override: Some(text_primary),
-                        },
-                    );
                     let detail = row.emails_or_phones.first().cloned();
-                    rows_column = rows_column.child(
-                        h_flex()
-                            .id(("personen-row", index))
-                            .relative()
-                            .items_center()
-                            .gap(px(10.))
-                            .p(px(9.))
-                            .rounded(px(7.))
-                            .bg(row_bg)
-                            .border_1()
-                            .border_color(if active {
-                                surface_rgba(unread.count_pill_border)
-                            } else {
-                                row_border
-                            })
-                            .cursor_pointer()
-                            .hover(move |s| s.bg(row_hover_bg))
-                            .on_click(cx.listener(move |this, _, _, cx| {
+                    let initials =
+                        crate::ui_call_cockpit::call_participant_monogram(&row.display_name);
+                    rows_column = rows_column.child(self.obsidian_row_card(
+                        crate::ui_calendar::RowCard {
+                            id: ("personen-row", index).into(),
+                            image: row.image,
+                            initials,
+                            shape: surface::AvatarShape::Circle,
+                            name: row.display_name.into(),
+                            secondary: detail.map(Into::into),
+                            active,
+                            trailing: None,
+                            on_click: Some(Box::new(move |this, _, _| {
                                 this.hub
                                     .choose_personen_row(&person_id, Utc::now().timestamp());
-                                cx.notify();
-                            }))
-                            .when(active, |card| {
-                                card.child(
-                                    div()
-                                        .absolute()
-                                        .left(px(0.))
-                                        .top(px(9.))
-                                        .bottom(px(9.))
-                                        .w(px(2.))
-                                        .rounded_full()
-                                        .bg(champagne),
-                                )
-                            })
-                            .child(avatar)
-                            .child(
-                                v_flex()
-                                    .flex_1()
-                                    .min_w_0()
-                                    .gap(px(2.))
-                                    .child(
-                                        div()
-                                            .font_family("Inter")
-                                            .text_size(body_size)
-                                            .font_weight(FontWeight::MEDIUM)
-                                            .text_color(text_primary)
-                                            .truncate()
-                                            .child(row.display_name),
-                                    )
-                                    .when_some(detail, |body, detail| {
-                                        body.child(
-                                            div()
-                                                .font_family("Inter")
-                                                .text_size(meta_size)
-                                                .text_color(text_muted)
-                                                .truncate()
-                                                .child(detail),
-                                        )
-                                    }),
-                            ),
-                    );
+                            })),
+                        },
+                        cx,
+                    ));
                 }
                 PersonenListEntry::Directory {
                     directory_person,
@@ -285,20 +229,6 @@ impl XbabelHubView {
                     let chat_person = directory_person.clone();
                     let call_person = directory_person.clone();
                     let add_person = directory_person.clone();
-                    let avatar = crate::ui_calendar::obsidian_avatar(
-                        crate::ui_calendar::ObsidianAvatarProps {
-                            image: None,
-                            initials: crate::ui_call_cockpit::call_participant_monogram(
-                                &directory_person.display_name,
-                            ),
-                            shape: surface::AvatarShape::Circle,
-                            size: px(30.),
-                            text_size: meta_size,
-                            bg_override: Some(surface_rgba(unread.avatar_bg)),
-                            border_override: Some(surface_rgba(unread.avatar_border)),
-                            text_color_override: Some(text_secondary),
-                        },
-                    );
                     let mut actions = h_flex()
                         .flex_none()
                         .gap(px(4.))
@@ -334,41 +264,23 @@ impl XbabelHubView {
                             cx,
                         ));
                     }
-                    rows_column = rows_column.child(
-                        h_flex()
-                            .id(("personen-directory-row", index))
-                            .items_center()
-                            .gap(px(10.))
-                            .p(px(8.))
-                            .rounded(px(7.))
-                            .border_1()
-                            .border_color(row_border)
-                            .hover(move |s| s.bg(row_hover_bg))
-                            .child(avatar)
-                            .child(
-                                v_flex()
-                                    .flex_1()
-                                    .min_w_0()
-                                    .gap(px(2.))
-                                    .child(
-                                        div()
-                                            .font_family("Inter")
-                                            .text_size(body_size)
-                                            .text_color(text_primary)
-                                            .truncate()
-                                            .child(directory_person.display_name.clone()),
-                                    )
-                                    .child(
-                                        div()
-                                            .font_family("Inter")
-                                            .text_size(meta_size)
-                                            .text_color(text_muted)
-                                            .truncate()
-                                            .child(account_label),
-                                    ),
-                            )
-                            .child(actions),
+                    let initials = crate::ui_call_cockpit::call_participant_monogram(
+                        &directory_person.display_name,
                     );
+                    rows_column = rows_column.child(self.obsidian_row_card(
+                        crate::ui_calendar::RowCard {
+                            id: ("personen-directory-row", index).into(),
+                            image: None,
+                            initials,
+                            shape: surface::AvatarShape::Circle,
+                            name: directory_person.display_name.clone().into(),
+                            secondary: Some(account_label.into()),
+                            active: false,
+                            trailing: Some(actions.into_any_element()),
+                            on_click: None,
+                        },
+                        cx,
+                    ));
                 }
             }
         }

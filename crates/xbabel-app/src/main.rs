@@ -1154,44 +1154,6 @@ impl XbabelHubView {
             .child(label.into())
     }
 
-    fn calendar_view_control<
-        T: Into<ElementId>,
-        U: Into<SharedString>,
-        V: Fn(&mut Self, &mut Window, &mut Context<Self>) + 'static,
-    >(
-        &self,
-        id: T,
-        label: U,
-        active: bool,
-        on_click: V,
-        cx: &mut Context<Self>,
-    ) -> impl IntoElement + use<T, U, V> {
-        let paint = surface::calendar_view(if active {
-            surface::NavigationState::Active
-        } else {
-            surface::NavigationState::Inactive
-        });
-        let mut copy = surface::calendar_body();
-        copy.size_px = self.step_size(surface::ShellStep::Body);
-        div()
-            .id(id)
-            .px_2()
-            .py_1()
-            .font_family(copy.family)
-            .font_weight(FontWeight(f32::from(copy.weight)))
-            .text_size(px(f32::from(copy.size_px)))
-            .text_color(surface_rgba(paint.text))
-            .cursor_pointer()
-            .when_some(paint.background, |row, background| {
-                row.bg(surface_rgba(background))
-            })
-            .on_click(cx.listener(move |this, _, window, cx| {
-                on_click(this, window, cx);
-                cx.notify();
-            }))
-            .child(label.into())
-    }
-
     fn calendar_action_control<
         T: Into<ElementId>,
         U: Into<SharedString>,
