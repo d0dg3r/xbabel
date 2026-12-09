@@ -3,9 +3,3 @@
 #   <path> "<literal>"
 # This file only shrinks. A row the tree no longer needs fails the guardrail: delete it.
 # obsidian-craft-pass-2 tickets 03–13 remove their rows; ticket 14 deletes the empty file.
-crates/xbabel-app/src/controller/interface_language/copy_hub_3.rs "{reason}: Meeting in der MeetingStage geöffnet."
-crates/xbabel-app/src/controller/interface_language/copy_hub_3.rs "{reason}: meeting opened in the MeetingStage."
-crates/xbabel-app/src/controller/stage.rs "Aktiver Call blockiert den MeetingStage-Join"
-crates/xbabel-app/src/controller/stage.rs "An active Call blocks joining the MeetingStage"
-crates/xbabel-app/src/controller/today_news.rs "NewsFeed sync failed ({feed_id})"
-crates/xbabel-app/src/controller/today_news.rs "Noch keine NewsFeeds abonniert"

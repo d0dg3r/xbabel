@@ -724,8 +724,8 @@ impl HubController {
             }
         };
         match self.interface_language {
-            InterfaceLanguage::German => format!("{reason}: Meeting in der MeetingStage geöffnet."),
-            InterfaceLanguage::English => format!("{reason}: meeting opened in the MeetingStage."),
+            InterfaceLanguage::German => format!("{reason}: im Meeting-Fenster geöffnet."),
+            InterfaceLanguage::English => format!("{reason}: opened in the meeting window."),
         }
     }
 

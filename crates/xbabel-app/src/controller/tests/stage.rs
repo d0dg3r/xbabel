@@ -483,7 +483,10 @@ fn active_sip_call_blocks_meeting_stage_join() {
     let err = hub
         .join_event_meeting("meet-1", 1_700_000_100)
         .expect_err("blocked");
-    assert!(err.message.contains("Call blockiert"));
+    assert_eq!(
+        err.message,
+        "Ein aktiver Call blockiert den Meeting-Beitritt"
+    );
     hub.hangup_call(&account_id).expect("hangup");
     hub.join_event_meeting("meet-1", 1_700_000_100)
         .expect("join after hangup");
@@ -514,10 +517,7 @@ fn english_active_call_blocks_the_meeting_stage() {
     let err = hub
         .join_event_meeting("meet-1", 1_700_000_100)
         .expect_err("blocked");
-    assert_eq!(
-        err.message,
-        "An active Call blocks joining the MeetingStage"
-    );
+    assert_eq!(err.message, "An active call blocks joining the meeting");
 }
 
 #[test]

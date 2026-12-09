@@ -131,8 +131,8 @@ impl HubController {
         let previous_use = self.session_use(&account_id);
         if self.active_call_media() || (teams_meeting && self.blocks_teams_join(&account_id)) {
             return Err(ProviderError::new(match self.interface_language {
-                InterfaceLanguage::German => "Aktiver Call blockiert den MeetingStage-Join",
-                InterfaceLanguage::English => "An active Call blocks joining the MeetingStage",
+                InterfaceLanguage::German => "Ein aktiver Call blockiert den Meeting-Beitritt",
+                InterfaceLanguage::English => "An active call blocks joining the meeting",
             }));
         }
         if teams_meeting {
@@ -184,8 +184,8 @@ impl HubController {
     ) -> Result<(), ProviderError> {
         if self.active_call_media() || self.blocks_teams_join(account_id) {
             return Err(ProviderError::new(match self.interface_language {
-                InterfaceLanguage::German => "Aktiver Call blockiert den MeetingStage-Join",
-                InterfaceLanguage::English => "An active Call blocks joining the MeetingStage",
+                InterfaceLanguage::German => "Ein aktiver Call blockiert den Meeting-Beitritt",
+                InterfaceLanguage::English => "An active call blocks joining the meeting",
             }));
         }
         self.join_meeting_as_call(account_id, meeting_url)
