@@ -1,0 +1,73 @@
+//! Sentences of the open **Conversation** / **Channel** view.
+
+use super::*;
+
+impl HubController {
+    /// The sender label of the user's own messages in the stream.
+    pub fn chats_own_sender_label(&self) -> &'static str {
+        match self.interface_language {
+            InterfaceLanguage::German => "Du",
+            InterfaceLanguage::English => "You",
+        }
+    }
+
+    pub fn chats_back_label(&self) -> &'static str {
+        match self.interface_language {
+            InterfaceLanguage::German => "Zurück",
+            InterfaceLanguage::English => "Back",
+        }
+    }
+
+    pub fn chats_place_call_label(&self) -> &'static str {
+        match self.interface_language {
+            InterfaceLanguage::German => "Anrufen",
+            InterfaceLanguage::English => "Call",
+        }
+    }
+
+    pub fn chats_summarize_label(&self) -> &'static str {
+        match self.interface_language {
+            InterfaceLanguage::German => "Zusammenfassen",
+            InterfaceLanguage::English => "Summarize",
+        }
+    }
+
+    pub fn chats_translate_label(&self) -> &'static str {
+        match self.interface_language {
+            InterfaceLanguage::German => "Übersetzen",
+            InterfaceLanguage::English => "Translate",
+        }
+    }
+
+    /// How many **Participant**s have read the open stream, for the meta line above it.
+    pub fn chats_read_receipt(&self, count: usize) -> String {
+        match self.interface_language {
+            InterfaceLanguage::German => format!("{count} gelesen"),
+            InterfaceLanguage::English => format!("{count} read"),
+        }
+    }
+
+    /// The sentence of the calm empty view while no **Conversation** or **Channel** is open.
+    pub fn conversation_empty_view(&self) -> Option<String> {
+        if self.prepared_stream().is_some() {
+            return None;
+        }
+        let sentence = match (self.interface_language, self.section) {
+            (InterfaceLanguage::German, HubSection::Groups) => "Wähle eine Gruppe",
+            (InterfaceLanguage::German, HubSection::Channels) => "Wähle einen Kanal",
+            (InterfaceLanguage::German, _) => "Wähle einen Chat",
+            (InterfaceLanguage::English, HubSection::Groups) => "Select a group",
+            (InterfaceLanguage::English, HubSection::Channels) => "Select a channel",
+            (InterfaceLanguage::English, _) => "Select a chat",
+        };
+        Some(sentence.to_string())
+    }
+
+    /// The control under a folded message that expands it in place.
+    pub fn chats_show_more_label(&self) -> &'static str {
+        match self.interface_language {
+            InterfaceLanguage::German => "Mehr anzeigen",
+            InterfaceLanguage::English => "Show more",
+        }
+    }
+}

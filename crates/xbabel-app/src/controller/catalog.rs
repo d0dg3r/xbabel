@@ -1,5 +1,7 @@
 use super::*;
 
+mod conversation_view;
+
 impl HubController {
     pub fn chats_refresh_label(&self) -> &'static str {
         match self.interface_language {
@@ -26,34 +28,6 @@ impl HubController {
         match self.interface_language {
             InterfaceLanguage::German => "Senden",
             InterfaceLanguage::English => "Send",
-        }
-    }
-
-    pub fn chats_back_label(&self) -> &'static str {
-        match self.interface_language {
-            InterfaceLanguage::German => "Zurück",
-            InterfaceLanguage::English => "Back",
-        }
-    }
-
-    pub fn chats_place_call_label(&self) -> &'static str {
-        match self.interface_language {
-            InterfaceLanguage::German => "Anrufen",
-            InterfaceLanguage::English => "Call",
-        }
-    }
-
-    pub fn chats_summarize_label(&self) -> &'static str {
-        match self.interface_language {
-            InterfaceLanguage::German => "Zusammenfassen",
-            InterfaceLanguage::English => "Summarize",
-        }
-    }
-
-    pub fn chats_translate_label(&self) -> &'static str {
-        match self.interface_language {
-            InterfaceLanguage::German => "Übersetzen",
-            InterfaceLanguage::English => "Translate",
         }
     }
 
@@ -135,13 +109,6 @@ impl HubController {
         match self.interface_language {
             InterfaceLanguage::German => "Keine passenden Chats",
             InterfaceLanguage::English => "No matching chats",
-        }
-    }
-
-    pub fn chats_select_conversation_hint(&self) -> &'static str {
-        match self.interface_language {
-            InterfaceLanguage::German => "Conversation auswählen oder J/K drücken",
-            InterfaceLanguage::English => "Select a Conversation or press J/K",
         }
     }
 
@@ -1208,10 +1175,6 @@ mod tests {
         assert_eq!(de.chats_navigation_hint_label(), "Navigation");
         assert_eq!(de.chats_navigation_keys(), ("J", "K"));
         assert_eq!(de.chats_empty_filtered_label(), "Keine passenden Chats");
-        assert_eq!(
-            de.chats_select_conversation_hint(),
-            "Conversation auswählen oder J/K drücken"
-        );
 
         let en = hub_with_language("en");
         assert_eq!(en.chats_triage_tab_label(ChatTriageTab::All), "All");
@@ -1224,9 +1187,5 @@ mod tests {
         assert_eq!(en.chats_navigation_hint_label(), "Navigation");
         assert_eq!(en.chats_navigation_keys(), ("J", "K"));
         assert_eq!(en.chats_empty_filtered_label(), "No matching chats");
-        assert_eq!(
-            en.chats_select_conversation_hint(),
-            "Select a Conversation or press J/K"
-        );
     }
 }

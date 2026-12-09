@@ -576,43 +576,43 @@ impl HubController {
     pub fn settings_create_draft_proposal_failed(&self, error: &str) -> String {
         match self.interface_language {
             InterfaceLanguage::German => {
-                format!("DraftProposal erstellen fehlgeschlagen: {error}")
+                format!("Entwurf erstellen fehlgeschlagen: {error}")
             }
-            InterfaceLanguage::English => format!("create DraftProposal failed: {error}"),
+            InterfaceLanguage::English => format!("create draft failed: {error}"),
         }
     }
     /// DraftProposal list the store could not prepare.
     pub fn settings_prepare_draft_proposal_list_failed(&self, error: &str) -> String {
         match self.interface_language {
             InterfaceLanguage::German => {
-                format!("DraftProposal-Liste vorbereiten fehlgeschlagen: {error}")
+                format!("Entwurfsliste vorbereiten fehlgeschlagen: {error}")
             }
-            InterfaceLanguage::English => format!("prepare DraftProposal list failed: {error}"),
+            InterfaceLanguage::English => format!("prepare draft list failed: {error}"),
         }
     }
     /// DraftProposals the store could not query.
     pub fn settings_query_draft_proposals_failed(&self, error: &str) -> String {
         match self.interface_language {
             InterfaceLanguage::German => {
-                format!("DraftProposals abfragen fehlgeschlagen: {error}")
+                format!("Entwürfe abfragen fehlgeschlagen: {error}")
             }
-            InterfaceLanguage::English => format!("query DraftProposals failed: {error}"),
+            InterfaceLanguage::English => format!("query drafts failed: {error}"),
         }
     }
     /// DraftProposal the store could not discard.
     pub fn settings_discard_draft_proposal_failed(&self, error: &str) -> String {
         match self.interface_language {
             InterfaceLanguage::German => {
-                format!("DraftProposal verwerfen fehlgeschlagen: {error}")
+                format!("Entwurf verwerfen fehlgeschlagen: {error}")
             }
-            InterfaceLanguage::English => format!("discard DraftProposal failed: {error}"),
+            InterfaceLanguage::English => format!("discard draft failed: {error}"),
         }
     }
     /// DraftProposal kind the store does not know.
     pub fn settings_unknown_draft_proposal_kind(&self, kind: &str) -> String {
         match self.interface_language {
-            InterfaceLanguage::German => format!("Unbekannte DraftProposal-Art {kind}"),
-            InterfaceLanguage::English => format!("unknown DraftProposal kind {kind}"),
+            InterfaceLanguage::German => format!("Unbekannte Entwurfsart {kind}"),
+            InterfaceLanguage::English => format!("unknown draft kind {kind}"),
         }
     }
     /// Context the store does not know.

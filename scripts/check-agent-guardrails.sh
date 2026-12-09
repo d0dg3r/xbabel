@@ -14,6 +14,8 @@ cd "$ROOT"
 source "$ROOT/scripts/lib/teams-engine-name-ban.sh"
 # shellcheck source=scripts/lib/teams-engine-clone-only.sh
 source "$ROOT/scripts/lib/teams-engine-clone-only.sh"
+# shellcheck source=scripts/lib/visible-copy.sh
+source "$ROOT/scripts/lib/visible-copy.sh"
 
 fail=0
 
@@ -85,6 +87,14 @@ else
       fail=1
     fi
   fi
+fi
+
+echo "[guardrails] visible copy (no compound glossary identifier, no raw id)"
+# CODING_STANDARDS.md «Visible copy». Known leaks live in the allowlist, which only shrinks.
+if ! visible_copy_violations "$ROOT" "$ROOT/scripts/guard-allowlists/visible-copy.txt" \
+  >/tmp/xbabel-guard-visible-copy.txt; then
+  cat /tmp/xbabel-guard-visible-copy.txt >&2
+  fail=1
 fi
 
 echo "[guardrails] new wall-clock read in the Hub controller"

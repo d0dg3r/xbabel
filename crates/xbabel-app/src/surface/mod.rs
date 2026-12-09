@@ -291,11 +291,12 @@ pub enum LucideIcon {
     Rss,
     Power,
     RefreshCw,
+    Languages,
 }
 
 #[allow(dead_code)]
 impl LucideIcon {
-    pub fn all() -> [Self; 43] {
+    pub fn all() -> [Self; 44] {
         [
             Self::Sun,
             Self::Calendar,
@@ -340,6 +341,7 @@ impl LucideIcon {
             Self::Rss,
             Self::Power,
             Self::RefreshCw,
+            Self::Languages,
         ]
     }
 
@@ -388,6 +390,7 @@ impl LucideIcon {
             Self::Rss => "icons/lucide/rss.svg",
             Self::Power => "icons/lucide/power.svg",
             Self::RefreshCw => "icons/lucide/refresh-cw.svg",
+            Self::Languages => "icons/lucide/languages.svg",
         }
     }
 
@@ -442,6 +445,7 @@ impl LucideIcon {
             Self::Rss => include_str!("../../../../assets/icons/lucide/rss.svg"),
             Self::Power => include_str!("../../../../assets/icons/lucide/power.svg"),
             Self::RefreshCw => include_str!("../../../../assets/icons/lucide/refresh-cw.svg"),
+            Self::Languages => include_str!("../../../../assets/icons/lucide/languages.svg"),
         }
     }
 

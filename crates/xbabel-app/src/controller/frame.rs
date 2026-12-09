@@ -240,22 +240,23 @@ impl HubController {
     }
 }
 
+/// Initials from the first two words. Dashes, digits, and symbols never count as a word.
 pub(super) fn initials_from_name(name: &str) -> String {
-    let mut parts = name.split_whitespace();
-    let first = parts.next().and_then(|word| word.chars().next());
-    let second = parts.next().and_then(|word| word.chars().next());
-    match (first, second) {
-        (Some(a), Some(b)) => format!("{}{}", a.to_uppercase(), b.to_uppercase()),
-        (Some(a), None) => {
-            let mut chars = name.trim().chars();
-            let first = chars.next().unwrap_or(a);
-            match chars.next() {
-                Some(b) => format!("{}{}", first.to_uppercase(), b.to_uppercase()),
-                None => first.to_uppercase().to_string(),
-            }
-        }
-        _ => String::new(),
-    }
+    let words: Vec<Vec<char>> = name
+        .split_whitespace()
+        .map(|word| {
+            word.chars()
+                .filter(|c| c.is_alphabetic())
+                .collect::<Vec<_>>()
+        })
+        .filter(|letters| !letters.is_empty())
+        .collect();
+    let initials: String = match words.as_slice() {
+        [] => String::new(),
+        [only] => only.iter().take(2).collect(),
+        [first, second, ..] => [first[0], second[0]].iter().collect(),
+    };
+    initials.to_uppercase()
 }
 
 fn format_elapsed_duration(elapsed_secs: i64) -> String {

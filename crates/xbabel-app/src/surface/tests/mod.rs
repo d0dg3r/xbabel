@@ -24,6 +24,7 @@ mod avatar;
 mod calendar;
 mod calls;
 mod controls;
+mod conversation;
 mod drafts;
 mod settings;
 mod shell;

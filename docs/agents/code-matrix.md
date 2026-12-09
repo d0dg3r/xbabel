@@ -34,7 +34,7 @@ Geschwister, die es noch nicht gibt, sind der Ort für den nächsten Change. Sie
 | Today | [`controller/today.rs`](../../crates/xbabel-app/src/controller/today.rs) | Tests in `controller/today_tests/`. Produktion bleibt diese Datei |
 | Kalender im Hub | [`controller/calendar.rs`](../../crates/xbabel-app/src/controller/calendar.rs) | unter 1200. Vor dem Anhängen `wc -l` |
 | Kalender-Katalog | [`controller/catalog_calendar.rs`](../../crates/xbabel-app/src/controller/catalog_calendar.rs) | das angefasste Katalogstück nach `controller/catalog_calendar/<area>.rs` |
-| Onboarding-Katalog | [`controller/catalog.rs`](../../crates/xbabel-app/src/controller/catalog.rs) | das angefasste Stück nach `controller/catalog/<provider>.rs` |
+| Onboarding-Katalog | [`controller/catalog.rs`](../../crates/xbabel-app/src/controller/catalog.rs) | das angefasste Stück nach `controller/catalog/<provider>.rs`. Sätze der offenen **Conversation** (eigener Absender, Lesebestätigung, leere Ansicht, Kopfzeilen-Tooltips): `controller/catalog/conversation_view.rs` |
 | Person, Personenblatt, Neuer Chat | [`controller/people.rs`](../../crates/xbabel-app/src/controller/people.rs) | Tests in `controller/people_tests/`. Produktion bleibt diese Datei, solange der Change ein Blatt ist |
 | Adressbuch-Quelle | [`controller/address_book.rs`](../../crates/xbabel-app/src/controller/address_book.rs) | unter 1200. Vor dem Anhängen `wc -l` |
 | Suche | [`controller/search.rs`](../../crates/xbabel-app/src/controller/search.rs) | unter 1200. Vor dem Anhängen `wc -l` |

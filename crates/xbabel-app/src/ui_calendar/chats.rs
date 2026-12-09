@@ -699,4 +699,37 @@ impl XbabelHubView {
                 .into_any_element(),
         )
     }
+
+    /// The calm icon empty state of the stage while no **Conversation** or **Channel** is open.
+    pub(super) fn render_conversation_empty_view(&self) -> AnyElement {
+        let sentence = self.hub.conversation_empty_view().unwrap_or_default();
+        v_flex()
+            .flex_1()
+            .h_full()
+            .items_center()
+            .justify_center()
+            .child(self.obsidian_empty_state(
+                "chat-stage-empty",
+                self.hub.chat_list_header().icon,
+                sentence,
+            ))
+            .into_any_element()
+    }
+
+    /// A Summarize or Translate result: open the new draft, or show why it failed.
+    pub(super) fn apply_babelfish_outcome(
+        &mut self,
+        result: Result<xbabel_core::DraftProposal, xbabel_babelfish::BabelfishError>,
+    ) {
+        match crate::babelfish::babelfish_ui_outcome(result) {
+            crate::babelfish::BabelfishUiOutcome::DraftCreated { draft_id } => {
+                self.stage_status = None;
+                self.hub.select_draft(Some(&draft_id));
+                self.hub.set_section(HubSection::Drafts);
+            }
+            crate::babelfish::BabelfishUiOutcome::Failed { message } => {
+                self.stage_status = Some(self.hub.settings_shown_message(&message));
+            }
+        }
+    }
 }

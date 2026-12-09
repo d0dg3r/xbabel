@@ -2,7 +2,6 @@ use super::*;
 
 impl XbabelHubView {
     pub(crate) fn render_chats(&mut self, cx: &mut Context<Self>) -> impl IntoElement {
-        let paints = self.chats_and_calls_paints();
         let border_subtle = surface_rgba(surface::ObsidianBorder::Subtle.color());
         let border_default = surface_rgba(surface::ObsidianBorder::Default.color());
         let text_primary = surface_rgba(surface::ObsidianText::Primary.color());
@@ -34,7 +33,8 @@ impl XbabelHubView {
             .child(if let Some(prepared) = self.hub.prepared_stream() {
                 let title = prepared.title.clone();
                 let conversation_id = prepared.id.clone();
-                let header_call_actions = self.hub.conversation_header_call_actions(&conversation_id);
+                let header_call_actions =
+                    self.hub.conversation_header_call_actions(&conversation_id);
                 let peer = self.hub.open_chat_peer();
                 let peer_line = peer.as_ref().and_then(|peer| {
                     let status = peer.presence.map(|status| self.hub.presence_label(status));
@@ -73,6 +73,69 @@ impl XbabelHubView {
                     border_override: Some(border_default),
                     text_color_override: Some(text_primary),
                 });
+                let mut header_buttons: Vec<AnyElement> = Vec::new();
+                if let Some(actions) = header_call_actions
+                    .filter(|actions| actions.can_dial || actions.wave2_unavailable)
+                {
+                    for (id, icon, label, media) in [
+                        (
+                            "chat-header-call-audio",
+                            surface::LucideIcon::Phone,
+                            actions.audio_label,
+                            xbabel_core::CallStartMedia::Audio,
+                        ),
+                        (
+                            "chat-header-call-video",
+                            surface::LucideIcon::Video,
+                            actions.video_label,
+                            xbabel_core::CallStartMedia::Video,
+                        ),
+                    ] {
+                        let target = conversation_id.clone();
+                        header_buttons.push(self.obsidian_icon_button(
+                            id,
+                            icon,
+                            label,
+                            move |this, _, _| {
+                                let _ = this.hub.place_call_with_media(&target, media);
+                            },
+                            cx,
+                        ));
+                    }
+                }
+                if show_babelfish {
+                    header_buttons.push(self.obsidian_icon_button(
+                        "chat-babelfish-summary",
+                        surface::LucideIcon::Sparkles,
+                        self.hub.chats_summarize_label(),
+                        |this, _, _| {
+                            let outcome = this.hub.summarize_open_thread();
+                            this.apply_babelfish_outcome(outcome);
+                        },
+                        cx,
+                    ));
+                    header_buttons.push(self.obsidian_icon_button(
+                        "chat-babelfish-translate",
+                        surface::LucideIcon::Languages,
+                        self.hub.chats_translate_label(),
+                        |this, _, _| {
+                            let outcome = this.hub.translate_open_thread(None);
+                            this.apply_babelfish_outcome(outcome);
+                        },
+                        cx,
+                    ));
+                }
+                header_buttons.push(self.obsidian_icon_button(
+                    "chat-mails",
+                    surface::LucideIcon::Mail,
+                    self.hub.chats_mails_label(),
+                    |this, _, _| {
+                        this.hub
+                            .open_person_sheet_for_open_conversation(Utc::now().timestamp());
+                    },
+                    cx,
+                ));
+                let inspector_label: SharedString = self.hub.chats_inspector_heading().into();
                 let stage_header = h_flex()
                     .h(px(52.))
                     .w_full()
@@ -90,6 +153,13 @@ impl XbabelHubView {
                             .min_w_0()
                             .items_center()
                             .gap(px(10.))
+                            .child(self.obsidian_icon_button(
+                                "chat-back",
+                                surface::LucideIcon::ArrowLeft,
+                                self.hub.chats_back_label(),
+                                |this, _, _| this.hub.close_thread(),
+                                cx,
+                            ))
                             .child(header_avatar)
                             .child(
                                 v_flex()
@@ -122,120 +192,18 @@ impl XbabelHubView {
                         h_flex()
                             .flex_shrink_0()
                             .items_center()
-                            .gap_2()
-                            .when_some(header_call_actions, |el, actions| {
-                                let audio_id = conversation_id.clone();
-                                let video_id = conversation_id.clone();
-                                el.when(actions.can_dial || actions.wave2_unavailable, |el| {
-                                    el.child(Self::shell_action(
-                                        "chat-header-call-audio",
-                                        actions.audio_label,
-                                        surface::ShellAction::PlaceCall,
-                                        &paints,
-                                        move |this, _, cx| {
-                                            let _ = this.hub.place_call_with_media(
-                                                &audio_id,
-                                                xbabel_core::CallStartMedia::Audio,
-                                            );
-                                            cx.notify();
-                                        },
-                                        cx,
-                                    ))
-                                    .child(Self::shell_action(
-                                        "chat-header-call-video",
-                                        actions.video_label,
-                                        surface::ShellAction::PlaceCall,
-                                        &paints,
-                                        move |this, _, cx| {
-                                            let _ = this.hub.place_call_with_media(
-                                                &video_id,
-                                                xbabel_core::CallStartMedia::Video,
-                                            );
-                                            cx.notify();
-                                        },
-                                        cx,
-                                    ))
-                                })
-                            })
-                            .when(show_babelfish, |el| {
-                                el.child(
-                                    h_flex()
-                                        .id("babelfish-actions")
-                                        .gap_2()
-                                        .child(Self::shell_action(
-                                            "chat-babelfish-summary",
-                                            self.hub.chats_summarize_label(),
-                                            surface::ShellAction::Summarize,
-                                            &paints,
-                                            |this, _, cx| {
-                                                match crate::babelfish::babelfish_ui_outcome(
-                                                    this.hub.summarize_open_thread(),
-                                                ) {
-                                                    crate::babelfish::BabelfishUiOutcome::DraftCreated { draft_id } => {
-                                                        this.stage_status = None;
-                                                        this.hub.select_draft(Some(&draft_id));
-                                                        this.hub.set_section(HubSection::Drafts);
-                                                    }
-                                                    crate::babelfish::BabelfishUiOutcome::Failed { message } => {
-                                                        this.stage_status = Some(this.hub.settings_shown_message(&message));
-                                                    }
-                                                }
-                                                cx.notify();
-                                            },
-                                            cx,
-                                        ))
-                                        .child(Self::shell_action(
-                                            "chat-babelfish-translate",
-                                            self.hub.chats_translate_label(),
-                                            surface::ShellAction::Translate,
-                                            &paints,
-                                            |this, _, cx| {
-                                                match crate::babelfish::babelfish_ui_outcome(
-                                                    this.hub.translate_open_thread(None),
-                                                ) {
-                                                    crate::babelfish::BabelfishUiOutcome::DraftCreated { draft_id } => {
-                                                        this.stage_status = None;
-                                                        this.hub.select_draft(Some(&draft_id));
-                                                        this.hub.set_section(HubSection::Drafts);
-                                                    }
-                                                    crate::babelfish::BabelfishUiOutcome::Failed { message } => {
-                                                        this.stage_status = Some(this.hub.settings_shown_message(&message));
-                                                    }
-                                                }
-                                                cx.notify();
-                                            },
-                                            cx,
-                                        )),
-                                )
-                            })
-                            .child(Self::shell_action(
-                                "chat-mails",
-                                self.hub.chats_mails_label(),
-                                surface::ShellAction::OpenPerson,
-                                &paints,
-                                |this, _, cx| {
-                                    this.hub.open_person_sheet_for_open_conversation(
-                                        Utc::now().timestamp(),
-                                    );
-                                    cx.notify();
-                                },
-                                cx,
-                            ))
-                            .child(Self::shell_action(
-                                "chat-back",
-                                self.hub.chats_back_label(),
-                                surface::ShellAction::Back,
-                                &paints,
-                                |this, _, cx| {
-                                    this.hub.close_thread();
-                                    cx.notify();
-                                },
-                                cx,
-                            ))
+                            .gap(px(6.))
+                            .children(header_buttons)
                             .child(
                                 div()
                                     .id("chat-toggle-inspector")
-                                    .size(px(30.))
+                                    .tooltip(move |window, cx| {
+                                        gpui_kit::component::tooltip::Tooltip::new(
+                                            inspector_label.clone(),
+                                        )
+                                        .build(window, cx)
+                                    })
+                                    .size(px(26.))
                                     .rounded(px(6.))
                                     .flex()
                                     .items_center()
@@ -277,7 +245,7 @@ impl XbabelHubView {
                 let scheduled_n = self.hub.scheduled_messages().len();
                 let meta_bits = [
                     (!typing.is_empty()).then(|| format!("{} tippt…", typing[0].display_name)),
-                    (!receipts.is_empty()).then(|| format!("{} gelesen", receipts.len())),
+                    (!receipts.is_empty()).then(|| self.hub.chats_read_receipt(receipts.len())),
                     (scheduled_n > 0).then(|| format!("{scheduled_n} geplant")),
                 ]
                 .into_iter()
@@ -296,7 +264,9 @@ impl XbabelHubView {
                             .into_any_element(),
                     );
                 }
-                for item in &prepared.messages {
+                let fold = surface::stream_message_fold();
+                let show_more_label = self.hub.chats_show_more_label();
+                for (message_at, item) in prepared.messages.iter().enumerate() {
                     let Some(body_text) =
                         super::transcript::transcript_line(item.deleted, item.edited, &item.body)
                     else {
@@ -347,12 +317,32 @@ impl XbabelHubView {
                         );
                     }
                     if !body_text.is_empty() {
+                        let fold_key = format!("{conversation_id}#{message_at}");
+                        let folded = surface::stream_message_folds(&body_text)
+                            && !self.expanded_stream_messages.contains(&fold_key);
                         body_col = body_col.child(
                             div()
                                 .text_size(px(13.5))
                                 .text_color(surface_rgba(row_paint.body_color))
+                                .when(folded, |el| el.line_clamp(fold.max_lines))
                                 .child(body_text),
                         );
+                        if folded {
+                            body_col = body_col.child(
+                                div()
+                                    .id(SharedString::from(format!("chat-show-more-{fold_key}")))
+                                    .text_size(px(12.))
+                                    .text_color(surface_rgba(
+                                        surface::ObsidianAccent::Champagne.color(),
+                                    ))
+                                    .cursor_pointer()
+                                    .on_click(cx.listener(move |this, _, _, cx| {
+                                        this.expanded_stream_messages.insert(fold_key.clone());
+                                        cx.notify();
+                                    }))
+                                    .child(show_more_label),
+                            );
+                        }
                     }
                     let mut reactions: Vec<(String, usize)> = Vec::new();
                     for part in &item.parts {
@@ -381,18 +371,9 @@ impl XbabelHubView {
                             }
                             xbabel_core::MessagePart::Image { url, alt } => {
                                 match self.chat_media.get(url) {
-                                    Some(ChatMediaItem::Ready(image)) => {
-                                        body_col = body_col.child(
-                                            div()
-                                                .pt(px(2.))
-                                                .child(
-                                                    img(ImageSource::Image(image.clone()))
-                                                        .max_w(px(360.))
-                                                        .max_h(px(260.))
-                                                        .object_fit(ObjectFit::Contain)
-                                                        .rounded(px(8.)),
-                                                ),
-                                        );
+                                    Some(ChatMediaItem::Ready(image, size)) => {
+                                        body_col = body_col
+                                            .child(super::chat_media::stream_image(image, *size));
                                     }
                                     Some(ChatMediaItem::Failed) => {
                                         let fallback = if alt.is_empty() {
@@ -423,18 +404,9 @@ impl XbabelHubView {
                             }
                             xbabel_core::MessagePart::Gif { url, title } => {
                                 match self.chat_media.get(url) {
-                                    Some(ChatMediaItem::Ready(image)) => {
-                                        body_col = body_col.child(
-                                            div()
-                                                .pt(px(2.))
-                                                .child(
-                                                    img(ImageSource::Image(image.clone()))
-                                                        .max_w(px(320.))
-                                                        .max_h(px(240.))
-                                                        .object_fit(ObjectFit::Contain)
-                                                        .rounded(px(8.)),
-                                                ),
-                                        );
+                                    Some(ChatMediaItem::Ready(image, size)) => {
+                                        body_col = body_col
+                                            .child(super::chat_media::stream_image(image, *size));
                                     }
                                     Some(ChatMediaItem::Failed) | None => {
                                         let label = if title.is_empty() {
@@ -457,18 +429,11 @@ impl XbabelHubView {
                             }
                             xbabel_core::MessagePart::File { name, url } => {
                                 if is_image_filename(name)
-                                    && let Some(ChatMediaItem::Ready(image)) =
+                                    && let Some(ChatMediaItem::Ready(image, size)) =
                                         self.chat_media.get(url)
                                 {
-                                    body_col = body_col.child(
-                                        div().pt(px(2.)).child(
-                                            img(ImageSource::Image(image.clone()))
-                                                .max_w(px(360.))
-                                                .max_h(px(260.))
-                                                .object_fit(ObjectFit::Contain)
-                                                .rounded(px(8.)),
-                                        ),
-                                    );
+                                    body_col = body_col
+                                        .child(super::chat_media::stream_image(image, *size));
                                 }
                                 let chip_label = format!("📎 {name}");
                                 body_col = body_col.child(
@@ -499,10 +464,8 @@ impl XbabelHubView {
                                     .border_1()
                                     .border_color(border_default);
                                 if lines.is_empty() {
-                                    card_box = card_box.child(Self::shell_text(
-                                        meta,
-                                        format!("Card · {card_id}"),
-                                    ));
+                                    card_box = card_box
+                                        .child(Self::shell_text(meta, format!("Card · {card_id}")));
                                 } else {
                                     for (idx, text) in lines.into_iter().enumerate() {
                                         card_box = card_box.child(
@@ -526,8 +489,9 @@ impl XbabelHubView {
                             }
                             xbabel_core::MessagePart::Reaction { key, .. } => {
                                 let emoji = format_reaction_emoji(key);
-                                if let Some((_, count)) =
-                                    reactions.iter_mut().find(|(existing, _)| *existing == emoji)
+                                if let Some((_, count)) = reactions
+                                    .iter_mut()
+                                    .find(|(existing, _)| *existing == emoji)
                                 {
                                     *count += 1;
                                 } else {
@@ -777,9 +741,7 @@ impl XbabelHubView {
                                             .items_center()
                                             .justify_center()
                                             .text_color(text_secondary)
-                                            .hover(move |s| {
-                                                s.bg(hover_bg).text_color(text_primary)
-                                            })
+                                            .hover(move |s| s.bg(hover_bg).text_color(text_primary))
                                             .cursor_pointer()
                                             .on_click(cx.listener(|this, _, window, cx| {
                                                 this.chat_draft.update(cx, |input, cx| {
@@ -811,9 +773,7 @@ impl XbabelHubView {
                                             .items_center()
                                             .justify_center()
                                             .text_color(text_secondary)
-                                            .hover(move |s| {
-                                                s.bg(hover_bg).text_color(text_primary)
-                                            })
+                                            .hover(move |s| s.bg(hover_bg).text_color(text_primary))
                                             .cursor_pointer()
                                             .on_click(cx.listener(|this, _, _, cx| {
                                                 this.hub.set_section(HubSection::Drafts);
@@ -896,18 +856,7 @@ impl XbabelHubView {
                     .child(composer_wrap)
                     .into_any_element()
             } else {
-                v_flex()
-                    .flex_1()
-                    .h_full()
-                    .items_center()
-                    .justify_center()
-                    .child(
-                        div()
-                            .text_size(px(13.))
-                            .text_color(text_muted)
-                            .child(self.hub.chats_select_conversation_hint()),
-                    )
-                    .into_any_element()
+                self.render_conversation_empty_view()
             });
 
         let inspector_pane = self.render_chat_context_inspector(cx);

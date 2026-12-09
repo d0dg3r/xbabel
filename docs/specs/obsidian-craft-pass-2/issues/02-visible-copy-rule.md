@@ -4,13 +4,13 @@
 
 **Blocked by:** None (can start immediately)
 
-**Status:** ready-for-agent
+**Status:** done
 
 **Touches:** `CODING_STANDARDS.md`, `scripts/check-agent-guardrails.sh`, a new `scripts/guard-allowlists/` file, a new `scripts/test-guardrail-*.sh`
 
-- [ ] `CODING_STANDARDS.md` «Visible copy» states the rule, with one allowed and one forbidden example.
-- [ ] `./scripts/check-agent-guardrails.sh` fails on a catalog string containing a compound glossary identifier that is not in the allowlist.
-- [ ] `./scripts/check-agent-guardrails.sh` fails on a catalog string containing a raw `provider:kind:n` id that is not in the allowlist.
-- [ ] `./scripts/check-agent-guardrails.sh` fails when the allowlist grows (a row added that the tree does not need).
-- [ ] A new `scripts/test-guardrail-*.sh` proves the three failures above on fixtures and passes on the real tree.
-- [ ] `./scripts/check-agent-guardrails.sh` and `./scripts/quality-gate.sh` are green.
+- [x] `CODING_STANDARDS.md` «Visible copy» states the rule, with one allowed and one forbidden example.
+- [x] `./scripts/check-agent-guardrails.sh` fails on a catalog string containing a compound glossary identifier that is not in the allowlist.
+- [x] `./scripts/check-agent-guardrails.sh` fails on a catalog string containing a raw `provider:kind:n` id that is not in the allowlist.
+- [x] `./scripts/check-agent-guardrails.sh` fails when the allowlist grows (a row added that the tree does not need).
+- [x] A new `scripts/test-guardrail-*.sh` proves the three failures above on fixtures and passes on the real tree.
+- [x] `./scripts/check-agent-guardrails.sh` and `./scripts/quality-gate.sh` are green.
