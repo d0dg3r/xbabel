@@ -4,7 +4,10 @@
 
 use crate::{SqliteHubStore, StoreError, TranscriptStore};
 use rusqlite::params;
-use xbabel_core::{AccountId, Transcript, TranscriptSegment, TranscriptSide};
+use xbabel_core::{
+    AccountId, Transcript, TranscriptConsent, TranscriptConsentAnswer, TranscriptConsentWay,
+    TranscriptSegment, TranscriptSide,
+};
 
 impl SqliteHubStore {
     pub(crate) fn init_transcript_schema(&self) -> Result<(), StoreError> {
@@ -26,6 +29,17 @@ impl SqliteHubStore {
                     text TEXT NOT NULL,
                     PRIMARY KEY (transcript_id, position)
                 );
+                CREATE TABLE IF NOT EXISTS transcript_consents (
+                    transcript_id INTEGER NOT NULL
+                        REFERENCES transcripts (id) ON DELETE CASCADE,
+                    position INTEGER NOT NULL,
+                    participant_id TEXT NOT NULL,
+                    display_name TEXT NOT NULL,
+                    answer TEXT NOT NULL,
+                    way TEXT,
+                    answered_epoch_secs INTEGER,
+                    PRIMARY KEY (transcript_id, position)
+                );
                 ",
             )
             .map_err(|err| StoreError::new(format!("init transcript schema failed: {err}")))
@@ -43,6 +57,39 @@ fn side_from_code(code: &str) -> TranscriptSide {
     match code {
         "own" => TranscriptSide::Own,
         _ => TranscriptSide::Remote,
+    }
+}
+
+fn answer_code(answer: TranscriptConsentAnswer) -> &'static str {
+    match answer {
+        TranscriptConsentAnswer::Waiting => "waiting",
+        TranscriptConsentAnswer::Agreed => "agreed",
+        TranscriptConsentAnswer::Refused => "refused",
+    }
+}
+
+fn answer_from_code(code: &str) -> TranscriptConsentAnswer {
+    match code {
+        "agreed" => TranscriptConsentAnswer::Agreed,
+        "refused" => TranscriptConsentAnswer::Refused,
+        _ => TranscriptConsentAnswer::Waiting,
+    }
+}
+
+fn way_code(way: TranscriptConsentWay) -> &'static str {
+    match way {
+        TranscriptConsentWay::Reply => "reply",
+        TranscriptConsentWay::Reaction => "reaction",
+        TranscriptConsentWay::Spoken => "spoken",
+    }
+}
+
+fn way_from_code(code: &str) -> Option<TranscriptConsentWay> {
+    match code {
+        "reply" => Some(TranscriptConsentWay::Reply),
+        "reaction" => Some(TranscriptConsentWay::Reaction),
+        "spoken" => Some(TranscriptConsentWay::Spoken),
+        _ => None,
     }
 }
 
@@ -76,6 +123,23 @@ impl TranscriptStore for SqliteHubStore {
             )
             .map_err(error)?;
         }
+        for (position, consent) in transcript.consents.iter().enumerate() {
+            tx.execute(
+                "INSERT INTO transcript_consents (transcript_id, position, participant_id,
+                     display_name, answer, way, answered_epoch_secs)
+                 VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7)",
+                params![
+                    id,
+                    position as i64,
+                    consent.participant_id,
+                    consent.display_name,
+                    answer_code(consent.answer),
+                    consent.way.map(way_code),
+                    consent.answered_epoch_secs
+                ],
+            )
+            .map_err(error)?;
+        }
         tx.commit().map_err(error)?;
         Ok(id)
     }
@@ -98,6 +162,7 @@ impl TranscriptStore for SqliteHubStore {
                     conversation_id: row.get(2)?,
                     call_started_epoch_secs: row.get(3)?,
                     segments: Vec::new(),
+                    consents: Vec::new(),
                 })
             })
             .map_err(error)?
@@ -108,6 +173,13 @@ impl TranscriptStore for SqliteHubStore {
             .prepare(
                 "SELECT offset_ms, side, text FROM transcript_segments
                  WHERE transcript_id = ?1 ORDER BY position",
+            )
+            .map_err(error)?;
+        let mut consents = self
+            .conn
+            .prepare(
+                "SELECT participant_id, display_name, answer, way, answered_epoch_secs
+                 FROM transcript_consents WHERE transcript_id = ?1 ORDER BY position",
             )
             .map_err(error)?;
         for transcript in &mut transcripts {
@@ -123,6 +195,21 @@ impl TranscriptStore for SqliteHubStore {
                 .map_err(error)?
                 .collect::<Result<_, _>>()
                 .map_err(error)?;
+            transcript.consents = consents
+                .query_map([transcript.id], |row| {
+                    let answer: String = row.get(2)?;
+                    let way: Option<String> = row.get(3)?;
+                    Ok(TranscriptConsent {
+                        participant_id: row.get(0)?,
+                        display_name: row.get(1)?,
+                        answer: answer_from_code(&answer),
+                        way: way.as_deref().and_then(way_from_code),
+                        answered_epoch_secs: row.get(4)?,
+                    })
+                })
+                .map_err(error)?
+                .collect::<Result<_, _>>()
+                .map_err(error)?;
         }
         Ok(transcripts)
     }
@@ -133,6 +220,11 @@ impl TranscriptStore for SqliteHubStore {
         let tx = self.conn.transaction().map_err(error)?;
         tx.execute(
             "DELETE FROM transcript_segments WHERE transcript_id = ?1",
+            [id],
+        )
+        .map_err(error)?;
+        tx.execute(
+            "DELETE FROM transcript_consents WHERE transcript_id = ?1",
             [id],
         )
         .map_err(error)?;
@@ -163,6 +255,7 @@ mod tests {
             conversation_id: "19:ada".into(),
             call_started_epoch_secs: Some(1_700_000_000),
             segments: vec![own_line(0, "Hallo"), own_line(2_500, "Bis morgen")],
+            consents: Vec::new(),
         };
         let id = store.save_transcript(&transcript).expect("save");
         let listed = store.list_transcripts().expect("list");
@@ -179,6 +272,7 @@ mod tests {
                 conversation_id: "19:ada".into(),
                 call_started_epoch_secs: None,
                 segments: vec![own_line(0, "Hallo")],
+                consents: Vec::new(),
             })
             .expect("save");
         store.delete_transcript(id).expect("delete");

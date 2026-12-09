@@ -446,6 +446,8 @@ pub struct Transcript {
     pub conversation_id: String,
     pub call_started_epoch_secs: Option<i64>,
     pub segments: Vec<TranscriptSegment>,
+    /// Who agreed to *Whole call*, when and how. Empty for *Own voice*.
+    pub consents: Vec<TranscriptConsent>,
 }
 
 /// Media configuration when placing or answering a `Call`.

@@ -228,6 +228,10 @@ impl HubController {
             conversation_id: call.conversation_id,
             call_started_epoch_secs: call.call_started_epoch_secs,
             segments,
+            consents: call
+                .whole_call
+                .map(|whole_call| whole_call.consents)
+                .unwrap_or_default(),
         };
         if let Ok(id) = self.store.save_transcript(&transcript) {
             transcript.id = id;

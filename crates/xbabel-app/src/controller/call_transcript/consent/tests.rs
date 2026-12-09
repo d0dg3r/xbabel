@@ -107,3 +107,33 @@ fn after_the_call_the_transcript_has_ich_and_gegenseite_lines_in_time_order() {
         vec!["00:05 Gegenseite: Ton 50", "00:10 Ich: Ton 100"]
     );
 }
+
+/// Ada agrees in `agree`, both sides speak, the **Call** ends; the stored **Transcript**.
+fn stored_after(agree: impl FnOnce(&mut InCall)) -> Transcript {
+    let mut call = one_to_one(SampleEcho);
+    agree(&mut call);
+    call.tap.lock().unwrap().samples = vec![100; 16_000];
+    call.remote.lock().unwrap().samples = vec![50; 16_000];
+    call.hub.hangup_call(&call.account_id).expect("hangup");
+    wait_for_cards(&mut call.hub, ADA_CHAT);
+    call.hub.store.list_transcripts().expect("list").remove(0)
+}
+
+#[test]
+fn the_muendlich_mark_is_stored_as_spoken_consent_with_the_transcript() {
+    let stored = stored_after(|call| {
+        call.hub.start_whole_call_transcript();
+        call.hub
+            .mark_transcript_consent_spoken("8:orgid:ada", 1_765_300_100);
+    });
+    assert_eq!(
+        stored.consents,
+        vec![TranscriptConsent {
+            participant_id: "8:orgid:ada".into(),
+            display_name: "Ada".into(),
+            answer: TranscriptConsentAnswer::Agreed,
+            way: Some(TranscriptConsentWay::Spoken),
+            answered_epoch_secs: Some(1_765_300_100),
+        }]
+    );
+}
