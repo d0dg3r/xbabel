@@ -10,6 +10,7 @@ mod studio_cards;
 pub(crate) use news_feeds::NewsFeedsUiState;
 
 use super::*;
+use xbabel_store::CalendarSourceConfig;
 
 fn onboarding_kind_from_mode(mode: OnboardingMode) -> OnboardingProviderKind {
     match mode {
@@ -216,21 +217,9 @@ impl XbabelHubView {
         })
         .detach();
 
-        cx.spawn(async move |this, cx| {
-            let fetched = cx
-                .background_executor()
-                .spawn(async move {
-                    let secrets = OsKeyringSecretStore;
-                    fetch_all_enabled_sources(&calendar_sources, &secrets, now_secs)
-                })
-                .await;
-            let _ = this.update(cx, |view, cx| {
-                let _ = view.hub.apply_calendar_sync(fetched, now_secs);
-                view.poll_and_notify_reminders(cx);
-                cx.notify();
-            });
-        })
-        .detach();
+        self.spawn_calendar_fetch(calendar_sources, now_secs, cx, move |hub, fetched| {
+            let _ = hub.apply_calendar_sync(fetched, now_secs);
+        });
     }
 
     /// After a token renewal: fetches the due Outlook **CalendarSource**s again in the
@@ -241,6 +230,20 @@ impl XbabelHubView {
         };
         let sources = refetch.sources.clone();
         let now_secs = Utc::now().timestamp();
+        self.spawn_calendar_fetch(sources, now_secs, cx, move |hub, fetched| {
+            let _ = hub.apply_calendar_refetch(refetch, fetched);
+        });
+    }
+
+    /// Fetches `sources` on the background executor (with its own keyring) and hands the
+    /// result to `apply` on the Hub. Reminders and the window follow the landed result.
+    fn spawn_calendar_fetch(
+        &mut self,
+        sources: Vec<CalendarSourceConfig>,
+        now_secs: i64,
+        cx: &mut Context<Self>,
+        apply: impl FnOnce(&mut HubController, FetchedCalendar) + 'static,
+    ) {
         cx.spawn(async move |this, cx| {
             let fetched = cx
                 .background_executor()
@@ -250,7 +253,7 @@ impl XbabelHubView {
                 })
                 .await;
             let _ = this.update(cx, |view, cx| {
-                let _ = view.hub.apply_calendar_refetch(refetch, fetched);
+                apply(&mut view.hub, fetched);
                 view.poll_and_notify_reminders(cx);
                 cx.notify();
             });
