@@ -35,7 +35,7 @@ When the shape of that interface is itself in question (how deep the module is, 
 
 - **Red before green.** Write the failing test first, then only enough code to pass it. Don't anticipate future tests or add speculative features.
 - **One slice at a time.** One seam, one test, one minimal implementation per cycle.
-- **One test command per cycle.** Red and green run `./scripts/cargo-test-one.sh <crate> <test>`. That script fails when the filter matches nothing, even if cargo exits 0. `./scripts/quality-gate.sh` runs once, after the slice is committed.
+- **One test command per cycle.** Red and green run `./scripts/cargo-test-one.sh <crate> <test>`, where `<test>` is the full test path (`module::tests::name`); the match is exact. That script fails when the filter matches nothing, even if cargo exits 0. `./scripts/quality-gate.sh` runs once, after the slice is committed.
 - **Refactoring is not part of the loop.** It belongs to the review stage (see the `code-review` skill), not the red → green implementation cycle.
 
 ## Hard stop (xbabel — never waive)

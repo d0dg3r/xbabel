@@ -25,6 +25,7 @@ judge() {
     return 0
   fi
   echo "[cargo-test-one] filter matched no test (cargo exit 0 is not green)" >&2
+  echo "[cargo-test-one] the name must be the full test path, e.g. profile_lock::tests::<fn>" >&2
   return 1
 }
 
@@ -112,10 +113,10 @@ trap 'rm -f "$log"' EXIT
 run_cargo() {
   set +e
   if [[ "${XBABEL_TEST_VERBOSE:-0}" == "1" ]]; then
-    "$CARGO" test --locked -p "$crate" "$@" -- "$name" -- --exact 2>&1 | tee "$log"
+    "$CARGO" test --locked -p "$crate" "$@" -- "$name" --exact 2>&1 | tee "$log"
     cargo_code="${PIPESTATUS[0]}"
   else
-    "$CARGO" test --locked -p "$crate" "$@" -- "$name" -- --exact >"$log" 2>&1
+    "$CARGO" test --locked -p "$crate" "$@" -- "$name" --exact >"$log" 2>&1
     cargo_code=$?
     # Kompilierfehler: die error-Blöcke. Sonst: was der Filter getroffen hat.
     if ! grep -q '^test result:' "$log"; then
