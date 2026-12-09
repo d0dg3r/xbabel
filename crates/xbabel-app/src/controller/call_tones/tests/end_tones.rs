@@ -283,3 +283,186 @@ fn after_a_speaker_switch_during_the_call_the_end_tone_goes_to_that_speaker() {
         DeviceChoice::Device("spk-usb".into())
     );
 }
+
+/// A Teams Org **Call** rings out at the other side, which declines it.
+fn org_call_is_declined(hub: &mut HubController, account_id: &AccountId) {
+    org_places_a_call(hub, account_id);
+    org_ends(hub, account_id, EndReason::Remote(EndKind::Declined));
+}
+
+/// A connected Teams Org **Call** that the other side hangs up.
+fn org_call_is_hung_up(hub: &mut HubController, account_id: &AccountId) {
+    org_places_a_call(hub, account_id);
+    org_connects(hub, account_id);
+    org_ends(hub, account_id, EndReason::Remote(EndKind::Normal));
+}
+
+#[test]
+fn with_the_notification_sound_off_the_busy_tone_still_plays() {
+    let (mut hub, account_id, log) = listening_org_hub();
+    hub.set_hub_notification_sound(false).expect("sound off");
+    org_call_is_declined(&mut hub, &account_id);
+    assert_eq!(
+        log.borrow().as_slice(),
+        [Heard::Play(
+            CallSound::BusyTone,
+            DeviceChoice::SystemDefault
+        )]
+    );
+}
+
+#[test]
+fn inside_quiet_hours_the_busy_tone_still_plays() {
+    let (mut hub, account_id, log) = listening_org_hub();
+    quiet_hours_all_day(&mut hub);
+    org_call_is_declined(&mut hub, &account_id);
+    assert_eq!(
+        log.borrow().as_slice(),
+        [Heard::Play(
+            CallSound::BusyTone,
+            DeviceChoice::SystemDefault
+        )]
+    );
+}
+
+#[test]
+fn with_the_notification_sound_off_inside_quiet_hours_the_busy_tone_still_plays() {
+    let (mut hub, account_id, log) = listening_org_hub();
+    hub.set_hub_notification_sound(false).expect("sound off");
+    quiet_hours_all_day(&mut hub);
+    org_call_is_declined(&mut hub, &account_id);
+    assert_eq!(
+        log.borrow().as_slice(),
+        [Heard::Play(
+            CallSound::BusyTone,
+            DeviceChoice::SystemDefault
+        )]
+    );
+}
+
+#[test]
+fn with_the_notification_sound_off_the_end_tone_still_plays() {
+    let (mut hub, account_id, log) = listening_org_hub();
+    hub.set_hub_notification_sound(false).expect("sound off");
+    org_call_is_hung_up(&mut hub, &account_id);
+    assert_eq!(
+        log.borrow().as_slice(),
+        [Heard::Play(CallSound::EndTone, DeviceChoice::SystemDefault)]
+    );
+}
+
+#[test]
+fn inside_quiet_hours_the_end_tone_still_plays() {
+    let (mut hub, account_id, log) = listening_org_hub();
+    quiet_hours_all_day(&mut hub);
+    org_call_is_hung_up(&mut hub, &account_id);
+    assert_eq!(
+        log.borrow().as_slice(),
+        [Heard::Play(CallSound::EndTone, DeviceChoice::SystemDefault)]
+    );
+}
+
+#[test]
+fn with_the_notification_sound_off_inside_quiet_hours_the_end_tone_still_plays() {
+    let (mut hub, account_id, log) = listening_org_hub();
+    hub.set_hub_notification_sound(false).expect("sound off");
+    quiet_hours_all_day(&mut hub);
+    org_call_is_hung_up(&mut hub, &account_id);
+    assert_eq!(
+        log.borrow().as_slice(),
+        [Heard::Play(CallSound::EndTone, DeviceChoice::SystemDefault)]
+    );
+}
+
+#[test]
+fn placing_a_new_call_while_the_busy_tone_plays_stops_it_first() {
+    let (mut hub, account_id, log) = listening_org_hub();
+    org_call_is_declined(&mut hub, &account_id);
+    org_places_a_call(&mut hub, &account_id);
+    assert_eq!(
+        log.borrow().as_slice(),
+        [
+            Heard::Play(CallSound::BusyTone, DeviceChoice::SystemDefault),
+            Heard::Stop,
+        ]
+    );
+}
+
+#[test]
+fn receiving_a_new_call_while_the_end_tone_plays_stops_it_before_the_ringtone() {
+    let (mut hub, account_id, log) = listening_org_hub();
+    org_call_is_hung_up(&mut hub, &account_id);
+    hub.receive_incoming_call(&account_id, 10);
+    assert_eq!(
+        log.borrow().as_slice(),
+        [
+            Heard::Play(CallSound::EndTone, DeviceChoice::SystemDefault),
+            Heard::Stop,
+            Heard::Play(CallSound::Ringtone, DeviceChoice::SystemDefault),
+        ]
+    );
+}
+
+#[test]
+fn an_incoming_call_that_ends_unanswered_asks_for_no_busy_tone_and_no_end_tone() {
+    let (mut hub, account_id, log) = listening_org_hub();
+    hub.receive_incoming_call(&account_id, 10);
+    for event in [
+        xbabel_core::CallEvent::EndKind(xbabel_core::CallEndKind::NoAnswer),
+        xbabel_core::CallEvent::State(CallState::Ended),
+    ] {
+        hub.apply_call_event(account_id.clone(), event);
+    }
+    assert!(hub.call_banner().is_none());
+    assert_eq!(
+        log.borrow().as_slice(),
+        [
+            Heard::Play(CallSound::Ringtone, DeviceChoice::SystemDefault),
+            Heard::Stop,
+        ]
+    );
+}
+
+#[test]
+fn an_incoming_ring_the_caller_cancels_asks_for_no_busy_tone_and_no_end_tone() {
+    let (mut hub, account_id, log) = listening_org_hub();
+    ring_with_offer(&mut hub, &account_id);
+    end_ring(&mut hub, &account_id, xbabel_core::CallEndKind::Cancelled);
+    assert!(hub.call_banner().is_none());
+    assert_eq!(
+        log.borrow().as_slice(),
+        [
+            Heard::Play(CallSound::Ringtone, DeviceChoice::SystemDefault),
+            Heard::Stop,
+        ]
+    );
+}
+
+#[test]
+fn while_a_device_check_runs_and_no_call_exists_stray_call_events_ask_for_no_call_tone() {
+    let (mut hub, account_id, log) = listening_org_hub();
+    hub.open_devices_page().expect("Geräte opens");
+    hub.start_device_check();
+    for event in [
+        xbabel_core::CallEvent::Progress(xbabel_core::CallProgress::Ringing),
+        xbabel_core::CallEvent::EndKind(xbabel_core::CallEndKind::Declined),
+        xbabel_core::CallEvent::State(CallState::Ended),
+    ] {
+        hub.apply_call_event(account_id.clone(), event);
+    }
+    assert!(hub.device_check().running);
+    assert!(log.borrow().is_empty());
+}
+
+#[test]
+fn a_stray_end_kind_without_a_call_does_not_reach_the_next_call() {
+    let (mut hub, account_id, log) = listening_org_hub();
+    let _engine = attach_org_provider(&mut hub, &account_id);
+    hub.apply_call_event(
+        account_id.clone(),
+        xbabel_core::CallEvent::EndKind(xbabel_core::CallEndKind::Declined),
+    );
+    org_places_a_call(&mut hub, &account_id);
+    hub.hangup_call(&account_id).expect("cancel");
+    assert!(log.borrow().is_empty());
+}
