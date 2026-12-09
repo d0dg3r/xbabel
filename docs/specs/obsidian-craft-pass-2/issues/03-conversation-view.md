@@ -4,7 +4,7 @@
 
 **Blocked by:** 02
 
-**Status:** ready-for-agent
+**Status:** claimed
 
 **Touches:** `crates/xbabel-app/src/ui_calendar/chat_thread.rs`, `crates/xbabel-app/src/ui_calendar/chat_media.rs`, `crates/xbabel-app/src/ui_calendar/chats.rs`, `crates/xbabel-app/src/surface/conversation.rs`, the chats controller and the **InterfaceLanguage** catalog (see `docs/agents/code-matrix.md` for the sibling)
 
