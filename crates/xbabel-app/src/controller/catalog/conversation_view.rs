@@ -62,4 +62,12 @@ impl HubController {
         };
         Some(sentence.to_string())
     }
+
+    /// The control under a folded message that expands it in place.
+    pub fn chats_show_more_label(&self) -> &'static str {
+        match self.interface_language {
+            InterfaceLanguage::German => "Mehr anzeigen",
+            InterfaceLanguage::English => "Show more",
+        }
+    }
 }

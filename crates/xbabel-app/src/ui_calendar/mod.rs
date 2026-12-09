@@ -15,6 +15,7 @@ pub(crate) mod transcript;
 mod week;
 
 pub(crate) use avatar::{ObsidianAvatarProps, obsidian_avatar};
+pub(crate) use chat_media::ChatMediaItem;
 pub(crate) use today_news::TodayNewsFormState;
 
 use super::*;

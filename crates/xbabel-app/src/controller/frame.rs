@@ -244,7 +244,11 @@ impl HubController {
 pub(super) fn initials_from_name(name: &str) -> String {
     let words: Vec<Vec<char>> = name
         .split_whitespace()
-        .map(|word| word.chars().filter(|c| c.is_alphabetic()).collect::<Vec<_>>())
+        .map(|word| {
+            word.chars()
+                .filter(|c| c.is_alphabetic())
+                .collect::<Vec<_>>()
+        })
         .filter(|letters| !letters.is_empty())
         .collect();
     let initials: String = match words.as_slice() {

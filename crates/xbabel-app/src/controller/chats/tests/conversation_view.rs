@@ -61,8 +61,14 @@ fn own_monogram_skips_dashes_digits_and_symbols() {
 
 #[test]
 fn read_receipt_sentence_follows_the_interface_language() {
-    assert_eq!(hub_with_open_direct("Joe", "de").chats_read_receipt(2), "2 gelesen");
-    assert_eq!(hub_with_open_direct("Joe", "en").chats_read_receipt(2), "2 read");
+    assert_eq!(
+        hub_with_open_direct("Joe", "de").chats_read_receipt(2),
+        "2 gelesen"
+    );
+    assert_eq!(
+        hub_with_open_direct("Joe", "en").chats_read_receipt(2),
+        "2 read"
+    );
 }
 
 #[test]
@@ -75,11 +81,18 @@ fn empty_view_names_the_section_while_nothing_is_selected() {
         (HubSection::Channels, "Select a channel"),
     ] {
         hub.set_section(section);
-        assert_eq!(hub.conversation_empty_view().as_deref(), Some(sentence), "{section:?}");
+        assert_eq!(
+            hub.conversation_empty_view().as_deref(),
+            Some(sentence),
+            "{section:?}"
+        );
     }
     hub.resolve_interface_language("de");
     hub.set_section(HubSection::Channels);
-    assert_eq!(hub.conversation_empty_view().as_deref(), Some("Wähle einen Kanal"));
+    assert_eq!(
+        hub.conversation_empty_view().as_deref(),
+        Some("Wähle einen Kanal")
+    );
 }
 
 #[test]
@@ -91,4 +104,16 @@ fn empty_view_is_none_once_a_conversation_is_open() {
         lines: vec![ChatLine::plain("1", "Hallo")],
     });
     assert_eq!(hub.conversation_empty_view(), None);
+}
+
+#[test]
+fn fold_control_reads_mehr_anzeigen_or_show_more() {
+    assert_eq!(
+        hub_with_open_direct("Joe", "de").chats_show_more_label(),
+        "Mehr anzeigen"
+    );
+    assert_eq!(
+        hub_with_open_direct("Joe", "en").chats_show_more_label(),
+        "Show more"
+    );
 }

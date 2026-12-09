@@ -715,4 +715,21 @@ impl XbabelHubView {
             ))
             .into_any_element()
     }
+
+    /// A Summarize or Translate result: open the new draft, or show why it failed.
+    pub(super) fn apply_babelfish_outcome(
+        &mut self,
+        result: Result<xbabel_core::DraftProposal, xbabel_babelfish::BabelfishError>,
+    ) {
+        match crate::babelfish::babelfish_ui_outcome(result) {
+            crate::babelfish::BabelfishUiOutcome::DraftCreated { draft_id } => {
+                self.stage_status = None;
+                self.hub.select_draft(Some(&draft_id));
+                self.hub.set_section(HubSection::Drafts);
+            }
+            crate::babelfish::BabelfishUiOutcome::Failed { message } => {
+                self.stage_status = Some(self.hub.settings_shown_message(&message));
+            }
+        }
+    }
 }

@@ -202,31 +202,12 @@ struct XbabelHubView {
     call_people_popover_open: bool,
     camera_strip_collapsed: bool,
     copied_code_block_id: Option<String>,
-    chat_media: std::collections::HashMap<String, ChatMediaItem>,
+    chat_media: std::collections::HashMap<String, ui_calendar::ChatMediaItem>,
+    expanded_stream_messages: std::collections::HashSet<String>,
     quick_link_form_open: bool,
     quick_link_label_input: Entity<InputState>,
     quick_link_url_input: Entity<InputState>,
     today_news_form: Option<ui_calendar::TodayNewsFormState>,
-}
-#[derive(Clone)]
-pub(crate) enum ChatMediaItem {
-    Ready(std::sync::Arc<Image>),
-    Failed,
-}
-fn detect_image_format(bytes: &[u8]) -> Option<ImageFormat> {
-    if bytes.starts_with(b"\x89PNG\r\n\x1a\n") {
-        Some(ImageFormat::Png)
-    } else if bytes.starts_with(&[0xFF, 0xD8, 0xFF]) {
-        Some(ImageFormat::Jpeg)
-    } else if bytes.starts_with(b"GIF87a") || bytes.starts_with(b"GIF89a") {
-        Some(ImageFormat::Gif)
-    } else if bytes.len() >= 12 && &bytes[0..4] == b"RIFF" && &bytes[8..12] == b"WEBP" {
-        Some(ImageFormat::Webp)
-    } else if bytes.starts_with(b"BM") {
-        Some(ImageFormat::Bmp)
-    } else {
-        None
-    }
 }
 
 impl XbabelHubView {
@@ -596,6 +577,7 @@ impl XbabelHubView {
             camera_strip_collapsed: false,
             copied_code_block_id: None,
             chat_media: std::collections::HashMap::new(),
+            expanded_stream_messages: std::collections::HashSet::new(),
             quick_link_form_open: false,
             quick_link_label_input,
             quick_link_url_input,
