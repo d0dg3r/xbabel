@@ -30,8 +30,8 @@ use chrono::{
 use controller::{
     CalendarView, CdpGraphProbe, EventDraft, HubController, HubOpenMode, HubSection, HubTextSize,
     InterfaceLanguage, MeetingLinkChoice, OnboardingProviderKind, PaletteItem, PaletteOutcome,
-    SettingsAccountAction, SettingsAccountStatus, SettingsArea, SettingsAreaEntry,
-    SettingsField, SettingsPageShape, SettingsStudioCard, SettingsStudioPaneMode, TopbarLivePill,
+    SettingsAccountAction, SettingsAccountStatus, SettingsArea, SettingsAreaEntry, SettingsField,
+    SettingsPageShape, SettingsStudioCard, SettingsStudioPaneMode, TopbarLivePill,
     composer_text_on_enter, format_reaction_emoji, insert_code_fence, is_image_filename,
     local_day_changed, meeting_platform_label as platform_label, summarize_adaptive_card,
 };
