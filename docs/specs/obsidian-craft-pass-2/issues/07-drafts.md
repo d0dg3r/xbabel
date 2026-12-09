@@ -4,7 +4,7 @@
 
 **Blocked by:** 02
 
-**Status:** ready-for-agent
+**Status:** claimed
 
 **Touches:** `crates/xbabel-app/src/ui_drafts.rs`, `crates/xbabel-app/src/surface/drafts.rs`, `crates/xbabel-app/src/controller/drafts.rs`
 
