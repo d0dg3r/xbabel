@@ -22,6 +22,8 @@ visible_copy_hits() {
   [[ -n "$terms" ]] || terms='NoGlossaryTermsFound'
   local dir="$root/crates/xbabel-app/src/controller"
   [[ -d "$dir" ]] || return 0
+  # awk-Programm in einfachen Anführungszeichen: $0/$1 sind awk-Felder, keine Shell-Variablen.
+  # shellcheck disable=SC2016
   (
     cd "$root"
     find crates/xbabel-app/src/controller -name '*.rs' \
