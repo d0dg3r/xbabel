@@ -4,9 +4,9 @@
 
 **Blocked by:** None
 
-**Status:** claimed
+**Status:** done
 
 **Touches:** `crates/xbabel-app/src/controller/catalog.rs` (only shrinks or keeps its length; new copy may go to a catalog sibling)
 
-- [ ] **Hub** (Calls heading): «Anrufe & Meetings» in German, «Calls & Meetings» in English; the existing test that asserts the same string for both languages is changed first (RED), then the copy.
-- [ ] `./scripts/check-agent-guardrails.sh` and `./scripts/quality-gate.sh` are green.
+- [x] **Hub** (Calls heading): «Anrufe & Meetings» in German, «Calls & Meetings» in English; the existing test that asserts the same string for both languages is changed first (RED), then the copy.
+- [x] `./scripts/check-agent-guardrails.sh` and `./scripts/quality-gate.sh` are green.
