@@ -3,19 +3,62 @@
 //! «mündlich» mark, and the gate that starts the remote side only after every yes.
 
 use super::*;
+use xbabel_core::{TranscriptConsent, TranscriptConsentAnswer, TranscriptConsentWay};
 
 /// *Whole call* on the running capture.
 pub(super) struct WholeCall {
     /// The user clicked «Anfrage senden»; only replies after it count.
     request_sent: bool,
+    /// One per remote **Participant** of the **Call**.
+    pub(super) consents: Vec<TranscriptConsent>,
+}
+
+impl WholeCall {
+    /// Every remote **Participant** agreed: the remote side may be captured.
+    fn allows_remote(&self) -> bool {
+        !self.consents.is_empty()
+            && self
+                .consents
+                .iter()
+                .all(|consent| consent.answer == TranscriptConsentAnswer::Agreed)
+    }
+}
+
+/// A whole reply from the fixed word lists; anything else is no answer.
+fn answer_in_reply(body: &str) -> Option<TranscriptConsentAnswer> {
+    match body.trim().to_lowercase().as_str() {
+        "ja" | "yes" | "ok" | "okay" | "einverstanden" | "👍" => {
+            Some(TranscriptConsentAnswer::Agreed)
+        }
+        "nein" | "no" | "stopp" | "stop" | "👎" => Some(TranscriptConsentAnswer::Refused),
+        _ => None,
+    }
 }
 
 impl HubController {
     /// *Whole call*: the microphone runs at once (the *Own voice* fallback), and the request is
-    /// prepared but never sent without the user's click.
+    /// prepared but never sent without the user's click. Not offered when the **Provider**
+    /// reports no remote **Participant**s.
     pub fn start_whole_call_transcript(&mut self) {
+        let consents: Vec<TranscriptConsent> = self
+            .call_media_surface()
+            .map(|surface| surface.tiles)
+            .unwrap_or_default()
+            .into_iter()
+            .map(|tile| TranscriptConsent {
+                participant_id: tile.participant.id,
+                display_name: tile.participant.display_name,
+                answer: TranscriptConsentAnswer::Waiting,
+                way: None,
+                answered_epoch_secs: None,
+            })
+            .collect();
+        if consents.is_empty() {
+            return;
+        }
         self.begin_call_transcript(Some(WholeCall {
             request_sent: false,
+            consents,
         }));
     }
 
@@ -40,15 +83,70 @@ impl HubController {
             .map(|capture| capture.conversation_id.clone())
             .unwrap_or_default();
         self.send_conversation_text(&conversation_id, &text)?;
-        if let Some(whole_call) = self
-            .call_transcripts
-            .capture
-            .as_mut()
-            .and_then(|capture| capture.whole_call.as_mut())
-        {
+        if let Some(whole_call) = self.whole_call_mut() {
             whole_call.request_sent = true;
         }
         Ok(())
+    }
+
+    fn whole_call_mut(&mut self) -> Option<&mut WholeCall> {
+        self.call_transcripts
+            .capture
+            .as_mut()
+            .and_then(|capture| capture.whole_call.as_mut())
+    }
+
+    /// A new line in a **Conversation**: a reply to the request when it is in the **Call**'s
+    /// **Conversation**, came after the request, and is a whole word from the lists.
+    pub(crate) fn note_transcript_consent_reply(
+        &mut self,
+        conversation_id: &str,
+        line: &ChatLine,
+        received_epoch_secs: i64,
+    ) {
+        if line.from_self
+            || self
+                .call_transcripts
+                .capture
+                .as_ref()
+                .is_none_or(|capture| capture.conversation_id != conversation_id)
+        {
+            return;
+        }
+        let Some(answer) = answer_in_reply(&line.body) else {
+            return;
+        };
+        let Some(whole_call) = self.whole_call_mut().filter(|whole| whole.request_sent) else {
+            return;
+        };
+        let sender = line.sender_id.as_deref();
+        let single = whole_call.consents.len() == 1;
+        let Some(consent) = whole_call
+            .consents
+            .iter_mut()
+            .find(|consent| single || Some(consent.participant_id.as_str()) == sender)
+        else {
+            return;
+        };
+        consent.answer = answer;
+        consent.way = Some(TranscriptConsentWay::Reply);
+        consent.answered_epoch_secs = Some(received_epoch_secs);
+        self.sync_remote_transcript_capture();
+    }
+
+    /// The remote side runs exactly while every remote **Participant** agreed.
+    fn sync_remote_transcript_capture(&mut self) {
+        let allowed = self
+            .call_transcripts
+            .capture
+            .as_ref()
+            .and_then(|capture| capture.whole_call.as_ref())
+            .is_some_and(WholeCall::allows_remote);
+        if allowed {
+            self.call_transcripts.remote_tap.start();
+        } else {
+            self.call_transcripts.remote_tap.stop();
+        }
     }
 }
 

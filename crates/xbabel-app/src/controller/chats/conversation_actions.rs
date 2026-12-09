@@ -15,6 +15,7 @@ impl HubController {
             return;
         };
         let mut is_new_message = true;
+        let reply = line.clone();
         if let Some(line) = line {
             is_new_message = upsert_chat_line(
                 self.live_conversation_lines
@@ -37,6 +38,16 @@ impl HubController {
                 let stored = chat.clone();
                 let _ = self.store.upsert_conversation(&stored);
             }
+        }
+        if event.kind == EventKind::NewMessage
+            && is_new_message
+            && let Some(reply) = &reply
+        {
+            self.note_transcript_consent_reply(
+                conversation_id,
+                reply,
+                event.received_at.timestamp(),
+            );
         }
         if event.kind == EventKind::NewMessage && is_new_message {
             let is_active_call_chat =

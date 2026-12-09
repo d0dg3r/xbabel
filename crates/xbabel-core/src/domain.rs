@@ -404,6 +404,38 @@ pub struct TranscriptSegment {
     pub text: String,
 }
 
+/// One remote **Participant**'s answer to the request to transcribe a **Call**.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum TranscriptConsentAnswer {
+    Waiting,
+    Agreed,
+    /// Refused, or withdrew an earlier yes.
+    Refused,
+}
+
+/// How a **TranscriptConsent** answer was given.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum TranscriptConsentWay {
+    /// A reply in the **Conversation** or **MeetingChat** of the **Call**.
+    Reply,
+    /// A reaction on the request message.
+    Reaction,
+    /// The user marked it by hand after asking aloud: «mündlich».
+    Spoken,
+}
+
+/// **TranscriptConsent**: one remote **Participant**'s answer, kept with the **Transcript**.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct TranscriptConsent {
+    pub participant_id: String,
+    pub display_name: String,
+    pub answer: TranscriptConsentAnswer,
+    /// `None` while waiting.
+    pub way: Option<TranscriptConsentWay>,
+    /// When the answer came, seconds since the epoch, when known.
+    pub answered_epoch_secs: Option<i64>,
+}
+
 /// The text of one native **Call**, written on this computer after it ended. No audio.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Transcript {

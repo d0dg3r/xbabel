@@ -36,7 +36,8 @@ pub use domain::{
     MicSettings, NetworkLevel, NoiseSuppression, Participant, PluginAccountConfig, PresenceStatus,
     ProviderKind, ReadReceipt, RsvpStatus, ScheduledMessage, SessionHealth, ShareKind, SharePicker,
     ShareSource, SipEndpointConfig, SipTransport, SlackAccountConfig, SplitMessage,
-    TalkAccountConfig, Transcript, TranscriptSegment, TranscriptSide, TypingHint, UnifiedEvent,
+    TalkAccountConfig, Transcript, TranscriptConsent, TranscriptConsentAnswer, TranscriptConsentWay,
+    TranscriptSegment, TranscriptSide, TypingHint, UnifiedEvent,
     VideoKey, VideoPicture, WidgetPlacement, split_message_code_blocks,
 };
 pub use meeting_link::{detect_meeting_platform, host_from_http_url, normalize_join_url};

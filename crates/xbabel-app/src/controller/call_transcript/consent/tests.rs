@@ -36,3 +36,17 @@ fn clicking_send_puts_the_bilingual_request_into_the_conversation_of_the_call() 
         ]
     );
 }
+
+/// *Whole call* with the request already sent.
+fn asked(call: &mut InCall) {
+    call.hub.start_whole_call_transcript();
+    call.hub.send_transcript_consent_request().expect("send");
+}
+
+#[test]
+fn ja_after_the_request_starts_the_remote_capture() {
+    let mut call = one_to_one(ungated());
+    asked(&mut call);
+    ada_writes(&mut call, "m-1", "Ja");
+    assert!(call.remote.lock().unwrap().on);
+}
