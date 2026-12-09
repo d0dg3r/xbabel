@@ -22,7 +22,7 @@ use crate::ns;
 use crate::ports::{CallAudioDevices, JitsiPorts};
 use crate::provider::JitsiJoinOptions;
 use crate::reactions;
-use crate::refusal::classify;
+use crate::refusal::{classify, classify_conference_reply};
 use crate::remote_sdp::RemoteSdp;
 use crate::roster::Roster;
 use crate::sources::expand_json_sources;
@@ -59,6 +59,8 @@ pub(crate) struct Meeting {
     video_owners: HashMap<String, String>,
     /// **MeetingChat** lines received so far; numbers the next line id.
     chat_seq: u64,
+    /// The focus acknowledged `session-accept`: media is up and an end is no longer a refusal.
+    connected: bool,
 }
 
 /// The one Jingle session with the focus.
@@ -107,6 +109,7 @@ pub(crate) async fn run(
         pumps: Vec::new(),
         video_owners: HashMap::new(),
         chat_seq: 0,
+        connected: false,
     };
     if let Err(refusal) = meeting.request_conference(options).await {
         return refuse(&meeting.events, refusal);
@@ -206,8 +209,7 @@ impl Meeting {
                 }
                 frame = self.xmpp.next() => {
                     let Some(e) = frame else {
-                        let _ = self.events.send(CallEvent::State(CallState::Ended));
-                        return;
+                        return self.closed().await;
                     };
                     if let Some(refusal) = classify(&e) {
                         return self.refuse(refusal).await;
@@ -297,7 +299,7 @@ impl Meeting {
                     break e;
                 }
             };
-            if let Some(refusal) = classify(&resp) {
+            if let Some(refusal) = classify_conference_reply(&resp) {
                 return Err(refusal);
             }
             if resp.a("type") == "error" {
@@ -319,6 +321,14 @@ impl Meeting {
         }
         self.xmpp.send(self.presence(None));
         let _ = self.events.send(CallEvent::Muted(muted));
+    }
+
+    /// The XMPP stream closed. Before media connected the meeting is unavailable natively.
+    async fn closed(&mut self) {
+        if !self.connected {
+            return self.refuse(MeetingRefusal::Unavailable).await;
+        }
+        let _ = self.events.send(CallEvent::State(CallState::Ended));
     }
 
     /// Report why the meeting cannot run natively, then leave it.
@@ -472,6 +482,7 @@ impl Meeting {
     async fn on_iq(&mut self, e: &Elem) -> Flow {
         let ty = e.a("type");
         if ty == "result" && e.a("id") == ACCEPT_ID {
+            self.connected = true;
             let _ = self.events.send(CallEvent::State(CallState::Connected));
         }
         if ty == "result" || ty == "error" {
@@ -492,9 +503,9 @@ impl Meeting {
         let from_focus = from == format!("{}/focus", self.deployment.room_jid());
         match (jingle.a("action"), from_focus) {
             ("session-initiate", true) => {
-                if let Err(err) = self.accept(&from, &jingle).await {
-                    let _ = self.events.send(CallEvent::Failed(err));
-                    self.leave().await;
+                // No answer means no media: the meeting opens in the MeetingStage instead.
+                if self.accept(&from, &jingle).await.is_err() {
+                    self.refuse(MeetingRefusal::Unavailable).await;
                     return Flow::Ended;
                 }
             }
@@ -504,13 +515,14 @@ impl Meeting {
                     .send(terminate(&from, jingle.a("sid"), "decline", "decline-1"));
             }
             ("session-terminate", true) => {
-                match self.media.take() {
-                    Some(media) => {
-                        media.session.close().await;
-                        self.leave().await;
-                    }
-                    // The session ended before media: the meeting is unavailable natively.
-                    None => self.refuse(MeetingRefusal::Unavailable).await,
+                if let Some(media) = self.media.take() {
+                    media.session.close().await;
+                }
+                // The session ended before media connected: unavailable natively.
+                if self.connected {
+                    self.leave().await;
+                } else {
+                    self.refuse(MeetingRefusal::Unavailable).await;
                 }
                 return Flow::Ended;
             }

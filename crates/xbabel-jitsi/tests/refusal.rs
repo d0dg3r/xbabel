@@ -1,7 +1,7 @@
 //! Refusal classification: each stanza the spike captured maps to its outcome (pure function).
 
 use xbabel_core::MeetingRefusal;
-use xbabel_jitsi::refusal::classify;
+use xbabel_jitsi::refusal::{classify, classify_conference_reply};
 use xbabel_jitsi::xml::Elem;
 
 fn outcome(stanza: &str) -> Option<MeetingRefusal> {
@@ -45,7 +45,11 @@ fn a_client_requirements_reject_names_the_hard_missing_features() {
 fn a_conference_request_not_authorized_requires_sign_in() {
     let stanza = r#"<iq xmlns="jabber:client" type="error" from="focus.meet.jitsi" id="focus-1"><conference xmlns="http://jitsi.org/protocol/focus" room="room@muc.meet.jitsi"/><error type="auth"><not-authorized xmlns="urn:ietf:params:xml:ns:xmpp-stanzas"/></error></iq>"#;
 
-    assert_eq!(outcome(stanza), Some(MeetingRefusal::SignInRequired));
+    let reply = Elem::parse(stanza).expect("stanza parses");
+    assert_eq!(
+        classify_conference_reply(&reply),
+        Some(MeetingRefusal::SignInRequired)
+    );
 }
 
 #[test]

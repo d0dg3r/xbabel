@@ -13,3 +13,9 @@
 - [x] **Hub**: the notice names the reason in one line, bilingual from the Hub catalog (for example «Lobby: Meeting in der MeetingStage geöffnet.»). `ui_stage.rs` shows the notice the **Hub** returned, and `main.rs` renders it.
 - [x] **Hub**: an E2EE presence that arrives after the **Call** connected also falls back.
 - [x] **Hub**: when the **MeetingStage** itself fails to open, the error is shown and the **MeetingStage** stays inactive (as `join_event_meeting_surfaces_stage_error_and_keeps_stage_inactive`).
+
+## Comments
+
+- Review fix: an XMPP close after the MUC join and before media connected is now `Refused(Unavailable)` + `Ended`, not a bare end (`a_websocket_that_closes_after_the_muc_join_is_refused_as_unavailable`); a `session-terminate` before the focus acknowledged `session-accept` is refused the same way (`a_session_terminate_before_the_focus_acknowledges_session_accept_is_refused_as_unavailable`).
+- Review fix: an offer the media side cannot answer is `Refused(Unavailable)` + `Ended` instead of `CallEvent::Failed`, so Story 31 opens the MeetingStage (`an_offer_the_media_side_cannot_answer_is_refused_as_unavailable`).
+- Review fix: IQ `not-authorized` means `SignInRequired` only on the conference-request reply (`refusal::classify_conference_reply`); during a live **Call** it is no refusal (`a_not_authorized_iq_error_during_a_live_call_is_no_refusal`).

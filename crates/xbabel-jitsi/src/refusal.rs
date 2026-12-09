@@ -8,7 +8,20 @@ use crate::xml::Elem;
 /// The disco feature a jitsi-meet client with E2EE on announces in its presence.
 const E2EE_FEATURE: &str = "https://jitsi.org/meet/e2ee";
 
-/// The refusal `stanza` carries, if any.
+/// The refusal Jicofo's reply to the conference request carries, if any. Only here does an IQ
+/// `not-authorized` mean the deployment admits signed-in users only.
+pub fn classify_conference_reply(reply: &Elem) -> Option<MeetingRefusal> {
+    let not_authorized = reply
+        .child("error")
+        .is_some_and(|error| error.child("not-authorized").is_some());
+    if not_authorized && reply.name == "iq" {
+        return Some(MeetingRefusal::SignInRequired);
+    }
+    classify(reply)
+}
+
+/// The refusal `stanza` carries, if any. An IQ `not-authorized` is none: during a live
+/// **Call** it answers some other request, not the join.
 pub fn classify(stanza: &Elem) -> Option<MeetingRefusal> {
     if let Some(error) = stanza.child("error") {
         return classify_error(stanza, error);
@@ -49,12 +62,8 @@ fn conference_result(conference: &Elem) -> Option<MeetingRefusal> {
 
 fn classify_error(stanza: &Elem, error: &Elem) -> Option<MeetingRefusal> {
     if error.child("not-authorized").is_some() {
-        // In the MUC it is the room password; on the conference request it is the deployment.
-        return Some(if stanza.name == "presence" {
-            MeetingRefusal::PasswordRequired
-        } else {
-            MeetingRefusal::SignInRequired
-        });
+        // In the MUC it is the room password; `classify_conference_reply` reads the IQ case.
+        return (stanza.name == "presence").then_some(MeetingRefusal::PasswordRequired);
     }
     if error.child("registration-required").is_some() {
         // `<waiting-for-host/>` comes with a `<lobbyroom>` too; it is what tells the two apart.
