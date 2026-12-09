@@ -28,6 +28,6 @@ One 15 s sample says little about an hour. Model load is a large share of these 
 - The `calling` engine gains a capture tap on the microphone after the mic chain and on the remote stream. Both are resampled to 16 kHz mono i16 into memory buffers, on one clock, capped at four hours per side.
 - The speech run is a background job off the **Hub** tick. It transcribes each side, merges the segments by time, stores the **Transcript**, and drops the buffers.
 - CUDA is a cargo feature. A build without it runs on the CPU. The CUDA build needs the CUDA toolkit at build time and an NVIDIA driver at run time. Vulkan, Metal, and other backends of whisper.cpp are not covered here.
-- Model files are fetched from Hugging Face over HTTPS, checked against a fixed hash, and kept in the user data directory. They are not part of a **HubBackup**.
+- Model files are fetched from Hugging Face over HTTPS, checked against a fixed hash, and kept in the folder the user picks in **Settings** (default: the **Hub**'s user data directory). A model file already on disk can be used in place, once its hash matches. They are not part of a **HubBackup**.
 - Automated tests use a stand-in transcriber and never load a model. A ticket that promises a readable German **Transcript** is not done until a person has read the **Transcript** of a real **Call**.
 - A **MeetingStage** gets no **Transcript**: its audio plays in Chromium, out of the **Hub**'s reach. SIP gets one once rvoip carries audio.
