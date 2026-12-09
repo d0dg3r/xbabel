@@ -15,15 +15,35 @@ pub struct HubSyncStart {
     pub mail_sources: Vec<xbabel_core::MailSourceConfig>,
 }
 
+/// The running sync counts until both halves have landed.
+#[derive(Debug, Default)]
+pub(crate) struct HubSync {
+    calendar_pending: bool,
+    mail_pending: bool,
+}
+
 impl HubController {
-    /// Start one sync: the snapshot the two background fetches need.
+    /// Start one sync: the snapshot the two background fetches need. `None` while a sync runs,
+    /// so a second «Jetzt synchronisieren» starts nothing.
     pub fn begin_hub_sync(&mut self, now_epoch_secs: i64) -> Option<HubSyncStart> {
+        if self.hub_sync_running() {
+            return None;
+        }
+        self.hub_sync = HubSync {
+            calendar_pending: true,
+            mail_pending: true,
+        };
         Some(HubSyncStart {
             now_epoch_secs,
             calendar_sources: self.config.calendar_sources.clone(),
             address_book_sources: self.config.address_book_sources.clone(),
             mail_sources: self.config.mail_sources.clone(),
         })
+    }
+
+    /// A sync runs until its calendar result and its mail result have both landed.
+    pub fn hub_sync_running(&self) -> bool {
+        self.hub_sync.calendar_pending || self.hub_sync.mail_pending
     }
 
     /// The calendar half landed.
@@ -34,11 +54,13 @@ impl HubController {
         errors: Vec<SourceSyncError>,
         now_epoch_secs: i64,
     ) -> Result<SyncReport, StoreError> {
+        self.hub_sync.calendar_pending = false;
         self.apply_fetched_sync(events, synced_sources, errors, now_epoch_secs)
     }
 
     /// The mail half landed: ingest it into the **Person** index.
     pub fn apply_mail_sync(&mut self, fetched: xbabel_mail::FetchedPersonMail, _now_epoch_secs: i64) {
+        self.hub_sync.mail_pending = false;
         let live: HashSet<String> = fetched
             .address_books
             .iter()

@@ -150,3 +150,22 @@ fn the_calendar_result_applies_while_the_mail_fetch_holds() {
 
     assert_eq!(personen_names(&syncing.hub), vec!["Ada Lovelace"]);
 }
+
+#[test]
+fn a_second_sync_while_either_half_runs_starts_nothing() {
+    let mut syncing = hub_with_calendar_book_and_inbox();
+    let start = syncing.hub.begin_hub_sync(NOW).expect("sync starts");
+    let held_mail = fetch_mail(&mut syncing.hub, &start);
+
+    assert!(syncing.hub.begin_hub_sync(NOW + 1).is_none());
+    syncing.hub.apply_mail_sync(held_mail, NOW);
+    assert!(syncing.hub.hub_sync_running());
+    assert!(syncing.hub.begin_hub_sync(NOW + 2).is_none());
+    syncing
+        .hub
+        .apply_calendar_sync(Vec::new(), 1, Vec::new(), NOW)
+        .expect("calendar result");
+
+    assert!(!syncing.hub.hub_sync_running());
+    assert!(syncing.hub.begin_hub_sync(NOW + 3).is_some());
+}
