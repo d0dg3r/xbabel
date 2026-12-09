@@ -436,78 +436,19 @@ impl HubStore for SqliteHubStore {
     }
 
     fn upsert_unified_event(&mut self, event: &UnifiedEvent) -> Result<(), StoreError> {
-        let accounts_json = serde_json::to_string(&event.source_accounts)
-            .map_err(|err| StoreError::new(format!("serialize accounts failed: {err}")))?;
-        let links_json = serde_json::to_string(&event.meeting_links)
-            .map_err(|err| StoreError::new(format!("serialize links failed: {err}")))?;
-        let source_ids_json = serde_json::to_string(&event.source_ids)
-            .map_err(|err| StoreError::new(format!("serialize source_ids failed: {err}")))?;
-        let rsvp_status_json = event
-            .rsvp_status
-            .map(|r| serde_json::to_string(&r))
-            .transpose()
-            .map_err(|err| StoreError::new(format!("serialize rsvp failed: {err}")))?;
+        upsert_event_on(&self.conn, event)
+    }
 
-        self.conn
-            .execute(
-                "INSERT INTO unified_events (
-                    id, ical_uid, title, start_epoch_secs, end_epoch_secs,
-                    source_accounts_json, meeting_links_json,
-                    all_day_date, all_day_end_date, description, location,
-                    source_ids_json, read_only, rsvp_status_json, remote_href, etag
-                 ) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14, ?15, ?16)
-                 ON CONFLICT(id) DO UPDATE SET
-                    ical_uid = excluded.ical_uid,
-                    title = excluded.title,
-                    start_epoch_secs = excluded.start_epoch_secs,
-                    end_epoch_secs = excluded.end_epoch_secs,
-                    source_accounts_json = excluded.source_accounts_json,
-                    meeting_links_json = excluded.meeting_links_json,
-                    all_day_date = excluded.all_day_date,
-                    all_day_end_date = excluded.all_day_end_date,
-                    description = excluded.description,
-                    location = excluded.location,
-                    source_ids_json = excluded.source_ids_json,
-                    read_only = excluded.read_only,
-                    rsvp_status_json = excluded.rsvp_status_json,
-                    remote_href = excluded.remote_href,
-                    etag = excluded.etag",
-                params![
-                    event.id,
-                    event.ical_uid,
-                    event.title,
-                    event.start_epoch_secs,
-                    event.end_epoch_secs,
-                    accounts_json,
-                    links_json,
-                    event.all_day_date,
-                    event.all_day_end_date,
-                    event.description,
-                    event.location,
-                    source_ids_json,
-                    i64::from(event.read_only),
-                    rsvp_status_json,
-                    event.remote_href,
-                    event.etag,
-                ],
-            )
-            .map_err(|err| StoreError::new(format!("upsert event failed: {err}")))?;
-
-        self.conn
-            .execute(
-                "DELETE FROM events_fts WHERE event_id = ?1",
-                params![event.id],
-            )
-            .map_err(|err| StoreError::new(format!("delete stale fts row failed: {err}")))?;
-
-        self.conn
-            .execute(
-                "INSERT INTO events_fts (event_id, title) VALUES (?1, ?2)",
-                params![event.id, event.title],
-            )
-            .map_err(|err| StoreError::new(format!("insert fts row failed: {err}")))?;
-
-        Ok(())
+    fn upsert_unified_events(&mut self, events: &[UnifiedEvent]) -> Result<(), StoreError> {
+        let tx = self
+            .conn
+            .transaction()
+            .map_err(|err| StoreError::new(format!("begin event batch tx failed: {err}")))?;
+        for event in events {
+            upsert_event_on(&tx, event)?;
+        }
+        tx.commit()
+            .map_err(|err| StoreError::new(format!("commit event batch failed: {err}")))
     }
 
     fn list_events_in_range(
@@ -1070,4 +1011,77 @@ fn row_to_event(row: &rusqlite::Row<'_>) -> rusqlite::Result<UnifiedEvent> {
         remote_href: row.get(14)?,
         etag: row.get(15)?,
     })
+}
+
+/// Write one **UnifiedEvent** row and its FTS row on `conn` (a connection or an open transaction).
+fn upsert_event_on(conn: &Connection, event: &UnifiedEvent) -> Result<(), StoreError> {
+    let accounts_json = serde_json::to_string(&event.source_accounts)
+        .map_err(|err| StoreError::new(format!("serialize accounts failed: {err}")))?;
+    let links_json = serde_json::to_string(&event.meeting_links)
+        .map_err(|err| StoreError::new(format!("serialize links failed: {err}")))?;
+    let source_ids_json = serde_json::to_string(&event.source_ids)
+        .map_err(|err| StoreError::new(format!("serialize source_ids failed: {err}")))?;
+    let rsvp_status_json = event
+        .rsvp_status
+        .map(|r| serde_json::to_string(&r))
+        .transpose()
+        .map_err(|err| StoreError::new(format!("serialize rsvp failed: {err}")))?;
+
+    conn.execute(
+        "INSERT INTO unified_events (
+                id, ical_uid, title, start_epoch_secs, end_epoch_secs,
+                source_accounts_json, meeting_links_json,
+                all_day_date, all_day_end_date, description, location,
+                source_ids_json, read_only, rsvp_status_json, remote_href, etag
+             ) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14, ?15, ?16)
+             ON CONFLICT(id) DO UPDATE SET
+                ical_uid = excluded.ical_uid,
+                title = excluded.title,
+                start_epoch_secs = excluded.start_epoch_secs,
+                end_epoch_secs = excluded.end_epoch_secs,
+                source_accounts_json = excluded.source_accounts_json,
+                meeting_links_json = excluded.meeting_links_json,
+                all_day_date = excluded.all_day_date,
+                all_day_end_date = excluded.all_day_end_date,
+                description = excluded.description,
+                location = excluded.location,
+                source_ids_json = excluded.source_ids_json,
+                read_only = excluded.read_only,
+                rsvp_status_json = excluded.rsvp_status_json,
+                remote_href = excluded.remote_href,
+                etag = excluded.etag",
+        params![
+            event.id,
+            event.ical_uid,
+            event.title,
+            event.start_epoch_secs,
+            event.end_epoch_secs,
+            accounts_json,
+            links_json,
+            event.all_day_date,
+            event.all_day_end_date,
+            event.description,
+            event.location,
+            source_ids_json,
+            i64::from(event.read_only),
+            rsvp_status_json,
+            event.remote_href,
+            event.etag,
+        ],
+    )
+    .map_err(|err| StoreError::new(format!("upsert event failed: {err}")))?;
+
+    conn.execute(
+        "DELETE FROM events_fts WHERE event_id = ?1",
+        params![event.id],
+    )
+    .map_err(|err| StoreError::new(format!("delete stale fts row failed: {err}")))?;
+
+    conn.execute(
+        "INSERT INTO events_fts (event_id, title) VALUES (?1, ?2)",
+        params![event.id, event.title],
+    )
+    .map_err(|err| StoreError::new(format!("insert fts row failed: {err}")))?;
+
+    Ok(())
 }
