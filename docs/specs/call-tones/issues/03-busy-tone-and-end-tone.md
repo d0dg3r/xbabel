@@ -2,9 +2,9 @@
 
 **What to build:** An outgoing **Call** that never connects and ends as declined, unavailable, or unanswered plays the busy tone (425 Hz, 0.5 s on, 0.5 s off, three cycles). An outgoing **Call** the user cancels stays silent. Every connected **Call** that ends, whoever hung up and for whatever reason, plays the end tone (three short 425 Hz pips). The end tone plays on the speaker chosen during the **Call**, if the user switched. A new **Call** stops a tone that is still playing. Today the Teams Org mapping ends a placed or connected **Call** with a bare `CallState::Ended`, so the **Provider** contract first gains its `CallEndKind`. See [spec](../spec.md).
 
-**Blocked by:** 01. Shares `call_tones.rs` and `call_media.rs` with 02, so it runs after 02.
+**Blocked by:** 01. Shares `call_sounds.rs` and `call_media.rs` with 02, so it runs after 02.
 
-**Touches:** `crates/xbabel-app/src/controller/call_tones.rs`, `crates/xbabel-app/src/controller/chats/call_media.rs`, `crates/xbabel-core/src/domain.rs`, the Teams Org call mapping (`crates/xbabel-teams/src/org_call.rs` is frozen at its ceiling, so new mapping code goes in a sibling module)
+**Touches:** `crates/xbabel-app/src/controller/call_sounds.rs`, `crates/xbabel-app/src/controller/chats/call_media.rs`, `crates/xbabel-core/src/domain.rs`, the Teams Org call mapping (`crates/xbabel-teams/src/org_call.rs` is frozen at its ceiling, so new mapping code goes in a sibling module)
 
 **Status:** ready-for-human
 

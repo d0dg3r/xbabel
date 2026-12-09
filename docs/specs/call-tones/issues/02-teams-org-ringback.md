@@ -2,9 +2,9 @@
 
 **What to build:** When the user places a Teams Org **Call** and the other side rings, the **Hub** plays the ringback (425 Hz, 1 s on, 4 s off) on the **Call**'s speaker until the **Call** connects or ends. The ringback starts on `Ringing`, not on `Calling`. The Teams engine withholds `Ringing` when the provisional answer says `noRingBack`, so in that case the **Hub** stays quiet without a new contract value. A meeting sends no progress and gets no ringback. See [spec](../spec.md).
 
-**Blocked by:** 01. Shares `call_tones.rs` and `call_media.rs` with 03, so they run one at a time.
+**Blocked by:** 01. Shares `call_sounds.rs` and `call_media.rs` with 03, so they run one at a time.
 
-**Touches:** `crates/xbabel-app/src/controller/call_tones.rs`, `crates/xbabel-app/src/controller/chats/call_media.rs`
+**Touches:** `crates/xbabel-app/src/controller/call_sounds.rs`, `crates/xbabel-app/src/controller/chats/call_media.rs`
 
 **Status:** ready-for-human
 

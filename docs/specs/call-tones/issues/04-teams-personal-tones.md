@@ -4,7 +4,7 @@
 
 **Blocked by:** 02, 03
 
-**Touches:** `crates/xbabel-app/src/controller/call_tones.rs`, `crates/xbabel-teams/src/personal_call.rs` (only if the end kind is missing)
+**Touches:** `crates/xbabel-app/src/controller/call_sounds.rs`, `crates/xbabel-teams/src/personal_call.rs` (only if the end kind is missing)
 
 **Status:** ready-for-human
 
