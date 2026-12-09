@@ -4,10 +4,10 @@
 
 **Blocked by:** None (start after the review-fix branch is merged: it unifies the monogram rule)
 
-**Status:** claimed
+**Status:** done
 
 **Touches:** `crates/xbabel-app/src/controller/today.rs`, `crates/xbabel-app/src/controller/chats/chat_list.rs` (share `conversation_row_title`), `crates/xbabel-app/src/ui_calendar/today.rs`
 
-- [ ] **Hub** (Today unread title): a nameless **Conversation** in `today_unread_column()` carries its **Participant** names, or «Unbenannter Chat» / «Untitled chat» with none — the same string the Groups list shows for it.
-- [ ] **Hub** (Today unread avatar): the row's monogram is derived from that title, never empty.
-- [ ] `./scripts/check-agent-guardrails.sh` and `./scripts/quality-gate.sh` are green.
+- [x] **Hub** (Today unread title): a nameless **Conversation** in `today_unread_column()` carries its **Participant** names, or «Unbenannter Chat» / «Untitled chat» with none — the same string the Groups list shows for it.
+- [x] **Hub** (Today unread avatar): the row's monogram is derived from that title, never empty.
+- [x] `./scripts/check-agent-guardrails.sh` and `./scripts/quality-gate.sh` are green.
