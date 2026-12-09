@@ -12,6 +12,8 @@ use xbabel_transcribe::{ProgressSink, TranscriptModel};
 pub(crate) struct TapLog {
     pub(crate) on: bool,
     pub(crate) samples: Vec<i16>,
+    /// The tap reached its four-hour cap.
+    pub(crate) full: bool,
 }
 
 pub(crate) struct StandInTap(Arc<Mutex<TapLog>>);
@@ -31,6 +33,10 @@ impl CallAudioTap for StandInTap {
 
     fn position_ms(&self) -> u64 {
         self.0.lock().unwrap().samples.len() as u64 / 16
+    }
+
+    fn reached_cap(&self) -> bool {
+        self.0.lock().unwrap().full
     }
 }
 

@@ -111,16 +111,23 @@ impl HubController {
         {
             return None;
         }
-        let running = self.call_transcripts.capture.is_some();
-        if !running && self.transcript_model_status(self.transcript_model()) != ModelStatus::Ready {
+        let capturing = self.call_transcripts.capture.is_some();
+        if !capturing && self.transcript_model_status(self.transcript_model()) != ModelStatus::Ready
+        {
             return None;
         }
-        let label = if running {
+        // At the four-hour cap the tap stopped by itself: nothing is captured any more, and a
+        // click writes what was captured.
+        let capped = capturing && self.call_transcripts.tap.reached_cap();
+        let running = capturing && !capped;
+        let label = if capped {
+            self.call_transcript_cap_label()
+        } else if running {
             self.call_transcript_running_label()
         } else {
             self.call_transcript_start_label()
         };
-        let whole_call_label = (!running && self.transcript_has_remote_participants())
+        let whole_call_label = (!capturing && self.transcript_has_remote_participants())
             .then(|| self.call_transcript_whole_call_label().into());
         Some(CallTranscriptControl {
             label: label.into(),

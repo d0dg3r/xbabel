@@ -20,6 +20,14 @@ impl HubController {
         }
     }
 
+    /// The cockpit control once the tap stopped at its four-hour cap.
+    pub(crate) fn call_transcript_cap_label(&self) -> &'static str {
+        match self.interface_language {
+            InterfaceLanguage::German => "Transkript: 4-Stunden-Grenze erreicht",
+            InterfaceLanguage::English => "Transcript: 4-hour limit reached",
+        }
+    }
+
     /// Progress of the speech run after the **Call**.
     pub(crate) fn call_transcript_progress_label(&self, percent: u8) -> String {
         match self.interface_language {

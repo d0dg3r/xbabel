@@ -26,6 +26,19 @@ fn choosing_transkript_starts_the_microphone_tap_and_shows_transkript_laeuft() {
 }
 
 #[test]
+fn at_the_four_hour_cap_the_control_shows_the_cap_instead_of_transkript_laeuft() {
+    let mut call = in_call(ungated());
+    call.hub.toggle_call_transcript();
+    call.tap.lock().unwrap().full = true;
+    assert_eq!(
+        call.hub
+            .call_transcript_control()
+            .map(|control| control.label),
+        Some("Transkript: 4-Stunden-Grenze erreicht".to_string())
+    );
+}
+
+#[test]
 fn after_the_call_the_stored_transcript_lists_ich_lines_at_the_conversation() {
     let mut call = in_call(ungated());
     speak_and_hang_up(&mut call);
