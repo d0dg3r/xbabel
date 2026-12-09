@@ -43,3 +43,35 @@ fn switch_off_at_rest_sits_on_the_active_elevation_with_a_secondary_thumb() {
     assert_eq!(paint.border, SurfaceColor::Wash(0xFFFF_FF17));
     assert_eq!(paint.focus_ring, None);
 }
+
+#[test]
+fn segmented_control_is_26px_high_on_a_recessed_track_inset_2px() {
+    let geometry = segmented_geometry();
+    assert_eq!(geometry.height_px, 26);
+    assert_eq!(geometry.track_inset_px, 2);
+    assert_eq!(geometry.segment_padding_x_px, 10);
+    assert_eq!(geometry.track_radius_px, 7);
+    assert_eq!(geometry.segment_radius_px, 5);
+    let track = segmented_track_paint();
+    assert_eq!(track.background, SurfaceColor::Opaque(0x0E_11_16));
+    assert_eq!(track.border, SurfaceColor::Wash(0xFFFF_FF0E));
+}
+
+#[test]
+fn segmented_active_segment_is_raised_primary_medium_text() {
+    let paint = segment_paint(NavigationState::Active);
+    assert_eq!(paint.background, Some(SurfaceColor::Opaque(0x24_2B_38)));
+    assert_eq!(paint.border, Some(SurfaceColor::Wash(0xFFFF_FF17)));
+    assert_eq!(paint.text, SurfaceColor::Opaque(0xF3_F5_F8));
+    assert_eq!(paint.weight, 500);
+}
+
+#[test]
+fn segmented_inactive_segment_sits_on_the_track_with_secondary_text_and_a_hover_wash() {
+    let paint = segment_paint(NavigationState::Inactive);
+    assert_eq!(paint.background, None);
+    assert_eq!(paint.border, None);
+    assert_eq!(paint.hover_background, Some(SurfaceColor::Wash(0xFFFF_FF0D)));
+    assert_eq!(paint.text, SurfaceColor::Opaque(0x9B_A3_B0));
+    assert_eq!(paint.weight, 400);
+}
