@@ -24,6 +24,7 @@ pub use imap_mail::{
     parse_imap_envelope_addrs,
 };
 pub use sync::{
-    MailSyncError, MailSyncReport, sync_address_book_sources, sync_carddav_with_fake,
+    FetchedAddressBook, FetchedMailbox, FetchedPersonMail, MailSyncError, MailSyncReport,
+    fetch_person_mail, ingest_person_mail, sync_address_book_sources, sync_carddav_with_fake,
     sync_mail_sources,
 };

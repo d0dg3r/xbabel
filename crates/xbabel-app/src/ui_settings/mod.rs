@@ -180,69 +180,80 @@ impl XbabelHubView {
                     ),
             )
     }
+    /// One sync: the calendar fetch and the mail fetch run side by side in the background.
+    /// The Hub applies each result when it lands and counts the sync as running until both
+    /// have landed.
     pub(crate) fn trigger_sync(&mut self, cx: &mut Context<Self>) {
-        if self.sync_in_flight {
+        let Some(start) = self.hub.begin_hub_sync(Utc::now().timestamp()) else {
             return;
-        }
-        self.sync_in_flight = true;
+        };
         self.hub.refresh_teams_graph_tokens();
-        let config_snapshot: HubConfig = self.hub.config().clone();
-        let now_secs = Utc::now().timestamp();
+        let now_secs = start.now_epoch_secs;
+        let calendar_sources = start.calendar_sources;
+        let address_book_sources = start.address_book_sources;
+        let mail_sources = start.mail_sources;
 
         cx.spawn(async move |this, cx| {
-            let first = cx
+            let fetched = cx
                 .background_executor()
-                .spawn({
-                    let config_snapshot = config_snapshot.clone();
-                    async move {
-                        let secrets = OsKeyringSecretStore;
-                        let _ = &secrets as &dyn SecretStore;
-                        fetch_all_enabled_sources(
-                            &config_snapshot.calendar_sources,
-                            &secrets,
-                            now_secs,
-                        )
-                    }
+                .spawn(async move {
+                    let secrets = OsKeyringSecretStore;
+                    xbabel_mail::fetch_person_mail(
+                        &address_book_sources,
+                        &mail_sources,
+                        &secrets,
+                        now_secs,
+                        None,
+                        None,
+                    )
                 })
                 .await;
-
-            let renewed = this
-                .update(cx, |view, _cx| {
-                    view.hub
-                        .renew_graph_tokens_after_outlook_lifetime_errors(&first.2)
-                })
-                .unwrap_or(0);
-
-            let (events, synced, errors) = if renewed > 0 {
-                cx.background_executor()
-                    .spawn(async move {
-                        let secrets = OsKeyringSecretStore;
-                        let _ = &secrets as &dyn SecretStore;
-                        fetch_all_enabled_sources(
-                            &config_snapshot.calendar_sources,
-                            &secrets,
-                            now_secs,
-                        )
-                    })
-                    .await
-            } else {
-                first
-            };
-
             let _ = this.update(cx, |view, cx| {
-                view.sync_in_flight = false;
+                if let Some(notice) = view.hub.apply_mail_sync(fetched, now_secs) {
+                    view.onboarding_status = Some(onboarding_notice(notice, false));
+                }
+                cx.notify();
+            });
+        })
+        .detach();
+
+        cx.spawn(async move |this, cx| {
+            let (events, synced, errors) = cx
+                .background_executor()
+                .spawn(async move {
+                    let secrets = OsKeyringSecretStore;
+                    fetch_all_enabled_sources(&calendar_sources, &secrets, now_secs)
+                })
+                .await;
+            let _ = this.update(cx, |view, cx| {
                 let _ = view
                     .hub
-                    .apply_fetched_sync(events, synced, errors, now_secs);
-                let mail_report = view.hub.sync_person_mail_now(now_secs);
-                if !mail_report.errors.is_empty() {
-                    let first = &mail_report.errors[0];
-                    view.onboarding_status = Some(onboarding_notice(
-                        view.hub
-                            .settings_mail_sync_notice(&first.message, &first.source_name),
-                        false,
-                    ));
-                }
+                    .apply_calendar_sync(events, synced, errors, now_secs);
+                view.poll_and_notify_reminders(cx);
+                cx.notify();
+            });
+        })
+        .detach();
+    }
+
+    /// After a token renewal: fetches the due Outlook **CalendarSource**s again in the
+    /// background and hands the result to the Hub.
+    pub(crate) fn start_calendar_refetch(&mut self, cx: &mut Context<Self>) {
+        let Some(refetch) = self.hub.take_calendar_refetch() else {
+            return;
+        };
+        let sources = refetch.sources.clone();
+        let now_secs = Utc::now().timestamp();
+        cx.spawn(async move |this, cx| {
+            let (events, _synced, errors) = cx
+                .background_executor()
+                .spawn(async move {
+                    let secrets = OsKeyringSecretStore;
+                    fetch_all_enabled_sources(&sources, &secrets, now_secs)
+                })
+                .await;
+            let _ = this.update(cx, |view, cx| {
+                let _ = view.hub.apply_calendar_refetch(refetch, events, errors);
                 view.poll_and_notify_reminders(cx);
                 cx.notify();
             });

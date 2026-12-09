@@ -293,6 +293,8 @@ pub struct HubController {
     /// The user's Presence pick after at least one Account accepted it.
     /// Absent when the mark follows what the publishing Accounts report.
     presence_choice: Option<PresenceStatus>,
+    /// The tray choice still being published in the background.
+    presence_choice_round: chats::PresenceChoiceRound,
     /// Local hour captured when the current Call started ringing.
     ringing_local_hour: Option<u8>,
     incoming_offer: Option<(AccountId, xbabel_core::IncomingCallOffer)>,
@@ -344,6 +346,9 @@ pub struct HubController {
     event_editor_prefill: Option<EventEditorPrefill>,
     last_sync_epoch_secs: Option<i64>,
     last_mail_sync_epoch_secs: Option<i64>,
+    /// Which half of the running sync (calendar, mail) has not landed yet.
+    hub_sync: hub_sync::HubSync,
+    outlook_token_renewal: outlook_token_renewal::OutlookTokenRenewal,
     last_sync_errors: Vec<SourceSyncError>,
     /// Google **Account**s whose grant Google refused, with the sync time of that refusal.
     expired_google_sessions: HashMap<AccountId, i64>,
@@ -439,11 +444,13 @@ mod google_session;
 pub use frame::TopbarLivePill;
 mod hub_backup;
 mod hub_call_devices;
+mod hub_sync;
 mod hub_text_size;
 mod interface_language;
 mod jitsi_meeting;
 pub use jitsi_meeting::{JitsiJoinPrompt, JitsiJoinWait, jitsi_hub_account_id};
 mod notification_sound;
+mod outlook_token_renewal;
 mod palette;
 mod people;
 mod people_list_view;
@@ -614,6 +621,7 @@ impl HubController {
             presence_clock: 0,
             presence_before_call: chats::PresenceBeforeCall::NoCall,
             presence_choice: None,
+            presence_choice_round: chats::PresenceChoiceRound::default(),
             ringing_local_hour: None,
             incoming_offer: None,
             live_ports: HashMap::new(),
@@ -650,6 +658,8 @@ impl HubController {
             event_editor_prefill: None,
             last_sync_epoch_secs: None,
             last_mail_sync_epoch_secs: None,
+            hub_sync: hub_sync::HubSync::default(),
+            outlook_token_renewal: outlook_token_renewal::OutlookTokenRenewal::default(),
             last_sync_errors: Vec::new(),
             expired_google_sessions: HashMap::new(),
             person_mail_index: PersonMailIndex::default(),

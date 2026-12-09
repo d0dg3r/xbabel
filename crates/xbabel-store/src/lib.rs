@@ -115,6 +115,8 @@ pub trait HubStore: DraftStore + NewsStore {
     fn upsert_channel(&mut self, channel: &ChannelSummary) -> Result<(), StoreError>;
     fn list_channels(&self) -> Result<Vec<ChannelSummary>, StoreError>;
     fn upsert_unified_event(&mut self, event: &UnifiedEvent) -> Result<(), StoreError>;
+    /// Upsert every **UnifiedEvent** of one calendar sync in one transaction: all or none.
+    fn upsert_unified_events(&mut self, events: &[UnifiedEvent]) -> Result<(), StoreError>;
     fn list_events_in_range(
         &self,
         from_epoch_secs: i64,

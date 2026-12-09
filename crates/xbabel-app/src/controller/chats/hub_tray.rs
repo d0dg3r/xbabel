@@ -303,6 +303,8 @@ impl HubController {
         agreed
     }
 
+    /// Shows `choice` at once and starts one background publish per publishing Account.
+    /// The answers land on a later tick in `take_presence_choice_answers`.
     fn publish_presence_choice(&mut self, choice: PresenceStatus) -> Result<(), ProviderError> {
         let targets: Vec<AccountId> = self
             .presence_providers
@@ -310,32 +312,84 @@ impl HubController {
             .filter(|provider| self.account_publishes_presence(provider.as_ref()))
             .map(|provider| provider.account_id().clone())
             .collect();
-        let mut accepted = 0usize;
-        let mut rejected = Vec::new();
-        for account_id in targets {
-            let label = self.account_display_name(&account_id);
-            let result = self
-                .presence_providers
-                .iter_mut()
-                .find(|provider| provider.account_id() == &account_id)
-                .map(|provider| provider.accept_presence_choice(choice));
-            match result {
-                Some(Ok(())) => accepted += 1,
-                Some(Err(_)) => rejected.push(label),
-                None => {}
+        if targets.is_empty() {
+            self.chat_error = None;
+            return Ok(());
+        }
+        let round = &mut self.presence_choice_round;
+        round.sequence += 1;
+        round.awaiting = targets;
+        round.accepted = 0;
+        round.rejected.clear();
+        let sequence = round.sequence;
+        self.presence_choice = Some(choice);
+        for provider in &mut self.presence_providers {
+            if self
+                .presence_choice_round
+                .awaiting
+                .contains(provider.account_id())
+            {
+                provider.begin_presence_choice(choice, sequence);
             }
         }
-        if accepted > 0 {
-            self.presence_choice = Some(choice);
-        } else if !rejected.is_empty() {
+        self.take_presence_choice_answers();
+        Ok(())
+    }
+
+    /// Every tick: the answers to the tray choice that finished in the background. Never waits.
+    /// Once every publishing Account answered or detached, at least one accept keeps the
+    /// choice; no accept clears it, and rejecting Accounts are named. Answers of an older
+    /// choice are dropped.
+    /// `true` when the choice settled.
+    pub(crate) fn take_presence_choice_answers(&mut self) -> bool {
+        let answers: Vec<(AccountId, u64, Result<(), ProviderError>)> = self
+            .presence_providers
+            .iter_mut()
+            .filter_map(|provider| {
+                let (sequence, answer) = provider.take_presence_choice()?;
+                Some((provider.account_id().clone(), sequence, answer))
+            })
+            .collect();
+        if self.presence_choice_round.awaiting.is_empty() {
+            return false;
+        }
+        for (account_id, sequence, answer) in answers {
+            let round = &self.presence_choice_round;
+            if sequence != round.sequence || !round.awaiting.contains(&account_id) {
+                continue;
+            }
+            let round = &mut self.presence_choice_round;
+            round.awaiting.retain(|awaiting| awaiting != &account_id);
+            match answer {
+                Ok(()) => round.accepted += 1,
+                Err(_) => round.rejected.push(account_id),
+            }
+        }
+        let providers = &self.presence_providers;
+        self.presence_choice_round.awaiting.retain(|awaiting| {
+            providers
+                .iter()
+                .any(|provider| provider.account_id() == awaiting)
+        });
+        if !self.presence_choice_round.awaiting.is_empty() {
+            return false;
+        }
+        let mut rejecting = std::mem::take(&mut self.presence_choice_round.rejected);
+        let accounts = &self.config.accounts;
+        rejecting.sort_by_key(|id| accounts.iter().position(|account| &account.id == id));
+        let rejected: Vec<String> = rejecting
+            .iter()
+            .map(|id| self.account_display_name(id))
+            .collect();
+        if self.presence_choice_round.accepted == 0 {
             self.presence_choice = None;
         }
-        if rejected.is_empty() {
-            self.chat_error = None;
+        self.chat_error = if rejected.is_empty() {
+            None
         } else {
-            self.chat_error = Some(self.presence_choice_rejected_source(&rejected));
-        }
-        Ok(())
+            Some(self.presence_choice_rejected_source(&rejected))
+        };
+        true
     }
 
     fn presence_choice_rejected_source(&self, labels: &[String]) -> String {
