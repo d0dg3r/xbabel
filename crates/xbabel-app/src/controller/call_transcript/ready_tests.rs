@@ -2,7 +2,6 @@
 //! notification switch and **QuietHours**.
 
 use super::fixture::*;
-use super::*;
 
 /// The **Call** is over and its **Transcript** stored.
 fn written(call: &mut InCall) {

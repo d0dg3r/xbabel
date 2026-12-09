@@ -485,7 +485,6 @@ fn transcribe_sides(
 mod consent;
 mod ready;
 pub use consent::TranscriptConsentView;
-pub use ready::TranscriptReadyNotice;
 #[cfg(test)]
 pub(crate) mod fixture;
 #[cfg(test)]

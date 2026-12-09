@@ -759,6 +759,10 @@ mod tests {
                     SettingsArea::Transcription,
                     Some(SettingsField::TranscriptionLanguage)
                 ),
+                (
+                    SettingsArea::Transcription,
+                    Some(SettingsField::TranscriptionRequestLanguage)
+                ),
             ]
         );
     }
