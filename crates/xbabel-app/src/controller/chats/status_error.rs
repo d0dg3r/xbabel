@@ -32,7 +32,7 @@ pub(in crate::controller) struct StatusErrorOrigin {
 impl HubController {
     /// Calls and Chats show a directory search failure ahead of an inbox error.
     pub fn shown_status_error(&self) -> Option<String> {
-        if self.directory_search_error.is_some() {
+        if self.directory_search_error().is_some() {
             let provider =
                 self.status_error_provider(self.status_error_origin.directory_account.as_ref());
             return Some(
