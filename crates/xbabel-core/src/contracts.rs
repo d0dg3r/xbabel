@@ -570,6 +570,11 @@ pub trait PresenceProvider {
 
     /// Keep the own Presence that a finished background read found. Never waits.
     /// `true` when a read finished since the last take. The default has no background read.
+    ///
+    /// Only the Teams Org **Account** reads its own Presence in the background today. The
+    /// method still sits on the shared contract because the Hub holds every **Presence**
+    /// provider as `dyn PresenceProvider` and takes the answers on its tick without knowing
+    /// the provider kind; a downcast or a second Org-only list would split that one loop.
     fn take_own_presence(&mut self) -> bool {
         false
     }
