@@ -15,23 +15,27 @@ source "$ROOT/scripts/lib/teams-engine-name-ban.sh"
 # shellcheck source=scripts/lib/teams-engine-clone-only.sh
 source "$ROOT/scripts/lib/teams-engine-clone-only.sh"
 
+# Eigenes Temp-Verzeichnis pro Lauf: parallele Läufe (zwei Worktrees) teilen keine Dateien.
+GUARD_TMP="$(mktemp -d "${TMPDIR:-/tmp}/xbabel-guard.XXXXXX")"
+trap 'rm -rf "$GUARD_TMP"' EXIT
+
 fail=0
 
 echo "[guardrails] glossary-banned identifiers (core domain + teams library src)"
 # Conversation/Channel stand-ins in domain/contracts and library Provider impls.
 if rg -n --glob '*.rs' -e '\bthread_id\b' \
   crates/xbabel-core/src \
-  >/tmp/xbabel-guard-core.txt 2>/dev/null; then
+  >"$GUARD_TMP"/core.txt 2>/dev/null; then
   echo "Banned thread_id in xbabel-core/src (use conversation_or_channel_id / ConversationId):" >&2
-  cat /tmp/xbabel-guard-core.txt >&2
+  cat "$GUARD_TMP"/core.txt >&2
   fail=1
 fi
 
 if rg -n --glob '*.rs' -e '\b(with_thread|load_thread)\b|threads:\s*HashMap|\bfn threads\b' \
   crates/xbabel-teams/src \
-  >/tmp/xbabel-guard-teams.txt 2>/dev/null; then
+  >"$GUARD_TMP"/teams.txt 2>/dev/null; then
   echo "Banned thread* API shape in xbabel-teams/src:" >&2
-  cat /tmp/xbabel-guard-teams.txt >&2
+  cat "$GUARD_TMP"/teams.txt >&2
   fail=1
 fi
 
@@ -39,16 +43,16 @@ echo "[guardrails] InterfaceLanguage catalog copy"
 CATALOG="crates/xbabel-app/src/controller/interface_language.rs"
 if [[ -f "$CATALOG" ]]; then
   # Glossary: Conversation, not Thread, in catalog sentences.
-  if rg -n '"[^"]*Thread[^"]*"' "$CATALOG" >/tmp/xbabel-guard-thread.txt 2>/dev/null; then
+  if rg -n '"[^"]*Thread[^"]*"' "$CATALOG" >"$GUARD_TMP"/thread.txt 2>/dev/null; then
     echo "Catalog string says Thread (use Conversation):" >&2
-    cat /tmp/xbabel-guard-thread.txt >&2
+    cat "$GUARD_TMP"/thread.txt >&2
     fail=1
   fi
   # Glossary: DraftProposal. New settings_*draft* methods name the proposal.
   if rg -n 'fn settings_[a-z0-9_]*draft[a-z0-9_]*' "$CATALOG" \
-    | rg -v 'draft_proposal' >/tmp/xbabel-guard-draft.txt 2>/dev/null; then
+    | rg -v 'draft_proposal' >"$GUARD_TMP"/draft.txt 2>/dev/null; then
     echo "Catalog method uses draft without proposal (use DraftProposal):" >&2
-    cat /tmp/xbabel-guard-draft.txt >&2
+    cat "$GUARD_TMP"/draft.txt >&2
     fail=1
   fi
   # The shell path is the seam. A leaf formatter test does not cover it.
@@ -63,9 +67,9 @@ fi
 
 echo "[guardrails] Settings UI uses Hub catalog (no discarded InterfaceLanguage, no prose literals)"
 # Ignoring InterfaceLanguage while claiming bilingual copy ships English-only chrome.
-if rg -n --glob '*.rs' -e 'let _ = language\b' crates/xbabel-app/src >/tmp/xbabel-guard-lang-discard.txt 2>/dev/null; then
+if rg -n --glob '*.rs' -e 'let _ = language\b' crates/xbabel-app/src >"$GUARD_TMP"/lang-discard.txt 2>/dev/null; then
   echo "Discarded InterfaceLanguage parameter (use it or drop the param):" >&2
-  cat /tmp/xbabel-guard-lang-discard.txt >&2
+  cat "$GUARD_TMP"/lang-discard.txt >&2
   fail=1
 fi
 # Any .child("…") literal in a shell file is catalog copy. Known product tokens live in the allowlist.
@@ -76,12 +80,12 @@ if [[ ! -f "$UI_LITERAL_ALLOW" ]]; then
 else
   if rg -n --glob 'ui_*.rs' --glob 'ui_*/*.rs' --glob 'ui_*/*/*.rs' '\.child\("[^"]+"\)' crates/xbabel-app/src \
     | sed -E 's/^([^:]+):[0-9]+:/\1:/' \
-    | sort -u >/tmp/xbabel-guard-ui-literal.txt 2>/dev/null; then
-    grep -v -e '^#' -e '^$' "$UI_LITERAL_ALLOW" | sort -u >/tmp/xbabel-guard-ui-literal-allow.txt
-    comm -13 /tmp/xbabel-guard-ui-literal-allow.txt /tmp/xbabel-guard-ui-literal.txt >/tmp/xbabel-guard-ui-literal-new.txt || true
-    if [[ -s /tmp/xbabel-guard-ui-literal-new.txt ]]; then
+    | sort -u >"$GUARD_TMP"/ui-literal.txt 2>/dev/null; then
+    grep -v -e '^#' -e '^$' "$UI_LITERAL_ALLOW" | sort -u >"$GUARD_TMP"/ui-literal-allow.txt
+    comm -13 "$GUARD_TMP"/ui-literal-allow.txt "$GUARD_TMP"/ui-literal.txt >"$GUARD_TMP"/ui-literal-new.txt || true
+    if [[ -s "$GUARD_TMP"/ui-literal-new.txt ]]; then
       echo "New .child(\"…\") literal in ui_*.rs (route through the Hub catalog, or allowlist a product token):" >&2
-      cat /tmp/xbabel-guard-ui-literal-new.txt >&2
+      cat "$GUARD_TMP"/ui-literal-new.txt >&2
       fail=1
     fi
   fi
@@ -96,12 +100,12 @@ if [[ ! -f "$CLOCK_ALLOW" ]]; then
 else
   rg -n '(Utc|Local)::now\(\)|SystemTime::now\(\)' crates/xbabel-app/src/controller \
     | sed -E 's/^([^:]+):[0-9]+:/\1:/' \
-    | sort -u >/tmp/xbabel-guard-clock.txt 2>/dev/null || true
-  grep -v -e '^#' -e '^$' "$CLOCK_ALLOW" | sort -u >/tmp/xbabel-guard-clock-allow.txt
-  comm -13 /tmp/xbabel-guard-clock-allow.txt /tmp/xbabel-guard-clock.txt >/tmp/xbabel-guard-clock-new.txt || true
-  if [[ -s /tmp/xbabel-guard-clock-new.txt ]]; then
+    | sort -u >"$GUARD_TMP"/clock.txt 2>/dev/null || true
+  grep -v -e '^#' -e '^$' "$CLOCK_ALLOW" | sort -u >"$GUARD_TMP"/clock-allow.txt
+  comm -13 "$GUARD_TMP"/clock-allow.txt "$GUARD_TMP"/clock.txt >"$GUARD_TMP"/clock-new.txt || true
+  if [[ -s "$GUARD_TMP"/clock-new.txt ]]; then
     echo "New wall-clock read in crates/xbabel-app/src/controller (take the time from the data, or pass now in as a parameter):" >&2
-    cat /tmp/xbabel-guard-clock-new.txt >&2
+    cat "$GUARD_TMP"/clock-new.txt >&2
     fail=1
   fi
 fi
@@ -112,15 +116,15 @@ DOCS_THREAD_ALLOW="$ROOT/scripts/guard-allowlists/docs-thread.txt"
 if rg -n -i -e '\bthreads?\b' docs/specs docs/adr \
   | rg -v -e 'threadType' -e 'productThreadType' -e 'threaded' -e 'threading' -e 'get_thread_messages' -e 'thread id' \
   | sed -E 's/^([^:]+):[0-9]+:/\1:/' \
-  | sort -u >/tmp/xbabel-guard-docs-thread.txt 2>/dev/null; then
+  | sort -u >"$GUARD_TMP"/docs-thread.txt 2>/dev/null; then
   if [[ ! -f "$DOCS_THREAD_ALLOW" ]]; then
     echo "Missing $DOCS_THREAD_ALLOW" >&2
     fail=1
   else
-    comm -13 <(sort -u "$DOCS_THREAD_ALLOW") /tmp/xbabel-guard-docs-thread.txt >/tmp/xbabel-guard-docs-thread-new.txt || true
-    if [[ -s /tmp/xbabel-guard-docs-thread-new.txt ]]; then
+    comm -13 <(sort -u "$DOCS_THREAD_ALLOW") "$GUARD_TMP"/docs-thread.txt >"$GUARD_TMP"/docs-thread-new.txt || true
+    if [[ -s "$GUARD_TMP"/docs-thread-new.txt ]]; then
       echo "Casual «thread» in docs/specs or docs/adr (use Conversation or Channel):" >&2
-      cat /tmp/xbabel-guard-docs-thread-new.txt >&2
+      cat "$GUARD_TMP"/docs-thread-new.txt >&2
       fail=1
     fi
   fi
@@ -140,26 +144,26 @@ FAT_PATTERNS=(
 )
 
 for pat in "${FAT_PATTERNS[@]}"; do
-  if rg -n --glob '*.rs' -e "$pat" crates >/tmp/xbabel-guard-fat.txt 2>/dev/null; then
+  if rg -n --glob '*.rs' -e "$pat" crates >"$GUARD_TMP"/fat.txt 2>/dev/null; then
     echo "Fat multi-behavior test matched /$pat/:" >&2
-    cat /tmp/xbabel-guard-fat.txt >&2
+    cat "$GUARD_TMP"/fat.txt >&2
     fail=1
   fi
 done
 
 echo "[guardrails] banned upstream Teams project name (ADR-0021 allowlist)"
-teams_engine_name_ban_hits "$ROOT" >/tmp/xbabel-guard-teams-name.txt
-if [[ -s /tmp/xbabel-guard-teams-name.txt ]]; then
+teams_engine_name_ban_hits "$ROOT" >"$GUARD_TMP"/teams-name.txt
+if [[ -s "$GUARD_TMP"/teams-name.txt ]]; then
   echo "Banned upstream Teams project name strings outside ADR-0021 allowlist:" >&2
-  cat /tmp/xbabel-guard-teams-name.txt >&2
+  cat "$GUARD_TMP"/teams-name.txt >&2
   fail=1
 fi
 
 echo "[guardrails] clone-only Teams Engine (no sibling checkout instructions)"
-teams_engine_clone_only_hits "$ROOT" >/tmp/xbabel-guard-clone-only.txt
-if [[ -s /tmp/xbabel-guard-clone-only.txt ]]; then
+teams_engine_clone_only_hits "$ROOT" >"$GUARD_TMP"/clone-only.txt
+if [[ -s "$GUARD_TMP"/clone-only.txt ]]; then
   echo "Living docs or Hub Cargo.toml still require a sibling Teams library checkout:" >&2
-  cat /tmp/xbabel-guard-clone-only.txt >&2
+  cat "$GUARD_TMP"/clone-only.txt >&2
   fail=1
 fi
 
@@ -175,16 +179,16 @@ fi
 if [[ -n "${dead_base}" && "${dead_base}" != "$(git rev-parse HEAD)" ]]; then
   git diff -U0 "${dead_base}" -- crates/xbabel-app/src/controller \
     | awk '/^\+\+\+ /{next} /^\+[^+]/ && /allow\(dead_code\)/' \
-    >/tmp/xbabel-guard-dead-code.txt || true
-  if [[ -s /tmp/xbabel-guard-dead-code.txt ]]; then
+    >"$GUARD_TMP"/dead-code.txt || true
+  if [[ -s "$GUARD_TMP"/dead-code.txt ]]; then
     echo "New allow(dead_code) in crates/xbabel-app/src/controller (call it from ui_*.rs or main.rs):" >&2
-    cat /tmp/xbabel-guard-dead-code.txt >&2
+    cat "$GUARD_TMP"/dead-code.txt >&2
     fail=1
   fi
 fi
 
 echo "[guardrails] spec still says tickets are not cut"
-: >/tmp/xbabel-guard-uncut.txt
+: >"$GUARD_TMP"/uncut.txt
 for spec in docs/specs/*/spec.md; do
   [[ -f "$spec" ]] || continue
   slug="$(basename "$(dirname "$spec")")"
@@ -195,19 +199,19 @@ for spec in docs/specs/*/spec.md; do
   shopt -u nullglob
   [[ ${#issue_files[@]} -gt 0 ]] || continue
   if rg -q 'Tickets are not cut yet' "$spec"; then
-    echo "${slug}: spec still says tickets are not cut" >>/tmp/xbabel-guard-uncut.txt
+    echo "${slug}: spec still says tickets are not cut" >>"$GUARD_TMP"/uncut.txt
   fi
 done
-if [[ -s /tmp/xbabel-guard-uncut.txt ]]; then
+if [[ -s "$GUARD_TMP"/uncut.txt ]]; then
   echo "Spec still says tickets are not cut after issues/ exists:" >&2
-  cat /tmp/xbabel-guard-uncut.txt >&2
+  cat "$GUARD_TMP"/uncut.txt >&2
   fail=1
 fi
 
 echo "[guardrails] spec ready-for-agent with every ticket done"
 # Frontier map: a finished ticket graph must close the spec Status (docs/agents/issue-tracker.md).
 # ticket/* branches inherit that graph before step 9; the close lands on feat/<slug>.
-: >/tmp/xbabel-guard-stale-spec.txt
+: >"$GUARD_TMP"/stale-spec.txt
 branch="$(git rev-parse --abbrev-ref HEAD 2>/dev/null || true)"
 if [[ "$branch" == ticket/* ]]; then
   echo "[guardrails] stale-spec check waits for the integration branch"
@@ -232,12 +236,12 @@ for spec in docs/specs/*/spec.md; do
     fi
   done
   if [[ "$all_done" -eq 1 ]]; then
-    echo "${slug}: spec is ready-for-agent but every issues/*.md is done" >>/tmp/xbabel-guard-stale-spec.txt
+    echo "${slug}: spec is ready-for-agent but every issues/*.md is done" >>"$GUARD_TMP"/stale-spec.txt
   fi
 done
-if [[ -s /tmp/xbabel-guard-stale-spec.txt ]]; then
+if [[ -s "$GUARD_TMP"/stale-spec.txt ]]; then
   echo "Spec still ready-for-agent after every ticket is done (set Status: done + drop README marker):" >&2
-  cat /tmp/xbabel-guard-stale-spec.txt >&2
+  cat "$GUARD_TMP"/stale-spec.txt >&2
   fail=1
 fi
 fi
@@ -250,13 +254,13 @@ if [[ ! -f "$CEILING_FILE" ]]; then
   echo "Missing $CEILING_FILE" >&2
   fail=1
 else
-  : >/tmp/xbabel-guard-ceilings-seen.txt
-  find crates -name '*.rs' -not -path '*/target/*' | sort >/tmp/xbabel-guard-rs-files.txt
+  : >"$GUARD_TMP"/ceilings-seen.txt
+  find crates -name '*.rs' -not -path '*/target/*' | sort >"$GUARD_TMP"/rs-files.txt
   while IFS= read -r file; do
     lines=$(wc -l <"$file" | tr -d ' ')
     recorded=$(awk -v p="$file" '$1 == p { print $2; exit }' "$CEILING_FILE")
     if [[ -n "$recorded" ]]; then
-      printf '%s\n' "$file" >>/tmp/xbabel-guard-ceilings-seen.txt
+      printf '%s\n' "$file" >>"$GUARD_TMP"/ceilings-seen.txt
       if (( lines <= LIMIT )); then
         echo "$file has $lines lines. Remove its ceiling row (limit is $LIMIT)." >&2
         fail=1
@@ -271,31 +275,31 @@ else
       echo "$file has $lines lines and no ceiling row. Put the behaviour in a sibling under 1200 lines (docs/agents/code-matrix.md)." >&2
       fail=1
     fi
-  done </tmp/xbabel-guard-rs-files.txt
-  awk '$1 !~ /^#/ && NF >= 2 { print $1 }' "$CEILING_FILE" | sort >/tmp/xbabel-guard-ceilings-listed.txt
+  done <"$GUARD_TMP"/rs-files.txt
+  awk '$1 !~ /^#/ && NF >= 2 { print $1 }' "$CEILING_FILE" | sort >"$GUARD_TMP"/ceilings-listed.txt
   while IFS= read -r listed; do
     [[ -n "$listed" ]] || continue
-    if ! grep -qx "$listed" /tmp/xbabel-guard-ceilings-seen.txt; then
+    if ! grep -qx "$listed" "$GUARD_TMP"/ceilings-seen.txt; then
       echo "Ceiling row has no source file: $listed" >&2
       fail=1
     fi
-  done </tmp/xbabel-guard-ceilings-listed.txt
+  done <"$GUARD_TMP"/ceilings-listed.txt
   if git cat-file -e HEAD:"scripts/guard-allowlists/rust-file-ceilings.txt" 2>/dev/null; then
-    git show HEAD:scripts/guard-allowlists/rust-file-ceilings.txt >/tmp/xbabel-guard-ceilings-head.txt
-    awk '$1 !~ /^#/ && NF >= 2 { print $1, $2 }' "$CEILING_FILE" >/tmp/xbabel-guard-ceilings-now.txt
+    git show HEAD:scripts/guard-allowlists/rust-file-ceilings.txt >"$GUARD_TMP"/ceilings-head.txt
+    awk '$1 !~ /^#/ && NF >= 2 { print $1, $2 }' "$CEILING_FILE" >"$GUARD_TMP"/ceilings-now.txt
     while read -r path now; do
       [[ -n "$path" ]] || continue
-      old=$(awk -v p="$path" '$1 == p { print $2; exit }' /tmp/xbabel-guard-ceilings-head.txt)
+      old=$(awk -v p="$path" '$1 == p { print $2; exit }' "$GUARD_TMP"/ceilings-head.txt)
       if [[ -n "$old" && "$now" -gt "$old" ]]; then
         echo "Ceiling for $path rose from $old to $now. Ceilings only shrink." >&2
         fail=1
       fi
-    done </tmp/xbabel-guard-ceilings-now.txt
+    done <"$GUARD_TMP"/ceilings-now.txt
   fi
 fi
 
 echo "[guardrails] docs/FEATURES.md covers every spec in docs/specs/README.md"
-: >/tmp/xbabel-guard-features-missing.txt
+: >"$GUARD_TMP"/features-missing.txt
 if [[ "$branch" == ticket/* ]]; then
   echo "[guardrails] features-index check waits for the integration branch"
 elif [[ ! -f "docs/FEATURES.md" ]]; then
@@ -305,12 +309,12 @@ else
   while IFS= read -r slug; do
     [[ -n "$slug" ]] || continue
     if ! rg -q "specs/${slug}/spec\.md" docs/FEATURES.md; then
-      echo "${slug}: listed in docs/specs/README.md but missing from docs/FEATURES.md" >>/tmp/xbabel-guard-features-missing.txt
+      echo "${slug}: listed in docs/specs/README.md but missing from docs/FEATURES.md" >>"$GUARD_TMP"/features-missing.txt
     fi
   done < <(rg -o '\(([a-z0-9-]+)/spec\.md\)' -r '$1' docs/specs/README.md | sort -u)
-  if [[ -s /tmp/xbabel-guard-features-missing.txt ]]; then
+  if [[ -s "$GUARD_TMP"/features-missing.txt ]]; then
     echo "Spec slug missing from docs/FEATURES.md (update docs/FEATURES.md on spec close):" >&2
-    cat /tmp/xbabel-guard-features-missing.txt >&2
+    cat "$GUARD_TMP"/features-missing.txt >&2
     fail=1
   fi
 fi
