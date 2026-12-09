@@ -117,70 +117,80 @@ impl HubController {
             .iter()
             .find(|provider| provider.account_id() == account_id)
             .is_some_and(|provider| provider.has_older_conversations());
-        if more {
-            self.archive_recheck.insert(account_id.clone());
-        } else {
-            self.archive_recheck.remove(account_id);
+        if !more {
             self.prune_unseen_conversations(account_id);
         }
     }
 
-    fn recheck_finished_archive(&mut self) {
-        let accounts: Vec<AccountId> = self.archive_recheck.iter().cloned().collect();
-        for account_id in accounts {
-            let listed = {
-                let Some(provider) = self
-                    .chat_providers
-                    .iter()
-                    .find(|provider| provider.account_id() == &account_id)
-                else {
-                    self.archive_recheck.remove(&account_id);
-                    self.archive_seen.remove(&account_id);
-                    continue;
-                };
-                provider.load_more_conversations()
-            };
-            match listed {
-                Ok(rows) => {
-                    let hidden: Vec<String> = rows
-                        .iter()
-                        .filter(|chat| self.conversation_is_hidden(chat))
-                        .map(|chat| chat.id.clone())
-                        .collect();
-                    self.drop_conversations(&account_id, &hidden);
-                    if let Some(seen) = self.archive_seen.get_mut(&account_id) {
-                        for chat in &rows {
-                            if chat.kind.is_stored() && !hidden.iter().any(|id| id == &chat.id) {
-                                seen.insert(chat.id.clone());
-                            }
-                        }
-                    }
-                    let keep: Vec<ConversationSummary> = rows
-                        .into_iter()
-                        .filter(|chat| !hidden.iter().any(|id| id == &chat.id))
-                        .collect();
-                    self.append_account_conversations(&account_id, keep);
-                    let more = self
-                        .chat_providers
-                        .iter()
-                        .find(|provider| provider.account_id() == &account_id)
-                        .is_some_and(|provider| provider.has_older_conversations());
-                    if !more {
-                        self.archive_recheck.remove(&account_id);
-                        self.prune_unseen_conversations(&account_id);
-                    }
-                }
-                Err(err) if err.is_gated() => {
-                    self.archive_recheck.remove(&account_id);
-                    self.archive_seen.remove(&account_id);
-                }
-                Err(err) => {
+    /// Start the recheck walk of every finished archive that is due. An inbox refresh only
+    /// renews what the recheck compares against; it does not start one.
+    fn start_due_archive_rechecks(&mut self) {
+        let due: Vec<AccountId> = self
+            .archive_seen
+            .keys()
+            .filter(|account_id| {
+                self.older_pages_complete.contains(*account_id)
+                    && !self.archive_walks.contains_key(*account_id)
+                    && self
+                        .archive_recheck_due
+                        .get(*account_id)
+                        .is_none_or(|tick| *tick <= self.list_ticks)
+            })
+            .cloned()
+            .collect();
+        for account_id in due {
+            self.archive_recheck_due
+                .insert(account_id.clone(), self.list_ticks + ARCHIVE_RECHECK_TICKS);
+            let started = self
+                .chat_providers
+                .iter()
+                .find(|provider| provider.account_id() == &account_id)
+                .is_some_and(|provider| {
+                    provider.has_older_conversations()
+                        && provider.begin_background_archive_walk(ArchiveWalkReach::EveryPage)
+                });
+            if started {
+                self.archive_walks
+                    .insert(account_id, ArchiveWalkPurpose::Recheck);
+            }
+        }
+    }
+
+    /// The recheck walk is back: drop hidden rows, list new ones, prune what it no longer found.
+    fn finish_archive_recheck(
+        &mut self,
+        account_id: AccountId,
+        walked: Result<Vec<ConversationSummary>, ProviderError>,
+    ) {
+        let rows = match walked {
+            Ok(rows) => rows,
+            Err(err) => {
+                if !err.is_gated() {
                     self.chat_error = Some(err.message);
-                    self.archive_recheck.remove(&account_id);
-                    self.archive_seen.remove(&account_id);
+                }
+                self.archive_seen.remove(&account_id);
+                return;
+            }
+        };
+        let hidden: Vec<String> = rows
+            .iter()
+            .filter(|chat| self.conversation_is_hidden(chat))
+            .map(|chat| chat.id.clone())
+            .collect();
+        self.drop_conversations(&account_id, &hidden);
+        if let Some(seen) = self.archive_seen.get_mut(&account_id) {
+            for chat in &rows {
+                if chat.kind.is_stored() && !hidden.iter().any(|id| id == &chat.id) {
+                    seen.insert(chat.id.clone());
                 }
             }
         }
+        let keep: Vec<ConversationSummary> = rows
+            .into_iter()
+            .filter(|chat| !hidden.iter().any(|id| id == &chat.id))
+            .collect();
+        self.append_account_conversations(&account_id, keep);
+        self.prune_unseen_conversations(&account_id);
     }
 
     fn prune_unseen_conversations(&mut self, account_id: &AccountId) {
@@ -220,8 +230,9 @@ impl HubController {
     /// `true` when that ask changed the conversations, so the shell can repaint.
     pub fn ask_conversation_list(&mut self) -> bool {
         let before = self.cached_conversations.len();
+        self.list_ticks += 1;
+        self.start_due_archive_rechecks();
         self.continue_older_conversations();
-        self.recheck_finished_archive();
         self.cached_conversations.len() != before
     }
 
@@ -272,6 +283,7 @@ impl HubController {
             self.archive_walks.remove(&account_id);
             match purpose {
                 ArchiveWalkPurpose::FirstWalk => self.finish_first_walk(account_id, walked),
+                ArchiveWalkPurpose::Recheck => self.finish_archive_recheck(account_id, walked),
             }
         }
     }
@@ -288,6 +300,8 @@ impl HubController {
                 let _ = self
                     .store
                     .mark_conversation_archive_walk_finished(&account_id);
+                self.archive_recheck_due
+                    .insert(account_id.clone(), self.list_ticks + ARCHIVE_RECHECK_TICKS);
                 self.older_pages_complete.insert(account_id);
             }
             Err(err) if err.is_gated() => {}

@@ -259,8 +259,10 @@ pub struct HubController {
     older_pages_complete: HashSet<AccountId>,
     /// Conversation ids on the newest page of each Account. A later newest page drops the ones that left.
     newest_page_ids: HashMap<AccountId, HashSet<String>>,
-    /// Accounts whose finished archive is being checked against a fresh walk.
-    archive_recheck: HashSet<AccountId>,
+    /// Tick at which each Account's finished archive is next checked against a fresh walk.
+    archive_recheck_due: HashMap<AccountId, u64>,
+    /// One-second ticks that asked for the Conversation list since boot.
+    list_ticks: u64,
     /// Conversation ids the fresh walk has already seen for an Account.
     archive_seen: HashMap<AccountId, HashSet<String>>,
     /// Background archive walks started and not taken yet, per Account.
@@ -573,7 +575,8 @@ impl HubController {
             older_pages_pending: HashSet::new(),
             older_pages_complete,
             newest_page_ids: HashMap::new(),
-            archive_recheck: HashSet::new(),
+            archive_recheck_due: HashMap::new(),
+            list_ticks: 0,
             archive_seen: HashMap::new(),
             archive_walks: HashMap::new(),
             cached_channels,

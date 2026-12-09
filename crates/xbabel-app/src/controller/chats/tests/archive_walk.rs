@@ -182,3 +182,59 @@ fn older_conversations_appear_together_on_the_tick_that_takes_the_walk() {
 
     assert_eq!(listed(&hub), ["19:new", "19:old-a", "19:old-b"]);
 }
+
+/// An Org **Hub** whose first walk returned `older` and was taken on a tick.
+fn walked_org_hub(newest: &[&str], older: &[&str]) -> (HubController, WalkControl) {
+    let (mut hub, control) = org_hub(newest, older);
+    hub.refresh_live_inbox();
+    shell_tick(&mut hub);
+    control.finish(Ok(rows(older)));
+    shell_tick(&mut hub);
+    (hub, control)
+}
+
+#[test]
+fn an_inbox_refresh_does_not_start_a_recheck_and_300_ticks_do() {
+    let (mut hub, control) = walked_org_hub(&["19:new"], &["19:old"]);
+    hub.refresh_live_inbox();
+
+    for _ in 0..299 {
+        shell_tick(&mut hub);
+    }
+    assert_eq!(control.started(), 1);
+    shell_tick(&mut hub);
+
+    assert_eq!(control.started(), 2);
+}
+
+/// A **Hub** whose recheck walk has started 300 ticks after the first walk was taken.
+fn rechecking_org_hub(newest: &[&str], older: &[&str]) -> (HubController, WalkControl) {
+    let (mut hub, control) = walked_org_hub(newest, older);
+    hub.refresh_live_inbox();
+    for _ in 0..300 {
+        shell_tick(&mut hub);
+    }
+    (hub, control)
+}
+
+#[test]
+fn a_conversation_the_recheck_no_longer_finds_leaves_when_the_recheck_is_taken() {
+    let (mut hub, control) = rechecking_org_hub(&["19:new"], &["19:old-a", "19:old-b"]);
+    control.finish(Ok(rows(&["19:old-a"])));
+    assert_eq!(listed(&hub), ["19:new", "19:old-a", "19:old-b"]);
+
+    shell_tick(&mut hub);
+
+    assert_eq!(listed(&hub), ["19:new", "19:old-a"]);
+}
+
+#[test]
+fn a_failed_recheck_page_keeps_every_listed_conversation() {
+    let (mut hub, control) = rechecking_org_hub(&["19:new"], &["19:old"]);
+    control.finish(Err(ProviderError::new("Archivseite nicht geladen")));
+
+    shell_tick(&mut hub);
+
+    assert_eq!(listed(&hub), ["19:new", "19:old"]);
+    assert_eq!(hub.chat_error(), Some("Archivseite nicht geladen"));
+}

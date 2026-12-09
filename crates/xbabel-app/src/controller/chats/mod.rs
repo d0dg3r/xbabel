@@ -16,7 +16,12 @@ pub enum SessionUse {
 pub(super) enum ArchiveWalkPurpose {
     /// The Org sync's first walk to the oldest page.
     FirstWalk,
+    /// The walk that checks a finished archive, at most every [`ARCHIVE_RECHECK_TICKS`].
+    Recheck,
 }
+
+/// One-second ticks between two rechecks of a finished archive (network-off-the-hub-tick).
+pub(super) const ARCHIVE_RECHECK_TICKS: u64 = 300;
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct OpenThread {
