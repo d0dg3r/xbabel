@@ -406,7 +406,8 @@ pub(super) struct PresenceChoiceRound {
     sequence: u64,
     awaiting: Vec<AccountId>,
     accepted: usize,
-    rejected: Vec<String>,
+    /// Rejecting Accounts; the notice names them in Account order, not in answer order.
+    rejected: Vec<AccountId>,
 }
 
 mod archive_walk;

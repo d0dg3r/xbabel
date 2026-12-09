@@ -357,12 +357,11 @@ impl HubController {
             if sequence != round.sequence || !round.awaiting.contains(&account_id) {
                 continue;
             }
-            let label = self.account_display_name(&account_id);
             let round = &mut self.presence_choice_round;
             round.awaiting.retain(|awaiting| awaiting != &account_id);
             match answer {
                 Ok(()) => round.accepted += 1,
-                Err(_) => round.rejected.push(label),
+                Err(_) => round.rejected.push(account_id),
             }
         }
         let providers = &self.presence_providers;
@@ -374,7 +373,13 @@ impl HubController {
         if !self.presence_choice_round.awaiting.is_empty() {
             return false;
         }
-        let rejected = std::mem::take(&mut self.presence_choice_round.rejected);
+        let mut rejecting = std::mem::take(&mut self.presence_choice_round.rejected);
+        let accounts = &self.config.accounts;
+        rejecting.sort_by_key(|id| accounts.iter().position(|account| &account.id == id));
+        let rejected: Vec<String> = rejecting
+            .iter()
+            .map(|id| self.account_display_name(id))
+            .collect();
         if self.presence_choice_round.accepted == 0 && !rejected.is_empty() {
             self.presence_choice = None;
         }

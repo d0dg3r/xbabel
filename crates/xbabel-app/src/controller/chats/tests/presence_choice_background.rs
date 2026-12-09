@@ -230,3 +230,28 @@ fn the_late_answer_of_an_older_choice_changes_neither_the_choice_nor_the_notice(
     assert_eq!(tray.marked(), vec![PresenceStatus::Away]);
     assert_eq!(tray.notice(), None);
 }
+
+#[test]
+fn the_notice_names_the_rejecting_accounts_in_account_order_whichever_answers_first() {
+    let mut tray = held_tray(&[
+        ("Arbeit", PresenceStatus::Available, &[("Busy", 500)]),
+        ("Privat", PresenceStatus::Available, &[("Busy", 500)]),
+    ]);
+    tray.choose(PresenceStatus::Busy);
+    tray.accounts[1].release("Busy");
+    let deadline = Instant::now() + Duration::from_secs(5);
+    while tray.accounts[1].answered() < 1 {
+        assert!(Instant::now() < deadline, "«Privat» never answered");
+        std::thread::sleep(Duration::from_millis(5));
+    }
+    std::thread::sleep(Duration::from_millis(20));
+    tray.hub.take_presence_choice_answers();
+
+    tray.accounts[0].release("Busy");
+    tray.tick_until_the_choice_settles();
+
+    assert_eq!(
+        tray.notice().as_deref(),
+        Some("Erreichbarkeit für «Arbeit» und «Privat» fehlgeschlagen")
+    );
+}
