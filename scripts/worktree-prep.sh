@@ -14,7 +14,7 @@ if [[ -z "${REPO_ROOT}" ]]; then
   exit 1
 fi
 
-PRIMARY="$(git -C "${REPO_ROOT}" worktree list --porcelain | awk '/^worktree /{print $2; exit}')"
+PRIMARY="$(git -C "${REPO_ROOT}" worktree list --porcelain | awk '/^worktree / && !seen++ {print $2}')"
 BRANCH="$(git -C "${REPO_ROOT}" rev-parse --abbrev-ref HEAD)"
 if [[ "${BRANCH}" == "HEAD" ]]; then
   BRANCH="detached-$(git -C "${REPO_ROOT}" rev-parse --short HEAD)"

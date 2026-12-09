@@ -252,40 +252,38 @@ impl HubController {
     /// Counts follow the active **Context**, not the triage tab or the filter text.
     pub fn chat_list_header(&self) -> ChatListHeader {
         use crate::surface::LucideIcon;
-        let conversations_unread = |direct: bool| {
-            self.visible_conversations()
-                .into_iter()
-                .filter(|chat| {
-                    let in_section = if direct {
-                        matches!(chat.kind, ConversationKind::Direct | ConversationKind::Bot)
-                    } else {
-                        matches!(
-                            chat.kind,
-                            ConversationKind::Group | ConversationKind::MeetingChat
-                        )
-                    };
-                    in_section && chat.unread_count > 0
-                })
-                .count()
+        let icon = match self.section {
+            HubSection::Groups => LucideIcon::MessagesSquare,
+            HubSection::Channels => LucideIcon::Hash,
+            _ => LucideIcon::MessageSquare,
         };
-        match self.section {
-            HubSection::Groups => ChatListHeader {
-                icon: LucideIcon::MessagesSquare,
-                unread_rows: conversations_unread(false),
-            },
-            HubSection::Channels => ChatListHeader {
-                icon: LucideIcon::Hash,
-                unread_rows: self
-                    .visible_channels()
-                    .into_iter()
-                    .filter(|channel| channel.unread_count > 0)
-                    .count(),
-            },
-            _ => ChatListHeader {
-                icon: LucideIcon::MessageSquare,
-                unread_rows: conversations_unread(true),
-            },
+        ChatListHeader {
+            icon,
+            unread_rows: self.unread_rows_in(self.section),
         }
+    }
+
+    /// Unread rows of one list section in the active **Context**: the number the list header
+    /// and the rail badge show. A row counts once, however many messages it has unread.
+    pub(crate) fn unread_rows_in(&self, section: HubSection) -> usize {
+        if section == HubSection::Channels {
+            return self
+                .visible_channels()
+                .into_iter()
+                .filter(|channel| channel.unread_count > 0)
+                .count();
+        }
+        let in_section = |kind: ConversationKind| match section {
+            HubSection::Groups => matches!(
+                kind,
+                ConversationKind::Group | ConversationKind::MeetingChat
+            ),
+            _ => matches!(kind, ConversationKind::Direct | ConversationKind::Bot),
+        };
+        self.visible_conversations()
+            .into_iter()
+            .filter(|chat| in_section(chat.kind) && chat.unread_count > 0)
+            .count()
     }
 
     /// Chats rows for the active **Context** and triage filter, keeping **Provider** micro-badge and Direct email beside the preview.

@@ -432,7 +432,7 @@ mod tests {
             .into_iter()
             .find(|entry| entry.section == HubSection::Chats)
             .expect("chats rail");
-        assert_eq!(chats.unread_count, Some(5));
+        assert_eq!(chats.unread_count, Some(2));
         assert_eq!(chats.hover_name, "Chats");
     }
 
