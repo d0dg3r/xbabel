@@ -4,7 +4,7 @@
 
 **Blocked by:** None (can start immediately)
 
-**Status:** ready-for-agent
+**Status:** claimed
 
 **Touches:** `CODING_STANDARDS.md`, `scripts/check-agent-guardrails.sh`, a new `scripts/guard-allowlists/` file, a new `scripts/test-guardrail-*.sh`
 
