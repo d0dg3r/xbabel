@@ -50,3 +50,46 @@ fn ja_after_the_request_starts_the_remote_capture() {
     ada_writes(&mut call, "m-1", "Ja");
     assert!(call.remote.lock().unwrap().on);
 }
+
+#[test]
+fn nein_after_the_request_does_not_start_the_remote_capture() {
+    let mut call = one_to_one(ungated());
+    asked(&mut call);
+    ada_writes(&mut call, "m-1", "nein");
+    assert!(!call.remote.lock().unwrap().on);
+}
+
+#[test]
+fn an_unrelated_reply_does_not_start_the_remote_capture() {
+    let mut call = one_to_one(ungated());
+    asked(&mut call);
+    ada_writes(&mut call, "m-1", "ja, aber erst nach der Pause");
+    assert!(!call.remote.lock().unwrap().on);
+}
+
+#[test]
+fn a_ja_before_the_request_is_ignored() {
+    let mut call = one_to_one(ungated());
+    call.hub.start_whole_call_transcript();
+    ada_writes(&mut call, "m-1", "ja");
+    call.hub.send_transcript_consent_request().expect("send");
+    assert!(!call.remote.lock().unwrap().on);
+}
+
+#[test]
+fn nein_after_ja_withdraws_and_stops_the_remote_capture() {
+    let mut call = one_to_one(ungated());
+    asked(&mut call);
+    ada_writes(&mut call, "m-1", "ok");
+    ada_writes(&mut call, "m-2", "Stopp");
+    assert!(!call.remote.lock().unwrap().on);
+}
+
+#[test]
+fn the_muendlich_mark_counts_as_consent() {
+    let mut call = one_to_one(ungated());
+    call.hub.start_whole_call_transcript();
+    call.hub
+        .mark_transcript_consent_spoken("8:orgid:ada", 1_765_300_100);
+    assert!(call.remote.lock().unwrap().on);
+}

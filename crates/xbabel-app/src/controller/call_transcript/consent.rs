@@ -134,6 +134,23 @@ impl HubController {
         self.sync_remote_transcript_capture();
     }
 
+    /// The user asked aloud and heard a yes: «mündlich» counts as consent. `now_epoch_secs` is
+    /// the moment of the click.
+    pub fn mark_transcript_consent_spoken(&mut self, participant_id: &str, now_epoch_secs: i64) {
+        let Some(consent) = self.whole_call_mut().and_then(|whole| {
+            whole
+                .consents
+                .iter_mut()
+                .find(|consent| consent.participant_id == participant_id)
+        }) else {
+            return;
+        };
+        consent.answer = TranscriptConsentAnswer::Agreed;
+        consent.way = Some(TranscriptConsentWay::Spoken);
+        consent.answered_epoch_secs = Some(now_epoch_secs);
+        self.sync_remote_transcript_capture();
+    }
+
     /// The remote side runs exactly while every remote **Participant** agreed.
     fn sync_remote_transcript_capture(&mut self) {
         let allowed = self
