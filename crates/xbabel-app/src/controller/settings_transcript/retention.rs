@@ -20,6 +20,16 @@ pub enum TranscriptRetention {
 pub(crate) struct TranscriptKeeping {
     /// When the last retention pass ran, from the **Hub** tick; `None` before the first.
     last_pass_epoch_secs: Option<i64>,
+    /// «Alle Transkripte löschen» was pressed and waits for the confirmation.
+    delete_all_asked: bool,
+}
+
+/// «Speicher»: what models and **Transcript**s take on disk.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct TranscriptStorage {
+    pub models_bytes: u64,
+    /// The text of every stored **Transcript**.
+    pub transcripts_bytes: u64,
 }
 
 impl HubController {
@@ -73,6 +83,49 @@ impl HubController {
             .map(|transcript| transcript.id)
             .collect();
         for id in expired {
+            self.delete_transcript(id)?;
+        }
+        Ok(())
+    }
+
+    /// «Speicher» now.
+    pub fn transcript_storage(&self) -> TranscriptStorage {
+        let transcripts_bytes = self
+            .stored_transcripts()
+            .iter()
+            .flat_map(|transcript| &transcript.segments)
+            .map(|line| line.text.len() as u64)
+            .sum();
+        let models_bytes = TranscriptModel::ALL
+            .into_iter()
+            .filter(|model| self.transcript_model_status(*model) == ModelStatus::Ready)
+            .filter_map(|model| self.transcript_model_file(model))
+            .filter_map(|file| std::fs::metadata(file).ok())
+            .map(|meta| meta.len())
+            .sum();
+        TranscriptStorage {
+            models_bytes,
+            transcripts_bytes,
+        }
+    }
+
+    /// «Alle Transkripte löschen»: deletes nothing yet, the confirmation follows.
+    pub fn ask_delete_all_transcripts(&mut self) {
+        self.transcript_keeping.delete_all_asked = true;
+    }
+
+    /// The confirmation of «Alle Transkripte löschen»: deletes every stored **Transcript**.
+    /// Without «Alle Transkripte löschen» first it deletes nothing.
+    pub fn confirm_delete_all_transcripts(&mut self) -> Result<(), StoreError> {
+        if !std::mem::take(&mut self.transcript_keeping.delete_all_asked) {
+            return Ok(());
+        }
+        let ids: Vec<i64> = self
+            .stored_transcripts()
+            .iter()
+            .map(|transcript| transcript.id)
+            .collect();
+        for id in ids {
             self.delete_transcript(id)?;
         }
         Ok(())

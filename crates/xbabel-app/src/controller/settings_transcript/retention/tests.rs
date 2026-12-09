@@ -77,3 +77,38 @@ fn a_second_pass_less_than_a_day_later_deletes_nothing() {
         .expect("a pass the same day");
     assert_eq!(stored_texts(&hub), vec!["gerade noch"]);
 }
+
+#[test]
+fn speicher_counts_the_stored_transcript_text_in_bytes() {
+    let hub = hub_with(&[transcript(NOW, "Hallo Ada"), transcript(NOW, "Tschüss")]);
+    assert_eq!(hub.transcript_storage().transcripts_bytes, 17);
+}
+
+#[test]
+fn speicher_counts_the_ready_model_file_in_bytes() {
+    let mut hub = hub_with(&[]);
+    let models = tempfile::tempdir().expect("tempdir");
+    let file = models.path().join("ggml-small-q5_1.bin");
+    std::fs::write(&file, TranscriptModel::Fast.sha256()).expect("stand-in model");
+    hub.use_transcript_file_hasher(Box::new(
+        crate::controller::call_transcript::fixture::DigestInFile,
+    ));
+    hub.pick_transcript_model_file(TranscriptModel::Fast, &file)
+        .expect("pick");
+    assert_eq!(hub.transcript_storage().models_bytes, 64);
+}
+
+#[test]
+fn alle_transkripte_loeschen_empties_the_store_after_the_confirmation() {
+    let mut hub = hub_with(&[transcript(NOW, "Hallo Ada"), transcript(NOW, "Tschüss")]);
+    hub.ask_delete_all_transcripts();
+    hub.confirm_delete_all_transcripts().expect("delete all");
+    assert!(stored_texts(&hub).is_empty());
+}
+
+#[test]
+fn a_confirmation_without_alle_transkripte_loeschen_deletes_nothing() {
+    let mut hub = hub_with(&[transcript(NOW, "Hallo Ada")]);
+    hub.confirm_delete_all_transcripts().expect("confirm");
+    assert_eq!(stored_texts(&hub), vec!["Hallo Ada"]);
+}

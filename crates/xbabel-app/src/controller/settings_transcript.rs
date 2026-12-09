@@ -15,7 +15,7 @@ pub(in crate::controller) use fields::{transcript_field_labels, transcript_setti
 pub(crate) use model_files::TranscriptModels;
 pub use model_files::TranscriptPick;
 pub(crate) use retention::TranscriptKeeping;
-pub use retention::TranscriptRetention;
+pub use retention::{TranscriptRetention, TranscriptStorage};
 
 impl HubController {
     /// The «Transkription» switch. A fresh **Hub** reports off.
