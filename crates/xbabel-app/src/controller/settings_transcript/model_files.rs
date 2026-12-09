@@ -125,8 +125,16 @@ impl HubController {
         }
     }
 
-    /// Why a download of `model` into `folder` would fail before it starts: no room.
+    /// Why a download of `model` into `folder` would fail before it starts: a folder the
+    /// **Hub** cannot write to, or no room.
     fn transcript_download_refusal(&self, model: TranscriptModel, folder: &Path) -> Option<String> {
+        if !self.transcript_models.computer.folder_writable(folder) {
+            return Some(match self.interface_language {
+                InterfaceLanguage::German => "In den Modellordner kann der Hub nicht schreiben.",
+                InterfaceLanguage::English => "The Hub cannot write to the model folder.",
+            }
+            .into());
+        }
         let free = self.transcript_models.computer.free_bytes(folder)?;
         let needed = u64::from(model.size_mb()) * 1_000_000;
         if free >= needed {

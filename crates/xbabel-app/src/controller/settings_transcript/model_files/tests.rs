@@ -192,3 +192,16 @@ fn a_folder_without_room_refuses_the_download_with_a_message() {
         Some("Zu wenig Platz im Modellordner: 1 MB frei, 190 MB nötig.")
     );
 }
+
+#[test]
+fn a_locked_folder_refuses_the_download_with_a_message() {
+    let computer = StandInComputer {
+        writable: false,
+        ..roomy_computer()
+    };
+    let download = download_of(SMALL_Q5_1_SHA256, computer);
+    assert_eq!(
+        download.hub.transcript_model_notice().as_deref(),
+        Some("In den Modellordner kann der Hub nicht schreiben.")
+    );
+}
