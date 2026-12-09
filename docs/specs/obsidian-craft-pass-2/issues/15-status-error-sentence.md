@@ -4,7 +4,7 @@
 
 **Blocked by:** None (start after the review-fix branch is merged: it touches `chat_list_column.rs` and `calls.rs`)
 
-**Status:** ready-for-agent
+**Status:** claimed
 
 **Touches:** `crates/xbabel-app/src/controller/chats/chat_list.rs`, a catalog sibling under `crates/xbabel-app/src/controller/interface_language/`, `crates/xbabel-app/src/ui_calendar/chat_list_column.rs`, `crates/xbabel-app/src/ui_calendar/calls.rs`, `crates/xbabel-app/src/ui_call_cockpit/widgets.rs`
 
