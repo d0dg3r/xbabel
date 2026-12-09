@@ -26,7 +26,7 @@ impl HubController {
 
     /// Every tick: writes the Graph access tokens whose background read finished. A token
     /// equal to the last one written for that **Account** in this run is not written again,
-    /// unless something else wrote or deleted that keyring entry since (a source removal, a
+    /// unless something else wrote or deleted that keyring entry since (an **Account** removal, a
     /// **HubBackup** import, the start). A read that finds no token deletes the keyring entry.
     pub(crate) fn take_teams_graph_tokens(&mut self) {
         let Some(runtime) = self.teams_runtime.as_mut() else {
