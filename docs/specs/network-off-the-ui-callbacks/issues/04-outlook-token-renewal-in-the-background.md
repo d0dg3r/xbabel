@@ -6,10 +6,10 @@
 
 **Touches:** `crates/xbabel-app/src/controller/session_lifecycle.rs`, `crates/xbabel-app/src/controller/teams_graph_tokens.rs`, `crates/xbabel-app/src/ui_settings/mod.rs`, `crates/xbabel-app/src/controller/tests/`
 
-**Status:** claimed
+**Status:** done
 
-- [ ] **Hub**: with the fake page reader holding its token read, applying a sync result with an Outlook lifetime error returns without waiting.
-- [ ] **Hub**: once the token lands, it is written to the keyring once and the calendar fetch for that **Account** is due again.
-- [ ] **Hub**: a read that finds no token leaves the calendar error in place and fetches nothing again.
-- [ ] `renew_graph_tokens_after_outlook_lifetime_errors` no longer reads the page synchronously.
-- [ ] `./scripts/check-agent-guardrails.sh` and `./scripts/quality-gate.sh` are green.
+- [x] **Hub**: with the fake page reader holding its token read, applying a sync result with an Outlook lifetime error returns without waiting.
+- [x] **Hub**: once the token lands, it is written to the keyring once and the calendar fetch for that **Account** is due again.
+- [x] **Hub**: a read that finds no token leaves the calendar error in place and fetches nothing again.
+- [x] `renew_graph_tokens_after_outlook_lifetime_errors` no longer reads the page synchronously.
+- [x] `./scripts/check-agent-guardrails.sh` and `./scripts/quality-gate.sh` are green.
