@@ -25,6 +25,6 @@ pub use imap_mail::{
 };
 pub use sync::{
     FetchedAddressBook, FetchedMailbox, FetchedPersonMail, MailSyncError, MailSyncReport,
-    fetch_person_mail, ingest_person_mail, sync_address_book_sources, sync_carddav_with_fake,
-    sync_mail_sources,
+    fetch_person_mail, ingest_person_mail, live_source_ids, sync_address_book_sources,
+    sync_carddav_with_fake, sync_mail_sources,
 };

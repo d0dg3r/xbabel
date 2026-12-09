@@ -11,7 +11,7 @@ use xbabel_mail::carddav::{FakeCardDavDirectory, carddav_secret_key};
 use xbabel_mail::imap_mail::{FakeImapMailbox, imap_secret_key};
 use xbabel_mail::sync::{
     FetchedAddressBook, FetchedMailbox, FetchedPersonMail, MailSyncError, fetch_person_mail,
-    ingest_person_mail,
+    ingest_person_mail, live_source_ids,
 };
 
 const NOW: i64 = 1_800_000_000;
@@ -175,4 +175,23 @@ fn the_ingest_drops_the_results_of_a_source_not_in_the_live_set() {
             .is_empty()
     );
     assert!(report.errors.is_empty(), "{:?}", report.errors);
+}
+
+#[test]
+fn the_live_source_ids_are_the_enabled_address_books_and_mailboxes() {
+    let book = carddav_source("book-on");
+    let book_off = AddressBookSourceConfig {
+        enabled: false,
+        ..carddav_source("book-off")
+    };
+    let inbox = imap_source("inbox-on", "Inbox");
+    let inbox_off = MailSourceConfig {
+        enabled: false,
+        ..imap_source("inbox-off", "Archiv")
+    };
+
+    let live = live_source_ids(&[book, book_off], &[inbox, inbox_off]);
+
+    let expected: HashSet<String> = ["book-on".to_string(), "inbox-on".to_string()].into();
+    assert_eq!(live, expected);
 }

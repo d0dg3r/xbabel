@@ -73,20 +73,10 @@ impl HubController {
         self.hub_sync.mail_pending = false;
         self.last_mail_sync_epoch_secs = Some(now_epoch_secs);
         // A source removed or switched off while its fetch ran is no longer live.
-        let live: HashSet<String> = self
-            .config
-            .address_book_sources
-            .iter()
-            .filter(|source| source.enabled)
-            .map(|source| source.id.clone())
-            .chain(
-                self.config
-                    .mail_sources
-                    .iter()
-                    .filter(|source| source.enabled)
-                    .map(|source| source.id.clone()),
-            )
-            .collect();
+        let live = xbabel_mail::live_source_ids(
+            &self.config.address_book_sources,
+            &self.config.mail_sources,
+        );
         let report = xbabel_mail::ingest_person_mail(
             fetched,
             &live,
