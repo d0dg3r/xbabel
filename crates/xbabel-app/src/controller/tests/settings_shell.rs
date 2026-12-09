@@ -6,6 +6,7 @@ const SWITCH: &str = include_str!("../../ui_calendar/switch.rs");
 const BACKUP: &str = include_str!("../../ui_settings/backup.rs");
 const STUDIO: &str = include_str!("../../ui_settings/studio.rs");
 const STUDIO_CARDS: &str = include_str!("../../ui_settings/studio_cards.rs");
+const ACCOUNTS: &str = include_str!("../../ui_settings/accounts.rs");
 
 fn calls(source: &str, call: &str) -> bool {
     let compact: String = source.split_whitespace().collect();
@@ -160,5 +161,13 @@ fn all_calendars_rows_draw_the_shared_switch() {
     assert!(calls(
         STUDIO,
         "self.obsidian_switch((\"src-toggle\", idx), src.enabled, src.name.clone(),"
+    ));
+}
+
+#[test]
+fn account_card_calendar_rows_draw_the_shared_switch() {
+    assert!(calls(
+        ACCOUNTS,
+        "self.obsidian_switch((\"detail-src-toggle\", idx), source.enabled, source.name.clone(),"
     ));
 }

@@ -672,10 +672,10 @@ impl XbabelHubView {
                 let default_context = detail.context;
                 let can_set_as_default = source.can_set_as_default;
                 let removal_armed = source.removal_armed;
-                let mut actions = h_flex().gap_2().child(self.settings_choice_button(
+                let mut actions = h_flex().gap_2().items_center().child(self.obsidian_switch(
                     ("detail-src-toggle", idx),
-                    self.hub.settings_switch_label(source.enabled),
                     source.enabled,
+                    source.name.clone(),
                     move |this, _, _| {
                         let _ = this.hub.toggle_calendar_source(&id_toggle, next_enabled);
                     },
