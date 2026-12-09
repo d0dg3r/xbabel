@@ -4,7 +4,7 @@
 
 **Blocked by:** None
 
-**Status:** done
+**Status:** claimed
 
 **Touches:** `crates/xbabel-app/src/ui_palette.rs`, a `surface` sibling for the palette header geometry (`crates/xbabel-app/src/surface/mod.rs` is near its ceiling), `crates/xbabel-app/src/ui_calendar/chat_thread.rs`, `crates/xbabel-app/src/controller/catalog/conversation_view.rs`
 
@@ -12,4 +12,8 @@
 - [x] `crates/xbabel-app/src/ui_palette.rs` renders the header with that gap and truncation (shell test in the source-scan style of `controller/tests/calendar_shell.rs`).
 - [x] **Hub** (card fallback): an adaptive card with an empty summary yields «Karte» in German and «Card» in English, never its id.
 - [x] `crates/xbabel-app/src/ui_calendar/chat_thread.rs` renders the Hub fallback instead of `Card · {card_id}` (shell test).
-- [x] `./scripts/check-agent-guardrails.sh` and `./scripts/quality-gate.sh` are green.
+- [ ] `./scripts/check-agent-guardrails.sh` and `./scripts/quality-gate.sh` are green.
+
+## Comments
+
+- 2026-12-09: Boxes 1–4 green (`palette_header_keeps_a_sixteen_px_gap_between_title_and_key_hint`, `palette_header_key_hint_is_the_part_that_truncates`, `palette_header_shell_keeps_the_surface_gap_between_title_and_key_hint`, `palette_header_shell_truncates_the_key_hint_and_keeps_the_title_whole`, `adaptive_card_without_summary_reads_karte_in_a_german_hub`, `adaptive_card_without_summary_reads_card_in_an_english_hub`, `stream_shell_draws_the_hub_fallback_for_an_adaptive_card_without_summary`). Guardrails green. `quality-gate.sh` is red on the integration tip `3b220d839` itself, outside this ticket: `settings_transcript::tests::ui_settings_draws_transkription_and_main_opens_the_file_chooser` and `settings_transcript::model_files::tests::ui_settings_draws_the_model_buttons_and_the_tick_drives_downloads` expect `cx.prompt_for_paths(` and `view.hub.take_transcript_path(pick, path)` in `main.rs`, which has neither after the main merge. Box 5 stays open until the integration branch fixes that.
