@@ -102,8 +102,11 @@ impl HeldTray {
     }
 }
 
-/// Publishing Org Accounts, each `(name, own Presence, [(availability, HTTP status)])`.
-fn held_tray(accounts: &[(&str, PresenceStatus, &[(&'static str, u16)])]) -> HeldTray {
+/// How Teams answers one forced availability: `(availability, HTTP status)`.
+type ChoiceAnswer = (&'static str, u16);
+
+/// Publishing Org Accounts, each `(name, own Presence, answers)`.
+fn held_tray(accounts: &[(&str, PresenceStatus, &[ChoiceAnswer])]) -> HeldTray {
     let runtime = tokio::runtime::Builder::new_multi_thread()
         .worker_threads(2)
         .enable_all()
