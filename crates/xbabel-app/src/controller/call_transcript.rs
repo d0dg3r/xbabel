@@ -13,6 +13,8 @@ struct Capture {
     account_id: AccountId,
     conversation_id: String,
     call_started_epoch_secs: Option<i64>,
+    /// *Whole call* was chosen: the consent of each remote **Participant**.
+    whole_call: Option<consent::WholeCall>,
 }
 
 type JobOutcome = Arc<Mutex<Option<Result<Vec<SpeechSegment>, String>>>>;
@@ -27,6 +29,8 @@ struct Job {
 /// Capture, runs and stored **Transcript**s of the **Hub**.
 pub(crate) struct CallTranscripts {
     tap: Box<dyn CallAudioTap>,
+    /// The remote side, on the clock of `tap`; on only while every remote **Participant** agreed.
+    remote_tap: Box<dyn CallAudioTap>,
     transcriber: Arc<dyn Transcriber>,
     capture: Option<Capture>,
     jobs: Vec<Job>,
@@ -38,6 +42,7 @@ impl CallTranscripts {
     pub(crate) fn new(stored: Vec<Transcript>) -> Self {
         Self {
             tap: Box::new(xbabel_teams::transcript_tap::EngineMicrophoneTap::default()),
+            remote_tap: Box::new(xbabel_teams::transcript_tap::EngineRemoteTap::default()),
             transcriber: Arc::new(xbabel_transcribe::WhisperTranscriber),
             capture: None,
             jobs: Vec::new(),
@@ -100,7 +105,13 @@ impl HubController {
             self.finish_call_transcript();
             return;
         }
-        if self.call_transcript_control().is_none() {
+        self.begin_call_transcript(None);
+    }
+
+    /// Starts the microphone tap for the connected **Call**: *Own voice*, or the fallback of
+    /// *Whole call* until every remote **Participant** agreed.
+    fn begin_call_transcript(&mut self, whole_call: Option<consent::WholeCall>) {
+        if self.call_transcripts.capture.is_some() || self.call_transcript_control().is_none() {
             return;
         }
         let Some(banner) = self.call.call_banner.as_ref() else {
@@ -114,7 +125,9 @@ impl HubController {
                 .clone()
                 .unwrap_or_default(),
             call_started_epoch_secs: self.call.call_started_epoch_secs,
+            whole_call,
         });
+        drop(self.call_transcripts.remote_tap.take());
         self.call_transcripts.tap.start();
     }
 
@@ -295,6 +308,11 @@ impl HubController {
     }
 
     #[cfg(test)]
+    pub(crate) fn use_remote_call_audio_tap(&mut self, tap: Box<dyn CallAudioTap>) {
+        self.call_transcripts.remote_tap = tap;
+    }
+
+    #[cfg(test)]
     pub(crate) fn use_transcriber(&mut self, transcriber: Arc<dyn Transcriber>) {
         self.call_transcripts.transcriber = transcriber;
     }
@@ -308,6 +326,7 @@ fn transcript_threads() -> u16 {
         .min(usize::from(u16::MAX)) as u16
 }
 
+mod consent;
 #[cfg(test)]
 pub(crate) mod fixture;
 #[cfg(test)]

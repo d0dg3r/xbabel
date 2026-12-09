@@ -71,4 +71,16 @@ impl HubController {
             InterfaceLanguage::English => "Delete",
         }
     }
+
+    /// The consent request sent into the **Conversation** of the **Call**: German and English,
+    /// whatever the **InterfaceLanguage**, because the other **Participant** reads it.
+    pub(crate) fn transcript_consent_request(&self, account_name: &str) -> String {
+        format!(
+            "{account_name} möchte diesen Call lokal auf diesem Computer transkribieren \
+             (keine Cloud). Bitte antworte mit «ja» / «yes», um zuzustimmen, oder \
+             «nein» / «no», um abzulehnen.\n{account_name} would like to transcribe this call \
+             locally on this computer (no cloud). Please reply «ja» / «yes» to agree, or \
+             «nein» / «no» to decline."
+        )
+    }
 }
