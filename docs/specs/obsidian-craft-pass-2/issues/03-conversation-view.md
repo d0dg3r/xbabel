@@ -4,15 +4,15 @@
 
 **Blocked by:** 02
 
-**Status:** claimed
+**Status:** done
 
 **Touches:** `crates/xbabel-app/src/ui_calendar/chat_thread.rs`, `crates/xbabel-app/src/ui_calendar/chat_media.rs`, `crates/xbabel-app/src/ui_calendar/chats.rs`, `crates/xbabel-app/src/surface/conversation.rs`, the chats controller and the **InterfaceLanguage** catalog (see `docs/agents/code-matrix.md` for the sibling)
 
-- [ ] **Hub** (own sender): the label of an own message is «Du» / «You»; a **Participant**'s message keeps the **Participant** name.
-- [ ] **Hub** (monogram): initials skip dashes, digits, and symbols («TH - Ich» → «TI»).
-- [ ] **Hub** (read receipt): the sentence follows the **InterfaceLanguage**.
-- [ ] **Hub** (empty view): a localized sentence per section while nothing is selected, `None` once a **Conversation** or **Channel** is open.
-- [ ] **`surface`**: fold threshold twelve lines; image bounds 480 × 360 at preserved aspect ratio.
-- [ ] `crates/xbabel-app/src/ui_calendar/chat_thread.rs` renders the icon header with tooltips, the left Back icon, the own sender and avatar, the fold control, and the bounded image; `crates/xbabel-app/src/ui_calendar/chats.rs` renders the empty state.
-- [ ] The allowlist rows of ticket 02 for this view are removed.
-- [ ] `./scripts/check-agent-guardrails.sh` and `./scripts/quality-gate.sh` are green.
+- [x] **Hub** (own sender): the label of an own message is «Du» / «You»; a **Participant**'s message keeps the **Participant** name.
+- [x] **Hub** (monogram): initials skip dashes, digits, and symbols («TH - Ich» → «TI»).
+- [x] **Hub** (read receipt): the sentence follows the **InterfaceLanguage**.
+- [x] **Hub** (empty view): a localized sentence per section while nothing is selected, `None` once a **Conversation** or **Channel** is open.
+- [x] **`surface`**: fold threshold twelve lines; image bounds 480 × 360 at preserved aspect ratio.
+- [x] `crates/xbabel-app/src/ui_calendar/chat_thread.rs` renders the icon header with tooltips, the left Back icon, the own sender and avatar, the fold control, and the bounded image; `crates/xbabel-app/src/ui_calendar/chats.rs` renders the empty state.
+- [x] The allowlist rows of ticket 02 for this view are removed.
+- [x] `./scripts/check-agent-guardrails.sh` and `./scripts/quality-gate.sh` are green.
