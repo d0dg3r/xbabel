@@ -1,0 +1,75 @@
+//! The calendar shell files draw the view data the Hub calendar catalog hands them.
+//! Source scans: whitespace is dropped first, so rustfmt line breaks do not matter.
+
+const INSPECTOR: &str = include_str!("../../ui_calendar/inspector.rs");
+const MAIN: &str = include_str!("../../main.rs");
+const EDITOR: &str = include_str!("../../ui_calendar/editor.rs");
+const CENTER: &str = include_str!("../../ui_calendar/center.rs");
+const GRIDS: &str = include_str!("../../ui_calendar/grids.rs");
+
+fn calls(source: &str, call: &str) -> bool {
+    let compact: String = source.split_whitespace().collect();
+    let call: String = call.split_whitespace().collect();
+    compact.contains(&call)
+}
+
+#[test]
+fn inspector_shell_draws_the_event_inspector_view_data() {
+    assert!(calls(INSPECTOR, "self.hub.event_inspector()"));
+}
+
+#[test]
+fn inspector_shell_draws_rsvp_through_the_segmented_control() {
+    assert!(calls(
+        INSPECTOR,
+        "self.obsidian_segmented_control(\"insp-rsvp\""
+    ));
+    assert!(calls(INSPECTOR, "this.hub.rsvp_selected_event(status)"));
+}
+
+#[test]
+fn agenda_shell_draws_the_days_the_hub_groups() {
+    assert!(calls(GRIDS, "self.hub.calendar_agenda()"));
+}
+
+#[test]
+fn right_column_shell_docks_and_switches_between_inspector_and_editor() {
+    assert!(calls(MAIN, "self.hub.calendar_right_column_shown()"));
+    assert!(calls(
+        INSPECTOR,
+        ".child(match self.hub.calendar_right_column() {"
+    ));
+}
+
+#[test]
+fn editor_shell_picks_the_date_from_the_mini_month() {
+    assert!(calls(EDITOR, "self.hub.editor_mini_month()"));
+    assert!(calls(EDITOR, "this.hub.pick_editor_date(date)"));
+}
+
+#[test]
+fn editor_shell_offers_the_target_calendar_choice() {
+    assert!(calls(EDITOR, ".child(self.editor_target_choice(cx))"));
+    assert!(calls(
+        EDITOR,
+        "let targets = self.hub.editor_target_sources();"
+    ));
+    assert!(calls(EDITOR, "this.hub.choose_editor_target_source(&id)"));
+}
+
+#[test]
+fn calendar_header_shell_switches_views_through_the_segmented_control() {
+    assert!(calls(
+        CENTER,
+        "self.obsidian_segmented_control(\"calendar-view-switch\""
+    ));
+    assert!(calls(CENTER, "this.hub.set_calendar_view(value)"));
+}
+
+#[test]
+fn calendar_header_shell_paints_new_event_with_the_hub_role() {
+    assert!(calls(
+        CENTER,
+        "let new_event_role = self.hub.calendar_new_event_role();"
+    ));
+}
