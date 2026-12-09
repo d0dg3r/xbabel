@@ -4,7 +4,7 @@
 
 **Blocked by:** 01, 02
 
-**Status:** ready-for-agent
+**Status:** claimed
 
 **Touches:** `crates/xbabel-app/src/ui_people.rs`, `crates/xbabel-app/src/controller/people_list_view.rs` or a new sibling (`crates/xbabel-app/src/controller/people.rs` is frozen)
 
