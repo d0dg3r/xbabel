@@ -4,14 +4,14 @@
 
 **Blocked by:** None (can start immediately)
 
-**Status:** claimed
+**Status:** done
 
 **Touches:** a new sibling of `crates/xbabel-app/src/surface/mod.rs` (that file is at 1148 of 1200 lines), new component files under `crates/xbabel-app/src/ui_calendar/`, `crates/xbabel-app/src/ui_people.rs`, `crates/xbabel-app/src/ui_calendar/center.rs`, `crates/xbabel-app/src/controller/catalog_calendar.rs` (frozen: may only shrink)
 
-- [ ] **`surface`**: switch geometry and token roles for on, off, hover, and focus.
-- [ ] **`surface`**: segmented control geometry and token roles for the active and the inactive segment.
-- [ ] **`surface`**: row card height is the same with and without a secondary line; avatar 34px; Champagne active bar 2px.
-- [ ] **Hub** (calendar view labels): «Tag», «Woche», «Monat», «Agenda» in German and «Day», «Week», «Month», «Agenda» in English, without digits; the test that expects «1 Tag» changes with it.
-- [ ] `crates/xbabel-app/src/ui_people.rs` renders **Person** rows and **DirectoryPerson** hits through the row card.
-- [ ] `crates/xbabel-app/src/ui_calendar/center.rs` renders the calendar view switch through the segmented control.
-- [ ] `./scripts/check-agent-guardrails.sh` and `./scripts/quality-gate.sh` are green.
+- [x] **`surface`**: switch geometry and token roles for on, off, hover, and focus.
+- [x] **`surface`**: segmented control geometry and token roles for the active and the inactive segment.
+- [x] **`surface`**: row card height is the same with and without a secondary line; avatar 34px; Champagne active bar 2px.
+- [x] **Hub** (calendar view labels): «Tag», «Woche», «Monat», «Agenda» in German and «Day», «Week», «Month», «Agenda» in English, without digits; the test that expects «1 Tag» changes with it.
+- [x] `crates/xbabel-app/src/ui_people.rs` renders **Person** rows and **DirectoryPerson** hits through the row card.
+- [x] `crates/xbabel-app/src/ui_calendar/center.rs` renders the calendar view switch through the segmented control.
+- [x] `./scripts/check-agent-guardrails.sh` and `./scripts/quality-gate.sh` are green.

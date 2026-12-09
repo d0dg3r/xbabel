@@ -53,7 +53,7 @@ fn segmented_control_is_26px_high_on_a_recessed_track_inset_2px() {
     assert_eq!(geometry.track_radius_px, 7);
     assert_eq!(geometry.segment_radius_px, 5);
     let track = segmented_track_paint();
-    assert_eq!(track.background, SurfaceColor::Opaque(0x0E_11_16));
+    assert_eq!(track.background, SurfaceColor::Opaque(0x0E1116));
     assert_eq!(track.border, SurfaceColor::Wash(0xFFFF_FF0E));
 }
 

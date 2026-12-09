@@ -39,20 +39,6 @@ fn calendar_meta_is_regular_smaller_and_muted() {
 }
 
 #[test]
-fn active_calendar_view_is_a_quiet_gold_tint() {
-    let paint = calendar_view(NavigationState::Active);
-    assert_eq!(paint.background, Some(SurfaceColor::Wash(0xD4A8_4B21)));
-    assert_eq!(paint.text, SurfaceColor::Opaque(0xF3_F5_F8));
-}
-
-#[test]
-fn inactive_calendar_view_is_text_only() {
-    let paint = calendar_view(NavigationState::Inactive);
-    assert_eq!(paint.background, None);
-    assert_eq!(paint.text, SurfaceColor::Opaque(0xF3_F5_F8));
-}
-
-#[test]
 fn calendar_cards_use_the_shared_navy_card_surface() {
     assert_eq!(calendar_card(), SurfaceColor::Opaque(0x19_1E_27));
 }

@@ -34,12 +34,6 @@ impl XbabelHubView {
         let text_primary = surface_rgba(surface::ObsidianText::Primary.color());
         let text_secondary = surface_rgba(surface::ObsidianText::Secondary.color());
         let text_muted = surface_rgba(surface::ObsidianText::Muted.color());
-        let champagne = surface_rgba(surface::ObsidianAccent::Champagne.color());
-        let body_size = px(f32::from(self.step_size(surface::ShellStep::Body)));
-        let meta_size = px(f32::from(self.step_size(surface::ShellStep::Meta)));
-        let row_bg = surface_rgba(unread.row_bg);
-        let row_hover_bg = surface_rgba(unread.row_hover_bg);
-        let row_border = surface_rgba(unread.row_border);
         let header_row = h_flex()
             .id("personen-header")
             .h(px(50.))

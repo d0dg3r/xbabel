@@ -27,11 +27,6 @@ pub fn calendar_meta() -> TypePaint {
     }
 }
 
-/// Day, week, and month use the same quiet tint as the rail.
-pub fn calendar_view(state: NavigationState) -> NavigationPaint {
-    navigation(state)
-}
-
 pub fn calendar_card() -> SurfaceColor {
     calendar_role(ChromeRole::Card)
 }

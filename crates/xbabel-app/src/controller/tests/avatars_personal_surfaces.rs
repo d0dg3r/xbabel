@@ -249,6 +249,16 @@ fn shared_avatar_takes(source: &str, image: &str) -> bool {
 }
 
 #[test]
+fn personen_rows_hand_the_hub_image_to_the_row_card_avatar() {
+    let people = include_str!("../../ui_people.rs");
+    assert!(people.contains("self.hub.personen_search_rows()"));
+    assert!(people.contains("obsidian_row_card("));
+    assert!(people.contains("image: row.image,"));
+    let row_card = include_str!("../../ui_calendar/row_card.rs");
+    assert!(shared_avatar_takes(row_card, "card.image.as_deref()"));
+}
+
+#[test]
 fn every_consumer_avatar_surface_hands_the_hub_image_to_the_shared_avatar_component() {
     let surfaces = [
         (
@@ -279,12 +289,6 @@ fn every_consumer_avatar_surface_hands_the_hub_image_to_the_shared_avatar_compon
             "ui_calendar/today.rs",
             include_str!("../../ui_calendar/today.rs"),
             "self.hub.today_unread_column()",
-            "row.image.as_deref()",
-        ),
-        (
-            "ui_people.rs",
-            include_str!("../../ui_people.rs"),
-            "self.hub.personen_search_rows()",
             "row.image.as_deref()",
         ),
         (
