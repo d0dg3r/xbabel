@@ -13,15 +13,9 @@ impl XbabelHubView {
         let new_event_paint = today_paints.as_mut().map(|paints| paints.take());
         let sync_paint = today_paints.as_mut().map(|paints| paints.take());
         let on_calendar = self.hub.section() == HubSection::Calendar;
-        let editor_open =
-            self.hub.calendar_right_column() == controller::CalendarRightColumn::Editor;
         let empty_connect =
             on_calendar && events.is_empty() && self.hub.config().calendar_sources.is_empty();
-        let new_event_role = if on_calendar && !editor_open && !empty_connect {
-            surface::CalendarAction::CommitOrEnter
-        } else {
-            surface::CalendarAction::Secondary
-        };
+        let new_event_role = self.hub.calendar_new_event_role();
         let connect_role = if empty_connect {
             surface::CalendarAction::CommitOrEnter
         } else {

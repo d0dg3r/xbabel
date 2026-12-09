@@ -101,6 +101,21 @@ impl HubController {
             && (self.calendar_editor.is_some() || self.selected_event().is_some())
     }
 
+    /// The paint role of «+ New event» in the calendar header. On **Calendar** it is the
+    /// filled primary in inspector and editor mode alike, so the header keeps its style;
+    /// only the empty-connect state hands the primary to «Connect».
+    pub fn calendar_new_event_role(&self) -> crate::surface::CalendarAction {
+        let on_calendar = self.section() == HubSection::Calendar;
+        let empty_connect = on_calendar
+            && self.events_for_active_view().is_empty()
+            && self.config().calendar_sources.is_empty();
+        if on_calendar && !empty_connect {
+            crate::surface::CalendarAction::CommitOrEnter
+        } else {
+            crate::surface::CalendarAction::Secondary
+        }
+    }
+
     /// «+ New event»: the right column switches to the editor for a new **UnifiedEvent**.
     pub fn begin_new_event(&mut self) {
         self.open_calendar_editor(None, self.anchor_date());
@@ -337,6 +352,22 @@ mod tests {
         let mut hub = hub();
         hub.resolve_interface_language(language);
         hub
+    }
+
+    #[test]
+    fn new_event_stays_the_filled_primary_in_inspector_and_editor_mode() {
+        let mut hub = hub_with_standup_selected();
+        hub.set_section(HubSection::Calendar);
+        assert_eq!(
+            hub.calendar_new_event_role(),
+            crate::surface::CalendarAction::CommitOrEnter
+        );
+        hub.begin_new_event();
+        assert_eq!(hub.calendar_right_column(), CalendarRightColumn::Editor);
+        assert_eq!(
+            hub.calendar_new_event_role(),
+            crate::surface::CalendarAction::CommitOrEnter
+        );
     }
 
     #[test]
