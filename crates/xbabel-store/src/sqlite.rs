@@ -40,27 +40,6 @@ impl SqliteHubStore {
             .execute_batch(
                 "
                 PRAGMA journal_mode = WAL;
-                CREATE TABLE IF NOT EXISTS unified_events (
-                    id TEXT PRIMARY KEY,
-                    ical_uid TEXT,
-                    title TEXT NOT NULL,
-                    start_epoch_secs INTEGER NOT NULL,
-                    end_epoch_secs INTEGER NOT NULL,
-                    source_accounts_json TEXT NOT NULL,
-                    meeting_links_json TEXT NOT NULL,
-                    all_day_date TEXT,
-                    all_day_end_date TEXT,
-                    description TEXT,
-                    location TEXT,
-                    source_ids_json TEXT NOT NULL DEFAULT '[]',
-                    read_only INTEGER NOT NULL DEFAULT 0,
-                    rsvp_status_json TEXT,
-                    remote_href TEXT,
-                    etag TEXT
-                );
-                CREATE INDEX IF NOT EXISTS idx_unified_events_range
-                    ON unified_events (start_epoch_secs, end_epoch_secs);
-                CREATE VIRTUAL TABLE IF NOT EXISTS events_fts USING fts5(title);
                 CREATE TABLE IF NOT EXISTS conversations (
                     id TEXT NOT NULL,
                     account_id TEXT NOT NULL,
@@ -126,8 +105,9 @@ impl SqliteHubStore {
             )
             .map_err(|err| StoreError::new(format!("init schema failed: {err}")))?;
 
+        self.init_event_schema()?;
         self.ensure_columns()?;
-        self.key_event_search_by_rowid()?;
+        self.key_event_search_to_search_key()?;
         self.ensure_conversation_columns()?;
         self.ensure_channel_columns()?;
         self.init_news_schema()?;
@@ -200,34 +180,6 @@ impl SqliteHubStore {
             }
         }
         Ok(())
-    }
-
-    /// An older store keyed each search row by an unindexed `event_id` column, so every
-    /// replace scanned the whole table. Its search rows are rebuilt once, keyed to the
-    /// `unified_events` rowid.
-    fn key_event_search_by_rowid(&self) -> Result<(), StoreError> {
-        let keyed_by_event_id: bool = self
-            .conn
-            .query_row(
-                "SELECT COUNT(*) > 0 FROM pragma_table_info('events_fts') WHERE name = 'event_id'",
-                [],
-                |row| row.get(0),
-            )
-            .map_err(|err| StoreError::new(format!("pragma table_info failed: {err}")))?;
-        if !keyed_by_event_id {
-            return Ok(());
-        }
-        self.conn
-            .execute_batch(
-                "
-                BEGIN;
-                DROP TABLE events_fts;
-                CREATE VIRTUAL TABLE events_fts USING fts5(title);
-                INSERT INTO events_fts (rowid, title) SELECT rowid, title FROM unified_events;
-                COMMIT;
-                ",
-            )
-            .map_err(|err| StoreError::new(format!("migrate event search failed: {err}")))
     }
 
     fn ensure_channel_columns(&self) -> Result<(), StoreError> {
@@ -519,7 +471,7 @@ impl HubStore for SqliteHubStore {
                         e.all_day_date, e.all_day_end_date, e.description, e.location,
                         e.source_ids_json, e.read_only, e.rsvp_status_json, e.remote_href, e.etag
                  FROM events_fts f
-                 JOIN unified_events e ON e.rowid = f.rowid
+                 JOIN unified_events e ON e.search_key = f.rowid
                  WHERE events_fts MATCH ?1
                  ORDER BY e.start_epoch_secs ASC, e.title ASC",
             )
@@ -1075,11 +1027,11 @@ fn upsert_event_on(conn: &Connection, event: &UnifiedEvent) -> Result<(), StoreE
     )
     .map_err(|err| StoreError::new(format!("upsert event failed: {err}")))?;
 
-    // The search row shares the event row's rowid, so replacing it is a key lookup,
-    // not a scan of the whole FTS table. An upsert keeps the event's rowid.
+    // The search row's rowid is the event's `search_key`, so replacing it is a key lookup,
+    // not a scan of the whole FTS table. An upsert keeps the event's `search_key`.
     let rowid: i64 = conn
         .query_row(
-            "SELECT rowid FROM unified_events WHERE id = ?1",
+            "SELECT search_key FROM unified_events WHERE id = ?1",
             params![event.id],
             |row| row.get(0),
         )
@@ -1096,10 +1048,10 @@ fn upsert_event_on(conn: &Connection, event: &UnifiedEvent) -> Result<(), StoreE
 }
 
 /// Deletes an event and its search row. The search row goes first: once the event row
-/// is gone its rowid can be handed to the next new event.
+/// is gone its `search_key` can be handed to the next new event.
 fn delete_event_on(conn: &Connection, event_id: &str) -> Result<(), StoreError> {
     conn.execute(
-        "DELETE FROM events_fts WHERE rowid = (SELECT rowid FROM unified_events WHERE id = ?1)",
+        "DELETE FROM events_fts WHERE rowid = (SELECT search_key FROM unified_events WHERE id = ?1)",
         params![event_id],
     )
     .map_err(|err| StoreError::new(format!("delete event search failed: {err}")))?;
