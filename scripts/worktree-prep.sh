@@ -100,10 +100,14 @@ fi
 # neu bauen. Eine Reflink-Kopie eines vorhandenen Verzeichnisses kostet auf btrfs fast
 # nichts; Cargos Fingerprints bauen danach nur neu, was sich wirklich unterscheidet
 # (eigene Crates in diesem Worktree-Pfad, geänderte Abhängigkeiten).
-# Quelle: XBABEL_TARGET_SEED (Pfad oder «none»), sonst feat-<slug> für ticket/<slug>-NN,
-# sonst das zuletzt gebaute Verzeichnis (Stempel debug/.cargo-lock).
+# Quelle: XBABEL_TARGET_SEED (Pfad oder «none»), sonst unter den Verzeichnissen desselben
+# Specs (feat-<slug>, ticket-<slug>-NN) das mit den meisten fertigen Bibliotheken.
+# Nur desselben Specs: ein fremdes Verzeichnis kann ein anderes Profil oder andere
+# Abhängigkeiten haben, dann kopiert man Ballast und baut trotzdem alles neu.
+# Nicht nach Zeitstempel: Cargo fasst debug/.cargo-lock bei späteren Builds nicht an,
+# und ein halb gebautes Verzeichnis spart fast nichts.
 pick_seed() {
-  local requested="${XBABEL_TARGET_SEED:-}" slug dir newest="" newest_ts=0 ts
+  local requested="${XBABEL_TARGET_SEED:-}" slug="" dir best="" best_n=0 n
   if [[ "${requested}" == "none" ]]; then
     return 0
   fi
@@ -111,27 +115,21 @@ pick_seed() {
     [[ -d "${requested}" ]] && printf '%s' "${requested}"
     return 0
   fi
-  if [[ "${BRANCH}" =~ ^ticket/(.+)-[0-9]+$ ]]; then
-    slug="${BASH_REMATCH[1]}"
-    dir="${BARE}/$(safe_name "feat/${slug}")"
-    if [[ -f "${dir}/debug/.cargo-lock" ]]; then
-      printf '%s' "${dir}"
-      return 0
-    fi
+  if [[ "${BRANCH}" =~ ^ticket/(.+)-[0-9]+$ || "${BRANCH}" =~ ^feat/(.+)$ ]]; then
+    slug="$(safe_name "${BASH_REMATCH[1]}")"
   fi
+  [[ -n "${slug}" ]] || return 0
   shopt -s nullglob
-  for dir in "${BARE}"/*/; do
-    dir="${dir%/}"
-    [[ "${dir}" == "${TARGET}" ]] && continue
-    [[ -f "${dir}/debug/.cargo-lock" ]] || continue
-    ts="$(stat -c %Y "${dir}/debug/.cargo-lock")"
-    if [[ "${ts}" -gt "${newest_ts}" ]]; then
-      newest_ts="${ts}"
-      newest="${dir}"
+  for dir in "${BARE}/feat-${slug}" "${BARE}/ticket-${slug}-"[0-9]*; do
+    [[ -d "${dir}" && "${dir}" != "${TARGET}" ]] || continue
+    n="$(find "${dir}" -name '*.rlib' 2>/dev/null | wc -l)"
+    if [[ "${n}" -gt "${best_n}" ]]; then
+      best_n="${n}"
+      best="${dir}"
     fi
   done
   shopt -u nullglob
-  printf '%s' "${newest}"
+  printf '%s' "${best}"
 }
 
 if [[ ! -d "${TARGET}" || -z "$(ls -A "${TARGET}" 2>/dev/null)" ]]; then
