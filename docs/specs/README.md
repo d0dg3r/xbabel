@@ -59,5 +59,6 @@ Current specs:
 - [Network Work Leaves the Hub Tick](network-off-the-hub-tick/spec.md)
 - [Network Work Leaves the UI Callbacks](network-off-the-ui-callbacks/spec.md) (`ready-for-agent`)
 - [Call Tones](call-tones/spec.md) (`ready-for-agent`)
+- [Local Call Transcript with Participant Consent](local-call-transcript/spec.md) (`ready-for-agent`)
 
 See [docs/agents/issue-tracker.md](../agents/issue-tracker.md) for status conventions.
