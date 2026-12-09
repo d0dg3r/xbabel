@@ -315,6 +315,23 @@ pub fn shell_geometry() -> &'static ShellGeometry {
     &GEOMETRY
 }
 
+/// Header row of the command palette: title left, key hint right.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct PaletteHeader {
+    /// Space that always stays between the title and the key hint.
+    pub title_key_hint_gap_px: u16,
+    /// The key hint gives way (shrinks, then ellipsis) before it touches the title;
+    /// the title keeps its full width.
+    pub key_hint_truncates: bool,
+}
+
+pub fn palette_header() -> PaletteHeader {
+    PaletteHeader {
+        title_key_hint_gap_px: 16,
+        key_hint_truncates: true,
+    }
+}
+
 /// Logical px cap for max-measure columns (`w_full` + `max_w`): min(available, 920).
 pub fn content_max_measure_column_cap_px() -> u16 {
     shell_geometry().content_max_measure_px
