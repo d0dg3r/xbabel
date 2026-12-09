@@ -4,7 +4,7 @@
 
 **Blocked by:** None (start after the review-fix branch is merged: it unifies the monogram rule)
 
-**Status:** ready-for-agent
+**Status:** claimed
 
 **Touches:** `crates/xbabel-app/src/controller/today.rs`, `crates/xbabel-app/src/controller/chats/chat_list.rs` (share `conversation_row_title`), `crates/xbabel-app/src/ui_calendar/today.rs`
 
