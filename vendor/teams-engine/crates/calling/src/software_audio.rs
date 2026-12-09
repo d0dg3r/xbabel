@@ -98,7 +98,11 @@ impl Feeder {
                 None => vec![0; FRAME_SAMPLES],
             };
             // A muted microphone keeps the transcript clock running with silence.
-            let heard = if muted { &SILENT_FRAME[..] } else { &microphone[..] };
+            let heard = if muted {
+                &SILENT_FRAME[..]
+            } else {
+                &microphone[..]
+            };
             self.tap.push(heard, SAMPLE_RATE);
             let computer = self
                 .computer

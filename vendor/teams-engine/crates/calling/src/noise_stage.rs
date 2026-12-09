@@ -321,7 +321,9 @@ mod tests {
         tap.stop();
         let samples = tap.take();
         assert!(
-            samples.windows(160).any(|run| run.iter().all(|s| *s == 1000)),
+            samples
+                .windows(160)
+                .any(|run| run.iter().all(|s| *s == 1000)),
             "{} samples",
             samples.len()
         );
