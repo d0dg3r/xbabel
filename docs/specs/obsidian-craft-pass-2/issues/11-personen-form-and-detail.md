@@ -4,7 +4,7 @@
 
 **Blocked by:** 01, 02
 
-**Status:** done
+**Status:** ready-for-human
 
 **Touches:** `crates/xbabel-app/src/ui_people.rs`, `crates/xbabel-app/src/controller/people_list_view.rs` or a new sibling (`crates/xbabel-app/src/controller/people.rs` is frozen)
 
@@ -25,3 +25,4 @@
 ## Comments
 
 - Screenshot of the **Person** detail: not captured. The detail needs a selected **Person**; an isolated profile has none, and launching the GUI against the real Hub profile would touch live **Account**s. Capture it in the ticket 14 screenshot run.
+- Orchestrator: code merged into `feat/obsidian-craft-pass-2`; every code checkbox is green. Status is `ready-for-human` because the only open box is the **Person** detail screenshot, which needs a profile with at least one **Person** and must not run against live **Account**s without the user. Ticket 14's screenshot run covers the same screen; tick this box there.
