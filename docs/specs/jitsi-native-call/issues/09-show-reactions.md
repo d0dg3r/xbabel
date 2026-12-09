@@ -6,7 +6,7 @@
 
 **Touches:** `crates/xbabel-jitsi/`, `crates/xbabel-app/src/controller/call_cockpit.rs`, `crates/xbabel-app/src/ui_call_cockpit/media.rs`
 
-**Status:** ready-for-agent
+**Status:** claimed
 
 - [ ] **Provider** `xbabel-jitsi`: a bridge `EndpointMessage` with `name: "reactions"` yields a reaction event with sender and reaction ids; unknown payloads are ignored.
 - [ ] **Hub**: the cockpit state shows the reaction next to that **Participant** for a short time, then clears it. There is no send path.
