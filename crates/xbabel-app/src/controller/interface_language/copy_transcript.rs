@@ -96,6 +96,14 @@ impl HubController {
         }
     }
 
+    /// Starts the speech run of a **Call** that waits («Nur auf Klick»).
+    pub(crate) fn transcript_write_now_label(&self) -> &'static str {
+        match self.interface_language {
+            InterfaceLanguage::German => "Jetzt schreiben",
+            InterfaceLanguage::English => "Write now",
+        }
+    }
+
     /// The cockpit choice that also transcribes the other side, after consent.
     pub(crate) fn call_transcript_whole_call_label(&self) -> &'static str {
         match self.interface_language {

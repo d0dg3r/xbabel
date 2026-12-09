@@ -24,6 +24,15 @@ pub enum TranscriptRequestLanguage {
     English,
 }
 
+/// «Transkript schreiben»: when the speech run of a finished **Call** starts.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum TranscriptWriteMode {
+    /// «Gleich nach dem Call».
+    AfterCall,
+    /// «Nur auf Klick»: the audio waits in memory for «Jetzt schreiben».
+    OnClick,
+}
+
 impl HubController {
     /// The chosen «Startmodus». A fresh **Hub** reports «Aus».
     pub fn transcript_start_mode(&self) -> TranscriptStartMode {
@@ -90,6 +99,24 @@ impl HubController {
             return Ok(());
         }
         self.config.transcription.request_language = stored;
+        self.persist_config()
+    }
+
+    /// The chosen «Transkript schreiben». A fresh **Hub** reports «Gleich nach dem Call».
+    pub fn transcript_write_mode(&self) -> TranscriptWriteMode {
+        match self.config.transcription.write_mode.as_deref() {
+            Some("on_click") => TranscriptWriteMode::OnClick,
+            _ => TranscriptWriteMode::AfterCall,
+        }
+    }
+
+    /// Stores «Transkript schreiben» at once.
+    pub fn set_transcript_write_mode(&mut self, mode: TranscriptWriteMode) -> Result<(), StoreError> {
+        let stored = (mode == TranscriptWriteMode::OnClick).then(|| "on_click".to_string());
+        if self.config.transcription.write_mode == stored {
+            return Ok(());
+        }
+        self.config.transcription.write_mode = stored;
         self.persist_config()
     }
 

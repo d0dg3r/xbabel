@@ -92,6 +92,8 @@ pub struct TranscriptionConfig {
     pub own_voice_fallback: Option<bool>,
     /// «Sprache der Anfrage»: `de` or `en`; `None` is Deutsch + English.
     pub request_language: Option<String>,
+    /// «Transkript schreiben»: `on_click`; `None` is right after the **Call**.
+    pub write_mode: Option<String>,
 }
 
 /// The default model folder: the **Hub**'s user data directory, subfolder `models`.

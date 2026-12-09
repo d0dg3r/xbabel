@@ -30,6 +30,14 @@ struct Job {
     outcome: JobOutcome,
 }
 
+/// A finished capture that waits for «Jetzt schreiben» («Nur auf Klick»). The audio stays in
+/// memory only.
+struct WaitingRun {
+    call: Capture,
+    sides: Vec<(TranscriptSide, TranscribeRequest)>,
+    speakers: Vec<(u64, Option<String>)>,
+}
+
 /// Capture, runs and stored **Transcript**s of the **Hub**.
 pub(crate) struct CallTranscripts {
     tap: Box<dyn CallAudioTap>,
@@ -38,6 +46,7 @@ pub(crate) struct CallTranscripts {
     transcriber: Arc<dyn Transcriber>,
     capture: Option<Capture>,
     jobs: Vec<Job>,
+    waiting: Vec<WaitingRun>,
     stored: Vec<Transcript>,
     /// The **Call** whose «Startmodus» is applied: its **Account** and start.
     start_mode_call: Option<(AccountId, Option<i64>)>,
@@ -52,6 +61,7 @@ impl CallTranscripts {
             transcriber: Arc::new(xbabel_transcribe::WhisperTranscriber),
             capture: None,
             jobs: Vec::new(),
+            waiting: Vec::new(),
             stored,
             start_mode_call: None,
         }
@@ -82,6 +92,8 @@ pub struct TranscriptCard {
 pub struct ConversationTranscripts {
     /// A speech run for this **Conversation** that is still going.
     pub progress: Option<String>,
+    /// «Jetzt schreiben», while a finished **Call** waits for the click.
+    pub write_now: Option<String>,
     pub cards: Vec<TranscriptCard>,
 }
 
@@ -181,6 +193,25 @@ impl HubController {
             .as_ref()
             .map(|whole_call| whole_call.speakers.clone())
             .unwrap_or_default();
+        let run = WaitingRun {
+            call,
+            sides,
+            speakers,
+        };
+        if self.transcript_write_mode() == TranscriptWriteMode::OnClick {
+            self.call_transcripts.waiting.push(run);
+        } else {
+            self.spawn_transcript_run(run);
+        }
+    }
+
+    /// The speech run of one finished capture, on its own thread off the **Hub** tick.
+    fn spawn_transcript_run(&mut self, run: WaitingRun) {
+        let WaitingRun {
+            call,
+            sides,
+            speakers,
+        } = run;
         let progress = Arc::new(AtomicU8::new(0));
         let outcome = JobOutcome::default();
         let transcriber = Arc::clone(&self.call_transcripts.transcriber);
@@ -321,7 +352,17 @@ impl HubController {
                 }
             })
             .collect();
-        ConversationTranscripts { progress, cards }
+        let write_now = self
+            .call_transcripts
+            .waiting
+            .iter()
+            .any(|run| run.call.conversation_id == conversation_id)
+            .then(|| self.transcript_write_now_label().into());
+        ConversationTranscripts {
+            progress,
+            write_now,
+            cards,
+        }
     }
 
     /// A **Transcript** as plain text, for the clipboard.

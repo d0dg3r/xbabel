@@ -514,7 +514,9 @@ pub use settings_catalog::{
 };
 pub use settings_news_feeds::SettingsNewsFeedRow;
 pub use settings_studio::SettingsStudioCard;
-pub use settings_transcript::{TranscriptPick, TranscriptRequestLanguage, TranscriptStartMode};
+pub use settings_transcript::{
+    TranscriptPick, TranscriptRequestLanguage, TranscriptStartMode, TranscriptWriteMode,
+};
 pub(crate) use today::meeting_platform_label;
 pub use today::{TodayEventTiming, TodaySlot, TodayStageLine, local_day_changed};
 pub use today_news::{TODAY_NEWS_PAGE_CAP, fetch_news_feed_jobs};

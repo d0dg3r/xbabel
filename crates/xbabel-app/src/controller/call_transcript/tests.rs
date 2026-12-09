@@ -126,3 +126,23 @@ fn start_mode_aus_leaves_the_microphone_tap_off_when_the_call_starts() {
     call.hub.poll_call_transcripts();
     assert!(!call.tap.lock().unwrap().on);
 }
+
+/// «Transkript schreiben»: «Nur auf Klick».
+fn on_click(call: &mut InCall) {
+    call.hub
+        .set_transcript_write_mode(TranscriptWriteMode::OnClick)
+        .expect("write mode");
+}
+
+#[test]
+fn nur_auf_klick_keeps_the_call_waiting_with_jetzt_schreiben() {
+    let mut call = in_call(ungated());
+    on_click(&mut call);
+    speak_and_hang_up(&mut call);
+    call.hub.poll_call_transcripts();
+    let view = call.hub.conversation_transcripts("19:ada");
+    assert_eq!(
+        (view.write_now.as_deref(), view.progress),
+        (Some("Jetzt schreiben"), None)
+    );
+}
