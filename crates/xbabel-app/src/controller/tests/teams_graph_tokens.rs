@@ -164,3 +164,21 @@ fn a_finished_graph_token_is_in_the_keyring_after_the_next_tick() {
         .expect("keyring");
     assert_eq!(stored.as_deref(), Some("graph-token-a"));
 }
+
+fn finish_round(session: &mut RunningOrgSession, token: Option<&str>) {
+    session.reader.answer(token);
+    session.hub.refresh_teams_graph_tokens();
+    wait_until(|| !session.hub.teams_runtime().graph_token_read_pending(&session.account_id));
+    session.hub.take_teams_graph_tokens();
+}
+
+#[test]
+fn two_rounds_reading_the_same_graph_token_write_the_keyring_once() {
+    let mut session = running_org_session();
+
+    finish_round(&mut session, Some("graph-token-a"));
+    finish_round(&mut session, Some("graph-token-a"));
+
+    assert_eq!(session.reader.reads(), 2);
+    assert_eq!(session.keyring_writes.load(Ordering::SeqCst), 1);
+}
