@@ -205,3 +205,40 @@ fn a_locked_folder_refuses_the_download_with_a_message() {
         Some("In den Modellordner kann der Hub nicht schreiben.")
     );
 }
+
+#[test]
+fn a_new_model_folder_stays_after_a_restart() {
+    let dir = tempfile::tempdir().expect("tempdir");
+    let path = dir.path().join("config.toml");
+    let folder = dir.path().join("Modelle");
+    let mut hub = hub_with_config_at(&path, HubConfig::default());
+    hub.set_transcript_model_folder(&folder).expect("folder");
+    let reloaded = xbabel_store::load_config(&path).expect("reload");
+    let hub = hub_with_config_at(&path, reloaded);
+    assert_eq!(hub.transcript_model_folder(), folder);
+}
+
+fn hub_with_config_at(path: &std::path::Path, config: HubConfig) -> HubController {
+    let store = SqliteHubStore::open_in_memory().expect("store");
+    HubController::boot_with_secrets(
+        config,
+        Some(path.to_path_buf()),
+        Box::new(store),
+        Box::new(xbabel_store::InMemorySecretStore::default()),
+    )
+    .expect("boot")
+}
+
+#[test]
+fn modelle_mitnehmen_moves_a_ready_model_to_the_new_folder() {
+    let (old, new) = (tempfile::tempdir().unwrap(), tempfile::tempdir().unwrap());
+    let ready = old.path().join("ggml-small-q5_1.bin");
+    std::fs::write(&ready, SMALL_Q5_1_SHA256).expect("stand-in model");
+    let mut hub = fresh_hub();
+    hub.use_transcript_file_hasher(Box::new(DigestInFile));
+    hub.set_transcript_model_folder(old.path()).expect("old folder");
+    hub.set_transcript_model_folder(new.path()).expect("new folder");
+    hub.move_transcript_models();
+    settle_on(&mut hub, "bereit");
+    assert!(new.path().join("ggml-small-q5_1.bin").is_file() && !ready.exists());
+}

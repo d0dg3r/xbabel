@@ -28,6 +28,10 @@ pub(crate) struct TranscriptModels {
     downloads: HashMap<TranscriptModel, Download>,
     /// Why the last download did not start, in the **InterfaceLanguage** of that moment.
     notice: Option<String>,
+    /// The former model folder while «Modelle mitnehmen» is offered.
+    move_from: Option<PathBuf>,
+    /// Model files moved off the **Hub** tick, with their digests, once the move is done.
+    moving: Option<Arc<Mutex<Option<Vec<(PathBuf, String)>>>>>,
 }
 
 impl TranscriptModels {
@@ -41,6 +45,8 @@ impl TranscriptModels {
             default_folder: default_folder(),
             downloads: HashMap::new(),
             notice: None,
+            move_from: None,
+            moving: None,
         }
     }
 
@@ -57,6 +63,15 @@ fn default_folder() -> PathBuf {
         return std::env::temp_dir().join("xbabel-tests-without-a-model-folder");
     }
     xbabel_store::default_model_folder().unwrap_or_else(|| PathBuf::from("models"))
+}
+
+/// Moves one file: a rename on the same disk, else a copy and a delete.
+fn move_file(from: &Path, to: &Path) -> std::io::Result<()> {
+    if std::fs::rename(from, to).is_ok() {
+        return Ok(());
+    }
+    std::fs::copy(from, to)?;
+    std::fs::remove_file(from)
 }
 
 impl HubController {
@@ -77,10 +92,72 @@ impl HubController {
             .unwrap_or_else(|| self.transcript_models.default_folder.clone())
     }
 
-    /// Stores a new model folder.
+    /// Stores a new model folder. When the former folder holds model files, «Modelle
+    /// mitnehmen» is offered.
     pub fn set_transcript_model_folder(&mut self, folder: &Path) -> Result<(), StoreError> {
+        let former = self.transcript_model_folder();
+        let holds_models = TranscriptModel::ALL
+            .into_iter()
+            .any(|model| former.join(model.file_name()).is_file());
+        self.transcript_models.move_from = (former != folder && holds_models).then_some(former);
         self.config.transcription.model_folder = Some(folder.to_path_buf());
         self.persist_config()
+    }
+
+    /// Whether «Modelle mitnehmen» is offered.
+    pub fn transcript_model_move_offered(&self) -> bool {
+        self.transcript_models.move_from.is_some()
+    }
+
+    /// «Modelle mitnehmen»: moves the ready models of the former folder into the model folder,
+    /// off the **Hub** tick. A model picked from elsewhere stays where it is.
+    pub fn move_transcript_models(&mut self) {
+        let Some(former) = self.transcript_models.move_from.take() else {
+            return;
+        };
+        let folder = self.transcript_model_folder();
+        let ready: Vec<(PathBuf, PathBuf, String)> = TranscriptModel::ALL
+            .into_iter()
+            .map(|model| (model, former.join(model.file_name())))
+            .filter(|(model, file)| {
+                self.transcript_models.shelf.status(*model, Some(file)) == ModelStatus::Ready
+            })
+            .map(|(model, file)| {
+                let to = folder.join(model.file_name());
+                (file, to, model.sha256().to_string())
+            })
+            .collect();
+        let moved = Arc::new(Mutex::new(None));
+        let done = Arc::clone(&moved);
+        let spawned = std::thread::Builder::new()
+            .name("transcript-model-move".into())
+            .spawn(move || {
+                let _ = std::fs::create_dir_all(&folder);
+                let files = ready
+                    .into_iter()
+                    .filter(|(from, to, _)| move_file(from, to).is_ok())
+                    .map(|(_, to, sha256)| (to, sha256))
+                    .collect();
+                *done.lock().unwrap_or_else(|err| err.into_inner()) = Some(files);
+            });
+        if spawned.is_ok() {
+            self.transcript_models.moving = Some(moved);
+        }
+    }
+
+    /// Remembers the digests of models that a finished move put in place.
+    fn take_moved_transcript_models(&mut self) {
+        let Some(moving) = &self.transcript_models.moving else {
+            return;
+        };
+        let moved = moving.lock().unwrap_or_else(|err| err.into_inner()).take();
+        let Some(moved) = moved else {
+            return;
+        };
+        self.transcript_models.moving = None;
+        for (file, sha256) in moved {
+            self.transcript_models.shelf.remember(&file, &sha256);
+        }
     }
 
     /// «Herunterladen»: fetches `model` into the model folder off the **Hub** tick.
@@ -171,7 +248,9 @@ impl HubController {
 
     /// Applies finished downloads. `true` while something runs, so the shell repaints.
     pub fn poll_transcript_models(&mut self) -> bool {
-        let running = !self.transcript_models.downloads.is_empty();
+        let running =
+            !self.transcript_models.downloads.is_empty() || self.transcript_models.moving.is_some();
+        self.take_moved_transcript_models();
         let models: Vec<TranscriptModel> =
             self.transcript_models.downloads.keys().copied().collect();
         for model in models {
