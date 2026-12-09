@@ -34,6 +34,16 @@ impl TranscriptPick {
     }
 }
 
+/// Why the last «Herunterladen» did not start. The sentence is drawn in the
+/// **InterfaceLanguage** of the moment it is shown.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum DownloadRefusal {
+    /// The **Hub** cannot write to the model folder.
+    FolderLocked,
+    /// Not enough room in the model folder.
+    NoRoom { free_mb: u64, needed_mb: u64 },
+}
+
 /// Model files a move put in place, with their digests; `None` until the move is done.
 type MovedModels = Arc<Mutex<Option<Vec<(PathBuf, String)>>>>;
 
@@ -58,8 +68,8 @@ pub(crate) struct TranscriptModels {
     /// The model folder when the configuration names none.
     default_folder: PathBuf,
     downloads: HashMap<TranscriptModel, Download>,
-    /// Why the last download did not start, in the **InterfaceLanguage** of that moment.
-    notice: Option<String>,
+    /// Why the last download did not start.
+    notice: Option<DownloadRefusal>,
     /// The former model folder while «Modelle mitnehmen» is offered.
     move_from: Option<PathBuf>,
     /// Model files moved off the **Hub** tick, with their digests, once the move is done.
@@ -290,31 +300,19 @@ impl HubController {
 
     /// Why a download of `model` into `folder` would fail before it starts: a folder the
     /// **Hub** cannot write to, or no room.
-    fn transcript_download_refusal(&self, model: TranscriptModel, folder: &Path) -> Option<String> {
+    fn transcript_download_refusal(
+        &self,
+        model: TranscriptModel,
+        folder: &Path,
+    ) -> Option<DownloadRefusal> {
         if !self.transcript_models.computer.folder_writable(folder) {
-            return Some(
-                match self.interface_language {
-                    InterfaceLanguage::German => {
-                        "In den Modellordner kann der Hub nicht schreiben."
-                    }
-                    InterfaceLanguage::English => "The Hub cannot write to the model folder.",
-                }
-                .into(),
-            );
+            return Some(DownloadRefusal::FolderLocked);
         }
         let free = self.transcript_models.computer.free_bytes(folder)?;
-        let needed = u64::from(model.size_mb()) * 1_000_000;
-        if free >= needed {
-            return None;
-        }
-        let (free_mb, needed_mb) = (free / 1_000_000, model.size_mb());
-        Some(match self.interface_language {
-            InterfaceLanguage::German => {
-                format!("Zu wenig Platz im Modellordner: {free_mb} MB frei, {needed_mb} MB nötig.")
-            }
-            InterfaceLanguage::English => format!(
-                "Not enough room in the model folder: {free_mb} MB free, {needed_mb} MB needed."
-            ),
+        let needed_mb = u64::from(model.size_mb());
+        (free < needed_mb * 1_000_000).then_some(DownloadRefusal::NoRoom {
+            free_mb: free / 1_000_000,
+            needed_mb,
         })
     }
 
@@ -377,7 +375,23 @@ impl HubController {
 
     /// Why the last «Herunterladen» did not start.
     pub fn transcript_model_notice(&self) -> Option<String> {
-        self.transcript_models.notice.clone()
+        let refusal = self.transcript_models.notice?;
+        Some(match (refusal, self.interface_language) {
+            (DownloadRefusal::FolderLocked, InterfaceLanguage::German) => {
+                "In den Modellordner kann der Hub nicht schreiben.".into()
+            }
+            (DownloadRefusal::FolderLocked, InterfaceLanguage::English) => {
+                "The Hub cannot write to the model folder.".into()
+            }
+            (DownloadRefusal::NoRoom { free_mb, needed_mb }, InterfaceLanguage::German) => {
+                format!("Zu wenig Platz im Modellordner: {free_mb} MB frei, {needed_mb} MB nötig.")
+            }
+            (DownloadRefusal::NoRoom { free_mb, needed_mb }, InterfaceLanguage::English) => {
+                format!(
+                    "Not enough room in the model folder: {free_mb} MB free, {needed_mb} MB needed."
+                )
+            }
+        })
     }
 
     /// «Abbrechen»: stops the download of `model`; its thread deletes the `.part` file.

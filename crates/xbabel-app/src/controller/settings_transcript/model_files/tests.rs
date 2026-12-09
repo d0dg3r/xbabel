@@ -212,6 +212,23 @@ fn a_locked_folder_refuses_the_download_with_a_message() {
 }
 
 #[test]
+fn the_download_notice_follows_a_later_switch_of_the_interface_language() {
+    let computer = StandInComputer {
+        writable: false,
+        ..roomy_computer()
+    };
+    let mut download = download_of(SMALL_Q5_1_SHA256, computer);
+    download
+        .hub
+        .set_interface_language(InterfaceLanguage::English)
+        .expect("language");
+    assert_eq!(
+        download.hub.transcript_model_notice().as_deref(),
+        Some("The Hub cannot write to the model folder.")
+    );
+}
+
+#[test]
 fn a_new_model_folder_stays_after_a_restart() {
     let dir = tempfile::tempdir().expect("tempdir");
     let path = dir.path().join("config.toml");
