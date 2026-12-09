@@ -6,9 +6,9 @@
 
 **Touches:** `crates/xbabel-slack/src/lib.rs`
 
-**Status:** claimed
+**Status:** done
 
-- [ ] **Provider** (Slack): sorting a listed Slack **Account** against a fixture server sends no `conversations.history` request.
-- [ ] **Provider** (Slack): a **Conversation** whose list row carries an update time returns that time.
-- [ ] **Provider** (Slack): a **Conversation** with no known time returns none and stays listed.
-- [ ] `./scripts/check-agent-guardrails.sh` and `./scripts/quality-gate.sh` are green.
+- [x] **Provider** (Slack): sorting a listed Slack **Account** against a fixture server sends no `conversations.history` request.
+- [x] **Provider** (Slack): a **Conversation** whose list row carries an update time returns that time.
+- [x] **Provider** (Slack): a **Conversation** with no known time returns none and stays listed.
+- [x] `./scripts/check-agent-guardrails.sh` and `./scripts/quality-gate.sh` are green.
