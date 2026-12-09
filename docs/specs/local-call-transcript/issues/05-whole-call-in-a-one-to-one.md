@@ -4,7 +4,7 @@
 
 **Blocked by:** 02
 
-**Status:** ready-for-agent
+**Status:** claimed
 
 **Touches:** `vendor/teams-engine/crates/calling/src/software_audio.rs`, `crates/xbabel-app/src/controller/call_transcript.rs`, `crates/xbabel-app/src/ui_call_cockpit/dial.rs`, `crates/xbabel-teams/src/org_call.rs`, `crates/xbabel-store/src/sqlite_transcripts.rs`
 
