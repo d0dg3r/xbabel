@@ -105,19 +105,19 @@ impl HubController {
     }
 
     pub fn calendar_view_day(&self) -> &'static str {
-        self.phrase("1 Tag", "1 Day")
+        self.phrase("Tag", "Day")
     }
 
     pub fn calendar_view_week(&self) -> &'static str {
-        self.phrase("2 Woche", "2 Week")
+        self.phrase("Woche", "Week")
     }
 
     pub fn calendar_view_month(&self) -> &'static str {
-        self.phrase("3 Monat", "3 Month")
+        self.phrase("Monat", "Month")
     }
 
     pub fn calendar_view_agenda(&self) -> &'static str {
-        self.phrase("4 Agenda", "4 Agenda")
+        self.phrase("Agenda", "Agenda")
     }
 
     pub fn calendar_empty_title(&self) -> &'static str {
@@ -696,51 +696,51 @@ mod tests {
     }
 
     #[test]
-    fn german_calendar_view_day_is_1_tag() {
+    fn german_calendar_view_day_is_tag() {
         let hub = hub_in("de");
-        assert_eq!(hub.calendar_view_day(), "1 Tag");
+        assert_eq!(hub.calendar_view_day(), "Tag");
     }
 
     #[test]
-    fn english_calendar_view_day_is_1_day() {
+    fn english_calendar_view_day_is_day() {
         let hub = hub_in("en");
-        assert_eq!(hub.calendar_view_day(), "1 Day");
+        assert_eq!(hub.calendar_view_day(), "Day");
     }
 
     #[test]
-    fn german_calendar_view_week_is_2_woche() {
+    fn german_calendar_view_week_is_woche() {
         let hub = hub_in("de");
-        assert_eq!(hub.calendar_view_week(), "2 Woche");
+        assert_eq!(hub.calendar_view_week(), "Woche");
     }
 
     #[test]
-    fn english_calendar_view_week_is_2_week() {
+    fn english_calendar_view_week_is_week() {
         let hub = hub_in("en");
-        assert_eq!(hub.calendar_view_week(), "2 Week");
+        assert_eq!(hub.calendar_view_week(), "Week");
     }
 
     #[test]
-    fn german_calendar_view_month_is_3_monat() {
+    fn german_calendar_view_month_is_monat() {
         let hub = hub_in("de");
-        assert_eq!(hub.calendar_view_month(), "3 Monat");
+        assert_eq!(hub.calendar_view_month(), "Monat");
     }
 
     #[test]
-    fn english_calendar_view_month_is_3_month() {
+    fn english_calendar_view_month_is_month() {
         let hub = hub_in("en");
-        assert_eq!(hub.calendar_view_month(), "3 Month");
+        assert_eq!(hub.calendar_view_month(), "Month");
     }
 
     #[test]
     fn german_calendar_view_agenda_keeps_agenda() {
         let hub = hub_in("de");
-        assert_eq!(hub.calendar_view_agenda(), "4 Agenda");
+        assert_eq!(hub.calendar_view_agenda(), "Agenda");
     }
 
     #[test]
     fn english_calendar_view_agenda_keeps_agenda() {
         let hub = hub_in("en");
-        assert_eq!(hub.calendar_view_agenda(), "4 Agenda");
+        assert_eq!(hub.calendar_view_agenda(), "Agenda");
     }
 
     #[test]
