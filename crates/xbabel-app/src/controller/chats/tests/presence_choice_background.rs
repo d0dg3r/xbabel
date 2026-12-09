@@ -164,3 +164,24 @@ fn a_tray_choice_shows_at_once_while_teams_holds_the_publish() {
     assert!(started.elapsed() < Duration::from_secs(1));
     assert_eq!(tray.marked(), vec![PresenceStatus::Busy]);
 }
+
+#[test]
+fn every_account_rejecting_clears_the_choice_and_shows_the_notice_after_the_answers_land() {
+    let mut tray = held_tray(&[
+        ("Arbeit", PresenceStatus::Available, &[("Busy", 500)]),
+        ("Privat", PresenceStatus::Available, &[("Busy", 500)]),
+    ]);
+    tray.choose(PresenceStatus::Busy);
+    tray.hub.take_presence_choice_answers();
+    assert_eq!(tray.notice(), None);
+
+    tray.accounts[0].release("Busy");
+    tray.accounts[1].release("Busy");
+    tray.tick_until_the_choice_settles();
+
+    assert_eq!(tray.marked(), vec![PresenceStatus::Available]);
+    assert_eq!(
+        tray.notice().as_deref(),
+        Some("Erreichbarkeit für «Arbeit» und «Privat» fehlgeschlagen")
+    );
+}
