@@ -1,0 +1,313 @@
+//! A **Transcript** of a native **Call** (ADR-0036): the cockpit control, the capture of the
+//! microphone, the speech run after the **Call** off the **Hub** tick, and the **Transcript**s
+//! at the **Conversation** of the **Call**. The audio stays in memory and is dropped after the run.
+
+use super::*;
+use std::sync::atomic::{AtomicU8, Ordering};
+use std::sync::{Arc, Mutex};
+use xbabel_core::{CallAudioTap, Transcript, TranscriptSegment, TranscriptSide};
+use xbabel_store::TranscriptStore;
+use xbabel_transcribe::{ModelStatus, SpeechSegment, TranscribeRequest, Transcriber};
+
+/// The **Call** a capture belongs to.
+struct Capture {
+    account_id: AccountId,
+    conversation_id: String,
+    call_started_epoch_secs: Option<i64>,
+}
+
+type JobOutcome = Arc<Mutex<Option<Result<Vec<SpeechSegment>, String>>>>;
+
+/// One speech run after a **Call**, on its own thread.
+struct Job {
+    call: Capture,
+    progress: Arc<AtomicU8>,
+    outcome: JobOutcome,
+}
+
+/// Capture, runs and stored **Transcript**s of the **Hub**.
+pub(crate) struct CallTranscripts {
+    tap: Box<dyn CallAudioTap>,
+    transcriber: Arc<dyn Transcriber>,
+    capture: Option<Capture>,
+    jobs: Vec<Job>,
+    stored: Vec<Transcript>,
+}
+
+impl CallTranscripts {
+    /// The engine's microphone tap and whisper.cpp, with the **Transcript**s already stored.
+    pub(crate) fn new(stored: Vec<Transcript>) -> Self {
+        Self {
+            tap: Box::new(xbabel_teams::transcript_tap::EngineMicrophoneTap::default()),
+            transcriber: Arc::new(xbabel_transcribe::WhisperTranscriber),
+            capture: None,
+            jobs: Vec::new(),
+            stored,
+        }
+    }
+}
+
+/// The cockpit «Transkript» control.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct CallTranscriptControl {
+    pub label: String,
+    /// The microphone is captured now.
+    pub running: bool,
+}
+
+/// One stored **Transcript** as the **Conversation** shows it.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct TranscriptCard {
+    pub id: i64,
+    pub heading: String,
+    /// `mm:ss Ich: text`, one per segment.
+    pub lines: Vec<String>,
+}
+
+/// What the **Conversation** of a **Call** shows of its **Transcript**s.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct ConversationTranscripts {
+    /// A speech run for this **Conversation** that is still going.
+    pub progress: Option<String>,
+    pub cards: Vec<TranscriptCard>,
+}
+
+impl HubController {
+    /// The cockpit control, when a native **Call** is connected, transcription is on and the
+    /// chosen model is ready.
+    pub fn call_transcript_control(&self) -> Option<CallTranscriptControl> {
+        let banner = self.call.call_banner.as_ref()?;
+        if banner.state != CallState::Connected || !self.transcription_enabled() {
+            return None;
+        }
+        let running = self.call_transcripts.capture.is_some();
+        if !running && self.transcript_model_status(self.transcript_model()) != ModelStatus::Ready {
+            return None;
+        }
+        let label = if running {
+            self.call_transcript_running_label()
+        } else {
+            self.call_transcript_start_label()
+        };
+        Some(CallTranscriptControl {
+            label: label.into(),
+            running,
+        })
+    }
+
+    /// Starts capturing the microphone, or stops it and writes the **Transcript**.
+    pub fn toggle_call_transcript(&mut self) {
+        if self.call_transcripts.capture.is_some() {
+            self.finish_call_transcript();
+            return;
+        }
+        if self.call_transcript_control().is_none() {
+            return;
+        }
+        let Some(banner) = self.call.call_banner.as_ref() else {
+            return;
+        };
+        self.call_transcripts.capture = Some(Capture {
+            account_id: banner.account_id.clone(),
+            conversation_id: self
+                .call
+                .active_call_conversation_id
+                .clone()
+                .unwrap_or_default(),
+            call_started_epoch_secs: self.call.call_started_epoch_secs,
+        });
+        self.call_transcripts.tap.start();
+    }
+
+    /// The **Call** ended: the capture goes to a speech run off the **Hub** tick.
+    pub(crate) fn finish_call_transcript(&mut self) {
+        let Some(call) = self.call_transcripts.capture.take() else {
+            return;
+        };
+        self.call_transcripts.tap.stop();
+        let samples = self.call_transcripts.tap.take();
+        let model = self.transcript_model();
+        if samples.is_empty() || self.transcript_model_status(model) != ModelStatus::Ready {
+            return;
+        }
+        let Some(model_file) = self.transcript_model_file(model) else {
+            return;
+        };
+        let request = TranscribeRequest {
+            model_file,
+            language: Some(self.transcript_language().into()),
+            threads: transcript_threads(),
+            samples,
+        };
+        let progress = Arc::new(AtomicU8::new(0));
+        let outcome = JobOutcome::default();
+        let transcriber = Arc::clone(&self.call_transcripts.transcriber);
+        let (run_progress, run_outcome) = (Arc::clone(&progress), Arc::clone(&outcome));
+        let spawned = std::thread::Builder::new()
+            .name("call-transcript".into())
+            .spawn(move || {
+                let sink: xbabel_transcribe::ProgressSink =
+                    Arc::new(move |percent| run_progress.store(percent, Ordering::Relaxed));
+                let result = transcriber.transcribe(request, sink);
+                *run_outcome.lock().unwrap_or_else(|err| err.into_inner()) = Some(result);
+            });
+        if spawned.is_ok() {
+            self.call_transcripts.jobs.push(Job {
+                call,
+                progress,
+                outcome,
+            });
+        }
+    }
+
+    /// Whisper language code for the speech run: the **InterfaceLanguage** until **Settings**
+    /// has its own choice.
+    fn transcript_language(&self) -> &'static str {
+        match self.interface_language {
+            InterfaceLanguage::German => "de",
+            InterfaceLanguage::English => "en",
+        }
+    }
+
+    /// Transcription turned off: stop capture and drop the audio.
+    pub(crate) fn drop_call_transcript(&mut self) {
+        if self.call_transcripts.capture.take().is_some() {
+            self.call_transcripts.tap.stop();
+            drop(self.call_transcripts.tap.take());
+        }
+    }
+
+    /// Stores finished speech runs. `true` when something visible changed.
+    pub fn poll_call_transcripts(&mut self) -> bool {
+        let jobs = std::mem::take(&mut self.call_transcripts.jobs);
+        let changed = !jobs.is_empty();
+        for job in jobs {
+            let finished = job
+                .outcome
+                .lock()
+                .unwrap_or_else(|err| err.into_inner())
+                .take();
+            match finished {
+                None => self.call_transcripts.jobs.push(job),
+                Some(Ok(segments)) => self.store_transcript(job.call, segments),
+                Some(Err(_)) => {}
+            }
+        }
+        changed
+    }
+
+    /// Stores the segments of the microphone as «Ich» lines. The audio is already gone.
+    fn store_transcript(&mut self, call: Capture, segments: Vec<SpeechSegment>) {
+        let mut transcript = Transcript {
+            id: 0,
+            account_id: call.account_id,
+            conversation_id: call.conversation_id,
+            call_started_epoch_secs: call.call_started_epoch_secs,
+            segments: segments
+                .into_iter()
+                .map(|segment| TranscriptSegment {
+                    offset_ms: segment.start_ms,
+                    side: TranscriptSide::Own,
+                    text: segment.text,
+                })
+                .collect(),
+        };
+        if let Ok(id) = self.store.save_transcript(&transcript) {
+            transcript.id = id;
+            self.call_transcripts.stored.push(transcript);
+        }
+    }
+
+    /// `mm:ss Ich: text` (`h:mm:ss` from the first hour on).
+    fn transcript_line(&self, segment: &TranscriptSegment) -> String {
+        let seconds = segment.offset_ms / 1000;
+        let (hours, minutes, seconds) = (seconds / 3600, seconds / 60 % 60, seconds % 60);
+        let time = if hours > 0 {
+            format!("{hours}:{minutes:02}:{seconds:02}")
+        } else {
+            format!("{minutes:02}:{seconds:02}")
+        };
+        let side = match segment.side {
+            TranscriptSide::Own => self.transcript_own_side_label(),
+            TranscriptSide::Remote => self.transcript_remote_side_label(),
+        };
+        format!("{time} {side}: {}", segment.text)
+    }
+
+    /// The **Transcript**s and a running speech run of one **Conversation**.
+    pub fn conversation_transcripts(&self, conversation_id: &str) -> ConversationTranscripts {
+        let progress = self
+            .call_transcripts
+            .jobs
+            .iter()
+            .find(|job| job.call.conversation_id == conversation_id)
+            .map(|job| self.call_transcript_progress_label(job.progress.load(Ordering::Relaxed)));
+        let cards = self
+            .call_transcripts
+            .stored
+            .iter()
+            .filter(|transcript| transcript.conversation_id == conversation_id)
+            .map(|transcript| {
+                let when = transcript
+                    .call_started_epoch_secs
+                    .and_then(|secs| Local.timestamp_opt(secs, 0).single())
+                    .map(|time| time.format("%d.%m.%Y %H:%M").to_string());
+                TranscriptCard {
+                    id: transcript.id,
+                    heading: self.transcript_heading(when.as_deref()),
+                    lines: transcript
+                        .segments
+                        .iter()
+                        .map(|segment| self.transcript_line(segment))
+                        .collect(),
+                }
+            })
+            .collect();
+        ConversationTranscripts { progress, cards }
+    }
+
+    /// A **Transcript** as plain text, for the clipboard.
+    pub fn transcript_copy_text(&self, id: i64) -> Option<String> {
+        let transcript = self
+            .call_transcripts
+            .stored
+            .iter()
+            .find(|transcript| transcript.id == id)?;
+        let lines: Vec<String> = transcript
+            .segments
+            .iter()
+            .map(|segment| self.transcript_line(segment))
+            .collect();
+        Some(lines.join("\n"))
+    }
+
+    /// Deletes a **Transcript** from the store and the **Conversation**.
+    pub fn delete_transcript(&mut self, id: i64) -> Result<(), StoreError> {
+        self.store.delete_transcript(id)?;
+        self.call_transcripts
+            .stored
+            .retain(|transcript| transcript.id != id);
+        Ok(())
+    }
+
+    #[cfg(test)]
+    pub(crate) fn use_call_audio_tap(&mut self, tap: Box<dyn CallAudioTap>) {
+        self.call_transcripts.tap = tap;
+    }
+
+    #[cfg(test)]
+    pub(crate) fn use_transcriber(&mut self, transcriber: Arc<dyn Transcriber>) {
+        self.call_transcripts.transcriber = transcriber;
+    }
+}
+
+/// «Automatisch»: half the cores, at least one.
+fn transcript_threads() -> u16 {
+    std::thread::available_parallelism()
+        .map(|cores| (cores.get() / 2).max(1))
+        .unwrap_or(1)
+        .min(usize::from(u16::MAX)) as u16
+}
+
+#[cfg(test)]
+mod tests;

@@ -221,6 +221,8 @@ pub struct HubController {
     transcript_shelf: xbabel_transcribe::ModelShelf,
     /// A picked file whose hash matched no model: shown, never stored.
     transcript_refused_picks: HashMap<xbabel_transcribe::TranscriptModel, PathBuf>,
+    /// Capture, speech runs and stored **Transcript**s of native **Call**s.
+    call_transcripts: call_transcript::CallTranscripts,
     store: Box<dyn HubStore>,
     secrets: secret_presence::PresenceCachedSecrets,
     stage: Box<dyn MeetingStageController>,
@@ -428,6 +430,7 @@ mod call_cockpit;
 mod call_history;
 mod call_reactions;
 mod call_sounds;
+mod call_transcript;
 mod catalog;
 mod catalog_calendar;
 mod chats;
@@ -543,6 +546,8 @@ impl HubController {
     ) -> Result<Self, StoreError> {
         let cached_events = store.list_events_in_range(i64::MIN / 2, i64::MAX / 2)?;
         let cached_conversations = store.list_conversations()?;
+        let stored_transcripts = xbabel_store::TranscriptStore::list_transcripts(&*store)?;
+        let call_transcripts = call_transcript::CallTranscripts::new(stored_transcripts);
         let older_pages_complete = store
             .list_finished_conversation_archive_walks()?
             .into_iter()
@@ -565,6 +570,7 @@ impl HubController {
                 xbabel_transcribe::Sha256FileHasher,
             )),
             transcript_refused_picks: HashMap::new(),
+            call_transcripts,
             store,
             secrets: secret_presence::PresenceCachedSecrets::new(secrets),
             stage,

@@ -11,12 +11,16 @@ impl HubController {
         self.config.transcription.enabled
     }
 
-    /// Stores the «Transkription» switch at once. The saved value writes nothing.
+    /// Stores the «Transkription» switch at once. The saved value writes nothing. Off stops a
+    /// running capture and drops its audio.
     pub fn set_transcription_enabled(&mut self, enabled: bool) -> Result<(), StoreError> {
         if self.config.transcription.enabled == enabled {
             return Ok(());
         }
         self.config.transcription.enabled = enabled;
+        if !enabled {
+            self.drop_call_transcript();
+        }
         self.persist_config()
     }
 
@@ -56,7 +60,7 @@ impl HubController {
     }
 
     /// Where the file of `model` is: a refused pick first, then the file in use.
-    fn transcript_model_file(&self, model: TranscriptModel) -> Option<PathBuf> {
+    pub(super) fn transcript_model_file(&self, model: TranscriptModel) -> Option<PathBuf> {
         if let Some(refused) = self.transcript_refused_picks.get(&model) {
             return Some(refused.clone());
         }
