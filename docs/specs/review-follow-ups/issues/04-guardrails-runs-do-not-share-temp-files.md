@@ -6,7 +6,7 @@
 
 **Touches:** `scripts/check-agent-guardrails.sh`
 
-**Status:** ready-for-agent
+**Status:** claimed
 
 - [ ] The script contains no fixed `/tmp/xbabel-guard-` path.
 - [ ] Two runs started at the same time from two worktrees both end green; the commands and output are quoted under `## Comments`.
