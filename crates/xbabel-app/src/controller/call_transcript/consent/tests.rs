@@ -198,3 +198,17 @@ fn a_heart_reaction_on_the_request_is_no_answer() {
     ada_reacts_on_the_request(&mut call, "heart");
     assert!(!call.remote.lock().unwrap().on);
 }
+
+#[test]
+fn start_mode_ganzer_call_prepares_the_request_without_sending_it() {
+    let mut call = one_to_one(ungated());
+    call.hub
+        .set_transcript_start_mode(TranscriptStartMode::WholeCall)
+        .expect("start mode");
+    call.hub.poll_call_transcripts();
+    let preview = call
+        .hub
+        .transcript_consent_view()
+        .and_then(|view| view.preview);
+    assert!(preview.is_some() && sent_lines(&call).is_empty());
+}

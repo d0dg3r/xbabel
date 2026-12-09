@@ -246,7 +246,7 @@ impl HubController {
         match self.transcript_start_mode() {
             TranscriptStartMode::Off => {}
             TranscriptStartMode::OwnVoice => self.begin_call_transcript(None),
-            TranscriptStartMode::WholeCall => {}
+            TranscriptStartMode::WholeCall => self.start_whole_call_transcript(),
         }
     }
 
