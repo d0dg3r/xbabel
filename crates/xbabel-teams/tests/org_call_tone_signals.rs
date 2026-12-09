@@ -1,14 +1,17 @@
 //! What the Teams Org call mapping tells the **Hub** for its call sounds (ADR-0034):
-//! a network blip stays a connected **Call**, and a network ringback is no `Ringing`.
+//! a network blip stays a connected **Call**, a network ringback is no `Ringing`,
+//! and an ended **Call** says how it ended.
 //! Drives the real engine and the real mapping.
 
 use std::time::Instant;
 
 use serde_json::json;
-use xbabel_core::{CallEvent, CallProgress, CallState};
+use xbabel_core::{CallEndKind, CallEvent, CallProgress, CallState};
 use xbabel_teams::org_call::map_call_update;
 use xbabel_teams::teams_engine::calling::trouter_events::{self, MediaAnswer};
-use xbabel_teams::teams_engine::calling::{CallSignal, CallState as EngineState, CallUpdate};
+use xbabel_teams::teams_engine::calling::{
+    CallSignal, CallState as EngineState, CallUpdate, EndKind, EndReason,
+};
 
 #[test]
 fn an_engine_reconnecting_on_a_connected_call_maps_to_connected_and_no_end() {
@@ -60,5 +63,83 @@ fn an_engine_provisional_answer_without_no_ring_back_yields_ringing() {
     assert_eq!(
         hub_events_for(&answer),
         vec![CallEvent::Progress(CallProgress::Ringing)]
+    );
+}
+
+/// What the Teams Org call mapping sends the **Hub** when the engine ends a **Call** for `reason`.
+fn hub_events_for_end(reason: EndReason) -> Vec<CallEvent> {
+    map_call_update(CallUpdate::State(EngineState::Ended { reason }))
+}
+
+#[test]
+fn each_remote_engine_end_kind_reaches_the_hub_as_its_call_end_kind() {
+    let kinds = [
+        (EndKind::Normal, CallEndKind::Normal),
+        (EndKind::Cancelled, CallEndKind::Cancelled),
+        (EndKind::Declined, CallEndKind::Declined),
+        (EndKind::NoAnswer, CallEndKind::NoAnswer),
+        (EndKind::Unavailable, CallEndKind::Unavailable),
+        (EndKind::AnsweredElsewhere, CallEndKind::AnsweredElsewhere),
+        (EndKind::Forwarded, CallEndKind::Forwarded),
+        (EndKind::MediaError, CallEndKind::MediaError),
+        (EndKind::RoomClosed, CallEndKind::RoomClosed),
+        (EndKind::Removed, CallEndKind::Removed),
+        (EndKind::Other, CallEndKind::Other),
+    ];
+    for (engine, hub) in kinds {
+        assert_eq!(
+            hub_events_for_end(EndReason::Remote(engine)),
+            vec![CallEvent::EndKind(hub), CallEvent::State(CallState::Ended)],
+            "engine {engine:?}"
+        );
+    }
+}
+
+#[test]
+fn an_engine_local_hangup_reaches_the_hub_as_a_normal_end() {
+    assert_eq!(
+        hub_events_for_end(EndReason::LocalHangup),
+        vec![
+            CallEvent::EndKind(CallEndKind::Normal),
+            CallEvent::State(CallState::Ended)
+        ]
+    );
+}
+
+#[test]
+fn an_engine_cancel_before_connecting_reaches_the_hub_as_cancelled() {
+    let cancelled = EngineState::Connecting.next(CallSignal::LocalLeave, Instant::now());
+    assert_eq!(
+        map_call_update(CallUpdate::State(cancelled)),
+        vec![
+            CallEvent::EndKind(CallEndKind::Cancelled),
+            CallEvent::State(CallState::Ended)
+        ]
+    );
+}
+
+#[test]
+fn an_engine_drop_of_a_connected_call_reaches_the_hub_as_a_media_error() {
+    let now = Instant::now();
+    let connected = EngineState::Connecting.next(CallSignal::MediaConnected, now);
+    let dropped = connected.next(CallSignal::MediaFailed, now);
+    assert_eq!(
+        map_call_update(CallUpdate::State(dropped)),
+        vec![
+            CallEvent::EndKind(CallEndKind::MediaError),
+            CallEvent::State(CallState::Ended)
+        ]
+    );
+}
+
+#[test]
+fn an_engine_failure_keeps_its_message_and_reaches_the_hub_as_other() {
+    assert_eq!(
+        hub_events_for_end(EndReason::Failed("boom".into())),
+        vec![
+            CallEvent::Failed("boom".into()),
+            CallEvent::EndKind(CallEndKind::Other),
+            CallEvent::State(CallState::Ended)
+        ]
     );
 }
