@@ -95,7 +95,60 @@ if [[ "${avail_kb}" -lt "${need_kb}" ]]; then
   exit 1
 fi
 
-mkdir -p "${TARGET}"
+# --- Neues Cargo-Verzeichnis vorbefüllen -------------------------------------
+# Ein leeres Verzeichnis heisst: alle Abhängigkeiten (GPUI, wgpu, matrix-sdk, …) kalt
+# neu bauen. Eine Reflink-Kopie eines vorhandenen Verzeichnisses kostet auf btrfs fast
+# nichts; Cargos Fingerprints bauen danach nur neu, was sich wirklich unterscheidet
+# (eigene Crates in diesem Worktree-Pfad, geänderte Abhängigkeiten).
+# Quelle: XBABEL_TARGET_SEED (Pfad oder «none»), sonst feat-<slug> für ticket/<slug>-NN,
+# sonst das zuletzt gebaute Verzeichnis (Stempel debug/.cargo-lock).
+pick_seed() {
+  local requested="${XBABEL_TARGET_SEED:-}" slug dir newest="" newest_ts=0 ts
+  if [[ "${requested}" == "none" ]]; then
+    return 0
+  fi
+  if [[ -n "${requested}" ]]; then
+    [[ -d "${requested}" ]] && printf '%s' "${requested}"
+    return 0
+  fi
+  if [[ "${BRANCH}" =~ ^ticket/(.+)-[0-9]+$ ]]; then
+    slug="${BASH_REMATCH[1]}"
+    dir="${BARE}/$(safe_name "feat/${slug}")"
+    if [[ -f "${dir}/debug/.cargo-lock" ]]; then
+      printf '%s' "${dir}"
+      return 0
+    fi
+  fi
+  shopt -s nullglob
+  for dir in "${BARE}"/*/; do
+    dir="${dir%/}"
+    [[ "${dir}" == "${TARGET}" ]] && continue
+    [[ -f "${dir}/debug/.cargo-lock" ]] || continue
+    ts="$(stat -c %Y "${dir}/debug/.cargo-lock")"
+    if [[ "${ts}" -gt "${newest_ts}" ]]; then
+      newest_ts="${ts}"
+      newest="${dir}"
+    fi
+  done
+  shopt -u nullglob
+  printf '%s' "${newest}"
+}
+
+if [[ ! -d "${TARGET}" || -z "$(ls -A "${TARGET}" 2>/dev/null)" ]]; then
+  mkdir -p "${TARGET}"
+  SEED="$(pick_seed)"
+  if [[ -n "${SEED}" ]]; then
+    # Unter dem Cargo-Schloss kopieren: ein laufender Build in der Quelle
+    # hinterliesse sonst halb geschriebene Artefakte.
+    # shellcheck source=scripts/lib/cargo-lock.sh
+    source "$(dirname "${BASH_SOURCE[0]}")/lib/cargo-lock.sh"
+    xbabel_cargo_lock worktree-prep
+    cp -a --reflink=auto "${SEED}/." "${TARGET}/"
+    flock -u 9
+    echo "worktree-prep: seeded from ${SEED} (reflink copy; cargo rebuilds only what differs)" >&2
+  fi
+fi
+
 printf 'export CARGO_TARGET_DIR=%q\n' "${TARGET}"
 echo "worktree-prep: CARGO_TARGET_DIR=${TARGET}" >&2
 echo "worktree-prep: Teams Engine is in-tree (vendor/teams-engine); no sibling link" >&2
