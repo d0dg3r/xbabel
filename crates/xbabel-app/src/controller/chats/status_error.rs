@@ -2,12 +2,17 @@
 //! The raw **Provider** or browser text stays here for the log; the screen never shows it.
 
 use super::*;
+use crate::controller::session_lifecycle::{
+    teams_browser_gap_needs_sign_in, teams_no_fresh_token_needs_sign_in,
+};
 
 /// What failed, as far as the Hub can tell from where the error was set.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum StatusErrorKind {
     DirectorySearchFailed,
     InboxFailed,
+    /// The Teams page is gone or holds no fresh token: only a new sign-in helps.
+    SignInNeeded,
 }
 
 /// Which **Account** each status error came from.
@@ -29,6 +34,10 @@ impl HubController {
             );
         }
         let message = self.chat_error()?;
+        if teams_browser_gap_needs_sign_in(message) || teams_no_fresh_token_needs_sign_in(message) {
+            let provider = self.status_error_provider(None);
+            return Some(self.status_error_sentence(StatusErrorKind::SignInNeeded, &provider));
+        }
         if let Some((account_id, raw)) = &self.status_error_origin.inbox
             && raw == message
         {

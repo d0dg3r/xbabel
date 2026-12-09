@@ -19,6 +19,12 @@ impl HubController {
             (StatusErrorKind::InboxFailed, InterfaceLanguage::English) => format!(
                 "{provider} chats cannot load right now. Chats already loaded and calls stay available."
             ),
+            (StatusErrorKind::SignInNeeded, InterfaceLanguage::German) => format!(
+                "{provider} braucht eine neue Anmeldung. Bereits geladene Chats bleiben sichtbar."
+            ),
+            (StatusErrorKind::SignInNeeded, InterfaceLanguage::English) => {
+                format!("{provider} needs you to sign in again. Chats already loaded stay visible.")
+            }
         }
     }
 }

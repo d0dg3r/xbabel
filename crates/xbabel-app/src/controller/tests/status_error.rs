@@ -99,3 +99,36 @@ fn inbox_failure_shows_an_english_sentence_without_the_raw_text() {
         Some("Teams chats cannot load right now. Chats already loaded and calls stay available.")
     );
 }
+
+const RAW_TAB_GONE: &str = "no open Teams or Outlook tab in the browser";
+
+fn teams_hub_whose_session_lost_its_tab(language: InterfaceLanguage) -> HubController {
+    let store = SqliteHubStore::open_in_memory().expect("store");
+    let mut hub = HubController::boot(dual_teams_hub_config(), Box::new(store)).expect("boot");
+    hub.set_interface_language(language).expect("language");
+    hub.apply_live_teams_event(LiveTeamsEvent::SessionFailed {
+        account_id: AccountId("teams-org".into()),
+        message: RAW_TAB_GONE.to_string(),
+    });
+    hub
+}
+
+#[test]
+fn a_teams_session_without_its_tab_shows_the_german_sign_in_sentence() {
+    let hub = teams_hub_whose_session_lost_its_tab(InterfaceLanguage::German);
+
+    assert_eq!(
+        hub.shown_status_error().as_deref(),
+        Some("Teams braucht eine neue Anmeldung. Bereits geladene Chats bleiben sichtbar.")
+    );
+}
+
+#[test]
+fn a_teams_session_without_its_tab_shows_the_english_sign_in_sentence() {
+    let hub = teams_hub_whose_session_lost_its_tab(InterfaceLanguage::English);
+
+    assert_eq!(
+        hub.shown_status_error().as_deref(),
+        Some("Teams needs you to sign in again. Chats already loaded stay visible.")
+    );
+}
