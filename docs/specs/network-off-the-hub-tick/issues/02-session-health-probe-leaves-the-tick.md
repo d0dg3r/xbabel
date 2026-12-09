@@ -6,7 +6,7 @@
 
 **Touches:** `crates/xbabel-teams/src/session.rs`, `crates/xbabel-app/src/controller/session_lifecycle.rs`, `crates/xbabel-app/src/ui_stage.rs`, `crates/xbabel-app/src/controller/tests/`
 
-**Status:** ready-for-agent
+**Status:** claimed
 
 - [ ] **Hub**: the 15-second round with a fake page reader that holds its probe returns without waiting for it.
 - [ ] **Hub**: a **Session** whose probe finishes offline shows as offline after the next round.
