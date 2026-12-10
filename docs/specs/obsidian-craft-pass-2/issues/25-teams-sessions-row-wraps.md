@@ -4,7 +4,7 @@
 
 **Blocked by:** None
 
-**Status:** ready-for-agent
+**Status:** in-progress
 
 **Touches:** `crates/xbabel-app/src/ui_settings/studio.rs`, `crates/xbabel-app/src/surface/settings.rs` (if a measure is needed)
 
