@@ -214,3 +214,34 @@ fn call_cockpit_writes_nothing_to_the_config_or_the_store() {
         |hub| hub.attach_dev_fixtures(Some("call-cockpit"), NOW),
     );
 }
+
+#[test]
+fn a_widget_click_after_call_cockpit_saves_the_layout_the_user_sees() {
+    let dir = tempfile::tempdir().expect("tempdir");
+    let path = dir.path().join("config.toml");
+    let config = calendar_closed_config();
+    xbabel_store::save_config(&path, &config).expect("store config");
+    let mut hub = HubController::boot_with_secrets(
+        config,
+        Some(path.clone()),
+        Box::new(SqliteHubStore::open_in_memory().expect("store")),
+        Box::new(xbabel_store::InMemorySecretStore::default()),
+    )
+    .expect("boot");
+    call_cockpit(&mut hub);
+    hub.move_cockpit_widget(
+        xbabel_core::CompanionWidget::Mails,
+        xbabel_core::CockpitSlot::Bottom,
+    )
+    .expect("move");
+    let stored = xbabel_store::load_config(&path).expect("stored configuration");
+    let placement = |slot, open| xbabel_core::WidgetPlacement { slot, open };
+    assert_eq!(
+        stored.call_cockpit,
+        xbabel_core::CallCockpitLayout {
+            chat: placement(xbabel_core::CockpitSlot::RightTop, true),
+            mails: placement(xbabel_core::CockpitSlot::Bottom, true),
+            kalender: placement(xbabel_core::CockpitSlot::RightBottom, true),
+        }
+    );
+}
