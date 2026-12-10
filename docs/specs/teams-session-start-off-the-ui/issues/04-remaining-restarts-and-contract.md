@@ -4,12 +4,12 @@
 
 **Blocked by:** 03
 
-**Status:** claimed
+**Status:** done
 
 **Touches:** `crates/xbabel-app/src/controller/teams_session_start.rs`, `crates/xbabel-app/src/controller/session_lifecycle.rs`
 
-- [ ] `HubController` test: joining a Teams meeting that borrows the **Account**'s window returns with readiness held; after release and a tick the **MeetingStage** shows the borrowed window; leaving it restores the earlier window state the same way.
-- [ ] `HubController` test: opening the sign-in window returns with readiness held and shows the window after take; the windowless restart after sign-in also returns at once.
-- [ ] `HubController` test: opening the Teams window from Settings and from Chats returns with readiness held and shows it after take.
-- [ ] No synchronous restart of a Teams **Session** remains in the **HubController** (the old restart function is gone).
-- [ ] `./scripts/check-agent-guardrails.sh` and `./scripts/quality-gate.sh` are green.
+- [x] `HubController` test: joining a Teams meeting that borrows the **Account**'s window returns with readiness held; after release and a tick the **MeetingStage** shows the borrowed window; leaving it restores the earlier window state the same way.
+- [x] `HubController` test: opening the sign-in window returns with readiness held and shows the window after take; the windowless restart after sign-in also returns at once.
+- [x] `HubController` test: opening the Teams window from Settings and from Chats returns with readiness held and shows it after take.
+- [x] No synchronous restart of a Teams **Session** remains in the **HubController** (the old restart function is gone).
+- [x] `./scripts/check-agent-guardrails.sh` and `./scripts/quality-gate.sh` are green.
