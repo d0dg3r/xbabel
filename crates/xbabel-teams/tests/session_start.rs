@@ -175,3 +175,16 @@ fn a_session_start_whose_chromium_exited_fails_and_frees_the_profile_lock() {
             .holds(&fixture.spec.partition_name)
     );
 }
+
+#[test]
+fn a_session_start_whose_page_times_out_while_chromium_lives_counts_as_started() {
+    let mut fixture = Fixture::new("timed-out");
+    let port = fixture.begin();
+
+    fixture
+        .readiness
+        .release(Err(ProviderError::new("CDP liefert noch kein page target")));
+    let taken = take_within(&mut fixture.manager, Duration::from_secs(5));
+
+    assert_eq!(taken, vec![(fixture.spec.account_id.clone(), Ok(port))]);
+}

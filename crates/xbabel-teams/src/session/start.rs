@@ -64,6 +64,23 @@ impl PendingStart {
     }
 }
 
+/// Waits for the page target. A Chromium that still lives after the timeout counts as
+/// started, as the synchronous start does.
+fn run_background_part(
+    child: SharedChild,
+    readiness: Arc<dyn TeamsSessionReadiness>,
+    debug_port: u16,
+    timeout: Duration,
+) -> Result<(), ProviderError> {
+    if let Err(err) = readiness.wait_for_page(debug_port, timeout)
+        && let StartChild::Running(running) = &mut *child_slot(&child)
+        && running.try_exited()
+    {
+        return Err(err);
+    }
+    Ok(())
+}
+
 impl TeamsSessionManager {
     /// Replaces the DevTools readiness wait (tests).
     pub fn set_readiness(&mut self, readiness: Arc<dyn TeamsSessionReadiness>) {
@@ -100,9 +117,10 @@ impl TeamsSessionManager {
         };
         let child = Arc::new(Mutex::new(StartChild::Running(child)));
         let background = {
+            let child = Arc::clone(&child);
             let readiness = Arc::clone(&self.readiness);
             let timeout = self.startup_timeout;
-            thread::spawn(move || readiness.wait_for_page(debug_port, timeout))
+            thread::spawn(move || run_background_part(child, readiness, debug_port, timeout))
         };
         self.pending_starts.insert(
             spec.account_id.clone(),
