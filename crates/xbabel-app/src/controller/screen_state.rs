@@ -12,6 +12,8 @@ pub enum ScreenState {
     PersonenForm,
     PersonenHint,
     DraftsPreview,
+    /// The command palette open with the query «Anna» and its hits.
+    Palette,
     Settings(SettingsArea),
     /// Dev fixtures only: Chats with the fixture Direct **Conversation** open.
     #[cfg(feature = "screenshot-fixtures")]
@@ -26,7 +28,7 @@ pub enum ScreenState {
 }
 
 /// Every screen state with its `XBABEL_SCREEN` name.
-const SCREEN_STATE_NAMES: [(ScreenState, &str); 17] = [
+const SCREEN_STATE_NAMES: [(ScreenState, &str); 18] = [
     (ScreenState::CalendarDay, "calendar-day"),
     (ScreenState::CalendarMonth, "calendar-month"),
     (ScreenState::CalendarAgenda, "calendar-agenda"),
@@ -34,6 +36,7 @@ const SCREEN_STATE_NAMES: [(ScreenState, &str); 17] = [
     (ScreenState::PersonenForm, "personen-form"),
     (ScreenState::PersonenHint, "personen-hint"),
     (ScreenState::DraftsPreview, "drafts-preview"),
+    (ScreenState::Palette, "palette"),
     (
         ScreenState::Settings(SettingsArea::Devices),
         "settings-devices",
@@ -134,6 +137,7 @@ impl HubController {
             // Form or hint is the Hub's own choice: the hint shows while no address book is on.
             ScreenState::PersonenForm | ScreenState::PersonenHint => self.open_personen_new_entry(),
             ScreenState::DraftsPreview => self.open_first_draft(),
+            ScreenState::Palette => self.hold_pending_palette_query("Anna"),
             ScreenState::Settings(area) => self.open_settings_area(area),
             #[cfg(feature = "screenshot-fixtures")]
             ScreenState::ChatOpen => self.open_fixture_chat(),
@@ -202,6 +206,7 @@ pub(super) mod tests {
             "personen-form",
             "personen-hint",
             "drafts-preview",
+            "palette",
             "settings-devices",
             "settings-accounts",
             "settings-notifications",
@@ -347,6 +352,52 @@ pub(super) mod tests {
             (hub.section(), hub.call_banner().is_none()),
             (HubSection::Today, true)
         );
+    }
+
+    #[test]
+    fn screen_state_palette_leaves_the_pending_palette_query_anna() {
+        let mut hub = fresh_hub();
+        hub.apply_named_screen_state(Some("palette"));
+        assert_eq!(hub.take_pending_palette_query().as_deref(), Some("Anna"));
+    }
+
+    #[test]
+    fn the_pending_palette_query_is_gone_after_one_take() {
+        let mut hub = fresh_hub();
+        hub.apply_named_screen_state(Some("palette"));
+        let _ = hub.take_pending_palette_query();
+        assert_eq!(hub.take_pending_palette_query(), None);
+    }
+
+    #[test]
+    fn the_palette_search_for_the_pending_query_finds_anna_as_a_person() {
+        let mut hub = fresh_hub();
+        hub.person_mail_index_mut()
+            .ingest_address_book(vec![xbabel_core::AddressBookEntry {
+                source_id: "work-book".into(),
+                display_name: "Anna Example".into(),
+                emails: vec!["anna@example.com".into()],
+                phones: Vec::new(),
+                context: ContextKind::Work,
+                image: None,
+            }]);
+        hub.apply_named_screen_state(Some("palette"));
+        let query = hub.take_pending_palette_query().expect("pending query");
+        let people: Vec<String> = hub
+            .search_palette(&query)
+            .expect("palette")
+            .into_iter()
+            .filter_map(|item| match item {
+                PaletteItem::Person { title, .. } => Some(title),
+                _ => None,
+            })
+            .collect();
+        assert_eq!(people, vec!["Anna Example".to_string()]);
+    }
+
+    #[test]
+    fn applying_the_palette_screen_state_writes_nothing() {
+        assert_screen_state_writes_nothing(HubConfig::default(), "palette", |_| {});
     }
 
     #[test]

@@ -359,17 +359,7 @@ impl XbabelHubView {
                 }
             },
         );
-        let palette_input =
-            cx.new(|cx| InputState::new(window, cx).placeholder(hub.palette_placeholder()));
-        let _palette_sub = cx.subscribe(
-            &palette_input,
-            |this: &mut Self, _, event: &InputEvent, cx| {
-                if matches!(event, InputEvent::Change) {
-                    this.palette_selected_idx = 0;
-                    cx.notify();
-                }
-            },
-        );
+        let (palette_input, _palette_sub) = ui_palette::new_palette_input(&hub, window, cx);
 
         let teams_sessions = TeamsSessionManager::with_runtime(
             paths.profiles_dir.clone(),
@@ -569,6 +559,7 @@ impl XbabelHubView {
         if view.hub.sync_clock_has_calendar_or_mail() {
             view.trigger_sync(cx);
         }
+        view.open_pending_palette(window, cx);
         cx.spawn(async move |this, cx| {
             while let Some(first) = live_rx.recv().await {
                 let keep_going = this

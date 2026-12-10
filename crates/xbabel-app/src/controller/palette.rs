@@ -69,6 +69,16 @@ fn person_query_matches(
 }
 
 impl HubController {
+    /// The shell opens the palette with this query at start; it opens closed without one.
+    pub(super) fn hold_pending_palette_query(&mut self, query: &str) {
+        self.pending_palette_query = Some(query.to_string());
+    }
+
+    /// The pending palette query, once: the shell reads it at start and it is gone after.
+    pub fn take_pending_palette_query(&mut self) -> Option<String> {
+        self.pending_palette_query.take()
+    }
+
     pub fn search_palette(&self, query: &str) -> Result<Vec<PaletteItem>, StoreError> {
         let trimmed = query.trim();
         let needle = trimmed.to_lowercase();
