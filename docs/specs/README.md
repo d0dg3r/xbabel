@@ -61,6 +61,7 @@ Current specs:
 - [Review Follow-ups after the Responsiveness Specs](review-follow-ups/spec.md)
 - [Call Tones](call-tones/spec.md) (`ready-for-agent`)
 - [Local Call Transcript with Participant Consent](local-call-transcript/spec.md)
+- [Connect Google Contacts, Gmail & Outlook Mail](connect-address-book-and-mail/spec.md)
 - [Teams Session Starts Leave the UI Side](teams-session-start-off-the-ui/spec.md) (`ready-for-agent`)
 
 See [docs/agents/issue-tracker.md](../agents/issue-tracker.md) for status conventions.

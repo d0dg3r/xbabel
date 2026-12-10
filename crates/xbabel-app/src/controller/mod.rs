@@ -348,6 +348,14 @@ pub struct HubController {
     event_editor_prefill: Option<EventEditorPrefill>,
     last_sync_epoch_secs: Option<i64>,
     last_mail_sync_epoch_secs: Option<i64>,
+    /// Sources connected from an **Account** card that wait for their first fetch.
+    connected_source_fetch: Vec<String>,
+    /// The line on an **Account** card after connecting a source there failed.
+    source_connect_failures: HashMap<AccountId, String>,
+    /// The grant of each Google **Account**, read off the UI side and kept on every write.
+    google_grants: google_grants::GoogleGrants,
+    /// The error of each **MailSource** or **AddressBookSource** whose last fetch failed.
+    last_mail_sync_errors: Vec<xbabel_mail::MailSyncError>,
     /// Which half of the running sync (calendar, mail) has not landed yet.
     hub_sync: hub_sync::HubSync,
     outlook_token_renewal: outlook_token_renewal::OutlookTokenRenewal,
@@ -443,6 +451,7 @@ mod connect_copy;
 mod dial;
 mod drafts;
 mod frame;
+mod google_grants;
 mod google_session;
 pub use frame::TopbarLivePill;
 mod hub_backup;
@@ -469,6 +478,7 @@ mod settings_news_feeds;
 mod settings_studio;
 mod settings_sync;
 mod settings_transcript;
+mod source_connect;
 mod stage;
 mod startup;
 mod stream;
@@ -498,6 +508,7 @@ pub use chats::{
     ChatTriageTab, InspectorQuickAction, composer_text_on_enter, format_reaction_emoji,
     insert_code_fence, is_image_filename, summarize_adaptive_card,
 };
+pub use google_grants::read_google_grants;
 pub use hub_call_devices::{ComputerCallDeviceList, ComputerCallDeviceSource, HubCallDeviceRole};
 pub use hub_text_size::HubTextSize;
 pub use interface_language::InterfaceLanguage;
@@ -517,6 +528,9 @@ pub use settings_news_feeds::SettingsNewsFeedRow;
 pub use settings_studio::SettingsStudioCard;
 pub use settings_transcript::{
     TranscriptPick, TranscriptRequestLanguage, TranscriptStartMode, TranscriptWriteMode,
+};
+pub use source_connect::{
+    GoogleConsentGrant, GoogleConsentRequest, SourceConnectKind, SourceConnectStep,
 };
 pub(crate) use today::meeting_platform_label;
 pub use today::{TodayEventTiming, TodaySlot, TodayStageLine, local_day_changed};
@@ -668,6 +682,10 @@ impl HubController {
             event_editor_prefill: None,
             last_sync_epoch_secs: None,
             last_mail_sync_epoch_secs: None,
+            connected_source_fetch: Vec::new(),
+            source_connect_failures: HashMap::new(),
+            google_grants: google_grants::GoogleGrants::default(),
+            last_mail_sync_errors: Vec::new(),
             hub_sync: hub_sync::HubSync::default(),
             outlook_token_renewal: outlook_token_renewal::OutlookTokenRenewal::default(),
             last_sync_errors: Vec::new(),

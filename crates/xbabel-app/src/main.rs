@@ -6,6 +6,7 @@ mod call_pictures;
 mod computer_call_devices;
 mod controller;
 mod frame_probe;
+mod hub_assets;
 mod hub_tick;
 mod jitsi_call;
 mod linux_dbus;
@@ -213,21 +214,6 @@ struct XbabelHubView {
 pub(crate) enum ChatMediaItem {
     Ready(std::sync::Arc<Image>),
     Failed,
-}
-fn detect_image_format(bytes: &[u8]) -> Option<ImageFormat> {
-    if bytes.starts_with(b"\x89PNG\r\n\x1a\n") {
-        Some(ImageFormat::Png)
-    } else if bytes.starts_with(&[0xFF, 0xD8, 0xFF]) {
-        Some(ImageFormat::Jpeg)
-    } else if bytes.starts_with(b"GIF87a") || bytes.starts_with(b"GIF89a") {
-        Some(ImageFormat::Gif)
-    } else if bytes.len() >= 12 && &bytes[0..4] == b"RIFF" && &bytes[8..12] == b"WEBP" {
-        Some(ImageFormat::Webp)
-    } else if bytes.starts_with(b"BM") {
-        Some(ImageFormat::Bmp)
-    } else {
-        None
-    }
 }
 
 impl XbabelHubView {
@@ -1894,42 +1880,6 @@ fn rail_lucide_icon(icon: RailIcon) -> surface::LucideIcon {
     }
 }
 
-/// Combined asset source: bundled Obsidian Craft Lucide SVGs + `gpui_kit::assets::AllAssets`.
-struct HubAssets;
-
-impl AssetSource for HubAssets {
-    fn load(&self, path: &str) -> Result<Option<std::borrow::Cow<'static, [u8]>>> {
-        if path == "icons/xbabel-mark.svg" {
-            return Ok(Some(std::borrow::Cow::Borrowed(include_bytes!(
-                "../../../assets/icons/xbabel-mark.svg"
-            ))));
-        }
-        if let Some(icon) = surface::LucideIcon::all()
-            .into_iter()
-            .find(|icon| icon.asset_path() == path)
-        {
-            return Ok(Some(std::borrow::Cow::Borrowed(icon.svg_bytes())));
-        }
-        gpui_kit::assets::AllAssets.load(path)
-    }
-
-    fn list(&self, path: &str) -> Result<Vec<SharedString>> {
-        let mut entries = gpui_kit::assets::AllAssets.list(path)?;
-        for icon in surface::LucideIcon::all() {
-            let asset_path = icon.asset_path();
-            if asset_path.starts_with(path) {
-                entries.push(SharedString::from(asset_path));
-            }
-        }
-        Ok(entries)
-    }
-}
-
-/// Lucide bundle the Hub registers so rail glyphs and bundled Obsidian Craft Lucide SVGs resolve.
-fn hub_assets() -> HubAssets {
-    HubAssets
-}
-
 impl Render for XbabelHubView {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         self.before_frame(window, cx);
@@ -2053,50 +2003,6 @@ impl Render for XbabelHubView {
     }
 }
 
-fn event_falls_on_day(ev: &UnifiedEvent, day: NaiveDate) -> bool {
-    if let Some(day_str) = &ev.all_day_date
-        && let Ok(start_d) = NaiveDate::parse_from_str(day_str, "%Y-%m-%d")
-    {
-        let end_d = ev
-            .all_day_end_date
-            .as_deref()
-            .and_then(|s| NaiveDate::parse_from_str(s, "%Y-%m-%d").ok())
-            .unwrap_or_else(|| start_d + Duration::days(1));
-        return day >= start_d && day < end_d;
-    }
-
-    let local_start = DateTime::from_timestamp(ev.start_epoch_secs, 0)
-        .map(|dt| dt.with_timezone(&Local).date_naive());
-    let local_end = DateTime::from_timestamp(ev.end_epoch_secs.max(ev.start_epoch_secs), 0)
-        .map(|dt| dt.with_timezone(&Local).date_naive());
-    match (local_start, local_end) {
-        (Some(s), Some(e)) => day >= s && day <= e,
-        _ => false,
-    }
-}
-
-fn format_event_time(hub: &HubController, ev: &UnifiedEvent) -> String {
-    if let Some(day) = &ev.all_day_date {
-        return hub.calendar_all_day_dated(day);
-    }
-    let start = DateTime::from_timestamp(ev.start_epoch_secs, 0)
-        .map(|dt| hub.visible_local_stamp(dt.with_timezone(&Local)))
-        .unwrap_or_else(|| ev.start_epoch_secs.to_string());
-    let end = DateTime::from_timestamp(ev.end_epoch_secs, 0)
-        .map(|dt| dt.with_timezone(&Local).format("%H:%M").to_string())
-        .unwrap_or_else(|| ev.end_epoch_secs.to_string());
-    format!("{start}–{end}")
-}
-
-fn format_short_time(ev: &UnifiedEvent, all_day: &str) -> String {
-    if ev.all_day_date.is_some() {
-        return all_day.to_string();
-    }
-    DateTime::from_timestamp(ev.start_epoch_secs, 0)
-        .map(|dt| dt.with_timezone(&Local).format("%H:%M").to_string())
-        .unwrap_or_else(|| ev.start_epoch_secs.to_string())
-}
-
 fn parse_hex_color(hex: &str) -> u32 {
     let trimmed = hex.trim().trim_start_matches('#');
     u32::from_str_radix(trimmed, 16).unwrap_or(0xD4_A8_4B)
@@ -2163,7 +2069,7 @@ fn main() {
         );
 
         gpui_kit::application()
-            .with_assets(hub_assets())
+            .with_assets(hub_assets::hub_assets())
             .run(move |cx| {
                 gpui_kit::init(cx);
                 cx.text_system()
@@ -2206,47 +2112,6 @@ fn main() {
         Ok(())
     })
     .expect("start hub");
-}
-
-#[cfg(test)]
-mod hub_assets_tests {
-    use gpui_kit::AssetSource;
-
-    use super::hub_assets;
-
-    #[test]
-    fn hub_assets_include_rail_phone_and_message_square() {
-        let assets = hub_assets();
-        assert!(
-            assets
-                .load("icons/phone.svg")
-                .ok()
-                .flatten()
-                .is_some_and(|bytes| !bytes.is_empty()),
-            "icons/phone.svg missing from Hub assets"
-        );
-        assert!(
-            assets
-                .load("icons/message-square.svg")
-                .ok()
-                .flatten()
-                .is_some_and(|bytes| !bytes.is_empty()),
-            "icons/message-square.svg missing from Hub assets"
-        );
-    }
-
-    #[test]
-    fn hub_assets_resolve_bundled_lucide_svg_icons() {
-        let assets = hub_assets();
-        for icon in crate::surface::LucideIcon::all() {
-            let bytes = assets
-                .load(icon.asset_path())
-                .ok()
-                .flatten()
-                .unwrap_or_else(|| panic!("{} missing from Hub assets", icon.asset_path()));
-            assert_eq!(bytes.as_ref(), icon.svg_bytes());
-        }
-    }
 }
 
 #[cfg(test)]

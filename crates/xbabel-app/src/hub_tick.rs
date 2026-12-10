@@ -48,6 +48,7 @@ impl XbabelHubView {
             repaint_hub_window = true;
         }
         self.hub.take_teams_graph_tokens();
+        self.start_google_grant_read(cx);
         self.start_calendar_refetch(cx);
         repaint_hub_window |= self.hub.take_own_presence_reads();
         repaint_hub_window |= self.hub.take_presence_choice_answers();

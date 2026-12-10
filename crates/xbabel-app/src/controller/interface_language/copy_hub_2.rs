@@ -6,6 +6,9 @@ impl HubController {
         if let Some(sentence) = self.call_failure_sentence(message) {
             return sentence.to_string();
         }
+        if let Some(disabled) = xbabel_mail::google::GoogleApiDisabled::from_message(message) {
+            return self.settings_google_api_disabled(&disabled);
+        }
         if let Some(named) = message.strip_prefix("presence choice rejected:\n") {
             return self.settings_presence_choice_rejected(named);
         }
@@ -485,7 +488,7 @@ impl HubController {
         if message == "missing Google access token" {
             return self.settings_mail_google_token_missing();
         }
-        if message == "missing Graph access token" {
+        if message == xbabel_mail::sync::MISSING_GRAPH_TOKEN {
             return self.settings_mail_graph_token_missing();
         }
         if message == "missing CardDAV password in secret store" {
@@ -970,5 +973,36 @@ impl HubController {
                 .to_string();
         }
         message.to_string()
+    }
+
+    /// Name of the Graph **MailSource** «Mail verbinden» creates on a Teams Org **Account**.
+    pub fn settings_outlook_mail_source_name(&self) -> &'static str {
+        match self.interface_language {
+            InterfaceLanguage::German => "Outlook-Mail",
+            InterfaceLanguage::English => "Outlook mail",
+        }
+    }
+
+    /// A Graph **MailSource** whose **Account** has no Teams Graph token.
+    pub fn settings_teams_session_needed(&self) -> &'static str {
+        match self.interface_language {
+            InterfaceLanguage::German => "Teams-Sitzung nötig",
+            InterfaceLanguage::English => "Teams session needed",
+        }
+    }
+
+    /// The control on an **Account** card that connects a source of `kind`.
+    pub fn settings_source_connect_label(&self, kind: SourceConnectKind) -> &'static str {
+        match (kind, self.interface_language) {
+            (
+                SourceConnectKind::OutlookMail | SourceConnectKind::Gmail,
+                InterfaceLanguage::German,
+            ) => "Mail verbinden",
+            (
+                SourceConnectKind::OutlookMail | SourceConnectKind::Gmail,
+                InterfaceLanguage::English,
+            ) => "Connect mail",
+            (SourceConnectKind::GoogleContacts, _) => self.settings_connect_address_book_label(),
+        }
     }
 }
