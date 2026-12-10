@@ -531,7 +531,11 @@ impl XbabelHubView {
                                 cx,
                             ));
                         }
-                        actions
+                        actions.children(self.render_source_connect_offers(
+                            &account_id,
+                            filled_gold,
+                            cx,
+                        ))
                     }),
             );
         if let Some(banner) = detail.error_banner.clone() {
@@ -850,7 +854,20 @@ impl XbabelHubView {
                             .font_weight(FontWeight(f32::from(body.weight)))
                             .text_size(px(f32::from(body.size_px)))
                             .text_color(Self::settings_rgba(body.color))
-                            .child(source.name.clone()),
+                            .child(source.name.clone())
+                            .when_some(
+                                self.hub.settings_mail_source_status(&source.source_id),
+                                |name, status| {
+                                    name.child(
+                                        div()
+                                            .font_family(meta.family)
+                                            .font_weight(FontWeight(f32::from(meta.weight)))
+                                            .text_size(px(f32::from(meta.size_px)))
+                                            .text_color(Self::settings_rgba(meta.color))
+                                            .child(status),
+                                    )
+                                },
+                            ),
                     )
                     .child(actions);
                 if removal_armed

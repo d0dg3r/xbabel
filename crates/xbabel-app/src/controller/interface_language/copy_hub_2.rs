@@ -987,4 +987,12 @@ impl HubController {
             InterfaceLanguage::English => "Teams session needed",
         }
     }
+
+    /// The control on an **Account** card that connects a source of `kind`.
+    pub fn settings_source_connect_label(&self, kind: SourceConnectKind) -> &'static str {
+        match (kind, self.interface_language) {
+            (SourceConnectKind::OutlookMail, InterfaceLanguage::German) => "Mail verbinden",
+            (SourceConnectKind::OutlookMail, InterfaceLanguage::English) => "Connect mail",
+        }
+    }
 }

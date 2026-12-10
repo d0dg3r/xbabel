@@ -941,6 +941,21 @@ impl XbabelHubView {
     }
 
     /// «Vorhandene Datei wählen…» / «Ordner wählen…»: the XDG file chooser portal, then the Hub.
+    /// «Mail verbinden» on an **Account** card: the Hub creates the source, and its first
+    /// fetch runs in the background right away.
+    fn connect_account_source(
+        &mut self,
+        account_id: &AccountId,
+        kind: controller::SourceConnectKind,
+        cx: &mut Context<Self>,
+    ) {
+        if let Err(err) = self.hub.connect_account_source(account_id, kind) {
+            let message = self.hub.settings_shown_message(&err.to_string());
+            self.onboarding_status = Some(onboarding_notice(message, true));
+        }
+        self.start_source_fetch(cx);
+    }
+
     fn pick_transcript_path(&mut self, pick: TranscriptPick, cx: &mut Context<Self>) {
         let picked = cx.prompt_for_paths(PathPromptOptions {
             files: !pick.is_folder(),
@@ -2051,50 +2066,6 @@ impl Render for XbabelHubView {
                 el.child(self.render_command_palette(cx))
             })
     }
-}
-
-fn event_falls_on_day(ev: &UnifiedEvent, day: NaiveDate) -> bool {
-    if let Some(day_str) = &ev.all_day_date
-        && let Ok(start_d) = NaiveDate::parse_from_str(day_str, "%Y-%m-%d")
-    {
-        let end_d = ev
-            .all_day_end_date
-            .as_deref()
-            .and_then(|s| NaiveDate::parse_from_str(s, "%Y-%m-%d").ok())
-            .unwrap_or_else(|| start_d + Duration::days(1));
-        return day >= start_d && day < end_d;
-    }
-
-    let local_start = DateTime::from_timestamp(ev.start_epoch_secs, 0)
-        .map(|dt| dt.with_timezone(&Local).date_naive());
-    let local_end = DateTime::from_timestamp(ev.end_epoch_secs.max(ev.start_epoch_secs), 0)
-        .map(|dt| dt.with_timezone(&Local).date_naive());
-    match (local_start, local_end) {
-        (Some(s), Some(e)) => day >= s && day <= e,
-        _ => false,
-    }
-}
-
-fn format_event_time(hub: &HubController, ev: &UnifiedEvent) -> String {
-    if let Some(day) = &ev.all_day_date {
-        return hub.calendar_all_day_dated(day);
-    }
-    let start = DateTime::from_timestamp(ev.start_epoch_secs, 0)
-        .map(|dt| hub.visible_local_stamp(dt.with_timezone(&Local)))
-        .unwrap_or_else(|| ev.start_epoch_secs.to_string());
-    let end = DateTime::from_timestamp(ev.end_epoch_secs, 0)
-        .map(|dt| dt.with_timezone(&Local).format("%H:%M").to_string())
-        .unwrap_or_else(|| ev.end_epoch_secs.to_string());
-    format!("{start}–{end}")
-}
-
-fn format_short_time(ev: &UnifiedEvent, all_day: &str) -> String {
-    if ev.all_day_date.is_some() {
-        return all_day.to_string();
-    }
-    DateTime::from_timestamp(ev.start_epoch_secs, 0)
-        .map(|dt| dt.with_timezone(&Local).format("%H:%M").to_string())
-        .unwrap_or_else(|| ev.start_epoch_secs.to_string())
 }
 
 fn parse_hex_color(hex: &str) -> u32 {

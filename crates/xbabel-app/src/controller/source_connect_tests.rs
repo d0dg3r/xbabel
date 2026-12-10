@@ -247,3 +247,41 @@ fn english_outlook_mail_without_a_teams_graph_token_shows_teams_session_needed()
         Some("Teams session needed")
     );
 }
+
+#[test]
+fn the_outlook_mail_control_reads_mail_verbinden_and_connect_mail() {
+    let mut hub = org_hub();
+    hub.resolve_interface_language("de");
+    assert_eq!(
+        hub.settings_source_connect_label(SourceConnectKind::OutlookMail),
+        "Mail verbinden"
+    );
+    hub.resolve_interface_language("en");
+    assert_eq!(
+        hub.settings_source_connect_label(SourceConnectKind::OutlookMail),
+        "Connect mail"
+    );
+}
+
+#[test]
+fn ui_settings_draws_mail_verbinden_and_main_hands_the_connect_to_the_hub() {
+    let accounts = include_str!("../ui_settings/accounts.rs");
+    let connect = include_str!("../ui_settings/source_connect.rs");
+    let main = include_str!("../main.rs");
+    assert!(accounts.contains("self.render_source_connect_offers("));
+    assert!(accounts.contains("self.hub.settings_mail_source_status(&source.source_id)"));
+    for call in [
+        "self.hub.source_connect_offers(account_id)",
+        "self.hub.settings_source_connect_label(kind)",
+        "this.connect_account_source(&account_id, kind, cx)",
+        "self.hub.take_source_fetch(",
+        "view.hub.apply_source_fetch(fetched)",
+    ] {
+        assert!(
+            connect.contains(call),
+            "ui_settings/source_connect.rs does not call {call}"
+        );
+    }
+    assert!(main.contains("self.hub.connect_account_source(account_id, kind)"));
+    assert!(main.contains("self.start_source_fetch(cx)"));
+}
