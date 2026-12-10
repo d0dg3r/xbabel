@@ -9,6 +9,7 @@ fn needs_sign_in_after_the_session_was_connected_opens_the_sign_in_window() {
         .expect("org");
     let _profiles = attach_recording_runtime(&mut hub, spawn.clone());
     hub.open_hub(HubOpenMode::Interactive);
+    hub.finish_teams_session_starts();
     let status = Arc::new(Mutex::new(TeamsProbeStatus::Connected));
     hub.set_teams_session_probe(Box::new(SettableSessionProbe {
         status: Arc::clone(&status),
@@ -48,6 +49,7 @@ fn connected_sign_in_window_restarts_the_account_once_without_a_window() {
         .expect("org");
     let _profiles = attach_recording_runtime(&mut hub, spawn.clone());
     hub.open_hub(HubOpenMode::Interactive);
+    hub.finish_teams_session_starts();
     let status = Arc::new(Mutex::new(TeamsProbeStatus::NeedsSignIn));
     hub.set_teams_session_probe(Box::new(SettableSessionProbe {
         status: Arc::clone(&status),
@@ -84,6 +86,7 @@ fn the_same_sign_in_does_not_cycle_the_window() {
         .expect("org");
     let _profiles = attach_recording_runtime(&mut hub, spawn.clone());
     hub.open_hub(HubOpenMode::Interactive);
+    hub.finish_teams_session_starts();
     let status = Arc::new(Mutex::new(TeamsProbeStatus::NeedsSignIn));
     hub.set_teams_session_probe(Box::new(SettableSessionProbe {
         status: Arc::clone(&status),
@@ -127,6 +130,7 @@ fn stop_leaves_the_account_down_for_the_rest_of_the_run() {
         .expect("org");
     let _profiles = attach_recording_runtime(&mut hub, spawn.clone());
     hub.open_hub(HubOpenMode::Interactive);
+    hub.finish_teams_session_starts();
     hub.set_teams_session_probe(Box::new(ScriptedSessionProbe {
         status: TeamsProbeStatus::NeedsSignIn,
     }));
@@ -160,6 +164,7 @@ fn the_interactive_poll_leaves_an_exited_process_down_for_the_run() {
         .expect("org");
     let _profiles = attach_recording_runtime(&mut hub, spawn.clone());
     hub.open_hub(HubOpenMode::Interactive);
+    hub.finish_teams_session_starts();
     hub.set_teams_session_probe(Box::new(ScriptedSessionProbe {
         status: TeamsProbeStatus::NeedsSignIn,
     }));
@@ -190,6 +195,7 @@ fn a_process_that_exits_on_its_own_leaves_the_account_down_for_the_rest_of_the_r
         .expect("org");
     let _profiles = attach_recording_runtime(&mut hub, spawn.clone());
     hub.open_hub(HubOpenMode::Interactive);
+    hub.finish_teams_session_starts();
     hub.set_teams_session_probe(Box::new(ScriptedSessionProbe {
         status: TeamsProbeStatus::NeedsSignIn,
     }));
@@ -221,6 +227,7 @@ fn a_closed_window_leaves_the_account_down_for_the_rest_of_the_run() {
         .expect("org");
     let _profiles = attach_recording_runtime(&mut hub, spawn.clone());
     hub.open_hub(HubOpenMode::Interactive);
+    hub.finish_teams_session_starts();
     let status = Arc::new(Mutex::new(TeamsProbeStatus::NeedsSignIn));
     hub.set_teams_session_probe(Box::new(SettableSessionProbe {
         status: Arc::clone(&status),
@@ -261,10 +268,13 @@ fn the_next_interactive_open_starts_the_account_without_a_window() {
         .expect("org");
     let _profiles = attach_recording_runtime(&mut hub, spawn.clone());
     hub.open_hub(HubOpenMode::Interactive);
+    hub.finish_teams_session_starts();
     let account_id = hub.teams_session_specs()[0].account_id.clone();
     hub.stop_teams_account(&account_id);
 
     hub.open_hub(HubOpenMode::Interactive);
+
+    hub.finish_teams_session_starts();
 
     let commands = spawn.commands();
     assert_eq!(commands.len(), 2, "the next Hub open starts the Account");
@@ -297,6 +307,7 @@ fn the_hub_does_not_remember_a_switched_off_teams_account() {
     let spawn = RecordingProcessSpawner::with_binary("chromium-test");
     let _profiles = attach_recording_runtime(&mut hub, spawn);
     hub.open_hub(HubOpenMode::Interactive);
+    hub.finish_teams_session_starts();
     let account_id = hub.teams_session_specs()[0].account_id.clone();
     hub.stop_teams_account(&account_id);
 
@@ -318,6 +329,7 @@ fn the_hub_does_not_remember_a_switched_off_teams_account() {
     let spawn = RecordingProcessSpawner::with_binary("chromium-test");
     let _profiles = attach_recording_runtime(&mut again, spawn.clone());
     again.open_hub(HubOpenMode::Interactive);
+    again.finish_teams_session_starts();
 
     let commands = spawn.commands();
     assert_eq!(commands.len(), 1, "the Account is still configured");
@@ -341,6 +353,7 @@ fn chats_and_calls_hide_the_start_control_while_the_session_is_connected() {
         .expect("org");
     let _profiles = attach_recording_runtime(&mut hub, spawn);
     hub.open_hub(HubOpenMode::Interactive);
+    hub.finish_teams_session_starts();
     hub.set_teams_session_probe(Box::new(ScriptedSessionProbe {
         status: TeamsProbeStatus::Connected,
     }));
@@ -362,6 +375,7 @@ fn chats_and_calls_show_the_start_control_when_the_session_is_down() {
         .expect("org");
     let _profiles = attach_recording_runtime(&mut hub, spawn);
     hub.open_hub(HubOpenMode::Interactive);
+    hub.finish_teams_session_starts();
     hub.set_teams_session_probe(Box::new(ScriptedSessionProbe {
         status: TeamsProbeStatus::Connected,
     }));
@@ -384,6 +398,7 @@ fn chats_and_calls_show_the_start_control_when_the_session_needs_sign_in() {
         .expect("org");
     let _profiles = attach_recording_runtime(&mut hub, spawn);
     hub.open_hub(HubOpenMode::Interactive);
+    hub.finish_teams_session_starts();
     hub.set_teams_session_probe(Box::new(ScriptedSessionProbe {
         status: TeamsProbeStatus::NeedsSignIn,
     }));
@@ -405,6 +420,7 @@ fn the_chats_and_calls_start_control_opens_the_window() {
         .expect("org");
     let _profiles = attach_recording_runtime(&mut hub, spawn.clone());
     hub.open_hub(HubOpenMode::Interactive);
+    hub.finish_teams_session_starts();
     let account_id = hub.teams_session_specs()[0].account_id.clone();
     hub.stop_teams_account(&account_id);
     assert!(hub.chats_and_calls_offer_start_control(&account_id));
@@ -432,6 +448,7 @@ fn a_settings_window_stays_open_when_the_connected_probe_runs_again() {
         .expect("org");
     let _profiles = attach_recording_runtime(&mut hub, spawn.clone());
     hub.open_hub(HubOpenMode::Interactive);
+    hub.finish_teams_session_starts();
     hub.set_teams_session_probe(Box::new(ScriptedSessionProbe {
         status: TeamsProbeStatus::Connected,
     }));
@@ -469,6 +486,7 @@ fn a_connected_probe_does_not_retract_a_settings_window_after_sign_in() {
         .expect("org");
     let _profiles = attach_recording_runtime(&mut hub, spawn.clone());
     hub.open_hub(HubOpenMode::Interactive);
+    hub.finish_teams_session_starts();
     let status = Arc::new(Mutex::new(TeamsProbeStatus::Connected));
     hub.set_teams_session_probe(Box::new(SettableSessionProbe {
         status: Arc::clone(&status),
@@ -506,6 +524,7 @@ fn stop_closes_the_settings_window_for_the_rest_of_the_run() {
         .expect("org");
     let _profiles = attach_recording_runtime(&mut hub, spawn.clone());
     hub.open_hub(HubOpenMode::Interactive);
+    hub.finish_teams_session_starts();
     hub.set_teams_session_probe(Box::new(ScriptedSessionProbe {
         status: TeamsProbeStatus::Connected,
     }));
@@ -535,6 +554,7 @@ fn the_next_hub_start_drops_the_settings_window() {
         .expect("org");
     let _profiles = attach_recording_runtime(&mut hub, spawn.clone());
     hub.open_hub(HubOpenMode::Interactive);
+    hub.finish_teams_session_starts();
     let status = Arc::new(Mutex::new(TeamsProbeStatus::Connected));
     hub.set_teams_session_probe(Box::new(SettableSessionProbe {
         status: Arc::clone(&status),
@@ -544,6 +564,8 @@ fn the_next_hub_start_drops_the_settings_window() {
     hub.open_teams_window_from_settings(&account_id);
 
     hub.open_hub(HubOpenMode::Interactive);
+
+    hub.finish_teams_session_starts();
 
     let commands = spawn.commands();
     assert!(
@@ -576,6 +598,7 @@ fn stop_ends_the_settings_choice_so_sign_in_can_return_windowless() {
         .expect("org");
     let _profiles = attach_recording_runtime(&mut hub, spawn.clone());
     hub.open_hub(HubOpenMode::Interactive);
+    hub.finish_teams_session_starts();
     let status = Arc::new(Mutex::new(TeamsProbeStatus::Connected));
     hub.set_teams_session_probe(Box::new(SettableSessionProbe {
         status: Arc::clone(&status),
@@ -604,6 +627,7 @@ fn a_call_on_the_teams_client_shows_that_accounts_window() {
     let mut hub = hub_with_org_and_personal();
     let _profiles = attach_recording_runtime(&mut hub, spawn.clone());
     hub.open_hub(HubOpenMode::Interactive);
+    hub.finish_teams_session_starts();
     let org = org_account_id(&hub);
     hub.cached_conversations.push(direct_chat(org.clone()));
     hub.attach_call_provider(Box::new(ConnectingCall {
@@ -636,6 +660,7 @@ fn hub_owned_call_media_keeps_the_session_windowless() {
     let mut hub = hub_with_org_and_personal();
     let _profiles = attach_recording_runtime(&mut hub, spawn.clone());
     hub.open_hub(HubOpenMode::Interactive);
+    hub.finish_teams_session_starts();
     let org = org_account_id(&hub);
     hub.cached_conversations.push(direct_chat(org.clone()));
     let before = spawn.commands().len();
@@ -678,6 +703,7 @@ fn a_call_restores_the_windowless_session_when_it_ends() {
     let mut hub = hub_with_org_and_personal();
     let _profiles = attach_recording_runtime(&mut hub, spawn.clone());
     hub.open_hub(HubOpenMode::Interactive);
+    hub.finish_teams_session_starts();
     let org = org_account_id(&hub);
     hub.cached_conversations.push(direct_chat(org.clone()));
     hub.attach_call_provider(Box::new(ConnectingCall {
@@ -709,6 +735,7 @@ fn a_remote_end_restores_the_windowless_session() {
     let mut hub = hub_with_org_and_personal();
     let _profiles = attach_recording_runtime(&mut hub, spawn.clone());
     hub.open_hub(HubOpenMode::Interactive);
+    hub.finish_teams_session_starts();
     let org = org_account_id(&hub);
     hub.cached_conversations.push(direct_chat(org.clone()));
     hub.attach_call_provider(Box::new(ConnectingCall {
@@ -732,6 +759,7 @@ fn a_call_keeps_the_sign_in_window_that_was_in_force() {
     let mut hub = hub_with_org_and_personal();
     let _profiles = attach_recording_runtime(&mut hub, spawn.clone());
     hub.open_hub(HubOpenMode::Interactive);
+    hub.finish_teams_session_starts();
     let org = org_account_id(&hub);
     let status = Arc::new(Mutex::new(TeamsProbeStatus::NeedsSignIn));
     hub.set_teams_session_probe(Box::new(SettableSessionProbe {
@@ -765,6 +793,7 @@ fn a_call_restores_the_settings_window_when_it_ends() {
     let mut hub = hub_with_org_and_personal();
     let _profiles = attach_recording_runtime(&mut hub, spawn.clone());
     hub.open_hub(HubOpenMode::Interactive);
+    hub.finish_teams_session_starts();
     let org = org_account_id(&hub);
     hub.open_teams_window_from_settings(&org);
     hub.cached_conversations.push(direct_chat(org.clone()));
@@ -795,6 +824,7 @@ fn a_teams_meeting_shows_the_same_session_on_the_meeting_url() {
     let mut hub = hub_with_org_and_personal();
     let _profiles = attach_recording_runtime(&mut hub, spawn.clone());
     hub.open_hub(HubOpenMode::Interactive);
+    hub.finish_teams_session_starts();
     let personal = personal_account_id(&hub);
     let personal_dir = spawn
         .commands()
@@ -836,6 +866,7 @@ fn leaving_a_teams_meeting_restores_the_windowless_session() {
     let mut hub = hub_with_org_and_personal();
     let _profiles = attach_recording_runtime(&mut hub, spawn.clone());
     hub.open_hub(HubOpenMode::Interactive);
+    hub.finish_teams_session_starts();
     let personal = personal_account_id(&hub);
     hub.cached_events.push(teams_meeting(personal.clone()));
     hub.join_event_meeting("meet", 11).expect("borrow");
@@ -864,6 +895,7 @@ fn leaving_a_teams_meeting_keeps_the_sign_in_window_that_was_in_force() {
     let mut hub = hub_with_org_and_personal();
     let _profiles = attach_recording_runtime(&mut hub, spawn.clone());
     hub.open_hub(HubOpenMode::Interactive);
+    hub.finish_teams_session_starts();
     let personal = personal_account_id(&hub);
     hub.set_teams_session_probe(Box::new(ScriptedSessionProbe {
         status: TeamsProbeStatus::NeedsSignIn,
@@ -893,6 +925,7 @@ fn leaving_a_teams_meeting_restores_the_settings_window() {
     let mut hub = hub_with_org_and_personal();
     let _profiles = attach_recording_runtime(&mut hub, spawn.clone());
     hub.open_hub(HubOpenMode::Interactive);
+    hub.finish_teams_session_starts();
     let personal = personal_account_id(&hub);
     hub.open_teams_window_from_settings(&personal);
     hub.cached_events.push(teams_meeting(personal.clone()));
@@ -919,6 +952,7 @@ fn answering_a_call_during_a_borrowed_meeting_stage_leaves_that_stage() {
     let mut hub = hub_with_org_and_personal();
     let _profiles = attach_recording_runtime(&mut hub, spawn.clone());
     hub.open_hub(HubOpenMode::Interactive);
+    hub.finish_teams_session_starts();
     let personal = personal_account_id(&hub);
     hub.cached_events.push(teams_meeting(personal.clone()));
     hub.join_event_meeting("meet", 11).expect("borrow");
@@ -956,6 +990,7 @@ fn hanging_up_a_call_during_a_borrowed_meeting_stage_leaves_that_stage() {
     let mut hub = hub_with_org_and_personal();
     let _profiles = attach_recording_runtime(&mut hub, spawn.clone());
     hub.open_hub(HubOpenMode::Interactive);
+    hub.finish_teams_session_starts();
     let personal = personal_account_id(&hub);
     hub.cached_events.push(teams_meeting(personal.clone()));
     hub.join_event_meeting("meet", 11).expect("borrow");

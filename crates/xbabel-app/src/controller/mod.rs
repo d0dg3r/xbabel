@@ -366,7 +366,6 @@ pub struct HubController {
     hotkeys: Option<Box<dyn xbabel_core::Hotkeys>>,
     teams_runtime: Option<xbabel_teams::session::TeamsSessionManager>,
     teams_start_errors: HashMap<AccountId, String>,
-    teams_graph_probe: Option<Box<dyn session_lifecycle::TeamsGraphProbe>>,
     /// The Graph access token last written to the keyring per **Account** in this run, with
     /// the key's write count right after that write. Memory only, never a file (ADR-0004 /
     /// ADR-0018).
@@ -502,7 +501,7 @@ pub use chats::{
 pub use hub_call_devices::{ComputerCallDeviceList, ComputerCallDeviceSource, HubCallDeviceRole};
 pub use hub_text_size::HubTextSize;
 pub use interface_language::InterfaceLanguage;
-pub use session_lifecycle::{CdpGraphProbe, HubOpenMode};
+pub use session_lifecycle::HubOpenMode;
 #[allow(unused_imports)]
 pub(crate) use session_lifecycle::{LiveTeamsEvent, TokioLiveTeamsBridge};
 pub use settings_accounts::{
@@ -682,7 +681,6 @@ impl HubController {
             hotkeys: None,
             teams_runtime: None,
             teams_start_errors: HashMap::new(),
-            teams_graph_probe: None,
             written_graph_tokens: HashMap::new(),
             #[cfg(test)]
             teams_session_probe: None,

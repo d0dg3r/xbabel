@@ -6,6 +6,7 @@ fn an_incoming_call_during_a_borrowed_meeting_stage_stays_on_that_stage() {
     let mut hub = hub_with_org_and_personal();
     let _profiles = attach_recording_runtime(&mut hub, spawn.clone());
     hub.open_hub(HubOpenMode::Interactive);
+    hub.finish_teams_session_starts();
     let personal = personal_account_id(&hub);
     hub.cached_events.push(teams_meeting(personal.clone()));
     hub.join_event_meeting("meet", 11).expect("borrow");
@@ -40,6 +41,7 @@ fn the_other_account_keeps_its_session_through_a_call_and_a_meeting_stage() {
     let mut hub = hub_with_org_and_personal();
     let _profiles = attach_recording_runtime(&mut hub, spawn.clone());
     hub.open_hub(HubOpenMode::Interactive);
+    hub.finish_teams_session_starts();
     let org = org_account_id(&hub);
     let personal = hub
         .teams_session_specs()
@@ -190,6 +192,8 @@ fn attaching_live_org_and_personal_sessions_brings_both_online_concurrently() {
 
     hub.open_hub(HubOpenMode::Interactive);
 
+    hub.finish_teams_session_starts();
+
     let deadline = std::time::Instant::now() + Duration::from_secs(2);
     let mut applied = 0usize;
     while applied < 2 && std::time::Instant::now() < deadline {
@@ -230,6 +234,7 @@ fn context_filter_switches_between_all_work_and_personal_without_restarting_live
     let mut hub = hub_with_org_and_personal();
     let _profiles = attach_recording_runtime(&mut hub, spawn.clone());
     hub.open_hub(HubOpenMode::Interactive);
+    hub.finish_teams_session_starts();
 
     let org = org_account_id(&hub);
     let personal = personal_account_id(&hub);
@@ -437,6 +442,7 @@ fn live_session_failure_surfaces_in_hub_without_wiping_cached_conversations_or_p
     );
     hub.attach_live_teams_bridge(Box::new(bridge), rx);
     hub.open_hub(HubOpenMode::Interactive);
+    hub.finish_teams_session_starts();
 
     let deadline = std::time::Instant::now() + Duration::from_secs(2);
     let mut applied = 0usize;
@@ -568,6 +574,7 @@ fn live_teams_bridge_attaches_org_call_engine_and_pumps_call_events() {
 
     hub.attach_live_teams_bridge(Box::new(bridge), rx);
     hub.open_hub(HubOpenMode::Interactive);
+    hub.finish_teams_session_starts();
 
     let deadline = std::time::Instant::now() + Duration::from_secs(2);
     while !hub.has_call_provider(&org) && std::time::Instant::now() < deadline {
@@ -647,6 +654,7 @@ fn live_personal_session_wires_page_fetch_chat_provider_in_hub() {
     .with_live_chat_sessions();
     hub.attach_live_teams_bridge(Box::new(bridge), rx);
     hub.open_hub(HubOpenMode::Interactive);
+    hub.finish_teams_session_starts();
 
     let deadline = std::time::Instant::now() + Duration::from_secs(2);
     let mut applied = 0usize;
@@ -720,6 +728,7 @@ fn live_org_session_shows_an_error_when_its_identity_cannot_be_resolved() {
     .with_live_chat_sessions();
     hub.attach_live_teams_bridge(Box::new(bridge), rx);
     hub.open_hub(HubOpenMode::Interactive);
+    hub.finish_teams_session_starts();
 
     let deadline = std::time::Instant::now() + Duration::from_secs(5);
     while hub.chat_error().is_none() && std::time::Instant::now() < deadline {
@@ -778,6 +787,7 @@ fn live_personal_session_place_shows_the_trap_error_without_dialing() {
     .with_live_chat_sessions();
     hub.attach_live_teams_bridge(Box::new(bridge), rx);
     hub.open_hub(HubOpenMode::Interactive);
+    hub.finish_teams_session_starts();
 
     let deadline = std::time::Instant::now() + Duration::from_secs(2);
     let mut applied = 0usize;
@@ -850,6 +860,7 @@ fn opening_and_sending_personal_conversation_uses_live_page_fetch() {
     .with_live_chat_sessions();
     hub.attach_live_teams_bridge(Box::new(bridge), rx);
     hub.open_hub(HubOpenMode::Interactive);
+    hub.finish_teams_session_starts();
 
     let deadline = std::time::Instant::now() + Duration::from_secs(2);
     let mut applied = 0usize;

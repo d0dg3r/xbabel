@@ -29,7 +29,7 @@ use chrono::{
 };
 use controller::TranscriptPick;
 use controller::{
-    CalendarView, CdpGraphProbe, EventDraft, HubController, HubOpenMode, HubSection, HubTextSize,
+    CalendarView, EventDraft, HubController, HubOpenMode, HubSection, HubTextSize,
     InterfaceLanguage, MeetingLinkChoice, OnboardingProviderKind, PaletteItem, PaletteOutcome,
     RailIcon, SettingsAccountAction, SettingsAccountStatus, SettingsArea, SettingsAreaEntry,
     SettingsField, SettingsPageShape, SettingsStudioCard, SettingsStudioPaneMode, TopbarLivePill,
@@ -411,7 +411,6 @@ impl XbabelHubView {
         let live_bridge =
             controller::TokioLiveTeamsBridge::new(tokio_runtime.handle().clone(), live_tx);
         hub.set_live_teams_bridge(Box::new(live_bridge));
-        hub.set_teams_graph_probe(Box::new(CdpGraphProbe));
         hub.open_hub(HubOpenMode::Interactive);
         linux_tray::install_from_session_environment(&mut hub);
         linux_hotkeys::install_from_session_environment(&mut hub);

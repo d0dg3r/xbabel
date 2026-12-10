@@ -1,4 +1,4 @@
-use xbabel_teams::session::{TeamsLaunchMode, TeamsSessionManager, install_runtime_graph_token};
+use xbabel_teams::session::{TeamsLaunchMode, TeamsSessionManager};
 
 use super::*;
 
@@ -7,10 +7,6 @@ pub enum HubOpenMode {
     Interactive,
     Check,
     Mcp,
-}
-
-pub(crate) trait TeamsGraphProbe: Send {
-    fn graph_token(&mut self, account_id: &AccountId, port: u16) -> Option<String>;
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -63,16 +59,6 @@ pub(crate) fn teams_browser_gap_needs_sign_in(message: &str) -> bool {
 #[cfg(test)]
 pub(crate) trait TeamsSessionStatusProbe: Send {
     fn status(&mut self, account_id: &AccountId, port: u16) -> TeamsProbeStatus;
-}
-
-pub struct CdpGraphProbe;
-
-impl TeamsGraphProbe for CdpGraphProbe {
-    fn graph_token(&mut self, _account_id: &AccountId, port: u16) -> Option<String> {
-        xbabel_teams::session::read_graph_access_token(port)
-            .ok()
-            .flatten()
-    }
 }
 
 /// Async events pumped from the background Tokio runtime into `HubController`.
@@ -835,10 +821,6 @@ impl HubController {
 
     pub(crate) fn teams_start_status(&self, account_id: &AccountId) -> Option<String> {
         self.teams_start_errors.get(account_id).cloned()
-    }
-
-    pub(crate) fn set_teams_graph_probe(&mut self, probe: Box<dyn TeamsGraphProbe>) {
-        self.teams_graph_probe = Some(probe);
     }
 
     fn teams_window_mode(&self, account_id: &AccountId) -> TeamsWindow {

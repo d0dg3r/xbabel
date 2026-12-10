@@ -6,13 +6,39 @@ use super::*;
 use crate::controller::session_lifecycle::LiveTeamsBridge;
 use std::collections::HashMap;
 use std::sync::Condvar;
-use std::time::{Duration, Instant};
 use std::sync::atomic::{AtomicUsize, Ordering};
+use std::time::{Duration, Instant};
 use xbabel_core::{
     ChromiumProfileLock, ManagedProcess, ProcessCommand, ProcessSpawner, ProviderError,
     RecordingProcessSpawner,
 };
 use xbabel_teams::session::{TeamsSessionManager, TeamsSessionReadiness};
+
+impl HubController {
+    /// Takes every Teams **Session** start the interactive **Hub** open began, as the next
+    /// ticks do. The test side waits for the background parts; the take itself never waits.
+    pub(crate) fn finish_teams_session_starts(&mut self) {
+        let deadline = Instant::now() + Duration::from_secs(10);
+        loop {
+            self.take_teams_session_starts();
+            let Some(runtime) = self.teams_runtime.as_ref() else {
+                return;
+            };
+            let pending = self
+                .teams_session_specs()
+                .iter()
+                .any(|spec| runtime.session_start_pending(&spec.account_id));
+            if !pending {
+                return;
+            }
+            assert!(
+                Instant::now() < deadline,
+                "a Teams Session start never finished"
+            );
+            std::thread::sleep(Duration::from_millis(1));
+        }
+    }
+}
 
 /// Readiness that holds each wait until the test releases that DevTools port.
 #[derive(Default)]
@@ -224,7 +250,10 @@ fn hub_open_returns_with_every_teams_account_spawned_and_none_live() {
     assert!(started.elapsed() < Duration::from_secs(1));
     assert_eq!(fixture.spawner.commands().len(), 3);
     for account_id in &fixture.accounts {
-        assert!(!fixture.is_live(account_id), "{account_id:?} is not live yet");
+        assert!(
+            !fixture.is_live(account_id),
+            "{account_id:?} is not live yet"
+        );
     }
     for account_id in fixture.accounts.clone() {
         let port = fixture.port_of(&account_id);
@@ -262,7 +291,10 @@ fn a_pending_teams_account_shows_teams_starting_until_its_start_is_taken() {
         .hub
         .set_interface_language(InterfaceLanguage::German)
         .expect("german");
-    assert_eq!(fixture.hub.teams_session_state(&account_id), "Teams startet…");
+    assert_eq!(
+        fixture.hub.teams_session_state(&account_id),
+        "Teams startet…"
+    );
     fixture
         .hub
         .set_interface_language(InterfaceLanguage::English)
@@ -302,7 +334,10 @@ fn a_teams_start_whose_chromium_exited_shows_its_notice_and_the_others_go_live()
     fixture.tick_until_live(&second);
     let deadline = Instant::now() + Duration::from_secs(5);
     while fixture.hub.teams_start_status(&third).is_none() {
-        assert!(Instant::now() < deadline, "the failed start was never taken");
+        assert!(
+            Instant::now() < deadline,
+            "the failed start was never taken"
+        );
         std::thread::sleep(Duration::from_millis(5));
         fixture.hub.take_teams_session_starts();
     }
