@@ -349,9 +349,12 @@ pub fn palette_header() -> PaletteHeader {
 
 /// Estimated advance per character in em. JetBrains Mono (key hint) is exactly 0.6 em;
 /// the semibold title face is held to the same 0.6 em, which over-estimates it.
+/// The shell does not measure text; the Hub tests check the catalog wording against it.
+#[cfg(test)]
 const PALETTE_HEADER_EM_PER_CHAR: f32 = 0.6;
 
 /// Whether title and key hint fit side by side, untruncated, in the card at its normal width.
+#[cfg(test)]
 pub fn palette_header_fits(title: &str, key_hint: &str) -> bool {
     let header = palette_header();
     let text_px = |text: &str, size_px: u16| {
