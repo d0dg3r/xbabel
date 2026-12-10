@@ -15,13 +15,18 @@ Rules for the page script:
 
 **Touches:** `crates/xbabel-teams/src/personal_call.rs`, `crates/xbabel-teams/src/personal_call/page_mic.rs`, `crates/xbabel-teams/tests/personal_page_mute.rs`, `crates/xbabel-app/src/controller/chats/call_media.rs`, `crates/xbabel-app/src/controller/chats/tests/personal_call_rings.rs`
 
-**Status:** ready-for-agent
+**Status:** ready-for-human
 
-- [ ] Provider: `set_muted(true)` on a Personal **Call** on the page runs a page script that presses `Mute mic`; `set_muted(false)` presses `Unmute mic`. The script reads and clicks DOM only.
-- [ ] Provider: muting when the page already shows `Unmute mic` presses nothing and succeeds (and the same for unmuting when the page shows `Mute mic`).
-- [ ] Provider: a page that shows no mic control fails `set_muted` with a plain error.
-- [ ] Hub: muting a Personal **Call** through `HubController` reaches the Personal transport (the page mic press), and the **Call** surface shows muted (**Stumm aufheben**).
-- [ ] Hub: a failed page press leaves the **Call** unmuted on the **Call** surface and shows the **Provider** error in the **Hub**.
+- [x] Provider: `set_muted(true)` on a Personal **Call** on the page runs a page script that presses `Mute mic`; `set_muted(false)` presses `Unmute mic`. The script reads and clicks DOM only.
+- [x] Provider: muting when the page already shows `Unmute mic` presses nothing and succeeds (and the same for unmuting when the page shows `Mute mic`).
+- [x] Provider: a page that shows no mic control fails `set_muted` with a plain error.
+- [x] Hub: muting a Personal **Call** through `HubController` reaches the Personal transport (the page mic press), and the **Call** surface shows muted (**Stumm aufheben**).
+- [x] Hub: a failed page press leaves the **Call** unmuted on the **Call** surface and shows the **Provider** error in the **Hub**.
 - [ ] **Manual:** During a Personal **Call** with the phone account, a person presses **Stumm** in xbabel: the phone side stops hearing them. **Stumm aufheben**: the phone side hears them again. The **Hub** mute state matches each time, and the label the page shows while muted is noted under `## Comments`.
 
 ## Comments
+
+- 2026-12-10 (agent, `fix/personal-mute`): Implemented. `LivePersonalCallTransport::set_muted` asks the page (`PersonalPageExchange::press_mic`); on the live page that runs `PERSONAL_PRESS_MIC_JS` (`personal_call/page_mic.rs`) with `press` and `shown`. The script returns `already` when the page shows `shown` (the wanted state), presses `press` otherwise, and reports no control when neither shows: «Personal page shows no mic control for this Call». One look, at most one click, no waits; DOM only. Rust posts no `updateEndpointState`. `HubController::mute_call` now sets the **Hub** error when the **Provider** refuses, and keeps the old mute state (this also applies to an Org **Call**).
+  - Red before green (Provider, `crates/xbabel-teams/tests/personal_page_mute.rs`): `muting_a_call_on_the_page_presses_its_mute_mic_button` (panicked at `expect`: `set_muted` still returned the CallSignalling gate); `muting_a_page_that_already_shows_unmute_mic_presses_nothing` (panicked: the script got no `shown` label); `a_page_without_a_mic_control_fails_the_mute_with_a_plain_error` (panicked at `expect_err`: the mute returned Ok). `unmuting_a_call_on_the_page_presses_its_unmute_mic_button` was green on its first run, because the first cycle already chose the label by state; checked that it bites: with `Mute mic` for both states it fails.
+  - Red before green (**Hub**, `controller::chats::tests::personal_call_rings`): `muting_a_personal_call_presses_the_page_mic_and_the_call_surface_shows_muted` was written after the **Provider** slice; with the transport's `set_muted` taken out it fails (left `None`, right `Some(true)`: Stumm hit the gate), with it back it passes. `a_personal_mute_the_page_cannot_press_stays_unmuted_and_shows_the_error` (left `None`, right `Some("Personal page shows no mic control for this Call")`: `mute_call` did not show the error).
+  - Open: the muted label `Unmute mic` is the Teams web one and not seen on the Personal page yet. If the manual check shows another label, `UNMUTE_MIC` in `page_mic.rs` changes. Mute state is not read back from the page: a mute pressed on the page itself (not in xbabel) does not reach the **Hub**.

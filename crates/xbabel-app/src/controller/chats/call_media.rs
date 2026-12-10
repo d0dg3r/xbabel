@@ -2,7 +2,11 @@ use super::*;
 
 impl HubController {
     pub fn mute_call(&mut self, account_id: &AccountId, muted: bool) -> Result<(), ProviderError> {
-        self.call_provider_mut(account_id)?.set_muted(muted)?;
+        // A mute that did not reach the microphone keeps the old state and says why.
+        if let Err(err) = self.call_provider_mut(account_id)?.set_muted(muted) {
+            self.chat_error = Some(err.message.clone());
+            return Err(err);
+        }
         self.call.call_muted = muted;
         Ok(())
     }
