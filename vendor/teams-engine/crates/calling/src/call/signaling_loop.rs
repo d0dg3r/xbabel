@@ -247,6 +247,11 @@ pub(super) async fn on_callback(
             if !acceptance.from_mixer && s.callee_gate.callee_joined() {
                 advance(state, CallSignal::MediaConnected, control);
             }
+            if acceptance.from_mixer
+                && let Some(progress) = s.callee_gate.mixer_accepted()
+            {
+                control.send(CallUpdate::Progress(progress));
+            }
             let action = s
                 .negotiator
                 .on_acceptance(acceptance.from_mixer, s.layout == Layout::OneToOne);

@@ -434,6 +434,27 @@ fn a_teams_org_provisional_answer_with_no_ring_back_asks_for_the_ringback() {
     );
 }
 
+/// An Org call to a consumer callee: a mixer accepts at once and Teams invites the callee,
+/// who rings until joining (live 2026-12-10).
+#[test]
+fn a_teams_org_mixer_acceptance_while_the_callee_is_invited_asks_for_the_ringback() {
+    use xbabel_teams::teams_engine::calling::CallUpdate;
+    use xbabel_teams::teams_engine::calling::callee_gate::CalleeGate;
+    let (mut hub, account_id, log) = listening_org_hub();
+    org_places_a_call(&mut hub, &account_id);
+    let mut gate = CalleeGate::new(1);
+    if let Some(progress) = gate.mixer_accepted() {
+        org_reports(&mut hub, &account_id, CallUpdate::Progress(progress));
+    }
+    assert_eq!(
+        log.borrow().as_slice(),
+        [Heard::Play(
+            CallSound::Ringback,
+            DeviceChoice::SystemDefault
+        )]
+    );
+}
+
 #[test]
 fn a_teams_org_call_that_is_still_calling_asks_for_no_sound() {
     let (mut hub, account_id, log) = listening_org_hub();

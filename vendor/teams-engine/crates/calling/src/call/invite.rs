@@ -13,6 +13,7 @@ pub(super) async fn invite(
     control: &mut CallControl,
     signaling: &Signaling,
     invitation: &Invitation<'_>,
+    timeline: &Timeline,
 ) -> Result<Conversation> {
     let pending = timeout(
         SETUP_STEP_TIMEOUT,
@@ -20,7 +21,14 @@ pub(super) async fn invite(
     );
     tokio::pin!(pending);
     match control.until_hangup(&mut pending).await {
-        Ok(Ok(answered)) => return answered,
+        Ok(Ok(answered)) => {
+            // Link names only (no URLs): which operations Teams offers on this conversation.
+            if let Ok(conversation) = &answered {
+                let names: Vec<&str> = conversation.links.keys().map(String::as_str).collect();
+                timeline.record("conversation links", names.join(","));
+            }
+            return answered;
+        }
         Ok(Err(_)) => return Err(Error::Signaling("Teams did not answer in time".into())),
         Err(_) => {}
     }
@@ -35,80 +43,13 @@ pub(super) async fn invite(
 
 #[cfg(test)]
 mod tests {
-    use std::sync::Arc;
-
     use serde_json::{Value, json};
-    use session::{
-        App, BoxFuture, Diagnosis, OpenedTab, Session, SessionConfig, TabChannel, TabCommand,
-        Transport,
-    };
-    use tokio::sync::mpsc;
 
+    use super::super::recording_tab::{answer, expression, recording_signaling};
     use super::*;
     use crate::control::call_channel;
-    use crate::signaling::{Callee, InviteTarget, Participant, TenantRouting};
-    use crate::timeline::Timeline;
+    use crate::signaling::{Callee, InviteTarget, Participant};
     use crate::trouter_events::CallbackLinks;
-
-    /// A Teams tab that hands every page request to the test, which answers it when it wants.
-    struct RecordingTab {
-        requests: mpsc::UnboundedSender<TabCommand>,
-    }
-
-    impl Transport for RecordingTab {
-        fn check(&self) -> BoxFuture<'_, session::Result<()>> {
-            Box::pin(async { Ok(()) })
-        }
-
-        fn open(
-            &self,
-            app: App,
-            _with_events: bool,
-        ) -> BoxFuture<'_, session::Result<Option<OpenedTab>>> {
-            let requests = self.requests.clone();
-            Box::pin(async move {
-                if app != App::Teams {
-                    return Ok(None);
-                }
-                let TabChannel {
-                    control,
-                    mut commands,
-                    ..
-                } = TabChannel::new(false);
-                tokio::spawn(async move {
-                    while let Some(command) = commands.recv().await {
-                        if command.method == "Runtime.evaluate" {
-                            let _ = requests.send(command);
-                        } else {
-                            command.respond(Ok(json!({})));
-                        }
-                    }
-                });
-                Ok(Some((control, None)))
-            })
-        }
-
-        fn wake(&self, _app: App) -> BoxFuture<'_, session::Result<()>> {
-            Box::pin(async { Ok(()) })
-        }
-
-        fn diagnose(&self) -> BoxFuture<'_, session::Result<Diagnosis>> {
-            Box::pin(async { Ok(Diagnosis::default()) })
-        }
-    }
-
-    fn expression(command: &TabCommand) -> String {
-        command.params["expression"]
-            .as_str()
-            .unwrap_or_default()
-            .to_owned()
-    }
-
-    fn answer(command: TabCommand, status: u16, body: Value) {
-        command.respond(Ok(json!({"result": {"value": {
-            "results": [{"status": status, "body": body, "retryAfter": null}]
-        }}})));
-    }
 
     const LEAVE_URL: &str = "https://api.flightproxy.teams.microsoft.com/api/v2/ep/conv-test/leave";
 
@@ -126,17 +67,7 @@ mod tests {
     /// callee rings even when the caller hangs up while that answer is still pending.
     #[tokio::test]
     async fn a_hangup_while_the_invitation_is_pending_cancels_the_ring_at_the_callee() {
-        let (sender, mut requests) = mpsc::unbounded_channel();
-        let tab = Arc::new(RecordingTab { requests: sender });
-        let session = Session::with_transport(tab, SessionConfig::default())
-            .await
-            .expect("session");
-        let signaling = Signaling::new(
-            session.clone(),
-            session,
-            TenantRouting::default(),
-            Timeline::new(false),
-        );
+        let (signaling, mut requests) = recording_signaling().await;
         let (handle, mut control) = call_channel();
         let from = participant();
         let callbacks = CallbackLinks::new(
@@ -160,7 +91,8 @@ mod tests {
             modalities: &modalities,
             direct: true,
         };
-        let placing = invite(&mut control, &signaling, &invitation);
+        let timeline = Timeline::new(false);
+        let placing = invite(&mut control, &signaling, &invitation, &timeline);
         let teams = async {
             let epconv = requests.recv().await.expect("POST epconv");
             assert!(expression(&epconv).contains("epconv"));

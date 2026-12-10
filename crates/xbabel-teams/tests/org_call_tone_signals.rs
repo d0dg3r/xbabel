@@ -8,6 +8,7 @@ use std::time::Instant;
 use serde_json::json;
 use xbabel_core::{CallEndKind, CallEvent, CallProgress, CallState};
 use xbabel_teams::org_call::map_call_update;
+use xbabel_teams::teams_engine::calling::callee_gate::CalleeGate;
 use xbabel_teams::teams_engine::calling::trouter_events::{self, MediaAnswer};
 use xbabel_teams::teams_engine::calling::{
     CallSignal, CallState as EngineState, CallUpdate, EndKind, EndReason,
@@ -107,6 +108,20 @@ fn a_ringing_progress_after_a_no_ring_back_answer_yields_ringing() {
             CallEvent::Progress(CallProgress::Ringing)
         ]
     );
+}
+
+/// An Org call to a consumer (`8:live:`) callee: Teams answers from a mixer at once and
+/// only then invites the callee, who rings until joining the roster (live 2026-12-10).
+#[test]
+fn a_mixer_acceptance_while_the_callee_is_still_invited_yields_ringing() {
+    let mut gate = CalleeGate::new(1);
+    let events: Vec<CallEvent> = gate
+        .mixer_accepted()
+        .map(CallUpdate::Progress)
+        .into_iter()
+        .flat_map(map_call_update)
+        .collect();
+    assert_eq!(events, vec![CallEvent::Progress(CallProgress::Ringing)]);
 }
 
 /// What the Teams Org call mapping sends the **Hub** when the engine ends a **Call** for `reason`.
