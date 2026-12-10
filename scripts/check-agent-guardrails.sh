@@ -25,6 +25,8 @@ source "$ROOT/scripts/lib/teams-engine-clone-only.sh"
 source "$ROOT/scripts/lib/visible-copy.sh"
 # shellcheck source=scripts/lib/catalog-copy.sh
 source "$ROOT/scripts/lib/catalog-copy.sh"
+# shellcheck source=scripts/lib/dev-fixtures-off.sh
+source "$ROOT/scripts/lib/dev-fixtures-off.sh"
 
 # Eigenes Temp-Verzeichnis pro Lauf: parallele Läufe (zwei Worktrees) teilen keine Dateien.
 GUARD_TMP="$(mktemp -d "${TMPDIR:-/tmp}/xbabel-guard.XXXXXX")"
@@ -167,6 +169,16 @@ teams_engine_name_ban_hits "$ROOT" >"$GUARD_TMP"/teams-name.txt
 if [[ -s "$GUARD_TMP"/teams-name.txt ]]; then
   echo "Banned upstream Teams project name strings outside ADR-0021 allowlist:" >&2
   cat "$GUARD_TMP"/teams-name.txt >&2
+  fail=1
+fi
+
+echo "[guardrails] dev fixtures stay out of release builds"
+# The screenshot-fixtures feature shows made-up messages; PKGBUILD, release workflow and the
+# app crate's default features never turn it on (docs/specs/readme-screenshots/spec.md).
+dev_fixtures_release_hits "$ROOT" >"$GUARD_TMP"/dev-fixtures.txt
+if [[ -s "$GUARD_TMP"/dev-fixtures.txt ]]; then
+  echo "A release build or the default build turns on the dev fixtures (screenshot-fixtures):" >&2
+  cat "$GUARD_TMP"/dev-fixtures.txt >&2
   fail=1
 fi
 

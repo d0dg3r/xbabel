@@ -42,6 +42,7 @@ use gpui_kit::prelude::FluentBuilder as _;
 use gpui_kit::*;
 use process_cmd::{
     ProcessCommand, exit_unless, run_check, run_mcp, run_process_command, start_process,
+    system_language_code,
 };
 use raw_window_handle::{HasDisplayHandle, HasWindowHandle, RawDisplayHandle, RawWindowHandle};
 use shell_window::{apply_hub_window_on_shell, apply_status_notifier_clicks, withdraw_hub_window};
@@ -387,7 +388,10 @@ impl XbabelHubView {
         linux_hotkeys::install_from_session_environment(&mut hub);
         computer_call_devices::install_pipewire_at_hub_start(&mut hub);
         jitsi_call::install_at_hub_start(&mut hub, tokio_runtime.handle());
-        hub.apply_named_screen_state(std::env::var("XBABEL_SCREEN").ok().as_deref());
+        let screen = std::env::var("XBABEL_SCREEN").ok();
+        #[cfg(feature = "screenshot-fixtures")]
+        hub.attach_dev_fixtures(screen.as_deref(), Local::now().timestamp());
+        hub.apply_named_screen_state(screen.as_deref());
         let jitsi_default = hub.config().default_jitsi_base_url.clone();
         let jitsi_base_input = cx.new(|cx| {
             InputState::new(window, cx)
@@ -1903,14 +1907,6 @@ impl Render for XbabelHubView {
 fn parse_hex_color(hex: &str) -> u32 {
     let trimmed = hex.trim().trim_start_matches('#');
     u32::from_str_radix(trimmed, 16).unwrap_or(0xD4_A8_4B)
-}
-
-fn system_language_code() -> String {
-    ["LC_ALL", "LC_MESSAGES", "LANG"]
-        .into_iter()
-        .find_map(|key| std::env::var(key).ok())
-        .filter(|value| !value.is_empty())
-        .unwrap_or_default()
 }
 
 fn main() {

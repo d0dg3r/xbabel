@@ -1,0 +1,138 @@
+//! The dev fixtures through the **Hub**: attach as a live **Session** would, then the screen state.
+
+use super::super::*;
+use xbabel_core::MessagePart;
+use xbabel_store::SqliteHubStore;
+
+const NOW: i64 = 1_765_368_000; // 2025-12-10 12:00 UTC, a Wednesday noon.
+
+fn org_config() -> HubConfig {
+    HubConfig {
+        accounts: vec![AccountConfig {
+            id: AccountId("teams:org:1".into()),
+            display_name: "Example Corp".into(),
+            provider: ProviderKind::TeamsOrg,
+            context: ContextKind::Work,
+        }],
+        ..HubConfig::default()
+    }
+}
+
+fn hub_with(config: HubConfig) -> HubController {
+    let store = SqliteHubStore::open_in_memory().expect("store");
+    HubController::boot(config, Box::new(store)).expect("boot")
+}
+
+fn chat_open(hub: &mut HubController) {
+    hub.attach_dev_fixtures(Some("chat-open"), NOW);
+    hub.apply_named_screen_state(Some("chat-open"));
+}
+
+#[test]
+fn chat_open_shows_annas_direct_conversation_with_the_inspector_in_chats() {
+    let mut hub = hub_with(org_config());
+    chat_open(&mut hub);
+    let open = hub
+        .open_thread()
+        .expect("open Conversation")
+        .conversation_id
+        .clone();
+    let anna = hub
+        .visible_conversations()
+        .into_iter()
+        .find(|chat| chat.id == open)
+        .expect("open row in the list")
+        .clone();
+    assert_eq!(hub.section(), HubSection::Chats);
+    assert_eq!(
+        (
+            anna.title.as_str(),
+            anna.kind,
+            anna.direct_participant_email.as_deref()
+        ),
+        (
+            "Anna Example",
+            ConversationKind::Direct,
+            Some("anna@example.com")
+        )
+    );
+    assert!(hub.context_inspector_open());
+}
+
+#[test]
+fn chat_open_stream_holds_a_reaction_a_quoted_reply_a_code_block_and_a_link() {
+    let mut hub = hub_with(org_config());
+    chat_open(&mut hub);
+    let lines = &hub.open_thread().expect("open Conversation").lines;
+    let parts: Vec<&MessagePart> = lines.iter().flat_map(|line| &line.parts).collect();
+    assert!(
+        lines.len() >= 8,
+        "about eight messages, got {}",
+        lines.len()
+    );
+    assert!(
+        parts
+            .iter()
+            .any(|part| matches!(part, MessagePart::Reaction { .. }))
+    );
+    assert!(lines.iter().any(|line| line.body.starts_with("> ")));
+    assert_eq!(hub.open_code_blocks().len(), 1);
+    assert!(
+        lines
+            .iter()
+            .any(|line| line.body.contains("https://example.com/"))
+    );
+}
+
+fn first_message_after_chat_open(language: InterfaceLanguage) -> String {
+    let config = HubConfig {
+        interface_language: Some(language),
+        ..org_config()
+    };
+    let mut hub = hub_with(config);
+    // The shell start resolves the saved language before it attaches the dev fixtures.
+    hub.resolve_interface_language("");
+    chat_open(&mut hub);
+    hub.open_thread().expect("open Conversation").lines[0]
+        .body
+        .clone()
+}
+
+#[test]
+fn chat_open_fixture_messages_are_english_for_an_english_hub() {
+    assert_eq!(
+        first_message_after_chat_open(InterfaceLanguage::English),
+        "Good morning! Are we still on for the Northern Lights review at ten?"
+    );
+}
+
+#[test]
+fn chat_open_fixture_messages_are_german_for_a_german_hub() {
+    assert_eq!(
+        first_message_after_chat_open(InterfaceLanguage::German),
+        "Guten Morgen! Bleibt es bei der Nordlicht-Besprechung um zehn?"
+    );
+}
+
+#[test]
+fn chat_open_writes_nothing_to_the_config_or_the_store() {
+    super::super::screen_state::tests::assert_screen_state_writes_nothing(
+        org_config(),
+        "chat-open",
+        |hub| hub.attach_dev_fixtures(Some("chat-open"), NOW),
+    );
+}
+
+#[test]
+fn chat_open_without_a_teams_org_account_attaches_nothing_and_keeps_the_launch_section() {
+    let config = HubConfig {
+        launch_section: xbabel_core::HubLaunchSection::Calls,
+        ..HubConfig::default()
+    };
+    let mut hub = hub_with(config);
+    chat_open(&mut hub);
+    assert_eq!(
+        (hub.section(), hub.open_thread().is_none()),
+        (HubSection::Calls, true)
+    );
+}
