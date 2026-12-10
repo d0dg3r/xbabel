@@ -168,7 +168,10 @@ fn header_all_day_row_and_hours_share_one_horizontal_scroll_at_the_column_floor(
 
 #[test]
 fn the_time_grid_scroll_lives_in_the_shell_state_one_per_view() {
-    assert!(calls(MAIN, "time_grid_scrolls: ui_calendar::TimeGridScrolls,"));
+    assert!(calls(
+        MAIN,
+        "time_grid_scrolls: ui_calendar::TimeGridScrolls,"
+    ));
     assert!(calls(
         WEEK,
         "let scroll_state = self.time_grid_scrolls.of(self.hub.calendar_view());"
