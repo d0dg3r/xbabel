@@ -33,6 +33,8 @@ pub struct TimeGridPart {
 
 #[derive(Debug, Clone, PartialEq)]
 pub struct TimeGrid {
+    /// Wall-clock hour labels: always 00 to 23, also on daylight-saving days.
+    pub hour_rows: Vec<u32>,
     pub parts: Vec<TimeGridPart>,
 }
 
@@ -64,7 +66,10 @@ pub fn time_grid(input: &TimeGridInput) -> TimeGrid {
             });
         }
     }
-    TimeGrid { parts }
+    TimeGrid {
+        hour_rows: (0..24).collect(),
+        parts,
+    }
 }
 
 /// Wall-clock minutes of `event` on `day`, cut at local midnight.

@@ -68,3 +68,14 @@ fn an_event_across_midnight_splits_into_two_days_with_the_same_event_id() {
         .collect();
     assert_eq!(placed, vec![("late", 0, 1104.0, 48.0), ("late", 1, 0.0, 48.0)]);
 }
+
+#[test]
+fn a_nine_oclock_event_sits_at_the_same_y_on_both_daylight_saving_days() {
+    let off_season = day(2026, 1, 1);
+    for dst_day in [day(2026, 3, 29), day(2026, 10, 25)] {
+        let ev = timed("nine", at(dst_day, 9, 0), at(dst_day, 10, 0));
+        let layout = grid(&[dst_day], &[ev], at(off_season, 12, 0), 1.0);
+        assert_eq!(layout.parts[0].top_px, 432.0, "{dst_day}");
+        assert_eq!(layout.hour_rows, (0..24).collect::<Vec<u32>>(), "{dst_day}");
+    }
+}
