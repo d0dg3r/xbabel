@@ -699,6 +699,18 @@ mod tests {
         );
     }
 
+    /// Measure: `surface::palette_header_fits`, 0.6 em per character for title and key hint.
+    #[test]
+    fn german_palette_title_and_key_hint_fit_the_palette_header_untruncated() {
+        let store = SqliteHubStore::open_in_memory().expect("store");
+        let mut hub = HubController::boot(HubConfig::default(), Box::new(store)).expect("boot");
+        hub.resolve_interface_language("de");
+        assert!(crate::surface::palette_header_fits(
+            hub.palette_title(),
+            hub.palette_key_hint()
+        ));
+    }
+
     #[test]
     fn english_palette_titles_the_command_palette() {
         let store = SqliteHubStore::open_in_memory().expect("store");

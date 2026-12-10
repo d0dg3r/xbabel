@@ -323,13 +323,47 @@ pub struct PaletteHeader {
     /// The key hint gives way (shrinks, then ellipsis) before it touches the title;
     /// the title keeps its full width.
     pub key_hint_truncates: bool,
+    /// Normal width of the palette card.
+    pub card_width_px: u16,
+    /// Inner padding of the card on each side.
+    pub card_pad_px: u16,
+    /// Search icon left of the title, and the space after it.
+    pub title_icon_px: u16,
+    pub title_icon_gap_px: u16,
+    pub title_text_px: u16,
+    pub key_hint_text_px: u16,
 }
 
 pub fn palette_header() -> PaletteHeader {
     PaletteHeader {
         title_key_hint_gap_px: 16,
         key_hint_truncates: true,
+        card_width_px: 660,
+        card_pad_px: 16,
+        title_icon_px: 15,
+        title_icon_gap_px: 8,
+        title_text_px: 14,
+        key_hint_text_px: 11,
     }
+}
+
+/// Estimated advance per character in em. JetBrains Mono (key hint) is exactly 0.6 em;
+/// the semibold title face is held to the same 0.6 em, which over-estimates it.
+const PALETTE_HEADER_EM_PER_CHAR: f32 = 0.6;
+
+/// Whether title and key hint fit side by side, untruncated, in the card at its normal width.
+pub fn palette_header_fits(title: &str, key_hint: &str) -> bool {
+    let header = palette_header();
+    let text_px = |text: &str, size_px: u16| {
+        text.chars().count() as f32 * f32::from(size_px) * PALETTE_HEADER_EM_PER_CHAR
+    };
+    let needed = f32::from(header.title_icon_px)
+        + f32::from(header.title_icon_gap_px)
+        + text_px(title, header.title_text_px)
+        + f32::from(header.title_key_hint_gap_px)
+        + text_px(key_hint, header.key_hint_text_px);
+    let available = f32::from(header.card_width_px) - 2.0 * f32::from(header.card_pad_px);
+    needed <= available
 }
 
 /// Logical px cap for max-measure columns (`w_full` + `max_w`): min(available, 920).
