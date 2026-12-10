@@ -1,4 +1,5 @@
 use super::*;
+use xbabel_mail::google::GoogleApiDisabled;
 
 impl HubController {
     /// Google OAuth callback that did not arrive in time.
@@ -560,6 +561,21 @@ impl HubController {
         match self.interface_language {
             InterfaceLanguage::German => "Google hat die Berechtigung nicht erteilt",
             InterfaceLanguage::English => "Google did not grant the permission",
+        }
+    }
+
+    /// A Google People or Gmail source whose API is switched off in the user's own Google
+    /// Cloud project: names the API and the page that switches it on.
+    pub fn settings_google_api_disabled(&self, disabled: &GoogleApiDisabled) -> String {
+        let api = disabled.api.name();
+        let url = &disabled.activation_url;
+        match self.interface_language {
+            InterfaceLanguage::German => format!(
+                "Die {api} ist in deinem Google-Cloud-Projekt ausgeschaltet. Hier einschalten: {url}"
+            ),
+            InterfaceLanguage::English => format!(
+                "The {api} is switched off in your Google Cloud project. Switch it on here: {url}"
+            ),
         }
     }
 }
