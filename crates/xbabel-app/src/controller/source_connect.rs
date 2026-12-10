@@ -324,6 +324,30 @@ impl HubController {
         Some(self.settings_shown_message(&error.message))
     }
 
+    /// The page that switches the Google API of this source on, while its last fetch failed
+    /// because the API is switched off in the user's Google Cloud project.
+    pub fn settings_source_activation_link(&self, source_id: &str) -> Option<String> {
+        let error = self
+            .last_mail_sync_errors
+            .iter()
+            .find(|error| error.source_id == source_id)?;
+        xbabel_mail::google::GoogleApiDisabled::from_message(&error.message)
+            .map(|disabled| disabled.activation_url)
+    }
+
+    /// Opens the activation page of this source via `opener`. `false` when the source has none.
+    pub fn open_settings_source_activation(
+        &self,
+        source_id: &str,
+        opener: &dyn xbabel_core::UrlOpener,
+    ) -> Result<bool, ProviderError> {
+        let Some(link) = self.settings_source_activation_link(source_id) else {
+            return Ok(false);
+        };
+        opener.open_url(&link)?;
+        Ok(true)
+    }
+
     /// The line under a **MailSource** in **Settings** after its last fetch failed. A Graph
     /// **MailSource** without its Teams Graph token needs a Teams **Session**.
     pub fn settings_mail_source_status(&self, source_id: &str) -> Option<String> {

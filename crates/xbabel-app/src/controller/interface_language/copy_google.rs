@@ -578,6 +578,15 @@ impl HubController {
         }
     }
 
+    /// The control under a source whose Google API is switched off; it opens the page
+    /// that switches it on.
+    pub fn settings_source_activation_label(&self) -> &'static str {
+        match self.interface_language {
+            InterfaceLanguage::German => "API einschalten",
+            InterfaceLanguage::English => "Switch the API on",
+        }
+    }
+
     /// A Google consent finished, but the **Account**'s grant is no longer there.
     pub fn settings_google_grant_missing(&self) -> &'static str {
         match self.interface_language {

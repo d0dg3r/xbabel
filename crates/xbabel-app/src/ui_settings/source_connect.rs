@@ -83,6 +83,33 @@ impl XbabelHubView {
             .collect()
     }
 
+    /// «API einschalten» on a source row whose Google API is switched off in the user's
+    /// Google Cloud project: opens the page that switches it on.
+    pub(super) fn render_source_activation(
+        &self,
+        source_id: &str,
+        id: (&'static str, usize),
+        filled: &Cell<bool>,
+        cx: &mut Context<Self>,
+    ) -> Option<AnyElement> {
+        self.hub.settings_source_activation_link(source_id)?;
+        let source_id = source_id.to_string();
+        let control = self.settings_action_button(
+            id,
+            self.hub.settings_source_activation_label(),
+            false,
+            filled,
+            move |this, _, cx| {
+                let _ = this
+                    .hub
+                    .open_settings_source_activation(&source_id, &XdgUrlOpener);
+                cx.notify();
+            },
+            cx,
+        );
+        Some(control.into_any_element())
+    }
+
     /// Opens Google's consent page for the permissions the Hub asked for. The finished
     /// consent, or why it failed, goes back to the Hub.
     fn start_source_connect_consent(

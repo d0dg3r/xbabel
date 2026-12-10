@@ -199,3 +199,45 @@ fn ui_settings_draws_the_status_line_under_an_address_book_source_row() {
     let accounts = include_str!("../../ui_settings/accounts.rs");
     assert!(accounts.contains(".settings_address_book_source_status(&source.source_id)"));
 }
+
+#[test]
+fn switching_on_the_api_of_a_refused_google_people_source_opens_its_activation_page() {
+    let base = google_refusing("people.googleapis.com", PEOPLE_ACTIVATION);
+    let mut hub = google_hub("de", vec![people_source(base)], Vec::new());
+    sync(&mut hub);
+    let opener = xbabel_core::RecordingUrlOpener::default();
+
+    hub.open_settings_source_activation("ab-google", &opener)
+        .expect("open");
+
+    assert_eq!(opener.urls(), vec![PEOPLE_ACTIVATION.to_string()]);
+}
+
+#[test]
+fn the_control_that_switches_the_api_on_reads_api_einschalten() {
+    let mut hub = google_hub("de", Vec::new(), Vec::new());
+    assert_eq!(hub.settings_source_activation_label(), "API einschalten");
+    hub.resolve_interface_language("en");
+    assert_eq!(hub.settings_source_activation_label(), "Switch the API on");
+}
+
+#[test]
+fn ui_settings_draws_the_switch_on_control_on_a_refused_source_row() {
+    let accounts = include_str!("../../ui_settings/accounts.rs");
+    let connect = include_str!("../../ui_settings/source_connect.rs");
+    assert_eq!(
+        accounts.matches("self.render_source_activation(").count(),
+        2,
+        "mail and address book rows"
+    );
+    for call in [
+        "self.hub.settings_source_activation_link(source_id)",
+        "self.hub.settings_source_activation_label()",
+        ".open_settings_source_activation(&source_id, &XdgUrlOpener)",
+    ] {
+        assert!(
+            connect.contains(call),
+            "ui_settings/source_connect.rs does not call {call}"
+        );
+    }
+}

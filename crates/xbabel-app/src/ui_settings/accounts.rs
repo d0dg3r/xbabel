@@ -842,6 +842,12 @@ impl XbabelHubView {
                         cx,
                     ));
                 }
+                let actions = actions.children(self.render_source_activation(
+                    &source.source_id,
+                    ("detail-mail-activate", idx),
+                    filled_gold,
+                    cx,
+                ));
                 let row = h_flex()
                     .items_center()
                     .justify_between()
@@ -967,6 +973,12 @@ impl XbabelHubView {
                         cx,
                     ));
                 }
+                let actions = actions.children(self.render_source_activation(
+                    &source.source_id,
+                    ("detail-ab-activate", idx),
+                    filled_gold,
+                    cx,
+                ));
                 let row = h_flex()
                     .items_center()
                     .justify_between()
