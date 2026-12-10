@@ -4,12 +4,12 @@
 
 **Blocked by:** 04
 
-**Status:** claimed
+**Status:** done
 
 **Touches:** `crates/xbabel-app/src/ui_stage.rs`, `crates/xbabel-app/src/controller/hub_backup.rs`, `crates/xbabel-app/src/controller/teams_session_start.rs`, `crates/xbabel-teams/src/session.rs`
 
-- [ ] `HubController` test: the launch the shell calls returns with readiness held; after release and a tick the **Account** runs in the chosen mode and the notice reads as today.
-- [ ] `HubController` test: a **HubBackup** restore with Teams **Account**s returns with readiness held; the **Account**s go live after take.
-- [ ] `ui_stage.rs` calls the controller's begin and no longer calls the Teams **Session** manager's start.
-- [ ] Provider: the Teams **Session** manager has no synchronous start left; every start goes through begin / take.
-- [ ] `./scripts/check-agent-guardrails.sh` and `./scripts/quality-gate.sh` are green.
+- [x] `HubController` test: the launch the shell calls returns with readiness held; after release and a tick the **Account** runs in the chosen mode and the notice reads as today.
+- [x] `HubController` test: a **HubBackup** restore with Teams **Account**s returns with readiness held; the **Account**s go live after take.
+- [x] `ui_stage.rs` calls the controller's begin and no longer calls the Teams **Session** manager's start.
+- [x] Provider: the Teams **Session** manager has no synchronous start left; every start goes through begin / take.
+- [x] `./scripts/check-agent-guardrails.sh` and `./scripts/quality-gate.sh` are green.
