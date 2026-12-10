@@ -7,7 +7,11 @@ use crate::controller::session_lifecycle::LiveTeamsBridge;
 use std::collections::HashMap;
 use std::sync::Condvar;
 use std::time::{Duration, Instant};
-use xbabel_core::{ChromiumProfileLock, ProcessCommand, ProviderError, RecordingProcessSpawner};
+use std::sync::atomic::{AtomicUsize, Ordering};
+use xbabel_core::{
+    ChromiumProfileLock, ManagedProcess, ProcessCommand, ProcessSpawner, ProviderError,
+    RecordingProcessSpawner,
+};
 use xbabel_teams::session::{TeamsSessionManager, TeamsSessionReadiness};
 
 /// Readiness that holds each wait until the test releases that DevTools port.
@@ -71,11 +75,47 @@ impl LiveTeamsBridge for RecordingBridge {
     fn detach_session(&mut self, _account_id: &AccountId) {}
 }
 
+/// Spawns like the recording spawner and counts the Chromium processes it was told to stop.
+struct StopCountingSpawner {
+    inner: RecordingProcessSpawner,
+    stops: Arc<AtomicUsize>,
+}
+
+struct StopCountingChild {
+    inner: Box<dyn ManagedProcess>,
+    stops: Arc<AtomicUsize>,
+}
+
+impl ManagedProcess for StopCountingChild {
+    fn try_exited(&mut self) -> bool {
+        self.inner.try_exited()
+    }
+
+    fn stop(&mut self) {
+        self.stops.fetch_add(1, Ordering::SeqCst);
+        self.inner.stop();
+    }
+}
+
+impl ProcessSpawner for StopCountingSpawner {
+    fn chromium_binary(&self) -> Option<String> {
+        self.inner.chromium_binary()
+    }
+
+    fn spawn(&self, command: &ProcessCommand) -> Result<Box<dyn ManagedProcess>, ProviderError> {
+        Ok(Box::new(StopCountingChild {
+            inner: self.inner.spawn(command)?,
+            stops: Arc::clone(&self.stops),
+        }))
+    }
+}
+
 struct ThreeAccountHub {
     hub: HubController,
     bridge: RecordingBridge,
     accounts: Vec<AccountId>,
     spawner: RecordingProcessSpawner,
+    stops: Arc<AtomicUsize>,
     readiness: Arc<HeldReadiness>,
     _profiles: tempfile::TempDir,
 }
@@ -98,10 +138,14 @@ impl ThreeAccountHub {
         let profiles = tempfile::tempdir().expect("profiles");
         let spawner = RecordingProcessSpawner::with_binary("chromium-test");
         let readiness = Arc::new(HeldReadiness::default());
+        let stops = Arc::new(AtomicUsize::new(0));
         let mut manager = TeamsSessionManager::with_runtime(
             profiles.path().to_path_buf(),
             Arc::new(Mutex::new(ChromiumProfileLock::default())),
-            Box::new(spawner.clone()),
+            Box::new(StopCountingSpawner {
+                inner: spawner.clone(),
+                stops: Arc::clone(&stops),
+            }),
             Duration::from_secs(5),
         );
         manager.set_readiness(readiness.clone());
@@ -113,6 +157,7 @@ impl ThreeAccountHub {
             bridge,
             accounts,
             spawner,
+            stops,
             readiness,
             _profiles: profiles,
         }
@@ -238,4 +283,47 @@ fn a_pending_teams_account_shows_teams_starting_until_its_start_is_taken() {
         fixture.hub.teams_session_state(&account_id),
         "Aktiv (ohne Fenster)"
     );
+}
+
+#[test]
+fn a_teams_start_whose_chromium_exited_shows_its_notice_and_the_others_go_live() {
+    let mut fixture = ThreeAccountHub::new();
+    fixture.hub.open_hub(HubOpenMode::Interactive);
+    let [first, second, third] = <[AccountId; 3]>::try_from(fixture.accounts.clone()).expect("3");
+    fixture.spawner.mark_latest_exited();
+
+    fixture.readiness.release(
+        fixture.port_of(&third),
+        Err(ProviderError::new("kein CDP page target gefunden")),
+    );
+    fixture.release(&first);
+    fixture.release(&second);
+    fixture.tick_until_live(&first);
+    fixture.tick_until_live(&second);
+    let deadline = Instant::now() + Duration::from_secs(5);
+    while fixture.hub.teams_start_status(&third).is_none() {
+        assert!(Instant::now() < deadline, "the failed start was never taken");
+        std::thread::sleep(Duration::from_millis(5));
+        fixture.hub.take_teams_session_starts();
+    }
+
+    assert_eq!(
+        fixture.hub.teams_session_state(&third),
+        "kein CDP page target gefunden"
+    );
+    assert!(!fixture.is_live(&third));
+    assert!(!fixture.hub.has_chat_provider(&third));
+}
+
+#[test]
+fn closing_the_hub_stops_pending_teams_starts_without_waiting_for_readiness() {
+    let mut fixture = ThreeAccountHub::new();
+    fixture.hub.open_hub(HubOpenMode::Interactive);
+    let ThreeAccountHub { hub, stops, .. } = fixture;
+
+    let started = Instant::now();
+    drop(hub);
+
+    assert!(started.elapsed() < Duration::from_secs(1));
+    assert_eq!(stops.load(Ordering::SeqCst), 3);
 }
