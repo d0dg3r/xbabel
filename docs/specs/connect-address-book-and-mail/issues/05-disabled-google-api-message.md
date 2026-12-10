@@ -6,7 +6,7 @@
 
 **Touches:** `crates/xbabel-mail/src/google.rs`, `crates/xbabel-mail/src/sync.rs`, `crates/xbabel-app/src/controller/interface_language/copy_google.rs`, `crates/xbabel-app/src/controller/interface_language/copy_hub_2.rs`
 
-**Status:** ready-for-agent
+**Status:** claimed
 
 - [ ] **Provider** (`xbabel-mail`): against an HTTP double, the Google People adapter turns Google's «service disabled» refusal into the disabled-API error that names the People API and carries the activation link Google returned.
 - [ ] **Provider** (`xbabel-mail`): the Gmail adapter does the same for the Gmail API.
