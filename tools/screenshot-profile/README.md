@@ -20,14 +20,22 @@ accounts, real secrets, or the network. All data is made up (example.com / examp
 ## Commands
 
 ```bash
-./reseed.sh                       # wipe profile/ and seed it again (runs inside the jail)
-./run.sh de                       # start the app in German (reseeds first if profile/ is empty)
-./run.sh en                       # English
+./reseed.sh                       # wipe profile/ and seed it again in German (runs inside the jail)
+./reseed.sh en                    # same, with English content
+./run.sh de                       # start the app in German (seeds German first if profile/ is empty)
+./run.sh en                       # English UI (seeds English first if profile/ is empty)
 XBABEL_LAUNCH=personen ./run.sh en   # open straight in a Hub section (calendar, chats, groups,
                                      # channels, personen, calls, drafts, settings)
 XBABEL_SCREEN=calendar-month ./run.sh de   # open straight in a named screen state (list below)
 ./stop.sh                         # kill the jail (app, headless Chromium, dbus, keyring, fake_dav)
 ```
+
+The seed language is the first argument of `reseed.sh`: `de` (the default, the same seed as
+without an argument) or `en`. `run.sh de|en` passes its language on when it seeds an empty
+profile; an existing profile keeps the language it was seeded in, so switch with
+`./reseed.sh en` (or `de`) first. Both seeds have the same shape: the same ids, counts, phone
+numbers (`+41 79 000 00 0x`), `example.com` / `example.org` addresses and time zone
+`Europe/Zurich`. Only names and texts differ.
 
 `run.sh` writes `interface_language = "German"|"English"` into the profile config. Closing
 the window only hides xbabel to the tray, so use `./stop.sh`.
@@ -105,6 +113,8 @@ It runs inside the jail, has no network and dies with `./stop.sh`.
 
 ## What is seeded
 
+German seed (`de`, default); the English names follow in the next section.
+
 - **Accounts**:
   - Beispiel AG (Teams Org, Work)
   - Matrix privat (Personal; no token, so no provider attaches)
@@ -136,6 +146,29 @@ It runs inside the jail, has no network and dies with `./stop.sh`.
 - **DraftProposals**: two chat replies (Anna, Eva) and one CalendarCreate (Kick-off
   Nordlicht Phase 2, next Monday).
 - Time zone `Europe/Zurich`.
+
+### English seed (`./reseed.sh en`)
+
+Same kinds and counts, English names:
+
+- **Accounts**: Example Corp (Teams Org), Matrix personal, Work contacts, Personal contacts,
+  Work calendar, Personal calendar, Waste collection, Office phone (SIP).
+- **AddressBookSources**: «Work contacts» and «Personal contacts».
+- **Persons**: Anna Example, Ben Sample, Clara Specimen, David Draft, Eva Fiction, Felix
+  Placeholder and Greta Sample (`anna.example@example.com`, …); Holly Demo is the local save.
+- **CalendarSources**: Work, Personal, Waste collection.
+- **UnifiedEvents**: Team stand-up, Client meeting Sample Ltd, Sprint review, 1:1 with Anna,
+  Dentist, Q1 planning, Choir rehearsal, Lunch with Ben, Retro, Brunch at Eva's and the
+  all-day Paper collection.
+- **Conversations**: Directs with Anna, Ben, Clara, Eva and Felix; groups «Project Northern
+  Lights» and «Family»; the nameless group; meeting chat «Sprint review».
+- **Channels**: General, Development, Announcements.
+- **SpeedDials**: Anna Example and Reception. Quick Links: Intranet and Club website.
+- **NewsFeed**: «Example News» with 3 items. The seeder also writes them to
+  `profile/dav/news/rss.xml`, which `fake_dav.py` serves, so a feed refresh keeps the seed
+  language.
+- **DraftProposals**: replies to Anna and Eva and the CalendarCreate «Kick-off Northern Lights
+  phase 2».
 
 ## Not coverable from the seed (needs a live Provider)
 

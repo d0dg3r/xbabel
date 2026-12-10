@@ -1,4 +1,5 @@
-//! `xbabel-screenshot-seeder <seed-assets-dir>`: seedet das Screenshot-Profil.
+//! `xbabel-screenshot-seeder <seed-assets-dir> [de|en]`: seedet das Screenshot-Profil,
+//! Inhalte auf Deutsch (Default) oder Englisch.
 //!
 //! Aufruf nur über `reseed.sh` (läuft im Jail): XDG_* zeigen dort in `profile/`, D-Bus und
 //! Keyring sind privat. Sonst bricht das Programm ab, bevor es etwas schreibt.
@@ -6,7 +7,7 @@
 use std::path::PathBuf;
 use std::process::ExitCode;
 
-use xbabel_screenshot_seeder::{SeedProfile, guard_isolation, seed};
+use xbabel_screenshot_seeder::{SeedLanguage, SeedProfile, guard_isolation, seed_in};
 use xbabel_store::{AvatarCache, OsKeyringSecretStore, XdgPaths};
 
 fn main() -> ExitCode {
@@ -23,10 +24,12 @@ fn main() -> ExitCode {
 }
 
 fn run() -> Result<PathBuf, String> {
-    let assets = std::env::args()
-        .nth(1)
+    let mut args = std::env::args().skip(1);
+    let assets = args
+        .next()
         .map(PathBuf::from)
-        .ok_or("usage: xbabel-screenshot-seeder <seed-assets-dir>")?;
+        .ok_or("usage: xbabel-screenshot-seeder <seed-assets-dir> [de|en]")?;
+    let language = SeedLanguage::from_arg(args.next().as_deref())?;
     let root = guard_isolation(|name| std::env::var(name).ok())?;
     // Dieselben Pfade, die die Hub über XDG auflöst — und keiner davon ausserhalb des Profils.
     let xdg = XdgPaths::resolve().map_err(|e| format!("resolve XDG paths: {e}"))?;
@@ -45,6 +48,6 @@ fn run() -> Result<PathBuf, String> {
             return Err(format!("path {} escapes the profile", path.display()));
         }
     }
-    seed(&profile, &mut OsKeyringSecretStore, &assets)?;
+    seed_in(&profile, &mut OsKeyringSecretStore, &assets, language)?;
     Ok(root)
 }

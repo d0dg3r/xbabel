@@ -91,7 +91,10 @@ fn open_composer_identity_formats_account_and_provider_for_active_conversation()
     let de = hub.open_composer_identity().expect("de identity");
     assert_eq!(de.prefix, "Antworten als");
     assert_eq!(de.account_provider, "joe@acme.example.com · Teams Org");
-    assert_eq!(de.full_label, "Antworten als joe@acme.example.com · Teams Org");
+    assert_eq!(
+        de.full_label,
+        "Antworten als joe@acme.example.com · Teams Org"
+    );
 
     hub.set_interface_language(InterfaceLanguage::English)
         .expect("english");

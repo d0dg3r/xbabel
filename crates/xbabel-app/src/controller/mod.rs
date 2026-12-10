@@ -275,6 +275,11 @@ pub struct HubController {
     selected_conversation_id: Option<String>,
     selected_conversation_account: Option<AccountId>,
     context_inspector_open: bool,
+    /// A companion widget a screen state docked for the shown layout only. The stored
+    /// layout keeps it as it was until the next widget click adopts what the user sees.
+    screen_state_docked: Option<xbabel_core::CompanionWidget>,
+    /// A screen state is being applied: a section it shows is not saved as launch section.
+    screen_state_applying: bool,
     /// Archive pages already listed per Account. Page 1 is the sync snapshot.
     conversation_pages_listed: HashMap<AccountId, u32>,
     /// Org accounts whose older pages are still arriving after the newest page.
@@ -657,6 +662,8 @@ impl HubController {
             selected_conversation_id: None,
             selected_conversation_account: None,
             context_inspector_open: true,
+            screen_state_docked: None,
+            screen_state_applying: false,
             conversation_pages_listed,
             older_pages_pending: HashSet::new(),
             older_pages_complete,
@@ -808,7 +815,9 @@ impl HubController {
     /// A rail click: shows the section and saves it as the launch section.
     pub fn set_section(&mut self, section: HubSection) {
         self.show_section(section);
-        let _ = self.set_hub_launch_section(section);
+        if !self.screen_state_applying {
+            let _ = self.set_hub_launch_section(section);
+        }
     }
 
     /// Shows the section and saves nothing. Screen states open sections this way.

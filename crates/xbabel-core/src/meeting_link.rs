@@ -135,7 +135,7 @@ mod tests {
             Some(MeetingPlatform::Zoom)
         );
         assert_eq!(
-            detect_meeting_platform("sip:alice@pbx.example.lan"),
+            detect_meeting_platform("sip:alice@pbx.example.com"),
             Some(MeetingPlatform::Sip)
         );
     }
