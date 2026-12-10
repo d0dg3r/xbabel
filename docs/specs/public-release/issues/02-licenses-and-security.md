@@ -6,10 +6,14 @@
 
 **Touches:** `LICENSE` (new), `SECURITY.md` (new), `vendor/teams-engine/vendor/libwebrtc/`, `vendor/teams-engine/vendor/webrtc-sys/`, `vendor/imap-proto/`
 
-**Status:** claimed
+**Status:** done
 
-- [ ] `LICENSE` exists at the root with the MIT text and the copyright line above, matching `license = "MIT"` in the workspace manifest.
-- [ ] `libwebrtc` and `webrtc-sys` each ship the full Apache-2.0 text; their existing NOTICE files stay.
-- [ ] `vendor/imap-proto` ships the license texts its manifest names.
-- [ ] `SECURITY.md` points to private vulnerability reporting and contains no e-mail address.
-- [ ] `scripts/check-agent-guardrails.sh` stays green.
+- [x] `LICENSE` exists at the root with the MIT text and the copyright line above, matching `license = "MIT"` in the workspace manifest.
+- [x] `libwebrtc` and `webrtc-sys` each ship the full Apache-2.0 text; their existing NOTICE files stay.
+- [x] `vendor/imap-proto` ships the license texts its manifest names.
+- [x] `SECURITY.md` points to private vulnerability reporting and contains no e-mail address.
+- [x] `scripts/check-agent-guardrails.sh` stays green.
+
+## Comments
+
+- Done. License texts are copied unchanged from upstream: Apache-2.0 `LICENSE` from `livekit/rust-sdks` (repository named in the `libwebrtc` and `webrtc-sys` manifests); `LICENSE-MIT` and `LICENSE-APACHE` from `djc/tokio-imap` (repository named in the `imap-proto` manifest). The published crates ship no license file, so the registry copies could not be used. `webrtc-sys/NOTICE.md` and `vendor/teams-engine/NOTICE` are unchanged. The owner's manual check of licenses and `SECURITY.md` stays on the cutover ticket.
