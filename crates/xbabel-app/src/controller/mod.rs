@@ -280,6 +280,8 @@ pub struct HubController {
     screen_state_docked: Option<xbabel_core::CompanionWidget>,
     /// A screen state is being applied: a section it shows is not saved as launch section.
     screen_state_applying: bool,
+    /// The query the `palette` screen state leaves for the shell, which opens the palette with it once.
+    pending_palette_query: Option<String>,
     /// Archive pages already listed per Account. Page 1 is the sync snapshot.
     conversation_pages_listed: HashMap<AccountId, u32>,
     /// Org accounts whose older pages are still arriving after the newest page.
@@ -664,6 +666,7 @@ impl HubController {
             context_inspector_open: true,
             screen_state_docked: None,
             screen_state_applying: false,
+            pending_palette_query: None,
             conversation_pages_listed,
             older_pages_pending: HashSet::new(),
             older_pages_complete,

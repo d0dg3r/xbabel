@@ -12,6 +12,8 @@ pub enum ScreenState {
     PersonenForm,
     PersonenHint,
     DraftsPreview,
+    /// The command palette open with the query «Anna» and its hits.
+    Palette,
     Settings(SettingsArea),
     /// Dev fixtures only: Chats with the fixture Direct **Conversation** open.
     #[cfg(feature = "screenshot-fixtures")]
@@ -26,7 +28,7 @@ pub enum ScreenState {
 }
 
 /// Every screen state with its `XBABEL_SCREEN` name.
-const SCREEN_STATE_NAMES: [(ScreenState, &str); 17] = [
+const SCREEN_STATE_NAMES: [(ScreenState, &str); 18] = [
     (ScreenState::CalendarDay, "calendar-day"),
     (ScreenState::CalendarMonth, "calendar-month"),
     (ScreenState::CalendarAgenda, "calendar-agenda"),
@@ -34,6 +36,7 @@ const SCREEN_STATE_NAMES: [(ScreenState, &str); 17] = [
     (ScreenState::PersonenForm, "personen-form"),
     (ScreenState::PersonenHint, "personen-hint"),
     (ScreenState::DraftsPreview, "drafts-preview"),
+    (ScreenState::Palette, "palette"),
     (
         ScreenState::Settings(SettingsArea::Devices),
         "settings-devices",
@@ -134,6 +137,7 @@ impl HubController {
             // Form or hint is the Hub's own choice: the hint shows while no address book is on.
             ScreenState::PersonenForm | ScreenState::PersonenHint => self.open_personen_new_entry(),
             ScreenState::DraftsPreview => self.open_first_draft(),
+            ScreenState::Palette => self.hold_pending_palette_query("Anna"),
             ScreenState::Settings(area) => self.open_settings_area(area),
             #[cfg(feature = "screenshot-fixtures")]
             ScreenState::ChatOpen => self.open_fixture_chat(),
@@ -347,6 +351,13 @@ pub(super) mod tests {
             (hub.section(), hub.call_banner().is_none()),
             (HubSection::Today, true)
         );
+    }
+
+    #[test]
+    fn screen_state_palette_leaves_the_pending_palette_query_anna() {
+        let mut hub = fresh_hub();
+        hub.apply_named_screen_state(Some("palette"));
+        assert_eq!(hub.take_pending_palette_query().as_deref(), Some("Anna"));
     }
 
     #[test]
