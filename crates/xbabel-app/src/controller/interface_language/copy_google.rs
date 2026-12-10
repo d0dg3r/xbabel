@@ -554,4 +554,12 @@ impl HubController {
             }
         }
     }
+
+    /// Google's consent came back without the permission the source needs.
+    pub fn settings_google_permission_not_granted(&self) -> &'static str {
+        match self.interface_language {
+            InterfaceLanguage::German => "Google hat die Berechtigung nicht erteilt",
+            InterfaceLanguage::English => "Google did not grant the permission",
+        }
+    }
 }

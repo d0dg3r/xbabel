@@ -269,3 +269,23 @@ fn a_cancelled_consent_shows_on_the_account_card() {
         Some("Adressbuch nicht verbunden: access_denied")
     );
 }
+
+#[test]
+fn a_consent_without_the_contacts_permission_creates_nothing_and_keeps_the_grant() {
+    let (mut hub, account_id) = google_hub(&[GOOGLE_CALENDAR_SCOPE]);
+    let grant_before = stored_grant(&hub, &account_id);
+
+    hub.finish_source_connect_consent(
+        &account_id,
+        SourceConnectKind::GoogleContacts,
+        Ok(GoogleConsentGrant {
+            refresh_token: "1//calendar-only-again".into(),
+            scopes: vec![GOOGLE_CALENDAR_SCOPE.to_string()],
+            granted_at_epoch_secs: 1_765_100_000,
+        }),
+    )
+    .expect("finish");
+
+    assert!(hub.config().address_book_sources.is_empty());
+    assert_eq!(stored_grant(&hub, &account_id), grant_before);
+}

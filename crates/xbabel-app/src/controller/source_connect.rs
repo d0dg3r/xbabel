@@ -158,6 +158,13 @@ impl HubController {
         kind: SourceConnectKind,
         consent: Result<GoogleConsentGrant, String>,
     ) -> Result<Option<String>, StoreError> {
+        let consent = consent.and_then(|granted| {
+            let needed = google_scope(kind);
+            if needed.is_some_and(|scope| !granted.scopes.iter().any(|got| got == scope)) {
+                return Err(self.settings_google_permission_not_granted().to_string());
+            }
+            Ok(granted)
+        });
         let granted = match consent {
             Ok(granted) => granted,
             Err(err) => {
