@@ -8,31 +8,53 @@ use super::screen_state::ScreenState;
 use super::*;
 
 mod call;
+mod call_load;
 mod chat;
 
 use call::FixtureCall;
 use chat::{ANNA_CONVERSATION_ID, FixtureChat};
 
 /// Screen states only a build with the dev fixtures knows, with their `XBABEL_SCREEN` names.
-pub(super) const FIXTURE_SCREEN_STATE_NAMES: [(ScreenState, &str); 2] = [
+pub(super) const FIXTURE_SCREEN_STATE_NAMES: [(ScreenState, &str); 3] = [
     (ScreenState::ChatOpen, "chat-open"),
     (ScreenState::CallCockpit, "call-cockpit"),
+    (ScreenState::CallLoad, "call-load"),
 ];
 
 impl HubController {
     /// Hub start, before `apply_named_screen_state`: for a fixture screen state, the fixture
     /// chat and **Call** **Provider**s join the first Teams Org **Account** through
     /// `attach_chat_provider` and `attach_call_provider`, the methods a live **Session** uses. `now_epoch_secs` is the **Hub**'s clock; the
-    /// fixture messages are from this morning of that day.
+    /// fixture messages are from this morning of that day. For `call-load` the synthetic load
+    /// starts on the live event channel too, and nothing attaches without that channel.
     pub fn attach_dev_fixtures(&mut self, screen: Option<&str>, now_epoch_secs: i64) {
-        let fixture_state = screen
+        let Some(state) = screen
             .and_then(|name| name.parse::<ScreenState>().ok())
-            .is_some_and(|state| FIXTURE_SCREEN_STATE_NAMES.iter().any(|(s, _)| *s == state));
-        if !fixture_state {
+            .filter(|state| FIXTURE_SCREEN_STATE_NAMES.iter().any(|(s, _)| s == state))
+        else {
             return;
-        }
+        };
         let Some(account) = self.first_teams_org_account() else {
             return;
+        };
+        let call = if state == ScreenState::CallLoad {
+            let Some(sender) = self
+                .live_teams_bridge
+                .as_ref()
+                .and_then(|bridge| bridge.live_event_sender())
+            else {
+                eprintln!("xbabel-screen-state call-load: no live event channel; ignored");
+                return;
+            };
+            let streaming = std::sync::Arc::new(std::sync::atomic::AtomicBool::new(false));
+            call_load::start(
+                account.id.clone(),
+                sender,
+                std::sync::Arc::clone(&streaming),
+            );
+            FixtureCall::with_load(account.id.clone(), streaming)
+        } else {
+            FixtureCall::new(account.id.clone())
         };
         let latest = this_morning(now_epoch_secs, &self.hub_time_zone());
         let fixture = FixtureChat::new(
@@ -42,7 +64,7 @@ impl HubController {
             latest,
         );
         self.attach_chat_provider(Box::new(fixture));
-        self.attach_call_provider(Box::new(FixtureCall::new(account.id)));
+        self.attach_call_provider(Box::new(call));
     }
 
     fn first_teams_org_account(&self) -> Option<AccountConfig> {
@@ -84,6 +106,20 @@ impl HubController {
             return;
         }
         self.screen_state_docked = Some(xbabel_core::CompanionWidget::Kalender);
+    }
+
+    /// `call-load`: the `call-cockpit` **Call** with three cameras and a screen share from the
+    /// synthetic load. Logs `xbabel-call-load connected` for `frame-budget.sh --call`.
+    pub(super) fn open_fixture_call_load(&mut self) {
+        let Some((account_id, _)) = self.show_fixture_rows("call-load") else {
+            return;
+        };
+        self.selected_conversation_account = Some(account_id);
+        if let Err(err) = self.place_call(ANNA_CONVERSATION_ID) {
+            eprintln!("xbabel-screen-state call-load: {}; ignored", err.message);
+            return;
+        }
+        eprintln!("xbabel-call-load connected streams=4");
     }
 
     /// The fixture rows in the **Conversation** list and the Teams client **Session** in use,
