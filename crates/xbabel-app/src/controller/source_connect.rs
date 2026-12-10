@@ -18,6 +18,9 @@ pub enum SourceConnectKind {
     /// A Google People **AddressBookSource** on a Google **Account**. It needs the
     /// read-write contacts permission on the **Account**'s grant.
     GoogleContacts,
+    /// A Gmail **MailSource** on a Google **Account**. It needs the Gmail read-only
+    /// permission on the **Account**'s grant.
+    Gmail,
 }
 
 /// What connecting a source kind on an **Account** takes.
@@ -78,13 +81,14 @@ fn google_scope(kind: SourceConnectKind) -> Option<&'static str> {
     match kind {
         SourceConnectKind::OutlookMail => None,
         SourceConnectKind::GoogleContacts => Some(GOOGLE_CONTACTS_SCOPE),
+        SourceConnectKind::Gmail => Some(GOOGLE_GMAIL_READONLY_SCOPE),
     }
 }
 
 impl HubController {
     /// The source kinds the **Account** may connect now: Outlook mail on a Teams Org
-    /// **Account**, Google contacts on a Google **Account** with a stored grant. A kind the
-    /// **Account** already has is not offered again.
+    /// **Account**, Google contacts and Gmail on a Google **Account** with a stored grant. A
+    /// kind the **Account** already has is not offered again.
     pub fn source_connect_offers(&self, account_id: &AccountId) -> Vec<SourceConnectKind> {
         let teams_org =
             self.config.accounts.iter().any(|account| {
@@ -98,6 +102,9 @@ impl HubController {
         if google && !self.has_address_book_source(account_id, AddressBookSourceKind::GooglePeople)
         {
             offers.push(SourceConnectKind::GoogleContacts);
+        }
+        if google && !self.has_mail_source(account_id, MailSourceKind::Gmail) {
+            offers.push(SourceConnectKind::Gmail);
         }
         offers
     }
@@ -254,6 +261,21 @@ impl HubController {
                     });
                 source_id
             }
+            SourceConnectKind::Gmail => {
+                let source_id = format!("src-gmail-{}", account_id.0);
+                self.config.mail_sources.push(MailSourceConfig {
+                    id: source_id.clone(),
+                    account_id: account_id.clone(),
+                    kind: MailSourceKind::Gmail,
+                    context,
+                    name: self.settings_gmail_source_name().to_string(),
+                    enabled: true,
+                    url: String::new(),
+                    username: None,
+                    imap_port: None,
+                });
+                source_id
+            }
         };
         self.persist_config()?;
         self.connected_source_fetch.push(source_id.clone());
@@ -320,3 +342,7 @@ mod tests;
 #[cfg(test)]
 #[path = "source_connect_google_tests.rs"]
 mod google_tests;
+
+#[cfg(test)]
+#[path = "source_connect_gmail_tests.rs"]
+mod gmail_tests;

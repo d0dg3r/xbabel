@@ -994,8 +994,14 @@ impl HubController {
     /// The control on an **Account** card that connects a source of `kind`.
     pub fn settings_source_connect_label(&self, kind: SourceConnectKind) -> &'static str {
         match (kind, self.interface_language) {
-            (SourceConnectKind::OutlookMail, InterfaceLanguage::German) => "Mail verbinden",
-            (SourceConnectKind::OutlookMail, InterfaceLanguage::English) => "Connect mail",
+            (
+                SourceConnectKind::OutlookMail | SourceConnectKind::Gmail,
+                InterfaceLanguage::German,
+            ) => "Mail verbinden",
+            (
+                SourceConnectKind::OutlookMail | SourceConnectKind::Gmail,
+                InterfaceLanguage::English,
+            ) => "Connect mail",
             (SourceConnectKind::GoogleContacts, _) => self.settings_connect_address_book_label(),
         }
     }

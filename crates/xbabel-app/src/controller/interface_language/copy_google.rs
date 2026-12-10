@@ -538,6 +538,14 @@ impl HubController {
         }
     }
 
+    /// Name of the Gmail **MailSource** «Mail verbinden» creates on a Google **Account**.
+    pub fn settings_gmail_source_name(&self) -> &'static str {
+        match self.interface_language {
+            InterfaceLanguage::German => "Gmail",
+            InterfaceLanguage::English => "Gmail",
+        }
+    }
+
     /// Connecting a source of `kind` on an **Account** card failed with `error`.
     pub fn settings_source_connect_failed(&self, kind: SourceConnectKind, error: &str) -> String {
         match (kind, self.interface_language) {
@@ -547,10 +555,16 @@ impl HubController {
             (SourceConnectKind::GoogleContacts, InterfaceLanguage::English) => {
                 format!("Address book not connected: {error}")
             }
-            (SourceConnectKind::OutlookMail, InterfaceLanguage::German) => {
+            (
+                SourceConnectKind::OutlookMail | SourceConnectKind::Gmail,
+                InterfaceLanguage::German,
+            ) => {
                 format!("Mail nicht verbunden: {error}")
             }
-            (SourceConnectKind::OutlookMail, InterfaceLanguage::English) => {
+            (
+                SourceConnectKind::OutlookMail | SourceConnectKind::Gmail,
+                InterfaceLanguage::English,
+            ) => {
                 format!("Mail not connected: {error}")
             }
         }

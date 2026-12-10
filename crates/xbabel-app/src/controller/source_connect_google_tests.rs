@@ -7,12 +7,12 @@ use xbabel_store::{InMemorySecretStore, SqliteHubStore};
 
 /// A Hub with the in-memory keyring and one Google **Account** in the Work **Context**
 /// whose grant records `scopes` (none: a grant stored before the record).
-fn google_hub(scopes: &[&str]) -> (HubController, AccountId) {
+pub(super) fn google_hub(scopes: &[&str]) -> (HubController, AccountId) {
     google_hub_at(scopes, None)
 }
 
 /// Like [`google_hub`], with the grant refreshing at `token_endpoint`.
-fn google_hub_at(scopes: &[&str], token_endpoint: Option<String>) -> (HubController, AccountId) {
+pub(super) fn google_hub_at(scopes: &[&str], token_endpoint: Option<String>) -> (HubController, AccountId) {
     let store = SqliteHubStore::open_in_memory().expect("store");
     let mut hub = HubController::boot_with_secrets(
         HubConfig::default(),
@@ -81,7 +81,7 @@ fn a_google_account_without_google_contacts_offers_them() {
     let (hub, account_id) = google_hub(&[]);
     assert_eq!(
         hub.source_connect_offers(&account_id),
-        vec![SourceConnectKind::GoogleContacts]
+        vec![SourceConnectKind::GoogleContacts, SourceConnectKind::Gmail]
     );
 }
 
@@ -148,7 +148,7 @@ fn english_names_the_connected_source_google_contacts() {
 }
 
 /// The grant the in-memory keyring holds for the **Account**.
-fn stored_grant(hub: &HubController, account_id: &AccountId) -> GoogleOAuthSecret {
+pub(super) fn stored_grant(hub: &HubController, account_id: &AccountId) -> GoogleOAuthSecret {
     let stored = hub
         .secrets()
         .get_secret(&google_secret_key(account_id))
@@ -176,7 +176,7 @@ fn a_successful_consent_stores_the_new_grant_with_its_permissions() {
 }
 
 /// A one-shot HTTP double on localhost that answers every request with `body`.
-fn serve_json(body: String) -> String {
+pub(super) fn serve_json(body: String) -> String {
     use std::io::{Read, Write};
     let listener = std::net::TcpListener::bind("127.0.0.1:0").expect("bind");
     let addr = listener.local_addr().expect("addr");
@@ -305,9 +305,12 @@ fn google_hub_with_contacts() -> (HubController, AccountId) {
 }
 
 #[test]
-fn a_google_account_with_google_contacts_offers_nothing() {
+fn a_google_account_with_google_contacts_no_longer_offers_them() {
     let (hub, account_id) = google_hub_with_contacts();
-    assert_eq!(hub.source_connect_offers(&account_id), vec![]);
+    assert_eq!(
+        hub.source_connect_offers(&account_id),
+        vec![SourceConnectKind::Gmail]
+    );
 }
 
 #[test]
