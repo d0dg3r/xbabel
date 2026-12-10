@@ -8,6 +8,13 @@ set -euo pipefail
 
 export PATH="/usr/bin:/bin:/usr/local/bin:/usr/sbin:/sbin:${PATH:-}"
 
+# Fast jede Prüfung ruft rg. Fehlt es, liefert «if rg …» nur «kein Treffer», und die
+# Prüfungen gingen still durch. Darum hier hart abbrechen.
+if ! command -v rg >/dev/null 2>&1; then
+  echo "[guardrails] FAIL: rg (ripgrep) fehlt; installieren (apt/pacman: ripgrep)" >&2
+  exit 1
+fi
+
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 cd "$ROOT"
 # shellcheck source=scripts/lib/teams-engine-name-ban.sh
