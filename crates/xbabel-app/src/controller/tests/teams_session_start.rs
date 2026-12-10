@@ -1,6 +1,7 @@
 //! The interactive **Hub** open begins every Teams **Account**'s windowless **Session** at once
 //! and returns; the tick takes the finished starts (spec `teams-session-start-off-the-ui`,
-//! ticket 02). A Teams Org **Call** opens and closes its Teams window the same way (ticket 03).
+//! ticket 02). A Teams Org **Call** opens and closes its Teams window the same way (ticket 03),
+//! and so do a borrowing **MeetingStage**, the sign-in window, Settings and Chats (ticket 04).
 
 use super::*;
 use crate::controller::session_lifecycle::{LiveTeamsBridge, TeamsProbeStatus};
@@ -580,7 +581,10 @@ fn joining_a_teams_meeting_returns_while_the_borrowed_window_starts() {
     fixture.hub.join_event_meeting("meet", 11).expect("borrow");
 
     assert!(started.elapsed() < Duration::from_secs(1));
-    assert_eq!(fixture.hub.session_use(&personal), SessionUse::BorrowedByMeeting);
+    assert_eq!(
+        fixture.hub.session_use(&personal),
+        SessionUse::BorrowedByMeeting
+    );
     fixture.release(&personal);
     fixture.tick_until_running(&personal, TeamsLaunchMode::Visible);
     assert!(fixture.hub.active_stage().is_some());
@@ -675,4 +679,23 @@ fn the_teams_window_from_chats_returns_while_it_starts_and_arrives_on_a_tick() {
     assert!(started.elapsed() < Duration::from_secs(1));
     fixture.release(&org);
     fixture.tick_until_running(&org, TeamsLaunchMode::Visible);
+}
+
+#[test]
+fn a_chat_failure_on_the_stopped_chromium_does_not_replace_a_pending_restart() {
+    let mut fixture = ThreeAccountHub::new();
+    let personal = fixture.personal_with_a_meeting();
+    fixture.hub.join_event_meeting("meet", 11).expect("borrow");
+    fixture.release(&personal);
+    fixture.tick_until_running(&personal, TeamsLaunchMode::Visible);
+    fixture.hub.leave_stage().expect("leave");
+    let spawned = fixture.spawner.commands().len();
+
+    fixture
+        .hub
+        .note_teams_chat_token_failure(&personal, "no browser on 127.0.0.1:9222");
+
+    assert_eq!(fixture.spawner.commands().len(), spawned);
+    fixture.release(&personal);
+    fixture.tick_until_running(&personal, TeamsLaunchMode::Headless);
 }

@@ -919,8 +919,16 @@ impl HubController {
     }
 
     /// Chat could not get a token. An expired SPA refresh token keeps the sign-in window up
-    /// even while the Teams page URL still looks connected.
+    /// even while the Teams page URL still looks connected. While a restart of this Account is
+    /// pending the failure came from the stopped Chromium and leaves that restart alone.
     pub(crate) fn note_teams_chat_token_failure(&mut self, account_id: &AccountId, message: &str) {
+        if self
+            .teams_runtime
+            .as_ref()
+            .is_some_and(|runtime| runtime.session_start_pending(account_id))
+        {
+            return;
+        }
         if message.contains("AADSTS700084") {
             self.teams_spa_reauth.insert(account_id.clone());
         }
