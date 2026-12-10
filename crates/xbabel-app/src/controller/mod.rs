@@ -780,7 +780,14 @@ impl HubController {
     pub fn section(&self) -> HubSection {
         self.section
     }
+    /// A rail click: shows the section and saves it as the launch section.
     pub fn set_section(&mut self, section: HubSection) {
+        self.show_section(section);
+        let _ = self.set_hub_launch_section(section);
+    }
+
+    /// Shows the section and saves nothing. Screen states open sections this way.
+    pub(crate) fn show_section(&mut self, section: HubSection) {
         self.snapshot_active_icon_open();
         if self.section != section
             && (self.section == HubSection::Today || section == HubSection::Today)
@@ -792,7 +799,6 @@ impl HubController {
         }
         self.section = section;
         self.stream.set_icon(section);
-        let _ = self.set_hub_launch_section(section);
         self.publish_active_icon_open();
     }
     fn rail_hover_name(&self, section: HubSection) -> &'static str {

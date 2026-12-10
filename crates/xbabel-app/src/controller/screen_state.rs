@@ -3,18 +3,10 @@
 use super::*;
 
 impl HubController {
-    /// Puts the **Hub** into the named screen state through the methods a click uses.
-    /// Nothing is stored: a click on the rail would write the launch section, so the
-    /// config path is held back while the state opens and the config comes back as it was.
+    /// Puts the **Hub** into the named screen state through the methods a click uses,
+    /// minus their saves: the rail part uses `show_section`, which writes no launch
+    /// section. No other step of a screen state reaches the config, store or keyring.
     pub fn apply_screen_state(&mut self, name: Option<&str>) {
-        let config_path = self.config_path.take();
-        let config = self.config.clone();
-        self.open_screen_state(name);
-        self.config = config;
-        self.config_path = config_path;
-    }
-
-    fn open_screen_state(&mut self, name: Option<&str>) {
         let Some(name) = name else {
             return;
         };
@@ -23,7 +15,7 @@ impl HubController {
             "calendar-month" => self.open_calendar_view(CalendarView::Month),
             "calendar-agenda" => self.open_calendar_view(CalendarView::Agenda),
             "new-chat" => {
-                self.set_section(HubSection::Chats);
+                self.show_section(HubSection::Chats);
                 self.begin_neuer_chat();
             }
             // Form or hint is the Hub's own choice: the hint shows while no address book is on.
@@ -45,7 +37,7 @@ impl HubController {
 
     /// The rail's Settings icon, then the area's row on the left.
     fn open_settings_area(&mut self, area: SettingsArea) {
-        self.set_section(HubSection::Settings);
+        self.show_section(HubSection::Settings);
         if area == SettingsArea::Devices {
             let _ = self.open_devices_page();
         } else {
@@ -55,7 +47,7 @@ impl HubController {
 
     /// The rail's Personen icon, then `UserPlus`.
     fn open_personen_new_entry(&mut self) {
-        self.open_personen();
+        self.show_section(HubSection::Personen);
         if !self.personen_new_entry_open() {
             self.toggle_personen_new_entry();
         }
@@ -63,7 +55,7 @@ impl HubController {
 
     /// The rail's Entwürfe icon, then the first row of the list.
     fn open_first_draft(&mut self) {
-        self.set_section(HubSection::Drafts);
+        self.show_section(HubSection::Drafts);
         let first = self
             .list_drafts_for_active_context()
             .ok()
@@ -75,7 +67,7 @@ impl HubController {
 
     /// The rail's Kalender icon, then the view switch segment.
     fn open_calendar_view(&mut self, view: CalendarView) {
-        self.set_section(HubSection::Calendar);
+        self.show_section(HubSection::Calendar);
         self.set_calendar_view(view);
     }
 }
@@ -121,6 +113,31 @@ mod tests {
             stored
         );
         assert_eq!(hub.config(), &HubConfig::default());
+    }
+
+    #[test]
+    fn showing_a_section_for_a_screen_state_writes_no_launch_section() {
+        let dir = tempfile::tempdir().expect("tempdir");
+        let path = dir.path().join("config.toml");
+        xbabel_store::save_config(&path, &HubConfig::default()).expect("store config");
+        let stored = std::fs::read_to_string(&path).expect("read stored configuration");
+        let store = SqliteHubStore::open_in_memory().expect("store");
+        let mut hub = HubController::boot_with_secrets(
+            HubConfig::default(),
+            Some(path.clone()),
+            Box::new(store),
+            Box::new(xbabel_store::InMemorySecretStore::default()),
+        )
+        .expect("boot");
+
+        hub.show_section(HubSection::Calendar);
+
+        assert_eq!(hub.section(), HubSection::Calendar);
+        assert_eq!(hub.config(), &HubConfig::default());
+        assert_eq!(
+            std::fs::read_to_string(&path).expect("read configuration again"),
+            stored
+        );
     }
 
     #[test]
