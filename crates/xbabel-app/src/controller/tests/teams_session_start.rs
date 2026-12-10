@@ -240,7 +240,10 @@ impl ThreeAccountHub {
     fn tick_until_running(&mut self, account_id: &AccountId, mode: TeamsLaunchMode) {
         let deadline = Instant::now() + Duration::from_secs(5);
         while self.hub.teams_runtime().launch_mode(account_id) != Some(mode) {
-            assert!(Instant::now() < deadline, "{account_id:?} never ran {mode:?}");
+            assert!(
+                Instant::now() < deadline,
+                "{account_id:?} never ran {mode:?}"
+            );
             std::thread::sleep(Duration::from_millis(5));
             self.hub.take_teams_session_starts();
         }
@@ -522,10 +525,12 @@ fn a_teams_personal_call_stays_windowless_and_begins_no_restart() {
         0,
         "hi",
     ));
-    fixture.hub.attach_call_provider(Box::new(AudioReadyCall(FakeCall {
-        account_id: personal.clone(),
-        state: None,
-    })));
+    fixture
+        .hub
+        .attach_call_provider(Box::new(AudioReadyCall(FakeCall {
+            account_id: personal.clone(),
+            state: None,
+        })));
     let spawned_before = fixture.spawner.commands().len();
 
     fixture.hub.place_call("bea").expect("call");
