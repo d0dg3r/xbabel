@@ -265,6 +265,8 @@ pub struct HubController {
     context_filter: ContextFilter,
     calendar_view: CalendarView,
     anchor_date: NaiveDate,
+    /// **CalendarSource**s hidden from the calendar views by the left column, this session only.
+    hidden_calendar_sources: HashSet<String>,
     cached_events: Vec<UnifiedEvent>,
     cached_conversations: Vec<ConversationSummary>,
     chat_triage_tab: chats::ChatTriageTab,
@@ -653,6 +655,7 @@ impl HubController {
             context_filter: ContextFilter::All,
             calendar_view: CalendarView::Week,
             anchor_date: Local::now().date_naive(),
+            hidden_calendar_sources: HashSet::new(),
             cached_events,
             cached_conversations,
             chat_triage_tab: chats::ChatTriageTab::All,

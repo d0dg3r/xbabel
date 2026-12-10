@@ -11,6 +11,8 @@ pub struct CalendarStageSource {
     pub id: String,
     pub name: String,
     pub color_hex: String,
+    /// Off when the left column hides this source from the calendar views.
+    pub shown: bool,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -649,13 +651,22 @@ impl HubController {
             .map(|acc| (&acc.id, acc.context))
             .collect()
     }
+    /// Sources whose events stay out of view: disabled in **Settings**, or hidden in the
+    /// calendar's left column.
     pub(crate) fn disabled_source_set(&self) -> HashSet<&str> {
         self.config
             .calendar_sources
             .iter()
-            .filter(|s| !s.enabled)
+            .filter(|s| !s.enabled || self.hidden_calendar_sources.contains(&s.id))
             .map(|s| s.id.as_str())
             .collect()
+    }
+    /// The left column's toggle: hides a **CalendarSource** from day, week, month and agenda,
+    /// or shows it again. Session state only; the source keeps syncing.
+    pub fn toggle_calendar_source_shown(&mut self, source_id: &str) {
+        if !self.hidden_calendar_sources.remove(source_id) {
+            self.hidden_calendar_sources.insert(source_id.to_string());
+        }
     }
     pub(crate) fn known_source_set(&self) -> HashSet<&str> {
         self.config
@@ -730,6 +741,7 @@ impl HubController {
                     id: source.id.clone(),
                     name: source.name.clone(),
                     color_hex: source.color_hex.clone(),
+                    shown: !self.hidden_calendar_sources.contains(&source.id),
                 })
                 .collect(),
             days,
@@ -826,6 +838,7 @@ mod tests {
                 id: "src-work".into(),
                 name: "Arbeit".into(),
                 color_hex: "#2DD4BF".into(),
+                shown: true,
             }]
         );
         assert_eq!(
@@ -957,6 +970,47 @@ mod tests {
             crate::surface::code_block_card(Some("rust")).surface,
             crate::surface::ChromeRole::Card.color()
         );
+    }
+
+    #[test]
+    fn a_source_hidden_in_the_left_column_leaves_every_calendar_view() {
+        let mut hub = hub_with_zone("UTC");
+        hub.set_anchor_date(NaiveDate::from_ymd_opt(2026, 6, 15).expect("anchor"));
+        // 2026-06-15 12:00 UTC.
+        hub.cached_events
+            .push(edge_event("noon", 1_781_524_800, "src-work"));
+
+        hub.toggle_calendar_source_shown("src-work");
+
+        for view in [
+            CalendarView::Day,
+            CalendarView::Week,
+            CalendarView::Month,
+            CalendarView::Agenda,
+        ] {
+            hub.set_calendar_view(view);
+            assert!(hub.events_for_active_view().is_empty(), "{view:?}");
+        }
+        assert!(hub.calendar_agenda().is_empty());
+        assert!(hub.calendar_stage().days.iter().all(|d| d.events.is_empty()));
+    }
+
+    #[test]
+    fn a_hidden_source_stays_in_the_left_column_marked_not_shown() {
+        let mut hub = hub_with_zone("UTC");
+
+        hub.toggle_calendar_source_shown("src-work");
+        let hidden: Vec<(String, bool)> = hub
+            .calendar_stage()
+            .sources
+            .into_iter()
+            .map(|s| (s.id, s.shown))
+            .collect();
+        hub.toggle_calendar_source_shown("src-work");
+        let shown_again: Vec<bool> = hub.calendar_stage().sources.iter().map(|s| s.shown).collect();
+
+        assert_eq!(hidden, vec![("src-work".to_string(), false)]);
+        assert_eq!(shown_again, vec![true]);
     }
 
     fn operating_system_zone_name() -> String {
