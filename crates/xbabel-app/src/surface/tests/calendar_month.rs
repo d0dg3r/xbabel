@@ -73,3 +73,19 @@ fn an_event_from_friday_to_tuesday_wraps_into_two_bar_segments_on_two_week_rows(
         vec![(day(2027, 3, 1), 4, 6), (day(2027, 3, 8), 0, 1)]
     );
 }
+
+#[test]
+fn a_cell_that_fits_three_items_with_five_events_shows_two_and_three_more() {
+    let wednesday = day(2027, 3, 10);
+    let events: Vec<xbabel_core::UnifiedEvent> = (1..=5)
+        .map(|n| all_day(&format!("ev{n}"), wednesday, wednesday + chrono::Duration::days(1)))
+        .collect();
+    let month = layout(day(2027, 3, 1), &events, 3);
+    let week = month
+        .weeks
+        .iter()
+        .find(|week| week.monday == day(2027, 3, 8))
+        .expect("week of 8 March");
+    let shown = week.items.iter().filter(|item| item.first_column == 2).count();
+    assert_eq!((shown, week.more_per_day[2]), (2, 3));
+}

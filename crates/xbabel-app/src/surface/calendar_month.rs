@@ -163,8 +163,28 @@ fn week_layout(
             slot_row,
         });
     }
-    let items = packed;
-    let more_per_day = vec![0; 7];
+    // A full day keeps its last slot for «+N more»; a bar shows only where every day has room.
+    let mut per_day = [0usize; 7];
+    for item in &packed {
+        for count in &mut per_day[item.first_column..=item.last_column] {
+            *count += 1;
+        }
+    }
+    let shown_rows: Vec<usize> = per_day
+        .iter()
+        .map(|count| if *count > slots { slots.saturating_sub(1) } else { slots })
+        .collect();
+    let mut items = Vec::new();
+    let mut more_per_day = vec![0; 7];
+    for item in packed {
+        if (item.first_column..=item.last_column).all(|col| item.slot_row < shown_rows[col]) {
+            items.push(item);
+        } else {
+            for more in &mut more_per_day[item.first_column..=item.last_column] {
+                *more += 1;
+            }
+        }
+    }
     MonthWeekLayout {
         monday: week.monday,
         iso_week: week.iso_week,
