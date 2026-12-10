@@ -149,12 +149,36 @@ fn hub_cargo_manifests_have_no_sibling_teams_library_paths() {
     }
 }
 
+/// True when `content` names an owner-qualified `<owner>/teams-engine` path or URL.
+/// Only the in-tree `vendor/teams-engine` does not count (same rule as `scripts/lib/teams-engine-clone-only.sh`).
+fn names_external_teams_engine_checkout(content: &str) -> bool {
+    const NEEDLE: &str = "/teams-engine";
+    content.match_indices(NEEDLE).any(|(at, _)| {
+        let in_tree = content[..at].ends_with("vendor");
+        let longer_name = content[at + NEEDLE.len()..]
+            .chars()
+            .next()
+            .is_some_and(|c| c.is_alphanumeric() || c == '_' || c == '-');
+        !in_tree && !longer_name
+    })
+}
+
+#[test]
+fn external_teams_engine_checkout_detection_ignores_vendor_tree() {
+    assert!(names_external_teams_engine_checkout(
+        "git clone https://forge.example/some-org/teams-engine"
+    ));
+    assert!(!names_external_teams_engine_checkout(
+        "lives in vendor/teams-engine/crates"
+    ));
+    assert!(!names_external_teams_engine_checkout("some-org/teams-engine-extras"));
+}
+
 /// Clone-only gate: living onboarding docs must not instruct a sibling Teams library checkout (ticket 05).
 #[test]
 fn living_onboarding_docs_do_not_require_sibling_teams_library_checkout() {
     let root = workspace_root();
     const FORBIDDEN_SIBLING_TEAMS_LIB: &str = concat!("../", "rusty", "-", "teams");
-    const FORBIDDEN_EXTERNAL_TEAMS_LIB_CHECKOUT: &str = concat!("example-org/", "teams-engine");
 
     for rel in living_onboarding_doc_paths(&root) {
         let path = root.join(&rel);
@@ -165,7 +189,7 @@ fn living_onboarding_docs_do_not_require_sibling_teams_library_checkout() {
             "living doc {rel} must not reference sibling Teams library path"
         );
         assert!(
-            !content.contains(FORBIDDEN_EXTERNAL_TEAMS_LIB_CHECKOUT),
+            !names_external_teams_engine_checkout(&content),
             "living doc {rel} must not document an external Teams library checkout beside the Hub"
         );
     }

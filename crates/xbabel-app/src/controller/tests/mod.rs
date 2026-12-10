@@ -532,7 +532,7 @@ fn boot_slack_hub(context: ContextKind) -> (HubController, AccountId) {
         .add_slack_account(
             "Slack",
             "T01234567",
-            "example-org",
+            "example-team",
             "U0ABCDEF",
             "xoxp-token",
             context,
