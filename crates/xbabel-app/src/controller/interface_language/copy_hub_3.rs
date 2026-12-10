@@ -510,6 +510,13 @@ impl HubController {
             InterfaceLanguage::English => " The default of this Context will go.",
         }
     }
+    /// **Settings** accounts page heading and navigation entry.
+    pub fn settings_accounts_area_name(&self) -> &'static str {
+        match self.interface_language {
+            InterfaceLanguage::German => "Konten",
+            InterfaceLanguage::English => "Accounts",
+        }
+    }
     /// Remove-account button in the active **InterfaceLanguage**.
     pub fn settings_delete_account(&self) -> &'static str {
         match self.interface_language {

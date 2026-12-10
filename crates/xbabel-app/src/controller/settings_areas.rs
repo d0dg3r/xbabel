@@ -188,7 +188,7 @@ impl HubController {
         vec![
             SettingsAreaEntry {
                 area: SettingsArea::Accounts,
-                name: "Accounts".into(),
+                name: self.settings_accounts_area_name().into(),
                 subtitle: accounts_subtitle,
                 count_badge: Some(account_count.to_string()),
             },
@@ -576,7 +576,7 @@ mod tests {
     }
 
     #[test]
-    fn german_settings_lists_accounts_hub_babelfish_and_sicherung() {
+    fn german_settings_lists_konten_hub_babelfish_and_sicherung() {
         let store = SqliteHubStore::open_in_memory().expect("store");
         let mut hub = HubController::boot(HubConfig::default(), Box::new(store)).expect("boot");
         hub.resolve_interface_language("de");
@@ -588,7 +588,7 @@ mod tests {
         assert_eq!(
             names,
             vec![
-                "Accounts".to_string(),
+                "Konten".to_string(),
                 "Geräte".to_string(),
                 "Benachrichtigungen".to_string(),
                 "Start".to_string(),
