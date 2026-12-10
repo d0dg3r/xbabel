@@ -11,7 +11,9 @@ conversation_in_web_window (chat_list.rs) and the Org pinned flag
 (`properties.favorite` or the CSA Favorites folder, org_listing.rs);
 change it when they change.
 Personal: the web tree is not readable yet, so it checks the cache against the
-CSA rows (hidden unless unread, empty, stale; mirrors hidden_in_teams).
+CSA rows (empty or stale rows must be gone; mirrors empty_conversation). A
+`hidden: true` row stays: Teams web lists it, read or not (conversation-list-web-parity 08),
+so a hidden chat row the Hub cache lacks is red.
 Exit 0 = green, 1 = red.
 """
 import json
@@ -96,16 +98,19 @@ personal, hub_personal = rows("raw_personal.jsonl"), ids("hub_personal_ids.txt")
 stale = [i for i in hub_personal if i not in personal]
 
 
-def personal_hidden(row):
-    """Mirrors hidden_in_teams (personal_message.rs): hidden comes back while unread."""
-    return ((row.get("hidden") is True and row.get("isRead") is not False)
-            or row.get("isEmptyConversation") is True)
+def personal_empty(row):
+    """Mirrors empty_conversation (personal_message.rs); `hidden` is no filter."""
+    return row.get("isEmptyConversation") is True
 
 
-should_hide = [i for i in hub_personal if i in personal and personal_hidden(personal[i])]
+should_hide = [i for i in hub_personal if i in personal and personal_empty(personal[i])]
+hidden_missing = [i for i, r in personal.items()
+                  if r.get("hidden") is True and not personal_empty(r)
+                  and r.get("threadType") not in ("topic", "space") and i not in hub_personal]
 print(f"personal: hub cache {len(hub_personal)} | csa rows {len(personal)}"
-      f" | hidden/empty still cached {len(should_hide)} | stale {len(stale)}")
-red |= bool(stale or should_hide)
+      f" | empty still cached {len(should_hide)} | hidden chats missing {len(hidden_missing)}"
+      f" | stale {len(stale)}")
+red |= bool(stale or should_hide or hidden_missing)
 
 print("RED" if red else "GREEN")
 sys.exit(1 if red else 0)

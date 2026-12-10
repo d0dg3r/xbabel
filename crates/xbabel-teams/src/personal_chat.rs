@@ -70,14 +70,12 @@ pub trait PersonalLivePageFetchTransport: Send + Sync {
         mris: &[String],
     ) -> Result<Vec<(String, PresenceStatus)>, ProviderError>;
 
-    /// Write the read horizon of a Personal **Conversation** (`consumptionhorizon`), and show
-    /// it again in Teams when `unhide_in_teams`.
+    /// Write the read horizon of a Personal **Conversation** (`consumptionhorizon`).
     fn mark_read(
         &self,
         runtime: &tokio::runtime::Handle,
         conversation_id: &str,
         last_arrival_ms: i64,
-        unhide_in_teams: bool,
     ) -> Result<(), ProviderError>;
 
     fn fetch_media_bytes(
@@ -172,11 +170,10 @@ where
         runtime: &tokio::runtime::Handle,
         conversation_id: &str,
         last_arrival_ms: i64,
-        unhide: bool,
     ) -> Result<(), ProviderError> {
         let (transport, conversation_id) = (self.transport.clone(), conversation_id.to_owned());
         run_on_runtime(runtime, move || async move {
-            mark_personal_read(transport, &conversation_id, last_arrival_ms, unhide).await
+            mark_personal_read(transport, &conversation_id, last_arrival_ms).await
         })
     }
 
@@ -292,12 +289,11 @@ impl PersonalLivePageFetchTransport for PersonalSessionPageFetchTransport {
         runtime: &tokio::runtime::Handle,
         conversation_id: &str,
         last_arrival_ms: i64,
-        unhide: bool,
     ) -> Result<(), ProviderError> {
         let (session, conversation_id) = (self.session.clone(), conversation_id.to_owned());
         run_on_runtime(runtime, move || async move {
             let transport = PersonalCookieTransport::new(&session);
-            mark_personal_read(transport, &conversation_id, last_arrival_ms, unhide).await
+            mark_personal_read(transport, &conversation_id, last_arrival_ms).await
         })
     }
 
@@ -586,8 +582,6 @@ pub struct TeamsPersonalLibraryChat {
     last_message_epochs: Arc<Mutex<HashMap<String, i64>>>,
     /// Arrival (message id, ms) of the newest loaded line per **Conversation**, for mark-read.
     last_arrival_ms: Arc<Mutex<HashMap<String, i64>>>,
-    /// The **Conversation**s the last listing said Teams keeps hidden.
-    hidden_in_teams: Arc<Mutex<HashSet<String>>>,
     background_inbox: Arc<PersonalBackgroundInbox>,
     background_directory: Arc<PersonalBackgroundDirectory>,
     presence_book: Arc<PersonalPresenceBook>,
@@ -663,7 +657,6 @@ impl TeamsPersonalLibraryChat {
             live_page_fetch: None,
             last_message_epochs: Arc::default(),
             last_arrival_ms: Arc::default(),
-            hidden_in_teams: Arc::default(),
             background_inbox: Arc::new(PersonalBackgroundInbox::default()),
             background_directory: Arc::new(PersonalBackgroundDirectory::default()),
             presence_book: Arc::default(),
@@ -852,7 +845,6 @@ impl ChatProvider for TeamsPersonalLibraryChat {
         let account_id = self.account_id.clone();
         let signed_in_mri = self.my_user_id.clone();
         let epochs = Arc::clone(&self.last_message_epochs);
-        let hidden = Arc::clone(&self.hidden_in_teams);
         let presence_book = Arc::clone(&self.presence_book);
         let background = Arc::clone(&self.background_inbox);
         std::thread::spawn(move || {
@@ -860,7 +852,6 @@ impl ChatProvider for TeamsPersonalLibraryChat {
             let stored = match listed {
                 Ok(listing) => {
                     *epochs.lock().expect("Personal-Aktivität") = listing.last_message_epochs;
-                    *hidden.lock().expect("Personal-versteckt") = listing.hidden_in_teams;
                     presence_book.learn_own_mri(listing.own_mri.as_deref());
                     Ok(listing.conversations)
                 }
@@ -902,7 +893,6 @@ impl ChatProvider for TeamsPersonalLibraryChat {
             )?;
             *self.last_message_epochs.lock().expect("Personal-Aktivität") =
                 listing.last_message_epochs;
-            *self.hidden_in_teams.lock().expect("Personal-versteckt") = listing.hidden_in_teams;
             self.presence_book.learn_own_mri(listing.own_mri.as_deref());
             return Ok(listing.conversations);
         }
@@ -975,14 +965,8 @@ impl ChatProvider for TeamsPersonalLibraryChat {
             .get(conversation_id)
             .copied()
             .unwrap_or(0);
-        // Once per hidden **Conversation**: the next listing no longer carries `hidden: true`.
-        let unhide = self
-            .hidden_in_teams
-            .lock()
-            .expect("Personal-versteckt")
-            .remove(conversation_id);
         live.transport
-            .mark_read(&live.runtime, conversation_id, last_arrival_ms, unhide)
+            .mark_read(&live.runtime, conversation_id, last_arrival_ms)
     }
 
     fn list_channels(&self) -> Result<Vec<ChannelSummary>, ProviderError> {

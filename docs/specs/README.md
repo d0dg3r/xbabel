@@ -51,7 +51,7 @@ Current specs:
 - [Today Wave 2 — RSS & News Feeds](today-news-feeds/spec.md)
 - [Teams Personal Avatars (Wave 2, Consumer Participants)](teams-personal-avatars/spec.md)
 - [Command Palette Search](command-palette-search/spec.md)
-- [Conversation List Web Parity](conversation-list-web-parity/spec.md) (`ready-for-human`, ticket 08: unhide on open, manual check open)
+- [Conversation List Web Parity](conversation-list-web-parity/spec.md) (`ready-for-human`, ticket 08: Personal list keeps `hidden: true` chats like Teams web, manual check open)
 - [Google Session Renewal](google-session-renewal/spec.md)
 - [Google Sign-In from the Notice](google-sign-in-from-the-notice/spec.md)
 - [Presence Publication to Teams Org](presence-publication/spec.md)

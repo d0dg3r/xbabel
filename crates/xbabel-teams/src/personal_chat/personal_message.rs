@@ -9,25 +9,16 @@ pub(super) fn summaries_from_csa_chats(
     signed_in_mri: &str,
 ) -> Vec<ConversationSummary> {
     rows.iter()
-        .filter(|row| !hidden_in_teams(row))
+        .filter(|row| !empty_conversation(row))
         .filter_map(|row| summary_from_csa_chat(row, account_id, signed_in_mri))
         .collect()
 }
 
-/// The rows Teams keeps hidden (`hidden: true`), listed or not. Opening one unhides it
+/// The Teams web client leaves an empty Conversation (a meeting chat nobody wrote in) out of its
+/// chat list (ADR-0033). `hidden: true` does not: the web client lists those rows, read or not
 /// (conversation-list-web-parity ticket 08).
-pub(super) fn hidden_ids_from_csa_chats(rows: &[Value]) -> std::collections::HashSet<String> {
-    rows.iter()
-        .filter(|row| row["hidden"].as_bool() == Some(true))
-        .filter_map(|row| row["id"].as_str().map(str::to_owned))
-        .collect()
-}
-
-/// The Teams web client leaves these rows out of its chat list (ADR-0033).
-/// A hidden row comes back while it holds an unread message (`isRead: false`), as on the web.
-fn hidden_in_teams(row: &Value) -> bool {
-    (row["hidden"].as_bool() == Some(true) && row["isRead"].as_bool() != Some(false))
-        || row["isEmptyConversation"].as_bool() == Some(true)
+fn empty_conversation(row: &Value) -> bool {
+    row["isEmptyConversation"].as_bool() == Some(true)
 }
 
 fn summary_from_csa_chat(

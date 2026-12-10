@@ -22,11 +22,11 @@ const GETPRESENCE: &str = "https://teams.live.com/ups/global/v1/presence/getpres
 
 const ADA_ARRIVAL: &str = "1765360000200";
 const ADA_HORIZON_PUT: &str = "https://teams.live.com/api/chatsvc/consumer/v1/users/ME/conversations/19%3Aada_joe%40unq.gbl.spaces/properties?name=consumptionhorizon";
-const ADA_SHOW_PUT: &str = "https://teams.live.com/api/chatsvc/consumer/v1/users/ME/conversations/19%3Aada_joe%40unq.gbl.spaces/properties?name=unpinnedTime";
 
 /// Scripted `teams.live.com` page: two 1:1 **Conversation**s (Ada's with one unread message
 /// until a read horizon reaches it), and a `getpresence` that answers every asked MRI with the
-/// availability the test sets. Ada's row may be hidden in Teams until a show-again PUT.
+/// availability the test sets. Ada's row may carry `hidden: true`; a show-again PUT does not
+/// change that (live 2026-12-10: Teams answered 200 and kept `hidden: true`).
 #[derive(Clone)]
 struct PersonalPage {
     availability: Arc<Mutex<&'static str>>,
@@ -45,7 +45,7 @@ impl PersonalPage {
         }
     }
 
-    /// Teams keeps Ada's 1:1 hidden; it is listed only while its message is unread.
+    /// Teams keeps Ada's 1:1 `hidden: true`, read or not; the Teams web client still lists it.
     fn ada_hidden_in_teams() -> Self {
         let page = Self::available();
         *page.ada_hidden.lock().unwrap() = true;
@@ -113,12 +113,6 @@ impl chatsvc::messages::MessageTransport for PersonalPage {
             });
             if horizon.is_some_and(|horizon| horizon.starts_with(&format!("{ADA_ARRIVAL};"))) {
                 *self.ada_unread.lock().unwrap() = 0;
-            }
-            serde_json::Value::Null
-        } else if request.url == ADA_SHOW_PUT {
-            let body = request.body.as_ref();
-            if body.and_then(|body| body.get("unpinnedTime")) == Some(&serde_json::Value::Null) {
-                *self.ada_hidden.lock().unwrap() = false;
             }
             serde_json::Value::Null
         } else if request.url.contains("/api/csa/") {
@@ -272,14 +266,10 @@ fn listed(hub: &HubController, conversation_id: &str) -> bool {
 }
 
 #[test]
-fn a_hidden_personal_conversation_opened_in_the_hub_stays_in_the_list_on_the_next_listing() {
+fn a_personal_conversation_teams_marks_hidden_stays_in_the_list_after_it_is_read_in_the_hub() {
     let runtime = runtime();
     let page = PersonalPage::ada_hidden_in_teams();
     let (mut hub, _personal) = hub_with_live_personal(&runtime, &page);
-    assert!(
-        listed(&hub, ADA_CHAT),
-        "the hidden 1:1 is listed while its message is unread"
-    );
 
     hub.open_conversation(ADA_CHAT)
         .expect("open the Personal 1:1");
@@ -287,6 +277,34 @@ fn a_hidden_personal_conversation_opened_in_the_hub_stays_in_the_list_on_the_nex
 
     assert!(
         listed(&hub, ADA_CHAT),
-        "after it is opened and read in the Hub, the next listing still carries Ada's 1:1"
+        "Teams web lists a read `hidden: true` 1:1, so the Hub keeps Ada's 1:1"
+    );
+}
+
+fn show_again_puts(page: &PersonalPage) -> usize {
+    page.requests
+        .lock()
+        .unwrap()
+        .iter()
+        .filter(|request| {
+            request.url.ends_with("name=unpinnedTime")
+                || request.url.ends_with("name=historyHiddenTime")
+        })
+        .count()
+}
+
+#[test]
+fn opening_a_personal_conversation_teams_marks_hidden_sends_no_show_again_request() {
+    let runtime = runtime();
+    let page = PersonalPage::ada_hidden_in_teams();
+    let (mut hub, _personal) = hub_with_live_personal(&runtime, &page);
+
+    hub.open_conversation(ADA_CHAT)
+        .expect("open the Personal 1:1");
+
+    assert_eq!(
+        show_again_puts(&page),
+        0,
+        "Teams ignores the show-again PUT on Personal; it only spends the chatsvc write budget"
     );
 }

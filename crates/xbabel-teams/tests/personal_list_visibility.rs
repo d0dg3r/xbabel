@@ -1,4 +1,5 @@
-//! Personal Conversation list leaves out what the Teams web client hides (ADR-0033) — no browser, no tokens.
+//! Personal Conversation list matches the Teams web client's «Chats» list (ADR-0033): it keeps
+//! `hidden: true` rows and leaves out empty meeting chats — no browser, no tokens.
 
 use std::collections::VecDeque;
 use std::sync::Mutex;
@@ -43,7 +44,7 @@ async fn listed_ids(chats: Value) -> Vec<String> {
 }
 
 #[tokio::test]
-async fn personal_list_leaves_out_a_chat_teams_marked_hidden() {
+async fn personal_list_keeps_a_chat_teams_marked_hidden() {
     let ids = listed_ids(json!([
         {
             "id": "19:hidden@unq.gbl.spaces",
@@ -62,7 +63,7 @@ async fn personal_list_leaves_out_a_chat_teams_marked_hidden() {
     ]))
     .await;
 
-    assert_eq!(ids, ["19:shown@unq.gbl.spaces"]);
+    assert_eq!(ids, ["19:hidden@unq.gbl.spaces", "19:shown@unq.gbl.spaces"]);
 }
 
 #[tokio::test]
@@ -87,13 +88,13 @@ async fn personal_list_leaves_out_a_meeting_chat_nobody_wrote_in() {
     assert_eq!(ids, ["19:meeting_talked@thread.v2"]);
 }
 
-/// Live CSA shape of 2026-12-10: Teams hid this 1:1 once, then an incoming message arrived.
-/// The web client lists it again; the quarantined, read one stays hidden.
+/// Live CSA shape of 2026-12-10 ~18:15: a freshly loaded Teams web page lists both `hidden: true`
+/// 1:1s under «Chats», the read one and the quarantined one (conversation-list-web-parity 08).
 #[tokio::test]
-async fn personal_list_shows_a_hidden_direct_again_once_an_unread_message_arrives() {
+async fn personal_list_keeps_read_hidden_directs_as_the_teams_web_client_does() {
     let ids = listed_ids(json!([
         {
-            "id": "19:uni01_unreadagain@thread.v2",
+            "id": "19:uni01_readhidden@thread.v2",
             "chatType": "chat",
             "chatSubType": 0,
             "threadType": "chat",
@@ -101,7 +102,7 @@ async fn personal_list_shows_a_hidden_direct_again_once_an_unread_message_arrive
             "hidden": true,
             "isEmptyConversation": false,
             "relationshipState": { "inQuarantine": false },
-            "isRead": false,
+            "isRead": true,
             "isLastMessageFromMe": false,
             "members": [{ "mri": "8:live:me" }, { "mri": "8:live:joe" }],
             "lastMessage": {
@@ -131,5 +132,8 @@ async fn personal_list_shows_a_hidden_direct_again_once_an_unread_message_arrive
     ]))
     .await;
 
-    assert_eq!(ids, ["19:uni01_unreadagain@thread.v2"]);
+    assert_eq!(
+        ids,
+        ["19:uni01_readhidden@thread.v2", "19:uni01_quarantined@thread.v2"]
+    );
 }

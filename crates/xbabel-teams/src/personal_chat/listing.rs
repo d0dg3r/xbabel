@@ -1,16 +1,14 @@
 //! The Personal CSA listing: every **Conversation** the Teams web window lists, with when each
 //! last received a message (ADR-0033).
 
-use std::collections::{HashMap, HashSet};
+use std::collections::HashMap;
 
 use chatsvc::messages::MessageTransport;
 use chatsvc::personal::{PersonalOperation, PersonalProtocol, fetch_updates};
 use serde_json::Value;
 use xbabel_core::{AccountId, ConversationSummary, ProviderError};
 
-use super::personal_message::{
-    hidden_ids_from_csa_chats, own_mri_from_csa_chats, summaries_from_csa_chats,
-};
+use super::personal_message::{own_mri_from_csa_chats, summaries_from_csa_chats};
 use super::profiles;
 use crate::org_chat::last_message_epochs;
 
@@ -20,8 +18,6 @@ pub struct PersonalConversationListing {
     pub last_message_epochs: HashMap<String, i64>,
     /// The signed-in **Account**'s own MRI when a row names it.
     pub own_mri: Option<String>,
-    /// The **Conversation**s Teams keeps hidden (`hidden: true`), listed or not.
-    pub hidden_in_teams: HashSet<String>,
 }
 
 /// Fetch Personal CSA updates and map stored Conversation kinds to Hub summaries.
@@ -57,6 +53,5 @@ pub(super) async fn list_personal_conversation_listing<T: MessageTransport>(
         conversations,
         last_message_epochs: last_message_epochs(rows).collect(),
         own_mri: own_mri_from_csa_chats(rows),
-        hidden_in_teams: hidden_ids_from_csa_chats(rows),
     })
 }
