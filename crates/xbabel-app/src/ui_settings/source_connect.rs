@@ -2,9 +2,54 @@
 //! Hub asks for, and the first background fetch of the new source.
 
 use super::*;
-use crate::controller::{GoogleConsentGrant, GoogleConsentRequest, SourceConnectKind};
+use crate::controller::{
+    GoogleConsentGrant, GoogleConsentRequest, SourceConnectKind, SourceConnectStep,
+};
 
 impl XbabelHubView {
+    /// «Mail verbinden» / «Adressbuch verbinden» on an **Account** card: the Google consent
+    /// the Hub asks for first, else the Hub creates the source and fetches it right away.
+    fn connect_account_source(
+        &mut self,
+        account_id: &AccountId,
+        kind: SourceConnectKind,
+        cx: &mut Context<Self>,
+    ) {
+        let step = self.hub.source_connect_step(account_id, kind);
+        if let Some(SourceConnectStep::GoogleConsent(consent)) = step {
+            return self.start_source_connect_consent(account_id, kind, consent, cx);
+        }
+        let connected = self.hub.connect_account_source(account_id, kind);
+        self.land_source_connect(connected, cx);
+    }
+
+    /// The finished Google consent goes back to the Hub, which stores the grant.
+    fn finish_source_connect_consent(
+        &mut self,
+        account_id: &AccountId,
+        kind: SourceConnectKind,
+        consent: Result<GoogleConsentGrant, String>,
+        cx: &mut Context<Self>,
+    ) {
+        self.onboarding_status = None;
+        let connected = self
+            .hub
+            .finish_source_connect_consent(account_id, kind, consent);
+        self.land_source_connect(connected, cx);
+    }
+
+    fn land_source_connect(
+        &mut self,
+        connected: Result<Option<String>, xbabel_store::StoreError>,
+        cx: &mut Context<Self>,
+    ) {
+        if let Err(err) = connected {
+            let message = self.hub.settings_shown_message(&err.to_string());
+            self.onboarding_status = Some(onboarding_notice(message, true));
+        }
+        self.start_source_fetch(cx);
+    }
+
     /// One control per source kind the **Account** may connect, such as «Mail verbinden».
     pub(super) fn render_source_connect_offers(
         &self,
@@ -38,8 +83,8 @@ impl XbabelHubView {
     }
 
     /// Opens Google's consent page for the permissions the Hub asked for. The finished
-    /// consent, or why it failed, goes back to the Hub through `main.rs`.
-    pub(crate) fn start_source_connect_consent(
+    /// consent, or why it failed, goes back to the Hub.
+    fn start_source_connect_consent(
         &mut self,
         account_id: &AccountId,
         kind: SourceConnectKind,
@@ -77,7 +122,7 @@ impl XbabelHubView {
 
     /// Fetches the just connected sources once on the background executor (with its own
     /// keyring) and hands the result to the Hub, without waiting for the next sync.
-    pub(crate) fn start_source_fetch(&mut self, cx: &mut Context<Self>) {
+    fn start_source_fetch(&mut self, cx: &mut Context<Self>) {
         let Some(start) = self.hub.take_source_fetch(Utc::now().timestamp()) else {
             return;
         };

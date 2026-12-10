@@ -377,7 +377,7 @@ fn a_successful_consent_after_a_cancelled_one_clears_the_card_line() {
 }
 
 #[test]
-fn ui_settings_runs_the_consent_the_hub_asked_for_and_main_hands_the_grant_back() {
+fn ui_settings_runs_the_consent_the_hub_asked_for_and_hands_the_grant_back() {
     let connect = include_str!("../ui_settings/source_connect.rs");
     let sign_in = include_str!("../ui_settings/google_sign_in.rs");
     let main = include_str!("../main.rs");
@@ -393,9 +393,15 @@ fn ui_settings_runs_the_consent_the_hub_asked_for_and_main_hands_the_grant_back(
     }
     assert!(sign_in.contains("pkce.consent_url(&client_id, &redirect_uri, scopes)"));
     assert!(sign_in.contains("let granted_scopes = tokens.granted_scopes();"));
-    assert!(main.contains("self.hub.source_connect_step(account_id, kind)"));
-    assert!(main.contains("self.start_source_connect_consent(account_id, kind, consent, cx)"));
-    assert!(main.contains(".finish_source_connect_consent(account_id, kind, consent);"));
+    assert!(connect.contains("self.hub.source_connect_step(account_id, kind)"));
+    assert!(connect.contains("self.start_source_connect_consent(account_id, kind, consent, cx)"));
+    assert!(connect.contains(".finish_source_connect_consent(account_id, kind, consent);"));
+    for moved in [
+        "fn finish_source_connect_consent(",
+        "fn land_source_connect(",
+    ] {
+        assert!(!main.contains(moved), "main.rs is frozen: {moved} moved out");
+    }
 }
 
 #[test]

@@ -264,7 +264,7 @@ fn the_outlook_mail_control_reads_mail_verbinden_and_connect_mail() {
 }
 
 #[test]
-fn ui_settings_draws_mail_verbinden_and_main_hands_the_connect_to_the_hub() {
+fn ui_settings_draws_mail_verbinden_and_hands_the_connect_to_the_hub() {
     let accounts = include_str!("../ui_settings/accounts.rs");
     let connect = include_str!("../ui_settings/source_connect.rs");
     let main = include_str!("../main.rs");
@@ -282,6 +282,10 @@ fn ui_settings_draws_mail_verbinden_and_main_hands_the_connect_to_the_hub() {
             "ui_settings/source_connect.rs does not call {call}"
         );
     }
-    assert!(main.contains("self.hub.connect_account_source(account_id, kind)"));
-    assert!(main.contains("self.start_source_fetch(cx)"));
+    assert!(connect.contains("self.hub.connect_account_source(account_id, kind)"));
+    assert!(connect.contains("self.start_source_fetch(cx)"));
+    assert!(
+        !main.contains("fn connect_account_source("),
+        "main.rs is frozen: the connect lives in ui_settings/source_connect.rs"
+    );
 }

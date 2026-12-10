@@ -276,21 +276,20 @@ fn a_cancelled_gmail_consent_shows_on_the_account_card() {
 }
 
 #[test]
-fn ui_settings_draws_mail_verbinden_on_the_google_card_and_main_runs_the_hub_step() {
+fn ui_settings_draws_mail_verbinden_on_the_google_card_and_runs_the_hub_step() {
     let accounts = include_str!("../ui_settings/accounts.rs");
     let connect = include_str!("../ui_settings/source_connect.rs");
-    let main = include_str!("../main.rs");
     assert!(accounts.contains("self.render_source_connect_offers("));
     for call in [
         "self.hub.source_connect_offers(account_id)",
         "self.hub.settings_source_connect_label(kind)",
         "this.connect_account_source(&account_id, kind, cx)",
         "self.start_google_browser_consent(",
+        "self.hub.source_connect_step(account_id, kind)",
     ] {
         assert!(
             connect.contains(call),
             "ui_settings/source_connect.rs does not call {call}"
         );
     }
-    assert!(main.contains("self.hub.source_connect_step(account_id, kind)"));
 }
