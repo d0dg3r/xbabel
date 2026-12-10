@@ -20,11 +20,16 @@ const BOB: &str = "8:live:bob";
 const BOB_CHAT: &str = "19:bob_joe@unq.gbl.spaces";
 const GETPRESENCE: &str = "https://teams.live.com/ups/global/v1/presence/getpresence/";
 
-/// Scripted `teams.live.com` page: two 1:1 **Conversation**s, and a `getpresence` that answers
-/// every asked MRI with the availability the test sets.
+const ADA_ARRIVAL: &str = "1765360000200";
+const ADA_HORIZON_PUT: &str = "https://teams.live.com/api/chatsvc/consumer/v1/users/ME/conversations/19%3Aada_joe%40unq.gbl.spaces/properties?name=consumptionhorizon";
+
+/// Scripted `teams.live.com` page: two 1:1 **Conversation**s (Ada's with one unread message
+/// until a read horizon reaches it), and a `getpresence` that answers every asked MRI with the
+/// availability the test sets.
 #[derive(Clone)]
 struct PersonalPage {
     availability: Arc<Mutex<&'static str>>,
+    ada_unread: Arc<Mutex<u32>>,
     requests: Arc<Mutex<Vec<Request>>>,
 }
 
@@ -32,6 +37,7 @@ impl PersonalPage {
     fn available() -> Self {
         Self {
             availability: Arc::new(Mutex::new("Available")),
+            ada_unread: Arc::new(Mutex::new(1)),
             requests: Arc::new(Mutex::new(Vec::new())),
         }
     }
@@ -71,12 +77,12 @@ impl PersonalPage {
     }
 }
 
-fn direct_row(id: &str, peer: &str, name: &str) -> serde_json::Value {
+fn direct_row(id: &str, peer: &str, name: &str, unread: u32) -> serde_json::Value {
     serde_json::json!({
         "id": id,
         "isOneOnOne": true,
         "title": "",
-        "unreadCount": 0,
+        "unreadCount": unread,
         "isLastMessageFromMe": false,
         "lastMessage": {"content": "hi", "from": peer, "imdisplayname": name},
         "members": [{"mri": peer, "friendlyName": name}, {"mri": ME, "friendlyName": "Joe"}]
@@ -88,14 +94,29 @@ impl chatsvc::messages::MessageTransport for PersonalPage {
         self.requests.lock().unwrap().push(request.clone());
         let body = if request.url == GETPRESENCE {
             self.presence_answer(&request)
+        } else if request.url == ADA_HORIZON_PUT {
+            let horizon = request.body.as_ref().and_then(|body| {
+                body.get("consumptionhorizon")
+                    .and_then(serde_json::Value::as_str)
+            });
+            if horizon.is_some_and(|horizon| horizon.starts_with(&format!("{ADA_ARRIVAL};"))) {
+                *self.ada_unread.lock().unwrap() = 0;
+            }
+            serde_json::Value::Null
         } else if request.url.contains("/api/csa/") {
+            let ada_unread = *self.ada_unread.lock().unwrap();
             serde_json::json!({
-                "chats": [direct_row(ADA_CHAT, ADA, "Ada"), direct_row(BOB_CHAT, BOB, "Bob")],
+                "chats": [
+                    direct_row(ADA_CHAT, ADA, "Ada", ada_unread),
+                    direct_row(BOB_CHAT, BOB, "Bob", 0)
+                ],
                 "teams": [],
                 "metadata": {"syncToken": "x"}
             })
         } else {
-            serde_json::json!({"messages": []})
+            serde_json::json!({"messages": [{
+                "id": ADA_ARRIVAL, "content": "hi", "messagetype": "Text", "imdisplayname": "Ada"
+            }]})
         };
         Ok(ApiResponse {
             status: 200,
@@ -196,5 +217,31 @@ fn the_personal_account_presence_comes_from_the_same_getpresence() {
     assert_eq!(
         hub.presence_from_provider(&personal),
         Ok(PresenceStatus::Busy)
+    );
+}
+
+fn row_unread(hub: &HubController, conversation_id: &str) -> u32 {
+    hub.chat_list_rows()
+        .into_iter()
+        .find(|row| row.conversation_id == conversation_id)
+        .expect("Personal 1:1 row")
+        .unread_count
+}
+
+#[test]
+fn opening_a_personal_conversation_marks_it_read_and_the_row_stays_read_after_a_refresh() {
+    let runtime = runtime();
+    let page = PersonalPage::available();
+    let (mut hub, _personal) = hub_with_live_personal(&runtime, &page);
+    assert_eq!(row_unread(&hub, ADA_CHAT), 1);
+
+    hub.open_conversation(ADA_CHAT)
+        .expect("open the Personal 1:1");
+    hub.refresh_live_inbox();
+
+    assert_eq!(
+        row_unread(&hub, ADA_CHAT),
+        0,
+        "the next listing carries the new read horizon"
     );
 }

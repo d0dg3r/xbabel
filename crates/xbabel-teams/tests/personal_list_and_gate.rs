@@ -621,7 +621,6 @@ fn unresearched_personal_operations_fail_without_inventing_a_route() {
         PersonalOperation::EditMessage,
         PersonalOperation::DeleteMessage,
         PersonalOperation::Typing,
-        PersonalOperation::ReadReceipts,
         PersonalOperation::UploadDocument,
         PersonalOperation::UploadChatMedia,
         PersonalOperation::CallSignalling,

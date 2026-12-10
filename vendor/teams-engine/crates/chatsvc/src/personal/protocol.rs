@@ -54,6 +54,7 @@ impl PersonalOperation {
                 | Self::SendMessage
                 | Self::SearchPeople
                 | Self::Presence
+                | Self::ReadReceipts
         )
     }
 }
@@ -117,6 +118,7 @@ mod tests {
             PersonalOperation::SendMessage,
             PersonalOperation::SearchPeople,
             PersonalOperation::Presence,
+            PersonalOperation::ReadReceipts,
         ] {
             assert!(protocol.ensure_researched(operation).is_ok());
         }

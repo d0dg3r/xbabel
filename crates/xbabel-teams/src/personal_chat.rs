@@ -23,9 +23,11 @@ use crate::org_chat::{chat_line_from_message, last_message_epochs, run_on_runtim
 mod personal_message;
 mod presence;
 mod profiles;
+mod read;
 
 pub use presence::TeamsPersonalLibraryPresence;
 use presence::{PersonalPresenceBook, fetch_personal_presence};
+use read::mark_personal_read;
 
 use personal_message::{own_mri_from_csa_chats, summaries_from_csa_chats};
 
@@ -65,6 +67,14 @@ pub trait PersonalLivePageFetchTransport: Send + Sync {
         runtime: &tokio::runtime::Handle,
         mris: &[String],
     ) -> Result<Vec<(String, PresenceStatus)>, ProviderError>;
+
+    /// Write the read horizon of a Personal **Conversation** (`consumptionhorizon`).
+    fn mark_read(
+        &self,
+        runtime: &tokio::runtime::Handle,
+        conversation_id: &str,
+        last_arrival_ms: i64,
+    ) -> Result<(), ProviderError>;
 
     fn fetch_media_bytes(
         &self,
@@ -150,6 +160,18 @@ where
         let display_name = display_name.to_owned();
         run_on_runtime(runtime, move || async move {
             send_personal_text(transport, &conversation_id, &text, &display_name).await
+        })
+    }
+
+    fn mark_read(
+        &self,
+        runtime: &tokio::runtime::Handle,
+        conversation_id: &str,
+        last_arrival_ms: i64,
+    ) -> Result<(), ProviderError> {
+        let (transport, conversation_id) = (self.transport.clone(), conversation_id.to_owned());
+        run_on_runtime(runtime, move || async move {
+            mark_personal_read(transport, &conversation_id, last_arrival_ms).await
         })
     }
 
@@ -257,6 +279,19 @@ impl PersonalLivePageFetchTransport for PersonalSessionPageFetchTransport {
                 &display_name,
             )
             .await
+        })
+    }
+
+    fn mark_read(
+        &self,
+        runtime: &tokio::runtime::Handle,
+        conversation_id: &str,
+        last_arrival_ms: i64,
+    ) -> Result<(), ProviderError> {
+        let (session, conversation_id) = (self.session.clone(), conversation_id.to_owned());
+        run_on_runtime(runtime, move || async move {
+            let transport = PersonalCookieTransport::new(&session);
+            mark_personal_read(transport, &conversation_id, last_arrival_ms).await
         })
     }
 
@@ -587,6 +622,8 @@ pub struct TeamsPersonalLibraryChat {
     sent_texts: Vec<(String, String)>,
     live_page_fetch: Option<PersonalLivePageFetchHandle>,
     last_message_epochs: Arc<Mutex<HashMap<String, i64>>>,
+    /// Arrival (message id, ms) of the newest loaded line per **Conversation**, for mark-read.
+    last_arrival_ms: Arc<Mutex<HashMap<String, i64>>>,
     background_inbox: Arc<PersonalBackgroundInbox>,
     background_directory: Arc<PersonalBackgroundDirectory>,
     presence_book: Arc<PersonalPresenceBook>,
@@ -661,6 +698,7 @@ impl TeamsPersonalLibraryChat {
             sent_texts: Vec::new(),
             live_page_fetch: None,
             last_message_epochs: Arc::default(),
+            last_arrival_ms: Arc::default(),
             background_inbox: Arc::new(PersonalBackgroundInbox::default()),
             background_directory: Arc::new(PersonalBackgroundDirectory::default()),
             presence_book: Arc::default(),
@@ -913,9 +951,16 @@ impl ChatProvider for TeamsPersonalLibraryChat {
 
     fn latest_messages(&self, conversation_id: &str) -> Result<Vec<ChatLine>, ProviderError> {
         if let Some(live) = &self.live_page_fetch {
-            return live
+            let lines = live
                 .transport
-                .latest_messages(&live.runtime, conversation_id);
+                .latest_messages(&live.runtime, conversation_id)?;
+            if let Some(arrival) = lines.last().and_then(|line| line.id.parse().ok()) {
+                self.last_arrival_ms
+                    .lock()
+                    .expect("Personal-Gelesen")
+                    .insert(conversation_id.to_owned(), arrival);
+            }
+            return Ok(lines);
         }
         self.messages
             .iter()
@@ -950,8 +995,20 @@ impl ChatProvider for TeamsPersonalLibraryChat {
         Ok(())
     }
 
-    fn mark_read(&mut self, _conversation_id: &str) -> Result<(), ProviderError> {
-        Err(personal_not_researched(PersonalOperation::ReadReceipts))
+    fn mark_read(&mut self, conversation_id: &str) -> Result<(), ProviderError> {
+        // Without a live page there is nothing to write to; the Hub treats this as gated.
+        let Some(live) = &self.live_page_fetch else {
+            return Err(ProviderError::unsupported("mark_read"));
+        };
+        let last_arrival_ms = self
+            .last_arrival_ms
+            .lock()
+            .expect("Personal-Gelesen")
+            .get(conversation_id)
+            .copied()
+            .unwrap_or(0);
+        live.transport
+            .mark_read(&live.runtime, conversation_id, last_arrival_ms)
     }
 
     fn list_channels(&self) -> Result<Vec<ChannelSummary>, ProviderError> {
@@ -1107,8 +1164,9 @@ impl ChatProvider for TeamsPersonalLibraryChat {
         Err(personal_not_researched(PersonalOperation::Typing))
     }
 
+    /// The other side's read state (`consumptionhorizons`) is not mapped yet.
     fn read_receipts(&self, _conversation_id: &str) -> Result<Vec<ReadReceipt>, ProviderError> {
-        Err(personal_not_researched(PersonalOperation::ReadReceipts))
+        Err(personal_surface_not_researched("read_receipts"))
     }
 
     fn create_scheduled_message(
