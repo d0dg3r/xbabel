@@ -1,6 +1,6 @@
 # Feature Spec: Connect Google Contacts, Gmail & Outlook Mail
 
-**Status:** ready-for-agent
+**Status:** done
 
 **Tickets:** [`issues/`](issues/) — `01` Outlook mail; `02` Google contacts (blocked by `01`); `03` Gmail, `04` reauthentication, `05` disabled-API message (each blocked by `02`).
 
