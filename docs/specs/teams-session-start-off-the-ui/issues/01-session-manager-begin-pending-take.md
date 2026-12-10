@@ -4,13 +4,13 @@
 
 **Blocked by:** None (can start immediately)
 
-**Status:** claimed
+**Status:** done
 
 **Touches:** `crates/xbabel-teams/src/session.rs`, new sibling module in `crates/xbabel-teams/src/` if `session.rs` would pass 1200 lines
 
-- [ ] Provider test (`xbabel-teams` Teams **Session** manager): a begin with held readiness returns at once, the spawner recorded the Chromium command, and a take before release returns nothing.
-- [ ] Provider test: after release, a take returns the started **Session** with its port, and the manager reports the **Account** as running in the requested launch mode.
-- [ ] Provider test: readiness released while the child has exited → the take returns the start error and the profile lock is free again.
-- [ ] Provider test: readiness times out while the child lives → the take returns the **Session** as started.
-- [ ] Provider test: the begin never calls the readiness seam and never sleeps; clearing earlier processes of the profile happens in the background part, before the spawn.
-- [ ] `./scripts/check-agent-guardrails.sh` and `./scripts/quality-gate.sh` are green.
+- [x] Provider test (`xbabel-teams` Teams **Session** manager): a begin with held readiness returns at once, the spawner recorded the Chromium command, and a take before release returns nothing.
+- [x] Provider test: after release, a take returns the started **Session** with its port, and the manager reports the **Account** as running in the requested launch mode.
+- [x] Provider test: readiness released while the child has exited → the take returns the start error and the profile lock is free again.
+- [x] Provider test: readiness times out while the child lives → the take returns the **Session** as started.
+- [x] Provider test: the begin never calls the readiness seam and never sleeps; clearing earlier processes of the profile happens in the background part, before the spawn.
+- [x] `./scripts/check-agent-guardrails.sh` and `./scripts/quality-gate.sh` are green.
