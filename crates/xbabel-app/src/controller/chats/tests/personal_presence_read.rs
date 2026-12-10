@@ -17,6 +17,7 @@ const ME: &str = "8:live:joe";
 const ADA: &str = "8:live:ada";
 const ADA_CHAT: &str = "19:ada_joe@unq.gbl.spaces";
 const BOB: &str = "8:live:bob";
+const BOB_ORG: &str = "8:orgid:3f2c1e5a-0b7d-4c1e-9a55-2d0c6f1b7e42";
 const BOB_CHAT: &str = "19:bob_joe@unq.gbl.spaces";
 const GETPRESENCE: &str = "https://teams.live.com/ups/global/v1/presence/getpresence/";
 
@@ -33,6 +34,7 @@ struct PersonalPage {
     ada_unread: Arc<Mutex<u32>>,
     ada_hidden: Arc<Mutex<bool>>,
     presence_http_status: Arc<Mutex<u16>>,
+    bob_mri: Arc<Mutex<&'static str>>,
     requests: Arc<Mutex<Vec<Request>>>,
 }
 
@@ -43,6 +45,7 @@ impl PersonalPage {
             ada_unread: Arc::new(Mutex::new(1)),
             ada_hidden: Arc::new(Mutex::new(false)),
             presence_http_status: Arc::new(Mutex::new(200)),
+            bob_mri: Arc::new(Mutex::new(BOB)),
             requests: Arc::new(Mutex::new(Vec::new())),
         }
     }
@@ -58,6 +61,13 @@ impl PersonalPage {
     fn refusing_presence() -> Self {
         let page = Self::available();
         *page.presence_http_status.lock().unwrap() = 400;
+        page
+    }
+
+    /// Bob is an Org user (`8:orgid:<guid>`) in a Personal 1:1.
+    fn bob_from_org() -> Self {
+        let page = Self::available();
+        *page.bob_mri.lock().unwrap() = BOB_ORG;
         page
     }
 
@@ -135,7 +145,7 @@ impl chatsvc::messages::MessageTransport for PersonalPage {
             serde_json::json!({
                 "chats": [
                     direct_row(ADA_CHAT, ADA, "Ada", ada_unread, ada_hidden),
-                    direct_row(BOB_CHAT, BOB, "Bob", 0, false)
+                    direct_row(BOB_CHAT, *self.bob_mri.lock().unwrap(), "Bob", 0, false)
                 ],
                 "teams": [],
                 "metadata": {"syncToken": "x"}
@@ -358,5 +368,21 @@ fn a_refused_personal_presence_request_is_asked_again_only_after_a_minute() {
         (first_second, next_seconds, a_minute_later),
         (1, 1, 2),
         "a refused getpresence waits the 60 s presence cadence before it is asked again"
+    );
+}
+
+/// Capture 2026-12-10 16:47–16:53: the consumer `getpresence` answers an Org peer as
+/// `8:orgid:<guid>`; the Hub keys that peer by the bare objectId.
+#[test]
+fn a_personal_direct_row_with_an_org_peer_shows_its_presence() {
+    let runtime = runtime();
+    let page = PersonalPage::bob_from_org();
+    let (mut hub, _personal) = hub_with_live_personal(&runtime, &page);
+
+    refresh_presence_at(&mut hub, 1_000);
+
+    assert_eq!(
+        row_presence(&hub, BOB_CHAT),
+        Some(PresenceStatus::Available)
     );
 }

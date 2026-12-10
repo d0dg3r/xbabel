@@ -59,8 +59,25 @@ fn presence_entry(entry: &Value) -> Option<(String, PresenceStatus)> {
     Some((mri.to_owned(), status))
 }
 
-fn is_mri(id: &str) -> bool {
-    id.starts_with("8:")
+/// The MRI `getpresence` takes for a **Participant** id. An Org peer of a Personal 1:1 arrives
+/// as its bare objectId (the Hub drops `8:orgid:`); the consumer service answers it as
+/// `8:orgid:<guid>` (Teams web capture 2026-12-10). Any other id is no MRI and stays out.
+fn presence_mri(id: &str) -> Option<String> {
+    if id.starts_with("8:") {
+        Some(id.to_owned())
+    } else if is_object_id(id) {
+        Some(format!("8:orgid:{id}"))
+    } else {
+        None
+    }
+}
+
+fn is_object_id(id: &str) -> bool {
+    id.len() == 36
+        && id.char_indices().all(|(at, c)| match at {
+            8 | 13 | 18 | 23 => c == '-',
+            _ => c.is_ascii_hexdigit(),
+        })
 }
 
 /// Personal **Presence** answers shared by the Chat and Presence providers of one **Account**.
@@ -87,18 +104,18 @@ impl PersonalPresenceBook {
 
     /// One `getpresence` for `participant_ids` plus the own MRI. A refused request keeps the
     /// values already known. Only MRIs (`8:…`) go out: one bare objectId made Teams answer 400
-    /// to the whole request (live 2026-12-10).
+    /// to the whole request (live 2026-12-10). An answer is filed under the id that was asked.
     pub(super) fn refresh(
         &self,
         runtime: &tokio::runtime::Handle,
         transport: &dyn PersonalLivePageFetchTransport,
         participant_ids: &[String],
     ) -> Result<(), ProviderError> {
-        let mut mris: Vec<String> = participant_ids
+        let asked: Vec<(String, &String)> = participant_ids
             .iter()
-            .filter(|id| is_mri(id))
-            .cloned()
+            .filter_map(|id| presence_mri(id).map(|mri| (mri, id)))
             .collect();
+        let mut mris: Vec<String> = asked.iter().map(|(mri, _)| mri.clone()).collect();
         if let Some(own) = self.own_mri.lock().expect("Personal-Presence").clone()
             && !mris.contains(&own)
         {
@@ -111,8 +128,13 @@ impl PersonalPresenceBook {
         let mut known = self.known.lock().expect("Personal-Presence");
         let mut fresh = self.fresh.lock().expect("Personal-Presence");
         for (mri, status) in answered {
-            if participant_ids.contains(&mri) {
-                fresh.push((mri.clone(), status));
+            let participant_id = asked
+                .iter()
+                .find(|(asked_mri, _)| *asked_mri == mri)
+                .map(|(_, id)| (*id).clone());
+            if let Some(participant_id) = &participant_id {
+                fresh.push((participant_id.clone(), status));
+                known.insert(participant_id.clone(), status);
             }
             known.insert(mri, status);
         }

@@ -226,19 +226,16 @@ fn the_own_mri_learned_from_the_listing_joins_the_getpresence_list() {
     assert_eq!(posted.body, Some(json!([{"mri": ADA}, {"mri": ME}])));
 }
 
-/// Live 2026-12-10: a bare objectId (no `8:` prefix) in the body made Teams answer 400 to the
-/// whole `getpresence`. Only MRIs go out.
+/// Live 2026-12-10: an id that is no MRI in the body made Teams answer 400 to the whole
+/// `getpresence`. Only MRIs go out.
 #[test]
 fn an_id_without_the_mri_prefix_is_left_out_of_the_getpresence_body() {
     let runtime = runtime();
     let page = PresencePage::answering(200, json!([]));
     let chat = personal_chat(&runtime, &page);
 
-    chat.refresh_presence(&[
-        "3f2c1e5a-0b7d-4c1e-9a55-2d0c6f1b7e42".to_owned(),
-        ADA.to_owned(),
-    ])
-    .expect("presence refresh");
+    chat.refresh_presence(&["not-an-mri".to_owned(), ADA.to_owned()])
+        .expect("presence refresh");
 
     assert_eq!(
         page.requests()[0].body,
@@ -256,10 +253,55 @@ fn no_getpresence_goes_out_when_no_mri_is_left_to_ask() {
             Arc::new(PersonalChatsvcPageFetchTransport::new(page.clone())),
         );
 
-    let _ = chat.refresh_presence(&["3f2c1e5a-0b7d-4c1e-9a55-2d0c6f1b7e42".to_owned()]);
+    let _ = chat.refresh_presence(&["not-an-mri".to_owned()]);
 
     assert!(
         page.requests().is_empty(),
         "no own MRI and no Participant MRI: nothing to ask Teams"
+    );
+}
+
+/// The Hub keys an Org peer of a Personal 1:1 by its bare objectId (`8:orgid:` stripped).
+const ORG_PEER: &str = "3f2c1e5a-0b7d-4c1e-9a55-2d0c6f1b7e42";
+
+/// Capture 2026-12-10 16:47–16:53: the Teams web page asks the consumer service for an Org peer
+/// as `8:orgid:<guid>` and gets 200.
+#[test]
+fn an_org_peer_objectid_is_asked_as_its_orgid_mri() {
+    let runtime = runtime();
+    let page = PresencePage::answering(200, json!([]));
+    let chat = personal_chat(&runtime, &page);
+
+    chat.refresh_presence(&[ORG_PEER.to_owned()])
+        .expect("presence refresh");
+
+    assert_eq!(
+        page.requests()[0].body,
+        Some(json!([{"mri": format!("8:orgid:{ORG_PEER}")}, {"mri": ME}]))
+    );
+}
+
+/// Captured answer shape for an Org peer (`sourceNetwork: Federated`), filed under the id the
+/// Hub asked with.
+#[test]
+fn an_org_peer_answer_is_filed_under_the_objectid_the_hub_asked_with() {
+    let runtime = runtime();
+    let page = PresencePage::answering(
+        200,
+        json!([{
+            "mri": format!("8:orgid:{ORG_PEER}"),
+            "presence": {"sourceNetwork": "Federated", "availability": "Available", "activity": "Available", "capabilities": []},
+            "etagMatch": false,
+            "status": 20000
+        }]),
+    );
+    let chat = personal_chat(&runtime, &page);
+
+    chat.refresh_presence(&[ORG_PEER.to_owned()])
+        .expect("presence refresh");
+
+    assert_eq!(
+        chat.take_direct_presence(),
+        Some((ORG_PEER.to_owned(), PresenceStatus::Available))
     );
 }
