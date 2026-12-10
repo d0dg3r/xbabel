@@ -396,7 +396,10 @@ pub struct HubController {
     hotkeys: Option<Box<dyn xbabel_core::Hotkeys>>,
     teams_runtime: Option<xbabel_teams::session::TeamsSessionManager>,
     teams_start_errors: HashMap<AccountId, String>,
-    teams_graph_probe: Option<Box<dyn session_lifecycle::TeamsGraphProbe>>,
+    /// **Account**s whose start the shell launched; their take sets `teams_launch_notice`.
+    teams_launches: HashSet<AccountId>,
+    /// The «gestartet» notice of the last taken shell launch, for the shell, once.
+    teams_launch_notice: Option<String>,
     /// The Graph access token last written to the keyring per **Account** in this run, with
     /// the key's write count right after that write. Memory only, never a file (ADR-0004 /
     /// ADR-0018).
@@ -512,6 +515,7 @@ mod startup;
 mod stream;
 mod teams_graph_tokens;
 mod teams_session_health;
+mod teams_session_start;
 mod today;
 mod today_news;
 
@@ -541,7 +545,7 @@ pub use google_grants::read_google_grants;
 pub use hub_call_devices::{ComputerCallDeviceList, ComputerCallDeviceSource, HubCallDeviceRole};
 pub use hub_text_size::HubTextSize;
 pub use interface_language::InterfaceLanguage;
-pub use session_lifecycle::{CdpGraphProbe, HubOpenMode};
+pub use session_lifecycle::HubOpenMode;
 #[allow(unused_imports)]
 pub(crate) use session_lifecycle::{LiveTeamsEvent, TokioLiveTeamsBridge};
 pub use settings_accounts::{
@@ -731,7 +735,8 @@ impl HubController {
             hotkeys: None,
             teams_runtime: None,
             teams_start_errors: HashMap::new(),
-            teams_graph_probe: None,
+            teams_launches: HashSet::new(),
+            teams_launch_notice: None,
             written_graph_tokens: HashMap::new(),
             #[cfg(test)]
             teams_session_probe: None,

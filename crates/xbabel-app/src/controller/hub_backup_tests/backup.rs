@@ -238,6 +238,7 @@ fn a_failed_restart_does_not_leave_the_session_down_while_it_is_the_teams_client
     );
     hub.attach_teams_runtime(manager);
     hub.open_hub(HubOpenMode::Interactive);
+    hub.finish_teams_session_starts();
     hub.create_hub_backup("Reise", "correct horse", "correct horse")
         .expect("create");
     assert_eq!(hub.hub_backups(), vec!["Reise".to_string()]);

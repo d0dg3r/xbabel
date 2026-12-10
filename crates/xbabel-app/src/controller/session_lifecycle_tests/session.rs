@@ -8,6 +8,8 @@ fn interactive_open_starts_one_windowless_session_per_teams_account() {
 
     hub.open_hub(HubOpenMode::Interactive);
 
+    hub.finish_teams_session_starts();
+
     let commands = spawn.commands();
     assert_eq!(commands.len(), 2, "one Chromium launch per Teams Account");
     assert!(
@@ -48,6 +50,8 @@ fn a_windowless_start_attaches_library_chat_call_and_presence_not_page_bridge() 
     let _profiles = attach_recording_runtime(&mut hub, spawn);
 
     hub.open_hub(HubOpenMode::Interactive);
+
+    hub.finish_teams_session_starts();
 
     for spec in hub.teams_session_specs() {
         assert!(
@@ -361,6 +365,8 @@ fn one_account_start_failure_is_status_and_the_other_still_starts() {
 
     hub.open_hub(HubOpenMode::Interactive);
 
+    hub.finish_teams_session_starts();
+
     let org = hub
         .teams_session_specs()
         .into_iter()
@@ -434,6 +440,7 @@ fn slack_matrix_and_talk_attach_without_chromium() {
     let spawn = RecordingProcessSpawner::with_binary("chromium-test");
     let _profiles = attach_recording_runtime(&mut hub, spawn.clone());
     hub.open_hub(HubOpenMode::Interactive);
+    hub.finish_teams_session_starts();
 
     assert!(
         spawn.commands().is_empty(),
@@ -464,23 +471,37 @@ fn running_session_stores_graph_token_only_in_the_secret_store() {
         .expect("teams");
     let account_id = hub.teams_session_specs()[0].account_id.clone();
 
-    struct FixedGraphProbe;
-    impl TeamsGraphProbe for FixedGraphProbe {
-        fn graph_token(&mut self, _account_id: &AccountId, _port: u16) -> Option<String> {
-            Some("graph-live-token".into())
+    struct FixedPageReader;
+    impl xbabel_teams::session::TeamsSessionPageReader for FixedPageReader {
+        fn graph_token(&self, _debug_port: u16) -> Result<Option<String>, ProviderError> {
+            Ok(Some("graph-live-token".into()))
+        }
+        fn probe(
+            &self,
+            _debug_port: u16,
+        ) -> Result<xbabel_teams::session::TeamsSessionProbe, ProviderError> {
+            Err(ProviderError::new("no probe in this test"))
         }
     }
-    hub.set_teams_graph_probe(Box::new(FixedGraphProbe));
 
     let spawn = RecordingProcessSpawner::with_binary("chromium-test");
     let _profiles = attach_recording_runtime(&mut hub, spawn);
+    hub.teams_runtime_mut()
+        .set_page_reader(Arc::new(FixedPageReader));
     hub.open_hub(HubOpenMode::Interactive);
-
-    let stored = hub
+    hub.finish_teams_session_starts();
+    let key = xbabel_core::outlook_graph_secret_key(&account_id);
+    let deadline = std::time::Instant::now() + Duration::from_secs(5);
+    while hub
         .secrets()
-        .get_secret(&xbabel_core::outlook_graph_secret_key(&account_id))
-        .expect("secret read");
-    assert_eq!(stored.as_deref(), Some("graph-live-token"));
+        .get_secret(&key)
+        .expect("secret read")
+        .is_none()
+    {
+        assert!(std::time::Instant::now() < deadline, "no Graph token read");
+        std::thread::sleep(Duration::from_millis(1));
+        hub.take_teams_graph_tokens();
+    }
 
     let config = std::fs::read_to_string(&cfg_path).expect("config");
     assert!(
@@ -505,6 +526,7 @@ fn no_fresh_token_without_refresh_refusal_opens_the_sign_in_window() {
         .expect("org");
     let _profiles = attach_recording_runtime(&mut hub, spawn.clone());
     hub.open_hub(HubOpenMode::Interactive);
+    hub.finish_teams_session_starts();
     let account_id = hub.teams_session_specs()[0].account_id.clone();
 
     hub.note_teams_chat_token_failure(
@@ -533,6 +555,7 @@ fn an_expired_spa_refresh_token_keeps_the_sign_in_window_open() {
         .expect("org");
     let _profiles = attach_recording_runtime(&mut hub, spawn.clone());
     hub.open_hub(HubOpenMode::Interactive);
+    hub.finish_teams_session_starts();
     let status = Arc::new(Mutex::new(TeamsProbeStatus::Connected));
     hub.set_teams_session_probe(Box::new(SettableSessionProbe {
         status: Arc::clone(&status),
@@ -570,6 +593,7 @@ fn session_failure_for_an_expired_spa_token_opens_the_sign_in_window() {
         .expect("org");
     let _profiles = attach_recording_runtime(&mut hub, spawn.clone());
     hub.open_hub(HubOpenMode::Interactive);
+    hub.finish_teams_session_starts();
     let account_id = hub.teams_session_specs()[0].account_id.clone();
 
     hub.apply_live_teams_event(LiveTeamsEvent::SessionFailed {
@@ -602,6 +626,7 @@ fn session_failure_with_no_teams_tab_opens_the_sign_in_window() {
         .expect("org");
     let _profiles = attach_recording_runtime(&mut hub, spawn.clone());
     hub.open_hub(HubOpenMode::Interactive);
+    hub.finish_teams_session_starts();
     let account_id = hub.teams_session_specs()[0].account_id.clone();
 
     hub.apply_live_teams_event(LiveTeamsEvent::SessionFailed {
@@ -634,6 +659,7 @@ fn session_failure_when_the_browser_port_refuses_opens_the_sign_in_window() {
         .expect("org");
     let _profiles = attach_recording_runtime(&mut hub, spawn.clone());
     hub.open_hub(HubOpenMode::Interactive);
+    hub.finish_teams_session_starts();
     let account_id = hub.teams_session_specs()[0].account_id.clone();
 
     hub.apply_live_teams_event(LiveTeamsEvent::SessionFailed {
@@ -667,6 +693,7 @@ fn a_connected_account_does_not_restart_the_browser_in_a_circle() {
         .expect("org");
     let _profiles = attach_recording_runtime(&mut hub, spawn.clone());
     hub.open_hub(HubOpenMode::Interactive);
+    hub.finish_teams_session_starts();
     let status = Arc::new(Mutex::new(TeamsProbeStatus::Connected));
     hub.set_teams_session_probe(Box::new(SettableSessionProbe {
         status: Arc::clone(&status),
@@ -712,6 +739,7 @@ fn a_connected_sign_in_window_is_not_closed_and_reopened() {
         status: Arc::clone(&status),
     }));
     hub.open_hub(HubOpenMode::Interactive);
+    hub.finish_teams_session_starts();
     let account_id = hub.teams_session_specs()[0].account_id.clone();
 
     hub.apply_live_teams_event(LiveTeamsEvent::SessionFailed {
@@ -753,6 +781,7 @@ fn a_recovered_chat_list_closes_the_spa_sign_in_window() {
         .expect("org");
     let _profiles = attach_recording_runtime(&mut hub, spawn.clone());
     hub.open_hub(HubOpenMode::Interactive);
+    hub.finish_teams_session_starts();
     let account_id = hub.teams_session_specs()[0].account_id.clone();
     hub.note_teams_chat_token_failure(
         &account_id,
@@ -779,6 +808,7 @@ fn a_probe_that_needs_sign_in_opens_the_sign_in_window_and_keeps_the_start_contr
         .expect("org");
     let _profiles = attach_recording_runtime(&mut hub, spawn.clone());
     hub.open_hub(HubOpenMode::Interactive);
+    hub.finish_teams_session_starts();
     hub.set_teams_session_probe(Box::new(ScriptedSessionProbe {
         status: TeamsProbeStatus::NeedsSignIn,
     }));
@@ -812,6 +842,7 @@ fn loading_probe_keeps_the_window_closed_and_hides_the_start_control() {
         .expect("org");
     let _profiles = attach_recording_runtime(&mut hub, spawn.clone());
     hub.open_hub(HubOpenMode::Interactive);
+    hub.finish_teams_session_starts();
     hub.set_teams_session_probe(Box::new(ScriptedSessionProbe {
         status: TeamsProbeStatus::Loading,
     }));
@@ -848,6 +879,7 @@ fn needs_sign_in_on_a_running_session_opens_the_sign_in_window() {
         .expect("org");
     let _profiles = attach_recording_runtime(&mut hub, spawn.clone());
     hub.open_hub(HubOpenMode::Interactive);
+    hub.finish_teams_session_starts();
     hub.set_teams_session_probe(Box::new(ScriptedSessionProbe {
         status: TeamsProbeStatus::NeedsSignIn,
     }));
@@ -885,6 +917,7 @@ fn an_open_teams_page_drops_the_missing_tab_line_from_the_group_list() {
         status: Arc::clone(&status),
     }));
     hub.open_hub(HubOpenMode::Interactive);
+    hub.finish_teams_session_starts();
     let account_id = hub.teams_session_specs()[0].account_id.clone();
     hub.apply_teams_session_probe(&account_id);
     hub.cached_conversations.push(ConversationSummary {

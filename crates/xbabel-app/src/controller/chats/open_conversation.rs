@@ -720,6 +720,9 @@ impl HubController {
         }
     }
 
+    /// Tests: refreshes the live inbox and waits for the background part. The shell never
+    /// calls it; the tick's refresh takes a finished one.
+    #[cfg(test)]
     pub fn refresh_live_inbox(&mut self) {
         self.refresh_live_inbox_at(12);
         self.finish_background_inbox_refresh(12);
@@ -734,6 +737,7 @@ impl HubController {
         self.refresh_inbox(local_hour, true);
     }
 
+    #[cfg(test)]
     fn finish_background_inbox_refresh(&mut self, local_hour: u8) {
         let deadline = std::time::Instant::now() + std::time::Duration::from_secs(30);
         loop {

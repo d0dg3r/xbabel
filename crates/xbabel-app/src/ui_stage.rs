@@ -34,31 +34,14 @@ impl XbabelHubView {
         }
         cx.notify();
     }
+    /// The onboarding and Settings launch: begins the start through the **Hub** and returns at
+    /// once; the «gestartet» notice follows on the tick that takes it.
     pub(crate) fn launch_teams_session(&mut self, spec: &TeamsSessionSpec, mode: TeamsLaunchMode) {
-        match self.hub.teams_runtime_mut().start_session(spec, mode) {
-            Ok(port) => {
-                // Library Provider owns Chat / Presence / Call; page bridge is not attached.
-                self.hub.note_live_session(spec.account_id.clone(), port);
-                self.hub.refresh_live_inbox();
-                self.hub.refresh_teams_graph_tokens();
-                self.onboarding_status = Some(onboarding_notice(
-                    self.hub.settings_teams_started(
-                        &spec.partition_name,
-                        mode == TeamsLaunchMode::Visible,
-                    ),
-                    false,
-                ));
-            }
-            Err(err) => {
-                self.onboarding_status = Some(onboarding_notice(
-                    format!(
-                        "{}: {}",
-                        self.hub.teams_start_failed(),
-                        self.hub.settings_shown_message(&err.to_string())
-                    ),
-                    false,
-                ));
-            }
+        if let Err(err) = self.hub.launch_teams_session(&spec.account_id, mode) {
+            self.onboarding_status = Some(onboarding_notice(
+                self.hub.teams_start_failure_notice(&err.message),
+                false,
+            ));
         }
     }
     pub(crate) fn probe_teams_account_session(&mut self, account_id: &xbabel_core::AccountId) {

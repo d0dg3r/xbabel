@@ -96,6 +96,7 @@ fn a_backup_import_that_restores_an_older_graph_token_is_overwritten_by_the_next
         .begin_hub_backup_import_from_list("Koffer", "correct horse")
         .expect("unseal");
     session.hub.confirm_hub_backup_import().expect("import");
+    session.hub.finish_teams_session_starts();
 
     finish_round(&mut session, Some("graph-token-b"));
 

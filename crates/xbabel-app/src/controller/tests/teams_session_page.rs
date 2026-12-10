@@ -145,6 +145,7 @@ pub(super) fn running_org_session() -> RunningOrgSession {
     }));
     hub.attach_teams_runtime(manager);
     hub.open_hub(HubOpenMode::Interactive);
+    hub.finish_teams_session_starts();
     assert_eq!(
         hub.teams_runtime().launch_mode(&spec.account_id),
         Some(TeamsLaunchMode::Headless)

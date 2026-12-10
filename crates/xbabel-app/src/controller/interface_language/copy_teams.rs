@@ -259,6 +259,14 @@ impl HubController {
         }
     }
 
+    /// A Teams **Session** start stopped before it was taken.
+    pub fn settings_teams_start_cancelled(&self) -> &'static str {
+        match self.interface_language {
+            InterfaceLanguage::German => xbabel_teams::session::TEAMS_START_CANCELLED,
+            InterfaceLanguage::English => "Teams start was cancelled",
+        }
+    }
+
     /// Teams page bridge is not ready.
     pub fn settings_teams_page_not_ready(&self) -> &'static str {
         match self.interface_language {

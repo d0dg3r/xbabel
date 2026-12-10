@@ -26,12 +26,12 @@ mod ui_stage;
 
 use chrono::{DateTime, Datelike, Duration, Local, NaiveDate, NaiveTime, Timelike, Utc, Weekday};
 use controller::{
-    CalendarView, CdpGraphProbe, HubController, HubOpenMode, HubSection, HubTextSize,
-    InterfaceLanguage, MeetingLinkChoice, OnboardingProviderKind, PaletteItem, PaletteOutcome,
-    SettingsAccountAction, SettingsAccountStatus, SettingsArea, SettingsAreaEntry, SettingsField,
-    SettingsPageShape, SettingsStudioCard, SettingsStudioPaneMode, TopbarLivePill,
-    composer_text_on_enter, format_reaction_emoji, insert_code_fence, is_image_filename,
-    local_day_changed, meeting_platform_label as platform_label, summarize_adaptive_card,
+    CalendarView, HubController, HubOpenMode, HubSection, HubTextSize, InterfaceLanguage,
+    MeetingLinkChoice, OnboardingProviderKind, PaletteItem, PaletteOutcome, SettingsAccountAction,
+    SettingsAccountStatus, SettingsArea, SettingsAreaEntry, SettingsField, SettingsPageShape,
+    SettingsStudioCard, SettingsStudioPaneMode, TopbarLivePill, composer_text_on_enter,
+    format_reaction_emoji, insert_code_fence, is_image_filename, local_day_changed,
+    meeting_platform_label as platform_label, summarize_adaptive_card,
 };
 use gpui_kit::component::{
     StyledExt as _, h_flex,
@@ -382,7 +382,6 @@ impl XbabelHubView {
         let live_bridge =
             controller::TokioLiveTeamsBridge::new(tokio_runtime.handle().clone(), live_tx);
         hub.set_live_teams_bridge(Box::new(live_bridge));
-        hub.set_teams_graph_probe(Box::new(CdpGraphProbe));
         hub.open_hub(HubOpenMode::Interactive);
         linux_tray::install_from_session_environment(&mut hub);
         linux_hotkeys::install_from_session_environment(&mut hub);

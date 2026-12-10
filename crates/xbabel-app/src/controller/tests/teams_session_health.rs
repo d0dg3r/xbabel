@@ -76,6 +76,7 @@ fn a_session_whose_probe_finds_sign_in_needed_opens_its_window_after_the_next_ro
     });
 
     session.hub.poll_teams_sessions();
+    session.hub.finish_teams_session_starts();
 
     assert_eq!(
         session.hub.teams_runtime().launch_mode(&session.account_id),

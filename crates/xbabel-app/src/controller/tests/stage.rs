@@ -425,17 +425,15 @@ fn teams_session_holds_the_partition_so_the_stage_does_not_spawn() {
         Box::new(stage_spawn.clone()),
     );
     let account = AccountId("teams:org:1".into());
+    let spec = TeamsSessionSpec {
+        account_id: account.clone(),
+        context: ContextKind::Work,
+        kind: TeamsAccountKind::Org,
+        partition_name: "teams-org-1".into(),
+    };
     teams
-        .start_session(
-            &TeamsSessionSpec {
-                account_id: account.clone(),
-                context: ContextKind::Work,
-                kind: TeamsAccountKind::Org,
-                partition_name: "teams-org-1".into(),
-            },
-            TeamsLaunchMode::Headless,
-        )
-        .expect("start teams");
+        .begin_session_start(&spec, TeamsLaunchMode::Headless, spec.entry_url())
+        .expect("begin teams");
 
     let err = stage
         .open_stage_in_context(

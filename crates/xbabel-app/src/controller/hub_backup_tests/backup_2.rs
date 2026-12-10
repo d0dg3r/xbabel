@@ -61,11 +61,13 @@ fn a_confirmed_import_starts_sessions_like_a_fresh_hub_open() {
         .add_teams_account("Lokal", TeamsAccountKind::Personal, ContextKind::Personal)
         .expect("lokal");
     hub.open_hub(HubOpenMode::Interactive);
+    hub.finish_teams_session_starts();
     assert_eq!(spawn.commands().len(), 2);
     hub.begin_hub_backup_import_from_list("Koffer", "correct horse")
         .expect("unseal");
 
     hub.confirm_hub_backup_import().expect("confirm");
+    hub.finish_teams_session_starts();
 
     let commands = spawn.commands();
     assert_eq!(commands.len(), 3, "the imported Account starts once");

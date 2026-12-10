@@ -254,7 +254,7 @@ fn teams_sessions_row_draws_the_hub_stop_verb() {
 fn teams_sessions_row_draws_the_hub_status_sentence() {
     assert!(calls(
         STUDIO,
-        "None => self.hub.settings_teams_session_status(&spec.account_id)"
+        "let mode_txt = self.hub.teams_session_state(&spec.account_id);"
     ));
 }
 
