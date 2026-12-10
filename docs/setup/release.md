@@ -40,7 +40,7 @@ cd packaging/arch && makepkg -si
 ## Einmalig einrichten
 
 1. **GitHub-Token:** Einen fine-grained Personal Access Token anlegen, nur für das Repository `d0dg3r/xbabel`, mit der Berechtigung *Contents: Read and write*. Damit klont der Workflow den Tag und legt das Release an.
-2. **Forgejo-Secret:** Im Repo `example-org/xbabel` unter Einstellungen → Actions → Secrets das Secret `GH_RELEASE_TOKEN` mit diesem Token anlegen.
+2. **Forgejo-Secret:** Im Repo `<forgejo>/<owner>/xbabel` (Host und Besitzer setzt der Betreiber für seine eigene Forgejo-Instanz ein) unter Einstellungen → Actions → Secrets das Secret `GH_RELEASE_TOKEN` mit diesem Token anlegen.
 3. **Actions im Forgejo-Repo:** Actions müssen aktiv sein, und `release.yml` muss auf dem Default-Branch des Forgejo-Repos liegen, sonst laufen `schedule` und *Run workflow* nicht.
 4. **Runner:** Er braucht das Label `ubuntu-latest` mit Docker. Der Job läuft im Container `archlinux:base-devel`. Ein Release-Build mit WebRTC und GPUI braucht einige GB Platz und lädt beim Bauen das vorgebaute libwebrtc herunter.
 
