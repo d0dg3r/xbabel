@@ -24,15 +24,29 @@ pub(super) struct GoogleSignInTokens {
     /// When the token exchange answered, in epoch seconds. Connecting and «Erneut anmelden»
     /// both store it in the grant; the **Hub** compares it with the sync time of a refusal.
     pub(super) granted_at_epoch_secs: i64,
+    /// The permissions Google reported at the code exchange.
+    pub(super) granted_scopes: Vec<String>,
 }
 
 impl XbabelHubView {
-    /// Binds the loopback listener and opens Google's consent page for this OAuth client.
-    /// The error is the shown line of a listener that could not bind.
+    /// Binds the loopback listener and opens Google's calendar consent page for this OAuth
+    /// client. The error is the shown line of a listener that could not bind.
     pub(super) fn start_google_browser_sign_in(
         &self,
         client_id: String,
         client_secret: Option<String>,
+    ) -> Result<GoogleBrowserSignIn, String> {
+        let calendar = [xbabel_calendar::google::GOOGLE_CALENDAR_SCOPE];
+        self.start_google_browser_consent(client_id, client_secret, &calendar)
+    }
+
+    /// Like [`Self::start_google_browser_sign_in`], for exactly `scopes`; Google keeps the
+    /// permissions this client already holds.
+    pub(super) fn start_google_browser_consent(
+        &self,
+        client_id: String,
+        client_secret: Option<String>,
+        scopes: &[&str],
     ) -> Result<GoogleBrowserSignIn, String> {
         let mut listener =
             OAuthLoopbackListener::bind().map_err(|err| self.hub.settings_shown_message(&err))?;
@@ -40,7 +54,7 @@ impl XbabelHubView {
         listener.set_failed_page(self.hub.settings_google_oauth_failed_page());
         let redirect_uri = listener.redirect_uri();
         let pkce = PkceSession::generate();
-        let auth_url = pkce.authorize_url(&client_id, &redirect_uri);
+        let auth_url = pkce.consent_url(&client_id, &redirect_uri, scopes);
         let _ = XdgUrlOpener.open_url(&auth_url);
         Ok(GoogleBrowserSignIn {
             listener,
@@ -68,11 +82,13 @@ impl GoogleBrowserSignIn {
             &self.redirect_uri,
             &self.pkce.verifier,
         )?;
+        let granted_scopes = tokens.granted_scopes();
         let refresh_token = tokens.refresh_token.ok_or(self.no_refresh)?;
         Ok(GoogleSignInTokens {
             access_token: tokens.access_token,
             refresh_token,
             granted_at_epoch_secs: Utc::now().timestamp(),
+            granted_scopes,
         })
     }
 }

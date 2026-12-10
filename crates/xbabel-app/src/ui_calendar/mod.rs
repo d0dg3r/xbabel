@@ -180,3 +180,47 @@ fn hub_civil_today(hub: &HubController) -> NaiveDate {
 fn calendar_grid_column_min_w() -> gpui::Pixels {
     surface::shell_geometry_px(surface::shell_geometry().calendar_column_min_width_px)
 }
+
+fn event_falls_on_day(ev: &UnifiedEvent, day: NaiveDate) -> bool {
+    if let Some(day_str) = &ev.all_day_date
+        && let Ok(start_d) = NaiveDate::parse_from_str(day_str, "%Y-%m-%d")
+    {
+        let end_d = ev
+            .all_day_end_date
+            .as_deref()
+            .and_then(|s| NaiveDate::parse_from_str(s, "%Y-%m-%d").ok())
+            .unwrap_or_else(|| start_d + Duration::days(1));
+        return day >= start_d && day < end_d;
+    }
+
+    let local_start = DateTime::from_timestamp(ev.start_epoch_secs, 0)
+        .map(|dt| dt.with_timezone(&Local).date_naive());
+    let local_end = DateTime::from_timestamp(ev.end_epoch_secs.max(ev.start_epoch_secs), 0)
+        .map(|dt| dt.with_timezone(&Local).date_naive());
+    match (local_start, local_end) {
+        (Some(s), Some(e)) => day >= s && day <= e,
+        _ => false,
+    }
+}
+
+fn format_event_time(hub: &HubController, ev: &UnifiedEvent) -> String {
+    if let Some(day) = &ev.all_day_date {
+        return hub.calendar_all_day_dated(day);
+    }
+    let start = DateTime::from_timestamp(ev.start_epoch_secs, 0)
+        .map(|dt| hub.visible_local_stamp(dt.with_timezone(&Local)))
+        .unwrap_or_else(|| ev.start_epoch_secs.to_string());
+    let end = DateTime::from_timestamp(ev.end_epoch_secs, 0)
+        .map(|dt| dt.with_timezone(&Local).format("%H:%M").to_string())
+        .unwrap_or_else(|| ev.end_epoch_secs.to_string());
+    format!("{start}–{end}")
+}
+
+fn format_short_time(ev: &UnifiedEvent, all_day: &str) -> String {
+    if ev.all_day_date.is_some() {
+        return all_day.to_string();
+    }
+    DateTime::from_timestamp(ev.start_epoch_secs, 0)
+        .map(|dt| dt.with_timezone(&Local).format("%H:%M").to_string())
+        .unwrap_or_else(|| ev.start_epoch_secs.to_string())
+}

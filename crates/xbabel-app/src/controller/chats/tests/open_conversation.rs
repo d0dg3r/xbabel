@@ -514,7 +514,8 @@ fn tokio_live_teams_bridge_forwards_org_realtime_events_to_hub_controller() {
         dir.path().to_path_buf(),
         Arc::new(std::sync::Mutex::new(ChromiumProfileLock::default())),
         Box::new(RecordingProcessSpawner::with_binary("chromium-test")),
-        Duration::from_secs(5),
+        // The recording spawner never starts Chromium; any startup wait is spent idle.
+        Duration::ZERO,
     );
     hub.attach_teams_runtime(runtime_mgr);
 
@@ -581,7 +582,7 @@ fn tokio_live_teams_bridge_forwards_org_realtime_events_to_hub_controller() {
 }
 
 #[test]
-fn personal_direct_anrufen_shows_dialing_and_posts_the_live_callee() {
+fn personal_direct_anrufen_shows_dialing_and_places_the_call_on_the_page() {
     use std::cell::RefCell;
     use std::rc::Rc;
     use xbabel_core::{CallState, ConversationKind, ConversationSummary};
@@ -602,12 +603,18 @@ fn personal_direct_anrufen_shows_dialing_and_posts_the_live_callee() {
             self.calls
                 .borrow_mut()
                 .push(format!("{method} {url} {body}"));
-            if url == "https://edge.skype.com/trap/tokens" {
-                return Ok(serde_json::json!({
-                    "tokens": [{ "realm": "edge.skype.com", "username": "turn-user" }]
-                }));
-            }
             Ok(serde_json::json!({}))
+        }
+
+        fn place_on_page(
+            &mut self,
+            conversation_id: &str,
+            _media: xbabel_core::CallStartMedia,
+        ) -> Result<(), ProviderError> {
+            self.calls
+                .borrow_mut()
+                .push(format!("page:place {conversation_id}"));
+            Ok(())
         }
     }
 
@@ -640,11 +647,10 @@ fn personal_direct_anrufen_shows_dialing_and_posts_the_live_callee() {
         hub.call_banner().map(|banner| banner.state),
         Some(CallState::Dialing)
     );
-    let posted = calls.borrow().join("\n");
-    assert!(
-        posted.contains("POST https://api.flightproxy.skype.com/api/v2/cpconv")
-            && posted.contains("8:live:ada"),
-        "Hub Anrufen posts the live callee, got {posted}"
+    assert_eq!(
+        calls.borrow().clone(),
+        vec![format!("page:place {conversation_id}")],
+        "Hub Anrufen places the Call on the page and posts nothing"
     );
     assert!(hub.active_stage().is_none());
 }
@@ -714,6 +720,17 @@ fn personal_group_anrufen_does_not_start_a_1to1() {
                 .push(format!("{method} {url} {body}"));
             Ok(serde_json::json!({}))
         }
+
+        fn place_on_page(
+            &mut self,
+            conversation_id: &str,
+            _media: xbabel_core::CallStartMedia,
+        ) -> Result<(), ProviderError> {
+            self.calls
+                .borrow_mut()
+                .push(format!("page:place {conversation_id}"));
+            Ok(())
+        }
     }
 
     let (mut hub, _org, personal) = hub_with_org_and_personal_directory();
@@ -750,8 +767,8 @@ fn personal_group_anrufen_does_not_start_a_1to1() {
     assert!(placed.is_err(), "a Personal group must not start a 1:1");
     assert!(hub.call_banner().is_none());
     assert!(
-        !calls.borrow().iter().any(|line| line.contains("cpconv")),
-        "a Personal group must not post a 1:1 invitation, got {:?}",
+        calls.borrow().is_empty(),
+        "a Personal group must not place a 1:1 on the page, got {:?}",
         calls.borrow()
     );
     assert!(hub.active_stage().is_none());

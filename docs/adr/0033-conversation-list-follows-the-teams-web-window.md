@@ -23,3 +23,7 @@ The 183 days are observed, not documented by Microsoft. On 2026-12-07 the Org we
 ## Amendment 2026-12-09: the walk is not cheap
 
 Measured with `scripts/dev/frame-budget.sh`, the walk cost 450–1200 ms per page on the **Hub**'s one-second tick, and every inbox refresh started the recheck walk again: 3–7 s of frozen window every 15 s. The **Hub** still walks the Org archive, but in the background, and takes the whole walk as one result. The recheck that prunes **Conversation**s the **Provider** no longer lists runs at most every five minutes, so such a **Conversation** can stay listed up to five minutes longer. Spec: `docs/specs/network-off-the-hub-tick/spec.md`.
+
+## Amendment 2026-12-10: a hidden Personal chat comes back while unread
+
+A Personal CSA row keeps `hidden: true` after the user once hid the chat, also when a new message arrives. The web client lists such a row again while it carries `isRead: false`; a hidden row that is read stays out. The Personal **Provider** follows that: `hidden: true` hides a row only while it is not `isRead: false`. This is the Personal counterpart of the Org rule, where a hidden chat returns once its last message is newer than the hide time. Ticket: `docs/specs/conversation-list-web-parity/issues/07-personal-hidden-chat-returns-on-unread.md`.

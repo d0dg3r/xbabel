@@ -1,4 +1,5 @@
 use super::*;
+use xbabel_mail::google::GoogleApiDisabled;
 
 impl HubController {
     /// Google OAuth callback that did not arrive in time.
@@ -518,6 +519,98 @@ impl HubController {
         match self.interface_language {
             InterfaceLanguage::German => format!("{identity} ist wieder bei Google angemeldet."),
             InterfaceLanguage::English => format!("{identity} is signed in to Google again."),
+        }
+    }
+
+    /// The control on a Google **Account** card that connects its Google contacts.
+    pub fn settings_connect_address_book_label(&self) -> &'static str {
+        match self.interface_language {
+            InterfaceLanguage::German => "Adressbuch verbinden",
+            InterfaceLanguage::English => "Connect address book",
+        }
+    }
+
+    /// Name of the Google People **AddressBookSource** «Adressbuch verbinden» creates.
+    pub fn settings_google_contacts_source_name(&self) -> &'static str {
+        match self.interface_language {
+            InterfaceLanguage::German => "Google Kontakte",
+            InterfaceLanguage::English => "Google contacts",
+        }
+    }
+
+    /// Name of the Gmail **MailSource** «Mail verbinden» creates on a Google **Account**.
+    pub fn settings_gmail_source_name(&self) -> &'static str {
+        match self.interface_language {
+            InterfaceLanguage::German => "Gmail",
+            InterfaceLanguage::English => "Gmail",
+        }
+    }
+
+    /// Connecting a source of `kind` on an **Account** card failed with `error`.
+    pub fn settings_source_connect_failed(&self, kind: SourceConnectKind, error: &str) -> String {
+        match (kind, self.interface_language) {
+            (SourceConnectKind::GoogleContacts, InterfaceLanguage::German) => {
+                format!("Adressbuch nicht verbunden: {error}")
+            }
+            (SourceConnectKind::GoogleContacts, InterfaceLanguage::English) => {
+                format!("Address book not connected: {error}")
+            }
+            (
+                SourceConnectKind::OutlookMail | SourceConnectKind::Gmail,
+                InterfaceLanguage::German,
+            ) => {
+                format!("Mail nicht verbunden: {error}")
+            }
+            (
+                SourceConnectKind::OutlookMail | SourceConnectKind::Gmail,
+                InterfaceLanguage::English,
+            ) => {
+                format!("Mail not connected: {error}")
+            }
+        }
+    }
+
+    /// Google's consent came back without the permission the source needs.
+    pub fn settings_google_permission_not_granted(&self) -> &'static str {
+        match self.interface_language {
+            InterfaceLanguage::German => "Google hat die Berechtigung nicht erteilt",
+            InterfaceLanguage::English => "Google did not grant the permission",
+        }
+    }
+
+    /// The control under a source whose Google API is switched off; it opens the page
+    /// that switches it on.
+    pub fn settings_source_activation_label(&self) -> &'static str {
+        match self.interface_language {
+            InterfaceLanguage::German => "API einschalten",
+            InterfaceLanguage::English => "Switch the API on",
+        }
+    }
+
+    /// A Google consent finished, but the **Account**'s grant is no longer there.
+    pub fn settings_google_grant_missing(&self) -> &'static str {
+        match self.interface_language {
+            InterfaceLanguage::German => {
+                "Die Google-Anmeldung dieses Kontos fehlt. Melde es erneut an."
+            }
+            InterfaceLanguage::English => {
+                "This account's Google sign-in is missing. Sign it in again."
+            }
+        }
+    }
+
+    /// A Google People or Gmail source whose API is switched off in the user's own Google
+    /// Cloud project: names the API and the page that switches it on.
+    pub fn settings_google_api_disabled(&self, disabled: &GoogleApiDisabled) -> String {
+        let api = disabled.api.name();
+        let url = &disabled.activation_url;
+        match self.interface_language {
+            InterfaceLanguage::German => format!(
+                "Die {api} ist in deinem Google-Cloud-Projekt ausgeschaltet. Hier einschalten: {url}"
+            ),
+            InterfaceLanguage::English => format!(
+                "The {api} is switched off in your Google Cloud project. Switch it on here: {url}"
+            ),
         }
     }
 }

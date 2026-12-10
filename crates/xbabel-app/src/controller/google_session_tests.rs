@@ -35,6 +35,7 @@ fn hub_with_google_grant(
                 refresh_token: "1//original-refresh".into(),
                 token_endpoint: None,
                 granted_at_epoch_secs,
+                scopes: Vec::new(),
             },
             "https://www.googleapis.com/calendar/v3",
             vec![GoogleCalendarInfo {
@@ -312,6 +313,7 @@ fn hub_with_a_refusal_from_a_sync_started_before_the_sign_in_again() -> (HubCont
     hub.commit_settings_account_google_reauthentication(
         &source.account_id,
         "1//signed-in-again",
+        &[],
         REFUSED_AT + 600,
     )
     .expect("sign in again");
@@ -376,6 +378,7 @@ fn google_sign_in_offers_follow_the_configuration_order() {
                 refresh_token: "1//home-refresh".into(),
                 token_endpoint: None,
                 granted_at_epoch_secs: None,
+                scopes: Vec::new(),
             },
             "https://www.googleapis.com/calendar/v3",
             vec![GoogleCalendarInfo {
@@ -432,6 +435,7 @@ fn google_account_signed_in_again_has_no_sign_in_offer() {
     hub.commit_settings_account_google_reauthentication(
         &source.account_id,
         "1//renewed-refresh",
+        &[],
         1_765_000_100,
     )
     .expect("sign in again");

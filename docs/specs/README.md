@@ -24,7 +24,7 @@ Current specs:
 - [Teams Library Provider](teams-library-provider/spec.md)
 - [Live Teams 1:1 Calling, In-Call Companion & People Search (Wave 1)](teams-live-1to1-calling/spec.md)
 - [Teams Personal 1:1 Calling (Wave 2)](teams-personal-1to1-calling/spec.md)
-- [Teams Personal 1:1 Ring (Wave 3)](teams-personal-1to1-ring/spec.md)
+- [Teams Personal 1:1 Ring (Wave 3)](teams-personal-1to1-ring/spec.md) (`ready-for-agent`)
 - [Settings Studio & App Frame](settings-studio/spec.md)
 - [In-Tree Teams Engine (Self-Contained Codebase)](teams-engine-in-tree/spec.md)
 - [Hub Shell Layout Geometry](hub-shell-layout/spec.md)
@@ -50,7 +50,7 @@ Current specs:
 - [Today Wave 2 — RSS & News Feeds](today-news-feeds/spec.md)
 - [Teams Personal Avatars (Wave 2, Consumer Participants)](teams-personal-avatars/spec.md)
 - [Command Palette Search](command-palette-search/spec.md)
-- [Conversation List Web Parity](conversation-list-web-parity/spec.md)
+- [Conversation List Web Parity](conversation-list-web-parity/spec.md) (`needs-info`, ticket 08)
 - [Google Session Renewal](google-session-renewal/spec.md)
 - [Google Sign-In from the Notice](google-sign-in-from-the-notice/spec.md)
 - [Presence Publication to Teams Org](presence-publication/spec.md)
@@ -62,5 +62,7 @@ Current specs:
 - [Review Follow-ups after the Responsiveness Specs](review-follow-ups/spec.md)
 - [Call Tones](call-tones/spec.md) (`ready-for-agent`)
 - [Local Call Transcript with Participant Consent](local-call-transcript/spec.md)
+- [Connect Google Contacts, Gmail & Outlook Mail](connect-address-book-and-mail/spec.md)
+- [Teams Session Starts Leave the UI Side](teams-session-start-off-the-ui/spec.md) (`ready-for-agent`)
 
 See [docs/agents/issue-tracker.md](../agents/issue-tracker.md) for status conventions.
