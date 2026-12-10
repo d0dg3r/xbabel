@@ -585,3 +585,20 @@ fn joining_a_teams_meeting_returns_while_the_borrowed_window_starts() {
     fixture.tick_until_running(&personal, TeamsLaunchMode::Visible);
     assert!(fixture.hub.active_stage().is_some());
 }
+
+#[test]
+fn leaving_a_borrowed_teams_meeting_returns_while_the_windowless_session_starts() {
+    let mut fixture = ThreeAccountHub::new();
+    let personal = fixture.personal_with_a_meeting();
+    fixture.hub.join_event_meeting("meet", 11).expect("borrow");
+    fixture.release(&personal);
+    fixture.tick_until_running(&personal, TeamsLaunchMode::Visible);
+
+    let started = Instant::now();
+    fixture.hub.leave_stage().expect("leave");
+
+    assert!(started.elapsed() < Duration::from_secs(1));
+    assert_eq!(fixture.hub.session_use(&personal), SessionUse::TeamsClient);
+    fixture.release(&personal);
+    fixture.tick_until_running(&personal, TeamsLaunchMode::Headless);
+}

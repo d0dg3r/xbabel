@@ -1054,7 +1054,7 @@ impl HubController {
         } else {
             TeamsLaunchMode::Visible
         };
-        self.relaunch_teams(account_id, mode, None)?;
+        self.begin_teams_restart(account_id, mode, None)?;
         self.remember_window(account_id, TeamsWindow::Steady(remembered));
         Ok(())
     }
