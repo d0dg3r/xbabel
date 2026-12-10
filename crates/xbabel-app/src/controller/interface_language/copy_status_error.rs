@@ -55,6 +55,13 @@ impl HubController {
             (StatusErrorKind::SessionFailed, InterfaceLanguage::English) => format!(
                 "The {provider} session reported an error. Open the window or sign in again."
             ),
+            // No origin names the **Provider**; the sentence stays honest without one.
+            (StatusErrorKind::ActionFailed, InterfaceLanguage::German) => {
+                "Das hat gerade nicht geklappt. Versuche es gleich noch einmal.".to_string()
+            }
+            (StatusErrorKind::ActionFailed, InterfaceLanguage::English) => {
+                "That did not work just now. Try again in a moment.".to_string()
+            }
         }
     }
 }

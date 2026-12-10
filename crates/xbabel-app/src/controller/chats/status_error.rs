@@ -15,6 +15,8 @@ pub enum StatusErrorKind {
     SignInNeeded,
     /// The Teams page or **Session** failed for another reason: open the window or sign in again.
     SessionFailed,
+    /// A send, a **Call** or another action failed with a text the catalog does not know.
+    ActionFailed,
 }
 
 /// Which **Account** each status error came from.
@@ -59,7 +61,11 @@ impl HubController {
             let provider = self.status_error_provider(Some(account_id));
             return Some(self.status_error_sentence(StatusErrorKind::InboxFailed, &provider));
         }
-        Some(self.settings_shown_message(message))
+        if let Some(sentence) = self.catalog_shown_message(message) {
+            return Some(sentence);
+        }
+        let provider = self.status_error_provider(None);
+        Some(self.status_error_sentence(StatusErrorKind::ActionFailed, &provider))
     }
 
     /// The one-second tick writes the raw text to the log when it changes; the screen never shows it.

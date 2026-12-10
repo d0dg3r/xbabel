@@ -310,3 +310,135 @@ fn a_later_inbox_page_failure_shows_the_english_inbox_sentence_without_the_raw_t
         Some("Teams chats cannot load right now. Chats already loaded and calls stay available.")
     );
 }
+
+const RAW_SEND: &str = "chatsvc HTTP 403 for https://teams.microsoft.com/api/chatsvc/emea/v1/users/ME/conversations/19:ada@unq.gbl.spaces/messages";
+const RAW_CALL: &str = "calling agent: mixer refused the offer (code 487, subcode 540200)";
+const ACTION_FAILED_DE: &str = "Das hat gerade nicht geklappt. Versuche es gleich noch einmal.";
+const ACTION_FAILED_EN: &str = "That did not work just now. Try again in a moment.";
+
+/// Lists one direct **Conversation**; sending into it fails with a raw **Provider** text.
+struct SendFailsChat {
+    account_id: AccountId,
+}
+
+impl ChatProvider for SendFailsChat {
+    fn account_id(&self) -> &AccountId {
+        &self.account_id
+    }
+    fn session_health(&self) -> SessionHealth {
+        SessionHealth::Connected
+    }
+    fn list_conversations(&self) -> Result<Vec<ConversationSummary>, ProviderError> {
+        Ok(vec![archive_summary(
+            "teams-org",
+            ContextKind::Work,
+            "19:ada@unq.gbl.spaces",
+            "Ada Lovelace",
+            ConversationKind::Direct,
+        )])
+    }
+    fn latest_messages(&self, _: &str) -> Result<Vec<ChatLine>, ProviderError> {
+        Ok(Vec::new())
+    }
+    fn send_text(&mut self, _: &str, _: &str) -> Result<(), ProviderError> {
+        Err(ProviderError::new(RAW_SEND))
+    }
+    fn mark_read(&mut self, _: &str) -> Result<(), ProviderError> {
+        Ok(())
+    }
+}
+
+/// Every dial fails with a raw **Provider** text.
+struct DialFails {
+    account_id: AccountId,
+}
+
+impl CallProvider for DialFails {
+    fn account_id(&self) -> &AccountId {
+        &self.account_id
+    }
+    fn call_state(&self) -> Option<CallState> {
+        None
+    }
+    fn place_call(&mut self, _: &str) -> Result<(), ProviderError> {
+        Err(ProviderError::new(RAW_CALL))
+    }
+    fn place_call_with_media(
+        &mut self,
+        _: &str,
+        _: xbabel_core::CallStartMedia,
+    ) -> Result<(), ProviderError> {
+        Err(ProviderError::new(RAW_CALL))
+    }
+    fn dispatch_call_command(&mut self, _: xbabel_core::CallCommand) -> Result<(), ProviderError> {
+        Err(ProviderError::new(RAW_CALL))
+    }
+    fn answer(&mut self) -> Result<(), ProviderError> {
+        Ok(())
+    }
+    fn reject(&mut self) -> Result<(), ProviderError> {
+        Ok(())
+    }
+    fn hangup(&mut self) -> Result<(), ProviderError> {
+        Ok(())
+    }
+    fn set_muted(&mut self, _: bool) -> Result<(), ProviderError> {
+        Ok(())
+    }
+}
+
+fn teams_hub_with_one_listed_direct(language: InterfaceLanguage) -> HubController {
+    let store = SqliteHubStore::open_in_memory().expect("store");
+    let mut hub = HubController::boot(dual_teams_hub_config(), Box::new(store)).expect("boot");
+    hub.set_interface_language(language).expect("language");
+    hub.attach_chat_provider(Box::new(SendFailsChat {
+        account_id: AccountId("teams-org".into()),
+    }));
+    hub.attach_call_provider(Box::new(DialFails {
+        account_id: AccountId("teams-org".into()),
+    }));
+    hub.refresh_live_inbox();
+    hub
+}
+
+fn teams_hub_whose_send_failed(language: InterfaceLanguage) -> HubController {
+    let mut hub = teams_hub_with_one_listed_direct(language);
+    let sent = hub.send_conversation_text("19:ada@unq.gbl.spaces", "Hallo");
+    assert_eq!(sent.map_err(|err| err.message), Err(RAW_SEND.to_string()));
+    hub
+}
+
+fn teams_hub_whose_call_failed(language: InterfaceLanguage) -> HubController {
+    let mut hub = teams_hub_with_one_listed_direct(language);
+    let placed = hub.place_call("19:ada@unq.gbl.spaces");
+    assert_eq!(placed.map_err(|err| err.message), Err(RAW_CALL.to_string()));
+    hub
+}
+
+#[test]
+fn a_send_error_shows_a_german_sentence_without_the_raw_text() {
+    let hub = teams_hub_whose_send_failed(InterfaceLanguage::German);
+
+    assert_eq!(hub.shown_status_error().as_deref(), Some(ACTION_FAILED_DE));
+}
+
+#[test]
+fn a_send_error_shows_an_english_sentence_without_the_raw_text() {
+    let hub = teams_hub_whose_send_failed(InterfaceLanguage::English);
+
+    assert_eq!(hub.shown_status_error().as_deref(), Some(ACTION_FAILED_EN));
+}
+
+#[test]
+fn a_call_error_shows_a_german_sentence_without_the_raw_text() {
+    let hub = teams_hub_whose_call_failed(InterfaceLanguage::German);
+
+    assert_eq!(hub.shown_status_error().as_deref(), Some(ACTION_FAILED_DE));
+}
+
+#[test]
+fn a_call_error_shows_an_english_sentence_without_the_raw_text() {
+    let hub = teams_hub_whose_call_failed(InterfaceLanguage::English);
+
+    assert_eq!(hub.shown_status_error().as_deref(), Some(ACTION_FAILED_EN));
+}
