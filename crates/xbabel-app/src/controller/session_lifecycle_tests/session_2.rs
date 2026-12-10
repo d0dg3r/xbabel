@@ -234,6 +234,7 @@ fn a_closed_window_leaves_the_account_down_for_the_rest_of_the_run() {
     }));
     let account_id = hub.teams_session_specs()[0].account_id.clone();
     hub.apply_teams_session_probe(&account_id);
+    hub.finish_teams_session_starts();
     assert!(
         spawn.commands()[1]
             .args
@@ -582,6 +583,7 @@ fn the_next_hub_start_drops_the_settings_window() {
 
     *status.lock().expect("probe status") = TeamsProbeStatus::NeedsSignIn;
     hub.apply_teams_session_probe(&account_id);
+    hub.finish_teams_session_starts();
     assert_eq!(
         hub.teams_runtime().launch_mode(&account_id),
         Some(TeamsLaunchMode::Visible),
