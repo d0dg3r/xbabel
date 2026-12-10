@@ -4,7 +4,7 @@
 
 **Blocked by:** None (can start immediately)
 
-**Status:** ready-for-agent
+**Status:** claimed
 
 **Touches:** `crates/xbabel-teams/src/session.rs`, new sibling module in `crates/xbabel-teams/src/` if `session.rs` would pass 1200 lines
 
