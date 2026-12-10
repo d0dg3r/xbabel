@@ -164,3 +164,46 @@ fn a_backup_that_lacks_speed_dials_restores_none() {
     live.confirm_hub_backup_import().expect("confirm");
     assert!(live.config().speed_dials.is_empty());
 }
+
+#[test]
+fn a_hub_backup_keeps_the_permission_record_on_a_google_grant() {
+    use xbabel_calendar::google::{GOOGLE_CALENDAR_SCOPE, GOOGLE_CONTACTS_SCOPE};
+    let dir = tempfile::tempdir().expect("tempdir");
+    let mut hub = boot_hub(dir.path());
+    hub.add_google_calendar_sources(
+        "Google Work".into(),
+        None,
+        ContextKind::Work,
+        &GoogleOAuthSecret {
+            client_id: "gcal-client-id".into(),
+            client_secret: None,
+            refresh_token: "1//contacts-refresh".into(),
+            token_endpoint: None,
+            granted_at_epoch_secs: Some(1_765_100_000),
+            scopes: vec![
+                GOOGLE_CALENDAR_SCOPE.to_string(),
+                GOOGLE_CONTACTS_SCOPE.to_string(),
+            ],
+        },
+        "https://www.googleapis.com/calendar/v3",
+        Vec::new(),
+    )
+    .expect("google");
+    let key = google_secret_key(&hub.config().accounts[0].id);
+    hub.create_hub_backup("Reise", "correct horse", "correct horse")
+        .expect("create");
+
+    let mut restored = boot_hub(dir.path());
+    restored
+        .begin_hub_backup_import_from_list("Reise", "correct horse")
+        .expect("import");
+    restored.confirm_hub_backup_import().expect("confirm");
+
+    let stored = restored
+        .secrets()
+        .get_secret(&key)
+        .expect("read")
+        .expect("grant");
+    let grant: GoogleOAuthSecret = serde_json::from_str(&stored).expect("grant json");
+    assert!(grant.covers(GOOGLE_CONTACTS_SCOPE));
+}

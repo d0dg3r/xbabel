@@ -289,3 +289,60 @@ fn a_consent_without_the_contacts_permission_creates_nothing_and_keeps_the_grant
     assert!(hub.config().address_book_sources.is_empty());
     assert_eq!(stored_grant(&hub, &account_id), grant_before);
 }
+
+/// A Google **Account** that connected its contacts through a consent.
+fn google_hub_with_contacts() -> (HubController, AccountId) {
+    let (mut hub, account_id) = google_hub(&[GOOGLE_CALENDAR_SCOPE]);
+    hub.finish_source_connect_consent(
+        &account_id,
+        SourceConnectKind::GoogleContacts,
+        contacts_granted(),
+    )
+    .expect("connect");
+    (hub, account_id)
+}
+
+#[test]
+fn a_google_account_with_google_contacts_offers_nothing() {
+    let (hub, account_id) = google_hub_with_contacts();
+    assert_eq!(hub.source_connect_offers(&account_id), vec![]);
+}
+
+#[test]
+fn removing_google_contacts_keeps_the_grant_and_its_permission_record() {
+    let (mut hub, account_id) = google_hub_with_contacts();
+    let source_id = google_people_source(&hub, &account_id).id;
+
+    hub.arm_settings_source_removal(&source_id).expect("armed");
+    hub.commit_settings_source_removal().expect("removed");
+
+    assert!(stored_grant(&hub, &account_id).covers(GOOGLE_CONTACTS_SCOPE));
+}
+
+#[test]
+fn connecting_google_contacts_again_after_removal_needs_no_consent() {
+    let (mut hub, account_id) = google_hub_with_contacts();
+    let source_id = google_people_source(&hub, &account_id).id;
+    hub.arm_settings_source_removal(&source_id).expect("armed");
+    hub.commit_settings_source_removal().expect("removed");
+
+    assert_eq!(
+        hub.source_connect_step(&account_id, SourceConnectKind::GoogleContacts),
+        Some(SourceConnectStep::CreateNow)
+    );
+}
+
+#[test]
+fn removing_the_google_account_still_deletes_the_grant() {
+    let (mut hub, account_id) = google_hub_with_contacts();
+
+    hub.arm_settings_account_removal(&account_id).expect("armed");
+    hub.commit_settings_account_removal().expect("removed");
+
+    assert_eq!(
+        hub.secrets()
+            .get_secret(&google_secret_key(&account_id))
+            .expect("read"),
+        None
+    );
+}
