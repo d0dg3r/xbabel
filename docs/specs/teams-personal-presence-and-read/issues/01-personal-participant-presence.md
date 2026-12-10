@@ -4,7 +4,7 @@
 
 **Blocked by:** None (can start immediately)
 
-**Status:** done
+**Status:** ready-for-human
 
 - [x] Provider: a refresh posts one `getpresence` with the **Participant** MRIs of the visible Personal 1:1 **Conversation**s plus the own MRI; the body carries no token or cookie.
 - [x] Provider: `presence_for_participant` maps `availability` `Available` and `Busy` from a canned answer; an unknown value maps to Offline; a **Participant** missing from the answer stays an error, not Available.
@@ -12,6 +12,9 @@
 - [x] Provider: a refused `getpresence` returns the **Provider** error; the cached values stay.
 - [x] Hub: a Personal 1:1 row shows the **Participant** **Presence** after a refresh, and a later refresh with Busy changes it.
 - [x] **Manual:** the phone account sets Busy, then Available; the Personal row in xbabel follows within a refresh.
+- [x] Provider (live bug of 2026-12-10, see Comments): an id without the `8:` MRI prefix is left out of the `getpresence` body; with no MRI left, no `getpresence` goes out. (`crates/xbabel-teams/tests/personal_presence.rs`: `an_id_without_the_mri_prefix_is_left_out_of_the_getpresence_body`, `no_getpresence_goes_out_when_no_mri_is_left_to_ask`.)
+- [x] **Hub:** a refused `getpresence` is asked again only after the 60 s presence cadence, not on the next tick. (`controller::chats::tests::personal_presence_read::a_refused_personal_presence_request_is_asked_again_only_after_a_minute`.)
+- [ ] **Manual (re-check):** with the Personal 1:1 open in the Hub for a few minutes, DevTools on the Personal page shows `getpresence` at most about once a minute, no body entry without `8:`, and no run of 400 answers. The result is noted under `## Comments`.
 
 ## Comments
 
@@ -22,3 +25,8 @@
   - Changed on purpose: `session_lifecycle_tests/session.rs` asserted that Personal Presence is the NotResearched gate (two places). It now asserts the library Provider without an answer yet («keine Account-Presence gecacht»), still not the page bridge. In `tests/personal_list_and_gate.rs` the Presence gate tests now check that no answer is an error, the typed-gate test uses Typing, and `Presence` left the unresearched list (file shrank, ceiling row updated).
   - Open: the manual check below. Presence of a Personal group **Conversation** member is not asked (only 1:1 rows carry a **Participant** id).
 - 2026-12-10 (manual check, `teams:personal:4` with the phone account): the Personal 1:1 row shows the phone account's **Presence**; Busy on the phone and back to Available reached xbabel within a refresh, and the own Personal **Account** **Presence** shows. The user reported «1 ist ok».
+- 2026-12-10 ~18:14–18:20 live bug (xbabel's windowless Personal Chromium with DevTools; hosts, paths and keys only): xbabel posted `POST https://teams.live.com/ups/global/v1/presence/getpresence/` about once per second for minutes. Each body had two entries, and one `mri` was a bare GUID (no `8:` prefix); Teams answered 400 to almost all of them. Two faults:
+  - (a) A non-MRI id reached the body. The own-MRI paths already keep only `8:` values (`own_mri_from_csa_chats` takes the MRI of the signed-in member, never its `objectId`, and `with_my_user_id` sets it only for `8:…`), so the likely source is the Personal 1:1 **Participant** id: for an Org peer (`8:orgid:<guid>`) `direct_participant_id` and the **Hub** presence key both drop the `8:orgid:` prefix, leaving the bare objectId. Fix: `PersonalPresenceBook::refresh` sends only ids that start with `8:`; with none left (no valid own MRI either) it posts nothing, and `current_presence` stays an error. An Org peer of a Personal 1:1 therefore gets no **Presence** until a capture shows whether the consumer service answers `8:orgid:` MRIs; that is not built here.
+  - (b) A failed refresh was asked again on every tick: `request_missing_direct_presence` treated a **Participant** without a stored answer as due, and only an answer stored a time. Fix: a started ask stores the tick time in `presence_seen` (as not-live), so a refused or unanswered request waits the same 60 s as an answered one; an answer overwrites it as before. This also holds for Org.
+  - Red before green: `an_id_without_the_mri_prefix_is_left_out_of_the_getpresence_body` (left: body with the GUID, Ada and the own MRI; right: Ada and the own MRI). `no_getpresence_goes_out_when_no_mri_is_left_to_ask` (panicked «no own MRI and no Participant MRI: nothing to ask Teams»: one request went out). `a_refused_personal_presence_request_is_asked_again_only_after_a_minute` (left `(30, 60, 90)` posts over three 300 ms windows at 1_000 s, 1_059 s and 1_060 s; right `(1, 1, 2)`).
+  - Status back to `ready-for-human` for the re-check above.

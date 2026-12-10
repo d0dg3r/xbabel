@@ -225,3 +225,41 @@ fn the_own_mri_learned_from_the_listing_joins_the_getpresence_list() {
         .expect("getpresence posted");
     assert_eq!(posted.body, Some(json!([{"mri": ADA}, {"mri": ME}])));
 }
+
+/// Live 2026-12-10: a bare objectId (no `8:` prefix) in the body made Teams answer 400 to the
+/// whole `getpresence`. Only MRIs go out.
+#[test]
+fn an_id_without_the_mri_prefix_is_left_out_of_the_getpresence_body() {
+    let runtime = runtime();
+    let page = PresencePage::answering(200, json!([]));
+    let chat = personal_chat(&runtime, &page);
+
+    chat.refresh_presence(&[
+        "3f2c1e5a-0b7d-4c1e-9a55-2d0c6f1b7e42".to_owned(),
+        ADA.to_owned(),
+    ])
+    .expect("presence refresh");
+
+    assert_eq!(
+        page.requests()[0].body,
+        Some(json!([{"mri": ADA}, {"mri": ME}]))
+    );
+}
+
+#[test]
+fn no_getpresence_goes_out_when_no_mri_is_left_to_ask() {
+    let runtime = runtime();
+    let page = PresencePage::answering(400, json!({}));
+    let chat = TeamsPersonalLibraryChat::connected(AccountId("teams-personal".into()), Vec::new())
+        .with_live_page_fetch(
+            runtime.handle().clone(),
+            Arc::new(PersonalChatsvcPageFetchTransport::new(page.clone())),
+        );
+
+    let _ = chat.refresh_presence(&["3f2c1e5a-0b7d-4c1e-9a55-2d0c6f1b7e42".to_owned()]);
+
+    assert!(
+        page.requests().is_empty(),
+        "no own MRI and no Participant MRI: nothing to ask Teams"
+    );
+}

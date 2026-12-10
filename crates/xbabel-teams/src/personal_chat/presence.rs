@@ -59,6 +59,10 @@ fn presence_entry(entry: &Value) -> Option<(String, PresenceStatus)> {
     Some((mri.to_owned(), status))
 }
 
+fn is_mri(id: &str) -> bool {
+    id.starts_with("8:")
+}
+
 /// Personal **Presence** answers shared by the Chat and Presence providers of one **Account**.
 #[derive(Debug, Default)]
 pub(super) struct PersonalPresenceBook {
@@ -82,18 +86,26 @@ impl PersonalPresenceBook {
     }
 
     /// One `getpresence` for `participant_ids` plus the own MRI. A refused request keeps the
-    /// values already known.
+    /// values already known. Only MRIs (`8:…`) go out: one bare objectId made Teams answer 400
+    /// to the whole request (live 2026-12-10).
     pub(super) fn refresh(
         &self,
         runtime: &tokio::runtime::Handle,
         transport: &dyn PersonalLivePageFetchTransport,
         participant_ids: &[String],
     ) -> Result<(), ProviderError> {
-        let mut mris: Vec<String> = participant_ids.to_vec();
+        let mut mris: Vec<String> = participant_ids
+            .iter()
+            .filter(|id| is_mri(id))
+            .cloned()
+            .collect();
         if let Some(own) = self.own_mri.lock().expect("Personal-Presence").clone()
             && !mris.contains(&own)
         {
             mris.push(own);
+        }
+        if mris.is_empty() {
+            return Ok(());
         }
         let answered = transport.get_presence(runtime, &mris)?;
         let mut known = self.known.lock().expect("Personal-Presence");

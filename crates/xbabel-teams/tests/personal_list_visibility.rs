@@ -134,6 +134,9 @@ async fn personal_list_keeps_read_hidden_directs_as_the_teams_web_client_does() 
 
     assert_eq!(
         ids,
-        ["19:uni01_readhidden@thread.v2", "19:uni01_quarantined@thread.v2"]
+        [
+            "19:uni01_readhidden@thread.v2",
+            "19:uni01_quarantined@thread.v2"
+        ]
     );
 }

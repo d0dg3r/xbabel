@@ -32,6 +32,7 @@ struct PersonalPage {
     availability: Arc<Mutex<&'static str>>,
     ada_unread: Arc<Mutex<u32>>,
     ada_hidden: Arc<Mutex<bool>>,
+    presence_http_status: Arc<Mutex<u16>>,
     requests: Arc<Mutex<Vec<Request>>>,
 }
 
@@ -41,6 +42,7 @@ impl PersonalPage {
             availability: Arc::new(Mutex::new("Available")),
             ada_unread: Arc::new(Mutex::new(1)),
             ada_hidden: Arc::new(Mutex::new(false)),
+            presence_http_status: Arc::new(Mutex::new(200)),
             requests: Arc::new(Mutex::new(Vec::new())),
         }
     }
@@ -49,6 +51,13 @@ impl PersonalPage {
     fn ada_hidden_in_teams() -> Self {
         let page = Self::available();
         *page.ada_hidden.lock().unwrap() = true;
+        page
+    }
+
+    /// Teams refuses every `getpresence` (live 2026-12-10: HTTP 400).
+    fn refusing_presence() -> Self {
+        let page = Self::available();
+        *page.presence_http_status.lock().unwrap() = 400;
         page
     }
 
@@ -104,6 +113,11 @@ fn direct_row(id: &str, peer: &str, name: &str, unread: u32, hidden: bool) -> se
 impl chatsvc::messages::MessageTransport for PersonalPage {
     async fn send(&self, request: Request) -> chatsvc::Result<ApiResponse> {
         self.requests.lock().unwrap().push(request.clone());
+        let status = if request.url == GETPRESENCE {
+            *self.presence_http_status.lock().unwrap()
+        } else {
+            200
+        };
         let body = if request.url == GETPRESENCE {
             self.presence_answer(&request)
         } else if request.url == ADA_HORIZON_PUT {
@@ -132,7 +146,7 @@ impl chatsvc::messages::MessageTransport for PersonalPage {
             }]})
         };
         Ok(ApiResponse {
-            status: 200,
+            status,
             body,
             retry_after: None,
         })
@@ -306,5 +320,43 @@ fn opening_a_personal_conversation_teams_marks_hidden_sends_no_show_again_reques
         show_again_puts(&page),
         0,
         "Teams ignores the show-again PUT on Personal; it only spends the chatsvc write budget"
+    );
+}
+
+/// Run the presence ask at `clock` again and again for `window`, as the one-second tick would
+/// once the last background request has finished; return how many `getpresence` went out.
+fn getpresence_posts_while_asking(
+    hub: &mut HubController,
+    page: &PersonalPage,
+    clock: i64,
+    window: Duration,
+) -> usize {
+    hub.set_presence_clock(clock);
+    let until = Instant::now() + window;
+    while Instant::now() < until {
+        hub.request_missing_direct_presence();
+        hub.apply_background_direct_presence();
+        std::thread::sleep(Duration::from_millis(10));
+    }
+    page.getpresence_bodies().len()
+}
+
+#[test]
+fn a_refused_personal_presence_request_is_asked_again_only_after_a_minute() {
+    let runtime = runtime();
+    let page = PersonalPage::refusing_presence();
+    let (mut hub, _personal) = hub_with_live_personal(&runtime, &page);
+
+    let first_second =
+        getpresence_posts_while_asking(&mut hub, &page, 1_000, Duration::from_millis(300));
+    let next_seconds =
+        getpresence_posts_while_asking(&mut hub, &page, 1_059, Duration::from_millis(300));
+    let a_minute_later =
+        getpresence_posts_while_asking(&mut hub, &page, 1_060, Duration::from_millis(300));
+
+    assert_eq!(
+        (first_second, next_seconds, a_minute_later),
+        (1, 1, 2),
+        "a refused getpresence waits the 60 s presence cadence before it is asked again"
     );
 }
