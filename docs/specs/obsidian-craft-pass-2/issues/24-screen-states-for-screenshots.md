@@ -11,7 +11,7 @@ The fix: at startup, the app reads an optional environment variable `XBABEL_SCRE
 
 **Blocked by:** None
 
-**Status:** ready-for-agent
+**Status:** claimed
 
 **Touches:** a new controller module (e.g. `crates/xbabel-app/src/controller/screen_state.rs`), `crates/xbabel-app/src/main.rs` (one call at startup; must not grow past its ceiling, so move code out if needed)
 
