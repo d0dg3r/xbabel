@@ -6,7 +6,7 @@
 
 **Touches:** `crates/xbabel-app/src/surface/calendar_time_grid.rs` (new), `crates/xbabel-app/src/surface/mod.rs`, `crates/xbabel-app/src/surface/tests/`, `crates/xbabel-app/src/ui_calendar/week.rs`
 
-**Status:** ready-for-agent
+**Status:** claimed
 
 - [ ] Surface tests: minute → y at text size factors 1.0 and 1.25; an event of 5 minutes gets 15 minutes of height.
 - [ ] Surface tests: an event from 23:00 to 01:00 gives two parts on two days with the same **UnifiedEvent** id.
