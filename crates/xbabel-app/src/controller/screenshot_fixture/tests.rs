@@ -59,3 +59,33 @@ fn chat_open_stream_holds_a_reaction_a_quoted_reply_a_code_block_and_a_link() {
     assert_eq!(hub.open_code_blocks().len(), 1);
     assert!(lines.iter().any(|line| line.body.contains("https://example.com/")));
 }
+
+fn first_message_after_chat_open(language: InterfaceLanguage) -> String {
+    let config = HubConfig {
+        interface_language: Some(language),
+        ..org_config()
+    };
+    let mut hub = hub_with(config);
+    // The shell start resolves the saved language before it attaches the dev fixtures.
+    hub.resolve_interface_language("");
+    chat_open(&mut hub);
+    hub.open_thread().expect("open Conversation").lines[0]
+        .body
+        .clone()
+}
+
+#[test]
+fn chat_open_fixture_messages_are_english_for_an_english_hub() {
+    assert_eq!(
+        first_message_after_chat_open(InterfaceLanguage::English),
+        "Good morning! Are we still on for the Northern Lights review at ten?"
+    );
+}
+
+#[test]
+fn chat_open_fixture_messages_are_german_for_a_german_hub() {
+    assert_eq!(
+        first_message_after_chat_open(InterfaceLanguage::German),
+        "Guten Morgen! Bleibt es bei der Nordlicht-Besprechung um zehn?"
+    );
+}
