@@ -148,13 +148,19 @@ pick_seed() {
     [[ -d "${requested}" ]] && printf '%s' "${requested}"
     return 0
   fi
-  if [[ "${BRANCH}" =~ ^ticket/(.+)-[0-9]+$ || "${BRANCH}" =~ ^feat/(.+)$ ]]; then
+  # Ticket-Suffix: Nummer (01), Nummer mit Buchstabe (11b) oder review-fix.
+  local suffix='([0-9]+[a-z]?|review-fix)'
+  if [[ "${BRANCH}" =~ ^ticket/(.+)-${suffix}$ || "${BRANCH}" =~ ^feat/(.+)$ ]]; then
     slug="$(safe_name "${BASH_REMATCH[1]}")"
   fi
   [[ -n "${slug}" ]] || return 0
   shopt -s nullglob
-  for dir in "${BARE}/feat-${slug}" "${BARE}/ticket-${slug}-"[0-9]*; do
+  for dir in "${BARE}/feat-${slug}" "${BARE}/ticket-${slug}-"*; do
     [[ -d "${dir}" && "${dir}" != "${TARGET}" ]] || continue
+    # ticket-foo-bar-01 passt auf das Glob von «foo», gehört aber zum Spec «foo-bar».
+    if [[ "${dir}" == "${BARE}/ticket-${slug}-"* && ! "${dir#"${BARE}/ticket-${slug}-"}" =~ ^${suffix}$ ]]; then
+      continue
+    fi
     n="$(find "${dir}" -name '*.rlib' 2>/dev/null | wc -l)"
     if [[ "${n}" -gt "${best_n}" ]]; then
       best_n="${n}"
