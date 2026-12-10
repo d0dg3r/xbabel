@@ -1,0 +1,61 @@
+//! The dev fixtures through the **Hub**: attach as a live **Session** would, then the screen state.
+
+use super::super::*;
+use xbabel_core::MessagePart;
+use xbabel_store::SqliteHubStore;
+
+const NOW: i64 = 1_765_368_000; // 2025-12-10 12:00 UTC, a Wednesday noon.
+
+fn org_config() -> HubConfig {
+    HubConfig {
+        accounts: vec![AccountConfig {
+            id: AccountId("teams:org:1".into()),
+            display_name: "Example Corp".into(),
+            provider: ProviderKind::TeamsOrg,
+            context: ContextKind::Work,
+        }],
+        ..HubConfig::default()
+    }
+}
+
+fn hub_with(config: HubConfig) -> HubController {
+    let store = SqliteHubStore::open_in_memory().expect("store");
+    HubController::boot(config, Box::new(store)).expect("boot")
+}
+
+fn chat_open(hub: &mut HubController) {
+    hub.attach_dev_fixtures(Some("chat-open"), NOW);
+    hub.apply_named_screen_state(Some("chat-open"));
+}
+
+#[test]
+fn chat_open_shows_annas_direct_conversation_with_the_inspector_in_chats() {
+    let mut hub = hub_with(org_config());
+    chat_open(&mut hub);
+    let open = hub.open_thread().expect("open Conversation").conversation_id.clone();
+    let anna = hub
+        .visible_conversations()
+        .into_iter()
+        .find(|chat| chat.id == open)
+        .expect("open row in the list")
+        .clone();
+    assert_eq!(hub.section(), HubSection::Chats);
+    assert_eq!(
+        (anna.title.as_str(), anna.kind, anna.direct_participant_email.as_deref()),
+        ("Anna Example", ConversationKind::Direct, Some("anna@example.com"))
+    );
+    assert!(hub.context_inspector_open());
+}
+
+#[test]
+fn chat_open_stream_holds_a_reaction_a_quoted_reply_a_code_block_and_a_link() {
+    let mut hub = hub_with(org_config());
+    chat_open(&mut hub);
+    let lines = &hub.open_thread().expect("open Conversation").lines;
+    let parts: Vec<&MessagePart> = lines.iter().flat_map(|line| &line.parts).collect();
+    assert!(lines.len() >= 8, "about eight messages, got {}", lines.len());
+    assert!(parts.iter().any(|part| matches!(part, MessagePart::Reaction { .. })));
+    assert!(lines.iter().any(|line| line.body.starts_with("> ")));
+    assert_eq!(hub.open_code_blocks().len(), 1);
+    assert!(lines.iter().any(|line| line.body.contains("https://example.com/")));
+}

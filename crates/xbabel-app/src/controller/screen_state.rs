@@ -13,6 +13,9 @@ pub enum ScreenState {
     PersonenHint,
     DraftsPreview,
     Settings(SettingsArea),
+    /// Dev fixtures only: Chats with the fixture Direct **Conversation** open.
+    #[cfg(feature = "screenshot-fixtures")]
+    ChatOpen,
 }
 
 /// Every screen state with its `XBABEL_SCREEN` name.
@@ -60,12 +63,20 @@ const SCREEN_STATE_NAMES: [(ScreenState, &str); 17] = [
     ),
 ];
 
+/// Every name this build knows: the dev fixtures add theirs only in a build with them.
+fn known_screen_states() -> impl Iterator<Item = &'static (ScreenState, &'static str)> {
+    #[cfg(feature = "screenshot-fixtures")]
+    let fixtures = super::screenshot_fixture::FIXTURE_SCREEN_STATE_NAMES.iter();
+    #[cfg(not(feature = "screenshot-fixtures"))]
+    let fixtures = std::iter::empty();
+    SCREEN_STATE_NAMES.iter().chain(fixtures)
+}
+
 impl ScreenState {
     /// The `XBABEL_SCREEN` name of this state. Only the round-trip test asks for it.
     #[cfg(test)]
     pub fn name(self) -> &'static str {
-        SCREEN_STATE_NAMES
-            .iter()
+        known_screen_states()
             .find(|(state, _)| *state == self)
             .map_or("", |(_, name)| name)
     }
@@ -76,8 +87,7 @@ impl std::str::FromStr for ScreenState {
 
     /// An unknown name is an error that carries the name.
     fn from_str(name: &str) -> Result<Self, Self::Err> {
-        SCREEN_STATE_NAMES
-            .iter()
+        known_screen_states()
             .find(|(_, known)| *known == name)
             .map(|(state, _)| *state)
             .ok_or_else(|| name.to_string())
@@ -111,6 +121,8 @@ impl HubController {
             ScreenState::PersonenForm | ScreenState::PersonenHint => self.open_personen_new_entry(),
             ScreenState::DraftsPreview => self.open_first_draft(),
             ScreenState::Settings(area) => self.open_settings_area(area),
+            #[cfg(feature = "screenshot-fixtures")]
+            ScreenState::ChatOpen => self.open_fixture_chat(),
         }
     }
 

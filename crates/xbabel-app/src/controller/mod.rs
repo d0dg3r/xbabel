@@ -498,6 +498,8 @@ pub(crate) use people::neuer_chat_card::NeuerChatCardLine;
 pub(crate) use people::personen_new_entry::PersonenNewEntry;
 pub(crate) use people::{CallsPeoplePath, CallsPeopleRow, PersonenListEntry};
 mod screen_state;
+#[cfg(feature = "screenshot-fixtures")]
+mod screenshot_fixture;
 mod search;
 mod secret_presence;
 mod session_lifecycle;
