@@ -101,15 +101,19 @@ impl LiveTeamsBridge for RecordingBridge {
     fn detach_session(&mut self, _account_id: &AccountId) {}
 }
 
-/// Spawns like the recording spawner and counts the Chromium processes it was told to stop.
+/// Spawns like the recording spawner, counts the Chromium processes it was told to stop and
+/// records the DevTools port of each.
 struct StopCountingSpawner {
     inner: RecordingProcessSpawner,
     stops: Arc<AtomicUsize>,
+    stopped_ports: Arc<Mutex<Vec<u16>>>,
 }
 
 struct StopCountingChild {
     inner: Box<dyn ManagedProcess>,
     stops: Arc<AtomicUsize>,
+    debug_port: Option<u16>,
+    stopped_ports: Arc<Mutex<Vec<u16>>>,
 }
 
 impl ManagedProcess for StopCountingChild {
@@ -119,6 +123,9 @@ impl ManagedProcess for StopCountingChild {
 
     fn stop(&mut self) {
         self.stops.fetch_add(1, Ordering::SeqCst);
+        if let Some(port) = self.debug_port {
+            self.stopped_ports.lock().expect("stopped").push(port);
+        }
         self.inner.stop();
     }
 }
@@ -132,6 +139,8 @@ impl ProcessSpawner for StopCountingSpawner {
         Ok(Box::new(StopCountingChild {
             inner: self.inner.spawn(command)?,
             stops: Arc::clone(&self.stops),
+            debug_port: debug_port_of(command),
+            stopped_ports: Arc::clone(&self.stopped_ports),
         }))
     }
 }
@@ -142,6 +151,7 @@ struct ThreeAccountHub {
     accounts: Vec<AccountId>,
     spawner: RecordingProcessSpawner,
     stops: Arc<AtomicUsize>,
+    stopped_ports: Arc<Mutex<Vec<u16>>>,
     readiness: Arc<HeldReadiness>,
     _profiles: tempfile::TempDir,
 }
@@ -165,12 +175,14 @@ impl ThreeAccountHub {
         let spawner = RecordingProcessSpawner::with_binary("chromium-test");
         let readiness = Arc::new(HeldReadiness::default());
         let stops = Arc::new(AtomicUsize::new(0));
+        let stopped_ports = Arc::new(Mutex::new(Vec::new()));
         let mut manager = TeamsSessionManager::with_runtime(
             profiles.path().to_path_buf(),
             Arc::new(Mutex::new(ChromiumProfileLock::default())),
             Box::new(StopCountingSpawner {
                 inner: spawner.clone(),
                 stops: Arc::clone(&stops),
+                stopped_ports: Arc::clone(&stopped_ports),
             }),
             Duration::from_secs(5),
         );
@@ -184,6 +196,7 @@ impl ThreeAccountHub {
             accounts,
             spawner,
             stops,
+            stopped_ports,
             readiness,
             _profiles: profiles,
         }
@@ -204,12 +217,7 @@ impl ThreeAccountHub {
             .rev()
             .find(|command| spawned_for(command, &spec.partition_name))
             .expect("spawned");
-        command
-            .args
-            .iter()
-            .find_map(|arg| arg.strip_prefix("--remote-debugging-port="))
-            .and_then(|port| port.parse().ok())
-            .expect("debug port")
+        debug_port_of(&command).expect("debug port")
     }
 
     fn release(&self, account_id: &AccountId) {
@@ -264,6 +272,14 @@ impl ThreeAccountHub {
         self.hub.teams_runtime().launch_mode(account_id).is_some()
             && self.hub.has_chat_provider(account_id)
     }
+}
+
+fn debug_port_of(command: &ProcessCommand) -> Option<u16> {
+    command
+        .args
+        .iter()
+        .find_map(|arg| arg.strip_prefix("--remote-debugging-port="))
+        .and_then(|port| port.parse().ok())
 }
 
 fn spawned_for(command: &ProcessCommand, partition: &str) -> bool {
@@ -429,4 +445,33 @@ fn ending_a_teams_org_call_returns_while_the_windowless_session_starts() {
     assert!(started.elapsed() < Duration::from_secs(1));
     fixture.release(&org);
     fixture.tick_until_running(&org, TeamsLaunchMode::Headless);
+}
+
+#[test]
+fn a_teams_org_call_started_and_ended_before_either_restart_ends_windowless() {
+    let mut fixture = ThreeAccountHub::new();
+    let org = fixture.org_ready_to_call();
+    fixture.hub.place_call("ada").expect("call");
+    let visible_port = fixture.port_of(&org);
+    fixture.hub.hangup_call(&org).expect("hangup");
+
+    fixture.release(&org);
+    fixture.tick_until_running(&org, TeamsLaunchMode::Headless);
+    fixture.readiness.release(visible_port, Ok(()));
+    for _ in 0..20 {
+        std::thread::sleep(Duration::from_millis(5));
+        fixture.hub.take_teams_session_starts();
+    }
+
+    assert_eq!(
+        fixture.hub.teams_runtime().launch_mode(&org),
+        Some(TeamsLaunchMode::Headless)
+    );
+    assert!(
+        fixture
+            .stopped_ports
+            .lock()
+            .expect("stopped")
+            .contains(&visible_port)
+    );
 }
