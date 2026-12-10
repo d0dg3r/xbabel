@@ -1033,7 +1033,8 @@ impl XbabelHubView {
     }
 
     /// «Erneut anmelden» on a Google **Account**: the browser sign-in with the OAuth client
-    /// of its grant, then the **Hub** commit and a sync. A cancelled or failed sign-in keeps
+    /// of its grant, for the calendar and the permission of every Google source the
+    /// **Account** still has, then the **Hub** commit and a sync. A cancelled or failed sign-in keeps
     /// the old grant and shows why. `false` when the **Account** asks for a secret instead.
     pub(crate) fn sign_google_account_in_again(
         &mut self,
@@ -1050,7 +1051,9 @@ impl XbabelHubView {
         else {
             return false;
         };
-        let sign_in = match self.start_google_browser_sign_in(client_id, client_secret) {
+        let scopes = self.hub.settings_google_reauthentication_scopes(account_id);
+        let scopes: Vec<&str> = scopes.iter().map(String::as_str).collect();
+        let sign_in = match self.start_google_browser_consent(client_id, client_secret, &scopes) {
             Ok(sign_in) => sign_in,
             Err(shown) => {
                 self.onboarding_status = Some(onboarding_notice(shown, false));
@@ -1071,6 +1074,7 @@ impl XbabelHubView {
                         .commit_settings_account_google_reauthentication(
                             &account_id,
                             &tokens.refresh_token,
+                            &tokens.granted_scopes,
                             tokens.granted_at_epoch_secs,
                         )
                         .map_err(|err| err.to_string())

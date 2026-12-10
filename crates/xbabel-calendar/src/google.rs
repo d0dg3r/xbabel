@@ -26,6 +26,8 @@ pub const GOOGLE_CALENDAR_API_BASE: &str = "https://www.googleapis.com/calendar/
 pub const GOOGLE_CALENDAR_SCOPE: &str = "https://www.googleapis.com/auth/calendar";
 /// Read-write contacts: a Google People **AddressBookSource** reads and writes (ADR-0028).
 pub const GOOGLE_CONTACTS_SCOPE: &str = "https://www.googleapis.com/auth/contacts";
+/// Read-only Gmail: a Gmail **MailSource** never sends or deletes (ADR-0007).
+pub const GOOGLE_GMAIL_READONLY_SCOPE: &str = "https://www.googleapis.com/auth/gmail.readonly";
 
 const HTTP_TIMEOUT: Duration = Duration::from_secs(15);
 

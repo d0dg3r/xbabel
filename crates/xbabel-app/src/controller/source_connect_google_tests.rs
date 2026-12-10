@@ -391,3 +391,116 @@ fn ui_settings_runs_the_consent_the_hub_asked_for_and_main_hands_the_grant_back(
     assert!(main.contains("self.start_source_connect_consent(account_id, kind, consent, cx)"));
     assert!(main.contains(".finish_source_connect_consent(account_id, kind, consent);"));
 }
+
+#[test]
+fn reauthenticating_a_google_account_without_contacts_or_mail_asks_for_the_calendar_only() {
+    let (hub, account_id) = google_hub(&[GOOGLE_CALENDAR_SCOPE, GOOGLE_CONTACTS_SCOPE]);
+    assert_eq!(
+        hub.settings_google_reauthentication_scopes(&account_id),
+        vec![GOOGLE_CALENDAR_SCOPE.to_string()]
+    );
+}
+
+/// Adds a Gmail **MailSource** to the **Account**, as ticket 03's connect would.
+fn add_gmail_source(hub: &mut HubController, account_id: &AccountId) -> String {
+    let source_id = format!("src-gmail-{}", account_id.0);
+    hub.config.mail_sources.push(MailSourceConfig {
+        id: source_id.clone(),
+        account_id: account_id.clone(),
+        kind: MailSourceKind::Gmail,
+        context: ContextKind::Work,
+        name: "Gmail".into(),
+        enabled: true,
+        url: String::new(),
+        username: None,
+        imap_port: None,
+    });
+    source_id
+}
+
+#[test]
+fn reauthenticating_a_google_account_with_contacts_and_gmail_asks_for_all_three_permissions() {
+    let (mut hub, account_id) = google_hub_with_contacts();
+    add_gmail_source(&mut hub, &account_id);
+    assert_eq!(
+        hub.settings_google_reauthentication_scopes(&account_id),
+        vec![
+            "https://www.googleapis.com/auth/calendar".to_string(),
+            "https://www.googleapis.com/auth/contacts".to_string(),
+            "https://www.googleapis.com/auth/gmail.readonly".to_string(),
+        ]
+    );
+}
+
+#[test]
+fn reauthenticating_after_removing_gmail_no_longer_asks_for_the_gmail_permission() {
+    let (mut hub, account_id) = google_hub_with_contacts();
+    let gmail = add_gmail_source(&mut hub, &account_id);
+
+    hub.arm_settings_source_removal(&gmail).expect("armed");
+    hub.commit_settings_source_removal().expect("removed");
+
+    assert_eq!(
+        hub.settings_google_reauthentication_scopes(&account_id),
+        vec![
+            "https://www.googleapis.com/auth/calendar".to_string(),
+            "https://www.googleapis.com/auth/contacts".to_string(),
+        ]
+    );
+}
+
+#[test]
+fn a_new_reauthentication_grant_replaces_the_stored_grant_and_its_permission_record() {
+    let (mut hub, account_id) = google_hub_with_contacts();
+    add_gmail_source(&mut hub, &account_id);
+    let granted = vec![
+        "https://www.googleapis.com/auth/calendar".to_string(),
+        "https://www.googleapis.com/auth/contacts".to_string(),
+        "https://www.googleapis.com/auth/gmail.readonly".to_string(),
+    ];
+
+    hub.commit_settings_account_google_reauthentication(
+        &account_id,
+        "1//reauth-refresh",
+        &granted,
+        1_765_200_000,
+    )
+    .expect("commit");
+
+    let grant = stored_grant(&hub, &account_id);
+    assert_eq!(grant.refresh_token, "1//reauth-refresh");
+    assert_eq!(grant.granted_at_epoch_secs, Some(1_765_200_000));
+    assert_eq!(grant.scopes, granted);
+}
+
+#[test]
+fn a_new_reauthentication_grant_keeps_the_configuration_of_the_existing_sources() {
+    let (mut hub, account_id) = google_hub_with_contacts();
+    add_gmail_source(&mut hub, &account_id);
+    let config_before = hub.config().clone();
+
+    hub.commit_settings_account_google_reauthentication(
+        &account_id,
+        "1//reauth-refresh",
+        &hub.settings_google_reauthentication_scopes(&account_id),
+        1_765_200_000,
+    )
+    .expect("commit");
+
+    assert_eq!(hub.config(), &config_before);
+}
+
+#[test]
+fn ui_settings_signs_a_google_account_in_again_with_the_permissions_the_hub_returned() {
+    let accounts = include_str!("../ui_settings/accounts.rs");
+    for call in [
+        "self.hub.settings_google_reauthentication_scopes(account_id)",
+        "self.start_google_browser_consent(client_id, client_secret, &scopes)",
+        "&tokens.granted_scopes,",
+    ] {
+        assert!(
+            accounts.contains(call),
+            "ui_settings/accounts.rs does not call {call}"
+        );
+    }
+}

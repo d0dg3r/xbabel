@@ -3,7 +3,9 @@
 
 use super::hub_sync::HubSyncStart;
 use super::*;
-use xbabel_calendar::google::GOOGLE_CONTACTS_SCOPE;
+use xbabel_calendar::google::{
+    GOOGLE_CALENDAR_SCOPE, GOOGLE_CONTACTS_SCOPE, GOOGLE_GMAIL_READONLY_SCOPE,
+};
 use xbabel_core::{
     AddressBookSourceConfig, AddressBookSourceKind, MailSourceConfig, MailSourceKind,
 };
@@ -133,6 +135,19 @@ impl HubController {
             client_secret: grant.client_secret,
             scopes: vec![scope.to_string()],
         }))
+    }
+
+    /// The permissions «Neu authentifizieren» asks Google for on this **Account**: the
+    /// calendar, plus the permission of every Google source that still exists on it.
+    pub fn settings_google_reauthentication_scopes(&self, account_id: &AccountId) -> Vec<String> {
+        let mut scopes = vec![GOOGLE_CALENDAR_SCOPE.to_string()];
+        if self.has_address_book_source(account_id, AddressBookSourceKind::GooglePeople) {
+            scopes.push(GOOGLE_CONTACTS_SCOPE.to_string());
+        }
+        if self.has_mail_source(account_id, MailSourceKind::Gmail) {
+            scopes.push(GOOGLE_GMAIL_READONLY_SCOPE.to_string());
+        }
+        scopes
     }
 
     /// Creates the source of `kind` on the **Account**: switched on, in the **Account**'s
