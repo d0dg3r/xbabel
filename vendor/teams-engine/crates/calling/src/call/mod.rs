@@ -2,6 +2,7 @@ mod audio_switch;
 mod bots;
 mod commands;
 mod escalation;
+mod invite;
 mod media_ticks;
 mod peer_sdp;
 mod setup;

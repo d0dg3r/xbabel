@@ -131,33 +131,18 @@ pub struct MediaAnswer {
 }
 
 impl MediaAnswer {
-    /// The progress a provisional answer of an outgoing call reports: `Ringing`, unless
-    /// `noRingBack` says the network plays its own ringback.
+    /// The progress a provisional answer of an outgoing call reports: always `Ringing`.
+    /// `noRingBack` says the network plays its own ringback as early media, but the engine
+    /// never applies a provisional answer's SDP, so no early media reaches the user and the
+    /// app plays its own ringback.
     pub fn ring_progress(&self) -> Option<crate::control::Progress> {
-        (!self.no_ring_back).then_some(crate::control::Progress::Ringing)
+        Some(crate::control::Progress::Ringing)
     }
 }
 
-/// What an outgoing call reports as ringing. Once a provisional answer said `noRingBack`,
-/// the network plays the ringback for the rest of the call, so a later `progress`
-/// callback reports no `Ringing` either.
-#[derive(Debug, Default, Clone, Copy)]
-pub struct OutgoingRinging {
-    network_ringback: bool,
-}
-
-impl OutgoingRinging {
-    /// The progress a provisional answer reports, remembering its `noRingBack`.
-    pub fn provisional_answer(&mut self, answer: &MediaAnswer) -> Option<crate::control::Progress> {
-        self.network_ringback |= answer.no_ring_back;
-        answer.ring_progress().filter(|_| !self.network_ringback)
-    }
-
-    /// The progress a `progress` callback reports.
-    pub fn progress(&self, status: &ProgressStatus) -> Option<crate::control::Progress> {
-        (*status == ProgressStatus::Ringing && !self.network_ringback)
-            .then_some(crate::control::Progress::Ringing)
-    }
+/// The progress a `progress` callback of an outgoing call reports.
+pub fn outgoing_progress(status: &ProgressStatus) -> Option<crate::control::Progress> {
+    (*status == ProgressStatus::Ringing).then_some(crate::control::Progress::Ringing)
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]

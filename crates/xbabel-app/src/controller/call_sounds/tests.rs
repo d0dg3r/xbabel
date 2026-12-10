@@ -406,6 +406,34 @@ fn a_ringing_teams_org_call_asks_for_the_ringback_on_the_saved_speaker() {
     );
 }
 
+/// A federated callee: Teams answers with `noRingBack`, but the engine plays no early
+/// media, so the Hub plays its own ringback (bug 2026-12-10).
+#[test]
+fn a_teams_org_provisional_answer_with_no_ring_back_asks_for_the_ringback() {
+    use xbabel_teams::teams_engine::calling::CallUpdate;
+    use xbabel_teams::teams_engine::calling::trouter_events::{self, CallEvent as Callback};
+    let (mut hub, account_id, log) = listening_org_hub();
+    org_places_a_call(&mut hub, &account_id);
+    let (_, callback) = trouter_events::classify(
+        "callAgent/abc/1/call/mediaAnswer/",
+        serde_json::json!({"mediaAnswer": {"mediaContent": {"blob": "v=0\r\n"}, "noRingBack": true}}),
+    )
+    .expect("provisional answer parses");
+    let Callback::MediaAnswer(answer) = callback else {
+        panic!("not a media answer");
+    };
+    if let Some(progress) = answer.ring_progress() {
+        org_reports(&mut hub, &account_id, CallUpdate::Progress(progress));
+    }
+    assert_eq!(
+        log.borrow().as_slice(),
+        [Heard::Play(
+            CallSound::Ringback,
+            DeviceChoice::SystemDefault
+        )]
+    );
+}
+
 #[test]
 fn a_teams_org_call_that_is_still_calling_asks_for_no_sound() {
     let (mut hub, account_id, log) = listening_org_hub();
