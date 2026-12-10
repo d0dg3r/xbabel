@@ -35,6 +35,13 @@ pub struct TimeGridPart {
     pub height_px: f32,
 }
 
+/// The now line: today's day column and the current wall-clock minute as y.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct TimeGridNowLine {
+    pub day_column: usize,
+    pub y_px: f32,
+}
+
 #[derive(Debug, Clone, PartialEq)]
 pub struct TimeGrid {
     /// Wall-clock hour labels: always 00 to 23, also on daylight-saving days.
@@ -42,6 +49,8 @@ pub struct TimeGrid {
     pub parts: Vec<TimeGridPart>,
     /// Vertical scroll offset the grid opens at.
     pub opening_offset_px: f32,
+    /// Present only when today is one of the days in view.
+    pub now_line: Option<TimeGridNowLine>,
 }
 
 /// Height of one hour at the Hub text size factor.
@@ -74,9 +83,12 @@ pub fn time_grid(input: &TimeGridInput) -> TimeGrid {
             });
         }
     }
-    let opening_offset_px = match now_minute_in_view(input) {
-        Some(now_minute) => {
-            let now_y = time_grid_minute_y(now_minute, input.text_factor);
+    let now_line = now_minute_in_view(input).map(|(day_column, minute)| TimeGridNowLine {
+        day_column,
+        y_px: time_grid_minute_y(minute, input.text_factor),
+    });
+    let opening_offset_px = match now_line {
+        Some(TimeGridNowLine { y_px: now_y, .. }) => {
             let room = (time_grid_minute_y(MINUTES_PER_DAY, input.text_factor) - input.viewport_px)
                 .max(0.0);
             (now_y - input.viewport_px / 4.0).clamp(0.0, room)
@@ -87,16 +99,16 @@ pub fn time_grid(input: &TimeGridInput) -> TimeGrid {
         hour_rows: (0..24).collect(),
         parts,
         opening_offset_px,
+        now_line,
     }
 }
 
-/// Wall-clock minute of the Hub's «now» when today is one of the days in view.
-fn now_minute_in_view(input: &TimeGridInput) -> Option<u32> {
+/// Today's day column and the wall-clock minute of the Hub's «now», when today is in view.
+fn now_minute_in_view(input: &TimeGridInput) -> Option<(usize, u32)> {
     let now = input.now.with_timezone(&input.zone).naive_local();
-    if !input.days.contains(&now.date()) {
-        return None;
-    }
-    Some((now - now.date().and_hms_opt(0, 0, 0)?).num_minutes() as u32)
+    let column = input.days.iter().position(|d| *d == now.date())?;
+    let minute = (now - now.date().and_hms_opt(0, 0, 0)?).num_minutes() as u32;
+    Some((column, minute))
 }
 
 /// Wall-clock minutes of `event` on `day`, cut at local midnight.

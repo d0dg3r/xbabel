@@ -107,3 +107,17 @@ fn the_grid_opens_with_now_in_the_upper_third_when_today_is_in_view() {
         "now sits {now_in_view} px below the top of a 600 px view"
     );
 }
+
+#[test]
+fn the_now_line_sits_in_todays_column_at_the_current_minute() {
+    let monday = day(2026, 6, 15);
+    let tuesday = day(2026, 6, 16);
+    let layout = grid(&[monday, tuesday], &[], at(tuesday, 15, 0), 1.0);
+    assert_eq!(
+        layout.now_line,
+        Some(TimeGridNowLine {
+            day_column: 1,
+            y_px: 720.0
+        })
+    );
+}
