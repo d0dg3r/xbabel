@@ -1,17 +1,20 @@
 //! A Teams **Session** start as begin / pending / take. The begin acquires the profile lock,
-//! picks the port and spawns Chromium; waiting for the DevTools page target runs in the
-//! background; a later take hands over the finished start. The caller never waits for Chromium.
+//! picks the port and spawns Chromium; clearing earlier Chromium processes of the profile and
+//! waiting for the DevTools page target run in the background; a later take hands over the
+//! finished start. The caller never waits for Chromium.
 
 use std::mem;
+use std::path::PathBuf;
 use std::sync::{Arc, Mutex, MutexGuard};
 use std::thread::{self, JoinHandle};
 use std::time::Duration;
 
 use xbabel_core::cdp::wait_for_page_target;
-use xbabel_core::{AccountId, ManagedProcess, ProviderError};
+use xbabel_core::{AccountId, ManagedProcess, ProcessCommand, ProcessSpawner, ProviderError};
 
 use super::{
-    RunningTeamsSession, TeamsLaunchMode, TeamsSessionManager, TeamsSessionSpec, ensure_third_party_cookies_allowed,
+    RunningTeamsSession, TeamsLaunchMode, TeamsSessionManager, TeamsSessionSpec,
+    ensure_third_party_cookies_allowed,
 };
 
 /// Waits until a started Chromium reports a DevTools page target. Production polls DevTools;
@@ -32,6 +35,8 @@ impl TeamsSessionReadiness for DevToolsReadiness {
 
 /// The Chromium of a pending start, shared with its background part.
 enum StartChild {
+    /// The spawn waits in the background until earlier processes of the profile are gone.
+    NotYet,
     Running(Box<dyn ManagedProcess>),
     /// The start was stopped before it was taken.
     Cancelled,
@@ -52,8 +57,8 @@ pub(super) struct PendingStart {
 }
 
 impl PendingStart {
-    /// Stops the Chromium of this start without waiting for the background part. Returns the
-    /// partition whose lock it held.
+    /// Stops the Chromium of this start, now or as soon as the background part spawns it.
+    /// Never waits for the background part. Returns the partition whose lock it held.
     pub(super) fn cancel(self) -> String {
         if let StartChild::Running(mut child) =
             mem::replace(&mut *child_slot(&self.child), StartChild::Cancelled)
@@ -64,14 +69,38 @@ impl PendingStart {
     }
 }
 
-/// Waits for the page target. A Chromium that still lives after the timeout counts as
-/// started, as the synchronous start does.
+/// The spawn the background part makes after clearing earlier processes of the profile.
+struct DeferredSpawn {
+    profile_dir: PathBuf,
+    spawner: Arc<Mutex<Box<dyn ProcessSpawner>>>,
+    command: ProcessCommand,
+}
+
+/// Clears earlier processes and spawns when the begin deferred it, then waits for the page
+/// target. A Chromium that still lives after the timeout counts as started, as the
+/// synchronous start does.
 fn run_background_part(
+    deferred: Option<DeferredSpawn>,
     child: SharedChild,
     readiness: Arc<dyn TeamsSessionReadiness>,
     debug_port: u16,
     timeout: Duration,
 ) -> Result<(), ProviderError> {
+    if let Some(deferred) = deferred {
+        super::stop_orphaned_chromium(&deferred.profile_dir);
+        ensure_third_party_cookies_allowed(&deferred.profile_dir);
+        let mut spawned = deferred
+            .spawner
+            .lock()
+            .unwrap_or_else(|err| err.into_inner())
+            .spawn(&deferred.command)?;
+        let mut slot = child_slot(&child);
+        if matches!(*slot, StartChild::Cancelled) {
+            spawned.stop();
+            return Err(ProviderError::new("Teams-Start abgebrochen"));
+        }
+        *slot = StartChild::Running(spawned);
+    }
     if let Err(err) = readiness.wait_for_page(debug_port, timeout)
         && let StartChild::Running(running) = &mut *child_slot(&child)
         && running.try_exited()
@@ -107,20 +136,32 @@ impl TeamsSessionManager {
                     return Err(err);
                 }
             };
-        ensure_third_party_cookies_allowed(&profile_dir);
-        let child = match self.spawner().spawn(&command) {
-            Ok(child) => child,
-            Err(err) => {
-                self.lock().release(&partition);
-                return Err(err);
+        let (child, deferred) = if super::has_orphaned_chromium(&profile_dir) {
+            let deferred = DeferredSpawn {
+                profile_dir,
+                spawner: Arc::clone(&self.spawner),
+                command,
+            };
+            (StartChild::NotYet, Some(deferred))
+        } else {
+            ensure_third_party_cookies_allowed(&profile_dir);
+            let spawned = self.spawner().spawn(&command);
+            match spawned {
+                Ok(child) => (StartChild::Running(child), None),
+                Err(err) => {
+                    self.lock().release(&partition);
+                    return Err(err);
+                }
             }
         };
-        let child = Arc::new(Mutex::new(StartChild::Running(child)));
+        let child = Arc::new(Mutex::new(child));
         let background = {
             let child = Arc::clone(&child);
             let readiness = Arc::clone(&self.readiness);
             let timeout = self.startup_timeout;
-            thread::spawn(move || run_background_part(child, readiness, debug_port, timeout))
+            thread::spawn(move || {
+                run_background_part(deferred, child, readiness, debug_port, timeout)
+            })
         };
         self.pending_starts.insert(
             spec.account_id.clone(),

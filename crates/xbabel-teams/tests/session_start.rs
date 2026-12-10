@@ -188,3 +188,67 @@ fn a_session_start_whose_page_times_out_while_chromium_lives_counts_as_started()
 
     assert_eq!(taken, vec![(fixture.spec.account_id.clone(), Ok(port))]);
 }
+
+struct KillOnDrop(std::process::Child);
+
+impl Drop for KillOnDrop {
+    fn drop(&mut self) {
+        let _ = self.0.kill();
+        let _ = self.0.wait();
+    }
+}
+
+/// An earlier Chromium of the profile that ignores `SIGTERM`, so clearing it takes the full
+/// orphan wait before the `SIGKILL`.
+fn leftover_chromium_ignoring_term(profile: &std::path::Path) -> KillOnDrop {
+    let script = format!(
+        "trap '' TERM; exec -a 'chromium --user-data-dir={}' sleep 60",
+        profile.display()
+    );
+    let child = std::process::Command::new("bash")
+        .arg("-c")
+        .arg(script)
+        .stdin(std::process::Stdio::null())
+        .stdout(std::process::Stdio::null())
+        .stderr(std::process::Stdio::null())
+        .spawn()
+        .expect("leftover chromium");
+    KillOnDrop(child)
+}
+
+fn wait_until(limit: Duration, done: impl Fn() -> bool) {
+    let deadline = Instant::now() + limit;
+    while !done() {
+        assert!(Instant::now() < deadline, "timed out");
+        std::thread::sleep(Duration::from_millis(10));
+    }
+}
+
+#[test]
+fn a_begin_leaves_clearing_earlier_chromium_and_the_readiness_wait_to_the_background() {
+    let mut fixture = Fixture::new("orphan");
+    let profile = fixture.manager.profile_dir(&fixture.spec);
+    std::fs::create_dir_all(&profile).expect("profile");
+    let mut leftover = leftover_chromium_ignoring_term(&profile);
+    std::thread::sleep(Duration::from_millis(100));
+
+    let started = Instant::now();
+    fixture.begin();
+
+    assert!(started.elapsed() < Duration::from_secs(1));
+    assert_eq!(fixture.readiness.calls(), 0);
+    assert!(fixture.spawner.commands().is_empty());
+    wait_until(Duration::from_secs(10), || fixture.readiness.calls() == 1);
+    // The SIGKILL went out before the spawn; the kernel may take a moment to reap it.
+    let leftover = std::cell::RefCell::new(&mut leftover);
+    wait_until(Duration::from_secs(1), || {
+        leftover
+            .borrow_mut()
+            .0
+            .try_wait()
+            .expect("try_wait")
+            .is_some()
+    });
+    assert_eq!(fixture.spawner.commands().len(), 1);
+    fixture.readiness.release(Ok(()));
+}

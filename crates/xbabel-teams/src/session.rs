@@ -645,6 +645,12 @@ fn stop_orphaned_chromium(profile_dir: &Path) {
     }
 }
 
+/// Earlier Chromium processes still run on this profile. Reads `/proc` once, never waits.
+fn has_orphaned_chromium(profile_dir: &Path) -> bool {
+    let needles = profile_needles(profile_dir);
+    !needles.is_empty() && !chromium_pids_for_profile(&needles).is_empty()
+}
+
 fn profile_needles(profile_dir: &Path) -> Vec<String> {
     let mut needles = Vec::new();
     let raw = profile_dir.to_string_lossy().into_owned();
