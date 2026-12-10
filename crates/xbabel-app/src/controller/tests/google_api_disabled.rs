@@ -130,3 +130,40 @@ fn a_gmail_source_with_the_gmail_api_switched_off_names_it_in_german() {
         ))
     );
 }
+
+#[test]
+fn a_gmail_source_with_the_gmail_api_switched_off_names_it_in_english() {
+    let base = google_refusing("gmail.googleapis.com", GMAIL_ACTIVATION);
+    let mut hub = google_hub("en", Vec::new(), vec![gmail_source(base)]);
+    sync(&mut hub);
+    assert_eq!(
+        hub.settings_mail_source_status("mail-gmail"),
+        Some(format!(
+            "The Gmail API is switched off in your Google Cloud project. Switch it on here: {GMAIL_ACTIVATION}"
+        ))
+    );
+}
+
+#[test]
+fn a_google_people_source_with_the_people_api_switched_off_names_it_in_the_sync_notice() {
+    let base = google_refusing("people.googleapis.com", PEOPLE_ACTIVATION);
+    let mut hub = google_hub("de", vec![people_source(base)], Vec::new());
+    assert_eq!(
+        sync(&mut hub),
+        Some(format!(
+            "Mail-Sync: Die People API ist in deinem Google-Cloud-Projekt ausgeschaltet. Hier einschalten: {PEOPLE_ACTIVATION} (Google Kontakte)"
+        ))
+    );
+}
+
+#[test]
+fn an_english_google_people_source_with_the_people_api_switched_off_names_it_in_the_sync_notice() {
+    let base = google_refusing("people.googleapis.com", PEOPLE_ACTIVATION);
+    let mut hub = google_hub("en", vec![people_source(base)], Vec::new());
+    assert_eq!(
+        sync(&mut hub),
+        Some(format!(
+            "Mail sync: The People API is switched off in your Google Cloud project. Switch it on here: {PEOPLE_ACTIVATION} (Google Kontakte)"
+        ))
+    );
+}
