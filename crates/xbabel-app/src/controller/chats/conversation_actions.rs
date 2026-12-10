@@ -126,7 +126,7 @@ impl HubController {
         }
     }
 
-    #[cfg(test)]
+    /// The Hub tick passes the time; a stale **Presence** is asked again from it.
     pub fn set_presence_clock(&mut self, now_epoch_secs: i64) {
         self.presence_clock = now_epoch_secs;
     }

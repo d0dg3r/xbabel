@@ -14,16 +14,20 @@ use serde_json::{Value, json};
 use session::{Method, Request};
 use xbabel_core::{
     AccountId, ChannelSummary, ChatLine, ChatProvider, ContextKind, ConversationKind,
-    ConversationSummary, DirectoryPerson, Participant, PresenceProvider, PresenceStatus,
-    ProviderError, ProviderErrorKind, ReadReceipt, ScheduledMessage, SessionHealth, TypingHint,
+    ConversationSummary, DirectoryPerson, Participant, PresenceStatus, ProviderError,
+    ProviderErrorKind, ReadReceipt, ScheduledMessage, SessionHealth, TypingHint,
 };
 
 use crate::org_chat::{chat_line_from_message, last_message_epochs, run_on_runtime};
 
 mod personal_message;
+mod presence;
 mod profiles;
 
-use personal_message::summaries_from_csa_chats;
+pub use presence::TeamsPersonalLibraryPresence;
+use presence::{PersonalPresenceBook, fetch_personal_presence};
+
+use personal_message::{own_mri_from_csa_chats, summaries_from_csa_chats};
 
 /// Live Personal `teams.live.com` page-fetch seam for [`TeamsPersonalLibraryChat`].
 pub trait PersonalLivePageFetchTransport: Send + Sync {
@@ -55,13 +59,12 @@ pub trait PersonalLivePageFetchTransport: Send + Sync {
         display_name: &str,
     ) -> Result<String, ProviderError>;
 
-    fn lookup_participant_presence(
+    /// One consumer `getpresence` for `mris`, mapped per answered MRI.
+    fn get_presence(
         &self,
-        _runtime: &tokio::runtime::Handle,
-        _participant_id: &str,
-    ) -> Result<PresenceStatus, ProviderError> {
-        Err(personal_not_researched(PersonalOperation::Presence))
-    }
+        runtime: &tokio::runtime::Handle,
+        mris: &[String],
+    ) -> Result<Vec<(String, PresenceStatus)>, ProviderError>;
 
     fn fetch_media_bytes(
         &self,
@@ -147,6 +150,17 @@ where
         let display_name = display_name.to_owned();
         run_on_runtime(runtime, move || async move {
             send_personal_text(transport, &conversation_id, &text, &display_name).await
+        })
+    }
+
+    fn get_presence(
+        &self,
+        runtime: &tokio::runtime::Handle,
+        mris: &[String],
+    ) -> Result<Vec<(String, PresenceStatus)>, ProviderError> {
+        let (transport, mris) = (self.transport.clone(), mris.to_vec());
+        run_on_runtime(runtime, move || async move {
+            fetch_personal_presence(&transport, &mris).await
         })
     }
 
@@ -246,25 +260,14 @@ impl PersonalLivePageFetchTransport for PersonalSessionPageFetchTransport {
         })
     }
 
-    fn lookup_participant_presence(
+    fn get_presence(
         &self,
         runtime: &tokio::runtime::Handle,
-        participant_id: &str,
-    ) -> Result<PresenceStatus, ProviderError> {
-        let session = self.session.clone();
-        let participant_id = participant_id.to_owned();
+        mris: &[String],
+    ) -> Result<Vec<(String, PresenceStatus)>, ProviderError> {
+        let (session, mris) = (self.session.clone(), mris.to_vec());
         run_on_runtime(runtime, move || async move {
-            let status = chatsvc::PresenceService::with_transport(
-                chatsvc::cards::SessionCardTransport::new(&session),
-            )
-            .status(&participant_id)
-            .await
-            .map_err(|err| ProviderError::new(err.to_string()))?;
-            crate::org_presence::map_service_presence(
-                &status.availability,
-                status.activity.as_deref(),
-            )
-            .ok_or_else(|| ProviderError::new("unbekannte Presence-Antwort"))
+            fetch_personal_presence(&PersonalCookieTransport::new(&session), &mris).await
         })
     }
 
@@ -451,6 +454,8 @@ fn directory_person_from_personal_profile(
 pub struct PersonalConversationListing {
     pub conversations: Vec<ConversationSummary>,
     pub last_message_epochs: HashMap<String, i64>,
+    /// The signed-in **Account**'s own MRI when a row names it.
+    pub own_mri: Option<String>,
 }
 
 /// Fetch Personal CSA updates and map stored Conversation kinds to Hub summaries.
@@ -485,6 +490,7 @@ async fn list_personal_conversation_listing<T: MessageTransport>(
     Ok(PersonalConversationListing {
         conversations,
         last_message_epochs: last_message_epochs(rows).collect(),
+        own_mri: own_mri_from_csa_chats(rows),
     })
 }
 
@@ -583,7 +589,7 @@ pub struct TeamsPersonalLibraryChat {
     last_message_epochs: Arc<Mutex<HashMap<String, i64>>>,
     background_inbox: Arc<PersonalBackgroundInbox>,
     background_directory: Arc<PersonalBackgroundDirectory>,
-    background_presence: Arc<PersonalBackgroundPresence>,
+    presence_book: Arc<PersonalPresenceBook>,
     background_media: Arc<PersonalBackgroundMedia>,
 }
 
@@ -614,12 +620,6 @@ impl Default for PersonalBackgroundDirectory {
             result: Mutex::new(None),
         }
     }
-}
-
-#[derive(Debug, Default)]
-struct PersonalBackgroundPresence {
-    result: Mutex<Vec<(String, PresenceStatus)>>,
-    inflight: Mutex<HashSet<String>>,
 }
 
 type FetchedMediaEntry = (String, Result<Vec<u8>, String>);
@@ -663,7 +663,7 @@ impl TeamsPersonalLibraryChat {
             last_message_epochs: Arc::default(),
             background_inbox: Arc::new(PersonalBackgroundInbox::default()),
             background_directory: Arc::new(PersonalBackgroundDirectory::default()),
-            background_presence: Arc::new(PersonalBackgroundPresence::default()),
+            presence_book: Arc::default(),
             background_media: Arc::new(PersonalBackgroundMedia::default()),
         }
     }
@@ -736,7 +736,28 @@ impl TeamsPersonalLibraryChat {
     /// Local user id used when opening a **DirectoryPerson**.
     pub fn with_my_user_id(mut self, my_user_id: impl Into<String>) -> Self {
         self.my_user_id = my_user_id.into();
+        if self.my_user_id.starts_with("8:") {
+            self.presence_book.set_own_mri(&self.my_user_id);
+        }
         self
+    }
+
+    /// One `getpresence` for `participant_ids` plus the own MRI; waits for the page.
+    pub fn refresh_presence(&self, participant_ids: &[String]) -> Result<(), ProviderError> {
+        let live = self
+            .live_page_fetch
+            .as_ref()
+            .ok_or_else(|| ProviderError::new("keine Personal-Session für Presence"))?;
+        self.presence_book
+            .refresh(&live.runtime, live.transport.as_ref(), participant_ids)
+    }
+
+    /// The Personal Presence provider of this **Account**, reading the same answers.
+    pub fn presence(&self) -> TeamsPersonalLibraryPresence {
+        TeamsPersonalLibraryPresence::sharing(
+            self.account_id.clone(),
+            Arc::clone(&self.presence_book),
+        )
     }
 }
 
@@ -798,49 +819,22 @@ impl ChatProvider for TeamsPersonalLibraryChat {
     }
 
     fn begin_direct_presence(&self, participant_id: &str) -> bool {
+        self.begin_direct_presences(&[participant_id.to_owned()])
+    }
+
+    fn begin_direct_presences(&self, participant_ids: &[String]) -> bool {
         let Some(live) = &self.live_page_fetch else {
             return false;
         };
-        {
-            let mut inflight = self
-                .background_presence
-                .inflight
-                .lock()
-                .expect("Personal-Presence");
-            if !inflight.insert(participant_id.to_owned()) {
-                return true;
-            }
-        }
-        let transport = Arc::clone(&live.transport);
-        let runtime = live.runtime.clone();
-        let participant_id = participant_id.to_owned();
-        let background = Arc::clone(&self.background_presence);
-        std::thread::spawn(move || {
-            let found = transport.lookup_participant_presence(&runtime, &participant_id);
-            let mut inflight = background.inflight.lock().expect("Personal-Presence");
-            match found {
-                Ok(presence) => {
-                    inflight.remove(&participant_id);
-                    background
-                        .result
-                        .lock()
-                        .expect("Personal-Presence")
-                        .push((participant_id, presence));
-                }
-                Err(_) => {
-                    inflight.remove(&participant_id);
-                }
-            }
-        });
-        true
+        self.presence_book.begin(
+            live.runtime.clone(),
+            Arc::clone(&live.transport),
+            participant_ids,
+        )
     }
 
     fn take_direct_presence(&self) -> Option<(String, PresenceStatus)> {
-        self.background_presence
-            .result
-            .lock()
-            .expect("Personal-Presence")
-            .pop()
+        self.presence_book.take_fresh()
     }
 
     fn begin_background_inbox_refresh(&self) -> bool {
@@ -855,12 +849,14 @@ impl ChatProvider for TeamsPersonalLibraryChat {
         let account_id = self.account_id.clone();
         let signed_in_mri = self.my_user_id.clone();
         let epochs = Arc::clone(&self.last_message_epochs);
+        let presence_book = Arc::clone(&self.presence_book);
         let background = Arc::clone(&self.background_inbox);
         std::thread::spawn(move || {
             let listed = transport.list_conversations(&runtime, &account_id, &signed_in_mri);
             let stored = match listed {
                 Ok(listing) => {
                     *epochs.lock().expect("Personal-Aktivität") = listing.last_message_epochs;
+                    presence_book.learn_own_mri(listing.own_mri.as_deref());
                     Ok(listing.conversations)
                 }
                 Err(err) => Err(err.message),
@@ -901,6 +897,7 @@ impl ChatProvider for TeamsPersonalLibraryChat {
             )?;
             *self.last_message_epochs.lock().expect("Personal-Aktivität") =
                 listing.last_message_epochs;
+            self.presence_book.learn_own_mri(listing.own_mri.as_deref());
             return Ok(listing.conversations);
         }
         Ok(self.conversations.clone())
@@ -1128,48 +1125,6 @@ impl ChatProvider for TeamsPersonalLibraryChat {
         _scheduled_message_id: &str,
     ) -> Result<(), ProviderError> {
         Err(personal_surface_not_researched("scheduled_message"))
-    }
-}
-
-/// Personal Presence always fails until a capture marks the route researched.
-#[derive(Debug, Clone)]
-pub struct TeamsPersonalLibraryPresence {
-    account_id: AccountId,
-    account_presence: Option<PresenceStatus>,
-}
-
-impl TeamsPersonalLibraryPresence {
-    pub fn new(account_id: AccountId) -> Self {
-        Self {
-            account_id,
-            account_presence: None,
-        }
-    }
-
-    /// Personal Account Presence already mapped from chatsvc.
-    pub fn connected(account_id: AccountId, status: PresenceStatus) -> Self {
-        Self {
-            account_id,
-            account_presence: Some(status),
-        }
-    }
-}
-
-impl PresenceProvider for TeamsPersonalLibraryPresence {
-    fn account_id(&self) -> &AccountId {
-        &self.account_id
-    }
-
-    fn current_presence(&self) -> Result<PresenceStatus, ProviderError> {
-        self.account_presence
-            .ok_or_else(|| personal_not_researched(PersonalOperation::Presence))
-    }
-
-    fn presence_for_participant(
-        &self,
-        _participant_id: &str,
-    ) -> Result<PresenceStatus, ProviderError> {
-        Err(personal_not_researched(PersonalOperation::Presence))
     }
 }
 

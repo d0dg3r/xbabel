@@ -1,0 +1,227 @@
+//! Teams Personal **Presence** from the consumer presence service on `teams.live.com`
+//! (`getpresence`), through the Personal page fetch. No browser, no tokens.
+
+use std::sync::{Arc, Mutex};
+
+use chatsvc::Result as ChatResult;
+use chatsvc::messages::MessageTransport;
+use serde_json::{Value, json};
+use session::{ApiResponse, Method, Request};
+use xbabel_core::{AccountId, ChatProvider, PresenceProvider, PresenceStatus};
+use xbabel_teams::personal_chat::{PersonalChatsvcPageFetchTransport, TeamsPersonalLibraryChat};
+
+const ME: &str = "8:live:joe";
+const ADA: &str = "8:live:ada";
+const BOB: &str = "8:live:bob";
+const GETPRESENCE: &str = "https://teams.live.com/ups/global/v1/presence/getpresence/";
+
+/// Fake Personal page: answers `getpresence` with the scripted status and body.
+#[derive(Clone)]
+struct PresencePage {
+    answer: Arc<Mutex<(u16, Value)>>,
+    requests: Arc<Mutex<Vec<Request>>>,
+}
+
+impl PresencePage {
+    fn answering(status: u16, body: Value) -> Self {
+        Self {
+            answer: Arc::new(Mutex::new((status, body))),
+            requests: Arc::new(Mutex::new(Vec::new())),
+        }
+    }
+
+    fn requests(&self) -> Vec<Request> {
+        self.requests.lock().unwrap().clone()
+    }
+}
+
+impl MessageTransport for PresencePage {
+    async fn send(&self, request: Request) -> ChatResult<ApiResponse> {
+        let listing = request.url.contains("/api/csa/");
+        self.requests.lock().unwrap().push(request);
+        let (status, body) = if listing {
+            (200, one_direct_with_ada())
+        } else {
+            self.answer.lock().unwrap().clone()
+        };
+        Ok(ApiResponse {
+            status,
+            body,
+            retry_after: None,
+        })
+    }
+}
+
+/// CSA listing: one Direct with Ada whose last message the signed-in **Account** wrote.
+fn one_direct_with_ada() -> Value {
+    json!({
+        "chats": [{
+            "id": "19:ada_joe@unq.gbl.spaces",
+            "isOneOnOne": true,
+            "title": "",
+            "isLastMessageFromMe": true,
+            "lastMessage": {
+                "content": "hi",
+                "from": format!("https://teams.live.com/api/chatsvc/consumer/v1/users/ME/contacts/{ME}")
+            },
+            "members": [{"mri": ADA, "friendlyName": "Ada"}, {"mri": ME, "friendlyName": "Joe"}]
+        }],
+        "teams": [],
+        "metadata": {"syncToken": "x"}
+    })
+}
+
+fn runtime() -> tokio::runtime::Runtime {
+    tokio::runtime::Builder::new_multi_thread()
+        .enable_all()
+        .build()
+        .expect("tokio runtime")
+}
+
+fn personal_chat(
+    runtime: &tokio::runtime::Runtime,
+    page: &PresencePage,
+) -> TeamsPersonalLibraryChat {
+    TeamsPersonalLibraryChat::connected(AccountId("teams-personal".into()), Vec::new())
+        .with_my_user_id(ME)
+        .with_live_page_fetch(
+            runtime.handle().clone(),
+            Arc::new(PersonalChatsvcPageFetchTransport::new(page.clone())),
+        )
+}
+
+#[test]
+fn a_presence_refresh_posts_one_getpresence_with_the_participants_and_the_own_mri() {
+    let runtime = runtime();
+    let page = PresencePage::answering(200, json!([]));
+    let chat = personal_chat(&runtime, &page);
+
+    chat.refresh_presence(&[ADA.to_owned(), BOB.to_owned()])
+        .expect("presence refresh");
+
+    let requests = page.requests();
+    assert_eq!(requests.len(), 1, "one getpresence for the whole list");
+    assert_eq!(requests[0].method, Method::Post);
+    assert_eq!(requests[0].url, GETPRESENCE);
+    assert_eq!(
+        requests[0].body,
+        Some(json!([{"mri": ADA}, {"mri": BOB}, {"mri": ME}]))
+    );
+    assert!(
+        requests[0].headers.is_empty(),
+        "no token or cookie leaves Rust; the page adds them"
+    );
+}
+
+/// A captured-shape `getpresence` entry (no etag kept).
+fn entry(mri: &str, availability: &str) -> Value {
+    json!({
+        "mri": mri,
+        "presence": {"availability": availability, "activity": availability, "deviceType": "Mobile"},
+        "etagMatch": false,
+        "status": 20000
+    })
+}
+
+#[test]
+fn participant_presence_maps_available_and_busy_from_the_getpresence_answer() {
+    let runtime = runtime();
+    let page = PresencePage::answering(200, json!([entry(ADA, "Available"), entry(BOB, "Busy")]));
+    let chat = personal_chat(&runtime, &page);
+
+    chat.refresh_presence(&[ADA.to_owned(), BOB.to_owned()])
+        .expect("presence refresh");
+
+    let presence = chat.presence();
+    assert_eq!(
+        presence.presence_for_participant(ADA),
+        Ok(PresenceStatus::Available)
+    );
+    assert_eq!(
+        presence.presence_for_participant(BOB),
+        Ok(PresenceStatus::Busy)
+    );
+}
+
+#[test]
+fn an_availability_the_hub_does_not_know_maps_to_offline() {
+    let runtime = runtime();
+    let page = PresencePage::answering(200, json!([entry(ADA, "Wandering")]));
+    let chat = personal_chat(&runtime, &page);
+
+    chat.refresh_presence(&[ADA.to_owned()])
+        .expect("presence refresh");
+
+    assert_eq!(
+        chat.presence().presence_for_participant(ADA),
+        Ok(PresenceStatus::Offline)
+    );
+}
+
+#[test]
+fn a_participant_missing_from_the_answer_stays_an_error_not_available() {
+    let runtime = runtime();
+    let page = PresencePage::answering(200, json!([entry(ADA, "Available")]));
+    let chat = personal_chat(&runtime, &page);
+
+    chat.refresh_presence(&[ADA.to_owned(), BOB.to_owned()])
+        .expect("presence refresh");
+
+    chat.presence()
+        .presence_for_participant(BOB)
+        .expect_err("no answer for Bob is no Presence for Bob");
+}
+
+#[test]
+fn current_presence_is_the_own_mri_from_the_same_answer() {
+    let runtime = runtime();
+    let page = PresencePage::answering(200, json!([entry(ADA, "Available"), entry(ME, "Busy")]));
+    let chat = personal_chat(&runtime, &page);
+
+    chat.refresh_presence(&[ADA.to_owned()])
+        .expect("presence refresh");
+
+    assert_eq!(chat.presence().current_presence(), Ok(PresenceStatus::Busy));
+}
+
+#[test]
+fn a_refused_getpresence_returns_the_provider_error_and_keeps_the_known_values() {
+    let runtime = runtime();
+    let page = PresencePage::answering(200, json!([entry(ADA, "Busy")]));
+    let chat = personal_chat(&runtime, &page);
+    chat.refresh_presence(&[ADA.to_owned()])
+        .expect("first presence refresh");
+    *page.answer.lock().unwrap() = (403, json!({}));
+
+    let err = chat
+        .refresh_presence(&[ADA.to_owned()])
+        .expect_err("a refused getpresence is an error");
+
+    assert_eq!(err.message, "Personal presence failed (HTTP 403)");
+    assert_eq!(
+        chat.presence().presence_for_participant(ADA),
+        Ok(PresenceStatus::Busy)
+    );
+}
+
+#[test]
+fn the_own_mri_learned_from_the_listing_joins_the_getpresence_list() {
+    let runtime = runtime();
+    let page = PresencePage::answering(200, json!([]));
+    let chat = TeamsPersonalLibraryChat::connected(AccountId("teams-personal".into()), Vec::new())
+        .with_live_page_fetch(
+            runtime.handle().clone(),
+            Arc::new(PersonalChatsvcPageFetchTransport::new(page.clone())),
+        );
+    chat.list_conversations().expect("Personal listing");
+
+    chat.refresh_presence(&[ADA.to_owned()])
+        .expect("presence refresh");
+
+    let posted = page
+        .requests()
+        .into_iter()
+        .find(|request| request.url == GETPRESENCE)
+        .expect("getpresence posted");
+    assert_eq!(posted.body, Some(json!([{"mri": ADA}, {"mri": ME}])));
+}

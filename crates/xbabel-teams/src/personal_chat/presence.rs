@@ -1,0 +1,200 @@
+//! Personal **Presence** from the consumer presence service on `teams.live.com`.
+//!
+//! One `getpresence` POST carries the **Participant** MRIs plus the own MRI. The answer fills a
+//! book that the Personal Chat provider (rows, header) and the Personal Presence provider
+//! (own **Account**) share. SkypeToken and cookies stay in the page (page fetch).
+
+use std::collections::HashMap;
+use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::{Arc, Mutex};
+
+use chatsvc::messages::MessageTransport;
+use chatsvc::personal::{PRESENCE_GET, PersonalOperation, PersonalProtocol};
+use serde_json::{Value, json};
+use session::{Method, Request};
+use xbabel_core::{AccountId, PresenceProvider, PresenceStatus, ProviderError};
+
+use super::PersonalLivePageFetchTransport;
+
+/// Post one `getpresence` for `mris` and map each answered entry to a **Presence**.
+/// An `availability` the Hub does not know maps to Offline.
+pub(super) async fn fetch_personal_presence<T: MessageTransport>(
+    transport: &T,
+    mris: &[String],
+) -> Result<Vec<(String, PresenceStatus)>, ProviderError> {
+    PersonalProtocol::new()
+        .ensure_researched(PersonalOperation::Presence)
+        .map_err(|err| ProviderError::new(err.to_string()))?;
+    let body = Value::Array(mris.iter().map(|mri| json!({ "mri": mri })).collect());
+    let answer = transport
+        .send(Request::with_body(
+            Method::Post,
+            PRESENCE_GET.to_owned(),
+            body,
+        ))
+        .await
+        .map_err(|err| ProviderError::new(err.to_string()))?;
+    if !answer.is_success() {
+        return Err(ProviderError::new(format!(
+            "Personal presence failed (HTTP {})",
+            answer.status
+        )));
+    }
+    Ok(answer
+        .body
+        .as_array()
+        .into_iter()
+        .flatten()
+        .filter_map(presence_entry)
+        .collect())
+}
+
+fn presence_entry(entry: &Value) -> Option<(String, PresenceStatus)> {
+    let mri = entry.get("mri")?.as_str()?;
+    let presence = entry.get("presence")?;
+    let availability = presence.get("availability")?.as_str()?;
+    let activity = presence.get("activity").and_then(Value::as_str);
+    let status = crate::org_presence::map_service_presence(availability, activity)
+        .unwrap_or(PresenceStatus::Offline);
+    Some((mri.to_owned(), status))
+}
+
+/// Personal **Presence** answers shared by the Chat and Presence providers of one **Account**.
+#[derive(Debug, Default)]
+pub(super) struct PersonalPresenceBook {
+    own_mri: Mutex<Option<String>>,
+    known: Mutex<HashMap<String, PresenceStatus>>,
+    fresh: Mutex<Vec<(String, PresenceStatus)>>,
+    running: AtomicBool,
+}
+
+impl PersonalPresenceBook {
+    pub(super) fn set_own_mri(&self, mri: &str) {
+        *self.own_mri.lock().expect("Personal-Presence") = Some(mri.to_owned());
+    }
+
+    /// Keep the own MRI a listing found, unless one is already known.
+    pub(super) fn learn_own_mri(&self, mri: Option<&str>) {
+        let mut own = self.own_mri.lock().expect("Personal-Presence");
+        if own.is_none() {
+            *own = mri.map(str::to_owned);
+        }
+    }
+
+    /// One `getpresence` for `participant_ids` plus the own MRI. A refused request keeps the
+    /// values already known.
+    pub(super) fn refresh(
+        &self,
+        runtime: &tokio::runtime::Handle,
+        transport: &dyn PersonalLivePageFetchTransport,
+        participant_ids: &[String],
+    ) -> Result<(), ProviderError> {
+        let mut mris: Vec<String> = participant_ids.to_vec();
+        if let Some(own) = self.own_mri.lock().expect("Personal-Presence").clone()
+            && !mris.contains(&own)
+        {
+            mris.push(own);
+        }
+        let answered = transport.get_presence(runtime, &mris)?;
+        let mut known = self.known.lock().expect("Personal-Presence");
+        let mut fresh = self.fresh.lock().expect("Personal-Presence");
+        for (mri, status) in answered {
+            if participant_ids.contains(&mri) {
+                fresh.push((mri.clone(), status));
+            }
+            known.insert(mri, status);
+        }
+        Ok(())
+    }
+
+    /// Run `refresh` in the background unless one already runs. Never waits.
+    pub(super) fn begin(
+        self: &Arc<Self>,
+        runtime: tokio::runtime::Handle,
+        transport: Arc<dyn PersonalLivePageFetchTransport>,
+        participant_ids: &[String],
+    ) -> bool {
+        if self.running.swap(true, Ordering::AcqRel) {
+            return true;
+        }
+        let book = Arc::clone(self);
+        let participant_ids = participant_ids.to_vec();
+        std::thread::spawn(move || {
+            let _ = book.refresh(&runtime, transport.as_ref(), &participant_ids);
+            book.running.store(false, Ordering::Release);
+        });
+        true
+    }
+
+    pub(super) fn take_fresh(&self) -> Option<(String, PresenceStatus)> {
+        self.fresh.lock().expect("Personal-Presence").pop()
+    }
+
+    fn participant(&self, participant_id: &str) -> Option<PresenceStatus> {
+        self.known
+            .lock()
+            .expect("Personal-Presence")
+            .get(participant_id)
+            .copied()
+    }
+
+    fn own(&self) -> Option<PresenceStatus> {
+        let own = self.own_mri.lock().expect("Personal-Presence").clone()?;
+        self.participant(&own)
+    }
+}
+
+/// Personal **Account** and **Participant** **Presence** read from the shared book.
+#[derive(Debug, Clone)]
+pub struct TeamsPersonalLibraryPresence {
+    account_id: AccountId,
+    account_presence: Option<PresenceStatus>,
+    book: Arc<PersonalPresenceBook>,
+}
+
+impl TeamsPersonalLibraryPresence {
+    pub fn new(account_id: AccountId) -> Self {
+        Self {
+            account_id,
+            account_presence: None,
+            book: Arc::default(),
+        }
+    }
+
+    /// Personal Account Presence already mapped from chatsvc.
+    pub fn connected(account_id: AccountId, status: PresenceStatus) -> Self {
+        Self {
+            account_presence: Some(status),
+            ..Self::new(account_id)
+        }
+    }
+
+    pub(super) fn sharing(account_id: AccountId, book: Arc<PersonalPresenceBook>) -> Self {
+        Self {
+            account_id,
+            account_presence: None,
+            book,
+        }
+    }
+}
+
+impl PresenceProvider for TeamsPersonalLibraryPresence {
+    fn account_id(&self) -> &AccountId {
+        &self.account_id
+    }
+
+    fn current_presence(&self) -> Result<PresenceStatus, ProviderError> {
+        self.account_presence
+            .or_else(|| self.book.own())
+            .ok_or_else(|| ProviderError::new("keine Account-Presence gecacht"))
+    }
+
+    fn presence_for_participant(
+        &self,
+        participant_id: &str,
+    ) -> Result<PresenceStatus, ProviderError> {
+        self.book
+            .participant(participant_id)
+            .ok_or_else(|| ProviderError::new("keine Participant-Presence gecacht"))
+    }
+}

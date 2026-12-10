@@ -266,13 +266,21 @@ impl HubController {
                 due.then_some(key)
             })
             .collect();
+        let mut by_account: Vec<(AccountId, Vec<String>)> = Vec::new();
         for (account_id, participant_id) in asks {
+            match by_account.iter_mut().find(|(id, _)| id == &account_id) {
+                Some((_, ids)) if !ids.contains(&participant_id) => ids.push(participant_id),
+                Some(_) => {}
+                None => by_account.push((account_id, vec![participant_id])),
+            }
+        }
+        for (account_id, participant_ids) in by_account {
             if let Some(provider) = self
                 .chat_providers
                 .iter()
                 .find(|provider| provider.account_id() == &account_id)
             {
-                let _ = provider.begin_direct_presence(&participant_id);
+                let _ = provider.begin_direct_presences(&participant_ids);
             }
         }
     }

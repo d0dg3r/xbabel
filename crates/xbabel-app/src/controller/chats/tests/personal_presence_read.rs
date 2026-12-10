@@ -1,0 +1,200 @@
+//! A Personal **Account** in the **Hub**: **Presence** of the other **Participant** on a 1:1 row
+//! (consumer `getpresence`) and mark-read when a Personal **Conversation** opens.
+//!
+//! The Personal Provider is the real `TeamsPersonalLibraryChat` over a scripted page fetch.
+
+use std::sync::{Arc, Mutex};
+use std::time::{Duration, Instant};
+
+use xbabel_core::PresenceStatus;
+use xbabel_teams::personal_chat::{PersonalChatsvcPageFetchTransport, TeamsPersonalLibraryChat};
+use xbabel_teams::teams_engine::chatsvc;
+use xbabel_teams::teams_engine::session::{ApiResponse, Request};
+
+use super::*;
+
+const ME: &str = "8:live:joe";
+const ADA: &str = "8:live:ada";
+const ADA_CHAT: &str = "19:ada_joe@unq.gbl.spaces";
+const BOB: &str = "8:live:bob";
+const BOB_CHAT: &str = "19:bob_joe@unq.gbl.spaces";
+const GETPRESENCE: &str = "https://teams.live.com/ups/global/v1/presence/getpresence/";
+
+/// Scripted `teams.live.com` page: two 1:1 **Conversation**s, and a `getpresence` that answers
+/// every asked MRI with the availability the test sets.
+#[derive(Clone)]
+struct PersonalPage {
+    availability: Arc<Mutex<&'static str>>,
+    requests: Arc<Mutex<Vec<Request>>>,
+}
+
+impl PersonalPage {
+    fn available() -> Self {
+        Self {
+            availability: Arc::new(Mutex::new("Available")),
+            requests: Arc::new(Mutex::new(Vec::new())),
+        }
+    }
+
+    fn set_availability(&self, availability: &'static str) {
+        *self.availability.lock().unwrap() = availability;
+    }
+
+    fn getpresence_bodies(&self) -> Vec<serde_json::Value> {
+        self.requests
+            .lock()
+            .unwrap()
+            .iter()
+            .filter(|request| request.url == GETPRESENCE)
+            .filter_map(|request| request.body.clone())
+            .collect()
+    }
+
+    fn presence_answer(&self, request: &Request) -> serde_json::Value {
+        let availability = *self.availability.lock().unwrap();
+        let entries: Vec<serde_json::Value> = request
+            .body
+            .as_ref()
+            .and_then(serde_json::Value::as_array)
+            .into_iter()
+            .flatten()
+            .filter_map(|asked| asked.get("mri").cloned())
+            .map(|mri| {
+                serde_json::json!({
+                    "mri": mri,
+                    "presence": {"availability": availability, "activity": availability},
+                    "etagMatch": false
+                })
+            })
+            .collect();
+        serde_json::Value::Array(entries)
+    }
+}
+
+fn direct_row(id: &str, peer: &str, name: &str) -> serde_json::Value {
+    serde_json::json!({
+        "id": id,
+        "isOneOnOne": true,
+        "title": "",
+        "unreadCount": 0,
+        "isLastMessageFromMe": false,
+        "lastMessage": {"content": "hi", "from": peer, "imdisplayname": name},
+        "members": [{"mri": peer, "friendlyName": name}, {"mri": ME, "friendlyName": "Joe"}]
+    })
+}
+
+impl chatsvc::messages::MessageTransport for PersonalPage {
+    async fn send(&self, request: Request) -> chatsvc::Result<ApiResponse> {
+        self.requests.lock().unwrap().push(request.clone());
+        let body = if request.url == GETPRESENCE {
+            self.presence_answer(&request)
+        } else if request.url.contains("/api/csa/") {
+            serde_json::json!({
+                "chats": [direct_row(ADA_CHAT, ADA, "Ada"), direct_row(BOB_CHAT, BOB, "Bob")],
+                "teams": [],
+                "metadata": {"syncToken": "x"}
+            })
+        } else {
+            serde_json::json!({"messages": []})
+        };
+        Ok(ApiResponse {
+            status: 200,
+            body,
+            retry_after: None,
+        })
+    }
+}
+
+fn runtime() -> tokio::runtime::Runtime {
+    tokio::runtime::Builder::new_multi_thread()
+        .enable_all()
+        .build()
+        .expect("tokio runtime")
+}
+
+fn hub_with_live_personal(
+    runtime: &tokio::runtime::Runtime,
+    page: &PersonalPage,
+) -> (HubController, AccountId) {
+    let (mut hub, _org, personal) = hub_with_org_and_personal_directory();
+    hub.apply_personal_library_chat(
+        TeamsPersonalLibraryChat::connected(personal.clone(), Vec::new())
+            .with_my_user_id(ME)
+            .with_live_page_fetch(
+                runtime.handle().clone(),
+                Arc::new(PersonalChatsvcPageFetchTransport::new(page.clone())),
+            ),
+    );
+    hub.refresh_live_inbox();
+    hub.set_section(HubSection::Chats);
+    (hub, personal)
+}
+
+/// Ask for due **Presence** and take the background answer (the tick does both).
+fn refresh_presence_at(hub: &mut HubController, clock: i64) {
+    hub.set_presence_clock(clock);
+    hub.request_missing_direct_presence();
+    let deadline = Instant::now() + Duration::from_secs(5);
+    while !hub.apply_background_direct_presence() {
+        assert!(Instant::now() < deadline, "no Personal Presence arrived");
+        std::thread::sleep(Duration::from_millis(10));
+    }
+}
+
+fn row_presence(hub: &HubController, conversation_id: &str) -> Option<PresenceStatus> {
+    hub.chat_list_rows()
+        .into_iter()
+        .find(|row| row.conversation_id == conversation_id)
+        .expect("Personal 1:1 row")
+        .presence
+}
+
+#[test]
+fn a_personal_direct_row_shows_the_participant_presence_and_follows_a_later_refresh() {
+    let runtime = runtime();
+    let page = PersonalPage::available();
+    let (mut hub, _personal) = hub_with_live_personal(&runtime, &page);
+
+    refresh_presence_at(&mut hub, 1_000);
+    assert_eq!(
+        row_presence(&hub, ADA_CHAT),
+        Some(PresenceStatus::Available)
+    );
+
+    page.set_availability("Busy");
+    refresh_presence_at(&mut hub, 1_061);
+    assert_eq!(row_presence(&hub, ADA_CHAT), Some(PresenceStatus::Busy));
+}
+
+#[test]
+fn one_presence_refresh_asks_for_every_visible_personal_direct_in_one_getpresence() {
+    let runtime = runtime();
+    let page = PersonalPage::available();
+    let (mut hub, _personal) = hub_with_live_personal(&runtime, &page);
+
+    refresh_presence_at(&mut hub, 1_000);
+
+    assert_eq!(
+        page.getpresence_bodies(),
+        vec![serde_json::json!([{"mri": ADA}, {"mri": BOB}, {"mri": ME}])]
+    );
+    assert_eq!(
+        row_presence(&hub, BOB_CHAT),
+        Some(PresenceStatus::Available)
+    );
+}
+
+#[test]
+fn the_personal_account_presence_comes_from_the_same_getpresence() {
+    let runtime = runtime();
+    let page = PersonalPage::available();
+    page.set_availability("Busy");
+    let (mut hub, personal) = hub_with_live_personal(&runtime, &page);
+
+    refresh_presence_at(&mut hub, 1_000);
+
+    assert_eq!(
+        hub.presence_from_provider(&personal),
+        Ok(PresenceStatus::Busy)
+    );
+}

@@ -180,6 +180,16 @@ fn mri_object_id(mri: &str) -> &str {
         .unwrap_or(mri)
 }
 
+/// The signed-in **Account**'s own MRI, read from the first row that names it.
+/// `lastMessage.from` may be a contacts URL that ends in the MRI.
+pub(super) fn own_mri_from_csa_chats(rows: &[Value]) -> Option<String> {
+    rows.iter()
+        .filter_map(signed_in_member_mri)
+        .map(|from| from.rsplit('/').next().unwrap_or(from))
+        .find(|mri| mri.starts_with("8:"))
+        .map(str::to_owned)
+}
+
 fn signed_in_member_mri(row: &Value) -> Option<&str> {
     let from = row.pointer("/lastMessage/from").and_then(Value::as_str);
     match row.get("isLastMessageFromMe").and_then(Value::as_bool) {
