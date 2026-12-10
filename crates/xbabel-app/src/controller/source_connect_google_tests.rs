@@ -8,6 +8,11 @@ use xbabel_store::{InMemorySecretStore, SqliteHubStore};
 /// A Hub with the in-memory keyring and one Google **Account** in the Work **Context**
 /// whose grant records `scopes` (none: a grant stored before the record).
 fn google_hub(scopes: &[&str]) -> (HubController, AccountId) {
+    google_hub_at(scopes, None)
+}
+
+/// Like [`google_hub`], with the grant refreshing at `token_endpoint`.
+fn google_hub_at(scopes: &[&str], token_endpoint: Option<String>) -> (HubController, AccountId) {
     let store = SqliteHubStore::open_in_memory().expect("store");
     let mut hub = HubController::boot_with_secrets(
         HubConfig::default(),
@@ -24,7 +29,7 @@ fn google_hub(scopes: &[&str]) -> (HubController, AccountId) {
             client_id: "gcal-client-id".into(),
             client_secret: Some("gcal-client-secret".into()),
             refresh_token: "1//calendar-refresh".into(),
-            token_endpoint: None,
+            token_endpoint,
             granted_at_epoch_secs: Some(1_765_000_000),
             scopes: scopes.iter().map(|scope| scope.to_string()).collect(),
         },
@@ -168,4 +173,64 @@ fn a_successful_consent_stores_the_new_grant_with_its_permissions() {
     assert_eq!(grant.client_id, "gcal-client-id");
     assert_eq!(grant.granted_at_epoch_secs, Some(1_765_100_000));
     assert!(grant.covers(GOOGLE_CONTACTS_SCOPE));
+}
+
+/// A one-shot HTTP double on localhost that answers every request with `body`.
+fn serve_json(body: String) -> String {
+    use std::io::{Read, Write};
+    let listener = std::net::TcpListener::bind("127.0.0.1:0").expect("bind");
+    let addr = listener.local_addr().expect("addr");
+    std::thread::spawn(move || {
+        let (mut stream, _) = listener.accept().expect("accept");
+        let mut buf = [0u8; 8192];
+        let _ = stream.read(&mut buf);
+        let response = format!(
+            "HTTP/1.1 200 OK\r\nContent-Type: application/json\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{body}",
+            body.len()
+        );
+        let _ = stream.write_all(response.as_bytes());
+    });
+    format!("http://{addr}")
+}
+
+#[test]
+fn connected_google_contacts_become_people_before_the_next_sync() {
+    let token_endpoint = serve_json(
+        serde_json::json!({ "access_token": "ya29.people", "expires_in": 3600 }).to_string(),
+    );
+    let (mut hub, account_id) =
+        google_hub_at(&[GOOGLE_CALENDAR_SCOPE], Some(format!("{token_endpoint}/token")));
+    hub.finish_source_connect_consent(
+        &account_id,
+        SourceConnectKind::GoogleContacts,
+        contacts_granted(),
+    )
+    .expect("connect");
+
+    let mut start = hub.take_source_fetch(1_765_100_060).expect("fetch due");
+    start.address_book_sources[0].url = serve_json(
+        serde_json::json!({
+            "connections": [{
+                "names": [{ "displayName": "Ada" }],
+                "emailAddresses": [{ "value": "ada@example.com" }]
+            }]
+        })
+        .to_string(),
+    );
+    let fetched = xbabel_mail::fetch_person_mail(
+        &start.address_book_sources,
+        &start.mail_sources,
+        hub.secrets_mut(),
+        start.now_epoch_secs,
+        None,
+        None,
+    );
+    hub.apply_source_fetch(fetched);
+
+    let names: Vec<_> = hub
+        .personen_list()
+        .into_iter()
+        .map(|row| row.display_name)
+        .collect();
+    assert_eq!(names, vec!["Ada".to_string()]);
 }

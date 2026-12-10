@@ -239,10 +239,17 @@ impl HubController {
             .filter(|source| source.enabled && due.contains(&source.id))
             .cloned()
             .collect();
-        (!mail_sources.is_empty()).then(|| HubSyncStart {
+        let address_book_sources: Vec<AddressBookSourceConfig> = self
+            .config
+            .address_book_sources
+            .iter()
+            .filter(|source| source.enabled && due.contains(&source.id))
+            .cloned()
+            .collect();
+        (!mail_sources.is_empty() || !address_book_sources.is_empty()).then(|| HubSyncStart {
             now_epoch_secs,
             calendar_sources: Vec::new(),
-            address_book_sources: Vec::new(),
+            address_book_sources,
             mail_sources,
         })
     }
