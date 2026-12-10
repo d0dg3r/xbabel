@@ -44,8 +44,8 @@ impl HubController {
     /// The one field of the new-chat card. It drives the directory search.
     pub fn neuer_chat_placeholder(&self) -> &'static str {
         match self.interface_language {
-            InterfaceLanguage::German => "An: Person, Name oder E-Mail",
-            InterfaceLanguage::English => "To: person, name, or email",
+            InterfaceLanguage::German => "An: Name oder E-Mail",
+            InterfaceLanguage::English => "To: name or email",
         }
     }
 
@@ -363,10 +363,28 @@ mod tests {
     fn new_chat_field_placeholder_follows_the_interface_language() {
         let mut hub = hub_with_one_direct_and_nia_in_the_directory();
         hub.resolve_interface_language("de");
-        assert_eq!(hub.neuer_chat_placeholder(), "An: Person, Name oder E-Mail");
+        assert_eq!(hub.neuer_chat_placeholder(), "An: Name oder E-Mail");
         hub.set_interface_language(InterfaceLanguage::English)
             .expect("english");
-        assert_eq!(hub.neuer_chat_placeholder(), "To: person, name, or email");
+        assert_eq!(hub.neuer_chat_placeholder(), "To: name or email");
+    }
+
+    /// At the normal Chats column width the field showed 24 characters before it cut the
+    /// placeholder («An: Person, Name oder E-», «To: person, name, or emai»). The fix relies
+    /// on the placeholder staying within that, not on a wider field.
+    const NEW_CHAT_FIELD_VISIBLE_CHARS: usize = 24;
+
+    #[test]
+    fn new_chat_placeholder_fits_the_field_at_the_normal_column_width() {
+        let mut hub = hub_with_one_direct_and_nia_in_the_directory();
+        for language in [InterfaceLanguage::German, InterfaceLanguage::English] {
+            hub.set_interface_language(language).expect("language");
+            let placeholder = hub.neuer_chat_placeholder();
+            assert!(
+                placeholder.chars().count() <= NEW_CHAT_FIELD_VISIBLE_CHARS,
+                "{placeholder:?} is cut off in the new-chat field"
+            );
+        }
     }
 
     #[test]
