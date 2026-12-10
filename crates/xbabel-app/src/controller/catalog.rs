@@ -352,7 +352,9 @@ impl HubController {
     ) -> &'static str {
         match (self.interface_language, mode) {
             (_, xbabel_core::NoiseSuppression::Auto) => "Auto (DeepFilterNet3)",
-            (InterfaceLanguage::German, xbabel_core::NoiseSuppression::Low) => "Niedrig (WebRTC NS)",
+            (InterfaceLanguage::German, xbabel_core::NoiseSuppression::Low) => {
+                "Niedrig (WebRTC NS)"
+            }
             (InterfaceLanguage::English, xbabel_core::NoiseSuppression::Low) => "Low (WebRTC NS)",
             (InterfaceLanguage::German, xbabel_core::NoiseSuppression::Off) => "Aus (Musikmodus)",
             (InterfaceLanguage::English, xbabel_core::NoiseSuppression::Off) => "Off (Music mode)",
