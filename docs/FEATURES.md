@@ -9,8 +9,8 @@
 
 | Kennzahl | Stand | Quelle |
 | :--- | :--- | :--- |
-| **Spezifikationen (`docs/specs/*/spec.md`)** | **53 / 55 fertig (`done`)** | [docs/specs/README.md](specs/README.md) |
-| **Umsetzungs-Tickets (`docs/specs/*/issues/*.md`)** | **333 / 335 abgeschlossen (`done`)** | Alle Ticket-Dateien unter `docs/specs/` |
+| **Spezifikationen (`docs/specs/*/spec.md`)** | **52 / 55 fertig (`done`)** | [docs/specs/README.md](specs/README.md) |
+| **Umsetzungs-Tickets (`docs/specs/*/issues/*.md`)** | **333 / 340 abgeschlossen (`done`)** | Alle Ticket-Dateien unter `docs/specs/` |
 | **Aktive Feature-Branches / Worktrees** | **0 offen** (`main` sauber) | `git branch --list 'feat/*'`, `git worktree list` |
 | **Architekturentscheidungen (ADRs)** | **38 ADRs** (`0001`–`0035`, inkl. Doppelnummern `0019`/`0021`/`0029`) | [docs/adr/](adr/) |
 | **Workspace-Crates** | **13 Crates** (`xbabel-app` bindet alle 12 Bibliotheks-Crates ein) + **3 In-Tree Teams-Engine-Crates** | [Cargo.toml](../Cargo.toml) |
@@ -137,7 +137,7 @@ Die folgenden Bereiche sind im **Hub** bereits mit Fundament/Regelwerk umgesetzt
 - [ ] `[P2]` **Nextcloud-Talk-Tiefe** — Dateien, Reaktionen, Bearbeiten, OIDC-/Loopback-Login und natives Talk-VoIP ([work-chats-nextcloud-talk](specs/work-chats-nextcloud-talk/spec.md))
 
 ### UI, Themes, Layout & Settings
-- [x] `[P1]` **Obsidian Craft Pass 2** — Alle übrigen Screens auf **Today**-/Cockpit-Niveau: Chat-Detail mit Icon-Kopfzeile, «Du» als eigener Absender, eingeklappte lange Nachrichten; Kanal-Filter, gemeinsame Zeilenkarte, Neuer-Chat-Karte; Calls-Spalte, Drafts-Kopf; Kalender-Kopf, -Inspector, -Agenda und Editor in der rechten Spalte; Personen-Formular mit Adressbuch-Hinweis; Settings mit Schalter, Breite und Klartext-Chips; keine Glossar-IDs und rohen IDs mehr in sichtbarem Text ([obsidian-craft-pass-2](specs/obsidian-craft-pass-2/spec.md))
+- [ ] `[P1]` **Obsidian Craft Pass 2** — Alle übrigen Screens auf **Today**-/Cockpit-Niveau: Chat-Detail mit Icon-Kopfzeile, «Du» als eigener Absender, eingeklappte lange Nachrichten; Kanal-Filter, gemeinsame Zeilenkarte, Neuer-Chat-Karte; Calls-Spalte, Drafts-Kopf; Kalender-Kopf, -Inspector, -Agenda und Editor in der rechten Spalte; Personen-Formular mit Adressbuch-Hinweis; Settings mit Schalter, Breite und Klartext-Chips; keine Glossar-IDs und rohen IDs mehr in sichtbarem Text ([obsidian-craft-pass-2](specs/obsidian-craft-pass-2/spec.md))
 - [ ] `[P1]` **Kalender-Raster** — Tagesansicht mit Zeitachse, Monatszellen ohne Kollaps und Versatz, Wochenraster über die volle Höhe. Noch ohne Spec — vor Umsetzung `/grill-with-docs` → `/to-spec`.
 - [x] `[P1]` **Obsidian-Craft-Feinschliff für restliche Haupt-Screens** — Personen, Kalender, Chats/Gruppen/Kanäle und Settings auf **Today**-/Cockpit-Niveau ([obsidian-remaining-screens](specs/obsidian-remaining-screens/spec.md))
 - [ ] `[P2]` **Echte Profilbilder (Welle 2: Matrix, Slack, Nextcloud Talk)** — Weitere Provider (`mxc://`, Slack `image_72`/Team-Icons, OCS-Avatare) an die bestehende `AvatarCache`-Pipeline anbinden ([avatars-and-channel-logos](specs/avatars-and-channel-logos/spec.md))
