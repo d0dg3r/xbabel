@@ -354,9 +354,11 @@ pub trait ChatProvider {
 
     /// Ask for the status of several direct counterparts in one go. The default asks one by one.
     fn begin_direct_presences(&self, participant_ids: &[String]) -> bool {
-        participant_ids.iter().fold(false, |started, id| {
-            self.begin_direct_presence(id) || started
-        })
+        let mut started = false;
+        for id in participant_ids {
+            started |= self.begin_direct_presence(id);
+        }
+        started
     }
 
     /// One finished direct presence lookup, keyed by the participant id.
