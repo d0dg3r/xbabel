@@ -245,3 +245,37 @@ fn a_widget_click_after_call_cockpit_saves_the_layout_the_user_sees() {
         }
     );
 }
+
+/// A computer that records each **Call** sound it is asked to play. It opens no sound card.
+struct ListeningComputer {
+    played: std::rc::Rc<std::cell::RefCell<Vec<CallSound>>>,
+}
+
+impl ComputerCallDeviceSource for ListeningComputer {
+    fn list(&mut self) -> ComputerCallDeviceList {
+        ComputerCallDeviceList {
+            microphones: Vec::new(),
+            monitors_of_outputs: Vec::new(),
+            speakers: Vec::new(),
+            cameras: Vec::new(),
+        }
+    }
+
+    fn play_call_sound(&mut self, playback: &CallSoundPlayback) {
+        self.played.borrow_mut().push(playback.sound);
+    }
+}
+
+#[test]
+fn call_cockpit_requests_no_ringtone_and_no_call_tone() {
+    let mut hub = hub_with(org_config());
+    let played = std::rc::Rc::default();
+    hub.install_computer_call_devices(Box::new(ListeningComputer {
+        played: std::rc::Rc::clone(&played),
+    }));
+    call_cockpit(&mut hub);
+    assert_eq!(
+        (hub.call_banner().map(|banner| banner.state), played.take()),
+        (Some(CallState::Connected), Vec::new())
+    );
+}
