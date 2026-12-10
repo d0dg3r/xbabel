@@ -1,4 +1,4 @@
-mod neuer_chat_card;
+pub(super) mod neuer_chat_card;
 mod person_detail_view;
 pub(super) mod personen_new_entry;
 

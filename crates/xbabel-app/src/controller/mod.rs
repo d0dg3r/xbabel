@@ -482,6 +482,7 @@ mod outlook_token_renewal;
 mod palette;
 mod people;
 mod people_list_view;
+pub(crate) use people::neuer_chat_card::NeuerChatCardLine;
 pub(crate) use people::personen_new_entry::PersonenNewEntry;
 pub(crate) use people::{CallsPeoplePath, CallsPeopleRow, NeuerChatRow, PersonenListEntry};
 mod screen_state;

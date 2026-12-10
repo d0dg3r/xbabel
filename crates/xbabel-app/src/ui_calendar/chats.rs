@@ -1,5 +1,8 @@
 use super::*;
 
+/// One height for every new-chat card row: the rail copy line plus its vertical padding.
+const NEUER_CHAT_ROW_HEIGHT_PX: f32 = 26.;
+
 impl XbabelHubView {
     pub(crate) fn render_session_starts(
         &self,
@@ -183,11 +186,9 @@ impl XbabelHubView {
 
     pub(super) fn render_neuer_chat_hits(
         &self,
-        meta: surface::TypeFace,
-        paints: &[surface::ShellActionPaint],
         cx: &mut Context<Self>,
     ) -> impl IntoElement + use<> {
-        let rows = self.hub.neuer_chat_rows();
+        let lines = self.hub.neuer_chat_card_lines();
         let card_bg = surface_rgba(surface::ObsidianElevation::Elevated.color());
         let input_bg = surface_rgba(surface::ObsidianElevation::Input.color());
         let border_subtle = surface_rgba(surface::ObsidianBorder::Subtle.color());
@@ -247,63 +248,8 @@ impl XbabelHubView {
                 }
             }))
             .child(field);
-        for (index, row) in rows.into_iter().enumerate() {
-            match row {
-                crate::controller::NeuerChatRow::Person {
-                    display_name,
-                    paths,
-                    ..
-                } => {
-                    if paths.len() == 1 {
-                        list = list.child(Self::navigation_control(
-                            ("neuer-chat-row", index),
-                            display_name,
-                            false,
-                            move |this, _, cx| {
-                                let _ = this.hub.choose_neuer_chat_row(index);
-                                cx.notify();
-                            },
-                            cx,
-                        ));
-                    } else {
-                        let mut line = h_flex()
-                            .id(("neuer-chat-row", index))
-                            .items_center()
-                            .gap_1()
-                            .child(Self::shell_text(meta, display_name));
-                        for (path_index, path) in paths.into_iter().enumerate() {
-                            line = line.child(Self::shell_action(
-                                SharedString::from(format!("neuer-chat-path-{index}-{path_index}")),
-                                path.label,
-                                surface::ShellAction::Refresh,
-                                paints,
-                                move |this, _, cx| {
-                                    let _ = this.hub.choose_neuer_chat_path(index, path_index);
-                                    cx.notify();
-                                },
-                                cx,
-                            ));
-                        }
-                        list = list.child(line);
-                    }
-                }
-                crate::controller::NeuerChatRow::Directory {
-                    directory_person,
-                    account_label,
-                } => {
-                    let label = format!("{}  {account_label}", directory_person.display_name);
-                    list = list.child(Self::navigation_control(
-                        ("neuer-chat-directory", index),
-                        label,
-                        false,
-                        move |this, _, cx| {
-                            let _ = this.hub.choose_neuer_chat_row(index);
-                            cx.notify();
-                        },
-                        cx,
-                    ));
-                }
-            }
+        for (index, line) in lines.into_iter().enumerate() {
+            list = list.child(Self::neuer_chat_card_row(index, line, cx));
         }
         list
     }
@@ -326,6 +272,66 @@ impl XbabelHubView {
         self.neuer_chat_input
             .update(cx, |input, cx| input.set_value("", window, cx));
         cx.notify();
+    }
+
+    /// One new-chat card row. Every row has the same text step, indent and height. A **Person**
+    /// without a chat route keeps that size, is dimmed, and carries the Hub's reason.
+    fn neuer_chat_card_row(
+        index: usize,
+        line: crate::controller::NeuerChatCardLine,
+        cx: &mut Context<Self>,
+    ) -> AnyElement {
+        let copy = surface::rail_and_filter_copy();
+        let text = surface::navigation(surface::NavigationState::Inactive).text;
+        let muted = surface::ObsidianText::Muted.color();
+        let border_subtle = surface_rgba(surface::ObsidianBorder::Subtle.color());
+        let mut row = h_flex()
+            .id(("neuer-chat-row", index))
+            .h(px(NEUER_CHAT_ROW_HEIGHT_PX))
+            .px(px(f32::from(copy.pad_x_px)))
+            .items_center()
+            .gap(px(6.))
+            .font_family(copy.family)
+            .font_weight(FontWeight(f32::from(copy.weight)))
+            .text_size(px(f32::from(copy.size_px)))
+            .line_height(px(f32::from(copy.line_px)))
+            .text_color(surface_rgba(text))
+            .child(div().min_w_0().truncate().child(line.label));
+        if let Some(reason) = line.unavailable_reason {
+            return row
+                .text_color(surface_rgba(muted))
+                .child(div().flex_none().child(reason))
+                .into_any_element();
+        }
+        if line.path_labels.is_empty() {
+            return row
+                .cursor_pointer()
+                .on_click(cx.listener(move |this, _, _, cx| {
+                    let _ = this.hub.choose_neuer_chat_row(index);
+                    cx.notify();
+                }))
+                .into_any_element();
+        }
+        for (path_index, label) in line.path_labels.into_iter().enumerate() {
+            row = row.child(
+                div()
+                    .id(SharedString::from(format!(
+                        "neuer-chat-path-{index}-{path_index}"
+                    )))
+                    .flex_none()
+                    .px(px(6.))
+                    .rounded(px(4.))
+                    .border_1()
+                    .border_color(border_subtle)
+                    .cursor_pointer()
+                    .on_click(cx.listener(move |this, _, _, cx| {
+                        let _ = this.hub.choose_neuer_chat_path(index, path_index);
+                        cx.notify();
+                    }))
+                    .child(label),
+            );
+        }
+        row.into_any_element()
     }
 
     pub(crate) fn schedule_list_filter_sync(

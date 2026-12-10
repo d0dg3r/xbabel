@@ -278,7 +278,7 @@ impl XbabelHubView {
                 )
             })
             .when(neuer_chat, |column| {
-                column.child(self.render_neuer_chat_hits(meta, &paints, cx))
+                column.child(self.render_neuer_chat_hits(cx))
             })
             .child(
                 v_flex()

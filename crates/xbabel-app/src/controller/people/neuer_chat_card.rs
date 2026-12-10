@@ -412,6 +412,36 @@ mod tests {
     }
 
     #[test]
+    fn new_chat_card_draws_every_row_alike_and_the_unavailable_mark_from_the_hub() {
+        let chats: String = include_str!("../../ui_calendar/chats.rs")
+            .chars()
+            .filter(|c| !c.is_whitespace())
+            .collect();
+        let card = chats
+            .split("fnrender_neuer_chat_hits")
+            .nth(1)
+            .expect("card")
+            .split("fnopen_neuer_chat_card")
+            .next()
+            .expect("card body");
+        let row = chats
+            .split("fnneuer_chat_card_row")
+            .nth(1)
+            .expect("row")
+            .split("fnschedule_list_filter_sync")
+            .next()
+            .expect("row body");
+        assert!(card.contains("self.hub.neuer_chat_card_lines("));
+        assert_eq!(card.matches("Self::neuer_chat_card_row(").count(), 1);
+        assert!(!card.contains("Self::shell_text("));
+        assert!(!card.contains("Self::navigation_control("));
+        assert!(row.contains("surface::rail_and_filter_copy("));
+        assert!(row.contains(".h(px(NEUER_CHAT_ROW_HEIGHT_PX"));
+        assert!(row.contains("line.unavailable_reason"));
+        assert!(row.contains("surface::ObsidianText::Muted.color("));
+    }
+
+    #[test]
     fn chat_list_column_renders_the_new_chat_card_with_one_field_and_x_above_the_rows() {
         let column = include_str!("../../ui_calendar/chat_list_column.rs");
         let card = include_str!("../../ui_calendar/chats.rs")
