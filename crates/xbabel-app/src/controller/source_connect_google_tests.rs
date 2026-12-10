@@ -516,3 +516,24 @@ fn ui_settings_signs_a_google_account_in_again_with_the_permissions_the_hub_retu
         );
     }
 }
+
+#[test]
+fn a_reauthentication_without_reported_permissions_keeps_the_permission_record() {
+    let (mut hub, account_id) = google_hub(&[GOOGLE_CALENDAR_SCOPE, GOOGLE_CONTACTS_SCOPE]);
+
+    hub.commit_settings_account_google_reauthentication(
+        &account_id,
+        "1//reauth-refresh",
+        &[],
+        1_765_200_000,
+    )
+    .expect("commit");
+
+    assert_eq!(
+        stored_grant(&hub, &account_id).scopes,
+        vec![
+            GOOGLE_CALENDAR_SCOPE.to_string(),
+            GOOGLE_CONTACTS_SCOPE.to_string()
+        ]
+    );
+}

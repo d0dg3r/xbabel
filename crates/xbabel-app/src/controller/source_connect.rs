@@ -1,6 +1,7 @@
 //! Connect a source onto an existing **Account** from its **Settings** card: which source
 //! kinds the **Account** may connect, and creating the chosen one.
 
+use super::google_grants::GrantedScopes;
 use super::hub_sync::HubSyncStart;
 use super::*;
 use xbabel_calendar::google::{
@@ -198,21 +199,16 @@ impl HubController {
             }
         };
         self.source_connect_failures.remove(account_id);
-        let Some(mut grant) = self.known_google_grant(account_id) else {
+        let Some(grant) = self.known_google_grant(account_id) else {
             return Ok(None);
         };
-        // Google keeps the permissions granted before (`include_granted_scopes`), so the
-        // record keeps them too, even when the answer names only the new one.
-        let mut scopes = grant.granted_scopes();
-        for scope in granted.scopes {
-            if !scopes.contains(&scope) {
-                scopes.push(scope);
-            }
-        }
-        grant.refresh_token = granted.refresh_token;
-        grant.scopes = scopes;
-        grant.granted_at_epoch_secs = Some(granted.granted_at_epoch_secs);
-        self.store_google_grant(account_id, grant)?;
+        self.record_google_grant(
+            account_id,
+            grant,
+            granted.refresh_token,
+            GrantedScopes::Added(&granted.scopes),
+            granted.granted_at_epoch_secs,
+        )?;
         self.create_connected_source(account_id, kind)
     }
 

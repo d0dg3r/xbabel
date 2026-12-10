@@ -1,4 +1,5 @@
 use super::*;
+use crate::controller::google_grants::GrantedScopes;
 
 /// Re-authentication form for an **Account** whose secret can be replaced.
 /// Identity text is fixed; the commit replaces only the keyring secret.
@@ -104,17 +105,16 @@ impl HubController {
         if refresh_token.is_empty() {
             return Err(StoreError::new(self.settings_google_no_refresh()));
         }
-        let mut grant = self
+        let grant = self
             .stored_google_grant(account_id)
             .ok_or_else(|| StoreError::new(self.settings_reauthentication_unavailable()))?;
-        grant.refresh_token = refresh_token.to_string();
-        grant.scopes = granted_scopes.to_vec();
-        grant.granted_at_epoch_secs = Some(granted_at_epoch_secs);
-        let grant = serde_json::to_string(&grant).map_err(|err| {
-            StoreError::new(self.settings_google_secret_serialize_failed(&err.to_string()))
-        })?;
-        self.secrets
-            .set_secret(&google_secret_key(account_id), &grant)?;
+        self.record_google_grant(
+            account_id,
+            grant,
+            refresh_token.to_string(),
+            GrantedScopes::Reported(granted_scopes),
+            granted_at_epoch_secs,
+        )?;
         self.clear_google_session_refusals(account_id);
         Ok(())
     }

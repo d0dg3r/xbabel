@@ -14,6 +14,16 @@ pub(super) struct GoogleGrants {
     generation: u64,
 }
 
+/// How a new Google refresh token changes the grant's permission record.
+pub(super) enum GrantedScopes<'a> {
+    /// «Erneut anmelden»: the record becomes what Google reported. Google reporting nothing
+    /// keeps the record as it was.
+    Reported(&'a [String]),
+    /// A consent for one more permission: Google keeps what it granted before
+    /// (`include_granted_scopes`), so the record keeps it too and adds what Google reported.
+    Added(&'a [String]),
+}
+
 /// A background read of the grants of these Google **Account**s.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct GoogleGrantRead {
@@ -97,6 +107,36 @@ impl HubController {
     /// The grant of this Google **Account** as the **Hub** knows it; no keyring read.
     pub(super) fn known_google_grant(&self, account_id: &AccountId) -> Option<GoogleOAuthSecret> {
         self.google_grants.grants.get(account_id).cloned()
+    }
+
+    /// Stores a new refresh token Google granted into `grant`: its permission record by
+    /// `scopes`, and the time Google granted it. Writes the keyring and keeps the memory.
+    pub(super) fn record_google_grant(
+        &mut self,
+        account_id: &AccountId,
+        mut grant: GoogleOAuthSecret,
+        refresh_token: String,
+        scopes: GrantedScopes<'_>,
+        granted_at_epoch_secs: i64,
+    ) -> Result<(), StoreError> {
+        match scopes {
+            GrantedScopes::Reported(reported) if !reported.is_empty() => {
+                grant.scopes = reported.to_vec();
+            }
+            GrantedScopes::Reported(_) => {}
+            GrantedScopes::Added(added) => {
+                let mut record = grant.granted_scopes();
+                for scope in added {
+                    if !record.contains(scope) {
+                        record.push(scope.clone());
+                    }
+                }
+                grant.scopes = record;
+            }
+        }
+        grant.refresh_token = refresh_token;
+        grant.granted_at_epoch_secs = Some(granted_at_epoch_secs);
+        self.store_google_grant(account_id, grant)
     }
 
     /// Writes this Google **Account**'s grant to the keyring and keeps it in memory.
