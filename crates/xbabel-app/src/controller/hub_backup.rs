@@ -58,10 +58,8 @@ impl HubController {
             })
             .map(|spec| spec.account_id)
             .collect();
-        if let Some(teams) = self.teams_runtime.as_mut() {
-            for account_id in &running {
-                teams.stop_session(account_id);
-            }
+        for account_id in &running {
+            self.stop_teams_session(account_id);
         }
         running
     }
@@ -402,10 +400,8 @@ impl HubController {
 
     fn start_imported_sessions_like_a_fresh_open(&mut self) {
         let running: Vec<AccountId> = self.call.session_use.keys().cloned().collect();
-        if let Some(teams) = self.teams_runtime.as_mut() {
-            for account_id in &running {
-                teams.stop_session(account_id);
-            }
+        for account_id in &running {
+            self.stop_teams_session(account_id);
         }
         self.call.session_use.clear();
         self.live_ports.clear();

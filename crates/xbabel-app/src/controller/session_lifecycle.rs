@@ -967,9 +967,7 @@ impl HubController {
 
     /// Stop leaves this Account down for the rest of the run.
     pub(crate) fn stop_teams_account(&mut self, account_id: &AccountId) {
-        if let Some(teams) = self.teams_runtime.as_mut() {
-            teams.stop_session(account_id);
-        }
+        self.stop_teams_session(account_id);
         self.mark_account_down(account_id);
     }
 

@@ -10,6 +10,9 @@ impl HubController {
     /// this call. Never waits for Chromium.
     pub(super) fn begin_windowless_teams_sessions(&mut self) {
         let specs = self.teams_session_specs();
+        for spec in &specs {
+            self.teams_launches.remove(&spec.account_id);
+        }
         let Some(runtime) = self.teams_runtime.as_mut() else {
             return;
         };
@@ -24,8 +27,8 @@ impl HubController {
 
     /// Begins the restart of this **Account**'s one Chromium in `mode` and returns at once; the
     /// tick takes it like any start. A later begin for the same **Account** stops this one, so
-    /// only the latest begin can be taken. `entry_url` is the meeting URL while a
-    /// **MeetingStage** borrows the **Session**.
+    /// only the latest begin can be taken, and a shell launch it replaces shows no notice.
+    /// `entry_url` is the meeting URL while a **MeetingStage** borrows the **Session**.
     pub(super) fn begin_teams_restart(
         &mut self,
         account_id: &AccountId,
@@ -38,6 +41,7 @@ impl HubController {
             .find(|spec| &spec.account_id == account_id)
             .ok_or_else(|| ProviderError::new(self.settings_teams_account_missing()))?;
         let missing_session = self.settings_teams_session_missing();
+        self.teams_launches.remove(account_id);
         let teams = self
             .teams_runtime
             .as_mut()
@@ -45,6 +49,15 @@ impl HubController {
         let entry_url = entry_url.unwrap_or(spec.entry_url());
         teams.begin_session_start(&spec, mode, entry_url)?;
         Ok(())
+    }
+
+    /// Stops this **Account**'s Chromium, also a start not taken yet; a shell launch it stops
+    /// shows no notice.
+    pub(super) fn stop_teams_session(&mut self, account_id: &AccountId) {
+        self.teams_launches.remove(account_id);
+        if let Some(teams) = self.teams_runtime.as_mut() {
+            teams.stop_session(account_id);
+        }
     }
 
     /// The onboarding and Settings launch of the shell: begins this **Account**'s start in

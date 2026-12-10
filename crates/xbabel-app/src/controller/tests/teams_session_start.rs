@@ -772,3 +772,19 @@ fn creating_a_hub_backup_returns_while_the_paused_teams_accounts_start_again() {
         fixture.tick_until_running(&account_id, TeamsLaunchMode::Headless);
     }
 }
+
+#[test]
+fn a_shell_launch_replaced_by_another_begin_shows_no_started_notice() {
+    let mut fixture = ThreeAccountHub::new();
+    let org = fixture.accounts[0].clone();
+    fixture
+        .hub
+        .launch_teams_session(&org, TeamsLaunchMode::Headless)
+        .expect("begun");
+
+    fixture.hub.open_teams_window_from_settings(&org);
+    fixture.release(&org);
+    fixture.tick_until_running(&org, TeamsLaunchMode::Visible);
+
+    assert_eq!(fixture.hub.take_teams_launch_notice(), None);
+}
