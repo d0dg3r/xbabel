@@ -1036,7 +1036,7 @@ impl HubController {
         meeting_url: &str,
     ) -> Result<(), ProviderError> {
         let remembered = steady_window(self.teams_window_mode(account_id));
-        self.relaunch_teams(account_id, TeamsLaunchMode::Visible, Some(meeting_url))?;
+        self.begin_teams_restart(account_id, TeamsLaunchMode::Visible, Some(meeting_url))?;
         self.remember_window(account_id, TeamsWindow::Meeting(remembered));
         Ok(())
     }

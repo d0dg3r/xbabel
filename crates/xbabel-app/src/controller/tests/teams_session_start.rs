@@ -542,3 +542,46 @@ fn a_teams_personal_call_stays_windowless_and_begins_no_restart() {
         Some(TeamsLaunchMode::Headless)
     );
 }
+
+/// A Teams meeting of this **Account** on the calendar, id `meet`.
+fn teams_meeting(account_id: AccountId) -> UnifiedEvent {
+    UnifiedEvent {
+        id: "meet".into(),
+        title: "Teams".into(),
+        start_epoch_secs: 10,
+        end_epoch_secs: 20,
+        source_accounts: vec![account_id],
+        meeting_links: vec![MeetingLink {
+            platform: MeetingPlatform::Teams,
+            url: "https://teams.microsoft.com/l/meetup-join/abc".into(),
+        }],
+        ..UnifiedEvent::default()
+    }
+}
+
+impl ThreeAccountHub {
+    /// The Personal **Account** live and windowless, with a Teams meeting on the calendar.
+    fn personal_with_a_meeting(&mut self) -> AccountId {
+        self.hub.open_hub(HubOpenMode::Interactive);
+        let personal = self.accounts[2].clone();
+        self.release(&personal);
+        self.tick_until_live(&personal);
+        self.hub.cached_events.push(teams_meeting(personal.clone()));
+        personal
+    }
+}
+
+#[test]
+fn joining_a_teams_meeting_returns_while_the_borrowed_window_starts() {
+    let mut fixture = ThreeAccountHub::new();
+    let personal = fixture.personal_with_a_meeting();
+
+    let started = Instant::now();
+    fixture.hub.join_event_meeting("meet", 11).expect("borrow");
+
+    assert!(started.elapsed() < Duration::from_secs(1));
+    assert_eq!(fixture.hub.session_use(&personal), SessionUse::BorrowedByMeeting);
+    fixture.release(&personal);
+    fixture.tick_until_running(&personal, TeamsLaunchMode::Visible);
+    assert!(fixture.hub.active_stage().is_some());
+}
