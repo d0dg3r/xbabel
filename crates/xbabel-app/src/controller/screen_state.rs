@@ -27,7 +27,27 @@ impl HubController {
                 self.begin_neuer_chat();
             }
             "drafts-preview" => self.open_first_draft(),
+            "settings-devices" => self.open_settings_area(SettingsArea::Devices),
+            "settings-accounts" => self.open_settings_area(SettingsArea::Accounts),
+            "settings-notifications" => self.open_settings_area(SettingsArea::Notifications),
+            "settings-startup" => self.open_settings_area(SettingsArea::Startup),
+            "settings-sync" => self.open_settings_area(SettingsArea::Sync),
+            "settings-news-feeds" => self.open_settings_area(SettingsArea::NewsFeeds),
+            "settings-hub" => self.open_settings_area(SettingsArea::Hub),
+            "settings-babelfish" => self.open_settings_area(SettingsArea::Babelfish),
+            "settings-transcription" => self.open_settings_area(SettingsArea::Transcription),
+            "settings-hub-backup" => self.open_settings_area(SettingsArea::HubBackup),
             unknown => eprintln!("xbabel-screen-state unknown {unknown}; ignored"),
+        }
+    }
+
+    /// The rail's Settings icon, then the area's row on the left.
+    fn open_settings_area(&mut self, area: SettingsArea) {
+        self.set_section(HubSection::Settings);
+        if area == SettingsArea::Devices {
+            let _ = self.open_devices_page();
+        } else {
+            self.select_settings_area(area);
         }
     }
 
@@ -166,6 +186,106 @@ mod tests {
                 hub.selected_draft_preview().expect("preview")
             ),
             (HubSection::Drafts, Some("Antwort an Anna".to_string()))
+        );
+    }
+
+    #[test]
+    fn screen_state_settings_devices_opens_settings_on_geraete() {
+        let mut hub = fresh_hub();
+        hub.apply_screen_state(Some("settings-devices"));
+        assert_eq!(
+            (hub.section(), hub.selected_settings_area()),
+            (HubSection::Settings, SettingsArea::Devices)
+        );
+    }
+
+    #[test]
+    fn screen_state_settings_accounts_opens_settings_on_accounts() {
+        let mut hub = fresh_hub();
+        hub.apply_screen_state(Some("settings-accounts"));
+        assert_eq!(
+            (hub.section(), hub.selected_settings_area()),
+            (HubSection::Settings, SettingsArea::Accounts)
+        );
+    }
+
+    #[test]
+    fn screen_state_settings_notifications_opens_settings_on_notifications() {
+        let mut hub = fresh_hub();
+        hub.apply_screen_state(Some("settings-notifications"));
+        assert_eq!(
+            (hub.section(), hub.selected_settings_area()),
+            (HubSection::Settings, SettingsArea::Notifications)
+        );
+    }
+
+    #[test]
+    fn screen_state_settings_startup_opens_settings_on_startup() {
+        let mut hub = fresh_hub();
+        hub.apply_screen_state(Some("settings-startup"));
+        assert_eq!(
+            (hub.section(), hub.selected_settings_area()),
+            (HubSection::Settings, SettingsArea::Startup)
+        );
+    }
+
+    #[test]
+    fn screen_state_settings_sync_opens_settings_on_sync() {
+        let mut hub = fresh_hub();
+        hub.apply_screen_state(Some("settings-sync"));
+        assert_eq!(
+            (hub.section(), hub.selected_settings_area()),
+            (HubSection::Settings, SettingsArea::Sync)
+        );
+    }
+
+    #[test]
+    fn screen_state_settings_news_feeds_opens_settings_on_news_feeds() {
+        let mut hub = fresh_hub();
+        hub.apply_screen_state(Some("settings-news-feeds"));
+        assert_eq!(
+            (hub.section(), hub.selected_settings_area()),
+            (HubSection::Settings, SettingsArea::NewsFeeds)
+        );
+    }
+
+    #[test]
+    fn screen_state_settings_hub_opens_settings_on_hub() {
+        let mut hub = fresh_hub();
+        hub.apply_screen_state(Some("settings-hub"));
+        assert_eq!(
+            (hub.section(), hub.selected_settings_area()),
+            (HubSection::Settings, SettingsArea::Hub)
+        );
+    }
+
+    #[test]
+    fn screen_state_settings_babelfish_opens_settings_on_babelfish() {
+        let mut hub = fresh_hub();
+        hub.apply_screen_state(Some("settings-babelfish"));
+        assert_eq!(
+            (hub.section(), hub.selected_settings_area()),
+            (HubSection::Settings, SettingsArea::Babelfish)
+        );
+    }
+
+    #[test]
+    fn screen_state_settings_transcription_opens_settings_on_transcription() {
+        let mut hub = fresh_hub();
+        hub.apply_screen_state(Some("settings-transcription"));
+        assert_eq!(
+            (hub.section(), hub.selected_settings_area()),
+            (HubSection::Settings, SettingsArea::Transcription)
+        );
+    }
+
+    #[test]
+    fn screen_state_settings_hub_backup_opens_settings_on_hub_backup() {
+        let mut hub = fresh_hub();
+        hub.apply_screen_state(Some("settings-hub-backup"));
+        assert_eq!(
+            (hub.section(), hub.selected_settings_area()),
+            (HubSection::Settings, SettingsArea::HubBackup)
         );
     }
 }
