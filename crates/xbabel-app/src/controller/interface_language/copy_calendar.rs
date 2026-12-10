@@ -483,4 +483,12 @@ impl HubController {
             InterfaceLanguage::English => format!("Calendar sources ({count})"),
         }
     }
+
+    /// «+N more» in a full month cell, in the active **InterfaceLanguage**.
+    pub fn calendar_month_more(&self, count: usize) -> String {
+        match self.interface_language {
+            InterfaceLanguage::German => format!("+{count} weitere"),
+            InterfaceLanguage::English => format!("+{count} more"),
+        }
+    }
 }
