@@ -4,14 +4,14 @@
 
 **Blocked by:** 02, 03, 04, 05
 
-**Status:** ready-for-human
+**Status:** done
 
 **Touches:** `CODING_STANDARDS.md`, `docs/agents/frame-budget.md`, `scripts/dev/first-frame.sh`
 
 - [x] `CODING_STANDARDS.md` names a process start that waits for readiness and sleep-based polling on the UI side as a Standards fail.
 - [x] `docs/agents/frame-budget.md` describes the start-to-first-frame measurement.
 - [x] Measured by hand: time from process start to first frame with at least two Teams **Account**s, before (main before 02) and after; both numbers recorded in this ticket.
-- [ ] Measured by hand: `scripts/dev/frame-budget.sh` while a Teams Org **Call** starts and ends reports no gap over 100 ms.
+- [x] Measured by hand: the frame budget around a visible restart of a Teams Org **Session** (Settings «Teams-Fenster öffnen», then closing the window) reports no gap over 100 ms. Reworded on 2026-12-10: a Teams Org **Call** no longer restarts Chromium, so it does not exercise the start this spec moved (see «Teams Org Call» below).
 - [x] Recorded: how long a real Teams profile takes to report its page target, and how long the orphan wait takes after a restart (open questions from the spec).
 
 ## Measurements

@@ -1,6 +1,6 @@
 # Feature Spec: Teams Session Starts Leave the UI Side
 
-**Status:** ready-for-agent. Six tickets under `issues/`: 01 → 02 → 03 → 04 → 05, and 06 (`ready-for-human`) after 02–05.
+**Status:** done. Six tickets under `issues/`: 01 → 02 → 03 → 04 → 05, and 06 after 02–05; all done. Measurements in [ticket 06](issues/06-rule-and-acceptance.md).
 
 Follows [network-off-the-ui-callbacks](../network-off-the-ui-callbacks/spec.md). Its rule in `CODING_STANDARDS.md` («No waiting on the UI side») already forbids a synchronous DevTools call reached from a click handler or the tick. Starting a Teams **Session** is a case that spec missed: it waits on DevTools and sleeps in a polling loop on the UI side today.
 
@@ -68,7 +68,7 @@ At start, every Teams **Account**'s windowless **Session** begins at once, so th
 - **Outcomes.** Readiness released with the child exited → the existing notice and no live **Session**. Readiness timing out with the child alive → live **Session**. Two begins for one **Account**, the first released last → only the second is live and the first child is stopped.
 - **Provider seam in `xbabel-teams`.** The Teams **Session** manager's begin never calls the readiness double or sleeps; clearing earlier processes runs in the background part. Prior art: the existing manager tests in `xbabel-teams`.
 - **Shell seam.** «Teams startet…» reaches `ui_*.rs` and `main.rs` through the controller method that returns the shown state (rule in `docs/agents/issue-tracker.md`). The onboarding and Settings launch in the shell call the controller's begin instead of starting the **Session** themselves.
-- **Acceptance.** By hand, with real Teams Org and Teams Personal **Account**s: the time from process start to the first frame, before and after (method recorded in `docs/agents/frame-budget.md`); and `scripts/dev/frame-budget.sh` while a Teams Org **Call** starts and ends reports no gap over 100 ms. Both need real **Session**s, so they do not run in CI.
+- **Acceptance.** By hand, with real Teams Org and Teams Personal **Account**s: the time from process start to the first frame, before and after (method recorded in `docs/agents/frame-budget.md`); and `scripts/dev/frame-budget.sh` while a Teams Org **Call** starts and ends reports no gap over 100 ms. Both need real **Session**s, so they do not run in CI. Changed at acceptance (2026-12-10): a Teams Org **Call** placed from the **Hub** no longer restarts Chromium, so the frame budget was measured around a visible restart from Settings instead; the slow drawing during a native Org **Call** is a separate follow-up.
 
 ## Out of Scope
 
@@ -81,4 +81,4 @@ At start, every Teams **Account**'s windowless **Session** begins at once, so th
 
 - Found while measuring build and test times on 2026-12-10: the test `tokio_live_teams_bridge_forwards_org_realtime_events_to_hub_controller` took 15.2 s because it waited 3 × 5 s for a Chromium the recording spawner never starts. The test now passes `Duration::ZERO` (PR #58); the production path still waits.
 - Suggested first ticket: all **Account**s begin at once at Hub open and the first frame no longer waits on Teams. It needs the readiness seam and begin / pending / take in the manager, which every later path reuses.
-- Not measured yet: how long `stop_orphaned_chromium` waits in practice after a restart, and how long a real Teams profile takes to report its page target. The acceptance measurement records both.
+- Measured at acceptance (ticket 06): a real Teams profile reports its page target after 161–165 ms warm and 585–601 ms cold, 266 ms on a visible restart; the orphan wait took 17–24 ms when Chromium of a previous run was still alive and did not occur on a restart.
