@@ -598,10 +598,7 @@ impl XbabelHubView {
                                     v_flex()
                                         .gap_1()
                                         .child(
-                                            div().font_family(surface::settings_body().family).font_weight(FontWeight(f32::from(surface::settings_body().weight))).text_size(px(f32::from(self.step_size(surface::ShellStep::Body)))).text_color(Self::settings_rgba(surface::settings_body().color)).child(format!(
-                                                "{} · {mode_txt}",
-                                                spec.account_id.0
-                                            )),
+                                            div().font_family(surface::settings_body().family).font_weight(FontWeight(f32::from(surface::settings_body().weight))).text_size(px(f32::from(self.step_size(surface::ShellStep::Body)))).text_color(Self::settings_rgba(surface::settings_body().color)).child(self.hub.settings_teams_session_label(&spec.account_id, &mode_txt)),
                                         )
                                         .child(div().font_family(surface::settings_meta().family).font_weight(FontWeight(f32::from(surface::settings_meta().weight))).text_size(px(f32::from(self.step_size(surface::ShellStep::Meta)))).text_color(Self::settings_rgba(surface::settings_meta().color)).child(
                                             self.hub.settings_teams_profile_line(

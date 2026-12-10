@@ -5,6 +5,7 @@ mod accounts;
 mod capabilities;
 mod context;
 mod context_2;
+mod identity_line;
 mod reauth;
 mod removal;
 mod removal_2;
