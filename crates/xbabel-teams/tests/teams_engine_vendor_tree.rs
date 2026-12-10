@@ -171,7 +171,9 @@ fn external_teams_engine_checkout_detection_ignores_vendor_tree() {
     assert!(!names_external_teams_engine_checkout(
         "lives in vendor/teams-engine/crates"
     ));
-    assert!(!names_external_teams_engine_checkout("some-org/teams-engine-extras"));
+    assert!(!names_external_teams_engine_checkout(
+        "some-org/teams-engine-extras"
+    ));
 }
 
 /// Clone-only gate: living onboarding docs must not instruct a sibling Teams library checkout (ticket 05).
