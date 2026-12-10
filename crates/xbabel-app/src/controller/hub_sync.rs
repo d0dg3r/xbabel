@@ -72,6 +72,18 @@ impl HubController {
     ) -> Option<String> {
         self.hub_sync.mail_pending = false;
         self.last_mail_sync_epoch_secs = Some(now_epoch_secs);
+        self.ingest_fetched_mail(fetched)
+    }
+
+    /// The first fetch of a just connected source landed. The sync clock does not move.
+    pub fn apply_source_fetch(
+        &mut self,
+        fetched: xbabel_mail::FetchedPersonMail,
+    ) -> Option<String> {
+        self.ingest_fetched_mail(fetched)
+    }
+
+    fn ingest_fetched_mail(&mut self, fetched: xbabel_mail::FetchedPersonMail) -> Option<String> {
         // A source removed or switched off while its fetch ran is no longer live.
         let live = xbabel_mail::live_source_ids(
             &self.config.address_book_sources,

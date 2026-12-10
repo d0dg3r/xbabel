@@ -348,6 +348,8 @@ pub struct HubController {
     event_editor_prefill: Option<EventEditorPrefill>,
     last_sync_epoch_secs: Option<i64>,
     last_mail_sync_epoch_secs: Option<i64>,
+    /// Sources connected from an **Account** card that wait for their first fetch.
+    connected_source_fetch: Vec<String>,
     /// Which half of the running sync (calendar, mail) has not landed yet.
     hub_sync: hub_sync::HubSync,
     outlook_token_renewal: outlook_token_renewal::OutlookTokenRenewal,
@@ -516,10 +518,10 @@ pub use settings_catalog::{
 };
 pub use settings_news_feeds::SettingsNewsFeedRow;
 pub use settings_studio::SettingsStudioCard;
-pub use source_connect::SourceConnectKind;
 pub use settings_transcript::{
     TranscriptPick, TranscriptRequestLanguage, TranscriptStartMode, TranscriptWriteMode,
 };
+pub use source_connect::SourceConnectKind;
 pub(crate) use today::meeting_platform_label;
 pub use today::{TodayEventTiming, TodaySlot, TodayStageLine, local_day_changed};
 pub use today_news::{TODAY_NEWS_PAGE_CAP, fetch_news_feed_jobs};
@@ -670,6 +672,7 @@ impl HubController {
             event_editor_prefill: None,
             last_sync_epoch_secs: None,
             last_mail_sync_epoch_secs: None,
+            connected_source_fetch: Vec::new(),
             hub_sync: hub_sync::HubSync::default(),
             outlook_token_renewal: outlook_token_renewal::OutlookTokenRenewal::default(),
             last_sync_errors: Vec::new(),

@@ -119,7 +119,92 @@ fn connecting_outlook_mail_reads_the_teams_graph_secret_and_writes_none() {
         .expect("connect");
 
     let source = org_mail_source(&hub);
-    assert_eq!(xbabel_mail::graph_mail_secret_key(&source.account_id), graph_key);
+    assert_eq!(
+        xbabel_mail::graph_mail_secret_key(&source.account_id),
+        graph_key
+    );
     assert_eq!(hub.secrets.writes_to(&graph_key), 0);
-    assert_eq!(hub.secrets_mut().get_secret(&graph_key).expect("read"), None);
+    assert_eq!(
+        hub.secrets_mut().get_secret(&graph_key).expect("read"),
+        None
+    );
+}
+
+/// 2024-01-15 12:01 UTC, one minute after the mail the fake Graph mailbox holds.
+const NOW: i64 = 1_705_320_060;
+
+/// A one-shot Graph mailbox on localhost that answers with one mail from Ada.
+fn fake_graph_mailbox() -> String {
+    use std::io::{Read, Write};
+    let listener = std::net::TcpListener::bind("127.0.0.1:0").expect("bind");
+    let addr = listener.local_addr().expect("addr");
+    let body = serde_json::json!({
+        "value": [{
+            "id": "m1",
+            "subject": "Engine",
+            "bodyPreview": "Notes",
+            "receivedDateTime": "2024-01-15T12:00:00Z",
+            "from": { "emailAddress": { "address": "ada@example.com" } },
+            "toRecipients": [{ "emailAddress": { "address": "joe@example.com" } }],
+            "ccRecipients": []
+        }]
+    })
+    .to_string();
+    std::thread::spawn(move || {
+        let (mut stream, _) = listener.accept().expect("accept");
+        let mut buf = [0u8; 8192];
+        let _ = stream.read(&mut buf);
+        let response = format!(
+            "HTTP/1.1 200 OK\r\nContent-Type: application/json\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{body}",
+            body.len()
+        );
+        let _ = stream.write_all(response.as_bytes());
+    });
+    format!("http://{addr}")
+}
+
+fn ada_in_the_address_book(hub: &mut HubController) {
+    hub.person_mail_index_mut()
+        .ingest_address_book(vec![xbabel_core::AddressBookEntry {
+            source_id: "ab".into(),
+            display_name: "Ada".into(),
+            emails: vec!["ada@example.com".into()],
+            phones: Vec::new(),
+            image: None,
+            context: ContextKind::Work,
+        }]);
+}
+
+#[test]
+fn connected_outlook_mail_reaches_the_person_sheet_before_the_next_sync() {
+    let mut hub = org_hub();
+    let graph_key = xbabel_core::outlook_graph_secret_key(&AccountId(ORG.into()));
+    hub.secrets_mut()
+        .set_secret(&graph_key, "tok")
+        .expect("token");
+    ada_in_the_address_book(&mut hub);
+    hub.connect_account_source(&AccountId(ORG.into()), SourceConnectKind::OutlookMail)
+        .expect("connect");
+
+    let mut start = hub.take_source_fetch(NOW).expect("fetch due");
+    start.mail_sources[0].url = fake_graph_mailbox();
+    let fetched = xbabel_mail::fetch_person_mail(
+        &start.address_book_sources,
+        &start.mail_sources,
+        hub.secrets_mut(),
+        start.now_epoch_secs,
+        None,
+        None,
+    );
+    hub.apply_source_fetch(fetched);
+
+    hub.open_person_sheet_for_participant("Ada", Some("ada@example.com"), NOW);
+    let ids: Vec<_> = hub
+        .person_sheet()
+        .expect("sheet")
+        .messages
+        .iter()
+        .map(|message| message.id.clone())
+        .collect();
+    assert_eq!(ids, vec!["m1".to_string()]);
 }

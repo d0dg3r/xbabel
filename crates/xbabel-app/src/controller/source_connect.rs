@@ -1,6 +1,7 @@
 //! Connect a source onto an existing **Account** from its **Settings** card: which source
 //! kinds the **Account** may connect, and creating the chosen one.
 
+use super::hub_sync::HubSyncStart;
 use super::*;
 use xbabel_core::{MailSourceConfig, MailSourceKind};
 
@@ -14,16 +15,13 @@ pub enum SourceConnectKind {
 impl HubController {
     /// The source kinds the **Account** may connect now.
     pub fn source_connect_offers(&self, account_id: &AccountId) -> Vec<SourceConnectKind> {
-        let teams_org = self
-            .config
-            .accounts
-            .iter()
-            .any(|account| &account.id == account_id && account.provider == ProviderKind::TeamsOrg);
-        let has_graph_mail = self
-            .config
-            .mail_sources
-            .iter()
-            .any(|source| &source.account_id == account_id && source.kind == MailSourceKind::GraphMail);
+        let teams_org =
+            self.config.accounts.iter().any(|account| {
+                &account.id == account_id && account.provider == ProviderKind::TeamsOrg
+            });
+        let has_graph_mail = self.config.mail_sources.iter().any(|source| {
+            &source.account_id == account_id && source.kind == MailSourceKind::GraphMail
+        });
         if teams_org && !has_graph_mail {
             vec![SourceConnectKind::OutlookMail]
         } else {
@@ -64,7 +62,27 @@ impl HubController {
             imap_port: None,
         });
         self.persist_config()?;
+        self.connected_source_fetch.push(source_id.clone());
         Ok(Some(source_id))
+    }
+
+    /// The sources connected since the last call, for one background fetch right away
+    /// instead of the next sync. Taking it clears it.
+    pub fn take_source_fetch(&mut self, now_epoch_secs: i64) -> Option<HubSyncStart> {
+        let due = std::mem::take(&mut self.connected_source_fetch);
+        let mail_sources: Vec<MailSourceConfig> = self
+            .config
+            .mail_sources
+            .iter()
+            .filter(|source| source.enabled && due.contains(&source.id))
+            .cloned()
+            .collect();
+        (!mail_sources.is_empty()).then(|| HubSyncStart {
+            now_epoch_secs,
+            calendar_sources: Vec::new(),
+            address_book_sources: Vec::new(),
+            mail_sources,
+        })
     }
 }
 
