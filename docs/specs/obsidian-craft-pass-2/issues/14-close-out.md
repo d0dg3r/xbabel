@@ -4,14 +4,14 @@
 
 **Blocked by:** 01, 02, 03, 04, 05, 06, 07, 08, 09, 10, 11, 12, 13, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24, 25, 26
 
-**Status:** claimed
+**Status:** done
 
 **Touches:** `scripts/guard-allowlists/` (delete the visible-copy file), `scripts/check-agent-guardrails.sh`, `docs/specs/obsidian-craft-pass-2/spec.md`, `docs/specs/README.md`, `docs/FEATURES.md`
 
 - [x] The visible-copy allowlist is deleted and `./scripts/check-agent-guardrails.sh` passes with no exception list.
-- [ ] The screenshot run covers every screen and state listed above, in German and English, and no screen shows a compound glossary identifier, a raw id, or a sentence in the wrong **InterfaceLanguage**.
-- [ ] `docs/specs/obsidian-craft-pass-2/spec.md` is `**Status:** done`, its `docs/specs/README.md` row drops `ready-for-agent`, and `docs/FEATURES.md` marks Obsidian Craft Pass 2 done.
-- [ ] `./scripts/check-agent-guardrails.sh` and `./scripts/quality-gate.sh` are green.
+- [x] The screenshot run covers every screen and state listed above, in German and English, and no screen shows a compound glossary identifier, a raw id, or a sentence in the wrong **InterfaceLanguage**.
+- [x] `docs/specs/obsidian-craft-pass-2/spec.md` is `**Status:** done`, its `docs/specs/README.md` row drops `ready-for-agent`, and `docs/FEATURES.md` marks Obsidian Craft Pass 2 done.
+- [x] `./scripts/check-agent-guardrails.sh` and `./scripts/quality-gate.sh` are green.
 
 ## Comments
 
@@ -38,3 +38,4 @@
   - Calendar Day view: the 90-minute card «Planung Q1» clips its time line at the bottom; the view has no hour labels.
 - Not shot: the English inspector with an editable **UnifiedEvent**. Keyboard automation stopped because focusing the jailed window while the user was typing let the user's keystrokes reach the jailed palette («tPlanungest ist f»); that PNG was deleted. Re-shoot it and the four German screens fixed in `0999d18fc` (personen-hint, settings-accounts, settings-devices, settings-transcription) when the desktop is idle. Not coverable from the seed: an open message stream, directory hits, an active **Call** or meeting window.
 - Orchestrator (2026-12-10, after the second run): the Teams-Sessions overflow and the uneven new-chat card rows are now tickets 25 and 26. The month view (cells of uneven height, no weekday header) and the day view (no hour labels, clipped time line) are grid geometry, which the spec's Out of Scope gives to the future «Kalender-Raster» spec; they do not block this ticket. Re-shoots after 25/26: the English inspector, the German personen-hint, settings-accounts, settings-devices and settings-transcription, plus the screens 25/26 change, taken only when the user says the desktop is free (focus incident of the second run).
+- Orchestrator (2026-12-10, close): re-shoots taken on an idle desktop at the integration tip `31eb26ed4` (tickets 25 and 26 merged): German Geräte, Transkription, Personen hint, Konten and new-chat card; English inspector, Accounts and new-chat card. 31 states per language now sit in `xbabel-worktrees/screenshot-profile/screenshots/14b/{de,en}/` (outside the repository). No compound glossary identifier, raw id or wrong-language sentence remains. Not coverable from the seed: an open message stream, directory hits, an active **Call** or meeting window. Month and day grid geometry stays with the future «Kalender-Raster» spec. Review notes: the new-chat placeholder is cut off («An: Person, Name oder E-»), and English says «Check Session» with a capital S.

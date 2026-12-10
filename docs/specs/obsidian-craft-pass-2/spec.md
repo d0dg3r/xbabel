@@ -1,6 +1,6 @@
 # Feature Spec: Obsidian Craft Pass 2
 
-**Status:** ready-for-agent. Twenty-six tickets under `issues/` (15–19 joined after the review sweep, 20–24 after the close-out screenshot run, 25–26 after its second run): 01 ∥ 02; then 03 ∥ 04 ∥ 06 ∥ 07 ∥ 08 ∥ 11; 04 → 05; 08 → 09 → 10; 12 after 01, 02 and the merge of local-call-transcript, then 13; 20 → 21 → 22 (shared Settings files) ∥ 23 ∥ 24; 25 ∥ 26; all → 14.
+**Status:** done. Twenty-six tickets under `issues/` (15–19 joined after the review sweep, 20–24 after the close-out screenshot run, 25–26 after its second run): 01 ∥ 02; then 03 ∥ 04 ∥ 06 ∥ 07 ∥ 08 ∥ 11; 04 → 05; 08 → 09 → 10; 12 after 01, 02 and the merge of local-call-transcript, then 13; 20 → 21 → 22 (shared Settings files) ∥ 23 ∥ 24; 25 ∥ 26; all → 14.
 
 Follows [obsidian-remaining-screens](../obsidian-remaining-screens/spec.md), which brought the list headers, the **Personen** list, and the **Settings** navigation onto the **Today** / **Call** cockpit level. This pass covers everything that pass left behind. A screen-by-screen audit of `main` at `6de9ce1f3` (2026-12-09) found the gaps below.
 
