@@ -239,7 +239,7 @@ fn fetch_mailbox(
         }
         MailSourceKind::Gmail => {
             let key = gmail_secret_key(&source.account_id);
-            match token_from_secret(secrets, &key) {
+            match google_token_from_secret(secrets, &key) {
                 Ok(Some(token)) => {
                     let api_base = if source.url.is_empty() {
                         GMAIL_API_BASE
