@@ -6,7 +6,7 @@
 
 **Touches:** `scripts/dev/public-release/rewrite-history.sh` (new), `scripts/dev/public-release/test-rewrite-history.sh` (new), `docs/setup/release.md`
 
-**Status:** ready-for-agent
+**Status:** claimed
 
 - [ ] The test builds a throwaway repository with two commits whose content and author carry addresses from a test replacement list, runs the script, and finds no left-hand side in `git log -p --all` of the result.
 - [ ] Every author and committer of the result is the noreply identity, and the commit count is unchanged. Tested on the throwaway repository.
