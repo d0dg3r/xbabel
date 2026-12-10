@@ -108,7 +108,12 @@ fn a_presence_refresh_posts_one_getpresence_with_the_participants_and_the_own_mr
         Some(json!([{"mri": ADA}, {"mri": BOB}, {"mri": ME}]))
     );
     assert!(
-        requests[0].headers.is_empty(),
+        requests[0].headers.iter().all(|(name, _)| {
+            let name = name.to_ascii_lowercase();
+            !["authorization", "cookie", "token", "skype"]
+                .iter()
+                .any(|secret| name.contains(secret))
+        }),
         "no token or cookie leaves Rust; the page adds them"
     );
 }
@@ -304,4 +309,33 @@ fn an_org_peer_answer_is_filed_under_the_objectid_the_hub_asked_with() {
         chat.take_direct_presence(),
         Some((ORG_PEER.to_owned(), PresenceStatus::Available))
     );
+}
+
+/// Live 2026-12-10 ~19:30: without a consumer client type Teams answers 400 «Unexpected Network
+/// for Consumer client. Consumer client type header must not be empty». The Teams web page's own
+/// `getpresence` carries `x-ms-client-consumer-type: teams4life` and `x-ms-client-type: cdlworker`.
+#[test]
+fn getpresence_carries_the_consumer_client_type_headers() {
+    let runtime = runtime();
+    let page = PresencePage::answering(200, json!([]));
+    let chat = personal_chat(&runtime, &page);
+
+    chat.refresh_presence(&[ADA.to_owned()])
+        .expect("presence refresh");
+
+    let headers = &page.requests()[0].headers;
+    assert_eq!(
+        (
+            header(headers, "x-ms-client-consumer-type"),
+            header(headers, "x-ms-client-type")
+        ),
+        (Some("teams4life"), Some("cdlworker"))
+    );
+}
+
+fn header<'a>(headers: &'a [(String, String)], name: &str) -> Option<&'a str> {
+    headers
+        .iter()
+        .find(|(key, _)| key.eq_ignore_ascii_case(name))
+        .map(|(_, value)| value.as_str())
 }

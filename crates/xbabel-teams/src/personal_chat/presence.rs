@@ -26,12 +26,18 @@ pub(super) async fn fetch_personal_presence<T: MessageTransport>(
         .ensure_researched(PersonalOperation::Presence)
         .map_err(|err| ProviderError::new(err.to_string()))?;
     let body = Value::Array(mris.iter().map(|mri| json!({ "mri": mri })).collect());
+    let mut request = Request::with_body(Method::Post, PRESENCE_GET.to_owned(), body);
+    // Without a consumer client type Teams answers 400 «Consumer client type header must not be
+    // empty» (live 2026-12-10). The values are the Teams web page's own; no secret.
+    request.headers = vec![
+        (
+            "x-ms-client-consumer-type".to_owned(),
+            "teams4life".to_owned(),
+        ),
+        ("x-ms-client-type".to_owned(), "cdlworker".to_owned()),
+    ];
     let answer = transport
-        .send(Request::with_body(
-            Method::Post,
-            PRESENCE_GET.to_owned(),
-            body,
-        ))
+        .send(request)
         .await
         .map_err(|err| ProviderError::new(err.to_string()))?;
     if !answer.is_success() {
