@@ -135,3 +135,43 @@ fn gmail_service_disabled_names_the_gmail_api_and_its_activation_link() {
         })
     );
 }
+
+#[test]
+fn people_403_for_another_reason_keeps_the_http_error() {
+    let body = json!({
+        "error": {
+            "code": 403,
+            "status": "PERMISSION_DENIED",
+            "details": [{
+                "@type": "type.googleapis.com/google.rpc.ErrorInfo",
+                "reason": "ACCESS_TOKEN_SCOPE_INSUFFICIENT",
+                "metadata": { "service": "people.googleapis.com" }
+            }]
+        }
+    })
+    .to_string();
+    let base = serve("403 Forbidden", body.clone());
+    let source = people_source(base.clone());
+    let provider = GooglePeopleProvider {
+        source: &source,
+        access_token: "tok",
+        api_base: &base,
+    };
+    let err = provider.list_entries().expect_err("refused");
+    assert_eq!(err.message, format!("People HTTP 403: {body}"));
+}
+
+#[test]
+fn gmail_server_error_keeps_the_http_error() {
+    let base = serve("500 Internal Server Error", "boom".into());
+    let source = gmail_source(base.clone());
+    let provider = GoogleGmailProvider {
+        source: &source,
+        access_token: "tok",
+        api_base: &base,
+    };
+    let err = provider
+        .list_messages(1_705_000_000, 1_705_320_000)
+        .expect_err("refused");
+    assert_eq!(err.message, "Gmail list HTTP 500: boom");
+}
