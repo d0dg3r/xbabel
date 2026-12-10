@@ -1,7 +1,7 @@
 //! «Mail verbinden» on a Google **Account**: consent for Gmail read-only, the new Gmail
 //! **MailSource**, and the grant's permission record.
 
-use super::google_tests::google_hub;
+use super::google_tests::{google_hub, google_hub_at, serve_json};
 use super::*;
 use xbabel_calendar::google::{GOOGLE_CALENDAR_SCOPE, GOOGLE_GMAIL_READONLY_SCOPE};
 
@@ -82,4 +82,90 @@ fn english_names_the_connected_mail_source_gmail() {
         .expect("connect");
 
     assert_eq!(gmail_source(&hub, &account_id).name, "Gmail");
+}
+
+/// A Gmail double on localhost: one mail from Ada, answered only for `Bearer ya29.gmail`.
+fn fake_gmail_mailbox() -> String {
+    use std::io::{Read, Write};
+    let listener = std::net::TcpListener::bind("127.0.0.1:0").expect("bind");
+    let addr = listener.local_addr().expect("addr");
+    std::thread::spawn(move || {
+        for _ in 0..2 {
+            let Ok((mut stream, _)) = listener.accept() else {
+                return;
+            };
+            let mut buf = [0u8; 8192];
+            let n = stream.read(&mut buf).unwrap_or(0);
+            let request = String::from_utf8_lossy(&buf[..n]).to_string();
+            let (status, body) = if !request.contains("Bearer ya29.gmail") {
+                ("401 Unauthorized", "{}".to_string())
+            } else if request.contains("/messages/g1") {
+                let meta = serde_json::json!({
+                    "id": "g1",
+                    "snippet": "Notes",
+                    "internalDate": "1705312800000",
+                    "payload": { "headers": [
+                        { "name": "From", "value": "Ada <ada@example.com>" },
+                        { "name": "To", "value": "joe@work.example" },
+                        { "name": "Subject", "value": "Engine" }
+                    ]}
+                });
+                ("200 OK", meta.to_string())
+            } else {
+                let list = serde_json::json!({ "messages": [{ "id": "g1" }] });
+                ("200 OK", list.to_string())
+            };
+            let response = format!(
+                "HTTP/1.1 {status}\r\nContent-Type: application/json\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{body}",
+                body.len()
+            );
+            let _ = stream.write_all(response.as_bytes());
+        }
+    });
+    format!("http://{addr}")
+}
+
+#[test]
+fn connected_gmail_reaches_the_person_sheet_before_the_next_sync() {
+    let token_endpoint = serve_json(
+        serde_json::json!({ "access_token": "ya29.gmail", "expires_in": 3600 }).to_string(),
+    );
+    let (mut hub, account_id) = google_hub_at(
+        &[GOOGLE_CALENDAR_SCOPE],
+        Some(format!("{token_endpoint}/token")),
+    );
+    hub.person_mail_index_mut()
+        .ingest_address_book(vec![xbabel_core::AddressBookEntry {
+            source_id: "ab".into(),
+            display_name: "Ada".into(),
+            emails: vec!["ada@example.com".into()],
+            phones: Vec::new(),
+            image: None,
+            context: ContextKind::Work,
+        }]);
+    hub.finish_source_connect_consent(&account_id, SourceConnectKind::Gmail, gmail_granted())
+        .expect("connect");
+
+    let now = 1_705_320_000;
+    let mut start = hub.take_source_fetch(now).expect("fetch due");
+    start.mail_sources[0].url = fake_gmail_mailbox();
+    let fetched = xbabel_mail::fetch_person_mail(
+        &start.address_book_sources,
+        &start.mail_sources,
+        hub.secrets_mut(),
+        start.now_epoch_secs,
+        None,
+        None,
+    );
+    hub.apply_source_fetch(fetched);
+
+    hub.open_person_sheet_for_participant("Ada", Some("ada@example.com"), now);
+    let ids: Vec<_> = hub
+        .person_sheet()
+        .expect("sheet")
+        .messages
+        .iter()
+        .map(|message| message.id.clone())
+        .collect();
+    assert_eq!(ids, vec!["g1".to_string()]);
 }
