@@ -27,6 +27,9 @@ use crate::imap_mail::{
     FakeImapMailbox, ImapMailProvider, ImapMailbox, LiveImapMailbox, load_imap_password,
 };
 
+/// What a Graph fetch reports when the keyring holds no Teams Graph token.
+pub const MISSING_GRAPH_TOKEN: &str = "missing Graph access token";
+
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct MailSyncError {
     pub source_id: String,
@@ -156,7 +159,7 @@ fn fetch_address_book(
                     };
                     provider.list_entries()
                 }
-                Ok(None) => Err(ProviderError::new("missing Graph access token")),
+                Ok(None) => Err(ProviderError::new(MISSING_GRAPH_TOKEN)),
                 Err(err) => Err(err),
             }
         }
@@ -233,7 +236,7 @@ fn fetch_mailbox(
                     };
                     provider.list_messages(from, now_epoch_secs)
                 }
-                Ok(None) => Err(ProviderError::new("missing Graph access token")),
+                Ok(None) => Err(ProviderError::new(MISSING_GRAPH_TOKEN)),
                 Err(err) => Err(err),
             }
         }

@@ -488,7 +488,7 @@ impl HubController {
         if message == "missing Google access token" {
             return self.settings_mail_google_token_missing();
         }
-        if message == "missing Graph access token" {
+        if message == xbabel_mail::sync::MISSING_GRAPH_TOKEN {
             return self.settings_mail_graph_token_missing();
         }
         if message == "missing CardDAV password in secret store" {
