@@ -6,7 +6,7 @@
 
 **Touches:** `crates/xbabel-app/src/controller/screen_state.rs`, `crates/xbabel-app/src/controller/palette.rs`, `crates/xbabel-app/src/ui_palette.rs`, `crates/xbabel-app/src/main.rs`
 
-**Status:** ready-for-agent
+**Status:** claimed
 
 - [ ] After `palette` is applied, `HubController` holds the pending palette query «Anna». Tested on `HubController`.
 - [ ] Taking the pending query returns «Anna» once; a second take returns nothing. Tested on `HubController`.
