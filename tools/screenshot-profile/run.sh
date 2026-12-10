@@ -31,4 +31,10 @@ fi
 export TZ=Europe/Zurich LANG="${LOCALE}" LC_ALL="${LOCALE}" LC_MESSAGES="${LOCALE}"
 # XBABEL_APP=<pfad> nimmt ein schon gebautes Programm; sonst baut lib/build.sh die Hub.
 APP="${XBABEL_APP:-$("${HERE}/lib/build.sh" xbabel-app)}"
+# XBABEL_CAPTURE=<ziel.png>: statt eines Fensters auf dem Desktop ein Bild aus einem headless
+# sway in der Jail (lib/headless-capture.sh); die Jail bekommt keinen Host-Wayland-Socket.
+if [[ -n "${XBABEL_CAPTURE:-}" ]]; then
+  exec env JAIL_HEADLESS=1 "${HERE}/lib/jail.sh" "${HERE}/lib/headless-capture.sh" \
+    "${XBABEL_CAPTURE}" "${APP}" "$@"
+fi
 exec "${HERE}/lib/jail.sh" "${APP}" "$@"

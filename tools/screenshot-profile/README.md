@@ -13,6 +13,7 @@ accounts, real secrets, or the network. All data is made up (example.com / examp
 | `lib/build.sh` | builds `xbabel-app` or the seeder from this checkout (`cargo build --locked`) under the repo's cargo lock |
 | `seed-assets/avatars/` | made-up silhouette PNGs (`lib/make-avatars.sh`) |
 | `lib/jail.sh` | namespace jail (see Isolation) |
+| `lib/headless-capture.sh` | runs inside the jail: headless sway, the Hub, `grim`, `oxipng` (see README pictures) |
 | `lib/fake_dav.py` | loopback-only CardDAV / CalDAV / ICS / RSS stand-in inside the jail |
 | `profile/{config,data,cache,runtime,dav}` | the profile (XDG dirs, private keyring, fake DAV data) |
 | `screenshots/` | captured PNGs (ignored by git) |
@@ -28,6 +29,7 @@ XBABEL_LAUNCH=personen ./run.sh en   # open straight in a Hub section (calendar,
                                      # channels, personen, calls, drafts, settings)
 XBABEL_SCREEN=calendar-month ./run.sh de   # open straight in a named screen state (list below)
 ./stop.sh                         # kill the jail (app, headless Chromium, dbus, keyring, fake_dav)
+../../scripts/dev/readme-screenshots.sh   # make the README pictures (below)
 ```
 
 The seed language is the first argument of `reseed.sh`: `de` (the default, the same seed as
@@ -88,9 +90,11 @@ Example: `XBABEL_SCREEN=settings-sync ./run.sh en`.
    - mounts tmpfs over `/run/systemd/resolve`, so the host resolver socket is gone and DNS fails;
    - mounts tmpfs over `~/.config/xbabel`, `~/.local/share/xbabel`, `~/.cache/xbabel` and
      `~/.local/share/keyrings`;
-   - bind-mounts only the Wayland socket into `profile/runtime/wayland-0` and mounts `profile/runtime` over `/run/user/<uid>` (short socket paths, real runtime dir hidden);
-   - mounts tmpfs over `/run/user/<uid>`, which hides the real session bus, the real
-     gnome-keyring control socket and PipeWire.
+   - bind-mounts only the Wayland socket into `profile/runtime/wayland-0` (not with
+     `JAIL_HEADLESS=1`, see README pictures);
+   - mounts `profile/runtime` over `/run/user/<uid>`. That keeps socket paths short (a deep
+     checkout would pass the 108-byte unix socket limit) and hides the real session bus, the
+     real gnome-keyring control socket and PipeWire.
 3. A nested user namespace maps back to the normal uid. `XDG_CONFIG_HOME`, `XDG_DATA_HOME`,
    `XDG_CACHE_HOME` and `XDG_RUNTIME_DIR` point into `profile/`. `DISPLAY` and the proxy
    variables are unset.
@@ -183,25 +187,50 @@ Same kinds and counts, English names:
 - The **Personen hint** (no enabled AddressBookSource) needs both address books switched
   off. Do that in Settings, or add a seed variant. Then `./reseed.sh` restores them.
 
-## How the screenshots were taken
+## README pictures (`scripts/dev/readme-screenshots.sh`)
 
-The jail shares only the Wayland socket, so the window opens on the normal Hyprland desktop.
-1. `XBABEL_LAUNCH=personen ./run.sh de` (or `en`).
-2. Find the window: `hyprctl clients -j`, class `xbabel`, whose pid descends from the jail's
-   `unshare`. Another, unrelated xbabel may be running.
-3. Drive the app without the mouse using `wtype`: `Ctrl+K`, type `Anna`, `Down`, `Down`,
-   `Return`. This opens the Person «Anna Beispiel» through the command palette.
-4. Capture with `grim -g "<x>,<y> <w>x<h>" screenshots/<name>.png`, using the window's `at`
-   and `size`.
-5. `./stop.sh`.
+The pictures in `docs/screenshots/` come only from this script. Never edit them by hand; run
+the script again instead.
 
-Captured files:
-- `screenshots/11-person-detail-de.png`
-- `screenshots/11-person-detail-en.png`
+```bash
+./scripts/dev/readme-screenshots.sh                 # from the repository root
+XBABEL_APP=<path/to/xbabel-app> ./scripts/dev/readme-screenshots.sh   # skip the build
+```
 
-## Keystrokes: focus check is mandatory
+Dependencies: `sway` (with `swaymsg`), `grim` and `oxipng`, plus the jail's own tools
+(`unshare`, `dbus-run-session`, `gnome-keyring-daemon`, `python3`) and the build
+dependencies of xbabel. If one is missing, the script prints one line naming it and exits
+non-zero before it builds or touches the profile. It also refuses while a jail of this
+checkout runs (`./stop.sh` first), because it reseeds `profile/`.
 
-`wtype` types into whatever window has focus. Once, keystrokes meant for xbabel landed in the user's editor. Before **every** `wtype` call:
+What it does:
 
-1. Focus the xbabel window explicitly (Hyprland: `hyprctl clients -j` to find its `address`, then focus it by address).
-2. Read `hyprctl activewindow -j` and confirm its `class`/`title` is xbabel's. If not, stop — do not type.
+1. Builds `xbabel-app` with `lib/build.sh` (honours `CARGO_TARGET_DIR`) unless `XBABEL_APP` is
+   set, and runs `./reseed.sh en` once.
+2. For each picture it calls `run.sh en` with `XBABEL_LAUNCH`, optionally `XBABEL_SCREEN`, and
+   `XBABEL_CAPTURE=<png>`. With `XBABEL_CAPTURE` the jail runs with `JAIL_HEADLESS=1`: no host
+   Wayland socket is bound and `WAYLAND_DISPLAY` is unset. Inside the jail,
+   `lib/headless-capture.sh` starts sway with the headless backend (one output `HEADLESS-1` at
+   1600×1000, scale 1, no window borders, no Xwayland, no input devices), starts the **Hub**
+   on it so its window fills the output, waits until two captures one second apart are equal,
+   captures the output with `grim`, checks the size, compresses with `oxipng` and ends. The
+   jail ends with it.
+3. Nothing reaches the user's desktop: no host Wayland socket, no `wtype`, no focus change.
+
+| Picture | `XBABEL_LAUNCH` | `XBABEL_SCREEN` |
+|---------|-----------------|-----------------|
+| `today.png` | `today` | |
+| `calendar-week.png` | `calendar` (opens in the Week view) | |
+| `people.png` | `personen` | |
+| `drafts.png` | `drafts` | `drafts-preview` |
+
+Two runs on the same commit give pictures that differ only where the clock shows (dates and
+times): the seed is relative to today. `scripts/dev/test-readme-screenshots.sh` tests the
+missing-tool line and that the headless jail sees no Wayland socket.
+
+Logs of the last capture: `profile/capture/{sway,app}.log`.
+
+Earlier pictures were taken by hand on the live Hyprland desktop with `wtype` keystrokes.
+That is no longer needed. If you ever type into a window with `wtype`, focus the xbabel window
+by address first and confirm `hyprctl activewindow -j` shows xbabel: keystrokes once landed in
+the user's editor.

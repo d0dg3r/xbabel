@@ -15,6 +15,9 @@
 #   4. dbus-run-session: a private session bus; inside it a private gnome-keyring whose
 #      files live in profile/data/keyrings (seed password, fictional secrets only).
 #   5. fake_dav.py on 127.0.0.1:8765 serves the seeded CardDAV/CalDAV/ICS/RSS sources.
+#
+# JAIL_HEADLESS=1 (readme-screenshots.sh): no host Wayland socket at all; WAYLAND_DISPLAY is
+# unset, so only a compositor started inside the jail (headless sway) can show a window.
 set -euo pipefail
 export PATH="/usr/bin:/bin:/usr/local/bin:/usr/sbin:/sbin:${PATH:-}"
 
@@ -24,6 +27,7 @@ STAGE="${JAIL_STAGE:-outer}"
 HOST_UID="${JAIL_HOST_UID:-$(id -u)}"
 HOST_RUNTIME="${JAIL_HOST_RUNTIME:-${XDG_RUNTIME_DIR:-/run/user/${HOST_UID}}}"
 HOST_WAYLAND="${JAIL_HOST_WAYLAND:-${WAYLAND_DISPLAY:-wayland-1}}"
+HEADLESS="${JAIL_HEADLESS:-0}"
 DAV_PORT=8765
 
 case "${STAGE}" in
@@ -31,6 +35,11 @@ outer)
   command -v unshare >/dev/null || { echo "jail: unshare missing — refusing to run" >&2; exit 1; }
   mkdir -p "${PROFILE}"/{config,data,cache,runtime,dav}
   chmod 700 "${PROFILE}/runtime"
+  # Headless: sockets and locks of an earlier run (bind target, headless sway) must not
+  # survive, or the jail's compositor would find a "wayland-0" that is not its own.
+  if [[ "${HEADLESS}" == 1 ]]; then
+    rm -f "${PROFILE}/runtime"/wayland-* "${PROFILE}/runtime"/sway-ipc.*
+  fi
   exec env JAIL_STAGE=root JAIL_HOST_UID="${HOST_UID}" JAIL_HOST_RUNTIME="${HOST_RUNTIME}" \
     JAIL_HOST_WAYLAND="${HOST_WAYLAND}" \
     unshare --user --map-root-user --net --mount --pid --fork --mount-proc -- \
@@ -47,8 +56,8 @@ root)
     "${HOME}/.local/share/keyrings"; do
     [[ -d "${dir}" ]] && mount -t tmpfs -o mode=700 tmpfs "${dir}"
   done
-  # Keep only the Wayland display socket from the real runtime dir.
-  if [[ -S "${HOST_RUNTIME}/${HOST_WAYLAND}" ]]; then
+  # Keep only the Wayland display socket from the real runtime dir (never when headless).
+  if [[ "${HEADLESS}" != 1 && -S "${HOST_RUNTIME}/${HOST_WAYLAND}" ]]; then
     : >"${PROFILE}/runtime/wayland-0"
     mount --bind "${HOST_RUNTIME}/${HOST_WAYLAND}" "${PROFILE}/runtime/wayland-0"
   fi
@@ -67,7 +76,11 @@ user)
   export XDG_DATA_HOME="${PROFILE}/data"
   export XDG_CACHE_HOME="${PROFILE}/cache"
   export XDG_RUNTIME_DIR="${JAIL_HOST_RUNTIME}"
-  export WAYLAND_DISPLAY=wayland-0
+  if [[ "${HEADLESS}" == 1 ]]; then
+    unset WAYLAND_DISPLAY SWAYSOCK
+  else
+    export WAYLAND_DISPLAY=wayland-0
+  fi
   export SEED_PROFILE_ROOT="${PROFILE}"
   python3 -I "${HERE}/lib/fake_dav.py" "${PROFILE}/dav" "${DAV_PORT}" 2>"${PROFILE}/fake_dav.log" &
   for _ in $(seq 1 50); do
