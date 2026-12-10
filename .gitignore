@@ -31,3 +31,9 @@ spikes/**/PROTOTYPE-*
 
 # Private per-ticket Cargo targets under the primary checkout (use target-shared/)
 /target-*/
+
+# makepkg output (packaging/arch)
+/packaging/arch/src/
+/packaging/arch/pkg/
+/packaging/arch/*.pkg.tar.*
+/packaging/arch/SHA256SUMS
