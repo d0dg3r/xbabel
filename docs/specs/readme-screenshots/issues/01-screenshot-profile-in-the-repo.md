@@ -6,7 +6,7 @@
 
 **Touches:** `Cargo.toml`, `tools/screenshot-profile/**` (new), `.gitignore`
 
-**Status:** ready-for-agent
+**Status:** claimed
 
 - [ ] The seeder is a workspace member; `./scripts/quality-gate.sh` builds and tests it.
 - [ ] A seeder test seeds into a temporary profile and reads it back through the real store API: the **Account**s, **Person**s, **CalendarSource**s, **UnifiedEvent**s, **Conversation**s, **Channel**s, **SpeedDial**s and **DraftProposal**s the profile README lists are there.
