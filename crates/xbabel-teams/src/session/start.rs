@@ -239,6 +239,15 @@ impl TeamsSessionManager {
         Ok(debug_port)
     }
 
+    /// A stopped start may still clear earlier Chromium or spawn on its profile: its background
+    /// part has not passed the deferred spawn yet. Replacing a profile now would race it.
+    /// Never waits.
+    pub fn stopped_start_still_settling(&self) -> bool {
+        self.cancelled_starts
+            .values()
+            .any(|settled| !settled.is_set())
+    }
+
     /// This **Account** has a begun start that was not taken yet.
     pub fn session_start_pending(&self, account_id: &AccountId) -> bool {
         self.pending_starts.contains_key(account_id)

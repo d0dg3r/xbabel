@@ -370,6 +370,9 @@ impl HubController {
     }
 
     /// Replaces the Hub with the waiting **HubBackup**. A cancelled import writes nothing.
+    /// Every Teams **Session** and pending start stops before a profile is replaced; while a
+    /// stopped start may still spawn Chromium on its profile, the import keeps waiting and the
+    /// paused **Account**s begin again. Never waits for Chromium.
     pub fn confirm_hub_backup_import(&mut self) -> Result<(), StoreError> {
         let waiting = self.settings_hub_backup_import_not_waiting();
         let payload = self
@@ -381,7 +384,18 @@ impl HubController {
             self.settings_hub_backup_not_a_file(),
             self.settings_hub_backup_profile_damaged(),
         )?;
-        self.pause_running_teams_sessions();
+        let paused = self.pause_running_teams_sessions();
+        if self
+            .teams_runtime
+            .as_ref()
+            .is_some_and(|teams| teams.stopped_start_still_settling())
+        {
+            self.resume_teams_sessions_without_a_window(&paused);
+            self.pending_hub_backup_import = Some(payload);
+            return Err(StoreError::new(
+                self.settings_hub_backup_import_teams_still_stopping(),
+            ));
+        }
         let old_keys = self.account_secret_keys();
         let old_profiles = self.teams_profile_dirs();
         self.config = parsed.config;

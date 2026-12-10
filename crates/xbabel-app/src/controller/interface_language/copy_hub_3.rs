@@ -347,6 +347,17 @@ impl HubController {
             InterfaceLanguage::English => "No HubBackup import is waiting for confirmation",
         }
     }
+    /// Confirm was pressed while a stopped Teams start may still spawn Chromium on its profile.
+    pub fn settings_hub_backup_import_teams_still_stopping(&self) -> &'static str {
+        match self.interface_language {
+            InterfaceLanguage::German => {
+                "Teams beendet noch einen Start; HubBackup-Import gleich noch einmal bestätigen"
+            }
+            InterfaceLanguage::English => {
+                "Teams is still stopping a start; confirm the HubBackup import again in a moment"
+            }
+        }
+    }
     /// Missing directory for a HubBackup.
     pub fn settings_hub_backup_directory_missing(&self) -> &'static str {
         match self.interface_language {

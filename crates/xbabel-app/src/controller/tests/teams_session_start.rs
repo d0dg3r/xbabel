@@ -879,3 +879,69 @@ fn restoring_a_hub_backup_stops_pending_teams_starts_before_replacing_profiles()
         fixture.tick_until_live(&account_id);
     }
 }
+
+struct KillOnDrop(std::process::Child);
+
+impl Drop for KillOnDrop {
+    fn drop(&mut self) {
+        let _ = self.0.kill();
+        let _ = self.0.wait();
+    }
+}
+
+/// An earlier Chromium of the profile that ignores `SIGTERM`, so a start of that profile defers
+/// its spawn to a background part that clears it for the full orphan wait.
+fn leftover_chromium_ignoring_term(profile: &std::path::Path) -> KillOnDrop {
+    let script = format!(
+        "trap '' TERM; exec -a 'chromium --user-data-dir={}' sleep 60",
+        profile.display()
+    );
+    let child = std::process::Command::new("bash")
+        .arg("-c")
+        .arg(script)
+        .stdin(std::process::Stdio::null())
+        .stdout(std::process::Stdio::null())
+        .stderr(std::process::Stdio::null())
+        .spawn()
+        .expect("leftover chromium");
+    KillOnDrop(child)
+}
+
+#[test]
+fn restoring_a_hub_backup_waits_while_a_stopped_teams_start_may_still_spawn_on_its_profile() {
+    let config_dir = tempfile::tempdir().expect("config dir");
+    let mut fixture = ThreeAccountHub::with_config_dir(config_dir.path());
+    fixture
+        .hub
+        .create_hub_backup("Reise", "correct horse", "correct horse")
+        .expect("create");
+    let org_spec = fixture.hub.teams_session_specs().remove(0);
+    let profile = fixture.hub.teams_runtime().profile_dir(&org_spec);
+    std::fs::create_dir_all(&profile).expect("profile");
+    std::fs::write(profile.join(BEFORE_RESTORE), b"x").expect("marker");
+    let _leftover = leftover_chromium_ignoring_term(&profile);
+    std::thread::sleep(Duration::from_millis(100));
+    fixture.hub.open_hub(HubOpenMode::Interactive);
+    fixture
+        .hub
+        .begin_hub_backup_import_from_list("Reise", "correct horse")
+        .expect("unseal");
+
+    let started = Instant::now();
+    let refused = fixture.hub.confirm_hub_backup_import();
+
+    assert!(started.elapsed() < Duration::from_secs(1));
+    assert_eq!(
+        refused.expect_err("refused").to_string(),
+        fixture
+            .hub
+            .settings_hub_backup_import_teams_still_stopping()
+    );
+    assert!(profile.join(BEFORE_RESTORE).exists());
+    assert!(
+        fixture
+            .hub
+            .hub_backup_accounts_that_will_disappear()
+            .is_some()
+    );
+}

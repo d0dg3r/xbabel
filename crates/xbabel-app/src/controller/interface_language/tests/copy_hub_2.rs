@@ -19,6 +19,15 @@ fn english_hub_backup_import_error_says_nothing_is_waiting() {
 }
 
 #[test]
+fn english_hub_backup_import_error_says_teams_is_still_stopping_a_start() {
+    let hub = english_hub();
+    assert_eq!(
+        hub.settings_hub_backup_import_teams_still_stopping(),
+        "Teams is still stopping a start; confirm the HubBackup import again in a moment"
+    );
+}
+
+#[test]
 fn english_hub_backup_directory_error_names_the_missing_directory() {
     let hub = english_hub();
     assert_eq!(
