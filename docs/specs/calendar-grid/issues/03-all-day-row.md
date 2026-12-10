@@ -6,7 +6,7 @@
 
 **Touches:** `crates/xbabel-app/src/surface/calendar_time_grid.rs`, `crates/xbabel-app/src/surface/tests/`, `crates/xbabel-app/src/ui_calendar/week.rs`
 
-**Status:** ready-for-agent
+**Status:** claimed
 
 - [ ] Surface tests: a three-day event in a week packs to one bar spanning three columns; a fourth overlapping bar on a day yields «+1» for that day.
 - [ ] Surface tests: an event of exactly 24 hours that is not flagged all-day goes to the all-day row, not the grid.
