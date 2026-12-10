@@ -57,9 +57,8 @@ impl HubController {
     /// A failed Teams start or **Session**: the catalog sentence when the text is known,
     /// otherwise the sentence that asks to open the window or sign in again.
     fn account_start_error_sentence(&self, account_id: &AccountId, raw: &str) -> String {
-        let shown = self.settings_shown_message(raw);
-        if shown != raw {
-            return shown;
+        if let Some(sentence) = self.catalog_shown_message(raw) {
+            return sentence;
         }
         let provider = self.status_error_provider(Some(account_id));
         self.status_error_sentence(StatusErrorKind::SessionFailed, &provider)

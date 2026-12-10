@@ -71,3 +71,13 @@ fn raw_account_card_error_is_logged_once_per_change_not_every_tick() {
         ]
     );
 }
+
+#[test]
+fn german_account_card_keeps_a_catalog_sentence_whose_german_text_is_the_raw_text() {
+    let hub = teams_hub_whose_account_failed("de", "Teams-Seite nicht bereit");
+    let detail = hub.settings_account_detail().expect("detail");
+    assert_eq!(
+        detail.error_banner.as_deref(),
+        Some("Teams-Seite nicht bereit")
+    );
+}
