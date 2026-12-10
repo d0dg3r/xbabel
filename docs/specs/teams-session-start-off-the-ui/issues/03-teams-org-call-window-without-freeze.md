@@ -4,12 +4,14 @@
 
 **Blocked by:** 02
 
-**Status:** claimed
+**Status:** done
 
 **Touches:** `crates/xbabel-app/src/controller/teams_session_start.rs`, `crates/xbabel-app/src/controller/session_lifecycle.rs`
 
-- [ ] `HubController` test: placing a Teams Org **Call** that shows the Teams client window returns with readiness held; the **Call** state is unchanged by the pending restart; after release and a tick the **Account** runs with a visible window.
-- [ ] `HubController` test: ending that **Call** with readiness held returns at once; after release and a tick the **Account** is back windowless.
-- [ ] `HubController` test: start and end a **Call** before either restart is released, then release the visible restart last: the **Account** ends windowless and the visible Chromium was stopped.
-- [ ] A Teams Personal **Call** still stays windowless and starts no restart (as today).
-- [ ] `./scripts/check-agent-guardrails.sh` and `./scripts/quality-gate.sh` are green.
+- [x] `HubController` test: placing a Teams Org **Call** that shows the Teams client window returns with readiness held; the **Call** state is unchanged by the pending restart; after release and a tick the **Account** runs with a visible window.
+- [x] `HubController` test: ending that **Call** with readiness held returns at once; after release and a tick the **Account** is back windowless.
+- [x] `HubController` test: start and end a **Call** before either restart is released, then release the visible restart last: the **Account** ends windowless and the visible Chromium was stopped.
+- [x] A Teams Personal **Call** still stays windowless and starts no restart (as today).
+- [x] `./scripts/check-agent-guardrails.sh` and `./scripts/quality-gate.sh` are green.
+
+**Notes (done):** The background restart is `HubController::begin_teams_restart(account_id, mode, entry_url)` in `controller/teams_session_start.rs`, beside the synchronous `relaunch_teams` (expand). The **Call** window and its restore use it; the tick takes the restart like any start. No per-**Account** sequence number in the controller: `TeamsSessionManager::begin_session_start` stops the **Account**'s pending start first, so a stale start is never taken and its Chromium is stopped. The third test proves this at the Hub seam.
