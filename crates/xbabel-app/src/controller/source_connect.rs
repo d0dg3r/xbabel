@@ -3,6 +3,7 @@
 
 use super::hub_sync::HubSyncStart;
 use super::*;
+use xbabel_calendar::google::GOOGLE_CONTACTS_SCOPE;
 use xbabel_core::{MailSourceConfig, MailSourceKind};
 
 /// A source kind an **Account** card can connect.
@@ -10,6 +11,49 @@ use xbabel_core::{MailSourceConfig, MailSourceKind};
 pub enum SourceConnectKind {
     /// A Graph **MailSource** on a Teams Org **Account**, read with its Teams Graph token.
     OutlookMail,
+    /// A Google People **AddressBookSource** on a Google **Account**. It needs the
+    /// read-write contacts permission on the **Account**'s grant.
+    GoogleContacts,
+}
+
+/// What connecting a source kind on an **Account** takes.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum SourceConnectStep {
+    /// The **Account** already may read the source: `connect_account_source` creates it.
+    CreateNow,
+    /// Google must first grant these permissions in the browser.
+    GoogleConsent(GoogleConsentRequest),
+}
+
+/// A Google browser consent for extra permissions, with the OAuth client of the grant.
+/// `Debug` prints the client secret redacted.
+#[derive(Clone, PartialEq, Eq)]
+pub struct GoogleConsentRequest {
+    pub client_id: String,
+    pub client_secret: Option<String>,
+    /// Exactly the permissions the source needs; Google keeps the ones already granted.
+    pub scopes: Vec<String>,
+}
+
+impl std::fmt::Debug for GoogleConsentRequest {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("GoogleConsentRequest")
+            .field("client_id", &self.client_id)
+            .field(
+                "client_secret",
+                &self.client_secret.as_ref().map(|_| "<redacted>"),
+            )
+            .field("scopes", &self.scopes)
+            .finish()
+    }
+}
+
+/// The Google permission a source kind needs; `None` for a kind that reads without one.
+fn google_scope(kind: SourceConnectKind) -> Option<&'static str> {
+    match kind {
+        SourceConnectKind::OutlookMail => None,
+        SourceConnectKind::GoogleContacts => Some(GOOGLE_CONTACTS_SCOPE),
+    }
 }
 
 impl HubController {
@@ -27,6 +71,27 @@ impl HubController {
         } else {
             Vec::new()
         }
+    }
+
+    /// What connecting `kind` on the **Account** takes: create it now, or ask Google first
+    /// for exactly the permission it needs. `None` when the **Account** cannot connect it.
+    pub fn source_connect_step(
+        &self,
+        account_id: &AccountId,
+        kind: SourceConnectKind,
+    ) -> Option<SourceConnectStep> {
+        let Some(scope) = google_scope(kind) else {
+            return Some(SourceConnectStep::CreateNow);
+        };
+        let grant = self.stored_google_grant(account_id)?;
+        if grant.covers(scope) {
+            return Some(SourceConnectStep::CreateNow);
+        }
+        Some(SourceConnectStep::GoogleConsent(GoogleConsentRequest {
+            client_id: grant.client_id,
+            client_secret: grant.client_secret,
+            scopes: vec![scope.to_string()],
+        }))
     }
 
     /// Creates the source of `kind` on the **Account**: switched on, in the **Account**'s
@@ -110,3 +175,7 @@ const MISSING_GRAPH_TOKEN: &str = "missing Graph access token";
 #[cfg(test)]
 #[path = "source_connect_tests.rs"]
 mod tests;
+
+#[cfg(test)]
+#[path = "source_connect_google_tests.rs"]
+mod google_tests;

@@ -520,4 +520,12 @@ impl HubController {
             InterfaceLanguage::English => format!("{identity} is signed in to Google again."),
         }
     }
+
+    /// The control on a Google **Account** card that connects its Google contacts.
+    pub fn settings_connect_address_book_label(&self) -> &'static str {
+        match self.interface_language {
+            InterfaceLanguage::German => "Adressbuch verbinden",
+            InterfaceLanguage::English => "Connect address book",
+        }
+    }
 }

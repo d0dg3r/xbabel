@@ -993,6 +993,7 @@ impl HubController {
         match (kind, self.interface_language) {
             (SourceConnectKind::OutlookMail, InterfaceLanguage::German) => "Mail verbinden",
             (SourceConnectKind::OutlookMail, InterfaceLanguage::English) => "Connect mail",
+            (SourceConnectKind::GoogleContacts, _) => self.settings_connect_address_book_label(),
         }
     }
 }
