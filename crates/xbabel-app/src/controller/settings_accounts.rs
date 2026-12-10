@@ -1327,10 +1327,7 @@ impl HubController {
             SettingsAccountAction::OpenTeamsWindow => self.settings_teams_open_window().into(),
             SettingsAccountAction::HeadlessStart => self.settings_teams_without_window().into(),
             SettingsAccountAction::ProbeSession => self.settings_teams_check_session().into(),
-            SettingsAccountAction::Stop => match self.interface_language {
-                InterfaceLanguage::German => "Stoppen".into(),
-                InterfaceLanguage::English => "Stop".into(),
-            },
+            SettingsAccountAction::Stop => self.settings_stop_action().into(),
             SettingsAccountAction::SyncNow => match self.interface_language {
                 InterfaceLanguage::German => "Jetzt synchronisieren".into(),
                 InterfaceLanguage::English => "Sync now".into(),

@@ -517,6 +517,13 @@ impl HubController {
             InterfaceLanguage::English => "Accounts",
         }
     }
+    /// Stop action on the **Account** card and in the Teams-Sessions row.
+    pub fn settings_stop_action(&self) -> &'static str {
+        match self.interface_language {
+            InterfaceLanguage::German => "Stoppen",
+            InterfaceLanguage::English => "Stop",
+        }
+    }
     /// Remove-account button in the active **InterfaceLanguage**.
     pub fn settings_delete_account(&self) -> &'static str {
         match self.interface_language {
