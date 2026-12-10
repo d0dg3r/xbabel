@@ -155,11 +155,11 @@ impl XbabelHubView {
             .child(
                 v_flex()
                     .id("palette-card")
-                    .w(px(580.))
+                    .w(surface::shell_geometry_px(header.card_width_px))
                     .max_h(px(520.))
                     .overflow_hidden()
                     .shadow_lg()
-                    .p_4()
+                    .p(surface::shell_geometry_px(header.card_pad_px))
                     .gap_3()
                     .rounded(px(10.))
                     .bg(modal_bg)
@@ -181,19 +181,21 @@ impl XbabelHubView {
                             .child(
                                 h_flex()
                                     .items_center()
-                                    .gap_2()
+                                    .gap(surface::shell_geometry_px(header.title_icon_gap_px))
                                     .when(header.key_hint_truncates, |title| title.flex_shrink_0())
                                     .child(
                                         svg()
                                             .path(surface::LucideIcon::Search.asset_path())
-                                            .size(px(15.))
+                                            .size(surface::shell_geometry_px(header.title_icon_px))
                                             .text_color(accent),
                                     )
                                     .child(
                                         div()
                                             .font_family(face.title.family)
                                             .font_weight(FontWeight::SEMIBOLD)
-                                            .text_size(px(14.))
+                                            .text_size(surface::shell_geometry_px(
+                                                header.title_text_px,
+                                            ))
                                             .text_color(surface_rgba(face.title.color))
                                             .child(self.hub.palette_title()),
                                     ),
@@ -201,7 +203,7 @@ impl XbabelHubView {
                             .child(
                                 div()
                                     .font_family("JetBrains Mono")
-                                    .text_size(px(11.))
+                                    .text_size(surface::shell_geometry_px(header.key_hint_text_px))
                                     .text_color(text_muted)
                                     .when(header.key_hint_truncates, |hint| {
                                         hint.min_w_0().truncate()
