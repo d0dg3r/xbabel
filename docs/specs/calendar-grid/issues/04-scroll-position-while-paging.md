@@ -6,7 +6,7 @@
 
 **Touches:** `crates/xbabel-app/src/ui_calendar/week.rs`, `crates/xbabel-app/src/main.rs`
 
-**Status:** ready-for-agent
+**Status:** claimed
 
 - [ ] Paging forward and back in `ui_calendar/week.rs` keeps the vertical offset; the scroll handle lives in the shell state in `main.rs`, one per view.
 - [ ] Switching day ↔ week or pressing «Today» resets the offset to the opening offset.
