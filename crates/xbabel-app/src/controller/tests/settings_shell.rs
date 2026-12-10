@@ -265,5 +265,8 @@ fn settings_heading_and_navigation_draw_the_hub_area_names() {
         STUDIO,
         ".find(|entry| entry.area == selected) .map(|entry| entry.name)"
     ));
-    assert!(calls(STUDIO, ".child(self.settings_page_header(selected_name))"));
+    assert!(calls(
+        STUDIO,
+        ".child(self.settings_page_header(selected_name))"
+    ));
 }
