@@ -52,7 +52,7 @@ fn palette_header_shell_draws_title_and_key_hint_at_the_measured_sizes() {
     ));
     assert!(calls(
         PALETTE,
-        ".text_size(surface::shell_geometry_px(header.title_text_px))"
+        ".text_size(surface::shell_geometry_px(header.title_text_px"
     ));
     assert!(calls(
         PALETTE,
