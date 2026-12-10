@@ -24,6 +24,12 @@ list="$1" source="$2" target="$3"
 list="$(realpath "$list")"
 source="$(git -C "$source" rev-parse --show-toplevel 2>/dev/null || git -C "$source" rev-parse --absolute-git-dir)" \
   || die "not a git repository: $2"
+# Die Liste enthält echte Adressen: sie darf nie im Quell-Repository (Checkout oder .git) liegen.
+common="$(realpath "$(git -C "$source" rev-parse --git-common-dir)")"
+for root in "$source" "$common"; do
+  [[ "$list" == "$root" || "$list" == "$root"/* ]] \
+    && die "replacement list lies inside the source repository; keep it outside (e.g. ~/.config/xbabel-release/)"
+done
 [[ ! -e "$target" ]] || die "target already exists: $target"
 
 work="$(mktemp -d)"

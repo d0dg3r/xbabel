@@ -76,4 +76,17 @@ if git -C "$out" log --all --format=%s | grep -qx "side only"; then
   fail "side branch commit leaked into the result"
 fi
 
+# --- Liste im Quell-Repository: eine klare Zeile, Exit != 0, kein Ziel ---
+# expect_refusal <log> <ziel> <befehl…>: genau eine Ausgabezeile, Exit != 0, kein Ziel angelegt.
+expect_refusal() {
+  local log="$1" dest="$2"; shift 2
+  if "$@" >"$log" 2>&1; then fail "expected refusal, script succeeded: $*"; fi
+  [[ "$(wc -l <"$log")" -eq 1 ]] || { cat "$log" >&2; fail "expected exactly one output line"; }
+  [[ ! -e "$dest" ]] || fail "target was created despite refusal"
+}
+cp "$list" "$src/replacements.txt"
+expect_refusal "$tmp/inside.log" "$tmp/out-inside" "$SCRIPT" "$src/replacements.txt" "$src" "$tmp/out-inside"
+grep -q "inside the source repository" "$tmp/inside.log" || fail "refusal line does not name the cause"
+rm "$src/replacements.txt"
+
 echo "[test-rewrite-history] OK"
