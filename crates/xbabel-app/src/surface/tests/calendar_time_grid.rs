@@ -1,0 +1,56 @@
+use super::*;
+use chrono::{DateTime, NaiveDate, TimeZone, Utc};
+use chrono_tz::Tz;
+use xbabel_core::UnifiedEvent;
+
+const ZURICH: Tz = chrono_tz::Europe::Zurich;
+
+fn day(y: i32, m: u32, d: u32) -> NaiveDate {
+    NaiveDate::from_ymd_opt(y, m, d).expect("date")
+}
+
+fn at(date: NaiveDate, h: u32, min: u32) -> DateTime<Utc> {
+    ZURICH
+        .from_local_datetime(&date.and_hms_opt(h, min, 0).expect("time"))
+        .earliest()
+        .expect("local time")
+        .with_timezone(&Utc)
+}
+
+fn timed(id: &str, start: DateTime<Utc>, end: DateTime<Utc>) -> UnifiedEvent {
+    UnifiedEvent {
+        id: id.into(),
+        title: id.into(),
+        start_epoch_secs: start.timestamp(),
+        end_epoch_secs: end.timestamp(),
+        ..UnifiedEvent::default()
+    }
+}
+
+fn grid(days: &[NaiveDate], events: &[UnifiedEvent], now: DateTime<Utc>, factor: f32) -> TimeGrid {
+    let refs: Vec<&UnifiedEvent> = events.iter().collect();
+    time_grid(&TimeGridInput {
+        days,
+        events: &refs,
+        zone: ZURICH,
+        now,
+        viewport_px: 600.0,
+        text_factor: factor,
+    })
+}
+
+#[test]
+fn minute_of_day_maps_to_48_px_per_hour_times_the_text_size_factor() {
+    assert_eq!(time_grid_minute_y(9 * 60 + 30, 1.0), 456.0);
+    assert_eq!(time_grid_minute_y(9 * 60 + 30, 1.25), 570.0);
+}
+
+#[test]
+fn a_five_minute_event_gets_fifteen_minutes_of_height() {
+    let monday = day(2026, 6, 15);
+    let ev = timed("short", at(monday, 9, 0), at(monday, 9, 5));
+    let layout = grid(&[monday], &[ev], at(day(2026, 1, 1), 12, 0), 1.0);
+    assert_eq!(layout.parts.len(), 1);
+    assert_eq!(layout.parts[0].top_px, 432.0);
+    assert_eq!(layout.parts[0].height_px, 12.0);
+}

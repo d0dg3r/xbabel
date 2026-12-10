@@ -1,0 +1,87 @@
+//! Time grid geometry for the day and week views.
+//! Pure functions: the Hub's time zone, its «now» and the text size factor come in as input.
+
+use chrono::{DateTime, Duration, NaiveDate, NaiveDateTime, Utc};
+use chrono_tz::Tz;
+use xbabel_core::UnifiedEvent;
+
+/// One hour of the time grid at text size factor 1.0.
+pub const TIME_GRID_HOUR_PX: f32 = 48.0;
+/// The shortest event still gets this many minutes of height.
+pub const TIME_GRID_MIN_EVENT_MINUTES: u32 = 15;
+const MINUTES_PER_DAY: u32 = 24 * 60;
+
+/// What the time grid lays out: the days in view, the **UnifiedEvent**s, the Hub's zone and clock.
+pub struct TimeGridInput<'a> {
+    pub days: &'a [NaiveDate],
+    pub events: &'a [&'a UnifiedEvent],
+    pub zone: Tz,
+    pub now: DateTime<Utc>,
+    /// Visible height of the scrolling grid, for the opening offset.
+    pub viewport_px: f32,
+    pub text_factor: f32,
+}
+
+/// One day column's piece of a timed **UnifiedEvent**.
+#[derive(Debug, Clone, PartialEq)]
+pub struct TimeGridPart {
+    pub event_id: String,
+    pub day_column: usize,
+    pub top_px: f32,
+    pub height_px: f32,
+}
+
+#[derive(Debug, Clone, PartialEq)]
+pub struct TimeGrid {
+    pub parts: Vec<TimeGridPart>,
+}
+
+/// Height of one hour at the Hub text size factor.
+pub fn time_grid_hour_px(text_factor: f32) -> f32 {
+    TIME_GRID_HOUR_PX * text_factor
+}
+
+/// Vertical offset of a minute of the day (0..=1440).
+pub fn time_grid_minute_y(minute: u32, text_factor: f32) -> f32 {
+    minute as f32 / 60.0 * time_grid_hour_px(text_factor)
+}
+
+/// Lays the timed events of `input.days` into the 24-hour grid.
+pub fn time_grid(input: &TimeGridInput) -> TimeGrid {
+    let mut parts = Vec::new();
+    for (day_column, day) in input.days.iter().enumerate() {
+        for event in input.events.iter().filter(|ev| ev.all_day_date.is_none()) {
+            let Some((start, end)) = minutes_on_day(event, *day, input.zone) else {
+                continue;
+            };
+            let shown = (end - start).max(TIME_GRID_MIN_EVENT_MINUTES);
+            let top = start.min(MINUTES_PER_DAY - TIME_GRID_MIN_EVENT_MINUTES);
+            parts.push(TimeGridPart {
+                event_id: event.id.clone(),
+                day_column,
+                top_px: time_grid_minute_y(top, input.text_factor),
+                height_px: time_grid_minute_y(shown, input.text_factor),
+            });
+        }
+    }
+    TimeGrid { parts }
+}
+
+/// Wall-clock minutes of `event` on `day`, cut at local midnight.
+fn minutes_on_day(event: &UnifiedEvent, day: NaiveDate, zone: Tz) -> Option<(u32, u32)> {
+    let start = local_wall(event.start_epoch_secs, zone)?;
+    let end = local_wall(event.end_epoch_secs.max(event.start_epoch_secs), zone)?.max(start);
+    let day_start = day.and_hms_opt(0, 0, 0)?;
+    let day_end = day_start + Duration::days(1);
+    let touches = start < day_end && (end > day_start || start >= day_start);
+    if !touches {
+        return None;
+    }
+    let from = (start.max(day_start) - day_start).num_minutes() as u32;
+    let to = (end.min(day_end) - day_start).num_minutes() as u32;
+    Some((from, to.max(from)))
+}
+
+fn local_wall(epoch_secs: i64, zone: Tz) -> Option<NaiveDateTime> {
+    DateTime::from_timestamp(epoch_secs, 0).map(|dt| dt.with_timezone(&zone).naive_local())
+}
