@@ -53,9 +53,14 @@ impl HubController {
     pub fn anchor_date(&self) -> NaiveDate {
         self.anchor_date
     }
-    #[cfg_attr(not(test), allow(dead_code))]
     pub fn set_anchor_date(&mut self, date: NaiveDate) {
         self.anchor_date = date;
+    }
+    /// «+N more» in a month cell: that day, in the day view. The same calls as the view
+    /// switch and the date navigation, so the time grid opens fresh.
+    pub fn open_day_from_month(&mut self, date: NaiveDate) {
+        self.set_anchor_date(date);
+        self.set_calendar_view(CalendarView::Day);
     }
     pub fn step_period(&mut self, delta: i32) {
         self.anchor_date = match self.calendar_view {

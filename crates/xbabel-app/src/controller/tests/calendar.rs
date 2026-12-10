@@ -395,3 +395,16 @@ fn a_restarted_hub_opens_the_time_grid_fresh() {
     let hub = HubController::boot(HubConfig::default(), Box::new(store)).expect("reboot");
     assert_eq!(hub.time_grid_opening(), fresh);
 }
+
+#[test]
+fn more_in_a_month_cell_opens_that_day_in_the_day_view() {
+    let store = SqliteHubStore::open_in_memory().expect("open store");
+    let mut hub = HubController::boot(HubConfig::default(), Box::new(store)).expect("boot");
+    hub.set_calendar_view(CalendarView::Month);
+    hub.set_anchor_date(NaiveDate::from_ymd_opt(2027, 3, 1).unwrap());
+    hub.open_day_from_month(NaiveDate::from_ymd_opt(2027, 3, 10).unwrap());
+    assert_eq!(
+        (hub.calendar_view(), hub.anchor_date()),
+        (CalendarView::Day, NaiveDate::from_ymd_opt(2027, 3, 10).unwrap())
+    );
+}
