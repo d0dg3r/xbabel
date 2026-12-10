@@ -69,4 +69,11 @@ idents="$(git -C "$out" log --all --format='%an <%ae>%n%cn <%ce>' | sort -u)"
 count="$(git -C "$out" rev-list --count --all)"
 [[ "$count" == 2 ]] || fail "expected 2 commits, got $count"
 
+# --- Nur main: der Nebenzweig und sein Commit fehlen ---
+refs="$(git -C "$out" for-each-ref --format='%(refname)')"
+[[ "$refs" == "refs/heads/main" ]] || fail "expected only refs/heads/main, got: $refs"
+if git -C "$out" log --all --format=%s | grep -qx "side only"; then
+  fail "side branch commit leaked into the result"
+fi
+
 echo "[test-rewrite-history] OK"
