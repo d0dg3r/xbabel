@@ -270,3 +270,15 @@ fn settings_heading_and_navigation_draw_the_hub_area_names() {
         ".child(self.settings_page_header(selected_name))"
     ));
 }
+
+#[test]
+fn teams_sessions_row_wraps_its_actions_below_the_label() {
+    assert!(calls(
+        STUDIO,
+        "v_flex() .gap_2() .p_2() .rounded_md() .bg(Self::settings_rgba(surface::settings_card())) .child( v_flex() .gap_1()"
+    ));
+    assert!(calls(
+        STUDIO,
+        ".child( h_flex() .flex_wrap() .gap_2() .items_center() .child(self.settings_action_button( (\"teams-vis\", idx),"
+    ));
+}

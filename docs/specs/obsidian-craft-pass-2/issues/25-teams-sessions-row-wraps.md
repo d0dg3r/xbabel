@@ -4,12 +4,14 @@
 
 **Blocked by:** None
 
-**Status:** ready-for-agent
+**Status:** done
 
 **Touches:** `crates/xbabel-app/src/ui_settings/studio.rs`, `crates/xbabel-app/src/surface/settings.rs` (if a measure is needed)
 
-- [ ] **`surface`** (if the fix needs a measure): the Teams-Sessions action row wraps; its geometry comes from `surface`, not from literals in `studio.rs`.
-- [ ] `ui_settings/studio.rs` draws the Teams-Sessions actions in a wrapping row below the label, like the **Account** card's action row (shell test in the repo's source-scan style).
-- [ ] `./scripts/check-agent-guardrails.sh` and `./scripts/quality-gate.sh` are green.
+- [x] **`surface`** (if the fix needs a measure): the Teams-Sessions action row wraps; its geometry comes from `surface`, not from literals in `studio.rs`.
+- [x] `ui_settings/studio.rs` draws the Teams-Sessions actions in a wrapping row below the label, like the **Account** card's action row (shell test in the repo's source-scan style).
+- [x] `./scripts/check-agent-guardrails.sh` and `./scripts/quality-gate.sh` are green.
 
 ## Comments
+
+- Ticket 25: no `surface` measure needed. The row reuses the Account card's `h_flex().flex_wrap().gap_2().items_center()` action row, so the first box holds by having no literal geometry added. Shell test `controller::tests::settings_shell::teams_sessions_row_wraps_its_actions_below_the_label` (red first).
