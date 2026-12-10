@@ -237,3 +237,21 @@ fn a_fourth_all_day_bar_on_a_day_becomes_plus_one_for_that_day() {
     assert!(layout.all_day.bars.iter().all(|bar| bar.slot_row < 3));
     assert_eq!(layout.all_day.more_per_day, vec![0, 1, 0, 0, 0, 0, 0]);
 }
+
+#[test]
+fn a_timed_event_of_exactly_24_hours_is_an_all_day_bar_not_a_grid_part() {
+    let days = week_of(day(2026, 6, 15));
+    let (mon, tue) = (day(2026, 6, 15), day(2026, 6, 16));
+    let shift = timed("shift", at(mon, 9, 0), at(tue, 9, 0));
+    let layout = grid(&days, &[shift], at(day(2026, 1, 1), 12, 0), 1.0);
+    assert!(layout.parts.is_empty());
+    assert_eq!(
+        layout.all_day.bars,
+        vec![AllDayBar {
+            event_id: "shift".into(),
+            first_column: 0,
+            last_column: 1,
+            slot_row: 0,
+        }]
+    );
+}
