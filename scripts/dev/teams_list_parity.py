@@ -11,7 +11,7 @@ conversation_in_web_window (chat_list.rs) and the Org pinned flag
 (`properties.favorite` or the CSA Favorites folder, org_listing.rs);
 change it when they change.
 Personal: the web tree is not readable yet, so it checks the cache against the
-CSA rows (hidden, empty, stale).
+CSA rows (hidden unless unread, empty, stale; mirrors hidden_in_teams).
 Exit 0 = green, 1 = red.
 """
 import json
@@ -94,8 +94,15 @@ red |= bool(extra or missing)
 
 personal, hub_personal = rows("raw_personal.jsonl"), ids("hub_personal_ids.txt")
 stale = [i for i in hub_personal if i not in personal]
-should_hide = [i for i in hub_personal if i in personal
-               and (personal[i].get("hidden") is True or personal[i].get("isEmptyConversation") is True)]
+
+
+def personal_hidden(row):
+    """Mirrors hidden_in_teams (personal_message.rs): hidden comes back while unread."""
+    return ((row.get("hidden") is True and row.get("isRead") is not False)
+            or row.get("isEmptyConversation") is True)
+
+
+should_hide = [i for i in hub_personal if i in personal and personal_hidden(personal[i])]
 print(f"personal: hub cache {len(hub_personal)} | csa rows {len(personal)}"
       f" | hidden/empty still cached {len(should_hide)} | stale {len(stale)}")
 red |= bool(stale or should_hide)
