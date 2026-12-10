@@ -6,7 +6,7 @@
 
 **Touches:** `crates/xbabel-app/src/controller/screenshot_fixture/`, `crates/xbabel-app/src/main.rs`, `scripts/dev/frame-budget.sh`, `docs/agents/frame-budget.md`
 
-**Status:** ready-for-agent
+**Status:** claimed
 
 - [ ] `HubController` test: with the synthetic **Call** started, `flush_call_pictures` receives pictures for four streams (three cameras, one screen share).
 - [ ] The synthetic pictures enter through the same live event channel in `main.rs` that a live **Call** uses; no separate repaint path.
