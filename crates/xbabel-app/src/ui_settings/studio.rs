@@ -625,9 +625,9 @@ impl XbabelHubView {
                                                     .launch_mode(&account_id)
                                                 {
                                                     Some(TeamsLaunchMode::Visible) => {
-                                                        "Teams-Session sichtbar."
+                                                        this.hub.settings_teams_window_shown()
                                                     }
-                                                    _ => "Teams-Fenster konnte nicht geöffnet werden.",
+                                                    _ => this.hub.settings_teams_window_failed(),
                                                 }, false));
                                                 cx.notify();
                                             },
@@ -640,7 +640,7 @@ impl XbabelHubView {
                                             move |this, _, cx| {
                                                 this.hub.stop_teams_account(&stop_id);
                                                 this.onboarding_status =
-                                                    Some(onboarding_notice("Teams-Session gestoppt.", false));
+                                                    Some(onboarding_notice(this.hub.settings_teams_session_stopped(), false));
                                                 cx.notify();
                                             },
                                             cx,

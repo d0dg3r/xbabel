@@ -282,3 +282,19 @@ fn teams_sessions_row_wraps_its_actions_below_the_label() {
         ".child( h_flex() .flex_wrap() .gap_2() .items_center() .child(self.settings_action_button( (\"teams-vis\", idx),"
     ));
 }
+
+#[test]
+fn teams_session_notices_on_the_accounts_page_come_from_the_hub_catalog() {
+    assert!(calls(
+        STUDIO,
+        "Some(TeamsLaunchMode::Visible) => { this.hub.settings_teams_window_shown() }"
+    ));
+    assert!(calls(
+        STUDIO,
+        "_ => this.hub.settings_teams_window_failed(),"
+    ));
+    assert!(calls(
+        STUDIO,
+        "Some(onboarding_notice(this.hub.settings_teams_session_stopped(), false));"
+    ));
+}
