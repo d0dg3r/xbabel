@@ -402,13 +402,6 @@ impl HubController {
         names[weekday.num_days_from_monday() as usize]
     }
 
-    pub fn calendar_all_day_chip(&self, title: &str) -> String {
-        match self.interface_language {
-            InterfaceLanguage::German => format!("Ganztägig: {title}"),
-            InterfaceLanguage::English => format!("All day: {title}"),
-        }
-    }
-
     pub fn calendar_all_day_dated(&self, day: &str) -> String {
         let shown = self.visible_iso_date(day);
         match self.interface_language {
@@ -1194,18 +1187,6 @@ mod tests {
         let hub = hub_in("en");
         let day = NaiveDate::from_ymd_opt(2026, 10, 5).expect("monday");
         assert_eq!(hub.calendar_day_heading(day), "Mon 5 Oct 2026");
-    }
-
-    #[test]
-    fn german_calendar_all_day_chip_prefixes_ganztaegig() {
-        let hub = hub_in("de");
-        assert_eq!(hub.calendar_all_day_chip("Feiertag"), "Ganztägig: Feiertag");
-    }
-
-    #[test]
-    fn english_calendar_all_day_chip_prefixes_all_day() {
-        let hub = hub_in("en");
-        assert_eq!(hub.calendar_all_day_chip("Feiertag"), "All day: Feiertag");
     }
 
     #[test]
