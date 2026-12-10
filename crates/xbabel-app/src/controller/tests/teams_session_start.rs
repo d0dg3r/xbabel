@@ -699,3 +699,32 @@ fn a_chat_failure_on_the_stopped_chromium_does_not_replace_a_pending_restart() {
     fixture.release(&personal);
     fixture.tick_until_running(&personal, TeamsLaunchMode::Headless);
 }
+
+#[test]
+fn the_shell_launch_returns_while_it_starts_and_the_started_notice_follows_the_take() {
+    let mut fixture = ThreeAccountHub::new();
+    let org = fixture.accounts[0].clone();
+    let partition = fixture
+        .hub
+        .teams_session_specs()
+        .into_iter()
+        .find(|spec| spec.account_id == org)
+        .expect("spec")
+        .partition_name;
+
+    let started = Instant::now();
+    fixture
+        .hub
+        .launch_teams_session(&org, TeamsLaunchMode::Visible)
+        .expect("begun");
+
+    assert!(started.elapsed() < Duration::from_secs(1));
+    assert_eq!(fixture.hub.take_teams_launch_notice(), None);
+    fixture.release(&org);
+    fixture.tick_until_running(&org, TeamsLaunchMode::Visible);
+    let notice = fixture.hub.take_teams_launch_notice().expect("notice");
+    assert!(
+        notice.starts_with(&format!("Teams-Session «{partition}» gestartet (")),
+        "{notice}"
+    );
+}

@@ -47,6 +47,48 @@ impl HubController {
         Ok(())
     }
 
+    /// The onboarding and Settings launch of the shell: begins this **Account**'s start in
+    /// `mode` and returns at once. The «gestartet» notice follows on the tick that takes it
+    /// ([`Self::take_teams_launch_notice`]).
+    pub(crate) fn launch_teams_session(
+        &mut self,
+        account_id: &AccountId,
+        mode: TeamsLaunchMode,
+    ) -> Result<(), ProviderError> {
+        self.begin_teams_restart(account_id, mode, None)?;
+        self.teams_launches.insert(account_id.clone());
+        Ok(())
+    }
+
+    /// The notice of the last taken shell launch, once.
+    pub(crate) fn take_teams_launch_notice(&mut self) -> Option<String> {
+        self.teams_launch_notice.take()
+    }
+
+    fn note_teams_launch_taken(&mut self, account_id: &AccountId, outcome: Result<(), &str>) {
+        if !self.teams_launches.remove(account_id) {
+            return;
+        }
+        self.teams_launch_notice = Some(match outcome {
+            Ok(()) => {
+                let partition = self
+                    .teams_session_specs()
+                    .into_iter()
+                    .find(|spec| &spec.account_id == account_id)
+                    .map(|spec| spec.partition_name)
+                    .unwrap_or_else(|| account_id.0.clone());
+                let with_window =
+                    self.teams_runtime().launch_mode(account_id) == Some(TeamsLaunchMode::Visible);
+                self.settings_teams_started(&partition, with_window)
+            }
+            Err(message) => format!(
+                "{}: {}",
+                self.teams_start_failed(),
+                self.settings_shown_message(message)
+            ),
+        });
+    }
+
     /// Every tick: the Teams **Session** starts that finished since the last tick. A started
     /// one is live from now on: the live Teams bridge connects to it and its Graph access
     /// token read begins. A failed one shows its notice. Never waits. `true` when one changed.
@@ -64,8 +106,10 @@ impl HubController {
                     if let Some(runtime) = self.teams_runtime.as_mut() {
                         runtime.begin_graph_token_read(&account_id);
                     }
+                    self.note_teams_launch_taken(&account_id, Ok(()));
                 }
                 Err(err) => {
+                    self.note_teams_launch_taken(&account_id, Err(&err.message));
                     self.teams_start_errors.insert(account_id, err.message);
                 }
             }

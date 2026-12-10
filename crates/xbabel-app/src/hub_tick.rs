@@ -48,6 +48,10 @@ impl XbabelHubView {
             repaint_hub_window = true;
         }
         repaint_hub_window |= self.hub.take_teams_session_starts();
+        if let Some(notice) = self.hub.take_teams_launch_notice() {
+            self.onboarding_status = Some(onboarding_notice(notice, false));
+            repaint_hub_window = true;
+        }
         self.hub.take_teams_graph_tokens();
         self.start_calendar_refetch(cx);
         repaint_hub_window |= self.hub.take_own_presence_reads();
