@@ -4,7 +4,7 @@
 
 **Blocked by:** None
 
-**Status:** ready-for-agent
+**Status:** claimed
 
 **Touches:** `crates/xbabel-app/src/surface/chrome.rs`, `crates/xbabel-app/src/ui_palette.rs`, the palette catalog under `crates/xbabel-app/src/controller/interface_language/`
 
