@@ -255,3 +255,58 @@ fn directory_search_failure_on_channels_names_channels_in_english() {
         Some("Teams people search is not answering right now. Channels and calls still work.")
     );
 }
+
+const RAW_LATER_PAGE: &str = "chatsvc HTTP 500 for https://teams.microsoft.com/api/chatsvc/emea/v1/users/ME/conversations?startTime=1";
+
+fn teams_hub_whose_later_inbox_page_failed(language: InterfaceLanguage) -> HubController {
+    let store = SqliteHubStore::open_in_memory().expect("store");
+    let mut hub = HubController::boot(dual_teams_hub_config(), Box::new(store)).expect("boot");
+    hub.set_interface_language(language).expect("language");
+    let mut chat = paged_chat(
+        "teams-org",
+        vec![
+            vec![archive_summary(
+                "teams-org",
+                ContextKind::Work,
+                "19:ada@unq.gbl.spaces",
+                "Ada Lovelace",
+                ConversationKind::Direct,
+            )],
+            vec![archive_summary(
+                "teams-org",
+                ContextKind::Work,
+                "19:grace@unq.gbl.spaces",
+                "Grace Hopper",
+                ConversationKind::Direct,
+            )],
+        ],
+    );
+    chat.older_error = Some(RAW_LATER_PAGE.to_string());
+    hub.attach_chat_provider(Box::new(chat));
+    hub.refresh_live_inbox();
+    hub.load_more_conversations();
+    assert_eq!(hub.chat_error(), Some(RAW_LATER_PAGE));
+    hub
+}
+
+#[test]
+fn a_later_inbox_page_failure_shows_the_german_inbox_sentence_without_the_raw_text() {
+    let hub = teams_hub_whose_later_inbox_page_failed(InterfaceLanguage::German);
+
+    assert_eq!(
+        hub.shown_status_error().as_deref(),
+        Some(
+            "Die Chats von Teams lassen sich gerade nicht laden. Bereits geladene Chats und Anrufe bleiben verfügbar."
+        )
+    );
+}
+
+#[test]
+fn a_later_inbox_page_failure_shows_the_english_inbox_sentence_without_the_raw_text() {
+    let hub = teams_hub_whose_later_inbox_page_failed(InterfaceLanguage::English);
+
+    assert_eq!(
+        hub.shown_status_error().as_deref(),
+        Some("Teams chats cannot load right now. Chats already loaded and calls stay available.")
+    );
+}
