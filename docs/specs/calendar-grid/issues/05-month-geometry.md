@@ -6,8 +6,8 @@
 
 **Touches:** `crates/xbabel-app/src/surface/calendar_month.rs` (new), `crates/xbabel-app/src/surface/mod.rs`, `crates/xbabel-app/src/surface/tests/`, `crates/xbabel-app/src/ui_calendar/grids.rs`
 
-**Status:** ready-for-agent
+**Status:** done
 
-- [ ] Surface tests: February 2027 gives 4 weeks, March 2027 gives 5, August 2027 gives 6; ISO week numbers match across a year boundary (week 53 of 2026, week 1 of 2027).
-- [ ] `render_month_grid` in `ui_calendar/grids.rs` draws the rows from the module instead of `(0..5)`, with weekday header and week number column.
-- [ ] Cell content is aligned to the top of the cell.
+- [x] Surface tests: February 2027 gives 4 weeks, March 2027 gives 5, August 2027 gives 6; ISO week numbers match across a year boundary (week 53 of 2026, week 1 of 2027).
+- [x] `render_month_grid` in `ui_calendar/grids.rs` draws the rows from the module instead of `(0..5)`, with weekday header and week number column.
+- [x] Cell content is aligned to the top of the cell.
