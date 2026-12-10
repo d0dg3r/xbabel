@@ -46,3 +46,17 @@ fn english_account_card_shows_a_sentence_instead_of_the_raw_browser_text() {
         Some("The Teams session reported an error. Open the window or sign in again.")
     );
 }
+
+#[test]
+fn raw_account_card_error_is_logged_once_per_change_not_every_tick() {
+    let mut hub = teams_hub_whose_account_failed("de", RAW_PAGE_SCRIPT);
+
+    hub.refresh_stream(12);
+    hub.refresh_stream(12);
+    hub.teams_start_errors
+        .insert(AccountId("teams:org:1".into()), "cdp socket closed".into());
+    hub.refresh_stream(12);
+    hub.refresh_stream(12);
+
+    assert_eq!(hub.account_error_log_count(), 2);
+}

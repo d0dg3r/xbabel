@@ -27,8 +27,12 @@ pub(in crate::controller) struct StatusErrorOrigin {
     pub(in crate::controller) session: Option<(AccountId, String)>,
     /// The raw text the log saw last, so a steady error is written once, not every tick.
     logged: Option<String>,
+    /// The raw **Account** card errors the log saw last, sorted by **Account**.
+    pub(in crate::controller) logged_accounts: Vec<(AccountId, String)>,
     #[cfg(test)]
     log_count: u64,
+    #[cfg(test)]
+    pub(in crate::controller) account_log_count: u64,
 }
 
 impl HubController {
@@ -60,6 +64,7 @@ impl HubController {
 
     /// The one-second tick writes the raw text to the log when it changes; the screen never shows it.
     pub(crate) fn log_status_error_change(&mut self) {
+        self.log_account_error_change();
         let raw = self
             .directory_search_error
             .clone()

@@ -57,4 +57,36 @@ impl HubController {
         let provider = self.status_error_provider(Some(account_id));
         self.status_error_sentence(StatusErrorKind::SessionFailed, &provider)
     }
+
+    /// The one-second tick writes each changed raw **Account** card error to the log;
+    /// a steady error is written once, and the card never shows it.
+    pub(in crate::controller) fn log_account_error_change(&mut self) {
+        let mut current: Vec<(AccountId, String)> = self
+            .teams_start_errors
+            .iter()
+            .map(|(account_id, raw)| (account_id.clone(), raw.clone()))
+            .collect();
+        current.sort_by(|left, right| left.0.0.cmp(&right.0.0));
+        if current == self.status_error_origin.logged_accounts {
+            return;
+        }
+        for (account_id, raw) in &current {
+            let entry = (account_id.clone(), raw.clone());
+            if self.status_error_origin.logged_accounts.contains(&entry) {
+                continue;
+            }
+            // The Hub has no logger; stderr is the diagnostics log (like the status error).
+            eprintln!("xbabel-account-error {} {raw}", account_id.0);
+            #[cfg(test)]
+            {
+                self.status_error_origin.account_log_count += 1;
+            }
+        }
+        self.status_error_origin.logged_accounts = current;
+    }
+
+    #[cfg(test)]
+    pub(crate) fn account_error_log_count(&self) -> u64 {
+        self.status_error_origin.account_log_count
+    }
 }
