@@ -286,6 +286,16 @@ fn known_language_code_uses_more_than_one_syntax_color() {
 }
 
 #[test]
+fn a_multi_line_code_block_lays_out_one_row_per_source_line() {
+    let lines = code_syntax_lines("if ok {\n    go();\n}", Some("rust"));
+    let rows: Vec<String> = lines
+        .iter()
+        .map(|line| line.iter().map(|span| span.text.as_str()).collect())
+        .collect();
+    assert_eq!(rows, vec!["if ok {", "    go();", "}"]);
+}
+
+#[test]
 fn code_card_syntax_colors_are_not_gold_warning_or_error() {
     let paint = code_block_card(Some("rust"));
     assert!(!paint.syntax_colors.is_empty());

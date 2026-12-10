@@ -100,10 +100,15 @@ fn code_block_card_el(
     } = props;
     let paint = surface::pro_stream_code_card(language);
     let plain = surface::ObsidianText::Primary.color();
-    let mut source_row = h_flex().flex_wrap().w_full();
-    for span in surface::code_syntax_spans(source, language) {
-        let color = span.color.unwrap_or(plain);
-        source_row = source_row.child(div().text_color(surface_rgba(color)).child(span.text));
+    // One row per source line: a newline inside a span of a wrapping row staggers the code.
+    let mut source_row = v_flex().w_full();
+    for line in surface::code_syntax_lines(source, language) {
+        let mut row = h_flex().flex_wrap().w_full().min_h(px(16.));
+        for span in line {
+            let color = span.color.unwrap_or(plain);
+            row = row.child(div().text_color(surface_rgba(color)).child(span.text));
+        }
+        source_row = source_row.child(row);
     }
     let lang_label = language
         .filter(|value| !value.trim().is_empty())
@@ -176,7 +181,9 @@ fn code_block_card_el(
 }
 
 fn hub_civil_today(hub: &HubController) -> NaiveDate {
-    hub_clock_now().with_timezone(&hub_zone(hub)).date_naive()
+    hub_clock_now(hub)
+        .with_timezone(&hub_zone(hub))
+        .date_naive()
 }
 
 /// The Hub's time zone; an unknown name falls back to UTC.
@@ -184,9 +191,10 @@ fn hub_zone(hub: &HubController) -> chrono_tz::Tz {
     hub.hub_time_zone().parse().unwrap_or(chrono_tz::UTC)
 }
 
-/// The one wall-clock read of the calendar views; geometry gets «now» from here.
-fn hub_clock_now() -> DateTime<Utc> {
-    Utc::now()
+/// The one wall-clock read of the calendar views; geometry gets «now» from here. The Hub
+/// may pin it (dev fixtures' `calendar-week`), so the reading goes through `calendar_clock`.
+fn hub_clock_now(hub: &HubController) -> DateTime<Utc> {
+    hub.calendar_clock(Utc::now())
 }
 
 fn calendar_grid_column_min_w() -> gpui::Pixels {

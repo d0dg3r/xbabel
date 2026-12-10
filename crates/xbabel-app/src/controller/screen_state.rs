@@ -25,6 +25,9 @@ pub enum ScreenState {
     /// `frame-budget.sh --call`.
     #[cfg(feature = "screenshot-fixtures")]
     CallLoad,
+    /// Dev fixtures only: the Calendar Week view on a pinned calendar clock.
+    #[cfg(feature = "screenshot-fixtures")]
+    CalendarWeek,
 }
 
 /// Every screen state with its `XBABEL_SCREEN` name.
@@ -145,7 +148,30 @@ impl HubController {
             ScreenState::CallCockpit => self.open_fixture_call(),
             #[cfg(feature = "screenshot-fixtures")]
             ScreenState::CallLoad => self.open_fixture_call_load(),
+            #[cfg(feature = "screenshot-fixtures")]
+            ScreenState::CalendarWeek => {
+                self.calendar_clock_pin = chrono::NaiveTime::from_hms_opt(12, 0, 0);
+                self.open_calendar_view(CalendarView::Week);
+            }
         }
+    }
+
+    /// The calendar views' «now» from the UI's one wall-clock `reading`: the reading itself,
+    /// or, after the dev fixtures' `calendar-week`, the pinned time of day on the reading's
+    /// Hub-local day. The controller never reads the wall clock itself.
+    pub fn calendar_clock(
+        &self,
+        reading: chrono::DateTime<chrono::Utc>,
+    ) -> chrono::DateTime<chrono::Utc> {
+        #[cfg(feature = "screenshot-fixtures")]
+        if let Some(pin) = self.calendar_clock_pin {
+            let zone: chrono_tz::Tz = self.hub_time_zone().parse().unwrap_or(chrono_tz::UTC);
+            let day = reading.with_timezone(&zone).date_naive();
+            if let Some(pinned) = day.and_time(pin).and_local_timezone(zone).earliest() {
+                return pinned.with_timezone(&chrono::Utc);
+            }
+        }
+        reading
     }
 
     /// The rail's Settings icon, then the area's row on the left.
@@ -352,6 +378,15 @@ pub(super) mod tests {
             (hub.section(), hub.call_banner().is_none()),
             (HubSection::Today, true)
         );
+    }
+
+    #[cfg(not(feature = "screenshot-fixtures"))]
+    #[test]
+    fn calendar_week_keeps_the_wall_clock_without_the_dev_fixtures() {
+        let mut hub = fresh_hub();
+        hub.apply_named_screen_state(Some("calendar-week"));
+        let reading = chrono::DateTime::from_timestamp(1_765_350_600, 0).expect("reading");
+        assert_eq!(hub.calendar_clock(reading).timestamp(), 1_765_350_600);
     }
 
     #[test]

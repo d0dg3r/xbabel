@@ -3,8 +3,9 @@
 # Screenshot-Profil, Hub auf Englisch in einem headless sway in der Namespace-Jail, ein Bild
 # pro Bildschirm (1600×1000, mit oxipng komprimiert) nach docs/screenshots/.
 # Aufruf: ./scripts/dev/readme-screenshots.sh
-#   XBABEL_APP=<pfad>   schon gebaute xbabel-app nehmen (sonst baut lib/build.sh, Ziel
-#                       CARGO_TARGET_DIR bzw. tools/screenshot-profile/target)
+#   XBABEL_APP=<pfad>   schon gebaute xbabel-app (mit Feature screenshot-fixtures) nehmen;
+#                       sonst baut lib/build.sh sie mit dem Feature nach
+#                       tools/screenshot-profile/target, nie ins Workspace-target/
 #   SWAY / SWAYMSG / GRIM / OXIPNG   andere Programmpfade (der Test setzt sie auf fehlende)
 # Kontext: docs/specs/readme-screenshots, tools/screenshot-profile/README.md. Kein
 # Host-Wayland-Socket, kein wtype, kein Fokuswechsel, kein Netz, kein echtes Profil.
@@ -33,14 +34,20 @@ if pgrep -f "^unshare --user --map-root-user --net --mount --pid --fork --mount-
 fi
 
 # --- Build einmal, Seed einmal (englisch) ---
-APP="${XBABEL_APP:-$("${PROFILE_DIR}/lib/build.sh" xbabel-app)}"
+# Die Dev-Fixtures (Feature screenshot-fixtures) machen chat-open, call-cockpit und den
+# die feste Kalender-Uhr von calendar-week; lib/build.sh legt diesen Build nur ins Profil-target/.
+APP="${XBABEL_APP:-$("${PROFILE_DIR}/lib/build.sh" xbabel-app screenshot-fixtures)}"
 "${PROFILE_DIR}/reseed.sh" en
 
 # --- Bilder: Name | Startbereich (XBABEL_LAUNCH) | Bildschirmzustand (XBABEL_SCREEN) ---
-# calendar-week: der Kalender öffnet in der Wochenansicht (Standard der Hub).
+# calendar-week: Wochenansicht mit der Kalender-Uhr auf 12:00 des Tages, damit das Raster
+# bei jedem Lauf gleich weit gescrollt öffnet. chat-open / call-cockpit: Dev-Fixtures.
 PICTURES=(
   "today|today|"
-  "calendar-week|calendar|"
+  "calendar-week|calendar|calendar-week"
+  "chat-open|chats|chat-open"
+  "call-cockpit|today|call-cockpit"
+  "palette|today|palette"
   "people|personen|"
   "drafts|drafts|drafts-preview"
 )

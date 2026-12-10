@@ -286,6 +286,14 @@ pub struct HubController {
     screen_state_applying: bool,
     /// The query the `palette` screen state leaves for the shell, which opens the palette with it once.
     pending_palette_query: Option<String>,
+    /// Dev fixtures only: the Hub-local time of day the `calendar-week` screen state pins the
+    /// calendar views' clock to, so the week grid opens at the same place every run.
+    #[cfg(feature = "screenshot-fixtures")]
+    calendar_clock_pin: Option<chrono::NaiveTime>,
+    /// Dev fixtures only: the Teams Org **Account** the fixture **Provider**s stand in for; a
+    /// live **Session** of it cannot start in the screenshot jail and must not paint an error.
+    #[cfg(feature = "screenshot-fixtures")]
+    dev_fixture_account: Option<AccountId>,
     /// Archive pages already listed per Account. Page 1 is the sync snapshot.
     conversation_pages_listed: HashMap<AccountId, u32>,
     /// Org accounts whose older pages are still arriving after the newest page.
@@ -673,6 +681,10 @@ impl HubController {
             screen_state_docked: None,
             screen_state_applying: false,
             pending_palette_query: None,
+            #[cfg(feature = "screenshot-fixtures")]
+            calendar_clock_pin: None,
+            #[cfg(feature = "screenshot-fixtures")]
+            dev_fixture_account: None,
             conversation_pages_listed,
             older_pages_pending: HashSet::new(),
             older_pages_complete,

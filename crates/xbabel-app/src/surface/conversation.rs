@@ -74,6 +74,29 @@ pub fn code_syntax_spans(source: &str, language: Option<&str>) -> Vec<CodeSyntax
     spans
 }
 
+/// The syntax spans of `source`, one row per source line: a row lays out side by side, the
+/// rows stack, so a newline never sits inside a span of a wrapping row.
+pub fn code_syntax_lines(source: &str, language: Option<&str>) -> Vec<Vec<CodeSyntaxSpan>> {
+    let mut lines = vec![Vec::new()];
+    for span in code_syntax_spans(source, language) {
+        for (at, piece) in span.text.split('\n').enumerate() {
+            if at > 0 {
+                lines.push(Vec::new());
+            }
+            if !piece.is_empty() {
+                lines
+                    .last_mut()
+                    .expect("a current line")
+                    .push(CodeSyntaxSpan {
+                        text: piece.to_string(),
+                        color: span.color,
+                    });
+            }
+        }
+    }
+    lines
+}
+
 /// A message column with no commit or enter exposes no filled gold role.
 #[cfg_attr(not(test), allow(dead_code))]
 pub fn message_column_actions(actions: &[MessageColumnAction]) -> Vec<ActionPaint> {
