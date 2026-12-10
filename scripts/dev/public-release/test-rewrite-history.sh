@@ -1,0 +1,72 @@
+#!/usr/bin/env bash
+# Zweck: Testet rewrite-history.sh auf einem Wegwerf-Repository mit erfundener Ersetzungsliste.
+# Aufruf: ./scripts/dev/public-release/test-rewrite-history.sh
+# Kontext: ADR-0037 / docs/specs/public-release (Ticket 04). Nie gegen das echte Repo.
+set -euo pipefail
+
+export PATH="/usr/bin:/bin:/usr/local/bin:/usr/sbin:/sbin:${PATH:-}"
+
+HERE="$(cd "$(dirname "$0")" && pwd)"
+SCRIPT="$HERE/rewrite-history.sh"
+NOREPLY="d0dg3r <5613114+d0dg3r@users.noreply.github.com>"
+
+tmp="$(mktemp -d)"
+trap 'rm -rf "$tmp"' EXIT
+
+fail() { echo "[test-rewrite-history] FAIL: $*" >&2; exit 1; }
+
+# Erfundene Adressen, zur Laufzeit zusammengesetzt (kein Adressmuster im Quelltext).
+domain="made-up-corp"
+addr_a="pat.sample@${domain}.test"
+addr_b="kim.sample@${domain}.test"
+name_a="Pat Sample"
+name_b="Kim Sample"
+
+list="$tmp/list/replacements.txt"
+mkdir -p "$tmp/list"
+{
+  echo "${addr_a}==>pat@example.com"
+  echo "${addr_b}==>kim@example.com"
+  echo "${name_a}==>Pat Example"
+  echo "${name_b}==>Kim Example"
+} >"$list"
+
+# Wegwerf-Quelle: zwei Commits auf main mit Adressen in Inhalt und Autor,
+# dazu ein Nebenzweig, der nicht in das Ergebnis darf.
+src="$tmp/src"
+git init -q -b main "$src"
+commit_as() {
+  local name="$1" email="$2" msg="$3"
+  GIT_AUTHOR_NAME="$name" GIT_AUTHOR_EMAIL="$email" \
+    GIT_COMMITTER_NAME="$name" GIT_COMMITTER_EMAIL="$email" \
+    git -C "$src" commit -q -m "$msg"
+}
+echo "contact: ${name_a} <${addr_a}>" >"$src/fixture.txt"
+git -C "$src" add fixture.txt
+commit_as "$name_a" "$addr_a" "first"
+echo "cc: ${name_b} <${addr_b}>" >>"$src/fixture.txt"
+git -C "$src" add fixture.txt
+commit_as "$name_b" "$addr_b" "second"
+git -C "$src" checkout -q -b side
+echo "side work" >"$src/side.txt"
+git -C "$src" add side.txt
+commit_as "$name_a" "$addr_a" "side only"
+git -C "$src" checkout -q main
+
+# --- Lauf: Ersetzungen, Noreply-Identität, Commit-Anzahl ---
+out="$tmp/out"
+"$SCRIPT" "$list" "$src" "$out" >"$tmp/run.log" 2>&1 || { cat "$tmp/run.log" >&2; fail "script failed on clean input"; }
+
+for lhs in "$addr_a" "$addr_b" "$name_a" "$name_b"; do
+  if git -C "$out" log -p --all --format=fuller | grep -qF "$lhs"; then
+    fail "a left-hand side survived the rewrite"
+  fi
+done
+
+idents="$(git -C "$out" log --all --format='%an <%ae>%n%cn <%ce>' | sort -u)"
+[[ "$idents" == "$NOREPLY" ]] || fail "author/committer not all noreply: $idents"
+
+count="$(git -C "$out" rev-list --count --all)"
+[[ "$count" == 2 ]] || fail "expected 2 commits, got $count"
+
+echo "[test-rewrite-history] OK"
