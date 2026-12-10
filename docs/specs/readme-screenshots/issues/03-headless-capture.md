@@ -2,7 +2,7 @@
 
 **What to build:** `scripts/dev/readme-screenshots.sh` makes the README pictures without the user's desktop. It reseeds the profile in English, starts a headless wlroots compositor (sway with the headless backend) inside the jail with one output at 1600×1000, scale 1, no window decorations, and starts the **Hub** in English so its window fills the output. For each picture it opens the screen through `XBABEL_SCREEN` or the launch section, captures the output with `grim`, compresses with `oxipng`, and stops the jail. This ticket covers the four screens the seed already reaches: `today`, `calendar-week`, `people` and `drafts`. The jail no longer bind-mounts the host Wayland socket for this run. See [spec](../spec.md).
 
-**Blocked by:** 02
+**Blocked by:** 02, calendar-grid 01–07
 
 **Touches:** `tools/screenshot-profile/lib/jail.sh`, `tools/screenshot-profile/run.sh`, `scripts/dev/readme-screenshots.sh` (new), `docs/screenshots/` (new)
 
