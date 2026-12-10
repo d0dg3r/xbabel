@@ -151,3 +151,10 @@ fn a_part_under_thirty_minutes_shows_time_and_title_on_one_line() {
         .collect();
     assert_eq!(lines, vec![("short", true), ("half", false)]);
 }
+
+#[test]
+fn the_larger_hub_text_size_makes_an_hour_60_px_tall() {
+    use xbabel_core::HubTextSize;
+    assert_eq!(time_grid_hour_px(time_grid_text_factor(HubTextSize::Standard)), 48.0);
+    assert_eq!(time_grid_hour_px(time_grid_text_factor(HubTextSize::Larger)), 60.0);
+}

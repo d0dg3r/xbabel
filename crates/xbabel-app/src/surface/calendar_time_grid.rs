@@ -4,7 +4,7 @@
 use chrono::{DateTime, Duration, NaiveDate, NaiveDateTime, Utc};
 use chrono_tz::Tz;
 use xbabel_calendar::layout::layout_day_events;
-use xbabel_core::UnifiedEvent;
+use xbabel_core::{HubTextSize, UnifiedEvent};
 
 /// One hour of the time grid at text size factor 1.0.
 pub const TIME_GRID_HOUR_PX: f32 = 48.0;
@@ -59,6 +59,14 @@ pub struct TimeGrid {
     pub opening_offset_px: f32,
     /// Present only when today is one of the days in view.
     pub now_line: Option<TimeGridNowLine>,
+}
+
+/// Factor the time grid scales its hour by for the active **HubTextSize**.
+pub fn time_grid_text_factor(size: HubTextSize) -> f32 {
+    match size {
+        HubTextSize::Standard => 1.0,
+        HubTextSize::Larger => 1.25,
+    }
 }
 
 /// Height of one hour at the Hub text size factor.
