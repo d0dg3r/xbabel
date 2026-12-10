@@ -15,6 +15,7 @@ mod left_column;
 mod row_card;
 mod segmented;
 mod switch;
+mod time_grid_scroll;
 mod today;
 mod today_news;
 mod today_slot;
@@ -25,6 +26,7 @@ pub(crate) use avatar::{ObsidianAvatarProps, obsidian_avatar};
 pub(crate) use chat_media::ChatMediaItem;
 pub(crate) use row_card::{RowCard, RowCardMarks, row_card_element};
 pub(crate) use segmented::Segment;
+pub(crate) use time_grid_scroll::TimeGridScrolls;
 pub(crate) use today_news::TodayNewsFormState;
 
 use super::*;

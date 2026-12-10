@@ -679,4 +679,37 @@ impl XbabelHubView {
             cx,
         )
     }
+
+    /// A text action of the calendar header and inspector («Heute», «+ Neuer Termin»).
+    pub(super) fn calendar_action_control<
+        T: Into<ElementId>,
+        U: Into<SharedString>,
+        V: Fn(&mut Self, &mut Window, &mut Context<Self>) + 'static,
+    >(
+        &self,
+        id: T,
+        label: U,
+        paint: surface::ActionPaint,
+        on_click: V,
+        cx: &mut Context<Self>,
+    ) -> impl IntoElement + use<T, U, V> {
+        let mut copy = surface::calendar_body();
+        copy.size_px = self.step_size(surface::ShellStep::Body);
+        div()
+            .id(id)
+            .px_3()
+            .py_2()
+            .rounded_md()
+            .font_family(copy.family)
+            .font_weight(FontWeight(f32::from(copy.weight)))
+            .text_size(px(f32::from(copy.size_px)))
+            .text_color(surface_rgba(paint.text))
+            .cursor_pointer()
+            .when_some(paint.fill, |row, fill| row.bg(surface_rgba(fill)))
+            .on_click(cx.listener(move |this, _, window, cx| {
+                on_click(this, window, cx);
+                cx.notify();
+            }))
+            .child(label.into())
+    }
 }

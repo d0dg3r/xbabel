@@ -200,6 +200,7 @@ struct XbabelHubView {
     quick_link_label_input: Entity<InputState>,
     quick_link_url_input: Entity<InputState>,
     today_news_form: Option<ui_calendar::TodayNewsFormState>,
+    time_grid_scrolls: ui_calendar::TimeGridScrolls,
 }
 
 impl XbabelHubView {
@@ -555,6 +556,7 @@ impl XbabelHubView {
             quick_link_label_input,
             quick_link_url_input,
             today_news_form: None,
+            time_grid_scrolls: Default::default(),
         };
         if view.hub.sync_clock_has_calendar_or_mail() {
             view.trigger_sync(cx);
@@ -1103,38 +1105,6 @@ impl XbabelHubView {
             .when_some(paint.background, |row, background| {
                 row.bg(surface_rgba(background))
             })
-            .on_click(cx.listener(move |this, _, window, cx| {
-                on_click(this, window, cx);
-                cx.notify();
-            }))
-            .child(label.into())
-    }
-
-    fn calendar_action_control<
-        T: Into<ElementId>,
-        U: Into<SharedString>,
-        V: Fn(&mut Self, &mut Window, &mut Context<Self>) + 'static,
-    >(
-        &self,
-        id: T,
-        label: U,
-        paint: surface::ActionPaint,
-        on_click: V,
-        cx: &mut Context<Self>,
-    ) -> impl IntoElement + use<T, U, V> {
-        let mut copy = surface::calendar_body();
-        copy.size_px = self.step_size(surface::ShellStep::Body);
-        div()
-            .id(id)
-            .px_3()
-            .py_2()
-            .rounded_md()
-            .font_family(copy.family)
-            .font_weight(FontWeight(f32::from(copy.weight)))
-            .text_size(px(f32::from(copy.size_px)))
-            .text_color(surface_rgba(paint.text))
-            .cursor_pointer()
-            .when_some(paint.fill, |row, fill| row.bg(surface_rgba(fill)))
             .on_click(cx.listener(move |this, _, window, cx| {
                 on_click(this, window, cx);
                 cx.notify();

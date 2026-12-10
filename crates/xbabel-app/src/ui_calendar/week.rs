@@ -42,8 +42,9 @@ impl XbabelHubView {
                 .unwrap_or(&no_events)
         };
 
-        // The grid scrolls inside itself; it opens once per shown range at the opening offset.
-        let scroll = WEEK_GRID_SCROLL.with(|cell| cell.borrow().handle.clone());
+        // The grid scrolls inside itself; paging keeps the position, the Hub says when it reopens.
+        let scroll_state = self.time_grid_scrolls.of(self.hub.calendar_view());
+        let scroll = scroll_state.handle.clone();
         let viewport_px = f32::from(scroll.bounds().size.height);
         let text_factor = surface::time_grid_text_factor(self.hub.hub_text_size());
         let grid = surface::time_grid(&surface::TimeGridInput {
@@ -54,8 +55,8 @@ impl XbabelHubView {
             viewport_px,
             text_factor,
         });
-        seed_week_grid_scroll(
-            days.first().map(|first| (*first, days.len())),
+        scroll_state.open(
+            self.hub.time_grid_opening(),
             viewport_px,
             grid.opening_offset_px,
             cx,
@@ -452,51 +453,4 @@ fn hub_short_time(ev: &UnifiedEvent, zone: chrono_tz::Tz) -> String {
     DateTime::from_timestamp(ev.start_epoch_secs, 0)
         .map(|dt| dt.with_timezone(&zone).format("%H:%M").to_string())
         .unwrap_or_else(|| ev.start_epoch_secs.to_string())
-}
-
-/// Scroll state of the week grid for this session. Ticket 04 moves it into the shell.
-struct WeekGridScroll {
-    handle: ScrollHandle,
-    /// First day and column count of the range the grid last opened for.
-    opened_for: Option<(NaiveDate, usize)>,
-    waiting_for_layout: bool,
-}
-
-thread_local! {
-    static WEEK_GRID_SCROLL: std::cell::RefCell<WeekGridScroll> =
-        std::cell::RefCell::new(WeekGridScroll {
-            handle: ScrollHandle::new(),
-            opened_for: None,
-            waiting_for_layout: false,
-        });
-}
-
-/// Scrolls a newly shown week to its opening offset. The viewport height is known only after
-/// the first layout, so the first frame asks for one more render.
-fn seed_week_grid_scroll(
-    week: Option<(NaiveDate, usize)>,
-    viewport_px: f32,
-    opening_offset_px: f32,
-    cx: &mut Context<XbabelHubView>,
-) {
-    let ask_again = WEEK_GRID_SCROLL.with(|cell| {
-        let mut state = cell.borrow_mut();
-        if state.opened_for == week {
-            return false;
-        }
-        if viewport_px <= 0.0 {
-            let ask = !state.waiting_for_layout;
-            state.waiting_for_layout = true;
-            return ask;
-        }
-        state
-            .handle
-            .set_offset(point(px(0.), px(-opening_offset_px)));
-        state.opened_for = week;
-        state.waiting_for_layout = false;
-        false
-    });
-    if ask_again {
-        cx.notify();
-    }
 }
