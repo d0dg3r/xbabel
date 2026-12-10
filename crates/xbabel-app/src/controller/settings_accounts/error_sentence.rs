@@ -47,6 +47,13 @@ impl HubController {
         None
     }
 
+    /// Status of a stopped Teams-Sessions row after a failed start: the same sentence
+    /// the **Account** card shows. The raw text stays in the log.
+    pub(crate) fn settings_teams_session_status(&self, account_id: &AccountId) -> Option<String> {
+        let raw = self.teams_start_status(account_id)?;
+        Some(self.account_start_error_sentence(account_id, &raw))
+    }
+
     /// A failed Teams start or **Session**: the catalog sentence when the text is known,
     /// otherwise the sentence that asks to open the window or sign in again.
     fn account_start_error_sentence(&self, account_id: &AccountId, raw: &str) -> String {
