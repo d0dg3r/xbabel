@@ -6,7 +6,7 @@
 
 **Touches:** `crates/xbabel-app/src/controller/source_connect.rs`, `crates/xbabel-app/src/ui_settings/google_sign_in.rs`, `crates/xbabel-app/src/ui_settings/accounts.rs`
 
-**Status:** ready-for-agent
+**Status:** claimed
 
 - [ ] For a Google **Account** with no contacts or mail source, the **Hub** gives «Neu authentifizieren» the calendar permission only.
 - [ ] For a Google **Account** with a Google People **AddressBookSource** and a Gmail **MailSource**, the **Hub** gives «Neu authentifizieren» the calendar, contacts, and Gmail read-only permissions.
