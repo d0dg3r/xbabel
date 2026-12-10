@@ -51,6 +51,11 @@ pub trait PersonalPageExchange {
     fn press_call_control(&mut self, _label: &str) -> Result<(), ProviderError> {
         Err(call_signalling_gate())
     }
+    /// Leave any open chat for the self chat «Notes» once no **Call** runs on the page, so
+    /// the page reads no message for the user (ticket 05). Never waits for the page.
+    fn park_off_chat(&mut self) -> Result<(), ProviderError> {
+        Ok(())
+    }
 }
 
 /// Thin Personal calling seam so tests never open a browser or real media.
@@ -225,6 +230,14 @@ impl LivePersonalCallTransport {
         Ok(())
     }
 
+    /// The **Call** on the page is over: park the page on «Notes». A park that fails leaves
+    /// the page where it is and does not fail the end of the **Call**.
+    fn park(&mut self) {
+        if let Some(page) = self.page.as_ref() {
+            let _ = page.borrow_mut().park_off_chat();
+        }
+    }
+
     /// Every Personal **Call** lives on its page, placed or rung in: the page knows the
     /// **Call**'s own `conv` id, so leaving it is pressing `label` there. Rust posts nothing.
     fn press(&mut self, label: &str) -> Result<(), ProviderError> {
@@ -297,7 +310,9 @@ impl PersonalCallTransport for LivePersonalCallTransport {
     }
 
     fn hangup(&mut self) -> Result<(), ProviderError> {
-        self.press("Hang up")
+        self.press("Hang up")?;
+        self.park();
+        Ok(())
     }
 
     fn live_commands_ready(&self) -> bool {
@@ -349,6 +364,7 @@ impl PersonalCallTransport for LivePersonalCallTransport {
             self.dialed = false;
             self.page_in_call = false;
             self.gone_since_accept = 0;
+            self.park();
         }
         ended
     }
@@ -764,6 +780,15 @@ impl PersonalPageExchange for SessionPageExchange {
         })
     }
 
+    /// Runs the park on the runtime and returns at once: the **Hub** tick never waits for it.
+    fn park_off_chat(&mut self) -> Result<(), ProviderError> {
+        let session = self.session.clone();
+        self.runtime.spawn(async move {
+            let _ = park_personal_page(&session).await;
+        });
+        Ok(())
+    }
+
     fn press_call_control(&mut self, label: &str) -> Result<(), ProviderError> {
         let session = self.session.clone();
         let label = label.to_owned();
@@ -1017,6 +1042,51 @@ pub async fn start_personal_calling_trouter(
         .await
         .map(|_| ())
         .map_err(|error| ProviderError::new(error.to_string()))
+}
+
+/// Parks the windowless Personal page on the self chat «Notes» (`48:notes`) when another chat's
+/// `chat-header-<id>` shows. The headless page counts as visible and focused, so Teams web marks
+/// each new message of an open chat read for the user (ticket 05). No chat open or «Notes» already
+/// open: nothing to do. No waits: one look and at most one click.
+const PERSONAL_PARK_PAGE_JS: &str = r#"
+const notes = "48:notes";
+const header = document.querySelector('[id^="chat-header-"]');
+if (!header || header.id === "chat-header-" + notes) {
+  return { parked: true };
+}
+let item = null;
+const items = document.querySelectorAll("[data-fui-tree-item-value]");
+for (let i = 0; i < items.length && !item; i++) {
+  const value = items[i].getAttribute("data-fui-tree-item-value") || "";
+  if (value.endsWith("|" + notes)) {
+    item = items[i];
+  }
+}
+if (!item) {
+  return { parked: false, reason: "not-listed" };
+}
+item.click();
+return { parked: true };
+"#;
+
+/// Park the Personal page off any real **Conversation**, on «Notes». If the page does not list
+/// «Notes», it stays where it is and this reports so; page text is never echoed.
+pub async fn park_personal_page(session: &session::Session) -> Result<(), ProviderError> {
+    let value = session
+        .run_page_script(
+            session::App::Personal,
+            PERSONAL_PARK_PAGE_JS,
+            &serde_json::json!({}),
+        )
+        .await
+        .map_err(|error| ProviderError::new(error.to_string()))?;
+    if value.get("parked").and_then(serde_json::Value::as_bool) == Some(true) {
+        Ok(())
+    } else {
+        Err(ProviderError::new(
+            "Personal page does not list «Notes», so it stays on its chat",
+        ))
+    }
 }
 
 /// Ask the Personal page for one TURN grant. SkypeToken and the TURN password stay in the page.

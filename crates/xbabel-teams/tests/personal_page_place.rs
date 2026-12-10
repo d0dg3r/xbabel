@@ -1,5 +1,6 @@
 //! A Personal **Call** is placed on the page itself (teams-personal-1to1-ring ticket 04): a page
-//! script opens the 1:1 **Conversation** there and presses the page's own call button.
+//! script opens the 1:1 **Conversation** there and presses the page's own call button. Outside a
+//! **Call** the page parks on the self chat «Notes» (ticket 05), so it reads no message for the user.
 
 use std::sync::{Arc, Mutex};
 
@@ -9,7 +10,7 @@ use session::{
 };
 use xbabel_core::{AccountId, CallProvider};
 use xbabel_teams::personal_call::{
-    LivePersonalCallTransport, PersonalCallTransport, TeamsPersonalLibraryCall,
+    LivePersonalCallTransport, PersonalCallTransport, TeamsPersonalLibraryCall, park_personal_page,
 };
 
 /// A Personal page that records every script and answers each with the current `answer`.
@@ -89,6 +90,16 @@ type ChangingPage = (
 /// Like `transport_on_a_page`; the test can change the page's answer later.
 fn transport_on_a_changing_page(answer: Value) -> ChangingPage {
     let answer = Arc::new(Mutex::new(answer));
+    let (runtime, session, expressions) = page_session(Arc::clone(&answer));
+    let transport = LivePersonalCallTransport::from_session(runtime.handle().clone(), session);
+    (runtime, transport, expressions, answer)
+}
+
+/// A runtime, a Personal **Session** on a page that answers every script with `answer`, and
+/// the scripts that page ran.
+fn page_session(
+    answer: Arc<Mutex<Value>>,
+) -> (tokio::runtime::Runtime, Session, Arc<Mutex<Vec<String>>>) {
     let runtime = tokio::runtime::Builder::new_multi_thread()
         .enable_all()
         .build()
@@ -98,13 +109,12 @@ fn transport_on_a_changing_page(answer: Value) -> ChangingPage {
         .block_on(Session::with_transport(
             Arc::new(ScriptedPersonalPage {
                 expressions: Arc::clone(&expressions),
-                answer: Arc::clone(&answer),
+                answer,
             }),
             SessionConfig::for_personal(),
         ))
         .expect("personal page session");
-    let transport = LivePersonalCallTransport::from_session(runtime.handle().clone(), session);
-    (runtime, transport, expressions, answer)
+    (runtime, session, expressions)
 }
 
 #[test]
@@ -200,5 +210,47 @@ fn a_placed_call_is_connected_once_the_page_drops_its_calling_status() {
     assert!(
         recorded.contains("call-status"),
         "the controls read tells dialing from in-call by the page's call status, got {recorded}"
+    );
+}
+
+#[test]
+fn parking_the_page_clicks_the_notes_chat_when_another_chat_is_open() {
+    let (runtime, session, expressions) = page_session(Arc::new(Mutex::new(json!({
+        "parked": true
+    }))));
+
+    runtime
+        .block_on(park_personal_page(&session))
+        .expect("the page parked on «Notes»");
+
+    let recorded = expressions.lock().expect("expressions").join("\n");
+    assert!(
+        recorded.contains("\"48:notes\"")
+            && recorded.contains("data-fui-tree-item-value")
+            && recorded.contains("chat-header-"),
+        "the park script opens the «Notes» treeitem when a chat header shows, got {recorded}"
+    );
+    assert!(
+        !recorded.contains("cookie")
+            && !recorded.contains("Storage")
+            && !recorded.contains("token"),
+        "the park script reads and clicks DOM only, got {recorded}"
+    );
+}
+
+#[test]
+fn a_page_that_does_not_list_notes_reports_that_it_stays_on_its_chat() {
+    let (runtime, session, _expressions) = page_session(Arc::new(Mutex::new(json!({
+        "parked": false,
+        "reason": "not-listed"
+    }))));
+
+    let error = runtime
+        .block_on(park_personal_page(&session))
+        .expect_err("without «Notes» in the list the page cannot park");
+
+    assert_eq!(
+        error.message,
+        "Personal page does not list «Notes», so it stays on its chat"
     );
 }

@@ -67,6 +67,10 @@ impl PersonalPageExchange for RecordingPage {
             .push(format!("page:place {conversation_id}"));
         Ok(())
     }
+    fn park_off_chat(&mut self) -> Result<(), ProviderError> {
+        self.calls.borrow_mut().push("page:park".to_owned());
+        Ok(())
+    }
 }
 
 struct PersonalOnPage {
@@ -430,6 +434,31 @@ fn hanging_up_a_placed_personal_call_presses_leave_on_the_page_and_posts_nothing
     assert!(on_page.hub.call_banner().is_none());
 }
 
+/// The page actions after the last `label` press.
+fn page_actions_after(calls: &Rc<RefCell<Vec<String>>>, label: &str) -> Vec<String> {
+    let calls = calls.borrow();
+    let pressed = calls.iter().rposition(|call| call == label).unwrap_or(0);
+    calls[pressed..].to_vec()
+}
+
+#[test]
+fn hanging_up_a_placed_personal_call_parks_the_page_on_notes() {
+    let mut on_page = personal_call_on_page();
+    on_page.hub.set_context_filter(ContextFilter::Personal);
+    place_to_mia(&mut on_page);
+
+    on_page
+        .hub
+        .hangup_call(&on_page.personal)
+        .expect("Auflegen presses Hang up on the page");
+
+    let after = page_actions_after(&on_page.calls, "Hang up");
+    assert!(
+        after.iter().any(|call| call == "page:park"),
+        "after Auflegen the page leaves Mia's chat for «Notes», got {after:?}"
+    );
+}
+
 /// Places a Personal 1:1 to Mia on the page and lets the page report that it dials.
 fn placed_and_dialing() -> PersonalOnPage {
     let mut on_page = personal_call_on_page();
@@ -471,6 +500,30 @@ fn a_placed_personal_call_ends_when_the_page_stops_dialing() {
     tick_until(&mut on_page.hub, |hub| hub.call_banner().is_none());
 
     assert!(on_page.hub.active_call_account().is_none());
+}
+
+#[test]
+fn an_answered_personal_call_the_page_ends_parks_the_page_on_notes() {
+    let mut on_page = personal_call_on_page();
+    ring_from_page(&mut on_page);
+    on_page
+        .hub
+        .answer_call(&on_page.personal)
+        .expect("Annehmen presses Accept on the ringing page");
+    on_page
+        .answers
+        .answer_controls(Some(PageCallControls::InCall));
+    on_page
+        .answers
+        .answer_controls(Some(PageCallControls::Gone));
+
+    tick_until(&mut on_page.hub, |hub| hub.call_banner().is_none());
+
+    let calls = on_page.calls.borrow().join("\n");
+    assert!(
+        calls.lines().any(|line| line == "page:park"),
+        "once the page ends the Call it leaves Ada's chat for «Notes», got {calls}"
+    );
 }
 
 #[test]
