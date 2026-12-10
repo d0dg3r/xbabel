@@ -121,3 +121,19 @@ fn the_now_line_sits_in_todays_column_at_the_current_minute() {
         })
     );
 }
+
+#[test]
+fn two_events_in_the_repeated_autumn_hour_get_two_overlap_columns() {
+    let autumn = day(2026, 10, 25);
+    let utc = |h: u32, m: u32| Utc.with_ymd_and_hms(2026, 10, 25, h, m, 0).unwrap();
+    // 02:15–02:45 summer time, then 02:15–02:45 winter time.
+    let first = timed("summer", utc(0, 15), utc(0, 45));
+    let second = timed("winter", utc(1, 15), utc(1, 45));
+    let layout = grid(&[autumn], &[first, second], at(day(2026, 1, 1), 12, 0), 1.0);
+    let columns: Vec<(&str, usize, usize)> = layout
+        .parts
+        .iter()
+        .map(|p| (p.event_id.as_str(), p.overlap_column, p.overlap_count))
+        .collect();
+    assert_eq!(columns, vec![("summer", 0, 2), ("winter", 1, 2)]);
+}

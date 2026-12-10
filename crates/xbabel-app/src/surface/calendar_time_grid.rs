@@ -3,6 +3,7 @@
 
 use chrono::{DateTime, Duration, NaiveDate, NaiveDateTime, Utc};
 use chrono_tz::Tz;
+use xbabel_calendar::layout::layout_day_events;
 use xbabel_core::UnifiedEvent;
 
 /// One hour of the time grid at text size factor 1.0.
@@ -33,6 +34,9 @@ pub struct TimeGridPart {
     pub day_column: usize,
     pub top_px: f32,
     pub height_px: f32,
+    /// Side-by-side column among the parts that overlap it on the wall clock.
+    pub overlap_column: usize,
+    pub overlap_count: usize,
 }
 
 /// The now line: today's day column and the current wall-clock minute as y.
@@ -68,18 +72,25 @@ pub fn time_grid(input: &TimeGridInput) -> TimeGrid {
     let mut parts = Vec::new();
     let mut opening_minute = TIME_GRID_OPENING_MINUTE;
     for (day_column, day) in input.days.iter().enumerate() {
-        for event in input.events.iter().filter(|ev| ev.all_day_date.is_none()) {
-            let Some((start, end)) = minutes_on_day(event, *day, input.zone) else {
-                continue;
-            };
-            opening_minute = opening_minute.min(start.saturating_sub(TIME_GRID_EARLY_LEAD_MINUTES));
-            let shown = (end - start).max(TIME_GRID_MIN_EVENT_MINUTES);
-            let top = start.min(MINUTES_PER_DAY - TIME_GRID_MIN_EVENT_MINUTES);
+        let pieces: Vec<(&UnifiedEvent, u32, u32)> = input
+            .events
+            .iter()
+            .filter(|ev| ev.all_day_date.is_none())
+            .filter_map(|ev| {
+                let (start, end) = minutes_on_day(ev, *day, input.zone)?;
+                let top = start.min(MINUTES_PER_DAY - TIME_GRID_MIN_EVENT_MINUTES);
+                Some((*ev, top, (end - start).max(TIME_GRID_MIN_EVENT_MINUTES)))
+            })
+            .collect();
+        for (event, top, shown, overlap_column, overlap_count) in overlap_columns(&pieces) {
+            opening_minute = opening_minute.min(top.saturating_sub(TIME_GRID_EARLY_LEAD_MINUTES));
             parts.push(TimeGridPart {
                 event_id: event.id.clone(),
                 day_column,
                 top_px: time_grid_minute_y(top, input.text_factor),
                 height_px: time_grid_minute_y(shown, input.text_factor),
+                overlap_column,
+                overlap_count,
             });
         }
     }
@@ -101,6 +112,31 @@ pub fn time_grid(input: &TimeGridInput) -> TimeGrid {
         opening_offset_px,
         now_line,
     }
+}
+
+/// Overlap columns from `xbabel-calendar`, fed with wall-clock minutes of one day column,
+/// so events in the repeated autumn hour sit side by side.
+fn overlap_columns<'a>(
+    pieces: &[(&'a UnifiedEvent, u32, u32)],
+) -> Vec<(&'a UnifiedEvent, u32, u32, usize, usize)> {
+    let on_wall_clock: Vec<UnifiedEvent> = pieces
+        .iter()
+        .enumerate()
+        .map(|(index, (_, top, shown))| UnifiedEvent {
+            id: format!("{index:08}"),
+            start_epoch_secs: i64::from(*top) * 60,
+            end_epoch_secs: i64::from(top + shown) * 60,
+            ..UnifiedEvent::default()
+        })
+        .collect();
+    let refs: Vec<&UnifiedEvent> = on_wall_clock.iter().collect();
+    layout_day_events(&refs)
+        .into_iter()
+        .filter_map(|placed| {
+            let (event, top, shown) = *pieces.get(placed.event.id.parse::<usize>().ok()?)?;
+            Some((event, top, shown, placed.column, placed.column_count))
+        })
+        .collect()
 }
 
 /// Today's day column and the wall-clock minute of the Hub's «now», when today is in view.
