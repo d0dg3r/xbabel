@@ -21,7 +21,7 @@ Current specs:
 - [Teams Session Without a Window](teams-session-without-a-window/spec.md)
 - [Hub Settings](hub-settings/spec.md)
 - [Hub Surface System](hub-surface-system/spec.md)
-- [Teams Library Provider](teams-library-provider/spec.md) (`ready-for-agent`)
+- [Teams Library Provider](teams-library-provider/spec.md)
 - [Live Teams 1:1 Calling, In-Call Companion & People Search (Wave 1)](teams-live-1to1-calling/spec.md)
 - [Teams Personal 1:1 Calling (Wave 2)](teams-personal-1to1-calling/spec.md)
 - [Teams Personal 1:1 Ring (Wave 3)](teams-personal-1to1-ring/spec.md) (`ready-for-agent`)
