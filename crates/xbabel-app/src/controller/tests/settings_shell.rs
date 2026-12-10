@@ -216,3 +216,16 @@ fn account_card_and_week_sidebar_draw_the_same_calendar_sources_heading() {
         ".settings_calendar_sources_heading(stage.sources.len()"
     ));
 }
+
+#[test]
+fn account_detail_draws_the_hub_subtitle() {
+    assert!(calls(ACCOUNTS, ".child(detail.subtitle())"));
+}
+
+#[test]
+fn teams_sessions_row_draws_the_hub_label() {
+    assert!(calls(
+        STUDIO,
+        ".child(self.hub.settings_teams_session_label(&spec.account_id, &mode_txt))"
+    ));
+}
