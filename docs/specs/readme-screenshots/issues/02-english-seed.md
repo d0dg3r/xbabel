@@ -6,7 +6,7 @@
 
 **Touches:** `tools/screenshot-profile/seeder/**`, `tools/screenshot-profile/reseed.sh`, `tools/screenshot-profile/run.sh`, `tools/screenshot-profile/README.md`
 
-**Status:** ready-for-agent
+**Status:** claimed
 
 - [ ] A seeder test seeds in English and reads the profile back through the store API: English **Account** names, **Person**s, **CalendarSource**s, **UnifiedEvent**s, **Conversation**s, **Channel**s, **NewsFeed** items, Quick Links and **DraftProposal**s, and none of the German fixture names.
 - [ ] The English seed has the same counts per kind as the German one (11 **UnifiedEvent**s this week and so on). Tested on the seeder.
