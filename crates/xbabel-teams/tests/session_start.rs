@@ -55,6 +55,7 @@ struct Fixture {
     manager: TeamsSessionManager,
     spawner: RecordingProcessSpawner,
     readiness: Arc<HeldReadiness>,
+    profile_lock: Arc<Mutex<ChromiumProfileLock>>,
     spec: TeamsSessionSpec,
 }
 
@@ -67,9 +68,10 @@ impl Fixture {
         std::fs::create_dir_all(&profiles).expect("profiles");
         let spawner = RecordingProcessSpawner::with_binary("chromium-test");
         let readiness = Arc::new(HeldReadiness::default());
+        let profile_lock = Arc::new(Mutex::new(ChromiumProfileLock::default()));
         let mut manager = TeamsSessionManager::with_runtime(
             profiles,
-            Arc::new(Mutex::new(ChromiumProfileLock::default())),
+            Arc::clone(&profile_lock),
             Box::new(spawner.clone()),
             Duration::from_secs(5),
         );
@@ -85,6 +87,7 @@ impl Fixture {
             manager,
             spawner,
             readiness,
+            profile_lock,
             spec,
         }
     }
@@ -143,5 +146,32 @@ fn a_released_session_start_is_taken_as_a_running_session() {
     assert_eq!(
         fixture.manager.launch_mode(&fixture.spec.account_id),
         Some(TeamsLaunchMode::Headless)
+    );
+}
+
+#[test]
+fn a_session_start_whose_chromium_exited_fails_and_frees_the_profile_lock() {
+    let mut fixture = Fixture::new("exited");
+    fixture.begin();
+    fixture.spawner.mark_latest_exited();
+
+    fixture
+        .readiness
+        .release(Err(ProviderError::new("kein CDP page target gefunden")));
+    let taken = take_within(&mut fixture.manager, Duration::from_secs(5));
+
+    assert_eq!(
+        taken,
+        vec![(
+            fixture.spec.account_id.clone(),
+            Err(ProviderError::new("kein CDP page target gefunden"))
+        )]
+    );
+    assert!(
+        !fixture
+            .profile_lock
+            .lock()
+            .expect("lock")
+            .holds(&fixture.spec.partition_name)
     );
 }

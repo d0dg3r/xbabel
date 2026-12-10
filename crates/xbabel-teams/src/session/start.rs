@@ -123,7 +123,7 @@ impl TeamsSessionManager {
     }
 
     /// The starts whose background part finished since the last take. A started one is a
-    /// running **Session** from now on. Never waits.
+    /// running **Session** from now on; a failed one released its profile lock. Never waits.
     pub fn take_session_starts(&mut self) -> Vec<(AccountId, Result<u16, ProviderError>)> {
         let finished: Vec<AccountId> = self
             .pending_starts
@@ -140,16 +140,24 @@ impl TeamsSessionManager {
                     .join()
                     .unwrap_or_else(|_| Err(ProviderError::new("Teams-Start abgebrochen")));
                 let child = mem::replace(&mut *child_slot(&start.child), StartChild::Cancelled);
-                if let (Ok(()), StartChild::Running(child)) = (&outcome, child) {
-                    self.sessions.insert(
-                        account_id.clone(),
-                        RunningTeamsSession {
-                            partition: start.partition,
-                            mode: start.mode,
-                            debug_port: start.debug_port,
-                            child,
-                        },
-                    );
+                match (&outcome, child) {
+                    (Ok(()), StartChild::Running(child)) => {
+                        self.sessions.insert(
+                            account_id.clone(),
+                            RunningTeamsSession {
+                                partition: start.partition,
+                                mode: start.mode,
+                                debug_port: start.debug_port,
+                                child,
+                            },
+                        );
+                    }
+                    (_, child) => {
+                        if let StartChild::Running(mut child) = child {
+                            child.stop();
+                        }
+                        self.lock().release(&start.partition);
+                    }
                 }
                 Some((account_id, outcome.map(|()| start.debug_port)))
             })
