@@ -66,5 +66,6 @@ Current specs:
 - [Teams Session Starts Leave the UI Side](teams-session-start-off-the-ui/spec.md)
 - [README Screenshots](readme-screenshots/spec.md) (`ready-for-agent`)
 - [Public Release](public-release/spec.md) (`ready-for-agent`)
+- [Calendar Grid](calendar-grid/spec.md) (`ready-for-agent`)
 
 See [docs/agents/issue-tracker.md](../agents/issue-tracker.md) for status conventions.
