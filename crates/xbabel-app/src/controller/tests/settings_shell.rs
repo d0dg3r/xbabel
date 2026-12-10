@@ -7,7 +7,7 @@ const BACKUP: &str = include_str!("../../ui_settings/backup.rs");
 const STUDIO: &str = include_str!("../../ui_settings/studio.rs");
 const STUDIO_CARDS: &str = include_str!("../../ui_settings/studio_cards.rs");
 const ACCOUNTS: &str = include_str!("../../ui_settings/accounts.rs");
-const WEEK: &str = include_str!("../../ui_calendar/week.rs");
+const LEFT_COLUMN: &str = include_str!("../../ui_calendar/left_column.rs");
 
 fn calls(source: &str, call: &str) -> bool {
     let compact: String = source.split_whitespace().collect();
@@ -206,13 +206,13 @@ fn all_calendars_card_draws_its_hub_heading() {
 }
 
 #[test]
-fn account_card_and_week_sidebar_draw_the_same_calendar_sources_heading() {
+fn account_card_and_calendar_left_column_draw_the_same_calendar_sources_heading() {
     assert!(calls(
         ACCOUNTS,
         ".settings_calendar_sources_heading(detail.calendar_sources.len()"
     ));
     assert!(calls(
-        WEEK,
+        LEFT_COLUMN,
         ".settings_calendar_sources_heading(stage.sources.len()"
     ));
 }
