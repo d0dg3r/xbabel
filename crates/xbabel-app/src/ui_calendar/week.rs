@@ -275,6 +275,92 @@ impl XbabelHubView {
                     .child(format!("{h:02}:00"))
             }));
 
+        // All-day row: bars across their day columns, at most three rows, then «+N» per day.
+        // It sits outside the vertical scroll, so it stays put while the hours move.
+        let columns = days.len().max(1) as f32;
+        let bar_step_px = ALL_DAY_BAR_PX + ALL_DAY_BAR_GAP_PX;
+        let shown_rows = grid
+            .all_day
+            .bars
+            .iter()
+            .map(|bar| bar.slot_row + 1)
+            .max()
+            .unwrap_or(0);
+        let more_row = usize::from(grid.all_day.more_per_day.iter().any(|more| *more > 0));
+        let mut all_day_items: Vec<AnyElement> = Vec::new();
+        for (bar_idx, bar) in grid.all_day.bars.iter().enumerate() {
+            let Some(ev) = visible.iter().copied().find(|row| row.id == bar.event_id) else {
+                continue;
+            };
+            let color = days
+                .get(bar.first_column)
+                .and_then(|date| events_of(*date).iter().find(|e| e.id == ev.id))
+                .map(|e| e.color_hex.clone());
+            let Some(color) = color else {
+                continue;
+            };
+            let label = if ev.all_day_date.is_some() {
+                self.hub.calendar_all_day_word().to_string()
+            } else {
+                hub_short_time(ev, zone)
+            };
+            all_day_items.push(week_event_card(
+                ("wk-allday-bar", bar_idx),
+                WeekCardPlace {
+                    top_px: ALL_DAY_BAR_GAP_PX + bar.slot_row as f32 * bar_step_px,
+                    height_px: ALL_DAY_BAR_PX,
+                    left: bar.first_column as f32 / columns,
+                    width: (bar.last_column - bar.first_column + 1) as f32 / columns,
+                    one_line: true,
+                },
+                ev,
+                label,
+                &color,
+                selected_id,
+                cx,
+            ));
+        }
+        for (day_idx, more) in grid.all_day.more_per_day.iter().enumerate() {
+            if *more == 0 {
+                continue;
+            }
+            all_day_items.push(
+                div()
+                    .absolute()
+                    .top(px(ALL_DAY_BAR_GAP_PX + shown_rows as f32 * bar_step_px))
+                    .left(relative(day_idx as f32 / columns))
+                    .w(relative(1.0 / columns))
+                    .h(px(ALL_DAY_BAR_PX))
+                    .px(px(8.))
+                    .flex()
+                    .items_center()
+                    .font_family(cal.mono_font_family)
+                    .text_size(px(10.5))
+                    .text_color(text_muted)
+                    .child(format!("+{more}"))
+                    .into_any_element(),
+            );
+        }
+        let all_day_rows = shown_rows + more_row;
+        let all_day_row = (all_day_rows > 0).then(|| {
+            h_flex()
+                .id("calendar-all-day-row")
+                .w_full()
+                .flex_none()
+                .bg(panel_bg)
+                .border_b_1()
+                .border_color(grid_border)
+                .child(div().w(time_col_w).flex_none())
+                .child(
+                    div()
+                        .relative()
+                        .flex_1()
+                        .min_w_0()
+                        .h(px(ALL_DAY_BAR_GAP_PX + all_day_rows as f32 * bar_step_px))
+                        .children(all_day_items),
+                )
+        });
+
         let day_tracks = days.iter().enumerate().map(|(day_idx, date)| {
             let day_events = events_of(*date);
             let color_of = |id: &str| {
@@ -284,38 +370,6 @@ impl XbabelHubView {
                     .map(|e| e.color_hex.clone())
             };
             let mut positioned_events: Vec<AnyElement> = Vec::new();
-            // All-day events stay at the top of the track until the all-day row lands.
-            for (ev_idx, ev) in visible
-                .iter()
-                .copied()
-                .filter(|ev| ev.all_day_date.is_some())
-                .filter(|ev| day_events.iter().any(|e| e.id == ev.id))
-                .enumerate()
-            {
-                let Some(color) = color_of(&ev.id) else {
-                    continue;
-                };
-                let label = ev
-                    .all_day_date
-                    .as_deref()
-                    .map(|d| self.hub.calendar_all_day_dated(d))
-                    .unwrap_or_default();
-                positioned_events.push(week_event_card(
-                    ("wk-allday", day_idx * 100 + ev_idx),
-                    WeekCardPlace {
-                        top_px: 4.0 + (ev_idx as f32) * 32.0,
-                        height_px: 28.0,
-                        left: 0.0,
-                        width: 1.0,
-                        one_line: true,
-                    },
-                    ev,
-                    label,
-                    &color,
-                    selected_id,
-                    cx,
-                ));
-            }
             for (part_idx, part) in grid
                 .parts
                 .iter()
@@ -429,10 +483,15 @@ impl XbabelHubView {
                     .min_h_0()
                     .min_w_0()
                     .child(week_header)
+                    .children(all_day_row)
                     .child(grid_scroll),
             )
     }
 }
+
+/// Height of one all-day bar and the gap between its rows.
+const ALL_DAY_BAR_PX: f32 = 22.0;
+const ALL_DAY_BAR_GAP_PX: f32 = 2.0;
 
 /// Where one card sits in its day track: px from the top, overlap share of the width.
 struct WeekCardPlace {

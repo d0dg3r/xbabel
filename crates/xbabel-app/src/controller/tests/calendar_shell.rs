@@ -124,3 +124,10 @@ fn time_grid_cards_take_their_overlap_column_from_the_surface_parts() {
     assert!(calls(WEEK, "left: part.overlap_column as f32 / count,"));
     assert!(calls(WEEK, "width: 1.0 / count,"));
 }
+
+#[test]
+fn time_grid_draws_the_all_day_bars_and_plus_n_of_the_surface_row() {
+    assert!(calls(WEEK, "grid.all_day.bars.iter()"));
+    assert!(calls(WEEK, "grid.all_day.more_per_day.iter()"));
+    assert!(!calls(WEEK, "\"wk-allday\""));
+}
