@@ -16,6 +16,8 @@ pub const TIME_GRID_ONE_LINE_BELOW_MINUTES: u32 = 30;
 pub const TIME_GRID_OPENING_MINUTE: u32 = 7 * 60;
 /// An earlier event in view opens the grid this many minutes before it.
 pub const TIME_GRID_EARLY_LEAD_MINUTES: u32 = 30;
+/// The all-day row shows at most this many rows of bars; the rest count as «+N» per day.
+pub const TIME_GRID_ALL_DAY_MAX_ROWS: usize = 3;
 const MINUTES_PER_DAY: u32 = 24 * 60;
 
 /// What the time grid lays out: the days in view, the **UnifiedEvent**s, the Hub's zone and clock.
@@ -59,6 +61,25 @@ pub struct TimeGrid {
     pub opening_offset_px: f32,
     /// Present only when today is one of the days in view.
     pub now_line: Option<TimeGridNowLine>,
+    /// All-day events as bars above the scrolling grid.
+    pub all_day: AllDayRow,
+}
+
+/// One all-day bar: the day columns it covers (both ends included) and its slot row.
+#[derive(Debug, Clone, PartialEq)]
+pub struct AllDayBar {
+    pub event_id: String,
+    pub first_column: usize,
+    pub last_column: usize,
+    pub slot_row: usize,
+}
+
+/// The all-day row above the time grid.
+#[derive(Debug, Clone, Default, PartialEq)]
+pub struct AllDayRow {
+    pub bars: Vec<AllDayBar>,
+    /// Bars beyond the shown rows, per day column: the «+N» marker.
+    pub more_per_day: Vec<usize>,
 }
 
 /// Factor the time grid scales its hour by for the active **HubTextSize**.
@@ -125,7 +146,72 @@ pub fn time_grid(input: &TimeGridInput) -> TimeGrid {
         parts,
         opening_offset_px,
         now_line,
+        all_day: all_day_row(input),
     }
+}
+
+/// Packs the all-day events of `input.days` into bars, lowest free slot row first.
+fn all_day_row(input: &TimeGridInput) -> AllDayRow {
+    let mut spans: Vec<(&UnifiedEvent, usize, usize)> = input
+        .events
+        .iter()
+        .filter_map(|ev| {
+            let (first, end) = all_day_span(ev)?;
+            let covered: Vec<usize> = input
+                .days
+                .iter()
+                .enumerate()
+                .filter(|(_, d)| **d >= first && **d < end)
+                .map(|(column, _)| column)
+                .collect();
+            Some((*ev, *covered.first()?, *covered.last()?))
+        })
+        .collect();
+    spans.sort_by(|a, b| {
+        (a.1, b.2 - b.1, &a.0.id).cmp(&(b.1, a.2 - a.1, &b.0.id))
+    });
+    let mut rows: Vec<Vec<(usize, usize)>> = Vec::new();
+    let mut bars = Vec::new();
+    let mut more_per_day = vec![0; input.days.len()];
+    for (event, first_column, last_column) in spans {
+        let slot_row = rows
+            .iter()
+            .position(|taken| {
+                taken
+                    .iter()
+                    .all(|(from, to)| last_column < *from || first_column > *to)
+            })
+            .unwrap_or(rows.len());
+        if slot_row >= TIME_GRID_ALL_DAY_MAX_ROWS {
+            for more in &mut more_per_day[first_column..=last_column] {
+                *more += 1;
+            }
+            continue;
+        }
+        if slot_row == rows.len() {
+            rows.push(Vec::new());
+        }
+        rows[slot_row].push((first_column, last_column));
+        bars.push(AllDayBar {
+            event_id: event.id.clone(),
+            first_column,
+            last_column,
+            slot_row,
+        });
+    }
+    AllDayRow { bars, more_per_day }
+}
+
+/// First day and the day after the last day of an all-day event.
+fn all_day_span(event: &UnifiedEvent) -> Option<(NaiveDate, NaiveDate)> {
+    let first = NaiveDate::parse_from_str(event.all_day_date.as_deref()?, "%Y-%m-%d").ok()?;
+    let end = event
+        .all_day_end_date
+        .as_deref()
+        .and_then(|d| NaiveDate::parse_from_str(d, "%Y-%m-%d").ok())
+        .filter(|end| *end > first)
+        .unwrap_or(first + Duration::days(1));
+    Some((first, end))
 }
 
 /// Overlap columns from `xbabel-calendar`, fed with wall-clock minutes of one day column,
