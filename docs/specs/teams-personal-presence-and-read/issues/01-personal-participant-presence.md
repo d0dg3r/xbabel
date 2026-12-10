@@ -4,14 +4,14 @@
 
 **Blocked by:** None (can start immediately)
 
-**Status:** ready-for-human
+**Status:** done
 
 - [x] Provider: a refresh posts one `getpresence` with the **Participant** MRIs of the visible Personal 1:1 **Conversation**s plus the own MRI; the body carries no token or cookie.
 - [x] Provider: `presence_for_participant` maps `availability` `Available` and `Busy` from a canned answer; an unknown value maps to Offline; a **Participant** missing from the answer stays an error, not Available.
 - [x] Provider: `current_presence` returns the own MRI's mapped **Presence**.
 - [x] Provider: a refused `getpresence` returns the **Provider** error; the cached values stay.
 - [x] Hub: a Personal 1:1 row shows the **Participant** **Presence** after a refresh, and a later refresh with Busy changes it.
-- [ ] **Manual:** the phone account sets Busy, then Available; the Personal row in xbabel follows within a refresh.
+- [x] **Manual:** the phone account sets Busy, then Available; the Personal row in xbabel follows within a refresh.
 
 ## Comments
 
@@ -21,4 +21,4 @@
   - Red before green (**Hub**, `controller::chats::tests::personal_presence_read`): `a_personal_direct_row_shows_the_participant_presence_and_follows_a_later_refresh` was written after the Provider slice; with `Presence` gated again in chatsvc it fails («no Personal Presence arrived»), with the gate open it passes. `one_presence_refresh_asks_for_every_visible_personal_direct_in_one_getpresence` (left: one body with Ada and the own MRI only, right: Ada, Bob and the own MRI). `the_personal_account_presence_comes_from_the_same_getpresence` (left `Err("Kein Presence-Provider")`, right `Ok(Busy)`).
   - Changed on purpose: `session_lifecycle_tests/session.rs` asserted that Personal Presence is the NotResearched gate (two places). It now asserts the library Provider without an answer yet («keine Account-Presence gecacht»), still not the page bridge. In `tests/personal_list_and_gate.rs` the Presence gate tests now check that no answer is an error, the typed-gate test uses Typing, and `Presence` left the unresearched list (file shrank, ceiling row updated).
   - Open: the manual check below. Presence of a Personal group **Conversation** member is not asked (only 1:1 rows carry a **Participant** id).
-
+- 2026-12-10 (manual check, `teams:personal:4` with the phone account): the Personal 1:1 row shows the phone account's **Presence**; Busy on the phone and back to Available reached xbabel within a refresh, and the own Personal **Account** **Presence** shows. The user reported «1 ist ok».

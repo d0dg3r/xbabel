@@ -1,6 +1,6 @@
 # Feature Spec: Teams Personal Presence and Read
 
-**Status:** ready-for-agent
+**Status:** done (2026-12-10, both tickets passed the manual check)
 
 ## Problem Statement
 
