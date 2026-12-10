@@ -1,25 +1,29 @@
 # Release und Arch-Paket
 
-GitHub (`d0dg3r/xbabel`) bleibt die Quelle für Code, Tags und Releases. Gebaut wird aber **nicht** auf GitHub, denn das Repo ist privat und jede Runner-Minute kostet dort Geld. Den Build übernimmt der Forgejo-Runner: [.forgejo/workflows/release.yml](../../.forgejo/workflows/release.yml) baut das Arch-Paket und lädt es ins GitHub-Release.
+Ein Tag `v*` auf GitHub (`d0dg3r/xbabel`) startet [.github/workflows/release.yml](../../.github/workflows/release.yml). Der Workflow baut das Arch-Paket im Container `archlinux:base-devel` mit [packaging/arch/PKGBUILD](../../packaging/arch/PKGBUILD) und lädt es ins GitHub-Release.
 
-```
+```text
 git push origin v0.2.0
-   → Forgejo-Workflow «release» (alle 15 min, bei Tag-Push oder manuell)
-   → Container archlinux:base-devel: makepkg mit packaging/arch/PKGBUILD
+   → GitHub-Workflow «release»
+   → Container archlinux:base-devel: makepkg
    → GitHub-Release v0.2.0: xbabel-0.2.0-1-x86_64.pkg.tar.zst + SHA256SUMS
 ```
+
+Gebaut wird auf GitHub, weil der Forgejo-Spiegel ein Pull-Mirror ohne Actions ist.
 
 ## Release schneiden
 
 1. In `Cargo.toml` unter `[workspace.package]` die `version` anheben, zum Beispiel auf `0.2.0`, und auf `main` mergen. Der Workflow bricht ab, wenn Tag und Cargo-Version nicht übereinstimmen.
-2. Tag setzen und nach GitHub pushen:
+2. Tag setzen und pushen:
+
    ```bash
    git tag -a v0.2.0 -m "xbabel 0.2.0"
    git push origin v0.2.0
    ```
-3. Spätestens nach 15 Minuten startet der Lauf. Sofort geht es über Forgejo → Actions → **release** → *Run workflow*, optional mit dem Tag als Eingabe.
 
-Der Workflow baut immer den **neuesten** `v*`-Tag, der noch kein `.pkg.tar.zst` im Release hat. Ein älterer Tag lässt sich mit *Run workflow* und dem Tag als Eingabe nachbauen. Hat das Release schon ein Paket, endet der Lauf nach wenigen Sekunden.
+3. Den Lauf unter GitHub → Actions → **release** verfolgen.
+
+Einen bestehenden Tag baust du nach mit `gh workflow run release.yml -f tag=v0.1.0`. Ein Paket, das schon im Release liegt, wird dabei ersetzt.
 
 ## Installieren
 
@@ -29,7 +33,7 @@ sha256sum -c SHA256SUMS
 sudo pacman -U xbabel-0.2.0-1-x86_64.pkg.tar.zst
 ```
 
-Das Repo ist privat, deshalb können nur Leute mit Zugriff auf das Repo das Release herunterladen.
+Solange das Repo privat ist, kann nur herunterladen, wer Zugriff auf das Repo hat.
 
 Lokal ohne Release, aus dem aktuellen Checkout:
 
@@ -37,13 +41,6 @@ Lokal ohne Release, aus dem aktuellen Checkout:
 cd packaging/arch && makepkg -si
 ```
 
-## Einmalig einrichten
+## Einrichtung
 
-1. **GitHub-Token:** Einen fine-grained Personal Access Token anlegen, nur für das Repository `d0dg3r/xbabel`, mit der Berechtigung *Contents: Read and write*. Damit klont der Workflow den Tag und legt das Release an.
-2. **Forgejo-Secret:** Im Repo `example-org/xbabel` unter Einstellungen → Actions → Secrets das Secret `GH_RELEASE_TOKEN` mit diesem Token anlegen.
-3. **Actions im Forgejo-Repo:** Actions müssen aktiv sein, und `release.yml` muss auf dem Default-Branch des Forgejo-Repos liegen, sonst laufen `schedule` und *Run workflow* nicht.
-4. **Runner:** Er braucht das Label `ubuntu-latest` mit Docker. Der Job läuft im Container `archlinux:base-devel`. Ein Release-Build mit WebRTC und GPUI braucht einige GB Platz und lädt beim Bauen das vorgebaute libwebrtc herunter.
-
-## Was nicht auf GitHub läuft
-
-GitHub hat für Releases keinen Workflow. Die bestehende `.github/workflows/quality.yml` bleibt unverändert und läuft weiter für Pull Requests.
+Keine. Der Workflow lädt mit dem eingebauten `GITHUB_TOKEN` hoch (`permissions: contents: write`).
