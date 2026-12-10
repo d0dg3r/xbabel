@@ -22,6 +22,7 @@ fn open_type_weight_class(bytes: &[u8]) -> u16 {
 
 mod avatar;
 mod calendar;
+mod calendar_time_grid;
 mod calls;
 mod controls;
 mod conversation;
