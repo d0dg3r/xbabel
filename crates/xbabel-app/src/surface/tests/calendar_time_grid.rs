@@ -1,0 +1,169 @@
+use super::*;
+use chrono::{DateTime, NaiveDate, TimeZone, Utc};
+use chrono_tz::Tz;
+use xbabel_core::UnifiedEvent;
+
+const ZURICH: Tz = chrono_tz::Europe::Zurich;
+
+fn day(y: i32, m: u32, d: u32) -> NaiveDate {
+    NaiveDate::from_ymd_opt(y, m, d).expect("date")
+}
+
+fn at(date: NaiveDate, h: u32, min: u32) -> DateTime<Utc> {
+    ZURICH
+        .from_local_datetime(&date.and_hms_opt(h, min, 0).expect("time"))
+        .earliest()
+        .expect("local time")
+        .with_timezone(&Utc)
+}
+
+fn timed(id: &str, start: DateTime<Utc>, end: DateTime<Utc>) -> UnifiedEvent {
+    UnifiedEvent {
+        id: id.into(),
+        title: id.into(),
+        start_epoch_secs: start.timestamp(),
+        end_epoch_secs: end.timestamp(),
+        ..UnifiedEvent::default()
+    }
+}
+
+fn grid(days: &[NaiveDate], events: &[UnifiedEvent], now: DateTime<Utc>, factor: f32) -> TimeGrid {
+    let refs: Vec<&UnifiedEvent> = events.iter().collect();
+    time_grid(&TimeGridInput {
+        days,
+        events: &refs,
+        zone: ZURICH,
+        now,
+        viewport_px: 600.0,
+        text_factor: factor,
+    })
+}
+
+#[test]
+fn minute_of_day_maps_to_48_px_per_hour_times_the_text_size_factor() {
+    assert_eq!(time_grid_minute_y(9 * 60 + 30, 1.0), 456.0);
+    assert_eq!(time_grid_minute_y(9 * 60 + 30, 1.25), 570.0);
+}
+
+#[test]
+fn a_five_minute_event_gets_fifteen_minutes_of_height() {
+    let monday = day(2026, 6, 15);
+    let ev = timed("short", at(monday, 9, 0), at(monday, 9, 5));
+    let layout = grid(&[monday], &[ev], at(day(2026, 1, 1), 12, 0), 1.0);
+    assert_eq!(layout.parts.len(), 1);
+    assert_eq!(layout.parts[0].top_px, 432.0);
+    assert_eq!(layout.parts[0].height_px, 12.0);
+}
+
+#[test]
+fn an_event_across_midnight_splits_into_two_days_with_the_same_event_id() {
+    let monday = day(2026, 6, 15);
+    let tuesday = day(2026, 6, 16);
+    let ev = timed("late", at(monday, 23, 0), at(tuesday, 1, 0));
+    let layout = grid(&[monday, tuesday], &[ev], at(day(2026, 1, 1), 12, 0), 1.0);
+    let placed: Vec<(&str, usize, f32, f32)> = layout
+        .parts
+        .iter()
+        .map(|p| (p.event_id.as_str(), p.day_column, p.top_px, p.height_px))
+        .collect();
+    assert_eq!(
+        placed,
+        vec![("late", 0, 1104.0, 48.0), ("late", 1, 0.0, 48.0)]
+    );
+}
+
+#[test]
+fn a_nine_oclock_event_sits_at_the_same_y_on_both_daylight_saving_days() {
+    let off_season = day(2026, 1, 1);
+    for dst_day in [day(2026, 3, 29), day(2026, 10, 25)] {
+        let ev = timed("nine", at(dst_day, 9, 0), at(dst_day, 10, 0));
+        let layout = grid(&[dst_day], &[ev], at(off_season, 12, 0), 1.0);
+        assert_eq!(layout.parts[0].top_px, 432.0, "{dst_day}");
+        assert_eq!(layout.hour_rows, (0..24).collect::<Vec<u32>>(), "{dst_day}");
+    }
+}
+
+#[test]
+fn the_grid_opens_at_seven_without_an_earlier_event() {
+    let monday = day(2026, 6, 15);
+    let ev = timed("standup", at(monday, 9, 0), at(monday, 9, 15));
+    let layout = grid(&[monday], &[ev], at(day(2026, 1, 1), 12, 0), 1.0);
+    assert_eq!(layout.opening_offset_px, 336.0);
+}
+
+#[test]
+fn the_grid_opens_half_an_hour_before_an_earlier_event_in_view() {
+    let monday = day(2026, 6, 15);
+    let ev = timed("early", at(monday, 5, 0), at(monday, 6, 0));
+    let layout = grid(&[monday], &[ev], at(day(2026, 1, 1), 12, 0), 1.0);
+    assert_eq!(layout.opening_offset_px, 216.0);
+}
+
+#[test]
+fn the_grid_opens_with_now_in_the_upper_third_when_today_is_in_view() {
+    let monday = day(2026, 6, 15);
+    let early = timed("early", at(monday, 5, 0), at(monday, 6, 0));
+    let layout = grid(&[monday], &[early], at(monday, 15, 0), 1.0);
+    let now_in_view = 720.0 - layout.opening_offset_px;
+    assert!(
+        (0.0..=200.0).contains(&now_in_view),
+        "now sits {now_in_view} px below the top of a 600 px view"
+    );
+}
+
+#[test]
+fn the_now_line_sits_in_todays_column_at_the_current_minute() {
+    let monday = day(2026, 6, 15);
+    let tuesday = day(2026, 6, 16);
+    let layout = grid(&[monday, tuesday], &[], at(tuesday, 15, 0), 1.0);
+    assert_eq!(
+        layout.now_line,
+        Some(TimeGridNowLine {
+            day_column: 1,
+            y_px: 720.0
+        })
+    );
+}
+
+#[test]
+fn two_events_in_the_repeated_autumn_hour_get_two_overlap_columns() {
+    let autumn = day(2026, 10, 25);
+    let utc = |h: u32, m: u32| Utc.with_ymd_and_hms(2026, 10, 25, h, m, 0).unwrap();
+    // 02:15–02:45 summer time, then 02:15–02:45 winter time.
+    let first = timed("summer", utc(0, 15), utc(0, 45));
+    let second = timed("winter", utc(1, 15), utc(1, 45));
+    let layout = grid(&[autumn], &[first, second], at(day(2026, 1, 1), 12, 0), 1.0);
+    let columns: Vec<(&str, usize, usize)> = layout
+        .parts
+        .iter()
+        .map(|p| (p.event_id.as_str(), p.overlap_column, p.overlap_count))
+        .collect();
+    assert_eq!(columns, vec![("summer", 0, 2), ("winter", 1, 2)]);
+}
+
+#[test]
+fn a_part_under_thirty_minutes_shows_time_and_title_on_one_line() {
+    let monday = day(2026, 6, 15);
+    let short = timed("short", at(monday, 9, 0), at(monday, 9, 25));
+    let half = timed("half", at(monday, 10, 0), at(monday, 10, 30));
+    let layout = grid(&[monday], &[short, half], at(day(2026, 1, 1), 12, 0), 1.0);
+    let lines: Vec<(&str, bool)> = layout
+        .parts
+        .iter()
+        .map(|p| (p.event_id.as_str(), p.one_line))
+        .collect();
+    assert_eq!(lines, vec![("short", true), ("half", false)]);
+}
+
+#[test]
+fn the_larger_hub_text_size_makes_an_hour_60_px_tall() {
+    use xbabel_core::HubTextSize;
+    assert_eq!(
+        time_grid_hour_px(time_grid_text_factor(HubTextSize::Standard)),
+        48.0
+    );
+    assert_eq!(
+        time_grid_hour_px(time_grid_text_factor(HubTextSize::Larger)),
+        60.0
+    );
+}
