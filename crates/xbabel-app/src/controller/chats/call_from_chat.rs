@@ -295,16 +295,18 @@ impl HubController {
             }
             alert = Some(self.receive_incoming_call(&account_id, local_hour));
         }
-        let ended: Vec<AccountId> = self
+        // A page call end carries the events the page reported with it, such as how a placed
+        // **Call** ended (call-tones ticket 04): they reach the **Call** before it ends.
+        let ended: Vec<(AccountId, Vec<xbabel_core::CallEvent>)> = self
             .call_providers
             .iter_mut()
             .filter_map(|provider| {
                 provider
                     .page_call_ended()
-                    .then(|| provider.account_id().clone())
+                    .then(|| (provider.account_id().clone(), provider.drain_call_events()))
             })
             .collect();
-        for account_id in ended {
+        for (account_id, events) in ended {
             let showing = self
                 .call
                 .call_banner
@@ -312,6 +314,9 @@ impl HubController {
                 .is_some_and(|banner| banner.account_id == account_id);
             if !showing {
                 continue;
+            }
+            for event in events {
+                self.apply_call_event(account_id.clone(), event);
             }
             if self
                 .incoming_offer

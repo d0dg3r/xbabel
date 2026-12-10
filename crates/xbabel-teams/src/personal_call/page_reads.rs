@@ -10,7 +10,7 @@ use std::time::Duration;
 
 use xbabel_core::ProviderError;
 
-use super::{PERSONAL_CALL_CONTROLS_JS, PERSONAL_CALLING_PROGRESS_JS, PERSONAL_CALLING_TROUTER_JS};
+use super::{PERSONAL_CALLING_PROGRESS_JS, PERSONAL_CALLING_TROUTER_JS};
 
 /// The page reads a Personal **Call** makes on every take. They block on the page, so they
 /// must be callable from a background read (`Send + Sync`).
@@ -34,7 +34,33 @@ pub enum PageCallControls {
     Dialing,
     /// Hang up or Leave, no Accept and no call status: the page is in the **Call**.
     InCall,
+    /// The retry screen a placed **Call** ends on when it never connected (live 2026-12-10
+    /// 17:47). `declined` when its alert text says «Declined».
+    RetryScreen { declined: bool },
 }
+
+/// Reads which call controls the page shows. The retry screen comes first: it replaces the
+/// **Call**'s controls. Only `declined` leaves the page, never the alert text itself.
+const PERSONAL_CALL_CONTROLS_JS: &str = r#"
+if (document.querySelector('[data-tid="calling-retry-screen"]')) {
+  const alert = document.querySelector('[data-tid="calling-retry-screen-alert-container"]');
+  const text = alert ? String(alert.textContent || "").trim() : "";
+  return { state: "retry", declined: /^Declined\b/.test(text) };
+}
+const shows = function (labels) {
+  return labels.some(function (label) {
+    return document.querySelector('button[aria-label="' + label + '"]');
+  });
+};
+if (shows(["Accept with audio", "Accept with video", "Decline call"])) {
+  return { state: "ringing" };
+}
+if (shows(["Hang up", "Leave", "Leave call"])) {
+  const dialing = document.querySelector('[data-tid="call-status"]');
+  return { state: dialing ? "dialing" : "inCall" };
+}
+return { state: "gone" };
+"#;
 
 /// One kind of page read: at most one runs at a time, and its answer waits until taken.
 pub(super) struct BackgroundRead<T> {
@@ -115,6 +141,10 @@ impl PersonalPageReads for SessionPageReads {
                     Some("ringing") => Some(PageCallControls::Ringing),
                     Some("dialing") => Some(PageCallControls::Dialing),
                     Some("inCall") => Some(PageCallControls::InCall),
+                    Some("retry") => Some(PageCallControls::RetryScreen {
+                        declined: value.get("declined").and_then(serde_json::Value::as_bool)
+                            == Some(true),
+                    }),
                     _ => None,
                 },
             )

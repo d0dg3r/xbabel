@@ -8,8 +8,8 @@ use chatsvc::messages::MessageTransport;
 use chatsvc::personal::{PersonalCookieTransport, PersonalOperation};
 use session::Request;
 use xbabel_core::{
-    AccountId, CallCommand, CallEvent, CallProgress, CallProvider, CallStartMedia, CallState,
-    CallTarget, IncomingCallOffer, Participant, ProviderError,
+    AccountId, CallCommand, CallEndKind, CallEvent, CallProgress, CallProvider, CallStartMedia,
+    CallState, CallTarget, IncomingCallOffer, Participant, ProviderError,
 };
 
 pub use calling::personal_turn::PersonalTurnGrant;
@@ -18,6 +18,7 @@ use crate::personal_chat::personal_not_researched;
 
 mod page_mic;
 mod page_reads;
+mod page_retry;
 
 use page_reads::{BackgroundRead, SessionPageReads};
 pub use page_reads::{
@@ -56,6 +57,10 @@ pub trait PersonalPageExchange {
     /// the page reads no message for the user (ticket 05). Never waits for the page.
     fn park_off_chat(&mut self) -> Result<(), ProviderError> {
         Ok(())
+    }
+    /// Press Dismiss on the retry screen a placed **Call** ended on, then park as above.
+    fn dismiss_retry_screen(&mut self) -> Result<(), ProviderError> {
+        self.park_off_chat()
     }
     /// Press the page's own mic button: «Mute mic» to mute, «Unmute mic» to unmute.
     fn press_mic(&mut self, _muted: bool) -> Result<(), ProviderError> {
@@ -131,6 +136,11 @@ pub trait PersonalCallTransport {
     fn poll_progress(&mut self) -> Result<Option<serde_json::Value>, ProviderError> {
         Ok(None)
     }
+
+    /// How the page call that `observe_page_call` last reported gone ended, if the page said.
+    fn take_page_end_kind(&mut self) -> Option<CallEndKind> {
+        None
+    }
 }
 
 /// Gate transport: audio place stays unresearched until a real transport is attached.
@@ -163,6 +173,8 @@ pub struct LivePersonalCallTransport {
     page_in_call: bool,
     /// Reads in a row without call controls since Accept, before the page was in the **Call**.
     gone_since_accept: u8,
+    /// How the last page call ended, when its retry screen said so.
+    end_kind: Option<CallEndKind>,
 }
 
 impl LivePersonalCallTransport {
@@ -180,6 +192,7 @@ impl LivePersonalCallTransport {
             dialed: false,
             page_in_call: false,
             gone_since_accept: 0,
+            end_kind: None,
         }
     }
 
@@ -198,6 +211,7 @@ impl LivePersonalCallTransport {
             dialed: false,
             page_in_call: false,
             gone_since_accept: 0,
+            end_kind: None,
         }
     }
 
@@ -364,18 +378,33 @@ impl PersonalCallTransport for LivePersonalCallTransport {
         } else {
             self.gone_since_accept = 0;
         }
-        let open = controls != PageCallControls::Gone;
-        let ended = self.saw_page_call && !open;
+        let retry = matches!(controls, PageCallControls::RetryScreen { .. });
+        let open = controls != PageCallControls::Gone && !retry;
+        // The retry screen ends a placed **Call** even before a read saw it dialing.
+        let ended = (self.saw_page_call || (retry && self.placed_on_page)) && !open;
         if open {
             self.saw_page_call = true;
         } else if ended {
+            if let PageCallControls::RetryScreen { declined } = controls
+                && self.placed_on_page
+                && !self.page_in_call
+            {
+                self.end_kind = Some(if declined {
+                    CallEndKind::Declined
+                } else {
+                    CallEndKind::Unavailable
+                });
+            }
             self.saw_page_call = false;
             self.accepted = false;
             self.placed_on_page = false;
             self.dialed = false;
             self.page_in_call = false;
             self.gone_since_accept = 0;
-            self.park();
+            match self.page.as_ref() {
+                Some(page) if retry => drop(page.borrow_mut().dismiss_retry_screen()),
+                _ => self.park(),
+            }
         }
         ended
     }
@@ -387,6 +416,10 @@ impl PersonalCallTransport for LivePersonalCallTransport {
         self.progress_read
             .take_or_begin(move || reads.last_progress())
             .unwrap_or(Ok(None))
+    }
+
+    fn take_page_end_kind(&mut self) -> Option<CallEndKind> {
+        self.end_kind.take()
     }
 }
 
@@ -688,6 +721,9 @@ impl<T: PersonalCallTransport> CallProvider for TeamsPersonalLibraryCall<T> {
 
     fn page_call_ended(&mut self) -> bool {
         if self.transport.observe_page_call() {
+            if let Some(kind) = self.transport.take_page_end_kind() {
+                self.events.push(CallEvent::EndKind(kind));
+            }
             self.state = Some(CallState::Ended);
             true
         } else {
@@ -795,6 +831,16 @@ impl PersonalPageExchange for SessionPageExchange {
     fn park_off_chat(&mut self) -> Result<(), ProviderError> {
         let session = self.session.clone();
         self.runtime.spawn(async move {
+            let _ = park_personal_page(&session).await;
+        });
+        Ok(())
+    }
+
+    /// Dismiss, then park, in that order on the runtime. The **Hub** tick never waits for it.
+    fn dismiss_retry_screen(&mut self) -> Result<(), ProviderError> {
+        let session = self.session.clone();
+        self.runtime.spawn(async move {
+            let _ = page_retry::dismiss_retry_screen(&session).await;
             let _ = park_personal_page(&session).await;
         });
         Ok(())
@@ -914,22 +960,6 @@ if (!button) {
 }
 button.click();
 return { pressed: true };
-"#;
-
-const PERSONAL_CALL_CONTROLS_JS: &str = r#"
-const shows = function (labels) {
-  return labels.some(function (label) {
-    return document.querySelector('button[aria-label="' + label + '"]');
-  });
-};
-if (shows(["Accept with audio", "Accept with video", "Decline call"])) {
-  return { state: "ringing" };
-}
-if (shows(["Hang up", "Leave", "Leave call"])) {
-  const dialing = document.querySelector('[data-tid="call-status"]');
-  return { state: dialing ? "dialing" : "inCall" };
-}
-return { state: "gone" };
 "#;
 
 const PERSONAL_CALLING_PROGRESS_JS: &str = r#"

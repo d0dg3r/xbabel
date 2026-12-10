@@ -8,7 +8,7 @@ use serde_json::{Value, json};
 use session::{
     App, BoxFuture, Diagnosis, OpenedTab, Session, SessionConfig, TabChannel, Transport,
 };
-use xbabel_core::{AccountId, CallProvider};
+use xbabel_core::{AccountId, CallEndKind, CallEvent, CallProvider};
 use xbabel_teams::personal_call::{
     LivePersonalCallTransport, PersonalCallTransport, TeamsPersonalLibraryCall, park_personal_page,
     settle_personal_page_park,
@@ -301,4 +301,99 @@ fn settling_the_park_stops_once_the_page_shows_notes() {
         .expect("the page is on «Notes»");
 
     assert_eq!(park_checks(&expressions), 1);
+}
+
+/// Places a Personal **Call** to Mia on a page that then shows `ending` instead of dialing.
+/// Returns once the page call ended, with the **Call**, the scripts the page ran, and the runtime.
+fn placed_call_that_ends_on(
+    ending: Value,
+) -> (
+    tokio::runtime::Runtime,
+    TeamsPersonalLibraryCall<LivePersonalCallTransport>,
+    Arc<Mutex<Vec<String>>>,
+) {
+    let (runtime, transport, expressions, answer) =
+        transport_on_a_changing_page(json!({ "placed": true, "state": "dialing" }));
+    let mut call =
+        TeamsPersonalLibraryCall::with_transport(AccountId("teams-personal".into()), transport);
+    call.place_call(MIA).expect("the page placed the Call");
+    let _ = call.drain_call_events();
+    wait_until(|| {
+        call.page_call_ended();
+        controls_reads(&expressions) >= 2
+    });
+    *answer.lock().expect("answer") = ending;
+    let deadline = std::time::Instant::now() + std::time::Duration::from_secs(5);
+    while !call.page_call_ended() {
+        assert!(
+            std::time::Instant::now() < deadline,
+            "the page's end screen never ended the placed Call"
+        );
+        std::thread::sleep(std::time::Duration::from_millis(5));
+    }
+    (runtime, call, expressions)
+}
+
+#[test]
+fn a_placed_call_that_ends_on_the_declined_retry_screen_reports_declined() {
+    // Live 2026-12-10 17:47: the callee declined; the page showed `calling-retry-screen`
+    // with the alert text «Declined» and a Dismiss button.
+    let (_runtime, mut call, _expressions) =
+        placed_call_that_ends_on(json!({ "state": "retry", "declined": true }));
+
+    assert_eq!(
+        call.drain_call_events(),
+        vec![CallEvent::EndKind(CallEndKind::Declined)]
+    );
+}
+
+#[test]
+fn a_placed_call_that_ends_on_a_retry_screen_with_another_alert_reports_unavailable() {
+    let (_runtime, mut call, _expressions) =
+        placed_call_that_ends_on(json!({ "state": "retry", "declined": false }));
+
+    assert_eq!(
+        call.drain_call_events(),
+        vec![CallEvent::EndKind(CallEndKind::Unavailable)]
+    );
+}
+
+/// Scripts the page ran that press the retry screen's Dismiss button.
+fn dismiss_presses(expressions: &Arc<Mutex<Vec<String>>>) -> Vec<String> {
+    expressions
+        .lock()
+        .expect("expressions")
+        .iter()
+        .filter(|script| script.contains("calling-retry-cancelbutton"))
+        .cloned()
+        .collect()
+}
+
+#[test]
+fn ending_on_the_retry_screen_presses_its_dismiss_button_once() {
+    let (_runtime, mut call, expressions) =
+        placed_call_that_ends_on(json!({ "state": "retry", "declined": true }));
+    // The page may still show the retry screen for a few reads after the end.
+    let reads = controls_reads(&expressions);
+    wait_until(|| {
+        call.page_call_ended();
+        controls_reads(&expressions) >= reads + 2
+    });
+
+    let deadline = std::time::Instant::now() + std::time::Duration::from_secs(5);
+    while dismiss_presses(&expressions).is_empty() {
+        assert!(
+            std::time::Instant::now() < deadline,
+            "the Provider never pressed Dismiss on the retry screen"
+        );
+        std::thread::sleep(std::time::Duration::from_millis(5));
+    }
+    let presses = dismiss_presses(&expressions);
+    assert_eq!(presses.len(), 1, "Dismiss is pressed once, got {presses:?}");
+    assert!(
+        !presses[0].contains("cookie")
+            && !presses[0].contains("Storage")
+            && !presses[0].contains("token"),
+        "the Dismiss script reads and clicks DOM only, got {presses:?}"
+    );
 }
