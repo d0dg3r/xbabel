@@ -585,7 +585,7 @@ impl XbabelHubView {
                                 }
                                 None => self
                                     .hub
-                                    .teams_start_status(&spec.account_id)
+                                    .settings_teams_session_status(&spec.account_id)
                                     .unwrap_or_else(|| self.hub.settings_teams_inactive().into()),
                             };
                             h_flex()
@@ -634,7 +634,7 @@ impl XbabelHubView {
                                         ))
                                         .child(self.settings_action_button(
                                             ("teams-stop", idx),
-                                            "Stop",
+                                            self.hub.settings_stop_action(),
                                             false, &filled_gold,
                                             move |this, _, cx| {
                                                 this.hub.stop_teams_account(&stop_id);

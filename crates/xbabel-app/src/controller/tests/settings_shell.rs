@@ -241,3 +241,29 @@ fn account_card_draws_the_hub_error_sentence() {
         ".child(div().flex_1().min_w_0().child(banner"
     ));
 }
+
+#[test]
+fn teams_sessions_row_draws_the_hub_stop_verb() {
+    assert!(calls(
+        STUDIO,
+        "(\"teams-stop\", idx), self.hub.settings_stop_action(),"
+    ));
+}
+
+#[test]
+fn teams_sessions_row_draws_the_hub_status_sentence() {
+    assert!(calls(
+        STUDIO,
+        "None => self.hub.settings_teams_session_status(&spec.account_id)"
+    ));
+}
+
+#[test]
+fn settings_heading_and_navigation_draw_the_hub_area_names() {
+    assert!(calls(STUDIO, "for entry in self.hub.settings_areas() {"));
+    assert!(calls(
+        STUDIO,
+        ".find(|entry| entry.area == selected) .map(|entry| entry.name)"
+    ));
+    assert!(calls(STUDIO, ".child(self.settings_page_header(selected_name))"));
+}
