@@ -37,3 +37,10 @@ spikes/**/PROTOTYPE-*
 /packaging/arch/pkg/
 /packaging/arch/*.pkg.tar.*
 /packaging/arch/SHA256SUMS
+
+# Screenshot profile: generated state (tools/screenshot-profile/README.md)
+/tools/screenshot-profile/profile/
+/tools/screenshot-profile/target/
+/tools/screenshot-profile/screenshots/
+/tools/screenshot-profile/seed-assets/
+/tools/screenshot-profile/*.log

@@ -1,0 +1,173 @@
+# xbabel screenshot profile
+
+An isolated, seeded profile for screenshots of xbabel. It never uses the real profile, real
+accounts, real secrets, or the network. All data is made up (example.com / example.org,
++41 79 000 00 0x).
+
+## Layout
+
+| Path | What |
+|------|------|
+| `seeder/` | workspace member `xbabel-screenshot-seeder` (library + bin). It builds against `crates/xbabel-{core,store}` of this checkout and writes through the real store API: `save_config`, `SqliteHubStore` (`HubStore`, `DraftStore`, `NewsStore`), `AvatarCache`, `OsKeyringSecretStore`. Its tests seed a temporary profile and read it back; `./scripts/quality-gate.sh` runs them. |
+| `target/` | cargo target dir of `lib/build.sh` unless `CARGO_TARGET_DIR` is set; the app binary is `target/debug/xbabel-app` |
+| `lib/build.sh` | builds `xbabel-app` or the seeder from this checkout (`cargo build --locked`) under the repo's cargo lock |
+| `seed-assets/avatars/` | made-up silhouette PNGs (`lib/make-avatars.sh`) |
+| `lib/jail.sh` | namespace jail (see Isolation) |
+| `lib/fake_dav.py` | loopback-only CardDAV / CalDAV / ICS / RSS stand-in inside the jail |
+| `profile/{config,data,cache,runtime,dav}` | the profile (XDG dirs, private keyring, fake DAV data) |
+| `screenshots/` | captured PNGs (ignored by git) |
+
+## Commands
+
+```bash
+./reseed.sh                       # wipe profile/ and seed it again (runs inside the jail)
+./run.sh de                       # start the app in German (reseeds first if profile/ is empty)
+./run.sh en                       # English
+XBABEL_LAUNCH=personen ./run.sh en   # open straight in a Hub section (calendar, chats, groups,
+                                     # channels, personen, calls, drafts, settings)
+XBABEL_SCREEN=calendar-month ./run.sh de   # open straight in a named screen state (list below)
+./stop.sh                         # kill the jail (app, headless Chromium, dbus, keyring, fake_dav)
+```
+
+`run.sh` writes `interface_language = "German"|"English"` into the profile config. Closing
+the window only hides xbabel to the tray, so use `./stop.sh`.
+
+`run.sh` builds `xbabel-app` from this checkout before it starts (a no-op when nothing
+changed); `XBABEL_APP=<path>` uses an already built binary instead. If a crate under
+`xbabel-core` or `xbabel-store` changed, run `./reseed.sh` afterwards. Everything generated
+(`profile/`, `target/`, `screenshots/`, `seed-assets/`, `*.log`) is ignored by git.
+
+## Screen states (`XBABEL_SCREEN`)
+
+`run.sh` passes `XBABEL_SCREEN=<name>` into the jail. At startup the app puts the Hub into
+that state through the same `HubController` methods a click uses. The state is not stored:
+`launch_section` and every other config value stay as they are, and the next start without the
+variable is a normal start. An unknown name is ignored and logged once on stderr
+(`xbabel-screen-state unknown <name>`).
+
+| Name | Opens |
+|------|-------|
+| `calendar-day` | Calendar, Day view |
+| `calendar-month` | Calendar, Month view |
+| `calendar-agenda` | Calendar, Agenda view |
+| `new-chat` | Chats with the new-chat card open |
+| `personen-form` | Personen with `UserPlus` open (the form while an address book is on) |
+| `personen-hint` | Personen with `UserPlus` open (the hint needs both address books off, see below) |
+| `drafts-preview` | Drafts with the first draft selected in the preview |
+| `settings-accounts` | Settings → Accounts |
+| `settings-devices` | Settings → Geräte / Devices |
+| `settings-notifications` | Settings → Benachrichtigungen / Notifications |
+| `settings-startup` | Settings → Start / Startup |
+| `settings-sync` | Settings → Sync |
+| `settings-news-feeds` | Settings → News-Feeds |
+| `settings-hub` | Settings → Hub |
+| `settings-babelfish` | Settings → Babelfish |
+| `settings-transcription` | Settings → Transkription / Transcription |
+| `settings-hub-backup` | Settings → HubBackup |
+
+Example: `XBABEL_SCREEN=settings-sync ./run.sh en`.
+
+## Isolation
+
+`lib/jail.sh` sets up these layers:
+
+1. `unshare --user --map-root-user --net --mount --pid --fork --mount-proc`. The jail has its
+   own network namespace whose only interface is `lo`, plus its own mount and PID namespaces.
+   When PID 1 of the jail dies, everything inside dies with it.
+2. As namespace root it does the following:
+   - brings `lo` up;
+   - mounts tmpfs over `/run/systemd/resolve`, so the host resolver socket is gone and DNS fails;
+   - mounts tmpfs over `~/.config/xbabel`, `~/.local/share/xbabel`, `~/.cache/xbabel` and
+     `~/.local/share/keyrings`;
+   - bind-mounts only the Wayland socket into `profile/runtime/wayland-0`;
+   - mounts tmpfs over `/run/user/<uid>`, which hides the real session bus, the real
+     gnome-keyring control socket and PipeWire.
+3. A nested user namespace maps back to the normal uid. `XDG_CONFIG_HOME`, `XDG_DATA_HOME`,
+   `XDG_CACHE_HOME` and `XDG_RUNTIME_DIR` point into `profile/`. `DISPLAY` and the proxy
+   variables are unset.
+4. `dbus-run-session` provides a private session bus. A private `gnome-keyring-daemon`
+   (unlock password `seed-keyring-password`) stores its files in `profile/data/keyrings`.
+   The app's `OsKeyringSecretStore` (Secret Service) can only reach this keyring. The seeded
+   secret ids also start with `seed-` (for example `carddav:seed-carddav-work:seed-book-work`),
+   so they could not collide with real entries either way.
+5. `fake_dav.py` listens on `127.0.0.1:8765` inside the jail. The seeded CardDAV, CalDAV, ICS
+   and RSS sources point there, so the app's real provider code syncs without errors and
+   without a network.
+
+The check run during setup, inside the jail, gave these results: `ip link` lists only `lo`;
+`curl https://example.com` fails to resolve (exit 6); `curl http://<public IP literal>` cannot connect
+(exit 7); `/run/user/1000` is an empty tmpfs; `~/.config/xbabel` and `~/.local/share/keyrings`
+are empty; `DBUS_SESSION_BUS_ADDRESS` is a private `/tmp/dbus-*` socket. The seeder refuses to
+run unless the XDG dirs are inside `profile/` and the bus is not `/run/user/...`.
+
+Teams Org starts a headless Chromium with `--user-data-dir` under `profile/data/xbabel/profiles`.
+It runs inside the jail, has no network and dies with `./stop.sh`.
+
+## What is seeded
+
+- **Accounts**:
+  - Beispiel AG (Teams Org, Work)
+  - Matrix privat (Personal; no token, so no provider attaches)
+  - CardDAV, CalDAV and ICS accounts
+  - Bürotelefon (SIP endpoint, Work; the app's SIP registrar is the in-process fake)
+- **AddressBookSources**: «Kontakte Arbeit» (Work) and «Kontakte privat» (Personal). Both are
+  CardDAV, enabled and writable, and served by the fake server.
+- **Persons**: Anna Beispiel, Ben Muster, Clara Exempel, David Probst, Eva Fiktiv, Felix
+  Platzhalter and Greta Muster, each with a mail and a phone. All except David have a
+  silhouette avatar. Hanna Demo is a local save from the directory (mail only).
+- **CalendarSources**:
+  - Arbeit `#4F8BE8` (CalDAV, writable)
+  - Privat `#3FB37F` (CalDAV, writable)
+  - Abfallkalender `#D4A84B` (ICS, read-only)
+- **UnifiedEvents**: 11 this week, in SQLite:
+  - two Jitsi meeting links and one Teams meeting link;
+  - RSVP states Accepted, Tentative and NeedsAction;
+  - one read-only all-day event (Papiersammlung);
+  - events with locations.
+- **Conversations**:
+  - Teams: Directs with Anna, Ben and Clara (with presence); group «Projekt Nordlicht»; a
+    nameless group; meeting chat «Sprint-Review».
+  - Matrix: Directs with Eva and Felix; group «Familie».
+  - Unread counts and latest lines on all of them.
+- **Channels**: Allgemein, Entwicklung, Ankündigungen.
+- **Call history**: outgoing, incoming and missed, from Teams and SIP.
+- **SpeedDials**: Anna Beispiel and Empfang (SIP). Two Quick Links.
+- **NewsFeed**: «Beispiel-News» with 3 items.
+- **DraftProposals**: two chat replies (Anna, Eva) and one CalendarCreate (Kick-off
+  Nordlicht Phase 2, next Monday).
+- Time zone `Europe/Zurich`.
+
+## Not coverable from the seed (needs a live Provider)
+
+- **Open Chats / Groups / Channels message stream**: the store keeps only
+  `ConversationSummary` and `ChannelSummary` (the latest line), not messages or images. Opening
+  a conversation needs a live Teams or Matrix ChatProvider.
+- **Directory hits (DirectoryPerson)** in Personen, Neuer Chat and Calls need live directory
+  search.
+- **Active Call cockpit and MeetingStage** need a live Call.
+- **Settings → Accounts** shows Teams and Matrix as not signed in. That is real, not seeded.
+- The **Personen hint** (no enabled AddressBookSource) needs both address books switched
+  off. Do that in Settings, or add a seed variant. Then `./reseed.sh` restores them.
+
+## How the screenshots were taken
+
+The jail shares only the Wayland socket, so the window opens on the normal Hyprland desktop.
+1. `XBABEL_LAUNCH=personen ./run.sh de` (or `en`).
+2. Find the window: `hyprctl clients -j`, class `xbabel`, whose pid descends from the jail's
+   `unshare`. Another, unrelated xbabel may be running.
+3. Drive the app without the mouse using `wtype`: `Ctrl+K`, type `Anna`, `Down`, `Down`,
+   `Return`. This opens the Person «Anna Beispiel» through the command palette.
+4. Capture with `grim -g "<x>,<y> <w>x<h>" screenshots/<name>.png`, using the window's `at`
+   and `size`.
+5. `./stop.sh`.
+
+Captured files:
+- `screenshots/11-person-detail-de.png`
+- `screenshots/11-person-detail-en.png`
+
+## Keystrokes: focus check is mandatory
+
+`wtype` types into whatever window has focus. Once, keystrokes meant for xbabel landed in the user's editor. Before **every** `wtype` call:
+
+1. Focus the xbabel window explicitly (Hyprland: `hyprctl clients -j` to find its `address`, then focus it by address).
+2. Read `hyprctl activewindow -j` and confirm its `class`/`title` is xbabel's. If not, stop — do not type.
