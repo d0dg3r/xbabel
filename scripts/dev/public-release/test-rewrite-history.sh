@@ -53,6 +53,16 @@ git -C "$src" add side.txt
 commit_as "$name_a" "$addr_a" "side only"
 git -C "$src" checkout -q main
 
+# Zustand der Quelle vor allen Läufen: Refs, HEAD, Arbeitsbaum, Konfiguration.
+source_state() {
+  git -C "$src" for-each-ref --format='%(refname) %(objectname)'
+  git -C "$src" symbolic-ref HEAD
+  git -C "$src" status --porcelain --untracked-files=all
+  git -C "$src" config --list --local
+  sha256sum "$src/fixture.txt"
+}
+before="$(source_state)"
+
 # --- Lauf: Ersetzungen, Noreply-Identität, Commit-Anzahl ---
 out="$tmp/out"
 "$SCRIPT" "$list" "$src" "$out" >"$tmp/run.log" 2>&1 || { cat "$tmp/run.log" >&2; fail "script failed on clean input"; }
@@ -93,5 +103,8 @@ rm "$src/replacements.txt"
 expect_refusal "$tmp/missing.log" "$tmp/out-missing" \
   env XBABEL_GIT_FILTER_REPO="$tmp/no-such-git-filter-repo" "$SCRIPT" "$list" "$src" "$tmp/out-missing"
 grep -q "git-filter-repo" "$tmp/missing.log" || fail "refusal line does not name git-filter-repo"
+
+# --- Quelle nach allen Läufen unverändert ---
+[[ "$(source_state)" == "$before" ]] || fail "source repository changed"
 
 echo "[test-rewrite-history] OK"
