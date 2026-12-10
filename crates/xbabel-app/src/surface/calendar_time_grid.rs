@@ -10,8 +10,17 @@ use xbabel_core::{HubTextSize, UnifiedEvent};
 pub const TIME_GRID_HOUR_PX: f32 = 48.0;
 /// The shortest event still gets this many minutes of height.
 pub const TIME_GRID_MIN_EVENT_MINUTES: u32 = 15;
-/// Below this many minutes a card shows time and title on one line.
-pub const TIME_GRID_ONE_LINE_BELOW_MINUTES: u32 = 30;
+/// Event card text at text size factor 1.0. The week card draws with these,
+/// and the one-line decision is measured from them.
+pub const TIME_GRID_CARD_TITLE_PX: f32 = 12.0;
+pub const TIME_GRID_CARD_TITLE_LINE_PX: f32 = 16.0;
+pub const TIME_GRID_CARD_TIME_PX: f32 = 10.5;
+pub const TIME_GRID_CARD_TIME_LINE_PX: f32 = 14.0;
+/// Title size when time and title share one line.
+pub const TIME_GRID_CARD_ONE_LINE_TITLE_PX: f32 = 11.5;
+/// Card padding above and below the two lines, and its border; they do not scale.
+pub const TIME_GRID_CARD_PAD_Y_PX: f32 = 4.0;
+pub const TIME_GRID_CARD_BORDER_PX: f32 = 1.0;
 /// The grid opens here when nothing earlier asks for attention.
 pub const TIME_GRID_OPENING_MINUTE: u32 = 7 * 60;
 /// An earlier event in view opens the grid this many minutes before it.
@@ -43,7 +52,7 @@ pub struct TimeGridPart {
     /// Side-by-side column among the parts that overlap it on the wall clock.
     pub overlap_column: usize,
     pub overlap_count: usize,
-    /// The part lasts under 30 minutes: time and title share one line.
+    /// The part is lower than `time_grid_two_line_min_px`: time and title share one line.
     pub one_line: bool,
 }
 
@@ -102,6 +111,13 @@ pub fn time_grid_minute_y(minute: u32, text_factor: f32) -> f32 {
     minute as f32 / 60.0 * time_grid_hour_px(text_factor)
 }
 
+/// Lowest card that holds title and time on two lines at the text size factor:
+/// both line heights scale, padding and border do not.
+pub fn time_grid_two_line_min_px(text_factor: f32) -> f32 {
+    (TIME_GRID_CARD_TITLE_LINE_PX + TIME_GRID_CARD_TIME_LINE_PX) * text_factor
+        + 2.0 * (TIME_GRID_CARD_PAD_Y_PX + TIME_GRID_CARD_BORDER_PX)
+}
+
 /// Lays the timed events of `input.days` into the 24-hour grid.
 pub fn time_grid(input: &TimeGridInput) -> TimeGrid {
     let mut parts = Vec::new();
@@ -120,14 +136,15 @@ pub fn time_grid(input: &TimeGridInput) -> TimeGrid {
         for (event, top, lasts, overlap_column, overlap_count) in overlap_columns(&pieces) {
             let shown = lasts.max(TIME_GRID_MIN_EVENT_MINUTES);
             opening_minute = opening_minute.min(top.saturating_sub(TIME_GRID_EARLY_LEAD_MINUTES));
+            let height_px = time_grid_minute_y(shown, input.text_factor);
             parts.push(TimeGridPart {
                 event_id: event.id.clone(),
                 day_column,
                 top_px: time_grid_minute_y(top, input.text_factor),
-                height_px: time_grid_minute_y(shown, input.text_factor),
+                height_px,
                 overlap_column,
                 overlap_count,
-                one_line: lasts < TIME_GRID_ONE_LINE_BELOW_MINUTES,
+                one_line: height_px < time_grid_two_line_min_px(input.text_factor),
             });
         }
     }

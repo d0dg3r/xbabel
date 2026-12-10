@@ -142,17 +142,31 @@ fn two_events_in_the_repeated_autumn_hour_get_two_overlap_columns() {
 }
 
 #[test]
-fn a_part_under_thirty_minutes_shows_time_and_title_on_one_line() {
+fn a_thirty_minute_part_is_too_short_for_two_lines_at_standard_size() {
     let monday = day(2026, 6, 15);
-    let short = timed("short", at(monday, 9, 0), at(monday, 9, 25));
     let half = timed("half", at(monday, 10, 0), at(monday, 10, 30));
-    let layout = grid(&[monday], &[short, half], at(day(2026, 1, 1), 12, 0), 1.0);
+    let hour = timed("hour", at(monday, 11, 0), at(monday, 12, 0));
+    let layout = grid(&[monday], &[half, hour], at(day(2026, 1, 1), 12, 0), 1.0);
     let lines: Vec<(&str, bool)> = layout
         .parts
         .iter()
         .map(|p| (p.event_id.as_str(), p.one_line))
         .collect();
-    assert_eq!(lines, vec![("short", true), ("half", false)]);
+    assert_eq!(lines, vec![("half", true), ("hour", false)]);
+}
+
+#[test]
+fn the_larger_hub_text_size_needs_a_taller_card_for_two_lines() {
+    let monday = day(2026, 6, 15);
+    let shorter = timed("shorter", at(monday, 10, 0), at(monday, 10, 45));
+    let longer = timed("longer", at(monday, 11, 0), at(monday, 11, 50));
+    let layout = grid(&[monday], &[shorter, longer], at(day(2026, 1, 1), 12, 0), 1.25);
+    let lines: Vec<(&str, bool)> = layout
+        .parts
+        .iter()
+        .map(|p| (p.event_id.as_str(), p.one_line))
+        .collect();
+    assert_eq!(lines, vec![("shorter", true), ("longer", false)]);
 }
 
 #[test]

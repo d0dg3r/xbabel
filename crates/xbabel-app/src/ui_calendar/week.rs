@@ -169,6 +169,7 @@ impl XbabelHubView {
                     left: bar.first_column as f32 / columns,
                     width: (bar.last_column - bar.first_column + 1) as f32 / columns,
                     one_line: true,
+                    text_factor,
                 },
                 ev,
                 label,
@@ -248,6 +249,7 @@ impl XbabelHubView {
                         left: part.overlap_column as f32 / count,
                         width: 1.0 / count,
                         one_line: part.one_line,
+                        text_factor,
                     },
                     ev,
                     hub_short_time(ev, zone),
@@ -365,6 +367,8 @@ struct WeekCardPlace {
     left: f32,
     width: f32,
     one_line: bool,
+    /// Hub text size factor; card text and line heights scale with it.
+    text_factor: f32,
 }
 
 fn week_event_card(
@@ -381,6 +385,7 @@ fn week_event_card(
         selected_id == Some(ev.id.as_str()),
     );
     let ev_id = ev.id.clone();
+    let f = place.text_factor;
     let title = div()
         .font_weight(FontWeight::SEMIBOLD)
         .text_color(surface_rgba(card_paint.title_color))
@@ -388,10 +393,11 @@ fn week_event_card(
         .child(ev.title.clone());
     let time = div()
         .font_family(card_paint.time_font_family)
-        .text_size(px(10.5))
+        .text_size(px(surface::TIME_GRID_CARD_TIME_PX * f))
+        .line_height(px(surface::TIME_GRID_CARD_TIME_LINE_PX * f))
         .text_color(surface_rgba(card_paint.time_color))
         .child(time_label);
-    // Under 30 minutes: time first, then the title, on one line.
+    // Too low for two lines (surface decides): time first, then the title, on one line.
     let body = if place.one_line {
         h_flex()
             .flex_1()
@@ -401,16 +407,25 @@ fn week_event_card(
             .items_center()
             .overflow_hidden()
             .child(time.flex_none())
-            .child(title.flex_1().min_w_0().text_size(px(11.5)))
+            .child(
+                title
+                    .flex_1()
+                    .min_w_0()
+                    .text_size(px(surface::TIME_GRID_CARD_ONE_LINE_TITLE_PX * f)),
+            )
             .into_any_element()
     } else {
         v_flex()
             .flex_1()
             .min_w_0()
             .px(px(7.))
-            .py(px(4.))
+            .py(px(surface::TIME_GRID_CARD_PAD_Y_PX))
             .overflow_hidden()
-            .child(title.text_size(px(12.)))
+            .child(
+                title
+                    .text_size(px(surface::TIME_GRID_CARD_TITLE_PX * f))
+                    .line_height(px(surface::TIME_GRID_CARD_TITLE_LINE_PX * f)),
+            )
             .child(time)
             .into_any_element()
     };

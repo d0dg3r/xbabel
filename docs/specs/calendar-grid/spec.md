@@ -70,7 +70,7 @@ All of this geometry is computed by pure functions on the **Hub**'s surface seam
   - the month layout: week rows the month touches, the ISO week number per row, per cell the bars and chips with their slot row, and the «+N more» count for a given cell height.
 
   The drawing code reads the clock and the time zone only through the **Hub** and draws what these functions return.
-- **Hour height.** 48 px is a surface token, multiplied by the **Hub** text size factor. Minimum event height is 15 minutes. Below 30 minutes the card shows time and title on one line.
+- **Hour height.** 48 px is a surface token, multiplied by the **Hub** text size factor. Minimum event height is 15 minutes. A card lower than its two-line minimum shows time and title on one line: title and time line heights (16 px and 14 px, both times the text size factor) plus padding and border (10 px). At factor 1.0 that is 40 px, so a 30-minute card (24 px) is one line and a 60-minute card two lines.
 - **Splitting.** A timed event is cut at local midnight into one part per day column it touches. Every part carries the **UnifiedEvent** id. An event of 24 hours or more is an all-day bar.
 - **Daylight-saving days.** The grid always shows 24 hours of wall-clock time. Events are placed by their local start and end. Events in the repeated autumn hour overlap and get overlap columns.
 - **Month.** Week rows from the Monday on or before the 1st to the Sunday on or after the last day: four to six rows. Rows share the height equally. Weekday header and ISO week numbers use the existing localized weekday names and the **InterfaceLanguage**.
