@@ -1,6 +1,6 @@
 # Feature Spec: Conversation List Web Parity
 
-**Status:** ready-for-agent. Seven tickets under `issues/`: 01 ∥ 02 ∥ 03 ∥ 04 ∥ 05 ∥ 06 ∥ 07. 05 and 06 come from the live check after 01–04 (2026-12-08); 07 is the bug of 2026-12-10 (hidden Personal chat with an unread message), open until its manual check. Decisions: [ADR-0033](../../adr/0033-conversation-list-follows-the-teams-web-window.md), which replaces part of [ADR-0022](../../adr/0022-bounded-conversation-list-archive.md).
+**Status:** done. Seven tickets under `issues/`: 01 ∥ 02 ∥ 03 ∥ 04 ∥ 05 ∥ 06 ∥ 07. 05 and 06 come from the live check after 01–04 (2026-12-08); 07 is the bug of 2026-12-10 (hidden Personal chat with an unread message). Decisions: [ADR-0033](../../adr/0033-conversation-list-follows-the-teams-web-window.md), which replaces part of [ADR-0022](../../adr/0022-bounded-conversation-list-archive.md).
 
 ## Problem Statement
 
