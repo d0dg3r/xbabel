@@ -37,9 +37,24 @@ pub trait PersonalPageExchange {
         Ok(())
     }
 
+    /// Place a **Call** on the page: open the 1:1 **Conversation** there and press its own
+    /// audio or video call button. The page then builds the invitation and owns the **Call**.
+    fn place_on_page(
+        &mut self,
+        _conversation_id: &str,
+        _media: CallStartMedia,
+    ) -> Result<(), ProviderError> {
+        Ok(())
+    }
+
     /// Press Hang up / Leave on the page when the Call has no conversation id.
     fn press_call_control(&mut self, _label: &str) -> Result<(), ProviderError> {
         Err(call_signalling_gate())
+    }
+    /// Leave any open chat for the self chat «Notes» once no **Call** runs on the page, so
+    /// the page reads no message for the user (ticket 05). Never waits for the page.
+    fn park_off_chat(&mut self) -> Result<(), ProviderError> {
+        Ok(())
     }
 }
 
@@ -89,9 +104,6 @@ pub trait PersonalCallTransport {
         Err(call_signalling_gate())
     }
 
-    /// Callee MRIs for the next `place`. Default keeps the invitation without participants.
-    fn note_callees(&mut self, _callees: &[String]) {}
-
     /// Conversation id from an incoming progress frame. Default ignores it.
     fn note_conversation(&mut self, _conversation_id: &str) {}
 
@@ -100,7 +112,7 @@ pub trait PersonalCallTransport {
         Err(call_signalling_gate())
     }
 
-    /// Place, answer, reject, hang up, and mute all succeed on this path.
+    /// Place, answer, reject, and hang up succeed on this path.
     fn live_commands_ready(&self) -> bool {
         false
     }
@@ -126,8 +138,9 @@ impl PersonalCallTransport for UnconnectedPersonalCallTransport {
     }
 }
 
-/// Personal 1:1 signalling on the Skype flightproxy `conv` and `cc` routes.
-/// Without a page exchange, place fails. Org `epconv` is not used. No tokens or passwords.
+/// Personal 1:1 **Call**s on the windowless Personal page: place presses the page's call
+/// button, answer its Accept, hang up its Leave. Without a page exchange, place fails. Org
+/// `epconv` is not used. No tokens or passwords.
 /// The page reads run in the background: a take answers what the last read finished.
 pub struct LivePersonalCallTransport {
     log: Rc<RefCell<Vec<String>>>,
@@ -135,12 +148,13 @@ pub struct LivePersonalCallTransport {
     reads: Option<Arc<dyn PersonalPageReads>>,
     progress_read: BackgroundRead<Result<Option<serde_json::Value>, ProviderError>>,
     controls_read: BackgroundRead<Option<PageCallControls>>,
-    conversation_id: Option<String>,
     turn_ready: bool,
-    callees: Vec<String>,
     saw_page_call: bool,
     /// Accept was pressed on the page; its Hang up now means the page is in the **Call**.
     accepted: bool,
+    /// The page placed a **Call**; once it showed dialing, in-call means the callee answered.
+    placed_on_page: bool,
+    dialed: bool,
     page_in_call: bool,
     /// Reads in a row without call controls since Accept, before the page was in the **Call**.
     gone_since_accept: u8,
@@ -154,17 +168,17 @@ impl LivePersonalCallTransport {
             reads: None,
             progress_read: BackgroundRead::default(),
             controls_read: BackgroundRead::default(),
-            conversation_id: None,
             turn_ready: false,
-            callees: Vec::new(),
             saw_page_call: false,
             accepted: false,
+            placed_on_page: false,
+            dialed: false,
             page_in_call: false,
             gone_since_accept: 0,
         }
     }
 
-    /// Page-backed signalling. Place posts the flightproxy audio invitation, or returns the page error.
+    /// Page-backed **Call**s. Place presses the page's call button, or returns the page error.
     pub fn on_page(page: Rc<RefCell<Box<dyn PersonalPageExchange>>>) -> Self {
         Self {
             log: Rc::new(RefCell::new(Vec::new())),
@@ -172,11 +186,11 @@ impl LivePersonalCallTransport {
             reads: None,
             progress_read: BackgroundRead::default(),
             controls_read: BackgroundRead::default(),
-            conversation_id: None,
             turn_ready: false,
-            callees: Vec::new(),
             saw_page_call: false,
             accepted: false,
+            placed_on_page: false,
+            dialed: false,
             page_in_call: false,
             gone_since_accept: 0,
         }
@@ -216,21 +230,19 @@ impl LivePersonalCallTransport {
         Ok(())
     }
 
-    fn post(&mut self, url: &str) -> Result<(), ProviderError> {
-        self.post_body(url, &serde_json::json!({}))
+    /// The **Call** on the page is over: park the page on «Notes». A park that fails leaves
+    /// the page where it is and does not fail the end of the **Call**.
+    fn park(&mut self) {
+        if let Some(page) = self.page.as_ref() {
+            let _ = page.borrow_mut().park_off_chat();
+        }
     }
 
-    fn post_body(&mut self, url: &str, body: &serde_json::Value) -> Result<(), ProviderError> {
+    /// Every Personal **Call** lives on its page, placed or rung in: the page knows the
+    /// **Call**'s own `conv` id, so leaving it is pressing `label` there. Rust posts nothing.
+    fn press(&mut self, label: &str) -> Result<(), ProviderError> {
         let page = self.page.as_ref().ok_or_else(call_signalling_gate)?;
-        page.borrow_mut().exchange("POST", url, body)?;
-        self.log.borrow_mut().push(format!("POST {url}"));
-        Ok(())
-    }
-
-    fn conversation(&self) -> Result<String, ProviderError> {
-        self.conversation_id
-            .clone()
-            .ok_or_else(call_signalling_gate)
+        page.borrow_mut().press_call_control(label)
     }
 }
 
@@ -246,36 +258,31 @@ impl std::fmt::Debug for LivePersonalCallTransport {
 impl PersonalCallTransport for LivePersonalCallTransport {
     // No `note_conversation`: a ring's `groupChat.threadId` is the chat's `19:` id, not the
     // **Call**'s flightproxy `conv` id. A rung-in **Call** declines and hangs up on its page.
-    fn note_callees(&mut self, callees: &[String]) {
-        self.callees = callees.to_vec();
-    }
-
     fn ring(&mut self, offer: &IncomingCallOffer) -> Result<(), ProviderError> {
+        // A rung-in **Call** is not the one this transport placed.
+        self.placed_on_page = false;
+        self.dialed = false;
         self.log
             .borrow_mut()
             .push(format!("ring:{}", offer.caller.id));
         Ok(())
     }
 
+    /// The page places the **Call** on the chat's `19:` id: it builds the real invitation and
+    /// plays the ringback. A `cpconv` post from Rust had no SDP and flightproxy refused it
+    /// with 400 (live 2026-12-10, ticket 04).
     fn place(&mut self, conversation_id: &str) -> Result<(), ProviderError> {
-        if self.page.is_none() {
-            return Err(call_signalling_gate());
-        }
-        self.fetch_turn()?;
-        let mut invitation = calling::personal_signalling::audio_invitation();
-        if !self.callees.is_empty() {
-            let to = self
-                .callees
-                .iter()
-                .map(|id| serde_json::json!({ "id": id }))
-                .collect::<Vec<_>>();
-            invitation["participants"] = serde_json::json!({ "to": to });
-        }
-        self.post_body(
-            calling::personal_signalling::PERSONAL_CPCONV_URL,
-            &invitation,
-        )?;
-        self.conversation_id = Some(conversation_id.to_owned());
+        self.place_with_media(conversation_id, CallStartMedia::Audio)
+    }
+
+    fn place_with_media(
+        &mut self,
+        conversation_id: &str,
+        media: CallStartMedia,
+    ) -> Result<(), ProviderError> {
+        let page = self.page.as_ref().ok_or_else(call_signalling_gate)?;
+        page.borrow_mut().place_on_page(conversation_id, media)?;
+        self.placed_on_page = true;
         Ok(())
     }
 
@@ -299,30 +306,13 @@ impl PersonalCallTransport for LivePersonalCallTransport {
     }
 
     fn reject(&mut self) -> Result<(), ProviderError> {
-        if let Some(conversation_id) = self.conversation_id.clone() {
-            return self.post_body(
-                &calling::personal_signalling::leave_url(&conversation_id),
-                &serde_json::json!({"reason": "reject"}),
-            );
-        }
-        let page = self.page.as_ref().ok_or_else(call_signalling_gate)?;
-        page.borrow_mut().press_call_control("Decline call")
+        self.press("Decline call")
     }
 
     fn hangup(&mut self) -> Result<(), ProviderError> {
-        if let Some(conversation_id) = self.conversation_id.clone() {
-            return self.post(&calling::personal_signalling::leave_url(&conversation_id));
-        }
-        let page = self.page.as_ref().ok_or_else(call_signalling_gate)?;
-        page.borrow_mut().press_call_control("Hang up")
-    }
-
-    fn set_muted(&mut self, muted: bool) -> Result<(), ProviderError> {
-        let conversation_id = self.conversation()?;
-        self.post_body(
-            &calling::personal_signalling::update_endpoint_state_url(&conversation_id),
-            &serde_json::json!({"isMuted": muted}),
-        )
+        self.press("Hang up")?;
+        self.park();
+        Ok(())
     }
 
     fn live_commands_ready(&self) -> bool {
@@ -346,7 +336,10 @@ impl PersonalCallTransport for LivePersonalCallTransport {
         else {
             return false;
         };
-        if self.accepted && controls == PageCallControls::InCall {
+        if self.placed_on_page && controls == PageCallControls::Dialing {
+            self.dialed = true;
+        }
+        if (self.accepted || self.dialed) && controls == PageCallControls::InCall {
             self.page_in_call = true;
         }
         // Right after Accept the page shows no call controls for a moment (live: ~2 s), then
@@ -367,8 +360,11 @@ impl PersonalCallTransport for LivePersonalCallTransport {
         } else if ended {
             self.saw_page_call = false;
             self.accepted = false;
+            self.placed_on_page = false;
+            self.dialed = false;
             self.page_in_call = false;
             self.gone_since_accept = 0;
+            self.park();
         }
         ended
     }
@@ -607,18 +603,10 @@ impl<T: PersonalCallTransport> CallProvider for TeamsPersonalLibraryCall<T> {
             CallCommand::Dial {
                 target:
                     CallTarget::People {
-                        conversation_id,
-                        callees,
+                        conversation_id, ..
                     },
                 media,
-            } => {
-                let ids = callees
-                    .into_iter()
-                    .map(|person| person.id)
-                    .collect::<Vec<_>>();
-                self.transport.note_callees(&ids);
-                self.place_call_with_media(&conversation_id, media)
-            }
+            } => self.place_call_with_media(&conversation_id, media),
             _ => Err(ProviderError::unsupported("dispatch_call_command")),
         }
     }
@@ -761,6 +749,46 @@ impl PersonalPageExchange for SessionPageExchange {
         })
     }
 
+    fn place_on_page(
+        &mut self,
+        conversation_id: &str,
+        media: CallStartMedia,
+    ) -> Result<(), ProviderError> {
+        let session = self.session.clone();
+        let args = serde_json::json!({
+            "conversationId": conversation_id,
+            "media": match media {
+                CallStartMedia::Audio => "audio",
+                CallStartMedia::Video => "video",
+            },
+        });
+        crate::org_chat::run_on_runtime(&self.runtime, move || async move {
+            let value = session
+                .run_page_script(session::App::Personal, PERSONAL_PLACE_CALL_JS, &args)
+                .await
+                .map_err(|error| ProviderError::new(error.to_string()))?;
+            if value.get("placed").and_then(serde_json::Value::as_bool) == Some(true) {
+                return Ok(());
+            }
+            // Only the reasons the script names; page text is never echoed.
+            let reason = value.get("reason").and_then(serde_json::Value::as_str);
+            Err(ProviderError::new(if reason == Some("not-listed") {
+                "Personal page does not list this Conversation, so it cannot call it"
+            } else {
+                "Personal page shows no call button for this Conversation"
+            }))
+        })
+    }
+
+    /// Runs the park on the runtime and returns at once: the **Hub** tick never waits for it.
+    fn park_off_chat(&mut self) -> Result<(), ProviderError> {
+        let session = self.session.clone();
+        self.runtime.spawn(async move {
+            let _ = park_personal_page(&session).await;
+        });
+        Ok(())
+    }
+
     fn press_call_control(&mut self, label: &str) -> Result<(), ProviderError> {
         let session = self.session.clone();
         let label = label.to_owned();
@@ -811,6 +839,48 @@ button.click();
 return { accepted: true };
 "#;
 
+/// Opens the 1:1 **Conversation** on the page (its list treeitem ends with `|<19: id>`) unless
+/// its `chat-header-<id>` already shows, then presses the page's own call button. Polls for the
+/// button at most ~5 s (live probe 2026-12-10: dialing shows about 1 s after the press).
+const PERSONAL_PLACE_CALL_JS: &str = r#"
+const id = String(args.conversationId || "");
+const tid = args.media === "video" ? "chat-call-video-button" : "chat-call-audio-button";
+const pause = function (ms) {
+  return new Promise(function (resolve) { setTimeout(resolve, ms); });
+};
+const headerShown = function () {
+  return !!id && !!document.getElementById("chat-header-" + id);
+};
+if (!headerShown()) {
+  let item = null;
+  const items = document.querySelectorAll("[data-fui-tree-item-value]");
+  for (let i = 0; i < items.length && !item; i++) {
+    const value = items[i].getAttribute("data-fui-tree-item-value") || "";
+    if (id && value.endsWith("|" + id)) {
+      item = items[i];
+    }
+  }
+  if (!item) {
+    return { placed: false, reason: "not-listed" };
+  }
+  item.click();
+}
+let button = null;
+for (let tries = 0; tries < 20 && !button; tries++) {
+  if (headerShown()) {
+    button = document.querySelector('button[data-tid="' + tid + '"]');
+  }
+  if (!button) {
+    await pause(250);
+  }
+}
+if (!button) {
+  return { placed: false, reason: "no-button" };
+}
+button.click();
+return { placed: true };
+"#;
+
 const PERSONAL_PRESS_CALL_CONTROL_JS: &str = r#"
 const wanted = args.label === "Hang up" ? "Hang up" : args.label;
 const labels = [wanted, "Hang up", "Leave", "Leave call"];
@@ -838,7 +908,8 @@ if (shows(["Accept with audio", "Accept with video", "Decline call"])) {
   return { state: "ringing" };
 }
 if (shows(["Hang up", "Leave", "Leave call"])) {
-  return { state: "inCall" };
+  const dialing = document.querySelector('[data-tid="call-status"]');
+  return { state: dialing ? "dialing" : "inCall" };
 }
 return { state: "gone" };
 "#;
@@ -971,6 +1042,90 @@ pub async fn start_personal_calling_trouter(
         .await
         .map(|_| ())
         .map_err(|error| ProviderError::new(error.to_string()))
+}
+
+/// Parks the windowless Personal page on the self chat «Notes» (`48:notes`) when another chat's
+/// `chat-header-<id>` shows. The headless page counts as visible and focused, so Teams web marks
+/// each new message of an open chat read for the user (ticket 05). No chat open or «Notes» already
+/// open: nothing to do. No waits: one look and at most one click.
+const PERSONAL_PARK_PAGE_JS: &str = r#"
+const notes = "48:notes";
+const header = document.querySelector('[id^="chat-header-"]');
+if (!header) {
+  return { parked: true, open: "none" };
+}
+if (header.id === "chat-header-" + notes) {
+  return { parked: true, open: "notes" };
+}
+let item = null;
+const items = document.querySelectorAll("[data-fui-tree-item-value]");
+for (let i = 0; i < items.length && !item; i++) {
+  const value = items[i].getAttribute("data-fui-tree-item-value") || "";
+  if (value.endsWith("|" + notes)) {
+    item = items[i];
+  }
+}
+if (!item) {
+  return { parked: false, reason: "not-listed" };
+}
+item.click();
+return { parked: true, open: "other" };
+"#;
+
+/// Park the Personal page off any real **Conversation**, on «Notes». If the page does not list
+/// «Notes», it stays where it is and this reports so; page text is never echoed.
+pub async fn park_personal_page(session: &session::Session) -> Result<(), ProviderError> {
+    park_once(session).await.map(|_| ())
+}
+
+/// One park check. `Ok(true)` once the page shows «Notes».
+async fn park_once(session: &session::Session) -> Result<bool, ProviderError> {
+    let value = session
+        .run_page_script(
+            session::App::Personal,
+            PERSONAL_PARK_PAGE_JS,
+            &serde_json::json!({}),
+        )
+        .await
+        .map_err(|error| ProviderError::new(error.to_string()))?;
+    if value.get("parked").and_then(serde_json::Value::as_bool) == Some(true) {
+        Ok(value.get("open").and_then(serde_json::Value::as_str) == Some("notes"))
+    } else {
+        Err(ProviderError::new(
+            "Personal page does not list «Notes», so it stays on its chat",
+        ))
+    }
+}
+
+/// Park the Personal page until it stays off a real chat: Teams reopens the last chat some
+/// seconds after the page loads, after a one-shot park already ran (live 2026-12-10). Checks
+/// `checks` times, `every` apart, on the runtime; each check parks if another chat shows.
+/// Stops once the page shows «Notes». Reports the last check's error, if any.
+pub async fn settle_personal_page_park(
+    session: &session::Session,
+    checks: u32,
+    every: std::time::Duration,
+) -> Result<(), ProviderError> {
+    let mut last = Ok(());
+    for check in 0..checks {
+        if check > 0 {
+            tokio::time::sleep(every).await;
+        }
+        match park_once(session).await {
+            Ok(true) => return Ok(()),
+            Ok(false) => last = Ok(()),
+            Err(error) => last = Err(error),
+        }
+    }
+    last
+}
+
+/// The attach-time park: Teams reopens the last chat on load and would read it for the user.
+/// Up to ~30 s, a check every 2 s, until the page shows «Notes».
+pub async fn settle_personal_page_park_on_attach(
+    session: &session::Session,
+) -> Result<(), ProviderError> {
+    settle_personal_page_park(session, 15, std::time::Duration::from_secs(2)).await
 }
 
 /// Ask the Personal page for one TURN grant. SkypeToken and the TURN password stay in the page.

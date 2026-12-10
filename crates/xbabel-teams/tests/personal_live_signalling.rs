@@ -59,77 +59,121 @@ impl PersonalPageExchange for RecordingPage {
         self.calls.borrow_mut().push(marker.to_owned());
         Ok(())
     }
-}
 
-#[test]
-fn personal_place_posts_cpconv_audio_invitation() {
-    let calls = Rc::new(RefCell::new(Vec::new()));
-    let page: Rc<RefCell<Box<dyn PersonalPageExchange>>> =
-        Rc::new(RefCell::new(Box::new(RecordingPage {
-            calls: Rc::clone(&calls),
-        })));
-    let mut transport = LivePersonalCallTransport::on_page(page);
-
-    transport
-        .place("19:me-personal_mia-personal@unq.gbl.spaces")
-        .expect("page-fetch place accepts the 1:1 Conversation");
-
-    let invitation = calls.borrow().iter().find_map(|line| {
-        let rest = line.strip_prefix("POST https://api.flightproxy.skype.com/api/v2/cpconv ")?;
-        serde_json::from_str::<serde_json::Value>(rest).ok()
-    });
-    let body = invitation.expect("place posts one cpconv invitation");
-    assert_eq!(
-        body["callInvitation"]["callModalities"][0].as_str(),
-        Some("Audio")
-    );
-    assert_eq!(
-        body["callInvitation"]["mediaContent"]["contentType"].as_str(),
-        Some("application/sdp-ngc-1.0")
-    );
-    assert_eq!(
-        body["conversationRequest"]["applicationType"].as_str(),
-        Some("TFL")
-    );
-    assert_eq!(
-        body["conversationRequest"]["suppressDialout"].as_bool(),
-        Some(false)
-    );
-    assert!(
-        body["callInvitation"]["mediaContent"].get("blob").is_none(),
-        "SDP stays in the page, got {}",
-        body["callInvitation"]["mediaContent"]
-    );
-}
-
-#[test]
-fn personal_place_does_not_post_an_empty_conv_or_cc_body() {
-    let calls = Rc::new(RefCell::new(Vec::new()));
-    let page: Rc<RefCell<Box<dyn PersonalPageExchange>>> =
-        Rc::new(RefCell::new(Box::new(RecordingPage {
-            calls: Rc::clone(&calls),
-        })));
-    let mut transport = LivePersonalCallTransport::on_page(page);
-
-    transport
-        .place("19:me-personal_mia-personal@unq.gbl.spaces")
-        .expect("page-fetch place accepts the 1:1 Conversation");
-
-    let lines = calls.borrow().clone();
-    assert!(
-        lines
-            .iter()
-            .any(|line| line.starts_with("POST https://api.flightproxy.skype.com/api/v2/cpconv ")),
-        "place still posts the audio invitation, got {lines:?}"
-    );
-    for line in &lines {
-        let conv_or_cc =
-            line.contains("/conv.skype.com/conv/") || line.contains("/cc.skype.com/cc/");
-        assert!(
-            !(conv_or_cc && line.ends_with(" {}")),
-            "an empty body is not a Personal invitation, got {line}"
-        );
+    fn press_call_control(&mut self, label: &str) -> Result<(), ProviderError> {
+        self.calls.borrow_mut().push(format!("page:{label}"));
+        Ok(())
     }
+
+    fn place_on_page(
+        &mut self,
+        conversation_id: &str,
+        media: CallStartMedia,
+    ) -> Result<(), ProviderError> {
+        let button = match media {
+            CallStartMedia::Audio => "chat-call-audio-button",
+            CallStartMedia::Video => "chat-call-video-button",
+        };
+        self.calls
+            .borrow_mut()
+            .push(format!("page:{button} {conversation_id}"));
+        Ok(())
+    }
+}
+
+#[test]
+fn personal_place_presses_the_page_audio_call_button_and_posts_nothing() {
+    let calls = Rc::new(RefCell::new(Vec::new()));
+    let page: Rc<RefCell<Box<dyn PersonalPageExchange>>> =
+        Rc::new(RefCell::new(Box::new(RecordingPage {
+            calls: Rc::clone(&calls),
+        })));
+    let mut transport = LivePersonalCallTransport::on_page(page);
+
+    transport
+        .place("19:me-personal_mia-personal@unq.gbl.spaces")
+        .expect("the page places the Call on its 1:1 Conversation");
+
+    assert_eq!(
+        calls.borrow().clone(),
+        vec!["page:chat-call-audio-button 19:me-personal_mia-personal@unq.gbl.spaces".to_owned()],
+        "place presses the page's audio call button and fetches or posts nothing"
+    );
+}
+
+#[test]
+fn personal_video_place_presses_the_page_video_call_button() {
+    let calls = Rc::new(RefCell::new(Vec::new()));
+    let page: Rc<RefCell<Box<dyn PersonalPageExchange>>> =
+        Rc::new(RefCell::new(Box::new(RecordingPage {
+            calls: Rc::clone(&calls),
+        })));
+    let mut transport = LivePersonalCallTransport::on_page(page);
+
+    transport
+        .place_with_media(
+            "19:me-personal_mia-personal@unq.gbl.spaces",
+            CallStartMedia::Video,
+        )
+        .expect("the page places a video Call");
+
+    assert_eq!(
+        calls.borrow().clone(),
+        vec!["page:chat-call-video-button 19:me-personal_mia-personal@unq.gbl.spaces".to_owned()]
+    );
+}
+
+#[test]
+fn personal_dial_places_the_conversation_on_the_page() {
+    let calls = Rc::new(RefCell::new(Vec::new()));
+    let page: Rc<RefCell<Box<dyn PersonalPageExchange>>> =
+        Rc::new(RefCell::new(Box::new(RecordingPage {
+            calls: Rc::clone(&calls),
+        })));
+    let mut call = TeamsPersonalLibraryCall::with_transport(
+        AccountId("teams:personal:4".into()),
+        LivePersonalCallTransport::on_page(page),
+    );
+
+    call.dispatch_call_command(CallCommand::Dial {
+        target: CallTarget::People {
+            conversation_id: "19:me-personal_mia-personal@unq.gbl.spaces".into(),
+            callees: vec![Participant {
+                id: "8:live:ada".into(),
+                display_name: "Ada".into(),
+                email: None,
+            }],
+        },
+        media: CallStartMedia::Audio,
+    })
+    .expect("dial the Personal 1:1");
+
+    assert_eq!(
+        calls.borrow().clone(),
+        vec!["page:chat-call-audio-button 19:me-personal_mia-personal@unq.gbl.spaces".to_owned()]
+    );
+}
+
+#[test]
+fn personal_hangup_of_a_placed_call_presses_the_page_and_posts_nothing() {
+    let calls = Rc::new(RefCell::new(Vec::new()));
+    let page: Rc<RefCell<Box<dyn PersonalPageExchange>>> =
+        Rc::new(RefCell::new(Box::new(RecordingPage {
+            calls: Rc::clone(&calls),
+        })));
+    let mut transport = LivePersonalCallTransport::on_page(page);
+    transport
+        .place("19:me-personal_mia-personal@unq.gbl.spaces")
+        .expect("place before hang up");
+
+    transport.hangup().expect("hang up on the page");
+
+    let lines = calls.borrow().join("\n");
+    assert!(lines.contains("page:Hang up"), "got {lines}");
+    assert!(
+        !lines.contains("POST ") && !lines.contains("epconv"),
+        "hang up posts nothing from Rust, got {lines}"
+    );
 }
 
 #[test]
@@ -158,122 +202,6 @@ fn personal_incoming_progress_becomes_an_incoming_call() {
     assert_eq!(offer.caller.display_name, "Ada");
     assert!(!offer.video);
     assert!(!offer.is_group);
-}
-
-#[test]
-fn personal_dial_puts_the_live_callee_on_cpconv() {
-    let calls = Rc::new(RefCell::new(Vec::new()));
-    let page: Rc<RefCell<Box<dyn PersonalPageExchange>>> =
-        Rc::new(RefCell::new(Box::new(RecordingPage {
-            calls: Rc::clone(&calls),
-        })));
-    let mut call = TeamsPersonalLibraryCall::with_transport(
-        AccountId("teams:personal:4".into()),
-        LivePersonalCallTransport::on_page(page),
-    );
-
-    call.dispatch_call_command(CallCommand::Dial {
-        target: CallTarget::People {
-            conversation_id: "19:me-personal_mia-personal@unq.gbl.spaces".into(),
-            callees: vec![Participant {
-                id: "8:live:ada".into(),
-                display_name: "Ada".into(),
-                email: None,
-            }],
-        },
-        media: CallStartMedia::Audio,
-    })
-    .expect("dial the Personal 1:1");
-
-    let invitation = calls.borrow().iter().find_map(|line| {
-        let rest = line.strip_prefix("POST https://api.flightproxy.skype.com/api/v2/cpconv ")?;
-        serde_json::from_str::<serde_json::Value>(rest).ok()
-    });
-    let body = invitation.expect("dial posts cpconv");
-    assert_eq!(
-        body["participants"]["to"][0]["id"].as_str(),
-        Some("8:live:ada")
-    );
-}
-
-#[test]
-fn personal_place_posts_skype_flightproxy_conv_and_cc() {
-    let calls = Rc::new(RefCell::new(Vec::new()));
-    let page: Rc<RefCell<Box<dyn PersonalPageExchange>>> =
-        Rc::new(RefCell::new(Box::new(RecordingPage {
-            calls: Rc::clone(&calls),
-        })));
-    let mut transport = LivePersonalCallTransport::on_page(page);
-    let conversation_id = "19:me-personal_mia-personal@unq.gbl.spaces";
-
-    transport
-        .place(conversation_id)
-        .expect("page-fetch place accepts the 1:1 Conversation");
-
-    let lines = calls.borrow().join("\n");
-    assert!(
-        lines.contains("POST https://api.flightproxy.skype.com/api/v2/cpconv"),
-        "Personal place posts the flightproxy audio invitation, got {lines}"
-    );
-    assert!(
-        !lines.contains("epconv") && !lines.contains("flightproxy.teams.microsoft.com"),
-        "Personal place must not use the Org epconv route, got {lines}"
-    );
-}
-
-#[test]
-fn personal_place_fetches_edge_skype_turn_without_work_ic3() {
-    let calls = Rc::new(RefCell::new(Vec::new()));
-    let page: Rc<RefCell<Box<dyn PersonalPageExchange>>> =
-        Rc::new(RefCell::new(Box::new(RecordingPage {
-            calls: Rc::clone(&calls),
-        })));
-    let mut transport = LivePersonalCallTransport::on_page(page);
-    transport
-        .place("19:me-personal_mia-personal@unq.gbl.spaces")
-        .expect("place fetches TURN inside the page");
-
-    let lines = calls.borrow().join("\n");
-    assert!(
-        lines.contains("GET https://edge.skype.com/trap/tokens"),
-        "TURN must be fetched from edge.skype.com during place, got {lines}"
-    );
-    assert!(
-        !lines.contains("teams.microsoft.com/trap/tokens")
-            && !lines.contains("Teams.AccessAsUser.All")
-            && !lines.contains("ic3.teams.office.com"),
-        "work IC3 is not the Personal TURN credential, got {lines}"
-    );
-}
-
-#[test]
-fn personal_hangup_posts_skype_flightproxy_leave() {
-    let calls = Rc::new(RefCell::new(Vec::new()));
-    let page: Rc<RefCell<Box<dyn PersonalPageExchange>>> =
-        Rc::new(RefCell::new(Box::new(RecordingPage {
-            calls: Rc::clone(&calls),
-        })));
-    let mut transport = LivePersonalCallTransport::on_page(page);
-    let conversation_id = "19:me-personal_mia-personal@unq.gbl.spaces";
-    transport
-        .place(conversation_id)
-        .expect("place before hang up");
-
-    transport
-        .hangup()
-        .expect("hang up leaves the Personal conversation");
-
-    let lines = calls.borrow().join("\n");
-    assert!(
-        lines.contains("POST https://api.flightproxy.skype.com/api/v2/cp/")
-            && lines.contains("conv.skype.com/conv/")
-            && lines.contains("/leave"),
-        "hang up must post Skype flightproxy leave, got {lines}"
-    );
-    assert!(
-        !lines.contains("epconv"),
-        "hang up must not use the Org epconv route, got {lines}"
-    );
 }
 
 #[test]
@@ -337,56 +265,6 @@ fn personal_incoming_answer_accepts_on_the_page_without_a_conversation_id() {
     assert!(
         !lines.contains("not researched"),
         "a missing conversation id must not bring back the signalling gate, got {lines}"
-    );
-}
-
-#[test]
-fn personal_reject_posts_skype_flightproxy_leave() {
-    let calls = Rc::new(RefCell::new(Vec::new()));
-    let page: Rc<RefCell<Box<dyn PersonalPageExchange>>> =
-        Rc::new(RefCell::new(Box::new(RecordingPage {
-            calls: Rc::clone(&calls),
-        })));
-    let mut transport = LivePersonalCallTransport::on_page(page);
-    transport
-        .place("19:me-personal_mia-personal@unq.gbl.spaces")
-        .expect("place before reject");
-
-    transport.reject().expect("reject the Personal call");
-
-    let lines = calls.borrow().join("\n");
-    assert!(
-        lines.contains("/leave") && lines.contains("\"reason\":\"reject\""),
-        "reject must post Skype flightproxy leave, got {lines}"
-    );
-    assert!(
-        !lines.contains("epconv"),
-        "reject must not use Org epconv, got {lines}"
-    );
-}
-
-#[test]
-fn personal_mute_posts_skype_flightproxy_endpoint_state() {
-    let calls = Rc::new(RefCell::new(Vec::new()));
-    let page: Rc<RefCell<Box<dyn PersonalPageExchange>>> =
-        Rc::new(RefCell::new(Box::new(RecordingPage {
-            calls: Rc::clone(&calls),
-        })));
-    let mut transport = LivePersonalCallTransport::on_page(page);
-    transport
-        .place("19:me-personal_mia-personal@unq.gbl.spaces")
-        .expect("place before mute");
-
-    transport.set_muted(true).expect("mute the Personal call");
-
-    let lines = calls.borrow().join("\n");
-    assert!(
-        lines.contains("updateEndpointState") && lines.contains("\"isMuted\":true"),
-        "mute must post endpoint state, got {lines}"
-    );
-    assert!(
-        !lines.contains("epconv"),
-        "mute must not use Org epconv, got {lines}"
     );
 }
 
