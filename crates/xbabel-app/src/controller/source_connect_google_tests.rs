@@ -12,7 +12,10 @@ pub(super) fn google_hub(scopes: &[&str]) -> (HubController, AccountId) {
 }
 
 /// Like [`google_hub`], with the grant refreshing at `token_endpoint`.
-pub(super) fn google_hub_at(scopes: &[&str], token_endpoint: Option<String>) -> (HubController, AccountId) {
+pub(super) fn google_hub_at(
+    scopes: &[&str],
+    token_endpoint: Option<String>,
+) -> (HubController, AccountId) {
     let store = SqliteHubStore::open_in_memory().expect("store");
     let mut hub = HubController::boot_with_secrets(
         HubConfig::default(),

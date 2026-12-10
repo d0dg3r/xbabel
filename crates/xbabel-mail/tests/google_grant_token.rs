@@ -112,7 +112,10 @@ fn serve_gmail_when(bearer: &'static str) -> String {
                 });
                 ("200 OK", meta.to_string())
             } else {
-                ("200 OK", json!({ "messages": [{ "id": "g1" }] }).to_string())
+                (
+                    "200 OK",
+                    json!({ "messages": [{ "id": "g1" }] }).to_string(),
+                )
             };
             let response = format!(
                 "HTTP/1.1 {status}\r\nContent-Type: application/json\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{body}",

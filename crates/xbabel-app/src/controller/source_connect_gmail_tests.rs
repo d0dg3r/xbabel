@@ -15,7 +15,10 @@ fn a_calendar_only_google_account_needs_consent_for_exactly_gmail_readonly() {
     else {
         panic!("consent needed");
     };
-    assert_eq!(consent.scopes, vec![GOOGLE_GMAIL_READONLY_SCOPE.to_string()]);
+    assert_eq!(
+        consent.scopes,
+        vec![GOOGLE_GMAIL_READONLY_SCOPE.to_string()]
+    );
 }
 
 #[test]
@@ -196,4 +199,98 @@ fn connecting_gmail_keeps_the_calendar_and_contacts_in_the_permission_record() {
             "https://www.googleapis.com/auth/gmail.readonly".to_string(),
         ]
     );
+}
+
+/// A Google **Account** that connected Gmail through a consent.
+fn google_hub_with_gmail() -> (HubController, AccountId) {
+    let (mut hub, account_id) = google_hub(&[GOOGLE_CALENDAR_SCOPE]);
+    hub.finish_source_connect_consent(&account_id, SourceConnectKind::Gmail, gmail_granted())
+        .expect("connect");
+    (hub, account_id)
+}
+
+#[test]
+fn a_google_account_with_gmail_no_longer_offers_it() {
+    let (hub, account_id) = google_hub_with_gmail();
+    assert_eq!(
+        hub.source_connect_offers(&account_id),
+        vec![SourceConnectKind::GoogleContacts]
+    );
+}
+
+/// Removes the **Account**'s Gmail **MailSource** through **Settings**.
+fn remove_gmail(hub: &mut HubController, account_id: &AccountId) {
+    let source_id = gmail_source(hub, account_id).id;
+    hub.arm_settings_source_removal(&source_id).expect("armed");
+    hub.commit_settings_source_removal().expect("removed");
+}
+
+#[test]
+fn removing_gmail_keeps_the_grant_and_its_gmail_permission() {
+    let (mut hub, account_id) = google_hub_with_gmail();
+    remove_gmail(&mut hub, &account_id);
+    assert!(stored_grant(&hub, &account_id).covers(GOOGLE_GMAIL_READONLY_SCOPE));
+}
+
+#[test]
+fn connecting_gmail_again_after_removal_needs_no_consent() {
+    let (mut hub, account_id) = google_hub_with_gmail();
+    remove_gmail(&mut hub, &account_id);
+    assert_eq!(
+        hub.source_connect_step(&account_id, SourceConnectKind::Gmail),
+        Some(SourceConnectStep::CreateNow)
+    );
+}
+
+#[test]
+fn the_gmail_control_reads_mail_verbinden_and_connect_mail() {
+    let (mut hub, _) = google_hub(&[GOOGLE_CALENDAR_SCOPE]);
+    hub.resolve_interface_language("de");
+    assert_eq!(
+        hub.settings_source_connect_label(SourceConnectKind::Gmail),
+        "Mail verbinden"
+    );
+    hub.resolve_interface_language("en");
+    assert_eq!(
+        hub.settings_source_connect_label(SourceConnectKind::Gmail),
+        "Connect mail"
+    );
+}
+
+#[test]
+fn a_cancelled_gmail_consent_shows_on_the_account_card() {
+    let (mut hub, account_id) = google_hub(&[GOOGLE_CALENDAR_SCOPE]);
+    hub.resolve_interface_language("de");
+
+    hub.finish_source_connect_consent(
+        &account_id,
+        SourceConnectKind::Gmail,
+        Err("access_denied".into()),
+    )
+    .expect("finish");
+
+    assert_eq!(
+        hub.settings_source_connect_status(&account_id).as_deref(),
+        Some("Mail nicht verbunden: access_denied")
+    );
+}
+
+#[test]
+fn ui_settings_draws_mail_verbinden_on_the_google_card_and_main_runs_the_hub_step() {
+    let accounts = include_str!("../ui_settings/accounts.rs");
+    let connect = include_str!("../ui_settings/source_connect.rs");
+    let main = include_str!("../main.rs");
+    assert!(accounts.contains("self.render_source_connect_offers("));
+    for call in [
+        "self.hub.source_connect_offers(account_id)",
+        "self.hub.settings_source_connect_label(kind)",
+        "this.connect_account_source(&account_id, kind, cx)",
+        "self.start_google_browser_consent(",
+    ] {
+        assert!(
+            connect.contains(call),
+            "ui_settings/source_connect.rs does not call {call}"
+        );
+    }
+    assert!(main.contains("self.hub.source_connect_step(account_id, kind)"));
 }
