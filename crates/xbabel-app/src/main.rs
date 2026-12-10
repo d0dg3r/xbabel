@@ -387,7 +387,7 @@ impl XbabelHubView {
         linux_hotkeys::install_from_session_environment(&mut hub);
         computer_call_devices::install_pipewire_at_hub_start(&mut hub);
         jitsi_call::install_at_hub_start(&mut hub, tokio_runtime.handle());
-        hub.apply_screen_state(std::env::var("XBABEL_SCREEN").ok().as_deref());
+        hub.apply_named_screen_state(std::env::var("XBABEL_SCREEN").ok().as_deref());
         let jitsi_default = hub.config().default_jitsi_base_url.clone();
         let jitsi_base_input = cx.new(|cx| {
             InputState::new(window, cx)

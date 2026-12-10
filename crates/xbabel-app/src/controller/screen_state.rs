@@ -2,36 +2,115 @@
 
 use super::*;
 
+/// One named screen state of the screenshot run.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum ScreenState {
+    CalendarDay,
+    CalendarMonth,
+    CalendarAgenda,
+    NewChat,
+    PersonenForm,
+    PersonenHint,
+    DraftsPreview,
+    Settings(SettingsArea),
+}
+
+/// Every screen state with its `XBABEL_SCREEN` name.
+const SCREEN_STATE_NAMES: [(ScreenState, &str); 17] = [
+    (ScreenState::CalendarDay, "calendar-day"),
+    (ScreenState::CalendarMonth, "calendar-month"),
+    (ScreenState::CalendarAgenda, "calendar-agenda"),
+    (ScreenState::NewChat, "new-chat"),
+    (ScreenState::PersonenForm, "personen-form"),
+    (ScreenState::PersonenHint, "personen-hint"),
+    (ScreenState::DraftsPreview, "drafts-preview"),
+    (
+        ScreenState::Settings(SettingsArea::Devices),
+        "settings-devices",
+    ),
+    (
+        ScreenState::Settings(SettingsArea::Accounts),
+        "settings-accounts",
+    ),
+    (
+        ScreenState::Settings(SettingsArea::Notifications),
+        "settings-notifications",
+    ),
+    (
+        ScreenState::Settings(SettingsArea::Startup),
+        "settings-startup",
+    ),
+    (ScreenState::Settings(SettingsArea::Sync), "settings-sync"),
+    (
+        ScreenState::Settings(SettingsArea::NewsFeeds),
+        "settings-news-feeds",
+    ),
+    (ScreenState::Settings(SettingsArea::Hub), "settings-hub"),
+    (
+        ScreenState::Settings(SettingsArea::Babelfish),
+        "settings-babelfish",
+    ),
+    (
+        ScreenState::Settings(SettingsArea::Transcription),
+        "settings-transcription",
+    ),
+    (
+        ScreenState::Settings(SettingsArea::HubBackup),
+        "settings-hub-backup",
+    ),
+];
+
+impl ScreenState {
+    /// The `XBABEL_SCREEN` name of this state. Only the round-trip test asks for it.
+    #[cfg(test)]
+    pub fn name(self) -> &'static str {
+        SCREEN_STATE_NAMES
+            .iter()
+            .find(|(state, _)| *state == self)
+            .map_or("", |(_, name)| name)
+    }
+}
+
+impl std::str::FromStr for ScreenState {
+    type Err = String;
+
+    /// An unknown name is an error that carries the name.
+    fn from_str(name: &str) -> Result<Self, Self::Err> {
+        SCREEN_STATE_NAMES
+            .iter()
+            .find(|(_, known)| *known == name)
+            .map(|(state, _)| *state)
+            .ok_or_else(|| name.to_string())
+    }
+}
+
 impl HubController {
-    /// Puts the **Hub** into the named screen state through the methods a click uses,
+    /// The `XBABEL_SCREEN` value from the Hub start: a known name opens its state, an
+    /// unknown name is logged once and ignored, no value opens nothing.
+    pub fn apply_named_screen_state(&mut self, name: Option<&str>) {
+        match name.map(str::parse::<ScreenState>) {
+            Some(Ok(state)) => self.apply_screen_state(state),
+            Some(Err(unknown)) => eprintln!("xbabel-screen-state unknown {unknown}; ignored"),
+            None => {}
+        }
+    }
+
+    /// Puts the **Hub** into the screen state through the methods a click uses,
     /// minus their saves: the rail part uses `show_section`, which writes no launch
     /// section. No other step of a screen state reaches the config, store or keyring.
-    pub fn apply_screen_state(&mut self, name: Option<&str>) {
-        let Some(name) = name else {
-            return;
-        };
-        match name {
-            "calendar-day" => self.open_calendar_view(CalendarView::Day),
-            "calendar-month" => self.open_calendar_view(CalendarView::Month),
-            "calendar-agenda" => self.open_calendar_view(CalendarView::Agenda),
-            "new-chat" => {
+    pub fn apply_screen_state(&mut self, state: ScreenState) {
+        match state {
+            ScreenState::CalendarDay => self.open_calendar_view(CalendarView::Day),
+            ScreenState::CalendarMonth => self.open_calendar_view(CalendarView::Month),
+            ScreenState::CalendarAgenda => self.open_calendar_view(CalendarView::Agenda),
+            ScreenState::NewChat => {
                 self.show_section(HubSection::Chats);
                 self.begin_neuer_chat();
             }
             // Form or hint is the Hub's own choice: the hint shows while no address book is on.
-            "personen-form" | "personen-hint" => self.open_personen_new_entry(),
-            "drafts-preview" => self.open_first_draft(),
-            "settings-devices" => self.open_settings_area(SettingsArea::Devices),
-            "settings-accounts" => self.open_settings_area(SettingsArea::Accounts),
-            "settings-notifications" => self.open_settings_area(SettingsArea::Notifications),
-            "settings-startup" => self.open_settings_area(SettingsArea::Startup),
-            "settings-sync" => self.open_settings_area(SettingsArea::Sync),
-            "settings-news-feeds" => self.open_settings_area(SettingsArea::NewsFeeds),
-            "settings-hub" => self.open_settings_area(SettingsArea::Hub),
-            "settings-babelfish" => self.open_settings_area(SettingsArea::Babelfish),
-            "settings-transcription" => self.open_settings_area(SettingsArea::Transcription),
-            "settings-hub-backup" => self.open_settings_area(SettingsArea::HubBackup),
-            unknown => eprintln!("xbabel-screen-state unknown {unknown}; ignored"),
+            ScreenState::PersonenForm | ScreenState::PersonenHint => self.open_personen_new_entry(),
+            ScreenState::DraftsPreview => self.open_first_draft(),
+            ScreenState::Settings(area) => self.open_settings_area(area),
         }
     }
 
@@ -84,9 +163,37 @@ mod tests {
     }
 
     #[test]
+    fn every_documented_screen_state_name_round_trips_and_an_unknown_name_is_an_error() {
+        let documented = [
+            "calendar-day",
+            "calendar-month",
+            "calendar-agenda",
+            "new-chat",
+            "personen-form",
+            "personen-hint",
+            "drafts-preview",
+            "settings-devices",
+            "settings-accounts",
+            "settings-notifications",
+            "settings-startup",
+            "settings-sync",
+            "settings-news-feeds",
+            "settings-hub",
+            "settings-babelfish",
+            "settings-transcription",
+            "settings-hub-backup",
+        ];
+        for name in documented {
+            let state: ScreenState = name.parse().expect(name);
+            assert_eq!(state.name(), name);
+        }
+        assert!("no-such-screen".parse::<ScreenState>().is_err());
+    }
+
+    #[test]
     fn screen_state_calendar_day_opens_the_calendar_day_view() {
         let mut hub = fresh_hub();
-        hub.apply_screen_state(Some("calendar-day"));
+        hub.apply_named_screen_state(Some("calendar-day"));
         assert_eq!(
             (hub.section(), hub.calendar_view()),
             (HubSection::Calendar, CalendarView::Day)
@@ -107,7 +214,7 @@ mod tests {
             Box::new(xbabel_store::InMemorySecretStore::default()),
         )
         .expect("boot");
-        hub.apply_screen_state(Some("calendar-day"));
+        hub.apply_named_screen_state(Some("calendar-day"));
         assert_eq!(
             std::fs::read_to_string(&path).expect("read configuration again"),
             stored
@@ -148,14 +255,14 @@ mod tests {
             ..HubConfig::default()
         };
         let mut hub = HubController::boot(config, Box::new(store)).expect("boot");
-        hub.apply_screen_state(Some("no-such-screen"));
+        hub.apply_named_screen_state(Some("no-such-screen"));
         assert_eq!(hub.section(), HubSection::Calls);
     }
 
     #[test]
     fn screen_state_calendar_month_opens_the_calendar_month_view() {
         let mut hub = fresh_hub();
-        hub.apply_screen_state(Some("calendar-month"));
+        hub.apply_named_screen_state(Some("calendar-month"));
         assert_eq!(
             (hub.section(), hub.calendar_view()),
             (HubSection::Calendar, CalendarView::Month)
@@ -165,7 +272,7 @@ mod tests {
     #[test]
     fn screen_state_calendar_agenda_opens_the_calendar_agenda_view() {
         let mut hub = fresh_hub();
-        hub.apply_screen_state(Some("calendar-agenda"));
+        hub.apply_named_screen_state(Some("calendar-agenda"));
         assert_eq!(
             (hub.section(), hub.calendar_view()),
             (HubSection::Calendar, CalendarView::Agenda)
@@ -175,7 +282,7 @@ mod tests {
     #[test]
     fn screen_state_new_chat_opens_the_new_chat_card_on_chats() {
         let mut hub = fresh_hub();
-        hub.apply_screen_state(Some("new-chat"));
+        hub.apply_named_screen_state(Some("new-chat"));
         assert_eq!(
             (hub.section(), hub.neuer_chat_card_open()),
             (HubSection::Chats, true)
@@ -209,7 +316,7 @@ mod tests {
             .expect("seed draft");
         }
         let mut hub = HubController::boot(HubConfig::default(), Box::new(store)).expect("boot");
-        hub.apply_screen_state(Some("drafts-preview"));
+        hub.apply_named_screen_state(Some("drafts-preview"));
         assert_eq!(
             (
                 hub.section(),
@@ -222,7 +329,7 @@ mod tests {
     #[test]
     fn screen_state_settings_devices_opens_settings_on_geraete() {
         let mut hub = fresh_hub();
-        hub.apply_screen_state(Some("settings-devices"));
+        hub.apply_named_screen_state(Some("settings-devices"));
         assert_eq!(
             (hub.section(), hub.selected_settings_area()),
             (HubSection::Settings, SettingsArea::Devices)
@@ -232,7 +339,7 @@ mod tests {
     #[test]
     fn screen_state_settings_accounts_opens_settings_on_accounts() {
         let mut hub = fresh_hub();
-        hub.apply_screen_state(Some("settings-accounts"));
+        hub.apply_named_screen_state(Some("settings-accounts"));
         assert_eq!(
             (hub.section(), hub.selected_settings_area()),
             (HubSection::Settings, SettingsArea::Accounts)
@@ -242,7 +349,7 @@ mod tests {
     #[test]
     fn screen_state_settings_notifications_opens_settings_on_notifications() {
         let mut hub = fresh_hub();
-        hub.apply_screen_state(Some("settings-notifications"));
+        hub.apply_named_screen_state(Some("settings-notifications"));
         assert_eq!(
             (hub.section(), hub.selected_settings_area()),
             (HubSection::Settings, SettingsArea::Notifications)
@@ -252,7 +359,7 @@ mod tests {
     #[test]
     fn screen_state_settings_startup_opens_settings_on_startup() {
         let mut hub = fresh_hub();
-        hub.apply_screen_state(Some("settings-startup"));
+        hub.apply_named_screen_state(Some("settings-startup"));
         assert_eq!(
             (hub.section(), hub.selected_settings_area()),
             (HubSection::Settings, SettingsArea::Startup)
@@ -262,7 +369,7 @@ mod tests {
     #[test]
     fn screen_state_settings_sync_opens_settings_on_sync() {
         let mut hub = fresh_hub();
-        hub.apply_screen_state(Some("settings-sync"));
+        hub.apply_named_screen_state(Some("settings-sync"));
         assert_eq!(
             (hub.section(), hub.selected_settings_area()),
             (HubSection::Settings, SettingsArea::Sync)
@@ -272,7 +379,7 @@ mod tests {
     #[test]
     fn screen_state_settings_news_feeds_opens_settings_on_news_feeds() {
         let mut hub = fresh_hub();
-        hub.apply_screen_state(Some("settings-news-feeds"));
+        hub.apply_named_screen_state(Some("settings-news-feeds"));
         assert_eq!(
             (hub.section(), hub.selected_settings_area()),
             (HubSection::Settings, SettingsArea::NewsFeeds)
@@ -282,7 +389,7 @@ mod tests {
     #[test]
     fn screen_state_settings_hub_opens_settings_on_hub() {
         let mut hub = fresh_hub();
-        hub.apply_screen_state(Some("settings-hub"));
+        hub.apply_named_screen_state(Some("settings-hub"));
         assert_eq!(
             (hub.section(), hub.selected_settings_area()),
             (HubSection::Settings, SettingsArea::Hub)
@@ -292,7 +399,7 @@ mod tests {
     #[test]
     fn screen_state_settings_babelfish_opens_settings_on_babelfish() {
         let mut hub = fresh_hub();
-        hub.apply_screen_state(Some("settings-babelfish"));
+        hub.apply_named_screen_state(Some("settings-babelfish"));
         assert_eq!(
             (hub.section(), hub.selected_settings_area()),
             (HubSection::Settings, SettingsArea::Babelfish)
@@ -302,7 +409,7 @@ mod tests {
     #[test]
     fn screen_state_settings_transcription_opens_settings_on_transcription() {
         let mut hub = fresh_hub();
-        hub.apply_screen_state(Some("settings-transcription"));
+        hub.apply_named_screen_state(Some("settings-transcription"));
         assert_eq!(
             (hub.section(), hub.selected_settings_area()),
             (HubSection::Settings, SettingsArea::Transcription)
@@ -312,7 +419,7 @@ mod tests {
     #[test]
     fn screen_state_settings_hub_backup_opens_settings_on_hub_backup() {
         let mut hub = fresh_hub();
-        hub.apply_screen_state(Some("settings-hub-backup"));
+        hub.apply_named_screen_state(Some("settings-hub-backup"));
         assert_eq!(
             (hub.section(), hub.selected_settings_area()),
             (HubSection::Settings, SettingsArea::HubBackup)
@@ -340,7 +447,7 @@ mod tests {
     #[test]
     fn screen_state_personen_form_opens_the_new_person_form() {
         let mut hub = hub_with_address_books(true);
-        hub.apply_screen_state(Some("personen-form"));
+        hub.apply_named_screen_state(Some("personen-form"));
         assert_eq!(
             (hub.section(), hub.personen_new_entry_open()),
             (HubSection::Personen, true)
@@ -354,7 +461,7 @@ mod tests {
     #[test]
     fn screen_state_personen_hint_opens_the_address_book_hint() {
         let mut hub = hub_with_address_books(false);
-        hub.apply_screen_state(Some("personen-hint"));
+        hub.apply_named_screen_state(Some("personen-hint"));
         assert_eq!(
             (hub.section(), hub.personen_new_entry_open()),
             (HubSection::Personen, true)

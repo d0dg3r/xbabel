@@ -15,6 +15,6 @@ fn hub_start_hands_xbabel_screen_to_the_hub_once() {
     assert_eq!(MAIN.matches(read).count(), 1);
     assert!(calls(
         MAIN,
-        "hub.apply_screen_state(std::env::var(\"XBABEL_SCREEN\").ok().as_deref());"
+        "hub.apply_named_screen_state(std::env::var(\"XBABEL_SCREEN\").ok().as_deref());"
     ));
 }
