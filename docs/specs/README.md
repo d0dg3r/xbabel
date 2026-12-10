@@ -61,7 +61,7 @@ Current specs:
 - [Network Work Leaves the UI Callbacks](network-off-the-ui-callbacks/spec.md)
 - [Obsidian Craft Pass 2](obsidian-craft-pass-2/spec.md)
 - [Review Follow-ups after the Responsiveness Specs](review-follow-ups/spec.md)
-- [Call Tones](call-tones/spec.md) (`ready-for-agent`)
+- [Call Tones](call-tones/spec.md) (`done`)
 - [Local Call Transcript with Participant Consent](local-call-transcript/spec.md)
 - [Connect Google Contacts, Gmail & Outlook Mail](connect-address-book-and-mail/spec.md)
 - [Teams Session Starts Leave the UI Side](teams-session-start-off-the-ui/spec.md)

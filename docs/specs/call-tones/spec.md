@@ -1,6 +1,6 @@
 # Feature Spec: Call Tones
 
-**Status:** ready-for-agent. Decision: [ADR-0035](../../adr/0035-the-hub-plays-call-tones.md).
+**Status:** done (2026-12-10: ticket 04, the last open one, passed the headset check). Decision: [ADR-0035](../../adr/0035-the-hub-plays-call-tones.md).
 
 ## Problem Statement
 
