@@ -16,6 +16,7 @@ pub use calling::personal_turn::PersonalTurnGrant;
 
 use crate::personal_chat::personal_not_researched;
 
+mod page_mic;
 mod page_reads;
 
 use page_reads::{BackgroundRead, SessionPageReads};
@@ -55,6 +56,10 @@ pub trait PersonalPageExchange {
     /// the page reads no message for the user (ticket 05). Never waits for the page.
     fn park_off_chat(&mut self) -> Result<(), ProviderError> {
         Ok(())
+    }
+    /// Press the page's own mic button: «Mute mic» to mute, «Unmute mic» to unmute.
+    fn press_mic(&mut self, _muted: bool) -> Result<(), ProviderError> {
+        Err(call_signalling_gate())
     }
 }
 
@@ -313,6 +318,12 @@ impl PersonalCallTransport for LivePersonalCallTransport {
         self.press("Hang up")?;
         self.park();
         Ok(())
+    }
+
+    /// The page owns the **Call**'s microphone; Rust posts no `updateEndpointState`.
+    fn set_muted(&mut self, muted: bool) -> Result<(), ProviderError> {
+        let page = self.page.as_ref().ok_or_else(call_signalling_gate)?;
+        page.borrow_mut().press_mic(muted)
     }
 
     fn live_commands_ready(&self) -> bool {
@@ -787,6 +798,13 @@ impl PersonalPageExchange for SessionPageExchange {
             let _ = park_personal_page(&session).await;
         });
         Ok(())
+    }
+
+    fn press_mic(&mut self, muted: bool) -> Result<(), ProviderError> {
+        let session = self.session.clone();
+        crate::org_chat::run_on_runtime(&self.runtime, move || async move {
+            page_mic::press_page_mic(&session, muted).await
+        })
     }
 
     fn press_call_control(&mut self, label: &str) -> Result<(), ProviderError> {
