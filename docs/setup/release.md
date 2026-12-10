@@ -44,6 +44,23 @@ cd packaging/arch && makepkg -si
 3. **Actions im Forgejo-Repo:** Actions müssen aktiv sein, und `release.yml` muss auf dem Default-Branch des Forgejo-Repos liegen, sonst laufen `schedule` und *Run workflow* nicht.
 4. **Runner:** Er braucht das Label `ubuntu-latest` mit Docker. Der Job läuft im Container `archlinux:base-devel`. Ein Release-Build mit WebRTC und GPUI braucht einige GB Platz und lädt beim Bauen das vorgebaute libwebrtc herunter.
 
+## Historie für das öffentliche Repository umschreiben
+
+Vor der Veröffentlichung wird die Historie von `main` umgeschrieben ([ADR-0037](../adr/0037-public-release-with-rewritten-history.md)). Das macht [scripts/dev/public-release/rewrite-history.sh](../../scripts/dev/public-release/rewrite-history.sh).
+
+**Abhängigkeit:** `git-filter-repo` muss installiert sein (Arch: `sudo pacman -S git-filter-repo`). Fehlt es, bricht das Skript mit einer Zeile ab.
+
+```bash
+scripts/dev/public-release/rewrite-history.sh \
+  ~/.config/xbabel-release/replacements.txt . ../xbabel-public.git
+```
+
+- Die Ersetzungsliste (Format von `git filter-repo --replace-text`) liegt ausserhalb des Repos. Liegt sie im Quell-Repository, bricht das Skript ab. Ihr Inhalt gehört nie in ein Ticket, einen Commit oder einen Chat.
+- Das Skript legt im Zielverzeichnis einen frischen Bare-Klon an, nur mit `main` und ohne Tags. Der Checkout und das Quell-Repository bleiben unverändert.
+- Ersetzt werden Dateiinhalte und Commit-Nachrichten. Jeder Autor und Committer wird zu `d0dg3r <5613114+d0dg3r@users.noreply.github.com>`.
+- Am Ende sucht das Skript jede linke Seite der Liste in der neuen Historie. Bleibt eine übrig, meldet es nur die Zeilennummer der Liste und endet mit einem Fehler.
+- Gepusht wird nicht. Der Test dazu: `scripts/dev/public-release/test-rewrite-history.sh` (Wegwerf-Repository, erfundene Adressen).
+
 ## Was nicht auf GitHub läuft
 
 GitHub hat für Releases keinen Workflow. Die bestehende `.github/workflows/quality.yml` bleibt unverändert und läuft weiter für Pull Requests.
