@@ -11,7 +11,8 @@ under <profile>/dav/ (reset by reseed.sh).
   REPORT /caldav/<cal>/     -> 207 multistatus with every stored VEVENT of that calendar
   PUT/DELETE /caldav/<cal>/x -> event editor writes
   GET    /ics/<name>.ics    -> empty VCALENDAR (seeded events already sit in SQLite)
-  GET    /news/rss.xml      -> small fictional RSS feed
+  GET    /news/rss.xml      -> <dav-root>/news/rss.xml (the seeder writes it in the seed
+                               language), else a small built-in German RSS feed
 
 Usage: fake_dav.py <dav-root> <port>
 """
@@ -66,7 +67,9 @@ class Handler(BaseHTTPRequestHandler):
     def do_GET(self):
         self._drain()
         if self.path.startswith("/news/"):
-            return self._send(200, RSS.encode(), "application/rss+xml; charset=utf-8")
+            seeded = ROOT / "news" / "rss.xml"
+            body = seeded.read_bytes() if seeded.is_file() else RSS.encode()
+            return self._send(200, body, "application/rss+xml; charset=utf-8")
         if self.path.startswith("/ics/"):
             body = "BEGIN:VCALENDAR\r\nVERSION:2.0\r\nPRODID:-//seed//fake//DE\r\nEND:VCALENDAR\r\n"
             return self._send(200, body.encode(), "text/calendar; charset=utf-8")
