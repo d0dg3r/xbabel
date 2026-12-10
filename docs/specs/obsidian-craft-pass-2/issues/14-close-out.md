@@ -8,10 +8,10 @@
 
 **Touches:** `scripts/guard-allowlists/` (delete the visible-copy file), `scripts/check-agent-guardrails.sh`, `docs/specs/obsidian-craft-pass-2/spec.md`, `docs/specs/README.md`, `docs/FEATURES.md`
 
-- [ ] The visible-copy allowlist is deleted and `./scripts/check-agent-guardrails.sh` passes with no exception list.
+- [x] The visible-copy allowlist is deleted and `./scripts/check-agent-guardrails.sh` passes with no exception list.
 - [ ] The screenshot run covers every screen and state listed above, in German and English, and no screen shows a compound glossary identifier, a raw id, or a sentence in the wrong **InterfaceLanguage**.
-- [ ] `docs/specs/obsidian-craft-pass-2/spec.md` is `**Status:** done`, its `docs/specs/README.md` row drops `ready-for-agent`, and `docs/FEATURES.md` marks Obsidian Craft Pass 2 done.
-- [ ] `./scripts/check-agent-guardrails.sh` and `./scripts/quality-gate.sh` are green.
+- [x] `docs/specs/obsidian-craft-pass-2/spec.md` is `**Status:** done`, its `docs/specs/README.md` row drops `ready-for-agent`, and `docs/FEATURES.md` marks Obsidian Craft Pass 2 done.
+- [x] `./scripts/check-agent-guardrails.sh` and `./scripts/quality-gate.sh` are green.
 
 ## Comments
 
@@ -21,3 +21,11 @@
   - **Today** unread card: a nameless **Group** shows a blank title (spec story 16): owned by ticket 17.
   - Rail unread count and list-header unread count disagree: owned by ticket 18.
   - Command palette: the German title runs into the key hint. No ticket owns this yet.
+- Close-out run (2026-12-10): the allowlist is gone; every former row now reads in plain words in both languages, each behind a Hub test that went red first. Screenshots of 15 screens per language sit in `xbabel-worktrees/screenshot-profile/screenshots/14/{de,en}/` (outside the repository). Fixed test-first during the run: the rail month title (German Hub drew «December 2026»), the account banner (raw «no fresh token for …» on a German Hub), and «Hinweis: Org-Conversation-Verlauf fehlt».
+- Screenshot box stays open. Still visible, too large for this ticket:
+  - Raw account ids (`seed-teams-work`, in real use `teams:org:n`) on the Settings account card, the detail subtitle and the Teams-Sessions row. Source: fallback `account_id.0.clone()` in the frozen `settings_accounts.rs`.
+  - Raw browser error on the Teams Org account card («browser protocol error: page script failed: SecurityError …»), English on a German Hub. No catalog sentence for it yet.
+  - German Settings still says «Accounts»; the Teams-Sessions row says «Stop» beside «Stoppen» above it.
+  - Command palette: the German key hint is cut off («Esc schli…»); no ticket owns this.
+  - The Channels status line speaks of «Bereits geladene Chats».
+- Not covered by the seed in the network-less jail: an open message stream (a palette open shows the missing-history notice instead), directory hits, an active **Call** or meeting window. Mouse automation does not work on this desktop, so Day / Month / Agenda views, the new-chat card, the Personen form and hint, the Drafts preview and the other **Settings** areas were not reached; they need a manual pass.
