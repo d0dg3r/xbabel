@@ -289,3 +289,19 @@ fn ui_settings_draws_mail_verbinden_and_hands_the_connect_to_the_hub() {
         "main.rs is frozen: the connect lives in ui_settings/source_connect.rs"
     );
 }
+
+#[test]
+fn the_first_fetch_of_a_connected_source_refreshes_the_teams_graph_tokens_like_the_sync() {
+    let connect = include_str!("../ui_settings/source_connect.rs");
+    let fetch = connect
+        .split("fn start_source_fetch(")
+        .nth(1)
+        .expect("start_source_fetch");
+    let refresh = fetch
+        .find("self.hub.refresh_teams_graph_tokens();")
+        .expect("start_source_fetch refreshes the Teams Graph tokens");
+    let fetched = fetch
+        .find("xbabel_mail::fetch_person_mail(")
+        .expect("start_source_fetch fetches");
+    assert!(refresh < fetched, "the refresh comes before the fetch");
+}

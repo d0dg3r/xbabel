@@ -126,6 +126,7 @@ impl XbabelHubView {
         let Some(start) = self.hub.take_source_fetch(Utc::now().timestamp()) else {
             return;
         };
+        self.hub.refresh_teams_graph_tokens();
         cx.spawn(async move |this, cx| {
             let fetched = cx
                 .background_executor()
