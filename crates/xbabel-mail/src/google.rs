@@ -32,6 +32,90 @@ fn http_client() -> Result<Client, String> {
         .map_err(|err| format!("HTTP client failed: {err}"))
 }
 
+/// A Google API the mail adapters call.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum GoogleApi {
+    People,
+    Gmail,
+}
+
+impl GoogleApi {
+    /// The API's name as Google's console shows it.
+    pub fn name(self) -> &'static str {
+        match self {
+            GoogleApi::People => "People API",
+            GoogleApi::Gmail => "Gmail API",
+        }
+    }
+
+    fn from_name(name: &str) -> Option<Self> {
+        [GoogleApi::People, GoogleApi::Gmail]
+            .into_iter()
+            .find(|api| api.name() == name)
+    }
+}
+
+/// Google refused because the API is switched off in the user's own Cloud project. It travels
+/// as the error message (`message()`); the **Hub** reads it back with `from_message`.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct GoogleApiDisabled {
+    pub api: GoogleApi,
+    /// The console page that switches the API on, as Google returned it.
+    pub activation_url: String,
+}
+
+const API_DISABLED_PREFIX: &str = "Google API disabled: ";
+
+impl GoogleApiDisabled {
+    pub fn message(&self) -> String {
+        format!(
+            "{API_DISABLED_PREFIX}{} {}",
+            self.api.name(),
+            self.activation_url
+        )
+    }
+
+    pub fn from_message(message: &str) -> Option<Self> {
+        let rest = message.strip_prefix(API_DISABLED_PREFIX)?;
+        let (name, url) = rest.rsplit_once(' ')?;
+        Some(Self {
+            api: GoogleApi::from_name(name)?,
+            activation_url: url.to_string(),
+        })
+    }
+
+    /// Google's «service disabled» refusal: HTTP 403 with an `ErrorInfo` whose reason is
+    /// `SERVICE_DISABLED` and whose metadata carries the `activationUrl`.
+    fn from_refusal(api: GoogleApi, status: u16, body: &str) -> Option<Self> {
+        if status != 403 {
+            return None;
+        }
+        let parsed: Value = serde_json::from_str(body).ok()?;
+        parsed["error"]["details"]
+            .as_array()?
+            .iter()
+            .filter(|detail| {
+                detail["@type"].as_str() == Some("type.googleapis.com/google.rpc.ErrorInfo")
+                    && detail["reason"].as_str() == Some("SERVICE_DISABLED")
+            })
+            .find_map(|detail| detail["metadata"]["activationUrl"].as_str())
+            .filter(|url| !url.is_empty())
+            .map(|url| Self {
+                api,
+                activation_url: url.to_string(),
+            })
+    }
+}
+
+/// The error for a refused Google request: the disabled-API message when Google says the API
+/// is switched off, else `{label} HTTP {status}: {body}`.
+fn google_refusal(api: GoogleApi, label: &str, status: u16, body: &str) -> String {
+    match GoogleApiDisabled::from_refusal(api, status, body) {
+        Some(disabled) => disabled.message(),
+        None => format!("{label} HTTP {status}: {body}"),
+    }
+}
+
 fn ensure_source(source: &AddressBookSourceConfig, source_id: &str) -> Result<(), ProviderError> {
     if source.id != source_id {
         return Err(ProviderError::new(
@@ -66,7 +150,12 @@ pub fn fetch_google_people(
         .text()
         .map_err(|err| format!("People read failed: {err}"))?;
     if !status.is_success() {
-        return Err(format!("People HTTP {}: {body}", status.as_u16()));
+        return Err(google_refusal(
+            GoogleApi::People,
+            "People",
+            status.as_u16(),
+            &body,
+        ));
     }
     let parsed: Value =
         serde_json::from_str(&body).map_err(|err| format!("People JSON invalid: {err}"))?;
@@ -142,7 +231,12 @@ fn people_exchange(request: reqwest::blocking::RequestBuilder) -> Result<String,
         .text()
         .map_err(|err| format!("People read failed: {err}"))?;
     if !status.is_success() {
-        return Err(format!("People HTTP {}: {body}", status.as_u16()));
+        return Err(google_refusal(
+            GoogleApi::People,
+            "People",
+            status.as_u16(),
+            &body,
+        ));
     }
     Ok(body)
 }
