@@ -457,6 +457,7 @@ fn a_settings_window_stays_open_when_the_connected_probe_runs_again() {
     hub.apply_teams_session_probe(&account_id);
 
     hub.open_teams_window_from_settings(&account_id);
+    hub.finish_teams_session_starts();
     hub.apply_teams_session_probe(&account_id);
 
     let commands = spawn.commands();
@@ -495,6 +496,7 @@ fn a_connected_probe_does_not_retract_a_settings_window_after_sign_in() {
     let account_id = hub.teams_session_specs()[0].account_id.clone();
     hub.apply_teams_session_probe(&account_id);
     hub.open_teams_window_from_settings(&account_id);
+    hub.finish_teams_session_starts();
 
     *status.lock().expect("probe status") = TeamsProbeStatus::NeedsSignIn;
     hub.apply_teams_session_probe(&account_id);

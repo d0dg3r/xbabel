@@ -1086,7 +1086,7 @@ impl HubController {
     /// Settings opens the window on a connected Session and keeps it across a connected probe.
     pub(crate) fn open_teams_window_from_settings(&mut self, account_id: &AccountId) {
         if self
-            .relaunch_teams(account_id, TeamsLaunchMode::Visible, None)
+            .begin_teams_restart(account_id, TeamsLaunchMode::Visible, None)
             .is_ok()
         {
             self.remember_window(account_id, TeamsWindow::Steady(SteadyTeamsWindow::Settings));

@@ -643,3 +643,19 @@ fn a_connected_sign_in_window_returns_while_the_windowless_session_starts() {
     fixture.release(&org);
     fixture.tick_until_running(&org, TeamsLaunchMode::Headless);
 }
+
+#[test]
+fn the_teams_window_from_settings_returns_while_it_starts_and_arrives_on_a_tick() {
+    let mut fixture = ThreeAccountHub::new();
+    fixture.hub.open_hub(HubOpenMode::Interactive);
+    let org = fixture.accounts[0].clone();
+    fixture.release(&org);
+    fixture.tick_until_live(&org);
+
+    let started = Instant::now();
+    fixture.hub.open_teams_window_from_settings(&org);
+
+    assert!(started.elapsed() < Duration::from_secs(1));
+    fixture.release(&org);
+    fixture.tick_until_running(&org, TeamsLaunchMode::Visible);
+}
