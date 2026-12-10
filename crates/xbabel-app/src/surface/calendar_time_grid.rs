@@ -169,9 +169,7 @@ fn all_day_row(input: &TimeGridInput) -> AllDayRow {
             Some((*ev, *covered.first()?, *covered.last()?))
         })
         .collect();
-    spans.sort_by(|a, b| {
-        (a.1, b.2 - b.1, &a.0.id).cmp(&(b.1, a.2 - a.1, &b.0.id))
-    });
+    spans.sort_by(|a, b| (a.1, b.2 - b.1, &a.0.id).cmp(&(b.1, a.2 - a.1, &b.0.id)));
     let mut rows: Vec<Vec<(usize, usize)>> = Vec::new();
     let mut bars = Vec::new();
     let mut more_per_day = vec![0; input.days.len()];
