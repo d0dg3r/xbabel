@@ -2,7 +2,7 @@
 # Zweck: Arch-Linux-Paket für xbabel aus dem Checkout, in dem diese Datei liegt.
 # Aufruf: cd packaging/arch && makepkg -si
 #         (fremder Checkout: XBABEL_SRC=/pfad/zum/repo makepkg)
-# Kontext: Der Forgejo-Workflow .forgejo/workflows/release.yml setzt pkgver auf die Tag-Version
+# Kontext: Der Workflow .github/workflows/release.yml setzt pkgver auf die Tag-Version
 #          und lädt das Paket ins GitHub-Release. Lokal gilt die Version unten nur als Platzhalter.
 #          Kein source=(): gebaut wird genau der Stand im Checkout, keine Tarball-Kopie
 #          (das GitHub-Repo ist privat, ein Tarball-Download bräuchte einen Token).
