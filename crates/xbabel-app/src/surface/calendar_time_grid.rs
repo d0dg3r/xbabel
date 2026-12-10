@@ -9,6 +9,10 @@ use xbabel_core::UnifiedEvent;
 pub const TIME_GRID_HOUR_PX: f32 = 48.0;
 /// The shortest event still gets this many minutes of height.
 pub const TIME_GRID_MIN_EVENT_MINUTES: u32 = 15;
+/// The grid opens here when nothing earlier asks for attention.
+pub const TIME_GRID_OPENING_MINUTE: u32 = 7 * 60;
+/// An earlier event in view opens the grid this many minutes before it.
+pub const TIME_GRID_EARLY_LEAD_MINUTES: u32 = 30;
 const MINUTES_PER_DAY: u32 = 24 * 60;
 
 /// What the time grid lays out: the days in view, the **UnifiedEvent**s, the Hub's zone and clock.
@@ -36,6 +40,8 @@ pub struct TimeGrid {
     /// Wall-clock hour labels: always 00 to 23, also on daylight-saving days.
     pub hour_rows: Vec<u32>,
     pub parts: Vec<TimeGridPart>,
+    /// Vertical scroll offset the grid opens at.
+    pub opening_offset_px: f32,
 }
 
 /// Height of one hour at the Hub text size factor.
@@ -51,11 +57,13 @@ pub fn time_grid_minute_y(minute: u32, text_factor: f32) -> f32 {
 /// Lays the timed events of `input.days` into the 24-hour grid.
 pub fn time_grid(input: &TimeGridInput) -> TimeGrid {
     let mut parts = Vec::new();
+    let mut opening_minute = TIME_GRID_OPENING_MINUTE;
     for (day_column, day) in input.days.iter().enumerate() {
         for event in input.events.iter().filter(|ev| ev.all_day_date.is_none()) {
             let Some((start, end)) = minutes_on_day(event, *day, input.zone) else {
                 continue;
             };
+            opening_minute = opening_minute.min(start.saturating_sub(TIME_GRID_EARLY_LEAD_MINUTES));
             let shown = (end - start).max(TIME_GRID_MIN_EVENT_MINUTES);
             let top = start.min(MINUTES_PER_DAY - TIME_GRID_MIN_EVENT_MINUTES);
             parts.push(TimeGridPart {
@@ -69,6 +77,7 @@ pub fn time_grid(input: &TimeGridInput) -> TimeGrid {
     TimeGrid {
         hour_rows: (0..24).collect(),
         parts,
+        opening_offset_px: time_grid_minute_y(opening_minute, input.text_factor),
     }
 }
 

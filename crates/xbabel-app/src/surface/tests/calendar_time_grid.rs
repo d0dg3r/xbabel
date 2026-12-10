@@ -79,3 +79,19 @@ fn a_nine_oclock_event_sits_at_the_same_y_on_both_daylight_saving_days() {
         assert_eq!(layout.hour_rows, (0..24).collect::<Vec<u32>>(), "{dst_day}");
     }
 }
+
+#[test]
+fn the_grid_opens_at_seven_without_an_earlier_event() {
+    let monday = day(2026, 6, 15);
+    let ev = timed("standup", at(monday, 9, 0), at(monday, 9, 15));
+    let layout = grid(&[monday], &[ev], at(day(2026, 1, 1), 12, 0), 1.0);
+    assert_eq!(layout.opening_offset_px, 336.0);
+}
+
+#[test]
+fn the_grid_opens_half_an_hour_before_an_earlier_event_in_view() {
+    let monday = day(2026, 6, 15);
+    let ev = timed("early", at(monday, 5, 0), at(monday, 6, 0));
+    let layout = grid(&[monday], &[ev], at(day(2026, 1, 1), 12, 0), 1.0);
+    assert_eq!(layout.opening_offset_px, 216.0);
+}
