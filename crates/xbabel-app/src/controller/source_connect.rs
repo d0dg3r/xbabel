@@ -158,8 +158,14 @@ impl HubController {
         kind: SourceConnectKind,
         consent: Result<GoogleConsentGrant, String>,
     ) -> Result<Option<String>, StoreError> {
-        let Ok(granted) = consent else {
-            return Ok(None);
+        let granted = match consent {
+            Ok(granted) => granted,
+            Err(err) => {
+                let shown = self.settings_shown_message(&err);
+                let line = self.settings_source_connect_failed(kind, &shown);
+                self.source_connect_failures.insert(account_id.clone(), line);
+                return Ok(None);
+            }
         };
         let Some(mut grant) = self.stored_google_grant(account_id) else {
             return Ok(None);
@@ -226,6 +232,11 @@ impl HubController {
         self.persist_config()?;
         self.connected_source_fetch.push(source_id.clone());
         Ok(Some(source_id))
+    }
+
+    /// The line on the **Account** card after connecting a source there failed.
+    pub fn settings_source_connect_status(&self, account_id: &AccountId) -> Option<String> {
+        self.source_connect_failures.get(account_id).cloned()
     }
 
     /// The sources connected since the last call, for one background fetch right away

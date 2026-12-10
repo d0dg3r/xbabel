@@ -536,4 +536,22 @@ impl HubController {
             InterfaceLanguage::English => "Google contacts",
         }
     }
+
+    /// Connecting a source of `kind` on an **Account** card failed with `error`.
+    pub fn settings_source_connect_failed(&self, kind: SourceConnectKind, error: &str) -> String {
+        match (kind, self.interface_language) {
+            (SourceConnectKind::GoogleContacts, InterfaceLanguage::German) => {
+                format!("Adressbuch nicht verbunden: {error}")
+            }
+            (SourceConnectKind::GoogleContacts, InterfaceLanguage::English) => {
+                format!("Address book not connected: {error}")
+            }
+            (SourceConnectKind::OutlookMail, InterfaceLanguage::German) => {
+                format!("Mail nicht verbunden: {error}")
+            }
+            (SourceConnectKind::OutlookMail, InterfaceLanguage::English) => {
+                format!("Mail not connected: {error}")
+            }
+        }
+    }
 }

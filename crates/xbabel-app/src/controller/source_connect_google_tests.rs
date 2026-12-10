@@ -234,3 +234,38 @@ fn connected_google_contacts_become_people_before_the_next_sync() {
         .collect();
     assert_eq!(names, vec!["Ada".to_string()]);
 }
+
+#[test]
+fn a_cancelled_consent_leaves_the_configuration_and_the_grant_unchanged() {
+    let (mut hub, account_id) = google_hub(&[GOOGLE_CALENDAR_SCOPE]);
+    let config_before = hub.config().clone();
+    let grant_before = stored_grant(&hub, &account_id);
+
+    hub.finish_source_connect_consent(
+        &account_id,
+        SourceConnectKind::GoogleContacts,
+        Err("Google OAuth abgebrochen oder fehlgeschlagen: access_denied".into()),
+    )
+    .expect("finish");
+
+    assert_eq!(hub.config(), &config_before);
+    assert_eq!(stored_grant(&hub, &account_id), grant_before);
+}
+
+#[test]
+fn a_cancelled_consent_shows_on_the_account_card() {
+    let (mut hub, account_id) = google_hub(&[GOOGLE_CALENDAR_SCOPE]);
+    hub.resolve_interface_language("de");
+
+    hub.finish_source_connect_consent(
+        &account_id,
+        SourceConnectKind::GoogleContacts,
+        Err("access_denied".into()),
+    )
+    .expect("finish");
+
+    assert_eq!(
+        hub.settings_source_connect_status(&account_id).as_deref(),
+        Some("Adressbuch nicht verbunden: access_denied")
+    );
+}
