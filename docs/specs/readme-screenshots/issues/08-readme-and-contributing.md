@@ -6,12 +6,16 @@
 
 **Touches:** `README.md`, `CONTRIBUTING.md` (new)
 
-**Status:** ready-for-agent
+**Status:** ready-for-human
 
-- [ ] The README shows `docs/screenshots/today.png` at the top and the other six pictures in a gallery, each with alt text.
-- [ ] The status block names what works, what is experimental (the Teams engine) and what is planned, and links to `docs/FEATURES.md`; it no longer claims anything FEATURES marks open, and no longer calls a shipped feature missing.
-- [ ] The disclaimer, install section, Linux-only note and German-docs note are there.
-- [ ] Every crate of the workspace is listed in `CONTRIBUTING.md` with what it owns; the README has no crate table.
-- [ ] README and `CONTRIBUTING.md` use glossary terms and none of their `_Avoid_` synonyms.
-- [ ] Every relative link in README and `CONTRIBUTING.md` resolves to a file in the repository.
+- [x] The README shows `docs/screenshots/today.png` at the top and the other six pictures in a gallery, each with alt text.
+- [x] The status block names what works, what is experimental (the Teams engine) and what is planned, and links to `docs/FEATURES.md`; it no longer claims anything FEATURES marks open, and no longer calls a shipped feature missing.
+- [x] The disclaimer, install section, Linux-only note and German-docs note are there.
+- [x] Every crate of the workspace is listed in `CONTRIBUTING.md` with what it owns; the README has no crate table.
+- [x] README and `CONTRIBUTING.md` use glossary terms and none of their `_Avoid_` synonyms.
+- [x] Every relative link in README and `CONTRIBUTING.md` resolves to a file in the repository.
 - [ ] **Manual:** the owner reads the README rendered on GitHub (private repository or a preview) and approves it. Noted under `## Comments` with date.
+
+## Comments
+
+- 2026-12-11 (agent): README rewritten in English: **Today** hero, six-picture gallery with alt text, «Works / Experimental / Planned» block checked against `docs/FEATURES.md` (Teams engine experimental; calendar grid, call frame budget and the other open FEATURES rows under Planned; person-centric mail and the MCP server moved from «missing» to Works), disclaimer, install (Arch package from GitHub Releases with `SHA256SUMS`, build from source with the PKGBUILD libraries, Linux only), German-docs note and the `scripts/dev/readme-screenshots.sh` line. Crate table and dev commands moved to the new `CONTRIBUTING.md` (all 20 Cargo members, incl. `tools/screenshot-profile/seeder`, the three Teams engine crates and the auto-member `deep_filter`). Every relative link in both files resolves (50 checked). Waiting for the owner's read on GitHub (Manual).
