@@ -160,7 +160,25 @@ struct ThreeAccountHub {
 impl ThreeAccountHub {
     fn new() -> Self {
         let store = SqliteHubStore::open_in_memory().expect("store");
-        let mut hub = HubController::boot(HubConfig::default(), Box::new(store)).expect("boot");
+        Self::around(HubController::boot(HubConfig::default(), Box::new(store)).expect("boot"))
+    }
+
+    /// The same three **Account**s on a **Hub** with a config file in `dir`, so a **HubBackup**
+    /// can be written next to it.
+    fn with_config_dir(dir: &std::path::Path) -> Self {
+        let store = SqliteHubStore::open_in_memory().expect("store");
+        Self::around(
+            HubController::boot_with_secrets(
+                HubConfig::default(),
+                Some(dir.join("config.toml")),
+                Box::new(store),
+                Box::new(xbabel_store::InMemorySecretStore::default()),
+            )
+            .expect("boot"),
+        )
+    }
+
+    fn around(mut hub: HubController) -> Self {
         hub.add_teams_account("Arbeit", TeamsAccountKind::Org, ContextKind::Work)
             .expect("org");
         hub.add_teams_account("Kunde", TeamsAccountKind::Org, ContextKind::Work)
@@ -727,4 +745,30 @@ fn the_shell_launch_returns_while_it_starts_and_the_started_notice_follows_the_t
         notice.starts_with(&format!("Teams-Session «{partition}» gestartet (")),
         "{notice}"
     );
+}
+
+#[test]
+fn creating_a_hub_backup_returns_while_the_paused_teams_accounts_start_again() {
+    let config_dir = tempfile::tempdir().expect("config dir");
+    let mut fixture = ThreeAccountHub::with_config_dir(config_dir.path());
+    fixture.hub.open_hub(HubOpenMode::Interactive);
+    for account_id in fixture.accounts.clone() {
+        fixture.release(&account_id);
+        fixture.tick_until_live(&account_id);
+    }
+    let spawned = fixture.spawner.commands().len();
+
+    let started = Instant::now();
+    fixture
+        .hub
+        .create_hub_backup("Reise", "correct horse", "correct horse")
+        .expect("create");
+
+    assert!(started.elapsed() < Duration::from_secs(1));
+    assert_eq!(fixture.spawner.commands().len(), spawned + 3);
+    for account_id in fixture.accounts.clone() {
+        assert_eq!(fixture.hub.teams_runtime().launch_mode(&account_id), None);
+        fixture.release(&account_id);
+        fixture.tick_until_running(&account_id, TeamsLaunchMode::Headless);
+    }
 }

@@ -66,18 +66,19 @@ impl HubController {
         running
     }
 
+    /// Begins each paused **Account**'s windowless start again and returns at once; the tick
+    /// takes them like any start. One that cannot begin is stopped.
     fn resume_teams_sessions_without_a_window(&mut self, account_ids: &[AccountId]) {
-        let specs = self.teams_session_specs();
         for account_id in account_ids {
-            let Some(spec) = specs.iter().find(|spec| &spec.account_id == account_id) else {
-                continue;
-            };
-            let Some(teams) = self.teams_runtime.as_mut() else {
-                return;
-            };
-            match teams.start_session(spec, xbabel_teams::session::TeamsLaunchMode::Headless) {
-                Ok(port) => self.note_live_session(account_id.clone(), port),
-                Err(_) => self.stop_teams_account(account_id),
+            if self
+                .begin_teams_restart(
+                    account_id,
+                    xbabel_teams::session::TeamsLaunchMode::Headless,
+                    None,
+                )
+                .is_err()
+            {
+                self.stop_teams_account(account_id);
             }
         }
     }
