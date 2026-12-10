@@ -48,7 +48,7 @@ fn layout(anchor: NaiveDate, events: &[xbabel_core::UnifiedEvent], slots: usize)
         anchor,
         events: &refs,
         zone: ZURICH,
-        cell_height_px: month_cell_height_px(slots, 1.0),
+        cell_height_px: MONTH_CELL_HEADER_PX + slots as f32 * MONTH_ITEM_STEP_PX,
         text_factor: 1.0,
     })
 }
@@ -78,7 +78,13 @@ fn an_event_from_friday_to_tuesday_wraps_into_two_bar_segments_on_two_week_rows(
 fn a_cell_that_fits_three_items_with_five_events_shows_two_and_three_more() {
     let wednesday = day(2027, 3, 10);
     let events: Vec<xbabel_core::UnifiedEvent> = (1..=5)
-        .map(|n| all_day(&format!("ev{n}"), wednesday, wednesday + chrono::Duration::days(1)))
+        .map(|n| {
+            all_day(
+                &format!("ev{n}"),
+                wednesday,
+                wednesday + chrono::Duration::days(1),
+            )
+        })
         .collect();
     let month = layout(day(2027, 3, 1), &events, 3);
     let week = month
@@ -86,6 +92,10 @@ fn a_cell_that_fits_three_items_with_five_events_shows_two_and_three_more() {
         .iter()
         .find(|week| week.monday == day(2027, 3, 8))
         .expect("week of 8 March");
-    let shown = week.items.iter().filter(|item| item.first_column == 2).count();
+    let shown = week
+        .items
+        .iter()
+        .filter(|item| item.first_column == 2)
+        .count();
     assert_eq!((shown, week.more_per_day[2]), (2, 3));
 }

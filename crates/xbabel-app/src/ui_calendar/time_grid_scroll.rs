@@ -1,15 +1,20 @@
 //! Vertical scroll of the time grid, one per view, for the running session.
 //! The Hub decides when the grid reopens (`HubController::time_grid_opening`); this file only
 //! keeps the scroll handle and scrolls it to the opening offset when that value is new.
+//! The month view does not scroll; it keeps the height its week rows got here, so the
+//! month layout knows how many items fit a cell.
 
 use super::*;
 use std::cell::Cell;
+use std::rc::Rc;
 
 /// One scroll per time-grid view. Day and week keep their own position.
 #[derive(Default)]
 pub(crate) struct TimeGridScrolls {
     day: TimeGridScroll,
     week: TimeGridScroll,
+    /// Height of the month's week rows at the last layout; 0 before the first one.
+    month_rows_px: Rc<Cell<f32>>,
 }
 
 impl TimeGridScrolls {
@@ -19,6 +24,11 @@ impl TimeGridScrolls {
             CalendarView::Day => &self.day,
             _ => &self.week,
         }
+    }
+
+    /// The month rows' height, shared with the canvas in the month view that measures it.
+    pub(crate) fn month_rows_px(&self) -> Rc<Cell<f32>> {
+        self.month_rows_px.clone()
     }
 }
 

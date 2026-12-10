@@ -84,12 +84,9 @@ pub struct MonthLayout {
 /// How many item slots fit below the day number of a cell this tall.
 pub fn month_cell_slots(cell_height_px: f32, text_factor: f32) -> usize {
     let room = cell_height_px - MONTH_CELL_HEADER_PX * text_factor;
-    (room / (MONTH_ITEM_STEP_PX * text_factor) + 0.001).floor().max(0.0) as usize
-}
-
-/// The cell height that holds exactly `slots` items.
-pub fn month_cell_height_px(slots: usize, text_factor: f32) -> f32 {
-    (MONTH_CELL_HEADER_PX + slots as f32 * MONTH_ITEM_STEP_PX) * text_factor
+    (room / (MONTH_ITEM_STEP_PX * text_factor) + 0.001)
+        .floor()
+        .max(0.0) as usize
 }
 
 /// Lays the **UnifiedEvent**s into the week rows of the anchor's month. Multi-day events
@@ -172,7 +169,13 @@ fn week_layout(
     }
     let shown_rows: Vec<usize> = per_day
         .iter()
-        .map(|count| if *count > slots { slots.saturating_sub(1) } else { slots })
+        .map(|count| {
+            if *count > slots {
+                slots.saturating_sub(1)
+            } else {
+                slots
+            }
+        })
         .collect();
     let mut items = Vec::new();
     let mut more_per_day = vec![0; 7];

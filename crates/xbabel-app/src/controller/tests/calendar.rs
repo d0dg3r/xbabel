@@ -405,6 +405,9 @@ fn more_in_a_month_cell_opens_that_day_in_the_day_view() {
     hub.open_day_from_month(NaiveDate::from_ymd_opt(2027, 3, 10).unwrap());
     assert_eq!(
         (hub.calendar_view(), hub.anchor_date()),
-        (CalendarView::Day, NaiveDate::from_ymd_opt(2027, 3, 10).unwrap())
+        (
+            CalendarView::Day,
+            NaiveDate::from_ymd_opt(2027, 3, 10).unwrap()
+        )
     );
 }
