@@ -39,3 +39,23 @@ fn palette_shell_draws_the_card_at_the_surface_width_and_padding() {
         ".p(surface::shell_geometry_px(header.card_pad_px))"
     ));
 }
+
+#[test]
+fn palette_header_shell_draws_title_and_key_hint_at_the_measured_sizes() {
+    assert!(calls(
+        PALETTE,
+        ".size(surface::shell_geometry_px(header.title_icon_px))"
+    ));
+    assert!(calls(
+        PALETTE,
+        ".gap(surface::shell_geometry_px(header.title_icon_gap_px))"
+    ));
+    assert!(calls(
+        PALETTE,
+        ".text_size(surface::shell_geometry_px(header.title_text_px))"
+    ));
+    assert!(calls(
+        PALETTE,
+        ".text_size(surface::shell_geometry_px(header.key_hint_text_px))"
+    ));
+}
