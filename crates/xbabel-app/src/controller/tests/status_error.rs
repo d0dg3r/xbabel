@@ -176,12 +176,16 @@ fn a_directory_search_failure_shows_ahead_of_an_inbox_failure() {
 #[test]
 fn the_raw_status_error_is_logged_once_per_change_not_every_tick() {
     let mut hub = teams_hub_with_inbox_error(InterfaceLanguage::English);
+    let _ = crate::controller::chats::take_written_error_log_lines();
 
     hub.refresh_stream(12);
     hub.refresh_search();
     hub.refresh_stream(12);
 
-    assert_eq!(hub.status_error_log_count(), 1);
+    assert_eq!(
+        crate::controller::chats::take_written_error_log_lines(),
+        vec![format!("xbabel-status-error {RAW_INBOX}")]
+    );
 }
 
 #[test]

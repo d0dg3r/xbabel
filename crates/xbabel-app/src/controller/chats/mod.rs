@@ -491,6 +491,8 @@ mod status_error;
 
 pub use status_error::StatusErrorKind;
 pub(super) use status_error::StatusErrorOrigin;
+#[cfg(test)]
+pub(in crate::controller) use status_error::take_written_error_log_lines;
 
 fn chat_list_time(epoch_secs: Option<i64>) -> String {
     epoch_secs

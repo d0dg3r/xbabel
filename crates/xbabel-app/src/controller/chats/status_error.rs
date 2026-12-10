@@ -32,8 +32,6 @@ pub(in crate::controller) struct StatusErrorOrigin {
     /// The raw **Account** card errors the log saw last, sorted by **Account**.
     pub(in crate::controller) logged_accounts: Vec<(AccountId, String)>,
     #[cfg(test)]
-    log_count: u64,
-    #[cfg(test)]
     pub(in crate::controller) account_log_count: u64,
 }
 
@@ -79,19 +77,9 @@ impl HubController {
             return;
         }
         if let Some(raw) = &raw {
-            // The Hub has no logger; stderr is the diagnostics log (like the frame probe).
-            eprintln!("xbabel-status-error {raw}");
-            #[cfg(test)]
-            {
-                self.status_error_origin.log_count += 1;
-            }
+            write_error_log_line(format!("xbabel-status-error {raw}"));
         }
         self.status_error_origin.logged = raw;
-    }
-
-    #[cfg(test)]
-    pub(crate) fn status_error_log_count(&self) -> u64 {
-        self.status_error_origin.log_count
     }
 
     /// The **Provider** in plain words: both Teams kinds read «Teams».
@@ -115,4 +103,24 @@ impl HubController {
             ProviderKind::ExternalPlugin(name) => name,
         }
     }
+}
+
+/// Writes one raw error line to the diagnostics log. The Hub has no logger; stderr is that
+/// log (like the frame probe). Tests read back exactly the lines written.
+pub(in crate::controller) fn write_error_log_line(line: String) {
+    eprintln!("{line}");
+    #[cfg(test)]
+    WRITTEN_ERROR_LOG_LINES.with(|lines| lines.borrow_mut().push(line));
+}
+
+#[cfg(test)]
+thread_local! {
+    static WRITTEN_ERROR_LOG_LINES: std::cell::RefCell<Vec<String>> =
+        const { std::cell::RefCell::new(Vec::new()) };
+}
+
+/// The lines this test thread wrote since the last call, oldest first.
+#[cfg(test)]
+pub(in crate::controller) fn take_written_error_log_lines() -> Vec<String> {
+    WRITTEN_ERROR_LOG_LINES.with(|lines| std::mem::take(&mut *lines.borrow_mut()))
 }
