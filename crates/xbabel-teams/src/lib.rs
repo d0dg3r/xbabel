@@ -9,6 +9,7 @@ pub mod org_realtime;
 pub mod participant_avatar;
 pub mod personal_call;
 pub mod personal_chat;
+mod personal_page_sounds;
 pub mod session;
 pub mod transcript_tap;
 

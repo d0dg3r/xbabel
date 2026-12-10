@@ -14,3 +14,4 @@ Every **Call** was silent. No **CallTone** played on any path, and the incoming 
 - **QuietHours** and the **Hub** notification sound switch silence the **Ringtone**. Neither silences a **CallTone**, because a **CallTone** reports on a **Call** the user is in, not on something new.
 - Automated tests drive the **Hub** controller with a stand-in computer and check which tone starts and stops. Hearing a tone stays a manual check. A ticket that promises the **Hub** plays a sound is not done until that check passes.
 - The feature spec is [`call-tones`](../specs/call-tones/spec.md).
+- Amended 2026-12-10: the Teams Personal page keeps playing its own **Ringtone** and ringback (the exception in the [`call-tones`](../specs/call-tones/spec.md) spec), but its own end sound `Teams_Call_Ended.mp3` is silenced on the page, so end tone and busy tone come from the **Hub** only.
