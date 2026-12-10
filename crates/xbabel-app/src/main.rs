@@ -53,7 +53,7 @@ use xbabel_calendar::google::{
     GOOGLE_CALENDAR_API_BASE, GOOGLE_TOKEN_URL, GoogleOAuthSecret, OAuthLoopbackListener,
     PkceSession, discover_google_calendars, exchange_pkce_code, resolve_google_client_credentials,
 };
-use xbabel_calendar::layout::{SimpleRepeat, layout_day_events};
+use xbabel_calendar::layout::SimpleRepeat;
 use xbabel_calendar::sync::{FetchedCalendar, fetch_all_enabled_sources};
 use xbabel_core::{
     AccountId, ChromiumProfileLock, ContextFilter, ContextKind, MeetingPlatform, UnifiedEvent,

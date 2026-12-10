@@ -100,3 +100,27 @@ fn week_view_puts_time_and_title_on_one_line_for_a_short_card() {
     assert!(calls(WEEK, "one_line: part.one_line,"));
     assert!(calls(WEEK, "if place.one_line { h_flex()"));
 }
+
+#[test]
+fn day_view_draws_one_column_of_the_shared_time_grid() {
+    assert!(calls(
+        CENTER,
+        "CalendarView::Day => self .render_time_grid(&[self.hub.anchor_date()],"
+    ));
+    assert!(calls(
+        WEEK,
+        "surface::time_grid(&surface::TimeGridInput { days,"
+    ));
+}
+
+#[test]
+fn the_old_day_renderer_is_gone() {
+    assert!(!calls(GRIDS, "fn render_day_columns("));
+    assert!(!calls(GRIDS, "/ 960.0 * 480.0"));
+}
+
+#[test]
+fn time_grid_cards_take_their_overlap_column_from_the_surface_parts() {
+    assert!(calls(WEEK, "left: part.overlap_column as f32 / count,"));
+    assert!(calls(WEEK, "width: 1.0 / count,"));
+}

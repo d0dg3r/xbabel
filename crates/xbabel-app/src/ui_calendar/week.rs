@@ -144,8 +144,29 @@ impl XbabelHubView {
                     })),
             )
     }
+    /// The week: seven columns of the shared time grid.
     pub(crate) fn render_week_grid(
         &self,
+        selected_id: Option<&str>,
+        cx: &mut Context<Self>,
+    ) -> impl IntoElement + use<> {
+        let columns = usize::from(surface::calendar_week_grid_days());
+        let days: Vec<NaiveDate> = self
+            .hub
+            .calendar_stage()
+            .days
+            .iter()
+            .take(columns)
+            .map(|d| d.date)
+            .collect();
+        self.render_time_grid(&days, selected_id, cx)
+    }
+
+    /// The time grid for day (one column) and week (seven columns): hour axis 00–24,
+    /// opening offset and cards from `surface::time_grid`.
+    pub(crate) fn render_time_grid(
+        &self,
+        days: &[NaiveDate],
         selected_id: Option<&str>,
         cx: &mut Context<Self>,
     ) -> impl IntoElement + use<> {
@@ -154,16 +175,23 @@ impl XbabelHubView {
         let today = hub_civil_today(&self.hub);
         let zone = hub_zone(&self.hub);
         let cal = surface::calendar_obsidian_surface();
-        let columns = usize::from(surface::calendar_week_grid_days());
         let rail = self.calendar_week_rail(&stage);
-        let days: Vec<NaiveDate> = stage.days.iter().take(columns).map(|d| d.date).collect();
+        let no_events = Vec::new();
+        let events_of = |date: NaiveDate| {
+            stage
+                .days
+                .iter()
+                .find(|d| d.date == date)
+                .map(|d| &d.events)
+                .unwrap_or(&no_events)
+        };
 
-        // The grid scrolls inside itself; it opens once per week at the opening offset.
+        // The grid scrolls inside itself; it opens once per shown range at the opening offset.
         let scroll = WEEK_GRID_SCROLL.with(|cell| cell.borrow().handle.clone());
         let viewport_px = f32::from(scroll.bounds().size.height);
         let text_factor = surface::time_grid_text_factor(self.hub.hub_text_size());
         let grid = surface::time_grid(&surface::TimeGridInput {
-            days: &days,
+            days,
             events: &visible,
             zone,
             now: hub_clock_now(),
@@ -171,7 +199,7 @@ impl XbabelHubView {
             text_factor,
         });
         seed_week_grid_scroll(
-            days.first().copied(),
+            days.first().map(|first| (*first, days.len())),
             viewport_px,
             grid.opening_offset_px,
             cx,
@@ -196,8 +224,8 @@ impl XbabelHubView {
             .border_color(grid_border)
             .items_stretch()
             .child(div().w(time_col_w).flex_none())
-            .children(stage.days.iter().take(columns).map(|day| {
-                let is_today = day.date == today;
+            .children(days.iter().map(|date| {
+                let is_today = *date == today;
                 h_flex()
                     .flex_1()
                     .min_w_0()
@@ -211,7 +239,7 @@ impl XbabelHubView {
                         div()
                             .text_size(px(11.5))
                             .text_color(if is_today { accent } else { text_muted })
-                            .child(self.hub.calendar_weekday_short(day.date.weekday())),
+                            .child(self.hub.calendar_weekday_short(date.weekday())),
                     )
                     .child(
                         div()
@@ -226,7 +254,7 @@ impl XbabelHubView {
                                     .text_color(on_accent)
                             })
                             .when(!is_today, |el| el.text_color(text_primary))
-                            .child(day.date.format("%d").to_string()),
+                            .child(date.format("%d").to_string()),
                     )
             }));
 
@@ -247,102 +275,97 @@ impl XbabelHubView {
                     .child(format!("{h:02}:00"))
             }));
 
-        let day_tracks = stage
-            .days
-            .iter()
-            .take(columns)
-            .enumerate()
-            .map(|(day_idx, day)| {
-                let color_of = |id: &str| {
-                    day.events
-                        .iter()
-                        .find(|e| e.id == id)
-                        .map(|e| e.color_hex.clone())
+        let day_tracks = days.iter().enumerate().map(|(day_idx, date)| {
+            let day_events = events_of(*date);
+            let color_of = |id: &str| {
+                day_events
+                    .iter()
+                    .find(|e| e.id == id)
+                    .map(|e| e.color_hex.clone())
+            };
+            let mut positioned_events: Vec<AnyElement> = Vec::new();
+            // All-day events stay at the top of the track until the all-day row lands.
+            for (ev_idx, ev) in visible
+                .iter()
+                .copied()
+                .filter(|ev| ev.all_day_date.is_some())
+                .filter(|ev| day_events.iter().any(|e| e.id == ev.id))
+                .enumerate()
+            {
+                let Some(color) = color_of(&ev.id) else {
+                    continue;
                 };
-                let mut positioned_events: Vec<AnyElement> = Vec::new();
-                // All-day events stay at the top of the track until the all-day row lands.
-                for (ev_idx, ev) in visible
-                    .iter()
-                    .copied()
-                    .filter(|ev| ev.all_day_date.is_some())
-                    .filter(|ev| day.events.iter().any(|e| e.id == ev.id))
-                    .enumerate()
-                {
-                    let Some(color) = color_of(&ev.id) else {
-                        continue;
-                    };
-                    let label = ev
-                        .all_day_date
-                        .as_deref()
-                        .map(|d| self.hub.calendar_all_day_dated(d))
-                        .unwrap_or_default();
-                    positioned_events.push(week_event_card(
-                        ("wk-allday", day_idx * 100 + ev_idx),
-                        WeekCardPlace {
-                            top_px: 4.0 + (ev_idx as f32) * 32.0,
-                            height_px: 28.0,
-                            left: 0.0,
-                            width: 1.0,
-                            one_line: true,
-                        },
-                        ev,
-                        label,
-                        &color,
-                        selected_id,
-                        cx,
-                    ));
-                }
-                for (part_idx, part) in grid
-                    .parts
-                    .iter()
-                    .filter(|p| p.day_column == day_idx)
-                    .enumerate()
-                {
-                    let Some(ev) = visible.iter().copied().find(|row| row.id == part.event_id)
-                    else {
-                        continue;
-                    };
-                    let Some(color) = color_of(&ev.id) else {
-                        continue;
-                    };
-                    let count = part.overlap_count.max(1) as f32;
-                    positioned_events.push(week_event_card(
-                        ("wk-ev", day_idx * 100 + part_idx),
-                        WeekCardPlace {
-                            top_px: part.top_px,
-                            height_px: part.height_px,
-                            left: part.overlap_column as f32 / count,
-                            width: 1.0 / count,
-                            one_line: part.one_line,
-                        },
-                        ev,
-                        hub_short_time(ev, zone),
-                        &color,
-                        selected_id,
-                        cx,
-                    ));
-                }
+                let label = ev
+                    .all_day_date
+                    .as_deref()
+                    .map(|d| self.hub.calendar_all_day_dated(d))
+                    .unwrap_or_default();
+                positioned_events.push(week_event_card(
+                    ("wk-allday", day_idx * 100 + ev_idx),
+                    WeekCardPlace {
+                        top_px: 4.0 + (ev_idx as f32) * 32.0,
+                        height_px: 28.0,
+                        left: 0.0,
+                        width: 1.0,
+                        one_line: true,
+                    },
+                    ev,
+                    label,
+                    &color,
+                    selected_id,
+                    cx,
+                ));
+            }
+            for (part_idx, part) in grid
+                .parts
+                .iter()
+                .filter(|p| p.day_column == day_idx)
+                .enumerate()
+            {
+                let Some(ev) = visible.iter().copied().find(|row| row.id == part.event_id) else {
+                    continue;
+                };
+                let Some(color) = color_of(&ev.id) else {
+                    continue;
+                };
+                let count = part.overlap_count.max(1) as f32;
+                positioned_events.push(week_event_card(
+                    ("wk-ev", day_idx * 100 + part_idx),
+                    WeekCardPlace {
+                        top_px: part.top_px,
+                        height_px: part.height_px,
+                        left: part.overlap_column as f32 / count,
+                        width: 1.0 / count,
+                        one_line: part.one_line,
+                    },
+                    ev,
+                    hub_short_time(ev, zone),
+                    &color,
+                    selected_id,
+                    cx,
+                ));
+            }
 
-                div()
-                    .relative()
-                    .flex_1()
-                    .min_w_0()
-                    .h(px(grid_height_px))
-                    .border_l_1()
-                    .border_color(grid_border)
-                    .child(
-                        v_flex()
-                            .size_full()
-                            .children(grid.hour_rows.iter().map(|_| {
-                                div()
-                                    .w_full()
-                                    .h(px(hour_px))
-                                    .border_b_1()
-                                    .border_color(grid_border)
-                            })),
-                    )
-                    .children(positioned_events)
-            });
+            div()
+                .relative()
+                .flex_1()
+                .min_w_0()
+                .h(px(grid_height_px))
+                .border_l_1()
+                .border_color(grid_border)
+                .child(
+                    v_flex()
+                        .size_full()
+                        .children(grid.hour_rows.iter().map(|_| {
+                            div()
+                                .w_full()
+                                .h(px(hour_px))
+                                .border_b_1()
+                                .border_color(grid_border)
+                        })),
+                )
+                .children(positioned_events)
+        });
 
         let grid_scroll = div()
             .id("calendar-week-grid-scroll")
@@ -511,7 +534,8 @@ fn hub_short_time(ev: &UnifiedEvent, zone: chrono_tz::Tz) -> String {
 /// Scroll state of the week grid for this session. Ticket 04 moves it into the shell.
 struct WeekGridScroll {
     handle: ScrollHandle,
-    opened_for: Option<NaiveDate>,
+    /// First day and column count of the range the grid last opened for.
+    opened_for: Option<(NaiveDate, usize)>,
     waiting_for_layout: bool,
 }
 
@@ -527,7 +551,7 @@ thread_local! {
 /// Scrolls a newly shown week to its opening offset. The viewport height is known only after
 /// the first layout, so the first frame asks for one more render.
 fn seed_week_grid_scroll(
-    week: Option<NaiveDate>,
+    week: Option<(NaiveDate, usize)>,
     viewport_px: f32,
     opening_offset_px: f32,
     cx: &mut Context<XbabelHubView>,

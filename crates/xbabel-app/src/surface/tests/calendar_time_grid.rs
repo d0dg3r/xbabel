@@ -167,3 +167,26 @@ fn the_larger_hub_text_size_makes_an_hour_60_px_tall() {
         60.0
     );
 }
+
+#[test]
+fn overlapping_events_in_the_one_day_grid_sit_side_by_side() {
+    let monday = day(2026, 6, 15);
+    let review = timed("review", at(monday, 9, 0), at(monday, 10, 0));
+    let standup = timed("standup", at(monday, 9, 30), at(monday, 10, 30));
+    let lunch = timed("lunch", at(monday, 12, 0), at(monday, 13, 0));
+    let layout = grid(
+        &[monday],
+        &[review, standup, lunch],
+        at(day(2026, 1, 1), 12, 0),
+        1.0,
+    );
+    let columns: Vec<(&str, usize, usize)> = layout
+        .parts
+        .iter()
+        .map(|p| (p.event_id.as_str(), p.overlap_column, p.overlap_count))
+        .collect();
+    assert_eq!(
+        columns,
+        vec![("review", 0, 2), ("standup", 1, 2), ("lunch", 0, 1)]
+    );
+}
