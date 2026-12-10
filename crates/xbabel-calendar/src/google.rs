@@ -24,6 +24,8 @@ pub const GOOGLE_AUTH_URL: &str = "https://accounts.google.com/o/oauth2/v2/auth"
 pub const GOOGLE_TOKEN_URL: &str = "https://oauth2.googleapis.com/token";
 pub const GOOGLE_CALENDAR_API_BASE: &str = "https://www.googleapis.com/calendar/v3";
 pub const GOOGLE_CALENDAR_SCOPE: &str = "https://www.googleapis.com/auth/calendar";
+/// Read-write contacts: a Google People **AddressBookSource** reads and writes (ADR-0028).
+pub const GOOGLE_CONTACTS_SCOPE: &str = "https://www.googleapis.com/auth/contacts";
 
 const HTTP_TIMEOUT: Duration = Duration::from_secs(15);
 
@@ -110,17 +112,25 @@ impl PkceSession {
         }
     }
 
+    /// The calendar-only consent of onboarding and «Erneut anmelden».
     pub fn authorize_url(&self, client_id: &str, redirect_uri: &str) -> String {
+        self.consent_url(client_id, redirect_uri, &[GOOGLE_CALENDAR_SCOPE])
+    }
+
+    /// Consent for exactly `scopes`. Google keeps the permissions this client already
+    /// holds (`include_granted_scopes`), so the new grant covers them too.
+    pub fn consent_url(&self, client_id: &str, redirect_uri: &str, scopes: &[&str]) -> String {
         let mut url = Url::parse(GOOGLE_AUTH_URL).expect("static google auth url valid");
         url.query_pairs_mut()
             .append_pair("client_id", client_id)
             .append_pair("redirect_uri", redirect_uri)
             .append_pair("response_type", "code")
-            .append_pair("scope", GOOGLE_CALENDAR_SCOPE)
+            .append_pair("scope", &scopes.join(" "))
             .append_pair("code_challenge", &self.code_challenge)
             .append_pair("code_challenge_method", "S256")
             .append_pair("state", &self.state)
             .append_pair("access_type", "offline")
+            .append_pair("include_granted_scopes", "true")
             .append_pair("prompt", "consent");
         url.into()
     }
