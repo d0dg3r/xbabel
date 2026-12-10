@@ -19,6 +19,7 @@ impl XbabelHubView {
         if HubController::personal_listing_poll_due(ticks) {
             self.hub.refresh_personal_conversations();
         }
+        self.hub.set_presence_clock(now.timestamp());
         self.hub.request_missing_direct_presence();
         let presence_changed = self.hub.apply_background_direct_presence();
         self.hub.request_open_thread_media();

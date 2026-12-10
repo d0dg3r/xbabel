@@ -53,6 +53,8 @@ impl HubController {
         &mut self,
         provider: xbabel_teams::personal_chat::TeamsPersonalLibraryChat,
     ) {
+        // Rows and the own Account read the same `getpresence` answers.
+        self.attach_personal_library_presence(provider.presence());
         self.attach_personal_library_chat(provider);
     }
 

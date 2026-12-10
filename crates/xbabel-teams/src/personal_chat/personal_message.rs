@@ -9,16 +9,16 @@ pub(super) fn summaries_from_csa_chats(
     signed_in_mri: &str,
 ) -> Vec<ConversationSummary> {
     rows.iter()
-        .filter(|row| !hidden_in_teams(row))
+        .filter(|row| !empty_conversation(row))
         .filter_map(|row| summary_from_csa_chat(row, account_id, signed_in_mri))
         .collect()
 }
 
-/// The Teams web client leaves these rows out of its chat list (ADR-0033).
-/// A hidden row comes back while it holds an unread message (`isRead: false`), as on the web.
-fn hidden_in_teams(row: &Value) -> bool {
-    (row["hidden"].as_bool() == Some(true) && row["isRead"].as_bool() != Some(false))
-        || row["isEmptyConversation"].as_bool() == Some(true)
+/// The Teams web client leaves an empty Conversation (a meeting chat nobody wrote in) out of its
+/// chat list (ADR-0033). `hidden: true` does not: the web client lists those rows, read or not
+/// (conversation-list-web-parity ticket 08).
+fn empty_conversation(row: &Value) -> bool {
+    row["isEmptyConversation"].as_bool() == Some(true)
 }
 
 fn summary_from_csa_chat(
@@ -178,6 +178,16 @@ fn mri_object_id(mri: &str) -> &str {
     mri.strip_prefix("8:orgid:")
         .or_else(|| mri.strip_prefix("8:live:"))
         .unwrap_or(mri)
+}
+
+/// The signed-in **Account**'s own MRI, read from the first row that names it.
+/// `lastMessage.from` may be a contacts URL that ends in the MRI.
+pub(super) fn own_mri_from_csa_chats(rows: &[Value]) -> Option<String> {
+    rows.iter()
+        .filter_map(signed_in_member_mri)
+        .map(|from| from.rsplit('/').next().unwrap_or(from))
+        .find(|mri| mri.starts_with("8:"))
+        .map(str::to_owned)
 }
 
 fn signed_in_member_mri(row: &Value) -> Option<&str> {

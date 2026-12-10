@@ -570,16 +570,10 @@ async fn personal_library_chat_provider_lists_cached_summaries() {
 }
 
 #[test]
-fn personal_presence_fails_with_visible_gate_error() {
+fn personal_presence_without_a_getpresence_answer_is_an_error() {
     let presence = TeamsPersonalLibraryPresence::new(AccountId("teams-personal".into()));
-    let err = presence
-        .current_presence()
-        .expect_err("Personal Presence must fail openly");
-    assert!(
-        err.message.contains("presence") && err.message.contains("not researched"),
-        "unexpected Presence gate: {}",
-        err.message
-    );
+    let err = presence.current_presence().expect_err("no answer yet");
+    assert_eq!(err.message, "keine Account-Presence gecacht");
 }
 
 #[test]
@@ -623,12 +617,10 @@ fn personal_call_fails_with_visible_gate_error() {
 #[test]
 fn unresearched_personal_operations_fail_without_inventing_a_route() {
     for operation in [
-        PersonalOperation::Presence,
         PersonalOperation::React,
         PersonalOperation::EditMessage,
         PersonalOperation::DeleteMessage,
         PersonalOperation::Typing,
-        PersonalOperation::ReadReceipts,
         PersonalOperation::UploadDocument,
         PersonalOperation::UploadChatMedia,
         PersonalOperation::CallSignalling,
@@ -1041,12 +1033,11 @@ fn personal_realtime_fails_with_visible_gate_error() {
 #[test]
 fn personal_gates_carry_typed_not_researched_kind() {
     use xbabel_core::ProviderErrorKind;
-    let presence = TeamsPersonalLibraryPresence::new(AccountId("teams-personal".into()));
+    let chat = TeamsPersonalLibraryChat::connected(AccountId("teams-personal".into()), Vec::new());
     assert_eq!(
-        presence.current_presence().unwrap_err().kind,
+        chat.typing_hints("48:notes").unwrap_err().kind,
         ProviderErrorKind::NotResearched
     );
-    let chat = TeamsPersonalLibraryChat::connected(AccountId("teams-personal".into()), Vec::new());
     assert_eq!(
         chat.list_channels().unwrap_err().kind,
         ProviderErrorKind::NotResearched

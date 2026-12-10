@@ -306,7 +306,7 @@ pub struct HubController {
     jitsi_chat_seq: u64,
     live_typing_hints: HashMap<String, Vec<xbabel_core::TypingHint>>,
     live_participant_presence: HashMap<(AccountId, String), PresenceStatus>,
-    /// When a participant status was stored, and whether a live update set it.
+    /// When a participant status was stored or last asked, and whether a live update set it.
     presence_seen: HashMap<(AccountId, String), (i64, bool)>,
     presence_clock: i64,
     /// Agreement of publishing Accounts immediately before the current Call.

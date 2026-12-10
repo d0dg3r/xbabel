@@ -4,11 +4,14 @@
 //! 2026-12-10). So the **Hub** stays quiet while a Personal **Call** rings.
 
 use super::*;
-use xbabel_teams::personal_call::{FakePersonalCallTransport, TeamsPersonalLibraryCall};
+use xbabel_teams::personal_call::{
+    FakePersonalCallTransport, LivePersonalCallTransport, PageCallControls, PersonalCallTransport,
+    PersonalPageExchange, TeamsPersonalLibraryCall, held_personal_page_reads,
+};
 
 /// A Hub with one Teams Personal **Account**, the listening computer, and `provider` attached.
-fn listening_personal_hub(
-    provider: impl FnOnce(AccountId) -> TeamsPersonalLibraryCall<FakePersonalCallTransport>,
+fn listening_personal_hub<T: PersonalCallTransport + 'static>(
+    provider: impl FnOnce(AccountId) -> TeamsPersonalLibraryCall<T>,
 ) -> (HubController, AccountId, Rc<RefCell<Vec<Heard>>>) {
     let personal = AccountId("teams-personal".into());
     let config = HubConfig {
@@ -72,15 +75,28 @@ struct PlacingPersonal {
 }
 
 fn placing_personal_hub() -> PlacingPersonal {
-    use xbabel_core::{ConversationKind, ConversationSummary};
-    use xbabel_teams::personal_chat::TeamsPersonalLibraryChat;
-
     let mut answered = None;
-    let (mut hub, personal, log) = listening_personal_hub(|personal| {
+    let (hub, personal, log) = placing_personal_hub_with(|personal| {
         let transport = FakePersonalCallTransport::recording(Rc::new(RefCell::new(Vec::new())));
         answered = Some(transport.remote_answered());
         TeamsPersonalLibraryCall::with_transport(personal, transport)
     });
+    PlacingPersonal {
+        hub,
+        personal,
+        log,
+        answered: answered.expect("transport"),
+    }
+}
+
+/// A listening Teams Personal Hub with `provider`, a live Session, and Mia's 1:1 listed.
+fn placing_personal_hub_with<T: PersonalCallTransport + 'static>(
+    provider: impl FnOnce(AccountId) -> TeamsPersonalLibraryCall<T>,
+) -> (HubController, AccountId, Rc<RefCell<Vec<Heard>>>) {
+    use xbabel_core::{ConversationKind, ConversationSummary};
+    use xbabel_teams::personal_chat::TeamsPersonalLibraryChat;
+
+    let (mut hub, personal, log) = listening_personal_hub(provider);
     hub.note_live_session(personal.clone(), 9223);
     hub.attach_personal_library_chat(
         TeamsPersonalLibraryChat::connected(
@@ -102,12 +118,7 @@ fn placing_personal_hub() -> PlacingPersonal {
         .with_my_user_id("me-personal"),
     );
     hub.refresh_live_inbox();
-    PlacingPersonal {
-        hub,
-        personal,
-        log,
-        answered: answered.expect("transport"),
-    }
+    (hub, personal, log)
 }
 
 /// The Personal **Provider** hands the **Hub** every event it queued, as one tick would.
@@ -172,6 +183,58 @@ fn a_connected_teams_personal_call_that_ends_asks_for_the_end_tone_on_the_saved_
         log.borrow().last(),
         Some(&Heard::Play(
             CallSound::EndTone,
+            DeviceChoice::Device("spk-usb".into())
+        ))
+    );
+}
+
+/// A Personal page that answers every exchange with an empty body.
+struct QuietPage;
+
+impl PersonalPageExchange for QuietPage {
+    fn exchange(
+        &mut self,
+        _method: &str,
+        _url: &str,
+        _body: &serde_json::Value,
+    ) -> Result<serde_json::Value, ProviderError> {
+        Ok(serde_json::json!({}))
+    }
+}
+
+#[test]
+fn a_teams_personal_call_the_other_side_declines_asks_for_the_busy_tone_on_the_saved_speaker() {
+    let (reads, answers) = held_personal_page_reads();
+    let (mut hub, personal, log) = placing_personal_hub_with(|personal| {
+        let page: Rc<RefCell<Box<dyn PersonalPageExchange>>> =
+            Rc::new(RefCell::new(Box::new(QuietPage)));
+        TeamsPersonalLibraryCall::with_transport(
+            personal,
+            LivePersonalCallTransport::on_page(page).with_page_reads(reads),
+        )
+    });
+    hub.set_hub_call_speaker(DeviceChoice::Device("spk-usb".into()))
+        .expect("save speaker");
+    hub.place_call(MIA)
+        .expect("Anrufen places the Personal Call");
+    personal_reports(&mut hub, &personal);
+    // Live 2026-12-10 17:47: the page dials, then shows its retry screen with «Declined».
+    answers.answer_controls(Some(PageCallControls::Dialing));
+    answers.answer_controls(Some(PageCallControls::RetryScreen { declined: true }));
+
+    let deadline = std::time::Instant::now() + std::time::Duration::from_secs(5);
+    while hub.call_banner().is_some() {
+        assert!(
+            std::time::Instant::now() < deadline,
+            "the page's retry screen never ended the Call"
+        );
+        hub.poll_calls(9);
+        std::thread::sleep(std::time::Duration::from_millis(5));
+    }
+    assert_eq!(
+        log.borrow().last(),
+        Some(&Heard::Play(
+            CallSound::BusyTone,
             DeviceChoice::Device("spk-usb".into())
         ))
     );
