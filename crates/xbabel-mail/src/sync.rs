@@ -11,6 +11,8 @@ use xbabel_core::{
     PersonMailCache, PersonMailIndex, ProviderError, SecretStore,
 };
 
+use xbabel_calendar::google::{GoogleOAuthSecret, refresh_access_token};
+
 use crate::carddav::{
     CardDavAddressBookProvider, CardDavDirectory, FakeCardDavDirectory, LiveCardDavDirectory,
     load_carddav_password,
@@ -48,6 +50,23 @@ fn token_from_secret(
     match secrets.get_secret(key) {
         Ok(value) => Ok(value),
         Err(err) => Err(ProviderError::new(err.to_string())),
+    }
+}
+
+/// The access token for a Google source. The key holds the **Account**'s Google grant,
+/// which is exchanged for a fresh access token; a bare token (fixtures) is used as is.
+fn google_token_from_secret(
+    secrets: &dyn SecretStore,
+    key: &str,
+) -> Result<Option<String>, ProviderError> {
+    let Some(stored) = token_from_secret(secrets, key)? else {
+        return Ok(None);
+    };
+    match serde_json::from_str::<GoogleOAuthSecret>(&stored) {
+        Ok(grant) => refresh_access_token(&grant)
+            .map(|tokens| Some(tokens.access_token))
+            .map_err(ProviderError::new),
+        Err(_) => Ok(Some(stored)),
     }
 }
 
@@ -143,7 +162,7 @@ fn fetch_address_book(
         }
         AddressBookSourceKind::GooglePeople => {
             let key = gmail_secret_key(&source.account_id);
-            match token_from_secret(secrets, &key) {
+            match google_token_from_secret(secrets, &key) {
                 Ok(Some(token)) => {
                     let api_base = if source.url.is_empty() {
                         PEOPLE_API_BASE

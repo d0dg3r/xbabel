@@ -158,9 +158,20 @@ impl HubController {
         kind: SourceConnectKind,
         consent: Result<GoogleConsentGrant, String>,
     ) -> Result<Option<String>, StoreError> {
-        let Ok(_granted) = consent else {
+        let Ok(granted) = consent else {
             return Ok(None);
         };
+        let Some(mut grant) = self.stored_google_grant(account_id) else {
+            return Ok(None);
+        };
+        grant.refresh_token = granted.refresh_token;
+        grant.scopes = granted.scopes;
+        grant.granted_at_epoch_secs = Some(granted.granted_at_epoch_secs);
+        let grant = serde_json::to_string(&grant).map_err(|err| {
+            StoreError::new(self.settings_google_secret_serialize_failed(&err.to_string()))
+        })?;
+        self.secrets
+            .set_secret(&google_secret_key(account_id), &grant)?;
         self.create_connected_source(account_id, kind)
     }
 

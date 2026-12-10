@@ -123,3 +123,49 @@ fn a_successful_consent_creates_switched_on_google_contacts_in_the_account_conte
     assert_eq!(source.context, ContextKind::Work);
     assert_eq!(source.name, "Google Kontakte");
 }
+
+#[test]
+fn english_names_the_connected_source_google_contacts() {
+    let (mut hub, account_id) = google_hub(&[GOOGLE_CALENDAR_SCOPE]);
+    hub.resolve_interface_language("en");
+
+    hub.finish_source_connect_consent(
+        &account_id,
+        SourceConnectKind::GoogleContacts,
+        contacts_granted(),
+    )
+    .expect("connect");
+
+    assert_eq!(
+        google_people_source(&hub, &account_id).name,
+        "Google contacts"
+    );
+}
+
+/// The grant the in-memory keyring holds for the **Account**.
+fn stored_grant(hub: &HubController, account_id: &AccountId) -> GoogleOAuthSecret {
+    let stored = hub
+        .secrets()
+        .get_secret(&google_secret_key(account_id))
+        .expect("read")
+        .expect("grant");
+    serde_json::from_str(&stored).expect("grant json")
+}
+
+#[test]
+fn a_successful_consent_stores_the_new_grant_with_its_permissions() {
+    let (mut hub, account_id) = google_hub(&[GOOGLE_CALENDAR_SCOPE]);
+
+    hub.finish_source_connect_consent(
+        &account_id,
+        SourceConnectKind::GoogleContacts,
+        contacts_granted(),
+    )
+    .expect("connect");
+
+    let grant = stored_grant(&hub, &account_id);
+    assert_eq!(grant.refresh_token, "1//contacts-refresh");
+    assert_eq!(grant.client_id, "gcal-client-id");
+    assert_eq!(grant.granted_at_epoch_secs, Some(1_765_100_000));
+    assert!(grant.covers(GOOGLE_CONTACTS_SCOPE));
+}
