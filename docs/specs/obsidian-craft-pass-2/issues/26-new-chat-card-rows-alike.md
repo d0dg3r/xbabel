@@ -4,7 +4,7 @@
 
 **Blocked by:** None
 
-**Status:** ready-for-agent
+**Status:** claimed
 
 **Touches:** `crates/xbabel-app/src/controller/people/neuer_chat_card.rs`, `crates/xbabel-app/src/ui_people.rs` (or wherever the card rows are drawn), the catalog under `crates/xbabel-app/src/controller/interface_language/` for the reason text
 
