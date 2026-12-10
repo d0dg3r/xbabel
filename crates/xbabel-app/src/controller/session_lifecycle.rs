@@ -363,11 +363,11 @@ impl LiveTeamsBridge for TokioLiveTeamsBridge {
                                 &trouter_session,
                             )
                             .await;
-                            // Teams reopens the last chat on load and reads it for the user.
-                            let parked = xbabel_teams::personal_call::park_personal_page(
-                                &trouter_session,
-                            )
-                            .await;
+                            let parked =
+                                xbabel_teams::personal_call::settle_personal_page_park_on_attach(
+                                    &trouter_session,
+                                )
+                                .await;
                             if let Err(err) = parked {
                                 use xbabel_core::diagnostics as diag;
                                 diag::record(diag::DiagnosticEvent {

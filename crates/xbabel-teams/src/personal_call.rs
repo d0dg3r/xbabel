@@ -1051,8 +1051,11 @@ pub async fn start_personal_calling_trouter(
 const PERSONAL_PARK_PAGE_JS: &str = r#"
 const notes = "48:notes";
 const header = document.querySelector('[id^="chat-header-"]');
-if (!header || header.id === "chat-header-" + notes) {
-  return { parked: true };
+if (!header) {
+  return { parked: true, open: "none" };
+}
+if (header.id === "chat-header-" + notes) {
+  return { parked: true, open: "notes" };
 }
 let item = null;
 const items = document.querySelectorAll("[data-fui-tree-item-value]");
@@ -1066,12 +1069,17 @@ if (!item) {
   return { parked: false, reason: "not-listed" };
 }
 item.click();
-return { parked: true };
+return { parked: true, open: "other" };
 "#;
 
 /// Park the Personal page off any real **Conversation**, on «Notes». If the page does not list
 /// «Notes», it stays where it is and this reports so; page text is never echoed.
 pub async fn park_personal_page(session: &session::Session) -> Result<(), ProviderError> {
+    park_once(session).await.map(|_| ())
+}
+
+/// One park check. `Ok(true)` once the page shows «Notes».
+async fn park_once(session: &session::Session) -> Result<bool, ProviderError> {
     let value = session
         .run_page_script(
             session::App::Personal,
@@ -1081,12 +1089,43 @@ pub async fn park_personal_page(session: &session::Session) -> Result<(), Provid
         .await
         .map_err(|error| ProviderError::new(error.to_string()))?;
     if value.get("parked").and_then(serde_json::Value::as_bool) == Some(true) {
-        Ok(())
+        Ok(value.get("open").and_then(serde_json::Value::as_str) == Some("notes"))
     } else {
         Err(ProviderError::new(
             "Personal page does not list «Notes», so it stays on its chat",
         ))
     }
+}
+
+/// Park the Personal page until it stays off a real chat: Teams reopens the last chat some
+/// seconds after the page loads, after a one-shot park already ran (live 2026-12-10). Checks
+/// `checks` times, `every` apart, on the runtime; each check parks if another chat shows.
+/// Stops once the page shows «Notes». Reports the last check's error, if any.
+pub async fn settle_personal_page_park(
+    session: &session::Session,
+    checks: u32,
+    every: std::time::Duration,
+) -> Result<(), ProviderError> {
+    let mut last = Ok(());
+    for check in 0..checks {
+        if check > 0 {
+            tokio::time::sleep(every).await;
+        }
+        match park_once(session).await {
+            Ok(true) => return Ok(()),
+            Ok(false) => last = Ok(()),
+            Err(error) => last = Err(error),
+        }
+    }
+    last
+}
+
+/// The attach-time park: Teams reopens the last chat on load and would read it for the user.
+/// Up to ~30 s, a check every 2 s, until the page shows «Notes».
+pub async fn settle_personal_page_park_on_attach(
+    session: &session::Session,
+) -> Result<(), ProviderError> {
+    settle_personal_page_park(session, 15, std::time::Duration::from_secs(2)).await
 }
 
 /// Ask the Personal page for one TURN grant. SkypeToken and the TURN password stay in the page.

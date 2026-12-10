@@ -11,6 +11,7 @@ use session::{
 use xbabel_core::{AccountId, CallProvider};
 use xbabel_teams::personal_call::{
     LivePersonalCallTransport, PersonalCallTransport, TeamsPersonalLibraryCall, park_personal_page,
+    settle_personal_page_park,
 };
 
 /// A Personal page that records every script and answers each with the current `answer`.
@@ -253,4 +254,51 @@ fn a_page_that_does_not_list_notes_reports_that_it_stays_on_its_chat() {
         error.message,
         "Personal page does not list «Notes», so it stays on its chat"
     );
+}
+
+/// Park scripts the page ran so far.
+fn park_checks(expressions: &Arc<Mutex<Vec<String>>>) -> usize {
+    expressions
+        .lock()
+        .expect("expressions")
+        .iter()
+        .filter(|script| script.contains("\"48:notes\""))
+        .count()
+}
+
+#[test]
+fn settling_the_park_checks_again_while_the_page_still_shows_another_chat() {
+    // Live 2026-12-10: Teams reopened the last chat after a one-shot park on attach.
+    let (runtime, session, expressions) = page_session(Arc::new(Mutex::new(json!({
+        "parked": true,
+        "open": "other"
+    }))));
+
+    runtime
+        .block_on(settle_personal_page_park(
+            &session,
+            3,
+            std::time::Duration::from_millis(1),
+        ))
+        .expect("the page parked");
+
+    assert_eq!(park_checks(&expressions), 3);
+}
+
+#[test]
+fn settling_the_park_stops_once_the_page_shows_notes() {
+    let (runtime, session, expressions) = page_session(Arc::new(Mutex::new(json!({
+        "parked": true,
+        "open": "notes"
+    }))));
+
+    runtime
+        .block_on(settle_personal_page_park(
+            &session,
+            5,
+            std::time::Duration::from_millis(1),
+        ))
+        .expect("the page is on «Notes»");
+
+    assert_eq!(park_checks(&expressions), 1);
 }

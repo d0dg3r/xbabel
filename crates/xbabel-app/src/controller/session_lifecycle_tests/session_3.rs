@@ -880,7 +880,7 @@ fn opening_and_sending_personal_conversation_uses_live_page_fetch() {
 }
 
 #[test]
-fn attaching_a_personal_session_parks_its_page_once_and_a_failed_park_keeps_the_session() {
+fn attaching_a_personal_session_keeps_parking_its_page_while_no_notes_shows() {
     use std::sync::{Arc, Mutex};
     use xbabel_teams::teams_engine::session::Transport;
 
@@ -927,7 +927,8 @@ fn attaching_a_personal_session_parks_its_page_once_and_a_failed_park_keeps_the_
     hub.attach_live_teams_bridge(Box::new(bridge), rx);
     hub.open_hub(HubOpenMode::Interactive);
 
-    // The fake page answers the park without `parked: true`, as a page without «Notes» does.
+    // The fake page never answers `open: "notes"`. Live 2026-12-10 Teams reopened the last
+    // chat after a one-shot park, so the attach checks again, ~2 s apart, until «Notes» shows.
     let parks = || {
         evals
             .lock()
@@ -936,16 +937,17 @@ fn attaching_a_personal_session_parks_its_page_once_and_a_failed_park_keeps_the_
             .filter(|expr| expr.contains("\"48:notes\""))
             .count()
     };
-    let deadline = std::time::Instant::now() + Duration::from_secs(2);
+    let deadline = std::time::Instant::now() + Duration::from_secs(5);
     let mut applied = 0usize;
-    while (applied < 2 || parks() == 0) && std::time::Instant::now() < deadline {
+    while (applied < 2 || parks() < 2) && std::time::Instant::now() < deadline {
         applied += hub.pump_live_teams_events();
         std::thread::sleep(Duration::from_millis(5));
     }
-    std::thread::sleep(Duration::from_millis(50));
-    applied += hub.pump_live_teams_events();
 
-    assert_eq!(parks(), 1, "the Personal page is parked once on attach");
+    assert!(
+        parks() >= 2,
+        "the attach parks again while «Notes» does not show"
+    );
     assert_eq!(applied, 2, "a failed park sends no Session failure");
     let personal = personal_account_id(&hub);
     assert_eq!(
