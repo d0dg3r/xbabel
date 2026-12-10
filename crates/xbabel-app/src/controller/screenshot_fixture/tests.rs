@@ -98,3 +98,17 @@ fn chat_open_writes_nothing_to_the_config_or_the_store() {
         |hub| hub.attach_dev_fixtures(Some("chat-open"), NOW),
     );
 }
+
+#[test]
+fn chat_open_without_a_teams_org_account_attaches_nothing_and_keeps_the_launch_section() {
+    let config = HubConfig {
+        launch_section: xbabel_core::HubLaunchSection::Calls,
+        ..HubConfig::default()
+    };
+    let mut hub = hub_with(config);
+    chat_open(&mut hub);
+    assert_eq!(
+        (hub.section(), hub.open_thread().is_none()),
+        (HubSection::Calls, true)
+    );
+}
