@@ -290,11 +290,11 @@ impl XbabelHubView {
                             .child(entry.open_label),
                     )
             }))
-            .children(self.hub.shown_status_error().map(|err| {
+            .children(self.hub.shown_status_error().map(|sentence| {
                 div()
                     .text_xs()
                     .text_color(surface_rgba(error.color))
-                    .child(self.hub.settings_shown_message(err))
+                    .child(sentence)
             }))
             .when(!typing.is_empty(), |col| {
                 col.child(Self::shell_text(
@@ -453,7 +453,7 @@ impl XbabelHubView {
                 let avatar =
                     crate::ui_calendar::obsidian_avatar(crate::ui_calendar::ObsidianAvatarProps {
                         image: chip.image.as_deref(),
-                        initials: call_participant_monogram(&chip.display_name),
+                        initials: crate::surface::monogram(&chip.display_name),
                         shape: surface::AvatarShape::Circle,
                         size: px(18.),
                         text_size: px(9.),

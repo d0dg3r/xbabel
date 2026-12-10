@@ -1,0 +1,30 @@
+# 11: Personen form, address-book hint, and detail
+
+**What to build:** The new-**Person** form becomes a card with labelled fields and a visible **AddressBookSource** choice. When no enabled, writable **AddressBookSource** exists, `UserPlus` shows «Schalte unter Settings → Accounts ein Adressbuch ein» / «Switch on an address book under Settings → Accounts» with a control that opens **Settings** at the **Account**s area, instead of a form whose Save silently does nothing. [ADR-0028](../../../adr/0028-explicit-address-book-writes.md) is unchanged: a new **Person** is only written to the chosen source. The directory group label reads «Verzeichnis» / «Directory» in sentence case, and **DirectoryPerson** hits drop the **Account** label as secondary line. The **Person** detail reaches the list's level: header with avatar and name, reach-out actions as icon buttons, mail and phone as rows. The detail was not captured in the audit; derive it from [people](../../people/spec.md) and capture a screenshot while implementing.
+
+**Blocked by:** 01, 02
+
+**Status:** done
+
+**Touches:** `crates/xbabel-app/src/ui_people.rs`, `crates/xbabel-app/src/controller/people_list_view.rs` or a new sibling (`crates/xbabel-app/src/controller/people.rs` is frozen)
+
+- [x] **Hub** (new Person entry): with no enabled, writable **AddressBookSource**, the entry yields the localized hint and the **Settings** target; with one, it yields the form and its source choice.
+- [x] **Hub** (Settings jump): the hint's control selects **Settings** at the **Account**s area.
+- [x] **Hub** (directory hit): the secondary line is mail or phone, never the **Account** label.
+- [x] `crates/xbabel-app/src/ui_people.rs` renders the form card, the hint, the sentence-case group label, and the detail header with icon-button actions.
+- [x] A screenshot of the **Person** detail is attached to this ticket under Comments.
+- [x] The allowlist rows of ticket 02 for **Personen** are removed. (One row: `address_book.rs "AddressBookSource fehlt"`, now «Adressbuch fehlt». `copy_hub_3.rs "AddressBookSources ({count})"` is a **Settings** heading and stays for ticket 13.)
+- [x] `./scripts/check-agent-guardrails.sh` and `./scripts/quality-gate.sh` are green.
+
+## Done
+
+- View data: `HubController::personen_new_entry` / `open_personen_address_book_settings` in `crates/xbabel-app/src/controller/personen_new_entry.rs`; `personen_directory_secondary` in `crates/xbabel-app/src/controller/people_list_view.rs`; `person_detail_heading` / `person_detail_actions` / `person_detail_rows` / `person_detail_sources` / `person_detail_sources_heading` in `crates/xbabel-app/src/controller/person_detail_view.rs`; shared `obsidian_marked_icon_button` / `obsidian_text_button` in `crates/xbabel-app/src/ui_calendar/icon_button.rs`. Shell: `crates/xbabel-app/src/ui_people.rs`.
+- Tests: `new_person_entry_without_an_address_book_hints_at_settings_accounts`, `new_person_entry_with_a_switched_on_address_book_offers_the_form_and_its_source_choice`, `address_book_hint_control_opens_settings_at_the_accounts_area`, `personen_directory_hit_secondary_line_is_its_mail_not_the_account_label`, `person_detail_offers_each_reach_out_path_as_an_icon_button_with_a_tooltip`, `person_detail_lists_mail_then_phone_as_rows`, and the `ui_people.rs` wiring tests in `crates/xbabel-app/src/controller/people_tests/shell.rs`.
+- «Writable» means switched on: every **AddressBookSourceKind** accepts the ADR-0028 write, and the config carries no read-only flag. The form preselects the first switched-on source in the visible segmented control; Save still writes only to the chosen one.
+
+## Comments
+
+- Screenshot of the **Person** detail: not captured. The detail needs a selected **Person**; an isolated profile has none, and launching the GUI against the real Hub profile would touch live **Account**s. Capture it in the ticket 14 screenshot run.
+- Orchestrator: code merged into `feat/obsidian-craft-pass-2`; every code checkbox is green. Status is `ready-for-human` because the only open box is the **Person** detail screenshot, which needs a profile with at least one **Person** and must not run against live **Account**s without the user. Ticket 14's screenshot run covers the same screen; tick this box there.
+- Follow-up 11b (screenshot review): the first capture still showed «Person · Anna Beispiel · mail» as header, the dial-normalized phone, and the old source block as bare bold text. Fixed: the header is avatar + name (`person_detail_heading`; a participant's mail is already a row because opening the sheet ensures a **Person**); the phone row shows the number as the address book stores it; each **AddressBookSource** is a card under «Adressbücher» / «Address books» with hairline «Bearbeiten» / «Entfernen» or «+ Hinzufügen» buttons, a quiet note only when that source stores something other than the header and rows (people story 44), and the reconcile choice as a segmented control with a «Abgleichen» button; each reach-out icon button carries its **Provider** micro-icon (Teams «T», SIP «P»). `person_sheet_heading`, `person_sheet_title` and `personen_add_to_source_label` had no caller left and are gone. ADR-0028 writes are unchanged (same Hub calls per source). Tests: `person_detail_header_is_the_name_without_a_type_prefix_or_the_mail_row_again`, `person_detail_phone_row_shows_the_number_as_the_address_book_stores_it`, `person_detail_sip_call_carries_the_sip_provider_mark_so_it_differs_from_a_teams_call`, `person_detail_source_card_names_the_address_book_without_repeating_name_mail_or_phone`, `person_detail_offers_a_switched_on_address_book_without_the_person_as_a_card_to_add_to`, `person_detail_source_card_shows_its_own_fields_when_the_books_disagree`, `english_person_detail_titles_the_source_cards_address_books`, and three `person_detail_shell_*` wiring tests.
+- Screenshot of the **Person** detail (isolated screenshot profile, kept outside the repo): `/home/joe/Development/example-org/xbabel-worktrees/screenshot-profile/screenshots/11-person-detail-de-v2.png` and `/home/joe/Development/example-org/xbabel-worktrees/screenshot-profile/screenshots/11-person-detail-en-v2.png`.

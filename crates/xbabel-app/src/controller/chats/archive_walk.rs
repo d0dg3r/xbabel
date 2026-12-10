@@ -51,11 +51,21 @@ impl HubController {
                 }
                 provider.load_more_conversations()
             };
-            if let Err(message) = self.list_next_page(account_id, listed) {
-                errors.push(message);
+            if let Err(message) = self.list_next_page(account_id.clone(), listed) {
+                errors.push((account_id, message));
             }
         }
-        self.chat_error = errors.into_iter().next();
+        self.chat_error = None;
+        if let Some((account_id, message)) = errors.into_iter().next() {
+            self.show_inbox_page_error(account_id, message);
+        }
+    }
+
+    /// A failed older page is an inbox failure of that **Account**: the status line names
+    /// the **Provider** and keeps the raw text for the log.
+    fn show_inbox_page_error(&mut self, account_id: AccountId, message: String) {
+        self.status_error_origin.inbox = Some((account_id, message.clone()));
+        self.chat_error = Some(message);
     }
 
     /// One more older page for an Account. A gated page is silent.
@@ -191,7 +201,7 @@ impl HubController {
             Ok(rows) => rows,
             Err(err) => {
                 if !err.is_gated() {
-                    self.chat_error = Some(err.message);
+                    self.show_inbox_page_error(account_id.clone(), err.message);
                 }
                 self.archive_seen.remove(&account_id);
                 return;
@@ -319,8 +329,8 @@ impl HubController {
                     self.finish_archive_recheck(account_id, walked);
                 }
                 ArchiveWalkPurpose::NextPage => {
-                    let _ = self.list_next_page(account_id, Ok(walk.rows));
-                    self.note_failed_walk_page(walk.failed);
+                    let _ = self.list_next_page(account_id.clone(), Ok(walk.rows));
+                    self.note_failed_walk_page(account_id, walk.failed);
                 }
             }
         }
@@ -332,7 +342,7 @@ impl HubController {
         self.older_pages_pending.remove(&account_id);
         self.append_account_conversations(&account_id, walk.rows);
         if walk.failed.is_some() {
-            self.note_failed_walk_page(walk.failed);
+            self.note_failed_walk_page(account_id, walk.failed);
             return;
         }
         let _ = self
@@ -344,9 +354,9 @@ impl HubController {
     }
 
     /// A gated page is silent; any other failed page shows its error.
-    fn note_failed_walk_page(&mut self, failed: Option<ProviderError>) {
+    fn note_failed_walk_page(&mut self, account_id: AccountId, failed: Option<ProviderError>) {
         if let Some(err) = failed.filter(|err| !err.is_gated()) {
-            self.chat_error = Some(err.message);
+            self.show_inbox_page_error(account_id, err.message);
         }
     }
 

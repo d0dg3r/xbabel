@@ -53,3 +53,19 @@ fn resolve_avatar_source_falls_back_to_monogram_when_missing_or_empty() {
         AvatarSource::Monogram
     );
 }
+
+#[test]
+fn monogram_extracts_initials_with_fallback() {
+    assert_eq!(monogram("Jo Example"), "JM");
+    assert_eq!(monogram("  Ada   Lovelace Byron "), "AL");
+    assert_eq!(monogram("Ada"), "AD");
+    assert_eq!(monogram("a"), "A");
+    assert_eq!(monogram("   "), "?");
+    assert_eq!(monogram(""), "?");
+}
+
+#[test]
+fn shell_monogram_skips_dashes_and_marks_a_number_only_name() {
+    assert_eq!(monogram("TH - Ich"), "TI");
+    assert_eq!(monogram("+7 900 1234567"), "#");
+}

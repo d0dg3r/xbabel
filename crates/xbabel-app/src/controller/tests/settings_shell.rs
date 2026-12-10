@@ -1,0 +1,300 @@
+//! The **Settings** page shell files draw the controls and view data the Hub hands them.
+//! Source scans: whitespace is dropped first, so rustfmt line breaks do not matter.
+
+const PAGES: &str = include_str!("../../ui_settings/pages.rs");
+const SWITCH: &str = include_str!("../../ui_calendar/switch.rs");
+const BACKUP: &str = include_str!("../../ui_settings/backup.rs");
+const STUDIO: &str = include_str!("../../ui_settings/studio.rs");
+const STUDIO_CARDS: &str = include_str!("../../ui_settings/studio_cards.rs");
+const ACCOUNTS: &str = include_str!("../../ui_settings/accounts.rs");
+const WEEK: &str = include_str!("../../ui_calendar/week.rs");
+
+fn calls(source: &str, call: &str) -> bool {
+    let compact: String = source.split_whitespace().collect();
+    let call: String = call.split_whitespace().collect();
+    compact.contains(&call)
+}
+
+#[test]
+fn on_off_rows_on_the_settings_pages_draw_the_shared_switch() {
+    assert!(calls(PAGES, "self.obsidian_switch((id, 0usize), enabled,"));
+}
+
+#[test]
+fn transcription_per_account_rows_draw_the_shared_switch() {
+    assert!(calls(
+        PAGES,
+        "self.obsidian_switch((\"transcription-account\", index), allowed,"
+    ));
+}
+
+#[test]
+fn babelfish_opt_in_draws_the_shared_switch() {
+    assert!(calls(
+        STUDIO_CARDS,
+        "self.obsidian_switch(\"babelfish-toggle\", babelfish_enabled,"
+    ));
+}
+
+#[test]
+fn connected_chat_accounts_draw_the_shared_switch() {
+    assert!(calls(
+        STUDIO,
+        "self.obsidian_switch((\"chat-toggle\", idx), enabled,"
+    ));
+}
+
+#[test]
+fn shared_switch_draws_its_focus_ring_under_keyboard_focus() {
+    assert!(calls(
+        SWITCH,
+        "surface::switch_paint(state, surface::ControlInteraction::Focus)"
+    ));
+    assert!(calls(SWITCH, ".focus_visible(move |s|"));
+}
+
+#[test]
+fn device_check_and_refresh_devices_draw_as_buttons() {
+    assert!(calls(
+        PAGES,
+        "self.settings_action_button(\"hub-device-check\", button_label,"
+    ));
+    assert!(calls(
+        PAGES,
+        "self.settings_action_button(\"hub-call-devices-refresh\", refresh,"
+    ));
+}
+
+#[test]
+fn settings_detail_column_fills_up_to_the_card_measure() {
+    assert!(calls(
+        STUDIO,
+        "let card_measure = surface::settings_card_measure();"
+    ));
+    assert!(calls(
+        STUDIO,
+        ".max_w(surface::shell_geometry_px(card_measure.max_measure_px))"
+    ));
+}
+
+#[test]
+fn settings_page_cards_fill_the_measured_column() {
+    assert!(calls(
+        PAGES,
+        "fn settings_page_card(&self) -> Div { v_flex() .w_full()"
+    ));
+    let compact: String = PAGES.split_whitespace().collect();
+    assert_eq!(compact.matches("self.settings_page_card()").count(), 5);
+}
+
+#[test]
+fn babelfish_target_draws_the_interface_language_choice() {
+    assert!(calls(
+        STUDIO_CARDS,
+        "self.hub.babelfish_translate_target_choices()"
+    ));
+    assert!(calls(
+        STUDIO_CARDS,
+        "this.hub.set_babelfish_translate_target(language)"
+    ));
+}
+
+#[test]
+fn backup_page_labels_use_the_shared_label_step() {
+    assert!(calls(
+        STUDIO,
+        "self.hub_backup_page(identified, &filled_gold, cx)"
+    ));
+    for field in [
+        "HubBackupName",
+        "HubBackupPassphrase",
+        "HubBackupPassphraseAgain",
+        "HubBackupPath",
+    ] {
+        assert!(
+            calls(
+                BACKUP,
+                &format!("self.hub_backup_field_label(identified, SettingsField::{field}")
+            ),
+            "{field}"
+        );
+    }
+    assert!(calls(
+        BACKUP,
+        ".text_size(px(f32::from(self.step_size(surface::ShellStep::Meta))))"
+    ));
+}
+
+#[test]
+fn storage_line_draws_from_the_hub_on_the_backup_page() {
+    assert!(calls(
+        BACKUP,
+        "self.hub.settings_storage_line(&self.paths.config_file, &self.paths.sqlite_db)"
+    ));
+}
+
+#[test]
+fn work_quiet_hours_row_draws_the_shared_switch_with_the_hub_window() {
+    assert!(calls(
+        STUDIO_CARDS,
+        "self.obsidian_switch(\"qh-work-toggle\", work_qh.enabled, work_window,"
+    ));
+    assert!(calls(
+        STUDIO_CARDS,
+        "self.hub.settings_quiet_hours_window(ContextKind::Work)"
+    ));
+}
+
+#[test]
+fn personal_quiet_hours_row_draws_the_shared_switch_with_the_hub_window() {
+    assert!(calls(
+        STUDIO_CARDS,
+        "self.obsidian_switch(\"qh-pers-toggle\", pers_qh.enabled, personal_window,"
+    ));
+    assert!(calls(
+        STUDIO_CARDS,
+        "self.hub.settings_quiet_hours_window(ContextKind::Personal)"
+    ));
+}
+
+#[test]
+fn all_calendars_rows_draw_the_shared_switch() {
+    assert!(calls(
+        STUDIO,
+        "self.obsidian_switch((\"src-toggle\", idx), src.enabled, src.name.clone(),"
+    ));
+}
+
+#[test]
+fn account_card_calendar_rows_draw_the_shared_switch() {
+    assert!(calls(
+        ACCOUNTS,
+        "self.obsidian_switch((\"detail-src-toggle\", idx), source.enabled, source.name.clone(),"
+    ));
+}
+
+#[test]
+fn account_card_draws_each_capability_as_a_chip() {
+    assert!(calls(
+        ACCOUNTS,
+        ".children(detail.capability_tags.iter().map(|tag| self.account_capability_chip(tag)"
+    ));
+}
+
+#[test]
+fn account_card_server_url_stays_on_one_truncated_line() {
+    assert!(calls(
+        ACCOUNTS,
+        ".id(\"settings-account-identity\") .w_full() .min_w_0() .truncate()"
+    ));
+}
+
+#[test]
+fn account_list_row_identity_stays_on_one_truncated_line() {
+    assert!(calls(
+        ACCOUNTS,
+        ".min_w_0() .truncate() .font_family(meta.family) .font_weight(FontWeight(f32::from(meta.weight))) .text_size(px(f32::from(meta.size_px))) .text_color(Self::settings_rgba(meta.color)) .child(account.identity.clone())"
+    ));
+}
+
+#[test]
+fn all_calendars_card_draws_its_hub_heading() {
+    assert!(calls(
+        STUDIO,
+        ".child(self.hub.settings_field_label(SettingsField::AccountRemove)"
+    ));
+}
+
+#[test]
+fn account_card_and_week_sidebar_draw_the_same_calendar_sources_heading() {
+    assert!(calls(
+        ACCOUNTS,
+        ".settings_calendar_sources_heading(detail.calendar_sources.len()"
+    ));
+    assert!(calls(
+        WEEK,
+        ".settings_calendar_sources_heading(stage.sources.len()"
+    ));
+}
+
+#[test]
+fn account_detail_draws_the_hub_subtitle() {
+    assert!(calls(ACCOUNTS, ".child(detail.subtitle())"));
+}
+
+#[test]
+fn teams_sessions_row_draws_the_hub_label() {
+    assert!(calls(
+        STUDIO,
+        ".child(self.hub.settings_teams_session_label(&spec.account_id, &mode_txt))"
+    ));
+}
+
+#[test]
+fn account_card_draws_the_hub_error_sentence() {
+    assert!(calls(
+        ACCOUNTS,
+        "if let Some(banner) = detail.error_banner.clone()"
+    ));
+    assert!(calls(
+        ACCOUNTS,
+        ".child(div().flex_1().min_w_0().child(banner"
+    ));
+}
+
+#[test]
+fn teams_sessions_row_draws_the_hub_stop_verb() {
+    assert!(calls(
+        STUDIO,
+        "(\"teams-stop\", idx), self.hub.settings_stop_action(),"
+    ));
+}
+
+#[test]
+fn teams_sessions_row_draws_the_hub_status_sentence() {
+    assert!(calls(
+        STUDIO,
+        "None => self.hub.settings_teams_session_status(&spec.account_id)"
+    ));
+}
+
+#[test]
+fn settings_heading_and_navigation_draw_the_hub_area_names() {
+    assert!(calls(STUDIO, "for entry in self.hub.settings_areas() {"));
+    assert!(calls(
+        STUDIO,
+        ".find(|entry| entry.area == selected) .map(|entry| entry.name)"
+    ));
+    assert!(calls(
+        STUDIO,
+        ".child(self.settings_page_header(selected_name))"
+    ));
+}
+
+#[test]
+fn teams_sessions_row_wraps_its_actions_below_the_label() {
+    assert!(calls(
+        STUDIO,
+        "v_flex() .gap_2() .p_2() .rounded_md() .bg(Self::settings_rgba(surface::settings_card())) .child( v_flex() .gap_1()"
+    ));
+    assert!(calls(
+        STUDIO,
+        ".child( h_flex() .flex_wrap() .gap_2() .items_center() .child(self.settings_action_button( (\"teams-vis\", idx),"
+    ));
+}
+
+#[test]
+fn teams_session_notices_on_the_accounts_page_come_from_the_hub_catalog() {
+    assert!(calls(
+        STUDIO,
+        "Some(TeamsLaunchMode::Visible) => { this.hub.settings_teams_window_shown() }"
+    ));
+    assert!(calls(
+        STUDIO,
+        "_ => this.hub.settings_teams_window_failed(),"
+    ));
+    assert!(calls(
+        STUDIO,
+        "Some(onboarding_notice(this.hub.settings_teams_session_stopped(), false));"
+    ));
+}

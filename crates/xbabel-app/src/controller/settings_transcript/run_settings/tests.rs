@@ -94,12 +94,12 @@ fn a_cuda_build_without_a_gpu_says_keine_gpu() {
 }
 
 #[test]
-fn a_build_without_cuda_says_build_ohne_gpu() {
+fn a_build_without_cuda_says_ohne_gpu_gebaut_in_german() {
     let hub = hub_on(StandInComputer {
         cuda: false,
         ..cuda_with_gpu()
     });
-    assert_eq!(hub.transcript_gpu_line(), "Build ohne GPU");
+    assert_eq!(hub.transcript_gpu_line(), "Ohne GPU-Unterstützung gebaut");
 }
 
 #[test]

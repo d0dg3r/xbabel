@@ -532,6 +532,18 @@ fn adding_a_today_news_feed_normalizes_url_assigns_context_and_persists() {
 }
 
 #[test]
+fn german_empty_news_state_names_news_feeds_in_plain_words() {
+    let store = SqliteHubStore::open_in_memory().expect("open store");
+    let mut hub = HubController::boot(HubConfig::default(), Box::new(store)).expect("boot");
+    hub.resolve_interface_language("de");
+
+    assert_eq!(
+        hub.today_news_empty_no_feeds(),
+        "Noch keine News-Feeds abonniert"
+    );
+}
+
+#[test]
 fn today_news_labels_are_localized_without_eszett() {
     let store = SqliteHubStore::open_in_memory().expect("open store");
     let mut hub = HubController::boot(HubConfig::default(), Box::new(store)).expect("boot");
@@ -770,6 +782,7 @@ fn news_sync_isolates_failing_feed_with_diagnostic_event() {
         diag_lines
             .iter()
             .any(|line| line.contains("news_feed_sync_failed")
+                && line.contains("News feed sync failed")
                 && line.contains("broken.example.com")),
         "expected diagnostic event for failing feed, got: {diag_lines:?}"
     );

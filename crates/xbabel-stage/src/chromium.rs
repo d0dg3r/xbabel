@@ -125,7 +125,7 @@ impl ChromiumStageController {
     ) -> Result<(), ProviderError> {
         if matches!(effective_stage_route(link.platform), StageRoute::NativeCall) {
             return Err(ProviderError::new(
-                "SIP/NativeCall wird noch nicht über die Embedded MeetingStage geöffnet",
+                "SIP-Anrufe öffnen sich noch nicht im Meeting-Fenster",
             ));
         }
 
@@ -218,7 +218,7 @@ impl MeetingStageController for ChromiumStageController {
     ) -> Result<(), ProviderError> {
         if matches!(effective_stage_route(link.platform), StageRoute::NativeCall) {
             return Err(ProviderError::new(
-                "SIP/NativeCall wird noch nicht über die Embedded MeetingStage geöffnet",
+                "SIP-Anrufe öffnen sich noch nicht im Meeting-Fenster",
             ));
         }
         self.navigate_port(debug_port, &link.url)?;
@@ -246,7 +246,7 @@ impl MeetingStageController for ChromiumStageController {
             .running
             .as_ref()
             .map(|stage| stage.debug_port)
-            .ok_or_else(|| ProviderError::new("Keine aktive MeetingStage zum Stummschalten"))?;
+            .ok_or_else(|| ProviderError::new("Kein offenes Meeting-Fenster zum Stummschalten"))?;
         let target = wait_for_page_target(port, Duration::from_secs(2))?;
         cdp_toggle_mute(&target.web_socket_debugger_url)
     }

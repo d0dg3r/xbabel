@@ -148,6 +148,7 @@ impl XbabelHubView {
 
         let overview_card = v_flex()
             .id("settings-news-feeds-overview")
+            .w_full()
             .p_4()
             .rounded_lg()
             .bg(card_bg)
@@ -197,6 +198,7 @@ impl XbabelHubView {
 
         let form_card = v_flex()
             .id("settings-news-feeds-form")
+            .w_full()
             .p_4()
             .rounded_lg()
             .bg(card_bg)
@@ -333,6 +335,7 @@ impl XbabelHubView {
 
         let mut list_card = v_flex()
             .id("settings-news-feeds-list")
+            .w_full()
             .p_4()
             .rounded_lg()
             .bg(card_bg)

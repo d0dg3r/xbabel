@@ -1,7 +1,7 @@
 use super::*;
 
 #[test]
-fn chats_and_groups_keep_separate_triage_and_channels_keep_a_filter_without_triage() {
+fn chats_groups_and_channels_each_keep_their_own_triage_and_filter() {
     let work = AccountId("teams:org:1".into());
     let config = HubConfig {
         accounts: vec![AccountConfig {
@@ -100,10 +100,10 @@ fn chats_and_groups_keep_separate_triage_and_channels_keep_a_filter_without_tria
     );
 
     hub.set_section(HubSection::Channels);
-    assert!(!hub.list_shows_triage());
+    assert!(hub.list_shows_triage());
     assert_eq!(hub.chat_filter_query(), "");
     hub.set_chat_filter_query("ops");
-    hub.set_chat_triage_tab(ChatTriageTab::Mentions);
+    hub.set_chat_triage_tab(ChatTriageTab::Unread);
     assert_eq!(
         hub.channel_list_rows()
             .into_iter()
@@ -129,9 +129,9 @@ fn chats_and_groups_keep_separate_triage_and_channels_keep_a_filter_without_tria
     assert_eq!(hub.chat_triage_tab(), ChatTriageTab::Mentions);
 
     hub.set_section(HubSection::Channels);
-    assert!(!hub.list_shows_triage());
+    assert!(hub.list_shows_triage());
     assert_eq!(hub.chat_filter_query(), "ops");
-    assert_eq!(hub.chat_triage_tab(), ChatTriageTab::All);
+    assert_eq!(hub.chat_triage_tab(), ChatTriageTab::Unread);
 }
 
 #[test]

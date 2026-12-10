@@ -131,8 +131,10 @@ impl HubController {
     /// MeetingStage mute without a running stage.
     pub fn settings_stage_mute_without_stage(&self) -> String {
         match self.interface_language {
-            InterfaceLanguage::German => "Keine aktive MeetingStage zum Stummschalten".to_string(),
-            InterfaceLanguage::English => "No active MeetingStage to mute".to_string(),
+            InterfaceLanguage::German => {
+                "Kein offenes Meeting-Fenster zum Stummschalten".to_string()
+            }
+            InterfaceLanguage::English => "No open meeting window to mute".to_string(),
         }
     }
 
@@ -152,10 +154,10 @@ impl HubController {
     pub fn settings_stage_native_call_unsupported(&self) -> String {
         match self.interface_language {
             InterfaceLanguage::German => {
-                "SIP/NativeCall wird noch nicht über die Embedded MeetingStage geöffnet".to_string()
+                "SIP-Anrufe öffnen sich noch nicht im Meeting-Fenster".to_string()
             }
             InterfaceLanguage::English => {
-                "SIP/NativeCall is not opened in the embedded MeetingStage yet".to_string()
+                "SIP calls do not open in the meeting window yet".to_string()
             }
         }
     }
@@ -177,10 +179,10 @@ impl HubController {
     pub fn settings_stage_borrowed_session_unsupported(&self) -> String {
         match self.interface_language {
             InterfaceLanguage::German => {
-                "Laufende Session kann nicht als MeetingStage gezeigt werden".to_string()
+                "Die laufende Session kann nicht im Meeting-Fenster gezeigt werden".to_string()
             }
             InterfaceLanguage::English => {
-                "The running Session cannot be shown as a MeetingStage".to_string()
+                "The running session cannot be shown in the meeting window".to_string()
             }
         }
     }

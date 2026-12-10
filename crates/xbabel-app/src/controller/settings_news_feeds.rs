@@ -85,7 +85,7 @@ impl HubController {
         {
             return Err(StoreError::new(match self.interface_language {
                 InterfaceLanguage::German => "Dieser News-Feed ist bereits vorhanden.",
-                InterfaceLanguage::English => "This NewsFeed is already configured.",
+                InterfaceLanguage::English => "This news feed is already configured.",
             }));
         }
         let feed = NewsFeedConfig {
@@ -118,12 +118,12 @@ impl HubController {
         {
             return Err(StoreError::new(match self.interface_language {
                 InterfaceLanguage::German => "Dieser News-Feed ist bereits vorhanden.",
-                InterfaceLanguage::English => "This NewsFeed is already configured.",
+                InterfaceLanguage::English => "This news feed is already configured.",
             }));
         }
         let missing = match self.interface_language {
             InterfaceLanguage::German => format!("News-Feed {feed_id} nicht gefunden."),
-            InterfaceLanguage::English => format!("NewsFeed {feed_id} not found."),
+            InterfaceLanguage::English => format!("News feed {feed_id} not found."),
         };
         let feed = self
             .config
@@ -147,7 +147,7 @@ impl HubController {
     ) -> Result<(), StoreError> {
         let missing = match self.interface_language {
             InterfaceLanguage::German => format!("News-Feed {feed_id} nicht gefunden."),
-            InterfaceLanguage::English => format!("NewsFeed {feed_id} not found."),
+            InterfaceLanguage::English => format!("News feed {feed_id} not found."),
         };
         let feed = self
             .config
@@ -165,7 +165,7 @@ impl HubController {
     pub fn delete_news_feed(&mut self, feed_id: &str) -> Result<(), StoreError> {
         let missing = match self.interface_language {
             InterfaceLanguage::German => format!("News-Feed {feed_id} nicht gefunden."),
-            InterfaceLanguage::English => format!("NewsFeed {feed_id} not found."),
+            InterfaceLanguage::English => format!("News feed {feed_id} not found."),
         };
         let pos = self
             .config
@@ -256,8 +256,8 @@ impl HubController {
                 overview_subtitle: "Manage RSS 2.0 and Atom 1.0 sources for Today",
                 refresh_now: "Refresh now",
                 refresh_requested: "Refresh requested",
-                add_heading: "Add NewsFeed",
-                edit_heading: "Edit NewsFeed",
+                add_heading: "Add news feed",
+                edit_heading: "Edit news feed",
                 url_label: "Feed URL",
                 url_placeholder: "https://example.com/rss.xml",
                 title_label: "Title (optional)",
@@ -268,15 +268,15 @@ impl HubController {
                 add_button: "Add feed",
                 save_button: "Save changes",
                 cancel_button: "Cancel",
-                list_heading: "Configured NewsFeeds",
-                empty_list: "No NewsFeeds configured yet.",
+                list_heading: "Configured news feeds",
+                empty_list: "No news feeds configured yet.",
                 edit_button: "Edit",
                 delete_button: "Delete",
                 enabled_label: "Enabled",
                 disabled_label: "Disabled",
-                added_notice: "NewsFeed added.",
-                updated_notice: "NewsFeed updated.",
-                deleted_notice: "NewsFeed deleted.",
+                added_notice: "News feed added.",
+                updated_notice: "News feed updated.",
+                deleted_notice: "News feed deleted.",
             },
         }
     }

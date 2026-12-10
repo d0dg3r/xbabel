@@ -1,4 +1,4 @@
-//! «Jitsi immer in der MeetingStage öffnen» skips the native Jitsi **Call** path
+//! «Jitsi immer im Meeting-Fenster öffnen» skips the native Jitsi **Call** path
 //! (ticket jitsi-native-call 06).
 
 use super::jitsi_pasted_link::pasting_with;
@@ -117,12 +117,12 @@ fn the_devices_page_offers_the_setting_with_german_and_english_labels() {
     assert_eq!(
         p.hub
             .settings_field_label(SettingsField::JitsiAlwaysMeetingStage),
-        "Jitsi immer in der MeetingStage öffnen"
+        "Jitsi immer im Meeting-Fenster öffnen"
     );
     p.hub.resolve_interface_language("en");
     assert_eq!(
         p.hub
             .settings_field_label(SettingsField::JitsiAlwaysMeetingStage),
-        "Always open Jitsi in the MeetingStage"
+        "Always open Jitsi in the meeting window"
     );
 }

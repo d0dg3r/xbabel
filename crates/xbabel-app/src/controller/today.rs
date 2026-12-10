@@ -356,10 +356,11 @@ impl HubController {
             .map(|chat| {
                 let provider = self.provider_of_account(&chat.account_id);
                 let provider_micro_icon = crate::surface::provider_micro_icon(&provider);
+                let title = self.conversation_row_title(chat);
                 TodayUnreadRow {
                     conversation_id: chat.id.clone(),
-                    title: chat.title.clone(),
-                    initials: super::frame::initials_from_name(&chat.title),
+                    initials: crate::surface::monogram(&title),
+                    title,
                     image: self.resolve_conversation_image(chat),
                     provider_badge: provider_micro_icon.code,
                     provider_micro_icon,

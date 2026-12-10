@@ -638,7 +638,7 @@ fn groups_list_keeps_group_and_meeting_chat_only() {
 }
 
 #[test]
-fn channels_list_shows_title_account_badge_latest_line_and_unread() {
+fn channels_list_shows_title_latest_line_and_unread() {
     let work = AccountId("work".into());
     let personal = AccountId("personal".into());
     let config = HubConfig {
@@ -680,26 +680,14 @@ fn channels_list_shows_title_account_badge_latest_line_and_unread() {
     });
     hub.set_context_filter(ContextFilter::Work);
 
-    let shown: Vec<(String, String, String, u32)> = hub
+    let shown: Vec<(String, String, u32)> = hub
         .channel_list_rows()
         .into_iter()
-        .map(|row| {
-            (
-                row.title,
-                row.account_badge,
-                row.latest_line,
-                row.unread_count,
-            )
-        })
+        .map(|row| (row.title, row.latest_line, row.unread_count))
         .collect();
     assert_eq!(
         shown,
-        vec![(
-            "Ops".to_string(),
-            "Arbeit".to_string(),
-            "Deploy landed".to_string(),
-            4
-        )]
+        vec![("Ops".to_string(), "Deploy landed".to_string(), 4)]
     );
 }
 

@@ -32,7 +32,7 @@ fn hub_audio_popover_defaults_to_auto_deepfilternet_and_switches_low_and_off_mus
     assert_eq!(popover_de.noise_options[1].mode, NoiseSuppression::Low);
     assert!(!popover_de.noise_options[1].selected);
     assert_eq!(popover_de.noise_options[2].mode, NoiseSuppression::Off);
-    assert_eq!(popover_de.noise_options[2].label, "Off (Musikmodus)");
+    assert_eq!(popover_de.noise_options[2].label, "Aus (Musikmodus)");
     assert!(!popover_de.noise_options[2].selected);
 
     hub.set_interface_language(InterfaceLanguage::English)
@@ -858,7 +858,7 @@ fn pro_stream_groups_consecutive_same_author_messages() {
 
     assert!(stream[2].from_self);
     assert!(!stream[2].grouped);
-    assert_eq!(stream[2].author_label, "Joe Meier");
+    assert_eq!(stream[2].author_label, "Du");
     assert_eq!(stream[2].initials, "JM");
 
     assert!(stream[3].from_self);

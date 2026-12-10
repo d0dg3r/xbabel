@@ -25,6 +25,28 @@ pub fn resolve_avatar_source(image: Option<&str>) -> AvatarSource {
     AvatarSource::Monogram
 }
 
+/// The one monogram rule for every avatar: initials from the first two words, and dashes,
+/// digits, and symbols never count as a word. A name with digits but no letter (a phone
+/// number) shows «#»; a name with neither shows «?».
+pub fn monogram(name: &str) -> String {
+    let words: Vec<Vec<char>> = name
+        .split_whitespace()
+        .map(|word| {
+            word.chars()
+                .filter(|c| c.is_alphabetic())
+                .collect::<Vec<_>>()
+        })
+        .filter(|letters| !letters.is_empty())
+        .collect();
+    let initials: String = match words.as_slice() {
+        [] if name.chars().any(|c| c.is_ascii_digit()) => return "#".to_string(),
+        [] => return "?".to_string(),
+        [only] => only.iter().take(2).collect(),
+        [first, second, ..] => [first[0], second[0]].iter().collect(),
+    };
+    initials.to_uppercase()
+}
+
 /// Shape of an Obsidian Craft avatar or team/channel logo.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum AvatarShape {

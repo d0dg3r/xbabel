@@ -103,18 +103,12 @@ impl XbabelHubView {
             .find(|entry| entry.area == selected)
             .map(|entry| entry.name)
             .unwrap_or_default();
-        let hub_backups = self.hub.hub_backups();
-        let hub_backup_seal = self.hub.hub_backup_seal_label();
-        let hub_backup_delete = self.hub.hub_backup_delete_label();
-        let hub_backup_save = self.hub.hub_backup_save_aside_label();
-        let hub_backup_import = self.hub.hub_backup_import_label();
-        let hub_backup_restore = self.hub.hub_backup_restore_label();
-        let hub_backup_studio = self.hub.settings_hub_backup_studio_cards();
         let identified = self.hub.selected_settings_field();
         let search_hits = self.hub.settings_search_hits();
         let search_empty = self.hub.settings_search_empty_result();
         let filled_gold = std::cell::Cell::new(false);
         let obsidian = surface::settings_obsidian_surface();
+        let card_measure = surface::settings_card_measure();
         let mut areas = v_flex()
             .id("settings-area-navigation")
             .w(px(224.))
@@ -260,7 +254,7 @@ impl XbabelHubView {
             .gap_4()
             .px(px(28.))
             .py(px(24.))
-            .max_w(px(820.))
+            .max_w(surface::shell_geometry_px(card_measure.max_measure_px))
             .when(selected == SettingsArea::Accounts, |column| {
                 if let Some(detail) = self.render_settings_account_detail(&filled_gold, cx) {
                     column.child(detail)
@@ -269,312 +263,7 @@ impl XbabelHubView {
                 }
             })
             .when(selected == SettingsArea::HubBackup, |column| {
-                let pending = self.hub.hub_backup_accounts_that_will_disappear();
-                let backup_create_commits = pending.is_none();
-                let _ = surface::settings_hub_backup_studio_actions();
-                let seal = hub_backup_studio
-                    .first()
-                    .cloned()
-                    .unwrap_or(SettingsStudioCard {
-                        title: String::new(),
-                        subtitle: None,
-                        fields: Vec::new(),
-                    });
-                let list = hub_backup_studio.get(1).cloned().unwrap_or(SettingsStudioCard {
-                    title: String::new(),
-                    subtitle: None,
-                    fields: Vec::new(),
-                });
-                column
-                    .child(
-                        v_flex()
-                            .p_4()
-                            .rounded_lg()
-                            .w_full()
-                            .bg(Self::settings_rgba(surface::settings_card()))
-                            .border_1()
-                            .border_color(Self::settings_rgba(
-    surface::settings_obsidian_surface().border_default,
-))
-                            .gap_3()
-                            .child(
-                                div()
-                                    .font_family(surface::settings_body().family)
-                                    .font_weight(FontWeight(f32::from(
-                                        surface::settings_body().weight,
-                                    )))
-                                    .text_size(px(f32::from(self.step_size(surface::ShellStep::Body))))
-                                    .text_color(Self::settings_rgba(surface::settings_body().color))
-                                    .child(seal.title),
-                            )
-                            .when_some(seal.subtitle, |card, subtitle| {
-                                card.child(
-                                    div()
-                                        .font_family(surface::settings_meta().family)
-                                        .font_weight(FontWeight(f32::from(
-                                            surface::settings_meta().weight,
-                                        )))
-                                        .text_size(px(f32::from(self.step_size(surface::ShellStep::Meta))))
-                                        .text_color(Self::settings_rgba(
-                                            surface::settings_meta().color,
-                                        ))
-                                        .child(subtitle),
-                                )
-                            })
-                            .child(
-                                v_flex()
-                                    .gap_3()
-                                    .child(
-                                        v_flex()
-                                            .gap_1()
-                                            .child(
-                                                div()
-                                                    .when(
-                                                        identified
-                                                            == Some(SettingsField::HubBackupName),
-                                                        Self::tint_identified,
-                                                    )
-                                                    .id("settings-field-hub-backup-name")
-                                                    .child(self.hub.settings_field_label(
-                                                        SettingsField::HubBackupName,
-                                                    )),
-                                            )
-                                            .child(Input::new(&self.hub_backup_name_input)),
-                                    )
-                                    .child(
-                                        h_flex()
-                                            .gap_3()
-                                            .child(
-                                                v_flex()
-                                                    .flex_1()
-                                                    .gap_1()
-                                                    .child(
-                                                        div()
-                                                            .when(
-                                                                identified
-                                                                    == Some(
-                                                                        SettingsField::HubBackupPassphrase,
-                                                                    ),
-                                                                Self::tint_identified,
-                                                            )
-                                                            .id("settings-field-hub-backup-passphrase")
-                                                            .child(self.hub.settings_field_label(
-                                                                SettingsField::HubBackupPassphrase,
-                                                            )),
-                                                    )
-                                                    .child(
-                                                        Input::new(
-                                                            &self.hub_backup_passphrase_input,
-                                                        )
-                                                        .mask_toggle(),
-                                                    ),
-                                            )
-                                            .child(
-                                                v_flex()
-                                                    .flex_1()
-                                                    .gap_1()
-                                                    .child(
-                                                        div()
-                                                            .when(
-                                                                identified
-                                                                    == Some(
-                                                                        SettingsField::HubBackupPassphraseAgain,
-                                                                    ),
-                                                                Self::tint_identified,
-                                                            )
-                                                            .id(
-                                                                "settings-field-hub-backup-passphrase-again",
-                                                            )
-                                                            .child(self.hub.settings_field_label(
-                                                                SettingsField::HubBackupPassphraseAgain,
-                                                            )),
-                                                    )
-                                                    .child(
-                                                        Input::new(
-                                                            &self.hub_backup_passphrase_again_input,
-                                                        )
-                                                        .mask_toggle(),
-                                                    ),
-                                            ),
-                                    ),
-                            )
-                            .child(
-                                h_flex().justify_end().child(self.settings_action_button(
-                                    "hub-backup-create",
-                                    hub_backup_seal,
-                                    backup_create_commits,
-                                    &filled_gold,
-                                    |this, window, cx| {
-                                        this.create_hub_backup_from_fields(window, cx)
-                                    },
-                                    cx,
-                                )),
-                            ),
-                    )
-                    .child(
-                        v_flex()
-                            .p_4()
-                            .rounded_lg()
-                            .w_full()
-                            .bg(Self::settings_rgba(surface::settings_card()))
-                            .border_1()
-                            .border_color(Self::settings_rgba(
-    surface::settings_obsidian_surface().border_default,
-))
-                            .gap_3()
-                            .child(
-                                h_flex()
-                                    .items_center()
-                                    .justify_between()
-                                    .child(
-                                        div()
-                                            .font_family(surface::settings_body().family)
-                                            .font_weight(FontWeight(f32::from(
-                                                surface::settings_body().weight,
-                                            )))
-                                            .text_size(px(f32::from(
-                                                self.step_size(surface::ShellStep::Body),
-                                            )))
-                                            .text_color(Self::settings_rgba(
-                                                surface::settings_body().color,
-                                            ))
-                                            .child(list.title),
-                                    )
-                                    .child(self.settings_action_button(
-                                        "hub-backup-import-file",
-                                        hub_backup_import,
-                                        false,
-                                        &filled_gold,
-                                        |this, _, cx| this.import_hub_backup_file(cx),
-                                        cx,
-                                    )),
-                            )
-                            .child(
-                                h_flex()
-                                    .gap_3()
-                                    .child(
-                                        v_flex()
-                                            .flex_1()
-                                            .gap_1()
-                                            .child(
-                                                div()
-                                                    .when(
-                                                        identified
-                                                            == Some(SettingsField::HubBackupPath),
-                                                        Self::tint_identified,
-                                                    )
-                                                    .id("settings-field-hub-backup-path")
-                                                    .child(self.hub.settings_field_label(
-                                                        SettingsField::HubBackupPath,
-                                                    )),
-                                            )
-                                            .child(Input::new(&self.hub_backup_path_input)),
-                                    )
-                                    .child(
-                                        v_flex()
-                                            .flex_1()
-                                            .gap_1()
-                                            .child(
-                                                div()
-                                                    .when(
-                                                        identified
-                                                            == Some(
-                                                                SettingsField::HubBackupPassphrase,
-                                                            ),
-                                                        Self::tint_identified,
-                                                    )
-                                                    .id("settings-field-hub-backup-import-passphrase")
-                                                    .child(self.hub.settings_field_label(
-                                                        SettingsField::HubBackupPassphrase,
-                                                    )),
-                                            )
-                                            .child(
-                                                Input::new(&self.hub_backup_import_passphrase_input)
-                                                    .mask_toggle(),
-                                            ),
-                                    ),
-                            )
-                            .children(hub_backups.into_iter().enumerate().map(|(index, name)| {
-                                let delete_name = name.clone();
-                                let save_name = name.clone();
-                                let restore_name = name.clone();
-                                h_flex()
-                                    .gap_2()
-                                    .items_center()
-                                    .child(
-                                        div()
-                                            .flex_1()
-                                            .font_family(surface::settings_body().family)
-                                            .font_weight(FontWeight(f32::from(
-                                                surface::settings_body().weight,
-                                            )))
-                                            .text_size(px(f32::from(
-                                                self.step_size(surface::ShellStep::Body),
-                                            )))
-                                            .text_color(Self::settings_rgba(
-                                                surface::settings_body().color,
-                                            ))
-                                            .child(name),
-                                    )
-                                    .child(self.settings_action_button(
-                                        ("hub-backup-import", index),
-                                        hub_backup_restore,
-                                        false,
-                                        &filled_gold,
-                                        move |this, _, cx| {
-                                            this.import_listed_hub_backup(&restore_name, cx)
-                                        },
-                                        cx,
-                                    ))
-                                    .child(self.settings_action_button(
-                                        ("hub-backup-save", index),
-                                        hub_backup_save,
-                                        false,
-                                        &filled_gold,
-                                        move |this, _, cx| {
-                                            this.save_listed_hub_backup(&save_name, cx)
-                                        },
-                                        cx,
-                                    ))
-                                    .child(self.settings_action_button(
-                                        ("hub-backup-delete", index),
-                                        hub_backup_delete,
-                                        false,
-                                        &filled_gold,
-                                        move |this, _, cx| {
-                                            this.delete_listed_hub_backup(&delete_name, cx)
-                                        },
-                                        cx,
-                                    ))
-                            })),
-                    )
-                    .when_some(pending, |column, names| {
-                        column
-                            .child(self.settings_status_line(
-                                self.hub.hub_backup_replace_warning(&names),
-                                surface::SettingsStatus::Warning,
-                            ))
-                            .child(self.settings_action_button(
-                                "hub-backup-confirm",
-                                self.hub.settings_field_label(SettingsField::HubBackupConfirm),
-                                true,
-                                &filled_gold,
-                                |this, _, cx| this.confirm_hub_backup_replace(cx),
-                                cx,
-                            ))
-                            .child(self.settings_action_button(
-                                "hub-backup-cancel",
-                                self.hub.settings_field_label(SettingsField::HubBackupCancel),
-                                false,
-                                &filled_gold,
-                                |this, _, cx| {
-                                    this.hub.cancel_hub_backup_import();
-                                    this.onboarding_status = None;
-                                    cx.notify();
-                                },
-                                cx,
-                            ))
-                    })
+                column.child(self.hub_backup_page(identified, &filled_gold, cx))
             })
             .when(show_connect, |column| {
                 column.child(self.render_settings_onboarding_form(&filled_gold, cx))
@@ -608,14 +297,15 @@ impl XbabelHubView {
                                     .p_2()
                                     .rounded_md()
                                     .bg(Self::settings_rgba(surface::settings_card()))
-                                    .child(div().font_family(surface::settings_body().family).font_weight(FontWeight(f32::from(surface::settings_body().weight))).text_size(px(f32::from(self.step_size(surface::ShellStep::Body)))).text_color(Self::settings_rgba(surface::settings_body().color)).child(label))
+                                    .child(div().font_family(surface::settings_body().family).font_weight(FontWeight(f32::from(surface::settings_body().weight))).text_size(px(f32::from(self.step_size(surface::ShellStep::Body)))).text_color(Self::settings_rgba(surface::settings_body().color)).child(label.clone()))
                                     .child(
                                         h_flex()
                                             .gap_2()
-                                            .child(self.settings_choice_button(
+                                            .items_center()
+                                            .child(self.obsidian_switch(
                                                 ("chat-toggle", idx),
-                                                self.hub.settings_switch_label(enabled),
                                                 enabled,
+                                                label.clone(),
                                                 move |this, _, cx| {
                                                     let result = match kind_toggle.as_str() {
                                                         "matrix" => this
@@ -717,10 +407,10 @@ impl XbabelHubView {
                             .settings_source_removal_question()
                             .filter(|q| q.source_id == src.source_id);
                         let armed = src.removal_armed;
-                        let mut actions = h_flex().gap_2().child(self.settings_choice_button(
+                        let mut actions = h_flex().gap_2().items_center().child(self.obsidian_switch(
                             ("src-toggle", idx),
-                            self.hub.settings_switch_label(src.enabled),
                             src.enabled,
+                            src.name.clone(),
                             move |this, _, _| {
                                 let _ = this
                                     .hub
@@ -895,12 +585,11 @@ impl XbabelHubView {
                                 }
                                 None => self
                                     .hub
-                                    .teams_start_status(&spec.account_id)
+                                    .settings_teams_session_status(&spec.account_id)
                                     .unwrap_or_else(|| self.hub.settings_teams_inactive().into()),
                             };
-                            h_flex()
-                                .items_center()
-                                .justify_between()
+                            v_flex()
+                                .gap_2()
                                 .p_2()
                                 .rounded_md()
                                 .bg(Self::settings_rgba(surface::settings_card()))
@@ -908,10 +597,7 @@ impl XbabelHubView {
                                     v_flex()
                                         .gap_1()
                                         .child(
-                                            div().font_family(surface::settings_body().family).font_weight(FontWeight(f32::from(surface::settings_body().weight))).text_size(px(f32::from(self.step_size(surface::ShellStep::Body)))).text_color(Self::settings_rgba(surface::settings_body().color)).child(format!(
-                                                "{} · {mode_txt}",
-                                                spec.account_id.0
-                                            )),
+                                            div().font_family(surface::settings_body().family).font_weight(FontWeight(f32::from(surface::settings_body().weight))).text_size(px(f32::from(self.step_size(surface::ShellStep::Body)))).text_color(Self::settings_rgba(surface::settings_body().color)).child(self.hub.settings_teams_session_label(&spec.account_id, &mode_txt)),
                                         )
                                         .child(div().font_family(surface::settings_meta().family).font_weight(FontWeight(f32::from(surface::settings_meta().weight))).text_size(px(f32::from(self.step_size(surface::ShellStep::Meta)))).text_color(Self::settings_rgba(surface::settings_meta().color)).child(
                                             self.hub.settings_teams_profile_line(
@@ -922,7 +608,9 @@ impl XbabelHubView {
                                 )
                                 .child(
                                     h_flex()
+                                        .flex_wrap()
                                         .gap_2()
+                                        .items_center()
                                         .child(self.settings_action_button(
                                             ("teams-vis", idx),
                                             self.hub.settings_teams_open_window(),
@@ -937,9 +625,9 @@ impl XbabelHubView {
                                                     .launch_mode(&account_id)
                                                 {
                                                     Some(TeamsLaunchMode::Visible) => {
-                                                        "Teams-Session sichtbar."
+                                                        this.hub.settings_teams_window_shown()
                                                     }
-                                                    _ => "Teams-Fenster konnte nicht geöffnet werden.",
+                                                    _ => this.hub.settings_teams_window_failed(),
                                                 }, false));
                                                 cx.notify();
                                             },
@@ -947,12 +635,12 @@ impl XbabelHubView {
                                         ))
                                         .child(self.settings_action_button(
                                             ("teams-stop", idx),
-                                            "Stop",
+                                            self.hub.settings_stop_action(),
                                             false, &filled_gold,
                                             move |this, _, cx| {
                                                 this.hub.stop_teams_account(&stop_id);
                                                 this.onboarding_status =
-                                                    Some(onboarding_notice("Teams-Session gestoppt.", false));
+                                                    Some(onboarding_notice(this.hub.settings_teams_session_stopped(), false));
                                                 cx.notify();
                                             },
                                             cx,
@@ -1028,11 +716,6 @@ impl XbabelHubView {
             .when(show_babelfish, |el| {
                 el.child(self.render_settings_babelfish_card(&filled_gold, cx))
             })
-            .child(div().font_family(surface::settings_meta().family).font_weight(FontWeight(f32::from(surface::settings_meta().weight))).text_size(px(f32::from(self.step_size(surface::ShellStep::Meta)))).text_color(Self::settings_rgba(surface::settings_meta().color)).child(format!(
-                "Config: {} | SQLite: {} | Secrets: OS-Keyring",
-                self.paths.config_file.display(),
-                self.paths.sqlite_db.display()
-            ))),
             ),
             ),
             ),

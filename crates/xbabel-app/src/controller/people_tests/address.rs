@@ -1,18 +1,6 @@
 use super::*;
 
 #[test]
-fn person_sheet_heading_puts_the_mail_address_next_to_the_name() {
-    let mut hub = boot_hub();
-    hub.resolve_interface_language("en");
-    hub.open_person_sheet_for_participant("Jo Example", Some("joe@example.net"), 1_700_000_000);
-    assert_eq!(
-        hub.person_sheet_heading().as_deref(),
-        Some("Person · Jo Example · joe@example.net")
-    );
-    assert!(hub.person_sheet().expect("sheet").empty_reason.is_none());
-}
-
-#[test]
 fn personen_lists_only_switched_on_address_book_sources() {
     use xbabel_core::{AddressBookSourceConfig, AddressBookSourceKind};
 

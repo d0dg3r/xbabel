@@ -123,9 +123,9 @@ fn transcript_search_labels(hub: &mut HubController, query: &str) -> Vec<String>
 }
 
 #[test]
-fn german_settings_search_finds_aufbewahren_pro_account_and_speicher() {
+fn german_settings_search_finds_aufbewahren_pro_konto_and_speicher() {
     let mut hub = hub_with(&[]);
-    for query in ["Aufbewahren", "Pro Account", "Speicher"] {
+    for query in ["Aufbewahren", "Pro Konto", "Speicher"] {
         let labels = transcript_search_labels(&mut hub, query);
         assert!(
             labels.iter().any(|label| label == query),

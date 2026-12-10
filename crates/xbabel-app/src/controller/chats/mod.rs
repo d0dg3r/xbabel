@@ -1,7 +1,7 @@
 use chrono::Timelike;
 
-use super::frame::initials_from_name;
 use super::*;
+use crate::surface::monogram;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum SessionUse {
@@ -358,12 +358,14 @@ pub struct ChatListRow {
     pub meeting_label: Option<String>,
 }
 
-/// One Channels list row: title, **Account** badge, latest line, and unread count.
+/// One Channels list row: title, **Provider** micro-icon, latest line and its time, unread count.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct ChannelListRow {
     pub channel_id: String,
     pub title: String,
-    pub account_badge: String,
+    pub provider_micro_icon: crate::surface::ProviderMicroIcon,
+    /// Time of the latest message; empty when the **Provider** has none.
+    pub time: String,
     pub image: Option<String>,
     pub latest_line: String,
     pub unread_count: u32,
@@ -485,6 +487,14 @@ mod hub_tray;
 mod jitsi_meeting_chat;
 mod open_conversation;
 mod open_send;
+mod status_error;
+
+pub use status_error::StatusErrorKind;
+pub(super) use status_error::StatusErrorOrigin;
+pub(in crate::controller) use status_error::provider_plain_name;
+#[cfg(test)]
+pub(in crate::controller) use status_error::take_written_error_log_lines;
+pub(in crate::controller) use status_error::write_error_log_line;
 
 fn chat_list_time(epoch_secs: Option<i64>) -> String {
     epoch_secs

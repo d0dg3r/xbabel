@@ -770,6 +770,7 @@ impl HubController {
                 self.teams_start_errors
                     .insert(account_id.clone(), message.clone());
                 self.chat_error = Some(message.clone());
+                self.status_error_origin.session = Some((account_id.clone(), message.clone()));
                 self.note_teams_chat_token_failure(&account_id, &message);
             }
             LiveTeamsEvent::OrgRealtimeMessage {

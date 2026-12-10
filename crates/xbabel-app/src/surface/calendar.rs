@@ -27,11 +27,6 @@ pub fn calendar_meta() -> TypePaint {
     }
 }
 
-/// Day, week, and month use the same quiet tint as the rail.
-pub fn calendar_view(state: NavigationState) -> NavigationPaint {
-    navigation(state)
-}
-
 pub fn calendar_card() -> SurfaceColor {
     calendar_role(ChromeRole::Card)
 }
@@ -139,5 +134,30 @@ pub fn calendar_step_icon(step: CalendarStep) -> LucideIcon {
     match step {
         CalendarStep::Previous => LucideIcon::ChevronLeft,
         CalendarStep::Next => LucideIcon::ChevronRight,
+    }
+}
+
+/// Logo mark of a meeting platform on the agenda's join icon button: the platform's
+/// initial in its brand colour (no vendored brand artwork).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct MeetingPlatformMark {
+    pub glyph: &'static str,
+    pub color: SurfaceColor,
+}
+
+pub fn meeting_platform_mark(platform: xbabel_core::MeetingPlatform) -> MeetingPlatformMark {
+    use xbabel_core::MeetingPlatform;
+    let (glyph, hex) = match platform {
+        MeetingPlatform::Teams => ("T", 0x50_59_C9),
+        MeetingPlatform::Jitsi => ("J", 0x1D_76_BA),
+        MeetingPlatform::GoogleMeet => ("M", 0x00_AC_47),
+        MeetingPlatform::Zoom => ("Z", 0x2D_8C_FF),
+        MeetingPlatform::NextcloudTalk => ("N", 0x00_82_C9),
+        MeetingPlatform::BigBlueButton => ("B", 0xF1_6A_2B),
+        MeetingPlatform::Sip => ("S", 0x9C_A3_AF),
+    };
+    MeetingPlatformMark {
+        glyph,
+        color: SurfaceColor::Opaque(hex),
     }
 }

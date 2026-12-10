@@ -39,20 +39,6 @@ fn calendar_meta_is_regular_smaller_and_muted() {
 }
 
 #[test]
-fn active_calendar_view_is_a_quiet_gold_tint() {
-    let paint = calendar_view(NavigationState::Active);
-    assert_eq!(paint.background, Some(SurfaceColor::Wash(0xD4A8_4B21)));
-    assert_eq!(paint.text, SurfaceColor::Opaque(0xF3_F5_F8));
-}
-
-#[test]
-fn inactive_calendar_view_is_text_only() {
-    let paint = calendar_view(NavigationState::Inactive);
-    assert_eq!(paint.background, None);
-    assert_eq!(paint.text, SurfaceColor::Opaque(0xF3_F5_F8));
-}
-
-#[test]
 fn calendar_cards_use_the_shared_navy_card_surface() {
     assert_eq!(calendar_card(), SurfaceColor::Opaque(0x19_1E_27));
 }
@@ -174,5 +160,31 @@ fn calendar_period_steps_use_lucide_chevrons() {
     assert_eq!(
         calendar_step_icon(CalendarStep::Next),
         LucideIcon::ChevronRight
+    );
+}
+
+#[test]
+fn every_meeting_platform_has_its_own_logo_mark() {
+    use xbabel_core::MeetingPlatform::*;
+    let platforms = [
+        Teams,
+        Jitsi,
+        GoogleMeet,
+        Zoom,
+        NextcloudTalk,
+        BigBlueButton,
+        Sip,
+    ];
+    let marks: Vec<MeetingPlatformMark> =
+        platforms.into_iter().map(meeting_platform_mark).collect();
+    for (index, mark) in marks.iter().enumerate() {
+        assert!(!marks[..index].contains(mark), "{mark:?} repeats");
+    }
+    assert_eq!(
+        meeting_platform_mark(Teams),
+        MeetingPlatformMark {
+            glyph: "T",
+            color: SurfaceColor::Opaque(0x50_59_C9),
+        }
     );
 }

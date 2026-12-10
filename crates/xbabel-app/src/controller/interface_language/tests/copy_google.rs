@@ -288,7 +288,16 @@ fn english_calendar_source_not_google_api_names_the_source() {
     let hub = english_hub();
     assert_eq!(
         hub.settings_calendar_source_not_google_api("Feiertage"),
-        "CalendarSource 'Feiertage' does not support a writable Google Calendar API"
+        "Calendar source 'Feiertage' is not a writable Google calendar"
+    );
+}
+
+#[test]
+fn german_calendar_source_not_google_api_names_the_source() {
+    let hub = german_hub();
+    assert_eq!(
+        hub.settings_calendar_source_not_google_api("Feiertage"),
+        "Kalenderquelle 'Feiertage' ist kein beschreibbarer Google-Kalender"
     );
 }
 

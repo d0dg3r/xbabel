@@ -28,6 +28,20 @@ pub fn settings_meta() -> TypeRole {
     }
 }
 
+/// Width policy of a **Settings** card: the available width, capped by the **Today** measure.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct SettingsCardMeasure {
+    pub layout: StageLayoutMode,
+    pub max_measure_px: u16,
+}
+
+pub fn settings_card_measure() -> SettingsCardMeasure {
+    SettingsCardMeasure {
+        layout: StageLayoutMode::MaxMeasure,
+        max_measure_px: today_content_measure_px(),
+    }
+}
+
 /// One card step on the Obsidian elevation ladder. Not a second brand color.
 pub fn settings_card() -> SurfaceColor {
     ObsidianElevation::Elevated.color()

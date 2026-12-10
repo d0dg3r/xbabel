@@ -120,6 +120,8 @@ impl XbabelHubView {
                     )
                     .child(
                         div()
+                            .min_w_0()
+                            .truncate()
                             .font_family(meta.family)
                             .font_weight(FontWeight(f32::from(meta.weight)))
                             .text_size(px(f32::from(meta.size_px)))
@@ -242,75 +244,88 @@ impl XbabelHubView {
             ))
             .gap_3()
             .child(
-                h_flex().items_start().justify_between().gap_3().child(
-                    h_flex()
-                        .items_center()
-                        .gap_3()
-                        .child(
-                            div()
-                                .w(px(36.))
-                                .h(px(36.))
-                                .rounded_md()
-                                .bg(rgb(badge_color))
-                                .flex()
-                                .items_center()
-                                .justify_center()
-                                .font_family(body.family)
-                                .font_weight(FontWeight(600.))
-                                .text_size(px(12.))
-                                .text_color(Self::settings_rgba(
-                                    surface::ObsidianText::Primary.color(),
-                                ))
-                                .child(detail.provider_badge_code.clone()),
-                        )
-                        .child(
-                            v_flex()
-                                .gap_1()
-                                .child(
-                                    h_flex()
-                                        .flex_wrap()
-                                        .items_center()
-                                        .gap_2()
-                                        .child(
-                                            v_flex()
-                                                .gap_1()
-                                                .w(px(240.))
-                                                .child(
-                                                    div()
-                                                        .font_family(meta.family)
-                                                        .font_weight(FontWeight(f32::from(
-                                                            meta.weight,
-                                                        )))
-                                                        .text_size(px(f32::from(meta.size_px)))
-                                                        .text_color(Self::settings_rgba(meta.color))
-                                                        .child(self.hub.settings_name_label()),
-                                                )
-                                                .child(
-                                                    div()
-                                                        .px(px(9.))
-                                                        .py(px(5.))
-                                                        .rounded(px(6.))
-                                                        .bg(Self::settings_rgba(
-                                                            surface::ObsidianElevation::Input
-                                                                .color(),
-                                                        ))
-                                                        .border_1()
-                                                        .border_color(Self::settings_rgba(
-                                                            surface::ObsidianBorder::Default
-                                                                .color(),
-                                                        ))
-                                                        .child(
-                                                            Input::new(&self.account_label_input)
+                h_flex()
+                    .w_full()
+                    .min_w_0()
+                    .items_start()
+                    .justify_between()
+                    .gap_3()
+                    .child(
+                        h_flex()
+                            .flex_1()
+                            .min_w_0()
+                            .items_center()
+                            .gap_3()
+                            .child(
+                                div()
+                                    .w(px(36.))
+                                    .h(px(36.))
+                                    .rounded_md()
+                                    .bg(rgb(badge_color))
+                                    .flex()
+                                    .items_center()
+                                    .justify_center()
+                                    .font_family(body.family)
+                                    .font_weight(FontWeight(600.))
+                                    .text_size(px(12.))
+                                    .text_color(Self::settings_rgba(
+                                        surface::ObsidianText::Primary.color(),
+                                    ))
+                                    .child(detail.provider_badge_code.clone()),
+                            )
+                            .child(
+                                v_flex()
+                                    .flex_1()
+                                    .min_w_0()
+                                    .gap_1()
+                                    .child(
+                                        h_flex()
+                                            .flex_wrap()
+                                            .items_center()
+                                            .gap_2()
+                                            .child(
+                                                v_flex()
+                                                    .gap_1()
+                                                    .w(px(240.))
+                                                    .child(
+                                                        div()
+                                                            .font_family(meta.family)
+                                                            .font_weight(FontWeight(f32::from(
+                                                                meta.weight,
+                                                            )))
+                                                            .text_size(px(f32::from(meta.size_px)))
+                                                            .text_color(Self::settings_rgba(
+                                                                meta.color,
+                                                            ))
+                                                            .child(self.hub.settings_name_label()),
+                                                    )
+                                                    .child(
+                                                        div()
+                                                            .px(px(9.))
+                                                            .py(px(5.))
+                                                            .rounded(px(6.))
+                                                            .bg(Self::settings_rgba(
+                                                                surface::ObsidianElevation::Input
+                                                                    .color(),
+                                                            ))
+                                                            .border_1()
+                                                            .border_color(Self::settings_rgba(
+                                                                surface::ObsidianBorder::Default
+                                                                    .color(),
+                                                            ))
+                                                            .child(
+                                                                Input::new(
+                                                                    &self.account_label_input,
+                                                                )
                                                                 .appearance(false),
-                                                        )
-                                                        .id("settings-account-label"),
-                                                ),
-                                        )
-                                        .child(
-                                            h_flex()
-                                                .gap_2()
-                                                .child(
-                                                    self.settings_choice_button(
+                                                            )
+                                                            .id("settings-account-label"),
+                                                    ),
+                                            )
+                                            .child(
+                                                h_flex()
+                                                    .gap_2()
+                                                    .child(self.settings_choice_button(
                                                         "settings-account-ctx-work",
                                                         self.hub.context_choice_label(
                                                             ContextKind::Work,
@@ -328,50 +343,50 @@ impl XbabelHubView {
                                                             }
                                                         },
                                                         cx,
-                                                    ),
-                                                )
-                                                .child(self.settings_choice_button(
-                                                    "settings-account-ctx-personal",
-                                                    self.hub.context_choice_label(
-                                                        ContextKind::Personal,
-                                                    ),
-                                                    detail.context == ContextKind::Personal,
-                                                    {
-                                                        let account_id = account_id.clone();
-                                                        move |this, _, _| {
-                                                            let _ = this
-                                                                .hub
-                                                                .set_settings_account_context(
-                                                                    &account_id,
-                                                                    ContextKind::Personal,
-                                                                );
-                                                        }
-                                                    },
-                                                    cx,
-                                                )),
-                                        )
-                                        .child(
-                                            div()
-                                                .font_family(meta.family)
-                                                .font_weight(FontWeight(f32::from(meta.weight)))
-                                                .text_size(px(f32::from(meta.size_px)))
-                                                .text_color(Self::settings_rgba(meta.color))
-                                                .child(detail.status_text.clone()),
-                                        ),
-                                )
-                                .child(
-                                    div()
-                                        .font_family(meta.family)
-                                        .font_weight(FontWeight(f32::from(meta.weight)))
-                                        .text_size(px(f32::from(meta.size_px)))
-                                        .text_color(Self::settings_rgba(meta.color))
-                                        .child(format!(
-                                            "{} · {}",
-                                            detail.provider_kind_label, detail.identity
-                                        )),
-                                ),
-                        ),
-                ),
+                                                    ))
+                                                    .child(self.settings_choice_button(
+                                                        "settings-account-ctx-personal",
+                                                        self.hub.context_choice_label(
+                                                            ContextKind::Personal,
+                                                        ),
+                                                        detail.context == ContextKind::Personal,
+                                                        {
+                                                            let account_id = account_id.clone();
+                                                            move |this, _, _| {
+                                                                let _ = this
+                                                                    .hub
+                                                                    .set_settings_account_context(
+                                                                        &account_id,
+                                                                        ContextKind::Personal,
+                                                                    );
+                                                            }
+                                                        },
+                                                        cx,
+                                                    )),
+                                            )
+                                            .child(
+                                                div()
+                                                    .font_family(meta.family)
+                                                    .font_weight(FontWeight(f32::from(meta.weight)))
+                                                    .text_size(px(f32::from(meta.size_px)))
+                                                    .text_color(Self::settings_rgba(meta.color))
+                                                    .child(detail.status_text.clone()),
+                                            ),
+                                    )
+                                    .child(
+                                        div()
+                                            .id("settings-account-identity")
+                                            .w_full()
+                                            .min_w_0()
+                                            .truncate()
+                                            .font_family(meta.family)
+                                            .font_weight(FontWeight(f32::from(meta.weight)))
+                                            .text_size(px(f32::from(meta.size_px)))
+                                            .text_color(Self::settings_rgba(meta.color))
+                                            .child(detail.subtitle()),
+                                    ),
+                            ),
+                    ),
             )
             .child(
                 h_flex()
@@ -575,12 +590,16 @@ impl XbabelHubView {
         }
         card = card
             .child(
-                div()
-                    .font_family(meta.family)
-                    .font_weight(FontWeight(f32::from(meta.weight)))
-                    .text_size(px(f32::from(meta.size_px)))
-                    .text_color(Self::settings_rgba(meta.color))
-                    .child(detail.capability_tags.join(" · ")),
+                h_flex()
+                    .id("settings-account-capabilities")
+                    .flex_wrap()
+                    .gap_1()
+                    .children(
+                        detail
+                            .capability_tags
+                            .iter()
+                            .map(|tag| self.account_capability_chip(tag)),
+                    ),
             )
             .child(
                 div()
@@ -676,10 +695,10 @@ impl XbabelHubView {
                 let default_context = detail.context;
                 let can_set_as_default = source.can_set_as_default;
                 let removal_armed = source.removal_armed;
-                let mut actions = h_flex().gap_2().child(self.settings_choice_button(
+                let mut actions = h_flex().gap_2().items_center().child(self.obsidian_switch(
                     ("detail-src-toggle", idx),
-                    self.hub.settings_switch_label(source.enabled),
                     source.enabled,
+                    source.name.clone(),
                     move |this, _, _| {
                         let _ = this.hub.toggle_calendar_source(&id_toggle, next_enabled);
                     },
@@ -1124,5 +1143,26 @@ impl XbabelHubView {
         })
         .detach();
         true
+    }
+
+    /// One plain-word capability of the open **Account** as a quiet chip.
+    fn account_capability_chip(&self, tag: &str) -> Div {
+        let meta = surface::settings_meta();
+        div()
+            .px(px(7.))
+            .py(px(1.))
+            .rounded(px(6.))
+            .bg(Self::settings_rgba(
+                surface::ObsidianElevation::Input.color(),
+            ))
+            .border_1()
+            .border_color(Self::settings_rgba(
+                surface::settings_obsidian_surface().border_subtle,
+            ))
+            .font_family(meta.family)
+            .font_weight(FontWeight(f32::from(meta.weight)))
+            .text_size(px(f32::from(meta.size_px)))
+            .text_color(Self::settings_rgba(meta.color))
+            .child(tag.to_string())
     }
 }

@@ -1,6 +1,20 @@
 use super::*;
 
 impl HubController {
+    /// A **Context**'s **QuietHours** window, «Arbeit (08-18h)» / «Work (08-18h)».
+    pub fn settings_quiet_hours_window(&self, context: ContextKind) -> String {
+        let (name, hours) = match context {
+            ContextKind::Work => (self.calendar_context_work(), &self.config.work_quiet_hours),
+            ContextKind::Personal => (
+                self.calendar_context_personal(),
+                &self.config.personal_quiet_hours,
+            ),
+        };
+        format!(
+            "{name} ({:02}-{:02}h)",
+            hours.active_start_hour, hours.active_end_hour
+        )
+    }
     /// Sync/auth failure banner when the Provider returned raw JSON or an HTTP body.
     pub fn settings_account_sync_failed_cache_available(&self) -> &'static str {
         match self.interface_language {
@@ -206,18 +220,18 @@ impl HubController {
     pub fn settings_hub_backup_read_failed(&self, path: &str, error: &str) -> String {
         match self.interface_language {
             InterfaceLanguage::German => {
-                format!("HubBackup '{path}' lesen fehlgeschlagen: {error}")
+                format!("Sicherung '{path}' lesen fehlgeschlagen: {error}")
             }
-            InterfaceLanguage::English => format!("Could not read HubBackup '{path}': {error}"),
+            InterfaceLanguage::English => format!("Could not read backup '{path}': {error}"),
         }
     }
     /// Copying a HubBackup file failed.
     pub fn settings_hub_backup_copy_failed(&self, path: &str, error: &str) -> String {
         match self.interface_language {
             InterfaceLanguage::German => {
-                format!("HubBackup '{path}' kopieren fehlgeschlagen: {error}")
+                format!("Sicherung '{path}' kopieren fehlgeschlagen: {error}")
             }
-            InterfaceLanguage::English => format!("Could not copy HubBackup '{path}': {error}"),
+            InterfaceLanguage::English => format!("Could not copy backup '{path}': {error}"),
         }
     }
     /// Creating the directory a HubBackup is copied into failed.
@@ -235,18 +249,18 @@ impl HubController {
     pub fn settings_hub_backup_delete_failed(&self, path: &str, error: &str) -> String {
         match self.interface_language {
             InterfaceLanguage::German => {
-                format!("HubBackup '{path}' löschen fehlgeschlagen: {error}")
+                format!("Sicherung '{path}' löschen fehlgeschlagen: {error}")
             }
-            InterfaceLanguage::English => format!("Could not delete HubBackup '{path}': {error}"),
+            InterfaceLanguage::English => format!("Could not delete backup '{path}': {error}"),
         }
     }
     /// Building the HubBackup payload failed.
     pub fn settings_hub_backup_payload_failed(&self, error: &str) -> String {
         match self.interface_language {
             InterfaceLanguage::German => {
-                format!("HubBackup-Payload bauen fehlgeschlagen: {error}")
+                format!("Inhalt der Sicherung bauen fehlgeschlagen: {error}")
             }
-            InterfaceLanguage::English => format!("Could not build the HubBackup payload: {error}"),
+            InterfaceLanguage::English => format!("Could not build the backup payload: {error}"),
         }
     }
     /// Serializing the Hub configuration into a HubBackup failed.
@@ -264,34 +278,34 @@ impl HubController {
     pub fn settings_hub_backup_write_failed(&self, name: &str, error: &str) -> String {
         match self.interface_language {
             InterfaceLanguage::German => {
-                format!("HubBackup '{name}' schreiben fehlgeschlagen: {error}")
+                format!("Sicherung '{name}' schreiben fehlgeschlagen: {error}")
             }
-            InterfaceLanguage::English => format!("Could not write HubBackup '{name}': {error}"),
+            InterfaceLanguage::English => format!("Could not write backup '{name}': {error}"),
         }
     }
     /// Creating the HubBackup directory failed.
     pub fn settings_hub_backup_directory_create_failed(&self, error: &str) -> String {
         match self.interface_language {
             InterfaceLanguage::German => {
-                format!("HubBackup-Verzeichnis anlegen fehlgeschlagen: {error}")
+                format!("Ordner für Sicherungen anlegen fehlgeschlagen: {error}")
             }
             InterfaceLanguage::English => {
-                format!("Could not create the HubBackup directory: {error}")
+                format!("Could not create the backup directory: {error}")
             }
         }
     }
     /// HubBackup name that is not on disk.
     pub fn settings_hub_backup_missing(&self, name: &str) -> String {
         match self.interface_language {
-            InterfaceLanguage::German => format!("HubBackup '{name}' fehlt"),
-            InterfaceLanguage::English => format!("HubBackup '{name}' is missing"),
+            InterfaceLanguage::German => format!("Sicherung '{name}' fehlt"),
+            InterfaceLanguage::English => format!("Backup '{name}' is missing"),
         }
     }
     /// HubBackup name that is already used.
     pub fn settings_hub_backup_exists(&self, name: &str) -> String {
         match self.interface_language {
-            InterfaceLanguage::German => format!("HubBackup '{name}' gibt es schon"),
-            InterfaceLanguage::English => format!("HubBackup '{name}' already exists"),
+            InterfaceLanguage::German => format!("Sicherung '{name}' gibt es schon"),
+            InterfaceLanguage::English => format!("Backup '{name}' already exists"),
         }
     }
     /// Calendar source the shell cannot find.
@@ -329,57 +343,57 @@ impl HubController {
     /// Teams profile bytes inside a HubBackup that cannot be read.
     pub fn settings_hub_backup_profile_damaged(&self) -> &'static str {
         match self.interface_language {
-            InterfaceLanguage::German => "Teams-Profil im HubBackup ist beschädigt",
-            InterfaceLanguage::English => "Teams profile in the HubBackup is damaged",
+            InterfaceLanguage::German => "Teams-Profil in der Sicherung ist beschädigt",
+            InterfaceLanguage::English => "Teams profile in the backup is damaged",
         }
     }
     /// File that is not a HubBackup.
     pub fn settings_hub_backup_not_a_file(&self) -> &'static str {
         match self.interface_language {
-            InterfaceLanguage::German => "Datei ist kein HubBackup",
-            InterfaceLanguage::English => "File is not a HubBackup",
+            InterfaceLanguage::German => "Datei ist keine Sicherung",
+            InterfaceLanguage::English => "File is not a backup",
         }
     }
     /// Confirm was pressed with no waiting HubBackup import.
     pub fn settings_hub_backup_import_not_waiting(&self) -> &'static str {
         match self.interface_language {
-            InterfaceLanguage::German => "Kein HubBackup-Import wartet auf Bestätigung",
-            InterfaceLanguage::English => "No HubBackup import is waiting for confirmation",
+            InterfaceLanguage::German => "Kein Import einer Sicherung wartet auf Bestätigung",
+            InterfaceLanguage::English => "No backup import is waiting for confirmation",
         }
     }
     /// Missing directory for a HubBackup.
     pub fn settings_hub_backup_directory_missing(&self) -> &'static str {
         match self.interface_language {
-            InterfaceLanguage::German => "Kein Hub-Verzeichnis für HubBackup",
-            InterfaceLanguage::English => "No hub directory for HubBackup",
+            InterfaceLanguage::German => "Kein Hub-Verzeichnis für Sicherungen",
+            InterfaceLanguage::English => "No Hub directory for backups",
         }
     }
     /// HubBackup passphrase that does not open the file.
     pub fn settings_hub_backup_passphrase_wrong(&self) -> &'static str {
         match self.interface_language {
-            InterfaceLanguage::German => "HubBackup-Passphrase stimmt nicht",
-            InterfaceLanguage::English => "HubBackup passphrase does not match",
+            InterfaceLanguage::German => "Passphrase der Sicherung stimmt nicht",
+            InterfaceLanguage::English => "Backup passphrase does not match",
         }
     }
     /// HubBackup passphrases that do not match.
     pub fn settings_hub_backup_passphrase_mismatch(&self) -> &'static str {
         match self.interface_language {
-            InterfaceLanguage::German => "HubBackup-Passphrasen stimmen nicht überein",
-            InterfaceLanguage::English => "HubBackup passphrases do not match",
+            InterfaceLanguage::German => "Passphrasen der Sicherung stimmen nicht überein",
+            InterfaceLanguage::English => "Backup passphrases do not match",
         }
     }
     /// Empty HubBackup passphrase.
     pub fn settings_hub_backup_passphrase_empty(&self) -> &'static str {
         match self.interface_language {
-            InterfaceLanguage::German => "HubBackup-Passphrase ist leer",
-            InterfaceLanguage::English => "HubBackup passphrase is empty",
+            InterfaceLanguage::German => "Passphrase der Sicherung ist leer",
+            InterfaceLanguage::English => "Backup passphrase is empty",
         }
     }
     /// Empty HubBackup name.
     pub fn settings_hub_backup_name_empty(&self) -> &'static str {
         match self.interface_language {
-            InterfaceLanguage::German => "HubBackup-Name ist leer",
-            InterfaceLanguage::English => "HubBackup name is empty",
+            InterfaceLanguage::German => "Name der Sicherung ist leer",
+            InterfaceLanguage::English => "Backup name is empty",
         }
     }
     /// Account delete failure in the active **InterfaceLanguage**.
@@ -424,14 +438,14 @@ impl HubController {
     /// Connected chat accounts heading in the active **InterfaceLanguage**.
     pub fn settings_connected_chats(&self) -> &'static str {
         match self.interface_language {
-            InterfaceLanguage::German => "Verbundene Chat-Accounts",
+            InterfaceLanguage::German => "Verbundene Chat-Konten",
             InterfaceLanguage::English => "Connected chat accounts",
         }
     }
     /// `+ Connect account or service` in the active **InterfaceLanguage**.
     pub fn settings_connect_account_or_service(&self) -> &'static str {
         match self.interface_language {
-            InterfaceLanguage::German => "+ Account oder Dienst verbinden",
+            InterfaceLanguage::German => "+ Konto oder Dienst verbinden",
             InterfaceLanguage::English => "+ Connect account or service",
         }
     }
@@ -439,14 +453,14 @@ impl HubController {
     pub fn settings_mail_sources_heading(&self, count: usize) -> String {
         match self.interface_language {
             InterfaceLanguage::German => format!("Mailquellen ({count})"),
-            InterfaceLanguage::English => format!("MailSources ({count})"),
+            InterfaceLanguage::English => format!("Mail sources ({count})"),
         }
     }
     /// **AddressBookSource** list heading in the active **InterfaceLanguage**.
     pub fn settings_address_book_sources_heading(&self, count: usize) -> String {
         match self.interface_language {
             InterfaceLanguage::German => format!("Adressbuchquellen ({count})"),
-            InterfaceLanguage::English => format!("AddressBookSources ({count})"),
+            InterfaceLanguage::English => format!("Address books ({count})"),
         }
     }
     /// Shown when «Erneut anmelden» has no secret it can replace.
@@ -494,6 +508,20 @@ impl HubController {
         match self.interface_language {
             InterfaceLanguage::German => " Der Standard dieses Kontexts geht verloren.",
             InterfaceLanguage::English => " The default of this Context will go.",
+        }
+    }
+    /// **Settings** accounts page heading and navigation entry.
+    pub fn settings_accounts_area_name(&self) -> &'static str {
+        match self.interface_language {
+            InterfaceLanguage::German => "Konten",
+            InterfaceLanguage::English => "Accounts",
+        }
+    }
+    /// Stop action on the **Account** card and in the Teams-Sessions row.
+    pub fn settings_stop_action(&self) -> &'static str {
+        match self.interface_language {
+            InterfaceLanguage::German => "Stoppen",
+            InterfaceLanguage::English => "Stop",
         }
     }
     /// Remove-account button in the active **InterfaceLanguage**.
@@ -583,21 +611,21 @@ impl HubController {
             return message.to_string();
         }
         if let Some(name) = hub_backup_quoted_name(message, "' gibt es schon") {
-            return format!("HubBackup '{name}' already exists");
+            return format!("Backup '{name}' already exists");
         }
         if let Some(name) = hub_backup_quoted_name(message, "' fehlt") {
-            return format!("HubBackup '{name}' is missing");
+            return format!("Backup '{name}' is missing");
         }
         match message {
-            "HubBackup-Name ist leer" => "HubBackup name is empty",
-            "HubBackup-Passphrase ist leer" => "HubBackup passphrase is empty",
-            "HubBackup-Passphrasen stimmen nicht überein" => "HubBackup passphrases do not match",
-            "HubBackup-Passphrase stimmt nicht" => "HubBackup passphrase is wrong",
-            "Datei ist kein HubBackup" => "File is not a HubBackup",
-            "Kein HubBackup-Import wartet auf Bestätigung" => {
-                "No HubBackup import is waiting for confirmation"
+            "Name der Sicherung ist leer" => "Backup name is empty",
+            "Passphrase der Sicherung ist leer" => "Backup passphrase is empty",
+            "Passphrasen der Sicherung stimmen nicht überein" => "Backup passphrases do not match",
+            "Passphrase der Sicherung stimmt nicht" => "Backup passphrase is wrong",
+            "Datei ist keine Sicherung" => "File is not a backup",
+            "Kein Import einer Sicherung wartet auf Bestätigung" => {
+                "No backup import is waiting for confirmation"
             }
-            "Kein Hub-Verzeichnis für HubBackup" => "No Hub directory for a HubBackup",
+            "Kein Hub-Verzeichnis für Sicherungen" => "No Hub directory for backups",
             other => other,
         }
         .to_string()
@@ -710,8 +738,8 @@ impl HubController {
             }
         };
         match self.interface_language {
-            InterfaceLanguage::German => format!("{reason}: Meeting in der MeetingStage geöffnet."),
-            InterfaceLanguage::English => format!("{reason}: meeting opened in the MeetingStage."),
+            InterfaceLanguage::German => format!("{reason}: im Meeting-Fenster geöffnet."),
+            InterfaceLanguage::English => format!("{reason}: opened in the meeting window."),
         }
     }
 
@@ -789,6 +817,14 @@ impl HubController {
         match self.interface_language {
             InterfaceLanguage::German => "Beitreten",
             InterfaceLanguage::English => "Join",
+        }
+    }
+
+    /// Reason beside a **Person** in the new-chat card who has no chat route.
+    pub(crate) fn neuer_chat_no_chat_account_reason(&self) -> &'static str {
+        match self.interface_language {
+            InterfaceLanguage::German => "kein Chat-Konto",
+            InterfaceLanguage::English => "no chat account",
         }
     }
 }

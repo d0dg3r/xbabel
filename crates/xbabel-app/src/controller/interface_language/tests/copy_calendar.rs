@@ -5,7 +5,16 @@ fn english_calendar_source_readonly_names_the_source() {
     let hub = english_hub();
     assert_eq!(
         hub.settings_calendar_source_readonly("Feiertage"),
-        "CalendarSource 'Feiertage' is read-only and cannot be modified"
+        "Calendar source 'Feiertage' is read-only and cannot be changed"
+    );
+}
+
+#[test]
+fn german_calendar_source_readonly_names_the_source() {
+    let hub = german_hub();
+    assert_eq!(
+        hub.settings_calendar_source_readonly("Feiertage"),
+        "Kalenderquelle 'Feiertage' ist schreibgeschützt und kann nicht geändert werden"
     );
 }
 
@@ -14,7 +23,16 @@ fn english_calendar_source_rsvp_readonly_names_the_source() {
     let hub = english_hub();
     assert_eq!(
         hub.settings_calendar_source_rsvp_readonly("Feiertage"),
-        "CalendarSource 'Feiertage' is read-only and does not support RSVP"
+        "Calendar source 'Feiertage' is read-only and cannot answer invitations"
+    );
+}
+
+#[test]
+fn german_calendar_source_rsvp_readonly_names_the_source() {
+    let hub = german_hub();
+    assert_eq!(
+        hub.settings_calendar_source_rsvp_readonly("Feiertage"),
+        "Kalenderquelle 'Feiertage' ist schreibgeschützt und kann keine Einladung beantworten"
     );
 }
 
@@ -239,7 +257,16 @@ fn english_calendar_source_not_outlook_names_the_source() {
     let hub = english_hub();
     assert_eq!(
         hub.settings_calendar_source_not_outlook("Feiertage"),
-        "CalendarSource 'Feiertage' does not support an Outlook/Teams calendar write"
+        "Calendar source 'Feiertage' cannot write to an Outlook or Teams calendar"
+    );
+}
+
+#[test]
+fn german_calendar_source_not_outlook_names_the_source() {
+    let hub = german_hub();
+    assert_eq!(
+        hub.settings_calendar_source_not_outlook("Feiertage"),
+        "Kalenderquelle 'Feiertage' kann nicht in einen Outlook- oder Teams-Kalender schreiben"
     );
 }
 

@@ -102,6 +102,24 @@ pub enum RailIcon {
     Settings,
 }
 
+impl RailIcon {
+    /// The Lucide glyph the rail paints. Groups and **Personen** never share one.
+    pub fn lucide_icon(self) -> crate::surface::LucideIcon {
+        use crate::surface::LucideIcon;
+        match self {
+            Self::Today => LucideIcon::Sun,
+            Self::Calendar => LucideIcon::Calendar,
+            Self::Chats => LucideIcon::MessageSquare,
+            Self::Groups => LucideIcon::MessagesSquare,
+            Self::Channels => LucideIcon::Hash,
+            Self::Personen => LucideIcon::Users,
+            Self::Calls => LucideIcon::Phone,
+            Self::Drafts => LucideIcon::FileText,
+            Self::Settings => LucideIcon::Settings,
+        }
+    }
+}
+
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct RailEntry {
     pub id: &'static str,
@@ -251,6 +269,7 @@ pub struct HubController {
     cached_conversations: Vec<ConversationSummary>,
     chat_triage_tab: chats::ChatTriageTab,
     groups_triage_tab: chats::ChatTriageTab,
+    channels_triage_tab: chats::ChatTriageTab,
     /// Three remembered opens, three filters, and the active rail icon and **Context**.
     stream: stream::Stream,
     selected_conversation_id: Option<String>,
@@ -278,6 +297,7 @@ pub struct HubController {
     presence_providers: Vec<Box<dyn PresenceProvider>>,
     chat_error: Option<String>,
     directory_search_error: Option<String>,
+    status_error_origin: chats::StatusErrorOrigin,
     open_thread: Option<OpenThread>,
     live_conversation_lines: HashMap<String, Vec<ChatLine>>,
     /// The **MeetingChat** of the live Jitsi **Call**; in memory only, never stored.
@@ -346,6 +366,8 @@ pub struct HubController {
     selected_draft_id: Option<String>,
     composer_prefill: Option<ComposerPrefill>,
     event_editor_prefill: Option<EventEditorPrefill>,
+    /// The event editor in the calendar's right column, `None` while it shows the inspector.
+    calendar_editor: Option<catalog_calendar::CalendarEditor>,
     last_sync_epoch_secs: Option<i64>,
     last_mail_sync_epoch_secs: Option<i64>,
     /// Sources connected from an **Account** card that wait for their first fetch.
@@ -404,6 +426,7 @@ pub struct HubController {
     search: search::PeopleSearch,
     /// **Neuer Chat** replaces the conversation list until cancel or a started 1:1.
     neuer_chat_open: bool,
+    personen_new_entry_open: bool,
     /// Local **DirectoryPerson** save and kept **Account**s. Chat and a **Call** report here.
     address_book: address_book::AddressBook,
     directory_dropdown_open: bool,
@@ -450,6 +473,8 @@ mod chats;
 mod connect_copy;
 mod dial;
 mod drafts;
+mod drafts_view;
+pub use drafts_view::DraftsListHeader;
 mod frame;
 mod google_grants;
 mod google_session;
@@ -466,7 +491,10 @@ mod outlook_token_renewal;
 mod palette;
 mod people;
 mod people_list_view;
-pub(crate) use people::{CallsPeoplePath, CallsPeopleRow, NeuerChatRow, PersonenListEntry};
+pub(crate) use people::neuer_chat_card::NeuerChatCardLine;
+pub(crate) use people::personen_new_entry::PersonenNewEntry;
+pub(crate) use people::{CallsPeoplePath, CallsPeopleRow, PersonenListEntry};
+mod screen_state;
 mod search;
 mod secret_presence;
 mod session_lifecycle;
@@ -497,6 +525,7 @@ pub use call_sounds::{CALL_SOUND_RATE, CallSoundPlayback};
 #[cfg(test)]
 pub(crate) use call_transcript::fixture as call_transcript_fixture;
 pub use call_transcript::{CallTranscriptControl, TranscriptConsentView};
+pub use catalog_calendar::{AgendaRow, CalendarRightColumn, EditorForm, EventInspector};
 #[cfg(test)]
 pub use chats::CallNoiseOption;
 #[cfg(test)]
@@ -617,6 +646,7 @@ impl HubController {
             cached_conversations,
             chat_triage_tab: chats::ChatTriageTab::All,
             groups_triage_tab: chats::ChatTriageTab::All,
+            channels_triage_tab: chats::ChatTriageTab::All,
             stream: stream::Stream::new(),
             selected_conversation_id: None,
             selected_conversation_account: None,
@@ -635,6 +665,7 @@ impl HubController {
             presence_providers: Vec::new(),
             chat_error: None,
             directory_search_error: None,
+            status_error_origin: chats::StatusErrorOrigin::default(),
             open_thread: None,
             live_conversation_lines: HashMap::new(),
             jitsi_meeting_chat: None,
@@ -680,6 +711,7 @@ impl HubController {
             selected_draft_id: None,
             composer_prefill: None,
             event_editor_prefill: None,
+            calendar_editor: None,
             last_sync_epoch_secs: None,
             last_mail_sync_epoch_secs: None,
             connected_source_fetch: Vec::new(),
@@ -716,6 +748,7 @@ impl HubController {
             directory_hits: Vec::new(),
             search: search::PeopleSearch::new(),
             neuer_chat_open: false,
+            personen_new_entry_open: false,
             address_book: address_book::AddressBook::holding(Vec::new()),
             directory_dropdown_open: false,
             scheduled_messages: Vec::new(),
@@ -765,7 +798,14 @@ impl HubController {
     pub fn section(&self) -> HubSection {
         self.section
     }
+    /// A rail click: shows the section and saves it as the launch section.
     pub fn set_section(&mut self, section: HubSection) {
+        self.show_section(section);
+        let _ = self.set_hub_launch_section(section);
+    }
+
+    /// Shows the section and saves nothing. Screen states open sections this way.
+    pub(crate) fn show_section(&mut self, section: HubSection) {
         self.snapshot_active_icon_open();
         if self.section != section
             && (self.section == HubSection::Today || section == HubSection::Today)
@@ -777,7 +817,6 @@ impl HubController {
         }
         self.section = section;
         self.stream.set_icon(section);
-        let _ = self.set_hub_launch_section(section);
         self.publish_active_icon_open();
     }
     fn rail_hover_name(&self, section: HubSection) -> &'static str {
@@ -802,25 +841,10 @@ impl HubController {
     }
 
     pub fn area_rail(&self) -> Vec<RailEntry> {
-        let chats_unread =
-            self.stream
-                .unread_sum(HubSection::Chats, self.visible_conversations(), &[]);
-        let groups_unread =
-            self.stream
-                .unread_sum(HubSection::Groups, self.visible_conversations(), &[]);
-        let channel_unreads: Vec<(ContextKind, u32)> = self
-            .cached_channels
-            .iter()
-            .map(|channel| {
-                (
-                    self.context_of_account(&channel.account_id),
-                    channel.unread_count,
-                )
-            })
-            .collect();
-        let channels_unread =
-            self.stream
-                .unread_sum(HubSection::Channels, std::iter::empty(), &channel_unreads);
+        let rows_badge = |section| u32::try_from(self.unread_rows_in(section)).unwrap_or(u32::MAX);
+        let chats_unread = rows_badge(HubSection::Chats);
+        let groups_unread = rows_badge(HubSection::Groups);
+        let channels_unread = rows_badge(HubSection::Channels);
         let pending_drafts = self.drafts_badge_count().unwrap_or(0) as u32;
         [
             ("nav-today", RailIcon::Today, HubSection::Today, '1'),

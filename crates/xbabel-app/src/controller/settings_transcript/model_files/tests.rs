@@ -364,7 +364,6 @@ fn settings_search_finds_the_modellordner() {
 #[test]
 fn ui_settings_draws_the_model_buttons_and_the_tick_drives_downloads() {
     let pages = include_str!("../../../ui_settings/pages.rs");
-    let main = include_str!("../../../main.rs");
     let tick = include_str!("../../../hub_tick.rs");
     for call in [
         "this.hub.press_transcript_model_action(model)",
@@ -376,6 +375,6 @@ fn ui_settings_draws_the_model_buttons_and_the_tick_drives_downloads() {
     ] {
         assert!(pages.contains(call), "pages.rs does not call {call}");
     }
-    assert!(main.contains("view.hub.take_transcript_path(pick, path)"));
+    assert!(pages.contains("view.hub.take_transcript_path(pick, path)"));
     assert!(tick.contains("self.hub.poll_transcript_models()"));
 }
