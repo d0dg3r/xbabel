@@ -6,7 +6,7 @@
 
 **Touches:** `crates/xbabel-app/Cargo.toml`, `crates/xbabel-app/src/controller/screen_state.rs`, `crates/xbabel-app/src/controller/screenshot_fixture/` (new), `crates/xbabel-app/src/controller/mod.rs`, `crates/xbabel-app/src/main.rs`, `scripts/check-agent-guardrails.sh`
 
-**Status:** ready-for-agent
+**Status:** claimed
 
 - [ ] With the feature, after the fixture is attached through `attach_chat_provider` and `chat-open` is applied, `HubController` is in Chats with Anna's Direct **Conversation** open, the fixture messages in its stream (including the reaction, the quoted reply, the **CodeBlock** and the link), and the **Context** Inspector open.
 - [ ] With **InterfaceLanguage** English the fixture messages are English; with German they are German. Tested on `HubController`.
