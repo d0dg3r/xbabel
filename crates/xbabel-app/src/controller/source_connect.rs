@@ -84,7 +84,28 @@ impl HubController {
             mail_sources,
         })
     }
+
+    /// The line under a **MailSource** in **Settings** after its last fetch failed. A Graph
+    /// **MailSource** without its Teams Graph token needs a Teams **Session**.
+    pub fn settings_mail_source_status(&self, source_id: &str) -> Option<String> {
+        let error = self
+            .last_mail_sync_errors
+            .iter()
+            .find(|error| error.source_id == source_id)?;
+        let graph_mail = self
+            .config
+            .mail_sources
+            .iter()
+            .any(|source| source.id == source_id && source.kind == MailSourceKind::GraphMail);
+        if graph_mail && error.message == MISSING_GRAPH_TOKEN {
+            return Some(self.settings_teams_session_needed().to_string());
+        }
+        Some(self.settings_shown_message(&error.message))
+    }
 }
+
+/// What the Graph mail fetch reports when the keyring holds no Teams Graph token.
+const MISSING_GRAPH_TOKEN: &str = "missing Graph access token";
 
 #[cfg(test)]
 #[path = "source_connect_tests.rs"]

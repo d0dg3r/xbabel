@@ -89,16 +89,35 @@ impl HubController {
             &self.config.address_book_sources,
             &self.config.mail_sources,
         );
+        let fetched_ids: std::collections::HashSet<String> = fetched
+            .address_books
+            .iter()
+            .map(|book| book.source_id.clone())
+            .chain(
+                fetched
+                    .mailboxes
+                    .iter()
+                    .map(|mailbox| mailbox.source_id.clone()),
+            )
+            .chain(fetched.errors.iter().map(|error| error.source_id.clone()))
+            .collect();
         let report = xbabel_mail::ingest_person_mail(
             fetched,
             &live,
             &mut self.person_mail_index,
             &mut NoPersonMailCache,
         );
-        report
-            .errors
-            .first()
-            .map(|error| self.settings_mail_sync_notice(&error.message, &error.source_name))
+        // Each fetched source replaces its own error; errors of other live sources stay.
+        self.last_mail_sync_errors.retain(|error| {
+            live.contains(&error.source_id) && !fetched_ids.contains(&error.source_id)
+        });
+        self.last_mail_sync_errors
+            .extend(report.errors.iter().cloned());
+        report.errors.first().map(|error| {
+            let status = self.settings_mail_source_status(&error.source_id);
+            let message = status.unwrap_or_else(|| error.message.clone());
+            self.settings_mail_sync_notice(&message, &error.source_name)
+        })
     }
 }
 

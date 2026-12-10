@@ -350,6 +350,8 @@ pub struct HubController {
     last_mail_sync_epoch_secs: Option<i64>,
     /// Sources connected from an **Account** card that wait for their first fetch.
     connected_source_fetch: Vec<String>,
+    /// The error of each **MailSource** or **AddressBookSource** whose last fetch failed.
+    last_mail_sync_errors: Vec<xbabel_mail::MailSyncError>,
     /// Which half of the running sync (calendar, mail) has not landed yet.
     hub_sync: hub_sync::HubSync,
     outlook_token_renewal: outlook_token_renewal::OutlookTokenRenewal,
@@ -673,6 +675,7 @@ impl HubController {
             last_sync_epoch_secs: None,
             last_mail_sync_epoch_secs: None,
             connected_source_fetch: Vec::new(),
+            last_mail_sync_errors: Vec::new(),
             hub_sync: hub_sync::HubSync::default(),
             outlook_token_renewal: outlook_token_renewal::OutlookTokenRenewal::default(),
             last_sync_errors: Vec::new(),

@@ -979,4 +979,12 @@ impl HubController {
             InterfaceLanguage::English => "Outlook mail",
         }
     }
+
+    /// A Graph **MailSource** whose **Account** has no Teams Graph token.
+    pub fn settings_teams_session_needed(&self) -> &'static str {
+        match self.interface_language {
+            InterfaceLanguage::German => "Teams-Sitzung nötig",
+            InterfaceLanguage::English => "Teams session needed",
+        }
+    }
 }

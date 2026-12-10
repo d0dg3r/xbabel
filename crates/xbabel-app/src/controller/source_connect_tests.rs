@@ -208,3 +208,42 @@ fn connected_outlook_mail_reaches_the_person_sheet_before_the_next_sync() {
         .collect();
     assert_eq!(ids, vec!["m1".to_string()]);
 }
+
+/// Connects Outlook mail without a Teams Graph token and lands its first fetch.
+fn connected_outlook_mail_without_a_token(language: &str) -> (HubController, String) {
+    let mut hub = org_hub();
+    hub.resolve_interface_language(language);
+    let source_id = hub
+        .connect_account_source(&AccountId(ORG.into()), SourceConnectKind::OutlookMail)
+        .expect("connect")
+        .expect("offered");
+    let start = hub.take_source_fetch(NOW).expect("fetch due");
+    let fetched = xbabel_mail::fetch_person_mail(
+        &start.address_book_sources,
+        &start.mail_sources,
+        hub.secrets_mut(),
+        start.now_epoch_secs,
+        None,
+        None,
+    );
+    hub.apply_source_fetch(fetched);
+    (hub, source_id)
+}
+
+#[test]
+fn outlook_mail_without_a_teams_graph_token_shows_teams_session_needed() {
+    let (hub, source_id) = connected_outlook_mail_without_a_token("de");
+    assert_eq!(
+        hub.settings_mail_source_status(&source_id).as_deref(),
+        Some("Teams-Sitzung nötig")
+    );
+}
+
+#[test]
+fn english_outlook_mail_without_a_teams_graph_token_shows_teams_session_needed() {
+    let (hub, source_id) = connected_outlook_mail_without_a_token("en");
+    assert_eq!(
+        hub.settings_mail_source_status(&source_id).as_deref(),
+        Some("Teams session needed")
+    );
+}
