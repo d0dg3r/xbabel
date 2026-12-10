@@ -620,3 +620,26 @@ fn a_sign_in_window_returns_while_it_starts_and_arrives_on_a_tick() {
     fixture.release(&org);
     fixture.tick_until_running(&org, TeamsLaunchMode::Visible);
 }
+
+#[test]
+fn a_connected_sign_in_window_returns_while_the_windowless_session_starts() {
+    let mut fixture = ThreeAccountHub::new();
+    fixture.hub.open_hub(HubOpenMode::Interactive);
+    let org = fixture.accounts[0].clone();
+    fixture.release(&org);
+    fixture.tick_until_live(&org);
+    fixture
+        .hub
+        .apply_teams_probe_status(&org, TeamsProbeStatus::NeedsSignIn);
+    fixture.release(&org);
+    fixture.tick_until_running(&org, TeamsLaunchMode::Visible);
+
+    let started = Instant::now();
+    fixture
+        .hub
+        .apply_teams_probe_status(&org, TeamsProbeStatus::Connected);
+
+    assert!(started.elapsed() < Duration::from_secs(1));
+    fixture.release(&org);
+    fixture.tick_until_running(&org, TeamsLaunchMode::Headless);
+}

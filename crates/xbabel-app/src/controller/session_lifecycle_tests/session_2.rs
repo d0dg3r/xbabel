@@ -615,6 +615,7 @@ fn stop_ends_the_settings_choice_so_sign_in_can_return_windowless() {
     hub.apply_teams_session_probe(&account_id);
     *status.lock().expect("probe status") = TeamsProbeStatus::Connected;
     hub.apply_teams_session_probe(&account_id);
+    hub.finish_teams_session_starts();
 
     assert_eq!(
         hub.teams_runtime().launch_mode(&account_id),

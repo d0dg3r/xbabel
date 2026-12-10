@@ -979,7 +979,7 @@ impl HubController {
             account_id,
             TeamsWindow::Steady(SteadyTeamsWindow::Windowless),
         );
-        let _ = self.relaunch_teams(account_id, TeamsLaunchMode::Headless, None);
+        let _ = self.begin_teams_restart(account_id, TeamsLaunchMode::Headless, None);
     }
 
     /// Stop leaves this Account down for the rest of the run.
