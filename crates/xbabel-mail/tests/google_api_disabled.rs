@@ -9,7 +9,9 @@ use xbabel_core::{
     AccountId, AddressBookProvider, AddressBookSourceConfig, AddressBookSourceKind, ContextKind,
     MailProvider, MailSourceConfig, MailSourceKind,
 };
-use xbabel_mail::google::{GoogleApi, GoogleApiDisabled, GoogleGmailProvider, GooglePeopleProvider};
+use xbabel_mail::google::{
+    GoogleApi, GoogleApiDisabled, GoogleGmailProvider, GooglePeopleProvider,
+};
 
 const PEOPLE_ACTIVATION: &str =
     "https://console.developers.google.com/apis/api/people.googleapis.com/overview?project=4711";
@@ -106,6 +108,30 @@ fn people_service_disabled_names_the_people_api_and_its_activation_link() {
         Some(GoogleApiDisabled {
             api: GoogleApi::People,
             activation_url: PEOPLE_ACTIVATION.into(),
+        })
+    );
+}
+
+#[test]
+fn gmail_service_disabled_names_the_gmail_api_and_its_activation_link() {
+    let base = serve(
+        "403 Forbidden",
+        service_disabled_body("gmail.googleapis.com", GMAIL_ACTIVATION),
+    );
+    let source = gmail_source(base.clone());
+    let provider = GoogleGmailProvider {
+        source: &source,
+        access_token: "tok",
+        api_base: &base,
+    };
+    let err = provider
+        .list_messages(1_705_000_000, 1_705_320_000)
+        .expect_err("refused");
+    assert_eq!(
+        GoogleApiDisabled::from_message(&err.message),
+        Some(GoogleApiDisabled {
+            api: GoogleApi::Gmail,
+            activation_url: GMAIL_ACTIVATION.into(),
         })
     );
 }

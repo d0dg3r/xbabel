@@ -365,7 +365,12 @@ pub fn fetch_gmail_messages(
         .text()
         .map_err(|err| format!("Gmail list read failed: {err}"))?;
     if !status.is_success() {
-        return Err(format!("Gmail list HTTP {}: {body}", status.as_u16()));
+        return Err(google_refusal(
+            GoogleApi::Gmail,
+            "Gmail list",
+            status.as_u16(),
+            &body,
+        ));
     }
     let parsed: Value =
         serde_json::from_str(&body).map_err(|err| format!("Gmail list JSON invalid: {err}"))?;
@@ -390,7 +395,12 @@ pub fn fetch_gmail_messages(
             .text()
             .map_err(|err| format!("Gmail meta read failed: {err}"))?;
         if !status.is_success() {
-            return Err(format!("Gmail meta HTTP {}: {body}", status.as_u16()));
+            return Err(google_refusal(
+                GoogleApi::Gmail,
+                "Gmail meta",
+                status.as_u16(),
+                &body,
+            ));
         }
         let item: Value =
             serde_json::from_str(&body).map_err(|err| format!("Gmail meta JSON invalid: {err}"))?;
@@ -557,9 +567,11 @@ impl MailProvider for GoogleGmailProvider<'_> {
             .text()
             .map_err(|err| ProviderError::new(format!("Gmail body read failed: {err}")))?;
         if !status.is_success() {
-            return Err(ProviderError::new(format!(
-                "Gmail body HTTP {}: {body}",
-                status.as_u16()
+            return Err(ProviderError::new(google_refusal(
+                GoogleApi::Gmail,
+                "Gmail body",
+                status.as_u16(),
+                &body,
             )));
         }
         let parsed: Value = serde_json::from_str(&body)
