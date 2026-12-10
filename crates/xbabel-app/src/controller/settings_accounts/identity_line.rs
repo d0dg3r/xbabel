@@ -21,81 +21,129 @@ impl HubController {
         }
     }
 
+    /// The identity of the first source of this **Account** that has one.
     pub(super) fn identity_for_account(&self, account_id: &AccountId) -> String {
-        if let Some(source) = self
-            .config
+        self.account_sources(account_id)
+            .find_map(|source| {
+                let identity = self.source_identity(source);
+                (!identity.is_empty()).then_some(identity)
+            })
+            .unwrap_or_default()
+    }
+
+    /// Whether a synced source (calendar, mail, address book) with this id belongs to
+    /// this **Account**. The **Account** card error uses it for sync errors.
+    pub(super) fn account_owns_source(&self, account_id: &AccountId, source_id: &str) -> bool {
+        self.account_sources(account_id)
+            .any(|source| source.synced_source_id() == Some(source_id))
+    }
+
+    /// Every configured source of this **Account**, list by list in identity order.
+    fn account_sources<'a>(
+        &'a self,
+        account_id: &'a AccountId,
+    ) -> impl Iterator<Item = AccountSource<'a>> + 'a {
+        let config = &self.config;
+        config
             .calendar_sources
             .iter()
-            .find(|source| &source.account_id == account_id)
-        {
-            let identity = self.identity_for_calendar(source);
-            if !identity.is_empty() {
-                return identity;
+            .filter(move |source| &source.account_id == account_id)
+            .map(AccountSource::Calendar)
+            .chain(
+                config
+                    .mail_sources
+                    .iter()
+                    .filter(move |source| &source.account_id == account_id)
+                    .map(AccountSource::Mail),
+            )
+            .chain(
+                config
+                    .address_book_sources
+                    .iter()
+                    .filter(move |source| &source.account_id == account_id)
+                    .map(AccountSource::AddressBook),
+            )
+            .chain(
+                config
+                    .sip_endpoints
+                    .iter()
+                    .filter(move |source| &source.account_id == account_id)
+                    .map(AccountSource::Sip),
+            )
+            .chain(
+                config
+                    .matrix_accounts
+                    .iter()
+                    .filter(move |source| &source.account_id == account_id)
+                    .map(AccountSource::Matrix),
+            )
+            .chain(
+                config
+                    .slack_accounts
+                    .iter()
+                    .filter(move |source| &source.account_id == account_id)
+                    .map(AccountSource::Slack),
+            )
+            .chain(
+                config
+                    .talk_accounts
+                    .iter()
+                    .filter(move |source| &source.account_id == account_id)
+                    .map(AccountSource::Talk),
+            )
+            .chain(
+                config
+                    .plugin_accounts
+                    .iter()
+                    .filter(move |source| &source.account_id == account_id)
+                    .map(AccountSource::Plugin),
+            )
+    }
+
+    fn source_identity(&self, source: AccountSource<'_>) -> String {
+        match source {
+            AccountSource::Calendar(source) => self.identity_for_calendar(source),
+            AccountSource::Mail(source) => source
+                .username
+                .clone()
+                .unwrap_or_else(|| source.url.clone()),
+            AccountSource::AddressBook(source) => source
+                .username
+                .clone()
+                .unwrap_or_else(|| source.url.clone()),
+            AccountSource::Sip(endpoint) => {
+                format!("{} · {}", endpoint.registrar, endpoint.username)
             }
+            AccountSource::Matrix(account) => account.user_id.clone(),
+            AccountSource::Slack(account) => format!("{} · {}", account.team_name, account.user_id),
+            AccountSource::Talk(account) => account.base_url.clone(),
+            AccountSource::Plugin(account) => account.command.clone(),
         }
-        if let Some(source) = self
-            .config
-            .mail_sources
-            .iter()
-            .find(|source| &source.account_id == account_id)
-        {
-            return source
-                .username
-                .clone()
-                .unwrap_or_else(|| source.url.clone());
+    }
+}
+
+/// One configured source of an **Account**, whichever config list holds it.
+#[derive(Clone, Copy)]
+enum AccountSource<'a> {
+    Calendar(&'a xbabel_core::CalendarSourceConfig),
+    Mail(&'a xbabel_core::MailSourceConfig),
+    AddressBook(&'a xbabel_core::AddressBookSourceConfig),
+    Sip(&'a xbabel_core::SipEndpointConfig),
+    Matrix(&'a xbabel_core::MatrixAccountConfig),
+    Slack(&'a xbabel_core::SlackAccountConfig),
+    Talk(&'a xbabel_core::TalkAccountConfig),
+    Plugin(&'a xbabel_core::PluginAccountConfig),
+}
+
+impl AccountSource<'_> {
+    /// The id a sync error names; only the synced kinds have one.
+    fn synced_source_id(&self) -> Option<&str> {
+        match self {
+            Self::Calendar(source) => Some(&source.id),
+            Self::Mail(source) => Some(&source.id),
+            Self::AddressBook(source) => Some(&source.id),
+            _ => None,
         }
-        if let Some(source) = self
-            .config
-            .address_book_sources
-            .iter()
-            .find(|source| &source.account_id == account_id)
-        {
-            return source
-                .username
-                .clone()
-                .unwrap_or_else(|| source.url.clone());
-        }
-        if let Some(endpoint) = self
-            .config
-            .sip_endpoints
-            .iter()
-            .find(|endpoint| &endpoint.account_id == account_id)
-        {
-            return format!("{} · {}", endpoint.registrar, endpoint.username);
-        }
-        if let Some(account) = self
-            .config
-            .matrix_accounts
-            .iter()
-            .find(|account| &account.account_id == account_id)
-        {
-            return account.user_id.clone();
-        }
-        if let Some(account) = self
-            .config
-            .slack_accounts
-            .iter()
-            .find(|account| &account.account_id == account_id)
-        {
-            return format!("{} · {}", account.team_name, account.user_id);
-        }
-        if let Some(account) = self
-            .config
-            .talk_accounts
-            .iter()
-            .find(|account| &account.account_id == account_id)
-        {
-            return account.base_url.clone();
-        }
-        if let Some(account) = self
-            .config
-            .plugin_accounts
-            .iter()
-            .find(|account| &account.account_id == account_id)
-        {
-            return account.command.clone();
-        }
-        String::new()
     }
 }
 

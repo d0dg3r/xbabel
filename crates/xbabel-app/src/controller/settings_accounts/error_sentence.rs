@@ -6,26 +6,10 @@ use crate::controller::chats::StatusErrorKind;
 
 impl HubController {
     pub(super) fn error_banner_for_account(&self, account_id: &AccountId) -> Option<String> {
-        let owns_source = |source_id: &str| {
-            self.config
-                .calendar_sources
-                .iter()
-                .any(|source| source.id == source_id && &source.account_id == account_id)
-                || self
-                    .config
-                    .mail_sources
-                    .iter()
-                    .any(|source| source.id == source_id && &source.account_id == account_id)
-                || self
-                    .config
-                    .address_book_sources
-                    .iter()
-                    .any(|source| source.id == source_id && &source.account_id == account_id)
-        };
         if let Some(error) = self
             .last_sync_errors
             .iter()
-            .find(|error| owns_source(&error.source_id))
+            .find(|error| self.account_owns_source(account_id, &error.source_id))
         {
             return Some(self.sync_error_shown_line(error));
         }
