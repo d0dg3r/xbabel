@@ -6,7 +6,7 @@
 
 **Touches:** `crates/xbabel-app/src/ui_calendar/week.rs`, `crates/xbabel-app/src/ui_calendar/center.rs`, `crates/xbabel-app/src/ui_calendar/grids.rs`
 
-**Status:** ready-for-agent
+**Status:** claimed
 
 - [ ] The rail moves out of `ui_calendar/week.rs`; `ui_calendar/center.rs` renders it next to every view.
 - [ ] Day, month and agenda show the same mini month and **CalendarSource** toggles as the week; toggling a source in any view filters all of them.
