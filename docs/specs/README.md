@@ -50,7 +50,7 @@ Current specs:
 - [Today Wave 2 — RSS & News Feeds](today-news-feeds/spec.md)
 - [Teams Personal Avatars (Wave 2, Consumer Participants)](teams-personal-avatars/spec.md)
 - [Command Palette Search](command-palette-search/spec.md)
-- [Conversation List Web Parity](conversation-list-web-parity/spec.md)
+- [Conversation List Web Parity](conversation-list-web-parity/spec.md) (`needs-info`, ticket 08)
 - [Google Session Renewal](google-session-renewal/spec.md)
 - [Google Sign-In from the Notice](google-sign-in-from-the-notice/spec.md)
 - [Presence Publication to Teams Org](presence-publication/spec.md)
