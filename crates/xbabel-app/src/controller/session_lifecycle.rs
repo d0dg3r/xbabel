@@ -1133,42 +1133,9 @@ impl HubController {
             HubOpenMode::Interactive => {
                 self.teams_window.clear();
                 self.teams_probe_status.clear();
-                self.start_windowless_teams_sessions();
+                self.begin_windowless_teams_sessions();
             }
             HubOpenMode::Check | HubOpenMode::Mcp => {}
-        }
-    }
-
-    fn start_windowless_teams_sessions(&mut self) {
-        if self.teams_runtime.is_none() {
-            return;
-        }
-        let specs = self.teams_session_specs();
-        let mut started = Vec::new();
-        let mut failed = Vec::new();
-        for spec in specs {
-            let account_id = spec.account_id.clone();
-            match self.relaunch_teams(&account_id, TeamsLaunchMode::Headless, None) {
-                Ok(port) => {
-                    self.teams_start_errors.remove(&account_id);
-                    started.push((account_id, port));
-                }
-                Err(err) => failed.push((account_id, err.message)),
-            }
-        }
-        let mut tokens = Vec::new();
-        if let Some(probe) = self.teams_graph_probe.as_mut() {
-            for (account_id, port) in &started {
-                if let Some(token) = probe.graph_token(account_id, *port) {
-                    tokens.push((account_id.clone(), token));
-                }
-            }
-        }
-        for (account_id, message) in failed {
-            self.teams_start_errors.insert(account_id, message);
-        }
-        for (account_id, token) in tokens {
-            let _ = install_runtime_graph_token(&mut self.secrets, &account_id, &token);
         }
     }
 }
