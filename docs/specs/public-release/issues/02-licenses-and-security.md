@@ -6,7 +6,7 @@
 
 **Touches:** `LICENSE` (new), `SECURITY.md` (new), `vendor/teams-engine/vendor/libwebrtc/`, `vendor/teams-engine/vendor/webrtc-sys/`, `vendor/imap-proto/`
 
-**Status:** ready-for-agent
+**Status:** claimed
 
 - [ ] `LICENSE` exists at the root with the MIT text and the copyright line above, matching `license = "MIT"` in the workspace manifest.
 - [ ] `libwebrtc` and `webrtc-sys` each ship the full Apache-2.0 text; their existing NOTICE files stay.
