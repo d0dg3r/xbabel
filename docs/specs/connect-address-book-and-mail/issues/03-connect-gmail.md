@@ -6,7 +6,7 @@
 
 **Touches:** `crates/xbabel-app/src/controller/source_connect.rs`, `crates/xbabel-app/src/controller/interface_language/copy_google.rs`, `crates/xbabel-app/src/ui_settings/source_connect.rs`
 
-**Status:** ready-for-agent
+**Status:** claimed
 
 - [ ] The **Hub** answers «consent needed» with exactly the Gmail read-only permission for a Google **Account** whose grant does not cover it, and «create now» for one whose grant does.
 - [ ] Handing the **Hub** a successful consent stores the grant and creates the Gmail **MailSource**: switched on, the **Account**'s **Context**, named «Gmail», and fetched once right away so its **MailMessage**s reach the person sheet of a matching **Person**.
