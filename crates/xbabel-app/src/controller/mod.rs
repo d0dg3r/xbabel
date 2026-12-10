@@ -265,6 +265,8 @@ pub struct HubController {
     context_filter: ContextFilter,
     calendar_view: CalendarView,
     anchor_date: NaiveDate,
+    /// Counts how often the time grid went back to its opening offset this session.
+    time_grid_opening: u64,
     /// **CalendarSource**s hidden from the calendar views by the left column, this session only.
     hidden_calendar_sources: HashSet<String>,
     cached_events: Vec<UnifiedEvent>,
@@ -657,6 +659,7 @@ impl HubController {
             context_filter: ContextFilter::All,
             calendar_view: CalendarView::Week,
             anchor_date: Local::now().date_naive(),
+            time_grid_opening: 0,
             hidden_calendar_sources: HashSet::new(),
             cached_events,
             cached_conversations,

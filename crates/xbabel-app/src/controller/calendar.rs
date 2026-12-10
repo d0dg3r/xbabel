@@ -39,7 +39,16 @@ impl HubController {
         self.calendar_view
     }
     pub fn set_calendar_view(&mut self, view: CalendarView) {
+        if self.calendar_view != view {
+            self.time_grid_opening += 1;
+        }
         self.calendar_view = view;
+    }
+    /// Which opening of the time grid is current. Paging keeps it, so the shell keeps the
+    /// scroll position; a new value tells the shell to scroll to the opening offset again.
+    /// Session only: nothing about it reaches the store.
+    pub fn time_grid_opening(&self) -> u64 {
+        self.time_grid_opening
     }
     pub fn anchor_date(&self) -> NaiveDate {
         self.anchor_date
@@ -72,6 +81,7 @@ impl HubController {
     }
     pub fn jump_today(&mut self, now: DateTime<Local>) {
         self.anchor_date = now.date_naive();
+        self.time_grid_opening += 1;
     }
     pub fn events_for_active_view(&self) -> Vec<&UnifiedEvent> {
         let visible = self.visible_events();
