@@ -148,7 +148,7 @@ impl HubController {
                 self.settings_teams_starting().into()
             }
             None => self
-                .teams_start_status(account_id)
+                .settings_teams_session_status(account_id)
                 .unwrap_or_else(|| self.settings_teams_inactive().into()),
         }
     }

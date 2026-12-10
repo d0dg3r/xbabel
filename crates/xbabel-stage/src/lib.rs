@@ -54,7 +54,7 @@ pub trait MeetingStageController {
         _debug_port: u16,
     ) -> Result<(), ProviderError> {
         Err(ProviderError::new(
-            "Laufende Session kann nicht als MeetingStage gezeigt werden",
+            "Die laufende Session kann nicht im Meeting-Fenster gezeigt werden",
         ))
     }
 

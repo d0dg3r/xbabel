@@ -1,6 +1,41 @@
 use super::*;
+use crate::controller::TranscriptPick;
 
 impl XbabelHubView {
+    /// «Vorhandene Datei wählen…» / «Ordner wählen…»: the XDG file chooser portal, then the Hub.
+    fn pick_transcript_path(&mut self, pick: TranscriptPick, cx: &mut Context<Self>) {
+        let picked = cx.prompt_for_paths(PathPromptOptions {
+            files: !pick.is_folder(),
+            directories: pick.is_folder(),
+            multiple: false,
+            prompt: None,
+        });
+        cx.spawn(async move |this, cx| {
+            let paths = picked.await.ok().and_then(Result::ok).flatten();
+            let _ = this.update(cx, |view, cx| {
+                for path in paths.iter().flatten() {
+                    let _ = view.hub.take_transcript_path(pick, path);
+                }
+                cx.notify();
+            });
+        })
+        .detach();
+    }
+
+    /// One **Settings** page card: fills the detail column, which the card measure caps.
+    fn settings_page_card(&self) -> Div {
+        v_flex()
+            .w_full()
+            .p_4()
+            .rounded_lg()
+            .bg(Self::settings_rgba(surface::settings_card()))
+            .border_1()
+            .border_color(Self::settings_rgba(
+                surface::settings_obsidian_surface().border_default,
+            ))
+            .gap_3()
+    }
+
     pub(super) fn startup_page(
         &self,
         identified: Option<SettingsField>,
@@ -16,15 +51,7 @@ impl XbabelHubView {
             .into_iter()
             .map(|(choice_section, label)| (label, choice_section == section, choice_section))
             .collect();
-        v_flex()
-            .p_4()
-            .rounded_lg()
-            .bg(Self::settings_rgba(surface::settings_card()))
-            .border_1()
-            .border_color(Self::settings_rgba(
-                surface::settings_obsidian_surface().border_default,
-            ))
-            .gap_3()
+        self.settings_page_card()
             .child(self.devices_switch_row(
                 "startup-login",
                 login_label,
@@ -93,25 +120,16 @@ impl XbabelHubView {
         let label = self
             .hub
             .settings_field_label(SettingsField::NotificationSound);
-        v_flex()
-            .p_4()
-            .rounded_lg()
-            .bg(Self::settings_rgba(surface::settings_card()))
-            .border_1()
-            .border_color(Self::settings_rgba(
-                surface::settings_obsidian_surface().border_default,
-            ))
-            .gap_3()
-            .child(self.devices_switch_row(
-                "notifications-sound",
-                label,
-                identified == Some(SettingsField::NotificationSound),
-                enabled,
-                |this, enabled| {
-                    let _ = this.hub.set_hub_notification_sound(enabled);
-                },
-                cx,
-            ))
+        self.settings_page_card().child(self.devices_switch_row(
+            "notifications-sound",
+            label,
+            identified == Some(SettingsField::NotificationSound),
+            enabled,
+            |this, enabled| {
+                let _ = this.hub.set_hub_notification_sound(enabled);
+            },
+            cx,
+        ))
     }
 
     pub(super) fn devices_page_choices(
@@ -136,15 +154,7 @@ impl XbabelHubView {
             xbabel_core::NoiseSuppression::Low,
             xbabel_core::NoiseSuppression::Off,
         ];
-        v_flex()
-            .p_4()
-            .rounded_lg()
-            .bg(Self::settings_rgba(surface::settings_card()))
-            .border_1()
-            .border_color(Self::settings_rgba(
-                surface::settings_obsidian_surface().border_default,
-            ))
-            .gap_3()
+        self.settings_page_card()
             .child(
                 self.devices_choice_row(
                     "devices-noise",
@@ -235,6 +245,7 @@ impl XbabelHubView {
             )
     }
 
+    /// One on/off field: its label, then the shared switch on the right.
     fn devices_switch_row(
         &self,
         id: &'static str,
@@ -244,14 +255,12 @@ impl XbabelHubView {
         on_set: impl Fn(&mut Self, bool) + 'static,
         cx: &mut Context<Self>,
     ) -> impl IntoElement {
-        let on_label = self.hub.settings_switch_label(true).to_owned();
-        let off_label = self.hub.settings_switch_label(false).to_owned();
-        let on_set = std::rc::Rc::new(on_set);
-        let set_on = std::rc::Rc::clone(&on_set);
-        let set_off = on_set;
-        v_flex()
+        h_flex()
             .id(id)
-            .gap_2()
+            .w_full()
+            .gap_3()
+            .items_center()
+            .justify_between()
             .child(
                 div()
                     .when(marked, Self::tint_identified)
@@ -259,26 +268,15 @@ impl XbabelHubView {
                     .font_weight(FontWeight(f32::from(surface::settings_meta().weight)))
                     .text_size(px(f32::from(self.step_size(surface::ShellStep::Meta))))
                     .text_color(Self::settings_rgba(surface::settings_meta().color))
-                    .child(label),
+                    .child(label.clone()),
             )
-            .child(
-                h_flex()
-                    .gap_1()
-                    .child(self.settings_choice_button(
-                        (id, 0usize),
-                        on_label,
-                        enabled,
-                        move |this, _, _| set_on(this, true),
-                        cx,
-                    ))
-                    .child(self.settings_choice_button(
-                        (id, 1usize),
-                        off_label,
-                        !enabled,
-                        move |this, _, _| set_off(this, false),
-                        cx,
-                    )),
-            )
+            .child(self.obsidian_switch(
+                (id, 0usize),
+                enabled,
+                label,
+                move |this, _, _| on_set(this, !enabled),
+                cx,
+            ))
     }
 
     pub(super) fn hub_call_devices_settings_card(
@@ -294,16 +292,9 @@ impl XbabelHubView {
         let feedback = check.feedback.clone();
         let sentence = check.sentence.clone();
         let picture = check.picture.clone();
-        let running = check.running;
-        v_flex()
-            .p_4()
-            .rounded_lg()
-            .bg(Self::settings_rgba(surface::settings_card()))
-            .border_1()
-            .border_color(Self::settings_rgba(
-                surface::settings_obsidian_surface().border_default,
-            ))
-            .gap_3()
+        // «Device check» and «Refresh devices» are actions, not choices: no filled commit here.
+        let filled = std::cell::Cell::new(false);
+        self.settings_page_card()
             .child(
                 div()
                     .font_family(surface::settings_body().family)
@@ -384,15 +375,16 @@ impl XbabelHubView {
                         },
                     )
             }))
-            .child(self.settings_choice_button(
+            .child(h_flex().child(self.settings_action_button(
                 "hub-device-check",
                 button_label,
-                running,
+                false,
+                &filled,
                 |this, _, _| {
                     this.press_device_check();
                 },
                 cx,
-            ))
+            )))
             .when_some(feedback, |column, feedback| {
                 column.child(
                     div()
@@ -423,15 +415,16 @@ impl XbabelHubView {
                         .child(hint),
                 )
             })
-            .child(self.settings_choice_button(
+            .child(h_flex().child(self.settings_action_button(
                 "hub-call-devices-refresh",
                 refresh,
                 false,
+                &filled,
                 |this, _, _| {
                     let _ = this.hub.refresh_hub_call_devices();
                 },
                 cx,
-            ))
+            )))
     }
 
     pub(super) fn news_feeds_page(
@@ -519,15 +512,7 @@ impl XbabelHubView {
                 ))
         });
         let model_files: Vec<_> = model_files.collect();
-        v_flex()
-            .p_4()
-            .rounded_lg()
-            .bg(Self::settings_rgba(surface::settings_card()))
-            .border_1()
-            .border_color(Self::settings_rgba(
-                surface::settings_obsidian_surface().border_default,
-            ))
-            .gap_3()
+        self.settings_page_card()
             .child(self.devices_switch_row(
                 "transcription-enabled",
                 switch_label,
@@ -678,7 +663,7 @@ impl XbabelHubView {
             .child(self.transcript_storage_rows(identified, cx))
     }
 
-    /// «Pro Account»: per **Account** its name with «Ein» / «Aus».
+    /// «Pro Account»: per **Account** its name with the shared switch.
     fn transcript_accounts_rows(
         &self,
         identified: Option<SettingsField>,
@@ -700,23 +685,23 @@ impl XbabelHubView {
             .into_iter()
             .enumerate()
             .map(|(index, (account_id, name, allowed))| {
-                let buttons = [true, false].map(|allow| {
-                    let account_id = account_id.clone();
-                    self.settings_choice_button(
-                        ("transcription-account", index * 2 + usize::from(!allow)),
-                        self.hub.settings_switch_label(allow).to_owned(),
-                        allowed == allow,
-                        move |this, _, _| {
-                            let _ = this.hub.set_transcript_account_allowed(&account_id, allow);
-                        },
-                        cx,
-                    )
-                });
+                let switch = self.obsidian_switch(
+                    ("transcription-account", index),
+                    allowed,
+                    name.clone(),
+                    move |this, _, _| {
+                        let hub = &mut this.hub;
+                        let _ = hub.set_transcript_account_allowed(&account_id, !allowed);
+                    },
+                    cx,
+                );
                 h_flex()
+                    .w_full()
                     .gap_2()
                     .items_center()
+                    .justify_between()
                     .child(meta(false, name))
-                    .children(buttons)
+                    .child(switch)
             })
             .collect();
         v_flex()

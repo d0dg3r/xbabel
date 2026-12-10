@@ -293,6 +293,8 @@ impl XbabelHubView {
         let pers_default_id = self.hub.config().personal_default_calendar_id.clone();
         let work_qh = self.hub.config().work_quiet_hours.clone();
         let pers_qh = self.hub.config().personal_quiet_hours.clone();
+        let work_window = self.hub.settings_quiet_hours_window(ContextKind::Work);
+        let personal_window = self.hub.settings_quiet_hours_window(ContextKind::Personal);
         let selected = self.hub.selected_settings_area();
         let fields = self.hub.settings_fields(selected);
         let show_jitsi = fields.contains(&SettingsField::JitsiBaseUrl);
@@ -309,6 +311,7 @@ impl XbabelHubView {
         let hub_save = self.hub.settings_hub_studio_save_label();
         let language = hub_studio.first().cloned().map(|card| {
             let card_el = v_flex()
+                .w_full()
                 .p_4()
                 .rounded_lg()
                 .bg(Self::settings_rgba(surface::settings_card()))
@@ -467,6 +470,7 @@ impl XbabelHubView {
         });
         let quiet = hub_studio.get(1).cloned().map(|card| {
             let card_el = v_flex()
+                .w_full()
                 .p_4()
                 .rounded_lg()
                 .bg(Self::settings_rgba(surface::settings_card()))
@@ -513,21 +517,20 @@ impl XbabelHubView {
                                             ),
                                         ),
                                 )
-                                .child(self.settings_choice_button(
-                                    "qh-work-toggle",
-                                    format!(
-                                        "Arbeit ({:02}-{:02}h): {}",
-                                        work_qh.active_start_hour,
-                                        work_qh.active_end_hour,
-                                        self.hub.settings_switch_label(work_qh.enabled)
+                                .child(self.quiet_hours_switch(
+                                    work_window.clone(),
+                                    self.obsidian_switch(
+                                        "qh-work-toggle",
+                                        work_qh.enabled,
+                                        work_window,
+                                        move |this, _, _| {
+                                            let _ = this.hub.set_quiet_hours(
+                                                ContextKind::Work,
+                                                !work_qh.enabled,
+                                            );
+                                        },
+                                        cx,
                                     ),
-                                    work_qh.enabled,
-                                    move |this, _, _| {
-                                        let _ = this
-                                            .hub
-                                            .set_quiet_hours(ContextKind::Work, !work_qh.enabled);
-                                    },
-                                    cx,
                                 )),
                         )
                         .child(
@@ -556,22 +559,20 @@ impl XbabelHubView {
                                             SettingsField::PersonalQuietHours,
                                         )),
                                 )
-                                .child(self.settings_choice_button(
-                                    "qh-pers-toggle",
-                                    format!(
-                                        "Privat ({:02}-{:02}h): {}",
-                                        pers_qh.active_start_hour,
-                                        pers_qh.active_end_hour,
-                                        self.hub.settings_switch_label(pers_qh.enabled)
+                                .child(self.quiet_hours_switch(
+                                    personal_window.clone(),
+                                    self.obsidian_switch(
+                                        "qh-pers-toggle",
+                                        pers_qh.enabled,
+                                        personal_window,
+                                        move |this, _, _| {
+                                            let _ = this.hub.set_quiet_hours(
+                                                ContextKind::Personal,
+                                                !pers_qh.enabled,
+                                            );
+                                        },
+                                        cx,
                                     ),
-                                    pers_qh.enabled,
-                                    move |this, _, _| {
-                                        let _ = this.hub.set_quiet_hours(
-                                            ContextKind::Personal,
-                                            !pers_qh.enabled,
-                                        );
-                                    },
-                                    cx,
                                 )),
                         )
                 })
@@ -722,9 +723,11 @@ impl XbabelHubView {
         let babelfish_card = self.hub.settings_babelfish_studio_card();
         let babelfish_save = self.hub.settings_babelfish_studio_save_label();
         let babelfish_enabled = self.hub.babelfish_enabled();
+        let translate_target = self.hub.babelfish_translate_target();
         let identified = self.hub.selected_settings_field();
         let _ = surface::settings_babelfish_studio_actions();
         let card = v_flex()
+            .w_full()
             .p_4()
             .rounded_lg()
             .bg(Self::settings_rgba(surface::settings_card()))
@@ -794,10 +797,10 @@ impl XbabelHubView {
                                             .settings_field_label(SettingsField::BabelfishOptIn),
                                     ),
                             )
-                            .child(self.settings_choice_button(
+                            .child(self.obsidian_switch(
                                 "babelfish-toggle",
-                                self.hub.settings_switch_label(babelfish_enabled),
                                 babelfish_enabled,
+                                self.hub.settings_field_label(SettingsField::BabelfishOptIn),
                                 move |this, _, cx| {
                                     let next = !this.hub.babelfish_enabled();
                                     match this.hub.set_babelfish_enabled(next) {
@@ -908,7 +911,36 @@ impl XbabelHubView {
                                         SettingsField::BabelfishTranslateDefault,
                                     )),
                             )
-                            .child(Input::new(&self.babelfish_translate_input)),
+                            .child(
+                                h_flex().gap_1().flex_wrap().children(
+                                    self.hub
+                                        .babelfish_translate_target_choices()
+                                        .into_iter()
+                                        .enumerate()
+                                        .map(|(index, (language, label))| {
+                                            self.settings_choice_button(
+                                                ("babelfish-translate-target", index),
+                                                label,
+                                                translate_target == Some(language),
+                                                move |this, _, _| {
+                                                    if let Err(err) = this
+                                                        .hub
+                                                        .set_babelfish_translate_target(language)
+                                                    {
+                                                        this.onboarding_status =
+                                                            Some(onboarding_notice(
+                                                                this.hub.visible_failure(
+                                                                    &err.to_string(),
+                                                                ),
+                                                                true,
+                                                            ));
+                                                    }
+                                                },
+                                                cx,
+                                            )
+                                        }),
+                                ),
+                            ),
                     )
                     .child(div().flex_1()),
             )
@@ -920,12 +952,10 @@ impl XbabelHubView {
                 |this, _, cx| {
                     let ollama = this.babelfish_ollama_input.read(cx).value().to_string();
                     let model = this.babelfish_model_input.read(cx).value().to_string();
-                    let translate = this.babelfish_translate_input.read(cx).value().to_string();
                     let result = this
                         .hub
                         .set_babelfish_ollama_base_url(&ollama)
-                        .and_then(|_| this.hub.set_babelfish_model(&model))
-                        .and_then(|_| this.hub.set_babelfish_translate_default(&translate));
+                        .and_then(|_| this.hub.set_babelfish_model(&model));
                     match result {
                         Ok(()) => {
                             this.onboarding_status = Some(onboarding_notice(
@@ -945,5 +975,21 @@ impl XbabelHubView {
                 cx,
             )));
         card.into_any_element()
+    }
+
+    /// The **QuietHours** window text next to its switch, «Work (08-18h)».
+    fn quiet_hours_switch(&self, window: String, switch: AnyElement) -> Div {
+        h_flex()
+            .items_center()
+            .gap_2()
+            .child(
+                div()
+                    .font_family(surface::settings_meta().family)
+                    .font_weight(FontWeight(f32::from(surface::settings_meta().weight)))
+                    .text_size(px(f32::from(self.step_size(surface::ShellStep::Meta))))
+                    .text_color(Self::settings_rgba(surface::settings_meta().color))
+                    .child(window),
+            )
+            .child(switch)
     }
 }

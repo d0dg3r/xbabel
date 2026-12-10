@@ -8,12 +8,23 @@ set -euo pipefail
 
 export PATH="/usr/bin:/bin:/usr/local/bin:/usr/sbin:/sbin:${PATH:-}"
 
+# Fast jede Prüfung ruft rg. Fehlt es, liefert «if rg …» nur «kein Treffer», und die
+# Prüfungen gingen still durch. Darum hier hart abbrechen.
+if ! command -v rg >/dev/null 2>&1; then
+  echo "[guardrails] FAIL: rg (ripgrep) fehlt; installieren (apt/pacman: ripgrep)" >&2
+  exit 1
+fi
+
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 cd "$ROOT"
 # shellcheck source=scripts/lib/teams-engine-name-ban.sh
 source "$ROOT/scripts/lib/teams-engine-name-ban.sh"
 # shellcheck source=scripts/lib/teams-engine-clone-only.sh
 source "$ROOT/scripts/lib/teams-engine-clone-only.sh"
+# shellcheck source=scripts/lib/visible-copy.sh
+source "$ROOT/scripts/lib/visible-copy.sh"
+# shellcheck source=scripts/lib/catalog-copy.sh
+source "$ROOT/scripts/lib/catalog-copy.sh"
 
 # Eigenes Temp-Verzeichnis pro Lauf: parallele Läufe (zwei Worktrees) teilen keine Dateien.
 GUARD_TMP="$(mktemp -d "${TMPDIR:-/tmp}/xbabel-guard.XXXXXX")"
@@ -40,29 +51,22 @@ if rg -n --glob '*.rs' -e '\b(with_thread|load_thread)\b|threads:\s*HashMap|\bfn
 fi
 
 echo "[guardrails] InterfaceLanguage catalog copy"
-CATALOG="crates/xbabel-app/src/controller/interface_language.rs"
-if [[ -f "$CATALOG" ]]; then
-  # Glossary: Conversation, not Thread, in catalog sentences.
-  if rg -n '"[^"]*Thread[^"]*"' "$CATALOG" >"$GUARD_TMP"/thread.txt 2>/dev/null; then
-    echo "Catalog string says Thread (use Conversation):" >&2
-    cat "$GUARD_TMP"/thread.txt >&2
+CATALOG="crates/xbabel-app/src/controller/interface_language"
+# The catalog is a directory of copy_*.rs children; scripts/lib/catalog-copy.sh scans all of it.
+if ! catalog_copy_violations "$CATALOG" >"$GUARD_TMP"/catalog-copy.txt; then
+  cat "$GUARD_TMP"/catalog-copy.txt >&2
+  fail=1
+fi
+# The shell path is the seam. A leaf formatter test does not cover it.
+if rg -q 'fn settings_shown_message' "$CATALOG"; then
+  if ! rg -U --multiline-dotall -q '#\[test\][\s\S]{0,1200}settings_shown_message\(' \
+    crates/xbabel-app --glob '*.rs'; then
+    echo "settings_shown_message has no #[test] that calls it:" >&2
     fail=1
   fi
-  # Glossary: DraftProposal. New settings_*draft* methods name the proposal.
-  if rg -n 'fn settings_[a-z0-9_]*draft[a-z0-9_]*' "$CATALOG" \
-    | rg -v 'draft_proposal' >"$GUARD_TMP"/draft.txt 2>/dev/null; then
-    echo "Catalog method uses draft without proposal (use DraftProposal):" >&2
-    cat "$GUARD_TMP"/draft.txt >&2
-    fail=1
-  fi
-  # The shell path is the seam. A leaf formatter test does not cover it.
-  if rg -q 'fn settings_shown_message' "$CATALOG"; then
-    if ! rg -U --multiline-dotall -q '#\[test\][\s\S]{0,1200}settings_shown_message\(' \
-      crates/xbabel-app --glob '*.rs'; then
-      echo "settings_shown_message has no #[test] that calls it:" >&2
-      fail=1
-    fi
-  fi
+else
+  echo "settings_shown_message is missing from $CATALOG" >&2
+  fail=1
 fi
 
 echo "[guardrails] Settings UI uses Hub catalog (no discarded InterfaceLanguage, no prose literals)"
@@ -89,6 +93,13 @@ else
       fail=1
     fi
   fi
+fi
+
+echo "[guardrails] visible copy (no compound glossary identifier, no raw id)"
+# CODING_STANDARDS.md «Visible copy». No exception list: every hit fails.
+if ! visible_copy_violations "$ROOT" >"$GUARD_TMP"/visible-copy.txt; then
+  cat "$GUARD_TMP"/visible-copy.txt >&2
+  fail=1
 fi
 
 echo "[guardrails] new wall-clock read in the Hub controller"

@@ -5,6 +5,7 @@ mod copy_hub;
 mod copy_hub_2;
 mod copy_hub_3;
 mod copy_jitsi;
+mod copy_status_error;
 mod copy_teams;
 mod copy_transcript;
 
@@ -48,7 +49,7 @@ fn looks_like_raw_json_or_http_body(message: &str) -> bool {
 
 fn hub_backup_quoted_name<'a>(message: &'a str, suffix: &str) -> Option<&'a str> {
     message
-        .strip_prefix("HubBackup '")
+        .strip_prefix("Sicherung '")
         .and_then(|rest| rest.strip_suffix(suffix))
 }
 

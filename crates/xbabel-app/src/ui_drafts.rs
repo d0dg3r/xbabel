@@ -43,8 +43,9 @@ impl XbabelHubView {
             surface::ContentPaneScrollRegion::DraftProposalDraftsPreview,
         );
 
-        let list_rows = if drafts.is_empty() {
-            vec![drafts_type(shell.meta, self.hub.drafts_empty()).into_any_element()]
+        let header = self.hub.drafts_list_header();
+        let list_rows = if let Some(sentence) = self.hub.drafts_list_placeholder() {
+            vec![self.obsidian_empty_state("drafts-empty", surface::LucideIcon::FileText, sentence)]
         } else {
             drafts
                 .into_iter()
@@ -87,8 +88,11 @@ impl XbabelHubView {
                     .border_r_1()
                     .border_color(surface_rgba(obsidian.border_subtle))
                     .gap_2()
-                    .child(drafts_type(shell.page_header, self.hub.drafts_heading()))
-                    .child(drafts_type(shell.meta, self.hub.drafts_context_filter()))
+                    .child(drafts_header(header))
+                    .child(drafts_type(
+                        surface::drafts_filter_note(),
+                        self.hub.drafts_context_filter(),
+                    ))
                     .child(
                         v_flex()
                             .id("drafts-list-scroll")
@@ -114,9 +118,12 @@ impl XbabelHubView {
                             .w_full()
                             .max_w(surface::shell_geometry_px(preview_measure))
                             .min_w_0()
-                            .flex_1()
+                            .map(|card| match surface::drafts_preview_card_height() {
+                                surface::DraftsPreviewCardHeight::Content => {
+                                    card.flex_initial().max_h_full()
+                                }
+                            })
                             .min_h_0()
-                            .h_full()
                             .gap_3()
                             .p_4()
                             .rounded_lg()
@@ -130,7 +137,7 @@ impl XbabelHubView {
                             .child(
                                 v_flex()
                                     .id("drafts-preview-scroll")
-                                    .flex_1()
+                                    .flex_initial()
                                     .min_h_0()
                                     .when(
                                         surface::vertical_scrollbar_owned(preview_scroll),
@@ -228,6 +235,44 @@ where
             cx.notify();
         }))
         .child(label.into())
+}
+
+/// `FileText` icon, localized title, and the muted count pill of **DraftProposal**s.
+fn drafts_header(header: crate::controller::DraftsListHeader) -> impl IntoElement {
+    let unread = surface::today_unread_surface();
+    h_flex()
+        .id("drafts-header")
+        .items_center()
+        .gap(px(8.))
+        .pb(px(6.))
+        .child(
+            svg()
+                .path(surface::LucideIcon::FileText.asset_path())
+                .size(px(15.))
+                .text_color(surface_rgba(surface::ObsidianText::Secondary.color())),
+        )
+        .child(
+            div()
+                .font_family("Inter")
+                .text_size(px(14.))
+                .font_weight(FontWeight::SEMIBOLD)
+                .text_color(surface_rgba(surface::ObsidianText::Primary.color()))
+                .child(header.title),
+        )
+        .child(
+            div()
+                .px(px(7.))
+                .py(px(1.))
+                .rounded_full()
+                .bg(surface_rgba(unread.muted_pill_bg))
+                .border_1()
+                .border_color(surface_rgba(unread.muted_pill_border))
+                .font_family("JetBrains Mono")
+                .text_size(px(11.))
+                .font_weight(FontWeight::SEMIBOLD)
+                .text_color(surface_rgba(unread.muted_pill_text))
+                .child(header.count.to_string()),
+        )
 }
 
 fn drafts_type(role: surface::TypeRole, label: impl Into<SharedString>) -> impl IntoElement {

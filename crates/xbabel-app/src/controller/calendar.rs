@@ -141,8 +141,14 @@ impl HubController {
             .filter(|s| s.enabled && s.writable && self.context_filter.matches(s.context))
             .collect()
     }
-    pub fn create_event(&mut self, draft: EventDraft) -> Result<UnifiedEvent, StoreError> {
-        let targets = self.resolve_write_targets(&draft.extra_target_source_ids);
+    /// Creates the **UnifiedEvent** in `target` when given, else in the default
+    /// **CalendarSource** of the active **Context**, plus the draft's extra calendars.
+    pub(super) fn create_event_into(
+        &mut self,
+        draft: EventDraft,
+        target: Option<&str>,
+    ) -> Result<UnifiedEvent, StoreError> {
+        let targets = self.resolve_write_targets(target, &draft.extra_target_source_ids);
         let source_ids: Vec<String> = targets.iter().map(|s| s.id.clone()).collect();
         let mut source_accounts: Vec<AccountId> = Vec::new();
         for src in &targets {
@@ -548,8 +554,12 @@ impl HubController {
         self.refresh_from_store()?;
         Ok(())
     }
-    fn resolve_write_targets(&self, extra_ids: &[String]) -> Vec<CalendarSourceConfig> {
-        let preferred_default = match self.context_filter {
+    pub(super) fn resolve_write_targets(
+        &self,
+        target: Option<&str>,
+        extra_ids: &[String],
+    ) -> Vec<CalendarSourceConfig> {
+        let preferred_default = target.or(match self.context_filter {
             ContextFilter::Work => self.config.work_default_calendar_id.as_deref(),
             ContextFilter::Personal => self.config.personal_default_calendar_id.as_deref(),
             ContextFilter::All => self
@@ -557,7 +567,7 @@ impl HubController {
                 .work_default_calendar_id
                 .as_deref()
                 .or(self.config.personal_default_calendar_id.as_deref()),
-        };
+        });
 
         let mut selected: Vec<CalendarSourceConfig> = Vec::new();
         if let Some(default_id) = preferred_default

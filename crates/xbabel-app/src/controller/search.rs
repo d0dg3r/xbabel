@@ -976,7 +976,7 @@ mod tests {
             .split("fn schedule_list_filter_sync")
             .next()
             .expect("Neuer Chat body");
-        assert!(neuer.contains("NeuerChatRow"));
+        assert!(neuer.contains("NeuerChatCardLine"));
         assert!(!neuer.contains("SipAudio"));
         assert!(!neuer.contains("Hinzufügen"));
         assert!(!neuer.contains("CallsPeoplePath"));

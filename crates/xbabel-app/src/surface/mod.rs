@@ -2,6 +2,7 @@ mod avatar;
 mod calendar;
 mod calls;
 mod chrome;
+mod controls;
 mod conversation;
 mod drafts;
 mod settings;
@@ -10,6 +11,7 @@ pub use avatar::*;
 pub use calendar::*;
 pub use calls::*;
 pub use chrome::*;
+pub use controls::*;
 pub use conversation::*;
 pub use drafts::*;
 pub use settings::*;
@@ -289,12 +291,18 @@ pub enum LucideIcon {
     Rss,
     Power,
     RefreshCw,
+    Languages,
+    PhoneIncoming,
+    PhoneOutgoing,
+    PhoneMissed,
+    LogIn,
+    MessagesSquare,
     AudioLines,
 }
 
 #[allow(dead_code)]
 impl LucideIcon {
-    pub fn all() -> [Self; 44] {
+    pub fn all() -> [Self; 50] {
         [
             Self::Sun,
             Self::Calendar,
@@ -339,6 +347,12 @@ impl LucideIcon {
             Self::Rss,
             Self::Power,
             Self::RefreshCw,
+            Self::Languages,
+            Self::PhoneIncoming,
+            Self::PhoneOutgoing,
+            Self::PhoneMissed,
+            Self::LogIn,
+            Self::MessagesSquare,
             Self::AudioLines,
         ]
     }
@@ -388,6 +402,12 @@ impl LucideIcon {
             Self::Rss => "icons/lucide/rss.svg",
             Self::Power => "icons/lucide/power.svg",
             Self::RefreshCw => "icons/lucide/refresh-cw.svg",
+            Self::Languages => "icons/lucide/languages.svg",
+            Self::PhoneIncoming => "icons/lucide/phone-incoming.svg",
+            Self::PhoneOutgoing => "icons/lucide/phone-outgoing.svg",
+            Self::PhoneMissed => "icons/lucide/phone-missed.svg",
+            Self::LogIn => "icons/lucide/log-in.svg",
+            Self::MessagesSquare => "icons/lucide/messages-square.svg",
             Self::AudioLines => "icons/lucide/audio-lines.svg",
         }
     }
@@ -443,6 +463,18 @@ impl LucideIcon {
             Self::Rss => include_str!("../../../../assets/icons/lucide/rss.svg"),
             Self::Power => include_str!("../../../../assets/icons/lucide/power.svg"),
             Self::RefreshCw => include_str!("../../../../assets/icons/lucide/refresh-cw.svg"),
+            Self::Languages => include_str!("../../../../assets/icons/lucide/languages.svg"),
+            Self::PhoneIncoming => {
+                include_str!("../../../../assets/icons/lucide/phone-incoming.svg")
+            }
+            Self::PhoneOutgoing => {
+                include_str!("../../../../assets/icons/lucide/phone-outgoing.svg")
+            }
+            Self::PhoneMissed => include_str!("../../../../assets/icons/lucide/phone-missed.svg"),
+            Self::LogIn => include_str!("../../../../assets/icons/lucide/log-in.svg"),
+            Self::MessagesSquare => {
+                include_str!("../../../../assets/icons/lucide/messages-square.svg")
+            }
             Self::AudioLines => include_str!("../../../../assets/icons/lucide/audio-lines.svg"),
         }
     }

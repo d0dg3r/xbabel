@@ -159,7 +159,7 @@ fn the_fallback_notice_names_the_lobby_in_one_german_line() {
 
     assert_eq!(
         hub.take_meeting_notice().as_deref(),
-        Some("Lobby: Meeting in der MeetingStage geöffnet.")
+        Some("Lobby: im Meeting-Fenster geöffnet.")
     );
 }
 
@@ -168,23 +168,23 @@ fn the_fallback_notice_names_each_reason_in_english() {
     let cases = [
         (
             MeetingRefusal::E2ee,
-            "End-to-end encrypted: meeting opened in the MeetingStage.",
+            "End-to-end encrypted: opened in the meeting window.",
         ),
         (
             MeetingRefusal::ClientRefused(vec!["SSRC_REWRITING_V1".into()]),
-            "Server refuses this client (SSRC_REWRITING_V1): meeting opened in the MeetingStage.",
+            "Server refuses this client (SSRC_REWRITING_V1): opened in the meeting window.",
         ),
         (
             MeetingRefusal::SignInRequired,
-            "Sign-in required: meeting opened in the MeetingStage.",
+            "Sign-in required: opened in the meeting window.",
         ),
         (
             MeetingRefusal::Unsupported,
-            "Visitor redirect: meeting opened in the MeetingStage.",
+            "Visitor redirect: opened in the meeting window.",
         ),
         (
             MeetingRefusal::Unavailable,
-            "Native join unavailable: meeting opened in the MeetingStage.",
+            "Native join unavailable: opened in the meeting window.",
         ),
     ];
     for (refusal, expected) in cases {
@@ -239,6 +239,6 @@ fn the_shell_shows_the_notice_the_hub_returned_after_a_fallback() {
 
     assert_eq!(
         shown.as_deref(),
-        Some("Lobby: meeting opened in the MeetingStage.")
+        Some("Lobby: opened in the meeting window.")
     );
 }

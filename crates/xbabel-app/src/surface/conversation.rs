@@ -216,3 +216,45 @@ pub fn context_inspector_surface() -> ContextInspectorSurface {
         mono_font_family: "JetBrains Mono",
     }
 }
+
+/// When a message in the stream folds behind «Show more».
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct StreamMessageFold {
+    /// Rendered lines shown before the fold.
+    pub max_lines: usize,
+    /// Characters of a body line at the stream measure before it wraps.
+    pub chars_per_line: usize,
+}
+
+pub fn stream_message_fold() -> StreamMessageFold {
+    StreamMessageFold {
+        max_lines: 12,
+        chars_per_line: 110,
+    }
+}
+
+/// Rendered lines of a message body: each paragraph wraps at the stream measure.
+pub fn stream_message_rendered_lines(body: &str) -> usize {
+    let per_line = stream_message_fold().chars_per_line;
+    body.lines()
+        .map(|line| line.chars().count().div_ceil(per_line).max(1))
+        .sum()
+}
+
+/// A body longer than the fold threshold folds until the user expands it.
+pub fn stream_message_folds(body: &str) -> bool {
+    stream_message_rendered_lines(body) > stream_message_fold().max_lines
+}
+
+/// Largest box an image in the stream may take.
+pub const STREAM_IMAGE_MAX_WIDTH_PX: f32 = 480.0;
+pub const STREAM_IMAGE_MAX_HEIGHT_PX: f32 = 360.0;
+
+/// The whole image at its own aspect ratio, scaled down to fit 480 × 360 and never scaled up.
+pub fn stream_image_size(width: u32, height: u32) -> (f32, f32) {
+    let (w, h) = (width.max(1) as f32, height.max(1) as f32);
+    let scale = (STREAM_IMAGE_MAX_WIDTH_PX / w)
+        .min(STREAM_IMAGE_MAX_HEIGHT_PX / h)
+        .min(1.0);
+    (w * scale, h * scale)
+}

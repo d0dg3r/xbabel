@@ -381,7 +381,7 @@ impl HubController {
 
     pub fn today_news_empty_no_feeds(&self) -> &'static str {
         match self.interface_language {
-            InterfaceLanguage::German => "Noch keine NewsFeeds abonniert",
+            InterfaceLanguage::German => "Noch keine News-Feeds abonniert",
             InterfaceLanguage::English => "No news feeds subscribed yet",
         }
     }
@@ -719,7 +719,7 @@ impl HubController {
                     let _ = self
                         .store
                         .upsert_news_feed_state(&xbabel_core::NewsFeedState {
-                            feed_id: feed_id.clone(),
+                            feed_id,
                             etag: prev.and_then(|s| s.etag.clone()),
                             last_modified: prev.and_then(|s| s.last_modified.clone()),
                             last_fetched_epoch_secs: Some(fetched_epoch_secs),
@@ -728,7 +728,7 @@ impl HubController {
                     xbabel_core::diagnostics::record(xbabel_core::diagnostics::DiagnosticEvent {
                         level: xbabel_core::diagnostics::DiagnosticLevel::Warn,
                         subsystem: "news",
-                        message: format!("NewsFeed sync failed ({feed_id})"),
+                        message: "News feed sync failed".to_string(),
                         provider: None,
                         account: None,
                         code: Some("news_feed_sync_failed".to_string()),

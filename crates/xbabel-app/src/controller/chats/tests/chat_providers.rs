@@ -19,6 +19,16 @@ fn personal_dead_signalling_shows_the_provider_error_without_dialing() {
         ) -> Result<serde_json::Value, xbabel_core::ProviderError> {
             Err(xbabel_core::ProviderError::new("flightproxy unreachable"))
         }
+
+        fn place_on_page(
+            &mut self,
+            _conversation_id: &str,
+            _media: CallStartMedia,
+        ) -> Result<(), xbabel_core::ProviderError> {
+            Err(xbabel_core::ProviderError::new(
+                "Personal page shows no call button for this Conversation",
+            ))
+        }
     }
 
     let (mut hub, _org, personal) = hub_with_org_and_personal_directory();
@@ -36,7 +46,7 @@ fn personal_dead_signalling_shows_the_provider_error_without_dialing() {
         .call_directory_person(&rows[0].directory_person, CallStartMedia::Audio)
         .expect_err("a dead route is not Dialing");
     assert!(
-        err.message.contains("flightproxy unreachable"),
+        err.message.contains("no call button"),
         "Hub must show the provider error, got {}",
         err.message
     );

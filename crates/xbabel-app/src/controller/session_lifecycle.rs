@@ -349,6 +349,23 @@ impl LiveTeamsBridge for TokioLiveTeamsBridge {
                                 &trouter_session,
                             )
                             .await;
+                            let parked =
+                                xbabel_teams::personal_call::settle_personal_page_park_on_attach(
+                                    &trouter_session,
+                                )
+                                .await;
+                            if let Err(err) = parked {
+                                use xbabel_core::diagnostics as diag;
+                                diag::record(diag::DiagnosticEvent {
+                                    level: diag::DiagnosticLevel::Warn,
+                                    subsystem: "calling",
+                                    message: err.message,
+                                    provider: Some("teams-personal".into()),
+                                    account: None,
+                                    code: Some("personal_page_park_failed".into()),
+                                    host: None,
+                                });
+                            }
                         });
                         personal_calling
                             .lock()
@@ -739,6 +756,7 @@ impl HubController {
                 self.teams_start_errors
                     .insert(account_id.clone(), message.clone());
                 self.chat_error = Some(message.clone());
+                self.status_error_origin.session = Some((account_id.clone(), message.clone()));
                 self.note_teams_chat_token_failure(&account_id, &message);
             }
             LiveTeamsEvent::OrgRealtimeMessage {

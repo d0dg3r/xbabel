@@ -756,6 +756,8 @@ mod chat_list_provider_reads;
 mod chat_list_window;
 mod chat_providers;
 mod conversation_actions;
+mod conversation_lists;
+mod conversation_view;
 mod directory;
 mod hub_tray;
 mod hub_tray_2;

@@ -188,7 +188,7 @@ impl HubController {
         vec![
             SettingsAreaEntry {
                 area: SettingsArea::Accounts,
-                name: "Accounts".into(),
+                name: self.settings_accounts_area_name().into(),
                 subtitle: accounts_subtitle,
                 count_badge: Some(account_count.to_string()),
             },
@@ -434,7 +434,7 @@ impl HubController {
     pub fn settings_field_label(&self, field: SettingsField) -> String {
         let (german, english) = match field {
             SettingsField::AccountConnect => ("Account verbinden", "Connect account"),
-            SettingsField::AccountRemove => ("Account entfernen", "Remove account"),
+            SettingsField::AccountRemove => ("Alle Kalender", "All calendars"),
             SettingsField::WorkDefaultCalendar => {
                 ("Standardkalender Arbeit", "Work default calendar")
             }
@@ -466,11 +466,11 @@ impl HubController {
             SettingsField::HubCallSpeaker => ("Lautsprecher", "Speaker"),
             SettingsField::HubCallCamera => ("Kamera", "Camera"),
             SettingsField::NoiseSuppression => ("Rauschunterdrückung", "Noise suppression"),
-            SettingsField::MusicMode => ("Music Mode", "Music mode"),
+            SettingsField::MusicMode => ("Musikmodus", "Music mode"),
             SettingsField::MirrorSelfView => ("Spiegel", "Mirror"),
             SettingsField::JitsiAlwaysMeetingStage => (
-                "Jitsi immer in der MeetingStage öffnen",
-                "Always open Jitsi in the MeetingStage",
+                "Jitsi immer im Meeting-Fenster öffnen",
+                "Always open Jitsi in the meeting window",
             ),
             SettingsField::NotificationSound => ("Benachrichtigungen", "Notifications"),
             SettingsField::StartAtLogin => ("Beim Anmelden öffnen", "Open at login"),
@@ -576,7 +576,7 @@ mod tests {
     }
 
     #[test]
-    fn german_settings_lists_accounts_hub_babelfish_and_sicherung() {
+    fn german_settings_lists_konten_hub_babelfish_and_sicherung() {
         let store = SqliteHubStore::open_in_memory().expect("store");
         let mut hub = HubController::boot(HubConfig::default(), Box::new(store)).expect("boot");
         hub.resolve_interface_language("de");
@@ -588,7 +588,7 @@ mod tests {
         assert_eq!(
             names,
             vec![
-                "Accounts".to_string(),
+                "Konten".to_string(),
                 "Geräte".to_string(),
                 "Benachrichtigungen".to_string(),
                 "Start".to_string(),
@@ -911,7 +911,7 @@ mod tests {
                 SettingsSearchHit {
                     area: SettingsArea::Devices,
                     field: Some(SettingsField::JitsiAlwaysMeetingStage),
-                    label: "Always open Jitsi in the MeetingStage".into(),
+                    label: "Always open Jitsi in the meeting window".into(),
                 },
                 SettingsSearchHit {
                     area: SettingsArea::Hub,
@@ -1073,7 +1073,7 @@ mod tests {
         );
         assert_eq!(
             hub.settings_field_label(SettingsField::MusicMode),
-            "Music Mode"
+            "Musikmodus"
         );
         assert_eq!(
             hub.settings_field_label(SettingsField::MirrorSelfView),

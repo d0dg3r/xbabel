@@ -1,6 +1,8 @@
 //! Person sheet UI for mail-on-participant (ADR-0007).
 
 use crate::controller::PersonenListEntry;
+use crate::controller::PersonenNewEntry;
+use crate::ui_calendar::Segment;
 use crate::*;
 
 fn comma_fields(raw: &str) -> Vec<String> {
@@ -23,10 +25,7 @@ impl XbabelHubView {
             .personen_error()
             .map(str::to_string);
         let rows = self.hub.personen_search_rows();
-        let paints = self.chats_and_calls_paints();
-        let new_open = self.personen_new_open;
-        let new_source = self.personen_new_source.clone();
-        let sources = self.hub.switched_on_address_book_sources();
+        let new_open = self.hub.personen_new_entry_open();
         let header = self.hub.personen_list_header();
         let placeholder = self.hub.personen_list_placeholder();
         let directory_heading = self.hub.personen_directory_heading();
@@ -34,12 +33,6 @@ impl XbabelHubView {
         let text_primary = surface_rgba(surface::ObsidianText::Primary.color());
         let text_secondary = surface_rgba(surface::ObsidianText::Secondary.color());
         let text_muted = surface_rgba(surface::ObsidianText::Muted.color());
-        let champagne = surface_rgba(surface::ObsidianAccent::Champagne.color());
-        let body_size = px(f32::from(self.step_size(surface::ShellStep::Body)));
-        let meta_size = px(f32::from(self.step_size(surface::ShellStep::Meta)));
-        let row_bg = surface_rgba(unread.row_bg);
-        let row_hover_bg = surface_rgba(unread.row_hover_bg);
-        let row_border = surface_rgba(unread.row_border);
         let header_row = h_flex()
             .id("personen-header")
             .h(px(50.))
@@ -87,10 +80,9 @@ impl XbabelHubView {
                 surface::LucideIcon::UserPlus,
                 self.hub.personen_new_label(),
                 |this, _, _| {
-                    this.personen_new_open = !this.personen_new_open;
+                    let open = this.hub.toggle_personen_new_entry();
                     this.personen_edit_source = None;
-                    if !this.personen_new_open {
-                        this.hub.cancel_new_person();
+                    if !open {
                         this.personen_new_source = None;
                     }
                 },
@@ -115,60 +107,7 @@ impl XbabelHubView {
             );
         let mut rows_column = v_flex().px(px(10.)).pb(px(10.)).gap(px(6.));
         if new_open {
-            list = list
-                .child(Input::new(&self.personen_write_name))
-                .child(Input::new(&self.personen_write_email))
-                .child(Input::new(&self.personen_write_phone));
-            for source in &sources {
-                let source_id = source.id.clone();
-                let selected_source = new_source.as_deref() == Some(source.id.as_str());
-                list = list.child(Self::navigation_control(
-                    format!("personen-new-source-{}", source.id),
-                    source.name.clone(),
-                    selected_source,
-                    move |this, _, cx| {
-                        this.personen_new_source = Some(source_id.clone());
-                        cx.notify();
-                    },
-                    cx,
-                ));
-            }
-            list = list
-                .child(Self::shell_action(
-                    "personen-new-save",
-                    self.hub.personen_save_label(),
-                    surface::ShellAction::OpenPerson,
-                    &paints,
-                    |this, _, cx| {
-                        let Some(source_id) = this.personen_new_source.clone() else {
-                            return;
-                        };
-                        let name = this.personen_write_name.read(cx).value().to_string();
-                        let emails = comma_fields(&this.personen_write_email.read(cx).value());
-                        let phones = comma_fields(&this.personen_write_phone.read(cx).value());
-                        this.hub
-                            .stage_new_person(&name, &emails, &phones, &source_id);
-                        if this.hub.confirm_new_person() {
-                            this.personen_new_open = false;
-                            this.personen_new_source = None;
-                        }
-                        cx.notify();
-                    },
-                    cx,
-                ))
-                .child(Self::shell_action(
-                    "personen-new-cancel",
-                    self.hub.neuer_chat_cancel_label(),
-                    surface::ShellAction::Back,
-                    &paints,
-                    |this, _, cx| {
-                        this.hub.cancel_new_person();
-                        this.personen_new_open = false;
-                        this.personen_new_source = None;
-                        cx.notify();
-                    },
-                    cx,
-                ));
+            list = list.child(self.render_personen_new_entry(cx));
         }
         if let Some(search_error) = search_error {
             let warning = surface::status(surface::StatusRole::Warning);
@@ -186,87 +125,30 @@ impl XbabelHubView {
                 PersonenListEntry::Person(row) => {
                     let person_id = row.person_id.clone();
                     let active = selected.as_ref() == Some(&row.person_id);
-                    let avatar = crate::ui_calendar::obsidian_avatar(
-                        crate::ui_calendar::ObsidianAvatarProps {
-                            image: row.image.as_deref(),
-                            initials: crate::ui_call_cockpit::call_participant_monogram(
-                                &row.display_name,
-                            ),
-                            shape: surface::AvatarShape::Circle,
-                            size: px(34.),
-                            text_size: meta_size,
-                            bg_override: Some(surface_rgba(unread.avatar_bg)),
-                            border_override: Some(surface_rgba(unread.avatar_border)),
-                            text_color_override: Some(text_primary),
-                        },
-                    );
                     let detail = row.emails_or_phones.first().cloned();
-                    rows_column = rows_column.child(
-                        h_flex()
-                            .id(("personen-row", index))
-                            .relative()
-                            .items_center()
-                            .gap(px(10.))
-                            .p(px(9.))
-                            .rounded(px(7.))
-                            .bg(row_bg)
-                            .border_1()
-                            .border_color(if active {
-                                surface_rgba(unread.count_pill_border)
-                            } else {
-                                row_border
-                            })
-                            .cursor_pointer()
-                            .hover(move |s| s.bg(row_hover_bg))
-                            .on_click(cx.listener(move |this, _, _, cx| {
+                    let initials = crate::surface::monogram(&row.display_name);
+                    rows_column = rows_column.child(self.obsidian_row_card(
+                        crate::ui_calendar::RowCard {
+                            id: ("personen-row", index).into(),
+                            image: row.image,
+                            initials,
+                            shape: surface::AvatarShape::Circle,
+                            name: row.display_name.into(),
+                            secondary: detail.map(Into::into),
+                            active,
+                            trailing: None,
+                            on_click: Some(Box::new(move |this, _, _| {
                                 this.hub
                                     .choose_personen_row(&person_id, Utc::now().timestamp());
-                                cx.notify();
-                            }))
-                            .when(active, |card| {
-                                card.child(
-                                    div()
-                                        .absolute()
-                                        .left(px(0.))
-                                        .top(px(9.))
-                                        .bottom(px(9.))
-                                        .w(px(2.))
-                                        .rounded_full()
-                                        .bg(champagne),
-                                )
-                            })
-                            .child(avatar)
-                            .child(
-                                v_flex()
-                                    .flex_1()
-                                    .min_w_0()
-                                    .gap(px(2.))
-                                    .child(
-                                        div()
-                                            .font_family("Inter")
-                                            .text_size(body_size)
-                                            .font_weight(FontWeight::MEDIUM)
-                                            .text_color(text_primary)
-                                            .truncate()
-                                            .child(row.display_name),
-                                    )
-                                    .when_some(detail, |body, detail| {
-                                        body.child(
-                                            div()
-                                                .font_family("Inter")
-                                                .text_size(meta_size)
-                                                .text_color(text_muted)
-                                                .truncate()
-                                                .child(detail),
-                                        )
-                                    }),
-                            ),
-                    );
+                            })),
+                        },
+                        cx,
+                    ));
                 }
                 PersonenListEntry::Directory {
                     directory_person,
-                    account_label,
                     offers_add,
+                    ..
                 } => {
                     if !directory_heading_shown {
                         directory_heading_shown = true;
@@ -279,26 +161,12 @@ impl XbabelHubView {
                                 .text_size(px(11.))
                                 .font_weight(FontWeight::SEMIBOLD)
                                 .text_color(text_muted)
-                                .child(directory_heading.to_uppercase()),
+                                .child(directory_heading),
                         );
                     }
                     let chat_person = directory_person.clone();
                     let call_person = directory_person.clone();
                     let add_person = directory_person.clone();
-                    let avatar = crate::ui_calendar::obsidian_avatar(
-                        crate::ui_calendar::ObsidianAvatarProps {
-                            image: None,
-                            initials: crate::ui_call_cockpit::call_participant_monogram(
-                                &directory_person.display_name,
-                            ),
-                            shape: surface::AvatarShape::Circle,
-                            size: px(30.),
-                            text_size: meta_size,
-                            bg_override: Some(surface_rgba(unread.avatar_bg)),
-                            border_override: Some(surface_rgba(unread.avatar_border)),
-                            text_color_override: Some(text_secondary),
-                        },
-                    );
                     let mut actions = h_flex()
                         .flex_none()
                         .gap(px(4.))
@@ -334,41 +202,22 @@ impl XbabelHubView {
                             cx,
                         ));
                     }
-                    rows_column = rows_column.child(
-                        h_flex()
-                            .id(("personen-directory-row", index))
-                            .items_center()
-                            .gap(px(10.))
-                            .p(px(8.))
-                            .rounded(px(7.))
-                            .border_1()
-                            .border_color(row_border)
-                            .hover(move |s| s.bg(row_hover_bg))
-                            .child(avatar)
-                            .child(
-                                v_flex()
-                                    .flex_1()
-                                    .min_w_0()
-                                    .gap(px(2.))
-                                    .child(
-                                        div()
-                                            .font_family("Inter")
-                                            .text_size(body_size)
-                                            .text_color(text_primary)
-                                            .truncate()
-                                            .child(directory_person.display_name.clone()),
-                                    )
-                                    .child(
-                                        div()
-                                            .font_family("Inter")
-                                            .text_size(meta_size)
-                                            .text_color(text_muted)
-                                            .truncate()
-                                            .child(account_label),
-                                    ),
-                            )
-                            .child(actions),
-                    );
+                    let initials = crate::surface::monogram(&directory_person.display_name);
+                    let secondary = self.hub.personen_directory_secondary(&directory_person);
+                    rows_column = rows_column.child(self.obsidian_row_card(
+                        crate::ui_calendar::RowCard {
+                            id: ("personen-directory-row", index).into(),
+                            image: None,
+                            initials,
+                            shape: surface::AvatarShape::Circle,
+                            name: directory_person.display_name.clone().into(),
+                            secondary: secondary.map(Into::into),
+                            active: false,
+                            trailing: Some(actions.into_any_element()),
+                            on_click: None,
+                        },
+                        cx,
+                    ));
                 }
             }
         }
@@ -389,6 +238,146 @@ impl XbabelHubView {
             .items_stretch()
             .child(list)
             .child(self.render_person_sheet(cx))
+    }
+
+    /// `UserPlus` card: the labelled new-**Person** form with its **AddressBookSource** choice,
+    /// or the hint that opens **Settings** when no address book is switched on.
+    fn render_personen_new_entry(&mut self, cx: &mut Context<Self>) -> AnyElement {
+        let text_primary = surface_rgba(surface::ObsidianText::Primary.color());
+        let text_muted = surface_rgba(surface::ObsidianText::Muted.color());
+        let body_size = px(f32::from(self.step_size(surface::ShellStep::Body)));
+        let paints = self.chats_and_calls_paints();
+        let card = v_flex()
+            .id("personen-new-card")
+            .mx(px(10.))
+            .mb(px(8.))
+            .p(px(12.))
+            .gap(px(8.))
+            .rounded(px(10.))
+            .bg(surface_rgba(surface::ObsidianElevation::Elevated.color()))
+            .border_1()
+            .border_color(surface_rgba(surface::ObsidianBorder::Default.color()));
+        let field_label = |text: &'static str| {
+            div()
+                .font_family("Inter")
+                .text_size(px(11.))
+                .font_weight(FontWeight::SEMIBOLD)
+                .text_color(text_muted)
+                .child(text)
+        };
+        match self.hub.personen_new_entry() {
+            PersonenNewEntry::Hint(hint) => card
+                .child(
+                    div()
+                        .font_family("Inter")
+                        .text_size(body_size)
+                        .text_color(text_primary)
+                        .child(hint.sentence),
+                )
+                .child(
+                    h_flex()
+                        .items_center()
+                        .gap(px(6.))
+                        .child(
+                            svg()
+                                .path(hint.settings_area.icon().asset_path())
+                                .size(px(14.))
+                                .text_color(text_muted),
+                        )
+                        .child(Self::shell_action(
+                            "personen-new-hint-settings",
+                            hint.action,
+                            surface::ShellAction::OpenPerson,
+                            &paints,
+                            |this, _, cx| {
+                                this.hub.open_personen_address_book_settings();
+                                cx.notify();
+                            },
+                            cx,
+                        )),
+                )
+                .into_any_element(),
+            PersonenNewEntry::Form(form) => {
+                let chosen_is_listed = self
+                    .personen_new_source
+                    .as_ref()
+                    .is_some_and(|id| form.sources.iter().any(|source| &source.id == id));
+                if !chosen_is_listed {
+                    self.personen_new_source = form.sources.first().map(|source| source.id.clone());
+                }
+                let chosen = self.personen_new_source.clone();
+                let segments = form
+                    .sources
+                    .iter()
+                    .map(|source| {
+                        let source_id = source.id.clone();
+                        Segment {
+                            id: SharedString::from(format!("personen-new-source-{}", source.id))
+                                .into(),
+                            label: source.name.clone().into(),
+                            active: chosen.as_deref() == Some(source.id.as_str()),
+                            on_click: Box::new(move |this, _, cx| {
+                                this.personen_new_source = Some(source_id.clone());
+                                cx.notify();
+                            }),
+                        }
+                    })
+                    .collect();
+                card.child(field_label(form.name_label))
+                    .child(Input::new(&self.personen_write_name))
+                    .child(field_label(form.email_label))
+                    .child(Input::new(&self.personen_write_email))
+                    .child(field_label(form.phone_label))
+                    .child(Input::new(&self.personen_write_phone))
+                    .child(field_label(form.source_label))
+                    .child(self.obsidian_segmented_control("personen-new-source", segments, cx))
+                    .child(
+                        h_flex()
+                            .pt(px(4.))
+                            .gap(px(6.))
+                            .justify_end()
+                            .child(Self::shell_action(
+                                "personen-new-cancel",
+                                self.hub.neuer_chat_cancel_label(),
+                                surface::ShellAction::Back,
+                                &paints,
+                                |this, _, cx| {
+                                    this.hub.cancel_new_person();
+                                    this.hub.close_personen_new_entry();
+                                    this.personen_new_source = None;
+                                    cx.notify();
+                                },
+                                cx,
+                            ))
+                            .child(Self::shell_action(
+                                "personen-new-save",
+                                self.hub.personen_save_label(),
+                                surface::ShellAction::OpenPerson,
+                                &paints,
+                                |this, _, cx| {
+                                    let Some(source_id) = this.personen_new_source.clone() else {
+                                        return;
+                                    };
+                                    let name =
+                                        this.personen_write_name.read(cx).value().to_string();
+                                    let emails =
+                                        comma_fields(&this.personen_write_email.read(cx).value());
+                                    let phones =
+                                        comma_fields(&this.personen_write_phone.read(cx).value());
+                                    this.hub
+                                        .stage_new_person(&name, &emails, &phones, &source_id);
+                                    if this.hub.confirm_new_person() {
+                                        this.hub.close_personen_new_entry();
+                                        this.personen_new_source = None;
+                                    }
+                                    cx.notify();
+                                },
+                                cx,
+                            )),
+                    )
+                    .into_any_element()
+            }
+        }
     }
 
     pub(crate) fn render_person_sheet(&mut self, cx: &mut Context<Self>) -> impl IntoElement {
@@ -413,162 +402,55 @@ impl XbabelHubView {
         let body_face = self.shell_face(surface::ShellPage::PersonSheet, surface::ShellStep::Body);
         let meta = self.shell_face(surface::ShellPage::PersonSheet, surface::ShellStep::Meta);
         let warning = surface::status(surface::StatusRole::Warning);
-        let paints = self.chats_and_calls_paints();
-        let path_buttons = self.hub.person_path_buttons();
-
-        let mut list = v_flex().gap_1().w_full();
-        if let Some(person_id) = sheet.person_id.clone() {
-            let fields = self.hub.person_address_book_source_fields(&person_id);
-            let on_source: Vec<String> = fields
-                .iter()
-                .map(|source| source.source_id.clone())
-                .collect();
-            let editing = self.personen_edit_source.clone();
-            let switched_on = self.hub.switched_on_address_book_sources();
-            let reconcile_selected = self.personen_reconcile_selected.clone();
-            for (index, source) in fields.into_iter().enumerate() {
-                let detail = format!(
-                    "{}  {}  {}",
-                    source.source_name,
-                    source.emails.join(", "),
-                    source.phones.join(", ")
-                );
-                let edit_id = source.source_id.clone();
-                let remove_id = source.source_id.clone();
-                let remove_person = person_id.clone();
-                list = list.child(
-                    div()
-                        .id(SharedString::from(format!(
-                            "person-source-{index}-{}",
-                            source.source_id
-                        )))
-                        .child(Self::shell_text(body_face, source.display_name))
-                        .child(Self::shell_text(meta, detail))
-                        .child(Self::shell_action(
-                            format!("person-source-edit-{index}"),
-                            self.hub.personen_edit_label(),
-                            surface::ShellAction::OpenPerson,
-                            &paints,
-                            move |this, _, cx| {
-                                this.personen_new_open = false;
-                                this.hub.cancel_new_person();
-                                this.personen_edit_source = Some(edit_id.clone());
-                                cx.notify();
-                            },
-                            cx,
-                        ))
-                        .child(Self::shell_action(
-                            format!("person-source-remove-{index}"),
-                            self.hub.personen_remove_label(),
-                            surface::ShellAction::Back,
-                            &paints,
-                            move |this, _, cx| {
-                                let _ = this.hub.remove_person_from_address_book_source(
-                                    &remove_person,
-                                    &remove_id,
-                                );
-                                cx.notify();
-                            },
-                            cx,
-                        )),
-                );
-            }
-            if editing.is_some() {
-                let save_person = person_id.clone();
-                list = list
-                    .child(Self::shell_action(
-                        "person-source-save",
-                        self.hub.personen_save_label(),
-                        surface::ShellAction::OpenPerson,
-                        &paints,
-                        move |this, _, cx| {
-                            let Some(source_id) = this.personen_edit_source.clone() else {
-                                return;
-                            };
-                            let _ = this
-                                .hub
-                                .replace_person_on_address_book_source(&save_person, &source_id);
-                            this.personen_edit_source = None;
-                            cx.notify();
-                        },
-                        cx,
-                    ))
-                    .child(Self::shell_action(
-                        "person-source-cancel",
-                        self.hub.neuer_chat_cancel_label(),
-                        surface::ShellAction::Back,
-                        &paints,
-                        |this, _, cx| {
-                            this.personen_edit_source = None;
-                            cx.notify();
-                        },
-                        cx,
-                    ));
-            }
-            for (index, source) in switched_on.iter().enumerate() {
-                if on_source.iter().any(|id| id == &source.id) {
-                    continue;
-                }
-                let source_id = source.id.clone();
-                let add_person = person_id.clone();
-                list = list.child(Self::shell_action(
-                    format!("person-source-add-{index}"),
-                    format!(
-                        "{}  {}",
-                        self.hub.personen_add_to_source_label(),
-                        source.name
-                    ),
-                    surface::ShellAction::OpenPerson,
-                    &paints,
-                    move |this, _, cx| {
-                        let _ = this
-                            .hub
-                            .add_person_to_address_book_source(&add_person, &source_id);
-                        cx.notify();
-                    },
-                    cx,
-                ));
-            }
-            for (index, source) in switched_on.iter().enumerate() {
-                let source_id = source.id.clone();
-                let selected = reconcile_selected.iter().any(|id| id == &source.id);
-                list = list.child(Self::navigation_control(
-                    format!("person-reconcile-source-{index}"),
-                    source.name.clone(),
-                    selected,
-                    move |this, _, cx| {
-                        if let Some(pos) = this
-                            .personen_reconcile_selected
-                            .iter()
-                            .position(|id| id == &source_id)
-                        {
-                            this.personen_reconcile_selected.remove(pos);
-                        } else {
-                            this.personen_reconcile_selected.push(source_id.clone());
-                        }
-                        cx.notify();
-                    },
-                    cx,
-                ));
-            }
-            let reconcile_person = person_id.clone();
-            list = list.child(Self::shell_action(
-                "person-reconcile",
-                self.hub.personen_reconcile_label(),
-                surface::ShellAction::OpenPerson,
-                &paints,
-                move |this, _, cx| {
-                    let source_ids = this.personen_reconcile_selected.clone();
-                    let _ = this
-                        .hub
-                        .reconcile_person_onto_selected_address_book_sources(
-                            &reconcile_person,
-                            &source_ids,
-                        );
-                    cx.notify();
+        let mut actions = h_flex()
+            .id("person-detail-actions")
+            .items_center()
+            .gap(px(6.));
+        for action in self.hub.person_detail_actions() {
+            let index = action.path_index;
+            actions = actions.child(self.obsidian_marked_icon_button(
+                format!("person-path-{index}"),
+                action.icon,
+                Some(action.provider),
+                action.tooltip,
+                move |this, _, _| {
+                    let _ = this.hub.activate_person_path(index);
                 },
                 cx,
             ));
+        }
+        actions = actions.child(self.obsidian_icon_button(
+            "person-sheet-close",
+            surface::LucideIcon::Close,
+            self.hub.person_close(),
+            |this, _, _| this.hub.close_person_sheet(),
+            cx,
+        ));
+        let text_muted = surface_rgba(surface::ObsidianText::Muted.color());
+        let mut reach_rows = v_flex().id("person-detail-rows").gap(px(2.));
+        for (index, row) in self.hub.person_detail_rows().into_iter().enumerate() {
+            reach_rows = reach_rows.child(
+                h_flex()
+                    .id(("person-detail-row", index))
+                    .items_center()
+                    .gap(px(8.))
+                    .px(px(10.))
+                    .py(px(6.))
+                    .rounded(px(8.))
+                    .bg(card)
+                    .child(
+                        svg()
+                            .path(row.icon.asset_path())
+                            .size(px(14.))
+                            .text_color(text_muted),
+                    )
+                    .child(Self::shell_text(body_face, row.value)),
+            );
+        }
+
+        let mut list = v_flex().gap(px(6.)).w_full();
+        if let Some(person_id) = sheet.person_id.clone() {
+            list = list.child(self.render_person_detail_sources(&person_id, card, cx));
         }
         if let Some(reason) = &sheet.empty_reason {
             list = list.child(
@@ -641,9 +523,7 @@ impl XbabelHubView {
                             .child(crate::ui_calendar::obsidian_avatar(
                                 crate::ui_calendar::ObsidianAvatarProps {
                                     image: sheet.image.as_deref(),
-                                    initials: crate::ui_call_cockpit::call_participant_monogram(
-                                        &sheet.display_name,
-                                    ),
+                                    initials: crate::surface::monogram(&sheet.display_name),
                                     shape: surface::AvatarShape::Circle,
                                     size: px(40.),
                                     text_size: px(14.),
@@ -654,41 +534,14 @@ impl XbabelHubView {
                             ))
                             .child(Self::shell_text(
                                 title,
-                                self.hub.person_sheet_heading().unwrap_or_else(|| {
-                                    self.hub.person_sheet_title(&sheet.display_name)
-                                }),
+                                self.hub
+                                    .person_detail_heading()
+                                    .unwrap_or_else(|| sheet.display_name.clone()),
                             )),
                     )
-                    .child(Self::shell_action(
-                        "person-sheet-close",
-                        self.hub.person_close(),
-                        surface::ShellAction::ClosePerson,
-                        &paints,
-                        |this, _, cx| {
-                            this.hub.close_person_sheet();
-                            cx.notify();
-                        },
-                        cx,
-                    )),
+                    .child(actions),
             )
-            .when(!path_buttons.is_empty(), |card| {
-                let mut row = h_flex().id("person-path-buttons").gap_2();
-                for (index, button) in path_buttons.iter().enumerate() {
-                    let label = button.label.clone();
-                    row = row.child(Self::shell_action(
-                        format!("person-path-{index}"),
-                        label,
-                        surface::ShellAction::OpenPerson,
-                        &paints,
-                        move |this, _, cx| {
-                            let _ = this.hub.activate_person_path(index);
-                            cx.notify();
-                        },
-                        cx,
-                    ));
-                }
-                card.child(row)
-            })
+            .child(reach_rows)
             .child(list)
             .when(!body.is_empty(), |el| {
                 el.child(
@@ -706,5 +559,188 @@ impl XbabelHubView {
             .when(!attachments.is_empty(), |el| {
                 el.child(Self::shell_text(meta, attachments))
             })
+    }
+
+    /// The **AddressBookSource** cards under the rows: Edit / Remove on a source that holds the
+    /// **Person**, Add on a switched-on one that does not, then the reconcile choice. Each write
+    /// goes to the one source it names (ADR-0028).
+    fn render_person_detail_sources(
+        &mut self,
+        person_id: &xbabel_core::PersonId,
+        card: Rgba,
+        cx: &mut Context<Self>,
+    ) -> AnyElement {
+        let body_face = self.shell_face(surface::ShellPage::PersonSheet, surface::ShellStep::Body);
+        let meta = self.shell_face(surface::ShellPage::PersonSheet, surface::ShellStep::Meta);
+        let text_muted = surface_rgba(surface::ObsidianText::Muted.color());
+        let editing = self.personen_edit_source.clone();
+        let mut section = v_flex()
+            .id("person-detail-sources")
+            .gap(px(4.))
+            .pt(px(8.))
+            .child(
+                div()
+                    .font_family("Inter")
+                    .text_size(px(11.))
+                    .font_weight(FontWeight::SEMIBOLD)
+                    .text_color(text_muted)
+                    .child(self.hub.person_detail_sources_heading()),
+            );
+        let sources = self.hub.person_detail_sources();
+        for (index, source) in sources.iter().enumerate() {
+            let mut buttons = h_flex().flex_none().items_center().gap(px(6.));
+            if !source.holds_person {
+                let add_person = person_id.clone();
+                let source_id = source.source_id.clone();
+                buttons = buttons.child(self.obsidian_text_button(
+                    format!("person-source-add-{index}"),
+                    Some(surface::LucideIcon::Plus),
+                    self.hub.personen_add_label(),
+                    move |this, _, _| {
+                        let _ = this
+                            .hub
+                            .add_person_to_address_book_source(&add_person, &source_id);
+                    },
+                    cx,
+                ));
+            } else if editing.as_deref() == Some(source.source_id.as_str()) {
+                let save_person = person_id.clone();
+                buttons = buttons
+                    .child(self.obsidian_text_button(
+                        "person-source-cancel",
+                        None,
+                        self.hub.neuer_chat_cancel_label(),
+                        |this, _, _| this.personen_edit_source = None,
+                        cx,
+                    ))
+                    .child(self.obsidian_text_button(
+                        "person-source-save",
+                        Some(surface::LucideIcon::Check),
+                        self.hub.personen_save_label(),
+                        move |this, _, _| {
+                            let Some(source_id) = this.personen_edit_source.clone() else {
+                                return;
+                            };
+                            let _ = this
+                                .hub
+                                .replace_person_on_address_book_source(&save_person, &source_id);
+                            this.personen_edit_source = None;
+                        },
+                        cx,
+                    ));
+            } else {
+                let edit_id = source.source_id.clone();
+                let remove_id = source.source_id.clone();
+                let remove_person = person_id.clone();
+                buttons = buttons
+                    .child(self.obsidian_text_button(
+                        format!("person-source-edit-{index}"),
+                        None,
+                        self.hub.personen_edit_label(),
+                        move |this, _, _| {
+                            this.hub.close_personen_new_entry();
+                            this.hub.cancel_new_person();
+                            this.personen_edit_source = Some(edit_id.clone());
+                        },
+                        cx,
+                    ))
+                    .child(self.obsidian_text_button(
+                        format!("person-source-remove-{index}"),
+                        None,
+                        self.hub.personen_remove_label(),
+                        move |this, _, _| {
+                            let _ = this
+                                .hub
+                                .remove_person_from_address_book_source(&remove_person, &remove_id);
+                        },
+                        cx,
+                    ));
+            }
+            let name_face = if source.holds_person { body_face } else { meta };
+            section = section.child(
+                h_flex()
+                    .id(SharedString::from(format!(
+                        "person-source-{index}-{}",
+                        source.source_id
+                    )))
+                    .items_center()
+                    .gap(px(8.))
+                    .px(px(10.))
+                    .py(px(6.))
+                    .rounded(px(8.))
+                    .bg(card)
+                    .child(
+                        svg()
+                            .path(surface::LucideIcon::Users.asset_path())
+                            .size(px(14.))
+                            .text_color(text_muted),
+                    )
+                    .child(
+                        v_flex()
+                            .flex_1()
+                            .min_w_0()
+                            .child(Self::shell_text(name_face, source.name.clone()))
+                            .when_some(source.note.clone(), |column, note| {
+                                column.child(Self::shell_text(meta, note))
+                            }),
+                    )
+                    .child(buttons),
+            );
+        }
+        let reconcile_selected = self.personen_reconcile_selected.clone();
+        let segments: Vec<Segment> = sources
+            .iter()
+            .map(|source| {
+                let source_id = source.source_id.clone();
+                Segment {
+                    id: SharedString::from(format!("person-reconcile-source-{}", source.source_id))
+                        .into(),
+                    label: source.name.clone().into(),
+                    active: reconcile_selected.iter().any(|id| id == &source.source_id),
+                    on_click: Box::new(move |this, _, cx| {
+                        if let Some(pos) = this
+                            .personen_reconcile_selected
+                            .iter()
+                            .position(|id| id == &source_id)
+                        {
+                            this.personen_reconcile_selected.remove(pos);
+                        } else {
+                            this.personen_reconcile_selected.push(source_id.clone());
+                        }
+                        cx.notify();
+                    }),
+                }
+            })
+            .collect();
+        if !segments.is_empty() {
+            let reconcile_person = person_id.clone();
+            section = section.child(
+                h_flex()
+                    .pt(px(4.))
+                    .gap(px(8.))
+                    .items_center()
+                    .child(self.obsidian_segmented_control(
+                        "person-reconcile-sources",
+                        segments,
+                        cx,
+                    ))
+                    .child(self.obsidian_text_button(
+                        "person-reconcile",
+                        Some(surface::LucideIcon::RefreshCw),
+                        self.hub.personen_reconcile_label(),
+                        move |this, _, _| {
+                            let source_ids = this.personen_reconcile_selected.clone();
+                            let _ = this
+                                .hub
+                                .reconcile_person_onto_selected_address_book_sources(
+                                    &reconcile_person,
+                                    &source_ids,
+                                );
+                        },
+                        cx,
+                    )),
+            );
+        }
+        section.into_any_element()
     }
 }

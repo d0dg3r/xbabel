@@ -70,9 +70,9 @@ fn german_teams_org_row_localises_kind_label_and_capability_pills() {
             "Kanal".to_string(),
             "Anruf".to_string(),
             "Präsenz".to_string(),
-            "Kalenderquelle".to_string(),
-            "Mailquelle".to_string(),
-            "MeetingStage".to_string(),
+            "Kalender".to_string(),
+            "Mail".to_string(),
+            "Meeting".to_string(),
         ]
     );
 }

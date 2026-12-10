@@ -69,7 +69,7 @@ impl HubController {
         let german = self.interface_language == InterfaceLanguage::German;
         let models = &self.transcript_models;
         match (models.cuda_build(), models.gpu_name()) {
-            (false, _) if german => "Build ohne GPU".into(),
+            (false, _) if german => "Ohne GPU-Unterstützung gebaut".into(),
             (false, _) => "Build without GPU".into(),
             (true, None) if german => "keine GPU".into(),
             (true, None) => "no GPU".into(),

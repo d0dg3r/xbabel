@@ -6,6 +6,7 @@ mod call_pictures;
 mod computer_call_devices;
 mod controller;
 mod frame_probe;
+mod hub_assets;
 mod hub_tick;
 mod jitsi_call;
 mod linux_dbus;
@@ -23,18 +24,14 @@ mod ui_people;
 mod ui_settings;
 mod ui_stage;
 
-use chrono::{
-    DateTime, Datelike, Duration, Local, NaiveDate, NaiveDateTime, NaiveTime, TimeZone, Timelike,
-    Utc, Weekday,
-};
-use controller::TranscriptPick;
+use chrono::{DateTime, Datelike, Duration, Local, NaiveDate, NaiveTime, Timelike, Utc, Weekday};
 use controller::{
-    CalendarView, EventDraft, HubController, HubOpenMode, HubSection, HubTextSize,
-    InterfaceLanguage, MeetingLinkChoice, OnboardingProviderKind, PaletteItem, PaletteOutcome,
-    RailIcon, SettingsAccountAction, SettingsAccountStatus, SettingsArea, SettingsAreaEntry,
-    SettingsField, SettingsPageShape, SettingsStudioCard, SettingsStudioPaneMode, TopbarLivePill,
-    composer_text_on_enter, format_reaction_emoji, insert_code_fence, is_image_filename,
-    local_day_changed, meeting_platform_label as platform_label, summarize_adaptive_card,
+    CalendarView, HubController, HubOpenMode, HubSection, HubTextSize, InterfaceLanguage,
+    MeetingLinkChoice, OnboardingProviderKind, PaletteItem, PaletteOutcome, SettingsAccountAction,
+    SettingsAccountStatus, SettingsArea, SettingsAreaEntry, SettingsField, SettingsPageShape,
+    SettingsStudioCard, SettingsStudioPaneMode, TopbarLivePill, composer_text_on_enter,
+    format_reaction_emoji, insert_code_fence, is_image_filename, local_day_changed,
+    meeting_platform_label as platform_label, summarize_adaptive_card,
 };
 use gpui_kit::component::{
     StyledExt as _, h_flex,
@@ -58,8 +55,8 @@ use xbabel_calendar::google::{
 use xbabel_calendar::layout::{SimpleRepeat, layout_day_events};
 use xbabel_calendar::sync::{FetchedCalendar, fetch_all_enabled_sources};
 use xbabel_core::{
-    AccountId, ChromiumProfileLock, ContextFilter, ContextKind, MeetingPlatform, RsvpStatus,
-    UnifiedEvent, UrlOpener, XdgUrlOpener,
+    AccountId, ChromiumProfileLock, ContextFilter, ContextKind, MeetingPlatform, UnifiedEvent,
+    UrlOpener, XdgUrlOpener,
 };
 use xbabel_slack::{SlackOauthPkce, exchange_slack_oauth_code};
 use xbabel_stage::chromium::ChromiumStageController;
@@ -133,7 +130,6 @@ struct XbabelHubView {
     jitsi_base_input: Entity<InputState>,
     babelfish_ollama_input: Entity<InputState>,
     babelfish_model_input: Entity<InputState>,
-    babelfish_translate_input: Entity<InputState>,
     settings_search_input: Entity<InputState>,
     sync_time_zone_input: Entity<InputState>,
     _sync_time_zone_sub: Subscription,
@@ -156,10 +152,7 @@ struct XbabelHubView {
     palette_selected_idx: usize,
     _palette_sub: Subscription,
     // Event editor state
-    editor_open: bool,
-    editing_event_id: Option<String>,
     ed_title_input: Entity<InputState>,
-    ed_date_input: Entity<InputState>,
     ed_start_input: Entity<InputState>,
     ed_end_input: Entity<InputState>,
     ed_location_input: Entity<InputState>,
@@ -181,14 +174,11 @@ struct XbabelHubView {
     personen_write_name: Entity<InputState>,
     personen_write_email: Entity<InputState>,
     personen_write_phone: Entity<InputState>,
-    personen_new_open: bool,
     personen_new_source: Option<String>,
     personen_edit_source: Option<String>,
     personen_reconcile_selected: Vec<String>,
     neuer_chat_input: Entity<InputState>,
     _neuer_chat_sub: Subscription,
-    dial_input: Entity<InputState>,
-    _dial_sub: Subscription,
     meeting_link_input: Entity<InputState>,
     _meeting_link_sub: Subscription,
     ed_repeat: SimpleRepeat,
@@ -203,31 +193,12 @@ struct XbabelHubView {
     call_people_popover_open: bool,
     camera_strip_collapsed: bool,
     copied_code_block_id: Option<String>,
-    chat_media: std::collections::HashMap<String, ChatMediaItem>,
+    chat_media: std::collections::HashMap<String, ui_calendar::ChatMediaItem>,
+    expanded_stream_messages: std::collections::HashSet<String>,
     quick_link_form_open: bool,
     quick_link_label_input: Entity<InputState>,
     quick_link_url_input: Entity<InputState>,
     today_news_form: Option<ui_calendar::TodayNewsFormState>,
-}
-#[derive(Clone)]
-pub(crate) enum ChatMediaItem {
-    Ready(std::sync::Arc<Image>),
-    Failed,
-}
-fn detect_image_format(bytes: &[u8]) -> Option<ImageFormat> {
-    if bytes.starts_with(b"\x89PNG\r\n\x1a\n") {
-        Some(ImageFormat::Png)
-    } else if bytes.starts_with(&[0xFF, 0xD8, 0xFF]) {
-        Some(ImageFormat::Jpeg)
-    } else if bytes.starts_with(b"GIF87a") || bytes.starts_with(b"GIF89a") {
-        Some(ImageFormat::Gif)
-    } else if bytes.len() >= 12 && &bytes[0..4] == b"RIFF" && &bytes[8..12] == b"WEBP" {
-        Some(ImageFormat::Webp)
-    } else if bytes.starts_with(b"BM") {
-        Some(ImageFormat::Bmp)
-    } else {
-        None
-    }
 }
 
 impl XbabelHubView {
@@ -253,10 +224,8 @@ impl XbabelHubView {
         let password_input = cx
             .new(|cx| InputState::new(window, cx).placeholder(hub.settings_password_placeholder()));
         password_input.update(cx, |input, cx| input.toggle_masked(window, cx));
-        let today_str = Local::now().date_naive().format("%Y-%m-%d").to_string();
         let ed_title_input =
             cx.new(|cx| InputState::new(window, cx).placeholder(hub.calendar_title_placeholder()));
-        let ed_date_input = cx.new(|cx| InputState::new(window, cx).default_value(today_str));
         let ed_start_input = cx.new(|cx| InputState::new(window, cx).default_value("10:00"));
         let ed_end_input = cx.new(|cx| InputState::new(window, cx).default_value("11:00"));
         let ed_location_input = cx
@@ -332,7 +301,6 @@ impl XbabelHubView {
         );
         let directory_search_input = cx
             .new(|cx| InputState::new(window, cx).placeholder(hub.directory_search_placeholder()));
-        let (dial_input, _dial_sub) = Self::new_dial_input(&hub, window, cx);
         let (meeting_link_input, _meeting_link_sub) =
             Self::new_meeting_link_input(&hub, window, cx);
         let quick_link_label_input = cx.new(|cx| {
@@ -352,6 +320,9 @@ impl XbabelHubView {
                 InputEvent::Change | InputEvent::PressEnter { .. } => {
                     let query = input.read(cx).value().to_string();
                     this.hub.set_calls_people_search_text(&query);
+                    if matches!(event, InputEvent::PressEnter { .. }) {
+                        this.hub.submit_call_field();
+                    }
                     cx.notify();
                 }
                 InputEvent::Blur => {}
@@ -416,6 +387,7 @@ impl XbabelHubView {
         linux_hotkeys::install_from_session_environment(&mut hub);
         computer_call_devices::install_pipewire_at_hub_start(&mut hub);
         jitsi_call::install_at_hub_start(&mut hub, tokio_runtime.handle());
+        hub.apply_named_screen_state(std::env::var("XBABEL_SCREEN").ok().as_deref());
         let jitsi_default = hub.config().default_jitsi_base_url.clone();
         let jitsi_base_input = cx.new(|cx| {
             InputState::new(window, cx)
@@ -432,11 +404,6 @@ impl XbabelHubView {
             InputState::new(window, cx)
                 .default_value(babelfish_cfg.model.clone())
                 .placeholder("llama3.2")
-        });
-        let babelfish_translate_input = cx.new(|cx| {
-            InputState::new(window, cx)
-                .default_value(babelfish_cfg.translate_default.clone())
-                .placeholder("de-CH")
         });
         let settings_search_input =
             cx.new(|cx| InputState::new(window, cx).placeholder(hub.settings_search_placeholder()));
@@ -527,7 +494,6 @@ impl XbabelHubView {
             jitsi_base_input,
             babelfish_ollama_input,
             babelfish_model_input,
-            babelfish_translate_input,
             settings_search_input,
             sync_time_zone_input,
             _sync_time_zone_sub,
@@ -548,10 +514,7 @@ impl XbabelHubView {
             palette_input,
             palette_selected_idx: 0,
             _palette_sub,
-            editor_open: false,
-            editing_event_id: None,
             ed_title_input,
-            ed_date_input,
             ed_start_input,
             ed_end_input,
             ed_location_input,
@@ -573,14 +536,11 @@ impl XbabelHubView {
             personen_write_name,
             personen_write_email,
             personen_write_phone,
-            personen_new_open: false,
             personen_new_source: None,
             personen_edit_source: None,
             personen_reconcile_selected: Vec::new(),
             neuer_chat_input,
             _neuer_chat_sub,
-            dial_input,
-            _dial_sub,
             meeting_link_input,
             _meeting_link_sub,
             ed_repeat: SimpleRepeat::None,
@@ -596,6 +556,7 @@ impl XbabelHubView {
             camera_strip_collapsed: false,
             copied_code_block_id: None,
             chat_media: std::collections::HashMap::new(),
+            expanded_stream_messages: std::collections::HashSet::new(),
             quick_link_form_open: false,
             quick_link_label_input,
             quick_link_url_input,
@@ -771,7 +732,7 @@ impl XbabelHubView {
     fn front_surface(&self) -> surface::FrontSurface {
         if self.palette_open {
             surface::FrontSurface::Cover(surface::FrontCover::CommandPalette)
-        } else if self.editor_open {
+        } else if self.hub.calendar_right_column() == controller::CalendarRightColumn::Editor {
             surface::FrontSurface::Cover(surface::FrontCover::Editor)
         } else if self.hub.person_sheet().is_some() {
             surface::FrontSurface::Cover(surface::FrontCover::Sheet)
@@ -937,26 +898,6 @@ impl XbabelHubView {
         } else {
             self.hub.start_device_check();
         }
-    }
-
-    /// «Vorhandene Datei wählen…» / «Ordner wählen…»: the XDG file chooser portal, then the Hub.
-    fn pick_transcript_path(&mut self, pick: TranscriptPick, cx: &mut Context<Self>) {
-        let picked = cx.prompt_for_paths(PathPromptOptions {
-            files: !pick.is_folder(),
-            directories: pick.is_folder(),
-            multiple: false,
-            prompt: None,
-        });
-        cx.spawn(async move |this, cx| {
-            let paths = picked.await.ok().and_then(Result::ok).flatten();
-            let _ = this.update(cx, |view, cx| {
-                for path in paths.iter().flatten() {
-                    let _ = view.hub.take_transcript_path(pick, path);
-                }
-                cx.notify();
-            });
-        })
-        .detach();
     }
 
     fn settings_choice_button<
@@ -1174,44 +1115,6 @@ impl XbabelHubView {
             .child(label.into())
     }
 
-    fn calendar_view_control<
-        T: Into<ElementId>,
-        U: Into<SharedString>,
-        V: Fn(&mut Self, &mut Window, &mut Context<Self>) + 'static,
-    >(
-        &self,
-        id: T,
-        label: U,
-        active: bool,
-        on_click: V,
-        cx: &mut Context<Self>,
-    ) -> impl IntoElement + use<T, U, V> {
-        let paint = surface::calendar_view(if active {
-            surface::NavigationState::Active
-        } else {
-            surface::NavigationState::Inactive
-        });
-        let mut copy = surface::calendar_body();
-        copy.size_px = self.step_size(surface::ShellStep::Body);
-        div()
-            .id(id)
-            .px_2()
-            .py_1()
-            .font_family(copy.family)
-            .font_weight(FontWeight(f32::from(copy.weight)))
-            .text_size(px(f32::from(copy.size_px)))
-            .text_color(surface_rgba(paint.text))
-            .cursor_pointer()
-            .when_some(paint.background, |row, background| {
-                row.bg(surface_rgba(background))
-            })
-            .on_click(cx.listener(move |this, _, window, cx| {
-                on_click(this, window, cx);
-                cx.notify();
-            }))
-            .child(label.into())
-    }
-
     fn calendar_action_control<
         T: Into<ElementId>,
         U: Into<SharedString>,
@@ -1253,7 +1156,6 @@ impl XbabelHubView {
             &self.jitsi_base_input,
             &self.babelfish_ollama_input,
             &self.babelfish_model_input,
-            &self.babelfish_translate_input,
             &self.settings_search_input,
             &self.sync_time_zone_input,
             &self.hub_backup_name_input,
@@ -1266,7 +1168,6 @@ impl XbabelHubView {
             &self.jitsi_password_input,
             &self.palette_input,
             &self.ed_title_input,
-            &self.ed_date_input,
             &self.ed_start_input,
             &self.ed_end_input,
             &self.ed_location_input,
@@ -1278,7 +1179,6 @@ impl XbabelHubView {
             &self.personen_write_name,
             &self.personen_write_email,
             &self.personen_write_phone,
-            &self.dial_input,
             &self.meeting_link_input,
         ]
         .into_iter()
@@ -1800,7 +1700,7 @@ impl XbabelHubView {
                     }))
                     .child(
                         svg()
-                            .path(rail_lucide_icon(entry.icon).asset_path())
+                            .path(entry.icon.lucide_icon().asset_path())
                             .size(px(18.))
                             .text_color(if active { accent } else { text_muted }),
                     )
@@ -1879,56 +1779,6 @@ impl XbabelHubView {
     }
 }
 
-fn rail_lucide_icon(icon: RailIcon) -> surface::LucideIcon {
-    match icon {
-        RailIcon::Today => surface::LucideIcon::Sun,
-        RailIcon::Calendar => surface::LucideIcon::Calendar,
-        RailIcon::Chats => surface::LucideIcon::MessageSquare,
-        RailIcon::Groups => surface::LucideIcon::Users,
-        RailIcon::Channels => surface::LucideIcon::Hash,
-        RailIcon::Personen => surface::LucideIcon::Users,
-        RailIcon::Calls => surface::LucideIcon::Phone,
-        RailIcon::Drafts => surface::LucideIcon::FileText,
-        RailIcon::Settings => surface::LucideIcon::Settings,
-    }
-}
-
-/// Combined asset source: bundled Obsidian Craft Lucide SVGs + `gpui_kit::assets::AllAssets`.
-struct HubAssets;
-
-impl AssetSource for HubAssets {
-    fn load(&self, path: &str) -> Result<Option<std::borrow::Cow<'static, [u8]>>> {
-        if path == "icons/xbabel-mark.svg" {
-            return Ok(Some(std::borrow::Cow::Borrowed(include_bytes!(
-                "../../../assets/icons/xbabel-mark.svg"
-            ))));
-        }
-        if let Some(icon) = surface::LucideIcon::all()
-            .into_iter()
-            .find(|icon| icon.asset_path() == path)
-        {
-            return Ok(Some(std::borrow::Cow::Borrowed(icon.svg_bytes())));
-        }
-        gpui_kit::assets::AllAssets.load(path)
-    }
-
-    fn list(&self, path: &str) -> Result<Vec<SharedString>> {
-        let mut entries = gpui_kit::assets::AllAssets.list(path)?;
-        for icon in surface::LucideIcon::all() {
-            let asset_path = icon.asset_path();
-            if asset_path.starts_with(path) {
-                entries.push(SharedString::from(asset_path));
-            }
-        }
-        Ok(entries)
-    }
-}
-
-/// Lucide bundle the Hub registers so rail glyphs and bundled Obsidian Craft Lucide SVGs resolve.
-fn hub_assets() -> HubAssets {
-    HubAssets
-}
-
 impl Render for XbabelHubView {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         self.before_frame(window, cx);
@@ -1991,7 +1841,7 @@ impl Render for XbabelHubView {
             }))
             .on_key_down(cx.listener(|this, event: &KeyDownEvent, window, cx| {
                 if this.palette_open
-                    || this.editor_open
+                    || this.hub.calendar_right_column() == controller::CalendarRightColumn::Editor
                     || event.keystroke.modifiers.control
                     || event.keystroke.modifiers.alt
                     || event.keystroke.modifiers.platform
@@ -2039,61 +1889,15 @@ impl Render for XbabelHubView {
                             .rounded(surface::shell_geometry_px(inset.workspace_radius_px))
                             .overflow_hidden()
                             .child(self.render_center(cx))
-                            .when(
-                                self.hub.calendar_inspector_visible()
-                                    && self.hub.selected_event().is_some(),
-                                |el| el.child(self.render_inspector(cx)),
-                            ),
+                            .when(self.hub.calendar_right_column_shown(), |el| {
+                                el.child(self.render_inspector(cx))
+                            }),
                     )
             })
             .when(self.palette_open, |el| {
                 el.child(self.render_command_palette(cx))
             })
     }
-}
-
-fn event_falls_on_day(ev: &UnifiedEvent, day: NaiveDate) -> bool {
-    if let Some(day_str) = &ev.all_day_date
-        && let Ok(start_d) = NaiveDate::parse_from_str(day_str, "%Y-%m-%d")
-    {
-        let end_d = ev
-            .all_day_end_date
-            .as_deref()
-            .and_then(|s| NaiveDate::parse_from_str(s, "%Y-%m-%d").ok())
-            .unwrap_or_else(|| start_d + Duration::days(1));
-        return day >= start_d && day < end_d;
-    }
-
-    let local_start = DateTime::from_timestamp(ev.start_epoch_secs, 0)
-        .map(|dt| dt.with_timezone(&Local).date_naive());
-    let local_end = DateTime::from_timestamp(ev.end_epoch_secs.max(ev.start_epoch_secs), 0)
-        .map(|dt| dt.with_timezone(&Local).date_naive());
-    match (local_start, local_end) {
-        (Some(s), Some(e)) => day >= s && day <= e,
-        _ => false,
-    }
-}
-
-fn format_event_time(hub: &HubController, ev: &UnifiedEvent) -> String {
-    if let Some(day) = &ev.all_day_date {
-        return hub.calendar_all_day_dated(day);
-    }
-    let start = DateTime::from_timestamp(ev.start_epoch_secs, 0)
-        .map(|dt| hub.visible_local_stamp(dt.with_timezone(&Local)))
-        .unwrap_or_else(|| ev.start_epoch_secs.to_string());
-    let end = DateTime::from_timestamp(ev.end_epoch_secs, 0)
-        .map(|dt| dt.with_timezone(&Local).format("%H:%M").to_string())
-        .unwrap_or_else(|| ev.end_epoch_secs.to_string());
-    format!("{start}–{end}")
-}
-
-fn format_short_time(ev: &UnifiedEvent, all_day: &str) -> String {
-    if ev.all_day_date.is_some() {
-        return all_day.to_string();
-    }
-    DateTime::from_timestamp(ev.start_epoch_secs, 0)
-        .map(|dt| dt.with_timezone(&Local).format("%H:%M").to_string())
-        .unwrap_or_else(|| ev.start_epoch_secs.to_string())
 }
 
 fn parse_hex_color(hex: &str) -> u32 {
@@ -2162,7 +1966,7 @@ fn main() {
         );
 
         gpui_kit::application()
-            .with_assets(hub_assets())
+            .with_assets(hub_assets::hub_assets())
             .run(move |cx| {
                 gpui_kit::init(cx);
                 cx.text_system()
@@ -2205,47 +2009,6 @@ fn main() {
         Ok(())
     })
     .expect("start hub");
-}
-
-#[cfg(test)]
-mod hub_assets_tests {
-    use gpui_kit::AssetSource;
-
-    use super::hub_assets;
-
-    #[test]
-    fn hub_assets_include_rail_phone_and_message_square() {
-        let assets = hub_assets();
-        assert!(
-            assets
-                .load("icons/phone.svg")
-                .ok()
-                .flatten()
-                .is_some_and(|bytes| !bytes.is_empty()),
-            "icons/phone.svg missing from Hub assets"
-        );
-        assert!(
-            assets
-                .load("icons/message-square.svg")
-                .ok()
-                .flatten()
-                .is_some_and(|bytes| !bytes.is_empty()),
-            "icons/message-square.svg missing from Hub assets"
-        );
-    }
-
-    #[test]
-    fn hub_assets_resolve_bundled_lucide_svg_icons() {
-        let assets = hub_assets();
-        for icon in crate::surface::LucideIcon::all() {
-            let bytes = assets
-                .load(icon.asset_path())
-                .ok()
-                .flatten()
-                .unwrap_or_else(|| panic!("{} missing from Hub assets", icon.asset_path()));
-            assert_eq!(bytes.as_ref(), icon.svg_bytes());
-        }
-    }
 }
 
 #[cfg(test)]

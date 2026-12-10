@@ -100,3 +100,20 @@ fn drafts_obsidian_surface_uses_panel_list_elevated_preview_and_hairline_borders
     assert_eq!(drafts.border_subtle, ObsidianBorder::Subtle.color());
     assert_eq!(drafts.border_default, ObsidianBorder::Default.color());
 }
+
+#[test]
+fn drafts_context_filter_note_is_muted_meta_text() {
+    let note = drafts_filter_note();
+    assert_eq!(note.family, "Inter");
+    assert_eq!(note.weight, 400);
+    assert_eq!(note.size_px, 12);
+    assert_eq!(note.color, SurfaceColor::Opaque(0x63_6B_78));
+}
+
+#[test]
+fn drafts_preview_card_is_as_tall_as_its_content() {
+    assert_eq!(
+        drafts_preview_card_height(),
+        DraftsPreviewCardHeight::Content
+    );
+}

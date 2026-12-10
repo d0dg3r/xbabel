@@ -3,10 +3,7 @@ use super::*;
 #[test]
 fn english_hub_backup_file_error_rejects_a_foreign_file() {
     let hub = english_hub();
-    assert_eq!(
-        hub.settings_hub_backup_not_a_file(),
-        "File is not a HubBackup"
-    );
+    assert_eq!(hub.settings_hub_backup_not_a_file(), "File is not a backup");
 }
 
 #[test]
@@ -14,7 +11,7 @@ fn english_hub_backup_import_error_says_nothing_is_waiting() {
     let hub = english_hub();
     assert_eq!(
         hub.settings_hub_backup_import_not_waiting(),
-        "No HubBackup import is waiting for confirmation"
+        "No backup import is waiting for confirmation"
     );
 }
 
@@ -23,7 +20,7 @@ fn english_hub_backup_import_error_says_teams_is_still_stopping_a_start() {
     let hub = english_hub();
     assert_eq!(
         hub.settings_hub_backup_import_teams_still_stopping(),
-        "Teams is still stopping a start; confirm the HubBackup import again in a moment"
+        "Teams is still stopping a start; confirm the backup import again in a moment"
     );
 }
 
@@ -32,7 +29,7 @@ fn english_hub_backup_directory_error_names_the_missing_directory() {
     let hub = english_hub();
     assert_eq!(
         hub.settings_hub_backup_directory_missing(),
-        "No hub directory for HubBackup"
+        "No Hub directory for backups"
     );
 }
 
@@ -41,7 +38,7 @@ fn english_hub_backup_passphrase_error_rejects_the_wrong_passphrase() {
     let hub = english_hub();
     assert_eq!(
         hub.settings_hub_backup_passphrase_wrong(),
-        "HubBackup passphrase does not match"
+        "Backup passphrase does not match"
     );
 }
 
@@ -50,7 +47,7 @@ fn english_hub_backup_passphrase_error_rejects_a_mismatch() {
     let hub = english_hub();
     assert_eq!(
         hub.settings_hub_backup_passphrase_mismatch(),
-        "HubBackup passphrases do not match"
+        "Backup passphrases do not match"
     );
 }
 
@@ -59,17 +56,14 @@ fn english_hub_backup_passphrase_error_rejects_an_empty_passphrase() {
     let hub = english_hub();
     assert_eq!(
         hub.settings_hub_backup_passphrase_empty(),
-        "HubBackup passphrase is empty"
+        "Backup passphrase is empty"
     );
 }
 
 #[test]
 fn english_hub_backup_name_error_rejects_an_empty_name() {
     let hub = english_hub();
-    assert_eq!(
-        hub.settings_hub_backup_name_empty(),
-        "HubBackup name is empty"
-    );
+    assert_eq!(hub.settings_hub_backup_name_empty(), "Backup name is empty");
 }
 
 #[test]
@@ -206,6 +200,14 @@ fn english_read_only_source_says_read_only() {
 }
 
 #[test]
+fn german_read_only_source_says_nur_lesen_in_lower_case() {
+    let store = SqliteHubStore::open_in_memory().expect("store");
+    let mut hub = HubController::boot(HubConfig::default(), Box::new(store)).expect("boot");
+    hub.resolve_interface_language("de");
+    assert_eq!(hub.settings_access_label(false), "Nur lesen");
+}
+
+#[test]
 fn english_writable_source_says_writable() {
     let store = SqliteHubStore::open_in_memory().expect("store");
     let mut hub = HubController::boot(HubConfig::default(), Box::new(store)).expect("boot");
@@ -222,6 +224,14 @@ fn english_settings_names_connected_chat_accounts() {
 }
 
 #[test]
+fn german_settings_names_connected_chat_accounts_konten() {
+    let store = SqliteHubStore::open_in_memory().expect("store");
+    let mut hub = HubController::boot(HubConfig::default(), Box::new(store)).expect("boot");
+    hub.resolve_interface_language("de");
+    assert_eq!(hub.settings_connected_chats(), "Verbundene Chat-Konten");
+}
+
+#[test]
 fn settings_studio_chrome_strings_are_bilingual() {
     let store = SqliteHubStore::open_in_memory().expect("store");
     let mut hub = HubController::boot(HubConfig::default(), Box::new(store)).expect("boot");
@@ -232,17 +242,17 @@ fn settings_studio_chrome_strings_are_bilingual() {
     );
     assert_eq!(
         hub.settings_calendar_sources_heading(2),
-        "CalendarSources (2)"
+        "Calendar sources (2)"
     );
-    assert_eq!(hub.settings_mail_sources_heading(1), "MailSources (1)");
+    assert_eq!(hub.settings_mail_sources_heading(1), "Mail sources (1)");
     assert_eq!(
         hub.settings_address_book_sources_heading(3),
-        "AddressBookSources (3)"
+        "Address books (3)"
     );
     hub.resolve_interface_language("de");
     assert_eq!(
         hub.settings_connect_account_or_service(),
-        "+ Account oder Dienst verbinden"
+        "+ Konto oder Dienst verbinden"
     );
     assert_eq!(
         hub.settings_calendar_sources_heading(2),
@@ -484,11 +494,11 @@ fn english_rail_keeps_the_calls_product_name() {
 }
 
 #[test]
-fn german_settings_rail_uses_swiss_spelling() {
+fn german_settings_rail_says_konten_like_the_settings_page() {
     let store = SqliteHubStore::open_in_memory().expect("store");
     let mut hub = HubController::boot(HubConfig::default(), Box::new(store)).expect("boot");
     hub.resolve_interface_language("de");
-    assert_eq!(hub.settings_rail_label(), "Accounts & Einstellungen");
+    assert_eq!(hub.settings_rail_label(), "Konten & Einstellungen");
 }
 
 #[test]
@@ -568,4 +578,66 @@ fn english_rail_heading_is_areas() {
 fn english_code_block_copy_label_reads_copy() {
     let hub = english_hub();
     assert_eq!(hub.code_block_copy_label(), "Copy");
+}
+
+#[test]
+fn english_calendar_sources_heading_is_plain_words() {
+    let store = SqliteHubStore::open_in_memory().expect("store");
+    let mut hub = HubController::boot(HubConfig::default(), Box::new(store)).expect("boot");
+    hub.resolve_interface_language("en");
+    assert_eq!(
+        hub.settings_calendar_sources_heading(2),
+        "Calendar sources (2)"
+    );
+}
+
+#[test]
+fn english_mail_sources_heading_is_plain_words() {
+    let store = SqliteHubStore::open_in_memory().expect("store");
+    let mut hub = HubController::boot(HubConfig::default(), Box::new(store)).expect("boot");
+    hub.resolve_interface_language("en");
+    assert_eq!(hub.settings_mail_sources_heading(1), "Mail sources (1)");
+}
+
+#[test]
+fn english_address_book_sources_heading_is_plain_words() {
+    let store = SqliteHubStore::open_in_memory().expect("store");
+    let mut hub = HubController::boot(HubConfig::default(), Box::new(store)).expect("boot");
+    hub.resolve_interface_language("en");
+    assert_eq!(
+        hub.settings_address_book_sources_heading(3),
+        "Address books (3)"
+    );
+}
+
+#[test]
+fn english_work_quiet_hours_window_reads_work() {
+    let hub = english_hub();
+    assert_eq!(
+        hub.settings_quiet_hours_window(xbabel_core::ContextKind::Work),
+        "Work (08-18h)"
+    );
+}
+
+#[test]
+fn english_personal_quiet_hours_window_reads_personal() {
+    let hub = english_hub();
+    assert_eq!(
+        hub.settings_quiet_hours_window(xbabel_core::ContextKind::Personal),
+        "Personal (08-22h)"
+    );
+}
+
+#[test]
+fn german_noise_suppression_choices_read_in_german() {
+    let store = SqliteHubStore::open_in_memory().expect("store");
+    let mut hub = HubController::boot(HubConfig::default(), Box::new(store)).expect("boot");
+    hub.resolve_interface_language("de");
+    assert_eq!(
+        [
+            hub.calls_noise_suppression_label(xbabel_core::NoiseSuppression::Low),
+            hub.calls_noise_suppression_label(xbabel_core::NoiseSuppression::Off),
+        ],
+        ["Niedrig (WebRTC NS)", "Aus (Musikmodus)"]
+    );
 }

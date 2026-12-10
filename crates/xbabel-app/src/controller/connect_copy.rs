@@ -259,6 +259,24 @@ impl HubController {
         self.connect_phrase("Fenster öffnen", "Open window")
     }
 
+    /// Notice after «Fenster öffnen» brought the Teams window up.
+    pub fn settings_teams_window_shown(&self) -> &'static str {
+        self.connect_phrase("Teams-Session sichtbar.", "Teams session visible.")
+    }
+
+    /// Notice after «Fenster öffnen» could not bring the Teams window up.
+    pub fn settings_teams_window_failed(&self) -> &'static str {
+        self.connect_phrase(
+            "Teams-Fenster konnte nicht geöffnet werden.",
+            "The Teams window could not be opened.",
+        )
+    }
+
+    /// Notice after «Stoppen» ended the Teams **Session**.
+    pub fn settings_teams_session_stopped(&self) -> &'static str {
+        self.connect_phrase("Teams-Session gestoppt.", "Teams session stopped.")
+    }
+
     pub fn settings_teams_without_window(&self) -> &'static str {
         self.connect_phrase("Ohne Fenster", "No window")
     }
@@ -627,6 +645,42 @@ mod tests {
     #[test]
     fn english_ics_default_name_is_not_left_in_german() {
         assert_eq!(hub_in("en").settings_ics_default_name(), "ICS calendar");
+    }
+
+    #[test]
+    fn teams_window_shown_notice_follows_the_interface_language() {
+        assert_eq!(
+            hub_in("de").settings_teams_window_shown(),
+            "Teams-Session sichtbar."
+        );
+        assert_eq!(
+            hub_in("en").settings_teams_window_shown(),
+            "Teams session visible."
+        );
+    }
+
+    #[test]
+    fn teams_window_failed_notice_follows_the_interface_language() {
+        assert_eq!(
+            hub_in("de").settings_teams_window_failed(),
+            "Teams-Fenster konnte nicht geöffnet werden."
+        );
+        assert_eq!(
+            hub_in("en").settings_teams_window_failed(),
+            "The Teams window could not be opened."
+        );
+    }
+
+    #[test]
+    fn teams_session_stopped_notice_follows_the_interface_language() {
+        assert_eq!(
+            hub_in("de").settings_teams_session_stopped(),
+            "Teams-Session gestoppt."
+        );
+        assert_eq!(
+            hub_in("en").settings_teams_session_stopped(),
+            "Teams session stopped."
+        );
     }
 
     #[test]

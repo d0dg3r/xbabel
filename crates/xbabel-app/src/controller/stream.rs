@@ -75,13 +75,13 @@ impl Stream {
         title: &str,
         lines: &[ChatLine],
         peer: &str,
-        own: &str,
+        (own_label, own_name): (&str, &str),
         header_image: Option<String>,
         is_direct: bool,
         resolve_sender_image: impl Fn(&ChatLine) -> Option<String>,
     ) -> PreparedStream {
-        let peer_initials = super::frame::initials_from_name(peer);
-        let own_initials = super::frame::initials_from_name(own);
+        let peer_initials = crate::surface::monogram(peer);
+        let own_initials = crate::surface::monogram(own_name);
         PreparedStream {
             id: id.to_string(),
             title: title.to_string(),
@@ -94,7 +94,11 @@ impl Stream {
                         && lines[idx - 1].from_self == line.from_self
                         && (is_direct || lines[idx - 1].sender_id == line.sender_id);
                     let (author_label, initials, sender_image) = if line.from_self {
-                        (own.to_string(), own_initials.clone(), None)
+                        (
+                            own_label.to_string(),
+                            own_initials.clone(),
+                            resolve_sender_image(line),
+                        )
                     } else {
                         let author = line
                             .sender_name
@@ -104,7 +108,7 @@ impl Stream {
                         let author_initials = if author == peer {
                             peer_initials.clone()
                         } else {
-                            super::frame::initials_from_name(author)
+                            crate::surface::monogram(author)
                         };
                         let resolved = resolve_sender_image(line).or_else(|| {
                             if is_direct {
@@ -164,37 +168,6 @@ impl Stream {
                 HubSection::Chats
             }
         }
-    }
-
-    /// Unread sum for one rail icon in the active **Context**.
-    pub(crate) fn unread_sum<'a>(
-        &self,
-        icon: HubSection,
-        conversations: impl IntoIterator<Item = &'a ConversationSummary>,
-        channels: &[(ContextKind, u32)],
-    ) -> u32 {
-        if icon == HubSection::Channels {
-            return channels
-                .iter()
-                .filter(|(context, _)| self.context.matches(*context))
-                .map(|(_, unread)| *unread)
-                .sum();
-        }
-        let counts_kind = |kind: ConversationKind| match icon {
-            HubSection::Chats => matches!(kind, ConversationKind::Direct | ConversationKind::Bot),
-            HubSection::Groups => {
-                matches!(
-                    kind,
-                    ConversationKind::Group | ConversationKind::MeetingChat
-                )
-            }
-            _ => false,
-        };
-        conversations
-            .into_iter()
-            .filter(|chat| self.context.matches(chat.context) && counts_kind(chat.kind))
-            .map(|chat| chat.unread_count)
-            .sum()
     }
 
     /// Unread **Conversation**s in the active **Context**. A **Channel** stays off.
@@ -369,7 +342,7 @@ impl Stream {
             &open.title,
             &open.lines,
             &open.title,
-            &open.title,
+            (&open.title, &open.title),
             None,
             true,
             |_| None,

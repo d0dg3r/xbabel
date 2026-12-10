@@ -175,7 +175,7 @@ fn device_check_keeps_the_microphone_speaker_camera_and_call_controls() {
     );
     assert_eq!(
         hub.settings_field_label(SettingsField::MusicMode),
-        "Music Mode"
+        "Musikmodus"
     );
     assert_eq!(
         hub.settings_field_label(SettingsField::MirrorSelfView),

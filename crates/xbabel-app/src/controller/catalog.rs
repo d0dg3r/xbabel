@@ -1,5 +1,8 @@
 use super::*;
 
+mod calls;
+mod conversation_view;
+
 impl HubController {
     pub fn chats_refresh_label(&self) -> &'static str {
         match self.interface_language {
@@ -26,34 +29,6 @@ impl HubController {
         match self.interface_language {
             InterfaceLanguage::German => "Senden",
             InterfaceLanguage::English => "Send",
-        }
-    }
-
-    pub fn chats_back_label(&self) -> &'static str {
-        match self.interface_language {
-            InterfaceLanguage::German => "Zurück",
-            InterfaceLanguage::English => "Back",
-        }
-    }
-
-    pub fn chats_place_call_label(&self) -> &'static str {
-        match self.interface_language {
-            InterfaceLanguage::German => "Anrufen",
-            InterfaceLanguage::English => "Call",
-        }
-    }
-
-    pub fn chats_summarize_label(&self) -> &'static str {
-        match self.interface_language {
-            InterfaceLanguage::German => "Zusammenfassen",
-            InterfaceLanguage::English => "Summarize",
-        }
-    }
-
-    pub fn chats_translate_label(&self) -> &'static str {
-        match self.interface_language {
-            InterfaceLanguage::German => "Übersetzen",
-            InterfaceLanguage::English => "Translate",
         }
     }
 
@@ -135,13 +110,6 @@ impl HubController {
         match self.interface_language {
             InterfaceLanguage::German => "Keine passenden Chats",
             InterfaceLanguage::English => "No matching chats",
-        }
-    }
-
-    pub fn chats_select_conversation_hint(&self) -> &'static str {
-        match self.interface_language {
-            InterfaceLanguage::German => "Conversation auswählen oder J/K drücken",
-            InterfaceLanguage::English => "Select a Conversation or press J/K",
         }
     }
 
@@ -237,11 +205,6 @@ impl HubController {
             InterfaceLanguage::German => "Keine verknüpften Mails.",
             InterfaceLanguage::English => "No linked mail.",
         }
-    }
-
-    pub fn calls_heading(&self) -> &'static str {
-        let _ = self;
-        "Calls & Meetings"
     }
 
     pub fn chats_untitled_label(&self) -> &'static str {
@@ -389,8 +352,11 @@ impl HubController {
     ) -> &'static str {
         match (self.interface_language, mode) {
             (_, xbabel_core::NoiseSuppression::Auto) => "Auto (DeepFilterNet3)",
-            (_, xbabel_core::NoiseSuppression::Low) => "Low (WebRTC NS)",
-            (InterfaceLanguage::German, xbabel_core::NoiseSuppression::Off) => "Off (Musikmodus)",
+            (InterfaceLanguage::German, xbabel_core::NoiseSuppression::Low) => {
+                "Niedrig (WebRTC NS)"
+            }
+            (InterfaceLanguage::English, xbabel_core::NoiseSuppression::Low) => "Low (WebRTC NS)",
+            (InterfaceLanguage::German, xbabel_core::NoiseSuppression::Off) => "Aus (Musikmodus)",
             (InterfaceLanguage::English, xbabel_core::NoiseSuppression::Off) => "Off (Music mode)",
         }
     }
@@ -506,13 +472,6 @@ impl HubController {
         }
     }
 
-    pub fn neuer_chat_placeholder(&self) -> &'static str {
-        match self.interface_language {
-            InterfaceLanguage::German => "Person suchen …",
-            InterfaceLanguage::English => "Search person …",
-        }
-    }
-
     pub fn personen_search_placeholder(&self) -> &'static str {
         match self.interface_language {
             InterfaceLanguage::German => "Personen suchen …",
@@ -572,13 +531,6 @@ impl HubController {
         match self.interface_language {
             InterfaceLanguage::German => "Entfernen",
             InterfaceLanguage::English => "Remove",
-        }
-    }
-
-    pub fn personen_add_to_source_label(&self) -> &'static str {
-        match self.interface_language {
-            InterfaceLanguage::German => "Zur Quelle",
-            InterfaceLanguage::English => "Add to source",
         }
     }
 
@@ -846,15 +798,6 @@ mod tests {
         hub.set_interface_language(InterfaceLanguage::English)
             .expect("save language");
         assert_eq!(hub.chats_heading(), "Chats");
-    }
-
-    #[test]
-    fn calls_heading_keeps_the_product_names_when_language_changes() {
-        let mut hub = hub_with_language("de");
-        assert_eq!(hub.calls_heading(), "Calls & Meetings");
-        hub.set_interface_language(InterfaceLanguage::English)
-            .expect("save language");
-        assert_eq!(hub.calls_heading(), "Calls & Meetings");
     }
 
     #[test]
@@ -1208,10 +1151,6 @@ mod tests {
         assert_eq!(de.chats_navigation_hint_label(), "Navigation");
         assert_eq!(de.chats_navigation_keys(), ("J", "K"));
         assert_eq!(de.chats_empty_filtered_label(), "Keine passenden Chats");
-        assert_eq!(
-            de.chats_select_conversation_hint(),
-            "Conversation auswählen oder J/K drücken"
-        );
 
         let en = hub_with_language("en");
         assert_eq!(en.chats_triage_tab_label(ChatTriageTab::All), "All");
@@ -1224,9 +1163,5 @@ mod tests {
         assert_eq!(en.chats_navigation_hint_label(), "Navigation");
         assert_eq!(en.chats_navigation_keys(), ("J", "K"));
         assert_eq!(en.chats_empty_filtered_label(), "No matching chats");
-        assert_eq!(
-            en.chats_select_conversation_hint(),
-            "Select a Conversation or press J/K"
-        );
     }
 }

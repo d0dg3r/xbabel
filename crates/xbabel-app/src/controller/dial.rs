@@ -61,8 +61,8 @@ impl HubController {
             .cloned()
             .ok_or_else(|| {
                 ProviderError::new(match self.interface_language {
-                    InterfaceLanguage::German => "Diese SpeedDial fehlt.",
-                    InterfaceLanguage::English => "This SpeedDial is missing.",
+                    InterfaceLanguage::German => "Diese Kurzwahl fehlt.",
+                    InterfaceLanguage::English => "This speed dial is missing.",
                 })
             })?;
         let offers = self.dial_account_offers(&saved.target);
@@ -93,14 +93,6 @@ impl HubController {
             .collect()
     }
 
-    /// Dial field placeholder in the active **InterfaceLanguage**.
-    pub fn dial_field_placeholder(&self) -> &'static str {
-        match self.interface_language {
-            InterfaceLanguage::German => "Nummer, Name oder E-Mail",
-            InterfaceLanguage::English => "Number, name, or email",
-        }
-    }
-
     /// Place action in the active **InterfaceLanguage**.
     pub fn dial_place_label(&self) -> &'static str {
         match self.interface_language {
@@ -112,14 +104,18 @@ impl HubController {
     /// Save action in the active **InterfaceLanguage**.
     pub fn dial_save_speed_dial_label(&self) -> &'static str {
         match self.interface_language {
-            InterfaceLanguage::German => "SpeedDial speichern",
-            InterfaceLanguage::English => "Save SpeedDial",
+            InterfaceLanguage::German => "Kurzwahl speichern",
+            InterfaceLanguage::English => "Save speed dial",
         }
     }
 
-    /// **SpeedDial** heading in the active **InterfaceLanguage**.
-    pub fn speed_dial_heading(&self) -> &'static str {
-        "SpeedDial"
+    /// Titles of the three Calls side cards (call, join meeting, speed dial) in the active
+    /// **InterfaceLanguage**.
+    pub fn calls_side_card_titles(&self) -> [&'static str; 3] {
+        match self.interface_language {
+            InterfaceLanguage::German => ["Anrufen", "Meeting beitreten", "Kurzwahl"],
+            InterfaceLanguage::English => ["Call", "Join meeting", "Speed dial"],
+        }
     }
 
     /// Accounts that can place `target` from the idle dial field.
@@ -167,6 +163,21 @@ impl HubController {
         self.pending_dial = None;
         let account_id = offers[0].clone();
         self.place_dial_on(target, &account_id)
+    }
+
+    /// The one call field of Calls: its text is the shared person search, so it lists directory
+    /// **Person**s while typing, and the `Phone` button places a number, an email, or a name.
+    pub fn place_from_call_field(&mut self) -> Result<(), ProviderError> {
+        let target = self.search.shared_text().to_string();
+        self.place_from_dial_field(&target)
+    }
+
+    /// Enter in the shared person field. It places only on idle Calls; on Chats the same field
+    /// keeps searching.
+    pub fn submit_call_field(&mut self) {
+        if self.section() == HubSection::Calls && self.active_call_account().is_none() {
+            let _ = self.place_from_call_field();
+        }
     }
 
     /// Places the waiting dial on the chosen **Account**.
@@ -352,6 +363,122 @@ mod tests {
         hub.set_context_filter(ContextFilter::Work);
         let _ = personal;
         hub
+    }
+
+    #[test]
+    fn german_calls_cards_are_anrufen_meeting_beitreten_and_kurzwahl() {
+        let hub = boot_mixed_accounts();
+        assert_eq!(
+            hub.calls_side_card_titles(),
+            ["Anrufen", "Meeting beitreten", "Kurzwahl"]
+        );
+    }
+
+    #[test]
+    fn english_calls_cards_are_call_join_meeting_and_speed_dial() {
+        let mut hub = boot_mixed_accounts();
+        hub.set_interface_language(InterfaceLanguage::English)
+            .expect("english");
+        assert_eq!(
+            hub.calls_side_card_titles(),
+            ["Call", "Join meeting", "Speed dial"]
+        );
+    }
+
+    #[test]
+    fn the_call_field_places_a_number_on_its_sip_account() {
+        let mut hub = boot_mixed_accounts();
+        hub.set_calls_people_search_text("+41 79 123 45 67");
+        hub.place_from_call_field().expect("place");
+        assert_eq!(
+            hub.active_call_account().map(|id| id.0.as_str()),
+            Some("sip-1")
+        );
+    }
+
+    #[test]
+    fn the_call_field_places_an_email_on_the_account_that_reaches_it() {
+        let mut hub = boot_mixed_accounts();
+        let mut ada = direct_chat("ada", "teams-work", ContextKind::Work, "Ada Lovelace");
+        ada.direct_participant_email = Some("ada@example.com".into());
+        hub.cached_conversations.push(ada);
+        hub.note_live_session(AccountId("teams-work".into()), 9222);
+        hub.attach_call_provider(Box::new(ReadyCall::idle(AccountId("teams-work".into()))));
+        hub.set_calls_people_search_text("ada@example.com");
+        hub.place_from_call_field().expect("place");
+        assert_eq!(
+            hub.active_call_account().map(|id| id.0.as_str()),
+            Some("teams-work")
+        );
+    }
+
+    #[test]
+    fn the_call_field_lists_a_directory_person_from_the_same_text() {
+        use xbabel_core::DirectoryPerson;
+        use xbabel_teams::org_chat::TeamsOrgLibraryChat;
+        let mut hub = boot_mixed_accounts();
+        hub.attach_org_library_chat(
+            TeamsOrgLibraryChat::connected(AccountId("teams-work".into()), Vec::new())
+                .with_directory_hits(vec![DirectoryPerson {
+                    id: "nia".into(),
+                    account_id: AccountId("teams-work".into()),
+                    display_name: "Nia".into(),
+                    email: Some("nia@example.com".into()),
+                }]),
+        );
+        hub.set_calls_people_search_text("Nia");
+        let names: Vec<String> = hub
+            .calls_people_rows()
+            .into_iter()
+            .filter_map(|row| match row {
+                CallsPeopleRow::Directory {
+                    directory_person, ..
+                } => Some(directory_person.display_name),
+                CallsPeopleRow::Person { .. } => None,
+            })
+            .collect();
+        assert_eq!(names, vec!["Nia".to_string()]);
+    }
+
+    #[test]
+    fn enter_in_the_call_field_on_calls_places_the_number() {
+        let mut hub = boot_mixed_accounts();
+        hub.set_section(HubSection::Calls);
+        hub.set_calls_people_search_text("+41 79 123 45 67");
+        hub.submit_call_field();
+        assert_eq!(
+            hub.active_call_account().map(|id| id.0.as_str()),
+            Some("sip-1")
+        );
+    }
+
+    #[test]
+    fn enter_in_the_shared_field_on_chats_places_no_call() {
+        let mut hub = boot_mixed_accounts();
+        hub.set_section(HubSection::Chats);
+        hub.set_calls_people_search_text("+41 79 123 45 67");
+        hub.submit_call_field();
+        assert!(hub.active_call_account().is_none());
+    }
+
+    #[test]
+    fn the_calls_shell_paints_three_cards_with_icon_buttons_and_history_row_cards() {
+        let calls = include_str!("../ui_calendar/calls.rs");
+        let main = include_str!("../main.rs");
+        for needle in [
+            "calls_side_card_titles()",
+            "place_from_call_field()",
+            "LucideIcon::Phone,",
+            "LucideIcon::LogIn",
+            "speed_dials()",
+            "obsidian_row_card(",
+            "provider_micro_icon",
+        ] {
+            assert!(calls.contains(needle), "calls.rs misses {needle}");
+        }
+        assert!(!calls.contains("account_badge.clone()"));
+        assert!(main.contains("submit_call_field()"));
+        assert!(!main.contains("dial_input"));
     }
 
     #[test]

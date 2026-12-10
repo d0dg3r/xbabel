@@ -615,8 +615,7 @@ impl XbabelHubView {
                                         let tile_image =
                                             self.call_pictures.live(&tile.video_key, now);
                                         let has_live_video = tile_image.is_some();
-                                        let monogram =
-                                            call_participant_monogram(&tile.display_name);
+                                        let monogram = crate::surface::monogram(&tile.display_name);
                                         let frame = remote_tile_frame(tile);
                                         div()
                                             .relative()
@@ -743,7 +742,7 @@ impl XbabelHubView {
                                         .gap_1p5()
                                         .children(vm.remote_tiles.iter().map(|tile| {
                                             let monogram =
-                                                call_participant_monogram(&tile.display_name);
+                                                crate::surface::monogram(&tile.display_name);
                                             h_flex()
                                                 .h(px(30.))
                                                 .px_2()
@@ -958,7 +957,7 @@ impl XbabelHubView {
                             vm.remote_tiles.iter().map(|tile| {
                                 let tile_image = self.call_pictures.live(&tile.video_key, now);
                                 let has_live_video = tile_image.is_some();
-                                let monogram = call_participant_monogram(&tile.display_name);
+                                let monogram = crate::surface::monogram(&tile.display_name);
                                 let frame = remote_tile_frame(tile);
                                 div()
                                     .relative()

@@ -1,59 +1,7 @@
 use super::*;
 
 #[test]
-fn chats_unread_sum_is_direct_and_bot_in_the_active_context() {
-    use xbabel_core::ConversationKind;
-
-    let store = SqliteHubStore::open_in_memory().expect("open store");
-    let mut hub = HubController::boot(HubConfig::default(), Box::new(store)).expect("boot");
-    hub.cached_conversations.push(chat_summary(
-        "ada",
-        "work",
-        ContextKind::Work,
-        ConversationKind::Direct,
-        "Ada",
-        2,
-        "",
-    ));
-    hub.cached_conversations.push(chat_summary(
-        "bot",
-        "work",
-        ContextKind::Work,
-        ConversationKind::Bot,
-        "Bot",
-        1,
-        "",
-    ));
-    hub.cached_conversations.push(chat_summary(
-        "family",
-        "work",
-        ContextKind::Work,
-        ConversationKind::Group,
-        "Family",
-        9,
-        "",
-    ));
-    hub.cached_conversations.push(chat_summary(
-        "home",
-        "personal",
-        ContextKind::Personal,
-        ConversationKind::Direct,
-        "Home",
-        4,
-        "",
-    ));
-    hub.set_context_filter(ContextFilter::Work);
-    let channels: &[(ContextKind, u32)] = &[];
-
-    assert_eq!(
-        hub.stream
-            .unread_sum(HubSection::Chats, &hub.cached_conversations, channels),
-        3
-    );
-}
-
-#[test]
-fn chats_badge_sums_unread_on_its_rows_in_the_active_context() {
+fn chats_badge_counts_unread_rows_in_the_active_context() {
     use xbabel_core::{ConversationKind, ConversationSummary};
 
     let store = SqliteHubStore::open_in_memory().expect("open store");
@@ -95,63 +43,11 @@ fn chats_badge_sums_unread_on_its_rows_in_the_active_context() {
         .into_iter()
         .find(|entry| entry.section == HubSection::Chats)
         .expect("chats rail");
-    assert_eq!(chats.unread_count, Some(3));
+    assert_eq!(chats.unread_count, Some(2));
 }
 
 #[test]
-fn groups_unread_sum_is_group_and_meeting_chat_in_the_active_context() {
-    use xbabel_core::ConversationKind;
-
-    let store = SqliteHubStore::open_in_memory().expect("open store");
-    let mut hub = HubController::boot(HubConfig::default(), Box::new(store)).expect("boot");
-    hub.cached_conversations.push(chat_summary(
-        "family",
-        "work",
-        ContextKind::Work,
-        ConversationKind::Group,
-        "Family",
-        2,
-        "",
-    ));
-    hub.cached_conversations.push(chat_summary(
-        "sprint",
-        "work",
-        ContextKind::Work,
-        ConversationKind::MeetingChat,
-        "Sprint",
-        3,
-        "",
-    ));
-    hub.cached_conversations.push(chat_summary(
-        "ada",
-        "work",
-        ContextKind::Work,
-        ConversationKind::Direct,
-        "Ada",
-        8,
-        "",
-    ));
-    hub.cached_conversations.push(chat_summary(
-        "home",
-        "personal",
-        ContextKind::Personal,
-        ConversationKind::Group,
-        "Home",
-        4,
-        "",
-    ));
-    hub.set_context_filter(ContextFilter::Work);
-    let channels: &[(ContextKind, u32)] = &[];
-
-    assert_eq!(
-        hub.stream
-            .unread_sum(HubSection::Groups, &hub.cached_conversations, channels),
-        5
-    );
-}
-
-#[test]
-fn groups_badge_sums_unread_on_its_rows_in_the_active_context() {
+fn groups_badge_counts_unread_rows_in_the_active_context() {
     use xbabel_core::{ConversationKind, ConversationSummary};
 
     let store = SqliteHubStore::open_in_memory().expect("open store");
@@ -197,28 +93,7 @@ fn groups_badge_sums_unread_on_its_rows_in_the_active_context() {
         .into_iter()
         .find(|entry| entry.section == HubSection::Groups)
         .expect("groups rail");
-    assert_eq!(groups.unread_count, Some(5));
-}
-
-#[test]
-fn channels_unread_sum_follows_the_active_context() {
-    let store = SqliteHubStore::open_in_memory().expect("open store");
-    let mut hub = HubController::boot(HubConfig::default(), Box::new(store)).expect("boot");
-    hub.set_context_filter(ContextFilter::Work);
-    let channels = [
-        (ContextKind::Work, 2u32),
-        (ContextKind::Work, 3),
-        (ContextKind::Personal, 9),
-    ];
-
-    assert_eq!(
-        hub.stream.unread_sum(
-            HubSection::Channels,
-            &[] as &[ConversationSummary],
-            &channels
-        ),
-        5
-    );
+    assert_eq!(groups.unread_count, Some(2));
 }
 
 #[test]
@@ -282,7 +157,7 @@ fn tray_unread_rows_add_conversations_and_channels_across_every_context() {
 }
 
 #[test]
-fn channels_badge_sums_unread_in_the_active_context() {
+fn channels_badge_counts_unread_rows_in_the_active_context() {
     use xbabel_core::ChannelSummary;
 
     let store = SqliteHubStore::open_in_memory().expect("open store");
@@ -325,11 +200,11 @@ fn channels_badge_sums_unread_in_the_active_context() {
         .into_iter()
         .find(|entry| entry.section == HubSection::Channels)
         .expect("channels rail");
-    assert_eq!(channels.unread_count, Some(5));
+    assert_eq!(channels.unread_count, Some(2));
 }
 
 #[test]
-fn channels_badge_is_absent_when_its_unread_sum_is_zero() {
+fn channels_badge_is_absent_without_an_unread_row() {
     use xbabel_core::ChannelSummary;
 
     let store = SqliteHubStore::open_in_memory().expect("open store");
@@ -397,7 +272,7 @@ fn channels_icon_stays_when_the_active_context_has_no_channel() {
 }
 
 #[test]
-fn groups_badge_is_absent_when_its_unread_sum_is_zero() {
+fn groups_badge_is_absent_without_an_unread_row() {
     use xbabel_core::{ConversationKind, ConversationSummary};
 
     let store = SqliteHubStore::open_in_memory().expect("open store");
@@ -469,7 +344,7 @@ fn chats_icon_unread_count_is_present_only_when_greater_than_zero() {
         .into_iter()
         .find(|entry| entry.section == HubSection::Chats)
         .expect("chats rail");
-    assert_eq!(chats.unread_count, Some(5));
+    assert_eq!(chats.unread_count, Some(2));
     assert_eq!(chats.hover_name, "Chats");
 }
 

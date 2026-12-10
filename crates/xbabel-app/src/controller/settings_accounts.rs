@@ -5,7 +5,11 @@ use xbabel_sip::sip_secret_key;
 use xbabel_slack::slack_secret_key;
 use xbabel_talk::talk_secret_key;
 
+mod capabilities;
+mod error_sentence;
+mod identity_line;
 mod reauthentication;
+pub(crate) use capabilities::{AccountCapability, capability_labels};
 pub use reauthentication::SettingsAccountReauthenticationKind;
 
 /// One **Settings** **Account** row in the Master list.
@@ -994,48 +998,6 @@ impl HubController {
         Ok(())
     }
 
-    fn error_banner_for_account(&self, account_id: &AccountId) -> Option<String> {
-        let owns_source = |source_id: &str| {
-            self.config
-                .calendar_sources
-                .iter()
-                .any(|source| source.id == source_id && &source.account_id == account_id)
-                || self
-                    .config
-                    .mail_sources
-                    .iter()
-                    .any(|source| source.id == source_id && &source.account_id == account_id)
-                || self
-                    .config
-                    .address_book_sources
-                    .iter()
-                    .any(|source| source.id == source_id && &source.account_id == account_id)
-        };
-        if let Some(error) = self
-            .last_sync_errors
-            .iter()
-            .find(|error| owns_source(&error.source_id))
-        {
-            return Some(self.sync_error_shown_line(error));
-        }
-        if let Some(message) = self.teams_start_errors.get(account_id) {
-            return Some(self.settings_shown_message(message));
-        }
-        let teams_needs_auth = matches!(
-            self.observed_health.get(account_id),
-            Some(SessionHealth::NeedsSignIn)
-        ) || matches!(
-            self.teams_probe_status.get(account_id),
-            Some(session_lifecycle::TeamsProbeStatus::NeedsSignIn)
-        );
-        if teams_needs_auth {
-            return Some(
-                self.settings_shown_message(self.settings_account_sync_failed_cache_available()),
-            );
-        }
-        None
-    }
-
     fn calendar_rows_for_account(&self, account_id: &AccountId) -> Vec<SettingsAccountCalendarRow> {
         let work_default = self.config.work_default_calendar_id.as_deref();
         let personal_default = self.config.personal_default_calendar_id.as_deref();
@@ -1317,7 +1279,7 @@ impl HubController {
         account: &xbabel_store::AccountConfig,
     ) -> SettingsAccountSummary {
         let provider = self.studio_provider_for_account(&account.id, account.provider.clone());
-        let identity = self.identity_for_account(&account.id, provider);
+        let identity = self.identity_for_account(&account.id);
         self.summary_from_parts(
             account.id.clone(),
             account.display_name.clone(),
@@ -1347,12 +1309,7 @@ impl HubController {
             identity,
             status,
             status_text,
-            capability_tags: provider
-                .capability_tags(self.interface_language)
-                .iter()
-                .copied()
-                .map(str::to_string)
-                .collect(),
+            capability_tags: capability_labels(provider.capabilities(), self.interface_language),
         }
     }
 
@@ -1370,10 +1327,7 @@ impl HubController {
             SettingsAccountAction::OpenTeamsWindow => self.settings_teams_open_window().into(),
             SettingsAccountAction::HeadlessStart => self.settings_teams_without_window().into(),
             SettingsAccountAction::ProbeSession => self.settings_teams_check_session().into(),
-            SettingsAccountAction::Stop => match self.interface_language {
-                InterfaceLanguage::German => "Stoppen".into(),
-                InterfaceLanguage::English => "Stop".into(),
-            },
+            SettingsAccountAction::Stop => self.settings_stop_action().into(),
             SettingsAccountAction::SyncNow => match self.interface_language {
                 InterfaceLanguage::German => "Jetzt synchronisieren".into(),
                 InterfaceLanguage::English => "Sync now".into(),
@@ -1609,84 +1563,6 @@ impl HubController {
         }
     }
 
-    fn identity_for_account(&self, account_id: &AccountId, provider: StudioProvider) -> String {
-        if let Some(source) = self
-            .config
-            .calendar_sources
-            .iter()
-            .find(|source| &source.account_id == account_id)
-        {
-            let identity = self.identity_for_calendar(source);
-            if !identity.is_empty() {
-                return identity;
-            }
-        }
-        if let Some(source) = self
-            .config
-            .mail_sources
-            .iter()
-            .find(|source| &source.account_id == account_id)
-        {
-            return source
-                .username
-                .clone()
-                .unwrap_or_else(|| source.url.clone());
-        }
-        if let Some(source) = self
-            .config
-            .address_book_sources
-            .iter()
-            .find(|source| &source.account_id == account_id)
-        {
-            return source
-                .username
-                .clone()
-                .unwrap_or_else(|| source.url.clone());
-        }
-        if let Some(endpoint) = self
-            .config
-            .sip_endpoints
-            .iter()
-            .find(|endpoint| &endpoint.account_id == account_id)
-        {
-            return format!("{} · {}", endpoint.registrar, endpoint.username);
-        }
-        if let Some(account) = self
-            .config
-            .matrix_accounts
-            .iter()
-            .find(|account| &account.account_id == account_id)
-        {
-            return account.user_id.clone();
-        }
-        if let Some(account) = self
-            .config
-            .slack_accounts
-            .iter()
-            .find(|account| &account.account_id == account_id)
-        {
-            return format!("{} · {}", account.team_name, account.user_id);
-        }
-        if let Some(account) = self
-            .config
-            .talk_accounts
-            .iter()
-            .find(|account| &account.account_id == account_id)
-        {
-            return account.base_url.clone();
-        }
-        if let Some(account) = self
-            .config
-            .plugin_accounts
-            .iter()
-            .find(|account| &account.account_id == account_id)
-        {
-            return account.command.clone();
-        }
-        let _ = provider;
-        account_id.0.clone()
-    }
-
     fn identity_for_calendar(&self, source: &CalendarSourceConfig) -> String {
         match (&source.username, source.url.as_str()) {
             (Some(user), url) if !url.is_empty() && source.kind == CalendarSourceKind::CalDav => {
@@ -1746,66 +1622,6 @@ impl StudioProvider {
             (Self::CardDav, _) => "CardDAV",
             (Self::Plugin, InterfaceLanguage::German) => "IPC-Plugin",
             (Self::Plugin, InterfaceLanguage::English) => "IPC Plugin",
-        }
-    }
-
-    fn capability_tags(self, language: InterfaceLanguage) -> &'static [&'static str] {
-        match (self, language) {
-            (Self::TeamsOrg, InterfaceLanguage::German) => &[
-                "Chat",
-                "Kanal",
-                "Anruf",
-                "Präsenz",
-                "Kalenderquelle",
-                "Mailquelle",
-                "MeetingStage",
-            ],
-            (Self::TeamsOrg, InterfaceLanguage::English) => &[
-                "Chat",
-                "Channel",
-                "Call",
-                "Presence",
-                "CalendarSource",
-                "MailSource",
-                "MeetingStage",
-            ],
-            (Self::TeamsPersonal, InterfaceLanguage::German) => {
-                &["Chat", "MeetingStage", "Kalenderquelle"]
-            }
-            (Self::TeamsPersonal, InterfaceLanguage::English) => {
-                &["Chat", "MeetingStage", "CalendarSource"]
-            }
-            (Self::Google, InterfaceLanguage::German) => &[
-                "Kalenderquelle",
-                "MeetingStage",
-                "Adressbuchquelle",
-                "Mailquelle",
-            ],
-            (Self::Google, InterfaceLanguage::English) => &[
-                "CalendarSource",
-                "MeetingStage",
-                "AddressBookSource",
-                "MailSource",
-            ],
-            (
-                Self::AppleIcloud | Self::Nextcloud | Self::CustomCaldav | Self::Ics,
-                InterfaceLanguage::German,
-            ) => &["Kalenderquelle"],
-            (
-                Self::AppleIcloud | Self::Nextcloud | Self::CustomCaldav | Self::Ics,
-                InterfaceLanguage::English,
-            ) => &["CalendarSource"],
-            (Self::Slack, InterfaceLanguage::German) => &["Chat", "Kanal"],
-            (Self::Slack, InterfaceLanguage::English) => &["Chat", "Channel"],
-            (Self::Matrix, _) => &["Chat"],
-            (Self::Talk, _) => &["Chat", "MeetingStage"],
-            (Self::Sip, InterfaceLanguage::German) => &["Anruf"],
-            (Self::Sip, InterfaceLanguage::English) => &["Call"],
-            (Self::Imap, InterfaceLanguage::German) => &["Mailquelle"],
-            (Self::Imap, InterfaceLanguage::English) => &["MailSource"],
-            (Self::CardDav, InterfaceLanguage::German) => &["Adressbuchquelle"],
-            (Self::CardDav, InterfaceLanguage::English) => &["AddressBookSource"],
-            (Self::Plugin, _) => &["Chat"],
         }
     }
 

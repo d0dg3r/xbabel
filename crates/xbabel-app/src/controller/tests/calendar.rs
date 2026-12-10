@@ -225,16 +225,19 @@ fn creates_event_in_context_default_calendar_with_jitsi_link_and_extra_targets()
         .unwrap()
         .timestamp();
     let created = hub
-        .create_event(EventDraft {
-            title: "Design Review".into(),
-            start_epoch_secs: start,
-            end_epoch_secs: start + 3600,
-            location: None,
-            description: None,
-            repeat: SimpleRepeat::Weekly,
-            meeting_link: MeetingLinkChoice::Jitsi,
-            extra_target_source_ids: vec!["src-work-2".into(), "src-ics".into()],
-        })
+        .create_event_into(
+            EventDraft {
+                title: "Design Review".into(),
+                start_epoch_secs: start,
+                end_epoch_secs: start + 3600,
+                location: None,
+                description: None,
+                repeat: SimpleRepeat::Weekly,
+                meeting_link: MeetingLinkChoice::Jitsi,
+                extra_target_source_ids: vec!["src-work-2".into(), "src-ics".into()],
+            },
+            None,
+        )
         .expect("create event");
 
     assert_eq!(created.source_ids, vec!["src-work", "src-work-2"]);
@@ -317,6 +320,7 @@ fn rsvp_selected_event_dispatches_patch_to_google_calendar_source() {
             refresh_token: "rt".into(),
             token_endpoint: Some(format!("{base_url}/token")),
             granted_at_epoch_secs: None,
+            scopes: Vec::new(),
         },
         &base_url,
         vec![GoogleCalendarInfo {

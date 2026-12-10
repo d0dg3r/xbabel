@@ -24,6 +24,10 @@ pub const GOOGLE_AUTH_URL: &str = "https://accounts.google.com/o/oauth2/v2/auth"
 pub const GOOGLE_TOKEN_URL: &str = "https://oauth2.googleapis.com/token";
 pub const GOOGLE_CALENDAR_API_BASE: &str = "https://www.googleapis.com/calendar/v3";
 pub const GOOGLE_CALENDAR_SCOPE: &str = "https://www.googleapis.com/auth/calendar";
+/// Read-write contacts: a Google People **AddressBookSource** reads and writes (ADR-0028).
+pub const GOOGLE_CONTACTS_SCOPE: &str = "https://www.googleapis.com/auth/contacts";
+/// Read-only Gmail: a Gmail **MailSource** never sends or deletes (ADR-0007).
+pub const GOOGLE_GMAIL_READONLY_SCOPE: &str = "https://www.googleapis.com/auth/gmail.readonly";
 
 const HTTP_TIMEOUT: Duration = Duration::from_secs(15);
 
@@ -43,6 +47,27 @@ pub struct GoogleOAuthSecret {
     /// xbabel recorded it has none.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub granted_at_epoch_secs: Option<i64>,
+    /// The permissions Google reported at the code exchange. A grant stored before xbabel
+    /// recorded them has none and counts as calendar-only; read it through
+    /// [`GoogleOAuthSecret::granted_scopes`].
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub scopes: Vec<String>,
+}
+
+impl GoogleOAuthSecret {
+    /// The permissions this grant covers. A grant without a record is calendar-only.
+    pub fn granted_scopes(&self) -> Vec<String> {
+        if self.scopes.is_empty() {
+            vec![GOOGLE_CALENDAR_SCOPE.to_string()]
+        } else {
+            self.scopes.clone()
+        }
+    }
+
+    /// True when this grant covers `scope`.
+    pub fn covers(&self, scope: &str) -> bool {
+        self.granted_scopes().iter().any(|granted| granted == scope)
+    }
 }
 
 /// Resolves OAuth Client ID and optional Client Secret from Settings inputs or environment.
@@ -110,17 +135,25 @@ impl PkceSession {
         }
     }
 
+    /// The calendar-only consent of onboarding and «Erneut anmelden».
     pub fn authorize_url(&self, client_id: &str, redirect_uri: &str) -> String {
+        self.consent_url(client_id, redirect_uri, &[GOOGLE_CALENDAR_SCOPE])
+    }
+
+    /// Consent for exactly `scopes`. Google keeps the permissions this client already
+    /// holds (`include_granted_scopes`), so the new grant covers them too.
+    pub fn consent_url(&self, client_id: &str, redirect_uri: &str, scopes: &[&str]) -> String {
         let mut url = Url::parse(GOOGLE_AUTH_URL).expect("static google auth url valid");
         url.query_pairs_mut()
             .append_pair("client_id", client_id)
             .append_pair("redirect_uri", redirect_uri)
             .append_pair("response_type", "code")
-            .append_pair("scope", GOOGLE_CALENDAR_SCOPE)
+            .append_pair("scope", &scopes.join(" "))
             .append_pair("code_challenge", &self.code_challenge)
             .append_pair("code_challenge_method", "S256")
             .append_pair("state", &self.state)
             .append_pair("access_type", "offline")
+            .append_pair("include_granted_scopes", "true")
             .append_pair("prompt", "consent");
         url.into()
     }
@@ -246,6 +279,21 @@ pub struct GoogleTokenResponse {
     pub expires_in: u64,
     #[serde(default)]
     pub token_type: String,
+    /// The permissions this grant covers, space-separated, as Google reported them.
+    #[serde(default)]
+    pub scope: Option<String>,
+}
+
+impl GoogleTokenResponse {
+    /// The permissions Google reported for this grant.
+    pub fn granted_scopes(&self) -> Vec<String> {
+        self.scope
+            .as_deref()
+            .unwrap_or("")
+            .split_whitespace()
+            .map(ToOwned::to_owned)
+            .collect()
+    }
 }
 
 fn http_client() -> Result<Client, String> {

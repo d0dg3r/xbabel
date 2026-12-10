@@ -204,10 +204,12 @@ impl HubController {
     pub fn settings_calendar_source_not_outlook(&self, name: &str) -> String {
         match self.interface_language {
             InterfaceLanguage::German => {
-                format!("CalendarSource '{name}' unterstützt keinen Outlook/Teams-Kalender-Write")
+                format!(
+                    "Kalenderquelle '{name}' kann nicht in einen Outlook- oder Teams-Kalender schreiben"
+                )
             }
             InterfaceLanguage::English => {
-                format!("CalendarSource '{name}' does not support an Outlook/Teams calendar write")
+                format!("Calendar source '{name}' cannot write to an Outlook or Teams calendar")
             }
         }
     }
@@ -437,11 +439,11 @@ impl HubController {
     /// Calendar source that is not a writable Google Calendar API.
     pub fn settings_calendar_source_not_google_api(&self, name: &str) -> String {
         match self.interface_language {
-            InterfaceLanguage::German => format!(
-                "CalendarSource '{name}' unterstützt keine beschreibbare Google Calendar API"
-            ),
+            InterfaceLanguage::German => {
+                format!("Kalenderquelle '{name}' ist kein beschreibbarer Google-Kalender")
+            }
             InterfaceLanguage::English => {
-                format!("CalendarSource '{name}' does not support a writable Google Calendar API")
+                format!("Calendar source '{name}' is not a writable Google calendar")
             }
         }
     }
@@ -450,10 +452,12 @@ impl HubController {
     pub fn settings_calendar_source_rsvp_readonly(&self, name: &str) -> String {
         match self.interface_language {
             InterfaceLanguage::German => {
-                format!("CalendarSource '{name}' ist schreibgeschützt und unterstützt kein RSVP")
+                format!(
+                    "Kalenderquelle '{name}' ist schreibgeschützt und kann keine Einladung beantworten"
+                )
             }
             InterfaceLanguage::English => {
-                format!("CalendarSource '{name}' is read-only and does not support RSVP")
+                format!("Calendar source '{name}' is read-only and cannot answer invitations")
             }
         }
     }
@@ -463,11 +467,11 @@ impl HubController {
         match self.interface_language {
             InterfaceLanguage::German => {
                 format!(
-                    "CalendarSource '{name}' ist schreibgeschützt und kann nicht geändert werden"
+                    "Kalenderquelle '{name}' ist schreibgeschützt und kann nicht geändert werden"
                 )
             }
             InterfaceLanguage::English => {
-                format!("CalendarSource '{name}' is read-only and cannot be modified")
+                format!("Calendar source '{name}' is read-only and cannot be changed")
             }
         }
     }
@@ -476,7 +480,7 @@ impl HubController {
     pub fn settings_calendar_sources_heading(&self, count: usize) -> String {
         match self.interface_language {
             InterfaceLanguage::German => format!("Kalenderquellen ({count})"),
-            InterfaceLanguage::English => format!("CalendarSources ({count})"),
+            InterfaceLanguage::English => format!("Calendar sources ({count})"),
         }
     }
 }

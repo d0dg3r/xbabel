@@ -39,6 +39,7 @@ fn reauthentication_is_offered_for_a_keyring_secret_and_an_oauth_grant() {
             refresh_token: "1//original-refresh".into(),
             token_endpoint: None,
             granted_at_epoch_secs: None,
+            scopes: Vec::new(),
         },
         "https://www.googleapis.com/calendar/v3",
         vec![GoogleCalendarInfo {
@@ -245,6 +246,7 @@ fn reauthentication_replaces_only_that_accounts_secret() {
         refresh_token: "1//original-refresh".into(),
         token_endpoint: None,
         granted_at_epoch_secs: None,
+        scopes: Vec::new(),
     };
     hub.secrets_mut()
         .set_secret(
@@ -501,6 +503,7 @@ fn reauthentication_keeps_teams_token_cookie_and_client_secret_off_plain_storage
                 refresh_token: "1//original-refresh".into(),
                 token_endpoint: None,
                 granted_at_epoch_secs: None,
+                scopes: Vec::new(),
             },
             "https://www.googleapis.com/calendar/v3",
             vec![GoogleCalendarInfo {
@@ -569,6 +572,7 @@ fn hub_with_google_account_email(email: Option<&str>) -> (HubController, Account
                 refresh_token: "1//original-refresh".into(),
                 token_endpoint: Some("https://oauth2.example.test/token".into()),
                 granted_at_epoch_secs: None,
+                scopes: Vec::new(),
             },
             "https://www.googleapis.com/calendar/v3",
             vec![GoogleCalendarInfo {
@@ -676,6 +680,7 @@ fn google_reauthentication_replaces_only_the_refresh_token_of_the_grant() {
     hub.commit_settings_account_google_reauthentication(
         &google_id,
         "1//signed-in-again",
+        &[],
         1_765_000_600,
     )
     .expect("commit");
@@ -690,6 +695,7 @@ fn google_reauthentication_replaces_only_the_refresh_token_of_the_grant() {
             refresh_token: "1//signed-in-again".into(),
             token_endpoint: Some("https://oauth2.example.test/token".into()),
             granted_at_epoch_secs: Some(1_765_000_600),
+            scopes: Vec::new(),
         }
     );
 }
@@ -703,6 +709,7 @@ fn google_reauthentication_stores_the_grant_time() {
     hub.commit_settings_account_google_reauthentication(
         &google_id,
         "1//signed-in-again",
+        &[],
         1_765_000_600,
     )
     .expect("commit");
@@ -724,6 +731,7 @@ fn google_reauthentication_keeps_the_account_and_its_calendar_sources() {
     hub.commit_settings_account_google_reauthentication(
         &google_id,
         "1//signed-in-again",
+        &[],
         1_765_000_600,
     )
     .expect("commit");
@@ -742,7 +750,7 @@ fn google_reauthentication_refuses_an_empty_refresh_token() {
     let before = stored_google_grant(&hub, &google_id);
 
     let commit =
-        hub.commit_settings_account_google_reauthentication(&google_id, "  ", 1_765_000_600);
+        hub.commit_settings_account_google_reauthentication(&google_id, "  ", &[], 1_765_000_600);
 
     assert!(commit.is_err());
     assert_eq!(stored_google_grant(&hub, &google_id), before);
@@ -769,8 +777,12 @@ fn google_reauthentication_refuses_a_caldav_account() {
     .expect("caldav");
     let caldav_id = hub.config().calendar_sources[0].account_id.clone();
 
-    let commit =
-        hub.commit_settings_account_google_reauthentication(&caldav_id, "1//new", 1_765_000_600);
+    let commit = hub.commit_settings_account_google_reauthentication(
+        &caldav_id,
+        "1//new",
+        &[],
+        1_765_000_600,
+    );
 
     assert!(commit.is_err());
     assert_eq!(
@@ -808,6 +820,7 @@ fn google_account_signed_in_again_after_a_refusal() -> (HubController, AccountId
     hub.commit_settings_account_google_reauthentication(
         &google_id,
         "1//signed-in-again",
+        &[],
         1_765_000_600,
     )
     .expect("commit");
@@ -876,6 +889,7 @@ fn google_reauthentication_keeps_the_grant_off_plain_storage() {
                 refresh_token: "1//original-refresh".into(),
                 token_endpoint: None,
                 granted_at_epoch_secs: None,
+                scopes: Vec::new(),
             },
             "https://www.googleapis.com/calendar/v3",
             vec![GoogleCalendarInfo {
@@ -890,7 +904,7 @@ fn google_reauthentication_keeps_the_grant_off_plain_storage() {
     let google_id = google[0].account_id.clone();
 
     let _ = hub.settings_account_reauthentication_form(&google_id);
-    hub.commit_settings_account_google_reauthentication(&google_id, refresh, 1_765_000_600)
+    hub.commit_settings_account_google_reauthentication(&google_id, refresh, &[], 1_765_000_600)
         .expect("commit");
 
     let config_text = std::fs::read_to_string(&config_path).expect("config.toml");
@@ -940,8 +954,12 @@ fn google_reauthentication_refuses_a_caldav_account_holding_an_orphaned_grant() 
         .set_secret(&google_secret_key(&caldav_id), orphan)
         .expect("orphaned grant");
 
-    let commit =
-        hub.commit_settings_account_google_reauthentication(&caldav_id, "1//new", 1_765_000_600);
+    let commit = hub.commit_settings_account_google_reauthentication(
+        &caldav_id,
+        "1//new",
+        &[],
+        1_765_000_600,
+    );
 
     assert!(commit.is_err());
     assert_eq!(stored_google_grant(&hub, &caldav_id), orphan);

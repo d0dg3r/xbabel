@@ -1,3 +1,7 @@
+pub(super) mod neuer_chat_card;
+mod person_detail_view;
+pub(super) mod personen_new_entry;
+
 use super::*;
 use xbabel_core::{
     MailAttachmentMeta, MailMessage, Person, PersonId, PersonMailIndex, ProviderError,
@@ -530,36 +534,9 @@ impl HubController {
         self.address_book.kept_accounts(person_id)
     }
 
-    /// **Neuer Chat** is showing in place of the conversation list.
-    pub fn neuer_chat_replaces_conversation_list(&self) -> bool {
-        self.neuer_chat_open
-    }
-
     #[cfg_attr(not(test), allow(dead_code))]
     pub fn neuer_chat_text(&self) -> &str {
         self.search.neuer_chat_text()
-    }
-
-    /// Restore the conversation list. Writes no **Person** and no **AddressBookSource**.
-    pub fn cancel_neuer_chat(&mut self) {
-        self.neuer_chat_open = false;
-        self.search.set_neuer_chat_text("");
-        self.search.store_neuer_chat(Vec::new());
-    }
-
-    /// **Neuer Chat** stays on Chats and on Calls. Groups and Channels do not gain it.
-    pub fn conversation_list_shows_neuer_chat(&self) -> bool {
-        matches!(self.section, HubSection::Chats | HubSection::Calls)
-    }
-
-    /// Replace the conversation list with **Neuer Chat**. Does not write a **Person**.
-    /// Groups and Channels do not open it. The button is painted only on Chats and Calls.
-    pub fn begin_neuer_chat(&mut self) {
-        if matches!(self.section, HubSection::Groups | HubSection::Channels) {
-            return;
-        }
-        self.neuer_chat_open = true;
-        self.person_sheet = None;
     }
 
     /// Calls people search text. It is not the **Personen** text and not the **Neuer Chat** text.
@@ -894,107 +871,6 @@ impl HubController {
                 Err(ProviderError::new("SIP ist kein DirectoryPerson"))
             }
         }
-    }
-
-    /// Keep the **Neuer Chat** text. Does not write **Personen** or Calls, and does not create a **Person**.
-    pub fn set_neuer_chat_text(&mut self, text: &str) {
-        let before = self.search.neuer_chat_text().to_string();
-        self.search.set_neuer_chat_text(text);
-        if self.search.neuer_chat_text() != before {
-            self.refresh_neuer_chat_directory();
-        }
-    }
-
-    fn refresh_neuer_chat_directory(&mut self) {
-        let trimmed = self.search.neuer_chat_text().trim().to_string();
-        if trimmed.is_empty() {
-            self.search.store_neuer_chat(Vec::new());
-            return;
-        }
-        let account_ids: Vec<AccountId> = self
-            .chat_providers
-            .iter()
-            .map(|provider| provider.account_id().clone())
-            .filter(|account_id| {
-                !self.chat_account_disabled(account_id)
-                    && self
-                        .context_filter
-                        .matches(self.account_context(account_id))
-            })
-            .collect();
-        let mut hits = Vec::new();
-        for account_id in account_ids {
-            let Some(provider) = self
-                .chat_providers
-                .iter()
-                .find(|provider| provider.account_id() == &account_id)
-            else {
-                continue;
-            };
-            if let Ok(people) = provider.search_directory_people(&trimmed) {
-                hits.extend(people);
-            }
-        }
-        self.search.store_neuer_chat(hits);
-    }
-
-    /// **Person**s and **DirectoryPerson**s for **Neuer Chat** in the active **Context**.
-    pub fn neuer_chat_rows(&self) -> Vec<NeuerChatRow> {
-        self.search.neuer_chat_rows(&self.search_roster())
-    }
-
-    /// Open the chosen chat path and end **Neuer Chat**.
-    pub fn choose_neuer_chat_path(
-        &mut self,
-        row: usize,
-        path_index: usize,
-    ) -> Result<(), ProviderError> {
-        let path = {
-            let rows = self.neuer_chat_rows();
-            match rows.get(row) {
-                Some(NeuerChatRow::Person { paths, .. }) => paths.get(path_index).cloned(),
-                Some(NeuerChatRow::Directory { .. }) | None => None,
-            }
-        };
-        let Some(path) = path else {
-            return Err(ProviderError::new("Kein Chat-Pfad"));
-        };
-        self.open_neuer_chat_path(&path)
-    }
-
-    /// One chat path opens that 1:1 and ends **Neuer Chat**. Several paths do nothing.
-    pub fn choose_neuer_chat_row(&mut self, index: usize) -> Result<(), ProviderError> {
-        let Some(row) = self.neuer_chat_rows().get(index).cloned() else {
-            return Err(ProviderError::new("Kein Neuer-Chat-Treffer"));
-        };
-        match row {
-            NeuerChatRow::Person { paths, .. } if paths.len() == 1 => {
-                let path = paths[0].clone();
-                self.open_neuer_chat_path(&path)
-            }
-            NeuerChatRow::Person { .. } => Ok(()),
-            NeuerChatRow::Directory {
-                directory_person, ..
-            } => {
-                self.open_directory_person(&directory_person)?;
-                self.neuer_chat_open = false;
-                self.set_section(HubSection::Chats);
-                Ok(())
-            }
-        }
-    }
-
-    fn open_neuer_chat_path(&mut self, path: &NeuerChatPath) -> Result<(), ProviderError> {
-        if let Some(conversation_id) = path.conversation_id.as_deref() {
-            self.open_account_conversation(&path.account_id, conversation_id)?;
-        } else if let Some(directory_person) = path.directory_person.clone() {
-            self.open_directory_person(&directory_person)?;
-        } else {
-            return Err(ProviderError::new("Keine 1:1 Conversation"));
-        }
-        self.neuer_chat_open = false;
-        self.set_section(HubSection::Chats);
-        Ok(())
     }
 
     /// Keep the **Personen** search text. Does not write the Chats or Calls search.
@@ -1490,27 +1366,6 @@ impl HubController {
             InterfaceLanguage::German => "(ohne Betreff)",
             InterfaceLanguage::English => "(no subject)",
         }
-    }
-
-    /// Sheet title. **Person** stays the shared product name.
-    pub fn person_sheet_title(&self, display_name: &str) -> String {
-        match self.interface_language {
-            InterfaceLanguage::German | InterfaceLanguage::English => {
-                format!("Person · {display_name}")
-            }
-        }
-    }
-
-    /// Sheet heading. The mail address sits with the name when the **Participant** has one.
-    pub fn person_sheet_heading(&self) -> Option<String> {
-        let sheet = self.person_sheet.as_ref()?;
-        let title = self.person_sheet_title(&sheet.display_name);
-        Some(
-            match sheet.email.as_deref().filter(|email| !email.is_empty()) {
-                Some(email) => format!("{title} · {email}"),
-                None => title,
-            },
-        )
     }
 
     pub fn person_close(&self) -> &'static str {

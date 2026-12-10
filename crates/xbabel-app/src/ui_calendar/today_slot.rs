@@ -1095,7 +1095,9 @@ impl XbabelHubView {
                     .child(
                         v_flex()
                             .w_full()
-                            .max_w(px(1080.))
+                            .max_w(surface::shell_geometry_px(
+                                surface::today_content_measure_px(),
+                            ))
                             .gap(px(20.))
                             .child(day_header)
                             .child(

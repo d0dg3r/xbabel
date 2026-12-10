@@ -27,9 +27,10 @@ impl HubController {
         let Some(open) = self.open_thread.as_ref() else {
             return Vec::new();
         };
-        let (peer_label, own_label) = self.resolve_open_stream_authors(&open.conversation_id);
-        let peer_initials = initials_from_name(&peer_label);
-        let own_initials = initials_from_name(&own_label);
+        let (peer_label, own_name) = self.resolve_open_stream_authors(&open.conversation_id);
+        let own_label = self.chats_own_sender_label().to_string();
+        let peer_initials = monogram(&peer_label);
+        let own_initials = monogram(&own_name);
         open.lines
             .iter()
             .enumerate()
@@ -106,15 +107,7 @@ impl HubController {
                 InterfaceLanguage::German => "Teams Privat".to_string(),
                 InterfaceLanguage::English => "Teams Personal".to_string(),
             },
-            ProviderKind::Slack => "Slack".to_string(),
-            ProviderKind::Matrix => "Matrix".to_string(),
-            ProviderKind::NextcloudTalk => "Nextcloud Talk".to_string(),
-            ProviderKind::Sip => "SIP".to_string(),
-            ProviderKind::Jitsi => "Jitsi".to_string(),
-            ProviderKind::GoogleMeet => "Google Meet".to_string(),
-            ProviderKind::Zoom => "Zoom".to_string(),
-            ProviderKind::BigBlueButton => "BigBlueButton".to_string(),
-            ProviderKind::ExternalPlugin(name) => name.clone(),
+            other => super::provider_plain_name(other),
         }
     }
 
@@ -267,7 +260,7 @@ impl HubController {
             &title,
             &open.lines,
             &peer,
-            &own,
+            (self.chats_own_sender_label(), &own),
             self.resolve_open_stream_header_image(&open.conversation_id),
             is_direct,
             |line| self.resolve_chat_line_sender_image(line),
@@ -466,7 +459,7 @@ impl HubController {
         let account_name = self.account_display_name(&account_id);
         let provider_label = self.short_provider_label(&self.provider_of_account(&account_id));
         let subtitle = format!("{account_name} · {provider_label}");
-        let initials = initials_from_name(&display_name);
+        let initials = monogram(&display_name);
         let presence_label = presence.map_or("", |status| self.presence_label(status));
         let local_time_label = format_inspector_local_time(now_epoch_secs);
         let can_call = self.can_place_call(&open.conversation_id);
@@ -850,7 +843,7 @@ impl HubController {
                 Ok(list) => list,
                 Err(err) => {
                     self.note_teams_chat_token_failure(&account_id, &err);
-                    errors.push(err);
+                    errors.push((account_id, err));
                     continue;
                 }
             };
@@ -858,7 +851,7 @@ impl HubController {
                 continue;
             }
             if let Some(message) = list_error {
-                errors.push(message);
+                errors.push((account_id.clone(), message));
             } else {
                 self.note_teams_chat_list_recovered(&account_id);
             }
@@ -898,7 +891,7 @@ impl HubController {
                     if err.is_gated() {
                         self.replace_account_channels(&account_id, Vec::new());
                     } else {
-                        errors.push(err.message);
+                        errors.push((account_id.clone(), err.message));
                     }
                 }
             }
@@ -909,9 +902,10 @@ impl HubController {
             }
         }
         if saw_listed {
-            self.chat_error = errors
-                .into_iter()
-                .next()
+            let first = errors.into_iter().next();
+            self.status_error_origin.inbox = first.clone();
+            self.chat_error = first
+                .map(|(_, message)| message)
                 .or_else(|| self.teams_start_errors.values().next().cloned())
                 .or(presence_rejection);
         }

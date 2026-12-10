@@ -49,11 +49,11 @@ impl HubController {
         let (title, subtitle) = match self.interface_language {
             InterfaceLanguage::German => (
                 "Babelfish · Lokaler KI-Assistent & Draft-Only MCP",
-                "Erstellt ausschliesslich Entwürfe (DraftProposals) – sendet niemals selbstständig Nachrichten oder startet Anrufe.",
+                "Erstellt ausschliesslich Entwürfe – sendet niemals selbstständig Nachrichten oder startet Anrufe.",
             ),
             InterfaceLanguage::English => (
                 "Babelfish · Local AI assistant & draft-only MCP",
-                "Creates DraftProposals only – never sends messages or places calls on its own.",
+                "Creates drafts only – never sends messages or places calls on its own.",
             ),
         };
         SettingsStudioCard {
@@ -72,14 +72,14 @@ impl HubController {
     pub fn settings_hub_backup_studio_cards(&self) -> Vec<SettingsStudioCard> {
         let (seal_title, seal_subtitle, list_title) = match self.interface_language {
             InterfaceLanguage::German => (
-                "Neue versiegelte Sicherung erstellen (HubBackup)",
+                "Neue versiegelte Sicherung erstellen",
                 "Pausiert laufende Teams-Sessions kurz, kopiert Konfiguration, OS-Keyring-Geheimnisse sowie Teams-Profile und versiegelt alles mit Argon2id + AES-256-GCM.",
                 "Vorhandene Sicherungen",
             ),
             InterfaceLanguage::English => (
-                "Create a sealed HubBackup",
+                "Create a sealed backup",
                 "Briefly pauses running Teams Sessions, copies configuration, OS-keyring secrets and Teams profiles, then seals everything with Argon2id + AES-256-GCM.",
-                "Existing HubBackups",
+                "Existing backups",
             ),
         };
         vec![
@@ -122,6 +122,55 @@ impl HubController {
         }
     }
 
+    /// **Babelfish**'s translation target: one choice per **InterfaceLanguage**, named in the
+    /// active one.
+    pub fn babelfish_translate_target_choices(&self) -> Vec<(InterfaceLanguage, String)> {
+        let control = self.interface_language_control();
+        vec![
+            (InterfaceLanguage::German, control.german_option),
+            (InterfaceLanguage::English, control.english_option),
+        ]
+    }
+
+    /// The **InterfaceLanguage** the stored translation tag names («de-CH» → German, «en-GB» →
+    /// English). A tag of another language (an older free-text value) names none.
+    pub fn babelfish_translate_target(&self) -> Option<InterfaceLanguage> {
+        let tag = self.config.babelfish.translate_default.trim();
+        let primary = tag.split(['-', '_']).next().unwrap_or_default();
+        match primary.to_ascii_lowercase().as_str() {
+            "de" => Some(InterfaceLanguage::German),
+            "en" => Some(InterfaceLanguage::English),
+            _ => None,
+        }
+    }
+
+    /// Stores the chosen target as the language tag the config has always held.
+    pub fn set_babelfish_translate_target(
+        &mut self,
+        language: InterfaceLanguage,
+    ) -> Result<(), StoreError> {
+        self.set_babelfish_translate_default(match language {
+            InterfaceLanguage::German => "de-CH",
+            InterfaceLanguage::English => "en",
+        })
+    }
+
+    /// The config and database path line. It belongs to the Backup page only; every other
+    /// **Settings** page ends with its own content.
+    pub fn settings_storage_line(
+        &self,
+        config_file: &std::path::Path,
+        sqlite_db: &std::path::Path,
+    ) -> Option<String> {
+        (self.selected_settings_area() == SettingsArea::HubBackup).then(|| {
+            format!(
+                "Config: {} | SQLite: {} | Secrets: OS-Keyring",
+                config_file.display(),
+                sqlite_db.display()
+            )
+        })
+    }
+
     /// Restore action on a listed **HubBackup** (distinct from external import).
     pub fn hub_backup_restore_label(&self) -> &'static str {
         match self.interface_language {
@@ -133,8 +182,8 @@ impl HubController {
     /// Seal / create commit label on the **HubBackup** studio front surface.
     pub fn hub_backup_seal_label(&self) -> &'static str {
         match self.interface_language {
-            InterfaceLanguage::German => "HubBackup jetzt versiegeln",
-            InterfaceLanguage::English => "Seal HubBackup now",
+            InterfaceLanguage::German => "Sicherung jetzt versiegeln",
+            InterfaceLanguage::English => "Seal backup now",
         }
     }
 }
@@ -231,7 +280,7 @@ mod tests {
             ]
         );
         let subtitle = card.subtitle.expect("draft-only explanation");
-        assert!(subtitle.contains("DraftProposal"));
+        assert!(subtitle.contains("drafts"));
         assert!(subtitle.contains("never"));
     }
 
@@ -271,7 +320,7 @@ mod tests {
         assert_eq!(hub.settings_hub_studio_save_label(), "Save Hub settings");
         assert_eq!(hub.settings_babelfish_studio_save_label(), "Save Babelfish");
         assert_eq!(hub.hub_backup_restore_label(), "Restore");
-        assert_eq!(hub.hub_backup_seal_label(), "Seal HubBackup now");
+        assert_eq!(hub.hub_backup_seal_label(), "Seal backup now");
 
         hub.resolve_interface_language("de");
         assert_eq!(
@@ -283,7 +332,7 @@ mod tests {
             "Babelfish speichern"
         );
         assert_eq!(hub.hub_backup_restore_label(), "Wiederherstellen");
-        assert_eq!(hub.hub_backup_seal_label(), "HubBackup jetzt versiegeln");
+        assert_eq!(hub.hub_backup_seal_label(), "Sicherung jetzt versiegeln");
         assert!(!hub.settings_babelfish_studio_card().title.contains('ß'));
         assert!(
             !hub.settings_babelfish_studio_card()

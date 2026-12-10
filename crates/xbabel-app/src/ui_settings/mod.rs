@@ -4,6 +4,7 @@ mod google_sign_in;
 mod news_feeds;
 mod onboarding;
 mod pages;
+mod source_connect;
 mod studio;
 mod studio_cards;
 

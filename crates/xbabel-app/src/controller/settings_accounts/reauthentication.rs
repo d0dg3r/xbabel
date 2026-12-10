@@ -1,4 +1,5 @@
 use super::*;
+use crate::controller::google_grants::GrantedScopes;
 
 /// Re-authentication form for an **Account** whose secret can be replaced.
 /// Identity text is fixed; the commit replaces only the keyring secret.
@@ -88,31 +89,32 @@ impl HubController {
         Ok(())
     }
 
-    /// Store the refresh token of a Google browser sign-in and the time Google granted it
-    /// in this **Account**'s grant. The shell passes that time; the controller reads no
-    /// clock. Every other field of the grant, the **Account**, and its **CalendarSource**s
-    /// stay. The expired Google **Session** of this **Account** and its refused-grant sync
-    /// errors clear at once.
+    /// Store the refresh token of a Google browser sign-in, the permissions Google reported,
+    /// and the time Google granted it in this **Account**'s grant. The shell passes that
+    /// time; the controller reads no clock. The client of the grant, the **Account**, and
+    /// its sources stay. The expired Google **Session** of this **Account** and its
+    /// refused-grant sync errors clear at once.
     pub fn commit_settings_account_google_reauthentication(
         &mut self,
         account_id: &AccountId,
         refresh_token: &str,
+        granted_scopes: &[String],
         granted_at_epoch_secs: i64,
     ) -> Result<(), StoreError> {
         let refresh_token = refresh_token.trim();
         if refresh_token.is_empty() {
             return Err(StoreError::new(self.settings_google_no_refresh()));
         }
-        let mut grant = self
+        let grant = self
             .stored_google_grant(account_id)
             .ok_or_else(|| StoreError::new(self.settings_reauthentication_unavailable()))?;
-        grant.refresh_token = refresh_token.to_string();
-        grant.granted_at_epoch_secs = Some(granted_at_epoch_secs);
-        let grant = serde_json::to_string(&grant).map_err(|err| {
-            StoreError::new(self.settings_google_secret_serialize_failed(&err.to_string()))
-        })?;
-        self.secrets
-            .set_secret(&google_secret_key(account_id), &grant)?;
+        self.record_google_grant(
+            account_id,
+            grant,
+            refresh_token.to_string(),
+            GrantedScopes::Reported(granted_scopes),
+            granted_at_epoch_secs,
+        )?;
         self.clear_google_session_refusals(account_id);
         Ok(())
     }
@@ -211,11 +213,7 @@ impl HubController {
         &self,
         account_id: &AccountId,
     ) -> Option<GoogleOAuthSecret> {
-        let summary = self
-            .collect_settings_account_summaries()
-            .into_iter()
-            .find(|summary| &summary.account_id == account_id)?;
-        if self.studio_provider_for_summary(&summary) != StudioProvider::Google {
+        if !self.is_google_account(account_id) {
             return None;
         }
         let stored = self
@@ -226,6 +224,16 @@ impl HubController {
         serde_json::from_str::<GoogleOAuthSecret>(&stored)
             .ok()
             .filter(|grant| !grant.client_id.is_empty())
+    }
+
+    /// Whether this **Account** signs in to Google; reads no keyring.
+    pub(in crate::controller) fn is_google_account(&self, account_id: &AccountId) -> bool {
+        self.collect_settings_account_summaries()
+            .into_iter()
+            .find(|summary| &summary.account_id == account_id)
+            .is_some_and(|summary| {
+                self.studio_provider_for_summary(&summary) == StudioProvider::Google
+            })
     }
 
     fn secret_is_present(&self, key: &str) -> bool {

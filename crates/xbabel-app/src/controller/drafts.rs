@@ -305,12 +305,6 @@ impl HubController {
             InterfaceLanguage::English => "Accept",
         }
     }
-    pub fn drafts_empty(&self) -> &'static str {
-        match self.interface_language {
-            InterfaceLanguage::German => "Keine Entwürfe in diesem Kontext.",
-            InterfaceLanguage::English => "No drafts in this Context.",
-        }
-    }
     pub fn drafts_heading(&self) -> &'static str {
         match self.interface_language {
             InterfaceLanguage::German => "Entwürfe",
@@ -349,22 +343,6 @@ mod tests {
         let mut hub = HubController::boot(HubConfig::default(), Box::new(store)).expect("boot");
         hub.resolve_interface_language("de");
         assert_eq!(hub.drafts_heading(), "Entwürfe");
-    }
-
-    #[test]
-    fn english_drafts_empty_state_names_the_context() {
-        let store = SqliteHubStore::open_in_memory().expect("store");
-        let mut hub = HubController::boot(HubConfig::default(), Box::new(store)).expect("boot");
-        hub.resolve_interface_language("en");
-        assert_eq!(hub.drafts_empty(), "No drafts in this Context.");
-    }
-
-    #[test]
-    fn german_drafts_empty_state_names_the_context() {
-        let store = SqliteHubStore::open_in_memory().expect("store");
-        let mut hub = HubController::boot(HubConfig::default(), Box::new(store)).expect("boot");
-        hub.resolve_interface_language("de");
-        assert_eq!(hub.drafts_empty(), "Keine Entwürfe in diesem Kontext.");
     }
 
     #[test]
@@ -550,6 +528,23 @@ mod tests {
         hub.set_context_filter(ContextFilter::Work);
 
         assert_eq!(hub.drafts_badge_count().expect("badge"), 2);
+    }
+
+    #[test]
+    fn drafts_rail_badge_counts_pending_drafts_of_the_active_context() {
+        let mut hub = boot_with_drafts(&[
+            sample_draft("draft-work-a", ContextKind::Work, "A"),
+            sample_draft("draft-work-b", ContextKind::Work, "B"),
+            sample_draft("draft-personal", ContextKind::Personal, "P"),
+        ]);
+        hub.set_context_filter(ContextFilter::Work);
+
+        let drafts = hub
+            .area_rail()
+            .into_iter()
+            .find(|entry| entry.section == HubSection::Drafts)
+            .expect("drafts rail");
+        assert_eq!(drafts.unread_count, Some(2));
     }
 
     #[test]

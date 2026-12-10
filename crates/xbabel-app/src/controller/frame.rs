@@ -150,8 +150,8 @@ impl HubController {
     pub fn topbar_self_badge(&self) -> TopbarSelfBadge {
         let primary = self.config.accounts.first();
         let initials = primary
-            .map(|account| initials_from_name(&account.display_name))
-            .filter(|s| !s.is_empty())
+            .filter(|account| !account.display_name.trim().is_empty())
+            .map(|account| crate::surface::monogram(&account.display_name))
             .unwrap_or_else(|| "XB".into());
         let presence =
             if self.call.call_banner.as_ref().is_some_and(|banner| {
@@ -237,24 +237,6 @@ impl HubController {
                 )
             }
         }
-    }
-}
-
-pub(super) fn initials_from_name(name: &str) -> String {
-    let mut parts = name.split_whitespace();
-    let first = parts.next().and_then(|word| word.chars().next());
-    let second = parts.next().and_then(|word| word.chars().next());
-    match (first, second) {
-        (Some(a), Some(b)) => format!("{}{}", a.to_uppercase(), b.to_uppercase()),
-        (Some(a), None) => {
-            let mut chars = name.trim().chars();
-            let first = chars.next().unwrap_or(a);
-            match chars.next() {
-                Some(b) => format!("{}{}", first.to_uppercase(), b.to_uppercase()),
-                None => first.to_uppercase().to_string(),
-            }
-        }
-        _ => String::new(),
     }
 }
 
@@ -450,7 +432,7 @@ mod tests {
             .into_iter()
             .find(|entry| entry.section == HubSection::Chats)
             .expect("chats rail");
-        assert_eq!(chats.unread_count, Some(5));
+        assert_eq!(chats.unread_count, Some(2));
         assert_eq!(chats.hover_name, "Chats");
     }
 

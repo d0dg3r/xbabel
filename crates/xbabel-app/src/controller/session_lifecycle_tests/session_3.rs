@@ -740,7 +740,7 @@ fn live_org_session_shows_an_error_when_its_identity_cannot_be_resolved() {
 }
 
 #[test]
-fn live_personal_session_place_shows_the_trap_error_without_dialing() {
+fn live_personal_session_place_shows_the_page_error_without_dialing() {
     use std::sync::{Arc, Mutex};
     use xbabel_core::CallStartMedia;
     use xbabel_teams::teams_engine::session::Transport;
@@ -803,9 +803,9 @@ fn live_personal_session_place_shows_the_trap_error_without_dialing() {
         .expect("Personal directory search");
     let err = hub
         .call_directory_person(&hits[0].directory_person, CallStartMedia::Audio)
-        .expect_err("an empty trap body is not Dialing");
+        .expect_err("a page without the call button is not Dialing");
     assert!(
-        err.message.contains("trap/tokens"),
+        err.message.contains("no call button"),
         "the Hub must show the page error, got {}",
         err.message
     );
@@ -887,5 +887,83 @@ fn opening_and_sending_personal_conversation_uses_live_page_fetch() {
             .iter()
             .any(|expr| expr.contains("/messages") && expr.contains("\"method\":\"POST\"")),
         "Personal send must POST to teams.live.com via page-fetch"
+    );
+}
+
+#[test]
+fn attaching_a_personal_session_keeps_parking_its_page_while_no_notes_shows() {
+    use std::sync::{Arc, Mutex};
+    use xbabel_teams::teams_engine::session::Transport;
+
+    let spawn = RecordingProcessSpawner::with_binary("chromium-test");
+    let mut hub = hub_with_org_and_personal();
+    let _profiles = attach_recording_runtime(&mut hub, spawn);
+    let evals = Arc::new(Mutex::new(Vec::new()));
+    let evals_ref = Arc::clone(&evals);
+    let runtime = Arc::new(
+        tokio::runtime::Builder::new_multi_thread()
+            .enable_all()
+            .build()
+            .expect("tokio runtime"),
+    );
+    let (tx, rx) = tokio::sync::mpsc::unbounded_channel();
+    let bridge = TokioLiveTeamsBridge::with_connector(
+        runtime.handle().clone(),
+        tx,
+        Arc::new(move |spec, _port| {
+            let evals = Arc::clone(&evals_ref);
+            Box::pin(async move {
+                let t: Arc<dyn Transport> = Arc::new(PersonalPageFetchFakeTransport { evals });
+                match spec.kind {
+                    TeamsAccountKind::Org => {
+                        xbabel_teams::library_sessions::TeamsLibrarySession::connect_org_with_transports(
+                            spec.account_id,
+                            Arc::clone(&t),
+                            t,
+                        )
+                        .await
+                    }
+                    TeamsAccountKind::Personal => {
+                        xbabel_teams::library_sessions::TeamsLibrarySession::connect_personal_with_transport(
+                            spec.account_id,
+                            t,
+                        )
+                        .await
+                    }
+                }
+            })
+        }),
+    )
+    .with_live_chat_sessions();
+    hub.attach_live_teams_bridge(Box::new(bridge), rx);
+    hub.open_hub(HubOpenMode::Interactive);
+    hub.finish_teams_session_starts();
+
+    // The fake page never answers `open: "notes"`. Live 2026-12-10 Teams reopened the last
+    // chat after a one-shot park, so the attach checks again, ~2 s apart, until «Notes» shows.
+    let parks = || {
+        evals
+            .lock()
+            .unwrap()
+            .iter()
+            .filter(|expr| expr.contains("\"48:notes\""))
+            .count()
+    };
+    let deadline = std::time::Instant::now() + Duration::from_secs(5);
+    let mut applied = 0usize;
+    while (applied < 2 || parks() < 2) && std::time::Instant::now() < deadline {
+        applied += hub.pump_live_teams_events();
+        std::thread::sleep(Duration::from_millis(5));
+    }
+
+    assert!(
+        parks() >= 2,
+        "the attach parks again while «Notes» does not show"
+    );
+    assert_eq!(applied, 2, "a failed park sends no Session failure");
+    let personal = personal_account_id(&hub);
+    assert_eq!(
+        hub.observed_health.get(&personal),
+        Some(&SessionHealth::Connected)
     );
 }
