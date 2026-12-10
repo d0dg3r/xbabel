@@ -514,7 +514,8 @@ fn tokio_live_teams_bridge_forwards_org_realtime_events_to_hub_controller() {
         dir.path().to_path_buf(),
         Arc::new(std::sync::Mutex::new(ChromiumProfileLock::default())),
         Box::new(RecordingProcessSpawner::with_binary("chromium-test")),
-        Duration::from_secs(5),
+        // The recording spawner never starts Chromium; any startup wait is spent idle.
+        Duration::ZERO,
     );
     hub.attach_teams_runtime(runtime_mgr);
 

@@ -26,32 +26,61 @@ safe_name() {
   printf '%s' "$1" | tr '/ ' '--'
 }
 
-# Directories under target-shared/ whose branch is merged into main, or whose
-# branch is already gone, and that no live worktree is compiling into.
-# Cargo profile dirs (debug, release, cxxbridge) are not branch dirs.
-name_disposable_target_dirs() {
-  [[ -d "${BARE}" ]] || return 0
-  local live="" wt_branch name b matched ancestor found dir
-  while IFS= read -r wt_branch; do
-    [[ -z "${wt_branch}" ]] && continue
-    live+="$(safe_name "${wt_branch}")"$'\n'
-  done < <(git -C "${PRIMARY}" worktree list --porcelain | awk '/^branch /{sub(/^branch refs\/heads\//,""); print}')
+# Namen der Cargo-Verzeichnisse, in die ein lebender Worktree baut: der Branch-Name,
+# dieselbe Form mit cksum-Endung (Kollision zweier Branches, unten) und
+# detached-<sha> für Worktrees ohne Branch.
+live_target_names() {
+  local key value
+  while read -r key value; do
+    case "${key}" in
+      branch)
+        value="${value#refs/heads/}"
+        safe_name "${value}"
+        printf '\n'
+        printf '%s-%s\n' "$(safe_name "${value}")" "$(printf '%s' "${value}" | cksum | awk '{print $1}')"
+        ;;
+      HEAD)
+        printf 'detached-%s\n' "$(git -C "${PRIMARY}" rev-parse --short "${value}")"
+        ;;
+    esac
+  done < <(git -C "${PRIMARY}" worktree list --porcelain)
+}
 
+# Baut gerade ein Prozess in dieses Verzeichnis? (CARGO_TARGET_DIR im Environment)
+target_dir_busy() {
+  local dir="$1" env_file
+  for env_file in /proc/[0-9]*/environ; do
+    if grep -qxF -e "CARGO_TARGET_DIR=${dir}" -e "CARGO_TARGET_DIR=${dir}/" \
+      < <(tr '\0' '\n' <"${env_file}" 2>/dev/null); then
+      return 0
+    fi
+  done
+  return 1
+}
+
+# Verzeichnisse unter target-shared/, deren Branch in main ist oder nicht mehr existiert,
+# in die kein lebender Worktree und kein laufender Prozess baut.
+# Cargo-Profilordner (debug, release, cxxbridge) sind keine Branch-Verzeichnisse.
+disposable_target_dirs() {
+  [[ -d "${BARE}" ]] || return 0
+  local live name b matched ancestor dir
+  live="$(live_target_names)"
   local -a branches=()
   while IFS= read -r b; do
     [[ -n "${b}" ]] && branches+=("${b}")
   done < <(git -C "${PRIMARY}" for-each-ref --format='%(refname:short)' refs/heads)
 
-  found=0
   shopt -s nullglob
   for dir in "${BARE}"/*/; do
+    dir="${dir%/}"
     name="$(basename "${dir}")"
     case "${name}" in
       debug|release|cxxbridge) continue ;;
     esac
-    if printf '%s\n' "${live}" | grep -qx "${name}"; then
-      continue
-    fi
+    [[ "${dir}" == "${TARGET}" ]] && continue
+    # Here-String statt `printf | grep -q`: mit pipefail kann der Pipe-Abbruch
+    # einen Treffer als Fehlschlag melden, und ein lebendes Verzeichnis ginge verloren.
+    grep -qxF "${name}" <<<"${live}" && continue
     matched=0
     ancestor=0
     for b in "${branches[@]+"${branches[@]}"}"; do
@@ -62,15 +91,24 @@ name_disposable_target_dirs() {
         ancestor=1
       fi
     done
-    if [[ "${matched}" -eq 0 || "${ancestor}" -eq 1 ]]; then
-      if [[ "${found}" -eq 0 ]]; then
-        echo "worktree-prep: these target-shared directories have no worktree, and their branch is merged into main or already deleted. Removing one frees the 20 GB this compile needs:" >&2
-        found=1
-      fi
-      echo "worktree-prep:   ${BARE}/${name}" >&2
-    fi
+    [[ "${matched}" -eq 0 || "${ancestor}" -eq 1 ]] || continue
+    target_dir_busy "${dir}" && continue
+    printf '%s\n' "${dir}"
   done
   shopt -u nullglob
+}
+
+# Verwaiste Verzeichnisse löschen. Cargo räumt nie selbst auf, und nach einem
+# fertigen Ticket blieben sonst 20–100 GB pro Ticket liegen.
+# XBABEL_KEEP_TARGET_DIRS=1 lässt alles stehen.
+remove_disposable_target_dirs() {
+  [[ "${XBABEL_KEEP_TARGET_DIRS:-0}" == "1" ]] && return 0
+  local dir
+  while IFS= read -r dir; do
+    [[ -n "${dir}" ]] || continue
+    rm -rf -- "${dir}"
+    echo "worktree-prep: removed ${dir} (branch merged into main or gone, no worktree, no build running)" >&2
+  done < <(disposable_target_dirs)
 }
 
 SAFE="$(safe_name "${BRANCH}")"
@@ -89,13 +127,6 @@ if [[ "${TARGET}" == "${BARE}" ]]; then
   exit 1
 fi
 
-avail_kb="$(df -Pk "${PRIMARY}" | awk 'NR==2 {print $4}')"
-need_kb=$((20 * 1024 * 1024))
-if [[ "${avail_kb}" -lt "${need_kb}" ]]; then
-  echo "worktree-prep: refusing to compile; less than 20 GB free. Cargo dir would be ${TARGET}" >&2
-  name_disposable_target_dirs
-  exit 1
-fi
 
 # --- Neues Cargo-Verzeichnis vorbefüllen -------------------------------------
 # Ein leeres Verzeichnis heisst: alle Abhängigkeiten (GPUI, wgpu, matrix-sdk, …) kalt
@@ -138,15 +169,30 @@ if [[ ! -d "${TARGET}" || -z "$(ls -A "${TARGET}" 2>/dev/null)" ]]; then
   mkdir -p "${TARGET}"
   SEED="$(pick_seed)"
   if [[ -n "${SEED}" ]]; then
-    # Unter dem Cargo-Schloss kopieren: ein laufender Build in der Quelle
-    # hinterliesse sonst halb geschriebene Artefakte.
-    # shellcheck source=scripts/lib/cargo-lock.sh
-    source "$(dirname "${BASH_SOURCE[0]}")/lib/cargo-lock.sh"
-    xbabel_cargo_lock worktree-prep
-    cp -a --reflink=auto "${SEED}/." "${TARGET}/"
-    flock -u 9
+    # Unter Cargos eigenem Schloss der Quelle kopieren (flock auf debug/.cargo-lock,
+    # das Cargo während eines Builds hält): ein laufender Build hinterliesse sonst
+    # halb geschriebene Artefakte. Das xbabel-Schloss hilft hier nicht, es hat zwei Bahnen.
+    if [[ -f "${SEED}/debug/.cargo-lock" ]]; then
+      if ! flock -n "${SEED}/debug/.cargo-lock" true; then
+        echo "worktree-prep: waiting for the cargo build in ${SEED} to finish before copying" >&2
+      fi
+      flock "${SEED}/debug/.cargo-lock" cp -a --reflink=auto "${SEED}/." "${TARGET}/"
+    else
+      cp -a --reflink=auto "${SEED}/." "${TARGET}/"
+    fi
     echo "worktree-prep: seeded from ${SEED} (reflink copy; cargo rebuilds only what differs)" >&2
   fi
+fi
+
+# Erst nach dem Vorbefüllen aufräumen: ein fertiges Ticket desselben Specs ist
+# oft die beste Vorlage.
+remove_disposable_target_dirs
+
+avail_kb="$(df -Pk "${PRIMARY}" | awk 'NR==2 {print $4}')"
+need_kb=$((20 * 1024 * 1024))
+if [[ "${avail_kb}" -lt "${need_kb}" ]]; then
+  echo "worktree-prep: refusing to compile; less than 20 GB free. Cargo dir would be ${TARGET}" >&2
+  exit 1
 fi
 
 printf 'export CARGO_TARGET_DIR=%q\n' "${TARGET}"
