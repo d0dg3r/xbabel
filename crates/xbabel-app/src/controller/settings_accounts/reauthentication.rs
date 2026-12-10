@@ -213,11 +213,7 @@ impl HubController {
         &self,
         account_id: &AccountId,
     ) -> Option<GoogleOAuthSecret> {
-        let summary = self
-            .collect_settings_account_summaries()
-            .into_iter()
-            .find(|summary| &summary.account_id == account_id)?;
-        if self.studio_provider_for_summary(&summary) != StudioProvider::Google {
+        if !self.is_google_account(account_id) {
             return None;
         }
         let stored = self
@@ -228,6 +224,16 @@ impl HubController {
         serde_json::from_str::<GoogleOAuthSecret>(&stored)
             .ok()
             .filter(|grant| !grant.client_id.is_empty())
+    }
+
+    /// Whether this **Account** signs in to Google; reads no keyring.
+    pub(in crate::controller) fn is_google_account(&self, account_id: &AccountId) -> bool {
+        self.collect_settings_account_summaries()
+            .into_iter()
+            .find(|summary| &summary.account_id == account_id)
+            .is_some_and(|summary| {
+                self.studio_provider_for_summary(&summary) == StudioProvider::Google
+            })
     }
 
     fn secret_is_present(&self, key: &str) -> bool {

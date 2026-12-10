@@ -394,6 +394,7 @@ impl HubController {
         for (key, value) in parsed.secrets {
             self.secrets.set_secret(&key, &value)?;
         }
+        self.forget_google_grants();
         self.restore_teams_profiles(&old_profiles, &parsed.profiles)?;
         self.start_imported_sessions_like_a_fresh_open();
         Ok(())

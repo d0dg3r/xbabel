@@ -94,7 +94,7 @@ impl HubController {
             self.config.accounts.iter().any(|account| {
                 &account.id == account_id && account.provider == ProviderKind::TeamsOrg
             });
-        let google = self.stored_google_grant(account_id).is_some();
+        let google = self.known_google_grant(account_id).is_some();
         let mut offers = Vec::new();
         if teams_org && !self.has_mail_source(account_id, MailSourceKind::GraphMail) {
             offers.push(SourceConnectKind::OutlookMail);
@@ -133,7 +133,7 @@ impl HubController {
         let Some(scope) = google_scope(kind) else {
             return Some(SourceConnectStep::CreateNow);
         };
-        let grant = self.stored_google_grant(account_id)?;
+        let grant = self.known_google_grant(account_id)?;
         if grant.covers(scope) {
             return Some(SourceConnectStep::CreateNow);
         }
@@ -198,7 +198,7 @@ impl HubController {
             }
         };
         self.source_connect_failures.remove(account_id);
-        let Some(mut grant) = self.stored_google_grant(account_id) else {
+        let Some(mut grant) = self.known_google_grant(account_id) else {
             return Ok(None);
         };
         // Google keeps the permissions granted before (`include_granted_scopes`), so the
@@ -212,11 +212,7 @@ impl HubController {
         grant.refresh_token = granted.refresh_token;
         grant.scopes = scopes;
         grant.granted_at_epoch_secs = Some(granted.granted_at_epoch_secs);
-        let grant = serde_json::to_string(&grant).map_err(|err| {
-            StoreError::new(self.settings_google_secret_serialize_failed(&err.to_string()))
-        })?;
-        self.secrets
-            .set_secret(&google_secret_key(account_id), &grant)?;
+        self.store_google_grant(account_id, grant)?;
         self.create_connected_source(account_id, kind)
     }
 

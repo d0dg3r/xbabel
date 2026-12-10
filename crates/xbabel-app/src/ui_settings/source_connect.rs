@@ -4,6 +4,7 @@
 use super::*;
 use crate::controller::{
     GoogleConsentGrant, GoogleConsentRequest, SourceConnectKind, SourceConnectStep,
+    read_google_grants,
 };
 
 impl XbabelHubView {
@@ -114,6 +115,29 @@ impl XbabelHubView {
             });
             let _ = this.update(cx, |view, cx| {
                 view.finish_source_connect_consent(&account_id, kind, consent, cx);
+                cx.notify();
+            });
+        })
+        .detach();
+    }
+
+    /// Every tick: once after the start (and after a **HubBackup** import), reads the grants
+    /// of the Google **Account**s on the background executor with its own keyring, so the
+    /// **Account** cards answer from the Hub without a keyring read.
+    pub(crate) fn start_google_grant_read(&mut self, cx: &mut Context<Self>) {
+        let Some(read) = self.hub.begin_google_grant_read() else {
+            return;
+        };
+        cx.spawn(async move |this, cx| {
+            let (read, grants) = cx
+                .background_executor()
+                .spawn(async move {
+                    let grants = read_google_grants(&OsKeyringSecretStore, &read);
+                    (read, grants)
+                })
+                .await;
+            let _ = this.update(cx, |view, cx| {
+                view.hub.apply_google_grant_read(read, grants);
                 cx.notify();
             });
         })

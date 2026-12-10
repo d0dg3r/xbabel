@@ -352,6 +352,8 @@ pub struct HubController {
     connected_source_fetch: Vec<String>,
     /// The line on an **Account** card after connecting a source there failed.
     source_connect_failures: HashMap<AccountId, String>,
+    /// The grant of each Google **Account**, read off the UI side and kept on every write.
+    google_grants: google_grants::GoogleGrants,
     /// The error of each **MailSource** or **AddressBookSource** whose last fetch failed.
     last_mail_sync_errors: Vec<xbabel_mail::MailSyncError>,
     /// Which half of the running sync (calendar, mail) has not landed yet.
@@ -450,6 +452,7 @@ mod dial;
 mod drafts;
 mod frame;
 mod google_session;
+mod google_grants;
 pub use frame::TopbarLivePill;
 mod hub_backup;
 mod hub_call_devices;
@@ -525,6 +528,7 @@ pub use settings_studio::SettingsStudioCard;
 pub use settings_transcript::{
     TranscriptPick, TranscriptRequestLanguage, TranscriptStartMode, TranscriptWriteMode,
 };
+pub use google_grants::{GoogleGrantRead, read_google_grants};
 pub use source_connect::{
     GoogleConsentGrant, GoogleConsentRequest, SourceConnectKind, SourceConnectStep,
 };
@@ -680,6 +684,7 @@ impl HubController {
             last_mail_sync_epoch_secs: None,
             connected_source_fetch: Vec::new(),
             source_connect_failures: HashMap::new(),
+            google_grants: google_grants::GoogleGrants::default(),
             last_mail_sync_errors: Vec::new(),
             hub_sync: hub_sync::HubSync::default(),
             outlook_token_renewal: outlook_token_renewal::OutlookTokenRenewal::default(),
