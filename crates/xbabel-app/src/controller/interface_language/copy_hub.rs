@@ -114,7 +114,7 @@ impl HubController {
             (InterfaceLanguage::English, true) => "Writable",
             (InterfaceLanguage::English, false) => "Read only",
             (InterfaceLanguage::German, true) => "Schreibbar",
-            (InterfaceLanguage::German, false) => "Nur Lesen",
+            (InterfaceLanguage::German, false) => "Nur lesen",
         }
     }
     /// Password field example in the active **InterfaceLanguage**.

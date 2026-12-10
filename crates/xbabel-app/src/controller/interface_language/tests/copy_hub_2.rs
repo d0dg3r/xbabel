@@ -191,6 +191,14 @@ fn english_read_only_source_says_read_only() {
 }
 
 #[test]
+fn german_read_only_source_says_nur_lesen_in_lower_case() {
+    let store = SqliteHubStore::open_in_memory().expect("store");
+    let mut hub = HubController::boot(HubConfig::default(), Box::new(store)).expect("boot");
+    hub.resolve_interface_language("de");
+    assert_eq!(hub.settings_access_label(false), "Nur lesen");
+}
+
+#[test]
 fn english_writable_source_says_writable() {
     let store = SqliteHubStore::open_in_memory().expect("store");
     let mut hub = HubController::boot(HubConfig::default(), Box::new(store)).expect("boot");
@@ -204,6 +212,14 @@ fn english_settings_names_connected_chat_accounts() {
     let mut hub = HubController::boot(HubConfig::default(), Box::new(store)).expect("boot");
     hub.resolve_interface_language("en");
     assert_eq!(hub.settings_connected_chats(), "Connected chat accounts");
+}
+
+#[test]
+fn german_settings_names_connected_chat_accounts_konten() {
+    let store = SqliteHubStore::open_in_memory().expect("store");
+    let mut hub = HubController::boot(HubConfig::default(), Box::new(store)).expect("boot");
+    hub.resolve_interface_language("de");
+    assert_eq!(hub.settings_connected_chats(), "Verbundene Chat-Konten");
 }
 
 #[test]
@@ -227,7 +243,7 @@ fn settings_studio_chrome_strings_are_bilingual() {
     hub.resolve_interface_language("de");
     assert_eq!(
         hub.settings_connect_account_or_service(),
-        "+ Account oder Dienst verbinden"
+        "+ Konto oder Dienst verbinden"
     );
     assert_eq!(
         hub.settings_calendar_sources_heading(2),
@@ -600,5 +616,19 @@ fn english_personal_quiet_hours_window_reads_personal() {
     assert_eq!(
         hub.settings_quiet_hours_window(xbabel_core::ContextKind::Personal),
         "Personal (08-22h)"
+    );
+}
+
+#[test]
+fn german_noise_suppression_choices_read_in_german() {
+    let store = SqliteHubStore::open_in_memory().expect("store");
+    let mut hub = HubController::boot(HubConfig::default(), Box::new(store)).expect("boot");
+    hub.resolve_interface_language("de");
+    assert_eq!(
+        [
+            hub.calls_noise_suppression_label(xbabel_core::NoiseSuppression::Low),
+            hub.calls_noise_suppression_label(xbabel_core::NoiseSuppression::Off),
+        ],
+        ["Niedrig (WebRTC NS)", "Aus (Musikmodus)"]
     );
 }

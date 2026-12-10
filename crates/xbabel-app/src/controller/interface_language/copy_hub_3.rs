@@ -438,14 +438,14 @@ impl HubController {
     /// Connected chat accounts heading in the active **InterfaceLanguage**.
     pub fn settings_connected_chats(&self) -> &'static str {
         match self.interface_language {
-            InterfaceLanguage::German => "Verbundene Chat-Accounts",
+            InterfaceLanguage::German => "Verbundene Chat-Konten",
             InterfaceLanguage::English => "Connected chat accounts",
         }
     }
     /// `+ Connect account or service` in the active **InterfaceLanguage**.
     pub fn settings_connect_account_or_service(&self) -> &'static str {
         match self.interface_language {
-            InterfaceLanguage::German => "+ Account oder Dienst verbinden",
+            InterfaceLanguage::German => "+ Konto oder Dienst verbinden",
             InterfaceLanguage::English => "+ Connect account or service",
         }
     }

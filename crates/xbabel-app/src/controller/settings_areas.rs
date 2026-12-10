@@ -466,7 +466,7 @@ impl HubController {
             SettingsField::HubCallSpeaker => ("Lautsprecher", "Speaker"),
             SettingsField::HubCallCamera => ("Kamera", "Camera"),
             SettingsField::NoiseSuppression => ("Rauschunterdrückung", "Noise suppression"),
-            SettingsField::MusicMode => ("Music Mode", "Music mode"),
+            SettingsField::MusicMode => ("Musikmodus", "Music mode"),
             SettingsField::MirrorSelfView => ("Spiegel", "Mirror"),
             SettingsField::JitsiAlwaysMeetingStage => (
                 "Jitsi immer im Meeting-Fenster öffnen",
@@ -1073,7 +1073,7 @@ mod tests {
         );
         assert_eq!(
             hub.settings_field_label(SettingsField::MusicMode),
-            "Music Mode"
+            "Musikmodus"
         );
         assert_eq!(
             hub.settings_field_label(SettingsField::MirrorSelfView),

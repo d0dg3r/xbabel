@@ -47,7 +47,7 @@ impl HubController {
         }
         let (sentence, action) = match self.interface_language {
             InterfaceLanguage::German => (
-                "Schalte unter Settings → Accounts ein Adressbuch ein",
+                "Schalte unter Einstellungen → Konten ein Adressbuch ein",
                 "Einstellungen öffnen",
             ),
             InterfaceLanguage::English => (
@@ -110,7 +110,7 @@ mod tests {
         assert_eq!(
             hub.personen_new_entry(),
             PersonenNewEntry::Hint(PersonenAddressBookHint {
-                sentence: "Schalte unter Settings → Accounts ein Adressbuch ein",
+                sentence: "Schalte unter Einstellungen → Konten ein Adressbuch ein",
                 action: "Einstellungen öffnen",
                 settings_area: SettingsArea::Accounts,
             })
