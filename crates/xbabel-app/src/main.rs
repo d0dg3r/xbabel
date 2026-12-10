@@ -173,7 +173,6 @@ struct XbabelHubView {
     personen_write_name: Entity<InputState>,
     personen_write_email: Entity<InputState>,
     personen_write_phone: Entity<InputState>,
-    personen_new_open: bool,
     personen_new_source: Option<String>,
     personen_edit_source: Option<String>,
     personen_reconcile_selected: Vec<String>,
@@ -388,6 +387,7 @@ impl XbabelHubView {
         linux_hotkeys::install_from_session_environment(&mut hub);
         computer_call_devices::install_pipewire_at_hub_start(&mut hub);
         jitsi_call::install_at_hub_start(&mut hub, tokio_runtime.handle());
+        hub.apply_screen_state(std::env::var("XBABEL_SCREEN").ok().as_deref());
         let jitsi_default = hub.config().default_jitsi_base_url.clone();
         let jitsi_base_input = cx.new(|cx| {
             InputState::new(window, cx)
@@ -536,7 +536,6 @@ impl XbabelHubView {
             personen_write_name,
             personen_write_email,
             personen_write_phone,
-            personen_new_open: false,
             personen_new_source: None,
             personen_edit_source: None,
             personen_reconcile_selected: Vec::new(),

@@ -26,6 +26,8 @@ impl HubController {
                 self.set_section(HubSection::Chats);
                 self.begin_neuer_chat();
             }
+            // Form or hint is the Hub's own choice: the hint shows while no address book is on.
+            "personen-form" | "personen-hint" => self.open_personen_new_entry(),
             "drafts-preview" => self.open_first_draft(),
             "settings-devices" => self.open_settings_area(SettingsArea::Devices),
             "settings-accounts" => self.open_settings_area(SettingsArea::Accounts),
@@ -51,6 +53,14 @@ impl HubController {
         }
     }
 
+    /// The rail's Personen icon, then `UserPlus`.
+    fn open_personen_new_entry(&mut self) {
+        self.open_personen();
+        if !self.personen_new_entry_open() {
+            self.toggle_personen_new_entry();
+        }
+    }
+
     /// The rail's Entwürfe icon, then the first row of the list.
     fn open_first_draft(&mut self) {
         self.set_section(HubSection::Drafts);
@@ -73,7 +83,7 @@ impl HubController {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use xbabel_core::{DraftProposal, DraftProposalKind};
+    use xbabel_core::{AddressBookSourceConfig, DraftProposal, DraftProposalKind};
     use xbabel_store::SqliteHubStore;
 
     fn fresh_hub() -> HubController {
@@ -158,7 +168,10 @@ mod tests {
     #[test]
     fn screen_state_drafts_preview_opens_drafts_on_the_first_draft() {
         let mut store = SqliteHubStore::open_in_memory().expect("store");
-        for (id, body) in [("draft-a", "Antwort an Anna"), ("draft-b", "Antwort an Eva")] {
+        for (id, body) in [
+            ("draft-a", "Antwort an Anna"),
+            ("draft-b", "Antwort an Eva"),
+        ] {
             xbabel_store::DraftStore::create_draft(
                 &mut store,
                 &DraftProposal {
@@ -287,5 +300,51 @@ mod tests {
             (hub.section(), hub.selected_settings_area()),
             (HubSection::Settings, SettingsArea::HubBackup)
         );
+    }
+
+    fn hub_with_address_books(enabled: bool) -> HubController {
+        let store = SqliteHubStore::open_in_memory().expect("store");
+        let config = HubConfig {
+            address_book_sources: vec![AddressBookSourceConfig {
+                id: "book-work".into(),
+                account_id: AccountId("work".into()),
+                kind: xbabel_core::AddressBookSourceKind::CardDav,
+                context: ContextKind::Work,
+                name: "Kontakte Arbeit".into(),
+                enabled,
+                url: String::new(),
+                username: None,
+            }],
+            ..HubConfig::default()
+        };
+        HubController::boot(config, Box::new(store)).expect("boot")
+    }
+
+    #[test]
+    fn screen_state_personen_form_opens_the_new_person_form() {
+        let mut hub = hub_with_address_books(true);
+        hub.apply_screen_state(Some("personen-form"));
+        assert_eq!(
+            (hub.section(), hub.personen_new_entry_open()),
+            (HubSection::Personen, true)
+        );
+        assert!(matches!(
+            hub.personen_new_entry(),
+            PersonenNewEntry::Form(_)
+        ));
+    }
+
+    #[test]
+    fn screen_state_personen_hint_opens_the_address_book_hint() {
+        let mut hub = hub_with_address_books(false);
+        hub.apply_screen_state(Some("personen-hint"));
+        assert_eq!(
+            (hub.section(), hub.personen_new_entry_open()),
+            (HubSection::Personen, true)
+        );
+        assert!(matches!(
+            hub.personen_new_entry(),
+            PersonenNewEntry::Hint(_)
+        ));
     }
 }

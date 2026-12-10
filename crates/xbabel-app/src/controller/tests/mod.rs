@@ -850,6 +850,7 @@ mod palette_people;
 mod palette_shell;
 mod people;
 mod plugin;
+mod screen_state_shell;
 mod settings;
 mod settings_shell;
 mod slack;
