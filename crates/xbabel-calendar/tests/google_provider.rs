@@ -429,6 +429,7 @@ fn expiring_grant(token_endpoint: String) -> GoogleOAuthSecret {
         refresh_token: "1//0g-refresh-token".into(),
         token_endpoint: Some(token_endpoint),
         granted_at_epoch_secs: None,
+        scopes: Vec::new(),
     }
 }
 

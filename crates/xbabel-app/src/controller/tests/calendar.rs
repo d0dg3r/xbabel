@@ -317,6 +317,7 @@ fn rsvp_selected_event_dispatches_patch_to_google_calendar_source() {
             refresh_token: "rt".into(),
             token_endpoint: Some(format!("{base_url}/token")),
             granted_at_epoch_secs: None,
+            scopes: Vec::new(),
         },
         &base_url,
         vec![GoogleCalendarInfo {

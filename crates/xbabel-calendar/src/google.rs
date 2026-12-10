@@ -45,6 +45,27 @@ pub struct GoogleOAuthSecret {
     /// xbabel recorded it has none.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub granted_at_epoch_secs: Option<i64>,
+    /// The permissions Google reported at the code exchange. A grant stored before xbabel
+    /// recorded them has none and counts as calendar-only; read it through
+    /// [`GoogleOAuthSecret::granted_scopes`].
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub scopes: Vec<String>,
+}
+
+impl GoogleOAuthSecret {
+    /// The permissions this grant covers. A grant without a record is calendar-only.
+    pub fn granted_scopes(&self) -> Vec<String> {
+        if self.scopes.is_empty() {
+            vec![GOOGLE_CALENDAR_SCOPE.to_string()]
+        } else {
+            self.scopes.clone()
+        }
+    }
+
+    /// True when this grant covers `scope`.
+    pub fn covers(&self, scope: &str) -> bool {
+        self.granted_scopes().iter().any(|granted| granted == scope)
+    }
 }
 
 /// Resolves OAuth Client ID and optional Client Secret from Settings inputs or environment.
@@ -256,6 +277,21 @@ pub struct GoogleTokenResponse {
     pub expires_in: u64,
     #[serde(default)]
     pub token_type: String,
+    /// The permissions this grant covers, space-separated, as Google reported them.
+    #[serde(default)]
+    pub scope: Option<String>,
+}
+
+impl GoogleTokenResponse {
+    /// The permissions Google reported for this grant.
+    pub fn granted_scopes(&self) -> Vec<String> {
+        self.scope
+            .as_deref()
+            .unwrap_or("")
+            .split_whitespace()
+            .map(ToOwned::to_owned)
+            .collect()
+    }
 }
 
 fn http_client() -> Result<Client, String> {

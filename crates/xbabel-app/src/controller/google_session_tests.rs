@@ -35,6 +35,7 @@ fn hub_with_google_grant(
                 refresh_token: "1//original-refresh".into(),
                 token_endpoint: None,
                 granted_at_epoch_secs,
+                scopes: Vec::new(),
             },
             "https://www.googleapis.com/calendar/v3",
             vec![GoogleCalendarInfo {
@@ -376,6 +377,7 @@ fn google_sign_in_offers_follow_the_configuration_order() {
                 refresh_token: "1//home-refresh".into(),
                 token_endpoint: None,
                 granted_at_epoch_secs: None,
+                scopes: Vec::new(),
             },
             "https://www.googleapis.com/calendar/v3",
             vec![GoogleCalendarInfo {

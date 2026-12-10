@@ -39,6 +39,7 @@ fn reauthentication_is_offered_for_a_keyring_secret_and_an_oauth_grant() {
             refresh_token: "1//original-refresh".into(),
             token_endpoint: None,
             granted_at_epoch_secs: None,
+            scopes: Vec::new(),
         },
         "https://www.googleapis.com/calendar/v3",
         vec![GoogleCalendarInfo {
@@ -245,6 +246,7 @@ fn reauthentication_replaces_only_that_accounts_secret() {
         refresh_token: "1//original-refresh".into(),
         token_endpoint: None,
         granted_at_epoch_secs: None,
+        scopes: Vec::new(),
     };
     hub.secrets_mut()
         .set_secret(
@@ -501,6 +503,7 @@ fn reauthentication_keeps_teams_token_cookie_and_client_secret_off_plain_storage
                 refresh_token: "1//original-refresh".into(),
                 token_endpoint: None,
                 granted_at_epoch_secs: None,
+                scopes: Vec::new(),
             },
             "https://www.googleapis.com/calendar/v3",
             vec![GoogleCalendarInfo {
@@ -569,6 +572,7 @@ fn hub_with_google_account_email(email: Option<&str>) -> (HubController, Account
                 refresh_token: "1//original-refresh".into(),
                 token_endpoint: Some("https://oauth2.example.test/token".into()),
                 granted_at_epoch_secs: None,
+                scopes: Vec::new(),
             },
             "https://www.googleapis.com/calendar/v3",
             vec![GoogleCalendarInfo {
@@ -690,6 +694,7 @@ fn google_reauthentication_replaces_only_the_refresh_token_of_the_grant() {
             refresh_token: "1//signed-in-again".into(),
             token_endpoint: Some("https://oauth2.example.test/token".into()),
             granted_at_epoch_secs: Some(1_765_000_600),
+            scopes: Vec::new(),
         }
     );
 }
@@ -876,6 +881,7 @@ fn google_reauthentication_keeps_the_grant_off_plain_storage() {
                 refresh_token: "1//original-refresh".into(),
                 token_endpoint: None,
                 granted_at_epoch_secs: None,
+                scopes: Vec::new(),
             },
             "https://www.googleapis.com/calendar/v3",
             vec![GoogleCalendarInfo {
