@@ -2,7 +2,7 @@
 
 **What to build:** The visible-copy allowlist from ticket 02 is empty and deleted, so the guardrail now holds with no exceptions. A screen-by-screen screenshot run over every main screen and state of the audit (**Today**, Calendar day / week / month / agenda / inspector / editor, Chats / Groups / **Channels** list and open, new-chat card, **Personen** list, form, hint and detail, **Calls**, **Drafts**, every **Settings** area, command palette) serves as evidence for the PR; the screenshots stay outside the repository. The spec closes per the issue tracker's Spec Done rule.
 
-**Blocked by:** 01, 02, 03, 04, 05, 06, 07, 08, 09, 10, 11, 12, 13, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24
+**Blocked by:** 01, 02, 03, 04, 05, 06, 07, 08, 09, 10, 11, 12, 13, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24, 25, 26
 
 **Status:** claimed
 
@@ -37,3 +37,4 @@
   - New-chat card: rows of **Person**s without a chat route («David Probst», «Greta Muster», «Hanna Demo») are drawn smaller and less indented than the other rows.
   - Calendar Day view: the 90-minute card «Planung Q1» clips its time line at the bottom; the view has no hour labels.
 - Not shot: the English inspector with an editable **UnifiedEvent**. Keyboard automation stopped because focusing the jailed window while the user was typing let the user's keystrokes reach the jailed palette («tPlanungest ist f»); that PNG was deleted. Re-shoot it and the four German screens fixed in `0999d18fc` (personen-hint, settings-accounts, settings-devices, settings-transcription) when the desktop is idle. Not coverable from the seed: an open message stream, directory hits, an active **Call** or meeting window.
+- Orchestrator (2026-12-10, after the second run): the Teams-Sessions overflow and the uneven new-chat card rows are now tickets 25 and 26. The month view (cells of uneven height, no weekday header) and the day view (no hour labels, clipped time line) are grid geometry, which the spec's Out of Scope gives to the future «Kalender-Raster» spec; they do not block this ticket. Re-shoots after 25/26: the English inspector, the German personen-hint, settings-accounts, settings-devices and settings-transcription, plus the screens 25/26 change, taken only when the user says the desktop is free (focus incident of the second run).
