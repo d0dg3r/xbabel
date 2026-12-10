@@ -190,3 +190,68 @@ fn overlapping_events_in_the_one_day_grid_sit_side_by_side() {
         vec![("review", 0, 2), ("standup", 1, 2), ("lunch", 0, 1)]
     );
 }
+
+fn all_day(id: &str, first: NaiveDate, end_exclusive: NaiveDate) -> UnifiedEvent {
+    UnifiedEvent {
+        id: id.into(),
+        title: id.into(),
+        all_day_date: Some(first.format("%Y-%m-%d").to_string()),
+        all_day_end_date: Some(end_exclusive.format("%Y-%m-%d").to_string()),
+        ..UnifiedEvent::default()
+    }
+}
+
+fn week_of(monday: NaiveDate) -> Vec<NaiveDate> {
+    (0..7).map(|i| monday + chrono::Duration::days(i)).collect()
+}
+
+#[test]
+fn a_three_day_all_day_event_in_the_week_is_one_bar_across_three_columns() {
+    let days = week_of(day(2026, 6, 15));
+    let trip = all_day("trip", day(2026, 6, 16), day(2026, 6, 19));
+    let layout = grid(&days, &[trip], at(day(2026, 1, 1), 12, 0), 1.0);
+    assert_eq!(
+        layout.all_day.bars,
+        vec![AllDayBar {
+            event_id: "trip".into(),
+            first_column: 1,
+            last_column: 3,
+            slot_row: 0,
+        }]
+    );
+    assert!(layout.parts.is_empty());
+}
+
+#[test]
+fn a_fourth_all_day_bar_on_a_day_becomes_plus_one_for_that_day() {
+    let days = week_of(day(2026, 6, 15));
+    let (tue, wed) = (day(2026, 6, 16), day(2026, 6, 17));
+    let events = [
+        all_day("trip", tue, day(2026, 6, 19)),
+        all_day("a", tue, wed),
+        all_day("b", tue, wed),
+        all_day("c", tue, wed),
+    ];
+    let layout = grid(&days, &events, at(day(2026, 1, 1), 12, 0), 1.0);
+    assert_eq!(layout.all_day.bars.len(), 3);
+    assert!(layout.all_day.bars.iter().all(|bar| bar.slot_row < 3));
+    assert_eq!(layout.all_day.more_per_day, vec![0, 1, 0, 0, 0, 0, 0]);
+}
+
+#[test]
+fn a_timed_event_of_exactly_24_hours_is_an_all_day_bar_not_a_grid_part() {
+    let days = week_of(day(2026, 6, 15));
+    let (mon, tue) = (day(2026, 6, 15), day(2026, 6, 16));
+    let shift = timed("shift", at(mon, 9, 0), at(tue, 9, 0));
+    let layout = grid(&days, &[shift], at(day(2026, 1, 1), 12, 0), 1.0);
+    assert!(layout.parts.is_empty());
+    assert_eq!(
+        layout.all_day.bars,
+        vec![AllDayBar {
+            event_id: "shift".into(),
+            first_column: 0,
+            last_column: 1,
+            slot_row: 0,
+        }]
+    );
+}
