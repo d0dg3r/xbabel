@@ -247,6 +247,11 @@ pub(super) async fn on_callback(
             if !acceptance.from_mixer && s.callee_gate.callee_joined() {
                 advance(state, CallSignal::MediaConnected, control);
             }
+            if acceptance.from_mixer
+                && let Some(progress) = s.callee_gate.mixer_accepted()
+            {
+                control.send(CallUpdate::Progress(progress));
+            }
             let action = s
                 .negotiator
                 .on_acceptance(acceptance.from_mixer, s.layout == Layout::OneToOne);
@@ -400,7 +405,7 @@ pub(super) async fn on_callback(
                 },
             );
             s.outgoing_deadline = Some(Instant::now() + OUTGOING_TIMEOUT);
-            if let Some(progress) = s.outgoing_ringing.provisional_answer(&answer) {
+            if let Some(progress) = answer.ring_progress() {
                 control.send(CallUpdate::Progress(progress));
             }
         }
@@ -1181,7 +1186,7 @@ pub(super) async fn on_callback(
         }
         Ok(CallEvent::Progress(status)) => {
             if status == ProgressStatus::Ringing {
-                if let Some(progress) = s.outgoing_ringing.progress(&status) {
+                if let Some(progress) = crate::trouter_events::outgoing_progress(&status) {
                     control.send(CallUpdate::Progress(progress));
                 }
                 if s.outgoing_deadline.is_some() {

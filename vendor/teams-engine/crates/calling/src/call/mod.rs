@@ -2,8 +2,12 @@ mod audio_switch;
 mod bots;
 mod commands;
 mod escalation;
+mod hangup;
+mod invite;
 mod media_ticks;
 mod peer_sdp;
+#[cfg(test)]
+mod recording_tab;
 mod setup;
 mod signaling_loop;
 mod stats;

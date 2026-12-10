@@ -1,7 +1,7 @@
 //! A Personal ring and a Personal call end come from page reads that run in the background;
 //! the Hub takes what they finished on every tick (network-off-the-hub-tick 06).
 
-use std::cell::RefCell;
+use std::cell::{Cell, RefCell};
 use std::rc::Rc;
 use std::time::{Duration, Instant};
 
@@ -17,6 +17,8 @@ struct RecordingPage {
     calls: Rc<RefCell<Vec<String>>>,
     /// Answer like Skype flightproxy for a `conv/…` id it does not know: HTTP 404.
     refuses_chat_ids_as_conv: bool,
+    /// The page does not list the **Conversation** it should call.
+    refuse_place: Rc<Cell<bool>>,
 }
 
 impl PersonalPageExchange for RecordingPage {
@@ -49,6 +51,26 @@ impl PersonalPageExchange for RecordingPage {
         self.calls.borrow_mut().push(label.to_owned());
         Ok(())
     }
+
+    fn place_on_page(
+        &mut self,
+        conversation_id: &str,
+        _media: xbabel_core::CallStartMedia,
+    ) -> Result<(), ProviderError> {
+        if self.refuse_place.get() {
+            return Err(ProviderError::new(
+                "Personal page does not list this Conversation, so it cannot call it",
+            ));
+        }
+        self.calls
+            .borrow_mut()
+            .push(format!("page:place {conversation_id}"));
+        Ok(())
+    }
+    fn park_off_chat(&mut self) -> Result<(), ProviderError> {
+        self.calls.borrow_mut().push("page:park".to_owned());
+        Ok(())
+    }
 }
 
 struct PersonalOnPage {
@@ -56,6 +78,7 @@ struct PersonalOnPage {
     personal: AccountId,
     answers: HeldPageAnswers,
     calls: Rc<RefCell<Vec<String>>>,
+    refuse_place: Rc<Cell<bool>>,
 }
 
 fn personal_call_on_page() -> PersonalOnPage {
@@ -65,11 +88,13 @@ fn personal_call_on_page() -> PersonalOnPage {
 fn personal_call_on_a_page(refuses_chat_ids_as_conv: bool) -> PersonalOnPage {
     let (mut hub, _org, personal) = hub_with_org_and_personal_directory();
     let calls = Rc::new(RefCell::new(Vec::new()));
+    let refuse_place = Rc::new(Cell::new(false));
     let (reads, answers) = held_personal_page_reads();
     let page: Rc<RefCell<Box<dyn PersonalPageExchange>>> =
         Rc::new(RefCell::new(Box::new(RecordingPage {
             calls: Rc::clone(&calls),
             refuses_chat_ids_as_conv,
+            refuse_place: Rc::clone(&refuse_place),
         })));
     hub.attach_personal_library_call(TeamsPersonalLibraryCall::with_transport(
         personal.clone(),
@@ -80,6 +105,7 @@ fn personal_call_on_a_page(refuses_chat_ids_as_conv: bool) -> PersonalOnPage {
         personal,
         answers,
         calls,
+        refuse_place,
     }
 }
 
@@ -370,4 +396,156 @@ fn an_answered_personal_ring_survives_the_page_showing_no_controls_before_it_is_
         on_page.hub.follow_call_state();
         std::thread::sleep(Duration::from_millis(5));
     }
+}
+
+/// Places a Personal 1:1 to Mia from the **Hub**, as Anrufen in the directory does.
+fn place_to_mia(on_page: &mut PersonalOnPage) {
+    let rows = on_page
+        .hub
+        .search_directory_in_context("Mia")
+        .expect("Personal directory search");
+    on_page
+        .hub
+        .call_directory_person(
+            &rows[0].directory_person,
+            xbabel_core::CallStartMedia::Audio,
+        )
+        .expect("Anrufen places the Personal Call");
+}
+
+#[test]
+fn hanging_up_a_placed_personal_call_presses_leave_on_the_page_and_posts_nothing() {
+    let mut on_page = personal_call_on_page();
+    on_page.hub.set_context_filter(ContextFilter::Personal);
+    place_to_mia(&mut on_page);
+
+    let hung_up = on_page.hub.hangup_call(&on_page.personal);
+
+    let calls = on_page.calls.borrow().join("\n");
+    assert!(hung_up.is_ok(), "Auflegen failed: {hung_up:?}, got {calls}");
+    assert!(
+        calls.lines().any(|line| line == "Hang up"),
+        "Auflegen presses Hang up or Leave on the page that placed the Call, got {calls}"
+    );
+    assert!(
+        !calls.contains("POST "),
+        "Auflegen posts no conv leave from Rust, got {calls}"
+    );
+    assert!(on_page.hub.call_banner().is_none());
+}
+
+/// The page actions after the last `label` press.
+fn page_actions_after(calls: &Rc<RefCell<Vec<String>>>, label: &str) -> Vec<String> {
+    let calls = calls.borrow();
+    let pressed = calls.iter().rposition(|call| call == label).unwrap_or(0);
+    calls[pressed..].to_vec()
+}
+
+#[test]
+fn hanging_up_a_placed_personal_call_parks_the_page_on_notes() {
+    let mut on_page = personal_call_on_page();
+    on_page.hub.set_context_filter(ContextFilter::Personal);
+    place_to_mia(&mut on_page);
+
+    on_page
+        .hub
+        .hangup_call(&on_page.personal)
+        .expect("Auflegen presses Hang up on the page");
+
+    let after = page_actions_after(&on_page.calls, "Hang up");
+    assert!(
+        after.iter().any(|call| call == "page:park"),
+        "after Auflegen the page leaves Mia's chat for «Notes», got {after:?}"
+    );
+}
+
+/// Places a Personal 1:1 to Mia on the page and lets the page report that it dials.
+fn placed_and_dialing() -> PersonalOnPage {
+    let mut on_page = personal_call_on_page();
+    on_page.hub.set_context_filter(ContextFilter::Personal);
+    place_to_mia(&mut on_page);
+    on_page
+        .answers
+        .answer_controls(Some(PageCallControls::Dialing));
+    on_page
+}
+
+#[test]
+fn a_placed_personal_call_shows_connected_once_the_page_is_in_the_call_after_dialing() {
+    let mut on_page = placed_and_dialing();
+    on_page
+        .answers
+        .answer_controls(Some(PageCallControls::InCall));
+
+    let deadline = Instant::now() + Duration::from_secs(5);
+    while on_page.hub.call_banner().map(|banner| banner.state) != Some(CallState::Connected) {
+        assert!(
+            Instant::now() < deadline,
+            "the page never connected the placed Call"
+        );
+        on_page.hub.poll_calls(9);
+        on_page.hub.follow_call_state();
+        std::thread::sleep(Duration::from_millis(5));
+    }
+    assert!(on_page.hub.active_stage().is_none());
+}
+
+#[test]
+fn a_placed_personal_call_ends_when_the_page_stops_dialing() {
+    let mut on_page = placed_and_dialing();
+    on_page
+        .answers
+        .answer_controls(Some(PageCallControls::Gone));
+
+    tick_until(&mut on_page.hub, |hub| hub.call_banner().is_none());
+
+    assert!(on_page.hub.active_call_account().is_none());
+}
+
+#[test]
+fn an_answered_personal_call_the_page_ends_parks_the_page_on_notes() {
+    let mut on_page = personal_call_on_page();
+    ring_from_page(&mut on_page);
+    on_page
+        .hub
+        .answer_call(&on_page.personal)
+        .expect("Annehmen presses Accept on the ringing page");
+    on_page
+        .answers
+        .answer_controls(Some(PageCallControls::InCall));
+    on_page
+        .answers
+        .answer_controls(Some(PageCallControls::Gone));
+
+    tick_until(&mut on_page.hub, |hub| hub.call_banner().is_none());
+
+    let calls = on_page.calls.borrow().join("\n");
+    assert!(
+        calls.lines().any(|line| line == "page:park"),
+        "once the page ends the Call it leaves Ada's chat for «Notes», got {calls}"
+    );
+}
+
+#[test]
+fn a_personal_call_the_page_cannot_place_shows_the_error_and_no_stage() {
+    let mut on_page = personal_call_on_page();
+    on_page.hub.set_context_filter(ContextFilter::Personal);
+    on_page.refuse_place.set(true);
+    let rows = on_page
+        .hub
+        .search_directory_in_context("Mia")
+        .expect("Personal directory search");
+
+    let placed = on_page.hub.call_directory_person(
+        &rows[0].directory_person,
+        xbabel_core::CallStartMedia::Audio,
+    );
+
+    assert!(placed.is_err());
+    assert_eq!(
+        on_page.hub.chat_error(),
+        Some("Personal page does not list this Conversation, so it cannot call it")
+    );
+    assert!(on_page.hub.call_banner().is_none());
+    assert!(on_page.hub.active_stage().is_none());
 }
