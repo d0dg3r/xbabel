@@ -663,10 +663,16 @@ impl HubController {
                 Some(peer) => format!("Mails · {peer}"),
                 None => "Mails".to_string(),
             },
-            CompanionWidget::Kalender => match single_peer {
-                Some(peer) => format!("Kalender · {peer}"),
-                None => "Kalender".to_string(),
-            },
+            CompanionWidget::Kalender => {
+                let calendar = match self.interface_language {
+                    InterfaceLanguage::German => "Kalender",
+                    InterfaceLanguage::English => "Calendar",
+                };
+                match single_peer {
+                    Some(peer) => format!("{calendar} · {peer}"),
+                    None => calendar.to_string(),
+                }
+            }
         }
     }
 }

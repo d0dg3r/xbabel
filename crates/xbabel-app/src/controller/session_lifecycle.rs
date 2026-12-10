@@ -761,6 +761,10 @@ impl HubController {
                 account_id,
                 message,
             } => {
+                #[cfg(feature = "screenshot-fixtures")]
+                if self.dev_fixture_stands_in_for(&account_id) {
+                    return;
+                }
                 self.observed_health
                     .insert(account_id.clone(), SessionHealth::Offline);
                 self.teams_start_errors

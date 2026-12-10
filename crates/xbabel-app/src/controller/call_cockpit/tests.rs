@@ -1086,3 +1086,29 @@ fn cockpit_panel_collapse_label_is_localized_close_tooltip() {
     let en = hub.call_cockpit_view();
     assert_eq!(en.bottom.as_ref().map(|p| p.collapse_label), Some("Close"));
 }
+
+#[test]
+fn the_calendar_widget_title_is_english_in_an_english_hub() {
+    use xbabel_core::{CallEvent, CallMediaSurface, CallTile, Participant};
+
+    let (mut hub, org) = hub_with_active_org_call();
+    hub.resolve_interface_language("en");
+    hub.apply_call_event(
+        org,
+        CallEvent::Media(CallMediaSurface {
+            tiles: vec![CallTile {
+                participant: Participant {
+                    id: "joe".into(),
+                    display_name: "Jo Example".into(),
+                    email: Some("joe@example.com".into()),
+                },
+            }],
+            shared_screen: None,
+        }),
+    );
+    let view = hub.call_cockpit_view();
+    assert_eq!(
+        view.right_bottom.as_ref().map(|p| p.title.as_str()),
+        Some("Calendar · Jo Example")
+    );
+}

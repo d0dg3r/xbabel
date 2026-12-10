@@ -335,3 +335,40 @@ fn call_load_delivers_three_cameras_and_a_screen_share_to_flush_call_pictures() 
     }
     assert_eq!(live, expected.to_vec());
 }
+
+#[test]
+fn calendar_week_opens_the_calendar_in_the_week_view() {
+    let mut hub = hub_with(org_config());
+    hub.apply_named_screen_state(Some("calendar-week"));
+    assert_eq!(
+        (hub.section(), hub.calendar_view()),
+        (HubSection::Calendar, CalendarView::Week)
+    );
+}
+
+#[test]
+fn calendar_week_pins_the_calendar_clock_to_noon_of_the_hub_day() {
+    let mut hub = hub_with(HubConfig {
+        time_zone: "Europe/Zurich".into(),
+        ..org_config()
+    });
+    hub.apply_named_screen_state(Some("calendar-week"));
+    let reading = |secs| chrono::DateTime::from_timestamp(secs, 0).expect("reading");
+    // 08:10 and 23:50 in Zurich on 2025-12-10; noon there is 11:00 UTC.
+    let pinned: Vec<i64> = [1_765_350_600, 1_765_407_000]
+        .into_iter()
+        .map(|secs| hub.calendar_clock(reading(secs)).timestamp())
+        .collect();
+    assert_eq!(pinned, vec![1_765_364_400, 1_765_364_400]);
+}
+
+#[test]
+fn a_failed_live_session_of_the_fixture_account_shows_no_status_error() {
+    let mut hub = hub_with(org_config());
+    chat_open(&mut hub);
+    hub.apply_live_teams_event(LiveTeamsEvent::SessionFailed {
+        account_id: AccountId("teams:org:1".into()),
+        message: "browser protocol error: page script failed".into(),
+    });
+    assert_eq!(hub.shown_status_error(), None);
+}

@@ -15,10 +15,11 @@ use call::FixtureCall;
 use chat::{ANNA_CONVERSATION_ID, FixtureChat};
 
 /// Screen states only a build with the dev fixtures knows, with their `XBABEL_SCREEN` names.
-pub(super) const FIXTURE_SCREEN_STATE_NAMES: [(ScreenState, &str); 3] = [
+pub(super) const FIXTURE_SCREEN_STATE_NAMES: [(ScreenState, &str); 4] = [
     (ScreenState::ChatOpen, "chat-open"),
     (ScreenState::CallCockpit, "call-cockpit"),
     (ScreenState::CallLoad, "call-load"),
+    (ScreenState::CalendarWeek, "calendar-week"),
 ];
 
 impl HubController {
@@ -30,7 +31,12 @@ impl HubController {
     pub fn attach_dev_fixtures(&mut self, screen: Option<&str>, now_epoch_secs: i64) {
         let Some(state) = screen
             .and_then(|name| name.parse::<ScreenState>().ok())
-            .filter(|state| FIXTURE_SCREEN_STATE_NAMES.iter().any(|(s, _)| s == state))
+            .filter(|state| {
+                matches!(
+                    state,
+                    ScreenState::ChatOpen | ScreenState::CallCockpit | ScreenState::CallLoad
+                )
+            })
         else {
             return;
         };
@@ -65,6 +71,12 @@ impl HubController {
         );
         self.attach_chat_provider(Box::new(fixture));
         self.attach_call_provider(Box::new(call));
+        self.dev_fixture_account = Some(account.id);
+    }
+
+    /// The fixture **Provider**s stand in for this **Account**'s live **Session**.
+    pub(in crate::controller) fn dev_fixture_stands_in_for(&self, account_id: &AccountId) -> bool {
+        self.dev_fixture_account.as_ref() == Some(account_id)
     }
 
     fn first_teams_org_account(&self) -> Option<AccountConfig> {

@@ -9,8 +9,8 @@ accounts, real secrets, or the network. All data is made up (example.com / examp
 | Path | What |
 |------|------|
 | `seeder/` | workspace member `xbabel-screenshot-seeder` (library + bin). It builds against `crates/xbabel-{core,store}` of this checkout and writes through the real store API: `save_config`, `SqliteHubStore` (`HubStore`, `DraftStore`, `NewsStore`), `AvatarCache`, `OsKeyringSecretStore`. Its tests seed a temporary profile and read it back; `./scripts/quality-gate.sh` runs them. |
-| `target/` | cargo target dir of `lib/build.sh` unless `CARGO_TARGET_DIR` is set; the app binary is `target/debug/xbabel-app` |
-| `lib/build.sh` | builds `xbabel-app` or the seeder from this checkout (`cargo build --locked`) under the repo's cargo lock |
+| `target/` | cargo target dir of `lib/build.sh` unless `CARGO_TARGET_DIR` is set, and always for a build with a feature (`screenshot-fixtures`); the app binary is `target/debug/xbabel-app` |
+| `lib/build.sh` | builds `xbabel-app` or the seeder from this checkout (`cargo build --locked`) under the repo's cargo lock; `lib/build.sh xbabel-app screenshot-fixtures` builds the dev fixtures into `target/` only |
 | `seed-assets/avatars/` | made-up silhouette PNGs (`lib/make-avatars.sh`) |
 | `lib/jail.sh` | namespace jail (see Isolation) |
 | `lib/headless-capture.sh` | runs inside the jail: headless sway, the Hub, `grim`, `oxipng` (see README pictures) |
@@ -75,6 +75,16 @@ variable is a normal start. An unknown name is ignored and logged once on stderr
 | `settings-babelfish` | Settings → Babelfish |
 | `settings-transcription` | Settings → Transkription / Transcription |
 | `settings-hub-backup` | Settings → HubBackup |
+
+Only a build with the dev fixtures (`lib/build.sh xbabel-app screenshot-fixtures`) knows these;
+any other build logs them as unknown and ignores them:
+
+| Name | Opens |
+|------|-------|
+| `calendar-week` | Calendar, Week view, with the calendar clock pinned to 12:00 of today (Hub time zone): the now line sits at noon and the grid opens at the same hour every run |
+| `chat-open` | Chats with the fixture Direct Conversation with Anna open, Inspector open |
+| `call-cockpit` | a connected 1:1 Call with Anna (fixture Call Provider), Calendar widget docked |
+| `call-load` | the `call-cockpit` Call with synthetic camera and screen-share load (`scripts/dev/frame-budget.sh --call`) |
 
 Example: `XBABEL_SCREEN=settings-sync ./run.sh en`.
 
@@ -205,8 +215,10 @@ checkout runs (`./stop.sh` first), because it reseeds `profile/`.
 
 What it does:
 
-1. Builds `xbabel-app` with `lib/build.sh` (honours `CARGO_TARGET_DIR`) unless `XBABEL_APP` is
-   set, and runs `./reseed.sh en` once.
+1. Builds `xbabel-app` with the dev fixtures (`lib/build.sh xbabel-app screenshot-fixtures`)
+   into this profile's own `target/`, never the workspace `target/` or a `target-shared/`
+   dir, unless `XBABEL_APP` is set (it must then be a build with that feature). Then it runs
+   `./reseed.sh en` once.
 2. For each picture it calls `run.sh en` with `XBABEL_LAUNCH`, optionally `XBABEL_SCREEN`, and
    `XBABEL_CAPTURE=<png>`. With `XBABEL_CAPTURE` the jail runs with `JAIL_HEADLESS=1`: no host
    Wayland socket is bound and `WAYLAND_DISPLAY` is unset. Inside the jail,
@@ -220,12 +232,16 @@ What it does:
 | Picture | `XBABEL_LAUNCH` | `XBABEL_SCREEN` |
 |---------|-----------------|-----------------|
 | `today.png` | `today` | |
-| `calendar-week.png` | `calendar` (opens in the Week view) | |
+| `calendar-week.png` | `calendar` | `calendar-week` |
+| `chat-open.png` | `chats` | `chat-open` |
+| `call-cockpit.png` | `today` | `call-cockpit` |
+| `palette.png` | `today` | `palette` |
 | `people.png` | `personen` | |
 | `drafts.png` | `drafts` | `drafts-preview` |
 
-Two runs on the same commit give pictures that differ only where the clock shows (dates and
-times): the seed is relative to today. `scripts/dev/test-readme-screenshots.sh` tests the
+Two runs on the same commit give pictures that differ only where the date or clock shows: the
+seed is relative to today. The week picture keeps its scroll position because `calendar-week`
+pins the calendar clock to noon. `scripts/dev/test-readme-screenshots.sh` tests the
 missing-tool line and that the headless jail sees no Wayland socket.
 
 Logs of the last capture: `profile/capture/{sway,app}.log`.

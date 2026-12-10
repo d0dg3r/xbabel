@@ -51,7 +51,7 @@ impl XbabelHubView {
             days,
             events: &visible,
             zone,
-            now: hub_clock_now(),
+            now: hub_clock_now(&self.hub),
             viewport_px,
             text_factor,
         });
