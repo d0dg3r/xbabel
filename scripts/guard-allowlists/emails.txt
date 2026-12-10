@@ -1,0 +1,28 @@
+# E-Mail-Guardrail (scripts/lib/email-guard.sh, ADR-0037): Adressen, die bleiben müssen.
+# Erlaubt ohne Eintrag: example.com / example.org / example.net (+ Subdomains) und
+# users.noreply.github.com. Format: «adresse  # Grund» oder «@domain  # Grund»
+# (ein Domain-Eintrag deckt Subdomains). Jede Zeile braucht einen einzeiligen Grund.
+
+# --- Reservierte Domains: können keine echten Postfächer sein ---
+@example  # RFC 2606 reserved TLD .example, used by made-up fixtures
+@test  # RFC 2606 reserved TLD .test, used by made-up fixtures
+@invalid  # RFC 2606 reserved TLD .invalid, used by made-up fixtures
+user@xbabel.local  # placeholder attendee in the calendar controller; .local is reserved (RFC 6762)
+
+# --- Protokoll-Kennungen (keine Postfächer) ---
+@unq.gbl.spaces  # Teams one-on-one conversation ids
+@thread.tacv  # Teams channel/meeting conversation ids (thread.tacv2)
+@thread.skype  # Teams group conversation ids
+@meet.jitsi  # XMPP JIDs on the Jitsi server's internal domain (muc, auth, lobby)
+room@conference.meet.jit.si  # XMPP MUC room JID in a Jitsi refusal fixture
+room@lobby.meet.jit.si  # XMPP lobby room JID in a Jitsi refusal fixture
+holidays@group.v.calendar.google.com  # Google Calendar id format in a provider fixture
+allday-99@google.com  # Google iCalUID format in a provider fixture
+teams-shared-uid-77@microsoft.com  # Outlook iCalUId format in a provider fixture
+
+# --- Upstream (vendored) Code ---
+dirkjan@ochtman.nl  # upstream author in vendor/imap-proto/Cargo.toml
+@cac.washington.edu  # RFC 3501 sample envelope in vendored imap-proto tests
+user@cc.skype.com  # URL userinfo case in vendored Teams engine signaling test
+user@a.asm.skype.com  # URL userinfo case in vendored Teams engine trusted-url test
+a@go-eu.trouter.teams.microsoft.com  # Trouter endpoint id in vendored Teams engine tests
