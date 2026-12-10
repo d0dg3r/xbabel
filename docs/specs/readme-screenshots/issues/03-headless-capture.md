@@ -6,7 +6,7 @@
 
 **Touches:** `tools/screenshot-profile/lib/jail.sh`, `tools/screenshot-profile/run.sh`, `scripts/dev/readme-screenshots.sh` (new), `docs/screenshots/` (new)
 
-**Status:** ready-for-agent
+**Status:** claimed
 
 - [ ] The script exits non-zero with one clear line when sway, `grim` or `oxipng` is missing.
 - [ ] The run uses no host Wayland socket, no `wtype` and no focus change on the user's desktop.
