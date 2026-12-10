@@ -22,6 +22,19 @@ Rot ist: draw p95 über `FRAME_BUDGET_MS` (16) oder ein gap über `FRAME_STALL_M
 
 Zeitmessungen mit eigenem Präfix (`[DEBUG-xyz]`) um die Verdächtigen setzen und mit `FRAME_LOG` laufen lassen. Die Zeilen landen im selben stderr-Strom wie `xbabel-frame-probe`, ihre Lage zwischen zwei Probe-Zeilen zeigt den Frame. Vor dem Commit per `grep` entfernen.
 
+## Start bis erster Frame
+
+Misst, wie lange der **Hub** vom Prozessstart bis zu seinem ersten Frame braucht. Ein Start, der auf etwas wartet (etwa auf einen Teams-**Session**-Start), zeigt sich hier, bevor das erste Fenster gezeichnet wird.
+
+```bash
+./scripts/dev/first-frame.sh vorher  <pfad/xbabel-app des alten Stands>
+./scripts/dev/first-frame.sh nachher <pfad/xbabel-app des neuen Stands> 5   # 5 Läufe
+```
+
+Das Skript startet die App mit `XBABEL_FRAME_PROBE`, misst bis zur ersten `xbabel-frame-probe`-Zeile, beendet die App samt Teams-Chromium und wartet 5 s vor dem nächsten Lauf. Läuft schon eine `xbabel-app`, bricht es ab: zwei Instanzen teilen sich die Teams-Profile. Den alten Stand baust du in einem `git worktree add --detach <sha>`; nimm den Pfad aus `target-shared/<branch>/debug/`, solange der Branch existiert, denn `worktree-prep.sh` räumt Verzeichnisse gemergter Branches weg.
+
+Referenz (`teams-session-start-off-the-ui`, zwei Teams-**Account**s): vorher 1,3–1,7 s, nachher 0,31 s.
+
 ## Grenzen
 
 - Last auf der Maschine (ein paralleler `cargo`-Build) verschiebt draw um ein Vielfaches. Vergleiche nur Läufe unter ähnlicher Last (`cat /proc/loadavg`).
