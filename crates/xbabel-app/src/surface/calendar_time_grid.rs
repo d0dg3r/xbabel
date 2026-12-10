@@ -74,11 +74,29 @@ pub fn time_grid(input: &TimeGridInput) -> TimeGrid {
             });
         }
     }
+    let opening_offset_px = match now_minute_in_view(input) {
+        Some(now_minute) => {
+            let now_y = time_grid_minute_y(now_minute, input.text_factor);
+            let room = (time_grid_minute_y(MINUTES_PER_DAY, input.text_factor) - input.viewport_px)
+                .max(0.0);
+            (now_y - input.viewport_px / 4.0).clamp(0.0, room)
+        }
+        None => time_grid_minute_y(opening_minute, input.text_factor),
+    };
     TimeGrid {
         hour_rows: (0..24).collect(),
         parts,
-        opening_offset_px: time_grid_minute_y(opening_minute, input.text_factor),
+        opening_offset_px,
     }
+}
+
+/// Wall-clock minute of the Hub's «now» when today is one of the days in view.
+fn now_minute_in_view(input: &TimeGridInput) -> Option<u32> {
+    let now = input.now.with_timezone(&input.zone).naive_local();
+    if !input.days.contains(&now.date()) {
+        return None;
+    }
+    Some((now - now.date().and_hms_opt(0, 0, 0)?).num_minutes() as u32)
 }
 
 /// Wall-clock minutes of `event` on `day`, cut at local midnight.

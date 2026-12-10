@@ -95,3 +95,15 @@ fn the_grid_opens_half_an_hour_before_an_earlier_event_in_view() {
     let layout = grid(&[monday], &[ev], at(day(2026, 1, 1), 12, 0), 1.0);
     assert_eq!(layout.opening_offset_px, 216.0);
 }
+
+#[test]
+fn the_grid_opens_with_now_in_the_upper_third_when_today_is_in_view() {
+    let monday = day(2026, 6, 15);
+    let early = timed("early", at(monday, 5, 0), at(monday, 6, 0));
+    let layout = grid(&[monday], &[early], at(monday, 15, 0), 1.0);
+    let now_in_view = 720.0 - layout.opening_offset_px;
+    assert!(
+        (0.0..=200.0).contains(&now_in_view),
+        "now sits {now_in_view} px below the top of a 600 px view"
+    );
+}
