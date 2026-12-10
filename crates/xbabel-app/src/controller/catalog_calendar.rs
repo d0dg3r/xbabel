@@ -135,7 +135,7 @@ impl HubController {
     }
 
     pub fn calendar_empty_hint(&self) -> &'static str {
-        self.phrase("Verbinde unter Accounts & Einstellungen deinen Apple iCloud-, Nextcloud-, CalDAV- oder ICS-Kalender.", "Connect your Apple iCloud, Nextcloud, CalDAV, or ICS calendar under Accounts & Settings.")
+        self.phrase("Verbinde unter Konten & Einstellungen deinen Apple iCloud-, Nextcloud-, CalDAV- oder ICS-Kalender.", "Connect your Apple iCloud, Nextcloud, CalDAV, or ICS calendar under Accounts & Settings.")
     }
 
     pub fn calendar_connect(&self) -> &'static str {
@@ -715,11 +715,11 @@ mod tests {
     }
 
     #[test]
-    fn german_calendar_empty_hint_uses_einstellungen_and_keeps_product_names() {
+    fn german_calendar_empty_hint_says_konten_and_keeps_product_names() {
         let hub = hub_in("de");
         assert_eq!(
             hub.calendar_empty_hint(),
-            "Verbinde unter Accounts & Einstellungen deinen Apple iCloud-, Nextcloud-, CalDAV- oder ICS-Kalender."
+            "Verbinde unter Konten & Einstellungen deinen Apple iCloud-, Nextcloud-, CalDAV- oder ICS-Kalender."
         );
     }
 
