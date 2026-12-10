@@ -183,3 +183,75 @@ fn the_raw_status_error_is_logged_once_per_change_not_every_tick() {
 
     assert_eq!(hub.status_error_log_count(), 1);
 }
+
+#[test]
+fn inbox_failure_on_channels_names_channels_in_german() {
+    let mut hub = teams_hub_with_inbox_error(InterfaceLanguage::German);
+    hub.set_section(HubSection::Channels);
+
+    assert_eq!(
+        hub.shown_status_error().as_deref(),
+        Some(
+            "Die Kanäle von Teams lassen sich gerade nicht laden. Bereits geladene Kanäle und Anrufe bleiben verfügbar."
+        )
+    );
+}
+
+#[test]
+fn inbox_failure_on_channels_names_channels_in_english() {
+    let mut hub = teams_hub_with_inbox_error(InterfaceLanguage::English);
+    hub.set_section(HubSection::Channels);
+
+    assert_eq!(
+        hub.shown_status_error().as_deref(),
+        Some(
+            "Teams channels cannot load right now. Channels already loaded and calls stay available."
+        )
+    );
+}
+
+#[test]
+fn sign_in_sentence_on_channels_names_channels_in_german() {
+    let mut hub = teams_hub_whose_session_lost_its_tab(InterfaceLanguage::German);
+    hub.set_section(HubSection::Channels);
+
+    assert_eq!(
+        hub.shown_status_error().as_deref(),
+        Some("Teams braucht eine neue Anmeldung. Bereits geladene Kanäle bleiben sichtbar.")
+    );
+}
+
+#[test]
+fn sign_in_sentence_on_channels_names_channels_in_english() {
+    let mut hub = teams_hub_whose_session_lost_its_tab(InterfaceLanguage::English);
+    hub.set_section(HubSection::Channels);
+
+    assert_eq!(
+        hub.shown_status_error().as_deref(),
+        Some("Teams needs you to sign in again. Channels already loaded stay visible.")
+    );
+}
+
+#[test]
+fn directory_search_failure_on_channels_names_channels_in_german() {
+    let mut hub = teams_hub_with_directory_error(InterfaceLanguage::German);
+    hub.set_section(HubSection::Channels);
+
+    assert_eq!(
+        hub.shown_status_error().as_deref(),
+        Some(
+            "Die Personensuche von Teams antwortet gerade nicht. Kanäle und Anrufe funktionieren weiter."
+        )
+    );
+}
+
+#[test]
+fn directory_search_failure_on_channels_names_channels_in_english() {
+    let mut hub = teams_hub_with_directory_error(InterfaceLanguage::English);
+    hub.set_section(HubSection::Channels);
+
+    assert_eq!(
+        hub.shown_status_error().as_deref(),
+        Some("Teams people search is not answering right now. Channels and calls still work.")
+    );
+}
