@@ -475,3 +475,65 @@ fn a_teams_org_call_started_and_ended_before_either_restart_ends_windowless() {
             .contains(&visible_port)
     );
 }
+
+/// A Teams Personal **Call** provider whose page can dial an audio **Call**.
+struct AudioReadyCall(FakeCall);
+
+impl CallProvider for AudioReadyCall {
+    fn account_id(&self) -> &AccountId {
+        self.0.account_id()
+    }
+    fn call_state(&self) -> Option<CallState> {
+        self.0.call_state()
+    }
+    fn audio_call_ready(&self) -> bool {
+        true
+    }
+    fn place_call(&mut self, conversation_id: &str) -> Result<(), ProviderError> {
+        self.0.place_call(conversation_id)
+    }
+    fn answer(&mut self) -> Result<(), ProviderError> {
+        self.0.answer()
+    }
+    fn reject(&mut self) -> Result<(), ProviderError> {
+        self.0.reject()
+    }
+    fn hangup(&mut self) -> Result<(), ProviderError> {
+        self.0.hangup()
+    }
+    fn set_muted(&mut self, muted: bool) -> Result<(), ProviderError> {
+        self.0.set_muted(muted)
+    }
+}
+
+#[test]
+fn a_teams_personal_call_stays_windowless_and_begins_no_restart() {
+    let mut fixture = ThreeAccountHub::new();
+    fixture.hub.open_hub(HubOpenMode::Interactive);
+    let personal = fixture.accounts[2].clone();
+    fixture.release(&personal);
+    fixture.tick_until_live(&personal);
+    fixture.hub.cached_conversations.push(chat_summary(
+        "bea",
+        &personal.0,
+        ContextKind::Personal,
+        ConversationKind::Direct,
+        "Bea",
+        0,
+        "hi",
+    ));
+    fixture.hub.attach_call_provider(Box::new(AudioReadyCall(FakeCall {
+        account_id: personal.clone(),
+        state: None,
+    })));
+    let spawned_before = fixture.spawner.commands().len();
+
+    fixture.hub.place_call("bea").expect("call");
+
+    assert_eq!(fixture.hub.session_use(&personal), SessionUse::InCall);
+    assert_eq!(fixture.spawner.commands().len(), spawned_before);
+    assert_eq!(
+        fixture.hub.teams_runtime().launch_mode(&personal),
+        Some(TeamsLaunchMode::Headless)
+    );
+}
