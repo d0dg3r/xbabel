@@ -102,12 +102,17 @@ impl LiveTeamsBridge for RecordingBridge {
     fn detach_session(&mut self, _account_id: &AccountId) {}
 }
 
+/// A file the test puts into a Teams profile after the **HubBackup** was written, so a
+/// restored profile no longer has it.
+const BEFORE_RESTORE: &str = "before-restore";
+
 /// Spawns like the recording spawner, counts the Chromium processes it was told to stop and
-/// records the DevTools port of each.
+/// records the DevTools port of each and whether its profile still held [`BEFORE_RESTORE`].
 struct StopCountingSpawner {
     inner: RecordingProcessSpawner,
     stops: Arc<AtomicUsize>,
     stopped_ports: Arc<Mutex<Vec<u16>>>,
+    stopped_before_restore: Arc<Mutex<Vec<bool>>>,
 }
 
 struct StopCountingChild {
@@ -115,6 +120,8 @@ struct StopCountingChild {
     stops: Arc<AtomicUsize>,
     debug_port: Option<u16>,
     stopped_ports: Arc<Mutex<Vec<u16>>>,
+    profile_dir: Option<std::path::PathBuf>,
+    stopped_before_restore: Arc<Mutex<Vec<bool>>>,
 }
 
 impl ManagedProcess for StopCountingChild {
@@ -126,6 +133,12 @@ impl ManagedProcess for StopCountingChild {
         self.stops.fetch_add(1, Ordering::SeqCst);
         if let Some(port) = self.debug_port {
             self.stopped_ports.lock().expect("stopped").push(port);
+        }
+        if let Some(dir) = &self.profile_dir {
+            self.stopped_before_restore
+                .lock()
+                .expect("stopped")
+                .push(dir.join(BEFORE_RESTORE).exists());
         }
         self.inner.stop();
     }
@@ -142,6 +155,12 @@ impl ProcessSpawner for StopCountingSpawner {
             stops: Arc::clone(&self.stops),
             debug_port: debug_port_of(command),
             stopped_ports: Arc::clone(&self.stopped_ports),
+            profile_dir: command
+                .args
+                .iter()
+                .find_map(|arg| arg.strip_prefix("--user-data-dir="))
+                .map(std::path::PathBuf::from),
+            stopped_before_restore: Arc::clone(&self.stopped_before_restore),
         }))
     }
 }
@@ -153,6 +172,7 @@ struct ThreeAccountHub {
     spawner: RecordingProcessSpawner,
     stops: Arc<AtomicUsize>,
     stopped_ports: Arc<Mutex<Vec<u16>>>,
+    stopped_before_restore: Arc<Mutex<Vec<bool>>>,
     readiness: Arc<HeldReadiness>,
     _profiles: tempfile::TempDir,
 }
@@ -195,6 +215,7 @@ impl ThreeAccountHub {
         let readiness = Arc::new(HeldReadiness::default());
         let stops = Arc::new(AtomicUsize::new(0));
         let stopped_ports = Arc::new(Mutex::new(Vec::new()));
+        let stopped_before_restore = Arc::new(Mutex::new(Vec::new()));
         let mut manager = TeamsSessionManager::with_runtime(
             profiles.path().to_path_buf(),
             Arc::new(Mutex::new(ChromiumProfileLock::default())),
@@ -202,6 +223,7 @@ impl ThreeAccountHub {
                 inner: spawner.clone(),
                 stops: Arc::clone(&stops),
                 stopped_ports: Arc::clone(&stopped_ports),
+                stopped_before_restore: Arc::clone(&stopped_before_restore),
             }),
             Duration::from_secs(5),
         );
@@ -216,6 +238,7 @@ impl ThreeAccountHub {
             spawner,
             stops,
             stopped_ports,
+            stopped_before_restore,
             readiness,
             _profiles: profiles,
         }
@@ -821,5 +844,38 @@ fn creating_a_hub_backup_stops_pending_teams_starts_and_begins_them_again() {
     for account_id in fixture.accounts.clone() {
         fixture.release(&account_id);
         fixture.tick_until_running(&account_id, TeamsLaunchMode::Headless);
+    }
+}
+
+#[test]
+fn restoring_a_hub_backup_stops_pending_teams_starts_before_replacing_profiles() {
+    let config_dir = tempfile::tempdir().expect("config dir");
+    let mut fixture = ThreeAccountHub::with_config_dir(config_dir.path());
+    fixture
+        .hub
+        .create_hub_backup("Reise", "correct horse", "correct horse")
+        .expect("create");
+    fixture.hub.open_hub(HubOpenMode::Interactive);
+    for spec in fixture.hub.teams_session_specs() {
+        let profile = fixture.hub.teams_runtime().profile_dir(&spec);
+        std::fs::create_dir_all(&profile).expect("profile");
+        std::fs::write(profile.join(BEFORE_RESTORE), b"x").expect("marker");
+    }
+    fixture
+        .hub
+        .begin_hub_backup_import_from_list("Reise", "correct horse")
+        .expect("unseal");
+
+    fixture.hub.confirm_hub_backup_import().expect("confirm");
+
+    let stopped = fixture
+        .stopped_before_restore
+        .lock()
+        .expect("stopped")
+        .clone();
+    assert_eq!(stopped, vec![true; 3]);
+    for account_id in fixture.accounts.clone() {
+        fixture.release(&account_id);
+        fixture.tick_until_live(&account_id);
     }
 }

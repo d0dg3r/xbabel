@@ -381,6 +381,7 @@ impl HubController {
             self.settings_hub_backup_not_a_file(),
             self.settings_hub_backup_profile_damaged(),
         )?;
+        self.pause_running_teams_sessions();
         let old_keys = self.account_secret_keys();
         let old_profiles = self.teams_profile_dirs();
         self.config = parsed.config;
