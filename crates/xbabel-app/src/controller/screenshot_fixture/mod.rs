@@ -1,23 +1,28 @@
-//! Dev fixtures (cargo feature `screenshot-fixtures`): a fixture chat **Provider** for one
-//! Teams Org **Account**, so a screen state such as `chat-open` shows a real-looking
-//! **Conversation** without a live **Session**. Used by the README screenshot run and by
+//! Dev fixtures (cargo feature `screenshot-fixtures`): a fixture chat **Provider** and a
+//! fixture **Call** **Provider** for one Teams Org **Account**, so a screen state such as
+//! `chat-open` or `call-cockpit` shows a real-looking **Conversation** or **Call** without a
+//! live **Session**. Used by the README screenshot run and by
 //! other dev runs (frame budget). Never in a release build.
 
 use super::screen_state::ScreenState;
 use super::*;
 
+mod call;
 mod chat;
 
+use call::FixtureCall;
 use chat::{ANNA_CONVERSATION_ID, FixtureChat};
 
 /// Screen states only a build with the dev fixtures knows, with their `XBABEL_SCREEN` names.
-pub(super) const FIXTURE_SCREEN_STATE_NAMES: [(ScreenState, &str); 1] =
-    [(ScreenState::ChatOpen, "chat-open")];
+pub(super) const FIXTURE_SCREEN_STATE_NAMES: [(ScreenState, &str); 2] = [
+    (ScreenState::ChatOpen, "chat-open"),
+    (ScreenState::CallCockpit, "call-cockpit"),
+];
 
 impl HubController {
     /// Hub start, before `apply_named_screen_state`: for a fixture screen state, the fixture
-    /// chat **Provider** joins the first Teams Org **Account** through `attach_chat_provider`,
-    /// the same method a live **Session** uses. `now_epoch_secs` is the **Hub**'s clock; the
+    /// chat and **Call** **Provider**s join the first Teams Org **Account** through
+    /// `attach_chat_provider` and `attach_call_provider`, the methods a live **Session** uses. `now_epoch_secs` is the **Hub**'s clock; the
     /// fixture messages are from this morning of that day.
     pub fn attach_dev_fixtures(&mut self, screen: Option<&str>, now_epoch_secs: i64) {
         let fixture_state = screen
@@ -30,9 +35,14 @@ impl HubController {
             return;
         };
         let latest = this_morning(now_epoch_secs, &self.hub_time_zone());
-        let fixture =
-            FixtureChat::new(account.id, account.context, self.interface_language, latest);
+        let fixture = FixtureChat::new(
+            account.id.clone(),
+            account.context,
+            self.interface_language,
+            latest,
+        );
         self.attach_chat_provider(Box::new(fixture));
+        self.attach_call_provider(Box::new(FixtureCall::new(account.id)));
     }
 
     fn first_teams_org_account(&self) -> Option<AccountConfig> {
@@ -47,9 +57,42 @@ impl HubController {
     /// Inspector open. The steps of a list refresh and a row click, minus their saves: the
     /// rows and the messages stay in memory, nothing reaches the config or the store.
     pub(super) fn open_fixture_chat(&mut self) {
-        let Some(account) = self.first_teams_org_account() else {
-            eprintln!("xbabel-screen-state chat-open: no Teams Org account; ignored");
+        let Some((account_id, lines)) = self.show_fixture_rows("chat-open") else {
             return;
+        };
+        self.show_section(HubSection::Chats);
+        self.selected_conversation_account = Some(account_id);
+        self.selected_conversation_id = Some(ANNA_CONVERSATION_ID.into());
+        self.open_thread = Some(OpenThread {
+            conversation_id: ANNA_CONVERSATION_ID.into(),
+            lines,
+        });
+        self.remember_open_row();
+        self.context_inspector_open = true;
+    }
+
+    /// `call-cockpit`: a 1:1 **Call** with Anna placed through the **Hub**'s own place-call
+    /// path. The fixture **Call** **Provider** answers at once, with the camera off. The
+    /// «Calendar» companion widget is docked in the shown layout only.
+    pub(super) fn open_fixture_call(&mut self) {
+        let Some((account_id, _)) = self.show_fixture_rows("call-cockpit") else {
+            return;
+        };
+        self.selected_conversation_account = Some(account_id);
+        if let Err(err) = self.place_call(ANNA_CONVERSATION_ID) {
+            eprintln!("xbabel-screen-state call-cockpit: {}; ignored", err.message);
+            return;
+        }
+        self.screen_state_docked = Some(xbabel_core::CompanionWidget::Kalender);
+    }
+
+    /// The fixture rows in the **Conversation** list and the Teams client **Session** in use,
+    /// as a list refresh leaves them, minus its saves. Returns the **Account** and Anna's
+    /// messages, or logs one line for `screen` when no fixture is attached.
+    fn show_fixture_rows(&mut self, screen: &str) -> Option<(AccountId, Vec<ChatLine>)> {
+        let Some(account) = self.first_teams_org_account() else {
+            eprintln!("xbabel-screen-state {screen}: no Teams Org account; ignored");
+            return None;
         };
         let opened = self
             .chat_providers
@@ -64,8 +107,8 @@ impl HubController {
                 Some((rows, lines))
             });
         let Some((rows, lines)) = opened else {
-            eprintln!("xbabel-screen-state chat-open: no dev fixture attached; ignored");
-            return;
+            eprintln!("xbabel-screen-state {screen}: no dev fixture attached; ignored");
+            return None;
         };
         for row in rows {
             self.cached_conversations
@@ -75,15 +118,7 @@ impl HubController {
         self.call
             .session_use
             .insert(account.id.clone(), SessionUse::TeamsClient);
-        self.show_section(HubSection::Chats);
-        self.selected_conversation_account = Some(account.id);
-        self.selected_conversation_id = Some(ANNA_CONVERSATION_ID.into());
-        self.open_thread = Some(OpenThread {
-            conversation_id: ANNA_CONVERSATION_ID.into(),
-            lines,
-        });
-        self.remember_open_row();
-        self.context_inspector_open = true;
+        Some((account.id, lines))
     }
 }
 

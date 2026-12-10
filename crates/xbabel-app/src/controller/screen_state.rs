@@ -16,6 +16,9 @@ pub enum ScreenState {
     /// Dev fixtures only: Chats with the fixture Direct **Conversation** open.
     #[cfg(feature = "screenshot-fixtures")]
     ChatOpen,
+    /// Dev fixtures only: a connected 1:1 **Call** with the fixture **Call** **Provider**.
+    #[cfg(feature = "screenshot-fixtures")]
+    CallCockpit,
 }
 
 /// Every screen state with its `XBABEL_SCREEN` name.
@@ -107,8 +110,15 @@ impl HubController {
 
     /// Puts the **Hub** into the screen state through the methods a click uses,
     /// minus their saves: the rail part uses `show_section`, which writes no launch
-    /// section. No other step of a screen state reaches the config, store or keyring.
+    /// section, and a section the **Hub** opens on its own (a connected **Call**) is not
+    /// saved either. No other step of a screen state reaches the config, store or keyring.
     pub fn apply_screen_state(&mut self, state: ScreenState) {
+        self.screen_state_applying = true;
+        self.open_screen_state(state);
+        self.screen_state_applying = false;
+    }
+
+    fn open_screen_state(&mut self, state: ScreenState) {
         match state {
             ScreenState::CalendarDay => self.open_calendar_view(CalendarView::Day),
             ScreenState::CalendarMonth => self.open_calendar_view(CalendarView::Month),
@@ -123,6 +133,8 @@ impl HubController {
             ScreenState::Settings(area) => self.open_settings_area(area),
             #[cfg(feature = "screenshot-fixtures")]
             ScreenState::ChatOpen => self.open_fixture_chat(),
+            #[cfg(feature = "screenshot-fixtures")]
+            ScreenState::CallCockpit => self.open_fixture_call(),
         }
     }
 
@@ -306,6 +318,29 @@ pub(super) mod tests {
         assert!("chat-open".parse::<ScreenState>().is_err());
         hub.apply_named_screen_state(Some("chat-open"));
         assert_eq!(hub.section(), HubSection::Calls);
+    }
+
+    #[cfg(not(feature = "screenshot-fixtures"))]
+    #[test]
+    fn call_cockpit_is_an_unknown_screen_state_without_the_dev_fixtures() {
+        let store = SqliteHubStore::open_in_memory().expect("store");
+        let config = HubConfig {
+            launch_section: xbabel_core::HubLaunchSection::Today,
+            accounts: vec![AccountConfig {
+                id: AccountId("teams:org:1".into()),
+                display_name: "Example Corp".into(),
+                provider: ProviderKind::TeamsOrg,
+                context: ContextKind::Work,
+            }],
+            ..HubConfig::default()
+        };
+        let mut hub = HubController::boot(config, Box::new(store)).expect("boot");
+        assert!("call-cockpit".parse::<ScreenState>().is_err());
+        hub.apply_named_screen_state(Some("call-cockpit"));
+        assert_eq!(
+            (hub.section(), hub.call_banner().is_none()),
+            (HubSection::Today, true)
+        );
     }
 
     #[test]

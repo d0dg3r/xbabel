@@ -11,7 +11,9 @@ use super::super::InterfaceLanguage;
 
 /// The id of Anna's Direct **Conversation**; `chat-open` opens it.
 pub(super) const ANNA_CONVERSATION_ID: &str = "dev-fixture:direct:anna-example";
-const ANNA_ID: &str = "dev-fixture:person:anna-example";
+pub(super) const ANNA_ID: &str = "dev-fixture:person:anna-example";
+pub(super) const ANNA_NAME: &str = "Anna Example";
+pub(super) const ANNA_EMAIL: &str = "anna@example.com";
 const BEN_CONVERSATION_ID: &str = "dev-fixture:direct:ben-sample";
 const KICKOFF_URL: &str = "https://example.com/northern-lights/kickoff";
 
@@ -115,7 +117,7 @@ fn line(id: &str, body: &str, from_self: bool) -> ChatLine {
         deleted: false,
         from_self,
         sender_id: (!from_self).then(|| ANNA_ID.into()),
-        sender_name: (!from_self).then(|| "Anna Example".into()),
+        sender_name: (!from_self).then(|| ANNA_NAME.into()),
     }
 }
 
@@ -131,12 +133,7 @@ impl ChatProvider for FixtureChat {
     fn list_conversations(&self) -> Result<Vec<ConversationSummary>, ProviderError> {
         let copy = self.copy();
         Ok(vec![
-            self.summary(
-                ANNA_CONVERSATION_ID,
-                "Anna Example",
-                "anna@example.com",
-                copy.see_you,
-            ),
+            self.summary(ANNA_CONVERSATION_ID, ANNA_NAME, ANNA_EMAIL, copy.see_you),
             self.summary(
                 BEN_CONVERSATION_ID,
                 "Ben Sample",
