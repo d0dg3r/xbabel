@@ -4,7 +4,7 @@
 
 **Blocked by:** 21
 
-**Status:** ready-for-agent
+**Status:** claimed
 
 **Touches:** `crates/xbabel-app/src/controller/interface_language/` (catalog), `crates/xbabel-app/src/ui_settings/studio.rs`, `crates/xbabel-app/src/controller/settings_accounts/error_sentence.rs`
 
