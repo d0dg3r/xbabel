@@ -67,8 +67,10 @@ before="$(source_state)"
 out="$tmp/out"
 "$SCRIPT" "$list" "$src" "$out" >"$tmp/run.log" 2>&1 || { cat "$tmp/run.log" >&2; fail "script failed on clean input"; }
 
+# In eine Datei statt Pipe: grep -q in einer pipefail-Pipe kann durch SIGPIPE falsch negativ werden.
+git -C "$out" log -p --all --format=fuller >"$tmp/history.txt"
 for lhs in "$addr_a" "$addr_b" "$name_a" "$name_b"; do
-  if git -C "$out" log -p --all --format=fuller | grep -qF "$lhs"; then
+  if grep -qF -- "$lhs" "$tmp/history.txt"; then
     fail "a left-hand side survived the rewrite"
   fi
 done
@@ -82,7 +84,7 @@ count="$(git -C "$out" rev-list --count --all)"
 # --- Nur main: der Nebenzweig und sein Commit fehlen ---
 refs="$(git -C "$out" for-each-ref --format='%(refname)')"
 [[ "$refs" == "refs/heads/main" ]] || fail "expected only refs/heads/main, got: $refs"
-if git -C "$out" log --all --format=%s | grep -qx "side only"; then
+if grep -qx "side only" <<<"$(git -C "$out" log --all --format=%s)"; then
   fail "side branch commit leaked into the result"
 fi
 
