@@ -6,7 +6,7 @@
 
 **Touches:** `.cursor/rules/xbabel.mdc`, `docs/HANDOFF.md`, `docs/specs/obsidian-craft-pass-2/issues/11-personen-form-and-detail.md`, `scripts/lib/teams-engine-clone-only.sh`, `scripts/test-guardrail-clone-only.sh`, `spikes/teams-personal-calling-capture/`, `spikes/teams-personal-call-attach/`, `spikes/teams-personal-avatar-fetch/`
 
-**Status:** ready-for-agent
+**Status:** claimed
 
 - [ ] No tracked file contains an absolute path under the owner's home directory.
 - [ ] The clone-only scripts no longer name the internal organisation; `scripts/test-guardrail-clone-only.sh` stays green.
