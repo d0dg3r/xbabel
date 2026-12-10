@@ -1,6 +1,6 @@
 # Feature Spec: Teams Session Starts Leave the UI Side
 
-**Status:** ready-for-agent. Tickets are not cut yet (`/to-tickets`).
+**Status:** ready-for-agent. Six tickets under `issues/`: 01 → 02 → 03 → 04 → 05, and 06 (`ready-for-human`) after 02–05.
 
 Follows [network-off-the-ui-callbacks](../network-off-the-ui-callbacks/spec.md). Its rule in `CODING_STANDARDS.md` («No waiting on the UI side») already forbids a synchronous DevTools call reached from a click handler or the tick. Starting a Teams **Session** is a case that spec missed: it waits on DevTools and sleeps in a polling loop on the UI side today.
 
