@@ -25,6 +25,7 @@ Current specs:
 - [Live Teams 1:1 Calling, In-Call Companion & People Search (Wave 1)](teams-live-1to1-calling/spec.md)
 - [Teams Personal 1:1 Calling (Wave 2)](teams-personal-1to1-calling/spec.md)
 - [Teams Personal 1:1 Ring (Wave 3)](teams-personal-1to1-ring/spec.md) (`done`; tickets 03–06: the page places, ends and mutes the Personal **Call**)
+- [Teams Personal Presence and Read](teams-personal-presence-and-read/spec.md) (`ready-for-agent`; 01 Participant Presence, 02 mark read)
 - [Settings Studio & App Frame](settings-studio/spec.md)
 - [In-Tree Teams Engine (Self-Contained Codebase)](teams-engine-in-tree/spec.md)
 - [Hub Shell Layout Geometry](hub-shell-layout/spec.md)
