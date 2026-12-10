@@ -46,15 +46,17 @@ impl HubController {
         written
     }
 
+    /// Stops every running **Session** and every start not taken yet, so no Chromium writes a
+    /// profile while the **HubBackup** reads it. Returns the **Account**s to begin again.
     fn pause_running_teams_sessions(&mut self) -> Vec<AccountId> {
         let running: Vec<AccountId> = self
             .teams_session_specs()
             .into_iter()
             .filter(|spec| {
-                self.teams_runtime
-                    .as_ref()
-                    .and_then(|teams| teams.launch_mode(&spec.account_id))
-                    .is_some()
+                self.teams_runtime.as_ref().is_some_and(|teams| {
+                    teams.launch_mode(&spec.account_id).is_some()
+                        || teams.session_start_pending(&spec.account_id)
+                })
             })
             .map(|spec| spec.account_id)
             .collect();

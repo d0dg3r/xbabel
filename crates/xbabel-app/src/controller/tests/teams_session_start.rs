@@ -803,3 +803,23 @@ fn a_cancelled_teams_start_shows_its_failure_notice_in_english() {
 
     assert_eq!(notice, "Teams failed to start: Teams start was cancelled");
 }
+
+#[test]
+fn creating_a_hub_backup_stops_pending_teams_starts_and_begins_them_again() {
+    let config_dir = tempfile::tempdir().expect("config dir");
+    let mut fixture = ThreeAccountHub::with_config_dir(config_dir.path());
+    fixture.hub.open_hub(HubOpenMode::Interactive);
+    let spawned = fixture.spawner.commands().len();
+
+    fixture
+        .hub
+        .create_hub_backup("Reise", "correct horse", "correct horse")
+        .expect("create");
+
+    assert_eq!(fixture.stops.load(Ordering::SeqCst), 3);
+    assert_eq!(fixture.spawner.commands().len(), spawned + 3);
+    for account_id in fixture.accounts.clone() {
+        fixture.release(&account_id);
+        fixture.tick_until_running(&account_id, TeamsLaunchMode::Headless);
+    }
+}
