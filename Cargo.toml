@@ -1,6 +1,7 @@
 [workspace]
 members = [
     "crates/*",
+    "tools/screenshot-profile/seeder",
     "vendor/teams-engine/crates/session",
     "vendor/teams-engine/crates/chatsvc",
     "vendor/teams-engine/crates/calling",
