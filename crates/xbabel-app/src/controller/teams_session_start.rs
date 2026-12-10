@@ -21,4 +21,30 @@ impl HubController {
             }
         }
     }
+
+    /// Every tick: the Teams **Session** starts that finished since the last tick. A started
+    /// one is live from now on: the live Teams bridge connects to it and its Graph access
+    /// token read begins. A failed one shows its notice. Never waits. `true` when one changed.
+    pub(crate) fn take_teams_session_starts(&mut self) -> bool {
+        let Some(runtime) = self.teams_runtime.as_mut() else {
+            return false;
+        };
+        let taken = runtime.take_session_starts();
+        let changed = !taken.is_empty();
+        for (account_id, outcome) in taken {
+            match outcome {
+                Ok(port) => {
+                    self.teams_start_errors.remove(&account_id);
+                    self.note_live_session(account_id.clone(), port);
+                    if let Some(runtime) = self.teams_runtime.as_mut() {
+                        runtime.begin_graph_token_read(&account_id);
+                    }
+                }
+                Err(err) => {
+                    self.teams_start_errors.insert(account_id, err.message);
+                }
+            }
+        }
+        changed
+    }
 }

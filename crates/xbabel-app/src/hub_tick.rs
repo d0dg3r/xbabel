@@ -47,6 +47,7 @@ impl XbabelHubView {
         {
             repaint_hub_window = true;
         }
+        repaint_hub_window |= self.hub.take_teams_session_starts();
         self.hub.take_teams_graph_tokens();
         self.start_calendar_refetch(cx);
         repaint_hub_window |= self.hub.take_own_presence_reads();

@@ -3,6 +3,7 @@
 //! ticket 02).
 
 use super::*;
+use crate::controller::session_lifecycle::LiveTeamsBridge;
 use std::collections::HashMap;
 use std::sync::Condvar;
 use std::time::{Duration, Instant};
@@ -47,8 +48,32 @@ impl TeamsSessionReadiness for HeldReadiness {
     }
 }
 
+/// The live Teams bridge: records each **Account** it was asked to connect.
+#[derive(Clone, Default)]
+struct RecordingBridge {
+    attached: Arc<Mutex<Vec<AccountId>>>,
+}
+
+impl RecordingBridge {
+    fn attached(&self) -> Vec<AccountId> {
+        self.attached.lock().expect("bridge").clone()
+    }
+}
+
+impl LiveTeamsBridge for RecordingBridge {
+    fn attach_session(&mut self, spec: &TeamsSessionSpec, _port: u16) {
+        self.attached
+            .lock()
+            .expect("bridge")
+            .push(spec.account_id.clone());
+    }
+    fn persist_msal_key(&mut self, _account_id: &AccountId) {}
+    fn detach_session(&mut self, _account_id: &AccountId) {}
+}
+
 struct ThreeAccountHub {
     hub: HubController,
+    bridge: RecordingBridge,
     accounts: Vec<AccountId>,
     spawner: RecordingProcessSpawner,
     readiness: Arc<HeldReadiness>,
@@ -81,8 +106,11 @@ impl ThreeAccountHub {
         );
         manager.set_readiness(readiness.clone());
         hub.attach_teams_runtime(manager);
+        let bridge = RecordingBridge::default();
+        hub.set_live_teams_bridge(Box::new(bridge.clone()));
         Self {
             hub,
+            bridge,
             accounts,
             spawner,
             readiness,
@@ -111,6 +139,21 @@ impl ThreeAccountHub {
             .find_map(|arg| arg.strip_prefix("--remote-debugging-port="))
             .and_then(|port| port.parse().ok())
             .expect("debug port")
+    }
+
+    fn release(&self, account_id: &AccountId) {
+        self.readiness.release(self.port_of(account_id), Ok(()));
+    }
+
+    /// Ticks until this **Account** is live. The test side waits for the background part;
+    /// the take on the tick never waits.
+    fn tick_until_live(&mut self, account_id: &AccountId) {
+        let deadline = Instant::now() + Duration::from_secs(5);
+        while !self.is_live(account_id) {
+            assert!(Instant::now() < deadline, "{account_id:?} never went live");
+            std::thread::sleep(Duration::from_millis(5));
+            self.hub.take_teams_session_starts();
+        }
     }
 
     fn is_live(&self, account_id: &AccountId) -> bool {
@@ -142,4 +185,25 @@ fn hub_open_returns_with_every_teams_account_spawned_and_none_live() {
         let port = fixture.port_of(&account_id);
         fixture.readiness.release(port, Ok(()));
     }
+}
+
+#[test]
+fn each_released_teams_account_goes_live_on_the_tick_in_any_order() {
+    let mut fixture = ThreeAccountHub::new();
+    fixture.hub.open_hub(HubOpenMode::Interactive);
+    assert!(fixture.bridge.attached().is_empty());
+    let [first, second, third] = <[AccountId; 3]>::try_from(fixture.accounts.clone()).expect("3");
+
+    fixture.release(&third);
+    fixture.tick_until_live(&third);
+    assert!(!fixture.is_live(&first) && !fixture.is_live(&second));
+
+    fixture.release(&first);
+    fixture.tick_until_live(&first);
+    assert!(!fixture.is_live(&second));
+
+    fixture.release(&second);
+    fixture.tick_until_live(&second);
+
+    assert_eq!(fixture.bridge.attached(), vec![third, first, second]);
 }
