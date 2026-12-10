@@ -936,7 +936,7 @@ impl HubController {
             TeamsWindow::Steady(_) => TeamsWindow::Steady(SteadyTeamsWindow::SignIn),
         };
         if self
-            .relaunch_teams(account_id, TeamsLaunchMode::Visible, None)
+            .begin_teams_restart(account_id, TeamsLaunchMode::Visible, None)
             .is_ok()
         {
             self.remember_window(account_id, next);

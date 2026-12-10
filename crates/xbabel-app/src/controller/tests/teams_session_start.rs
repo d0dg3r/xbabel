@@ -3,7 +3,7 @@
 //! ticket 02). A Teams Org **Call** opens and closes its Teams window the same way (ticket 03).
 
 use super::*;
-use crate::controller::session_lifecycle::LiveTeamsBridge;
+use crate::controller::session_lifecycle::{LiveTeamsBridge, TeamsProbeStatus};
 use std::collections::HashMap;
 use std::sync::Condvar;
 use std::sync::atomic::{AtomicUsize, Ordering};
@@ -601,4 +601,22 @@ fn leaving_a_borrowed_teams_meeting_returns_while_the_windowless_session_starts(
     assert_eq!(fixture.hub.session_use(&personal), SessionUse::TeamsClient);
     fixture.release(&personal);
     fixture.tick_until_running(&personal, TeamsLaunchMode::Headless);
+}
+
+#[test]
+fn a_sign_in_window_returns_while_it_starts_and_arrives_on_a_tick() {
+    let mut fixture = ThreeAccountHub::new();
+    fixture.hub.open_hub(HubOpenMode::Interactive);
+    let org = fixture.accounts[0].clone();
+    fixture.release(&org);
+    fixture.tick_until_live(&org);
+
+    let started = Instant::now();
+    fixture
+        .hub
+        .apply_teams_probe_status(&org, TeamsProbeStatus::NeedsSignIn);
+
+    assert!(started.elapsed() < Duration::from_secs(1));
+    fixture.release(&org);
+    fixture.tick_until_running(&org, TeamsLaunchMode::Visible);
 }
