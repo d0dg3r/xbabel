@@ -32,7 +32,11 @@ fn chat_open(hub: &mut HubController) {
 fn chat_open_shows_annas_direct_conversation_with_the_inspector_in_chats() {
     let mut hub = hub_with(org_config());
     chat_open(&mut hub);
-    let open = hub.open_thread().expect("open Conversation").conversation_id.clone();
+    let open = hub
+        .open_thread()
+        .expect("open Conversation")
+        .conversation_id
+        .clone();
     let anna = hub
         .visible_conversations()
         .into_iter()
@@ -41,8 +45,16 @@ fn chat_open_shows_annas_direct_conversation_with_the_inspector_in_chats() {
         .clone();
     assert_eq!(hub.section(), HubSection::Chats);
     assert_eq!(
-        (anna.title.as_str(), anna.kind, anna.direct_participant_email.as_deref()),
-        ("Anna Example", ConversationKind::Direct, Some("anna@example.com"))
+        (
+            anna.title.as_str(),
+            anna.kind,
+            anna.direct_participant_email.as_deref()
+        ),
+        (
+            "Anna Example",
+            ConversationKind::Direct,
+            Some("anna@example.com")
+        )
     );
     assert!(hub.context_inspector_open());
 }
@@ -53,11 +65,23 @@ fn chat_open_stream_holds_a_reaction_a_quoted_reply_a_code_block_and_a_link() {
     chat_open(&mut hub);
     let lines = &hub.open_thread().expect("open Conversation").lines;
     let parts: Vec<&MessagePart> = lines.iter().flat_map(|line| &line.parts).collect();
-    assert!(lines.len() >= 8, "about eight messages, got {}", lines.len());
-    assert!(parts.iter().any(|part| matches!(part, MessagePart::Reaction { .. })));
+    assert!(
+        lines.len() >= 8,
+        "about eight messages, got {}",
+        lines.len()
+    );
+    assert!(
+        parts
+            .iter()
+            .any(|part| matches!(part, MessagePart::Reaction { .. }))
+    );
     assert!(lines.iter().any(|line| line.body.starts_with("> ")));
     assert_eq!(hub.open_code_blocks().len(), 1);
-    assert!(lines.iter().any(|line| line.body.contains("https://example.com/")));
+    assert!(
+        lines
+            .iter()
+            .any(|line| line.body.contains("https://example.com/"))
+    );
 }
 
 fn first_message_after_chat_open(language: InterfaceLanguage) -> String {

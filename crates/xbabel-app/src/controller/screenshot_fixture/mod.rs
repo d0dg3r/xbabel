@@ -30,12 +30,8 @@ impl HubController {
             return;
         };
         let latest = this_morning(now_epoch_secs, &self.hub_time_zone());
-        let fixture = FixtureChat::new(
-            account.id,
-            account.context,
-            self.interface_language,
-            latest,
-        );
+        let fixture =
+            FixtureChat::new(account.id, account.context, self.interface_language, latest);
         self.attach_chat_provider(Box::new(fixture));
     }
 
@@ -61,7 +57,9 @@ impl HubController {
             .find(|provider| provider.account_id() == &account.id)
             .and_then(|provider| {
                 let rows = provider.list_conversations().ok()?;
-                rows.iter().any(|row| row.id == ANNA_CONVERSATION_ID).then_some(())?;
+                rows.iter()
+                    .any(|row| row.id == ANNA_CONVERSATION_ID)
+                    .then_some(())?;
                 let lines = provider.open_stream(ANNA_CONVERSATION_ID).ok()?;
                 Some((rows, lines))
             });

@@ -103,7 +103,8 @@ const GERMAN: FixtureCopy = FixtureCopy {
     see_you: "Perfekt, bis um zehn.",
 };
 
-const IMPORT_FIX: &str = "for row in rows {\n    if row.is_empty() {\n        continue;\n    }\n    import(row)?;\n}";
+const IMPORT_FIX: &str =
+    "for row in rows {\n    if row.is_empty() {\n        continue;\n    }\n    import(row)?;\n}";
 
 fn line(id: &str, body: &str, from_self: bool) -> ChatLine {
     ChatLine {

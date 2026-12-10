@@ -8,6 +8,15 @@ pub(crate) enum ProcessCommand {
     Hub,
 }
 
+/// The system language code from the locale variables, empty when none is set.
+pub(crate) fn system_language_code() -> String {
+    ["LC_ALL", "LC_MESSAGES", "LANG"]
+        .into_iter()
+        .find_map(|key| std::env::var(key).ok())
+        .filter(|value| !value.is_empty())
+        .unwrap_or_default()
+}
+
 /// Install the diagnostic file, stderr mirror, panic hook, and Teams log bridge,
 /// then start Providers. The directory is the one that contains `hub.sqlite`.
 /// A `--check` or `--mcp` failure is an error **DiagnosticEvent** without the foreign text.
