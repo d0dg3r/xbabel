@@ -7,15 +7,16 @@ use xbabel_core::domain::{
 use xbabel_store::{HubStore, SqliteHubStore};
 
 use crate::fixtures::{MATRIX, TEAMS, account, contact_email};
+use crate::language::{SeedLanguage, Tr, tr};
 
 /// Eine **Conversation**-Zeile; `direct` ist der Kontakt-Slug bei einer Direct.
 struct Chat {
     id: &'static str,
     account: &'static str,
     kind: ConversationKind,
-    title: &'static str,
+    title: Tr,
     unread: u32,
-    latest: &'static str,
+    latest: Tr,
     from_self: bool,
     presence: Option<PresenceStatus>,
     direct: Option<&'static str>,
@@ -26,9 +27,12 @@ const CHATS: &[Chat] = &[
         id: "seed-chat-anna",
         account: TEAMS,
         kind: ConversationKind::Direct,
-        title: "Anna Beispiel",
+        title: tr("Anna Beispiel", "Anna Example"),
         unread: 2,
-        latest: "Hast du die Folien für morgen schon gesehen?",
+        latest: tr(
+            "Hast du die Folien für morgen schon gesehen?",
+            "Have you seen the slides for tomorrow yet?",
+        ),
         from_self: false,
         presence: Some(PresenceStatus::Available),
         direct: Some("anna"),
@@ -37,9 +41,9 @@ const CHATS: &[Chat] = &[
         id: "seed-chat-ben",
         account: TEAMS,
         kind: ConversationKind::Direct,
-        title: "Ben Muster",
+        title: tr("Ben Muster", "Ben Sample"),
         unread: 0,
-        latest: "Passt, bis morgen!",
+        latest: tr("Passt, bis morgen!", "Sounds good, see you tomorrow!"),
         from_self: true,
         presence: Some(PresenceStatus::Busy),
         direct: Some("ben"),
@@ -48,9 +52,12 @@ const CHATS: &[Chat] = &[
         id: "seed-chat-clara",
         account: TEAMS,
         kind: ConversationKind::Direct,
-        title: "Clara Exempel",
+        title: tr("Clara Exempel", "Clara Specimen"),
         unread: 0,
-        latest: "Ich bin ab 14 Uhr wieder erreichbar.",
+        latest: tr(
+            "Ich bin ab 14 Uhr wieder erreichbar.",
+            "I'm back from 2 pm.",
+        ),
         from_self: false,
         presence: Some(PresenceStatus::Away),
         direct: Some("clara"),
@@ -59,9 +66,12 @@ const CHATS: &[Chat] = &[
         id: "seed-group-nordlicht",
         account: TEAMS,
         kind: ConversationKind::Group,
-        title: "Projekt Nordlicht",
+        title: tr("Projekt Nordlicht", "Project Northern Lights"),
         unread: 5,
-        latest: "David: Das Protokoll liegt im Ordner.",
+        latest: tr(
+            "David: Das Protokoll liegt im Ordner.",
+            "David: The minutes are in the folder.",
+        ),
         from_self: false,
         presence: None,
         direct: None,
@@ -70,9 +80,9 @@ const CHATS: &[Chat] = &[
         id: "seed-group-nameless",
         account: TEAMS,
         kind: ConversationKind::Group,
-        title: "",
+        title: tr("", ""),
         unread: 1,
-        latest: "Ben: Ich bringe Kaffee mit.",
+        latest: tr("Ben: Ich bringe Kaffee mit.", "Ben: I'll bring coffee."),
         from_self: false,
         presence: None,
         direct: None,
@@ -81,9 +91,12 @@ const CHATS: &[Chat] = &[
         id: "seed-meeting-review",
         account: TEAMS,
         kind: ConversationKind::MeetingChat,
-        title: "Sprint-Review",
+        title: tr("Sprint-Review", "Sprint review"),
         unread: 0,
-        latest: "Danke allen, bis nächste Woche.",
+        latest: tr(
+            "Danke allen, bis nächste Woche.",
+            "Thanks all, see you next week.",
+        ),
         from_self: true,
         presence: None,
         direct: None,
@@ -92,9 +105,12 @@ const CHATS: &[Chat] = &[
         id: "seed-chat-eva",
         account: MATRIX,
         kind: ConversationKind::Direct,
-        title: "Eva Fiktiv",
+        title: tr("Eva Fiktiv", "Eva Fiction"),
         unread: 1,
-        latest: "Kommst du am Sonntag zum Brunch?",
+        latest: tr(
+            "Kommst du am Sonntag zum Brunch?",
+            "Are you coming to brunch on Sunday?",
+        ),
         from_self: false,
         presence: Some(PresenceStatus::Available),
         direct: Some("eva"),
@@ -103,9 +119,12 @@ const CHATS: &[Chat] = &[
         id: "seed-chat-felix",
         account: MATRIX,
         kind: ConversationKind::Direct,
-        title: "Felix Platzhalter",
+        title: tr("Felix Platzhalter", "Felix Placeholder"),
         unread: 0,
-        latest: "Foto vom Ausflug geschickt.",
+        latest: tr(
+            "Foto vom Ausflug geschickt.",
+            "Sent the photo from the trip.",
+        ),
         from_self: false,
         presence: Some(PresenceStatus::Offline),
         direct: Some("felix"),
@@ -114,16 +133,22 @@ const CHATS: &[Chat] = &[
         id: "seed-group-familie",
         account: MATRIX,
         kind: ConversationKind::Group,
-        title: "Familie",
+        title: tr("Familie", "Family"),
         unread: 3,
-        latest: "Greta: Wer bringt den Kuchen?",
+        latest: tr(
+            "Greta: Wer bringt den Kuchen?",
+            "Greta: Who is bringing the cake?",
+        ),
         from_self: false,
         presence: None,
         direct: None,
     },
 ];
 
-pub(crate) fn seed_conversations(store: &mut SqliteHubStore) -> Result<(), String> {
+pub(crate) fn seed_conversations(
+    store: &mut SqliteHubStore,
+    language: SeedLanguage,
+) -> Result<(), String> {
     for chat in CHATS {
         let context = if chat.account == TEAMS {
             ContextKind::Work
@@ -136,12 +161,14 @@ pub(crate) fn seed_conversations(store: &mut SqliteHubStore) -> Result<(), Strin
                 account_id: account(chat.account),
                 context,
                 kind: chat.kind,
-                title: chat.title.into(),
+                title: chat.title.get(language).into(),
                 unread_count: chat.unread,
-                latest_line: chat.latest.into(),
+                latest_line: chat.latest.get(language).into(),
                 latest_from_self: chat.from_self,
                 presence: chat.presence,
-                direct_participant_email: chat.direct.and_then(contact_email),
+                direct_participant_email: chat
+                    .direct
+                    .and_then(|slug| contact_email(slug, language)),
                 direct_participant_id: chat.direct.map(|slug| format!("seed-participant-{slug}")),
             })
             .map_err(|e| format!("conversation: {e}"))?;
@@ -149,34 +176,43 @@ pub(crate) fn seed_conversations(store: &mut SqliteHubStore) -> Result<(), Strin
     Ok(())
 }
 
-pub(crate) fn seed_channels(store: &mut SqliteHubStore) -> Result<(), String> {
+pub(crate) fn seed_channels(
+    store: &mut SqliteHubStore,
+    language: SeedLanguage,
+) -> Result<(), String> {
     for (id, title, unread, latest) in [
         (
             "seed-channel-allgemein",
-            "Allgemein",
+            tr("Allgemein", "General"),
             0,
-            "Willkommen im Team!",
+            tr("Willkommen im Team!", "Welcome to the team!"),
         ),
         (
             "seed-channel-entwicklung",
-            "Entwicklung",
+            tr("Entwicklung", "Development"),
             4,
-            "Build auf main ist wieder grün.",
+            tr(
+                "Build auf main ist wieder grün.",
+                "Build on main is green again.",
+            ),
         ),
         (
             "seed-channel-ankuendigungen",
-            "Ankündigungen",
+            tr("Ankündigungen", "Announcements"),
             1,
-            "Büro am 24.12. geschlossen.",
+            tr(
+                "Büro am 24.12. geschlossen.",
+                "Office closed on 24 December.",
+            ),
         ),
     ] {
         store
             .upsert_channel(&ChannelSummary {
                 id: id.into(),
                 account_id: account(TEAMS),
-                title: title.into(),
+                title: title.get(language).into(),
                 unread_count: unread,
-                latest_line: latest.into(),
+                latest_line: latest.get(language).into(),
                 team_id: None,
                 image: None,
             })

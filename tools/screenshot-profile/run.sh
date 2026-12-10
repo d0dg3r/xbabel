@@ -12,7 +12,8 @@ case "${LANG_CHOICE}" in
   en) LOCALE=en_US.UTF-8; IFACE=English ;;
   *) echo "usage: run.sh [de|en] [extra args]" >&2; exit 2 ;;
 esac
-[[ -f "${HERE}/profile/config/xbabel/config.toml" ]] || "${HERE}/reseed.sh"
+# Leeres Profil: in derselben Sprache seeden (en → englische Inhalte, de → deutsche).
+[[ -f "${HERE}/profile/config/xbabel/config.toml" ]] || "${HERE}/reseed.sh" "${LANG_CHOICE}"
 # InterfaceLanguage fest in die Profil-Konfiguration schreiben (überschreibt die Locale-Erkennung).
 CFG="${HERE}/profile/config/xbabel/config.toml"
 sed -i '/^interface_language = /d' "${CFG}"
