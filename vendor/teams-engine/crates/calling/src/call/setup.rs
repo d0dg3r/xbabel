@@ -38,8 +38,6 @@ pub(super) struct DriveState {
     pub(super) keep_alive_seconds: Option<u64>,
     pub(super) keep_alive_at: Option<Instant>,
     pub(super) outgoing_deadline: Option<Instant>,
-    /// Whether a provisional answer said the network plays the ringback.
-    pub(super) outgoing_ringing: crate::trouter_events::OutgoingRinging,
     pub(super) is_meeting: bool,
     pub(super) is_echo: bool,
     pub(super) echo_watch: EchoWatch,
@@ -351,7 +349,7 @@ pub(super) async fn prepare(
                         .await??;
                     setup_step(control, signaling.join_meeting(&subscribed, &invitation)).await?
                 }
-                _ => setup_step(control, signaling.create_conversation(&invitation)).await?,
+                _ => invite::invite(control, &signaling, &invitation, timeline).await?,
             };
             // People and the Echo test call share outgoing ringback while connecting.
             if spec.is_people() || matches!(spec, CallSpec::Echo) {
@@ -659,7 +657,6 @@ pub(super) async fn prepare(
         keep_alive_seconds,
         keep_alive_at,
         outgoing_deadline,
-        outgoing_ringing: Default::default(),
         is_meeting,
         is_echo,
         echo_watch,

@@ -1510,6 +1510,7 @@ pub(super) async fn on_command(
                 timeline,
             )
             .await;
+            hangup::cancel_pending_invitation(&s.callee_gate, &s.remote, live, timeline).await;
             advance(state, CallSignal::LocalLeave, control);
             return Ok(DriveStep::Stop);
         }

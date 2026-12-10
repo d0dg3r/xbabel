@@ -4,6 +4,7 @@ pub struct CalleeGate {
     failed: usize,
     joined: bool,
     media_connected: bool,
+    mixer: bool,
 }
 
 impl CalleeGate {
@@ -13,6 +14,7 @@ impl CalleeGate {
             failed: 0,
             joined: false,
             media_connected: false,
+            mixer: false,
         }
     }
 
@@ -31,6 +33,23 @@ impl CalleeGate {
     pub fn media_connected(&mut self) -> bool {
         self.media_connected = true;
         !self.is_waiting()
+    }
+
+    /// What a mixer acceptance of the call reports while the callee is still invited.
+    /// A call to a consumer (`8:live:`) callee is answered by a mixer at once; Teams then
+    /// invites the callee, who rings until joining the roster or failing to be added.
+    /// No provisional answer and no `progress` callback come on that path.
+    pub fn mixer_accepted(&mut self) -> Option<crate::control::Progress> {
+        if !self.is_waiting() || self.mixer {
+            return None;
+        }
+        self.mixer = true;
+        Some(crate::control::Progress::Ringing)
+    }
+
+    /// Whether the callee is still only invited to a mixer conversation.
+    pub fn invited_on_mixer(&self) -> bool {
+        self.mixer && self.is_waiting()
     }
 
     pub fn callee_joined(&mut self) -> bool {

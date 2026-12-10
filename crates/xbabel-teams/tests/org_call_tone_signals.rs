@@ -1,5 +1,5 @@
 //! What the Teams Org call mapping tells the **Hub** for its call sounds (ADR-0035):
-//! a network blip stays a connected **Call**, a network ringback is no `Ringing`,
+//! a network blip stays a connected **Call**, a provisional answer rings even with `noRingBack`,
 //! and an ended **Call** says how it ended.
 //! Drives the real engine and the real mapping.
 
@@ -8,7 +8,8 @@ use std::time::Instant;
 use serde_json::json;
 use xbabel_core::{CallEndKind, CallEvent, CallProgress, CallState};
 use xbabel_teams::org_call::map_call_update;
-use xbabel_teams::teams_engine::calling::trouter_events::{self, MediaAnswer, OutgoingRinging};
+use xbabel_teams::teams_engine::calling::callee_gate::CalleeGate;
+use xbabel_teams::teams_engine::calling::trouter_events::{self, MediaAnswer};
 use xbabel_teams::teams_engine::calling::{
     CallSignal, CallState as EngineState, CallUpdate, EndKind, EndReason,
 };
@@ -45,14 +46,19 @@ fn hub_events_for(answer: &MediaAnswer) -> Vec<CallEvent> {
         .collect()
 }
 
-/// Characterization: the engine already withholds `Ringing` here, so this is green on arrival.
+/// `noRingBack` says the network would play the ringback as early media. The engine never
+/// applies a provisional answer's SDP, so no early media reaches the user and the **Hub**
+/// plays its own ringback (bug 2026-12-10: a federated callee rang in silence).
 #[test]
-fn an_engine_provisional_answer_with_no_ring_back_yields_no_ringing() {
+fn an_engine_provisional_answer_with_no_ring_back_yields_ringing() {
     let answer = provisional_answer(json!({"mediaAnswer": {
         "mediaContent": {"blob": "v=0\r\n"},
         "noRingBack": true
     }}));
-    assert!(!hub_events_for(&answer).contains(&CallEvent::Progress(CallProgress::Ringing)));
+    assert_eq!(
+        hub_events_for(&answer),
+        vec![CallEvent::Progress(CallProgress::Ringing)]
+    );
 }
 
 #[test]
@@ -80,15 +86,14 @@ fn progress_callback(status: &str) -> trouter_events::ProgressStatus {
 }
 
 #[test]
-fn a_ringing_progress_after_a_no_ring_back_answer_yields_no_ringing() {
-    let mut ringing = OutgoingRinging::default();
+fn a_ringing_progress_after_a_no_ring_back_answer_yields_ringing() {
     let answer = provisional_answer(json!({"mediaAnswer": {
         "mediaContent": {"blob": "v=0\r\n"},
         "noRingBack": true
     }}));
     let progress = [
-        ringing.provisional_answer(&answer),
-        ringing.progress(&progress_callback("ringing")),
+        answer.ring_progress(),
+        trouter_events::outgoing_progress(&progress_callback("ringing")),
     ];
     let events: Vec<CallEvent> = progress
         .into_iter()
@@ -96,7 +101,27 @@ fn a_ringing_progress_after_a_no_ring_back_answer_yields_no_ringing() {
         .map(CallUpdate::Progress)
         .flat_map(map_call_update)
         .collect();
-    assert!(!events.contains(&CallEvent::Progress(CallProgress::Ringing)));
+    assert_eq!(
+        events,
+        vec![
+            CallEvent::Progress(CallProgress::Ringing),
+            CallEvent::Progress(CallProgress::Ringing)
+        ]
+    );
+}
+
+/// An Org call to a consumer (`8:live:`) callee: Teams answers from a mixer at once and
+/// only then invites the callee, who rings until joining the roster (live 2026-12-10).
+#[test]
+fn a_mixer_acceptance_while_the_callee_is_still_invited_yields_ringing() {
+    let mut gate = CalleeGate::new(1);
+    let events: Vec<CallEvent> = gate
+        .mixer_accepted()
+        .map(CallUpdate::Progress)
+        .into_iter()
+        .flat_map(map_call_update)
+        .collect();
+    assert_eq!(events, vec![CallEvent::Progress(CallProgress::Ringing)]);
 }
 
 /// What the Teams Org call mapping sends the **Hub** when the engine ends a **Call** for `reason`.
