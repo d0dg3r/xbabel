@@ -1,5 +1,6 @@
 #!/usr/bin/env bash
-# Zweck: Mechanische Agent-/Review-Guardrails (Glossary-_Avoid_-IDs, fette Multi-Verhalten-Tests).
+# Zweck: Mechanische Agent-/Review-Guardrails (Glossary-_Avoid_-IDs, fette Multi-Verhalten-Tests,
+#        E-Mail-Adressen nur auf erfundenen Domains).
 # Aufruf: ./scripts/check-agent-guardrails.sh
 # Kontext: Ergänzt CODING_STANDARDS.md / GLOSSARY.md; läuft in CI neben dem Qualitätsgate.
 # Scope: absichtlich eng — fängt die teams-library-provider-Review-Regressionen, nicht die
@@ -27,6 +28,8 @@ source "$ROOT/scripts/lib/visible-copy.sh"
 source "$ROOT/scripts/lib/catalog-copy.sh"
 # shellcheck source=scripts/lib/dev-fixtures-off.sh
 source "$ROOT/scripts/lib/dev-fixtures-off.sh"
+# shellcheck source=scripts/lib/email-guard.sh
+source "$ROOT/scripts/lib/email-guard.sh"
 
 # Eigenes Temp-Verzeichnis pro Lauf: parallele Läufe (zwei Worktrees) teilen keine Dateien.
 GUARD_TMP="$(mktemp -d "${TMPDIR:-/tmp}/xbabel-guard.XXXXXX")"
@@ -180,6 +183,21 @@ if [[ -s "$GUARD_TMP"/dev-fixtures.txt ]]; then
   echo "A release build or the default build turns on the dev fixtures (screenshot-fixtures):" >&2
   cat "$GUARD_TMP"/dev-fixtures.txt >&2
   fail=1
+fi
+
+echo "[guardrails] e-mail addresses only on made-up domains (ADR-0037)"
+# example.com/.org/.net, GitHub-Noreply und die Allowlist; vendor/ zählt mit, Binärdateien nicht.
+EMAIL_ALLOW="$ROOT/scripts/guard-allowlists/emails.txt"
+if [[ ! -f "$EMAIL_ALLOW" ]]; then
+  echo "Missing $EMAIL_ALLOW" >&2
+  fail=1
+else
+  email_guard_hits "$ROOT" "$EMAIL_ALLOW" >"$GUARD_TMP"/emails.txt
+  if [[ -s "$GUARD_TMP"/emails.txt ]]; then
+    echo "E-mail address on a real domain (use example.com, or allowlist it with a reason in $EMAIL_ALLOW):" >&2
+    cat "$GUARD_TMP"/emails.txt >&2
+    fail=1
+  fi
 fi
 
 echo "[guardrails] clone-only Teams Engine (no sibling checkout instructions)"

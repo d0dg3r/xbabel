@@ -56,7 +56,7 @@ fn resolve_avatar_source_falls_back_to_monogram_when_missing_or_empty() {
 
 #[test]
 fn monogram_extracts_initials_with_fallback() {
-    assert_eq!(monogram("Jo Example"), "JM");
+    assert_eq!(monogram("Jo Example"), "JE");
     assert_eq!(monogram("  Ada   Lovelace Byron "), "AL");
     assert_eq!(monogram("Ada"), "AD");
     assert_eq!(monogram("a"), "A");

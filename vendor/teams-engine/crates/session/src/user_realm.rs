@@ -75,8 +75,7 @@ mod tests {
 
     #[test]
     fn managed_tenant_is_work() {
-        let body =
-            r#"{"NameSpaceType":"Managed","Login":"a@contoso.example.com","DomainName":"contoso.com"}"#;
+        let body = r#"{"NameSpaceType":"Managed","Login":"a@contoso.example.com","DomainName":"contoso.com"}"#;
         assert_eq!(classify_realm_json(body), RealmKind::Work);
     }
 

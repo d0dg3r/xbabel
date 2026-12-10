@@ -234,7 +234,7 @@ impl XbabelHubView {
                 } else {
                     match view {
                         CalendarView::Day => self
-                            .render_day_columns(&events, selected_id.as_deref(), cx)
+                            .render_time_grid(&[self.hub.anchor_date()], selected_id.as_deref(), cx)
                             .into_any_element(),
                         CalendarView::Week => self
                             .render_week_grid(selected_id.as_deref(), cx)

@@ -6,11 +6,11 @@
 
 **Touches:** `crates/xbabel-app/src/surface/calendar_time_grid.rs` (new), `crates/xbabel-app/src/surface/mod.rs`, `crates/xbabel-app/src/surface/tests/`, `crates/xbabel-app/src/ui_calendar/week.rs`
 
-**Status:** ready-for-agent
+**Status:** done
 
-- [ ] Surface tests: minute → y at text size factors 1.0 and 1.25; an event of 5 minutes gets 15 minutes of height.
-- [ ] Surface tests: an event from 23:00 to 01:00 gives two parts on two days with the same **UnifiedEvent** id.
-- [ ] Surface tests: on the spring and autumn daylight-saving days in Europe/Zurich, a 09:00 event sits at the same y as on a normal day and the grid still has 24 hour rows.
-- [ ] Surface tests: opening offset is 07:00 with no early event, 30 minutes before a 05:00 event, and puts «now» in the upper third when today is in view.
-- [ ] `ui_calendar/week.rs` draws 00–24 from the new module, scrolls inside itself, and reads no wall clock (`controller-wall-clock` guardrail stays green).
-- [ ] A card under 30 minutes renders time and title on one line in `ui_calendar/week.rs`.
+- [x] Surface tests: minute → y at text size factors 1.0 and 1.25; an event of 5 minutes gets 15 minutes of height.
+- [x] Surface tests: an event from 23:00 to 01:00 gives two parts on two days with the same **UnifiedEvent** id.
+- [x] Surface tests: on the spring and autumn daylight-saving days in Europe/Zurich, a 09:00 event sits at the same y as on a normal day and the grid still has 24 hour rows.
+- [x] Surface tests: opening offset is 07:00 with no early event, 30 minutes before a 05:00 event, and puts «now» in the upper third when today is in view.
+- [x] `ui_calendar/week.rs` draws 00–24 from the new module, scrolls inside itself, and reads no wall clock (`controller-wall-clock` guardrail stays green).
+- [x] A card under 30 minutes renders time and title on one line in `ui_calendar/week.rs`.

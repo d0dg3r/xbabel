@@ -173,8 +173,17 @@ fn code_block_card_el(
 }
 
 fn hub_civil_today(hub: &HubController) -> NaiveDate {
-    let zone: chrono_tz::Tz = hub.hub_time_zone().parse().unwrap_or(chrono_tz::UTC);
-    Utc::now().with_timezone(&zone).date_naive()
+    hub_clock_now().with_timezone(&hub_zone(hub)).date_naive()
+}
+
+/// The Hub's time zone; an unknown name falls back to UTC.
+fn hub_zone(hub: &HubController) -> chrono_tz::Tz {
+    hub.hub_time_zone().parse().unwrap_or(chrono_tz::UTC)
+}
+
+/// The one wall-clock read of the calendar views; geometry gets «now» from here.
+fn hub_clock_now() -> DateTime<Utc> {
+    Utc::now()
 }
 
 fn calendar_grid_column_min_w() -> gpui::Pixels {
@@ -214,13 +223,4 @@ fn format_event_time(hub: &HubController, ev: &UnifiedEvent) -> String {
         .map(|dt| dt.with_timezone(&Local).format("%H:%M").to_string())
         .unwrap_or_else(|| ev.end_epoch_secs.to_string());
     format!("{start}–{end}")
-}
-
-fn format_short_time(ev: &UnifiedEvent, all_day: &str) -> String {
-    if ev.all_day_date.is_some() {
-        return all_day.to_string();
-    }
-    DateTime::from_timestamp(ev.start_epoch_secs, 0)
-        .map(|dt| dt.with_timezone(&Local).format("%H:%M").to_string())
-        .unwrap_or_else(|| ev.start_epoch_secs.to_string())
 }
