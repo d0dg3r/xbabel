@@ -67,5 +67,6 @@ Current specs:
 - [README Screenshots](readme-screenshots/spec.md) (`ready-for-agent`)
 - [Public Release](public-release/spec.md) (`ready-for-agent`)
 - [Calendar Grid](calendar-grid/spec.md) (`ready-for-agent`)
+- [Call Frame Budget](call-frame-budget/spec.md) (`ready-for-agent`)
 
 See [docs/agents/issue-tracker.md](../agents/issue-tracker.md) for status conventions.
