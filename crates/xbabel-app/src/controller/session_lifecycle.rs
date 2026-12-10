@@ -1026,7 +1026,7 @@ impl HubController {
         if remembered != SteadyTeamsWindow::Windowless {
             return;
         }
-        let _ = self.relaunch_teams(account_id, TeamsLaunchMode::Headless, None);
+        let _ = self.begin_teams_restart(account_id, TeamsLaunchMode::Headless, None);
     }
 
     /// A Teams meeting shows this Account's one Session on the meeting URL.

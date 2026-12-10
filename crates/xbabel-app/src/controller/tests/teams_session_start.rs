@@ -414,3 +414,19 @@ fn a_teams_org_call_returns_while_its_window_starts_and_the_window_arrives_on_a_
     fixture.tick_until_running(&org, TeamsLaunchMode::Visible);
     assert_eq!(fixture.hub.session_use(&org), SessionUse::InCall);
 }
+
+#[test]
+fn ending_a_teams_org_call_returns_while_the_windowless_session_starts() {
+    let mut fixture = ThreeAccountHub::new();
+    let org = fixture.org_ready_to_call();
+    fixture.hub.place_call("ada").expect("call");
+    fixture.release(&org);
+    fixture.tick_until_running(&org, TeamsLaunchMode::Visible);
+
+    let started = Instant::now();
+    fixture.hub.hangup_call(&org).expect("hangup");
+
+    assert!(started.elapsed() < Duration::from_secs(1));
+    fixture.release(&org);
+    fixture.tick_until_running(&org, TeamsLaunchMode::Headless);
+}
