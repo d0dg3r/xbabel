@@ -89,4 +89,9 @@ expect_refusal "$tmp/inside.log" "$tmp/out-inside" "$SCRIPT" "$src/replacements.
 grep -q "inside the source repository" "$tmp/inside.log" || fail "refusal line does not name the cause"
 rm "$src/replacements.txt"
 
+# --- Fehlendes git-filter-repo: eine klare Zeile, Exit != 0, kein Ziel ---
+expect_refusal "$tmp/missing.log" "$tmp/out-missing" \
+  env XBABEL_GIT_FILTER_REPO="$tmp/no-such-git-filter-repo" "$SCRIPT" "$list" "$src" "$tmp/out-missing"
+grep -q "git-filter-repo" "$tmp/missing.log" || fail "refusal line does not name git-filter-repo"
+
 echo "[test-rewrite-history] OK"

@@ -8,6 +8,7 @@
 # Kontext: Arbeitet nur auf einem frischen Bare-Klon von `main` im Zielverzeichnis;
 #   das Quell-Repository und sein Checkout bleiben unverändert. Pushen gehört nicht hierher.
 #   Die Liste liegt ausserhalb des Repos und wird nie ausgegeben.
+#   XBABEL_GIT_FILTER_REPO überschreibt den Befehl git-filter-repo (nur für den Test).
 set -euo pipefail
 
 export PATH="/usr/bin:/bin:/usr/local/bin:/usr/sbin:/sbin:${PATH:-}"
@@ -16,6 +17,11 @@ NOREPLY_NAME="d0dg3r"
 NOREPLY_EMAIL="5613114+d0dg3r@users.noreply.github.com"
 
 die() { echo "rewrite-history: $*" >&2; exit 1; }
+
+# git-filter-repo ist eine Abhängigkeit (docs/setup/release.md). Für Tests überschreibbar.
+filter_repo="${XBABEL_GIT_FILTER_REPO:-git-filter-repo}"
+command -v "$filter_repo" >/dev/null 2>&1 \
+  || die "git-filter-repo not found; install it first (Arch: pacman -S git-filter-repo)"
 
 [[ $# -eq 3 ]] || die "usage: rewrite-history.sh <replacements> <source-repo> <target-dir>"
 list="$1" source="$2" target="$3"
@@ -46,7 +52,7 @@ git -C "$target" log --all --format='%an <%ae>%n%cn <%ce>' | sort -u |
   done >"$mailmap"
 
 # --- Umschreiben ---
-git -C "$target" filter-repo --force --quiet --replace-text "$list" --mailmap "$mailmap"
+(cd "$target" && "$filter_repo" --force --quiet --replace-text "$list" --mailmap "$mailmap")
 
 # --- Prüfung: keine linke Seite der Liste darf übrig sein ---
 # Nur Zeilennummern melden, nie den Inhalt der Liste.
