@@ -17,7 +17,7 @@ xbabel_cargo_lock quality-gate
 # (z. B. deep_filter) werden als Path-Dependency automatisch Workspace-Member;
 # `cargo fmt --all` würde sie umformatieren. Darum -p pro eigenem Paket.
 FMT_ARGS=()
-for manifest in crates/*/Cargo.toml vendor/teams-engine/crates/*/Cargo.toml; do
+for manifest in crates/*/Cargo.toml vendor/teams-engine/crates/*/Cargo.toml tools/*/seeder/Cargo.toml; do
   FMT_ARGS+=(-p "$(sed -n 's/^name *= *"\(.*\)"$/\1/p' "$manifest" | head -n 1)")
 done
 echo "[quality-gate] cargo fmt --check (eigene Pakete, ohne vendor/teams-engine/vendor)"
