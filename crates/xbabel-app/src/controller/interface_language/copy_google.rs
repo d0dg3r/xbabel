@@ -528,4 +528,12 @@ impl HubController {
             InterfaceLanguage::English => "Connect address book",
         }
     }
+
+    /// Name of the Google People **AddressBookSource** «Adressbuch verbinden» creates.
+    pub fn settings_google_contacts_source_name(&self) -> &'static str {
+        match self.interface_language {
+            InterfaceLanguage::German => "Google Kontakte",
+            InterfaceLanguage::English => "Google contacts",
+        }
+    }
 }

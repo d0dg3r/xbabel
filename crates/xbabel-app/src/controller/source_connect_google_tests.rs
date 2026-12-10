@@ -70,3 +70,56 @@ fn a_google_grant_that_covers_contacts_creates_the_source_now() {
         Some(SourceConnectStep::CreateNow)
     );
 }
+
+#[test]
+fn a_google_account_without_google_contacts_offers_them() {
+    let (hub, account_id) = google_hub(&[]);
+    assert_eq!(
+        hub.source_connect_offers(&account_id),
+        vec![SourceConnectKind::GoogleContacts]
+    );
+}
+
+/// What the shell hands back after Google granted contacts on top of the calendar.
+fn contacts_granted() -> Result<GoogleConsentGrant, String> {
+    Ok(GoogleConsentGrant {
+        refresh_token: "1//contacts-refresh".into(),
+        scopes: vec![
+            GOOGLE_CALENDAR_SCOPE.to_string(),
+            GOOGLE_CONTACTS_SCOPE.to_string(),
+        ],
+        granted_at_epoch_secs: 1_765_100_000,
+    })
+}
+
+/// The one Google People **AddressBookSource** of the **Account**.
+fn google_people_source(hub: &HubController, account_id: &AccountId) -> AddressBookSourceConfig {
+    let sources: Vec<_> = hub
+        .config()
+        .address_book_sources
+        .iter()
+        .filter(|source| &source.account_id == account_id)
+        .cloned()
+        .collect();
+    assert_eq!(sources.len(), 1, "one AddressBookSource on the Account");
+    sources[0].clone()
+}
+
+#[test]
+fn a_successful_consent_creates_switched_on_google_contacts_in_the_account_context() {
+    let (mut hub, account_id) = google_hub(&[GOOGLE_CALENDAR_SCOPE]);
+    hub.resolve_interface_language("de");
+
+    hub.finish_source_connect_consent(
+        &account_id,
+        SourceConnectKind::GoogleContacts,
+        contacts_granted(),
+    )
+    .expect("connect");
+
+    let source = google_people_source(&hub, &account_id);
+    assert_eq!(source.kind, AddressBookSourceKind::GooglePeople);
+    assert!(source.enabled);
+    assert_eq!(source.context, ContextKind::Work);
+    assert_eq!(source.name, "Google Kontakte");
+}
