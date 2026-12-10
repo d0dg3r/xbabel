@@ -206,6 +206,7 @@ pub(super) mod tests {
             "personen-form",
             "personen-hint",
             "drafts-preview",
+            "palette",
             "settings-devices",
             "settings-accounts",
             "settings-notifications",

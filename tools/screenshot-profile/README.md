@@ -62,6 +62,7 @@ variable is a normal start. An unknown name is ignored and logged once on stderr
 | `personen-form` | Personen with `UserPlus` open (the form while an address book is on) |
 | `personen-hint` | Personen with `UserPlus` open (the hint needs both address books off, see below) |
 | `drafts-preview` | Drafts with the first draft selected in the preview |
+| `palette` | Command palette open with the query «Anna» and its hits |
 | `settings-accounts` | Settings → Accounts |
 | `settings-devices` | Settings → Geräte / Devices |
 | `settings-notifications` | Settings → Benachrichtigungen / Notifications |
