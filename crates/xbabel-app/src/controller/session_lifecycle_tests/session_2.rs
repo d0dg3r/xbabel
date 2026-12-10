@@ -427,6 +427,7 @@ fn the_chats_and_calls_start_control_opens_the_window() {
     assert!(hub.chats_and_calls_offer_start_control(&account_id));
 
     hub.open_teams_window_from_chats_or_calls(&account_id);
+    hub.finish_teams_session_starts();
 
     let commands = spawn.commands();
     assert_eq!(commands.len(), 2, "the start control opens the window");
@@ -612,6 +613,7 @@ fn stop_ends_the_settings_choice_so_sign_in_can_return_windowless() {
     hub.open_teams_window_from_settings(&account_id);
     hub.stop_teams_account(&account_id);
     hub.open_teams_window_from_chats_or_calls(&account_id);
+    hub.finish_teams_session_starts();
 
     *status.lock().expect("probe status") = TeamsProbeStatus::NeedsSignIn;
     hub.apply_teams_session_probe(&account_id);

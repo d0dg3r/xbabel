@@ -837,31 +837,6 @@ impl HubController {
         )
     }
 
-    /// One Chromium per Account. `entry_url` is the meeting URL while a MeetingStage borrows it.
-    fn relaunch_teams(
-        &mut self,
-        account_id: &AccountId,
-        mode: TeamsLaunchMode,
-        entry_url: Option<&str>,
-    ) -> Result<u16, ProviderError> {
-        let spec = self
-            .teams_session_specs()
-            .into_iter()
-            .find(|spec| &spec.account_id == account_id)
-            .ok_or_else(|| ProviderError::new(self.settings_teams_account_missing()))?;
-        let missing_session = self.settings_teams_session_missing();
-        let teams = self
-            .teams_runtime
-            .as_mut()
-            .ok_or_else(|| ProviderError::new(missing_session))?;
-        let port = match entry_url {
-            Some(url) => teams.start_session_at(&spec, mode, url)?,
-            None => teams.start_session(&spec, mode)?,
-        };
-        self.note_live_session(account_id.clone(), port);
-        Ok(port)
-    }
-
     fn remember_window(&mut self, account_id: &AccountId, window: TeamsWindow) {
         if steady_window(window) == SteadyTeamsWindow::Windowless
             && matches!(window, TeamsWindow::Steady(_))
@@ -1098,7 +1073,7 @@ impl HubController {
         if !self.chats_and_calls_offer_start_control(account_id) {
             return;
         }
-        let _ = self.relaunch_teams(account_id, TeamsLaunchMode::Visible, None);
+        let _ = self.begin_teams_restart(account_id, TeamsLaunchMode::Visible, None);
     }
 
     pub(crate) fn chats_and_calls_offer_start_control(&self, account_id: &AccountId) -> bool {
