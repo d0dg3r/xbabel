@@ -160,7 +160,12 @@ fn the_larger_hub_text_size_needs_a_taller_card_for_two_lines() {
     let monday = day(2026, 6, 15);
     let shorter = timed("shorter", at(monday, 10, 0), at(monday, 10, 45));
     let longer = timed("longer", at(monday, 11, 0), at(monday, 11, 50));
-    let layout = grid(&[monday], &[shorter, longer], at(day(2026, 1, 1), 12, 0), 1.25);
+    let layout = grid(
+        &[monday],
+        &[shorter, longer],
+        at(day(2026, 1, 1), 12, 0),
+        1.25,
+    );
     let lines: Vec<(&str, bool)> = layout
         .parts
         .iter()
