@@ -4,7 +4,7 @@
 
 **Blocked by:** None (can start immediately)
 
-**Status:** ready-for-human
+**Status:** done
 
 - [x] Provider: a refresh posts one `getpresence` with the **Participant** MRIs of the visible Personal 1:1 **Conversation**s plus the own MRI; the body carries no token or cookie.
 - [x] Provider: `presence_for_participant` maps `availability` `Available` and `Busy` from a canned answer; an unknown value maps to Offline; a **Participant** missing from the answer stays an error, not Available.
@@ -17,7 +17,7 @@
 - [x] Provider: a bare objectId (an Org peer the **Hub** keys without `8:orgid:`) is asked as `8:orgid:<guid>`, and the answer is filed under that objectId. (`an_org_peer_objectid_is_asked_as_its_orgid_mri`, `an_org_peer_answer_is_filed_under_the_objectid_the_hub_asked_with`.)
 - [x] **Hub:** a Personal 1:1 row with an Org peer shows its **Presence**. (`controller::chats::tests::personal_presence_read::a_personal_direct_row_with_an_org_peer_shows_its_presence`.)
 - [x] Provider: the `getpresence` request carries `x-ms-client-consumer-type: teams4life` and `x-ms-client-type: cdlworker`, and still no auth, cookie or token header. (`getpresence_carries_the_consumer_client_type_headers`; `a_presence_refresh_posts_one_getpresence_with_the_participants_and_the_own_mri` now forbids those header names instead of any header.)
-- [ ] **Manual (re-check):** with the Personal 1:1 open in the Hub for a few minutes, DevTools on the Personal page shows `getpresence` at most about once a minute, no body entry without `8:`, no run of 400 answers, and the Org peer's row (the phone's Org account) shows its **Presence**. The result is noted under `## Comments`.
+- [x] **Manual (re-check):** with the Personal 1:1 open in the Hub for a few minutes, DevTools on the Personal page shows `getpresence` at most about once a minute, no body entry without `8:`, no run of 400 answers, and the Org peer's row (the phone's Org account) shows its **Presence**. The result is noted under `## Comments`.
 
 ## Comments
 
@@ -37,3 +37,4 @@
   - Red before green: `an_org_peer_objectid_is_asked_as_its_orgid_mri` (left body `[{"mri": "8:live:joe"}]`, right `[{"mri": "8:orgid:3f2c…"}, {"mri": "8:live:joe"}]`); `an_org_peer_answer_is_filed_under_the_objectid_the_hub_asked_with` (left `None`, right `Some(("3f2c…", Available))`). `a_personal_direct_row_with_an_org_peer_shows_its_presence` (**Hub**) was written after the Provider slices and was green at once; its red was taken with the `8:orgid:` mapping switched off in `presence_mri`: left `None`, right `Some(Available)`.
 - 2026-12-10 ~19:30 (live bug, headers): with the bodies fixed (`8:orgid:` and `8:live:` MRIs), every xbabel `POST https://teams.live.com/ups/global/v1/presence/getpresence/` still got HTTP 400 `{"message": "Unexpected Network for Consumer client. Consumer client type header must not be empty. Network:Teams"}`. xbabel sent only `Content-Type: application/json`. The Teams web page's own `getpresence` (200) carries these non-secret headers: `x-ms-client-consumer-type: teams4life`, `x-ms-client-type: cdlworker`, `x-ms-client-version: 1415/26110101445`, `x-ms-client-caller: presence-sync-strategy:onInterval`, `behavioroverride: redirectAs404`, `content-type: application/json`. Fix: `fetch_personal_presence` sets `x-ms-client-consumer-type: teams4life` and `x-ms-client-type: cdlworker` on the request (the page fetch forwards request headers); version, caller and behavioroverride are left out unless a later answer asks for them. The no-secret assertion in `a_presence_refresh_posts_one_getpresence_with_the_participants_and_the_own_mri` changed from «no headers» to «no header whose name contains authorization, cookie, token or skype».
   - Red before green: `getpresence_carries_the_consumer_client_type_headers` (left `(None, None)`, right `(Some("teams4life"), Some("cdlworker"))`).
+- 2026-12-10 ~20:00 (manual re-check, build with the consumer headers): a one-minute capture on xbabel's Personal page saw every `getpresence` answered 200, including xbabel's own posts with only the Org peer's `8:orgid:` MRI; no 400. With the Personal 1:1 open, the Org peer's row showed its **Presence**, and a change on the phone reached xbabel. The user reported «ja hat sich geändert». Status `done`.

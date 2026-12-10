@@ -1,6 +1,6 @@
 # Feature Spec: Teams Personal Presence and Read
 
-**Status:** ready-for-human (2026-12-10: both tickets passed the manual check; ticket 01 reopened the same evening for the live `getpresence` bug, a non-MRI id in the body and a retry every tick, fixed, manual re-check open)
+**Status:** done (2026-12-10: both tickets passed the manual check; ticket 01's live `getpresence` bug, non-MRI ids, a retry every tick and missing consumer client headers, was fixed and passed the re-check the same evening)
 
 ## Problem Statement
 
