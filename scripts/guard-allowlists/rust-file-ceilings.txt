@@ -7,7 +7,7 @@ crates/xbabel-app/src/controller/call.rs 1399
 crates/xbabel-app/src/controller/call_cockpit.rs 1784
 crates/xbabel-app/src/controller/catalog_calendar.rs 1316
 crates/xbabel-app/src/controller/people.rs 1601
-crates/xbabel-app/src/controller/settings_accounts.rs 1790
+crates/xbabel-app/src/controller/settings_accounts.rs 1672
 crates/xbabel-app/src/main.rs 2152
 crates/xbabel-teams/src/org_call.rs 1574
 crates/xbabel-teams/src/org_chat/mod.rs 1279

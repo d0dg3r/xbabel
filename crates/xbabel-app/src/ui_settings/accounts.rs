@@ -383,10 +383,7 @@ impl XbabelHubView {
                                             .font_weight(FontWeight(f32::from(meta.weight)))
                                             .text_size(px(f32::from(meta.size_px)))
                                             .text_color(Self::settings_rgba(meta.color))
-                                            .child(format!(
-                                                "{} · {}",
-                                                detail.provider_kind_label, detail.identity
-                                            )),
+                                            .child(detail.subtitle()),
                                     ),
                             ),
                     ),
