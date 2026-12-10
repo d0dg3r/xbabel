@@ -6,6 +6,7 @@ use xbabel_slack::slack_secret_key;
 use xbabel_talk::talk_secret_key;
 
 mod capabilities;
+mod error_sentence;
 mod identity_line;
 mod reauthentication;
 pub(crate) use capabilities::{AccountCapability, capability_labels};
@@ -995,48 +996,6 @@ impl HubController {
             self.toggle_address_book_source(&source_id, enabled)?;
         }
         Ok(())
-    }
-
-    fn error_banner_for_account(&self, account_id: &AccountId) -> Option<String> {
-        let owns_source = |source_id: &str| {
-            self.config
-                .calendar_sources
-                .iter()
-                .any(|source| source.id == source_id && &source.account_id == account_id)
-                || self
-                    .config
-                    .mail_sources
-                    .iter()
-                    .any(|source| source.id == source_id && &source.account_id == account_id)
-                || self
-                    .config
-                    .address_book_sources
-                    .iter()
-                    .any(|source| source.id == source_id && &source.account_id == account_id)
-        };
-        if let Some(error) = self
-            .last_sync_errors
-            .iter()
-            .find(|error| owns_source(&error.source_id))
-        {
-            return Some(self.sync_error_shown_line(error));
-        }
-        if let Some(message) = self.teams_start_errors.get(account_id) {
-            return Some(self.settings_shown_message(message));
-        }
-        let teams_needs_auth = matches!(
-            self.observed_health.get(account_id),
-            Some(SessionHealth::NeedsSignIn)
-        ) || matches!(
-            self.teams_probe_status.get(account_id),
-            Some(session_lifecycle::TeamsProbeStatus::NeedsSignIn)
-        );
-        if teams_needs_auth {
-            return Some(
-                self.settings_shown_message(self.settings_account_sync_failed_cache_available()),
-            );
-        }
-        None
     }
 
     fn calendar_rows_for_account(&self, account_id: &AccountId) -> Vec<SettingsAccountCalendarRow> {

@@ -25,6 +25,12 @@ impl HubController {
             (StatusErrorKind::SignInNeeded, InterfaceLanguage::English) => {
                 format!("{provider} needs you to sign in again. Chats already loaded stay visible.")
             }
+            (StatusErrorKind::SessionFailed, InterfaceLanguage::German) => format!(
+                "Die Sitzung von {provider} meldet einen Fehler. Öffne das Fenster oder melde dich neu an."
+            ),
+            (StatusErrorKind::SessionFailed, InterfaceLanguage::English) => format!(
+                "The {provider} session reported an error. Open the window or sign in again."
+            ),
         }
     }
 }

@@ -13,6 +13,8 @@ pub enum StatusErrorKind {
     InboxFailed,
     /// The Teams page is gone or holds no fresh token: only a new sign-in helps.
     SignInNeeded,
+    /// The Teams page or **Session** failed for another reason: open the window or sign in again.
+    SessionFailed,
 }
 
 /// Which **Account** each status error came from.
@@ -82,7 +84,10 @@ impl HubController {
     }
 
     /// The **Provider** in plain words: both Teams kinds read «Teams».
-    fn status_error_provider(&self, account_id: Option<&AccountId>) -> String {
+    pub(in crate::controller) fn status_error_provider(
+        &self,
+        account_id: Option<&AccountId>,
+    ) -> String {
         let Some(account_id) = account_id else {
             return "Teams".to_string();
         };
