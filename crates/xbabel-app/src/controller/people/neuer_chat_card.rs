@@ -314,6 +314,26 @@ mod tests {
     }
 
     #[test]
+    fn new_chat_card_marks_a_person_without_a_chat_route_as_no_chat_account_in_english() {
+        let mut hub = hub_with_ada_reachable_and_cam_without_a_chat_route();
+        hub.set_interface_language(InterfaceLanguage::English)
+            .expect("english");
+
+        let cam = card_line(&hub, "Cam");
+
+        assert_eq!(cam.unavailable_reason, Some("no chat account"));
+    }
+
+    #[test]
+    fn new_chat_card_leaves_a_person_with_a_chat_route_available() {
+        let hub = hub_with_ada_reachable_and_cam_without_a_chat_route();
+
+        let ada = card_line(&hub, "Ada");
+
+        assert_eq!(ada.unavailable_reason, None);
+    }
+
+    #[test]
     fn opening_the_new_chat_card_keeps_the_visible_conversation_rows() {
         let mut hub = hub_with_one_direct_and_nia_in_the_directory();
         let rows_before = hub.chat_list_rows();
