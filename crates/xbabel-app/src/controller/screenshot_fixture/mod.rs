@@ -47,7 +47,11 @@ impl HubController {
                 return;
             };
             let streaming = std::sync::Arc::new(std::sync::atomic::AtomicBool::new(false));
-            call_load::start(account.id.clone(), sender, std::sync::Arc::clone(&streaming));
+            call_load::start(
+                account.id.clone(),
+                sender,
+                std::sync::Arc::clone(&streaming),
+            );
             FixtureCall::with_load(account.id.clone(), streaming)
         } else {
             FixtureCall::new(account.id.clone())

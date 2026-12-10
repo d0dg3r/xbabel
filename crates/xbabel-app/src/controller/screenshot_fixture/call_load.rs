@@ -78,7 +78,11 @@ pub(super) fn start(
                 .iter()
                 .enumerate()
                 .map(|(i, (id, _))| {
-                    Stream::new(VideoKey::Participant((*id).into()), CAMERA_SIZE, 80 * i as u8)
+                    Stream::new(
+                        VideoKey::Participant((*id).into()),
+                        CAMERA_SIZE,
+                        80 * i as u8,
+                    )
                 })
                 .collect();
             streams.push(Stream::new(VideoKey::Screen, SCREEN_SIZE, 240));
