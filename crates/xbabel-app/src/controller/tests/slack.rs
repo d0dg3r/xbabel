@@ -19,7 +19,7 @@ fn set_slack_account_enabled_toggles_without_wiping_token() {
         .add_slack_account(
             "Homelab Slack",
             "T01234567",
-            "example-org",
+            "example-team",
             "U0ABCDEF",
             "xoxp-keep_me",
             ContextKind::Work,
@@ -60,7 +60,7 @@ fn add_slack_account_stores_token_in_secret_store_and_attaches_live_provider() {
         .add_slack_account(
             "Homelab Slack",
             "T01234567",
-            "example-org",
+            "example-team",
             "U0ABCDEF",
             "xoxp-slack-user-token-secret",
             ContextKind::Work,
@@ -73,7 +73,7 @@ fn add_slack_account_stores_token_in_secret_store_and_attaches_live_provider() {
     assert_eq!(reloaded.slack_accounts.len(), 1);
     assert_eq!(reloaded.slack_accounts[0].id, account_key);
     assert_eq!(reloaded.slack_accounts[0].team_id, "T01234567");
-    assert_eq!(reloaded.slack_accounts[0].team_name, "example-org");
+    assert_eq!(reloaded.slack_accounts[0].team_name, "example-team");
     assert_eq!(reloaded.slack_accounts[0].user_id, "U0ABCDEF");
     assert!(reloaded.slack_accounts[0].enabled);
     assert!(
@@ -133,7 +133,7 @@ fn talk_and_slack_conversations_merge_under_context_filter() {
         .add_slack_account(
             "Slack Work",
             "T01234567",
-            "example-org",
+            "example-team",
             "U0ABCDEF",
             "xoxp-token",
             ContextKind::Work,

@@ -533,7 +533,7 @@ fn org_email_search_uses_the_local_part_and_waits_for_a_finished_domain() {
                 user_id: "me-aad-id".into(),
                 tenant_id: "tenant-id".into(),
             },
-            "joe@example-org.n",
+            "joe@example.n",
         ))
         .expect("unfinished domain");
     let partial_asked = partial_requests.lock().unwrap();

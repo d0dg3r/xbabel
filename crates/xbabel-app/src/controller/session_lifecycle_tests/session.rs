@@ -413,7 +413,7 @@ fn slack_matrix_and_talk_attach_without_chromium() {
     hub.add_slack_account(
         "Slack",
         "T01234567",
-        "example-org",
+        "example-team",
         "U0ABCDEF",
         "xoxp-slack-token",
         ContextKind::Work,
