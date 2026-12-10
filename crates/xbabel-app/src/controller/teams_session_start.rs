@@ -47,4 +47,21 @@ impl HubController {
         }
         changed
     }
+
+    /// The **Session** state the Settings **Account** list shows for this Teams **Account**:
+    /// with or without a window, «Teams startet…» while its start is pending, the notice of a
+    /// failed start, or inactive.
+    pub(crate) fn teams_session_state(&self, account_id: &AccountId) -> String {
+        let runtime = self.teams_runtime();
+        match runtime.launch_mode(account_id) {
+            Some(TeamsLaunchMode::Visible) => self.settings_teams_active_with_window().into(),
+            Some(TeamsLaunchMode::Headless) => self.settings_teams_active_without_window().into(),
+            None if runtime.session_start_pending(account_id) => {
+                self.settings_teams_starting().into()
+            }
+            None => self
+                .teams_start_status(account_id)
+                .unwrap_or_else(|| self.settings_teams_inactive().into()),
+        }
+    }
 }

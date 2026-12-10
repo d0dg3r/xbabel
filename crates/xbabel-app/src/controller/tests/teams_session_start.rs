@@ -207,3 +207,35 @@ fn each_released_teams_account_goes_live_on_the_tick_in_any_order() {
 
     assert_eq!(fixture.bridge.attached(), vec![third, first, second]);
 }
+
+#[test]
+fn a_pending_teams_account_shows_teams_starting_until_its_start_is_taken() {
+    let mut fixture = ThreeAccountHub::new();
+    fixture.hub.open_hub(HubOpenMode::Interactive);
+    let account_id = fixture.accounts[0].clone();
+    fixture
+        .hub
+        .set_interface_language(InterfaceLanguage::German)
+        .expect("german");
+    assert_eq!(fixture.hub.teams_session_state(&account_id), "Teams startet…");
+    fixture
+        .hub
+        .set_interface_language(InterfaceLanguage::English)
+        .expect("english");
+    assert_eq!(
+        fixture.hub.teams_session_state(&account_id),
+        "Teams is starting…"
+    );
+
+    fixture.release(&account_id);
+    fixture.tick_until_live(&account_id);
+    fixture
+        .hub
+        .set_interface_language(InterfaceLanguage::German)
+        .expect("german");
+
+    assert_eq!(
+        fixture.hub.teams_session_state(&account_id),
+        "Aktiv (ohne Fenster)"
+    );
+}

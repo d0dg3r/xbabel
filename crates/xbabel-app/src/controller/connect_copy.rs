@@ -246,6 +246,11 @@ impl HubController {
         self.connect_phrase("Aktiv (ohne Fenster)", "Active (no window)")
     }
 
+    /// A Teams **Session** start that the **Hub** has not taken yet.
+    pub fn settings_teams_starting(&self) -> &'static str {
+        self.connect_phrase("Teams startet…", "Teams is starting…")
+    }
+
     pub fn settings_teams_inactive(&self) -> &'static str {
         self.connect_phrase("Inaktiv", "Inactive")
     }
