@@ -80,7 +80,7 @@ impl HubController {
             }
         }
         account_ids.retain(|account_id| self.is_google_account(account_id));
-        (!account_ids.is_empty()).then(|| GoogleGrantRead {
+        (!account_ids.is_empty()).then_some(GoogleGrantRead {
             generation: self.google_grants.generation,
             account_ids,
         })
