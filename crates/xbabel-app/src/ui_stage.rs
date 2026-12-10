@@ -39,11 +39,7 @@ impl XbabelHubView {
     pub(crate) fn launch_teams_session(&mut self, spec: &TeamsSessionSpec, mode: TeamsLaunchMode) {
         if let Err(err) = self.hub.launch_teams_session(&spec.account_id, mode) {
             self.onboarding_status = Some(onboarding_notice(
-                format!(
-                    "{}: {}",
-                    self.hub.teams_start_failed(),
-                    self.hub.settings_shown_message(&err.to_string())
-                ),
+                self.hub.teams_start_failure_notice(&err.message),
                 false,
             ));
         }

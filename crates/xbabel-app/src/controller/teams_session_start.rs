@@ -78,6 +78,16 @@ impl HubController {
         self.teams_launch_notice.take()
     }
 
+    /// The notice of a Teams **Session** start that failed with `message`, for the shell and
+    /// the tick alike.
+    pub(crate) fn teams_start_failure_notice(&self, message: &str) -> String {
+        format!(
+            "{}: {}",
+            self.teams_start_failed(),
+            self.settings_shown_message(message)
+        )
+    }
+
     fn note_teams_launch_taken(&mut self, account_id: &AccountId, outcome: Result<(), &str>) {
         if !self.teams_launches.remove(account_id) {
             return;
@@ -94,11 +104,7 @@ impl HubController {
                     self.teams_runtime().launch_mode(account_id) == Some(TeamsLaunchMode::Visible);
                 self.settings_teams_started(&partition, with_window)
             }
-            Err(message) => format!(
-                "{}: {}",
-                self.teams_start_failed(),
-                self.settings_shown_message(message)
-            ),
+            Err(message) => self.teams_start_failure_notice(message),
         });
     }
 

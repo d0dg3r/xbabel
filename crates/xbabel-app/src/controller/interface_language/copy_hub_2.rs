@@ -18,6 +18,9 @@ impl HubController {
         if message == TEAMS_BINARY_MISSING_DE {
             return self.settings_teams_binary_missing().to_string();
         }
+        if message == xbabel_teams::session::TEAMS_START_CANCELLED {
+            return self.settings_teams_start_cancelled().to_string();
+        }
         if message == TEAMS_PAGE_NOT_READY_DE {
             return self.settings_teams_page_not_ready().to_string();
         }

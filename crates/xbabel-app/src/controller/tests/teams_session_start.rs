@@ -788,3 +788,18 @@ fn a_shell_launch_replaced_by_another_begin_shows_no_started_notice() {
 
     assert_eq!(fixture.hub.take_teams_launch_notice(), None);
 }
+
+#[test]
+fn a_cancelled_teams_start_shows_its_failure_notice_in_english() {
+    let mut fixture = ThreeAccountHub::new();
+    fixture
+        .hub
+        .set_interface_language(InterfaceLanguage::English)
+        .expect("english");
+
+    let notice = fixture
+        .hub
+        .teams_start_failure_notice(xbabel_teams::session::TEAMS_START_CANCELLED);
+
+    assert_eq!(notice, "Teams failed to start: Teams start was cancelled");
+}

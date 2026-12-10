@@ -22,7 +22,7 @@ use crate::TeamsSessionSpec;
 
 mod start;
 
-pub use start::{DevToolsReadiness, TeamsSessionReadiness};
+pub use start::{DevToolsReadiness, TEAMS_START_CANCELLED, TeamsSessionReadiness};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum TeamsLaunchMode {

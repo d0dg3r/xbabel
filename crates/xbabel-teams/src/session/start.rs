@@ -19,6 +19,10 @@ use super::{
     ensure_third_party_cookies_allowed,
 };
 
+/// The stable code of a start that was stopped before it was taken; the **Hub** catalog maps it
+/// to the sentence of its **InterfaceLanguage**.
+pub const TEAMS_START_CANCELLED: &str = "Teams-Start abgebrochen";
+
 /// Waits until a started Chromium reports a DevTools page target. Production polls DevTools;
 /// a test installs one that holds until released.
 pub trait TeamsSessionReadiness: Send + Sync {
@@ -131,11 +135,11 @@ fn run_background_part(
             cancelled_before.wait();
         }
         if matches!(*child_slot(&child), StartChild::Cancelled) {
-            return Err(ProviderError::new("Teams-Start abgebrochen"));
+            return Err(ProviderError::new(TEAMS_START_CANCELLED));
         }
         super::stop_orphaned_chromium(&deferred.profile_dir);
         if matches!(*child_slot(&child), StartChild::Cancelled) {
-            return Err(ProviderError::new("Teams-Start abgebrochen"));
+            return Err(ProviderError::new(TEAMS_START_CANCELLED));
         }
         ensure_third_party_cookies_allowed(&deferred.profile_dir);
         let mut spawned = deferred
@@ -146,7 +150,7 @@ fn run_background_part(
         let mut slot = child_slot(&child);
         if matches!(*slot, StartChild::Cancelled) {
             spawned.stop();
-            return Err(ProviderError::new("Teams-Start abgebrochen"));
+            return Err(ProviderError::new(TEAMS_START_CANCELLED));
         }
         *slot = StartChild::Running(spawned);
     }
@@ -256,7 +260,7 @@ impl TeamsSessionManager {
                 let outcome = start
                     .background
                     .join()
-                    .unwrap_or_else(|_| Err(ProviderError::new("Teams-Start abgebrochen")));
+                    .unwrap_or_else(|_| Err(ProviderError::new(TEAMS_START_CANCELLED)));
                 let child = mem::replace(&mut *child_slot(&start.child), StartChild::Cancelled);
                 match (&outcome, child) {
                     (Ok(()), StartChild::Running(child)) => {
