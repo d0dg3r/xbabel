@@ -2,6 +2,18 @@
 
 use super::*;
 
+/// One row of the new-chat card. Every row has this one shape, so the card draws each at the
+/// same text step, indent and height. Only `unavailable_reason` changes how a row looks.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub(crate) struct NeuerChatCardLine {
+    /// The name, and for a **DirectoryPerson** the **Account** it was found in.
+    pub label: String,
+    /// One button per chat route when a **Person** has several.
+    pub path_labels: Vec<String>,
+    /// Plain-word reason a **Person** cannot be chatted with; `None` when the row opens a chat.
+    pub unavailable_reason: Option<&'static str>,
+}
+
 impl HubController {
     /// The new-chat card sits above the list rows. The rows stay as they are.
     pub fn neuer_chat_card_open(&self) -> bool {
@@ -101,6 +113,38 @@ impl HubController {
     /// **Person**s and **DirectoryPerson**s for **Neuer Chat** in the active **Context**.
     pub fn neuer_chat_rows(&self) -> Vec<NeuerChatRow> {
         self.search.neuer_chat_rows(&self.search_roster())
+    }
+
+    /// The rows of the new-chat card, in the order of [`Self::neuer_chat_rows`].
+    pub(crate) fn neuer_chat_card_lines(&self) -> Vec<NeuerChatCardLine> {
+        self.neuer_chat_rows()
+            .into_iter()
+            .map(|row| match row {
+                NeuerChatRow::Person {
+                    display_name,
+                    paths,
+                    ..
+                } => NeuerChatCardLine {
+                    label: display_name,
+                    unavailable_reason: paths
+                        .is_empty()
+                        .then(|| self.neuer_chat_no_chat_account_reason()),
+                    path_labels: if paths.len() > 1 {
+                        paths.into_iter().map(|path| path.label).collect()
+                    } else {
+                        Vec::new()
+                    },
+                },
+                NeuerChatRow::Directory {
+                    directory_person,
+                    account_label,
+                } => NeuerChatCardLine {
+                    label: format!("{}  {account_label}", directory_person.display_name),
+                    path_labels: Vec::new(),
+                    unavailable_reason: None,
+                },
+            })
+            .collect()
     }
 
     /// Open the chosen chat path and end **Neuer Chat**.
@@ -205,6 +249,68 @@ mod tests {
         hub.refresh_live_inbox();
         hub.set_section(HubSection::Chats);
         hub
+    }
+
+    /// Ada has a 1:1 on the work **Account**; Cam is only in the address book.
+    fn hub_with_ada_reachable_and_cam_without_a_chat_route() -> HubController {
+        let org = AccountId("teams-org".into());
+        let config = HubConfig {
+            accounts: vec![AccountConfig {
+                id: org.clone(),
+                display_name: "Arbeit".into(),
+                provider: ProviderKind::TeamsOrg,
+                context: ContextKind::Work,
+            }],
+            ..HubConfig::default()
+        };
+        let store = SqliteHubStore::open_in_memory().expect("store");
+        let mut hub = HubController::boot(config, Box::new(store)).expect("boot");
+        let entry = |name: &str, email: &str| xbabel_core::AddressBookEntry {
+            source_id: "work-book".into(),
+            display_name: name.into(),
+            emails: vec![email.into()],
+            phones: Vec::new(),
+            image: None,
+            context: ContextKind::Work,
+        };
+        hub.person_mail_index_mut().ingest_address_book(vec![
+            entry("Ada", "ada@work.example"),
+            entry("Cam", "cam@work.example"),
+        ]);
+        hub.set_context_filter(ContextFilter::Work);
+        hub.cached_conversations.push(ConversationSummary {
+            id: "19:ada".into(),
+            account_id: org,
+            context: ContextKind::Work,
+            kind: ConversationKind::Direct,
+            title: "Ada".into(),
+            unread_count: 0,
+            latest_line: String::new(),
+            latest_from_self: false,
+            presence: None,
+            direct_participant_email: Some("ada@work.example".into()),
+            direct_participant_id: None,
+        });
+        hub.set_section(HubSection::Chats);
+        hub.begin_neuer_chat();
+        hub
+    }
+
+    fn card_line(hub: &HubController, label: &str) -> NeuerChatCardLine {
+        hub.neuer_chat_card_lines()
+            .into_iter()
+            .find(|line| line.label == label)
+            .expect("card line")
+    }
+
+    #[test]
+    fn new_chat_card_marks_a_person_without_a_chat_route_as_no_chat_account_in_german() {
+        let mut hub = hub_with_ada_reachable_and_cam_without_a_chat_route();
+        hub.resolve_interface_language("de");
+
+        let cam = card_line(&hub, "Cam");
+
+        assert_eq!(cam.unavailable_reason, Some("kein Chat-Konto"));
     }
 
     #[test]

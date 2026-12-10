@@ -819,4 +819,12 @@ impl HubController {
             InterfaceLanguage::English => "Join",
         }
     }
+
+    /// Reason beside a **Person** in the new-chat card who has no chat route.
+    pub(crate) fn neuer_chat_no_chat_account_reason(&self) -> &'static str {
+        match self.interface_language {
+            InterfaceLanguage::German => "kein Chat-Konto",
+            InterfaceLanguage::English => "no chat account",
+        }
+    }
 }
