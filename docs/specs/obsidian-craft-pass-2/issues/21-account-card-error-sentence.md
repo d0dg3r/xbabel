@@ -4,7 +4,7 @@
 
 **Blocked by:** 20
 
-**Status:** ready-for-agent
+**Status:** claimed
 
 **Touches:** `crates/xbabel-app/src/controller/chats/status_error.rs`, `crates/xbabel-app/src/controller/interface_language/copy_status_error.rs`, a sibling of `crates/xbabel-app/src/controller/settings_accounts.rs` (frozen), `crates/xbabel-app/src/ui_settings/accounts.rs`
 
