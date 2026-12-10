@@ -10,7 +10,7 @@ It also corrects `docs/FEATURES.md`: the «Sektion Personen» line stops claimin
 
 **Touches:** `crates/xbabel-app/src/controller/source_connect.rs` (new), `crates/xbabel-app/src/controller/mod.rs`, `crates/xbabel-app/src/controller/interface_language/copy_hub_2.rs`, `crates/xbabel-app/src/ui_settings/source_connect.rs` (new), `crates/xbabel-app/src/ui_settings/accounts.rs`, `crates/xbabel-app/src/main.rs`, `docs/FEATURES.md`
 
-**Status:** ready-for-agent
+**Status:** claimed
 
 - [ ] The **Hub** offers connecting a Graph **MailSource** for a Teams Org **Account** that has none, and offers nothing for one that already has it. A Teams Personal **Account** is offered nothing.
 - [ ] Connecting creates the Graph **MailSource** on that **Account**: switched on, the **Account**'s **Context**, named «Outlook-Mail» in `Deutsch CH` and "Outlook mail" in `English`, and the **Account**'s existing Graph secret key. No consent is asked and no secret is written.
