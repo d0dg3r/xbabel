@@ -6,7 +6,7 @@
 
 **Touches:** `crates/xbabel-app/src/controller/screen_state.rs`, `crates/xbabel-app/src/controller/screenshot_fixture/`, `crates/xbabel-app/src/controller/call_cockpit.rs`, `crates/xbabel-app/src/main.rs`
 
-**Status:** ready-for-agent
+**Status:** claimed
 
 - [ ] With the feature, after `call-cockpit` is applied, `HubController` reports a connected 1:1 **Call** with Anna on the Teams Org **Account**, placed through the **Hub**'s place-call path against the fixture **Call** **Provider**.
 - [ ] The **Call** surface shows the camera off and the «Calendar» companion widget docked. Tested on `HubController`.
