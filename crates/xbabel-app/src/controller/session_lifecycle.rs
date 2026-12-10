@@ -116,6 +116,11 @@ pub(crate) trait LiveTeamsBridge: Send {
     fn take_call_channel(&mut self, _account_id: &AccountId) -> Option<LiveCallChannel> {
         None
     }
+    /// The live event channel itself, for the dev fixtures' synthetic **Call** load.
+    #[cfg(feature = "screenshot-fixtures")]
+    fn live_event_sender(&self) -> Option<tokio::sync::mpsc::UnboundedSender<LiveTeamsEvent>> {
+        None
+    }
     fn take_personal_chat(
         &mut self,
         _account_id: &AccountId,
@@ -549,6 +554,11 @@ impl LiveTeamsBridge for TokioLiveTeamsBridge {
         self.handle.spawn(async move {
             sessions.lock().await.remove(&account_id);
         });
+    }
+
+    #[cfg(feature = "screenshot-fixtures")]
+    fn live_event_sender(&self) -> Option<tokio::sync::mpsc::UnboundedSender<LiveTeamsEvent>> {
+        Some(self.sender.clone())
     }
 
     fn take_call_channel(&mut self, account_id: &AccountId) -> Option<LiveCallChannel> {

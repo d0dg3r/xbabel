@@ -1,7 +1,7 @@
 //! The dev fixtures through the **Hub**: attach as a live **Session** would, then the screen state.
 
 use super::super::*;
-use xbabel_core::MessagePart;
+use xbabel_core::{MessagePart, VideoKey};
 use xbabel_store::SqliteHubStore;
 
 const NOW: i64 = 1_765_368_000; // 2025-12-10 12:00 UTC, a Wednesday noon.
@@ -278,4 +278,60 @@ fn call_cockpit_requests_no_ringtone_and_no_call_tone() {
         (hub.call_banner().map(|banner| banner.state), played.take()),
         (Some(CallState::Connected), Vec::new())
     );
+}
+
+/// The live event channel of `main.rs`, as the **Hub** gets it from its Teams bridge.
+struct LiveChannelBridge {
+    sender: tokio::sync::mpsc::UnboundedSender<super::super::session_lifecycle::LiveTeamsEvent>,
+}
+
+impl super::super::session_lifecycle::LiveTeamsBridge for LiveChannelBridge {
+    fn attach_session(&mut self, _spec: &TeamsSessionSpec, _port: u16) {}
+    fn persist_msal_key(&mut self, _account_id: &AccountId) {}
+    fn detach_session(&mut self, _account_id: &AccountId) {}
+    fn live_event_sender(
+        &self,
+    ) -> Option<tokio::sync::mpsc::UnboundedSender<super::super::session_lifecycle::LiveTeamsEvent>>
+    {
+        Some(self.sender.clone())
+    }
+}
+
+struct KeepDropped;
+
+impl crate::call_pictures::ImageDropHook for KeepDropped {
+    fn drop_image(&mut self, _image: std::sync::Arc<gpui_kit::RenderImage>) {}
+}
+
+#[test]
+fn call_load_delivers_three_cameras_and_a_screen_share_to_flush_call_pictures() {
+    let mut hub = hub_with(org_config());
+    let (sender, receiver) = tokio::sync::mpsc::unbounded_channel();
+    hub.attach_live_teams_bridge(Box::new(LiveChannelBridge { sender }), receiver);
+    hub.attach_dev_fixtures(Some("call-load"), NOW);
+    hub.apply_named_screen_state(Some("call-load"));
+    let expected = [
+        VideoKey::Participant("dev-fixture:person:anna-example".into()),
+        VideoKey::Participant("dev-fixture:person:ben-sample".into()),
+        VideoKey::Participant("dev-fixture:person:clara-test".into()),
+        VideoKey::Screen,
+    ];
+    let mut pictures = crate::call_pictures::CallPictures::default();
+    let deadline = std::time::Instant::now() + std::time::Duration::from_secs(5);
+    let mut live = Vec::new();
+    while std::time::Instant::now() < deadline {
+        hub.pump_live_teams_events();
+        let now = std::time::Instant::now();
+        hub.flush_call_pictures(&mut pictures, now, &mut KeepDropped);
+        live = expected
+            .iter()
+            .filter(|key| pictures.live(key, now).is_some())
+            .cloned()
+            .collect();
+        if live.len() == expected.len() {
+            break;
+        }
+        std::thread::sleep(std::time::Duration::from_millis(20));
+    }
+    assert_eq!(live, expected.to_vec());
 }

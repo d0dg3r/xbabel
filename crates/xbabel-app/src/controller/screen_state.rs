@@ -19,6 +19,10 @@ pub enum ScreenState {
     /// Dev fixtures only: a connected 1:1 **Call** with the fixture **Call** **Provider**.
     #[cfg(feature = "screenshot-fixtures")]
     CallCockpit,
+    /// Dev fixtures only: a connected **Call** with the synthetic picture load of
+    /// `frame-budget.sh --call`.
+    #[cfg(feature = "screenshot-fixtures")]
+    CallLoad,
 }
 
 /// Every screen state with its `XBABEL_SCREEN` name.
@@ -135,6 +139,8 @@ impl HubController {
             ScreenState::ChatOpen => self.open_fixture_chat(),
             #[cfg(feature = "screenshot-fixtures")]
             ScreenState::CallCockpit => self.open_fixture_call(),
+            #[cfg(feature = "screenshot-fixtures")]
+            ScreenState::CallLoad => self.open_fixture_call_load(),
         }
     }
 
