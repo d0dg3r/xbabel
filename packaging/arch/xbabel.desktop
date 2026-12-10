@@ -1,0 +1,12 @@
+[Desktop Entry]
+Type=Application
+Name=xbabel
+GenericName=Communication Hub
+Comment=Teams, Jitsi, Meet, SIP, Matrix, Slack and calendars in one window
+Exec=xbabel
+Icon=xbabel
+Terminal=false
+Categories=Network;InstantMessaging;Chat;Telephony;VideoConference;
+Keywords=teams;jitsi;meet;sip;voip;matrix;slack;nextcloud;calendar;
+StartupNotify=true
+StartupWMClass=xbabel
