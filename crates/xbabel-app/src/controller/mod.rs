@@ -451,8 +451,8 @@ mod connect_copy;
 mod dial;
 mod drafts;
 mod frame;
-mod google_session;
 mod google_grants;
+mod google_session;
 pub use frame::TopbarLivePill;
 mod hub_backup;
 mod hub_call_devices;
@@ -508,6 +508,7 @@ pub use chats::{
     ChatTriageTab, InspectorQuickAction, composer_text_on_enter, format_reaction_emoji,
     insert_code_fence, is_image_filename, summarize_adaptive_card,
 };
+pub use google_grants::{GoogleGrantRead, read_google_grants};
 pub use hub_call_devices::{ComputerCallDeviceList, ComputerCallDeviceSource, HubCallDeviceRole};
 pub use hub_text_size::HubTextSize;
 pub use interface_language::InterfaceLanguage;
@@ -528,7 +529,6 @@ pub use settings_studio::SettingsStudioCard;
 pub use settings_transcript::{
     TranscriptPick, TranscriptRequestLanguage, TranscriptStartMode, TranscriptWriteMode,
 };
-pub use google_grants::{GoogleGrantRead, read_google_grants};
 pub use source_connect::{
     GoogleConsentGrant, GoogleConsentRequest, SourceConnectKind, SourceConnectStep,
 };

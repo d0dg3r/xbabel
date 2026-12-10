@@ -315,6 +315,15 @@ impl HubController {
         })
     }
 
+    /// The line under an **AddressBookSource** in **Settings** after its last fetch failed.
+    pub fn settings_address_book_source_status(&self, source_id: &str) -> Option<String> {
+        let error = self
+            .last_mail_sync_errors
+            .iter()
+            .find(|error| error.source_id == source_id)?;
+        Some(self.settings_shown_message(&error.message))
+    }
+
     /// The line under a **MailSource** in **Settings** after its last fetch failed. A Graph
     /// **MailSource** without its Teams Graph token needs a Teams **Session**.
     pub fn settings_mail_source_status(&self, source_id: &str) -> Option<String> {

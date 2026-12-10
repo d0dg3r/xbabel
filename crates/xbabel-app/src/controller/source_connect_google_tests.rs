@@ -400,7 +400,10 @@ fn ui_settings_runs_the_consent_the_hub_asked_for_and_hands_the_grant_back() {
         "fn finish_source_connect_consent(",
         "fn land_source_connect(",
     ] {
-        assert!(!main.contains(moved), "main.rs is frozen: {moved} moved out");
+        assert!(
+            !main.contains(moved),
+            "main.rs is frozen: {moved} moved out"
+        );
     }
 }
 
@@ -572,7 +575,9 @@ fn a_consent_whose_grant_vanished_meanwhile_shows_a_failure_line() {
 
     assert_eq!(
         hub.settings_source_connect_status(&account_id).as_deref(),
-        Some("Adressbuch nicht verbunden: Die Google-Anmeldung dieses Kontos fehlt. Melde es erneut an.")
+        Some(
+            "Adressbuch nicht verbunden: Die Google-Anmeldung dieses Kontos fehlt. Melde es erneut an."
+        )
     );
 }
 
@@ -591,6 +596,8 @@ fn an_english_consent_whose_grant_vanished_meanwhile_shows_a_failure_line() {
 
     assert_eq!(
         hub.settings_source_connect_status(&account_id).as_deref(),
-        Some("Address book not connected: This account's Google sign-in is missing. Sign it in again.")
+        Some(
+            "Address book not connected: This account's Google sign-in is missing. Sign it in again."
+        )
     );
 }

@@ -136,7 +136,10 @@ fn the_tick_reads_the_google_grants_on_the_background_executor() {
         "read_google_grants(&OsKeyringSecretStore, &read)",
         "view.hub.apply_google_grant_read(read, grants)",
     ] {
-        assert!(start.contains(call), "start_google_grant_read does not call {call}");
+        assert!(
+            start.contains(call),
+            "start_google_grant_read does not call {call}"
+        );
     }
 }
 

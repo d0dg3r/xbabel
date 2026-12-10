@@ -167,3 +167,35 @@ fn an_english_google_people_source_with_the_people_api_switched_off_names_it_in_
         ))
     );
 }
+
+#[test]
+fn a_google_people_source_with_the_people_api_switched_off_names_it_under_its_row() {
+    let base = google_refusing("people.googleapis.com", PEOPLE_ACTIVATION);
+    let mut hub = google_hub("de", vec![people_source(base)], Vec::new());
+    sync(&mut hub);
+    assert_eq!(
+        hub.settings_address_book_source_status("ab-google"),
+        Some(format!(
+            "Die People API ist in deinem Google-Cloud-Projekt ausgeschaltet. Hier einschalten: {PEOPLE_ACTIVATION}"
+        ))
+    );
+}
+
+#[test]
+fn an_english_google_people_source_with_the_people_api_switched_off_names_it_under_its_row() {
+    let base = google_refusing("people.googleapis.com", PEOPLE_ACTIVATION);
+    let mut hub = google_hub("en", vec![people_source(base)], Vec::new());
+    sync(&mut hub);
+    assert_eq!(
+        hub.settings_address_book_source_status("ab-google"),
+        Some(format!(
+            "The People API is switched off in your Google Cloud project. Switch it on here: {PEOPLE_ACTIVATION}"
+        ))
+    );
+}
+
+#[test]
+fn ui_settings_draws_the_status_line_under_an_address_book_source_row() {
+    let accounts = include_str!("../../ui_settings/accounts.rs");
+    assert!(accounts.contains(".settings_address_book_source_status(&source.source_id)"));
+}

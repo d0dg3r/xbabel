@@ -66,7 +66,12 @@ impl HubController {
             .accounts
             .iter()
             .map(|account| &account.id)
-            .chain(self.config.calendar_sources.iter().map(|source| &source.account_id));
+            .chain(
+                self.config
+                    .calendar_sources
+                    .iter()
+                    .map(|source| &source.account_id),
+            );
         for account_id in candidates {
             if !account_ids.contains(account_id)
                 && !self.google_grants.grants.contains_key(account_id)
