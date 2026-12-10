@@ -5,7 +5,7 @@ alwaysApply: true
 
 # xbabel — Cursor Agent Rules
 
-You are working on **xbabel** (`/home/joe/Development/example-org/xbabel`), a focused desktop communication & calendar hub written in **Rust (GPUI)** with `gpui-kit = "=0.7.1"`.
+You are working on **xbabel** (this repository), a focused desktop communication & calendar hub written in **Rust (GPUI)** with `gpui-kit = "=0.7.1"`.
 
 ## Canonical Project Context (Read First)
 

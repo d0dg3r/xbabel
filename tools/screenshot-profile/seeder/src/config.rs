@@ -12,12 +12,25 @@ use xbabel_core::domain::{
 use xbabel_core::news::NewsFeedConfig;
 use xbabel_store::{AccountConfig, HubConfig, QuickLinkConfig, SpeedDialConfig, save_config};
 
+use crate::activity::FEED_TITLE;
 use crate::fixtures::{
     CALDAV_HOME, CALDAV_WORK, CARDDAV_HOME, CARDDAV_WORK, DAV, FAKE_SECRET, ICS_HOME, MATRIX, SIP,
-    TEAMS, account,
+    TEAMS, account, contact_name,
 };
+use crate::language::{SeedLanguage, Tr, tr};
 
-pub(crate) fn write_config(path: &Path) -> Result<(), String> {
+const COMPANY: Tr = tr("Beispiel AG", "Example Corp");
+const MATRIX_NAME: Tr = tr("Matrix privat", "Matrix personal");
+const BOOK_WORK: Tr = tr("Kontakte Arbeit", "Work contacts");
+const BOOK_HOME: Tr = tr("Kontakte privat", "Personal contacts");
+const CALENDAR_WORK: Tr = tr("Kalender Arbeit", "Work calendar");
+const CALENDAR_HOME: Tr = tr("Kalender privat", "Personal calendar");
+const WASTE: Tr = tr("Abfallkalender", "Waste collection");
+const OFFICE_PHONE: Tr = tr("Bürotelefon", "Office phone");
+/// Login-Name des fiktiven Nutzers bei CalDAV / CardDAV.
+const USER: Tr = tr("mila.muster", "mila.sample");
+
+pub(crate) fn write_config(path: &Path, language: SeedLanguage) -> Result<(), String> {
     let mut config = HubConfig {
         time_zone: "Europe/Zurich".into(),
         launch_section: HubLaunchSection::Today,
@@ -26,39 +39,41 @@ pub(crate) fn write_config(path: &Path) -> Result<(), String> {
         personal_default_calendar_id: Some("seed-cal-home".into()),
         ..HubConfig::default()
     };
-    config.accounts = accounts();
+    config.accounts = accounts(language);
     config.matrix_accounts = vec![MatrixAccountConfig {
         id: "seed-matrix-src".into(),
         account_id: account(MATRIX),
         context: ContextKind::Personal,
-        name: "Matrix privat".into(),
+        name: MATRIX_NAME.get(language).into(),
         enabled: true,
         homeserver_url: "https://matrix.example.org".into(),
-        user_id: "@mila.muster:example.org".into(),
+        user_id: format!("@{}:example.org", USER.get(language)),
         device_id: "SEEDDEVICE".into(),
     }];
-    config.calendar_sources = calendar_sources();
+    config.calendar_sources = calendar_sources(language);
     config.address_book_sources = vec![
         address_book(
             "seed-book-work",
             CARDDAV_WORK,
             ContextKind::Work,
-            "Kontakte Arbeit",
+            BOOK_WORK.get(language),
             "work",
+            language,
         ),
         address_book(
             "seed-book-home",
             CARDDAV_HOME,
             ContextKind::Personal,
-            "Kontakte privat",
+            BOOK_HOME.get(language),
             "home",
+            language,
         ),
     ];
     config.sip_endpoints = vec![SipEndpointConfig {
         id: "seed-sip-endpoint".into(),
         account_id: account(SIP),
         context: ContextKind::Work,
-        name: "Bürotelefon".into(),
+        name: OFFICE_PHONE.get(language).into(),
         enabled: true,
         registrar: "sip:pbx.example.com".into(),
         username: "1001".into(),
@@ -66,8 +81,16 @@ pub(crate) fn write_config(path: &Path) -> Result<(), String> {
         stun_url: None,
     }];
     config.speed_dials = vec![
-        speed_dial("seed-dial-1", "Anna Beispiel", "+41 79 000 00 01"),
-        speed_dial("seed-dial-2", "Empfang", "+41 79 000 00 00"),
+        speed_dial(
+            "seed-dial-1",
+            contact_name("anna", language),
+            "+41 79 000 00 01",
+        ),
+        speed_dial(
+            "seed-dial-2",
+            tr("Empfang", "Reception").get(language),
+            "+41 79 000 00 00",
+        ),
     ];
     config.quick_links = vec![
         quick_link(
@@ -78,90 +101,80 @@ pub(crate) fn write_config(path: &Path) -> Result<(), String> {
         ),
         quick_link(
             "seed-link-2",
-            "Vereinsseite",
-            "https://verein.example.org",
+            tr("Vereinsseite", "Club website").get(language),
+            tr("https://verein.example.org", "https://club.example.org").get(language),
             ContextKind::Personal,
         ),
     ];
     config.news_feeds = vec![NewsFeedConfig {
         id: "seed-feed-1".into(),
         url: format!("{DAV}/news/rss.xml"),
-        title: Some("Beispiel-News".into()),
-        category: Some("Intern".into()),
+        title: Some(FEED_TITLE.get(language).into()),
+        category: Some(tr("Intern", "Internal").get(language).into()),
         context: ContextKind::Work,
         enabled: true,
     }];
     save_config(path, &config).map_err(|e| format!("save config: {e}"))
 }
 
-fn accounts() -> Vec<AccountConfig> {
-    let acc = |id: &str, name: &str, provider: ProviderKind, context| AccountConfig {
+fn accounts(language: SeedLanguage) -> Vec<AccountConfig> {
+    let acc = |id: &str, name: Tr, provider: ProviderKind, context| AccountConfig {
         id: account(id),
-        display_name: name.into(),
+        display_name: name.get(language).into(),
         provider,
         context,
     };
     let plugin = |name: &str| ProviderKind::ExternalPlugin(name.into());
     vec![
-        acc(
-            TEAMS,
-            "Beispiel AG",
-            ProviderKind::TeamsOrg,
-            ContextKind::Work,
-        ),
+        acc(TEAMS, COMPANY, ProviderKind::TeamsOrg, ContextKind::Work),
         acc(
             MATRIX,
-            "Matrix privat",
+            MATRIX_NAME,
             ProviderKind::Matrix,
             ContextKind::Personal,
         ),
         acc(
             CARDDAV_WORK,
-            "Kontakte Arbeit",
+            BOOK_WORK,
             plugin("carddav"),
             ContextKind::Work,
         ),
         acc(
             CARDDAV_HOME,
-            "Kontakte privat",
+            BOOK_HOME,
             plugin("carddav"),
             ContextKind::Personal,
         ),
         acc(
             CALDAV_WORK,
-            "Kalender Arbeit",
+            CALENDAR_WORK,
             plugin("caldav"),
             ContextKind::Work,
         ),
         acc(
             CALDAV_HOME,
-            "Kalender privat",
+            CALENDAR_HOME,
             plugin("caldav"),
             ContextKind::Personal,
         ),
-        acc(
-            ICS_HOME,
-            "Abfallkalender",
-            plugin("ics"),
-            ContextKind::Personal,
-        ),
-        acc(SIP, "Bürotelefon", ProviderKind::Sip, ContextKind::Work),
+        acc(ICS_HOME, WASTE, plugin("ics"), ContextKind::Personal),
+        acc(SIP, OFFICE_PHONE, ProviderKind::Sip, ContextKind::Work),
     ]
 }
 
-fn calendar_sources() -> Vec<CalendarSourceConfig> {
-    let cal = |id: &str, acc_id: &str, kind, context, name: &str, color: &str, url: String| {
+fn calendar_sources(language: SeedLanguage) -> Vec<CalendarSourceConfig> {
+    let cal = |id: &str, acc_id: &str, kind, context, name: Tr, color: &str, url: String| {
         CalendarSourceConfig {
             id: id.into(),
             account_id: account(acc_id),
             kind,
             context,
-            name: name.into(),
+            name: name.get(language).into(),
             color_hex: color.into(),
             enabled: true,
             writable: kind == CalendarSourceKind::CalDav,
             url,
-            username: (kind == CalendarSourceKind::CalDav).then(|| "mila.muster".into()),
+            username: (kind == CalendarSourceKind::CalDav).then(|| USER.get(language).into()),
         }
     };
     vec![
@@ -170,7 +183,7 @@ fn calendar_sources() -> Vec<CalendarSourceConfig> {
             CALDAV_WORK,
             CalendarSourceKind::CalDav,
             ContextKind::Work,
-            "Arbeit",
+            tr("Arbeit", "Work"),
             "#4F8BE8",
             format!("{DAV}/caldav/work/"),
         ),
@@ -179,7 +192,7 @@ fn calendar_sources() -> Vec<CalendarSourceConfig> {
             CALDAV_HOME,
             CalendarSourceKind::CalDav,
             ContextKind::Personal,
-            "Privat",
+            tr("Privat", "Personal"),
             "#3FB37F",
             format!("{DAV}/caldav/home/"),
         ),
@@ -188,9 +201,9 @@ fn calendar_sources() -> Vec<CalendarSourceConfig> {
             ICS_HOME,
             CalendarSourceKind::IcsFeed,
             ContextKind::Personal,
-            "Abfallkalender",
+            WASTE,
             "#D4A84B",
-            format!("{DAV}/ics/abfall.ics"),
+            format!("{DAV}/ics/{}.ics", tr("abfall", "waste").get(language)),
         ),
     ]
 }
@@ -201,6 +214,7 @@ fn address_book(
     context: ContextKind,
     name: &str,
     slug: &str,
+    language: SeedLanguage,
 ) -> AddressBookSourceConfig {
     AddressBookSourceConfig {
         id: id.into(),
@@ -210,7 +224,7 @@ fn address_book(
         name: name.into(),
         enabled: true,
         url: format!("{DAV}/carddav/{slug}/"),
-        username: Some("mila.muster".into()),
+        username: Some(USER.get(language).into()),
     }
 }
 

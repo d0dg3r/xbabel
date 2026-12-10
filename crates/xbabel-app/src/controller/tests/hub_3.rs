@@ -114,11 +114,7 @@ fn removing_an_account_drops_its_sources_secret_and_cache() {
     )
     .expect("boot");
     let teams = hub
-        .add_teams_account(
-            "joe@example.org",
-            TeamsAccountKind::Org,
-            ContextKind::Work,
-        )
+        .add_teams_account("joe@example.org", TeamsAccountKind::Org, ContextKind::Work)
         .expect("teams");
     let _ics = hub
         .add_ics_source(

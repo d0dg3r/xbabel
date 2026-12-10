@@ -4,11 +4,11 @@
 
 **Blocked by:** 01
 
-**Touches:** `tools/screenshot-profile/seeder/**`, `tools/screenshot-profile/reseed.sh`, `tools/screenshot-profile/run.sh`, `tools/screenshot-profile/README.md`
+**Touches:** `tools/screenshot-profile/seeder/**`, `tools/screenshot-profile/reseed.sh`, `tools/screenshot-profile/run.sh`, `tools/screenshot-profile/README.md`, `tools/screenshot-profile/lib/fake_dav.py` (serves the seeded `profile/dav/news/rss.xml`, so a feed refresh keeps the seed language)
 
-**Status:** ready-for-agent
+**Status:** done
 
-- [ ] A seeder test seeds in English and reads the profile back through the store API: English **Account** names, **Person**s, **CalendarSource**s, **UnifiedEvent**s, **Conversation**s, **Channel**s, **NewsFeed** items, Quick Links and **DraftProposal**s, and none of the German fixture names.
-- [ ] The English seed has the same counts per kind as the German one (11 **UnifiedEvent**s this week and so on). Tested on the seeder.
-- [ ] A seed without an argument is the German seed of ticket 01, unchanged. Tested on the seeder.
-- [ ] `./run.sh en` on an empty profile seeds in English; `./run.sh de` in German. The profile README documents the argument.
+- [x] A seeder test seeds in English and reads the profile back through the store API: English **Account** names, **Person**s, **CalendarSource**s, **UnifiedEvent**s, **Conversation**s, **Channel**s, **NewsFeed** items, Quick Links and **DraftProposal**s, and none of the German fixture names.
+- [x] The English seed has the same counts per kind as the German one (11 **UnifiedEvent**s this week and so on). Tested on the seeder.
+- [x] A seed without an argument is the German seed of ticket 01, unchanged. Tested on the seeder.
+- [x] `./run.sh en` on an empty profile seeds in English; `./run.sh de` in German. The profile README documents the argument.

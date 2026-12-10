@@ -5,10 +5,11 @@ teams_engine_clone_only_hits() {
   local root="${1:?root required}"
   local sibling_lib_path
   sibling_lib_path=$(printf '%s%s%s' '../' 'rusty' '-teams')
+  # Any <owner>/teams-engine path or URL is an external checkout; only the in-tree vendor/teams-engine is not.
   local external_checkout_path
-  external_checkout_path=$(printf '%s' 'example-org/teams-engine')
+  external_checkout_path='(?<!vendor)/teams-engine(?![\w-])'
 
-  rg -n -e "${sibling_lib_path}|${external_checkout_path}" \
+  rg -n -P -e "${sibling_lib_path}|${external_checkout_path}" \
     --glob '*.md' \
     --glob 'Cargo.toml' \
     --glob '!docs/adr/**' \

@@ -136,3 +136,146 @@ fn chat_open_without_a_teams_org_account_attaches_nothing_and_keeps_the_launch_s
         (HubSection::Calls, true)
     );
 }
+
+fn call_cockpit(hub: &mut HubController) {
+    hub.attach_dev_fixtures(Some("call-cockpit"), NOW);
+    hub.apply_named_screen_state(Some("call-cockpit"));
+}
+
+#[test]
+fn call_cockpit_connects_a_one_to_one_call_with_anna_on_the_teams_org_account() {
+    let mut hub = hub_with(org_config());
+    call_cockpit(&mut hub);
+    let banner = hub.call_banner().expect("Call banner").clone();
+    let conversation = hub
+        .active_call_conversation_id()
+        .expect("Call Conversation")
+        .to_owned();
+    let anna = hub
+        .visible_conversations()
+        .into_iter()
+        .find(|chat| chat.id == conversation)
+        .expect("Call Conversation in the list")
+        .clone();
+    assert_eq!(
+        (banner.account_id, banner.state, hub.section()),
+        (
+            AccountId("teams:org:1".into()),
+            CallState::Connected,
+            HubSection::Calls
+        )
+    );
+    assert_eq!(
+        (anna.title.as_str(), anna.kind),
+        ("Anna Example", ConversationKind::Direct)
+    );
+}
+
+#[test]
+fn call_cockpit_shows_anna_with_her_camera_off() {
+    let mut hub = hub_with(org_config());
+    call_cockpit(&mut hub);
+    let stage = hub.call_stage_view_model().expect("Call surface");
+    let tiles: Vec<(&str, bool)> = stage
+        .remote_tiles
+        .iter()
+        .map(|tile| (tile.display_name.as_str(), tile.has_video))
+        .collect();
+    assert_eq!(
+        (hub.active_call_camera(), tiles),
+        (false, vec![("Anna Example", false)])
+    );
+}
+
+/// A stored widget layout with the «Calendar» companion widget closed.
+fn calendar_closed_config() -> HubConfig {
+    let mut config = org_config();
+    config.call_cockpit.kalender.open = false;
+    config
+}
+
+#[test]
+fn call_cockpit_docks_the_calendar_companion_widget() {
+    let mut hub = hub_with(calendar_closed_config());
+    call_cockpit(&mut hub);
+    let view = hub.call_cockpit_view();
+    let docked = [view.bottom, view.right_top, view.right_bottom]
+        .into_iter()
+        .flatten()
+        .any(|panel| panel.widget == xbabel_core::CompanionWidget::Kalender);
+    assert!(docked, "Calendar widget docked");
+}
+
+#[test]
+fn call_cockpit_writes_nothing_to_the_config_or_the_store() {
+    super::super::screen_state::tests::assert_screen_state_writes_nothing(
+        calendar_closed_config(),
+        "call-cockpit",
+        |hub| hub.attach_dev_fixtures(Some("call-cockpit"), NOW),
+    );
+}
+
+#[test]
+fn a_widget_click_after_call_cockpit_saves_the_layout_the_user_sees() {
+    let dir = tempfile::tempdir().expect("tempdir");
+    let path = dir.path().join("config.toml");
+    let config = calendar_closed_config();
+    xbabel_store::save_config(&path, &config).expect("store config");
+    let mut hub = HubController::boot_with_secrets(
+        config,
+        Some(path.clone()),
+        Box::new(SqliteHubStore::open_in_memory().expect("store")),
+        Box::new(xbabel_store::InMemorySecretStore::default()),
+    )
+    .expect("boot");
+    call_cockpit(&mut hub);
+    hub.move_cockpit_widget(
+        xbabel_core::CompanionWidget::Mails,
+        xbabel_core::CockpitSlot::Bottom,
+    )
+    .expect("move");
+    let stored = xbabel_store::load_config(&path).expect("stored configuration");
+    let placement = |slot, open| xbabel_core::WidgetPlacement { slot, open };
+    assert_eq!(
+        stored.call_cockpit,
+        xbabel_core::CallCockpitLayout {
+            chat: placement(xbabel_core::CockpitSlot::RightTop, true),
+            mails: placement(xbabel_core::CockpitSlot::Bottom, true),
+            kalender: placement(xbabel_core::CockpitSlot::RightBottom, true),
+        }
+    );
+}
+
+/// A computer that records each **Call** sound it is asked to play. It opens no sound card.
+struct ListeningComputer {
+    played: std::rc::Rc<std::cell::RefCell<Vec<CallSound>>>,
+}
+
+impl ComputerCallDeviceSource for ListeningComputer {
+    fn list(&mut self) -> ComputerCallDeviceList {
+        ComputerCallDeviceList {
+            microphones: Vec::new(),
+            monitors_of_outputs: Vec::new(),
+            speakers: Vec::new(),
+            cameras: Vec::new(),
+        }
+    }
+
+    fn play_call_sound(&mut self, playback: &CallSoundPlayback) {
+        self.played.borrow_mut().push(playback.sound);
+    }
+}
+
+#[test]
+fn call_cockpit_requests_no_ringtone_and_no_call_tone() {
+    let mut hub = hub_with(org_config());
+    let played = std::rc::Rc::default();
+    hub.install_computer_call_devices(Box::new(ListeningComputer {
+        played: std::rc::Rc::clone(&played),
+    }));
+    call_cockpit(&mut hub);
+    assert_eq!(
+        (hub.call_banner().map(|banner| banner.state), played.take()),
+        (Some(CallState::Connected), Vec::new())
+    );
+}

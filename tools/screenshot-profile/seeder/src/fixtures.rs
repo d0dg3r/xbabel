@@ -5,6 +5,8 @@
 
 use xbabel_core::domain::AccountId;
 
+use crate::language::{SeedLanguage, Tr, tr};
+
 pub(crate) const TEAMS: &str = "seed-teams-work";
 pub(crate) const MATRIX: &str = "seed-matrix-home";
 pub(crate) const CARDDAV_WORK: &str = "seed-carddav-work";
@@ -19,71 +21,96 @@ pub(crate) const FAKE_SECRET: &str = "seed-only-not-a-real-secret";
 
 pub(crate) struct Contact {
     pub(crate) slug: &'static str,
-    pub(crate) name: &'static str,
-    pub(crate) email: &'static str,
+    pub(crate) name: Tr,
+    pub(crate) email: Tr,
     pub(crate) phone: &'static str,
     pub(crate) book: &'static str,
 }
 
+const fn contact(
+    slug: &'static str,
+    name: Tr,
+    email: Tr,
+    phone: &'static str,
+    book: &'static str,
+) -> Contact {
+    Contact {
+        slug,
+        name,
+        email,
+        phone,
+        book,
+    }
+}
+
 pub(crate) const CONTACTS: &[Contact] = &[
-    Contact {
-        slug: "anna",
-        name: "Anna Beispiel",
-        email: "anna.beispiel@example.com",
-        phone: "+41 79 000 00 01",
-        book: "work",
-    },
-    Contact {
-        slug: "ben",
-        name: "Ben Muster",
-        email: "ben.muster@example.com",
-        phone: "+41 79 000 00 02",
-        book: "work",
-    },
-    Contact {
-        slug: "clara",
-        name: "Clara Exempel",
-        email: "clara.exempel@example.com",
-        phone: "+41 79 000 00 03",
-        book: "work",
-    },
-    Contact {
-        slug: "david",
-        name: "David Probst",
-        email: "david.probst@example.com",
-        phone: "+41 79 000 00 04",
-        book: "work",
-    },
-    Contact {
-        slug: "eva",
-        name: "Eva Fiktiv",
-        email: "eva.fiktiv@example.org",
-        phone: "+41 79 000 00 05",
-        book: "home",
-    },
-    Contact {
-        slug: "felix",
-        name: "Felix Platzhalter",
-        email: "felix.platzhalter@example.org",
-        phone: "+41 79 000 00 06",
-        book: "home",
-    },
-    Contact {
-        slug: "greta",
-        name: "Greta Muster",
-        email: "greta.muster@example.org",
-        phone: "+41 79 000 00 07",
-        book: "home",
-    },
+    contact(
+        "anna",
+        tr("Anna Beispiel", "Anna Example"),
+        tr("anna.beispiel@example.com", "anna.example@example.com"),
+        "+41 79 000 00 01",
+        "work",
+    ),
+    contact(
+        "ben",
+        tr("Ben Muster", "Ben Sample"),
+        tr("ben.muster@example.com", "ben.sample@example.com"),
+        "+41 79 000 00 02",
+        "work",
+    ),
+    contact(
+        "clara",
+        tr("Clara Exempel", "Clara Specimen"),
+        tr("clara.exempel@example.com", "clara.specimen@example.com"),
+        "+41 79 000 00 03",
+        "work",
+    ),
+    contact(
+        "david",
+        tr("David Probst", "David Draft"),
+        tr("david.probst@example.com", "david.draft@example.com"),
+        "+41 79 000 00 04",
+        "work",
+    ),
+    contact(
+        "eva",
+        tr("Eva Fiktiv", "Eva Fiction"),
+        tr("eva.fiktiv@example.org", "eva.fiction@example.org"),
+        "+41 79 000 00 05",
+        "home",
+    ),
+    contact(
+        "felix",
+        tr("Felix Platzhalter", "Felix Placeholder"),
+        tr(
+            "felix.platzhalter@example.org",
+            "felix.placeholder@example.org",
+        ),
+        "+41 79 000 00 06",
+        "home",
+    ),
+    contact(
+        "greta",
+        tr("Greta Muster", "Greta Sample"),
+        tr("greta.muster@example.org", "greta.sample@example.org"),
+        "+41 79 000 00 07",
+        "home",
+    ),
 ];
 
 pub(crate) fn account(id: &str) -> AccountId {
     AccountId(id.into())
 }
 
-pub(crate) fn contact_email(slug: &str) -> Option<String> {
-    CONTACTS
-        .iter()
-        .find(|c| c.slug == slug)
-        .map(|c| c.email.to_string())
+fn find(slug: &str) -> Option<&'static Contact> {
+    CONTACTS.iter().find(|c| c.slug == slug)
+}
+
+pub(crate) fn contact_email(slug: &str, language: SeedLanguage) -> Option<String> {
+    find(slug).map(|c| c.email.get(language).to_string())
+}
+
+/// Der Anzeigename eines Kontakts (`anna` → «Anna Beispiel» / «Anna Example»).
+pub(crate) fn contact_name(slug: &str, language: SeedLanguage) -> &'static str {
+    find(slug).expect("seed contact slug").name.get(language)
 }

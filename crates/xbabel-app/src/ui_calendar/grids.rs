@@ -8,99 +8,142 @@ impl XbabelHubView {
         cx: &mut Context<Self>,
     ) -> impl IntoElement {
         let cal = surface::calendar_obsidian_surface();
-        let first_of_month = NaiveDate::from_ymd_opt(
-            self.hub.anchor_date().year(),
-            self.hub.anchor_date().month(),
-            1,
-        )
-        .unwrap_or_else(|| self.hub.anchor_date());
-        let grid_start = first_of_month.week(Weekday::Mon).first_day();
+        let month = surface::month_grid(self.hub.anchor_date());
+        let month_of = self.hub.anchor_date().month();
+        let week_col_w = px(28.);
+        let text_muted = surface_rgba(surface::ObsidianText::Muted.color());
+        let header_days: Vec<NaiveDate> = month
+            .weeks
+            .first()
+            .map(|week| {
+                (0..7)
+                    .map(|col| week.monday + Duration::days(col))
+                    .collect()
+            })
+            .unwrap_or_default();
 
-        v_flex().flex_1().gap_1().children((0..5).map(|row| {
-            h_flex().flex_1().gap_1().children((0..7).map(|col| {
-                let day = grid_start + Duration::days(row * 7 + col);
-                let in_month = day.month() == first_of_month.month();
-                let day_events: Vec<&UnifiedEvent> = events
-                    .iter()
-                    .copied()
-                    .filter(|ev| event_falls_on_day(ev, day))
-                    .collect();
-
-                v_flex()
+        // Weekday header, then one row per week the month touches; rows share the height.
+        let weekday_header = h_flex()
+            .flex_none()
+            .gap_1()
+            .child(div().w(week_col_w).flex_none())
+            .children(header_days.iter().map(|day| {
+                div()
                     .flex_1()
                     .min_w(calendar_grid_column_min_w())
-                    .p_2()
-                    .rounded_sm()
-                    .bg(surface_rgba(if in_month {
-                        cal.cell_bg
-                    } else {
-                        cal.out_of_month_bg
-                    }))
-                    .border_1()
-                    .border_color(surface_rgba(cal.grid_border))
+                    .px_2()
+                    .text_xs()
+                    .text_color(text_muted)
+                    .child(self.hub.calendar_weekday_short(day.weekday()))
+            }));
+
+        v_flex()
+            .flex_1()
+            .min_h_0()
+            .gap_1()
+            .child(weekday_header)
+            .children(month.weeks.iter().map(|week| {
+                h_flex()
+                    .flex_1()
+                    .min_h_0()
+                    .items_stretch()
                     .gap_1()
                     .child(
                         div()
+                            .w(week_col_w)
+                            .flex_none()
+                            .pt_2()
                             .font_family(cal.mono_font_family)
                             .text_xs()
-                            .font_semibold()
-                            .text_color(surface_rgba(if in_month {
-                                surface::ObsidianText::Primary.color()
+                            .text_color(text_muted)
+                            .child(week.iso_week.to_string()),
+                    )
+                    .children((0..7).map(|col| {
+                        let day = week.monday + Duration::days(col);
+                        let in_month = day.month() == month_of;
+                        let day_events: Vec<&UnifiedEvent> = events
+                            .iter()
+                            .copied()
+                            .filter(|ev| event_falls_on_day(ev, day))
+                            .collect();
+
+                        v_flex()
+                            .flex_1()
+                            .min_w(calendar_grid_column_min_w())
+                            .min_h_0()
+                            .overflow_hidden()
+                            .justify_start()
+                            .p_2()
+                            .rounded_sm()
+                            .bg(surface_rgba(if in_month {
+                                cal.cell_bg
                             } else {
-                                surface::ObsidianText::Muted.color()
+                                cal.out_of_month_bg
                             }))
-                            .child(day.format("%d").to_string()),
-                    )
-                    .children(
-                        day_events
-                            .into_iter()
-                            .take(3)
-                            .enumerate()
-                            .map(|(ev_idx, ev)| {
-                                let ev_id = ev.id.clone();
-                                let source_hex = self
-                                    .hub
-                                    .config()
-                                    .calendar_sources
-                                    .iter()
-                                    .find(|src| ev.source_accounts.contains(&src.account_id))
-                                    .map(|src| parse_hex_color(&src.color_hex))
-                                    .unwrap_or(0xD4_A8_4B);
-                                let card_paint = surface::calendar_event_card(
-                                    source_hex,
-                                    selected_id == Some(ev.id.as_str()),
-                                );
-                                h_flex()
-                                    .id(("mo-ev", (row * 7 + col) as usize * 10 + ev_idx))
-                                    .rounded_sm()
-                                    .overflow_hidden()
-                                    .bg(surface_rgba(card_paint.fill))
-                                    .border_1()
-                                    .border_color(surface_rgba(card_paint.border))
-                                    .cursor_pointer()
-                                    .on_click(cx.listener(move |this, _, _, cx| {
-                                        this.hub.select_event(&ev_id);
-                                        cx.notify();
+                            .border_1()
+                            .border_color(surface_rgba(cal.grid_border))
+                            .gap_1()
+                            .child(
+                                div()
+                                    .font_family(cal.mono_font_family)
+                                    .text_xs()
+                                    .font_semibold()
+                                    .text_color(surface_rgba(if in_month {
+                                        surface::ObsidianText::Primary.color()
+                                    } else {
+                                        surface::ObsidianText::Muted.color()
                                     }))
-                                    .child(
-                                        div()
-                                            .w(px(f32::from(card_paint.left_bar_width_px)))
-                                            .flex_shrink_0()
-                                            .h_full()
-                                            .bg(surface_rgba(card_paint.left_bar_color)),
-                                    )
-                                    .child(
-                                        div()
-                                            .px_1p5()
-                                            .py_0p5()
-                                            .text_xs()
-                                            .text_color(surface_rgba(card_paint.title_color))
-                                            .child(ev.title.clone()),
-                                    )
-                            }),
-                    )
+                                    .child(day.format("%d").to_string()),
+                            )
+                            .children(day_events.into_iter().take(3).enumerate().map(
+                                |(ev_idx, ev)| {
+                                    let ev_id = ev.id.clone();
+                                    let source_hex = self
+                                        .hub
+                                        .config()
+                                        .calendar_sources
+                                        .iter()
+                                        .find(|src| ev.source_accounts.contains(&src.account_id))
+                                        .map(|src| parse_hex_color(&src.color_hex))
+                                        .unwrap_or(0xD4_A8_4B);
+                                    let card_paint = surface::calendar_event_card(
+                                        source_hex,
+                                        selected_id == Some(ev.id.as_str()),
+                                    );
+                                    h_flex()
+                                        .id((
+                                            "mo-ev",
+                                            day.num_days_from_ce() as usize * 10 + ev_idx,
+                                        ))
+                                        .rounded_sm()
+                                        .overflow_hidden()
+                                        .bg(surface_rgba(card_paint.fill))
+                                        .border_1()
+                                        .border_color(surface_rgba(card_paint.border))
+                                        .cursor_pointer()
+                                        .on_click(cx.listener(move |this, _, _, cx| {
+                                            this.hub.select_event(&ev_id);
+                                            cx.notify();
+                                        }))
+                                        .child(
+                                            div()
+                                                .w(px(f32::from(card_paint.left_bar_width_px)))
+                                                .flex_shrink_0()
+                                                .h_full()
+                                                .bg(surface_rgba(card_paint.left_bar_color)),
+                                        )
+                                        .child(
+                                            div()
+                                                .px_1p5()
+                                                .py_0p5()
+                                                .text_xs()
+                                                .text_color(surface_rgba(card_paint.title_color))
+                                                .child(ev.title.clone()),
+                                        )
+                                },
+                            ))
+                    }))
             }))
-        }))
     }
     /// The agenda: one localized date heading per local day, then its rows. A row shows
     /// the title and time; the join action is an icon button with the platform logo.
