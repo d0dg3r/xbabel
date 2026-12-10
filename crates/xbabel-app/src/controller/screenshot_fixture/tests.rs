@@ -136,3 +136,37 @@ fn chat_open_without_a_teams_org_account_attaches_nothing_and_keeps_the_launch_s
         (HubSection::Calls, true)
     );
 }
+
+fn call_cockpit(hub: &mut HubController) {
+    hub.attach_dev_fixtures(Some("call-cockpit"), NOW);
+    hub.apply_named_screen_state(Some("call-cockpit"));
+}
+
+#[test]
+fn call_cockpit_connects_a_one_to_one_call_with_anna_on_the_teams_org_account() {
+    let mut hub = hub_with(org_config());
+    call_cockpit(&mut hub);
+    let banner = hub.call_banner().expect("Call banner").clone();
+    let conversation = hub
+        .active_call_conversation_id()
+        .expect("Call Conversation")
+        .to_owned();
+    let anna = hub
+        .visible_conversations()
+        .into_iter()
+        .find(|chat| chat.id == conversation)
+        .expect("Call Conversation in the list")
+        .clone();
+    assert_eq!(
+        (banner.account_id, banner.state, hub.section()),
+        (
+            AccountId("teams:org:1".into()),
+            CallState::Connected,
+            HubSection::Calls
+        )
+    );
+    assert_eq!(
+        (anna.title.as_str(), anna.kind),
+        ("Anna Example", ConversationKind::Direct)
+    );
+}

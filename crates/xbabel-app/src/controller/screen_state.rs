@@ -16,6 +16,9 @@ pub enum ScreenState {
     /// Dev fixtures only: Chats with the fixture Direct **Conversation** open.
     #[cfg(feature = "screenshot-fixtures")]
     ChatOpen,
+    /// Dev fixtures only: a connected 1:1 **Call** with the fixture **Call** **Provider**.
+    #[cfg(feature = "screenshot-fixtures")]
+    CallCockpit,
 }
 
 /// Every screen state with its `XBABEL_SCREEN` name.
@@ -123,6 +126,8 @@ impl HubController {
             ScreenState::Settings(area) => self.open_settings_area(area),
             #[cfg(feature = "screenshot-fixtures")]
             ScreenState::ChatOpen => self.open_fixture_chat(),
+            #[cfg(feature = "screenshot-fixtures")]
+            ScreenState::CallCockpit => self.open_fixture_call(),
         }
     }
 
