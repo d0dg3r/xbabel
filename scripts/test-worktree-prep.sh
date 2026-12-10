@@ -165,4 +165,16 @@ waited_ms=$(( ($(date +%s%N) - started) / 1000000 ))
 [[ "$(seeded_from ticket-foo-06)" == ticket-foo-05 ]] || fail "ticket/foo-06 not seeded after the build finished"
 wait
 
+# --- 11) Review-Fix- und Buchstaben-Tickets gehören zum Spec ------------------
+# ticket/<slug>-review-fix erbt wie ein nummeriertes Ticket; ticket-<slug>-11b
+# zählt als Vorlage. ticket-foo-bar-01 gehört zum Spec «foo-bar», nicht zu «foo».
+git -C "$repo" branch ticket/foo-review-fix
+git -C "$repo" worktree add -q "$tmp/review" ticket/foo-review-fix
+rm -rf "$shared"/ticket-foo-* "$shared/feat-foo"
+fake_target "$shared/ticket-foo-11b" 6
+fake_target "$shared/ticket-foo-bar-01" 9
+prep "$tmp/review" >/dev/null
+[[ "$(seeded_from ticket-foo-review-fix)" == ticket-foo-11b ]] \
+  || fail "ticket/foo-review-fix seeded from $(seeded_from ticket-foo-review-fix), want ticket-foo-11b"
+
 echo "[test-worktree-prep] OK"
