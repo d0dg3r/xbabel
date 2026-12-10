@@ -6,6 +6,7 @@ use xbabel_slack::slack_secret_key;
 use xbabel_talk::talk_secret_key;
 
 mod capabilities;
+mod identity_line;
 mod reauthentication;
 pub(crate) use capabilities::{AccountCapability, capability_labels};
 pub use reauthentication::SettingsAccountReauthenticationKind;
@@ -1319,7 +1320,7 @@ impl HubController {
         account: &xbabel_store::AccountConfig,
     ) -> SettingsAccountSummary {
         let provider = self.studio_provider_for_account(&account.id, account.provider.clone());
-        let identity = self.identity_for_account(&account.id, provider);
+        let identity = self.identity_for_account(&account.id);
         self.summary_from_parts(
             account.id.clone(),
             account.display_name.clone(),
@@ -1604,84 +1605,6 @@ impl HubController {
                 }
             }
         }
-    }
-
-    fn identity_for_account(&self, account_id: &AccountId, provider: StudioProvider) -> String {
-        if let Some(source) = self
-            .config
-            .calendar_sources
-            .iter()
-            .find(|source| &source.account_id == account_id)
-        {
-            let identity = self.identity_for_calendar(source);
-            if !identity.is_empty() {
-                return identity;
-            }
-        }
-        if let Some(source) = self
-            .config
-            .mail_sources
-            .iter()
-            .find(|source| &source.account_id == account_id)
-        {
-            return source
-                .username
-                .clone()
-                .unwrap_or_else(|| source.url.clone());
-        }
-        if let Some(source) = self
-            .config
-            .address_book_sources
-            .iter()
-            .find(|source| &source.account_id == account_id)
-        {
-            return source
-                .username
-                .clone()
-                .unwrap_or_else(|| source.url.clone());
-        }
-        if let Some(endpoint) = self
-            .config
-            .sip_endpoints
-            .iter()
-            .find(|endpoint| &endpoint.account_id == account_id)
-        {
-            return format!("{} · {}", endpoint.registrar, endpoint.username);
-        }
-        if let Some(account) = self
-            .config
-            .matrix_accounts
-            .iter()
-            .find(|account| &account.account_id == account_id)
-        {
-            return account.user_id.clone();
-        }
-        if let Some(account) = self
-            .config
-            .slack_accounts
-            .iter()
-            .find(|account| &account.account_id == account_id)
-        {
-            return format!("{} · {}", account.team_name, account.user_id);
-        }
-        if let Some(account) = self
-            .config
-            .talk_accounts
-            .iter()
-            .find(|account| &account.account_id == account_id)
-        {
-            return account.base_url.clone();
-        }
-        if let Some(account) = self
-            .config
-            .plugin_accounts
-            .iter()
-            .find(|account| &account.account_id == account_id)
-        {
-            return account.command.clone();
-        }
-        let _ = provider;
-        account_id.0.clone()
     }
 
     fn identity_for_calendar(&self, source: &CalendarSourceConfig) -> String {
