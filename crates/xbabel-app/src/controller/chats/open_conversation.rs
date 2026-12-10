@@ -107,15 +107,7 @@ impl HubController {
                 InterfaceLanguage::German => "Teams Privat".to_string(),
                 InterfaceLanguage::English => "Teams Personal".to_string(),
             },
-            ProviderKind::Slack => "Slack".to_string(),
-            ProviderKind::Matrix => "Matrix".to_string(),
-            ProviderKind::NextcloudTalk => "Nextcloud Talk".to_string(),
-            ProviderKind::Sip => "SIP".to_string(),
-            ProviderKind::Jitsi => "Jitsi".to_string(),
-            ProviderKind::GoogleMeet => "Google Meet".to_string(),
-            ProviderKind::Zoom => "Zoom".to_string(),
-            ProviderKind::BigBlueButton => "BigBlueButton".to_string(),
-            ProviderKind::ExternalPlugin(name) => name.clone(),
+            other => super::provider_plain_name(other),
         }
     }
 

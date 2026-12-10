@@ -491,6 +491,7 @@ mod status_error;
 
 pub use status_error::StatusErrorKind;
 pub(super) use status_error::StatusErrorOrigin;
+pub(in crate::controller) use status_error::provider_plain_name;
 #[cfg(test)]
 pub(in crate::controller) use status_error::take_written_error_log_lines;
 pub(in crate::controller) use status_error::write_error_log_line;

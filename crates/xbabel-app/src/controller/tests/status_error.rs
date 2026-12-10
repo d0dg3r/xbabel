@@ -446,3 +446,41 @@ fn a_call_error_shows_an_english_sentence_without_the_raw_text() {
 
     assert_eq!(hub.shown_status_error().as_deref(), Some(ACTION_FAILED_EN));
 }
+
+#[test]
+fn provider_plain_names_are_shared_by_the_status_line_and_the_conversation_header() {
+    use crate::controller::chats::provider_plain_name;
+    let names: Vec<String> = [
+        ProviderKind::TeamsOrg,
+        ProviderKind::TeamsPersonal,
+        ProviderKind::Slack,
+        ProviderKind::Matrix,
+        ProviderKind::NextcloudTalk,
+        ProviderKind::Sip,
+        ProviderKind::Jitsi,
+        ProviderKind::GoogleMeet,
+        ProviderKind::Zoom,
+        ProviderKind::BigBlueButton,
+        ProviderKind::ExternalPlugin("Rocket".into()),
+    ]
+    .iter()
+    .map(provider_plain_name)
+    .collect();
+
+    assert_eq!(
+        names,
+        [
+            "Teams",
+            "Teams",
+            "Slack",
+            "Matrix",
+            "Nextcloud Talk",
+            "SIP",
+            "Jitsi",
+            "Google Meet",
+            "Zoom",
+            "BigBlueButton",
+            "Rocket",
+        ]
+    );
+}

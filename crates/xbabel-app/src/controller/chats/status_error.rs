@@ -88,18 +88,24 @@ impl HubController {
         let Some(account_id) = account_id else {
             return "Teams".to_string();
         };
-        match self.provider_of_account(account_id) {
-            ProviderKind::TeamsOrg | ProviderKind::TeamsPersonal => "Teams".to_string(),
-            ProviderKind::Slack => "Slack".to_string(),
-            ProviderKind::Matrix => "Matrix".to_string(),
-            ProviderKind::NextcloudTalk => "Nextcloud Talk".to_string(),
-            ProviderKind::Sip => "SIP".to_string(),
-            ProviderKind::Jitsi => "Jitsi".to_string(),
-            ProviderKind::GoogleMeet => "Google Meet".to_string(),
-            ProviderKind::Zoom => "Zoom".to_string(),
-            ProviderKind::BigBlueButton => "BigBlueButton".to_string(),
-            ProviderKind::ExternalPlugin(name) => name,
-        }
+        provider_plain_name(&self.provider_of_account(account_id))
+    }
+}
+
+/// The **Provider** in plain words. Both Teams kinds read «Teams»; the open **Conversation**
+/// header names the Teams kind itself and takes every other name from here.
+pub(in crate::controller) fn provider_plain_name(kind: &ProviderKind) -> String {
+    match kind {
+        ProviderKind::TeamsOrg | ProviderKind::TeamsPersonal => "Teams".to_string(),
+        ProviderKind::Slack => "Slack".to_string(),
+        ProviderKind::Matrix => "Matrix".to_string(),
+        ProviderKind::NextcloudTalk => "Nextcloud Talk".to_string(),
+        ProviderKind::Sip => "SIP".to_string(),
+        ProviderKind::Jitsi => "Jitsi".to_string(),
+        ProviderKind::GoogleMeet => "Google Meet".to_string(),
+        ProviderKind::Zoom => "Zoom".to_string(),
+        ProviderKind::BigBlueButton => "BigBlueButton".to_string(),
+        ProviderKind::ExternalPlugin(name) => name.clone(),
     }
 }
 
