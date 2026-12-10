@@ -29,7 +29,10 @@ pub enum PageCallControls {
     Gone,
     /// Accept or Decline: the **Call** still rings on the page.
     Ringing,
-    /// Hang up or Leave and no Accept: the page is in the **Call**.
+    /// Hang up or Leave with the page's call status («Calling …»): a placed **Call** dials and
+    /// rings out (live probe 2026-12-10).
+    Dialing,
+    /// Hang up or Leave, no Accept and no call status: the page is in the **Call**.
     InCall,
 }
 
@@ -110,6 +113,7 @@ impl PersonalPageReads for SessionPageReads {
                 match value.get("state").and_then(serde_json::Value::as_str) {
                     Some("gone") => Some(PageCallControls::Gone),
                     Some("ringing") => Some(PageCallControls::Ringing),
+                    Some("dialing") => Some(PageCallControls::Dialing),
                     Some("inCall") => Some(PageCallControls::InCall),
                     _ => None,
                 },

@@ -363,6 +363,23 @@ impl LiveTeamsBridge for TokioLiveTeamsBridge {
                                 &trouter_session,
                             )
                             .await;
+                            let parked =
+                                xbabel_teams::personal_call::settle_personal_page_park_on_attach(
+                                    &trouter_session,
+                                )
+                                .await;
+                            if let Err(err) = parked {
+                                use xbabel_core::diagnostics as diag;
+                                diag::record(diag::DiagnosticEvent {
+                                    level: diag::DiagnosticLevel::Warn,
+                                    subsystem: "calling",
+                                    message: err.message,
+                                    provider: Some("teams-personal".into()),
+                                    account: None,
+                                    code: Some("personal_page_park_failed".into()),
+                                    host: None,
+                                });
+                            }
                         });
                         personal_calling
                             .lock()

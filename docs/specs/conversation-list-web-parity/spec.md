@@ -1,6 +1,6 @@
 # Feature Spec: Conversation List Web Parity
 
-**Status:** done. Seven tickets under `issues/`: 01 ∥ 02 ∥ 03 ∥ 04 ∥ 05 ∥ 06 ∥ 07. 05 and 06 come from the live check after 01–04 (2026-12-08); 07 is the bug of 2026-12-10 (hidden Personal chat with an unread message). Decisions: [ADR-0033](../../adr/0033-conversation-list-follows-the-teams-web-window.md), which replaces part of [ADR-0022](../../adr/0022-bounded-conversation-list-archive.md).
+**Status:** needs-info. Ticket 08 (2026-12-10) reopens it: opening a hidden Personal chat in xbabel should unhide it in Teams; it waits for a Teams web capture. Eight tickets under `issues/`: 01 ∥ 02 ∥ 03 ∥ 04 ∥ 05 ∥ 06 ∥ 07. 05 and 06 come from the live check after 01–04 (2026-12-08); 07 is the bug of 2026-12-10 (hidden Personal chat with an unread message); 08 is its follow-up. Decisions: [ADR-0033](../../adr/0033-conversation-list-follows-the-teams-web-window.md), which replaces part of [ADR-0022](../../adr/0022-bounded-conversation-list-archive.md).
 
 ## Problem Statement
 
