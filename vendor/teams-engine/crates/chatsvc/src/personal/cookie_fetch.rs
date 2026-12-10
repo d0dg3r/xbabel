@@ -13,7 +13,8 @@ use crate::pins::transport::{skype_fetch_answer, skype_fetch_args};
 
 const PERSONAL_COOKIE_FETCH: &str = include_str!("../../assets/personal_cookie_fetch.js");
 
-/// Chat stays on `teams.live.com`. Signalling is Skype flightproxy `cpconv`, `conv`, and `cc`.
+/// Chat stays on `teams.live.com`. Signalling is Skype flightproxy `conv` and `cc`; the page
+/// places a **Call** itself, so Rust posts no `cpconv`.
 /// TURN is the `edge.skype.com` trap route. Org `epconv` is not on this list.
 fn personal_page_fetch_allowed(url: &str) -> bool {
     url.starts_with("https://teams.live.com/")
@@ -27,29 +28,10 @@ fn is_personal_turn_url(url: &str) -> bool {
 }
 
 fn is_personal_signalling_url(url: &str) -> bool {
-    if url == "https://api.flightproxy.skype.com/api/v2/cpconv"
-        || url.starts_with("https://api.flightproxy.skype.com/api/v2/cpconv?")
-    {
-        return true;
-    }
     let Some(path) = url.strip_prefix("https://api.flightproxy.skype.com/api/v2/cp/") else {
         return false;
     };
-    // A `cpconv` answer names the **Call**'s regional `conv` backend, e.g.
-    // `conv-euno-06-prod-aks.conv.skype.com`; leave and mute go there through flightproxy.
-    let backend = path.split('/').next().unwrap_or_default();
-    (is_conv_host(backend) && path[backend.len()..].starts_with("/conv/"))
-        || path.starts_with("cc.skype.com/cc/v1/")
-}
-
-/// `conv.skype.com` or a regional backend under it. Same rule as
-/// `calling::personal_signalling::is_conv_host`, which builds the routed links.
-fn is_conv_host(host: &str) -> bool {
-    host.bytes().all(|byte| {
-        byte.is_ascii_lowercase() || byte.is_ascii_digit() || byte == b'.' || byte == b'-'
-    }) && !host.starts_with('.')
-        && !host.contains("..")
-        && (host == "conv.skype.com" || host.ends_with(".conv.skype.com"))
+    path.starts_with("conv.skype.com/conv/") || path.starts_with("cc.skype.com/cc/v1/")
 }
 
 pub struct PersonalCookieTransport {
@@ -147,10 +129,10 @@ mod tests {
     }
 
     #[test]
-    fn personal_page_fetch_allows_the_cpconv_audio_invitation() {
+    fn personal_page_fetch_refuses_cpconv_now_that_the_page_places_the_call() {
         assert!(
-            personal_page_fetch_allowed("https://api.flightproxy.skype.com/api/v2/cpconv"),
-            "place posts the audio invitation here"
+            !personal_page_fetch_allowed("https://api.flightproxy.skype.com/api/v2/cpconv"),
+            "the page builds its own invitation; Rust posts none (teams-personal-1to1-ring 04)"
         );
         assert!(
             !personal_page_fetch_allowed(
@@ -158,22 +140,5 @@ mod tests {
             ),
             "Org epconv stays off the Personal page"
         );
-    }
-
-    #[test]
-    fn personal_page_fetch_allows_the_calls_regional_conv_backend() {
-        assert!(personal_page_fetch_allowed(
-            "https://api.flightproxy.skype.com/api/v2/cp/conv-euno-06-prod-aks.conv.skype.com/conv/CALL-1/leave"
-        ));
-        assert!(personal_page_fetch_allowed(
-            "https://api.flightproxy.skype.com/api/v2/cp/conv.skype.com/conv/CALL-1/leave"
-        ));
-        for refused in [
-            "https://api.flightproxy.skype.com/api/v2/cp/evil.example/conv/1/leave",
-            "https://api.flightproxy.skype.com/api/v2/cp/conv.skype.com.evil.example/conv/1",
-            "https://api.flightproxy.skype.com/api/v2/cp/x.conv.skype.com/other/1",
-        ] {
-            assert!(!personal_page_fetch_allowed(refused), "{refused}");
-        }
     }
 }

@@ -212,12 +212,12 @@ fn hanging_up_a_personal_1to1_clears_the_call_surface() {
                     "tokens": [{ "realm": "edge.skype.com", "username": "turn-user" }]
                 }));
             }
-            if url == "https://api.flightproxy.skype.com/api/v2/cpconv" {
-                return Ok(serde_json::json!({
-                    "links": { "leave": "https://conv.skype.com/conv/CALL-ADA/leave" }
-                }));
-            }
             Ok(serde_json::json!({}))
+        }
+
+        fn press_call_control(&mut self, label: &str) -> Result<(), ProviderError> {
+            self.calls.borrow_mut().push(label.to_owned());
+            Ok(())
         }
     }
 
@@ -256,14 +256,12 @@ fn hanging_up_a_personal_1to1_clears_the_call_surface() {
     assert!(hub.call_banner().is_none());
     let posted = calls.borrow().join("\n");
     assert!(
-        posted.contains(
-            "https://api.flightproxy.skype.com/api/v2/cp/conv.skype.com/conv/CALL-ADA/leave"
-        ),
-        "Auflegen posts the Call's own Personal leave, got {posted}"
+        posted.lines().any(|line| line == "Hang up"),
+        "Auflegen presses Hang up on the page that placed the Call, got {posted}"
     );
     assert!(
-        !posted.contains("epconv"),
-        "Auflegen must not use the Org route, got {posted}"
+        !posted.contains("POST ") && !posted.contains("epconv"),
+        "Auflegen posts nothing from Rust and stays off the Org route, got {posted}"
     );
     assert!(hub.active_stage().is_none());
 }

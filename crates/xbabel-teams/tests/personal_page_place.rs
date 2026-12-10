@@ -1,0 +1,204 @@
+//! A Personal **Call** is placed on the page itself (teams-personal-1to1-ring ticket 04): a page
+//! script opens the 1:1 **Conversation** there and presses the page's own call button.
+
+use std::sync::{Arc, Mutex};
+
+use serde_json::{Value, json};
+use session::{
+    App, BoxFuture, Diagnosis, OpenedTab, Session, SessionConfig, TabChannel, Transport,
+};
+use xbabel_core::{AccountId, CallProvider};
+use xbabel_teams::personal_call::{
+    LivePersonalCallTransport, PersonalCallTransport, TeamsPersonalLibraryCall,
+};
+
+/// A Personal page that records every script and answers each with the current `answer`.
+struct ScriptedPersonalPage {
+    expressions: Arc<Mutex<Vec<String>>>,
+    answer: Arc<Mutex<Value>>,
+}
+
+impl Transport for ScriptedPersonalPage {
+    fn check(&self) -> BoxFuture<'_, session::Result<()>> {
+        Box::pin(async { Ok(()) })
+    }
+
+    fn open(
+        &self,
+        app: App,
+        _with_events: bool,
+    ) -> BoxFuture<'_, session::Result<Option<OpenedTab>>> {
+        let expressions = Arc::clone(&self.expressions);
+        let answer = Arc::clone(&self.answer);
+        Box::pin(async move {
+            if app != App::Personal {
+                return Ok(None);
+            }
+            let mut channel = TabChannel::new(false);
+            tokio::spawn(async move {
+                while let Some(cmd) = channel.commands.recv().await {
+                    if cmd.method == "Runtime.evaluate" {
+                        if let Some(expression) = cmd.params["expression"].as_str() {
+                            expressions
+                                .lock()
+                                .expect("expressions")
+                                .push(expression.to_owned());
+                        }
+                        let value = answer.lock().expect("answer").clone();
+                        cmd.respond(Ok(json!({ "result": { "value": value } })));
+                    } else {
+                        cmd.respond(Ok(json!({})));
+                    }
+                }
+            });
+            Ok(Some((channel.control, channel.events)))
+        })
+    }
+
+    fn wake(&self, _app: App) -> BoxFuture<'_, session::Result<()>> {
+        Box::pin(async { Ok(()) })
+    }
+
+    fn diagnose(&self) -> BoxFuture<'_, session::Result<Diagnosis>> {
+        Box::pin(async { Ok(Diagnosis::default()) })
+    }
+}
+
+const MIA: &str = "19:me-personal_mia-personal@unq.gbl.spaces";
+
+/// A live Personal transport on a page that answers every script with `answer`.
+fn transport_on_a_page(
+    answer: Value,
+) -> (
+    tokio::runtime::Runtime,
+    LivePersonalCallTransport,
+    Arc<Mutex<Vec<String>>>,
+) {
+    let (runtime, transport, expressions, _answer) = transport_on_a_changing_page(answer);
+    (runtime, transport, expressions)
+}
+
+/// A runtime, the transport on its page, the scripts the page ran, and the page's answer.
+type ChangingPage = (
+    tokio::runtime::Runtime,
+    LivePersonalCallTransport,
+    Arc<Mutex<Vec<String>>>,
+    Arc<Mutex<Value>>,
+);
+
+/// Like `transport_on_a_page`; the test can change the page's answer later.
+fn transport_on_a_changing_page(answer: Value) -> ChangingPage {
+    let answer = Arc::new(Mutex::new(answer));
+    let runtime = tokio::runtime::Builder::new_multi_thread()
+        .enable_all()
+        .build()
+        .expect("runtime");
+    let expressions = Arc::new(Mutex::new(Vec::new()));
+    let session = runtime
+        .block_on(Session::with_transport(
+            Arc::new(ScriptedPersonalPage {
+                expressions: Arc::clone(&expressions),
+                answer: Arc::clone(&answer),
+            }),
+            SessionConfig::for_personal(),
+        ))
+        .expect("personal page session");
+    let transport = LivePersonalCallTransport::from_session(runtime.handle().clone(), session);
+    (runtime, transport, expressions, answer)
+}
+
+#[test]
+fn placing_on_a_live_page_presses_the_audio_call_button_of_that_conversation() {
+    let (_runtime, mut transport, expressions) = transport_on_a_page(json!({ "placed": true }));
+
+    transport.place(MIA).expect("the page placed the Call");
+
+    let recorded = expressions.lock().expect("expressions").join("\n");
+    assert!(
+        recorded.contains("chat-call-audio-button") && recorded.contains(MIA),
+        "the place script presses the audio call button of Mia's Conversation, got {recorded}"
+    );
+    assert!(
+        !recorded.contains("cpconv") && !recorded.contains("trap/tokens"),
+        "the page builds the invitation; Rust posts and fetches nothing, got {recorded}"
+    );
+}
+
+#[test]
+fn a_conversation_the_page_does_not_list_fails_the_place_with_a_plain_error() {
+    let (_runtime, transport, _expressions) =
+        transport_on_a_page(json!({ "placed": false, "reason": "not-listed" }));
+    let mut call =
+        TeamsPersonalLibraryCall::with_transport(AccountId("teams-personal".into()), transport);
+
+    let error = call
+        .place_call(MIA)
+        .expect_err("a Conversation the page does not list cannot be called");
+
+    assert_eq!(
+        error.message,
+        "Personal page does not list this Conversation, so it cannot call it"
+    );
+    assert!(call.call_state().is_none());
+}
+
+#[test]
+fn a_call_button_the_page_never_shows_fails_the_place_with_a_plain_error() {
+    let (_runtime, mut transport, _expressions) =
+        transport_on_a_page(json!({ "placed": false, "reason": "no-button" }));
+
+    let error = transport
+        .place(MIA)
+        .expect_err("without the page's call button there is no Call");
+
+    assert_eq!(
+        error.message,
+        "Personal page shows no call button for this Conversation"
+    );
+}
+
+fn wait_until(mut done: impl FnMut() -> bool) {
+    let deadline = std::time::Instant::now() + std::time::Duration::from_secs(5);
+    while !done() {
+        assert!(std::time::Instant::now() < deadline, "timed out");
+        std::thread::sleep(std::time::Duration::from_millis(5));
+    }
+}
+
+/// Call-controls reads the page has started so far.
+fn controls_reads(expressions: &Arc<Mutex<Vec<String>>>) -> usize {
+    expressions
+        .lock()
+        .expect("expressions")
+        .iter()
+        .filter(|script| script.contains("inCall"))
+        .count()
+}
+
+#[test]
+fn a_placed_call_is_connected_once_the_page_drops_its_calling_status() {
+    let (_runtime, mut transport, expressions, answer) =
+        transport_on_a_changing_page(json!({ "placed": true, "state": "dialing" }));
+    transport.place(MIA).expect("the page placed the Call");
+
+    // A read is taken when the next one starts: two started means the dialing one was seen.
+    wait_until(|| {
+        transport.observe_page_call();
+        controls_reads(&expressions) >= 2
+    });
+    assert!(
+        !transport.remote_connected(),
+        "Calling … on the page is not yet a connected Call"
+    );
+    *answer.lock().expect("answer") = json!({ "state": "inCall" });
+    wait_until(|| {
+        transport.observe_page_call();
+        transport.remote_connected()
+    });
+
+    let recorded = expressions.lock().expect("expressions").join("\n");
+    assert!(
+        recorded.contains("call-status"),
+        "the controls read tells dialing from in-call by the page's call status, got {recorded}"
+    );
+}

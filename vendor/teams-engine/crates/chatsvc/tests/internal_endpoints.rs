@@ -19,10 +19,6 @@ const NOT_A_SERVICE: &[&str] = &["graph.microsoft.com", "schema.skype.com"];
 const ALLOWED_PATHS: &[(&str, &str)] = &[
     ("chatsvc/", "Teams service clients, one module per service"),
     ("calling/src/signaling.rs", "call signaling and flightproxy"),
-    (
-        "calling/src/personal_signalling.rs",
-        "Personal Skype flightproxy conv and cc",
-    ),
     ("calling/src/relay.rs", "TURN relay tokens"),
     (
         "calling/src/personal_turn.rs",

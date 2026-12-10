@@ -731,7 +731,7 @@ fn live_org_session_shows_an_error_when_its_identity_cannot_be_resolved() {
 }
 
 #[test]
-fn live_personal_session_place_shows_the_trap_error_without_dialing() {
+fn live_personal_session_place_shows_the_page_error_without_dialing() {
     use std::sync::{Arc, Mutex};
     use xbabel_core::CallStartMedia;
     use xbabel_teams::teams_engine::session::Transport;
@@ -793,9 +793,9 @@ fn live_personal_session_place_shows_the_trap_error_without_dialing() {
         .expect("Personal directory search");
     let err = hub
         .call_directory_person(&hits[0].directory_person, CallStartMedia::Audio)
-        .expect_err("an empty trap body is not Dialing");
+        .expect_err("a page without the call button is not Dialing");
     assert!(
-        err.message.contains("trap/tokens"),
+        err.message.contains("no call button"),
         "the Hub must show the page error, got {}",
         err.message
     );

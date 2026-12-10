@@ -1,7 +1,7 @@
-//! Teams Personal tones (call-tones ticket 04). The Teams Personal page plays its own
-//! **Ringtone** for an incoming **Call** (live 2026-12-09), so the **Hub** stays quiet there.
-//! An outgoing Personal **Call** is placed from Rust and the page plays nothing (live
-//! 2026-12-10), so the **Hub** plays the ringback.
+//! Teams Personal tones (call-tones ticket 04). The Teams Personal page plays the ringing in
+//! both directions: its own **Ringtone** for an incoming **Call** (live 2026-12-09), and the
+//! ringback of a **Call** it placed itself (teams-personal-1to1-ring ticket 04, live probe
+//! 2026-12-10). So the **Hub** stays quiet while a Personal **Call** rings.
 
 use super::*;
 use xbabel_teams::personal_call::{FakePersonalCallTransport, TeamsPersonalLibraryCall};
@@ -124,7 +124,7 @@ fn personal_reports(hub: &mut HubController, personal: &AccountId) {
 }
 
 #[test]
-fn a_ringing_outgoing_teams_personal_call_asks_for_the_ringback_on_the_saved_speaker() {
+fn a_ringing_outgoing_teams_personal_call_asks_for_no_sound() {
     let PlacingPersonal {
         mut hub,
         personal,
@@ -140,13 +140,10 @@ fn a_ringing_outgoing_teams_personal_call_asks_for_the_ringback_on_the_saved_spe
         hub.call_banner().map(|banner| banner.state),
         Some(CallState::Dialing)
     );
-    assert_eq!(
-        log.borrow().last(),
-        Some(&Heard::Play(
-            CallSound::Ringback,
-            DeviceChoice::Device("spk-usb".into())
-        )),
-        "the page plays no ringback for a Call placed from Rust, so the Hub must"
+    assert!(
+        log.borrow().is_empty(),
+        "the page that placed the Call plays its ringback, so the Hub asks for no sound, got {:?}",
+        log.borrow()
     );
 }
 

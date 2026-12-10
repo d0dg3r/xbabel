@@ -1,7 +1,7 @@
 //! A Personal ring and a Personal call end come from page reads that run in the background;
 //! the Hub takes what they finished on every tick (network-off-the-hub-tick 06).
 
-use std::cell::RefCell;
+use std::cell::{Cell, RefCell};
 use std::rc::Rc;
 use std::time::{Duration, Instant};
 
@@ -17,26 +17,8 @@ struct RecordingPage {
     calls: Rc<RefCell<Vec<String>>>,
     /// Answer like Skype flightproxy for a `conv/…` id it does not know: HTTP 404.
     refuses_chat_ids_as_conv: bool,
-    /// Flightproxy is down for every `…/leave`, also the **Call**'s own.
-    refuses_every_leave: bool,
-}
-
-/// The **Call**'s own `conv` id, as the `cpconv` answer hands it out.
-const PLACED_CALL_LEAVE: &str =
-    "https://conv-euno-06-prod-aks.conv.skype.com/conv/PLACED-CALL-1/leave";
-
-/// The shape of a `cpconv` 201 answer (spike capture 2026-12-06: `state.isMultiParty`,
-/// link keys `leave`, `mute`, `updateEndpointState`). The links name the conv backend host.
-fn cpconv_answer() -> serde_json::Value {
-    serde_json::json!({
-        "state": { "isMultiParty": false },
-        "links": {
-            "leave": PLACED_CALL_LEAVE,
-            "mute": "https://conv-euno-06-prod-aks.conv.skype.com/conv/PLACED-CALL-1/mute",
-            "updateEndpointState":
-                "https://conv-euno-06-prod-aks.conv.skype.com/conv/PLACED-CALL-1/updateEndpointState"
-        }
-    })
+    /// The page does not list the **Conversation** it should call.
+    refuse_place: Rc<Cell<bool>>,
 }
 
 impl PersonalPageExchange for RecordingPage {
@@ -57,12 +39,6 @@ impl PersonalPageExchange for RecordingPage {
         if self.refuses_chat_ids_as_conv && url.contains("/conv.skype.com/conv/19%3A") {
             return Err(ProviderError::new("Personal signalling answered HTTP 404"));
         }
-        if self.refuses_every_leave && url.ends_with("/leave") {
-            return Err(ProviderError::new("Personal signalling answered HTTP 503"));
-        }
-        if url == "https://api.flightproxy.skype.com/api/v2/cpconv" {
-            return Ok(cpconv_answer());
-        }
         Ok(serde_json::json!({}))
     }
 
@@ -75,6 +51,22 @@ impl PersonalPageExchange for RecordingPage {
         self.calls.borrow_mut().push(label.to_owned());
         Ok(())
     }
+
+    fn place_on_page(
+        &mut self,
+        conversation_id: &str,
+        _media: xbabel_core::CallStartMedia,
+    ) -> Result<(), ProviderError> {
+        if self.refuse_place.get() {
+            return Err(ProviderError::new(
+                "Personal page does not list this Conversation, so it cannot call it",
+            ));
+        }
+        self.calls
+            .borrow_mut()
+            .push(format!("page:place {conversation_id}"));
+        Ok(())
+    }
 }
 
 struct PersonalOnPage {
@@ -82,6 +74,7 @@ struct PersonalOnPage {
     personal: AccountId,
     answers: HeldPageAnswers,
     calls: Rc<RefCell<Vec<String>>>,
+    refuse_place: Rc<Cell<bool>>,
 }
 
 fn personal_call_on_page() -> PersonalOnPage {
@@ -89,21 +82,15 @@ fn personal_call_on_page() -> PersonalOnPage {
 }
 
 fn personal_call_on_a_page(refuses_chat_ids_as_conv: bool) -> PersonalOnPage {
-    personal_call_on_a_flightproxy(refuses_chat_ids_as_conv, false)
-}
-
-fn personal_call_on_a_flightproxy(
-    refuses_chat_ids_as_conv: bool,
-    refuses_every_leave: bool,
-) -> PersonalOnPage {
     let (mut hub, _org, personal) = hub_with_org_and_personal_directory();
     let calls = Rc::new(RefCell::new(Vec::new()));
+    let refuse_place = Rc::new(Cell::new(false));
     let (reads, answers) = held_personal_page_reads();
     let page: Rc<RefCell<Box<dyn PersonalPageExchange>>> =
         Rc::new(RefCell::new(Box::new(RecordingPage {
             calls: Rc::clone(&calls),
             refuses_chat_ids_as_conv,
-            refuses_every_leave,
+            refuse_place: Rc::clone(&refuse_place),
         })));
     hub.attach_personal_library_call(TeamsPersonalLibraryCall::with_transport(
         personal.clone(),
@@ -114,6 +101,7 @@ fn personal_call_on_a_flightproxy(
         personal,
         answers,
         calls,
+        refuse_place,
     }
 }
 
@@ -422,50 +410,89 @@ fn place_to_mia(on_page: &mut PersonalOnPage) {
 }
 
 #[test]
-fn hanging_up_a_placed_personal_call_leaves_the_calls_own_conv_not_the_chat() {
-    let mut on_page = personal_call_on_a_page(true);
+fn hanging_up_a_placed_personal_call_presses_leave_on_the_page_and_posts_nothing() {
+    let mut on_page = personal_call_on_page();
     on_page.hub.set_context_filter(ContextFilter::Personal);
     place_to_mia(&mut on_page);
 
     let hung_up = on_page.hub.hangup_call(&on_page.personal);
 
-    let posted = on_page.calls.borrow().join("\n");
+    let calls = on_page.calls.borrow().join("\n");
+    assert!(hung_up.is_ok(), "Auflegen failed: {hung_up:?}, got {calls}");
     assert!(
-        hung_up.is_ok(),
-        "Auflegen failed: {hung_up:?}, got {posted}"
+        calls.lines().any(|line| line == "Hang up"),
+        "Auflegen presses Hang up or Leave on the page that placed the Call, got {calls}"
     );
     assert!(
-        posted.contains(
-            "POST https://api.flightproxy.skype.com/api/v2/cp/conv-euno-06-prod-aks.conv.skype.com/conv/PLACED-CALL-1/leave"
-        ),
-        "Auflegen leaves the Call the cpconv answer named, through flightproxy, got {posted}"
-    );
-    assert!(
-        !posted.contains("/conv.skype.com/conv/19%3A"),
-        "the chat id is not the Call's conv id, got {posted}"
+        !calls.contains("POST "),
+        "Auflegen posts no conv leave from Rust, got {calls}"
     );
     assert!(on_page.hub.call_banner().is_none());
 }
 
-#[test]
-fn hanging_up_a_placed_personal_call_still_tries_the_page_when_the_leave_post_fails() {
-    let mut on_page = personal_call_on_a_flightproxy(true, true);
+/// Places a Personal 1:1 to Mia on the page and lets the page report that it dials.
+fn placed_and_dialing() -> PersonalOnPage {
+    let mut on_page = personal_call_on_page();
     on_page.hub.set_context_filter(ContextFilter::Personal);
     place_to_mia(&mut on_page);
+    on_page
+        .answers
+        .answer_controls(Some(PageCallControls::Dialing));
+    on_page
+}
 
-    let hung_up = on_page.hub.hangup_call(&on_page.personal);
+#[test]
+fn a_placed_personal_call_shows_connected_once_the_page_is_in_the_call_after_dialing() {
+    let mut on_page = placed_and_dialing();
+    on_page
+        .answers
+        .answer_controls(Some(PageCallControls::InCall));
 
-    let posted = on_page.calls.borrow().join("\n");
-    assert!(
-        posted.contains("conv/PLACED-CALL-1/leave"),
-        "Auflegen tries the Call's own leave first, got {posted}"
+    let deadline = Instant::now() + Duration::from_secs(5);
+    while on_page.hub.call_banner().map(|banner| banner.state) != Some(CallState::Connected) {
+        assert!(
+            Instant::now() < deadline,
+            "the page never connected the placed Call"
+        );
+        on_page.hub.poll_calls(9);
+        on_page.hub.follow_call_state();
+        std::thread::sleep(Duration::from_millis(5));
+    }
+    assert!(on_page.hub.active_stage().is_none());
+}
+
+#[test]
+fn a_placed_personal_call_ends_when_the_page_stops_dialing() {
+    let mut on_page = placed_and_dialing();
+    on_page
+        .answers
+        .answer_controls(Some(PageCallControls::Gone));
+
+    tick_until(&mut on_page.hub, |hub| hub.call_banner().is_none());
+
+    assert!(on_page.hub.active_call_account().is_none());
+}
+
+#[test]
+fn a_personal_call_the_page_cannot_place_shows_the_error_and_no_stage() {
+    let mut on_page = personal_call_on_page();
+    on_page.hub.set_context_filter(ContextFilter::Personal);
+    on_page.refuse_place.set(true);
+    let rows = on_page
+        .hub
+        .search_directory_in_context("Mia")
+        .expect("Personal directory search");
+
+    let placed = on_page.hub.call_directory_person(
+        &rows[0].directory_person,
+        xbabel_core::CallStartMedia::Audio,
     );
-    assert!(
-        posted.lines().any(|line| line == "Hang up"),
-        "a failing leave post must not stop Auflegen before it presses Hang up on the page, got {posted}"
+
+    assert!(placed.is_err());
+    assert_eq!(
+        on_page.hub.chat_error(),
+        Some("Personal page does not list this Conversation, so it cannot call it")
     );
-    assert!(
-        hung_up.is_err(),
-        "the leave post failed, so the Hub must not claim the other side was left"
-    );
+    assert!(on_page.hub.call_banner().is_none());
+    assert!(on_page.hub.active_stage().is_none());
 }
