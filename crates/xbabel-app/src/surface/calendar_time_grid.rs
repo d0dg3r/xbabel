@@ -10,6 +10,8 @@ use xbabel_core::UnifiedEvent;
 pub const TIME_GRID_HOUR_PX: f32 = 48.0;
 /// The shortest event still gets this many minutes of height.
 pub const TIME_GRID_MIN_EVENT_MINUTES: u32 = 15;
+/// Below this many minutes a card shows time and title on one line.
+pub const TIME_GRID_ONE_LINE_BELOW_MINUTES: u32 = 30;
 /// The grid opens here when nothing earlier asks for attention.
 pub const TIME_GRID_OPENING_MINUTE: u32 = 7 * 60;
 /// An earlier event in view opens the grid this many minutes before it.
@@ -37,6 +39,8 @@ pub struct TimeGridPart {
     /// Side-by-side column among the parts that overlap it on the wall clock.
     pub overlap_column: usize,
     pub overlap_count: usize,
+    /// The part lasts under 30 minutes: time and title share one line.
+    pub one_line: bool,
 }
 
 /// The now line: today's day column and the current wall-clock minute as y.
@@ -79,10 +83,11 @@ pub fn time_grid(input: &TimeGridInput) -> TimeGrid {
             .filter_map(|ev| {
                 let (start, end) = minutes_on_day(ev, *day, input.zone)?;
                 let top = start.min(MINUTES_PER_DAY - TIME_GRID_MIN_EVENT_MINUTES);
-                Some((*ev, top, (end - start).max(TIME_GRID_MIN_EVENT_MINUTES)))
+                Some((*ev, top, end - start))
             })
             .collect();
-        for (event, top, shown, overlap_column, overlap_count) in overlap_columns(&pieces) {
+        for (event, top, lasts, overlap_column, overlap_count) in overlap_columns(&pieces) {
+            let shown = lasts.max(TIME_GRID_MIN_EVENT_MINUTES);
             opening_minute = opening_minute.min(top.saturating_sub(TIME_GRID_EARLY_LEAD_MINUTES));
             parts.push(TimeGridPart {
                 event_id: event.id.clone(),
@@ -91,6 +96,7 @@ pub fn time_grid(input: &TimeGridInput) -> TimeGrid {
                 height_px: time_grid_minute_y(shown, input.text_factor),
                 overlap_column,
                 overlap_count,
+                one_line: lasts < TIME_GRID_ONE_LINE_BELOW_MINUTES,
             });
         }
     }
@@ -122,10 +128,10 @@ fn overlap_columns<'a>(
     let on_wall_clock: Vec<UnifiedEvent> = pieces
         .iter()
         .enumerate()
-        .map(|(index, (_, top, shown))| UnifiedEvent {
+        .map(|(index, (_, top, lasts))| UnifiedEvent {
             id: format!("{index:08}"),
             start_epoch_secs: i64::from(*top) * 60,
-            end_epoch_secs: i64::from(top + shown) * 60,
+            end_epoch_secs: i64::from(top + (*lasts).max(TIME_GRID_MIN_EVENT_MINUTES)) * 60,
             ..UnifiedEvent::default()
         })
         .collect();
@@ -133,8 +139,8 @@ fn overlap_columns<'a>(
     layout_day_events(&refs)
         .into_iter()
         .filter_map(|placed| {
-            let (event, top, shown) = *pieces.get(placed.event.id.parse::<usize>().ok()?)?;
-            Some((event, top, shown, placed.column, placed.column_count))
+            let (event, top, lasts) = *pieces.get(placed.event.id.parse::<usize>().ok()?)?;
+            Some((event, top, lasts, placed.column, placed.column_count))
         })
         .collect()
 }

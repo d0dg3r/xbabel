@@ -137,3 +137,17 @@ fn two_events_in_the_repeated_autumn_hour_get_two_overlap_columns() {
         .collect();
     assert_eq!(columns, vec![("summer", 0, 2), ("winter", 1, 2)]);
 }
+
+#[test]
+fn a_part_under_thirty_minutes_shows_time_and_title_on_one_line() {
+    let monday = day(2026, 6, 15);
+    let short = timed("short", at(monday, 9, 0), at(monday, 9, 25));
+    let half = timed("half", at(monday, 10, 0), at(monday, 10, 30));
+    let layout = grid(&[monday], &[short, half], at(day(2026, 1, 1), 12, 0), 1.0);
+    let lines: Vec<(&str, bool)> = layout
+        .parts
+        .iter()
+        .map(|p| (p.event_id.as_str(), p.one_line))
+        .collect();
+    assert_eq!(lines, vec![("short", true), ("half", false)]);
+}
