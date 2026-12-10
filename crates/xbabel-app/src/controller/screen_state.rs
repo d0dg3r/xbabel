@@ -320,6 +320,29 @@ pub(super) mod tests {
         assert_eq!(hub.section(), HubSection::Calls);
     }
 
+    #[cfg(not(feature = "screenshot-fixtures"))]
+    #[test]
+    fn call_cockpit_is_an_unknown_screen_state_without_the_dev_fixtures() {
+        let store = SqliteHubStore::open_in_memory().expect("store");
+        let config = HubConfig {
+            launch_section: xbabel_core::HubLaunchSection::Today,
+            accounts: vec![AccountConfig {
+                id: AccountId("teams:org:1".into()),
+                display_name: "Example Corp".into(),
+                provider: ProviderKind::TeamsOrg,
+                context: ContextKind::Work,
+            }],
+            ..HubConfig::default()
+        };
+        let mut hub = HubController::boot(config, Box::new(store)).expect("boot");
+        assert!("call-cockpit".parse::<ScreenState>().is_err());
+        hub.apply_named_screen_state(Some("call-cockpit"));
+        assert_eq!(
+            (hub.section(), hub.call_banner().is_none()),
+            (HubSection::Today, true)
+        );
+    }
+
     #[test]
     fn screen_state_calendar_month_opens_the_calendar_month_view() {
         let mut hub = fresh_hub();
