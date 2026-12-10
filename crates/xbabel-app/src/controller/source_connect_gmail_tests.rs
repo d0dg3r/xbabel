@@ -1,9 +1,11 @@
 //! «Mail verbinden» on a Google **Account**: consent for Gmail read-only, the new Gmail
 //! **MailSource**, and the grant's permission record.
 
-use super::google_tests::{google_hub, google_hub_at, serve_json};
+use super::google_tests::{google_hub, google_hub_at, serve_json, stored_grant};
 use super::*;
-use xbabel_calendar::google::{GOOGLE_CALENDAR_SCOPE, GOOGLE_GMAIL_READONLY_SCOPE};
+use xbabel_calendar::google::{
+    GOOGLE_CALENDAR_SCOPE, GOOGLE_CONTACTS_SCOPE, GOOGLE_GMAIL_READONLY_SCOPE,
+};
 
 #[test]
 fn a_calendar_only_google_account_needs_consent_for_exactly_gmail_readonly() {
@@ -168,4 +170,30 @@ fn connected_gmail_reaches_the_person_sheet_before_the_next_sync() {
         .map(|message| message.id.clone())
         .collect();
     assert_eq!(ids, vec!["g1".to_string()]);
+}
+
+#[test]
+fn connecting_gmail_keeps_the_calendar_and_contacts_in_the_permission_record() {
+    let (mut hub, account_id) = google_hub(&[GOOGLE_CALENDAR_SCOPE, GOOGLE_CONTACTS_SCOPE]);
+
+    hub.finish_source_connect_consent(
+        &account_id,
+        SourceConnectKind::Gmail,
+        Ok(GoogleConsentGrant {
+            refresh_token: "1//gmail-refresh".into(),
+            scopes: vec![GOOGLE_GMAIL_READONLY_SCOPE.to_string()],
+            granted_at_epoch_secs: 1_765_100_000,
+        }),
+    )
+    .expect("connect");
+
+    let grant = stored_grant(&hub, &account_id);
+    assert_eq!(
+        grant.scopes,
+        vec![
+            "https://www.googleapis.com/auth/calendar".to_string(),
+            "https://www.googleapis.com/auth/contacts".to_string(),
+            "https://www.googleapis.com/auth/gmail.readonly".to_string(),
+        ]
+    );
 }

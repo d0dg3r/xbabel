@@ -201,8 +201,16 @@ impl HubController {
         let Some(mut grant) = self.stored_google_grant(account_id) else {
             return Ok(None);
         };
+        // Google keeps the permissions granted before (`include_granted_scopes`), so the
+        // record keeps them too, even when the answer names only the new one.
+        let mut scopes = grant.granted_scopes();
+        for scope in granted.scopes {
+            if !scopes.contains(&scope) {
+                scopes.push(scope);
+            }
+        }
         grant.refresh_token = granted.refresh_token;
-        grant.scopes = granted.scopes;
+        grant.scopes = scopes;
         grant.granted_at_epoch_secs = Some(granted.granted_at_epoch_secs);
         let grant = serde_json::to_string(&grant).map_err(|err| {
             StoreError::new(self.settings_google_secret_serialize_failed(&err.to_string()))
