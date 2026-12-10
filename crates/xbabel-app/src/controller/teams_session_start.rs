@@ -22,6 +22,31 @@ impl HubController {
         }
     }
 
+    /// Begins the restart of this **Account**'s one Chromium in `mode` and returns at once; the
+    /// tick takes it like any start. A later begin for the same **Account** stops this one, so
+    /// only the latest begin can be taken. `entry_url` is the meeting URL while a
+    /// **MeetingStage** borrows the **Session**.
+    pub(super) fn begin_teams_restart(
+        &mut self,
+        account_id: &AccountId,
+        mode: TeamsLaunchMode,
+        entry_url: Option<&str>,
+    ) -> Result<(), ProviderError> {
+        let spec = self
+            .teams_session_specs()
+            .into_iter()
+            .find(|spec| &spec.account_id == account_id)
+            .ok_or_else(|| ProviderError::new(self.settings_teams_account_missing()))?;
+        let missing_session = self.settings_teams_session_missing();
+        let teams = self
+            .teams_runtime
+            .as_mut()
+            .ok_or_else(|| ProviderError::new(missing_session))?;
+        let entry_url = entry_url.unwrap_or(spec.entry_url());
+        teams.begin_session_start(&spec, mode, entry_url)?;
+        Ok(())
+    }
+
     /// Every tick: the Teams **Session** starts that finished since the last tick. A started
     /// one is live from now on: the live Teams bridge connects to it and its Graph access
     /// token read begins. A failed one shows its notice. Never waits. `true` when one changed.

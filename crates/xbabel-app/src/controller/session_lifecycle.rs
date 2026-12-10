@@ -1010,7 +1010,7 @@ impl HubController {
         }
         let remembered = steady_window(self.teams_window_mode(account_id));
         if self
-            .relaunch_teams(account_id, TeamsLaunchMode::Visible, None)
+            .begin_teams_restart(account_id, TeamsLaunchMode::Visible, None)
             .is_ok()
         {
             self.remember_window(account_id, TeamsWindow::Call(remembered));

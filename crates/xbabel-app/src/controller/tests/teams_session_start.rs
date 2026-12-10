@@ -1,6 +1,6 @@
 //! The interactive **Hub** open begins every Teams **Account**'s windowless **Session** at once
 //! and returns; the tick takes the finished starts (spec `teams-session-start-off-the-ui`,
-//! ticket 02).
+//! ticket 02). A Teams Org **Call** opens and closes its Teams window the same way (ticket 03).
 
 use super::*;
 use crate::controller::session_lifecycle::LiveTeamsBridge;
@@ -12,7 +12,7 @@ use xbabel_core::{
     ChromiumProfileLock, ManagedProcess, ProcessCommand, ProcessSpawner, ProviderError,
     RecordingProcessSpawner,
 };
-use xbabel_teams::session::{TeamsSessionManager, TeamsSessionReadiness};
+use xbabel_teams::session::{TeamsLaunchMode, TeamsSessionManager, TeamsSessionReadiness};
 
 impl HubController {
     /// Takes every Teams **Session** start the interactive **Hub** open began, as the next
@@ -227,6 +227,39 @@ impl ThreeAccountHub {
         }
     }
 
+    /// Ticks until this **Account** runs in `mode`. The test side waits for the background
+    /// part; the take on the tick never waits.
+    fn tick_until_running(&mut self, account_id: &AccountId, mode: TeamsLaunchMode) {
+        let deadline = Instant::now() + Duration::from_secs(5);
+        while self.hub.teams_runtime().launch_mode(account_id) != Some(mode) {
+            assert!(Instant::now() < deadline, "{account_id:?} never ran {mode:?}");
+            std::thread::sleep(Duration::from_millis(5));
+            self.hub.take_teams_session_starts();
+        }
+    }
+
+    /// The Org **Account** live and windowless, with a **Call** provider that connects at once.
+    fn org_ready_to_call(&mut self) -> AccountId {
+        self.hub.open_hub(HubOpenMode::Interactive);
+        let org = self.accounts[0].clone();
+        self.release(&org);
+        self.tick_until_live(&org);
+        self.hub.cached_conversations.push(chat_summary(
+            "ada",
+            &org.0,
+            ContextKind::Work,
+            ConversationKind::Direct,
+            "Ada",
+            0,
+            "hi",
+        ));
+        self.hub.attach_call_provider(Box::new(FakeCall {
+            account_id: org.clone(),
+            state: None,
+        }));
+        org
+    }
+
     fn is_live(&self, account_id: &AccountId) -> bool {
         self.hub.teams_runtime().launch_mode(account_id).is_some()
             && self.hub.has_chat_provider(account_id)
@@ -361,4 +394,23 @@ fn closing_the_hub_stops_pending_teams_starts_without_waiting_for_readiness() {
 
     assert!(started.elapsed() < Duration::from_secs(1));
     assert_eq!(stops.load(Ordering::SeqCst), 3);
+}
+
+#[test]
+fn a_teams_org_call_returns_while_its_window_starts_and_the_window_arrives_on_a_tick() {
+    let mut fixture = ThreeAccountHub::new();
+    let org = fixture.org_ready_to_call();
+
+    let started = Instant::now();
+    fixture.hub.place_call("ada").expect("call");
+
+    assert!(started.elapsed() < Duration::from_secs(1));
+    assert_eq!(fixture.hub.session_use(&org), SessionUse::InCall);
+    assert_eq!(
+        fixture.hub.call_banner().map(|banner| banner.state),
+        Some(CallState::Connected)
+    );
+    fixture.release(&org);
+    fixture.tick_until_running(&org, TeamsLaunchMode::Visible);
+    assert_eq!(fixture.hub.session_use(&org), SessionUse::InCall);
 }
