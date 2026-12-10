@@ -971,4 +971,12 @@ impl HubController {
         }
         message.to_string()
     }
+
+    /// Name of the Graph **MailSource** «Mail verbinden» creates on a Teams Org **Account**.
+    pub fn settings_outlook_mail_source_name(&self) -> &'static str {
+        match self.interface_language {
+            InterfaceLanguage::German => "Outlook-Mail",
+            InterfaceLanguage::English => "Outlook mail",
+        }
+    }
 }

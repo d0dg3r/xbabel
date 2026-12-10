@@ -469,6 +469,7 @@ mod settings_news_feeds;
 mod settings_studio;
 mod settings_sync;
 mod settings_transcript;
+mod source_connect;
 mod stage;
 mod startup;
 mod stream;
@@ -515,6 +516,7 @@ pub use settings_catalog::{
 };
 pub use settings_news_feeds::SettingsNewsFeedRow;
 pub use settings_studio::SettingsStudioCard;
+pub use source_connect::SourceConnectKind;
 pub use settings_transcript::{
     TranscriptPick, TranscriptRequestLanguage, TranscriptStartMode, TranscriptWriteMode,
 };
