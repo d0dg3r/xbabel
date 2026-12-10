@@ -1,6 +1,6 @@
 # Feature Spec: Teams Personal 1:1 Ring (Wave 3)
 
-**Status:** ready-for-agent. Ticket 03 (2026-12-10) reopens it: hang-up of a placed **Call**, caller cancel before answer, Connected for a placed **Call**. Ticket 04 (2026-12-10) places the outgoing **Call** on the Personal page itself. Ticket 06 (2026-12-10) mutes a Personal **Call** with the page's own mic button.
+**Status:** done (2026-12-10, every ticket done). Ticket 03 (2026-12-10) reopened it: hang-up of a placed **Call**, caller cancel before answer, Connected for a placed **Call**. Ticket 04 (2026-12-10) places the outgoing **Call** on the Personal page itself. Ticket 06 (2026-12-10) mutes a Personal **Call** with the page's own mic button.
 
 ## Problem Statement
 
