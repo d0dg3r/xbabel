@@ -54,3 +54,17 @@ fn a_five_minute_event_gets_fifteen_minutes_of_height() {
     assert_eq!(layout.parts[0].top_px, 432.0);
     assert_eq!(layout.parts[0].height_px, 12.0);
 }
+
+#[test]
+fn an_event_across_midnight_splits_into_two_days_with_the_same_event_id() {
+    let monday = day(2026, 6, 15);
+    let tuesday = day(2026, 6, 16);
+    let ev = timed("late", at(monday, 23, 0), at(tuesday, 1, 0));
+    let layout = grid(&[monday, tuesday], &[ev], at(day(2026, 1, 1), 12, 0), 1.0);
+    let placed: Vec<(&str, usize, f32, f32)> = layout
+        .parts
+        .iter()
+        .map(|p| (p.event_id.as_str(), p.day_column, p.top_px, p.height_px))
+        .collect();
+    assert_eq!(placed, vec![("late", 0, 1104.0, 48.0), ("late", 1, 0.0, 48.0)]);
+}
