@@ -10,7 +10,7 @@ The Google setup documentation names the People API, the Gmail API, and the cont
 
 **Touches:** `crates/xbabel-calendar/src/google.rs`, `crates/xbabel-app/src/controller/source_connect.rs`, `crates/xbabel-app/src/controller/hub_backup.rs`, `crates/xbabel-app/src/controller/interface_language/copy_google.rs`, `crates/xbabel-app/src/ui_settings/source_connect.rs`, `crates/xbabel-app/src/ui_settings/google_sign_in.rs`, `crates/xbabel-app/src/main.rs`, `docs/setup/google-cloud.md` (new)
 
-**Status:** ready-for-agent
+**Status:** claimed
 
 - [ ] **Provider** (`xbabel-calendar`): the Google authorization URL carries the requested permission set and asks Google to include granted permissions; the calendar-only URL used by onboarding is unchanged in what it asks for.
 - [ ] **Provider** (`xbabel-calendar`): against an HTTP double, the code exchange returns the permissions Google reported, and the stored grant keeps them. A stored grant without that record reads as calendar-only.
