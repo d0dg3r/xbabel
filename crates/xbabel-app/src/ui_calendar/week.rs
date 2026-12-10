@@ -1,149 +1,6 @@
 use super::*;
 
 impl XbabelHubView {
-    fn calendar_week_rail(&self, stage: &controller::CalendarStage) -> impl IntoElement {
-        let cal = surface::calendar_obsidian_surface();
-        let today = hub_civil_today(&self.hub);
-        let first = NaiveDate::from_ymd_opt(stage.mini_month.year, stage.mini_month.month, 1)
-            .unwrap_or_else(|| self.hub.anchor_date());
-        let grid_start = first.week(Weekday::Mon).first_day();
-        let accent = surface_rgba(surface::ObsidianAccent::Champagne.color());
-        let on_accent = surface_rgba(surface::ObsidianAccent::OnChampagne.color());
-        let text_primary = surface_rgba(surface::ObsidianText::Primary.color());
-        let text_secondary = surface_rgba(surface::ObsidianText::Secondary.color());
-        let text_muted = surface_rgba(surface::ObsidianText::Muted.color());
-        let hover_bg = surface_rgba(surface::ObsidianElevation::Hover.color());
-        let week_num = format!("W{:02}", self.hub.anchor_date().iso_week().week());
-
-        v_flex()
-            .id("calendar-week-sidebar")
-            .w(px(236.))
-            .flex_none()
-            .h_full()
-            .min_h_0()
-            .overflow_y_scroll()
-            .p(px(14.))
-            .bg(surface_rgba(cal.sidebar_bg))
-            .border_r_1()
-            .border_color(surface_rgba(cal.grid_border))
-            .gap(px(20.))
-            .child(
-                v_flex()
-                    .gap(px(6.))
-                    .child(
-                        h_flex()
-                            .items_center()
-                            .justify_between()
-                            .child(
-                                div()
-                                    .text_size(px(13.))
-                                    .font_weight(FontWeight::SEMIBOLD)
-                                    .text_color(text_primary)
-                                    .child(self.hub.calendar_rail_month_title()),
-                            )
-                            .child(
-                                div()
-                                    .font_family(cal.mono_font_family)
-                                    .text_size(px(11.))
-                                    .text_color(text_muted)
-                                    .child(week_num),
-                            ),
-                    )
-                    .child(h_flex().w_full().gap(px(2.)).children((0..7).map(|col| {
-                        let wd = grid_start + Duration::days(col);
-                        div()
-                            .flex_1()
-                            .py(px(3.))
-                            .flex()
-                            .items_center()
-                            .justify_center()
-                            .font_family(cal.mono_font_family)
-                            .text_size(px(10.))
-                            .text_color(text_muted)
-                            .child(
-                                self.hub
-                                    .calendar_weekday_short(wd.weekday())
-                                    .chars()
-                                    .take(2)
-                                    .collect::<String>(),
-                            )
-                    })))
-                    .children((0..6).map(|row| {
-                        h_flex().w_full().gap(px(2.)).children((0..7).map(|col| {
-                            let day = grid_start + Duration::days(row * 7 + col);
-                            let in_month = day.month() == first.month();
-                            let is_today = day == today;
-                            div()
-                                .flex_1()
-                                .h(px(24.))
-                                .rounded(px(5.))
-                                .flex()
-                                .items_center()
-                                .justify_center()
-                                .font_family(cal.mono_font_family)
-                                .text_size(px(11.))
-                                .when(is_today, |el| {
-                                    el.bg(accent)
-                                        .text_color(on_accent)
-                                        .font_weight(FontWeight::SEMIBOLD)
-                                })
-                                .when(!is_today, |el| {
-                                    el.text_color(if in_month {
-                                        text_secondary
-                                    } else {
-                                        text_muted
-                                    })
-                                    .hover(move |s| s.bg(hover_bg).text_color(text_primary))
-                                })
-                                .child(day.format("%d").to_string())
-                        }))
-                    })),
-            )
-            .child(
-                v_flex()
-                    .gap(px(4.))
-                    .child(
-                        div()
-                            .text_size(px(11.))
-                            .font_weight(FontWeight::SEMIBOLD)
-                            .text_color(text_muted)
-                            .pb(px(4.))
-                            .child(
-                                self.hub
-                                    .settings_calendar_sources_heading(stage.sources.len()),
-                            ),
-                    )
-                    .children(stage.sources.iter().map(|source| {
-                        let color =
-                            surface::calendar_source_color(parse_hex_color(&source.color_hex));
-                        h_flex()
-                            .w_full()
-                            .min_w_0()
-                            .px(px(6.))
-                            .py(px(5.))
-                            .rounded(px(6.))
-                            .items_center()
-                            .gap(px(9.))
-                            .hover(move |s| s.bg(hover_bg))
-                            .child(
-                                div()
-                                    .size(px(10.))
-                                    .flex_none()
-                                    .rounded(px(3.))
-                                    .bg(surface_rgba(color)),
-                            )
-                            .child(
-                                div()
-                                    .flex_1()
-                                    .min_w_0()
-                                    .truncate()
-                                    .text_size(px(12.5))
-                                    .text_color(text_secondary)
-                                    .child(source.name.clone()),
-                            )
-                    })),
-            )
-    }
     /// The week: seven columns of the shared time grid.
     pub(crate) fn render_week_grid(
         &self,
@@ -175,7 +32,6 @@ impl XbabelHubView {
         let today = hub_civil_today(&self.hub);
         let zone = hub_zone(&self.hub);
         let cal = surface::calendar_obsidian_surface();
-        let rail = self.calendar_week_rail(&stage);
         let no_events = Vec::new();
         let events_of = |date: NaiveDate| {
             stage
@@ -475,7 +331,6 @@ impl XbabelHubView {
             .min_h_0()
             .min_w_0()
             .items_stretch()
-            .child(rail)
             .child(
                 // Header, all-day row and hours share one horizontal scroll once the
                 // columns reach the ADR-0020 floor.

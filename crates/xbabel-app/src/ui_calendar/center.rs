@@ -232,7 +232,8 @@ impl XbabelHubView {
                         ))
                         .into_any_element()
                 } else {
-                    match view {
+                    // The left column is shared: drawn here once, next to whichever view shows.
+                    let view_body = match view {
                         CalendarView::Day => self
                             .render_time_grid(&[self.hub.anchor_date()], selected_id.as_deref(), cx)
                             .into_any_element(),
@@ -245,7 +246,8 @@ impl XbabelHubView {
                         CalendarView::Agenda => self
                             .render_agenda_list(selected_id.as_deref(), cx)
                             .into_any_element(),
-                    }
+                    };
+                    self.calendar_left_column(view_body, cx).into_any_element()
                 }
             }
             HubSection::Settings => self.render_settings(cx).into_any_element(),

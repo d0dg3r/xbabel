@@ -992,7 +992,12 @@ mod tests {
             assert!(hub.events_for_active_view().is_empty(), "{view:?}");
         }
         assert!(hub.calendar_agenda().is_empty());
-        assert!(hub.calendar_stage().days.iter().all(|d| d.events.is_empty()));
+        assert!(
+            hub.calendar_stage()
+                .days
+                .iter()
+                .all(|d| d.events.is_empty())
+        );
     }
 
     #[test]
@@ -1007,7 +1012,12 @@ mod tests {
             .map(|s| (s.id, s.shown))
             .collect();
         hub.toggle_calendar_source_shown("src-work");
-        let shown_again: Vec<bool> = hub.calendar_stage().sources.iter().map(|s| s.shown).collect();
+        let shown_again: Vec<bool> = hub
+            .calendar_stage()
+            .sources
+            .iter()
+            .map(|s| s.shown)
+            .collect();
 
         assert_eq!(hidden, vec![("src-work".to_string(), false)]);
         assert_eq!(shown_again, vec![true]);

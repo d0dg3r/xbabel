@@ -11,6 +11,7 @@ mod empty_state;
 mod grids;
 mod icon_button;
 mod inspector;
+mod left_column;
 mod row_card;
 mod segmented;
 mod switch;
