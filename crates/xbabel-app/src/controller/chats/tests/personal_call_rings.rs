@@ -19,6 +19,8 @@ struct RecordingPage {
     refuses_chat_ids_as_conv: bool,
     /// The page does not list the **Conversation** it should call.
     refuse_place: Rc<Cell<bool>>,
+    /// The page shows no mic button.
+    refuse_mic: Rc<Cell<bool>>,
 }
 
 impl PersonalPageExchange for RecordingPage {
@@ -71,6 +73,17 @@ impl PersonalPageExchange for RecordingPage {
         self.calls.borrow_mut().push("page:park".to_owned());
         Ok(())
     }
+    fn press_mic(&mut self, muted: bool) -> Result<(), ProviderError> {
+        if self.refuse_mic.get() {
+            return Err(ProviderError::new(
+                "Personal page shows no mic control for this Call",
+            ));
+        }
+        self.calls
+            .borrow_mut()
+            .push(format!("page:mic muted={muted}"));
+        Ok(())
+    }
 }
 
 struct PersonalOnPage {
@@ -79,6 +92,7 @@ struct PersonalOnPage {
     answers: HeldPageAnswers,
     calls: Rc<RefCell<Vec<String>>>,
     refuse_place: Rc<Cell<bool>>,
+    refuse_mic: Rc<Cell<bool>>,
 }
 
 fn personal_call_on_page() -> PersonalOnPage {
@@ -89,12 +103,14 @@ fn personal_call_on_a_page(refuses_chat_ids_as_conv: bool) -> PersonalOnPage {
     let (mut hub, _org, personal) = hub_with_org_and_personal_directory();
     let calls = Rc::new(RefCell::new(Vec::new()));
     let refuse_place = Rc::new(Cell::new(false));
+    let refuse_mic = Rc::new(Cell::new(false));
     let (reads, answers) = held_personal_page_reads();
     let page: Rc<RefCell<Box<dyn PersonalPageExchange>>> =
         Rc::new(RefCell::new(Box::new(RecordingPage {
             calls: Rc::clone(&calls),
             refuses_chat_ids_as_conv,
             refuse_place: Rc::clone(&refuse_place),
+            refuse_mic: Rc::clone(&refuse_mic),
         })));
     hub.attach_personal_library_call(TeamsPersonalLibraryCall::with_transport(
         personal.clone(),
@@ -106,6 +122,7 @@ fn personal_call_on_a_page(refuses_chat_ids_as_conv: bool) -> PersonalOnPage {
         answers,
         calls,
         refuse_place,
+        refuse_mic,
     }
 }
 
@@ -548,4 +565,60 @@ fn a_personal_call_the_page_cannot_place_shows_the_error_and_no_stage() {
     );
     assert!(on_page.hub.call_banner().is_none());
     assert!(on_page.hub.active_stage().is_none());
+}
+
+/// Rings Ada in from the page, answers, and waits until the page is in the **Call**.
+fn connected_on_page() -> PersonalOnPage {
+    let mut on_page = personal_call_on_page();
+    ring_from_page(&mut on_page);
+    on_page
+        .hub
+        .answer_call(&on_page.personal)
+        .expect("Annehmen presses Accept on the ringing page");
+    on_page
+        .answers
+        .answer_controls(Some(PageCallControls::InCall));
+    let deadline = Instant::now() + Duration::from_secs(5);
+    while on_page.hub.call_banner().map(|banner| banner.state) != Some(CallState::Connected) {
+        assert!(
+            Instant::now() < deadline,
+            "the page never connected the Call"
+        );
+        on_page.hub.poll_calls(9);
+        on_page.hub.follow_call_state();
+        std::thread::sleep(Duration::from_millis(5));
+    }
+    on_page
+}
+
+#[test]
+fn muting_a_personal_call_presses_the_page_mic_and_the_call_surface_shows_muted() {
+    let mut on_page = connected_on_page();
+
+    let muted = on_page.hub.toggle_mute(&on_page.personal);
+
+    let calls = on_page.calls.borrow().join("\n");
+    assert_eq!(muted.ok(), Some(true), "Stumm failed, got {calls}");
+    assert!(
+        calls.lines().any(|line| line == "page:mic muted=true"),
+        "Stumm presses the mic button on the page that holds the Call, got {calls}"
+    );
+    assert!(on_page.hub.is_call_muted());
+    assert_eq!(on_page.hub.call_mute_toggle_label(), "Stumm aufheben");
+}
+
+#[test]
+fn a_personal_mute_the_page_cannot_press_stays_unmuted_and_shows_the_error() {
+    let mut on_page = connected_on_page();
+    on_page.refuse_mic.set(true);
+
+    let muted = on_page.hub.toggle_mute(&on_page.personal);
+
+    assert!(muted.is_err());
+    assert!(!on_page.hub.is_call_muted());
+    assert_eq!(on_page.hub.call_mute_toggle_label(), "Stumm");
+    assert_eq!(
+        on_page.hub.chat_error(),
+        Some("Personal page shows no mic control for this Call")
+    );
 }
