@@ -1,6 +1,6 @@
 # Feature Spec: Teams Library Provider
 
-**Status:** done
+**Status:** ready-for-agent. Ticket 15 (Personal history oldest first, bug of 2026-12-10) is open for its manual check.
 
 ## Problem Statement
 

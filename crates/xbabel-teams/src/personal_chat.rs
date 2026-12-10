@@ -488,7 +488,7 @@ async fn list_personal_conversation_listing<T: MessageTransport>(
     })
 }
 
-/// Fetch the latest Personal messages for one Conversation via page-fetch.
+/// Fetch the latest Personal messages for one Conversation via page-fetch, oldest first.
 pub async fn latest_personal_messages<T: MessageTransport>(
     transport: T,
     conversation_id: &str,
@@ -499,8 +499,10 @@ pub async fn latest_personal_messages<T: MessageTransport>(
     let natives = fetch_messages(&transport, conversation_id)
         .await
         .map_err(|err| ProviderError::new(err.to_string()))?;
+    // chatsvc lists the newest message first; the Hub shows the oldest on top (as Org does).
     Ok(natives
         .iter()
+        .rev()
         .filter_map(|message| chat_line_from_message(message, ""))
         .collect())
 }
