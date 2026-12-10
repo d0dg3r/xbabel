@@ -46,7 +46,7 @@ git -C "$src" add fixture.txt
 commit_as "$name_a" "$addr_a" "first"
 echo "cc: ${name_b} <${addr_b}>" >>"$src/fixture.txt"
 git -C "$src" add fixture.txt
-commit_as "$name_b" "$addr_b" "second"
+commit_as "$name_b" "$addr_b" "second, reviewed by ${name_a}"
 git -C "$src" checkout -q -b side
 echo "side work" >"$src/side.txt"
 git -C "$src" add side.txt

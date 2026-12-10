@@ -51,8 +51,8 @@ git -C "$target" log --all --format='%an <%ae>%n%cn <%ce>' | sort -u |
     printf '%s <%s> %s\n' "$NOREPLY_NAME" "$NOREPLY_EMAIL" "$ident"
   done >"$mailmap"
 
-# --- Umschreiben ---
-(cd "$target" && "$filter_repo" --force --quiet --replace-text "$list" --mailmap "$mailmap")
+# --- Umschreiben: Dateiinhalte (--replace-text) und Commit-Nachrichten (--replace-message) ---
+(cd "$target" && "$filter_repo" --force --quiet --replace-text "$list" --replace-message "$list" --mailmap "$mailmap")
 
 # --- Prüfung: keine linke Seite der Liste darf übrig sein ---
 # Nur Zeilennummern melden, nie den Inhalt der Liste.
