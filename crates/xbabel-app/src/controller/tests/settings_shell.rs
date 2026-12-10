@@ -229,3 +229,15 @@ fn teams_sessions_row_draws_the_hub_label() {
         ".child(self.hub.settings_teams_session_label(&spec.account_id, &mode_txt))"
     ));
 }
+
+#[test]
+fn account_card_draws_the_hub_error_sentence() {
+    assert!(calls(
+        ACCOUNTS,
+        "if let Some(banner) = detail.error_banner.clone()"
+    ));
+    assert!(calls(
+        ACCOUNTS,
+        ".child(div().flex_1().min_w_0().child(banner"
+    ));
+}
