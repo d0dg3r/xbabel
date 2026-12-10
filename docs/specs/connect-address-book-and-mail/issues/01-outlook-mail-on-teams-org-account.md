@@ -10,12 +10,12 @@ It also corrects `docs/FEATURES.md`: the «Sektion Personen» line stops claimin
 
 **Touches:** `crates/xbabel-app/src/controller/source_connect.rs` (new), `crates/xbabel-app/src/controller/mod.rs`, `crates/xbabel-app/src/controller/interface_language/copy_hub_2.rs`, `crates/xbabel-app/src/ui_settings/source_connect.rs` (new), `crates/xbabel-app/src/ui_settings/accounts.rs`, `crates/xbabel-app/src/main.rs`, `docs/FEATURES.md`
 
-**Status:** claimed
+**Status:** done
 
-- [ ] The **Hub** offers connecting a Graph **MailSource** for a Teams Org **Account** that has none, and offers nothing for one that already has it. A Teams Personal **Account** is offered nothing.
-- [ ] Connecting creates the Graph **MailSource** on that **Account**: switched on, the **Account**'s **Context**, named «Outlook-Mail» in `Deutsch CH` and "Outlook mail" in `English`, and the **Account**'s existing Graph secret key. No consent is asked and no secret is written.
-- [ ] Connecting asks the **Hub**'s background sync to fetch that one source right away; with a fake mail provider its **MailMessage**s reach the person sheet of a matching **Person** without waiting for the next sync tick.
-- [ ] Without a stored Teams Graph token for that **Account**, the source shows «Teams-Sitzung nötig» / "Teams session needed" in **Settings**, not a raw provider error.
-- [ ] The «Mail verbinden» control on the Teams Org **Account** card in `ui_settings` calls the controller, and `main.rs` hands the connect request to it. The test stays red until both files call the controller method.
-- [ ] `docs/FEATURES.md` no longer lists Microsoft Graph or Google People address books, or Gmail and Graph mail, as synced in the live **Hub**.
-- [ ] Headless test on `HubController` for each **Hub** checkbox above.
+- [x] The **Hub** offers connecting a Graph **MailSource** for a Teams Org **Account** that has none, and offers nothing for one that already has it. A Teams Personal **Account** is offered nothing.
+- [x] Connecting creates the Graph **MailSource** on that **Account**: switched on, the **Account**'s **Context**, named «Outlook-Mail» in `Deutsch CH` and "Outlook mail" in `English`, and the **Account**'s existing Graph secret key. No consent is asked and no secret is written.
+- [x] Connecting asks the **Hub**'s background sync to fetch that one source right away; with a fake mail provider its **MailMessage**s reach the person sheet of a matching **Person** without waiting for the next sync tick.
+- [x] Without a stored Teams Graph token for that **Account**, the source shows «Teams-Sitzung nötig» / "Teams session needed" in **Settings**, not a raw provider error.
+- [x] The «Mail verbinden» control on the Teams Org **Account** card in `ui_settings` calls the controller, and `main.rs` hands the connect request to it. The test stays red until both files call the controller method.
+- [x] `docs/FEATURES.md` no longer lists Microsoft Graph or Google People address books, or Gmail and Graph mail, as synced in the live **Hub**.
+- [x] Headless test on `HubController` for each **Hub** checkbox above.
