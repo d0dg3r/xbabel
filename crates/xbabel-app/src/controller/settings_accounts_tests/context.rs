@@ -934,6 +934,7 @@ fn switching_account_context_keeps_the_running_teams_session_wanted() {
         Duration::ZERO,
     ));
     hub.open_hub(HubOpenMode::Interactive);
+    hub.finish_teams_session_starts();
 
     let account_id = AccountId("teams:org:1".into());
     assert_eq!(hub.session_use(&account_id), SessionUse::TeamsClient);

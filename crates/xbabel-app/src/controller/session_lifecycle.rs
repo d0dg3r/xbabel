@@ -1,4 +1,4 @@
-use xbabel_teams::session::{TeamsLaunchMode, TeamsSessionManager, install_runtime_graph_token};
+use xbabel_teams::session::{TeamsLaunchMode, TeamsSessionManager};
 
 use super::*;
 
@@ -7,10 +7,6 @@ pub enum HubOpenMode {
     Interactive,
     Check,
     Mcp,
-}
-
-pub(crate) trait TeamsGraphProbe: Send {
-    fn graph_token(&mut self, account_id: &AccountId, port: u16) -> Option<String>;
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -63,16 +59,6 @@ pub(crate) fn teams_browser_gap_needs_sign_in(message: &str) -> bool {
 #[cfg(test)]
 pub(crate) trait TeamsSessionStatusProbe: Send {
     fn status(&mut self, account_id: &AccountId, port: u16) -> TeamsProbeStatus;
-}
-
-pub struct CdpGraphProbe;
-
-impl TeamsGraphProbe for CdpGraphProbe {
-    fn graph_token(&mut self, _account_id: &AccountId, port: u16) -> Option<String> {
-        xbabel_teams::session::read_graph_access_token(port)
-            .ok()
-            .flatten()
-    }
 }
 
 /// Async events pumped from the background Tokio runtime into `HubController`.
@@ -855,10 +841,6 @@ impl HubController {
         self.teams_start_errors.get(account_id).cloned()
     }
 
-    pub(crate) fn set_teams_graph_probe(&mut self, probe: Box<dyn TeamsGraphProbe>) {
-        self.teams_graph_probe = Some(probe);
-    }
-
     fn teams_window_mode(&self, account_id: &AccountId) -> TeamsWindow {
         self.teams_window
             .get(account_id)
@@ -871,31 +853,6 @@ impl HubController {
             self.teams_window.get(account_id),
             Some(TeamsWindow::Meeting(_))
         )
-    }
-
-    /// One Chromium per Account. `entry_url` is the meeting URL while a MeetingStage borrows it.
-    fn relaunch_teams(
-        &mut self,
-        account_id: &AccountId,
-        mode: TeamsLaunchMode,
-        entry_url: Option<&str>,
-    ) -> Result<u16, ProviderError> {
-        let spec = self
-            .teams_session_specs()
-            .into_iter()
-            .find(|spec| &spec.account_id == account_id)
-            .ok_or_else(|| ProviderError::new(self.settings_teams_account_missing()))?;
-        let missing_session = self.settings_teams_session_missing();
-        let teams = self
-            .teams_runtime
-            .as_mut()
-            .ok_or_else(|| ProviderError::new(missing_session))?;
-        let port = match entry_url {
-            Some(url) => teams.start_session_at(&spec, mode, url)?,
-            None => teams.start_session(&spec, mode)?,
-        };
-        self.note_live_session(account_id.clone(), port);
-        Ok(port)
     }
 
     fn remember_window(&mut self, account_id: &AccountId, window: TeamsWindow) {
@@ -972,7 +929,7 @@ impl HubController {
             TeamsWindow::Steady(_) => TeamsWindow::Steady(SteadyTeamsWindow::SignIn),
         };
         if self
-            .relaunch_teams(account_id, TeamsLaunchMode::Visible, None)
+            .begin_teams_restart(account_id, TeamsLaunchMode::Visible, None)
             .is_ok()
         {
             self.remember_window(account_id, next);
@@ -980,8 +937,16 @@ impl HubController {
     }
 
     /// Chat could not get a token. An expired SPA refresh token keeps the sign-in window up
-    /// even while the Teams page URL still looks connected.
+    /// even while the Teams page URL still looks connected. While a restart of this Account is
+    /// pending the failure came from the stopped Chromium and leaves that restart alone.
     pub(crate) fn note_teams_chat_token_failure(&mut self, account_id: &AccountId, message: &str) {
+        if self
+            .teams_runtime
+            .as_ref()
+            .is_some_and(|runtime| runtime.session_start_pending(account_id))
+        {
+            return;
+        }
         if message.contains("AADSTS700084") {
             self.teams_spa_reauth.insert(account_id.clone());
         }
@@ -1015,14 +980,12 @@ impl HubController {
             account_id,
             TeamsWindow::Steady(SteadyTeamsWindow::Windowless),
         );
-        let _ = self.relaunch_teams(account_id, TeamsLaunchMode::Headless, None);
+        let _ = self.begin_teams_restart(account_id, TeamsLaunchMode::Headless, None);
     }
 
     /// Stop leaves this Account down for the rest of the run.
     pub(crate) fn stop_teams_account(&mut self, account_id: &AccountId) {
-        if let Some(teams) = self.teams_runtime.as_mut() {
-            teams.stop_session(account_id);
-        }
+        self.stop_teams_session(account_id);
         self.mark_account_down(account_id);
     }
 
@@ -1046,7 +1009,7 @@ impl HubController {
         }
         let remembered = steady_window(self.teams_window_mode(account_id));
         if self
-            .relaunch_teams(account_id, TeamsLaunchMode::Visible, None)
+            .begin_teams_restart(account_id, TeamsLaunchMode::Visible, None)
             .is_ok()
         {
             self.remember_window(account_id, TeamsWindow::Call(remembered));
@@ -1062,7 +1025,7 @@ impl HubController {
         if remembered != SteadyTeamsWindow::Windowless {
             return;
         }
-        let _ = self.relaunch_teams(account_id, TeamsLaunchMode::Headless, None);
+        let _ = self.begin_teams_restart(account_id, TeamsLaunchMode::Headless, None);
     }
 
     /// A Teams meeting shows this Account's one Session on the meeting URL.
@@ -1072,7 +1035,7 @@ impl HubController {
         meeting_url: &str,
     ) -> Result<(), ProviderError> {
         let remembered = steady_window(self.teams_window_mode(account_id));
-        self.relaunch_teams(account_id, TeamsLaunchMode::Visible, Some(meeting_url))?;
+        self.begin_teams_restart(account_id, TeamsLaunchMode::Visible, Some(meeting_url))?;
         self.remember_window(account_id, TeamsWindow::Meeting(remembered));
         Ok(())
     }
@@ -1090,7 +1053,7 @@ impl HubController {
         } else {
             TeamsLaunchMode::Visible
         };
-        self.relaunch_teams(account_id, mode, None)?;
+        self.begin_teams_restart(account_id, mode, None)?;
         self.remember_window(account_id, TeamsWindow::Steady(remembered));
         Ok(())
     }
@@ -1122,7 +1085,7 @@ impl HubController {
     /// Settings opens the window on a connected Session and keeps it across a connected probe.
     pub(crate) fn open_teams_window_from_settings(&mut self, account_id: &AccountId) {
         if self
-            .relaunch_teams(account_id, TeamsLaunchMode::Visible, None)
+            .begin_teams_restart(account_id, TeamsLaunchMode::Visible, None)
             .is_ok()
         {
             self.remember_window(account_id, TeamsWindow::Steady(SteadyTeamsWindow::Settings));
@@ -1134,7 +1097,7 @@ impl HubController {
         if !self.chats_and_calls_offer_start_control(account_id) {
             return;
         }
-        let _ = self.relaunch_teams(account_id, TeamsLaunchMode::Visible, None);
+        let _ = self.begin_teams_restart(account_id, TeamsLaunchMode::Visible, None);
     }
 
     pub(crate) fn chats_and_calls_offer_start_control(&self, account_id: &AccountId) -> bool {
@@ -1151,42 +1114,9 @@ impl HubController {
             HubOpenMode::Interactive => {
                 self.teams_window.clear();
                 self.teams_probe_status.clear();
-                self.start_windowless_teams_sessions();
+                self.begin_windowless_teams_sessions();
             }
             HubOpenMode::Check | HubOpenMode::Mcp => {}
-        }
-    }
-
-    fn start_windowless_teams_sessions(&mut self) {
-        if self.teams_runtime.is_none() {
-            return;
-        }
-        let specs = self.teams_session_specs();
-        let mut started = Vec::new();
-        let mut failed = Vec::new();
-        for spec in specs {
-            let account_id = spec.account_id.clone();
-            match self.relaunch_teams(&account_id, TeamsLaunchMode::Headless, None) {
-                Ok(port) => {
-                    self.teams_start_errors.remove(&account_id);
-                    started.push((account_id, port));
-                }
-                Err(err) => failed.push((account_id, err.message)),
-            }
-        }
-        let mut tokens = Vec::new();
-        if let Some(probe) = self.teams_graph_probe.as_mut() {
-            for (account_id, port) in &started {
-                if let Some(token) = probe.graph_token(account_id, *port) {
-                    tokens.push((account_id.clone(), token));
-                }
-            }
-        }
-        for (account_id, message) in failed {
-            self.teams_start_errors.insert(account_id, message);
-        }
-        for (account_id, token) in tokens {
-            let _ = install_runtime_graph_token(&mut self.secrets, &account_id, &token);
         }
     }
 }

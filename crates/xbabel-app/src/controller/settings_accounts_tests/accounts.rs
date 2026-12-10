@@ -673,6 +673,7 @@ fn disconnecting_stops_the_teams_session_and_clears_its_default_calendar() {
         Duration::ZERO,
     ));
     hub.open_hub(HubOpenMode::Interactive);
+    hub.finish_teams_session_starts();
     assert_eq!(
         hub.teams_runtime().launch_mode(&removed.account_id),
         Some(TeamsLaunchMode::Headless)

@@ -46,38 +46,39 @@ impl HubController {
         written
     }
 
+    /// Stops every running **Session** and every start not taken yet, so no Chromium writes a
+    /// profile while the **HubBackup** reads it. Returns the **Account**s to begin again.
     fn pause_running_teams_sessions(&mut self) -> Vec<AccountId> {
         let running: Vec<AccountId> = self
             .teams_session_specs()
             .into_iter()
             .filter(|spec| {
-                self.teams_runtime
-                    .as_ref()
-                    .and_then(|teams| teams.launch_mode(&spec.account_id))
-                    .is_some()
+                self.teams_runtime.as_ref().is_some_and(|teams| {
+                    teams.launch_mode(&spec.account_id).is_some()
+                        || teams.session_start_pending(&spec.account_id)
+                })
             })
             .map(|spec| spec.account_id)
             .collect();
-        if let Some(teams) = self.teams_runtime.as_mut() {
-            for account_id in &running {
-                teams.stop_session(account_id);
-            }
+        for account_id in &running {
+            self.stop_teams_session(account_id);
         }
         running
     }
 
+    /// Begins each paused **Account**'s windowless start again and returns at once; the tick
+    /// takes them like any start. One that cannot begin is stopped.
     fn resume_teams_sessions_without_a_window(&mut self, account_ids: &[AccountId]) {
-        let specs = self.teams_session_specs();
         for account_id in account_ids {
-            let Some(spec) = specs.iter().find(|spec| &spec.account_id == account_id) else {
-                continue;
-            };
-            let Some(teams) = self.teams_runtime.as_mut() else {
-                return;
-            };
-            match teams.start_session(spec, xbabel_teams::session::TeamsLaunchMode::Headless) {
-                Ok(port) => self.note_live_session(account_id.clone(), port),
-                Err(_) => self.stop_teams_account(account_id),
+            if self
+                .begin_teams_restart(
+                    account_id,
+                    xbabel_teams::session::TeamsLaunchMode::Headless,
+                    None,
+                )
+                .is_err()
+            {
+                self.stop_teams_account(account_id);
             }
         }
     }
@@ -369,6 +370,9 @@ impl HubController {
     }
 
     /// Replaces the Hub with the waiting **HubBackup**. A cancelled import writes nothing.
+    /// Every Teams **Session** and pending start stops before a profile is replaced; while a
+    /// stopped start may still spawn Chromium on its profile, the import keeps waiting and the
+    /// paused **Account**s begin again. Never waits for Chromium.
     pub fn confirm_hub_backup_import(&mut self) -> Result<(), StoreError> {
         let waiting = self.settings_hub_backup_import_not_waiting();
         let payload = self
@@ -380,6 +384,18 @@ impl HubController {
             self.settings_hub_backup_not_a_file(),
             self.settings_hub_backup_profile_damaged(),
         )?;
+        let paused = self.pause_running_teams_sessions();
+        if self
+            .teams_runtime
+            .as_ref()
+            .is_some_and(|teams| teams.stopped_start_still_settling())
+        {
+            self.resume_teams_sessions_without_a_window(&paused);
+            self.pending_hub_backup_import = Some(payload);
+            return Err(StoreError::new(
+                self.settings_hub_backup_import_teams_still_stopping(),
+            ));
+        }
         let old_keys = self.account_secret_keys();
         let old_profiles = self.teams_profile_dirs();
         self.config = parsed.config;
@@ -402,10 +418,8 @@ impl HubController {
 
     fn start_imported_sessions_like_a_fresh_open(&mut self) {
         let running: Vec<AccountId> = self.call.session_use.keys().cloned().collect();
-        if let Some(teams) = self.teams_runtime.as_mut() {
-            for account_id in &running {
-                teams.stop_session(account_id);
-            }
+        for account_id in &running {
+            self.stop_teams_session(account_id);
         }
         self.call.session_use.clear();
         self.live_ports.clear();

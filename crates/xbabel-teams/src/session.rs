@@ -5,15 +5,13 @@ use std::collections::HashMap;
 use std::fs;
 use std::path::{Path, PathBuf};
 use std::process::Command;
-use std::sync::{Arc, Mutex};
+use std::sync::{Arc, Mutex, MutexGuard};
 use std::thread::{self, JoinHandle};
 use std::time::{Duration, Instant};
 
 use serde::Deserialize;
 use serde_json::json;
-use xbabel_core::cdp::{
-    pick_free_port, query_page_targets, send_cdp_command, wait_for_page_target,
-};
+use xbabel_core::cdp::{pick_free_port, query_page_targets, send_cdp_command};
 use xbabel_core::{
     AccountId, ChromiumProfileLock, ManagedProcess, OsProcessSpawner, ProcessCommand,
     ProcessSpawner, ProviderError, SecretStore, SessionHealth, outlook_graph_secret_key,
@@ -21,6 +19,10 @@ use xbabel_core::{
 };
 
 use crate::TeamsSessionSpec;
+
+mod start;
+
+pub use start::{DevToolsReadiness, TEAMS_START_CANCELLED, TeamsSessionReadiness};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum TeamsLaunchMode {
@@ -309,10 +311,15 @@ struct RunningTeamsSession {
 pub struct TeamsSessionManager {
     profiles_root: PathBuf,
     sessions: HashMap<AccountId, RunningTeamsSession>,
-    spawner: Box<dyn ProcessSpawner>,
+    spawner: Arc<Mutex<Box<dyn ProcessSpawner>>>,
     profile_lock: Arc<Mutex<ChromiumProfileLock>>,
     startup_timeout: Duration,
     page_reader: Arc<dyn TeamsSessionPageReader>,
+    readiness: Arc<dyn TeamsSessionReadiness>,
+    pending_starts: HashMap<AccountId, start::PendingStart>,
+    /// Per profile partition: the last cancelled start, whose clearing and deferred spawn a
+    /// later begin of that profile waits for in its own background part.
+    cancelled_starts: HashMap<String, start::ProfileSettled>,
     graph_token_reads: HashMap<AccountId, GraphTokenRead>,
     session_probes: HashMap<AccountId, SessionProbeRead>,
 }
@@ -336,10 +343,13 @@ impl TeamsSessionManager {
         Self {
             profiles_root,
             sessions: HashMap::new(),
-            spawner,
+            spawner: Arc::new(Mutex::new(spawner)),
             profile_lock,
             startup_timeout,
             page_reader: Arc::new(DevToolsPageReader),
+            readiness: Arc::new(DevToolsReadiness),
+            pending_starts: HashMap::new(),
+            cancelled_starts: HashMap::new(),
             graph_token_reads: HashMap::new(),
             session_probes: HashMap::new(),
         }
@@ -356,79 +366,33 @@ impl TeamsSessionManager {
             .unwrap_or_else(|err| err.into_inner())
     }
 
-    pub fn start_session(
-        &mut self,
-        spec: &TeamsSessionSpec,
-        mode: TeamsLaunchMode,
-    ) -> Result<u16, ProviderError> {
-        self.start_session_at(spec, mode, spec.entry_url())
+    fn spawner(&self) -> MutexGuard<'_, Box<dyn ProcessSpawner>> {
+        self.spawner.lock().unwrap_or_else(|err| err.into_inner())
     }
 
-    /// Restarts this Account's one Chromium on `entry_url`. A meeting borrow uses the meeting URL.
-    pub fn start_session_at(
-        &mut self,
+    /// Chromium binary, profile directory, DevTools port and argv of a start. The caller holds
+    /// the profile lock and releases it on `Err`.
+    fn prepare_chromium(
+        &self,
         spec: &TeamsSessionSpec,
         mode: TeamsLaunchMode,
         entry_url: &str,
-    ) -> Result<u16, ProviderError> {
-        self.stop_session(&spec.account_id);
-        let partition = spec.partition_name.clone();
-        self.lock().try_acquire(&partition)?;
-
-        let binary = match self.spawner.chromium_binary() {
-            Some(binary) => binary,
-            None => {
-                self.lock().release(&partition);
-                return Err(ProviderError::new(
-                    "Kein Chromium/Chrome-Binary für Teams-Session gefunden",
-                ));
-            }
-        };
+        partition: &str,
+    ) -> Result<(PathBuf, u16, ProcessCommand), ProviderError> {
+        let binary = self.spawner().chromium_binary().ok_or_else(|| {
+            ProviderError::new("Kein Chromium/Chrome-Binary für Teams-Session gefunden")
+        })?;
         let profile_dir = teams_session_profile_dir(&self.profiles_root, spec);
-        if let Err(err) = fs::create_dir_all(&profile_dir) {
-            self.lock().release(&partition);
-            return Err(ProviderError::new(format!(
+        fs::create_dir_all(&profile_dir).map_err(|err| {
+            ProviderError::new(format!(
                 "Teams-Profilverzeichnis '{}' erstellen fehlgeschlagen: {err}",
                 profile_dir.display()
-            )));
-        }
-        stop_orphaned_chromium(&profile_dir);
-        ensure_third_party_cookies_allowed(&profile_dir);
-
-        let port = match pick_free_port() {
-            Ok(port) => port,
-            Err(err) => {
-                self.lock().release(&partition);
-                return Err(err);
-            }
-        };
+            ))
+        })?;
+        let port = pick_free_port()?;
         let command =
-            teams_chromium_command(&binary, &profile_dir, port, &partition, mode, entry_url);
-        let mut child = match self.spawner.spawn(&command) {
-            Ok(child) => child,
-            Err(err) => {
-                self.lock().release(&partition);
-                return Err(err);
-            }
-        };
-        if let Err(err) = wait_for_page_target(port, self.startup_timeout)
-            && child.try_exited()
-        {
-            child.stop();
-            self.lock().release(&partition);
-            return Err(err);
-        }
-
-        self.sessions.insert(
-            spec.account_id.clone(),
-            RunningTeamsSession {
-                partition,
-                mode,
-                debug_port: port,
-                child,
-            },
-        );
-        Ok(port)
+            teams_chromium_command(&binary, &profile_dir, port, partition, mode, entry_url);
+        Ok((profile_dir, port, command))
     }
 
     pub fn read_graph_token(
@@ -551,11 +515,16 @@ impl TeamsSessionManager {
         teams_session_profile_dir(&self.profiles_root, spec)
     }
 
-    /// Stops this **Account**'s Chromium. A page read still running for it is dropped, so
-    /// its answer never reaches the **Hub**.
+    /// Stops this **Account**'s Chromium, also a start not taken yet. A page read still running
+    /// for it is dropped, so its answer never reaches the **Hub**.
     pub fn stop_session(&mut self, account_id: &AccountId) {
         self.graph_token_reads.remove(account_id);
         self.session_probes.remove(account_id);
+        if let Some(pending) = self.pending_starts.remove(account_id) {
+            let (partition, settled) = pending.cancel();
+            self.lock().release(&partition);
+            self.cancelled_starts.insert(partition, settled);
+        }
         if let Some(mut session) = self.sessions.remove(account_id) {
             session.child.stop();
             self.lock().release(&session.partition);
@@ -584,11 +553,14 @@ impl TeamsSessionManager {
 
 impl Drop for TeamsSessionManager {
     fn drop(&mut self) {
-        let partitions: Vec<String> = self
+        let mut partitions: Vec<String> = self
             .sessions
             .values()
             .map(|session| session.partition.clone())
             .collect();
+        for (_, pending) in self.pending_starts.drain() {
+            partitions.push(pending.cancel().0);
+        }
         for (_, mut session) in self.sessions.drain() {
             session.child.stop();
         }
@@ -619,6 +591,12 @@ fn stop_orphaned_chromium(profile_dir: &Path) {
             .arg(pid.to_string())
             .status();
     }
+}
+
+/// Earlier Chromium processes still run on this profile. Reads `/proc` once, never waits.
+fn has_orphaned_chromium(profile_dir: &Path) -> bool {
+    let needles = profile_needles(profile_dir);
+    !needles.is_empty() && !chromium_pids_for_profile(&needles).is_empty()
 }
 
 fn profile_needles(profile_dir: &Path) -> Vec<String> {

@@ -1,6 +1,6 @@
 # Feature Spec: Teams Session Starts Leave the UI Side
 
-**Status:** ready-for-agent. Tickets are not cut yet (`/to-tickets`).
+**Status:** done. Six tickets under `issues/`: 01 → 02 → 03 → 04 → 05, and 06 after 02–05; all done. Measurements in [ticket 06](issues/06-rule-and-acceptance.md).
 
 Follows [network-off-the-ui-callbacks](../network-off-the-ui-callbacks/spec.md). Its rule in `CODING_STANDARDS.md` («No waiting on the UI side») already forbids a synchronous DevTools call reached from a click handler or the tick. Starting a Teams **Session** is a case that spec missed: it waits on DevTools and sleeps in a polling loop on the UI side today.
 
@@ -52,11 +52,11 @@ At start, every Teams **Account**'s windowless **Session** begins at once, so th
 
 - **Begin / pending / take for a Session start.** The Teams **Session** manager in `xbabel-teams` splits a start into a begin that acquires the profile lock, picks the port and spawns Chromium, and a background part that clears earlier processes of the profile first and then waits for the page target. Clearing earlier processes must finish before the spawn, so the begin hands the spawn to the background part as well when there are processes to clear; the begin itself never sleeps. The result of the background part is a pending start; the **HubController** takes finished starts on the tick and only then records the live **Session** (today's `note_live_session`) and starts what depends on it.
 - **A readiness seam.** Waiting for the page target becomes replaceable in the Teams **Session** manager, the way its page reader already is. The real one polls DevTools as today; a test double holds the wait until the test releases it. The process spawner is already a seam (`ProcessSpawner`).
-- **One start per Account.** Each begin carries a sequence number per **Account**. A taken start whose number is not the latest for its **Account** is dropped and its Chromium stopped, so a fast **Call** start and end cannot leave the earlier window behind.
+- **One start per Account.** A new begin for an **Account** first cancels that **Account**'s pending start in the Teams **Session** manager and stops its Chromium, so a stale start is never taken and a fast **Call** start and end cannot leave the earlier window behind. When the cancelled start may still clear or spawn on the profile, the new begin defers its spawn to its own background part, which waits for the cancelled one first; the begin itself never waits.
 - **Same outcomes as today.** A Chromium that exits during the wait releases the profile lock and fails the start with today's notice. A page target that does not appear within `startup_timeout` while Chromium lives still counts as started. The timeout stays 5 s.
 - **All Accounts at once at start.** The windowless start at Hub open begins every **Account**'s start in the same tick. `open_hub(Interactive)` no longer waits for any of them, so the window builds without Teams.
 - **Every start path.** The paths that restart Chromium today all go through the begin: Hub open, sign-in window, restart after sign-in, Teams Org **Call** window and its restore, **MeetingStage** borrow and its restore, Teams window from Settings and from Chats, the onboarding and Settings launch in the shell, and the backup restore. A **Call** that needs the visible window keeps its current state machine; the window simply arrives on a later tick.
-- **Shown state.** The **Hub** exposes «Teams startet…» per **Account** while a start is pending, through the existing catalog (`settings_shown_message` codes, German and English), shown where the **Session** state shows today.
+- **Shown state.** The **Hub** exposes «Teams startet…» per **Account** while a start is pending, through a connect phrase of the existing catalog (`settings_teams_starting`, German and English), shown where the **Session** state shows today.
 - **Exit.** Closing the **Hub** stops pending starts' Chromium without waiting for their page target.
 - **The rule.** `CODING_STANDARDS.md` «No waiting on the UI side» gains process starts that wait for readiness and sleep-based polling as named examples. No ADR, for the same reason as the spec this follows.
 
@@ -68,7 +68,7 @@ At start, every Teams **Account**'s windowless **Session** begins at once, so th
 - **Outcomes.** Readiness released with the child exited → the existing notice and no live **Session**. Readiness timing out with the child alive → live **Session**. Two begins for one **Account**, the first released last → only the second is live and the first child is stopped.
 - **Provider seam in `xbabel-teams`.** The Teams **Session** manager's begin never calls the readiness double or sleeps; clearing earlier processes runs in the background part. Prior art: the existing manager tests in `xbabel-teams`.
 - **Shell seam.** «Teams startet…» reaches `ui_*.rs` and `main.rs` through the controller method that returns the shown state (rule in `docs/agents/issue-tracker.md`). The onboarding and Settings launch in the shell call the controller's begin instead of starting the **Session** themselves.
-- **Acceptance.** By hand, with real Teams Org and Teams Personal **Account**s: the time from process start to the first frame, before and after (method recorded in `docs/agents/frame-budget.md`); and `scripts/dev/frame-budget.sh` while a Teams Org **Call** starts and ends reports no gap over 100 ms. Both need real **Session**s, so they do not run in CI.
+- **Acceptance.** By hand, with real Teams Org and Teams Personal **Account**s: the time from process start to the first frame, before and after (method recorded in `docs/agents/frame-budget.md`); and `scripts/dev/frame-budget.sh` while a Teams Org **Call** starts and ends reports no gap over 100 ms. Both need real **Session**s, so they do not run in CI. Changed at acceptance (2026-12-10): a Teams Org **Call** placed from the **Hub** no longer restarts Chromium, so the frame budget was measured around a visible restart from Settings instead; the slow drawing during a native Org **Call** is a separate follow-up.
 
 ## Out of Scope
 
@@ -81,4 +81,4 @@ At start, every Teams **Account**'s windowless **Session** begins at once, so th
 
 - Found while measuring build and test times on 2026-12-10: the test `tokio_live_teams_bridge_forwards_org_realtime_events_to_hub_controller` took 15.2 s because it waited 3 × 5 s for a Chromium the recording spawner never starts. The test now passes `Duration::ZERO` (PR #58); the production path still waits.
 - Suggested first ticket: all **Account**s begin at once at Hub open and the first frame no longer waits on Teams. It needs the readiness seam and begin / pending / take in the manager, which every later path reuses.
-- Not measured yet: how long `stop_orphaned_chromium` waits in practice after a restart, and how long a real Teams profile takes to report its page target. The acceptance measurement records both.
+- Measured at acceptance (ticket 06): a real Teams profile reports its page target after 161–165 ms warm and 585–601 ms cold, 266 ms on a visible restart; the orphan wait took 17–24 ms when Chromium of a previous run was still alive and did not occur on a restart.

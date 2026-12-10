@@ -140,6 +140,7 @@ fn running_teams_hub(
     );
     hub.attach_teams_runtime(manager);
     hub.open_hub(HubOpenMode::Interactive);
+    hub.finish_teams_session_starts();
     (hub, spawn, spec.account_id)
 }
 

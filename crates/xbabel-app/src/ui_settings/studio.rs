@@ -575,19 +575,7 @@ impl XbabelHubView {
                             let probe_id = spec.account_id.clone();
                             let delete_id = spec.account_id.clone();
                             let stop_id = spec.account_id.clone();
-                            let active_mode = self.hub.teams_runtime().launch_mode(&spec.account_id);
-                            let mode_txt = match active_mode {
-                                Some(TeamsLaunchMode::Visible) => {
-                                    self.hub.settings_teams_active_with_window().to_string()
-                                }
-                                Some(TeamsLaunchMode::Headless) => {
-                                    self.hub.settings_teams_active_without_window().to_string()
-                                }
-                                None => self
-                                    .hub
-                                    .settings_teams_session_status(&spec.account_id)
-                                    .unwrap_or_else(|| self.hub.settings_teams_inactive().into()),
-                            };
+                            let mode_txt = self.hub.teams_session_state(&spec.account_id);
                             v_flex()
                                 .gap_2()
                                 .p_2()

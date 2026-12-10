@@ -550,6 +550,8 @@ fn tokio_live_teams_bridge_forwards_org_realtime_events_to_hub_controller() {
     hub.attach_live_teams_bridge(Box::new(bridge), rx);
 
     hub.open_hub(session_lifecycle::HubOpenMode::Interactive);
+
+    hub.finish_teams_session_starts();
     hub.place_call("19:ada_me@unq.gbl.spaces").expect("call");
     hub.collapse_call_chat();
 
