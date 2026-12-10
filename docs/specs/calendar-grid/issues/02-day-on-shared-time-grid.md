@@ -6,7 +6,7 @@
 
 **Touches:** `crates/xbabel-app/src/ui_calendar/grids.rs`, `crates/xbabel-app/src/ui_calendar/week.rs`, `crates/xbabel-app/src/ui_calendar/center.rs`
 
-**Status:** ready-for-agent
+**Status:** claimed
 
 - [ ] `render_day_columns` and its private minute mapping are gone; `ui_calendar/center.rs` dispatches the day view to the shared time grid with one day.
 - [ ] The day view shows 00–24, the hour axis and the opening offset from ticket 01.
