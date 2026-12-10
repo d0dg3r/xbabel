@@ -210,7 +210,7 @@ UID:ev-1@xbabel
 SUMMARY:Team Sync
 DTSTART:20261201T100000Z
 DTEND:20261201T110000Z
-ATTENDEE;PARTSTAT=NEEDS-ACTION:mailto:joe@example.lan
+ATTENDEE;PARTSTAT=NEEDS-ACTION:mailto:joe@example.com
 END:VEVENT
 END:VCALENDAR</c:calendar-data>
       </d:prop>
@@ -277,7 +277,7 @@ END:VCALENDAR</c:calendar-data>
         "Team Sync",
         1_764_583_200,
         1_764_586_800,
-        "joe@example.lan",
+        "joe@example.com",
         RsvpStatus::Accepted,
     )
     .expect("rsvp put");
