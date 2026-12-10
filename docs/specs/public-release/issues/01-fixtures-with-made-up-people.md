@@ -6,7 +6,7 @@
 
 **Touches:** `scripts/check-agent-guardrails.sh`, `scripts/guard-allowlists/emails.txt` (new), `scripts/test-guardrail-emails.sh` (new), `scripts/dev/public-release/sweep-tree.sh` (new), fixture files under `crates/`, `vendor/teams-engine/crates/`, `docs/specs/` and `spikes/`
 
-**Status:** ready-for-agent
+**Status:** claimed
 
 - [ ] `scripts/test-guardrail-emails.sh` fails the guardrail for a file with a non-example address, and passes it for an `example.com` address, a `users.noreply.github.com` address and an allowlisted address. Binary files are skipped.
 - [ ] The sweep script refuses a replacement list path inside the repository, with one clear line.
