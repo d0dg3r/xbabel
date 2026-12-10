@@ -78,7 +78,7 @@ impl HubController {
     }
     pub fn settings_rail_label(&self) -> String {
         match self.interface_language {
-            InterfaceLanguage::German => "Accounts & Einstellungen",
+            InterfaceLanguage::German => "Konten & Einstellungen",
             InterfaceLanguage::English => "Accounts & Settings",
         }
         .into()

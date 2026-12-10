@@ -485,11 +485,11 @@ fn english_rail_keeps_the_calls_product_name() {
 }
 
 #[test]
-fn german_settings_rail_uses_swiss_spelling() {
+fn german_settings_rail_says_konten_like_the_settings_page() {
     let store = SqliteHubStore::open_in_memory().expect("store");
     let mut hub = HubController::boot(HubConfig::default(), Box::new(store)).expect("boot");
     hub.resolve_interface_language("de");
-    assert_eq!(hub.settings_rail_label(), "Accounts & Einstellungen");
+    assert_eq!(hub.settings_rail_label(), "Konten & Einstellungen");
 }
 
 #[test]
