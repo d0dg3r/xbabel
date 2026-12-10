@@ -1,0 +1,146 @@
+//! A Teams **Session** start as begin / pending / take. The begin acquires the profile lock,
+//! picks the port and spawns Chromium; waiting for the DevTools page target runs in the
+//! background; a later take hands over the finished start. The caller never waits for Chromium.
+
+use std::mem;
+use std::sync::{Arc, Mutex, MutexGuard};
+use std::thread::{self, JoinHandle};
+use std::time::Duration;
+
+use xbabel_core::cdp::wait_for_page_target;
+use xbabel_core::{AccountId, ManagedProcess, ProviderError};
+
+use super::{
+    TeamsLaunchMode, TeamsSessionManager, TeamsSessionSpec, ensure_third_party_cookies_allowed,
+};
+
+/// Waits until a started Chromium reports a DevTools page target. Production polls DevTools;
+/// a test installs one that holds until released.
+pub trait TeamsSessionReadiness: Send + Sync {
+    /// `Err` when no page target appeared within `timeout`.
+    fn wait_for_page(&self, debug_port: u16, timeout: Duration) -> Result<(), ProviderError>;
+}
+
+/// The readiness of a real Chromium: polls `/json/list` on the DevTools port.
+pub struct DevToolsReadiness;
+
+impl TeamsSessionReadiness for DevToolsReadiness {
+    fn wait_for_page(&self, debug_port: u16, timeout: Duration) -> Result<(), ProviderError> {
+        wait_for_page_target(debug_port, timeout).map(|_| ())
+    }
+}
+
+/// The Chromium of a pending start, shared with its background part.
+enum StartChild {
+    Running(Box<dyn ManagedProcess>),
+    /// The start was stopped before it was taken.
+    Cancelled,
+}
+
+type SharedChild = Arc<Mutex<StartChild>>;
+
+fn child_slot(child: &SharedChild) -> MutexGuard<'_, StartChild> {
+    child.lock().unwrap_or_else(|err| err.into_inner())
+}
+
+pub(super) struct PendingStart {
+    partition: String,
+    #[allow(dead_code)]
+    mode: TeamsLaunchMode,
+    debug_port: u16,
+    child: SharedChild,
+    background: JoinHandle<Result<(), ProviderError>>,
+}
+
+impl PendingStart {
+    /// Stops the Chromium of this start without waiting for the background part. Returns the
+    /// partition whose lock it held.
+    pub(super) fn cancel(self) -> String {
+        if let StartChild::Running(mut child) =
+            mem::replace(&mut *child_slot(&self.child), StartChild::Cancelled)
+        {
+            child.stop();
+        }
+        self.partition
+    }
+}
+
+impl TeamsSessionManager {
+    /// Replaces the DevTools readiness wait (tests).
+    pub fn set_readiness(&mut self, readiness: Arc<dyn TeamsSessionReadiness>) {
+        self.readiness = readiness;
+    }
+
+    /// Begins this **Account**'s Chromium on `entry_url` and returns its DevTools port without
+    /// waiting for Chromium. A running **Session** or pending start of the **Account** stops
+    /// first. Take the finished start with [`Self::take_session_starts`].
+    pub fn begin_session_start(
+        &mut self,
+        spec: &TeamsSessionSpec,
+        mode: TeamsLaunchMode,
+        entry_url: &str,
+    ) -> Result<u16, ProviderError> {
+        self.stop_session(&spec.account_id);
+        let partition = spec.partition_name.clone();
+        self.lock().try_acquire(&partition)?;
+        let (profile_dir, debug_port, command) =
+            match self.prepare_chromium(spec, mode, entry_url, &partition) {
+                Ok(prepared) => prepared,
+                Err(err) => {
+                    self.lock().release(&partition);
+                    return Err(err);
+                }
+            };
+        ensure_third_party_cookies_allowed(&profile_dir);
+        let child = match self.spawner().spawn(&command) {
+            Ok(child) => child,
+            Err(err) => {
+                self.lock().release(&partition);
+                return Err(err);
+            }
+        };
+        let child = Arc::new(Mutex::new(StartChild::Running(child)));
+        let background = {
+            let readiness = Arc::clone(&self.readiness);
+            let timeout = self.startup_timeout;
+            thread::spawn(move || readiness.wait_for_page(debug_port, timeout))
+        };
+        self.pending_starts.insert(
+            spec.account_id.clone(),
+            PendingStart {
+                partition,
+                mode,
+                debug_port,
+                child,
+                background,
+            },
+        );
+        Ok(debug_port)
+    }
+
+    /// This **Account** has a begun start that was not taken yet.
+    pub fn session_start_pending(&self, account_id: &AccountId) -> bool {
+        self.pending_starts.contains_key(account_id)
+    }
+
+    /// The starts whose background part finished since the last take. Never waits.
+    pub fn take_session_starts(&mut self) -> Vec<(AccountId, Result<u16, ProviderError>)> {
+        let finished: Vec<AccountId> = self
+            .pending_starts
+            .iter()
+            .filter(|(_, start)| start.background.is_finished())
+            .map(|(account_id, _)| account_id.clone())
+            .collect();
+        finished
+            .into_iter()
+            .filter_map(|account_id| {
+                let start = self.pending_starts.remove(&account_id)?;
+                let outcome = start
+                    .background
+                    .join()
+                    .unwrap_or_else(|_| Err(ProviderError::new("Teams-Start abgebrochen")));
+                Some((account_id, outcome.map(|()| start.debug_port)))
+            })
+            .collect()
+    }
+}
