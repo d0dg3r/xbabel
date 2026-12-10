@@ -12487,6 +12487,16 @@ dependencies = [
 ]
 
 [[package]]
+name = "xbabel-screenshot-seeder"
+version = "0.1.0"
+dependencies = [
+ "chrono",
+ "tempfile",
+ "xbabel-core",
+ "xbabel-store",
+]
+
+[[package]]
 name = "xbabel-sip"
 version = "0.1.0"
 dependencies = [
