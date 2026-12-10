@@ -588,9 +588,8 @@ impl XbabelHubView {
                                     .settings_teams_session_status(&spec.account_id)
                                     .unwrap_or_else(|| self.hub.settings_teams_inactive().into()),
                             };
-                            h_flex()
-                                .items_center()
-                                .justify_between()
+                            v_flex()
+                                .gap_2()
                                 .p_2()
                                 .rounded_md()
                                 .bg(Self::settings_rgba(surface::settings_card()))
@@ -609,7 +608,9 @@ impl XbabelHubView {
                                 )
                                 .child(
                                     h_flex()
+                                        .flex_wrap()
                                         .gap_2()
+                                        .items_center()
                                         .child(self.settings_action_button(
                                             ("teams-vis", idx),
                                             self.hub.settings_teams_open_window(),
