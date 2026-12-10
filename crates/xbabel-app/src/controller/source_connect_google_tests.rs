@@ -537,3 +537,60 @@ fn a_reauthentication_without_reported_permissions_keeps_the_permission_record()
         ]
     );
 }
+
+#[test]
+fn a_later_connect_that_creates_the_source_now_clears_the_failure_line() {
+    let (mut hub, account_id) = google_hub(&[
+        GOOGLE_CALENDAR_SCOPE,
+        xbabel_calendar::google::GOOGLE_GMAIL_READONLY_SCOPE,
+    ]);
+    hub.finish_source_connect_consent(
+        &account_id,
+        SourceConnectKind::GoogleContacts,
+        Err("access_denied".into()),
+    )
+    .expect("failed consent");
+
+    hub.connect_account_source(&account_id, SourceConnectKind::Gmail)
+        .expect("connect");
+
+    assert_eq!(hub.settings_source_connect_status(&account_id), None);
+}
+
+#[test]
+fn a_consent_whose_grant_vanished_meanwhile_shows_a_failure_line() {
+    let (mut hub, account_id) = google_hub(&[GOOGLE_CALENDAR_SCOPE]);
+    hub.resolve_interface_language("de");
+    hub.forget_google_grants();
+
+    hub.finish_source_connect_consent(
+        &account_id,
+        SourceConnectKind::GoogleContacts,
+        contacts_granted(),
+    )
+    .expect("connect");
+
+    assert_eq!(
+        hub.settings_source_connect_status(&account_id).as_deref(),
+        Some("Adressbuch nicht verbunden: Die Google-Anmeldung dieses Kontos fehlt. Melde es erneut an.")
+    );
+}
+
+#[test]
+fn an_english_consent_whose_grant_vanished_meanwhile_shows_a_failure_line() {
+    let (mut hub, account_id) = google_hub(&[GOOGLE_CALENDAR_SCOPE]);
+    hub.resolve_interface_language("en");
+    hub.forget_google_grants();
+
+    hub.finish_source_connect_consent(
+        &account_id,
+        SourceConnectKind::GoogleContacts,
+        contacts_granted(),
+    )
+    .expect("connect");
+
+    assert_eq!(
+        hub.settings_source_connect_status(&account_id).as_deref(),
+        Some("Address book not connected: This account's Google sign-in is missing. Sign it in again.")
+    );
+}

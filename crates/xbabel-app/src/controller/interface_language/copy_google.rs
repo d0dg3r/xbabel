@@ -578,6 +578,18 @@ impl HubController {
         }
     }
 
+    /// A Google consent finished, but the **Account**'s grant is no longer there.
+    pub fn settings_google_grant_missing(&self) -> &'static str {
+        match self.interface_language {
+            InterfaceLanguage::German => {
+                "Die Google-Anmeldung dieses Kontos fehlt. Melde es erneut an."
+            }
+            InterfaceLanguage::English => {
+                "This account's Google sign-in is missing. Sign it in again."
+            }
+        }
+    }
+
     /// A Google People or Gmail source whose API is switched off in the user's own Google
     /// Cloud project: names the API and the page that switches it on.
     pub fn settings_google_api_disabled(&self, disabled: &GoogleApiDisabled) -> String {

@@ -186,10 +186,14 @@ impl HubController {
             if needed.is_some_and(|scope| !granted.scopes.iter().any(|got| got == scope)) {
                 return Err(self.settings_google_permission_not_granted().to_string());
             }
-            Ok(granted)
+            // The grant can vanish while the browser is open (a **HubBackup** import).
+            let grant = self
+                .known_google_grant(account_id)
+                .ok_or_else(|| self.settings_google_grant_missing().to_string())?;
+            Ok((granted, grant))
         });
-        let granted = match consent {
-            Ok(granted) => granted,
+        let (granted, grant) = match consent {
+            Ok(consent) => consent,
             Err(err) => {
                 let shown = self.settings_shown_message(&err);
                 let line = self.settings_source_connect_failed(kind, &shown);
@@ -199,9 +203,6 @@ impl HubController {
             }
         };
         self.source_connect_failures.remove(account_id);
-        let Some(grant) = self.known_google_grant(account_id) else {
-            return Ok(None);
-        };
         self.record_google_grant(
             account_id,
             grant,
@@ -278,6 +279,7 @@ impl HubController {
             }
         };
         self.persist_config()?;
+        self.source_connect_failures.remove(account_id);
         self.connected_source_fetch.push(source_id.clone());
         Ok(Some(source_id))
     }
