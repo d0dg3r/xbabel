@@ -131,3 +131,13 @@ fn time_grid_draws_the_all_day_bars_and_plus_n_of_the_surface_row() {
     assert!(calls(WEEK, "grid.all_day.more_per_day.iter()"));
     assert!(!calls(WEEK, "\"wk-allday\""));
 }
+
+#[test]
+fn header_all_day_row_and_hours_share_one_horizontal_scroll_at_the_column_floor() {
+    assert!(calls(
+        WEEK,
+        ".overflow_x_scroll() .child( v_flex() .size_full() \
+         .min_w(time_col_w + calendar_grid_column_min_w() * days.len() as f32) \
+         .child(week_header) .children(all_day_row) .child(grid_scroll),"
+    ));
+}

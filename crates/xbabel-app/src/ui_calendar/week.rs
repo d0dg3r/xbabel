@@ -477,14 +477,23 @@ impl XbabelHubView {
             .items_stretch()
             .child(rail)
             .child(
-                v_flex()
+                // Header, all-day row and hours share one horizontal scroll once the
+                // columns reach the ADR-0020 floor.
+                div()
+                    .id("calendar-time-grid-hscroll")
                     .flex_1()
                     .h_full()
                     .min_h_0()
                     .min_w_0()
-                    .child(week_header)
-                    .children(all_day_row)
-                    .child(grid_scroll),
+                    .overflow_x_scroll()
+                    .child(
+                        v_flex()
+                            .size_full()
+                            .min_w(time_col_w + calendar_grid_column_min_w() * days.len() as f32)
+                            .child(week_header)
+                            .children(all_day_row)
+                            .child(grid_scroll),
+                    ),
             )
     }
 }
