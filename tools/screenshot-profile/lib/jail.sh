@@ -52,7 +52,10 @@ root)
     : >"${PROFILE}/runtime/wayland-0"
     mount --bind "${HOST_RUNTIME}/${HOST_WAYLAND}" "${PROFILE}/runtime/wayland-0"
   fi
-  mount -t tmpfs -o mode=700 tmpfs "${HOST_RUNTIME}"
+  # The profile runtime dir takes the place of the real one. That hides the real D-Bus bus
+  # and keyring socket, and keeps socket paths short: a checkout deep in the tree pushes
+  # profile/runtime/keyring/control past the 108-byte unix socket limit.
+  mount --rbind "${PROFILE}/runtime" "${HOST_RUNTIME}"
   exec env JAIL_STAGE=user unshare --user --map-user="${HOST_UID}" --map-group="${HOST_UID}" -- \
     "${BASH_SOURCE[0]}" "$@"
   ;;
@@ -63,7 +66,7 @@ user)
   export XDG_CONFIG_HOME="${PROFILE}/config"
   export XDG_DATA_HOME="${PROFILE}/data"
   export XDG_CACHE_HOME="${PROFILE}/cache"
-  export XDG_RUNTIME_DIR="${PROFILE}/runtime"
+  export XDG_RUNTIME_DIR="${JAIL_HOST_RUNTIME}"
   export WAYLAND_DISPLAY=wayland-0
   export SEED_PROFILE_ROOT="${PROFILE}"
   python3 -I "${HERE}/lib/fake_dav.py" "${PROFILE}/dav" "${DAV_PORT}" 2>"${PROFILE}/fake_dav.log" &
@@ -74,6 +77,9 @@ user)
   exec env JAIL_STAGE=bus dbus-run-session -- "${BASH_SOURCE[0]}" "$@"
   ;;
 bus)
+  # Sockets of an earlier jail (reseed, crash) survive in the profile's runtime dir; a stale
+  # control socket makes the new keyring fail with "Address already in use".
+  rm -rf "${XDG_RUNTIME_DIR}/keyring"
   mkdir -p -m 700 "${XDG_RUNTIME_DIR}/keyring"; chmod 700 "${XDG_RUNTIME_DIR}/keyring"
   eval "$(printf 'seed-keyring-password' | gnome-keyring-daemon --unlock --components=secrets \
     --control-directory="${XDG_RUNTIME_DIR}/keyring")"

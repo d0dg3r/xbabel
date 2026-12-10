@@ -87,7 +87,7 @@ Example: `XBABEL_SCREEN=settings-sync ./run.sh en`.
    - mounts tmpfs over `/run/systemd/resolve`, so the host resolver socket is gone and DNS fails;
    - mounts tmpfs over `~/.config/xbabel`, `~/.local/share/xbabel`, `~/.cache/xbabel` and
      `~/.local/share/keyrings`;
-   - bind-mounts only the Wayland socket into `profile/runtime/wayland-0`;
+   - bind-mounts only the Wayland socket into `profile/runtime/wayland-0` and mounts `profile/runtime` over `/run/user/<uid>` (short socket paths, real runtime dir hidden);
    - mounts tmpfs over `/run/user/<uid>`, which hides the real session bus, the real
      gnome-keyring control socket and PipeWire.
 3. A nested user namespace maps back to the normal uid. `XDG_CONFIG_HOME`, `XDG_DATA_HOME`,
