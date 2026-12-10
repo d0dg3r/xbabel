@@ -6,6 +6,9 @@ impl HubController {
         if let Some(sentence) = self.call_failure_sentence(message) {
             return sentence.to_string();
         }
+        if let Some(disabled) = xbabel_mail::google::GoogleApiDisabled::from_message(message) {
+            return self.settings_google_api_disabled(&disabled);
+        }
         if let Some(named) = message.strip_prefix("presence choice rejected:\n") {
             return self.settings_presence_choice_rejected(named);
         }
