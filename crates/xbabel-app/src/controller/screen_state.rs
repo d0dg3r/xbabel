@@ -110,8 +110,15 @@ impl HubController {
 
     /// Puts the **Hub** into the screen state through the methods a click uses,
     /// minus their saves: the rail part uses `show_section`, which writes no launch
-    /// section. No other step of a screen state reaches the config, store or keyring.
+    /// section, and a section the **Hub** opens on its own (a connected **Call**) is not
+    /// saved either. No other step of a screen state reaches the config, store or keyring.
     pub fn apply_screen_state(&mut self, state: ScreenState) {
+        self.screen_state_applying = true;
+        self.open_screen_state(state);
+        self.screen_state_applying = false;
+    }
+
+    fn open_screen_state(&mut self, state: ScreenState) {
         match state {
             ScreenState::CalendarDay => self.open_calendar_view(CalendarView::Day),
             ScreenState::CalendarMonth => self.open_calendar_view(CalendarView::Month),

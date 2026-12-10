@@ -205,3 +205,12 @@ fn call_cockpit_docks_the_calendar_companion_widget() {
         .any(|panel| panel.widget == xbabel_core::CompanionWidget::Kalender);
     assert!(docked, "Calendar widget docked");
 }
+
+#[test]
+fn call_cockpit_writes_nothing_to_the_config_or_the_store() {
+    super::super::screen_state::tests::assert_screen_state_writes_nothing(
+        calendar_closed_config(),
+        "call-cockpit",
+        |hub| hub.attach_dev_fixtures(Some("call-cockpit"), NOW),
+    );
+}
