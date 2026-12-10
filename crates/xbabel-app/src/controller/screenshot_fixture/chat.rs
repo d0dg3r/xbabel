@@ -133,12 +133,7 @@ impl ChatProvider for FixtureChat {
     fn list_conversations(&self) -> Result<Vec<ConversationSummary>, ProviderError> {
         let copy = self.copy();
         Ok(vec![
-            self.summary(
-                ANNA_CONVERSATION_ID,
-                ANNA_NAME,
-                ANNA_EMAIL,
-                copy.see_you,
-            ),
+            self.summary(ANNA_CONVERSATION_ID, ANNA_NAME, ANNA_EMAIL, copy.see_you),
             self.summary(
                 BEN_CONVERSATION_ID,
                 "Ben Sample",

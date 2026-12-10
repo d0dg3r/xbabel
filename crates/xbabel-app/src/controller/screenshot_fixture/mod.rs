@@ -72,7 +72,8 @@ impl HubController {
     }
 
     /// `call-cockpit`: a 1:1 **Call** with Anna placed through the **Hub**'s own place-call
-    /// path. The fixture **Call** **Provider** answers at once, with the camera off.
+    /// path. The fixture **Call** **Provider** answers at once, with the camera off. The
+    /// «Calendar» companion widget is docked in the shown layout only.
     pub(super) fn open_fixture_call(&mut self) {
         let Some((account_id, _)) = self.show_fixture_rows("call-cockpit") else {
             return;
@@ -80,7 +81,9 @@ impl HubController {
         self.selected_conversation_account = Some(account_id);
         if let Err(err) = self.place_call(ANNA_CONVERSATION_ID) {
             eprintln!("xbabel-screen-state call-cockpit: {}; ignored", err.message);
+            return;
         }
+        self.screen_state_docked = Some(xbabel_core::CompanionWidget::Kalender);
     }
 
     /// The fixture rows in the **Conversation** list and the Teams client **Session** in use,

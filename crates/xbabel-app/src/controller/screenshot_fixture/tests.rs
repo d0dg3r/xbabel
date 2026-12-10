@@ -170,3 +170,38 @@ fn call_cockpit_connects_a_one_to_one_call_with_anna_on_the_teams_org_account() 
         ("Anna Example", ConversationKind::Direct)
     );
 }
+
+#[test]
+fn call_cockpit_shows_anna_with_her_camera_off() {
+    let mut hub = hub_with(org_config());
+    call_cockpit(&mut hub);
+    let stage = hub.call_stage_view_model().expect("Call surface");
+    let tiles: Vec<(&str, bool)> = stage
+        .remote_tiles
+        .iter()
+        .map(|tile| (tile.display_name.as_str(), tile.has_video))
+        .collect();
+    assert_eq!(
+        (hub.active_call_camera(), tiles),
+        (false, vec![("Anna Example", false)])
+    );
+}
+
+/// A stored widget layout with the «Calendar» companion widget closed.
+fn calendar_closed_config() -> HubConfig {
+    let mut config = org_config();
+    config.call_cockpit.kalender.open = false;
+    config
+}
+
+#[test]
+fn call_cockpit_docks_the_calendar_companion_widget() {
+    let mut hub = hub_with(calendar_closed_config());
+    call_cockpit(&mut hub);
+    let view = hub.call_cockpit_view();
+    let docked = [view.bottom, view.right_top, view.right_bottom]
+        .into_iter()
+        .flatten()
+        .any(|panel| panel.widget == xbabel_core::CompanionWidget::Kalender);
+    assert!(docked, "Calendar widget docked");
+}

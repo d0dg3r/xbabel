@@ -275,6 +275,9 @@ pub struct HubController {
     selected_conversation_id: Option<String>,
     selected_conversation_account: Option<AccountId>,
     context_inspector_open: bool,
+    /// A companion widget a screen state docked for the shown layout only. The stored
+    /// layout keeps it as it was until the next widget click adopts what the user sees.
+    screen_state_docked: Option<xbabel_core::CompanionWidget>,
     /// Archive pages already listed per Account. Page 1 is the sync snapshot.
     conversation_pages_listed: HashMap<AccountId, u32>,
     /// Org accounts whose older pages are still arriving after the newest page.
@@ -657,6 +660,7 @@ impl HubController {
             selected_conversation_id: None,
             selected_conversation_account: None,
             context_inspector_open: true,
+            screen_state_docked: None,
             conversation_pages_listed,
             older_pages_pending: HashSet::new(),
             older_pages_complete,
