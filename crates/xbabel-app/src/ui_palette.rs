@@ -155,11 +155,11 @@ impl XbabelHubView {
             .child(
                 v_flex()
                     .id("palette-card")
-                    .w(px(580.))
+                    .w(surface::shell_geometry_px(header.card_width_px))
                     .max_h(px(520.))
                     .overflow_hidden()
                     .shadow_lg()
-                    .p_4()
+                    .p(surface::shell_geometry_px(header.card_pad_px))
                     .gap_3()
                     .rounded(px(10.))
                     .bg(modal_bg)
