@@ -243,7 +243,7 @@ fn syncs_enabled_sources_into_event_cache_skips_disabled_and_guards_read_only() 
         "Blocked",
         now,
         now + 3600,
-        "joe@example.lan",
+        "joe@example.com",
         RsvpStatus::Accepted,
         None,
     )
