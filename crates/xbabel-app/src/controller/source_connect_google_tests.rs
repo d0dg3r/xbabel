@@ -346,3 +346,23 @@ fn removing_the_google_account_still_deletes_the_grant() {
         None
     );
 }
+
+#[test]
+fn a_successful_consent_after_a_cancelled_one_clears_the_card_line() {
+    let (mut hub, account_id) = google_hub(&[GOOGLE_CALENDAR_SCOPE]);
+    hub.finish_source_connect_consent(
+        &account_id,
+        SourceConnectKind::GoogleContacts,
+        Err("access_denied".into()),
+    )
+    .expect("finish");
+
+    hub.finish_source_connect_consent(
+        &account_id,
+        SourceConnectKind::GoogleContacts,
+        contacts_granted(),
+    )
+    .expect("connect");
+
+    assert_eq!(hub.settings_source_connect_status(&account_id), None);
+}

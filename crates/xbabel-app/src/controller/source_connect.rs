@@ -174,6 +174,7 @@ impl HubController {
                 return Ok(None);
             }
         };
+        self.source_connect_failures.remove(account_id);
         let Some(mut grant) = self.stored_google_grant(account_id) else {
             return Ok(None);
         };
