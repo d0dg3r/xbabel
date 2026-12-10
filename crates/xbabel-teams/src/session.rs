@@ -391,63 +391,6 @@ impl TeamsSessionManager {
         Ok((profile_dir, port, command))
     }
 
-    pub fn start_session(
-        &mut self,
-        spec: &TeamsSessionSpec,
-        mode: TeamsLaunchMode,
-    ) -> Result<u16, ProviderError> {
-        self.start_session_at(spec, mode, spec.entry_url())
-    }
-
-    /// Restarts this Account's one Chromium on `entry_url`. A meeting borrow uses the meeting URL.
-    pub fn start_session_at(
-        &mut self,
-        spec: &TeamsSessionSpec,
-        mode: TeamsLaunchMode,
-        entry_url: &str,
-    ) -> Result<u16, ProviderError> {
-        self.stop_session(&spec.account_id);
-        let partition = spec.partition_name.clone();
-        self.lock().try_acquire(&partition)?;
-        let (profile_dir, port, command) =
-            match self.prepare_chromium(spec, mode, entry_url, &partition) {
-                Ok(prepared) => prepared,
-                Err(err) => {
-                    self.lock().release(&partition);
-                    return Err(err);
-                }
-            };
-        stop_orphaned_chromium(&profile_dir);
-        ensure_third_party_cookies_allowed(&profile_dir);
-
-        let spawned = self.spawner().spawn(&command);
-        let mut child = match spawned {
-            Ok(child) => child,
-            Err(err) => {
-                self.lock().release(&partition);
-                return Err(err);
-            }
-        };
-        if let Err(err) = self.readiness.wait_for_page(port, self.startup_timeout)
-            && child.try_exited()
-        {
-            child.stop();
-            self.lock().release(&partition);
-            return Err(err);
-        }
-
-        self.sessions.insert(
-            spec.account_id.clone(),
-            RunningTeamsSession {
-                partition,
-                mode,
-                debug_port: port,
-                child,
-            },
-        );
-        Ok(port)
-    }
-
     pub fn read_graph_token(
         &mut self,
         account_id: &AccountId,

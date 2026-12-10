@@ -77,8 +77,7 @@ struct DeferredSpawn {
 }
 
 /// Clears earlier processes and spawns when the begin deferred it, then waits for the page
-/// target. A Chromium that still lives after the timeout counts as started, as the
-/// synchronous start does.
+/// target. A Chromium that still lives after the timeout counts as started.
 fn run_background_part(
     deferred: Option<DeferredSpawn>,
     child: SharedChild,

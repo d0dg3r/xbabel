@@ -218,6 +218,26 @@ fn reads_a_graph_token_from_cdp_into_the_secret_store_only() {
     );
 }
 
+/// Begins a windowless start and takes it. The test side waits for the background part; the
+/// manager's take itself never waits.
+fn start_and_take(
+    manager: &mut TeamsSessionManager,
+    spec: &TeamsSessionSpec,
+) -> Result<u16, xbabel_core::ProviderError> {
+    manager.begin_session_start(spec, TeamsLaunchMode::Headless, spec.entry_url())?;
+    let deadline = std::time::Instant::now() + Duration::from_secs(10);
+    loop {
+        if let Some((_, outcome)) = manager.take_session_starts().into_iter().next() {
+            return outcome;
+        }
+        assert!(
+            std::time::Instant::now() < deadline,
+            "the start never finished"
+        );
+        thread::sleep(Duration::from_millis(5));
+    }
+}
+
 #[test]
 fn a_browser_that_never_opens_a_page_is_not_a_running_session() {
     let profiles = std::env::temp_dir().join(format!("xbabel-no-page-{}", std::process::id()));
@@ -237,7 +257,7 @@ fn a_browser_that_never_opens_a_page_is_not_a_running_session() {
         partition_name: stage_partition_name(&account, ContextKind::Personal),
     };
 
-    let started = manager.start_session(&spec, TeamsLaunchMode::Headless);
+    let started = start_and_take(&mut manager, &spec);
 
     assert!(started.is_err());
     assert_eq!(manager.launch_mode(&account), None);
@@ -262,7 +282,7 @@ fn a_browser_that_is_still_starting_stays_a_session_before_the_page_is_ready() {
         partition_name: stage_partition_name(&account, ContextKind::Personal),
     };
 
-    let started = manager.start_session(&spec, TeamsLaunchMode::Headless);
+    let started = start_and_take(&mut manager, &spec);
 
     assert!(started.is_ok());
     assert_eq!(
@@ -313,7 +333,7 @@ fn a_leftover_chromium_on_the_profile_is_stopped_before_the_new_session() {
         .expect("leftover chromium");
     let mut guard = KillOnDrop(Some(leftover));
 
-    let _ = manager.start_session(&spec, TeamsLaunchMode::Headless);
+    let _ = start_and_take(&mut manager, &spec);
 
     let status = guard
         .0
@@ -347,7 +367,7 @@ fn teams_session_enables_third_party_cookies_for_msal_silent_renewal() {
     std::fs::create_dir_all(prefs_path.parent().expect("default dir")).expect("default dir");
     std::fs::write(&prefs_path, r#"{"profile":{"name":"Work"},"custom":1}"#).expect("seed prefs");
 
-    let _ = manager.start_session(&spec, TeamsLaunchMode::Headless);
+    let _ = start_and_take(&mut manager, &spec);
 
     let saved: serde_json::Value =
         serde_json::from_str(&std::fs::read_to_string(&prefs_path).expect("read prefs"))
