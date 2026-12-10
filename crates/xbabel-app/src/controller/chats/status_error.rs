@@ -31,8 +31,6 @@ pub(in crate::controller) struct StatusErrorOrigin {
     logged: Option<String>,
     /// The raw **Account** card errors the log saw last, sorted by **Account**.
     pub(in crate::controller) logged_accounts: Vec<(AccountId, String)>,
-    #[cfg(test)]
-    pub(in crate::controller) account_log_count: u64,
 }
 
 impl HubController {

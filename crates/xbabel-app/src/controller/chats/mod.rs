@@ -493,6 +493,7 @@ pub use status_error::StatusErrorKind;
 pub(super) use status_error::StatusErrorOrigin;
 #[cfg(test)]
 pub(in crate::controller) use status_error::take_written_error_log_lines;
+pub(in crate::controller) use status_error::write_error_log_line;
 
 fn chat_list_time(epoch_secs: Option<i64>) -> String {
     epoch_secs

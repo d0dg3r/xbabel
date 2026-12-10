@@ -50,6 +50,7 @@ fn english_account_card_shows_a_sentence_instead_of_the_raw_browser_text() {
 #[test]
 fn raw_account_card_error_is_logged_once_per_change_not_every_tick() {
     let mut hub = teams_hub_whose_account_failed("de", RAW_PAGE_SCRIPT);
+    let _ = crate::controller::chats::take_written_error_log_lines();
 
     hub.refresh_stream(12);
     hub.refresh_stream(12);
@@ -58,5 +59,15 @@ fn raw_account_card_error_is_logged_once_per_change_not_every_tick() {
     hub.refresh_stream(12);
     hub.refresh_stream(12);
 
-    assert_eq!(hub.account_error_log_count(), 2);
+    let account_lines: Vec<String> = crate::controller::chats::take_written_error_log_lines()
+        .into_iter()
+        .filter(|line| line.starts_with("xbabel-account-error "))
+        .collect();
+    assert_eq!(
+        account_lines,
+        vec![
+            format!("xbabel-account-error teams:org:1 {RAW_PAGE_SCRIPT}"),
+            "xbabel-account-error teams:org:1 cdp socket closed".to_string(),
+        ]
+    );
 }
