@@ -252,3 +252,36 @@ fn a_begin_leaves_clearing_earlier_chromium_and_the_readiness_wait_to_the_backgr
     assert_eq!(fixture.spawner.commands().len(), 1);
     fixture.readiness.release(Ok(()));
 }
+
+#[test]
+fn a_begin_after_a_cancelled_start_spawns_only_once_that_start_has_cleared_the_profile() {
+    let mut fixture = Fixture::new("replaced");
+    let profile = fixture.manager.profile_dir(&fixture.spec);
+    std::fs::create_dir_all(&profile).expect("profile");
+    let _leftover = leftover_chromium_ignoring_term(&profile);
+    std::thread::sleep(Duration::from_millis(100));
+    fixture.begin();
+
+    let started = Instant::now();
+    let port = fixture.begin();
+
+    assert!(started.elapsed() < Duration::from_secs(1));
+    assert!(fixture.spawner.commands().is_empty());
+    wait_until(Duration::from_secs(10), || fixture.readiness.calls() == 1);
+    fixture.readiness.release(Ok(()));
+    let taken = take_within(&mut fixture.manager, Duration::from_secs(5));
+    assert_eq!(taken, vec![(fixture.spec.account_id.clone(), Ok(port))]);
+    assert_eq!(
+        fixture.manager.launch_mode(&fixture.spec.account_id),
+        Some(TeamsLaunchMode::Headless)
+    );
+    // A cancelled start that still spawned would have done so by now.
+    std::thread::sleep(Duration::from_millis(300));
+    let commands = fixture.spawner.commands();
+    assert_eq!(commands.len(), 1, "the cancelled start never spawns");
+    assert!(
+        commands[0]
+            .args
+            .contains(&format!("--remote-debugging-port={port}"))
+    );
+}

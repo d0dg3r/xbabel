@@ -317,6 +317,9 @@ pub struct TeamsSessionManager {
     page_reader: Arc<dyn TeamsSessionPageReader>,
     readiness: Arc<dyn TeamsSessionReadiness>,
     pending_starts: HashMap<AccountId, start::PendingStart>,
+    /// Per profile partition: the last cancelled start, whose clearing and deferred spawn a
+    /// later begin of that profile waits for in its own background part.
+    cancelled_starts: HashMap<String, start::ProfileSettled>,
     graph_token_reads: HashMap<AccountId, GraphTokenRead>,
     session_probes: HashMap<AccountId, SessionProbeRead>,
 }
@@ -346,6 +349,7 @@ impl TeamsSessionManager {
             page_reader: Arc::new(DevToolsPageReader),
             readiness: Arc::new(DevToolsReadiness),
             pending_starts: HashMap::new(),
+            cancelled_starts: HashMap::new(),
             graph_token_reads: HashMap::new(),
             session_probes: HashMap::new(),
         }
@@ -517,8 +521,9 @@ impl TeamsSessionManager {
         self.graph_token_reads.remove(account_id);
         self.session_probes.remove(account_id);
         if let Some(pending) = self.pending_starts.remove(account_id) {
-            let partition = pending.cancel();
+            let (partition, settled) = pending.cancel();
             self.lock().release(&partition);
+            self.cancelled_starts.insert(partition, settled);
         }
         if let Some(mut session) = self.sessions.remove(account_id) {
             session.child.stop();
@@ -554,7 +559,7 @@ impl Drop for TeamsSessionManager {
             .map(|session| session.partition.clone())
             .collect();
         for (_, pending) in self.pending_starts.drain() {
-            partitions.push(pending.cancel());
+            partitions.push(pending.cancel().0);
         }
         for (_, mut session) in self.sessions.drain() {
             session.child.stop();

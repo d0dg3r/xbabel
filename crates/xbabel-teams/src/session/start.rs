@@ -1,11 +1,13 @@
 //! A Teams **Session** start as begin / pending / take. The begin acquires the profile lock,
 //! picks the port and spawns Chromium; clearing earlier Chromium processes of the profile and
 //! waiting for the DevTools page target run in the background; a later take hands over the
-//! finished start. The caller never waits for Chromium.
+//! finished start. The caller never waits for Chromium. A begin while the background part of a
+//! cancelled start of the same profile still runs defers its spawn to its own background part,
+//! which first waits for the cancelled one, so that one never clears the new Chromium.
 
 use std::mem;
 use std::path::PathBuf;
-use std::sync::{Arc, Mutex, MutexGuard};
+use std::sync::{Arc, Condvar, Mutex, MutexGuard};
 use std::thread::{self, JoinHandle};
 use std::time::Duration;
 
@@ -48,29 +50,67 @@ fn child_slot(child: &SharedChild) -> MutexGuard<'_, StartChild> {
     child.lock().unwrap_or_else(|err| err.into_inner())
 }
 
+/// Set once a start no longer clears or spawns on its profile: right at the begin when it
+/// spawned there, otherwise when its background part is past the deferred spawn.
+#[derive(Clone, Default)]
+pub(super) struct ProfileSettled(Arc<(Mutex<bool>, Condvar)>);
+
+impl ProfileSettled {
+    fn set(&self) {
+        *self.0.0.lock().unwrap_or_else(|err| err.into_inner()) = true;
+        self.0.1.notify_all();
+    }
+
+    pub(super) fn is_set(&self) -> bool {
+        *self.0.0.lock().unwrap_or_else(|err| err.into_inner())
+    }
+
+    /// Only ever called from a background part.
+    fn wait(&self) {
+        let mut set = self.0.0.lock().unwrap_or_else(|err| err.into_inner());
+        while !*set {
+            set = self.0.1.wait(set).unwrap_or_else(|err| err.into_inner());
+        }
+    }
+}
+
+/// Sets the profile settled when the deferred section ends, also on an early return.
+struct SettleOnDrop(ProfileSettled);
+
+impl Drop for SettleOnDrop {
+    fn drop(&mut self) {
+        self.0.set();
+    }
+}
+
 pub(super) struct PendingStart {
     partition: String,
     mode: TeamsLaunchMode,
     debug_port: u16,
     child: SharedChild,
+    settled: ProfileSettled,
     background: JoinHandle<Result<(), ProviderError>>,
 }
 
 impl PendingStart {
-    /// Stops the Chromium of this start, now or as soon as the background part spawns it.
-    /// Never waits for the background part. Returns the partition whose lock it held.
-    pub(super) fn cancel(self) -> String {
+    /// Stops the Chromium of this start, now or as soon as the background part would spawn it.
+    /// Never waits for the background part. Returns the partition whose lock it held and the
+    /// signal a later begin of that profile waits for in its own background part.
+    pub(super) fn cancel(self) -> (String, ProfileSettled) {
         if let StartChild::Running(mut child) =
             mem::replace(&mut *child_slot(&self.child), StartChild::Cancelled)
         {
             child.stop();
         }
-        self.partition
+        (self.partition, self.settled)
     }
 }
 
 /// The spawn the background part makes after clearing earlier processes of the profile.
 struct DeferredSpawn {
+    /// A cancelled start of this profile that may still clear or spawn on it.
+    cancelled_before: Option<ProfileSettled>,
+    settled: ProfileSettled,
     profile_dir: PathBuf,
     spawner: Arc<Mutex<Box<dyn ProcessSpawner>>>,
     command: ProcessCommand,
@@ -86,7 +126,17 @@ fn run_background_part(
     timeout: Duration,
 ) -> Result<(), ProviderError> {
     if let Some(deferred) = deferred {
+        let _settle = SettleOnDrop(deferred.settled.clone());
+        if let Some(cancelled_before) = &deferred.cancelled_before {
+            cancelled_before.wait();
+        }
+        if matches!(*child_slot(&child), StartChild::Cancelled) {
+            return Err(ProviderError::new("Teams-Start abgebrochen"));
+        }
         super::stop_orphaned_chromium(&deferred.profile_dir);
+        if matches!(*child_slot(&child), StartChild::Cancelled) {
+            return Err(ProviderError::new("Teams-Start abgebrochen"));
+        }
         ensure_third_party_cookies_allowed(&deferred.profile_dir);
         let mut spawned = deferred
             .spawner
@@ -135,24 +185,33 @@ impl TeamsSessionManager {
                     return Err(err);
                 }
             };
-        let (child, deferred) = if super::has_orphaned_chromium(&profile_dir) {
-            let deferred = DeferredSpawn {
-                profile_dir,
-                spawner: Arc::clone(&self.spawner),
-                command,
-            };
-            (StartChild::NotYet, Some(deferred))
-        } else {
-            ensure_third_party_cookies_allowed(&profile_dir);
-            let spawned = self.spawner().spawn(&command);
-            match spawned {
-                Ok(child) => (StartChild::Running(child), None),
-                Err(err) => {
-                    self.lock().release(&partition);
-                    return Err(err);
+        let cancelled_before = self
+            .cancelled_starts
+            .remove(&partition)
+            .filter(|settled| !settled.is_set());
+        let settled = ProfileSettled::default();
+        let (child, deferred) =
+            if cancelled_before.is_some() || super::has_orphaned_chromium(&profile_dir) {
+                let deferred = DeferredSpawn {
+                    cancelled_before,
+                    settled: settled.clone(),
+                    profile_dir,
+                    spawner: Arc::clone(&self.spawner),
+                    command,
+                };
+                (StartChild::NotYet, Some(deferred))
+            } else {
+                settled.set();
+                ensure_third_party_cookies_allowed(&profile_dir);
+                let spawned = self.spawner().spawn(&command);
+                match spawned {
+                    Ok(child) => (StartChild::Running(child), None),
+                    Err(err) => {
+                        self.lock().release(&partition);
+                        return Err(err);
+                    }
                 }
-            }
-        };
+            };
         let child = Arc::new(Mutex::new(child));
         let background = {
             let child = Arc::clone(&child);
@@ -169,6 +228,7 @@ impl TeamsSessionManager {
                 mode,
                 debug_port,
                 child,
+                settled,
                 background,
             },
         );
