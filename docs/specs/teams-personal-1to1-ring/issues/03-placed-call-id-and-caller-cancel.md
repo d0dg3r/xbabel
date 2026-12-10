@@ -12,8 +12,8 @@
 - [x] Hub (B): Scheitert der `leave`-Post, drückt Auflegen trotzdem noch Hang up/Leave auf der Seite und meldet den Fehler, statt so zu tun, als sei der **Call** verlassen: `hanging_up_a_placed_personal_call_still_tries_the_page_when_the_leave_post_fails`.
 - [x] Provider (B): Ablehnen und Stummschalten eines platzierten **Call**s nehmen ebenfalls die Links aus der `cpconv`-Antwort (`leave` mit `reason: reject`, `updateEndpointState`). Die Seiten-Fetch-Allowlist lässt den regionalen `conv`-Backend-Host zu (`…/cp/conv-….conv.skype.com/conv/…`) und lehnt fremde Hosts weiter ab (`personal_page_fetch_allows_the_calls_regional_conv_backend`, `a_cpconv_answer_names_the_calls_own_leave_through_flightproxy`, `only_skype_conv_links_are_routed`).
 - [ ] Hub (C): Legt der Anrufer vor der Annahme auf, endet der Ring im **Hub** und auf der Seite (Decline call wird gedrückt). **Lücke, kein Signal bekannt** (Kommentar unten). Bleibt offen bis zur Capture.
-- [ ] Hub (D): Ein ausgehender Personal-**Call** zeigt Verbunden, sobald die Gegenseite annimmt. **Lücke, kein Signal bekannt** (Kommentar unten). Bleibt offen bis zur Capture.
-- [ ] **Manual (B):** Ausgehender Personal-**Call** aus xbabel, Auflegen in xbabel vor der Annahme: das Telefon hört auf zu klingeln. Ergebnis unter `## Comments`.
+- [x] Hub (D), solved by ticket 04 (the page places the **Call** and its controls show Connected): Ein ausgehender Personal-**Call** zeigt Verbunden, sobald die Gegenseite annimmt. **Lücke, kein Signal bekannt** (Kommentar unten). Bleibt offen bis zur Capture.
+- [x] **Manual (B)**, passed 2026-12-10 with ticket 04 (hang-up presses `Leave` on the page): Ausgehender Personal-**Call** aus xbabel, Auflegen in xbabel vor der Annahme: das Telefon hört auf zu klingeln. Ergebnis unter `## Comments`.
 
 ## Comments
 
