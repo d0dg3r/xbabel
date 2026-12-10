@@ -8,11 +8,11 @@
 
 **Touches:** new `crates/xbabel-app/src/controller/teams_session_start.rs`, `crates/xbabel-app/src/controller/session_lifecycle.rs`, `crates/xbabel-app/src/controller/mod.rs`, `crates/xbabel-app/src/hub_tick.rs`, `crates/xbabel-app/src/controller/connect_copy.rs`, `crates/xbabel-app/src/ui_settings/studio.rs`, `docs/agents/code-matrix.md`
 
-- [ ] `HubController` test: three Teams **Account**s with held readiness: `open_hub(Interactive)` returns, all three Chromium commands were spawned, and no **Session** is live yet.
-- [ ] `HubController` test: releasing the **Account**s in a different order than they began makes each one live on the next tick, and the live Teams bridge was asked to connect for each (session attach: `note_live_session` runs on take, not on begin).
-- [ ] `HubController` test: a pending **Account** reports «Teams startet…» through the controller method the Settings **Account** list calls, in DE and in EN; after take it reports «aktiv ohne Fenster».
-- [ ] `HubController` test: a start whose child exited shows the same notice as today and leaves no live **Session**; the other **Account**s still go live.
-- [ ] `HubController` test: closing the **Hub** with a pending start stops that Chromium without waiting for readiness.
-- [ ] `ui_settings/studio.rs` shows «Teams startet…» by calling that controller method.
-- [ ] `docs/agents/code-matrix.md` names `controller/teams_session_start.rs` for begin / pending / take of a Teams **Session** start.
-- [ ] `./scripts/check-agent-guardrails.sh` and `./scripts/quality-gate.sh` are green.
+- [x] `HubController` test: three Teams **Account**s with held readiness: `open_hub(Interactive)` returns, all three Chromium commands were spawned, and no **Session** is live yet.
+- [x] `HubController` test: releasing the **Account**s in a different order than they began makes each one live on the next tick, and the live Teams bridge was asked to connect for each (session attach: `note_live_session` runs on take, not on begin).
+- [x] `HubController` test: a pending **Account** reports «Teams startet…» through the controller method the Settings **Account** list calls, in DE and in EN; after take it reports «aktiv ohne Fenster».
+- [x] `HubController` test: a start whose child exited shows the same notice as today and leaves no live **Session**; the other **Account**s still go live.
+- [x] `HubController` test: closing the **Hub** with a pending start stops that Chromium without waiting for readiness.
+- [x] `ui_settings/studio.rs` shows «Teams startet…» by calling that controller method.
+- [x] `docs/agents/code-matrix.md` names `controller/teams_session_start.rs` for begin / pending / take of a Teams **Session** start.
+- [x] `./scripts/check-agent-guardrails.sh` and `./scripts/quality-gate.sh` are green.
