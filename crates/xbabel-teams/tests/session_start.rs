@@ -115,3 +115,33 @@ fn a_begun_session_start_returns_while_readiness_holds() {
     assert!(fixture.manager.take_session_starts().is_empty());
     fixture.readiness.release(Ok(()));
 }
+
+/// The test side waits for the background part; the manager's take itself never waits.
+fn take_within(
+    manager: &mut TeamsSessionManager,
+    limit: Duration,
+) -> Vec<(AccountId, Result<u16, ProviderError>)> {
+    let deadline = Instant::now() + limit;
+    loop {
+        let taken = manager.take_session_starts();
+        if !taken.is_empty() || Instant::now() >= deadline {
+            return taken;
+        }
+        std::thread::sleep(Duration::from_millis(5));
+    }
+}
+
+#[test]
+fn a_released_session_start_is_taken_as_a_running_session() {
+    let mut fixture = Fixture::new("released");
+    let port = fixture.begin();
+
+    fixture.readiness.release(Ok(()));
+    let taken = take_within(&mut fixture.manager, Duration::from_secs(5));
+
+    assert_eq!(taken, vec![(fixture.spec.account_id.clone(), Ok(port))]);
+    assert_eq!(
+        fixture.manager.launch_mode(&fixture.spec.account_id),
+        Some(TeamsLaunchMode::Headless)
+    );
+}

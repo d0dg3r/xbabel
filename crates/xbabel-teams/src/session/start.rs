@@ -11,7 +11,7 @@ use xbabel_core::cdp::wait_for_page_target;
 use xbabel_core::{AccountId, ManagedProcess, ProviderError};
 
 use super::{
-    TeamsLaunchMode, TeamsSessionManager, TeamsSessionSpec, ensure_third_party_cookies_allowed,
+    RunningTeamsSession, TeamsLaunchMode, TeamsSessionManager, TeamsSessionSpec, ensure_third_party_cookies_allowed,
 };
 
 /// Waits until a started Chromium reports a DevTools page target. Production polls DevTools;
@@ -45,7 +45,6 @@ fn child_slot(child: &SharedChild) -> MutexGuard<'_, StartChild> {
 
 pub(super) struct PendingStart {
     partition: String,
-    #[allow(dead_code)]
     mode: TeamsLaunchMode,
     debug_port: u16,
     child: SharedChild,
@@ -123,7 +122,8 @@ impl TeamsSessionManager {
         self.pending_starts.contains_key(account_id)
     }
 
-    /// The starts whose background part finished since the last take. Never waits.
+    /// The starts whose background part finished since the last take. A started one is a
+    /// running **Session** from now on. Never waits.
     pub fn take_session_starts(&mut self) -> Vec<(AccountId, Result<u16, ProviderError>)> {
         let finished: Vec<AccountId> = self
             .pending_starts
@@ -139,6 +139,18 @@ impl TeamsSessionManager {
                     .background
                     .join()
                     .unwrap_or_else(|_| Err(ProviderError::new("Teams-Start abgebrochen")));
+                let child = mem::replace(&mut *child_slot(&start.child), StartChild::Cancelled);
+                if let (Ok(()), StartChild::Running(child)) = (&outcome, child) {
+                    self.sessions.insert(
+                        account_id.clone(),
+                        RunningTeamsSession {
+                            partition: start.partition,
+                            mode: start.mode,
+                            debug_port: start.debug_port,
+                            child,
+                        },
+                    );
+                }
                 Some((account_id, outcome.map(|()| start.debug_port)))
             })
             .collect()
