@@ -14,6 +14,15 @@ pub(super) fn summaries_from_csa_chats(
         .collect()
 }
 
+/// The rows Teams keeps hidden (`hidden: true`), listed or not. Opening one unhides it
+/// (conversation-list-web-parity ticket 08).
+pub(super) fn hidden_ids_from_csa_chats(rows: &[Value]) -> std::collections::HashSet<String> {
+    rows.iter()
+        .filter(|row| row["hidden"].as_bool() == Some(true))
+        .filter_map(|row| row["id"].as_str().map(str::to_owned))
+        .collect()
+}
+
 /// The Teams web client leaves these rows out of its chat list (ADR-0033).
 /// A hidden row comes back while it holds an unread message (`isRead: false`), as on the web.
 fn hidden_in_teams(row: &Value) -> bool {

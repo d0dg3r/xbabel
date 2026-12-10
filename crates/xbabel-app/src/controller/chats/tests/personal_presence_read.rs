@@ -22,14 +22,16 @@ const GETPRESENCE: &str = "https://teams.live.com/ups/global/v1/presence/getpres
 
 const ADA_ARRIVAL: &str = "1765360000200";
 const ADA_HORIZON_PUT: &str = "https://teams.live.com/api/chatsvc/consumer/v1/users/ME/conversations/19%3Aada_joe%40unq.gbl.spaces/properties?name=consumptionhorizon";
+const ADA_SHOW_PUT: &str = "https://teams.live.com/api/chatsvc/consumer/v1/users/ME/conversations/19%3Aada_joe%40unq.gbl.spaces/properties?name=unpinnedTime";
 
 /// Scripted `teams.live.com` page: two 1:1 **Conversation**s (Ada's with one unread message
 /// until a read horizon reaches it), and a `getpresence` that answers every asked MRI with the
-/// availability the test sets.
+/// availability the test sets. Ada's row may be hidden in Teams until a show-again PUT.
 #[derive(Clone)]
 struct PersonalPage {
     availability: Arc<Mutex<&'static str>>,
     ada_unread: Arc<Mutex<u32>>,
+    ada_hidden: Arc<Mutex<bool>>,
     requests: Arc<Mutex<Vec<Request>>>,
 }
 
@@ -38,8 +40,16 @@ impl PersonalPage {
         Self {
             availability: Arc::new(Mutex::new("Available")),
             ada_unread: Arc::new(Mutex::new(1)),
+            ada_hidden: Arc::new(Mutex::new(false)),
             requests: Arc::new(Mutex::new(Vec::new())),
         }
+    }
+
+    /// Teams keeps Ada's 1:1 hidden; it is listed only while its message is unread.
+    fn ada_hidden_in_teams() -> Self {
+        let page = Self::available();
+        *page.ada_hidden.lock().unwrap() = true;
+        page
     }
 
     fn set_availability(&self, availability: &'static str) {
@@ -77,11 +87,13 @@ impl PersonalPage {
     }
 }
 
-fn direct_row(id: &str, peer: &str, name: &str, unread: u32) -> serde_json::Value {
+fn direct_row(id: &str, peer: &str, name: &str, unread: u32, hidden: bool) -> serde_json::Value {
     serde_json::json!({
         "id": id,
         "isOneOnOne": true,
         "title": "",
+        "hidden": hidden,
+        "isRead": unread == 0,
         "unreadCount": unread,
         "isLastMessageFromMe": false,
         "lastMessage": {"content": "hi", "from": peer, "imdisplayname": name},
@@ -103,12 +115,19 @@ impl chatsvc::messages::MessageTransport for PersonalPage {
                 *self.ada_unread.lock().unwrap() = 0;
             }
             serde_json::Value::Null
+        } else if request.url == ADA_SHOW_PUT {
+            let body = request.body.as_ref();
+            if body.and_then(|body| body.get("unpinnedTime")) == Some(&serde_json::Value::Null) {
+                *self.ada_hidden.lock().unwrap() = false;
+            }
+            serde_json::Value::Null
         } else if request.url.contains("/api/csa/") {
             let ada_unread = *self.ada_unread.lock().unwrap();
+            let ada_hidden = *self.ada_hidden.lock().unwrap();
             serde_json::json!({
                 "chats": [
-                    direct_row(ADA_CHAT, ADA, "Ada", ada_unread),
-                    direct_row(BOB_CHAT, BOB, "Bob", 0)
+                    direct_row(ADA_CHAT, ADA, "Ada", ada_unread, ada_hidden),
+                    direct_row(BOB_CHAT, BOB, "Bob", 0, false)
                 ],
                 "teams": [],
                 "metadata": {"syncToken": "x"}
@@ -243,5 +262,31 @@ fn opening_a_personal_conversation_marks_it_read_and_the_row_stays_read_after_a_
         row_unread(&hub, ADA_CHAT),
         0,
         "the next listing carries the new read horizon"
+    );
+}
+
+fn listed(hub: &HubController, conversation_id: &str) -> bool {
+    hub.chat_list_rows()
+        .into_iter()
+        .any(|row| row.conversation_id == conversation_id)
+}
+
+#[test]
+fn a_hidden_personal_conversation_opened_in_the_hub_stays_in_the_list_on_the_next_listing() {
+    let runtime = runtime();
+    let page = PersonalPage::ada_hidden_in_teams();
+    let (mut hub, _personal) = hub_with_live_personal(&runtime, &page);
+    assert!(
+        listed(&hub, ADA_CHAT),
+        "the hidden 1:1 is listed while its message is unread"
+    );
+
+    hub.open_conversation(ADA_CHAT)
+        .expect("open the Personal 1:1");
+    hub.refresh_live_inbox();
+
+    assert!(
+        listed(&hub, ADA_CHAT),
+        "after it is opened and read in the Hub, the next listing still carries Ada's 1:1"
     );
 }
