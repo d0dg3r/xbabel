@@ -79,3 +79,24 @@ fn calendar_header_shell_paints_new_event_with_the_hub_role() {
 fn week_rail_shell_draws_the_rail_month_title_the_hub_names() {
     assert!(calls(WEEK, ".child(self.hub.calendar_rail_month_title())"));
 }
+
+#[test]
+fn week_view_draws_the_hours_and_parts_of_the_surface_time_grid() {
+    assert!(calls(WEEK, "surface::time_grid(&surface::TimeGridInput {"));
+    assert!(calls(WEEK, ".children(grid.hour_rows.iter()"));
+    assert!(calls(WEEK, ".filter(|p| p.day_column == day_idx)"));
+    assert!(calls(WEEK, ".overflow_y_scroll() .track_scroll(&scroll)"));
+}
+
+#[test]
+fn week_view_reads_no_wall_clock() {
+    for clock in ["Local::now", "Utc::now", "SystemTime::now"] {
+        assert!(!WEEK.contains(clock), "week.rs reads {clock}");
+    }
+}
+
+#[test]
+fn week_view_puts_time_and_title_on_one_line_for_a_short_card() {
+    assert!(calls(WEEK, "one_line: part.one_line,"));
+    assert!(calls(WEEK, "if place.one_line { h_flex()"));
+}

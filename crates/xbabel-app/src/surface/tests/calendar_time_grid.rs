@@ -66,7 +66,10 @@ fn an_event_across_midnight_splits_into_two_days_with_the_same_event_id() {
         .iter()
         .map(|p| (p.event_id.as_str(), p.day_column, p.top_px, p.height_px))
         .collect();
-    assert_eq!(placed, vec![("late", 0, 1104.0, 48.0), ("late", 1, 0.0, 48.0)]);
+    assert_eq!(
+        placed,
+        vec![("late", 0, 1104.0, 48.0), ("late", 1, 0.0, 48.0)]
+    );
 }
 
 #[test]
@@ -155,6 +158,12 @@ fn a_part_under_thirty_minutes_shows_time_and_title_on_one_line() {
 #[test]
 fn the_larger_hub_text_size_makes_an_hour_60_px_tall() {
     use xbabel_core::HubTextSize;
-    assert_eq!(time_grid_hour_px(time_grid_text_factor(HubTextSize::Standard)), 48.0);
-    assert_eq!(time_grid_hour_px(time_grid_text_factor(HubTextSize::Larger)), 60.0);
+    assert_eq!(
+        time_grid_hour_px(time_grid_text_factor(HubTextSize::Standard)),
+        48.0
+    );
+    assert_eq!(
+        time_grid_hour_px(time_grid_text_factor(HubTextSize::Larger)),
+        60.0
+    );
 }
