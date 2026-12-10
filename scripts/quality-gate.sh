@@ -29,6 +29,14 @@ cargo test --workspace --locked
 echo "[quality-gate] cargo clippy --workspace --all-targets --locked -- -D warnings"
 cargo clippy --workspace --all-targets --locked -- -D warnings
 
+# Die Dev-Fixtures (Feature `screenshot-fixtures`) sind nicht im Workspace-Lauf; ihre
+# Tests und Lints laufen hier einmal mit dem Feature, nur für die App-Crate.
+echo "[quality-gate] cargo test -p xbabel-app --features screenshot-fixtures (dev fixtures)"
+cargo test -p xbabel-app --locked --bins --features screenshot-fixtures -- screenshot_fixture screen_state
+
+echo "[quality-gate] cargo clippy -p xbabel-app --features screenshot-fixtures -- -D warnings"
+cargo clippy -p xbabel-app --all-targets --locked --features screenshot-fixtures -- -D warnings
+
 echo "[quality-gate] cargo run -p xbabel-app --locked -- --check"
 cargo run -p xbabel-app --locked -- --check
 
