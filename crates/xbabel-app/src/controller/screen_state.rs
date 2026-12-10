@@ -21,7 +21,25 @@ impl HubController {
         match name {
             "calendar-day" => self.open_calendar_view(CalendarView::Day),
             "calendar-month" => self.open_calendar_view(CalendarView::Month),
+            "calendar-agenda" => self.open_calendar_view(CalendarView::Agenda),
+            "new-chat" => {
+                self.set_section(HubSection::Chats);
+                self.begin_neuer_chat();
+            }
+            "drafts-preview" => self.open_first_draft(),
             unknown => eprintln!("xbabel-screen-state unknown {unknown}; ignored"),
+        }
+    }
+
+    /// The rail's Entwürfe icon, then the first row of the list.
+    fn open_first_draft(&mut self) {
+        self.set_section(HubSection::Drafts);
+        let first = self
+            .list_drafts_for_active_context()
+            .ok()
+            .and_then(|drafts| drafts.into_iter().next());
+        if let Some(draft) = first {
+            self.select_draft(Some(&draft.id));
         }
     }
 
@@ -35,6 +53,7 @@ impl HubController {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use xbabel_core::{DraftProposal, DraftProposalKind};
     use xbabel_store::SqliteHubStore;
 
     fn fresh_hub() -> HubController {
@@ -93,6 +112,60 @@ mod tests {
         assert_eq!(
             (hub.section(), hub.calendar_view()),
             (HubSection::Calendar, CalendarView::Month)
+        );
+    }
+
+    #[test]
+    fn screen_state_calendar_agenda_opens_the_calendar_agenda_view() {
+        let mut hub = fresh_hub();
+        hub.apply_screen_state(Some("calendar-agenda"));
+        assert_eq!(
+            (hub.section(), hub.calendar_view()),
+            (HubSection::Calendar, CalendarView::Agenda)
+        );
+    }
+
+    #[test]
+    fn screen_state_new_chat_opens_the_new_chat_card_on_chats() {
+        let mut hub = fresh_hub();
+        hub.apply_screen_state(Some("new-chat"));
+        assert_eq!(
+            (hub.section(), hub.neuer_chat_card_open()),
+            (HubSection::Chats, true)
+        );
+    }
+
+    #[test]
+    fn screen_state_drafts_preview_opens_drafts_on_the_first_draft() {
+        let mut store = SqliteHubStore::open_in_memory().expect("store");
+        for (id, body) in [("draft-a", "Antwort an Anna"), ("draft-b", "Antwort an Eva")] {
+            xbabel_store::DraftStore::create_draft(
+                &mut store,
+                &DraftProposal {
+                    id: id.into(),
+                    kind: DraftProposalKind::ChatReply,
+                    context_id: ContextKind::Work,
+                    account_id: AccountId("acc-1".into()),
+                    conversation_id: Some("conv-1".into()),
+                    body: body.into(),
+                    event_id: None,
+                    title: None,
+                    start_epoch_secs: None,
+                    end_epoch_secs: None,
+                    description: None,
+                    location: None,
+                },
+            )
+            .expect("seed draft");
+        }
+        let mut hub = HubController::boot(HubConfig::default(), Box::new(store)).expect("boot");
+        hub.apply_screen_state(Some("drafts-preview"));
+        assert_eq!(
+            (
+                hub.section(),
+                hub.selected_draft_preview().expect("preview")
+            ),
+            (HubSection::Drafts, Some("Antwort an Anna".to_string()))
         );
     }
 }
