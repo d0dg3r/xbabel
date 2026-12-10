@@ -1,0 +1,77 @@
+# shellcheck shell=bash disable=SC2034,SC2154,SC2164
+# Zweck: Arch-Linux-Paket für xbabel aus dem Checkout, in dem diese Datei liegt.
+# Aufruf: cd packaging/arch && makepkg -si
+#         (fremder Checkout: XBABEL_SRC=/pfad/zum/repo makepkg)
+# Kontext: Der Workflow .github/workflows/release.yml setzt pkgver auf die Tag-Version
+#          und lädt das Paket ins GitHub-Release. Lokal gilt die Version unten nur als Platzhalter.
+#          Kein source=(): gebaut wird genau der Stand im Checkout, keine Tarball-Kopie
+#          (das GitHub-Repo ist privat, ein Tarball-Download bräuchte einen Token).
+
+pkgname=xbabel
+pkgver=0.1.0
+pkgrel=1
+pkgdesc='Desktop communication and calendar hub (Teams, Jitsi, Meet, SIP, Matrix, Slack, Talk)'
+arch=('x86_64')
+url='https://github.com/d0dg3r/xbabel'
+license=('MIT')
+# Laufzeit: GPUI (Wayland/X11/Vulkan/Fonts), Audio, D-Bus, Benachrichtigungen, WebRTC (statisch, braucht libstdc++).
+# namcap meldet Wayland/Vulkan/X11 als «may not be needed»: GPUI lädt sie per dlopen, sie bleiben drin.
+depends=(
+  'glibc' 'libgcc' 'libstdc++' 'hicolor-icon-theme'
+  'libxkbcommon' 'libxkbcommon-x11' 'wayland' 'vulkan-icd-loader'
+  'libx11' 'libxcb' 'libxext' 'libxfixes' 'libxdamage' 'libxrandr' 'libxcomposite'
+  'libdrm' 'mesa' 'libva'
+  'fontconfig' 'freetype2' 'openssl' 'alsa-lib' 'dbus' 'glib2' 'zstd'
+)
+# Build: bindgen braucht clang, WebRTC/whisper bauen C++ über cmake.
+makedepends=('rust' 'cargo' 'clang' 'cmake' 'pkgconf' 'git')
+options=('!lto' '!debug')
+
+_srcroot="${XBABEL_SRC:-$(cd "$startdir/../.." && pwd)}"
+
+prepare() {
+  cd "$_srcroot"
+  export CARGO_TARGET_DIR="$srcdir/target"
+  cargo fetch --locked --target "$(rustc -vV | sed -n 's/^host: //p')"
+}
+
+build() {
+  cd "$_srcroot"
+  export CARGO_TARGET_DIR="$srcdir/target"
+  # Ohne Inkrementell-Cache: spart Platz im Release-Build, das Ergebnis ist identisch.
+  export CARGO_INCREMENTAL=0
+  # Build-Pfade nicht ins Binary schreiben (makepkg: «reference to $srcdir»).
+  export RUSTFLAGS="${RUSTFLAGS:-} --remap-path-prefix=$srcdir=/build --remap-path-prefix=$_srcroot=/build/xbabel"
+  # Dasselbe für C/C++ (whisper.cpp schreibt __FILE__ in Assertions).
+  export CFLAGS="${CFLAGS:-} -ffile-prefix-map=$srcdir=/build"
+  export CXXFLAGS="${CXXFLAGS:-} -ffile-prefix-map=$srcdir=/build"
+  cargo build --release --frozen -p xbabel-app
+}
+
+check() {
+  # Startprobe ohne Fenster, dieselbe wie im Qualitätsgate.
+  "$srcdir/target/release/xbabel-app" --check
+}
+
+package() {
+  cd "$_srcroot"
+
+  # --- Programm ---
+  install -Dm755 "$srcdir/target/release/xbabel-app" "$pkgdir/usr/bin/xbabel"
+
+  # --- Desktop-Integration (StartupWMClass = Wayland app_id «xbabel») ---
+  install -Dm644 packaging/arch/xbabel.desktop "$pkgdir/usr/share/applications/xbabel.desktop"
+  local size
+  for size in 16 32 64 128 256 512; do
+    install -Dm644 "assets/icons/xbabel-$size.png" \
+      "$pkgdir/usr/share/icons/hicolor/${size}x${size}/apps/xbabel.png"
+  done
+  install -Dm644 assets/icons/xbabel.svg "$pkgdir/usr/share/icons/hicolor/scalable/apps/xbabel.svg"
+  install -Dm644 assets/icons/xbabel-symbolic.svg \
+    "$pkgdir/usr/share/icons/hicolor/symbolic/apps/xbabel-symbolic.svg"
+
+  # --- Lizenzen der eingebetteten Fonts ---
+  install -Dm644 assets/fonts/LICENSE.txt "$pkgdir/usr/share/licenses/$pkgname/Inter-LICENSE.txt"
+  install -Dm644 assets/fonts/JETBRAINS_MONO_LICENSE.txt \
+    "$pkgdir/usr/share/licenses/$pkgname/JetBrainsMono-LICENSE.txt"
+}
