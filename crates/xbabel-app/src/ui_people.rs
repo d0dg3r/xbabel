@@ -25,7 +25,7 @@ impl XbabelHubView {
             .personen_error()
             .map(str::to_string);
         let rows = self.hub.personen_search_rows();
-        let new_open = self.personen_new_open;
+        let new_open = self.hub.personen_new_entry_open();
         let header = self.hub.personen_list_header();
         let placeholder = self.hub.personen_list_placeholder();
         let directory_heading = self.hub.personen_directory_heading();
@@ -80,10 +80,9 @@ impl XbabelHubView {
                 surface::LucideIcon::UserPlus,
                 self.hub.personen_new_label(),
                 |this, _, _| {
-                    this.personen_new_open = !this.personen_new_open;
+                    let open = this.hub.toggle_personen_new_entry();
                     this.personen_edit_source = None;
-                    if !this.personen_new_open {
-                        this.hub.cancel_new_person();
+                    if !open {
                         this.personen_new_source = None;
                     }
                 },
@@ -291,7 +290,6 @@ impl XbabelHubView {
                             surface::ShellAction::OpenPerson,
                             &paints,
                             |this, _, cx| {
-                                this.personen_new_open = false;
                                 this.hub.open_personen_address_book_settings();
                                 cx.notify();
                             },
@@ -345,7 +343,7 @@ impl XbabelHubView {
                                 &paints,
                                 |this, _, cx| {
                                     this.hub.cancel_new_person();
-                                    this.personen_new_open = false;
+                                    this.hub.close_personen_new_entry();
                                     this.personen_new_source = None;
                                     cx.notify();
                                 },
@@ -369,7 +367,7 @@ impl XbabelHubView {
                                     this.hub
                                         .stage_new_person(&name, &emails, &phones, &source_id);
                                     if this.hub.confirm_new_person() {
-                                        this.personen_new_open = false;
+                                        this.hub.close_personen_new_entry();
                                         this.personen_new_source = None;
                                     }
                                     cx.notify();
@@ -640,7 +638,7 @@ impl XbabelHubView {
                         None,
                         self.hub.personen_edit_label(),
                         move |this, _, _| {
-                            this.personen_new_open = false;
+                            this.hub.close_personen_new_entry();
                             this.hub.cancel_new_person();
                             this.personen_edit_source = Some(edit_id.clone());
                         },

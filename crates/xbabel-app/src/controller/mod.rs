@@ -418,6 +418,7 @@ pub struct HubController {
     search: search::PeopleSearch,
     /// **Neuer Chat** replaces the conversation list until cancel or a started 1:1.
     neuer_chat_open: bool,
+    personen_new_entry_open: bool,
     /// Local **DirectoryPerson** save and kept **Account**s. Chat and a **Call** report here.
     address_book: address_book::AddressBook,
     directory_dropdown_open: bool,
@@ -483,6 +484,7 @@ mod people;
 mod people_list_view;
 pub(crate) use people::personen_new_entry::PersonenNewEntry;
 pub(crate) use people::{CallsPeoplePath, CallsPeopleRow, NeuerChatRow, PersonenListEntry};
+mod screen_state;
 mod search;
 mod secret_presence;
 mod session_lifecycle;
@@ -727,6 +729,7 @@ impl HubController {
             directory_hits: Vec::new(),
             search: search::PeopleSearch::new(),
             neuer_chat_open: false,
+            personen_new_entry_open: false,
             address_book: address_book::AddressBook::holding(Vec::new()),
             directory_dropdown_open: false,
             scheduled_messages: Vec::new(),

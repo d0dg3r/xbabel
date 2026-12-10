@@ -64,8 +64,28 @@ impl HubController {
 
     /// The hint's control: **Settings** at the **Account**s area, where an address book is switched on.
     pub(crate) fn open_personen_address_book_settings(&mut self) {
+        self.personen_new_entry_open = false;
         self.set_section(HubSection::Settings);
         self.select_settings_area(SettingsArea::Accounts);
+    }
+
+    /// Whether `UserPlus` shows its form or hint above the **Personen** rows.
+    pub(crate) fn personen_new_entry_open(&self) -> bool {
+        self.personen_new_entry_open
+    }
+
+    /// `UserPlus`: opens the form or hint, or closes it and drops the half-typed **Person**.
+    pub(crate) fn toggle_personen_new_entry(&mut self) -> bool {
+        self.personen_new_entry_open = !self.personen_new_entry_open;
+        if !self.personen_new_entry_open {
+            self.cancel_new_person();
+        }
+        self.personen_new_entry_open
+    }
+
+    /// Hides the form or hint after Save, Cancel, or an edit of a source row.
+    pub(crate) fn close_personen_new_entry(&mut self) {
+        self.personen_new_entry_open = false;
     }
 }
 

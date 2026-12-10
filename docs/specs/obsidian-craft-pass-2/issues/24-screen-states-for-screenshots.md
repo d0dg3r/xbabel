@@ -11,13 +11,13 @@ The fix: at startup, the app reads an optional environment variable `XBABEL_SCRE
 
 **Blocked by:** None
 
-**Status:** ready-for-agent
+**Status:** done
 
 **Touches:** a new controller module (e.g. `crates/xbabel-app/src/controller/screen_state.rs`), `crates/xbabel-app/src/main.rs` (one call at startup; must not grow past its ceiling, so move code out if needed)
 
-- [ ] **Hub** (screen states): `HubController` applies each named state, and a test per state checks the resulting section and sub-state. Applying a state writes nothing to the config.
-- [ ] **Hub** (unknown name): an unknown name leaves the **Hub** at its normal launch section.
-- [ ] `main.rs` reads `XBABEL_SCREEN` once at startup and hands it to the Hub (shell test).
-- [ ] `./scripts/check-agent-guardrails.sh` and `./scripts/quality-gate.sh` are green.
+- [x] **Hub** (screen states): `HubController` applies each named state, and a test per state checks the resulting section and sub-state. Applying a state writes nothing to the config.
+- [x] **Hub** (unknown name): an unknown name leaves the **Hub** at its normal launch section.
+- [x] `main.rs` reads `XBABEL_SCREEN` once at startup and hands it to the Hub (shell test).
+- [x] `./scripts/check-agent-guardrails.sh` and `./scripts/quality-gate.sh` are green.
 
 ## Comments
