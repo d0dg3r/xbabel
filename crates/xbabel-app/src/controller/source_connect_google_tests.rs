@@ -198,8 +198,10 @@ fn connected_google_contacts_become_people_before_the_next_sync() {
     let token_endpoint = serve_json(
         serde_json::json!({ "access_token": "ya29.people", "expires_in": 3600 }).to_string(),
     );
-    let (mut hub, account_id) =
-        google_hub_at(&[GOOGLE_CALENDAR_SCOPE], Some(format!("{token_endpoint}/token")));
+    let (mut hub, account_id) = google_hub_at(
+        &[GOOGLE_CALENDAR_SCOPE],
+        Some(format!("{token_endpoint}/token")),
+    );
     hub.finish_source_connect_consent(
         &account_id,
         SourceConnectKind::GoogleContacts,
@@ -336,7 +338,8 @@ fn connecting_google_contacts_again_after_removal_needs_no_consent() {
 fn removing_the_google_account_still_deletes_the_grant() {
     let (mut hub, account_id) = google_hub_with_contacts();
 
-    hub.arm_settings_account_removal(&account_id).expect("armed");
+    hub.arm_settings_account_removal(&account_id)
+        .expect("armed");
     hub.commit_settings_account_removal().expect("removed");
 
     assert_eq!(
@@ -365,4 +368,26 @@ fn a_successful_consent_after_a_cancelled_one_clears_the_card_line() {
     .expect("connect");
 
     assert_eq!(hub.settings_source_connect_status(&account_id), None);
+}
+
+#[test]
+fn ui_settings_runs_the_consent_the_hub_asked_for_and_main_hands_the_grant_back() {
+    let connect = include_str!("../ui_settings/source_connect.rs");
+    let sign_in = include_str!("../ui_settings/google_sign_in.rs");
+    let main = include_str!("../main.rs");
+    for call in [
+        "self.hub.settings_source_connect_status(account_id)",
+        "self.start_google_browser_consent(",
+        "view.finish_source_connect_consent(&account_id, kind, consent, cx)",
+    ] {
+        assert!(
+            connect.contains(call),
+            "ui_settings/source_connect.rs does not call {call}"
+        );
+    }
+    assert!(sign_in.contains("pkce.consent_url(&client_id, &redirect_uri, scopes)"));
+    assert!(sign_in.contains("let granted_scopes = tokens.granted_scopes();"));
+    assert!(main.contains("self.hub.source_connect_step(account_id, kind)"));
+    assert!(main.contains("self.start_source_connect_consent(account_id, kind, consent, cx)"));
+    assert!(main.contains(".finish_source_connect_consent(account_id, kind, consent);"));
 }

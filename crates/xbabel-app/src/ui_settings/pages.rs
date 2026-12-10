@@ -1,6 +1,26 @@
 use super::*;
 
 impl XbabelHubView {
+    /// «Vorhandene Datei wählen…» / «Ordner wählen…»: the XDG file chooser portal, then the Hub.
+    fn pick_transcript_path(&mut self, pick: TranscriptPick, cx: &mut Context<Self>) {
+        let picked = cx.prompt_for_paths(PathPromptOptions {
+            files: !pick.is_folder(),
+            directories: pick.is_folder(),
+            multiple: false,
+            prompt: None,
+        });
+        cx.spawn(async move |this, cx| {
+            let paths = picked.await.ok().and_then(Result::ok).flatten();
+            let _ = this.update(cx, |view, cx| {
+                for path in paths.iter().flatten() {
+                    let _ = view.hub.take_transcript_path(pick, path);
+                }
+                cx.notify();
+            });
+        })
+        .detach();
+    }
+
     pub(super) fn startup_page(
         &self,
         identified: Option<SettingsField>,

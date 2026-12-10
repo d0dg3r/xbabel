@@ -170,7 +170,8 @@ impl HubController {
             Err(err) => {
                 let shown = self.settings_shown_message(&err);
                 let line = self.settings_source_connect_failed(kind, &shown);
-                self.source_connect_failures.insert(account_id.clone(), line);
+                self.source_connect_failures
+                    .insert(account_id.clone(), line);
                 return Ok(None);
             }
         };
@@ -224,16 +225,18 @@ impl HubController {
             }
             SourceConnectKind::GoogleContacts => {
                 let source_id = format!("src-google-people-{}", account_id.0);
-                self.config.address_book_sources.push(AddressBookSourceConfig {
-                    id: source_id.clone(),
-                    account_id: account_id.clone(),
-                    kind: AddressBookSourceKind::GooglePeople,
-                    context,
-                    name: self.settings_google_contacts_source_name().to_string(),
-                    enabled: true,
-                    url: String::new(),
-                    username: None,
-                });
+                self.config
+                    .address_book_sources
+                    .push(AddressBookSourceConfig {
+                        id: source_id.clone(),
+                        account_id: account_id.clone(),
+                        kind: AddressBookSourceKind::GooglePeople,
+                        context,
+                        name: self.settings_google_contacts_source_name().to_string(),
+                        enabled: true,
+                        url: String::new(),
+                        username: None,
+                    });
                 source_id
             }
         };

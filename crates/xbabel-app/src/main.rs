@@ -214,21 +214,6 @@ pub(crate) enum ChatMediaItem {
     Ready(std::sync::Arc<Image>),
     Failed,
 }
-fn detect_image_format(bytes: &[u8]) -> Option<ImageFormat> {
-    if bytes.starts_with(b"\x89PNG\r\n\x1a\n") {
-        Some(ImageFormat::Png)
-    } else if bytes.starts_with(&[0xFF, 0xD8, 0xFF]) {
-        Some(ImageFormat::Jpeg)
-    } else if bytes.starts_with(b"GIF87a") || bytes.starts_with(b"GIF89a") {
-        Some(ImageFormat::Gif)
-    } else if bytes.len() >= 12 && &bytes[0..4] == b"RIFF" && &bytes[8..12] == b"WEBP" {
-        Some(ImageFormat::Webp)
-    } else if bytes.starts_with(b"BM") {
-        Some(ImageFormat::Bmp)
-    } else {
-        None
-    }
-}
 
 impl XbabelHubView {
     fn new(
@@ -940,39 +925,47 @@ impl XbabelHubView {
         }
     }
 
-    /// «Vorhandene Datei wählen…» / «Ordner wählen…»: the XDG file chooser portal, then the Hub.
-    /// «Mail verbinden» on an **Account** card: the Hub creates the source, and its first
-    /// fetch runs in the background right away.
+    /// «Mail verbinden» / «Adressbuch verbinden» on an **Account** card: the Google consent
+    /// the Hub asks for first, else the Hub creates the source and fetches it right away.
     fn connect_account_source(
         &mut self,
         account_id: &AccountId,
         kind: controller::SourceConnectKind,
         cx: &mut Context<Self>,
     ) {
-        if let Err(err) = self.hub.connect_account_source(account_id, kind) {
+        let step = self.hub.source_connect_step(account_id, kind);
+        if let Some(controller::SourceConnectStep::GoogleConsent(consent)) = step {
+            return self.start_source_connect_consent(account_id, kind, consent, cx);
+        }
+        let connected = self.hub.connect_account_source(account_id, kind);
+        self.land_source_connect(connected, cx);
+    }
+
+    /// The finished Google consent goes back to the Hub, which stores the grant.
+    pub(crate) fn finish_source_connect_consent(
+        &mut self,
+        account_id: &AccountId,
+        kind: controller::SourceConnectKind,
+        consent: Result<controller::GoogleConsentGrant, String>,
+        cx: &mut Context<Self>,
+    ) {
+        self.onboarding_status = None;
+        let connected = self
+            .hub
+            .finish_source_connect_consent(account_id, kind, consent);
+        self.land_source_connect(connected, cx);
+    }
+
+    fn land_source_connect(
+        &mut self,
+        connected: Result<Option<String>, xbabel_store::StoreError>,
+        cx: &mut Context<Self>,
+    ) {
+        if let Err(err) = connected {
             let message = self.hub.settings_shown_message(&err.to_string());
             self.onboarding_status = Some(onboarding_notice(message, true));
         }
         self.start_source_fetch(cx);
-    }
-
-    fn pick_transcript_path(&mut self, pick: TranscriptPick, cx: &mut Context<Self>) {
-        let picked = cx.prompt_for_paths(PathPromptOptions {
-            files: !pick.is_folder(),
-            directories: pick.is_folder(),
-            multiple: false,
-            prompt: None,
-        });
-        cx.spawn(async move |this, cx| {
-            let paths = picked.await.ok().and_then(Result::ok).flatten();
-            let _ = this.update(cx, |view, cx| {
-                for path in paths.iter().flatten() {
-                    let _ = view.hub.take_transcript_path(pick, path);
-                }
-                cx.notify();
-            });
-        })
-        .detach();
     }
 
     fn settings_choice_button<

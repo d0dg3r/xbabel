@@ -103,7 +103,10 @@ fn a_grant_stored_before_the_permission_record_reads_as_calendar_only() {
         r#"{"client_id":"client-123","client_secret":null,"refresh_token":"1//old","token_endpoint":null}"#,
     )
     .expect("old grant parses");
-    assert_eq!(grant.granted_scopes(), vec![GOOGLE_CALENDAR_SCOPE.to_string()]);
+    assert_eq!(
+        grant.granted_scopes(),
+        vec![GOOGLE_CALENDAR_SCOPE.to_string()]
+    );
 }
 
 #[test]
