@@ -11,12 +11,12 @@ The page must never hold a real **Conversation** open while no **Call** runs on 
 
 **Touches:** `crates/xbabel-teams/src/personal_call.rs`, `crates/xbabel-app/src/controller/session_lifecycle.rs`, `crates/xbabel-app/src/controller/chats/tests/personal_call_rings.rs`, `crates/xbabel-teams/tests/personal_live_signalling.rs`
 
-**Status:** ready-for-human
+**Status:** done
 
 - [x] Provider: a park page script clicks the «Notes» treeitem when a `chat-header-<19: id>` of another chat is shown. It does nothing if no chat is open, or if «Notes» is already open. If «Notes» is not listed, it reports that and changes nothing. It is bounded and only reads and clicks DOM (no cookies, tokens or storage).
 - [x] Hub: when a placed or answered Personal **Call** ends (hang-up in the **Hub**, or the page controls disappear), the **Hub** asks the Personal transport to park the page. Tested on `HubController` with the recording page.
 - [x] Hub: when a Personal **Session** attaches (where `start_personal_calling_trouter` runs), the page is parked once. A failed park is logged and does not fail the attach.
-- [ ] **Manual:** after a Personal **Call** placed from xbabel ends, the phone account sends a message to that 1:1. The **Conversation** appears in the **Hub** list with the message unread and stays there until the user opens it in xbabel. The result is noted under `## Comments`.
+- [x] **Manual:** after a Personal **Call** placed from xbabel ends, the phone account sends a message to that 1:1. The **Conversation** appears in the **Hub** list with the message unread and stays there until the user opens it in xbabel. The result is noted under `## Comments`.
 
 ## Comments
 
@@ -26,3 +26,4 @@ The page must never hold a real **Conversation** open while no **Call** runs on 
 - 2026-12-10, live check of `65a7f0352`: the attach-time park did not take effect, as the open note above feared. About 40 s after the app started, the page showed only `chat-header-19:…` of a real group **Conversation**, with «Notes» not selected. The park script itself works: clicking the `|48:notes` treeitem by DevTools switched the page to `chat-header-48:notes` within 3 s. Teams reopens the last chat after the one-shot park ran, likely before the chat list and header had rendered.
 - 2026-12-10 (agent, `feat/call-tones-personal`): Fixed. The attach park now settles. `settle_personal_page_park_on_attach` checks up to 15 times, 2 s apart (~30 s), in the same background task after the Trouter start. Each check parks if another chat's header shows, and the loop stops once the page reports `chat-header-48:notes`. The page script still does not wait: it reports `open` (`none`, `notes`, `other` after its click). The loop sleeps on the runtime (`tokio::time::sleep`) inside `xbabel-teams`, so there is no wall-clock read in the **Hub** controller and `session_lifecycle.rs` stays at 1195 lines. If the last check fails, its error is logged as before.
   - Red before green: `settling_the_park_checks_again_while_the_page_still_shows_another_chat` (E0432, no `settle_personal_page_park`); `settling_the_park_stops_once_the_page_shows_notes` (left 5 checks, right 1); `attaching_a_personal_session_keeps_parking_its_page_while_no_notes_shows` (replaces the one-shot attach test; panicked: only one park check on attach).
+- 2026-12-10, manual check passed with `51e4d4c6c`: about 45 s after the app start the page showed `chat-header-48:notes`. The phone account sent a message to the hidden 1:1, and the **Conversation** appeared in the **Hub** list and stayed there. (The page had been on «Notes» before this start, so the attach race itself was not re-created live; the unit tests cover it.) Three display issues seen in the same check are tracked separately: no **Presence** on that row, the row marker, and the message order.
