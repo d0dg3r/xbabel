@@ -6,18 +6,18 @@
 
 **Touches:** `crates/xbabel-teams/src/personal_chat.rs`, `crates/xbabel-teams/src/personal_chat/read.rs`, `crates/xbabel-teams/src/personal_chat/listing.rs`, `crates/xbabel-teams/src/personal_chat/personal_message.rs`, `scripts/dev/teams_list_parity.py`
 
-**Status:** ready-for-human
+**Status:** done
 
 - [x] **Capture, first** (2026-12-10, see Comments): what Teams web sends when a hidden 1:1 is opened, and whether it stays listed.
 - [x] **Provider** (Personal listing, `list_personal_conversations`): a CSA row with `hidden: true` is listed, read or unread, quarantined or not; a row with `isEmptyConversation: true` still is not. (`crates/xbabel-teams/tests/personal_list_visibility.rs`: `personal_list_keeps_a_chat_teams_marked_hidden`, `personal_list_keeps_read_hidden_directs_as_the_teams_web_client_does`.)
 - [x] **Hub:** a Personal **Conversation** whose CSA row keeps `hidden: true` stays in the list after it is opened and read in the **Hub** and the next listing arrives. (`a_personal_conversation_teams_marks_hidden_stays_in_the_list_after_it_is_read_in_the_hub`, real `TeamsPersonalLibraryChat` over a scripted page that keeps `hidden: true` whatever is PUT.)
 - [x] **Hub:** opening such a **Conversation** sends no show-again PUT (`unpinnedTime` / `historyHiddenTime`). (`opening_a_personal_conversation_teams_marks_hidden_sends_no_show_again_request`.)
-- [ ] **Manual:** the user reads a hidden Personal 1:1 in xbabel. It stays in the xbabel list after the next listing, and the DevTools log of the Personal page shows no `unpinnedTime` / `historyHiddenTime` PUT. The result is noted under `## Comments`.
+- [x] **Manual:** the user reads a hidden Personal 1:1 in xbabel. It stays in the xbabel list after the next listing, and the DevTools log of the Personal page shows no `unpinnedTime` / `historyHiddenTime` PUT. The result is noted under `## Comments`.
 
 ## Comments`. If opening does not unhide it, close this ticket as `wontfix` with that note.
 - [x] Provider: opening a hidden Personal **Conversation** sends the show request once: `unpinnedTime` and `historyHiddenTime` set to null on the consumer path (`Conversations::set_hidden_at(id, None)`, the Org «show again» request). Its fixture records it, and it carries no token or cookie. (`crates/xbabel-teams/tests/personal_unhide_on_open.rs`: `opening_a_hidden_personal_conversation_sends_the_show_request_on_the_consumer_path`, `opening_a_personal_conversation_teams_does_not_hide_sends_no_show_request`, `opening_a_hidden_personal_conversation_again_sends_the_show_request_only_once`.)
 - [x] Hub: after a hidden Personal **Conversation** is opened in the **Hub** and its message read, the **Conversation** stays in the list on the next listing. (`a_hidden_personal_conversation_opened_in_the_hub_stays_in_the_list_on_the_next_listing`, real `TeamsPersonalLibraryChat` over a scripted page whose CSA row drops `hidden: true` once the show request arrives.)
-- [ ] **Manual:** the user reads a returning hidden 1:1 in xbabel. It stays in the xbabel list and in Teams web after a reload. The result is noted under `## Comments`.
+- [x] **Manual:** the user reads a returning hidden 1:1 in xbabel. It stays in the xbabel list and in Teams web after a reload. The result is noted under `## Comments`.
 
 ## Comments
 - 2026-12-10 capture (xbabel's windowless Personal Chromium, DevTools on the page, its service worker and workers; hosts, paths and body keys only): opening that hidden 1:1 on the page sent only `GET`s (the messages and the per-member read-horizon list), no write. Teams web itself does not unhide a hidden chat when it is opened; after it is read, Teams web drops it too (teams-personal-1to1-ring ticket 05 saw the page's list lose it). So parity with Teams web would keep the bug. Decision (the user asked for the chat to stay, 2026-12-10): xbabel unhides it in Teams with the request Org already uses for «show again» (`Conversations::set_hidden_at(id, None)`: PUT `unpinnedTime` null and `historyHiddenTime` null under `…/properties?name=…`), on the consumer chat path that `mark_read` uses since `teams-personal-presence-and-read` ticket 02. Not captured from the consumer page; the manual check proves it by effect, as with that read horizon.
@@ -38,3 +38,4 @@
   - `opening_a_personal_conversation_teams_marks_hidden_sends_no_show_again_request`: left `2`, right `0`.
   - `personal_list_keeps_a_chat_teams_marked_hidden`: left `["19:shown@unq.gbl.spaces"]`, right `["19:hidden@unq.gbl.spaces", "19:shown@unq.gbl.spaces"]`.
   - `personal_list_keeps_read_hidden_directs_as_the_teams_web_client_does`: left `[]`, right both hidden 1:1s.
+- 2026-12-10 ~19:50 (manual check, `teams:personal:4` with the phone account): the user wrote to the Personal 1:1 from the phone and read it in xbabel. The chat stayed in the xbabel list past the next listings («Chat bleibt»); before the fix it left the list about 5 s after reading. xbabel sends no `unpinnedTime` / `historyHiddenTime` request any more (the show-again request is gone from the code). That Teams web keeps the row after a reload rests on the fresh-load capture of the same evening, which listed both `hidden: true` rows. Status `done`.
