@@ -59,3 +59,25 @@ fn palette_header_shell_draws_title_and_key_hint_at_the_measured_sizes() {
         ".text_size(surface::shell_geometry_px(header.key_hint_text_px))"
     ));
 }
+
+/// The `palette` screen state: the shell takes the pending query once at start and opens
+/// the palette with it. Without one, the palette starts closed as before.
+#[test]
+fn hub_start_opens_the_palette_with_the_pending_query_once() {
+    const MAIN: &str = include_str!("../../main.rs");
+    let main: String = MAIN.split_whitespace().collect();
+    assert!(calls(MAIN, "palette_open: false,"));
+    let built = main
+        .find("letmutview=Self{")
+        .expect("view built in main.rs");
+    let open = main
+        .find("view.open_pending_palette(window,cx);")
+        .expect("main.rs opens the pending palette");
+    assert!(built < open);
+    assert_eq!(PALETTE.matches("take_pending_palette_query").count(), 1);
+    assert!(calls(
+        PALETTE,
+        "if let Some(query) = self.hub.take_pending_palette_query() {"
+    ));
+    assert!(calls(PALETTE, "input.set_value(query, window, cx)"));
+}
