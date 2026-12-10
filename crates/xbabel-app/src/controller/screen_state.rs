@@ -164,7 +164,7 @@ impl HubController {
 }
 
 #[cfg(test)]
-mod tests {
+pub(super) mod tests {
     use super::*;
     use xbabel_core::{AddressBookSourceConfig, DraftProposal, DraftProposalKind};
     use xbabel_store::SqliteHubStore;
@@ -212,26 +212,43 @@ mod tests {
         );
     }
 
-    #[test]
-    fn applying_a_screen_state_writes_nothing_to_the_config() {
+    /// Boots on a stored config file and a store file, runs `before` (the shell start,
+    /// e.g. attaching the dev fixtures), applies `name`, then reads both files again.
+    pub(in crate::controller) fn assert_screen_state_writes_nothing(
+        config: HubConfig,
+        name: &str,
+        before: impl FnOnce(&mut HubController),
+    ) {
         let dir = tempfile::tempdir().expect("tempdir");
         let path = dir.path().join("config.toml");
-        xbabel_store::save_config(&path, &HubConfig::default()).expect("store config");
+        let db = dir.path().join("hub.db");
+        xbabel_store::save_config(&path, &config).expect("store config");
         let stored = std::fs::read_to_string(&path).expect("read stored configuration");
-        let store = SqliteHubStore::open_in_memory().expect("store");
+        let store = SqliteHubStore::open(&db).expect("store");
         let mut hub = HubController::boot_with_secrets(
-            HubConfig::default(),
+            config.clone(),
             Some(path.clone()),
             Box::new(store),
             Box::new(xbabel_store::InMemorySecretStore::default()),
         )
         .expect("boot");
-        hub.apply_named_screen_state(Some("calendar-day"));
+        before(&mut hub);
+        hub.apply_named_screen_state(Some(name));
         assert_eq!(
             std::fs::read_to_string(&path).expect("read configuration again"),
             stored
         );
-        assert_eq!(hub.config(), &HubConfig::default());
+        assert_eq!(hub.config(), &config);
+        let reread = SqliteHubStore::open(&db).expect("store again");
+        assert_eq!(
+            xbabel_store::HubStore::list_conversations(&reread).expect("conversations"),
+            Vec::new()
+        );
+    }
+
+    #[test]
+    fn applying_a_screen_state_writes_nothing_to_the_config() {
+        assert_screen_state_writes_nothing(HubConfig::default(), "calendar-day", |_| {});
     }
 
     #[test]

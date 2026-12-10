@@ -89,3 +89,12 @@ fn chat_open_fixture_messages_are_german_for_a_german_hub() {
         "Guten Morgen! Bleibt es bei der Nordlicht-Besprechung um zehn?"
     );
 }
+
+#[test]
+fn chat_open_writes_nothing_to_the_config_or_the_store() {
+    super::super::screen_state::tests::assert_screen_state_writes_nothing(
+        org_config(),
+        "chat-open",
+        |hub| hub.attach_dev_fixtures(Some("chat-open"), NOW),
+    );
+}
