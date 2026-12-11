@@ -13,6 +13,9 @@ pub enum ScreenState {
     PersonenHint,
     DraftsPreview,
     Settings(SettingsArea),
+    /// Dev fixtures only: a screen state that shows fixture data (`screenshot_fixture`).
+    #[cfg(feature = "screenshot-fixtures")]
+    Fixture(super::screenshot_fixture::FixtureScreen),
 }
 
 /// Every screen state with its `XBABEL_SCREEN` name.
@@ -60,12 +63,18 @@ const SCREEN_STATE_NAMES: [(ScreenState, &str); 17] = [
     ),
 ];
 
+/// Every name this build knows: the dev fixtures add theirs only in a build with them.
+fn known_screen_states() -> impl Iterator<Item = &'static (ScreenState, &'static str)> {
+    SCREEN_STATE_NAMES
+        .iter()
+        .chain(super::screenshot_fixture::FIXTURE_SCREEN_STATE_NAMES.iter())
+}
+
 impl ScreenState {
     /// The `XBABEL_SCREEN` name of this state. Only the round-trip test asks for it.
     #[cfg(test)]
     pub fn name(self) -> &'static str {
-        SCREEN_STATE_NAMES
-            .iter()
+        known_screen_states()
             .find(|(state, _)| *state == self)
             .map_or("", |(_, name)| name)
     }
@@ -76,8 +85,7 @@ impl std::str::FromStr for ScreenState {
 
     /// An unknown name is an error that carries the name.
     fn from_str(name: &str) -> Result<Self, Self::Err> {
-        SCREEN_STATE_NAMES
-            .iter()
+        known_screen_states()
             .find(|(_, known)| *known == name)
             .map(|(state, _)| *state)
             .ok_or_else(|| name.to_string())
@@ -97,8 +105,15 @@ impl HubController {
 
     /// Puts the **Hub** into the screen state through the methods a click uses,
     /// minus their saves: the rail part uses `show_section`, which writes no launch
-    /// section. No other step of a screen state reaches the config, store or keyring.
+    /// section, and a section the **Hub** opens on its own (a connected **Call**) is not
+    /// saved either. No other step of a screen state reaches the config, store or keyring.
     pub fn apply_screen_state(&mut self, state: ScreenState) {
+        self.screen_state_applying = true;
+        self.open_screen_state(state);
+        self.screen_state_applying = false;
+    }
+
+    fn open_screen_state(&mut self, state: ScreenState) {
         match state {
             ScreenState::CalendarDay => self.open_calendar_view(CalendarView::Day),
             ScreenState::CalendarMonth => self.open_calendar_view(CalendarView::Month),
@@ -111,6 +126,8 @@ impl HubController {
             ScreenState::PersonenForm | ScreenState::PersonenHint => self.open_personen_new_entry(),
             ScreenState::DraftsPreview => self.open_first_draft(),
             ScreenState::Settings(area) => self.open_settings_area(area),
+            #[cfg(feature = "screenshot-fixtures")]
+            ScreenState::Fixture(screen) => self.open_fixture_screen(screen),
         }
     }
 
@@ -145,14 +162,14 @@ impl HubController {
     }
 
     /// The rail's Kalender icon, then the view switch segment.
-    fn open_calendar_view(&mut self, view: CalendarView) {
+    pub(super) fn open_calendar_view(&mut self, view: CalendarView) {
         self.show_section(HubSection::Calendar);
         self.set_calendar_view(view);
     }
 }
 
 #[cfg(test)]
-mod tests {
+pub(super) mod tests {
     use super::*;
     use xbabel_core::{AddressBookSourceConfig, DraftProposal, DraftProposalKind};
     use xbabel_store::SqliteHubStore;
@@ -200,26 +217,43 @@ mod tests {
         );
     }
 
-    #[test]
-    fn applying_a_screen_state_writes_nothing_to_the_config() {
+    /// Boots on a stored config file and a store file, runs `before` (the shell start,
+    /// e.g. attaching the dev fixtures), applies `name`, then reads both files again.
+    pub(in crate::controller) fn assert_screen_state_writes_nothing(
+        config: HubConfig,
+        name: &str,
+        before: impl FnOnce(&mut HubController),
+    ) {
         let dir = tempfile::tempdir().expect("tempdir");
         let path = dir.path().join("config.toml");
-        xbabel_store::save_config(&path, &HubConfig::default()).expect("store config");
+        let db = dir.path().join("hub.db");
+        xbabel_store::save_config(&path, &config).expect("store config");
         let stored = std::fs::read_to_string(&path).expect("read stored configuration");
-        let store = SqliteHubStore::open_in_memory().expect("store");
+        let store = SqliteHubStore::open(&db).expect("store");
         let mut hub = HubController::boot_with_secrets(
-            HubConfig::default(),
+            config.clone(),
             Some(path.clone()),
             Box::new(store),
             Box::new(xbabel_store::InMemorySecretStore::default()),
         )
         .expect("boot");
-        hub.apply_named_screen_state(Some("calendar-day"));
+        before(&mut hub);
+        hub.apply_named_screen_state(Some(name));
         assert_eq!(
             std::fs::read_to_string(&path).expect("read configuration again"),
             stored
         );
-        assert_eq!(hub.config(), &HubConfig::default());
+        assert_eq!(hub.config(), &config);
+        let reread = SqliteHubStore::open(&db).expect("store again");
+        assert_eq!(
+            xbabel_store::HubStore::list_conversations(&reread).expect("conversations"),
+            Vec::new()
+        );
+    }
+
+    #[test]
+    fn applying_a_screen_state_writes_nothing_to_the_config() {
+        assert_screen_state_writes_nothing(HubConfig::default(), "calendar-day", |_| {});
     }
 
     #[test]
@@ -257,6 +291,72 @@ mod tests {
         let mut hub = HubController::boot(config, Box::new(store)).expect("boot");
         hub.apply_named_screen_state(Some("no-such-screen"));
         assert_eq!(hub.section(), HubSection::Calls);
+    }
+
+    #[cfg(not(feature = "screenshot-fixtures"))]
+    #[test]
+    fn chat_open_is_an_unknown_screen_state_without_the_dev_fixtures() {
+        let store = SqliteHubStore::open_in_memory().expect("store");
+        let config = HubConfig {
+            launch_section: xbabel_core::HubLaunchSection::Calls,
+            accounts: vec![AccountConfig {
+                id: AccountId("teams:org:1".into()),
+                display_name: "Example Corp".into(),
+                provider: ProviderKind::TeamsOrg,
+                context: ContextKind::Work,
+            }],
+            ..HubConfig::default()
+        };
+        let mut hub = HubController::boot(config, Box::new(store)).expect("boot");
+        assert!("chat-open".parse::<ScreenState>().is_err());
+        hub.apply_named_screen_state(Some("chat-open"));
+        assert_eq!(hub.section(), HubSection::Calls);
+    }
+
+    #[cfg(not(feature = "screenshot-fixtures"))]
+    #[test]
+    fn call_cockpit_is_an_unknown_screen_state_without_the_dev_fixtures() {
+        let store = SqliteHubStore::open_in_memory().expect("store");
+        let config = HubConfig {
+            launch_section: xbabel_core::HubLaunchSection::Today,
+            accounts: vec![AccountConfig {
+                id: AccountId("teams:org:1".into()),
+                display_name: "Example Corp".into(),
+                provider: ProviderKind::TeamsOrg,
+                context: ContextKind::Work,
+            }],
+            ..HubConfig::default()
+        };
+        let mut hub = HubController::boot(config, Box::new(store)).expect("boot");
+        assert!("call-cockpit".parse::<ScreenState>().is_err());
+        hub.apply_named_screen_state(Some("call-cockpit"));
+        assert_eq!(
+            (hub.section(), hub.call_banner().is_none()),
+            (HubSection::Today, true)
+        );
+    }
+
+    #[cfg(not(feature = "screenshot-fixtures"))]
+    #[test]
+    fn palette_is_an_unknown_screen_state_without_the_dev_fixtures() {
+        let mut hub = fresh_hub();
+        hub.apply_named_screen_state(Some("palette"));
+        assert_eq!(
+            (
+                "palette".parse::<ScreenState>().is_err(),
+                hub.take_pending_palette_query()
+            ),
+            (true, None)
+        );
+    }
+
+    #[cfg(not(feature = "screenshot-fixtures"))]
+    #[test]
+    fn calendar_week_keeps_the_wall_clock_without_the_dev_fixtures() {
+        let mut hub = fresh_hub();
+        hub.apply_named_screen_state(Some("calendar-week"));
+        let reading = chrono::DateTime::from_timestamp(1_765_350_600, 0).expect("reading");
+        assert_eq!(hub.calendar_clock(reading).timestamp(), 1_765_350_600);
     }
 
     #[test]

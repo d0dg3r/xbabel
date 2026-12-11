@@ -1,5 +1,8 @@
 mod avatar;
 mod calendar;
+mod calendar_month;
+mod calendar_span;
+mod calendar_time_grid;
 mod calls;
 mod chrome;
 mod controls;
@@ -9,6 +12,8 @@ mod settings;
 mod today;
 pub use avatar::*;
 pub use calendar::*;
+pub use calendar_month::*;
+pub use calendar_time_grid::*;
 pub use calls::*;
 pub use chrome::*;
 pub use controls::*;

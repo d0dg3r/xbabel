@@ -57,6 +57,7 @@ impl HubController {
             );
         }
         if event.kind == EventKind::NewMessage && is_new_message {
+            self.note_read_receipts_stale(conversation_id);
             let is_active_call_chat =
                 self.call.active_call_conversation_id.as_deref() == Some(conversation_id);
             if is_active_call_chat {
@@ -209,15 +210,7 @@ impl HubController {
         let Some(conversation_id) = self.call.active_call_conversation_id.as_deref() else {
             return Vec::new();
         };
-        let mut lines = self
-            .conversation_for(conversation_id)
-            .and_then(|chat| {
-                self.chat_providers
-                    .iter()
-                    .find(|provider| provider.account_id() == &chat.account_id)
-            })
-            .and_then(|provider| provider.open_stream(conversation_id).ok())
-            .unwrap_or_default();
+        let mut lines = self.call_chat_history.lines.clone();
         if let Some(extra) = self.live_conversation_lines.get(conversation_id) {
             for line in extra {
                 upsert_chat_line(&mut lines, line.clone());
@@ -233,7 +226,10 @@ impl HubController {
         lines
     }
 
-    fn open_target_account_id(&self, target_id: &str) -> Result<AccountId, ProviderError> {
+    pub(super) fn open_target_account_id(
+        &self,
+        target_id: &str,
+    ) -> Result<AccountId, ProviderError> {
         if let Some(chat) = self.conversation_for(target_id) {
             return Ok(chat.account_id.clone());
         }
@@ -380,22 +376,6 @@ impl HubController {
             }
         }
         Ok(hints)
-    }
-
-    /// Read receipts for the open Conversation or Channel.
-    pub fn open_read_receipts(
-        &self,
-        target_id: &str,
-    ) -> Result<Vec<xbabel_core::ReadReceipt>, ProviderError> {
-        let account_id = self.open_target_account_id(target_id)?;
-        let Some(provider) = self
-            .chat_providers
-            .iter()
-            .find(|provider| provider.account_id() == &account_id)
-        else {
-            return Err(ProviderError::new("Kein Chat-Provider für dieses Konto"));
-        };
-        provider.read_receipts(target_id)
     }
 
     /// Add a reaction on a message in the open Conversation or Channel.

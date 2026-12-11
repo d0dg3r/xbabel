@@ -45,7 +45,36 @@ pub(crate) fn palette_row_copy(
     }
 }
 
+/// The palette's query field; a typed change puts the selection back on the first hit.
+pub(crate) fn new_palette_input(
+    hub: &HubController,
+    window: &mut Window,
+    cx: &mut Context<XbabelHubView>,
+) -> (Entity<InputState>, Subscription) {
+    let palette_input =
+        cx.new(|cx| InputState::new(window, cx).placeholder(hub.palette_placeholder()));
+    let palette_sub = cx.subscribe(
+        &palette_input,
+        |this: &mut XbabelHubView, _, event: &InputEvent, cx| {
+            if matches!(event, InputEvent::Change) {
+                this.palette_selected_idx = 0;
+                cx.notify();
+            }
+        },
+    );
+    (palette_input, palette_sub)
+}
+
 impl XbabelHubView {
+    /// The `palette` screen state: at start the palette opens once with the pending query.
+    /// Without one it stays closed.
+    pub(crate) fn open_pending_palette(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        if let Some(query) = self.hub.take_pending_palette_query() {
+            self.open_palette(window, cx);
+            self.palette_input
+                .update(cx, |input, cx| input.set_value(query, window, cx));
+        }
+    }
     pub(crate) fn palette_results(&self, cx: &App) -> Vec<PaletteItem> {
         let query = self.palette_input.read(cx).value().to_string();
         self.hub.search_palette(&query).unwrap_or_default()

@@ -532,7 +532,7 @@ fn boot_slack_hub(context: ContextKind) -> (HubController, AccountId) {
         .add_slack_account(
             "Slack",
             "T01234567",
-            "example-org",
+            "example-team",
             "U0ABCDEF",
             "xoxp-token",
             context,
@@ -820,6 +820,7 @@ mod avatars_personal_in_org;
 mod avatars_personal_surfaces;
 mod boot;
 mod calendar;
+mod calendar_month_shell;
 mod calendar_shell;
 mod calendar_sync_batch;
 mod calls;

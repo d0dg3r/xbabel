@@ -69,6 +69,11 @@ fn person_query_matches(
 }
 
 impl HubController {
+    /// The pending palette query, once: the shell reads it at start and it is gone after.
+    pub fn take_pending_palette_query(&mut self) -> Option<String> {
+        self.pending_palette_query.take()
+    }
+
     pub fn search_palette(&self, query: &str) -> Result<Vec<PaletteItem>, StoreError> {
         let trimmed = query.trim();
         let needle = trimmed.to_lowercase();
@@ -196,7 +201,7 @@ impl HubController {
             .collect();
 
         let account_contexts = self.account_context_map();
-        let disabled_sources = self.disabled_source_set();
+        let out_of_view_sources = self.out_of_view_source_set();
         let known_sources = self.known_source_set();
 
         let mut event_candidates: Vec<UnifiedEvent> = if trimmed.is_empty() {
@@ -209,7 +214,7 @@ impl HubController {
                     self.event_visible_with_lookup(
                         ev,
                         &account_contexts,
-                        &disabled_sources,
+                        &out_of_view_sources,
                         &known_sources,
                     )
                 })
@@ -224,7 +229,7 @@ impl HubController {
                         self.event_visible_with_lookup(
                             ev,
                             &account_contexts,
-                            &disabled_sources,
+                            &out_of_view_sources,
                             &known_sources,
                         )
                     })
@@ -243,7 +248,7 @@ impl HubController {
                     self.event_visible_with_lookup(
                         ev,
                         &account_contexts,
-                        &disabled_sources,
+                        &out_of_view_sources,
                         &known_sources,
                     )
                 })

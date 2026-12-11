@@ -17,7 +17,7 @@ xbabel_cargo_lock quality-gate
 # (z. B. deep_filter) werden als Path-Dependency automatisch Workspace-Member;
 # `cargo fmt --all` würde sie umformatieren. Darum -p pro eigenem Paket.
 FMT_ARGS=()
-for manifest in crates/*/Cargo.toml vendor/teams-engine/crates/*/Cargo.toml; do
+for manifest in crates/*/Cargo.toml vendor/teams-engine/crates/*/Cargo.toml tools/*/seeder/Cargo.toml; do
   FMT_ARGS+=(-p "$(sed -n 's/^name *= *"\(.*\)"$/\1/p' "$manifest" | head -n 1)")
 done
 echo "[quality-gate] cargo fmt --check (eigene Pakete, ohne vendor/teams-engine/vendor)"
@@ -28,6 +28,14 @@ cargo test --workspace --locked
 
 echo "[quality-gate] cargo clippy --workspace --all-targets --locked -- -D warnings"
 cargo clippy --workspace --all-targets --locked -- -D warnings
+
+# Die Dev-Fixtures (Feature `screenshot-fixtures`) sind nicht im Workspace-Lauf; ihre
+# Tests und Lints laufen hier einmal mit dem Feature, nur für die App-Crate.
+echo "[quality-gate] cargo test -p xbabel-app --features screenshot-fixtures (dev fixtures)"
+cargo test -p xbabel-app --locked --bins --features screenshot-fixtures -- screenshot_fixture screen_state
+
+echo "[quality-gate] cargo clippy -p xbabel-app --features screenshot-fixtures -- -D warnings"
+cargo clippy -p xbabel-app --all-targets --locked --features screenshot-fixtures -- -D warnings
 
 echo "[quality-gate] cargo run -p xbabel-app --locked -- --check"
 cargo run -p xbabel-app --locked -- --check

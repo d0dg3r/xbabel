@@ -24,6 +24,8 @@ use xbabel_core::{
 };
 
 pub(crate) mod org_directory;
+mod org_history;
+use org_history::FinishedReceipts;
 mod org_listing;
 mod org_message;
 mod org_message_io;
@@ -90,6 +92,7 @@ pub struct TeamsOrgLibraryChat {
     background_directory: Arc<OrgBackgroundDirectory>,
     background_presence: Arc<OrgBackgroundPresence>,
     background_media: Arc<OrgBackgroundMedia>,
+    background_history: Arc<org_history::OrgBackgroundHistory>,
     canned_direct_presence: Arc<Mutex<HashMap<String, xbabel_core::PresenceStatus>>>,
     conversation_images: HashMap<String, (String, SystemTime)>,
     channel_team_ids: HashMap<String, String>,
@@ -135,6 +138,7 @@ impl TeamsOrgLibraryChat {
             background_directory: Arc::new(OrgBackgroundDirectory::default()),
             background_presence: Arc::new(OrgBackgroundPresence::default()),
             background_media: Arc::new(OrgBackgroundMedia::default()),
+            background_history: Arc::default(),
             canned_direct_presence: Arc::new(Mutex::new(HashMap::new())),
             conversation_images: HashMap::new(),
             channel_team_ids: HashMap::new(),
@@ -658,37 +662,21 @@ impl ChatProvider for TeamsOrgLibraryChat {
         if let Some(lines) = self.histories.get(conversation_id) {
             return Ok(lines.clone());
         }
-        let Some(paging) = &self.paging else {
-            return Err(ProviderError::new("Org-Conversation-Verlauf fehlt"));
-        };
-        let transport = paging.transport.clone();
-        let region = paging.region.clone();
-        let my_user_id = self.my_user_id.clone();
-        let conversation_id = conversation_id.to_owned();
-        run_on_runtime(&paging.runtime, move || async move {
-            latest_org_messages_for(transport, &conversation_id, &region, &my_user_id).await
-        })
+        self.fetch_latest_lines(conversation_id)
     }
 
     fn older_messages(&self, conversation_id: &str) -> Result<Vec<ChatLine>, ProviderError> {
-        if let Some(lines) = self.older_pages.get(conversation_id) {
-            return Ok(lines.clone());
-        }
-        let Some(paging) = &self.paging else {
-            return Err(ProviderError::unsupported("older_messages"));
-        };
-        let transport = paging.transport.clone();
-        let region = paging.region.clone();
-        let my_user_id = self.my_user_id.clone();
-        let before_ms = self.last_arrival_ms.get(conversation_id).copied();
-        let conversation_id = conversation_id.to_owned();
-        run_on_runtime(&paging.runtime, move || async move {
-            let page = ChatListing::with_transport(transport, &region)
-                .messages(&conversation_id, before_ms, 20)
-                .await
-                .map_err(|err| ProviderError::new(err.to_string()))?;
-            Ok(chat_lines_from_messages(&page.messages, &my_user_id))
-        })
+        self.fetch_older_lines(conversation_id)
+    }
+
+    fn begin_background_latest_messages(&self, conversation_id: &str) -> bool {
+        self.begin_history_load(conversation_id)
+    }
+
+    fn take_background_latest_messages(
+        &self,
+    ) -> Option<(String, Result<Vec<ChatLine>, ProviderError>)> {
+        self.take_history_load()
     }
 
     fn open_stream(&self, conversation_id: &str) -> Result<Vec<ChatLine>, ProviderError> {
@@ -1261,19 +1249,14 @@ impl ChatProvider for TeamsOrgLibraryChat {
     }
 
     fn read_receipts(&self, conversation_id: &str) -> Result<Vec<ReadReceipt>, ProviderError> {
-        if let Some(paging) = &self.paging {
-            let transport = paging.transport.clone();
-            let region = paging.region.clone();
-            let conversation_id = conversation_id.to_owned();
-            return run_on_runtime(&paging.runtime, move || async move {
-                org_read_receipts(transport, &conversation_id, &region).await
-            });
-        }
-        Ok(self
-            .read_receipts
-            .iter()
-            .filter(|receipt| receipt.conversation_or_channel_id == conversation_id)
-            .cloned()
-            .collect())
+        self.fetch_read_receipts(conversation_id)
+    }
+
+    fn begin_background_read_receipts(&self, conversation_id: &str) -> bool {
+        self.begin_receipts_load(conversation_id)
+    }
+
+    fn take_background_read_receipts(&self) -> Option<FinishedReceipts> {
+        self.take_receipts_load()
     }
 }

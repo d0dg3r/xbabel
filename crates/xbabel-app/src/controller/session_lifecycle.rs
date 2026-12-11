@@ -116,6 +116,11 @@ pub(crate) trait LiveTeamsBridge: Send {
     fn take_call_channel(&mut self, _account_id: &AccountId) -> Option<LiveCallChannel> {
         None
     }
+    /// The live event channel itself, for the dev fixtures' synthetic **Call** load.
+    #[cfg(feature = "screenshot-fixtures")]
+    fn live_event_sender(&self) -> Option<tokio::sync::mpsc::UnboundedSender<LiveTeamsEvent>> {
+        None
+    }
     fn take_personal_chat(
         &mut self,
         _account_id: &AccountId,
@@ -551,6 +556,11 @@ impl LiveTeamsBridge for TokioLiveTeamsBridge {
         });
     }
 
+    #[cfg(feature = "screenshot-fixtures")]
+    fn live_event_sender(&self) -> Option<tokio::sync::mpsc::UnboundedSender<LiveTeamsEvent>> {
+        Some(self.sender.clone())
+    }
+
     fn take_call_channel(&mut self, account_id: &AccountId) -> Option<LiveCallChannel> {
         self.call_channels
             .lock()
@@ -751,6 +761,10 @@ impl HubController {
                 account_id,
                 message,
             } => {
+                #[cfg(feature = "screenshot-fixtures")]
+                if self.dev_fixture_stands_in_for(&account_id) {
+                    return;
+                }
                 self.observed_health
                     .insert(account_id.clone(), SessionHealth::Offline);
                 self.teams_start_errors

@@ -265,6 +265,10 @@ pub struct HubController {
     context_filter: ContextFilter,
     calendar_view: CalendarView,
     anchor_date: NaiveDate,
+    /// Counts how often the time grid went back to its opening offset this session.
+    time_grid_opening: u64,
+    /// **CalendarSource**s hidden from the calendar views by the left column, this session only.
+    hidden_calendar_sources: HashSet<String>,
     cached_events: Vec<UnifiedEvent>,
     cached_conversations: Vec<ConversationSummary>,
     chat_triage_tab: chats::ChatTriageTab,
@@ -275,6 +279,21 @@ pub struct HubController {
     selected_conversation_id: Option<String>,
     selected_conversation_account: Option<AccountId>,
     context_inspector_open: bool,
+    /// A companion widget a screen state docked for the shown layout only. The stored
+    /// layout keeps it as it was until the next widget click adopts what the user sees.
+    screen_state_docked: Option<xbabel_core::CompanionWidget>,
+    /// A screen state is being applied: a section it shows is not saved as launch section.
+    screen_state_applying: bool,
+    /// The query the `palette` screen state leaves for the shell, which opens the palette with it once.
+    pending_palette_query: Option<String>,
+    /// Dev fixtures only: the Hub-local time of day the `calendar-week` screen state pins the
+    /// calendar views' clock to, so the week grid opens at the same place every run.
+    #[cfg(feature = "screenshot-fixtures")]
+    calendar_clock_pin: Option<chrono::NaiveTime>,
+    /// Dev fixtures only: the Teams Org **Account** the fixture **Provider**s stand in for; a
+    /// live **Session** of it cannot start in the screenshot jail and must not paint an error.
+    #[cfg(feature = "screenshot-fixtures")]
+    dev_fixture_account: Option<AccountId>,
     /// Archive pages already listed per Account. Page 1 is the sync snapshot.
     conversation_pages_listed: HashMap<AccountId, u32>,
     /// Org accounts whose older pages are still arriving after the newest page.
@@ -300,6 +319,10 @@ pub struct HubController {
     status_error_origin: chats::StatusErrorOrigin,
     open_thread: Option<OpenThread>,
     live_conversation_lines: HashMap<String, Vec<ChatLine>>,
+    /// The first load of the latest messages of the **Call**'s **Conversation**.
+    call_chat_history: chats::CallChatHistory,
+    /// Last known read receipts per **Conversation**, loaded off the UI side.
+    open_read_receipts: chats::OpenReadReceipts,
     /// The **MeetingChat** of the live Jitsi **Call**; in memory only, never stored.
     jitsi_meeting_chat: Option<ConversationSummary>,
     /// Numbers each Jitsi **Call**'s **MeetingChat**, so a new **Call** never shows old lines.
@@ -498,6 +521,13 @@ pub(crate) use people::neuer_chat_card::NeuerChatCardLine;
 pub(crate) use people::personen_new_entry::PersonenNewEntry;
 pub(crate) use people::{CallsPeoplePath, CallsPeopleRow, PersonenListEntry};
 mod screen_state;
+#[cfg(feature = "screenshot-fixtures")]
+mod screenshot_fixture;
+/// A release build has no dev fixtures: this stand-in keeps the seam (`calendar_clock`, the
+/// fixture screen state names) with nothing behind it.
+#[cfg(not(feature = "screenshot-fixtures"))]
+#[path = "screenshot_fixture/release.rs"]
+mod screenshot_fixture;
 mod search;
 mod secret_presence;
 mod session_lifecycle;
@@ -646,6 +676,8 @@ impl HubController {
             context_filter: ContextFilter::All,
             calendar_view: CalendarView::Week,
             anchor_date: Local::now().date_naive(),
+            time_grid_opening: 0,
+            hidden_calendar_sources: HashSet::new(),
             cached_events,
             cached_conversations,
             chat_triage_tab: chats::ChatTriageTab::All,
@@ -655,6 +687,13 @@ impl HubController {
             selected_conversation_id: None,
             selected_conversation_account: None,
             context_inspector_open: true,
+            screen_state_docked: None,
+            screen_state_applying: false,
+            pending_palette_query: None,
+            #[cfg(feature = "screenshot-fixtures")]
+            calendar_clock_pin: None,
+            #[cfg(feature = "screenshot-fixtures")]
+            dev_fixture_account: None,
             conversation_pages_listed,
             older_pages_pending: HashSet::new(),
             older_pages_complete,
@@ -672,6 +711,8 @@ impl HubController {
             status_error_origin: chats::StatusErrorOrigin::default(),
             open_thread: None,
             live_conversation_lines: HashMap::new(),
+            call_chat_history: chats::CallChatHistory::default(),
+            open_read_receipts: chats::OpenReadReceipts::default(),
             jitsi_meeting_chat: None,
             jitsi_chat_seq: 0,
             live_typing_hints: HashMap::new(),
@@ -806,7 +847,9 @@ impl HubController {
     /// A rail click: shows the section and saves it as the launch section.
     pub fn set_section(&mut self, section: HubSection) {
         self.show_section(section);
-        let _ = self.set_hub_launch_section(section);
+        if !self.screen_state_applying {
+            let _ = self.set_hub_launch_section(section);
+        }
     }
 
     /// Shows the section and saves nothing. Screen states open sections this way.

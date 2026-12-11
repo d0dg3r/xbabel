@@ -1,0 +1,15 @@
+[package]
+name = "xbabel-screenshot-seeder"
+description = "Writes the made-up screenshot profile through the real xbabel store API"
+edition.workspace = true
+version.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[dependencies]
+xbabel-core.workspace = true
+xbabel-store.workspace = true
+chrono.workspace = true
+
+[dev-dependencies]
+tempfile.workspace = true

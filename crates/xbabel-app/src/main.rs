@@ -42,6 +42,7 @@ use gpui_kit::prelude::FluentBuilder as _;
 use gpui_kit::*;
 use process_cmd::{
     ProcessCommand, exit_unless, run_check, run_mcp, run_process_command, start_process,
+    system_language_code,
 };
 use raw_window_handle::{HasDisplayHandle, HasWindowHandle, RawDisplayHandle, RawWindowHandle};
 use shell_window::{apply_hub_window_on_shell, apply_status_notifier_clicks, withdraw_hub_window};
@@ -52,7 +53,7 @@ use xbabel_calendar::google::{
     GOOGLE_CALENDAR_API_BASE, GOOGLE_TOKEN_URL, GoogleOAuthSecret, OAuthLoopbackListener,
     PkceSession, discover_google_calendars, exchange_pkce_code, resolve_google_client_credentials,
 };
-use xbabel_calendar::layout::{SimpleRepeat, layout_day_events};
+use xbabel_calendar::layout::SimpleRepeat;
 use xbabel_calendar::sync::{FetchedCalendar, fetch_all_enabled_sources};
 use xbabel_core::{
     AccountId, ChromiumProfileLock, ContextFilter, ContextKind, MeetingPlatform, UnifiedEvent,
@@ -199,6 +200,7 @@ struct XbabelHubView {
     quick_link_label_input: Entity<InputState>,
     quick_link_url_input: Entity<InputState>,
     today_news_form: Option<ui_calendar::TodayNewsFormState>,
+    time_grid_scrolls: ui_calendar::TimeGridScrolls,
 }
 
 impl XbabelHubView {
@@ -358,17 +360,7 @@ impl XbabelHubView {
                 }
             },
         );
-        let palette_input =
-            cx.new(|cx| InputState::new(window, cx).placeholder(hub.palette_placeholder()));
-        let _palette_sub = cx.subscribe(
-            &palette_input,
-            |this: &mut Self, _, event: &InputEvent, cx| {
-                if matches!(event, InputEvent::Change) {
-                    this.palette_selected_idx = 0;
-                    cx.notify();
-                }
-            },
-        );
+        let (palette_input, _palette_sub) = ui_palette::new_palette_input(&hub, window, cx);
 
         let teams_sessions = TeamsSessionManager::with_runtime(
             paths.profiles_dir.clone(),
@@ -387,7 +379,10 @@ impl XbabelHubView {
         linux_hotkeys::install_from_session_environment(&mut hub);
         computer_call_devices::install_pipewire_at_hub_start(&mut hub);
         jitsi_call::install_at_hub_start(&mut hub, tokio_runtime.handle());
-        hub.apply_named_screen_state(std::env::var("XBABEL_SCREEN").ok().as_deref());
+        let screen = std::env::var("XBABEL_SCREEN").ok();
+        #[cfg(feature = "screenshot-fixtures")]
+        hub.attach_dev_fixtures(screen.as_deref(), Local::now().timestamp());
+        hub.apply_named_screen_state(screen.as_deref());
         let jitsi_default = hub.config().default_jitsi_base_url.clone();
         let jitsi_base_input = cx.new(|cx| {
             InputState::new(window, cx)
@@ -561,10 +556,12 @@ impl XbabelHubView {
             quick_link_label_input,
             quick_link_url_input,
             today_news_form: None,
+            time_grid_scrolls: Default::default(),
         };
         if view.hub.sync_clock_has_calendar_or_mail() {
             view.trigger_sync(cx);
         }
+        view.open_pending_palette(window, cx);
         cx.spawn(async move |this, cx| {
             while let Some(first) = live_rx.recv().await {
                 let keep_going = this
@@ -1108,38 +1105,6 @@ impl XbabelHubView {
             .when_some(paint.background, |row, background| {
                 row.bg(surface_rgba(background))
             })
-            .on_click(cx.listener(move |this, _, window, cx| {
-                on_click(this, window, cx);
-                cx.notify();
-            }))
-            .child(label.into())
-    }
-
-    fn calendar_action_control<
-        T: Into<ElementId>,
-        U: Into<SharedString>,
-        V: Fn(&mut Self, &mut Window, &mut Context<Self>) + 'static,
-    >(
-        &self,
-        id: T,
-        label: U,
-        paint: surface::ActionPaint,
-        on_click: V,
-        cx: &mut Context<Self>,
-    ) -> impl IntoElement + use<T, U, V> {
-        let mut copy = surface::calendar_body();
-        copy.size_px = self.step_size(surface::ShellStep::Body);
-        div()
-            .id(id)
-            .px_3()
-            .py_2()
-            .rounded_md()
-            .font_family(copy.family)
-            .font_weight(FontWeight(f32::from(copy.weight)))
-            .text_size(px(f32::from(copy.size_px)))
-            .text_color(surface_rgba(paint.text))
-            .cursor_pointer()
-            .when_some(paint.fill, |row, fill| row.bg(surface_rgba(fill)))
             .on_click(cx.listener(move |this, _, window, cx| {
                 on_click(this, window, cx);
                 cx.notify();
@@ -1903,14 +1868,6 @@ impl Render for XbabelHubView {
 fn parse_hex_color(hex: &str) -> u32 {
     let trimmed = hex.trim().trim_start_matches('#');
     u32::from_str_radix(trimmed, 16).unwrap_or(0xD4_A8_4B)
-}
-
-fn system_language_code() -> String {
-    ["LC_ALL", "LC_MESSAGES", "LANG"]
-        .into_iter()
-        .find_map(|key| std::env::var(key).ok())
-        .filter(|value| !value.is_empty())
-        .unwrap_or_default()
 }
 
 fn main() {

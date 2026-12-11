@@ -5,6 +5,7 @@
 #         ./scripts/cargo-test-one.sh --check-log <datei>       # nur die Ausgabe prüfen
 #         ./scripts/cargo-test-one.sh --target-args <crate> <test>  # nur das gewählte Ziel zeigen
 #         XBABEL_TEST_VERBOSE=1 ./scripts/cargo-test-one.sh …  # volle cargo-Ausgabe
+#         XBABEL_TEST_FEATURES=screenshot-fixtures ./scripts/cargo-test-one.sh …  # mit Cargo-Feature
 # Ausgabe: nur der getroffene Test, Panics, left/right, Ergebnis-Zeilen mit Treffern und
 #          Kompilierfehler. Jedes Test-Binary ohne Treffer schweigt.
 # Kontext: .agents/skills/tdd/SKILL.md — das Workspace-Gate bleibt quality-gate.sh.
@@ -111,6 +112,10 @@ trap 'rm -f "$log"' EXIT
 
 # --- Ein Lauf: cargo test mit optionalem Ziel --------------------------------
 run_cargo() {
+  # Ein Feature-Test (z. B. die Dev-Fixtures) braucht `--features`; ohne Variable keiner.
+  if [[ -n "${XBABEL_TEST_FEATURES:-}" ]]; then
+    set -- --features "$XBABEL_TEST_FEATURES" "$@"
+  fi
   set +e
   if [[ "${XBABEL_TEST_VERBOSE:-0}" == "1" ]]; then
     "$CARGO" test --locked -p "$crate" "$@" -- "$name" --exact 2>&1 | tee "$log"

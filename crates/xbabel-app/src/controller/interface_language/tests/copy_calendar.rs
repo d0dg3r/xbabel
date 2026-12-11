@@ -559,3 +559,13 @@ fn english_rail_names_calendar_calendar() {
         .expect("calendar rail");
     assert_eq!(calendar.hover_name, "Calendar");
 }
+
+#[test]
+fn german_month_cell_counts_the_hidden_events_as_weitere() {
+    assert_eq!(german_hub().calendar_month_more(3), "+3 weitere");
+}
+
+#[test]
+fn english_month_cell_counts_the_hidden_events_as_more() {
+    assert_eq!(english_hub().calendar_month_more(3), "+3 more");
+}

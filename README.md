@@ -4,79 +4,125 @@
 
 **One native desktop hub for calendars, meetings, and work chat.**
 
-Rust · GPUI · Linux first
+Rust · GPUI · Linux
 
+[![quality](https://github.com/d0dg3r/xbabel/actions/workflows/quality.yml/badge.svg)](https://github.com/d0dg3r/xbabel/actions/workflows/quality.yml)
 ![Rust 2024](https://img.shields.io/badge/Rust-2024-0B132B?style=flat-square)
 ![gpui-kit 0.7.1](https://img.shields.io/badge/gpui--kit-0.7.1-F5C542?style=flat-square&labelColor=0B132B)
 ![MIT](https://img.shields.io/badge/license-MIT-0B132B?style=flat-square)
 
 </div>
 
-xbabel keeps work and personal accounts in one fast app: schedules, join links, Teams, and the meetings you actually open. It stays a hub. It does not become a catch-all messenger.
+![Today in xbabel: the next meeting «Retro» with a Join now button, the day's agenda with two events, five unread Conversations from Teams and Matrix, three Babelfish DraftProposals and the Quick Links card](docs/screenshots/today.png)
 
-Accounts run side by side and sit in **Work**, **Personal**, or **All**. Quiet hours follow the context. Secrets stay in the OS keyring. Teams cookies and tokens never land in plain files.
+xbabel puts your calendars, meetings and work chats in one fast native window. Work and personal **Account**s run side by side and sit in the **Context**s **Work**, **Personal** or **All**. The **Hub** shows your day in **Today**, joins the meeting behind any link, and keeps every chat **Provider** in one list. It stays a hub: it is not a mail client and not a catch-all messenger.
 
-## In the app
+Secrets stay in the OS keyring. Teams **Session** data never lands in plain files.
+
+## Gallery
 
 | | |
 | --- | --- |
-| **Calendar** | Outlook/Teams, Google Calendar, CalDAV (Nextcloud, Radicale, iCloud), and ICS. Day, week, month, and agenda, with overlap columns, conflicts, RSVP, and an editor for create, edit, and repeat. |
-| **Smart-Join** | One `UnifiedEvent` when the same meeting shows up on more than one source. The join link picks the platform. |
-| **MeetingStage** | An isolated Chromium window inside the hub for Jitsi and Google Meet, with a live timer, mute, and leave. A reminder fires five minutes before. |
-| **Teams** | Org (`teams.cloud.microsoft`) and Personal (`teams.live.com`) at the same time, each in its own browser profile. Chat and 1:1 calls use that live session. |
-| **Find** | `Ctrl+K` over a local SQLite cache with full-text search. The palette works offline. |
+| ![Week view of the unified calendar: a month picker and three CalendarSources (Work, Personal, Waste collection) on the left, a Monday-to-Sunday time grid with colored UnifiedEvents, an all-day row and a line for the current time](docs/screenshots/calendar-week.png) **Calendar** — every **CalendarSource** in one week. | ![An open Teams Org Direct Conversation with Anna Example: messages, a quoted reply, a Rust CodeBlock with a Copy button, a reaction, the Reply as bar above the composer, and the Context Inspector with Call, Meeting and Mail buttons](docs/screenshots/chat-open.png) **Chats** — a **Conversation** with a **CodeBlock**, a quote and a reaction. |
+| ![The Call Cockpit during a connected Teams Org Call with Anna Example: her monogram Avatar, the control dock with microphone, camera, screen share and hang up, the in-call chat below, and docked Mails and Calendar panels with free slots on the right](docs/screenshots/call-cockpit.png) **Call Cockpit** — a running **Call** with in-call chat, mail and calendar beside it. | ![The Command Palette open over Today with the query Anna: one UnifiedEvent, one Conversation and one Person as results](docs/screenshots/palette.png) **Command Palette** — `Ctrl+K` searches the local cache, also offline. |
+| ![The People section listing eight made-up Persons with Avatars and example.com or example.org addresses, and a hint on the right to choose a Person](docs/screenshots/people.png) **People** — **Person**s merged from your address books. | ![The Drafts section with three Babelfish DraftProposals, one Create event and two Chat replies, and the selected Create event open with Accept and Discard buttons](docs/screenshots/drafts.png) **Drafts** — **Babelfish** only ever proposes; you accept or discard. |
 
-Person-centric mail history — a person's messages, not an inbox — is specified and not in the shell yet. See [ADR-0007](docs/adr/0007-person-centric-mail-history.md).
+All names, addresses and messages in the pictures are made up. The pictures come from [`scripts/dev/readme-screenshots.sh`](scripts/dev/readme-screenshots.sh), which runs the **Hub** headless on seeded test data; nobody edits them by hand.
 
-**Out of scope:** a mail client, WhatsApp, Telegram, Signal, iMessage, and Discord.
+## Where xbabel stands
 
-## Roadmap
+The full list, with a link to every spec, is [docs/FEATURES.md](docs/FEATURES.md).
 
-| | | |
-| --- | --- | --- |
-| **1** | Daily driver | Hub shell, contexts, calendar read/write, Smart-Join, Teams sessions, MeetingStage. **In the tree.** |
-| **1b** | Teams page bridge | Live chat list, thread send/read, and Org call controls via the Teams page. Spec: [teams-page-bridge](docs/specs/teams-page-bridge/spec.md). |
-| **2** | Person & mail | Address books sync into a **Person**; mail history opens from chat/call/meeting participants — not an inbox. Spec: [person-mail](docs/specs/person-mail/spec.md) (tickets `01`–`07` done). |
-| **3** | Telephony & focus | Native SIP/VoIP, tray, global hotkeys, Quiet Hours. Spec: [telephony-focus](docs/specs/telephony-focus/spec.md). |
-| **4** | More work chats | Matrix, IPC plugins, Slack, Nextcloud Talk **in the tree**. |
-| **5** | Babelfish | Local MCP that may only draft. Translation and summaries stay opt-in. Spike H + [ADR-0013](docs/adr/0013-babelfish-draft-only-mcp.md) + [spec](docs/specs/babelfish-draft-mcp/spec.md) tickets `01`–`08` **done**. |
-| **6** | Settings a daily driver misses | **Account** label, **Context**, replace a secret, disconnect after a question. Then sources, appearance, call devices, notifications, startup, sync interval and time zone. First spec: [settings-account-lifecycle](docs/specs/settings-account-lifecycle/spec.md). |
-| **7** | Live telephony | Linux tray, global shortcuts, and audible SIP on the seams that already exist. Spec: [telephony-live](docs/specs/telephony-live/spec.md). |
-| **8** | Meeting notes | Take notes during a **Call** or **MeetingStage** and save them to Obsidian, Nextcloud Notes, or another notes tool, linked to the **UnifiedEvent** and its **Participant**s. Planned; no spec yet. See [FEATURES](docs/FEATURES.md). |
+### Works
 
-## Crates
+- **Today** — the day's agenda, the next meeting with a join button, unread **Conversation**s, **DraftProposal**s, Quick Links and RSS/Atom **NewsFeed**s.
+- **Calendar** — Outlook (Microsoft Graph), Google Calendar, CalDAV (Nextcloud, Radicale, iCloud) and read-only ICS, merged into **UnifiedEvent**s. Day, week, month and agenda views: a scrollable 24-hour time grid for day and week with an all-day row, and a month grid of equal week rows with multi-day bars, week numbers and «+N more». Conflicts, RSVP, and creating and editing events on writable **CalendarSource**s.
+- **Smart-Join and MeetingStage** — recognizes Google Meet, Zoom, Jitsi, Nextcloud Talk, BigBlueButton and Teams links. The meeting opens in an isolated Chromium window, the **MeetingStage**; reminders respect your **QuietHours**. Jitsi meetings join natively as a guest **Call** and fall back to the **MeetingStage** for a lobby, E2EE or a refusal.
+- **Chats, Groups and Channels** — one list per kind across all chat **Provider**s, keyboard triage, an explicit «Reply as» bar and **CodeBlock**s. Matrix, Slack and Nextcloud Talk list **Conversation**s, mark them read and send plain text. Out-of-process chat plugins talk to the **Hub** over JSON-RPC.
+- **SIP softphone** — registration, incoming and outgoing voice **Call**s, a dialer, **SpeedDial** and a **Call** history.
+- **Call Cockpit** — microphone, camera, screen share and hang up in one dock, with in-call chat, calendar and mail beside the **Call**. **HubCallDevices** and a **DeviceCheck** live in **Settings**.
+- **People and mail** — **Person**s merged from Google and CardDAV address books, a live **DirectoryPerson** search, and explicit writes back to an address book. A **Person**'s **MailMessage**s from Gmail, Outlook and IMAP open from that **Person** or beside a **Call**; xbabel is not a mail client.
+- **Command Palette** — `Ctrl+K` finds **UnifiedEvent**s, **Conversation**s, **Channel**s and **Person**s in the local SQLite cache, also offline.
+- **Babelfish** — a local MCP server (`xbabel --mcp`) for your own AI assistant, and translation and summaries through a local Ollama that you switch on in **Settings**. It may read and propose a **DraftProposal**; it never sends or calls on its own.
+- **Transcript** — after a native **Call** the **Hub** can write a **Transcript** with whisper.cpp on your computer, without a cloud service and without an audio file. A **Transcript** of the whole **Call** needs the **TranscriptConsent** of every **Participant**.
+- **Desktop** — a Linux tray with a **Presence** menu, global shortcuts through the XDG desktop portal, **Settings** for **Account**s, sources, **QuietHours** per **Context**, **InterfaceLanguage** (English or Deutsch CH) and **HubTextSize**, a passphrase-sealed **HubBackup**, and a local **DiagnosticEvent** log.
 
-| Crate | Owns |
-| --- | --- |
-| [`xbabel-core`](crates/xbabel-core) | Domain types, provider traits, Smart-Join, `PersonMailIndex`, secret and browser boundaries |
-| [`xbabel-store`](crates/xbabel-store) | `config.toml`, OS keyring, SQLite and FTS |
-| [`xbabel-calendar`](crates/xbabel-calendar) | CalDAV, ICS, Google, Outlook, merge |
-| [`xbabel-mail`](crates/xbabel-mail) | Graph/Google/IMAP person & mail sync |
-| [`xbabel-sip`](crates/xbabel-sip) | SIP softphone seam (ADR-0008) |
-| [`xbabel-matrix`](crates/xbabel-matrix) | Matrix chat seam (ADR-0009) |
-| [`xbabel-plugin`](crates/xbabel-plugin) | IPC chat plugin host (ADR-0010; fake + stdio NDJSON) |
-| [`xbabel-teams`](crates/xbabel-teams) | Dual Teams sessions, Graph calendar, chat and call bridge |
-| [`xbabel-stage`](crates/xbabel-stage) | Chromium MeetingStage, CDP, reminders |
-| [`xbabel-babelfish`](crates/xbabel-babelfish) | *(planned)* Draft-only MCP + local LLM (ADR-0013) |
-| [`xbabel-app`](crates/xbabel-app) | GPUI shell (`--mcp` planned) |
+### Experimental: the Teams engine
 
-## Develop
+Teams Org and Teams Personal run side by side, each in its own **Session** without a window. The **Hub** talks to Teams the way the Teams web client does, through your own signed-in **Session**. Expect it to break when Teams changes.
+
+- Chat on both: edit, delete, reactions, quoted replies, mentions, images, link previews and **ScheduledMessage**s.
+- Teams Org 1:1 and meeting **Call**s with camera, microphone, noise suppression and screen share on Wayland; your **Presence** choice is published to Teams Org.
+- Teams Personal 1:1 **Call**s, incoming and outgoing, with ringing in the **Hub**.
+- Still open: the chat list does not yet match the Teams web client in every case, **CallTone**s for Teams Personal, and Teams Personal group **Call**s.
+
+### Planned
+
+- Smooth drawing during a native **Call**.
+- More depth for Matrix, Slack and Nextcloud Talk (reactions, edits, replies, files) and their **Avatar**s.
+- **Presence** publishing for more **Provider**s, and **Presence** control in the window when no tray runs.
+- SIP over TLS with TURN, hold and transfer.
+- Screen share with system sound, background blur, and reconnecting long Teams **Call**s.
+- Microsoft address books.
+- Meeting notes saved to Obsidian, Nextcloud Notes or a Markdown folder, linked to the **UnifiedEvent**.
+- A light color scheme, draggable panel splitters, device hotplug, autostart, sync interval and time zone choice.
+- Windows and macOS.
+
+**Out of scope:** a mail client, WhatsApp, Telegram, Signal, iMessage and Discord.
+
+## Disclaimer
+
+xbabel is an unofficial project. It is not affiliated with, endorsed by or supported by Microsoft, Google or Slack. Access to Teams, Google and Slack uses your own **Session**s and sign-ins, the same way their web clients do. That access may stop working whenever a service changes, and it may conflict with the policies of your organization. Check those policies before you connect a work **Account**.
+
+## Install
+
+xbabel runs on **Linux only** for now. It is developed on Arch Linux.
+
+### Arch Linux package
+
+Each release on GitHub has an Arch package and a `SHA256SUMS` file. Download both, check the sum, then install:
 
 ```bash
-cargo test --workspace
-cargo clippy --workspace --all-targets -- -D warnings
-cargo run -p xbabel-app -- --check
-cargo run -p xbabel-app
+gh release download v0.1.0 --repo d0dg3r/xbabel --pattern '*.pkg.tar.zst' --pattern SHA256SUMS
+sha256sum -c SHA256SUMS
+sudo pacman -U xbabel-0.1.0-1-x86_64.pkg.tar.zst
 ```
 
-Runtime files stay outside git:
+Replace `0.1.0` with the release you want. Downloading the two files from the Releases page in a browser works the same way. Start the **Hub** with `xbabel` or from your application menu.
+
+For the **MeetingStage** and the Teams **Session**s, a Chromium-based browser must be installed: Chromium, Google Chrome or Brave.
+
+### Build from source
+
+You need a Rust toolchain for edition 2024 (Rust 1.85 or newer) and the system libraries the [PKGBUILD](packaging/arch/PKGBUILD) lists. On Arch Linux:
+
+```bash
+sudo pacman -S --needed rust clang cmake pkgconf git \
+  libxkbcommon libxkbcommon-x11 wayland vulkan-icd-loader \
+  libx11 libxcb libxext libxfixes libxdamage libxrandr libxcomposite \
+  libdrm mesa libva fontconfig freetype2 openssl alsa-lib dbus glib2 zstd
+
+cargo run --release -p xbabel-app
+```
+
+The first build downloads a prebuilt libwebrtc and needs several GB of disk space. To build and install the Arch package from your checkout instead:
+
+```bash
+cd packaging/arch && makepkg -si
+```
+
+Runtime files stay outside the repository:
 
 | | |
 | --- | --- |
 | Config | `~/.config/xbabel/config.toml` |
 | Cache | `~/.local/share/xbabel/hub.sqlite` |
-| Browser profiles | `~/.local/share/xbabel/profiles/` |
+| Chromium data of the **Session**s | `~/.local/share/xbabel/profiles/` |
 
-## Read next
+## Documentation
 
-[Glossary](GLOSSARY.md) · [Decisions](docs/adr/) · [Specs](docs/specs/README.md) · [Handoff](docs/HANDOFF.md) · [Agents](AGENTS.md)
+Words in **bold** are defined in the [glossary](GLOSSARY.md). The design documents are partly in German: the [architecture decisions](docs/adr/), the [specs](docs/specs/README.md) and [FEATURES](docs/FEATURES.md) are mostly German; the glossary and this README are English.
+
+- [CONTRIBUTING.md](CONTRIBUTING.md) — crates, development commands, issues and pull requests
+- [SECURITY.md](SECURITY.md) — how to report a vulnerability
+- [LICENSE](LICENSE) — MIT

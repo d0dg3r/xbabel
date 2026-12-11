@@ -4,7 +4,7 @@
 
 ## Project Status
 
-- **Repository:** `/home/joe/Development/example-org/xbabel`
+- **Repository:** this checkout (`xbabel/`, the repository root)
 - **Integration branch:** `main`. ADR-0018 + spec [`teams-library-provider`](specs/teams-library-provider/spec.md) tickets `01`–`14` **done**. ADR-0017 + [`hub-surface-system`](specs/hub-surface-system/spec.md) tickets `01`–`07` **done**. ADR-0016 + [`hub-settings`](specs/hub-settings/spec.md) tickets `01`–`09` **done**.
 - **Feature #1 (`hub-calendar-stage/`):** Tickets `01`–`07` done on `main` (Hub shell, calendars, Smart-Join `MeetingStage`, Teams dual session launcher + Graph calendar).
 

@@ -11,9 +11,11 @@ mod empty_state;
 mod grids;
 mod icon_button;
 mod inspector;
+mod left_column;
 mod row_card;
 mod segmented;
 mod switch;
+mod time_grid_scroll;
 mod today;
 mod today_news;
 mod today_slot;
@@ -24,6 +26,7 @@ pub(crate) use avatar::{ObsidianAvatarProps, obsidian_avatar};
 pub(crate) use chat_media::ChatMediaItem;
 pub(crate) use row_card::{RowCard, RowCardMarks, row_card_element};
 pub(crate) use segmented::Segment;
+pub(crate) use time_grid_scroll::TimeGridScrolls;
 pub(crate) use today_news::TodayNewsFormState;
 
 use super::*;
@@ -97,10 +100,15 @@ fn code_block_card_el(
     } = props;
     let paint = surface::pro_stream_code_card(language);
     let plain = surface::ObsidianText::Primary.color();
-    let mut source_row = h_flex().flex_wrap().w_full();
-    for span in surface::code_syntax_spans(source, language) {
-        let color = span.color.unwrap_or(plain);
-        source_row = source_row.child(div().text_color(surface_rgba(color)).child(span.text));
+    // One row per source line: a newline inside a span of a wrapping row staggers the code.
+    let mut source_row = v_flex().w_full();
+    for line in surface::code_syntax_lines(source, language) {
+        let mut row = h_flex().flex_wrap().w_full().min_h(px(16.));
+        for span in line {
+            let color = span.color.unwrap_or(plain);
+            row = row.child(div().text_color(surface_rgba(color)).child(span.text));
+        }
+        source_row = source_row.child(row);
     }
     let lang_label = language
         .filter(|value| !value.trim().is_empty())
@@ -173,34 +181,24 @@ fn code_block_card_el(
 }
 
 fn hub_civil_today(hub: &HubController) -> NaiveDate {
-    let zone: chrono_tz::Tz = hub.hub_time_zone().parse().unwrap_or(chrono_tz::UTC);
-    Utc::now().with_timezone(&zone).date_naive()
+    hub_clock_now(hub)
+        .with_timezone(&hub_zone(hub))
+        .date_naive()
+}
+
+/// The Hub's time zone; an unknown name falls back to UTC.
+fn hub_zone(hub: &HubController) -> chrono_tz::Tz {
+    hub.hub_time_zone().parse().unwrap_or(chrono_tz::UTC)
+}
+
+/// The one wall-clock read of the calendar views; geometry gets «now» from here. The Hub
+/// may pin it (dev fixtures' `calendar-week`), so the reading goes through `calendar_clock`.
+fn hub_clock_now(hub: &HubController) -> DateTime<Utc> {
+    hub.calendar_clock(Utc::now())
 }
 
 fn calendar_grid_column_min_w() -> gpui::Pixels {
     surface::shell_geometry_px(surface::shell_geometry().calendar_column_min_width_px)
-}
-
-fn event_falls_on_day(ev: &UnifiedEvent, day: NaiveDate) -> bool {
-    if let Some(day_str) = &ev.all_day_date
-        && let Ok(start_d) = NaiveDate::parse_from_str(day_str, "%Y-%m-%d")
-    {
-        let end_d = ev
-            .all_day_end_date
-            .as_deref()
-            .and_then(|s| NaiveDate::parse_from_str(s, "%Y-%m-%d").ok())
-            .unwrap_or_else(|| start_d + Duration::days(1));
-        return day >= start_d && day < end_d;
-    }
-
-    let local_start = DateTime::from_timestamp(ev.start_epoch_secs, 0)
-        .map(|dt| dt.with_timezone(&Local).date_naive());
-    let local_end = DateTime::from_timestamp(ev.end_epoch_secs.max(ev.start_epoch_secs), 0)
-        .map(|dt| dt.with_timezone(&Local).date_naive());
-    match (local_start, local_end) {
-        (Some(s), Some(e)) => day >= s && day <= e,
-        _ => false,
-    }
 }
 
 fn format_event_time(hub: &HubController, ev: &UnifiedEvent) -> String {
@@ -214,13 +212,4 @@ fn format_event_time(hub: &HubController, ev: &UnifiedEvent) -> String {
         .map(|dt| dt.with_timezone(&Local).format("%H:%M").to_string())
         .unwrap_or_else(|| ev.end_epoch_secs.to_string());
     format!("{start}–{end}")
-}
-
-fn format_short_time(ev: &UnifiedEvent, all_day: &str) -> String {
-    if ev.all_day_date.is_some() {
-        return all_day.to_string();
-    }
-    DateTime::from_timestamp(ev.start_epoch_secs, 0)
-        .map(|dt| dt.with_timezone(&Local).format("%H:%M").to_string())
-        .unwrap_or_else(|| ev.start_epoch_secs.to_string())
 }

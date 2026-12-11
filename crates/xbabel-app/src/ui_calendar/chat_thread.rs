@@ -238,10 +238,7 @@ impl XbabelHubView {
                     .hub
                     .open_typing_hints(&conversation_id)
                     .unwrap_or_default();
-                let receipts = self
-                    .hub
-                    .open_read_receipts(&conversation_id)
-                    .unwrap_or_default();
+                let receipts = self.hub.open_read_receipts(&conversation_id);
                 let scheduled_n = self.hub.scheduled_messages().len();
                 let meta_bits = [
                     (!typing.is_empty())

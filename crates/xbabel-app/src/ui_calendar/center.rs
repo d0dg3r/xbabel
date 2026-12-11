@@ -232,20 +232,22 @@ impl XbabelHubView {
                         ))
                         .into_any_element()
                 } else {
-                    match view {
+                    // The left column is shared: drawn here once, next to whichever view shows.
+                    let view_body = match view {
                         CalendarView::Day => self
-                            .render_day_columns(&events, selected_id.as_deref(), cx)
+                            .render_time_grid(&[self.hub.anchor_date()], selected_id.as_deref(), cx)
                             .into_any_element(),
                         CalendarView::Week => self
                             .render_week_grid(selected_id.as_deref(), cx)
                             .into_any_element(),
                         CalendarView::Month => self
-                            .render_month_grid(&events, selected_id.as_deref(), cx)
+                            .render_month_grid(selected_id.as_deref(), cx)
                             .into_any_element(),
                         CalendarView::Agenda => self
                             .render_agenda_list(selected_id.as_deref(), cx)
                             .into_any_element(),
-                    }
+                    };
+                    self.calendar_left_column(view_body, cx).into_any_element()
                 }
             }
             HubSection::Settings => self.render_settings(cx).into_any_element(),
@@ -676,5 +678,38 @@ impl XbabelHubView {
             ],
             cx,
         )
+    }
+
+    /// A text action of the calendar header and inspector («Heute», «+ Neuer Termin»).
+    pub(super) fn calendar_action_control<
+        T: Into<ElementId>,
+        U: Into<SharedString>,
+        V: Fn(&mut Self, &mut Window, &mut Context<Self>) + 'static,
+    >(
+        &self,
+        id: T,
+        label: U,
+        paint: surface::ActionPaint,
+        on_click: V,
+        cx: &mut Context<Self>,
+    ) -> impl IntoElement + use<T, U, V> {
+        let mut copy = surface::calendar_body();
+        copy.size_px = self.step_size(surface::ShellStep::Body);
+        div()
+            .id(id)
+            .px_3()
+            .py_2()
+            .rounded_md()
+            .font_family(copy.family)
+            .font_weight(FontWeight(f32::from(copy.weight)))
+            .text_size(px(f32::from(copy.size_px)))
+            .text_color(surface_rgba(paint.text))
+            .cursor_pointer()
+            .when_some(paint.fill, |row, fill| row.bg(surface_rgba(fill)))
+            .on_click(cx.listener(move |this, _, window, cx| {
+                on_click(this, window, cx);
+                cx.notify();
+            }))
+            .child(label.into())
     }
 }

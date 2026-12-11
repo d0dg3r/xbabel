@@ -565,3 +565,72 @@ fn personal_read_receipts_fail_with_visible_gate() {
             .contains(PersonalOperation::ReadReceipts.as_str())
     );
 }
+
+/// call-frame-budget 08: the Hub tick starts the receipt read and takes it later.
+#[tokio::test(flavor = "multi_thread")]
+async fn org_read_receipts_load_off_the_caller() {
+    use std::sync::Arc;
+    use xbabel_core::{AccountId, ChatProvider, ReadReceipt};
+    use xbabel_teams::org_chat::TeamsOrgLibraryChat;
+
+    #[derive(Clone)]
+    struct Shared(Arc<Canned>);
+
+    impl MessageTransport for Shared {
+        async fn send(&self, request: Request) -> ChatResult<ApiResponse> {
+            (&*self.0).send(request).await
+        }
+    }
+
+    let transport = Shared(Arc::new(Canned {
+        answers: Mutex::new(
+            vec![
+                json!({
+                    "conversations": [{
+                        "id": "19:ada_me@unq.gbl.spaces",
+                        "threadProperties": { "productThreadType": "OneToOneChat", "topic": "Ada" },
+                        "lastMessage": { "content": "hi", "imdisplayname": "Ada" }
+                    }]
+                }),
+                json!({ "value": [] }),
+                json!({
+                    "consumptionhorizons": [{
+                        "id": "8:orgid:bea",
+                        "consumptionhorizon": "1700000000000;1700000001000;1000"
+                    }]
+                }),
+            ]
+            .into(),
+        ),
+        requests: Mutex::new(Vec::new()),
+    }));
+    let provider = TeamsOrgLibraryChat::fetch_with_transport(
+        transport,
+        AccountId("teams-org".into()),
+        "emea",
+        "8:orgid:me",
+    )
+    .await
+    .expect("page");
+
+    assert!(provider.begin_background_read_receipts("19:ada_me@unq.gbl.spaces"));
+    let deadline = std::time::Instant::now() + std::time::Duration::from_secs(3);
+    let mut taken = None;
+    while taken.is_none() && std::time::Instant::now() < deadline {
+        taken = provider.take_background_read_receipts();
+        tokio::time::sleep(std::time::Duration::from_millis(5)).await;
+    }
+
+    let (id, receipts) = taken.expect("finished load");
+    assert_eq!(
+        (id.as_str(), receipts.expect("receipts")),
+        (
+            "19:ada_me@unq.gbl.spaces",
+            vec![ReadReceipt {
+                conversation_or_channel_id: "19:ada_me@unq.gbl.spaces".into(),
+                message_id: "1000".into(),
+                reader_id: "bea".into(),
+            }]
+        )
+    );
+}
