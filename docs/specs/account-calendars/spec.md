@@ -1,0 +1,25 @@
+# Feature Spec: Account Calendars
+
+**Status:** ready-for-agent
+
+## Problem Statement
+
+On 2026-12-11 the owner created a Teams meeting «Test» with the Teams Org **Account** «TH» and invited owner@example.com. The owner expected to see the meeting twice: once in the Org calendar (organizer) and once for owner@example.com (invitee). The **Hub** showed it once, under the wrong name, and could not answer it.
+
+Three separate causes:
+
+1. **Two CalendarSources share one id.** `~/.config/xbabel/config.toml` holds `src-teams-14` twice, once for `teams:personal:4` («owner@example.com Kalender») and once for `teams:org:4` («<Org> Calendar»). The **UnifiedEvent** «Test» is stored with source `src-teams-14` and **Account** `teams:org:4`. The **Hub** looks up the source by id, finds the Personal entry first, shows the event under «owner@example.com Kalender», and sends Accept to `teams:personal:4`, which fails with «No live Graph token is active for Teams account teams:personal:4». The ids come from `calendar_sources.len() + 1` in `controller/settings.rs` (`add_teams_account`, CalDAV and Google adds). After an **Account** is removed, the next add repeats an id that is still in use.
+2. **A Teams Personal Account has no calendar.** The owner confirmed that the Teams app on the phone shows no calendar for the Personal **Account**. The Personal Teams page never holds a Graph token with calendar rights, so its Outlook/Teams **CalendarSource** has never delivered an event and reports the Graph token error on every sync.
+3. **An invitation sent by mail lands nowhere.** The invitation to owner@example.com arrives as a mail in the IMAP **MailSource** owner@example.com. The **Hub** does not turn it into a **UnifiedEvent**, and the owner cannot answer it. The owner suggested assigning a calendar to every **Account** that brings none.
+
+## Solution
+
+1. Every **CalendarSource** id is unique, also after an **Account** is removed and another is added. A config that already holds a duplicate id is repaired when it loads.
+2. Adding a Teams Personal **Account** creates no **CalendarSource**. An existing Personal Outlook/Teams **CalendarSource** is removed (or never synced), so the Graph token error disappears.
+3. An invitation mail becomes a **UnifiedEvent** in a **CalendarSource** the owner assigns to the receiving address, and the owner can answer it. This needs a design session before it is cut into slices.
+
+## Tickets
+
+- [01: Unique CalendarSource ids](issues/01-unique-calendar-source-ids.md) (`ready-for-agent`)
+- [02: Teams Personal Account without a CalendarSource](issues/02-teams-personal-without-calendar-source.md) (`needs-triage`)
+- [03: Mail invitations into an assigned CalendarSource](issues/03-mail-invitations-into-an-assigned-calendar.md) (`needs-triage`)
