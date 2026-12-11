@@ -16,13 +16,13 @@ See [spec](../spec.md) and the attribution in [02](02-attribute-the-cost.md).
 
 **Touches:** `crates/xbabel-app/src/controller/chats/conversation_actions.rs`, `crates/xbabel-app/src/controller/chats/` (the module that loads a **Conversation**'s history), `crates/xbabel-app/src/ui_call_cockpit/widgets.rs`
 
-**Status:** ready-for-human
+**Status:** done
 
 - [x] `HubController` test: with an active **Call** whose **Conversation** is known, calling `call_chat_lines` many times makes no **ChatProvider** call. Use a counting test **ChatProvider**.
 - [x] `HubController` test: when the **Call**'s **Conversation** becomes known, its latest messages are requested exactly once, through the non-blocking load path, and appear in `call_chat_lines` once the load completes.
 - [x] `HubController` test: a live message for the **Call**'s **Conversation** appears in `call_chat_lines` without a new fetch.
 - [x] No render-time caller of `open_stream`, `latest_messages` or `older_messages` is left in UI code. Each remaining caller is named under `## Comments` with why it is not per frame.
-- [ ] `./scripts/dev/frame-budget.sh --call 3 3` stays inside the budget, as in ticket 01.
+- [x] `./scripts/dev/frame-budget.sh --call 3 3` stays inside the budget, as in ticket 01.
 - [x] **Manual:** during a real Teams Org **Call** with video, draw p50 in Calls is below 16 ms (it was 105–190 ms). Measured with `ZED_MEASUREMENTS` and noted under `## Comments` with date.
 
 ## Comments
@@ -49,3 +49,4 @@ See [spec](../spec.md) and the attribution in [02](02-attribute-the-cost.md).
     - Only 2–6 frames per second were drawn, with gaps up to 4.3 s.
     - chatsvc answered `HTTP 429 Throttled (10 per minute)` twice during the **Call**. Whether the new background loads add to it is not measured.
   - `frame-budget.sh --call 3 3` was still not run after the fix.
+- 2026-12-11: `frame-budget.sh --call 3 3` on main (cd735dd84), dev profile, `/proc/loadavg` before `1.74 4.08 5.26`, after `2.44 3.87 5.09`: GREEN, all sections draw p95 10.9 ms, no stall over 100 ms (gap max 87.6 ms in Drafts). Calls alone was at p95 20.6 ms; that came from the widget layout of 5b4bc1cc8, not from this ticket, and is fixed in [10](10-widget-body-without-content-measure.md) (after 10: all p95 7.9 ms, Calls p95 9.7 ms).

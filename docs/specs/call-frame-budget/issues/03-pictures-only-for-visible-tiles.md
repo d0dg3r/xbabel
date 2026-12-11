@@ -6,7 +6,7 @@
 
 **Touches:** `crates/xbabel-app/src/controller/chats/call_media.rs`, `crates/xbabel-app/src/call_pictures.rs`, `crates/xbabel-app/src/main.rs`
 
-**Status:** ready-for-agent
+**Status:** wontfix
 
 - [ ] `HubController` test: in Chats without a picture-in-picture tile, incoming pictures request no repaint and convert nothing.
 - [ ] `HubController` test: with the window hidden, nothing is converted.
@@ -14,3 +14,7 @@
 - [ ] `HubController` test: switching back to Calls shows the newest picture of each stream without waiting for a new one.
 - [ ] Ending the **Call** still clears all pictures, as today.
 - [ ] `main.rs` asks the controller before converting or repainting; no visibility logic in drawing code.
+
+## Comments
+
+- 2026-12-11: Closed as `wontfix`, as this ticket asks when ticket 02 does not confirm its cost. The attribution of [02](02-attribute-the-cost.md) put the cost elsewhere: the in-call chat widget and Chats fetched messages and read receipts over the network, blocking, in render (fixed in [07](07-call-chat-without-network-in-render.md) and [08](08-read-receipts-without-network-in-render.md)). With those fixes, a real Teams Org **Call** with video drew at p50 5.8–7.7 ms and p95 6.9–8.9 ms (slowest frame 20 ms), against p50 105–190 ms before. The picture path alone, under the synthetic load of [01](01-call-load-for-frame-budget.md) (three cameras at 1280×720 and one screen share, 30 fps each), stayed inside the budget: all sections draw p95 10.2 ms, Calls p95 13.6 ms. No measurement shows a cost for converting pictures of hidden tiles: Chats under the synthetic load drew at p95 5.4 ms. If a later measurement shows the picture path over the budget, reopen this ticket with that measurement.
