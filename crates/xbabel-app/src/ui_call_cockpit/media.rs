@@ -879,11 +879,9 @@ impl XbabelHubView {
                                     .overflow_hidden()
                                     .bg(surface_rgba(calls_surface.stage_bg))
                                     .when_some(screen_image, |box_el, image| {
-                                        box_el.child(
-                                            img(ImageSource::Render(image))
-                                                .size_full()
-                                                .object_fit(ObjectFit::Contain),
-                                        )
+                                        box_el.child(super::share_frame::shared_screen_picture(
+                                            image,
+                                        ))
                                     })
                                     .child(
                                         h_flex()
