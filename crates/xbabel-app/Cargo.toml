@@ -40,5 +40,7 @@ default = []
 screenshot-fixtures = []
 
 [dev-dependencies]
+# GPUI test window (TestAppContext, debug_bounds) for layout tests of the shell.
+gpui-pre = { version = "=0.3.8", features = ["test-support"] }
 tempfile = "3"
 log = { workspace = true }

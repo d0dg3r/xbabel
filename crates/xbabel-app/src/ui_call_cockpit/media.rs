@@ -598,8 +598,10 @@ impl XbabelHubView {
                             .remote_tiles
                             .iter()
                             .any(|tile| self.call_pictures.live(&tile.video_key, now).is_some());
-                        let strip_mode =
-                            camera_strip_mode(any_remote_video_live, self.camera_strip_collapsed);
+                        let strip_mode = camera_strip_mode(
+                            any_remote_video_live,
+                            self.cockpit_ui.camera_strip_collapsed,
+                        );
                         let collapse_label = self.hub.call_strip_collapse_label();
                         let expand_label = self.hub.call_strip_expand_label();
                         let strip_el = match strip_mode {
@@ -716,7 +718,7 @@ impl XbabelHubView {
                                             .build(window, cx)
                                         })
                                         .on_click(cx.listener(|this, _, _, cx| {
-                                            this.camera_strip_collapsed = true;
+                                            this.cockpit_ui.camera_strip_collapsed = true;
                                             cx.notify();
                                         }))
                                         .child(
@@ -792,7 +794,7 @@ impl XbabelHubView {
                                             .build(window, cx)
                                         })
                                         .on_click(cx.listener(|this, _, _, cx| {
-                                            this.camera_strip_collapsed = true;
+                                            this.cockpit_ui.camera_strip_collapsed = true;
                                             cx.notify();
                                         }))
                                         .child(
@@ -826,7 +828,7 @@ impl XbabelHubView {
                                                 .build(window, cx)
                                         })
                                         .on_click(cx.listener(|this, _, _, cx| {
-                                            this.camera_strip_collapsed = false;
+                                            this.cockpit_ui.camera_strip_collapsed = false;
                                             cx.notify();
                                         }))
                                         .child(Self::shell_text(

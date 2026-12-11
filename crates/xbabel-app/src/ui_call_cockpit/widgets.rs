@@ -223,14 +223,7 @@ impl XbabelHubView {
                             ),
                     ),
             )
-            .child(
-                div()
-                    .id(format!("cockpit-body-{tag}"))
-                    .flex_1()
-                    .min_h_0()
-                    .min_w_0()
-                    .child(body_el),
-            )
+            .child(super::chat_column::cockpit_widget_body(tag, body_el))
     }
 
     fn render_cockpit_chat_body(
@@ -248,9 +241,6 @@ impl XbabelHubView {
             .and_then(|id| self.hub.open_typing_hints(id).ok())
             .unwrap_or_default();
         let error = surface::status(surface::StatusRole::Error);
-        let companion_scroll = surface::content_pane_scroll_ownership(
-            surface::ContentPaneScrollRegion::CallsCompanion,
-        );
         let border_subtle = surface_rgba(surface::ObsidianBorder::Subtle.color());
         let border_default = surface_rgba(surface::ObsidianBorder::Default.color());
         let muted_text = surface_rgba(surface::ObsidianText::Muted.color());
@@ -261,9 +251,16 @@ impl XbabelHubView {
         let send_tooltip = self.hub.chats_send_label();
         let meeting_chat = self.hub.active_call_meeting_chat();
 
-        v_flex()
-            .flex_1()
-            .min_h_0()
+        let typing_note = typing.first().map(|typist| {
+            Self::shell_text(
+                meta,
+                match self.hub.interface_language() {
+                    InterfaceLanguage::German => format!("{} tippt…", typist.display_name),
+                    InterfaceLanguage::English => format!("{} is typing…", typist.display_name),
+                },
+            )
+        });
+        let notes = v_flex()
             .gap_2()
             .children(meeting_chat.map(|entry| {
                 h_flex()
@@ -296,144 +293,132 @@ impl XbabelHubView {
                     .text_color(surface_rgba(error.color))
                     .child(sentence)
             }))
-            .when(!typing.is_empty(), |col| {
-                col.child(Self::shell_text(
-                    meta,
-                    match self.hub.interface_language() {
-                        InterfaceLanguage::German => format!("{} tippt…", typing[0].display_name),
-                        InterfaceLanguage::English => {
-                            format!("{} is typing…", typing[0].display_name)
-                        }
-                    },
-                ))
-            })
-            .child(
-                v_flex()
-                    .id("cockpit-chat-lines")
-                    .flex_1()
-                    .min_h_0()
-                    .gap_1()
-                    .when(surface::vertical_scrollbar_owned(companion_scroll), |col| {
-                        col.overflow_y_scroll()
-                    })
-                    .children(lines.into_iter().filter(|line| !line.deleted).map(|line| {
-                        if is_call_chat_system_event(&line) {
-                            return h_flex()
-                                .items_center()
-                                .gap_2()
-                                .py_1()
-                                .child(div().flex_1().h(px(1.)).bg(border_subtle))
-                                .child(
-                                    div()
-                                        .text_size(px(11.))
-                                        .text_color(muted_text)
-                                        .child(line.body),
-                                )
-                                .child(div().flex_1().h(px(1.)).bg(border_subtle))
-                                .into_any_element();
-                        }
-
-                        let side = if line.from_self {
-                            surface::MessageSide::Own
-                        } else {
-                            surface::MessageSide::Other
-                        };
-                        let row_paint = surface::pro_stream_message(side);
-                        let sender = line.sender_name.clone().filter(|_| !line.from_self);
-                        let body = crate::ui_calendar::transcript::transcript_line(
-                            line.deleted,
-                            line.edited,
-                            &line.body,
+            .children(typing_note)
+            .into_any_element();
+        let line_els: Vec<AnyElement> = lines
+            .into_iter()
+            .filter(|line| !line.deleted)
+            .map(|line| {
+                if is_call_chat_system_event(&line) {
+                    return h_flex()
+                        .items_center()
+                        .gap_2()
+                        .py_1()
+                        .child(div().flex_1().h(px(1.)).bg(border_subtle))
+                        .child(
+                            div()
+                                .text_size(px(11.))
+                                .text_color(muted_text)
+                                .child(line.body),
                         )
-                        .unwrap_or_default();
+                        .child(div().flex_1().h(px(1.)).bg(border_subtle))
+                        .into_any_element();
+                }
 
-                        div()
-                            .px_2()
-                            .py_1()
-                            .rounded_sm()
-                            .text_sm()
-                            .when_some(row_paint.background, |el, bg| el.bg(surface_rgba(bg)))
-                            .when_some(row_paint.accent_bar_color, |el, bar| {
-                                el.border_l(px(f32::from(row_paint.accent_bar_width_px)))
-                                    .border_color(surface_rgba(bar))
-                            })
-                            .text_color(surface_rgba(row_paint.body_color))
-                            .children(sender.map(|name| {
-                                div()
-                                    .text_xs()
-                                    .font_weight(FontWeight::SEMIBOLD)
-                                    .text_color(muted_text)
-                                    .child(name)
-                            }))
-                            .child(body)
-                            .into_any_element()
-                    })),
-            )
-            .child(if let Some(conv_id) = conv_id {
-                h_flex()
-                    .id("cockpit-chat-composer")
-                    .items_center()
-                    .gap_1p5()
+                let side = if line.from_self {
+                    surface::MessageSide::Own
+                } else {
+                    surface::MessageSide::Other
+                };
+                let row_paint = surface::pro_stream_message(side);
+                let sender = line.sender_name.clone().filter(|_| !line.from_self);
+                let body = crate::ui_calendar::transcript::transcript_line(
+                    line.deleted,
+                    line.edited,
+                    &line.body,
+                )
+                .unwrap_or_default();
+
+                div()
                     .px_2()
                     .py_1()
-                    .rounded_md()
-                    .bg(input_bg)
-                    .border_1()
-                    .border_color(border_default)
-                    .child(
+                    .rounded_sm()
+                    .text_sm()
+                    .when_some(row_paint.background, |el, bg| el.bg(surface_rgba(bg)))
+                    .when_some(row_paint.accent_bar_color, |el, bar| {
+                        el.border_l(px(f32::from(row_paint.accent_bar_width_px)))
+                            .border_color(surface_rgba(bar))
+                    })
+                    .text_color(surface_rgba(row_paint.body_color))
+                    .children(sender.map(|name| {
                         div()
-                            .flex_1()
-                            .min_w_0()
-                            .child(Textarea::new(&self.call_chat_draft).appearance(false)),
-                    )
-                    .child(
-                        div()
-                            .id("cockpit-chat-send")
-                            .flex()
-                            .flex_none()
-                            .items_center()
-                            .justify_center()
-                            .size(px(26.))
-                            .rounded(px(6.))
-                            .bg(champagne)
-                            .cursor_pointer()
-                            .hover(move |s| s.bg(champagne_hover))
-                            .tooltip(move |window, cx| {
-                                gpui_kit::component::tooltip::Tooltip::new(send_tooltip)
-                                    .build(window, cx)
-                            })
-                            .on_click(cx.listener(move |this, _, window, cx| {
-                                let Some(text) = composer_text_on_enter(
-                                    false,
-                                    &this.call_chat_draft.read(cx).value(),
-                                ) else {
-                                    return;
-                                };
-                                if this.hub.send_call_chat_text(&text).is_ok() {
-                                    this.call_chat_draft.update(cx, |input, cx| {
-                                        input.set_value("", window, cx);
-                                    });
-                                }
-                                let _ = this.hub.set_open_typing(&conv_id, false);
-                                cx.notify();
-                            }))
-                            .child(
-                                svg()
-                                    .path(surface::LucideIcon::Send.asset_path())
-                                    .size(px(13.))
-                                    .text_color(on_champagne),
-                            ),
-                    )
+                            .text_xs()
+                            .font_weight(FontWeight::SEMIBOLD)
+                            .text_color(muted_text)
+                            .child(name)
+                    }))
+                    .child(body)
                     .into_any_element()
-            } else {
-                Self::shell_text(
-                    meta,
-                    match self.hub.interface_language() {
-                        InterfaceLanguage::German => "Keine Chat-Conversation für diesen Call.",
-                        InterfaceLanguage::English => "No chat Conversation for this Call.",
-                    },
-                )
             })
+            .collect();
+        let composer = if let Some(conv_id) = conv_id {
+            h_flex()
+                .id("cockpit-chat-composer")
+                .items_center()
+                .gap_1p5()
+                .px_2()
+                .py_1()
+                .rounded_md()
+                .bg(input_bg)
+                .border_1()
+                .border_color(border_default)
+                .child(
+                    div()
+                        .flex_1()
+                        .min_w_0()
+                        .child(Textarea::new(&self.call_chat_draft).appearance(false)),
+                )
+                .child(
+                    div()
+                        .id("cockpit-chat-send")
+                        .flex()
+                        .flex_none()
+                        .items_center()
+                        .justify_center()
+                        .size(px(26.))
+                        .rounded(px(6.))
+                        .bg(champagne)
+                        .cursor_pointer()
+                        .hover(move |s| s.bg(champagne_hover))
+                        .tooltip(move |window, cx| {
+                            gpui_kit::component::tooltip::Tooltip::new(send_tooltip)
+                                .build(window, cx)
+                        })
+                        .on_click(cx.listener(move |this, _, window, cx| {
+                            let Some(text) = composer_text_on_enter(
+                                false,
+                                &this.call_chat_draft.read(cx).value(),
+                            ) else {
+                                return;
+                            };
+                            if this.hub.send_call_chat_text(&text).is_ok() {
+                                this.call_chat_draft.update(cx, |input, cx| {
+                                    input.set_value("", window, cx);
+                                });
+                            }
+                            let _ = this.hub.set_open_typing(&conv_id, false);
+                            cx.notify();
+                        }))
+                        .child(
+                            svg()
+                                .path(surface::LucideIcon::Send.asset_path())
+                                .size(px(13.))
+                                .text_color(on_champagne),
+                        ),
+                )
+                .into_any_element()
+        } else {
+            Self::shell_text(
+                meta,
+                match self.hub.interface_language() {
+                    InterfaceLanguage::German => "Keine Chat-Conversation für diesen Call.",
+                    InterfaceLanguage::English => "No chat Conversation for this Call.",
+                },
+            )
+            .into_any_element()
+        };
+        let scroll = self.cockpit_ui.chat_scroll(line_els.len());
+        super::chat_column::cockpit_chat_column(notes, line_els, &scroll, composer)
     }
 
     fn render_cockpit_participant_chips(

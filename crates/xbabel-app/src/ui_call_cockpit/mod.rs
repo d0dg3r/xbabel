@@ -1,9 +1,12 @@
+mod chat_column;
 pub(crate) mod dial;
 pub(crate) mod jitsi_wait;
 mod media;
 mod share_frame;
 mod tile_marks;
 mod widgets;
+
+pub(crate) use chat_column::CockpitUiState;
 
 use super::*;
 use controller::{CockpitParticipantChip, CockpitWidgetPanel, CockpitWidgetPill};

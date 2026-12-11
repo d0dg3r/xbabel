@@ -620,7 +620,7 @@ impl XbabelHubView {
         self.share_picker_open = popovers.share_open;
         self.call_people_popover_open = popovers.people_open;
         if action == CallDockAction::HangUp {
-            self.camera_strip_collapsed = false;
+            self.cockpit_ui.camera_strip_collapsed = false;
         }
         if sync_pictures {
             self.sync_call_pictures(cx);

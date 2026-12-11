@@ -51,7 +51,10 @@ mod tests {
 
         let shown = shared_screen_image_bounds(stage, size(DevicePixels(1920), DevicePixels(1080)));
 
-        assert_eq!(shown, Bounds::new(point(px(10.), px(50.)), size(px(1600.), px(900.))));
+        assert_eq!(
+            shown,
+            Bounds::new(point(px(10.), px(50.)), size(px(1600.), px(900.)))
+        );
     }
 
     #[test]
@@ -60,6 +63,9 @@ mod tests {
 
         let shown = shared_screen_image_bounds(stage, size(DevicePixels(1280), DevicePixels(720)));
 
-        assert_eq!(shown, Bounds::new(point(px(400.), px(40.)), size(px(800.), px(450.))));
+        assert_eq!(
+            shown,
+            Bounds::new(point(px(400.), px(40.)), size(px(800.), px(450.)))
+        );
     }
 }
