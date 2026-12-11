@@ -59,7 +59,9 @@ const CALL_LINK_NAMES: [&str; 5] = [
     "redirection",
     "end",
 ];
-const AUDIO_MODALITIES: [&str; 1] = ["Audio"];
+/// What the Teams web client puts in every media answer. Without `ScreenViewer`
+/// the mixer accepts a screen source request but forwards no screen video.
+const ANSWER_MODALITIES: [&str; 2] = ["Audio", "ScreenViewer"];
 pub(crate) const MEETING_MESSAGE_ID: &str = "0";
 const RAISE_HANDS: &str = "raiseHands";
 const CANCEL_CODE: i64 = 487;
@@ -1373,7 +1375,7 @@ pub fn escalation_answer_body(
 ) -> Value {
     json!({
         "mediaAnswer": {
-            "callModalities": AUDIO_MODALITIES,
+            "callModalities": ANSWER_MODALITIES,
             "sender": from.wire(),
             "links": {"mediaAcknowledgement": callbacks.call("mediaAcknowledgement")},
             "clientContentForMediaController": media_controller_links(callbacks),
@@ -2158,6 +2160,15 @@ mod tests {
                 .as_str()
                 .unwrap()
                 .ends_with("/call/mediaAcknowledgement/")
+        );
+    }
+
+    #[test]
+    fn an_escalation_answer_says_it_views_screen_shares() {
+        let answer = escalation_answer_body(&from(), &callbacks(), "v=0\r\n", "AB");
+        assert_eq!(
+            answer["mediaAnswer"]["callModalities"],
+            json!(["Audio", "ScreenViewer"])
         );
     }
 
