@@ -165,6 +165,7 @@ impl HubController {
                 .or_default(),
             sent_line,
         );
+        self.note_read_receipts_stale(target_id);
         self.chat_error = None;
         Ok(())
     }

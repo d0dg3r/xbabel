@@ -25,6 +25,7 @@ use xbabel_core::{
 
 pub(crate) mod org_directory;
 mod org_history;
+use org_history::FinishedReceipts;
 mod org_listing;
 mod org_message;
 mod org_message_io;
@@ -1248,19 +1249,14 @@ impl ChatProvider for TeamsOrgLibraryChat {
     }
 
     fn read_receipts(&self, conversation_id: &str) -> Result<Vec<ReadReceipt>, ProviderError> {
-        if let Some(paging) = &self.paging {
-            let transport = paging.transport.clone();
-            let region = paging.region.clone();
-            let conversation_id = conversation_id.to_owned();
-            return run_on_runtime(&paging.runtime, move || async move {
-                org_read_receipts(transport, &conversation_id, &region).await
-            });
-        }
-        Ok(self
-            .read_receipts
-            .iter()
-            .filter(|receipt| receipt.conversation_or_channel_id == conversation_id)
-            .cloned()
-            .collect())
+        self.fetch_read_receipts(conversation_id)
+    }
+
+    fn begin_background_read_receipts(&self, conversation_id: &str) -> bool {
+        self.begin_receipts_load(conversation_id)
+    }
+
+    fn take_background_read_receipts(&self) -> Option<FinishedReceipts> {
+        self.take_receipts_load()
     }
 }

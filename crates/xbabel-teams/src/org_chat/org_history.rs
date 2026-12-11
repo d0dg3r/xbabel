@@ -1,15 +1,20 @@
 //! Org **Conversation** history over chatsvc: the latest page and the next older page, read on
 //! the caller, and the latest page loaded off the caller for the in-call chat
-//! (call-frame-budget 07), which the **Hub** tick takes.
+//! (call-frame-budget 07), which the **Hub** tick takes. Read receipts load the same way
+//! (call-frame-budget 08).
 
 use super::*;
 
 /// One finished background load: the **Conversation** id and its latest lines or the error.
 type FinishedHistory = (String, Result<Vec<ChatLine>, String>);
 
+/// One finished background receipt load, as the **Hub** takes it.
+pub(super) type FinishedReceipts = (String, Result<Vec<ReadReceipt>, ProviderError>);
+
 #[derive(Debug, Default)]
 pub(super) struct OrgBackgroundHistory {
     result: Mutex<Vec<FinishedHistory>>,
+    receipts: Mutex<Vec<FinishedReceipts>>,
 }
 
 impl TeamsOrgLibraryChat {
@@ -105,5 +110,64 @@ impl TeamsOrgLibraryChat {
             .expect("Org-History")
             .pop()
             .map(|(id, loaded)| (id, loaded.map_err(ProviderError::new)))
+    }
+
+    /// Read receipts of `conversation_id`: chatsvc consumption horizons, blocking the caller,
+    /// or the snapshot this provider was built with.
+    pub(super) fn fetch_read_receipts(
+        &self,
+        conversation_id: &str,
+    ) -> Result<Vec<ReadReceipt>, ProviderError> {
+        if let Some(paging) = &self.paging {
+            let transport = paging.transport.clone();
+            let region = paging.region.clone();
+            let conversation_id = conversation_id.to_owned();
+            return run_on_runtime(&paging.runtime, move || async move {
+                org_read_receipts(transport, &conversation_id, &region).await
+            });
+        }
+        Ok(self
+            .read_receipts
+            .iter()
+            .filter(|receipt| receipt.conversation_or_channel_id == conversation_id)
+            .cloned()
+            .collect())
+    }
+
+    /// Start reading the receipts of `conversation_id` on a worker thread.
+    /// A snapshot without chatsvc finishes at once.
+    pub(super) fn begin_receipts_load(&self, conversation_id: &str) -> bool {
+        let Some(paging) = &self.paging else {
+            let loaded = self.fetch_read_receipts(conversation_id);
+            self.background_history
+                .receipts
+                .lock()
+                .expect("Org-Receipts")
+                .push((conversation_id.to_owned(), loaded));
+            return true;
+        };
+        let transport = paging.transport.clone();
+        let region = paging.region.clone();
+        let runtime = paging.runtime.clone();
+        let conversation_id = conversation_id.to_owned();
+        let background = Arc::clone(&self.background_history);
+        std::thread::spawn(move || {
+            let loaded = runtime.block_on(org_read_receipts(transport, &conversation_id, &region));
+            background
+                .receipts
+                .lock()
+                .expect("Org-Receipts")
+                .push((conversation_id, loaded));
+        });
+        true
+    }
+
+    /// One finished background receipt load, if any.
+    pub(super) fn take_receipts_load(&self) -> Option<FinishedReceipts> {
+        self.background_history
+            .receipts
+            .lock()
+            .expect("Org-Receipts")
+            .pop()
     }
 }

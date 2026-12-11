@@ -425,6 +425,19 @@ pub trait ChatProvider {
         Err(ProviderError::unsupported("read_receipts"))
     }
 
+    /// Start loading the read receipts of `conversation_id` off the caller.
+    /// `false` means no background load: the Hub reads them once on the caller.
+    fn begin_background_read_receipts(&self, _conversation_id: &str) -> bool {
+        false
+    }
+
+    /// One finished background receipt load, with its Conversation id, if it is ready.
+    fn take_background_read_receipts(
+        &self,
+    ) -> Option<(String, Result<Vec<ReadReceipt>, ProviderError>)> {
+        None
+    }
+
     /// Time a send as a **ScheduledMessage** on a **Conversation** or **Channel**.
     /// Teams holds the clock. Defaults to Unsupported.
     fn create_scheduled_message(

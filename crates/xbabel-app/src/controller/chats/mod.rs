@@ -487,10 +487,12 @@ mod directory;
 mod hub_tray;
 mod jitsi_meeting_chat;
 mod open_conversation;
+mod open_read_receipts;
 mod open_send;
 mod status_error;
 
 pub(crate) use call_chat_history::CallChatHistory;
+pub(crate) use open_read_receipts::OpenReadReceipts;
 pub use status_error::StatusErrorKind;
 pub(super) use status_error::StatusErrorOrigin;
 pub(in crate::controller) use status_error::provider_plain_name;
