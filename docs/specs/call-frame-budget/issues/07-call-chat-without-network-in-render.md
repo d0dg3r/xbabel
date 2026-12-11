@@ -23,7 +23,7 @@ See [spec](../spec.md) and the attribution in [02](02-attribute-the-cost.md).
 - [x] `HubController` test: a live message for the **Call**'s **Conversation** appears in `call_chat_lines` without a new fetch.
 - [x] No render-time caller of `open_stream`, `latest_messages` or `older_messages` is left in UI code. Each remaining caller is named under `## Comments` with why it is not per frame.
 - [ ] `./scripts/dev/frame-budget.sh --call 3 3` stays inside the budget, as in ticket 01.
-- [ ] **Manual:** during a real Teams Org **Call** with video, draw p50 in Calls is below 16 ms (it was 105–190 ms). Measured with `ZED_MEASUREMENTS` and noted under `## Comments` with date.
+- [x] **Manual:** during a real Teams Org **Call** with video, draw p50 in Calls is below 16 ms (it was 105–190 ms). Measured with `ZED_MEASUREMENTS` and noted under `## Comments` with date.
 
 ## Comments
 
@@ -40,3 +40,12 @@ See [spec](../spec.md) and the attribution in [02](02-attribute-the-cost.md).
     - `call_chat_history.rs`: the fallback read, once per **Call** **Conversation**, on the tick.
   - **Found, not fixed here: Chats reads receipts over the network on every render.** `ui_calendar/chat_thread.rs` calls `HubController::open_read_receipts` in render. Teams Org `read_receipts` is a blocking `run_on_runtime` chatsvc fetch, the same shape as the cause in ticket 02. With video pictures repainting the **Hub** many times a second, that is the likely cause of the slow Chats during the **Call**. It needs its own ticket (receipts loaded off the UI side and kept in **Hub** state). `open_typing_hints`, also called in render (Chats and the cockpit), reads only memory for Teams Org and fails at once for Teams Personal.
   - **Left open:** `frame-budget.sh --call 3 3` starts the app on the owner's live desktop, so the agent did not run it; the coordinator runs it. The manual box needs a real Teams Org **Call**.
+- 2026-12-11: **Manual, real Teams Org Call** (owner's desktop, dev profile, `feat/public-launch` at c6d301262, so with 07 and 08). A meeting was opened from the **Hub** and joined from a phone with the camera on; the owner went through Calls, then Chats with an open **Conversation**, then back to Calls. Draw times were measured with `ZED_MEASUREMENTS` in 20 s buckets during the **Call**:
+  - draw p50 5.8–7.7 ms, p95 6.9–8.9 ms, slowest frame 20 ms;
+  - before the fix it was p50 105–190 ms, p95 130–210 ms, slowest 278 ms.
+
+  The owner saw the video and judged the **Call** good.
+  - **Observed, not yet explained:**
+    - Only 2–6 frames per second were drawn, with gaps up to 4.3 s.
+    - chatsvc answered `HTTP 429 Throttled (10 per minute)` twice during the **Call**. Whether the new background loads add to it is not measured.
+  - `frame-budget.sh --call 3 3` was still not run after the fix.

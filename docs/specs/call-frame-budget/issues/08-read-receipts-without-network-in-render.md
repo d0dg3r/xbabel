@@ -21,7 +21,7 @@ See [spec](../spec.md).
 - [x] `HubController` test: opening a **Conversation** starts exactly one background receipt load; the finished load shows in `open_read_receipts` after a tick, with one repaint.
 - [x] `HubController` test: a new message in the open **Conversation** starts one new receipt load.
 - [x] No render-time caller of `read_receipts` is left in UI code.
-- [ ] **Manual:** during a real Teams Org **Call** with video, draw p50 in Chats with an open **Conversation** is below 16 ms. Noted under `## Comments` with date.
+- [x] **Manual:** during a real Teams Org **Call** with video, draw p50 in Chats with an open **Conversation** is below 16 ms. Noted under `## Comments` with date.
 
 ## Comments
 
@@ -35,3 +35,4 @@ See [spec](../spec.md).
     - `xbabel-teams/tests/org_edit_delete_typing_receipts.rs` `org_read_receipts_load_off_the_caller`: Teams Org begins on a worker and the tick takes the horizons (red: begin returned `false`).
   - **UI.** `ui_calendar/chat_thread.rs` still calls `open_read_receipts`, which now reads only **Hub** state. No UI code reaches `read_receipts`.
   - **Left open:** the manual box needs a real Teams Org **Call**; the agent did not start the app.
+- 2026-12-11: **Manual, real Teams Org Call**, the same measurement as in [07](07-call-chat-without-network-in-render.md). Chats with an open **Conversation** was part of the run, and draw p50 stayed at 5.8–7.7 ms in every 20 s bucket of the **Call**, against 100–190 ms before. The buckets do not separate Chats from Calls, so the Chats figure is not measured on its own.
