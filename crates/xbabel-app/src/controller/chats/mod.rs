@@ -477,6 +477,7 @@ impl PresenceChoiceRound {
 }
 
 mod archive_walk;
+mod call_chat_history;
 mod call_from_chat;
 mod call_media;
 mod chat_list;
@@ -489,6 +490,7 @@ mod open_conversation;
 mod open_send;
 mod status_error;
 
+pub(crate) use call_chat_history::CallChatHistory;
 pub use status_error::StatusErrorKind;
 pub(super) use status_error::StatusErrorOrigin;
 pub(in crate::controller) use status_error::provider_plain_name;

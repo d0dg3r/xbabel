@@ -319,6 +319,8 @@ pub struct HubController {
     status_error_origin: chats::StatusErrorOrigin,
     open_thread: Option<OpenThread>,
     live_conversation_lines: HashMap<String, Vec<ChatLine>>,
+    /// The first load of the latest messages of the **Call**'s **Conversation**.
+    call_chat_history: chats::CallChatHistory,
     /// The **MeetingChat** of the live Jitsi **Call**; in memory only, never stored.
     jitsi_meeting_chat: Option<ConversationSummary>,
     /// Numbers each Jitsi **Call**'s **MeetingChat**, so a new **Call** never shows old lines.
@@ -707,6 +709,7 @@ impl HubController {
             status_error_origin: chats::StatusErrorOrigin::default(),
             open_thread: None,
             live_conversation_lines: HashMap::new(),
+            call_chat_history: chats::CallChatHistory::default(),
             jitsi_meeting_chat: None,
             jitsi_chat_seq: 0,
             live_typing_hints: HashMap::new(),

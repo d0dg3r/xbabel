@@ -221,6 +221,19 @@ pub trait ChatProvider {
         Err(ProviderError::unsupported("older_messages"))
     }
 
+    /// Start loading the latest messages of `conversation_id` off the caller.
+    /// `false` means no background load: the Hub reads them once on the caller.
+    fn begin_background_latest_messages(&self, _conversation_id: &str) -> bool {
+        false
+    }
+
+    /// One finished background load of latest messages, with its Conversation id, if it is ready.
+    fn take_background_latest_messages(
+        &self,
+    ) -> Option<(String, Result<Vec<ChatLine>, ProviderError>)> {
+        None
+    }
+
     /// Messages on the open Conversation or Channel, without a page number.
     /// Older lines this provider already holds come first.
     /// A provider with no older lines keeps the newest lines.

@@ -209,15 +209,7 @@ impl HubController {
         let Some(conversation_id) = self.call.active_call_conversation_id.as_deref() else {
             return Vec::new();
         };
-        let mut lines = self
-            .conversation_for(conversation_id)
-            .and_then(|chat| {
-                self.chat_providers
-                    .iter()
-                    .find(|provider| provider.account_id() == &chat.account_id)
-            })
-            .and_then(|provider| provider.open_stream(conversation_id).ok())
-            .unwrap_or_default();
+        let mut lines = self.call_chat_history.lines.clone();
         if let Some(extra) = self.live_conversation_lines.get(conversation_id) {
             for line in extra {
                 upsert_chat_line(&mut lines, line.clone());

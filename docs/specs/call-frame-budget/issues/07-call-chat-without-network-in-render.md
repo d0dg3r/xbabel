@@ -16,11 +16,27 @@ See [spec](../spec.md) and the attribution in [02](02-attribute-the-cost.md).
 
 **Touches:** `crates/xbabel-app/src/controller/chats/conversation_actions.rs`, `crates/xbabel-app/src/controller/chats/` (the module that loads a **Conversation**'s history), `crates/xbabel-app/src/ui_call_cockpit/widgets.rs`
 
-**Status:** ready-for-agent
+**Status:** ready-for-human
 
-- [ ] `HubController` test: with an active **Call** whose **Conversation** is known, calling `call_chat_lines` many times makes no **ChatProvider** call. Use a counting test **ChatProvider**.
-- [ ] `HubController` test: when the **Call**'s **Conversation** becomes known, its latest messages are requested exactly once, through the non-blocking load path, and appear in `call_chat_lines` once the load completes.
-- [ ] `HubController` test: a live message for the **Call**'s **Conversation** appears in `call_chat_lines` without a new fetch.
-- [ ] No render-time caller of `open_stream`, `latest_messages` or `older_messages` is left in UI code. Each remaining caller is named under `## Comments` with why it is not per frame.
+- [x] `HubController` test: with an active **Call** whose **Conversation** is known, calling `call_chat_lines` many times makes no **ChatProvider** call. Use a counting test **ChatProvider**.
+- [x] `HubController` test: when the **Call**'s **Conversation** becomes known, its latest messages are requested exactly once, through the non-blocking load path, and appear in `call_chat_lines` once the load completes.
+- [x] `HubController` test: a live message for the **Call**'s **Conversation** appears in `call_chat_lines` without a new fetch.
+- [x] No render-time caller of `open_stream`, `latest_messages` or `older_messages` is left in UI code. Each remaining caller is named under `## Comments` with why it is not per frame.
 - [ ] `./scripts/dev/frame-budget.sh --call 3 3` stays inside the budget, as in ticket 01.
 - [ ] **Manual:** during a real Teams Org **Call** with video, draw p50 in Calls is below 16 ms (it was 105–190 ms). Measured with `ZED_MEASUREMENTS` and noted under `## Comments` with date.
+
+## Comments
+
+- 2026-12-11: Implemented on `ticket-call-frame-budget-07`.
+  - **Render reads only Hub state.** `call_chat_lines` starts from the stored first load (`controller/chats/call_chat_history.rs`), then live lines, then an open **Conversation** of the same id. It calls no **ChatProvider**.
+  - **First load.** No existing path loads an opened **Conversation**'s history off the UI side: `open_conversation` reads `open_stream` on the caller, once per click. So the first load reuses the begin/take pattern of the background inbox refresh and the direct presence lookup: two new `ChatProvider` methods, `begin_background_latest_messages` (default `false`) and `take_background_latest_messages` (default `None`). The one-second tick calls `HubController::poll_call_chat_history` (`hub_tick.rs`). Once the **Call**'s **Conversation** is listed, it starts one load. On a later tick it takes the finished load and repaints once. While the load is pending, nothing asks for a repaint. A **ChatProvider** without a background load (fixtures, Teams Personal for now) is read once on the tick, never per frame. Teams Org loads on a background worker (`org_chat/org_history.rs`). The chatsvc history reads moved there too, and `org_chat/mod.rs` shrank from 1279 to 1266 lines.
+  - **Tests** (`controller/chats/tests/call_chat_history.rs`, each red first): 30 renders make 0 **ChatProvider** reads (red: 60); three ticks start exactly one background load and read nothing on the caller; the finished Teams Org load shows in the in-call chat (red: empty); a live message shows without a fetch (red against the old fetching `call_chat_lines`: 2 reads); a **ChatProvider** without a background load is read once on the tick; the first load waits until the **Call**'s **Conversation** is listed.
+  - **Other callers of `open_stream`, `latest_messages` and `older_messages` in the app.** None runs per frame:
+    - `open_conversation.rs` `open_conversation_unread`: once per open (click, palette, Today, Drafts).
+    - `open_conversation.rs` `load_older_open_lines`: «Weitere laden» only, and no UI caller today.
+    - `conversation_actions.rs` `refresh_open_thread_lines`: after an edit or a soft delete.
+    - `open_send.rs`: after a send to a **Channel**.
+    - `screenshot_fixture/mod.rs`: once, when a named screen state is applied.
+    - `call_chat_history.rs`: the fallback read, once per **Call** **Conversation**, on the tick.
+  - **Found, not fixed here: Chats reads receipts over the network on every render.** `ui_calendar/chat_thread.rs` calls `HubController::open_read_receipts` in render. Teams Org `read_receipts` is a blocking `run_on_runtime` chatsvc fetch, the same shape as the cause in ticket 02. With video pictures repainting the **Hub** many times a second, that is the likely cause of the slow Chats during the **Call**. It needs its own ticket (receipts loaded off the UI side and kept in **Hub** state). `open_typing_hints`, also called in render (Chats and the cockpit), reads only memory for Teams Org and fails at once for Teams Personal.
+  - **Left open:** `frame-budget.sh --call 3 3` starts the app on the owner's live desktop, so the agent did not run it; the coordinator runs it. The manual box needs a real Teams Org **Call**.

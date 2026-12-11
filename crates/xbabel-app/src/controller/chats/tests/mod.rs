@@ -746,6 +746,7 @@ fn channel_summary(account_id: &AccountId, id: &str, unread_count: u32) -> Chann
 }
 
 mod archive_walk;
+mod call_chat_history;
 mod call_media;
 mod call_media_2;
 mod chat_list;
