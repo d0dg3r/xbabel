@@ -1,7 +1,8 @@
 //! Month grid geometry: the weeks a month touches, Monday first, and the items per cell.
 //! Pure functions: the anchor date comes from the Hub, no clock is read here.
 
-use chrono::{DateTime, Datelike, Duration, NaiveDate, NaiveTime, Weekday};
+use super::calendar_span::{event_days, first_fit_slot_rows};
+use chrono::{Datelike, Duration, NaiveDate, Weekday};
 use chrono_tz::Tz;
 use xbabel_core::UnifiedEvent;
 
@@ -138,28 +139,17 @@ fn week_layout(
             &b.0.id,
         ))
     });
-    let mut rows: Vec<Vec<(usize, usize)>> = Vec::new();
-    let mut packed = Vec::new();
-    for (event, first_column, last_column) in placed {
-        let slot_row = rows
-            .iter()
-            .position(|taken| {
-                taken
-                    .iter()
-                    .all(|(from, to)| last_column < *from || first_column > *to)
-            })
-            .unwrap_or(rows.len());
-        if slot_row == rows.len() {
-            rows.push(Vec::new());
-        }
-        rows[slot_row].push((first_column, last_column));
-        packed.push(MonthItem {
+    let columns: Vec<(usize, usize)> = placed.iter().map(|(_, from, to)| (*from, *to)).collect();
+    let packed: Vec<MonthItem> = placed
+        .into_iter()
+        .zip(first_fit_slot_rows(&columns))
+        .map(|((event, first_column, last_column), slot_row)| MonthItem {
             event_id: event.id.clone(),
             first_column,
             last_column,
             slot_row,
-        });
-    }
+        })
+        .collect();
     // A full day keeps its last slot for «+N more»; a bar shows only where every day has room.
     let mut per_day = [0usize; 7];
     for item in &packed {
@@ -194,30 +184,4 @@ fn week_layout(
         items,
         more_per_day,
     }
-}
-
-/// First day and the day after the last day an event covers in `zone`.
-/// A timed event that ends at local midnight does not touch the next day.
-fn event_days(event: &UnifiedEvent, zone: Tz) -> Option<(NaiveDate, NaiveDate)> {
-    if let Some(flagged) = event.all_day_date.as_deref() {
-        let first = NaiveDate::parse_from_str(flagged, "%Y-%m-%d").ok()?;
-        let after_last = event
-            .all_day_end_date
-            .as_deref()
-            .and_then(|d| NaiveDate::parse_from_str(d, "%Y-%m-%d").ok())
-            .filter(|end| *end > first)
-            .unwrap_or(first + Duration::days(1));
-        return Some((first, after_last));
-    }
-    let wall = |secs: i64| {
-        DateTime::from_timestamp(secs, 0).map(|dt| dt.with_timezone(&zone).naive_local())
-    };
-    let start = wall(event.start_epoch_secs)?;
-    let end = wall(event.end_epoch_secs.max(event.start_epoch_secs))?;
-    let after_last = if end > start && end.time() == NaiveTime::MIN {
-        end.date()
-    } else {
-        end.date() + Duration::days(1)
-    };
-    Some((start.date(), after_last))
 }

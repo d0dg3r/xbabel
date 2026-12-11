@@ -1,6 +1,7 @@
 mod avatar;
 mod calendar;
 mod calendar_month;
+mod calendar_span;
 mod calendar_time_grid;
 mod calls;
 mod chrome;

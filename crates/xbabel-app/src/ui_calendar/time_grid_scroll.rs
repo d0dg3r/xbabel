@@ -35,8 +35,8 @@ impl TimeGridScrolls {
 /// Render only borrows the view, so the bookkeeping sits in cells.
 pub(crate) struct TimeGridScroll {
     pub(crate) handle: ScrollHandle,
-    /// The Hub's time grid opening this scroll last went to the opening offset for.
-    opened_for: Cell<Option<u64>>,
+    /// The opening, viewport height and offset this scroll last went to.
+    opened: Cell<Option<surface::TimeGridOpened>>,
     waiting_for_layout: Cell<bool>,
 }
 
@@ -44,7 +44,7 @@ impl Default for TimeGridScroll {
     fn default() -> Self {
         Self {
             handle: ScrollHandle::new(),
-            opened_for: Cell::new(None),
+            opened: Cell::new(None),
             waiting_for_layout: Cell::new(false),
         }
     }
@@ -53,7 +53,8 @@ impl Default for TimeGridScroll {
 impl TimeGridScroll {
     /// Scrolls to the opening offset once per new opening; paging keeps the opening, so the
     /// position stays. The viewport height is known only after the first layout, so the
-    /// first frame asks for one more render.
+    /// first frame asks for one more render. While the window settles (or resizes) and nobody
+    /// scrolled, the scroll follows the opening offset of the new height.
     pub(crate) fn open(
         &self,
         opening: u64,
@@ -61,18 +62,24 @@ impl TimeGridScroll {
         opening_offset_px: f32,
         cx: &mut Context<XbabelHubView>,
     ) {
-        if self.opened_for.get() == Some(opening) {
-            return;
-        }
         if viewport_px <= 0.0 {
             if !self.waiting_for_layout.replace(true) {
                 cx.notify();
             }
             return;
         }
-        self.handle
-            .set_offset(point(px(0.), px(-opening_offset_px)));
-        self.opened_for.set(Some(opening));
         self.waiting_for_layout.set(false);
+        let frame = surface::TimeGridScrollFrame {
+            opening,
+            viewport_px,
+            opening_offset_px,
+            scrolled_px: -f32::from(self.handle.offset().y),
+            max_scroll_px: f32::from(self.handle.max_offset().y),
+        };
+        let Some(next) = surface::time_grid_scroll_to(self.opened.get(), &frame) else {
+            return;
+        };
+        self.handle.set_offset(point(px(0.), px(-next.offset_px)));
+        self.opened.set(Some(next));
     }
 }

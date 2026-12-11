@@ -201,7 +201,7 @@ impl HubController {
             .collect();
 
         let account_contexts = self.account_context_map();
-        let disabled_sources = self.disabled_source_set();
+        let out_of_view_sources = self.out_of_view_source_set();
         let known_sources = self.known_source_set();
 
         let mut event_candidates: Vec<UnifiedEvent> = if trimmed.is_empty() {
@@ -214,7 +214,7 @@ impl HubController {
                     self.event_visible_with_lookup(
                         ev,
                         &account_contexts,
-                        &disabled_sources,
+                        &out_of_view_sources,
                         &known_sources,
                     )
                 })
@@ -229,7 +229,7 @@ impl HubController {
                         self.event_visible_with_lookup(
                             ev,
                             &account_contexts,
-                            &disabled_sources,
+                            &out_of_view_sources,
                             &known_sources,
                         )
                     })
@@ -248,7 +248,7 @@ impl HubController {
                     self.event_visible_with_lookup(
                         ev,
                         &account_contexts,
-                        &disabled_sources,
+                        &out_of_view_sources,
                         &known_sources,
                     )
                 })
