@@ -97,13 +97,27 @@ fn media_stage_sections(vm: &controller::CallStageViewModel) -> Vec<MediaStageSe
             sections
         }
         controller::CallStageLayout::TileGrid => {
-            if !vm.remote_tiles.is_empty() {
+            let any_camera =
+                vm.self_view_pip.is_some() || vm.remote_tiles.iter().any(|tile| tile.has_video);
+            if !vm.remote_tiles.is_empty() && !any_camera {
+                // Without any camera, large tiles only frame avatars: a chip strip is enough.
+                vec![MediaStageSection::CompactCameraStrip]
+            } else if !vm.remote_tiles.is_empty() {
                 vec![MediaStageSection::CameraTileGrid]
             } else {
                 vec![MediaStageSection::EmptyHint]
             }
         }
     }
+}
+
+/// Whether the media stage takes the height left in the cockpit. A stage of only the compact
+/// strip is as tall as the strip; the widget below it gets the rest.
+/// Room the compact stage keeps below its strip for the floating control dock.
+const STAGE_DOCK_ROOM_PX: f32 = 76.;
+
+fn stage_fills_height(sections: &[MediaStageSection]) -> bool {
+    sections != [MediaStageSection::CompactCameraStrip]
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -348,6 +362,41 @@ mod tests {
             media_stage_sections(&idle_vm),
             vec![MediaStageSection::CameraTileGrid]
         );
+    }
+
+    #[test]
+    fn a_call_without_any_camera_shows_the_participants_as_a_compact_strip() {
+        let tile = controller::CallRemoteTile {
+            participant_id: "8:orgid:ada".into(),
+            display_name: "Ada Lovelace".into(),
+            image: None,
+            video_key: VideoKey::Participant("8:orgid:ada".into()),
+            has_video: false,
+            muted: None,
+            dominant_speaker: false,
+            reaction: None,
+        };
+        let audio_vm = controller::CallStageViewModel {
+            account_id: AccountId("teams-org".into()),
+            layout: controller::CallStageLayout::TileGrid,
+            remote_tiles: vec![tile],
+            shared_screen: None,
+            self_view_pip: None,
+        };
+
+        assert_eq!(
+            media_stage_sections(&audio_vm),
+            vec![MediaStageSection::CompactCameraStrip]
+        );
+    }
+
+    #[test]
+    fn a_stage_of_only_the_compact_strip_leaves_the_height_to_the_widgets() {
+        use super::stage_fills_height;
+
+        assert!(!stage_fills_height(&[
+            MediaStageSection::CompactCameraStrip
+        ]));
     }
 
     #[test]

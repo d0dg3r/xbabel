@@ -22,6 +22,7 @@ Bring the active **Call** cockpit to a cohesive **Obsidian Craft** (`#0A0C0F` / 
 - **Dock controls:** Mic + Audio/Noise split-button, Camera + Picker split-button, Screen-Share toggle with live dot, divider, red Hang-up.
 - **Slot controls:** Compact 3-icon schematic mini-dock segment (`bottom`, `right-top`, `right-bottom`) + `×` close, retaining full drag-and-drop on the header.
 - **Stage during share:** Smart camera strip (16:9 tiles when any remote camera is on; 36px participant chips when all remote cameras are off; collapsible) + floating top-left live-share pill.
+- **Stage without any camera (revised 2026-12-11):** With no camera on (no remote tile with video, no self view) and no shared screen, the stage shows the 36px participant chip strip instead of large monogram tiles. With a widget in the bottom slot, the stage is only as tall as the strip plus room for the control dock, and that widget takes the rest of the height. The shared screen starts at the stage's top edge.
 - **Widget bodies:** Pro-Stream chat + dimmed system events + framed icon composer; 1:1 calls hide redundant `Participant:` chips; `Kalender` and `Mails` use Lucide icons and clean empty states.
 
 ## Tickets

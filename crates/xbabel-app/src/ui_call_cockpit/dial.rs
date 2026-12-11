@@ -99,6 +99,12 @@ impl XbabelHubView {
     ) -> impl IntoElement {
         let view = self.hub.call_cockpit_view();
         let paints = self.chats_and_calls_paints();
+        // A compact stage only pays off when a widget below it can take the height.
+        let stage_fills = view.bottom.is_none()
+            || self
+                .hub
+                .call_stage_view_model()
+                .is_none_or(|vm| super::stage_fills_height(&super::media_stage_sections(&vm)));
 
         v_flex()
             .flex_1()
@@ -116,11 +122,18 @@ impl XbabelHubView {
                             .min_w_0()
                             .min_h_0()
                             .gap_2()
-                            .child(self.render_call_media_stage(&account_id, &paints, cx))
+                            .child(self.render_call_media_stage(
+                                &account_id,
+                                &paints,
+                                stage_fills,
+                                cx,
+                            ))
                             .when_some(view.bottom, |col, panel| {
                                 col.child(
                                     div()
-                                        .h(px(260.))
+                                        // Below a compact stage the widget takes the height.
+                                        .when(stage_fills, |slot| slot.h(px(260.)))
+                                        .when(!stage_fills, |slot| slot.flex_1())
                                         .min_h_0()
                                         .flex()
                                         .flex_col()

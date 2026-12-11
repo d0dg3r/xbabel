@@ -6,6 +6,7 @@ impl XbabelHubView {
         &self,
         account_id: &AccountId,
         paints: &[surface::ShellActionPaint],
+        fills_height: bool,
         cx: &mut Context<Self>,
     ) -> impl IntoElement {
         let now = std::time::Instant::now();
@@ -574,7 +575,9 @@ impl XbabelHubView {
         let mut stage = v_flex()
             .id("call-media-stage")
             .relative()
-            .flex_1()
+            .when(fills_height, |s| s.flex_1())
+            // A compact stage keeps room below the strip for the floating control dock.
+            .when(!fills_height, |s| s.flex_none().pb(px(STAGE_DOCK_ROOM_PX)))
             .min_h_0()
             .min_w_0()
             .when(!has_shared_screen, |s| s.p_4().gap_3())
