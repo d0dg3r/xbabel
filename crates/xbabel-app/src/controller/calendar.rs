@@ -644,7 +644,7 @@ fn event_on_civil_day(event: &UnifiedEvent, day: NaiveDate, zone: chrono_tz::Tz)
 impl HubController {
     pub fn visible_events(&self) -> Vec<&UnifiedEvent> {
         let account_contexts = self.account_context_map();
-        let disabled_sources = self.disabled_source_set();
+        let out_of_view_sources = self.out_of_view_source_set();
         let known_sources = self.known_source_set();
 
         self.cached_events
@@ -653,7 +653,7 @@ impl HubController {
                 self.event_visible_with_lookup(
                     ev,
                     &account_contexts,
-                    &disabled_sources,
+                    &out_of_view_sources,
                     &known_sources,
                 )
             })
@@ -668,7 +668,7 @@ impl HubController {
     }
     /// Sources whose events stay out of view: disabled in **Settings**, or hidden in the
     /// calendar's left column.
-    pub(crate) fn disabled_source_set(&self) -> HashSet<&str> {
+    pub(crate) fn out_of_view_source_set(&self) -> HashSet<&str> {
         self.config
             .calendar_sources
             .iter()
@@ -694,7 +694,7 @@ impl HubController {
         &self,
         ev: &UnifiedEvent,
         account_contexts: &HashMap<&AccountId, ContextKind>,
-        disabled_sources: &HashSet<&str>,
+        out_of_view_sources: &HashSet<&str>,
         known_sources: &HashSet<&str>,
     ) -> bool {
         if !ev.source_ids.is_empty()
@@ -705,7 +705,7 @@ impl HubController {
             && ev
                 .source_ids
                 .iter()
-                .all(|id| disabled_sources.contains(id.as_str()))
+                .all(|id| out_of_view_sources.contains(id.as_str()))
         {
             return false;
         }

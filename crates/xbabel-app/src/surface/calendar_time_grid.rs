@@ -1,7 +1,8 @@
 //! Time grid geometry for the day and week views.
 //! Pure functions: the Hub's time zone, its «now» and the text size factor come in as input.
 
-use chrono::{DateTime, Duration, NaiveDate, NaiveDateTime, Utc};
+use super::calendar_span::{event_days, first_fit_slot_rows, local_wall};
+use chrono::{DateTime, Duration, NaiveDate, Utc};
 use chrono_tz::Tz;
 use xbabel_calendar::layout::layout_day_events;
 use xbabel_core::{HubTextSize, UnifiedEvent};
@@ -135,7 +136,13 @@ pub fn time_grid(input: &TimeGridInput) -> TimeGrid {
             .collect();
         for (event, top, lasts, overlap_column, overlap_count) in overlap_columns(&pieces) {
             let shown = lasts.max(TIME_GRID_MIN_EVENT_MINUTES);
-            opening_minute = opening_minute.min(top.saturating_sub(TIME_GRID_EARLY_LEAD_MINUTES));
+            // A continuation part sits at 00:00 only because the event began the day before.
+            let starts_here = local_wall(event.start_epoch_secs, input.zone)
+                .is_some_and(|start| start.date() == *day);
+            if starts_here {
+                opening_minute =
+                    opening_minute.min(top.saturating_sub(TIME_GRID_EARLY_LEAD_MINUTES));
+            }
             let height_px = time_grid_minute_y(shown, input.text_factor);
             parts.push(TimeGridPart {
                 event_id: event.id.clone(),
@@ -169,6 +176,56 @@ pub fn time_grid(input: &TimeGridInput) -> TimeGrid {
     }
 }
 
+/// Where the time grid's scroll last went to its opening offset, and for which opening and
+/// viewport height.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct TimeGridOpened {
+    pub opening: u64,
+    pub viewport_px: f32,
+    pub offset_px: f32,
+}
+
+/// What the shell knows about the time grid's scroll in this frame.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct TimeGridScrollFrame {
+    /// The Hub's time grid opening (`HubController::time_grid_opening`).
+    pub opening: u64,
+    /// Height of the scrolling grid at the last layout; 0 before the first one.
+    pub viewport_px: f32,
+    /// `TimeGrid::opening_offset_px` for this viewport.
+    pub opening_offset_px: f32,
+    /// Current scroll offset, positive downwards.
+    pub scrolled_px: f32,
+    /// Largest scroll offset of the last layout; the toolkit clamps to it.
+    pub max_scroll_px: f32,
+}
+
+/// Whether the scroll goes to the opening offset this frame: once per new opening, and again
+/// while the viewport is still settling (first frames, window resize) and nobody has scrolled.
+/// `Some` is the new record; the shell scrolls to its `offset_px`.
+pub fn time_grid_scroll_to(
+    opened: Option<TimeGridOpened>,
+    frame: &TimeGridScrollFrame,
+) -> Option<TimeGridOpened> {
+    if frame.viewport_px <= 0.0 {
+        return None;
+    }
+    let next = TimeGridOpened {
+        opening: frame.opening,
+        viewport_px: frame.viewport_px,
+        offset_px: frame.opening_offset_px,
+    };
+    let Some(last) = opened.filter(|last| last.opening == frame.opening) else {
+        return Some(next);
+    };
+    if last.viewport_px == frame.viewport_px {
+        return None;
+    }
+    // The toolkit clamps the offset it was given to the last layout's room.
+    let untouched = last.offset_px.min(frame.max_scroll_px.max(0.0));
+    ((frame.scrolled_px - untouched).abs() < 0.5).then_some(next)
+}
+
 /// Packs the all-day events of `input.days` into bars, lowest free slot row first.
 fn all_day_row(input: &TimeGridInput) -> AllDayRow {
     let mut spans: Vec<(&UnifiedEvent, usize, usize)> = input
@@ -187,28 +244,18 @@ fn all_day_row(input: &TimeGridInput) -> AllDayRow {
         })
         .collect();
     spans.sort_by(|a, b| (a.1, b.2 - b.1, &a.0.id).cmp(&(b.1, a.2 - a.1, &b.0.id)));
-    let mut rows: Vec<Vec<(usize, usize)>> = Vec::new();
+    let columns: Vec<(usize, usize)> = spans.iter().map(|(_, from, to)| (*from, *to)).collect();
     let mut bars = Vec::new();
     let mut more_per_day = vec![0; input.days.len()];
-    for (event, first_column, last_column) in spans {
-        let slot_row = rows
-            .iter()
-            .position(|taken| {
-                taken
-                    .iter()
-                    .all(|(from, to)| last_column < *from || first_column > *to)
-            })
-            .unwrap_or(rows.len());
+    for ((event, first_column, last_column), slot_row) in
+        spans.into_iter().zip(first_fit_slot_rows(&columns))
+    {
         if slot_row >= TIME_GRID_ALL_DAY_MAX_ROWS {
             for more in &mut more_per_day[first_column..=last_column] {
                 *more += 1;
             }
             continue;
         }
-        if slot_row == rows.len() {
-            rows.push(Vec::new());
-        }
-        rows[slot_row].push((first_column, last_column));
         bars.push(AllDayBar {
             event_id: event.id.clone(),
             first_column,
@@ -226,29 +273,11 @@ fn is_all_day_bar(event: &UnifiedEvent) -> bool {
 }
 
 /// First day and the day after the last day of an all-day bar.
-/// A long timed event that ends at local midnight does not touch the next day.
 fn all_day_span(event: &UnifiedEvent, zone: Tz) -> Option<(NaiveDate, NaiveDate)> {
     if !is_all_day_bar(event) {
         return None;
     }
-    let Some(flagged) = event.all_day_date.as_deref() else {
-        let start = local_wall(event.start_epoch_secs, zone)?;
-        let end = local_wall(event.end_epoch_secs, zone)?;
-        let after_last = if end.time() == chrono::NaiveTime::MIN {
-            end.date()
-        } else {
-            end.date() + Duration::days(1)
-        };
-        return Some((start.date(), after_last));
-    };
-    let first = NaiveDate::parse_from_str(flagged, "%Y-%m-%d").ok()?;
-    let end = event
-        .all_day_end_date
-        .as_deref()
-        .and_then(|d| NaiveDate::parse_from_str(d, "%Y-%m-%d").ok())
-        .filter(|end| *end > first)
-        .unwrap_or(first + Duration::days(1));
-    Some((first, end))
+    event_days(event, zone)
 }
 
 /// Overlap columns from `xbabel-calendar`, fed with wall-clock minutes of one day column,
@@ -297,8 +326,4 @@ fn minutes_on_day(event: &UnifiedEvent, day: NaiveDate, zone: Tz) -> Option<(u32
     let from = (start.max(day_start) - day_start).num_minutes() as u32;
     let to = (end.min(day_end) - day_start).num_minutes() as u32;
     Some((from, to.max(from)))
-}
-
-fn local_wall(epoch_secs: i64, zone: Tz) -> Option<NaiveDateTime> {
-    DateTime::from_timestamp(epoch_secs, 0).map(|dt| dt.with_timezone(&zone).naive_local())
 }

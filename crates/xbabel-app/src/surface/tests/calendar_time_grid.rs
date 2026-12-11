@@ -274,3 +274,71 @@ fn a_timed_event_of_exactly_24_hours_is_an_all_day_bar_not_a_grid_part() {
         }]
     );
 }
+
+#[test]
+fn the_opening_follows_a_settling_viewport_until_the_user_scrolls() {
+    // The first frame measured 910 px; the window settled at 815 px; nobody scrolled.
+    let opened = TimeGridOpened {
+        opening: 1,
+        viewport_px: 910.0,
+        offset_px: 242.0,
+    };
+    let frame = TimeGridScrollFrame {
+        opening: 1,
+        viewport_px: 815.0,
+        opening_offset_px: 337.0,
+        scrolled_px: 242.0,
+        max_scroll_px: 337.0,
+    };
+    assert_eq!(
+        time_grid_scroll_to(Some(opened), &frame),
+        Some(TimeGridOpened {
+            opening: 1,
+            viewport_px: 815.0,
+            offset_px: 337.0,
+        })
+    );
+}
+
+#[test]
+fn a_grid_the_user_scrolled_keeps_its_position_when_the_window_resizes() {
+    let opened = TimeGridOpened {
+        opening: 1,
+        viewport_px: 815.0,
+        offset_px: 337.0,
+    };
+    let frame = TimeGridScrollFrame {
+        opening: 1,
+        viewport_px: 700.0,
+        opening_offset_px: 400.0,
+        scrolled_px: 120.0,
+        max_scroll_px: 337.0,
+    };
+    assert_eq!(time_grid_scroll_to(Some(opened), &frame), None);
+}
+
+#[test]
+fn at_noon_in_an_815_px_view_the_grid_opens_with_now_in_the_upper_third_and_24_at_the_bottom() {
+    let friday = day(2026, 12, 11);
+    let refs: Vec<&UnifiedEvent> = Vec::new();
+    let layout = time_grid(&TimeGridInput {
+        days: &[friday],
+        events: &refs,
+        zone: ZURICH,
+        now: at(friday, 12, 0),
+        viewport_px: 815.0,
+        text_factor: 1.0,
+    });
+    assert_eq!(layout.opening_offset_px + 815.0, 1152.0);
+    let now_in_view = 576.0 - layout.opening_offset_px;
+    assert!(now_in_view < 815.0 / 3.0, "now sits {now_in_view} px down");
+}
+
+#[test]
+fn the_continuation_of_an_event_from_the_day_before_does_not_pull_the_opening_earlier() {
+    let sunday = day(2026, 6, 14);
+    let monday = day(2026, 6, 15);
+    let late = timed("late", at(sunday, 22, 0), at(monday, 2, 0));
+    let layout = grid(&[monday], &[late], at(day(2026, 1, 1), 12, 0), 1.0);
+    assert_eq!(layout.opening_offset_px, 336.0);
+}

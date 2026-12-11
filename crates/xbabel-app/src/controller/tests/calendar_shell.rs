@@ -8,6 +8,7 @@ const CENTER: &str = include_str!("../../ui_calendar/center.rs");
 const GRIDS: &str = include_str!("../../ui_calendar/grids.rs");
 const WEEK: &str = include_str!("../../ui_calendar/week.rs");
 const LEFT_COLUMN: &str = include_str!("../../ui_calendar/left_column.rs");
+const TIME_GRID_SCROLL: &str = include_str!("../../ui_calendar/time_grid_scroll.rs");
 
 fn calls(source: &str, call: &str) -> bool {
     let compact: String = source.split_whitespace().collect();
@@ -177,4 +178,12 @@ fn the_time_grid_scroll_lives_in_the_shell_state_one_per_view() {
         "let scroll_state = self.time_grid_scrolls.of(self.hub.calendar_view());"
     ));
     assert!(!WEEK.contains("thread_local!"));
+}
+
+#[test]
+fn the_time_grid_scroll_asks_the_surface_when_to_go_to_the_opening() {
+    assert!(calls(
+        TIME_GRID_SCROLL,
+        "surface::time_grid_scroll_to(self.opened.get(), &frame)"
+    ));
 }
