@@ -118,6 +118,25 @@ fn a_renewal_that_finds_no_graph_token_fetches_nothing_again() {
     assert!(session.hub.take_calendar_refetch().is_none());
 }
 
+/// The sign-in window's read finds no token; the windowless restart's read finds one.
+#[test]
+fn a_later_read_that_finds_a_graph_token_still_makes_the_outlook_calendar_fetch_due_again() {
+    let mut session = org_session_with_outlook_calendar();
+    renewal_lands(&mut session, None);
+
+    session.reader.answer(Some("graph-token-fresh"));
+    session.hub.refresh_teams_graph_tokens();
+    wait_until(|| {
+        !session
+            .hub
+            .teams_runtime()
+            .graph_token_read_pending(&session.account_id)
+    });
+    session.hub.take_teams_graph_tokens();
+
+    assert!(session.hub.take_calendar_refetch().is_some());
+}
+
 #[test]
 fn a_renewal_that_finds_no_graph_token_leaves_the_calendar_error_in_place() {
     let mut session = org_session_with_outlook_calendar();

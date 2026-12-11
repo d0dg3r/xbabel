@@ -1,16 +1,19 @@
 //! A token renewal after an Outlook error: the Graph access token read of that **Account**'s
 //! Teams **Session** runs in the background (ADR-0004 / ADR-0018). The calendar sync result
-//! that carried the error returns without waiting for the page. When the read finds a token,
-//! the calendar fetch of that **Account** is due again; the view runs it in the background.
+//! that carried the error returns without waiting for the page. The renewal waits for the
+//! first read of that **Account** that finds a token (a sign-in window's read may find none,
+//! the windowless restart's read after it does); then the calendar fetch of that **Account**
+//! is due again, and the view runs it in the background.
 
 use super::*;
 use xbabel_calendar::sync::FetchedCalendar;
 use xbabel_store::CalendarSourceConfig;
 
-/// Teams **Account**s whose renewal read runs, and those whose calendar fetch is due again.
+/// Teams **Account**s whose renewal waits for a token, and those whose calendar fetch is due
+/// again.
 #[derive(Debug, Default)]
 pub(crate) struct OutlookTokenRenewal {
-    reading: HashSet<AccountId>,
+    awaiting_token: HashSet<AccountId>,
     refetch_due: HashSet<AccountId>,
 }
 
@@ -48,13 +51,14 @@ impl HubController {
         for account_id in &accounts {
             runtime.begin_graph_token_read(account_id);
         }
-        self.outlook_token_renewal.reading.extend(accounts);
+        self.outlook_token_renewal.awaiting_token.extend(accounts);
     }
 
-    /// A Graph access token read of this **Account** finished. After a renewal, a read that
-    /// found a token makes that **Account**'s calendar fetch due again.
+    /// A Graph access token read of this **Account** finished. After a renewal, the first read
+    /// that found a token makes that **Account**'s calendar fetch due again; a read that found
+    /// none leaves the renewal waiting.
     pub(super) fn note_graph_token_read(&mut self, account_id: &AccountId, found_token: bool) {
-        if self.outlook_token_renewal.reading.remove(account_id) && found_token {
+        if found_token && self.outlook_token_renewal.awaiting_token.remove(account_id) {
             self.outlook_token_renewal
                 .refetch_due
                 .insert(account_id.clone());
