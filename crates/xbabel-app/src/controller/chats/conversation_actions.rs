@@ -17,7 +17,7 @@ impl HubController {
         let mut is_new_message = true;
         let reply = line.clone();
         if let Some(line) = line {
-            is_new_message = upsert_chat_line(
+            is_new_message = upsert_delivered_chat_line(
                 self.live_conversation_lines
                     .entry(conversation_id.to_string())
                     .or_default(),
@@ -26,7 +26,7 @@ impl HubController {
             if let Some(thread) = self.open_thread.as_mut()
                 && thread.conversation_id == conversation_id
             {
-                let _ = upsert_chat_line(&mut thread.lines, line.clone());
+                let _ = upsert_delivered_chat_line(&mut thread.lines, line.clone());
             }
             if !line.body.is_empty()
                 && let Some(chat) = self

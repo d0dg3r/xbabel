@@ -280,13 +280,14 @@ pub async fn fetch_org_message<T: MessageTransport>(
     conversation_id: &str,
     message_id: &str,
     region: &str,
+    my_user_id: &str,
 ) -> Result<Option<ChatLine>, ProviderError> {
     let listing = ChatListing::with_transport(transport, region);
     let message = listing
         .message(conversation_id, message_id)
         .await
         .map_err(|err| ProviderError::new(err.to_string()))?;
-    Ok(chat_line_from_message(&message, ""))
+    Ok(chat_line_from_message(&message, my_user_id))
 }
 
 /// Fetch one Org message by id using a live `session::Session`.
@@ -294,13 +295,14 @@ pub async fn fetch_org_message_for_session(
     session: &session::Session,
     conversation_id: &str,
     message_id: &str,
+    my_user_id: &str,
 ) -> Result<Option<ChatLine>, ProviderError> {
     let listing = ChatListing::new(session);
     let message = listing
         .message(conversation_id, message_id)
         .await
         .map_err(|err| ProviderError::new(err.to_string()))?;
-    Ok(chat_line_from_message(&message, ""))
+    Ok(chat_line_from_message(&message, my_user_id))
 }
 
 pub(super) fn chat_lines_from_messages(messages: &[Value], my_user_id: &str) -> Vec<ChatLine> {

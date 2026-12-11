@@ -965,3 +965,37 @@ fn personal_direct_conversation_header_keeps_wave2_notice_while_the_path_is_down
     assert!(hub.active_stage().is_none());
     assert!(hub.call_banner().is_none());
 }
+
+/// The user's own message comes back from Teams as a NewMessage with its server id.
+#[test]
+fn the_server_echo_of_a_sent_message_replaces_its_local_line() {
+    use xbabel_teams::teams_engine::chatsvc::{EventKind, MessageEvent};
+
+    let (mut hub, org) = hub_with_org_call_and_chats();
+    hub.place_call("19:ada_me@unq.gbl.spaces").expect("call");
+    hub.open_conversation("19:ada_me@unq.gbl.spaces")
+        .expect("open");
+    hub.send_conversation_text("19:ada_me@unq.gbl.spaces", "der call läuft noch")
+        .expect("send");
+
+    hub.apply_live_teams_event(LiveTeamsEvent::OrgRealtimeMessage {
+        account_id: org,
+        event: MessageEvent {
+            resource_type: "NewMessage".into(),
+            kind: EventKind::NewMessage,
+            conversation_id: Some("19:ada_me@unq.gbl.spaces".into()),
+            message_id: Some("1700000009000".into()),
+            received_at: chrono::DateTime::from_timestamp(1_700_000_009, 0).expect("time"),
+        },
+        line: Some(ChatLine::plain("1700000009000", "der call läuft noch").with_from_self(true)),
+    });
+
+    let shown = hub
+        .open_thread()
+        .expect("open")
+        .lines
+        .iter()
+        .filter(|line| line.body == "der call läuft noch")
+        .count();
+    assert_eq!(shown, 1);
+}
