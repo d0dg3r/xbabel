@@ -27,3 +27,7 @@ Measured with `scripts/dev/frame-budget.sh`, the walk cost 450–1200 ms per pag
 ## Amendment 2026-12-10: a hidden Personal chat comes back while unread
 
 A Personal CSA row keeps `hidden: true` after the user once hid the chat, also when a new message arrives. The web client lists such a row again while it carries `isRead: false`; a hidden row that is read stays out. The Personal **Provider** follows that: `hidden: true` hides a row only while it is not `isRead: false`. This is the Personal counterpart of the Org rule, where a hidden chat returns once its last message is newer than the hide time. Ticket: `docs/specs/conversation-list-web-parity/issues/07-personal-hidden-chat-returns-on-unread.md`.
+
+## Amendment 2026-12-10 (evening): Personal `hidden: true` is no filter
+
+A freshly loaded Teams web page (Personal account) lists CSA rows that carry `hidden: true` under «Chats», read or unread, quarantined or not. The amendment above read a stale web list. The Personal **Provider** therefore leaves out only `isEmptyConversation: true`; `hidden: true` keeps a row listed. xbabel sends no «show again» request for such a row: Teams answered 200 and kept `hidden: true`. The Org hidden rule is unchanged. Ticket: `docs/specs/conversation-list-web-parity/issues/08-personal-list-follows-teams-web-hidden.md`.

@@ -19,7 +19,7 @@ pub use chat::{
 pub use cookie_fetch::PersonalCookieTransport;
 pub use hosts::{
     CHATSVC_CONVERSATIONS, CSA_UPDATES, NOTES_CONVERSATION_ID, PEOPLE_SEARCH_USERS,
-    PERSONAL_ORIGIN, conversation_properties_url, messages_url, notes_messages_url,
+    PERSONAL_ORIGIN, PRESENCE_GET, conversation_properties_url, messages_url, notes_messages_url,
 };
 pub use people::{PersonalPerson, search_people};
 pub use protocol::{PersonalError, PersonalOperation, PersonalProtocol, Result};

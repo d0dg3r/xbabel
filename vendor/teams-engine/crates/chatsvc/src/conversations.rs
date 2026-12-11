@@ -59,6 +59,15 @@ impl<T: MessageTransport> Conversations<T> {
         }
     }
 
+    /// Personal Teams Free chatsvc (`consumer` on `teams.live.com`). Use a page-fetch transport.
+    pub fn for_personal(transport: T) -> Self {
+        Conversations {
+            transport,
+            base_url: "https://teams.live.com/api/chatsvc/consumer/v1/users/ME/conversations"
+                .to_owned(),
+        }
+    }
+
     pub fn alerts_url(&self, conversation_id: &str) -> String {
         format!(
             "{}/{}/properties?name=alerts",

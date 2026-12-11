@@ -82,11 +82,10 @@ fn a_windowless_start_attaches_library_chat_call_and_presence_not_page_bridge() 
         .expect("personal");
     let personal_presence = hub
         .presence_from_provider(&personal.account_id)
-        .expect_err("Personal Presence stays the library gate, not the page bridge");
-    assert!(
-        personal_presence.kind == xbabel_core::ProviderErrorKind::NotResearched,
-        "windowless start must not install the page bridge: {}",
-        personal_presence.message
+        .expect_err("Personal Presence is the library Provider, not the page bridge");
+    assert_eq!(
+        personal_presence.message, "keine Account-Presence gecacht",
+        "windowless start must not install the page bridge; no getpresence ran yet"
     );
 
     let org = hub
@@ -209,11 +208,10 @@ fn library_chat_presence_and_call_survive_live_port_without_page_bridge() {
     assert_eq!(personal_list[0].title, "Personal Ada");
     let personal_presence = hub
         .presence_from_provider(&personal.account_id)
-        .expect_err("Personal Presence fails open; page bridge is not a substitute");
-    assert!(
-        personal_presence.kind == xbabel_core::ProviderErrorKind::NotResearched,
-        "unexpected Personal Presence path: {}",
-        personal_presence.message
+        .expect_err("Personal Presence has no getpresence answer; page bridge is not a substitute");
+    assert_eq!(
+        personal_presence.message, "keine Account-Presence gecacht",
+        "unexpected Personal Presence path"
     );
 }
 

@@ -40,6 +40,9 @@ pub struct SessionConfig {
     pub native_http: bool,
     /// Which Teams surfaces this session attaches to.
     pub apps: &'static [App],
+    /// A script each connection the session opens to an app tab installs: for every new
+    /// document of the tab and once in the current one. Lives as long as that connection.
+    pub document_script: Option<&'static str>,
 }
 
 impl Default for SessionConfig {
@@ -56,6 +59,7 @@ impl Default for SessionConfig {
             unauthorized_reload_wait: Duration::from_secs(5),
             native_http: false,
             apps: &App::ALL,
+            document_script: None,
         }
     }
 }
@@ -508,7 +512,7 @@ impl Session {
     ) -> Result<Option<Value>> {
         let mut slot = self.tabs[&app].lock().await;
         if slot.is_none() {
-            let Some((control, _)) = self.transport.open(app, false).await? else {
+            let Some(control) = self.open_tab(app).await? else {
                 return Ok(None);
             };
             *slot = Some(control);
@@ -556,7 +560,7 @@ impl Session {
     pub(crate) async fn evaluate_in(&self, app: App, expression: &str) -> Result<Option<Value>> {
         let mut slot = self.tabs[&app].lock().await;
         if slot.is_none() {
-            let Some((control, _)) = self.transport.open(app, false).await? else {
+            let Some(control) = self.open_tab(app).await? else {
                 return Ok(None);
             };
             *slot = Some(control);
@@ -569,6 +573,18 @@ impl Session {
             *slot = None;
         }
         outcome.map(Some)
+    }
+
+    /// A fresh connection to the app tab, with the configured document script installed.
+    async fn open_tab(&self, app: App) -> Result<Option<TabControl>> {
+        let Some((control, _)) = self.transport.open(app, false).await? else {
+            return Ok(None);
+        };
+        if let Some(source) = self.config.document_script {
+            // A script that does not install leaves the page as it was; reads still run.
+            let _ = control.inject_script(source).await;
+        }
+        Ok(Some(control))
     }
 
     async fn drop_connection(&self, app: App) {

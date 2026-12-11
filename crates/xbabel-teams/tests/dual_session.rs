@@ -335,12 +335,16 @@ fn a_leftover_chromium_on_the_profile_is_stopped_before_the_new_session() {
 
     let _ = start_and_take(&mut manager, &spec);
 
-    let status = guard
-        .0
-        .as_mut()
-        .expect("child")
-        .try_wait()
-        .expect("try_wait");
+    // The start waits until /proc no longer shows the leftover's command line. The kernel
+    // drops it while the process is still exiting, a moment before waitpid can reap it,
+    // so a single try_wait raced on slow CI runners.
+    let child = guard.0.as_mut().expect("child");
+    let deadline = std::time::Instant::now() + Duration::from_secs(2);
+    let mut status = child.try_wait().expect("try_wait");
+    while status.is_none() && std::time::Instant::now() < deadline {
+        thread::sleep(Duration::from_millis(10));
+        status = child.try_wait().expect("try_wait");
+    }
     assert!(status.is_some());
 }
 

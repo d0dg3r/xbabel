@@ -248,7 +248,9 @@ impl HubController {
         changed
     }
 
-    /// Ask for the status of direct counterparts that are not known yet.
+    /// Ask for the status of direct counterparts that are not known yet. A started ask counts as
+    /// seen, so a refused request waits the same 60 s before it is asked again, not one tick
+    /// (live 2026-12-10: Personal `getpresence` posted about once a second).
     pub fn request_missing_direct_presence(&mut self) {
         let asks: Vec<(AccountId, String)> = self
             .cached_conversations
@@ -266,13 +268,27 @@ impl HubController {
                 due.then_some(key)
             })
             .collect();
+        let mut by_account: Vec<(AccountId, Vec<String>)> = Vec::new();
         for (account_id, participant_id) in asks {
+            match by_account.iter_mut().find(|(id, _)| id == &account_id) {
+                Some((_, ids)) if !ids.contains(&participant_id) => ids.push(participant_id),
+                Some(_) => {}
+                None => by_account.push((account_id, vec![participant_id])),
+            }
+        }
+        for (account_id, participant_ids) in by_account {
             if let Some(provider) = self
                 .chat_providers
                 .iter()
                 .find(|provider| provider.account_id() == &account_id)
+                && provider.begin_direct_presences(&participant_ids)
             {
-                let _ = provider.begin_direct_presence(&participant_id);
+                for participant_id in participant_ids {
+                    self.presence_seen.insert(
+                        (account_id.clone(), participant_id),
+                        (self.presence_clock, false),
+                    );
+                }
             }
         }
     }

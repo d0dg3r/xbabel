@@ -768,6 +768,7 @@ mod open_conversation_3;
 mod open_read_receipts;
 mod own_org_presence;
 mod personal_call_rings;
+mod personal_presence_read;
 mod presence_choice_background;
 mod presence_choice_round;
 mod presence_publication;

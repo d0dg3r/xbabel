@@ -6,6 +6,7 @@ use session::{CdpTransport, Session, SessionConfig, Transport};
 use xbabel_core::AccountId;
 
 use crate::TeamsAccountKind;
+use crate::personal_page_sounds::SILENCE_PAGE_END_SOUND_JS;
 
 /// One library Session bound to a Teams Account.
 #[derive(Clone)]
@@ -35,11 +36,16 @@ impl TeamsLibrarySession {
     }
 
     /// Open a Personal Session with one page-fetch `SessionConfig::for_personal()` handle.
+    /// Its page plays no end sound of its own: the **Hub** plays the busy and end tone.
     pub async fn connect_personal_with_transport(
         account_id: AccountId,
         transport: Arc<dyn Transport>,
     ) -> session::Result<Self> {
-        let session = Session::with_transport(transport, SessionConfig::for_personal()).await?;
+        let config = SessionConfig {
+            document_script: Some(SILENCE_PAGE_END_SOUND_JS),
+            ..SessionConfig::for_personal()
+        };
+        let session = Session::with_transport(transport, config).await?;
         Ok(Self {
             account_id,
             kind: TeamsAccountKind::Personal,

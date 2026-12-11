@@ -16,6 +16,9 @@ pub const CSA_UPDATES: &str =
 /// Middle-tier people lookup (New chat). Needs the page MSAL `mtsvc` bearer plus SkypeToken.
 pub const PEOPLE_SEARCH_USERS: &str = "https://teams.live.com/api/mt/beta/users/searchUsers";
 
+/// Consumer presence read: POST a list of `{"mri"}` entries, answer lists each `presence`.
+pub const PRESENCE_GET: &str = "https://teams.live.com/ups/global/v1/presence/getpresence/";
+
 /// Notes chat id used by the personal client (self notes).
 pub const NOTES_CONVERSATION_ID: &str = "48:notes";
 

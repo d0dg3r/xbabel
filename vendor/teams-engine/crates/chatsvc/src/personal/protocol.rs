@@ -49,7 +49,12 @@ impl PersonalOperation {
     pub fn is_researched(self) -> bool {
         matches!(
             self,
-            Self::ListConversations | Self::ReadMessages | Self::SendMessage | Self::SearchPeople
+            Self::ListConversations
+                | Self::ReadMessages
+                | Self::SendMessage
+                | Self::SearchPeople
+                | Self::Presence
+                | Self::ReadReceipts
         )
     }
 }
@@ -112,6 +117,8 @@ mod tests {
             PersonalOperation::ReadMessages,
             PersonalOperation::SendMessage,
             PersonalOperation::SearchPeople,
+            PersonalOperation::Presence,
+            PersonalOperation::ReadReceipts,
         ] {
             assert!(protocol.ensure_researched(operation).is_ok());
         }
@@ -120,11 +127,17 @@ mod tests {
     #[test]
     fn unresearched_ops_stay_blocked() {
         let protocol = PersonalProtocol::new();
-        assert_eq!(
-            protocol.ensure_researched(PersonalOperation::CallSignalling),
-            Err(PersonalError::NotResearched(
-                PersonalOperation::CallSignalling
-            ))
-        );
+        for operation in [
+            PersonalOperation::CallSignalling,
+            PersonalOperation::Typing,
+            PersonalOperation::React,
+            PersonalOperation::EditMessage,
+            PersonalOperation::RealtimeConnect,
+        ] {
+            assert_eq!(
+                protocol.ensure_researched(operation),
+                Err(PersonalError::NotResearched(operation))
+            );
+        }
     }
 }
