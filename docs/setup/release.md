@@ -78,7 +78,7 @@ Nur `main` kommt ins neue Repository. Vorher wird jeder laufende Branch gemergt 
 
 - `feat/teams-personal-presence-read` **muss** vor dem Cutover in `main` gemergt sein (nicht verwerfen).
 - `feat/obsidian-craft-pass-2`, `feat/readme-screenshots`, `feat/public-release` (mit der Integration `feat/public-launch`): gemergt oder verworfen.
-- Die README-Badge für den Quality-Workflow (Schritt 10) muss vor dem Freeze auf `main` liegen, damit nach dem Umschreiben kein Commit mehr nötig ist.
+- Die README-Badge für den Quality-Workflow (Schritt 10) muss vor dem Freeze auf `main` liegen, damit nach dem Umschreiben kein Commit mehr nötig ist. Erledigt am 2026-12-11 auf `feat/public-launch` (erste Zeile der Badge-Reihe in der README); sie kommt mit dem Merge von `feat/public-launch` nach `main`.
 
 ```bash
 git fetch --all --prune

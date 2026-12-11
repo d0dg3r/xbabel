@@ -6,6 +6,7 @@
 
 Rust · GPUI · Linux
 
+[![quality](https://github.com/d0dg3r/xbabel/actions/workflows/quality.yml/badge.svg)](https://github.com/d0dg3r/xbabel/actions/workflows/quality.yml)
 ![Rust 2024](https://img.shields.io/badge/Rust-2024-0B132B?style=flat-square)
 ![gpui-kit 0.7.1](https://img.shields.io/badge/gpui--kit-0.7.1-F5C542?style=flat-square&labelColor=0B132B)
 ![MIT](https://img.shields.io/badge/license-MIT-0B132B?style=flat-square)
@@ -35,7 +36,7 @@ The full list, with a link to every spec, is [docs/FEATURES.md](docs/FEATURES.md
 ### Works
 
 - **Today** — the day's agenda, the next meeting with a join button, unread **Conversation**s, **DraftProposal**s, Quick Links and RSS/Atom **NewsFeed**s.
-- **Calendar** — Outlook (Microsoft Graph), Google Calendar, CalDAV (Nextcloud, Radicale, iCloud) and read-only ICS, merged into **UnifiedEvent**s. Day, week, month and agenda views, conflicts, RSVP, and creating and editing events on writable **CalendarSource**s.
+- **Calendar** — Outlook (Microsoft Graph), Google Calendar, CalDAV (Nextcloud, Radicale, iCloud) and read-only ICS, merged into **UnifiedEvent**s. Day, week, month and agenda views: a scrollable 24-hour time grid for day and week with an all-day row, and a month grid of equal week rows with multi-day bars, week numbers and «+N more». Conflicts, RSVP, and creating and editing events on writable **CalendarSource**s.
 - **Smart-Join and MeetingStage** — recognizes Google Meet, Zoom, Jitsi, Nextcloud Talk, BigBlueButton and Teams links. The meeting opens in an isolated Chromium window, the **MeetingStage**; reminders respect your **QuietHours**. Jitsi meetings join natively as a guest **Call** and fall back to the **MeetingStage** for a lobby, E2EE or a refusal.
 - **Chats, Groups and Channels** — one list per kind across all chat **Provider**s, keyboard triage, an explicit «Reply as» bar and **CodeBlock**s. Matrix, Slack and Nextcloud Talk list **Conversation**s, mark them read and send plain text. Out-of-process chat plugins talk to the **Hub** over JSON-RPC.
 - **SIP softphone** — registration, incoming and outgoing voice **Call**s, a dialer, **SpeedDial** and a **Call** history.
@@ -57,7 +58,6 @@ Teams Org and Teams Personal run side by side, each in its own **Session** witho
 
 ### Planned
 
-- A calendar grid: a time axis in the day view, a full-height week grid and month rows of equal height.
 - Smooth drawing during a native **Call**.
 - More depth for Matrix, Slack and Nextcloud Talk (reactions, edits, replies, files) and their **Avatar**s.
 - **Presence** publishing for more **Provider**s, and **Presence** control in the window when no tray runs.
