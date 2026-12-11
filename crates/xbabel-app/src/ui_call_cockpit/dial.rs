@@ -99,12 +99,17 @@ impl XbabelHubView {
     ) -> impl IntoElement {
         let view = self.hub.call_cockpit_view();
         let paints = self.chats_and_calls_paints();
-        // A compact stage only pays off when a widget below it can take the height.
-        let stage_fills = view.bottom.is_none()
-            || self
-                .hub
+        // A stage shorter than the cockpit only pays off when a widget below it takes the rest.
+        let stage_height = if view.bottom.is_none() {
+            super::StageHeight::Fill
+        } else {
+            self.hub
                 .call_stage_view_model()
-                .is_none_or(|vm| super::stage_fills_height(&super::media_stage_sections(&vm)));
+                .map_or(super::StageHeight::Fill, |vm| {
+                    super::stage_height(&super::media_stage_sections(&vm))
+                })
+        };
+        let stage_fills = stage_height == super::StageHeight::Fill;
 
         v_flex()
             .flex_1()
@@ -125,7 +130,7 @@ impl XbabelHubView {
                             .child(self.render_call_media_stage(
                                 &account_id,
                                 &paints,
-                                stage_fills,
+                                stage_height,
                                 cx,
                             ))
                             .when_some(view.bottom, |col, panel| {
@@ -133,7 +138,9 @@ impl XbabelHubView {
                                     div()
                                         // Below a compact stage the widget takes the height.
                                         .when(stage_fills, |slot| slot.h(px(260.)))
-                                        .when(!stage_fills, |slot| slot.flex_1())
+                                        .when(!stage_fills, |slot| {
+                                            slot.flex_1().min_h(px(BOTTOM_WIDGET_MIN_PX))
+                                        })
                                         .min_h_0()
                                         .flex()
                                         .flex_col()

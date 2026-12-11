@@ -6,7 +6,7 @@ impl XbabelHubView {
         &self,
         account_id: &AccountId,
         paints: &[surface::ShellActionPaint],
-        fills_height: bool,
+        height: StageHeight,
         cx: &mut Context<Self>,
     ) -> impl IntoElement {
         let now = std::time::Instant::now();
@@ -575,9 +575,13 @@ impl XbabelHubView {
         let mut stage = v_flex()
             .id("call-media-stage")
             .relative()
-            .when(fills_height, |s| s.flex_1())
-            // A compact stage keeps room below the strip for the floating control dock.
-            .when(!fills_height, |s| s.flex_none().pb(px(STAGE_DOCK_ROOM_PX)))
+            .map(|s| match height {
+                StageHeight::Fill => s.flex_1(),
+                // A compact stage keeps room below the strip for the floating control dock.
+                StageHeight::Strip => s.flex_none().pb(px(STAGE_DOCK_ROOM_PX)),
+                // As tall as its content, the shared frame; shrinks when the cockpit is short.
+                StageHeight::SharedFrame => s.flex_initial(),
+            })
             .min_h_0()
             .min_w_0()
             .when(!has_shared_screen, |s| s.p_4().gap_3())
@@ -864,6 +868,14 @@ impl XbabelHubView {
                     MediaStageSection::LargeSharedScreen => {
                         if let Some(ref share) = vm.shared_screen {
                             let screen_image = self.call_pictures.live(&share.video_key, now);
+                            let shared_frame_ratio = screen_image
+                                .as_ref()
+                                .filter(|image| image.frame_count() > 0)
+                                .map(|image| image.size(0))
+                                .filter(|size| size.height.0 > 0)
+                                .map_or(SHARED_FRAME_DEFAULT_RATIO, |size| {
+                                    size.width.0 as f32 / size.height.0 as f32
+                                });
                             let heading = if share.is_local {
                                 share.sharer_name.clone()
                             } else {
@@ -879,8 +891,15 @@ impl XbabelHubView {
                                 div()
                                     .id("call-shared-screen-stage")
                                     .relative()
-                                    .flex_1()
-                                    .min_h(px(220.))
+                                    .map(|share_box| match height {
+                                        // The frame's shape sets the height at the stage width.
+                                        StageHeight::SharedFrame => share_box
+                                            .w_full()
+                                            .aspect_ratio(shared_frame_ratio)
+                                            .flex_shrink(1.)
+                                            .min_h_0(),
+                                        _ => share_box.flex_1().min_h(px(220.)),
+                                    })
                                     .overflow_hidden()
                                     .bg(surface_rgba(calls_surface.stage_bg))
                                     .when_some(screen_image, |box_el, image| {

@@ -111,13 +111,35 @@ fn media_stage_sections(vm: &controller::CallStageViewModel) -> Vec<MediaStageSe
     }
 }
 
-/// Whether the media stage takes the height left in the cockpit. A stage of only the compact
-/// strip is as tall as the strip; the widget below it gets the rest.
+/// How tall the media stage is in the cockpit.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum StageHeight {
+    /// Camera tiles or the empty hint: the stage takes the height left.
+    Fill,
+    /// Only the compact strip: as tall as the strip plus room for the control dock.
+    Strip,
+    /// A shared screen: as tall as the shared frame at the stage's width, so the widget below
+    /// starts under the picture.
+    SharedFrame,
+}
+
 /// Room the compact stage keeps below its strip for the floating control dock.
 const STAGE_DOCK_ROOM_PX: f32 = 76.;
 
-fn stage_fills_height(sections: &[MediaStageSection]) -> bool {
-    sections != [MediaStageSection::CompactCameraStrip]
+/// The least height the bottom widget keeps under a stage that does not fill.
+const BOTTOM_WIDGET_MIN_PX: f32 = 200.;
+
+/// The shape of a shared frame before its first picture arrives.
+const SHARED_FRAME_DEFAULT_RATIO: f32 = 16. / 9.;
+
+fn stage_height(sections: &[MediaStageSection]) -> StageHeight {
+    if sections.contains(&MediaStageSection::LargeSharedScreen) {
+        StageHeight::SharedFrame
+    } else if sections == [MediaStageSection::CompactCameraStrip] {
+        StageHeight::Strip
+    } else {
+        StageHeight::Fill
+    }
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -392,11 +414,25 @@ mod tests {
 
     #[test]
     fn a_stage_of_only_the_compact_strip_leaves_the_height_to_the_widgets() {
-        use super::stage_fills_height;
+        use super::{StageHeight, stage_height};
 
-        assert!(!stage_fills_height(&[
-            MediaStageSection::CompactCameraStrip
-        ]));
+        assert_eq!(
+            stage_height(&[MediaStageSection::CompactCameraStrip]),
+            StageHeight::Strip
+        );
+    }
+
+    #[test]
+    fn a_stage_with_a_shared_screen_is_as_tall_as_the_shared_frame() {
+        use super::{StageHeight, stage_height};
+
+        assert_eq!(
+            stage_height(&[
+                MediaStageSection::CompactCameraStrip,
+                MediaStageSection::LargeSharedScreen,
+            ]),
+            StageHeight::SharedFrame
+        );
     }
 
     #[test]
