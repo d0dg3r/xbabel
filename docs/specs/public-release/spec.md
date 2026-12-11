@@ -1,6 +1,6 @@
 # Feature Spec: Public Release
 
-**Status:** ready-for-agent
+**Status:** ready-for-human (tickets 01–05 done; 06, the cutover, is owner-gated)
 
 Carries out [ADR-0037](../../adr/0037-public-release-with-rewritten-history.md). Runs after [readme-screenshots](../readme-screenshots/spec.md), whose README the public repository shows first.
 

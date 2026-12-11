@@ -6,7 +6,7 @@
 
 **Touches:** none (operations only)
 
-**Status:** ready-for-agent
+**Status:** ready-for-human
 
 - [ ] **Manual:** freeze declared; `feat/obsidian-craft-pass-2`, `feat/teams-personal-presence-read`, `feat/readme-screenshots` and `feat/public-release` merged into `main` or dropped, each noted.
 - [ ] **Manual:** the rewrite script ran on `main` and its final check is clean.
@@ -16,3 +16,7 @@
 - [ ] **Manual:** `v0.1.0` released with the Arch package and `SHA256SUMS`; the README install command works against it.
 - [ ] **Manual:** GitHub settings done as listed in ticket 05; quality workflow green.
 - [ ] **Manual:** the owner switched the repository to public. Each step noted under `## Comments` with date.
+
+## Comments
+
+- 2026-12-11 (agent): Status `ready-for-human`. Tickets 01–05 are done on `feat/public-launch`; every box here is an owner step or needs the owner's OK in the session (freeze, rewrite, push, public switch), so nothing is left for an agent alone. The quality badge that step 1 of `docs/setup/release.md` wants on `main` before the freeze is now in the README badge row. Waiting for the owner to start the cutover.

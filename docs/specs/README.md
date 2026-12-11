@@ -64,9 +64,9 @@ Current specs:
 - [Local Call Transcript with Participant Consent](local-call-transcript/spec.md)
 - [Connect Google Contacts, Gmail & Outlook Mail](connect-address-book-and-mail/spec.md)
 - [Teams Session Starts Leave the UI Side](teams-session-start-off-the-ui/spec.md)
-- [README Screenshots](readme-screenshots/spec.md) (`ready-for-agent`)
-- [Public Release](public-release/spec.md) (`ready-for-agent`)
-- [Calendar Grid](calendar-grid/spec.md) (`ready-for-agent`)
-- [Call Frame Budget](call-frame-budget/spec.md) (`ready-for-agent`)
+- [README Screenshots](readme-screenshots/spec.md) (`ready-for-human`: owner checks in 03, 07, 08)
+- [Public Release](public-release/spec.md) (`ready-for-human`: 01–05 done, 06 cutover owner-gated)
+- [Calendar Grid](calendar-grid/spec.md) (`ready-for-human`: 01–07 done, owner check 08; follow-ups 09, 10 `needs-triage`)
+- [Call Frame Budget](call-frame-budget/spec.md) (`ready-for-agent`; 01 done, 02 deferred `ready-for-human`)
 
 See [docs/agents/issue-tracker.md](../agents/issue-tracker.md) for status conventions.

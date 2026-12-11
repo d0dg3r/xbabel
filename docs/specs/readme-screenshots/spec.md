@@ -1,6 +1,6 @@
 # Feature Spec: README Screenshots
 
-**Status:** ready-for-agent
+**Status:** ready-for-human (tickets 01–08 built; only the owner's Manual checks in 03, 07 and 08 remain)
 
 Goes with [ADR-0037](../../adr/0037-public-release-with-rewritten-history.md) (the public release). Builds on the screen states of [obsidian-craft-pass-2](../obsidian-craft-pass-2/spec.md) (ticket 24).
 
