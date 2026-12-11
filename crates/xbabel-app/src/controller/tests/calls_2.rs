@@ -150,3 +150,44 @@ fn tray_tracks_idle_ringing_and_in_call_and_dispatches_actions() {
     assert_eq!(tray.state(), TrayState::Idle);
     assert!(tray.actions().contains(&TrayAction::Hangup));
 }
+
+/// Quitting during a Call hangs it up first, so the other side's Call ends with it.
+#[test]
+fn quit_from_the_tray_hangs_up_the_call_in_progress() {
+    use xbabel_core::{RecordingTray, TrayMenuRow, TrayState};
+
+    let tray = RecordingTray::default();
+    let (mut hub, _, account_id) = boot_sip_hub();
+    hub.attach_tray(Box::new(tray.clone()));
+    hub.receive_incoming_call(&account_id, 10);
+    hub.answer_call(&account_id).expect("answer");
+
+    hub.choose_tray_row(&TrayMenuRow::Quit {
+        label: "Beenden".into(),
+    })
+    .expect("quit");
+    hub.sync_tray();
+
+    assert_eq!(tray.state(), TrayState::Idle);
+}
+
+/// The hangup leaves through the call engine in the background: the Hub quits a few ticks
+/// later, not in the tick that hung up.
+#[test]
+fn quit_during_a_call_ends_the_process_after_the_hangup_had_ticks_to_leave() {
+    use xbabel_core::{TrayMenuRow, TrayShellRequest};
+
+    let (mut hub, _, account_id) = boot_sip_hub();
+    hub.receive_incoming_call(&account_id, 10);
+    hub.answer_call(&account_id).expect("answer");
+
+    let now = hub
+        .choose_tray_row(&TrayMenuRow::Quit {
+            label: "Beenden".into(),
+        })
+        .expect("quit");
+    let waited: Vec<bool> = (0..3).map(|_| hub.take_due_quit()).collect();
+
+    assert_eq!(now, None::<TrayShellRequest>);
+    assert_eq!(waited, [false, false, true]);
+}

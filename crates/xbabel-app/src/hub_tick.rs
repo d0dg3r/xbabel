@@ -78,6 +78,8 @@ impl XbabelHubView {
                 Ok(None) | Err(_) => {}
             }
         }
+        // A quit during a Call hung it up and waits until the hangup had time to leave.
+        end_process |= self.hub.take_due_quit();
         if menu_show {
             self.hub
                 .apply_window_visibility(xbabel_core::TrayPointerDecision::Show);
