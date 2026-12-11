@@ -1112,3 +1112,11 @@ fn the_calendar_widget_title_is_english_in_an_english_hub() {
         Some("Calendar · Jo Example")
     );
 }
+
+#[test]
+fn the_calendar_pill_is_english_in_an_english_hub() {
+    let (mut hub, _org) = hub_with_active_org_call();
+    hub.resolve_interface_language("en");
+    let view = hub.call_cockpit_view();
+    assert_eq!(view.pills[2].label, "Calendar");
+}

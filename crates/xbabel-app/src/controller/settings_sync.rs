@@ -61,6 +61,15 @@ impl HubController {
         }
     }
 
+    /// The Hub clock as a zone; an unknown name falls back to UTC. Only the dev fixtures read
+    /// it so far, hence the feature gate: the calendar views (`calendar.rs` `hub_zone`,
+    /// `ui_calendar/mod.rs` `hub_zone`) still parse `hub_time_zone` themselves. The first
+    /// release caller drops the gate.
+    #[cfg(feature = "screenshot-fixtures")]
+    pub fn hub_tz(&self) -> chrono_tz::Tz {
+        self.hub_time_zone().parse().unwrap_or(chrono_tz::UTC)
+    }
+
     /// Stores an IANA name immediately. An empty or unknown name uses the operating system zone.
     #[cfg_attr(not(test), allow(dead_code))]
     pub fn set_hub_time_zone(&mut self, name: &str) -> Result<(), StoreError> {

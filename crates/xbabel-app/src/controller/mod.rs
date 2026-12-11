@@ -519,6 +519,11 @@ pub(crate) use people::{CallsPeoplePath, CallsPeopleRow, PersonenListEntry};
 mod screen_state;
 #[cfg(feature = "screenshot-fixtures")]
 mod screenshot_fixture;
+/// A release build has no dev fixtures: this stand-in keeps the seam (`calendar_clock`, the
+/// fixture screen state names) with nothing behind it.
+#[cfg(not(feature = "screenshot-fixtures"))]
+#[path = "screenshot_fixture/release.rs"]
+mod screenshot_fixture;
 mod search;
 mod secret_presence;
 mod session_lifecycle;

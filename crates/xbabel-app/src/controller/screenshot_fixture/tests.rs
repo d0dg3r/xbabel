@@ -246,6 +246,17 @@ fn a_widget_click_after_call_cockpit_saves_the_layout_the_user_sees() {
     );
 }
 
+#[test]
+fn clicking_the_pill_of_the_calendar_widget_call_cockpit_docked_closes_it() {
+    let mut hub = hub_with(calendar_closed_config());
+    call_cockpit(&mut hub);
+    let open = hub
+        .toggle_cockpit_widget(xbabel_core::CompanionWidget::Kalender)
+        .expect("toggle");
+    let pill_open = hub.call_cockpit_view().pills[2].open;
+    assert_eq!((open, pill_open), (false, false));
+}
+
 /// A computer that records each **Call** sound it is asked to play. It opens no sound card.
 struct ListeningComputer {
     played: std::rc::Rc<std::cell::RefCell<Vec<CallSound>>>,
@@ -371,4 +382,54 @@ fn a_failed_live_session_of_the_fixture_account_shows_no_status_error() {
         message: "browser protocol error: page script failed".into(),
     });
     assert_eq!(hub.shown_status_error(), None);
+}
+
+#[test]
+fn screen_state_palette_leaves_the_pending_palette_query_anna() {
+    let mut hub = hub_with(HubConfig::default());
+    hub.apply_named_screen_state(Some("palette"));
+    assert_eq!(hub.take_pending_palette_query().as_deref(), Some("Anna"));
+}
+
+#[test]
+fn the_pending_palette_query_is_gone_after_one_take() {
+    let mut hub = hub_with(HubConfig::default());
+    hub.apply_named_screen_state(Some("palette"));
+    let _ = hub.take_pending_palette_query();
+    assert_eq!(hub.take_pending_palette_query(), None);
+}
+
+#[test]
+fn the_palette_search_for_the_pending_query_finds_anna_as_a_person() {
+    let mut hub = hub_with(HubConfig::default());
+    hub.person_mail_index_mut()
+        .ingest_address_book(vec![xbabel_core::AddressBookEntry {
+            source_id: "work-book".into(),
+            display_name: "Anna Example".into(),
+            emails: vec!["anna@example.com".into()],
+            phones: Vec::new(),
+            context: ContextKind::Work,
+            image: None,
+        }]);
+    hub.apply_named_screen_state(Some("palette"));
+    let query = hub.take_pending_palette_query().expect("pending query");
+    let people: Vec<String> = hub
+        .search_palette(&query)
+        .expect("palette")
+        .into_iter()
+        .filter_map(|item| match item {
+            PaletteItem::Person { title, .. } => Some(title),
+            _ => None,
+        })
+        .collect();
+    assert_eq!(people, vec!["Anna Example".to_string()]);
+}
+
+#[test]
+fn applying_the_palette_screen_state_writes_nothing() {
+    super::super::screen_state::tests::assert_screen_state_writes_nothing(
+        HubConfig::default(),
+        "palette",
+        |_| {},
+    );
 }

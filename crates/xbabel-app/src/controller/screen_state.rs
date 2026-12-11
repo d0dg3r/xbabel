@@ -12,26 +12,14 @@ pub enum ScreenState {
     PersonenForm,
     PersonenHint,
     DraftsPreview,
-    /// The command palette open with the query «Anna» and its hits.
-    Palette,
     Settings(SettingsArea),
-    /// Dev fixtures only: Chats with the fixture Direct **Conversation** open.
+    /// Dev fixtures only: a screen state that shows fixture data (`screenshot_fixture`).
     #[cfg(feature = "screenshot-fixtures")]
-    ChatOpen,
-    /// Dev fixtures only: a connected 1:1 **Call** with the fixture **Call** **Provider**.
-    #[cfg(feature = "screenshot-fixtures")]
-    CallCockpit,
-    /// Dev fixtures only: a connected **Call** with the synthetic picture load of
-    /// `frame-budget.sh --call`.
-    #[cfg(feature = "screenshot-fixtures")]
-    CallLoad,
-    /// Dev fixtures only: the Calendar Week view on a pinned calendar clock.
-    #[cfg(feature = "screenshot-fixtures")]
-    CalendarWeek,
+    Fixture(super::screenshot_fixture::FixtureScreen),
 }
 
 /// Every screen state with its `XBABEL_SCREEN` name.
-const SCREEN_STATE_NAMES: [(ScreenState, &str); 18] = [
+const SCREEN_STATE_NAMES: [(ScreenState, &str); 17] = [
     (ScreenState::CalendarDay, "calendar-day"),
     (ScreenState::CalendarMonth, "calendar-month"),
     (ScreenState::CalendarAgenda, "calendar-agenda"),
@@ -39,7 +27,6 @@ const SCREEN_STATE_NAMES: [(ScreenState, &str); 18] = [
     (ScreenState::PersonenForm, "personen-form"),
     (ScreenState::PersonenHint, "personen-hint"),
     (ScreenState::DraftsPreview, "drafts-preview"),
-    (ScreenState::Palette, "palette"),
     (
         ScreenState::Settings(SettingsArea::Devices),
         "settings-devices",
@@ -78,11 +65,9 @@ const SCREEN_STATE_NAMES: [(ScreenState, &str); 18] = [
 
 /// Every name this build knows: the dev fixtures add theirs only in a build with them.
 fn known_screen_states() -> impl Iterator<Item = &'static (ScreenState, &'static str)> {
-    #[cfg(feature = "screenshot-fixtures")]
-    let fixtures = super::screenshot_fixture::FIXTURE_SCREEN_STATE_NAMES.iter();
-    #[cfg(not(feature = "screenshot-fixtures"))]
-    let fixtures = std::iter::empty();
-    SCREEN_STATE_NAMES.iter().chain(fixtures)
+    SCREEN_STATE_NAMES
+        .iter()
+        .chain(super::screenshot_fixture::FIXTURE_SCREEN_STATE_NAMES.iter())
 }
 
 impl ScreenState {
@@ -140,38 +125,10 @@ impl HubController {
             // Form or hint is the Hub's own choice: the hint shows while no address book is on.
             ScreenState::PersonenForm | ScreenState::PersonenHint => self.open_personen_new_entry(),
             ScreenState::DraftsPreview => self.open_first_draft(),
-            ScreenState::Palette => self.hold_pending_palette_query("Anna"),
             ScreenState::Settings(area) => self.open_settings_area(area),
             #[cfg(feature = "screenshot-fixtures")]
-            ScreenState::ChatOpen => self.open_fixture_chat(),
-            #[cfg(feature = "screenshot-fixtures")]
-            ScreenState::CallCockpit => self.open_fixture_call(),
-            #[cfg(feature = "screenshot-fixtures")]
-            ScreenState::CallLoad => self.open_fixture_call_load(),
-            #[cfg(feature = "screenshot-fixtures")]
-            ScreenState::CalendarWeek => {
-                self.calendar_clock_pin = chrono::NaiveTime::from_hms_opt(12, 0, 0);
-                self.open_calendar_view(CalendarView::Week);
-            }
+            ScreenState::Fixture(screen) => self.open_fixture_screen(screen),
         }
-    }
-
-    /// The calendar views' «now» from the UI's one wall-clock `reading`: the reading itself,
-    /// or, after the dev fixtures' `calendar-week`, the pinned time of day on the reading's
-    /// Hub-local day. The controller never reads the wall clock itself.
-    pub fn calendar_clock(
-        &self,
-        reading: chrono::DateTime<chrono::Utc>,
-    ) -> chrono::DateTime<chrono::Utc> {
-        #[cfg(feature = "screenshot-fixtures")]
-        if let Some(pin) = self.calendar_clock_pin {
-            let zone: chrono_tz::Tz = self.hub_time_zone().parse().unwrap_or(chrono_tz::UTC);
-            let day = reading.with_timezone(&zone).date_naive();
-            if let Some(pinned) = day.and_time(pin).and_local_timezone(zone).earliest() {
-                return pinned.with_timezone(&chrono::Utc);
-            }
-        }
-        reading
     }
 
     /// The rail's Settings icon, then the area's row on the left.
@@ -205,7 +162,7 @@ impl HubController {
     }
 
     /// The rail's Kalender icon, then the view switch segment.
-    fn open_calendar_view(&mut self, view: CalendarView) {
+    pub(super) fn open_calendar_view(&mut self, view: CalendarView) {
         self.show_section(HubSection::Calendar);
         self.set_calendar_view(view);
     }
@@ -232,7 +189,6 @@ pub(super) mod tests {
             "personen-form",
             "personen-hint",
             "drafts-preview",
-            "palette",
             "settings-devices",
             "settings-accounts",
             "settings-notifications",
@@ -382,57 +338,25 @@ pub(super) mod tests {
 
     #[cfg(not(feature = "screenshot-fixtures"))]
     #[test]
+    fn palette_is_an_unknown_screen_state_without_the_dev_fixtures() {
+        let mut hub = fresh_hub();
+        hub.apply_named_screen_state(Some("palette"));
+        assert_eq!(
+            (
+                "palette".parse::<ScreenState>().is_err(),
+                hub.take_pending_palette_query()
+            ),
+            (true, None)
+        );
+    }
+
+    #[cfg(not(feature = "screenshot-fixtures"))]
+    #[test]
     fn calendar_week_keeps_the_wall_clock_without_the_dev_fixtures() {
         let mut hub = fresh_hub();
         hub.apply_named_screen_state(Some("calendar-week"));
         let reading = chrono::DateTime::from_timestamp(1_765_350_600, 0).expect("reading");
         assert_eq!(hub.calendar_clock(reading).timestamp(), 1_765_350_600);
-    }
-
-    #[test]
-    fn screen_state_palette_leaves_the_pending_palette_query_anna() {
-        let mut hub = fresh_hub();
-        hub.apply_named_screen_state(Some("palette"));
-        assert_eq!(hub.take_pending_palette_query().as_deref(), Some("Anna"));
-    }
-
-    #[test]
-    fn the_pending_palette_query_is_gone_after_one_take() {
-        let mut hub = fresh_hub();
-        hub.apply_named_screen_state(Some("palette"));
-        let _ = hub.take_pending_palette_query();
-        assert_eq!(hub.take_pending_palette_query(), None);
-    }
-
-    #[test]
-    fn the_palette_search_for_the_pending_query_finds_anna_as_a_person() {
-        let mut hub = fresh_hub();
-        hub.person_mail_index_mut()
-            .ingest_address_book(vec![xbabel_core::AddressBookEntry {
-                source_id: "work-book".into(),
-                display_name: "Anna Example".into(),
-                emails: vec!["anna@example.com".into()],
-                phones: Vec::new(),
-                context: ContextKind::Work,
-                image: None,
-            }]);
-        hub.apply_named_screen_state(Some("palette"));
-        let query = hub.take_pending_palette_query().expect("pending query");
-        let people: Vec<String> = hub
-            .search_palette(&query)
-            .expect("palette")
-            .into_iter()
-            .filter_map(|item| match item {
-                PaletteItem::Person { title, .. } => Some(title),
-                _ => None,
-            })
-            .collect();
-        assert_eq!(people, vec!["Anna Example".to_string()]);
-    }
-
-    #[test]
-    fn applying_the_palette_screen_state_writes_nothing() {
-        assert_screen_state_writes_nothing(HubConfig::default(), "palette", |_| {});
     }
 
     #[test]

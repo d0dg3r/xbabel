@@ -64,7 +64,6 @@ variable is a normal start. An unknown name is ignored and logged once on stderr
 | `personen-form` | Personen with `UserPlus` open (the form while an address book is on) |
 | `personen-hint` | Personen with `UserPlus` open (the hint needs both address books off, see below) |
 | `drafts-preview` | Drafts with the first draft selected in the preview |
-| `palette` | Command palette open with the query «Anna» and its hits |
 | `settings-accounts` | Settings → Accounts |
 | `settings-devices` | Settings → Geräte / Devices |
 | `settings-notifications` | Settings → Benachrichtigungen / Notifications |
@@ -85,6 +84,7 @@ any other build logs them as unknown and ignores them:
 | `chat-open` | Chats with the fixture Direct Conversation with Anna open, Inspector open |
 | `call-cockpit` | a connected 1:1 Call with Anna (fixture Call Provider), Calendar widget docked |
 | `call-load` | the `call-cockpit` Call with synthetic camera and screen-share load (`scripts/dev/frame-budget.sh --call`) |
+| `palette` | Command palette open with the query «Anna» (the fixture contact) and its hits |
 
 Example: `XBABEL_SCREEN=settings-sync ./run.sh en`.
 

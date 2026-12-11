@@ -34,7 +34,7 @@ if pgrep -f "^unshare --user --map-root-user --net --mount --pid --fork --mount-
 fi
 
 # --- Build einmal, Seed einmal (englisch) ---
-# Die Dev-Fixtures (Feature screenshot-fixtures) machen chat-open, call-cockpit und den
+# Die Dev-Fixtures (Feature screenshot-fixtures) machen chat-open, call-cockpit, palette und
 # die feste Kalender-Uhr von calendar-week; lib/build.sh legt diesen Build nur ins Profil-target/.
 APP="${XBABEL_APP:-$("${PROFILE_DIR}/lib/build.sh" xbabel-app screenshot-fixtures)}"
 "${PROFILE_DIR}/reseed.sh" en

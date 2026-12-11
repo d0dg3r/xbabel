@@ -29,6 +29,8 @@ mkdir -p "$tmp/list"
   echo "${addr_b}==>kim@example.com"
   echo "${name_a}==>Pat Example"
   echo "${name_b}==>Kim Example"
+  # Eine glob:-Regel, die git-filter-repo wirklich ersetzt: die Abschlussprüfung lässt sie durch.
+  echo "glob:cc: Kim*==>cc: someone"
 } >"$list"
 
 # Wegwerf-Quelle: zwei Commits auf main mit Adressen in Inhalt und Autor,
@@ -105,6 +107,21 @@ rm "$src/replacements.txt"
 expect_refusal "$tmp/missing.log" "$tmp/out-missing" \
   env XBABEL_GIT_FILTER_REPO="$tmp/no-such-git-filter-repo" "$SCRIPT" "$list" "$src" "$tmp/out-missing"
 grep -q "git-filter-repo" "$tmp/missing.log" || fail "refusal line does not name git-filter-repo"
+
+# --- Glob-Regel, deren Treffer übrig bleibt: Prüfung schlägt an ---
+# Ein git-filter-repo, das nichts tut, lässt jeden Treffer stehen. Die Liste hat nur eine
+# glob:-Regel; die Abschlussprüfung muss sie trotzdem melden (Zeilennummer, nie Inhalt).
+noop="$tmp/noop-filter-repo"
+printf '#!/usr/bin/env bash\nexit 0\n' >"$noop"
+chmod +x "$noop"
+glob_list="$tmp/list/glob-only.txt"
+echo "glob:${name_a%% *}*${domain}.test==>someone@example.com" >"$glob_list"
+if XBABEL_GIT_FILTER_REPO="$noop" "$SCRIPT" "$glob_list" "$src" "$tmp/out-glob" >"$tmp/glob.log" 2>&1; then
+  cat "$tmp/glob.log" >&2
+  fail "a surviving glob match passed the final check"
+fi
+grep -q "list line 1 still in history" "$tmp/glob.log" || { cat "$tmp/glob.log" >&2; fail "glob leftover not reported by line number"; }
+if grep -qF -- "$domain" "$tmp/glob.log"; then fail "the glob rule leaked into the output"; fi
 
 # --- Quelle nach allen Läufen unverändert ---
 [[ "$(source_state)" == "$before" ]] || fail "source repository changed"

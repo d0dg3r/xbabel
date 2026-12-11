@@ -185,7 +185,10 @@ impl HubController {
             pills: [
                 make_pill(CompanionWidget::Chat, "Chat"),
                 make_pill(CompanionWidget::Mails, "Mails"),
-                make_pill(CompanionWidget::Kalender, "Kalender"),
+                make_pill(
+                    CompanionWidget::Kalender,
+                    self.call_cockpit_calendar_label(),
+                ),
             ],
             reset_label: "Reset",
             bottom,
@@ -233,7 +236,7 @@ impl HubController {
     }
 
     pub fn toggle_cockpit_widget(&mut self, widget: CompanionWidget) -> Result<bool, StoreError> {
-        let next = !self.config.call_cockpit.placement(widget).open;
+        let next = !self.shown_cockpit_layout().placement(widget).open;
         self.set_cockpit_widget_open(widget, next)?;
         Ok(next)
     }
@@ -664,10 +667,7 @@ impl HubController {
                 None => "Mails".to_string(),
             },
             CompanionWidget::Kalender => {
-                let calendar = match self.interface_language {
-                    InterfaceLanguage::German => "Kalender",
-                    InterfaceLanguage::English => "Calendar",
-                };
+                let calendar = self.call_cockpit_calendar_label();
                 match single_peer {
                     Some(peer) => format!("{calendar} · {peer}"),
                     None => calendar.to_string(),
