@@ -385,6 +385,8 @@ pub struct HubController {
     conversation_participants: HashMap<String, Vec<xbabel_core::Participant>>,
     /// Live **Call**. Saved **HubCallDevices** and history stay outside.
     call: call::Call,
+    /// Ticks left before a quit that hung up a **Call** ends the process.
+    quit_after_hangup_ticks: Option<u8>,
     selected_event_id: Option<String>,
     selected_draft_id: Option<String>,
     composer_prefill: Option<ComposerPrefill>,
@@ -752,6 +754,7 @@ impl HubController {
             call_sounds: call_sounds::CallSounds::default(),
             conversation_participants: HashMap::new(),
             call: call::Call::new(),
+            quit_after_hangup_ticks: None,
             selected_event_id: None,
             selected_draft_id: None,
             composer_prefill: None,

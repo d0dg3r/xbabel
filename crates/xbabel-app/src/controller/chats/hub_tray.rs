@@ -1,5 +1,8 @@
 use super::*;
 
+/// One-second ticks a quit waits after hanging up a **Call**.
+const QUIT_AFTER_HANGUP_TICKS: u8 = 3;
+
 impl HubController {
     pub fn attach_tray(&mut self, tray: Box<dyn xbabel_core::Tray>) {
         self.tray = Some(tray);
@@ -108,8 +111,31 @@ impl HubController {
                 Ok(Some(xbabel_core::TrayShellRequest::Show))
             }
             xbabel_core::TrayMenuRow::Quit { .. } => {
-                Ok(Some(xbabel_core::TrayShellRequest::EndProcess))
+                // Without a hangup the other side's Call stays open, and a new Call to them
+                // reads as busy. A failed hangup does not keep the Hub from quitting.
+                let Some(account_id) = self.active_call_account().cloned() else {
+                    return Ok(Some(xbabel_core::TrayShellRequest::EndProcess));
+                };
+                let _ = self.hangup_call(&account_id);
+                // The call engine sends the hangup in the background: quit a few ticks later.
+                self.quit_after_hangup_ticks = Some(QUIT_AFTER_HANGUP_TICKS);
+                Ok(None)
             }
+        }
+    }
+
+    /// Every tick: `true` once a quit that hung up a **Call** has given the hangup its ticks.
+    pub fn take_due_quit(&mut self) -> bool {
+        match self.quit_after_hangup_ticks {
+            Some(left) if left > 1 => {
+                self.quit_after_hangup_ticks = Some(left - 1);
+                false
+            }
+            Some(_) => {
+                self.quit_after_hangup_ticks = None;
+                true
+            }
+            None => false,
         }
     }
 

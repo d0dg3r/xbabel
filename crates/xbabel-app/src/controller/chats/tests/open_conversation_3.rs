@@ -399,9 +399,6 @@ fn choosing_quit_asks_the_shell_to_end_the_process_without_hiding() {
     use xbabel_core::{TrayMenuRow, TrayShellRequest};
 
     let (mut hub, _account_id) = sip_hub();
-    let endpoint_id = hub.config().sip_endpoints[0].id.clone();
-    hub.place_sip_call(&endpoint_id, "sip:1002@pbx.example.test")
-        .expect("place");
     assert!(hub.hub_window_visible());
 
     let row = hub
@@ -414,10 +411,6 @@ fn choosing_quit_asks_the_shell_to_end_the_process_without_hiding() {
 
     assert_eq!(request, Some(TrayShellRequest::EndProcess));
     assert!(hub.hub_window_visible());
-    assert_eq!(
-        hub.call_banner().map(|banner| banner.state),
-        Some(CallState::Connected)
-    );
 }
 
 #[test]
