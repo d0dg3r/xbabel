@@ -4,6 +4,7 @@ impl XbabelHubView {
     pub(super) fn render_cockpit_widget_panel(
         &mut self,
         panel: CockpitWidgetPanel,
+        body_height: super::chat_column::WidgetBodyHeight,
         cx: &mut Context<Self>,
     ) -> impl IntoElement {
         let card = surface_rgba(surface::page_shell(surface::ShellPage::Calls).card);
@@ -223,7 +224,11 @@ impl XbabelHubView {
                             ),
                     ),
             )
-            .child(super::chat_column::cockpit_widget_body(tag, body_el))
+            .child(super::chat_column::cockpit_widget_body(
+                tag,
+                body_el,
+                body_height,
+            ))
     }
 
     fn render_cockpit_chat_body(

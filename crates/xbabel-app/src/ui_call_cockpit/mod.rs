@@ -7,6 +7,7 @@ mod tile_marks;
 mod widgets;
 
 pub(crate) use chat_column::CockpitUiState;
+use chat_column::WidgetBodyHeight;
 
 use super::*;
 use controller::{CockpitParticipantChip, CockpitWidgetPanel, CockpitWidgetPill};

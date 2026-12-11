@@ -3,15 +3,37 @@
 
 use super::*;
 
-/// The body under a companion widget header: it takes the height the widget has left and
-/// hands that height on to its column, so a scroll inside it ends at the widget's edge.
-pub(super) fn cockpit_widget_body(tag: &str, body: AnyElement) -> impl IntoElement {
-    v_flex()
-        .id(format!("cockpit-body-{tag}"))
+/// How tall the slot of a companion widget is, and so how its body is sized.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(super) enum WidgetBodyHeight {
+    /// The slot has a height of its own (the bottom slot, a single widget on the right): the
+    /// body fills the height left under the header.
+    Slot,
+    /// The slot is as tall as its content (two widgets on the right): so is the body.
+    Content,
+}
+
+/// The body under a companion widget header. In a slot of its own height the body is laid
+/// out at that height without measuring its content first, so a scroll inside it ends at the
+/// widget's edge; measuring the content of every docked widget doubled the draw time of Calls.
+pub(super) fn cockpit_widget_body(
+    tag: &str,
+    body: AnyElement,
+    height: WidgetBodyHeight,
+) -> impl IntoElement {
+    let name = format!("cockpit-body-{tag}");
+    let frame = div()
+        .id(name.clone())
+        .debug_selector(move || name.clone())
         .flex_1()
         .min_h_0()
-        .min_w_0()
-        .child(body)
+        .min_w_0();
+    match height {
+        WidgetBodyHeight::Slot => frame
+            .relative()
+            .child(v_flex().absolute().top_0().left_0().size_full().child(body)),
+        WidgetBodyHeight::Content => frame.child(body),
+    }
 }
 
 /// The **In-Call-Chat** column: `notes` above the lines (meeting chat link, error, typing),
@@ -91,7 +113,9 @@ pub(super) fn follows_newest_line(
 
 #[cfg(test)]
 mod tests {
-    use super::{ChatReader, cockpit_chat_column, cockpit_widget_body, follows_newest_line};
+    use super::{
+        ChatReader, WidgetBodyHeight, cockpit_chat_column, cockpit_widget_body, follows_newest_line,
+    };
     use gpui::{
         AnyElement, Context, IntoElement, ParentElement, Render, ScrollHandle, Styled,
         TestAppContext, Window, div, px,
@@ -124,6 +148,7 @@ mod tests {
                         div().h(px(30.)).into_any_element(),
                     )
                     .into_any_element(),
+                    WidgetBodyHeight::Slot,
                 ))
         }
     }
@@ -144,6 +169,48 @@ mod tests {
             composer.bottom() <= px(PANEL_HEIGHT),
             "composer at {composer:?}"
         );
+    }
+
+    const CONTENT_HEIGHT: f32 = 120.;
+
+    /// Two widgets on the right: the slot has no height of its own, so the panel and its body
+    /// take the content's height, inside a column `PANEL_HEIGHT` tall.
+    struct ContentHeightWidget;
+
+    impl Render for ContentHeightWidget {
+        fn render(&mut self, _: &mut Window, _: &mut Context<Self>) -> impl IntoElement {
+            div()
+                .flex()
+                .flex_col()
+                .w(px(330.))
+                .h(px(PANEL_HEIGHT))
+                .child(
+                    div().min_h_0().flex().flex_col().child(
+                        div()
+                            .flex()
+                            .flex_col()
+                            .flex_1()
+                            .min_h_0()
+                            .child(cockpit_widget_body(
+                                "mails",
+                                div().h(px(CONTENT_HEIGHT)).into_any_element(),
+                                WidgetBodyHeight::Content,
+                            )),
+                    ),
+                )
+        }
+    }
+
+    #[test]
+    fn a_widget_body_in_a_slot_as_tall_as_its_content_is_as_tall_as_its_content() {
+        let mut app = TestAppContext::single();
+        let (_, window) = app.add_window_view(|_, _| ContentHeightWidget);
+        window.run_until_parked();
+
+        let body = window
+            .debug_bounds("cockpit-body-mails")
+            .expect("body drawn");
+        assert_eq!(body.size.height, px(CONTENT_HEIGHT));
     }
 
     #[test]

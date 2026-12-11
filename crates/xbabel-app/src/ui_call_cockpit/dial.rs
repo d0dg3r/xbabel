@@ -144,12 +144,21 @@ impl XbabelHubView {
                                         .min_h_0()
                                         .flex()
                                         .flex_col()
-                                        .child(self.render_cockpit_widget_panel(panel, cx)),
+                                        .child(self.render_cockpit_widget_panel(
+                                            panel,
+                                            WidgetBodyHeight::Slot,
+                                            cx,
+                                        )),
                                 )
                             }),
                     )
                     .when(view.geometry.has_right_column, |row| {
                         let fills = view.geometry.right_widget_fills;
+                        let body_height = if fills {
+                            WidgetBodyHeight::Slot
+                        } else {
+                            WidgetBodyHeight::Content
+                        };
                         let side_scroll = surface::content_pane_scroll_ownership(
                             surface::ContentPaneScrollRegion::CallsSide,
                         );
@@ -177,9 +186,11 @@ impl XbabelHubView {
                                                     .min_h_0()
                                                     .flex()
                                                     .flex_col()
-                                                    .child(
-                                                        self.render_cockpit_widget_panel(panel, cx),
-                                                    ),
+                                                    .child(self.render_cockpit_widget_panel(
+                                                        panel,
+                                                        body_height,
+                                                        cx,
+                                                    )),
                                             )
                                         })
                                         .when_some(view.right_bottom, |col, panel| {
@@ -189,9 +200,11 @@ impl XbabelHubView {
                                                     .min_h_0()
                                                     .flex()
                                                     .flex_col()
-                                                    .child(
-                                                        self.render_cockpit_widget_panel(panel, cx),
-                                                    ),
+                                                    .child(self.render_cockpit_widget_panel(
+                                                        panel,
+                                                        body_height,
+                                                        cx,
+                                                    )),
                                             )
                                         }),
                                 ),
