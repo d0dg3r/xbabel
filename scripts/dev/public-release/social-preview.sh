@@ -45,7 +45,7 @@ magick -size 1280x640 xc:'#0B132B' \
   -annotate +66+446 'for calendars, meetings,' \
   -annotate +66+482 'and work chat.' \
   -font Inter-Regular -pointsize 20 -fill '#94A3B8' \
-  -annotate +66+540 'Rust · GPUI · Linux first' \
+  -annotate +66+540 'Rust · GPUI · Linux' \
   "$tmp/shot-s.png" -geometry +560+30 -composite \
   -alpha off -depth 8 "$out"
 
