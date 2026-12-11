@@ -301,6 +301,7 @@ async fn fetch_org_message_maps_and_appends_to_library_chat_without_duplicates()
         "19:ada_me@unq.gbl.spaces",
         "1700000001234",
         "emea",
+        "",
     )
     .await
     .expect("fetch_org_message")
@@ -335,4 +336,30 @@ async fn fetch_org_message_maps_and_appends_to_library_chat_without_duplicates()
         chat.list_conversations().unwrap()[0].latest_line,
         "live hello"
     );
+}
+
+#[tokio::test]
+async fn a_live_message_from_the_signed_in_user_is_their_own_line() {
+    let transport = CannedMessageTransport {
+        body: json!({
+            "id": "1700000009000",
+            "content": "der call läuft noch",
+            "messagetype": "RichText/Html",
+            "from": "https://emea.ng.msg.teams.microsoft.com/v1/users/ME/contacts/8:orgid:signed-in-guid",
+            "imdisplayname": "Jo Example"
+        }),
+    };
+
+    let line = fetch_org_message(
+        &transport,
+        "19:ada_me@unq.gbl.spaces",
+        "1700000009000",
+        "emea",
+        "signed-in-guid",
+    )
+    .await
+    .expect("fetch_org_message")
+    .expect("ChatLine");
+
+    assert!(line.from_self);
 }

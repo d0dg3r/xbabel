@@ -571,6 +571,22 @@ fn format_inspector_mail_date(epoch_secs: i64) -> String {
         .unwrap_or_default()
 }
 
+/// A line Teams delivered. The user's own line takes the place of the `local-` line the send
+/// left with the same text, so a sent message shows once. `true` when the line is new.
+fn upsert_delivered_chat_line(lines: &mut Vec<ChatLine>, line: ChatLine) -> bool {
+    let unknown_id = lines.iter().all(|existing| existing.id != line.id);
+    if unknown_id
+        && line.from_self
+        && let Some(local) = lines.iter_mut().find(|existing| {
+            existing.from_self && existing.id.starts_with("local-") && existing.body == line.body
+        })
+    {
+        *local = line;
+        return false;
+    }
+    upsert_chat_line(lines, line)
+}
+
 fn upsert_chat_line(lines: &mut Vec<ChatLine>, line: ChatLine) -> bool {
     if let Some(existing) = lines.iter_mut().find(|existing| existing.id == line.id) {
         *existing = line;

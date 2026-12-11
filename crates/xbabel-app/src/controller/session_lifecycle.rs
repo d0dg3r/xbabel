@@ -608,19 +608,28 @@ async fn run_org_chat_realtime(
     config: xbabel_teams::teams_engine::chatsvc::RealtimeConfig,
     sender: tokio::sync::mpsc::UnboundedSender<LiveTeamsEvent>,
 ) {
-    use xbabel_teams::org_chat::fetch_org_message_for_session;
+    use xbabel_teams::org_chat::{fetch_org_message_for_session, resolve_org_search_identity};
     use xbabel_teams::org_realtime::{OrgChatRealtime, OrgRealtimeEvent};
     use xbabel_teams::teams_engine::chatsvc::EventKind;
 
     let Ok(mut realtime) = OrgChatRealtime::start_with_config(&session, config).await else {
         return;
     };
+    // The signed-in user's id marks their own live messages (a send echo, another device).
+    // Without it every live message would read as the other side's.
+    let my_user_id = std::sync::Arc::new(
+        resolve_org_search_identity(&session)
+            .await
+            .map(|(identity, _)| identity.user_id)
+            .unwrap_or_default(),
+    );
     while let Some(event) = realtime.recv().await {
         match event {
             OrgRealtimeEvent::Message(message) => {
                 let msg_session = session.clone();
                 let msg_account_id = account_id.clone();
                 let msg_sender = sender.clone();
+                let msg_user_id = std::sync::Arc::clone(&my_user_id);
                 tokio::spawn(async move {
                     let line = if matches!(
                         message.kind,
@@ -629,10 +638,15 @@ async fn run_org_chat_realtime(
                         message.conversation_id.as_deref()
                         && let Some(message_id) = message.message_id.as_deref()
                     {
-                        fetch_org_message_for_session(&msg_session, conversation_id, message_id)
-                            .await
-                            .ok()
-                            .flatten()
+                        fetch_org_message_for_session(
+                            &msg_session,
+                            conversation_id,
+                            message_id,
+                            &msg_user_id,
+                        )
+                        .await
+                        .ok()
+                        .flatten()
                     } else {
                         None
                     };
