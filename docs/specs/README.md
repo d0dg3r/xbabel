@@ -69,6 +69,6 @@ Current specs:
 - [Public Release](public-release/spec.md) (`ready-for-human`: 01–05 done, 06 cutover owner-gated)
 - [Calendar Grid](calendar-grid/spec.md) (`ready-for-human`: 01–07 done, owner check 08; follow-ups 09, 10 `needs-triage`)
 - [Call Frame Budget](call-frame-budget/spec.md) (`ready-for-agent`; 01, 07 and 10 done, 03–05 `wontfix`, 02/08 `ready-for-human`, 06 acceptance open, 09 `needs-triage`)
-- [Account Calendars](account-calendars/spec.md) (`ready-for-agent`; 01–05 done (03: design), 06–09 open)
+- [Account Calendars](account-calendars/spec.md) (`ready-for-agent`; 01–06 done (03: design), 07–10 open)
 
 See [docs/agents/issue-tracker.md](../agents/issue-tracker.md) for status conventions.
