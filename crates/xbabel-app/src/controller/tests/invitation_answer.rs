@@ -201,3 +201,223 @@ fn accepting_an_invitation_sets_the_owners_partstat_in_the_invitation_calendar()
         put.body
     );
 }
+
+#[test]
+fn declining_an_invitation_deletes_it_from_the_invitation_calendar() {
+    let (base, seen) = spawn_caldav();
+    let mut setup = hub_with_invitation_calendar(format!("{base}/cal/einladungen/"));
+    let href = format!("{base}/cal/einladungen/inv-1-example-com.ics");
+    store_and_select(
+        &mut setup.hub,
+        invitation_event(&setup.invitation_calendar_id, href),
+    );
+
+    setup
+        .hub
+        .rsvp_selected_event(RsvpStatus::Declined)
+        .expect("decline");
+
+    let _get = next_request(&seen);
+    let delete = next_request(&seen);
+    assert_eq!(
+        (delete.request_line.as_str(), delete.if_match.as_deref()),
+        (
+            "DELETE /cal/einladungen/inv-1-example-com.ics HTTP/1.1",
+            Some("\"etag-1\"")
+        )
+    );
+}
+
+#[test]
+fn a_declined_invitation_leaves_the_hubs_calendar() {
+    let (base, _seen) = spawn_caldav();
+    let mut setup = hub_with_invitation_calendar(format!("{base}/cal/einladungen/"));
+    let href = format!("{base}/cal/einladungen/inv-1-example-com.ics");
+    store_and_select(
+        &mut setup.hub,
+        invitation_event(&setup.invitation_calendar_id, href),
+    );
+
+    setup
+        .hub
+        .rsvp_selected_event(RsvpStatus::Declined)
+        .expect("decline");
+
+    assert!(
+        setup.hub.visible_events().is_empty(),
+        "{:?}",
+        setup.hub.visible_events()
+    );
+}
+
+/// The owner organizes the event in the Org calendar «Team» at `org_calendar_url` and is
+/// invited to it at owner@example.com: one **UnifiedEvent**, the Org copy met first.
+fn merge_with_org_copy(setup: &mut InvitationHub, org_calendar_url: String) -> UnifiedEvent {
+    let org_source_id = setup
+        .hub
+        .add_caldav_sources(
+            "Firma",
+            "owner@work.example.com",
+            "work-password",
+            ContextKind::Work,
+            vec![crate::controller::DiscoveredCalendar {
+                name: "Team".into(),
+                url: org_calendar_url.clone(),
+                color_hex: "#2DD4BF".into(),
+                writable: true,
+            }],
+        )
+        .expect("org caldav")
+        .remove(0);
+    UnifiedEvent {
+        source_ids: vec![org_source_id, setup.invitation_calendar_id.clone()],
+        remote_href: Some(format!("{org_calendar_url}planung.ics")),
+        organizer_address: Some("owner@work.example.com".into()),
+        attendee_addresses: vec!["owner@example.com".into(), "bob@example.com".into()],
+        ..invitation_event("", String::new())
+    }
+}
+
+#[test]
+fn accepting_a_merged_invitation_answers_in_the_invitation_calendar_copy() {
+    let (org_base, _org_seen) = spawn_caldav();
+    let (base, seen) = spawn_caldav();
+    let mut setup = hub_with_invitation_calendar(format!("{base}/cal/einladungen/"));
+    let merged = merge_with_org_copy(&mut setup, format!("{org_base}/cal/team/"));
+    store_and_select(&mut setup.hub, merged);
+
+    setup
+        .hub
+        .rsvp_selected_event(RsvpStatus::Accepted)
+        .expect("accept");
+
+    let _get = next_request(&seen);
+    assert_eq!(
+        next_request(&seen).request_line,
+        "PUT /cal/einladungen/inv-1-example-com.ics HTTP/1.1"
+    );
+}
+
+#[test]
+fn declining_a_merged_invitation_keeps_the_event_in_the_org_calendar_only() {
+    let (org_base, _org_seen) = spawn_caldav();
+    let (base, _seen) = spawn_caldav();
+    let mut setup = hub_with_invitation_calendar(format!("{base}/cal/einladungen/"));
+    let merged = merge_with_org_copy(&mut setup, format!("{org_base}/cal/team/"));
+    let org_source_id = merged.source_ids[0].clone();
+    store_and_select(&mut setup.hub, merged);
+
+    setup
+        .hub
+        .rsvp_selected_event(RsvpStatus::Declined)
+        .expect("decline");
+
+    let kept: Vec<Vec<String>> = setup
+        .hub
+        .visible_events()
+        .iter()
+        .map(|event| event.source_ids.clone())
+        .collect();
+    assert_eq!(kept, vec![vec![org_source_id]]);
+}
+
+/// A Google API: the token endpoint grants a token, every other request answers `204`.
+fn spawn_google() -> (String, mpsc::Receiver<String>) {
+    let listener = TcpListener::bind("127.0.0.1:0").expect("bind google mock");
+    let base = format!("http://{}", listener.local_addr().expect("addr"));
+    let (sender, seen) = mpsc::channel();
+    std::thread::spawn(move || {
+        for stream in listener.incoming() {
+            let Ok(mut stream) = stream else { break };
+            let mut buf = [0u8; 8192];
+            let n = stream.read(&mut buf).unwrap_or(0);
+            let request_line = String::from_utf8_lossy(&buf[..n])
+                .lines()
+                .next()
+                .unwrap_or("")
+                .to_string();
+            let reply = if request_line.contains("/token") {
+                let body =
+                    r#"{"access_token":"ya29.mock","expires_in":3600,"token_type":"Bearer"}"#;
+                format!(
+                    "HTTP/1.1 200 OK\r\nContent-Type: application/json\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{body}",
+                    body.len()
+                )
+            } else {
+                "HTTP/1.1 204 No Content\r\nContent-Length: 0\r\nConnection: close\r\n\r\n".into()
+            };
+            sender.send(request_line).ok();
+            let _ = stream.write_all(reply.as_bytes());
+        }
+    });
+    (base, seen)
+}
+
+#[test]
+fn declining_an_invitation_in_a_google_invitation_calendar_deletes_the_event() {
+    use xbabel_calendar::google::{GoogleCalendarInfo, GoogleOAuthSecret};
+    let (base, seen) = spawn_google();
+    let store = SqliteHubStore::open_in_memory().expect("store");
+    let mut hub = HubController::boot_with_secrets(
+        HubConfig::default(),
+        None,
+        Box::new(store),
+        Box::new(InMemorySecretStore::default()),
+    )
+    .expect("boot");
+    let mail_source_id = hub
+        .add_imap_mail_source(
+            "Postfach",
+            "imap.example.com",
+            "owner@example.com",
+            "s3cret",
+            ContextKind::Personal,
+            Some(993),
+        )
+        .expect("imap");
+    let calendar_id = hub
+        .add_google_calendar_sources(
+            "Google".into(),
+            Some("owner.private@example.com".into()),
+            ContextKind::Personal,
+            &GoogleOAuthSecret {
+                client_id: "cid".into(),
+                client_secret: None,
+                refresh_token: "rt".into(),
+                token_endpoint: Some(format!("{base}/token")),
+                granted_at_epoch_secs: None,
+                scopes: Vec::new(),
+            },
+            &base,
+            vec![GoogleCalendarInfo {
+                id: "primary".into(),
+                summary: "Privat".into(),
+                primary: true,
+                writable: true,
+                background_color: None,
+            }],
+        )
+        .expect("google")
+        .remove(0)
+        .id;
+    hub.set_mail_invitation_calendar(&mail_source_id, Some(calendar_id.clone()))
+        .expect("assign");
+    store_and_select(
+        &mut hub,
+        invitation_event(
+            &calendar_id,
+            format!("{base}/calendars/primary/events/g-inv-1"),
+        ),
+    );
+
+    hub.rsvp_selected_event(RsvpStatus::Declined)
+        .expect("decline");
+
+    let requests: Vec<String> = seen.try_iter().collect();
+    assert!(
+        requests
+            .iter()
+            .any(|line| line == "DELETE /calendars/primary/events/g-inv-1 HTTP/1.1"),
+        "{requests:?}"
+    );
+}

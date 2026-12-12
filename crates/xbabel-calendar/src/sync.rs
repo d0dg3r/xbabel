@@ -1,9 +1,13 @@
 //! Multi-source calendar sync engine (-30 to +90 days), read-only guards, and write/RSVP dispatch.
 
-use crate::caldav::{CalDavEventWrite, fetch_caldav_events, put_caldav_event, rsvp_caldav_event};
+use crate::caldav::{
+    CalDavEventWrite, decline_caldav_event, fetch_caldav_events, put_caldav_event,
+    rsvp_caldav_event,
+};
 use crate::google::{
-    GoogleEventWrite, GoogleOAuthSecret, GoogleWriteResult, fetch_google_events, google_secret_key,
-    refresh_access_token, rsvp_google_event, split_google_calendar_source_url, upsert_google_event,
+    GoogleEventWrite, GoogleOAuthSecret, GoogleWriteResult, decline_google_event,
+    fetch_google_events, google_secret_key, refresh_access_token, rsvp_google_event,
+    split_google_calendar_source_url, upsert_google_event,
 };
 use crate::ics_feed::fetch_ics_feed;
 use crate::outlook::{
@@ -459,6 +463,43 @@ fn sync_fetch_google(
         window_start,
         window_end,
     )
+}
+
+/// Declines an **Invitation** event by removing its copy at `remote_href` from `source`.
+pub fn decline_on_source(
+    source: &CalendarSourceConfig,
+    secrets: &dyn SecretStore,
+    remote_href: &str,
+) -> Result<(), String> {
+    match source.kind {
+        CalendarSourceKind::CalDav => {
+            let password = secrets
+                .get_secret(&caldav_secret_key(&source.account_id))
+                .map_err(|e| e.to_string())?
+                .ok_or_else(|| {
+                    format!(
+                        "missing CalDAV credential in keyring for {}",
+                        source.account_id.0
+                    )
+                })?;
+            decline_caldav_event(
+                remote_href,
+                source.username.as_deref().unwrap_or(""),
+                &password,
+            )
+        }
+        CalendarSourceKind::GoogleCalendar => {
+            let (api_base, calendar_id) = split_google_calendar_source_url(&source.url)
+                .ok_or_else(|| format!("Ungültige Google Calendar Source-URL '{}'", source.url))?;
+            let access_token = load_google_access_token(source, secrets)?;
+            let event_id = remote_href
+                .rsplit_once("/events/")
+                .map(|(_, id)| id)
+                .ok_or_else(|| format!("no Google event id in {remote_href}"))?;
+            decline_google_event(&api_base, &calendar_id, &access_token, event_id)
+        }
+        other => Err(format!("decline_on_source not implemented for {other:?}")),
+    }
 }
 
 pub fn rsvp_on_source(

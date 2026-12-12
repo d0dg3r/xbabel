@@ -540,6 +540,10 @@ impl HubStore for SqliteHubStore {
         Ok(())
     }
 
+    fn delete_unified_event(&mut self, event_id: &str) -> Result<(), StoreError> {
+        delete_event_on(&self.conn, event_id)
+    }
+
     fn forget_calendar_sources(
         &mut self,
         removed_source_ids: &[String],

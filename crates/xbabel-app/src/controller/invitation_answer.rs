@@ -53,7 +53,24 @@ impl HubController {
             .ical_uid
             .clone()
             .unwrap_or_else(|| selected.id.clone());
-        let href = selected.remote_href.clone();
+        let href = invitation_copy_href(&selected, &copy.calendar, &uid);
+        if status == RsvpStatus::Declined {
+            let result = match href.as_deref() {
+                Some(href) => {
+                    xbabel_calendar::sync::decline_on_source(&copy.calendar, &self.secrets, href)
+                }
+                None => Err(format!("no stored copy of {uid}")),
+            };
+            match result {
+                Ok(()) => self.drop_invitation_copy(selected, &copy.calendar)?,
+                Err(message) => self.last_sync_errors.push(SourceSyncError {
+                    source_id: copy.calendar.id.clone(),
+                    source_name: copy.calendar.name.clone(),
+                    message,
+                }),
+            }
+            return self.refresh_from_store();
+        }
         match rsvp_on_source(
             &copy.calendar,
             &self.secrets,
@@ -71,5 +88,41 @@ impl HubController {
         }
         self.store.upsert_unified_event(&selected)?;
         self.refresh_from_store()
+    }
+}
+
+impl HubController {
+    /// The declined copy is gone from the **InvitationCalendar**: the **UnifiedEvent** keeps
+    /// its other **CalendarSource**s, or leaves the store when none is left.
+    fn drop_invitation_copy(
+        &mut self,
+        mut event: UnifiedEvent,
+        calendar: &CalendarSourceConfig,
+    ) -> Result<(), StoreError> {
+        event.source_ids.retain(|id| id != &calendar.id);
+        if event.source_ids.is_empty() {
+            return self.store.delete_unified_event(&event.id);
+        }
+        self.store.upsert_unified_event(&event)
+    }
+}
+
+/// Where the **InvitationCalendar** copy lives. The merge keeps the href of the copy it met
+/// first, so the stored href is this copy's only when the **InvitationCalendar** is the first
+/// **CalendarSource** of the event. Otherwise a CalDAV copy lives where the **Invitation**
+/// write put it (`invitation_object_url`).
+fn invitation_copy_href(
+    event: &UnifiedEvent,
+    calendar: &CalendarSourceConfig,
+    uid: &str,
+) -> Option<String> {
+    if event.source_ids.first() == Some(&calendar.id) {
+        return event.remote_href.clone();
+    }
+    match calendar.kind {
+        CalendarSourceKind::CalDav => Some(
+            xbabel_calendar::invitation_write::invitation_object_url(&calendar.url, uid),
+        ),
+        _ => None,
     }
 }

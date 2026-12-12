@@ -769,6 +769,31 @@ pub fn rsvp_google_event(
     Ok(url)
 }
 
+/// Declines an **Invitation** event by deleting it from its Google calendar (`events.delete`).
+/// Kept apart from the **Invitation** cancel path.
+pub fn decline_google_event(
+    api_base: &str,
+    calendar_id: &str,
+    access_token: &str,
+    event_id: &str,
+) -> Result<(), String> {
+    let base = google_calendar_source_url(api_base, calendar_id);
+    let resp = http_client()?
+        .delete(format!("{base}/events/{event_id}"))
+        .bearer_auth(access_token)
+        .send()
+        .map_err(|err| format!("Google Event-Löschen HTTP fehlgeschlagen: {err}"))?;
+    let code = resp.status();
+    if !code.is_success() {
+        let body = resp.text().unwrap_or_default();
+        return Err(format!(
+            "Google Event-Löschen HTTP {}: {body}",
+            code.as_u16()
+        ));
+    }
+    Ok(())
+}
+
 fn parse_google_times(start: &Value, end: &Value) -> (i64, i64, Option<String>, Option<String>) {
     if let (Some(s), Some(e)) = (start["dateTime"].as_str(), end["dateTime"].as_str())
         && let (Ok(s_dt), Ok(e_dt)) = (
