@@ -10,7 +10,7 @@ use xbabel_core::RsvpStatus;
 use xbabel_store::InMemorySecretStore;
 
 /// The **Invitation** as the **InvitationCalendar** stores it: the owner's answer still open.
-pub(super) const STORED_INVITATION: &str = "BEGIN:VCALENDAR\r\n\
+const STORED_INVITATION: &str = "BEGIN:VCALENDAR\r\n\
 VERSION:2.0\r\n\
 BEGIN:VEVENT\r\n\
 UID:inv-1@example.com\r\n\
@@ -26,7 +26,7 @@ END:VCALENDAR\r\n";
 
 /// One request the CalDAV mock saw.
 pub(super) struct Seen {
-    pub(super) request_line: String,
+    request_line: String,
     if_match: Option<String>,
     pub(super) body: String,
 }
