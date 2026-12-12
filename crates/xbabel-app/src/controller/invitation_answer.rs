@@ -170,7 +170,7 @@ impl HubController {
         };
         self.invitation_reply_sender.send_invitation_reply(
             &SmtpServer {
-                host: mail.url.trim().to_string(),
+                host: super::invitations::smtp_host(mail).to_string(),
                 port: SUBMISSION_PORT,
             },
             &SmtpLogin {

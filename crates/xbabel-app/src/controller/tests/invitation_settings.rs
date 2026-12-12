@@ -1,4 +1,5 @@
-//! «Einladungen eintragen in» on the IMAP mail **Account** card (account-calendars 06).
+//! «Einladungen eintragen in» on the IMAP mail **Account** card (account-calendars 06), and the
+//! SMTP server for the replies to its **Invitation**s (09).
 
 use super::*;
 use xbabel_calendar::google::{GoogleCalendarInfo, GoogleOAuthSecret};
@@ -180,4 +181,70 @@ fn an_english_hub_labels_the_card_add_invitations_to() {
         .remove(0);
 
     assert_eq!(card.label, "Add invitations to");
+}
+
+#[test]
+fn the_card_shows_the_imap_host_as_the_smtp_host() {
+    let setup = hub_with_mail_and_calendars(None);
+
+    let card = setup
+        .hub
+        .settings_invitation_calendar_cards(&setup.imap_account)
+        .remove(0);
+
+    assert_eq!(card.smtp_host, "imap.example.com");
+}
+
+#[test]
+fn an_smtp_host_typed_on_the_card_is_saved_as_the_override() {
+    let dir = tempfile::tempdir().expect("tempdir");
+    let path = dir.path().join("config.toml");
+    let mut setup = hub_with_mail_and_calendars(Some(path.clone()));
+
+    setup
+        .hub
+        .set_mail_smtp_host(&setup.mail_source_id, " smtp.example.com ")
+        .expect("save");
+
+    let saved = xbabel_store::load_config(&path).expect("reload");
+    assert_eq!(
+        saved.mail_sources[0].smtp_host.as_deref(),
+        Some("smtp.example.com")
+    );
+}
+
+#[test]
+fn clearing_the_smtp_host_on_the_card_shows_the_imap_host_again() {
+    let mut setup = hub_with_mail_and_calendars(None);
+    setup
+        .hub
+        .set_mail_smtp_host(&setup.mail_source_id, "smtp.example.com")
+        .expect("save");
+
+    setup
+        .hub
+        .set_mail_smtp_host(&setup.mail_source_id, "  ")
+        .expect("clear");
+
+    let card = setup
+        .hub
+        .settings_invitation_calendar_cards(&setup.imap_account)
+        .remove(0);
+    assert_eq!(card.smtp_host, "imap.example.com");
+}
+
+#[test]
+fn an_english_hub_labels_the_smtp_host_send_invitation_replies_through() {
+    let mut setup = hub_with_mail_and_calendars(None);
+    setup
+        .hub
+        .set_interface_language(InterfaceLanguage::English)
+        .expect("english");
+
+    let card = setup
+        .hub
+        .settings_invitation_calendar_cards(&setup.imap_account)
+        .remove(0);
+
+    assert_eq!(card.smtp_host_label, "Send invitation replies through");
 }

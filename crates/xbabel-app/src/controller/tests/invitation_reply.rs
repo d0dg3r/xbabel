@@ -154,3 +154,24 @@ fn a_failed_reply_to_a_declined_invitation_shows_on_the_mail_source_row() {
         Some("Antwort an den Organisator nicht gesendet: SMTP send failed".to_string())
     );
 }
+
+#[test]
+fn the_reply_goes_through_the_smtp_host_saved_on_the_card() {
+    let (base, _seen) = spawn_caldav();
+    let (mut hub, sender) = selected_invitation(&base);
+    let mail_source_id = hub.config().mail_sources[0].id.clone();
+    hub.set_mail_smtp_host(&mail_source_id, "smtp.example.com")
+        .expect("save");
+
+    hub.rsvp_selected_event(RsvpStatus::Accepted)
+        .expect("accept");
+
+    let servers: Vec<SmtpServer> = sender.sent().into_iter().map(|sent| sent.server).collect();
+    assert_eq!(
+        servers,
+        vec![SmtpServer {
+            host: "smtp.example.com".into(),
+            port: 587,
+        }]
+    );
+}

@@ -244,6 +244,10 @@ pub struct MailSourceConfig {
     /// the next scan searches the last 30 days.
     #[serde(default)]
     pub invitation_scan: Option<InvitationScanMark>,
+    /// The SMTP server for the replies to this mailbox's **Invitation**s, when it is not the
+    /// IMAP host (`url`). Port 587 with STARTTLS either way.
+    #[serde(default)]
+    pub smtp_host: Option<String>,
 }
 
 /// SIP signalling transport for softphone v1 (ADR-0008).

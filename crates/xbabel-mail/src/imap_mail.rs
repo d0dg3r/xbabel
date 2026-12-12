@@ -370,6 +370,7 @@ mod tests {
             imap_port: port,
             invitation_calendar_id: None,
             invitation_scan: None,
+            smtp_host: None,
         }
     }
 

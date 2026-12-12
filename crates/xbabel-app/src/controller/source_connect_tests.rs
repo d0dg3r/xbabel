@@ -55,6 +55,7 @@ fn a_teams_org_account_with_graph_mail_offers_nothing() {
         imap_port: None,
         invitation_calendar_id: None,
         invitation_scan: None,
+        smtp_host: None,
     });
     assert_eq!(hub.source_connect_offers(&AccountId(ORG.into())), vec![]);
 }

@@ -60,6 +60,7 @@ fn settings_account_list_includes_orphan_mail_address_book_sip_and_chat() {
             imap_port: Some(993),
             invitation_calendar_id: None,
             invitation_scan: None,
+            smtp_host: None,
         }],
         address_book_sources: vec![AddressBookSourceConfig {
             id: "src-carddav-1".into(),
@@ -597,6 +598,7 @@ fn settings_account_detail_lists_owned_mail_and_address_book_sources() {
                 imap_port: None,
                 invitation_calendar_id: None,
                 invitation_scan: None,
+                smtp_host: None,
             },
             MailSourceConfig {
                 id: "src-mail-other".into(),
@@ -610,6 +612,7 @@ fn settings_account_detail_lists_owned_mail_and_address_book_sources() {
                 imap_port: Some(993),
                 invitation_calendar_id: None,
                 invitation_scan: None,
+                smtp_host: None,
             },
         ],
         address_book_sources: vec![AddressBookSourceConfig {

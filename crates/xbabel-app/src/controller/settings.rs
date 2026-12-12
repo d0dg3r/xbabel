@@ -160,6 +160,7 @@ impl HubController {
             imap_port,
             invitation_calendar_id: None,
             invitation_scan: None,
+            smtp_host: None,
         });
         self.persist_config()?;
         Ok(source_id)

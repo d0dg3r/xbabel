@@ -12,6 +12,14 @@ impl HubController {
         }
     }
 
+    /// Label of the SMTP server for the replies on the IMAP mail **Account** card.
+    pub fn settings_invitation_smtp_host_label(&self) -> &'static str {
+        match self.interface_language {
+            InterfaceLanguage::German => "Antworten auf Einladungen senden über",
+            InterfaceLanguage::English => "Send invitation replies through",
+        }
+    }
+
     /// An **InvitationCalendar** must be a switched-on, writable CalDAV or Google calendar.
     pub fn settings_invitation_calendar_not_eligible(&self) -> &'static str {
         match self.interface_language {
