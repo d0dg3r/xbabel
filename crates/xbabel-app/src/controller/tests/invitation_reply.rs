@@ -3,6 +3,7 @@
 //! login through the SMTP server of that mailbox. The sender is a fake; the SMTP dialogue
 //! itself is tested in `xbabel-mail` (`smtp_reply`).
 
+use super::event_answer::answer_selected_event_with;
 use super::invitation_answer::{
     hub_with_invitation_calendar, invitation_event, next_request, spawn_caldav, store_and_select,
 };
@@ -10,8 +11,8 @@ use super::*;
 use xbabel_core::RsvpStatus;
 use xbabel_mail::{FakeReplySender, SmtpServer};
 
-/// The **Invitation** event of `hub_with_invitation_calendar`, selected, with a fake sender in
-/// place of SMTP.
+/// The **Invitation** event of `hub_with_invitation_calendar`, selected, and a fake sender to
+/// stand in for SMTP.
 fn selected_invitation(base: &str) -> (HubController, FakeReplySender) {
     let mut setup = hub_with_invitation_calendar(format!("{base}/cal/einladungen/"));
     let href = format!("{base}/cal/einladungen/inv-1-example-com.ics");
@@ -20,7 +21,6 @@ fn selected_invitation(base: &str) -> (HubController, FakeReplySender) {
         invitation_event(&setup.invitation_calendar_id, href),
     );
     let sender = FakeReplySender::default();
-    setup.hub.invitation_reply_sender = Box::new(sender.clone());
     (setup.hub, sender)
 }
 
@@ -29,8 +29,7 @@ fn accepting_an_invitation_sends_one_reply_from_the_imap_login_to_the_organizer(
     let (base, _seen) = spawn_caldav();
     let (mut hub, sender) = selected_invitation(&base);
 
-    hub.rsvp_selected_event(RsvpStatus::Accepted)
-        .expect("accept");
+    answer_selected_event_with(&mut hub, RsvpStatus::Accepted, &sender).expect("accept");
 
     let sent: Vec<(SmtpServer, String, String, String, Option<String>)> = sender
         .sent()
@@ -65,12 +64,11 @@ fn a_failed_reply_shows_its_error_on_the_event() {
     let (base, _seen) = spawn_caldav();
     let (mut hub, _) = selected_invitation(&base);
     hub.resolve_interface_language("de");
-    hub.invitation_reply_sender = Box::new(FakeReplySender::refusing(
+    let refusing = FakeReplySender::refusing(
         "SMTP send failed: permanent error (535): 5.7.8 Authentication credentials invalid",
-    ));
+    );
 
-    hub.rsvp_selected_event(RsvpStatus::Accepted)
-        .expect("accept");
+    answer_selected_event_with(&mut hub, RsvpStatus::Accepted, &refusing).expect("accept");
 
     assert_eq!(
         hub.event_inspector().expect("selected").reply_error,
@@ -86,10 +84,9 @@ fn a_failed_reply_shows_its_error_on_the_event() {
 fn a_failed_reply_keeps_the_answer_in_the_calendar() {
     let (base, seen) = spawn_caldav();
     let (mut hub, _) = selected_invitation(&base);
-    hub.invitation_reply_sender = Box::new(FakeReplySender::refusing("SMTP send failed"));
+    let refusing = FakeReplySender::refusing("SMTP send failed");
 
-    hub.rsvp_selected_event(RsvpStatus::Accepted)
-        .expect("accept");
+    answer_selected_event_with(&mut hub, RsvpStatus::Accepted, &refusing).expect("accept");
 
     let _get = next_request(&seen);
     let put = next_request(&seen);
@@ -108,10 +105,9 @@ fn an_english_hub_says_the_reply_to_the_organizer_was_not_sent() {
     let (base, _seen) = spawn_caldav();
     let (mut hub, _) = selected_invitation(&base);
     hub.resolve_interface_language("en");
-    hub.invitation_reply_sender = Box::new(FakeReplySender::refusing("SMTP send failed"));
+    let refusing = FakeReplySender::refusing("SMTP send failed");
 
-    hub.rsvp_selected_event(RsvpStatus::Accepted)
-        .expect("accept");
+    answer_selected_event_with(&mut hub, RsvpStatus::Accepted, &refusing).expect("accept");
 
     assert_eq!(
         hub.event_inspector().expect("selected").reply_error,
@@ -124,8 +120,7 @@ fn declining_an_invitation_replies_declined_for_the_deleted_copy() {
     let (base, _seen) = spawn_caldav();
     let (mut hub, sender) = selected_invitation(&base);
 
-    hub.rsvp_selected_event(RsvpStatus::Declined)
-        .expect("decline");
+    answer_selected_event_with(&mut hub, RsvpStatus::Declined, &sender).expect("decline");
 
     let sent: Vec<(RsvpStatus, String)> = sender
         .sent()
@@ -143,11 +138,10 @@ fn a_failed_reply_to_a_declined_invitation_shows_on_the_mail_source_row() {
     let (base, _seen) = spawn_caldav();
     let (mut hub, _) = selected_invitation(&base);
     hub.resolve_interface_language("de");
-    hub.invitation_reply_sender = Box::new(FakeReplySender::refusing("SMTP send failed"));
+    let refusing = FakeReplySender::refusing("SMTP send failed");
     let mail_source_id = hub.config().mail_sources[0].id.clone();
 
-    hub.rsvp_selected_event(RsvpStatus::Declined)
-        .expect("decline");
+    answer_selected_event_with(&mut hub, RsvpStatus::Declined, &refusing).expect("decline");
 
     assert_eq!(
         hub.settings_mail_source_status(&mail_source_id),
@@ -163,8 +157,7 @@ fn the_reply_goes_through_the_smtp_host_saved_on_the_card() {
     hub.set_mail_smtp_host(&mail_source_id, "smtp.example.com")
         .expect("save");
 
-    hub.rsvp_selected_event(RsvpStatus::Accepted)
-        .expect("accept");
+    answer_selected_event_with(&mut hub, RsvpStatus::Accepted, &sender).expect("accept");
 
     let servers: Vec<SmtpServer> = sender.sent().into_iter().map(|sent| sent.server).collect();
     assert_eq!(

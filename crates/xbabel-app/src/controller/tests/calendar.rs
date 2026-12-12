@@ -1,3 +1,4 @@
+use super::event_answer::answer_selected_event;
 use super::*;
 
 #[test]
@@ -334,8 +335,7 @@ fn rsvp_selected_event_dispatches_patch_to_google_calendar_source() {
     .unwrap();
 
     hub.select_event("ev-gcal-rsvp");
-    hub.rsvp_selected_event(RsvpStatus::Accepted)
-        .expect("rsvp google event");
+    answer_selected_event(&mut hub, RsvpStatus::Accepted).expect("rsvp google event");
 
     srv.join().unwrap();
     let captured = requests.lock().unwrap();

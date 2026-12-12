@@ -16,8 +16,8 @@ pub(crate) use xbabel_calendar::outlook::{
     OUTLOOK_GRAPH_API_BASE, OutlookEventWrite, outlook_calendar_source_url,
 };
 pub(crate) use xbabel_calendar::sync::{
-    SourceSyncError, SyncReport, caldav_secret_key, rsvp_on_source, sync_calendar_sources,
-    write_event_to_source, write_google_event_to_source, write_outlook_event_to_source,
+    SourceSyncError, SyncReport, caldav_secret_key, sync_calendar_sources, write_event_to_source,
+    write_google_event_to_source, write_outlook_event_to_source,
 };
 pub(crate) use xbabel_core::{
     AccountId, AddressBookProvider, CONVERSATION_ARCHIVE_PAGE_CAP, CalendarSourceKind,
@@ -433,10 +433,10 @@ pub struct HubController {
     teams_session_probe: Option<Box<dyn session_lifecycle::TeamsSessionStatusProbe>>,
     teams_probe_status: HashMap<AccountId, session_lifecycle::TeamsProbeStatus>,
     live_teams_bridge: Option<Box<dyn session_lifecycle::LiveTeamsBridge>>,
-    /// Sends the reply to an **Invitation**'s organizer (SMTP; a recording fake in tests).
-    invitation_reply_sender: Box<dyn xbabel_mail::InvitationReplySender>,
     /// Why the reply to an **Invitation** event's organizer was not sent, per event id.
     invitation_reply_errors: HashMap<String, String>,
+    /// Answers handed to the background, per event id, until their result lands.
+    pending_answers: HashMap<String, RsvpStatus>,
     #[cfg_attr(not(test), allow(dead_code))]
     live_teams_rx: Option<tokio::sync::mpsc::UnboundedReceiver<session_lifecycle::LiveTeamsEvent>>,
     teams_msal_persisted: HashSet<AccountId>,
@@ -507,7 +507,9 @@ mod connect_copy;
 mod dial;
 mod drafts;
 mod drafts_view;
+mod event_answer;
 pub use drafts_view::DraftsListHeader;
+pub use event_answer::{EventAnswer, run_event_answer};
 mod frame;
 mod google_grants;
 mod google_session;
@@ -793,11 +795,8 @@ impl HubController {
             teams_session_probe: None,
             teams_probe_status: HashMap::new(),
             live_teams_bridge: None,
-            #[cfg(not(test))]
-            invitation_reply_sender: Box::new(xbabel_mail::LiveSmtpSender::default()),
-            #[cfg(test)]
-            invitation_reply_sender: Box::new(xbabel_mail::FakeReplySender::default()),
             invitation_reply_errors: HashMap::new(),
+            pending_answers: HashMap::new(),
             live_teams_rx: None,
             teams_msal_persisted: HashSet::new(),
             teams_spa_reauth: HashSet::new(),

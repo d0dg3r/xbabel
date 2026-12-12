@@ -5,10 +5,11 @@ use crate::caldav::{
     put_caldav_event, rsvp_caldav_event,
 };
 use crate::google::{
-    GoogleEventWrite, GoogleOAuthSecret, GoogleWriteResult, decline_google_event,
-    fetch_google_events, google_secret_key, refresh_access_token, rsvp_google_event,
-    split_google_calendar_source_url, upsert_google_event,
+    GoogleEventWrite, GoogleOAuthSecret, GoogleWriteResult, answer_google_event,
+    decline_google_event, fetch_google_events, find_google_event_by_ical_uid, google_secret_key,
+    refresh_access_token, rsvp_google_event, split_google_calendar_source_url, upsert_google_event,
 };
+use crate::ics::parse_stored_invitation;
 use crate::ics_feed::fetch_ics_feed;
 use crate::outlook::{
     OutlookEventWrite, OutlookWriteResult, fetch_outlook_calendar_view, outlook_secret_key,
@@ -16,7 +17,7 @@ use crate::outlook::{
 };
 use crate::{SourceEventRecord, merge_calendar_events};
 use xbabel_core::{
-    AccountId, CalendarProvider, CalendarSourceConfig, CalendarSourceKind, EventCache,
+    AccountId, CalendarProvider, CalendarSourceConfig, CalendarSourceKind, EventCache, Invitation,
     ProviderError, RsvpStatus, SecretStore, UnifiedEvent,
 };
 
@@ -602,9 +603,10 @@ pub fn rsvp_on_source(
     }
 }
 
-/// Accept or Maybe on the **InvitationCalendar** copy of an **Invitation**: what `rsvp_on_source`
-/// does, handing back the stored iCalendar text the answer edited (CalDAV). `None` for a
-/// **CalendarSource** that keeps no iCalendar text (Google).
+/// Accept or Maybe on the **InvitationCalendar** copy of an **Invitation**: only the owner's own
+/// attendee changes. Hands back the answered **Invitation** for the reply to its organizer: read
+/// from the stored iCalendar text (CalDAV) or from the Google event; `None` for any other
+/// **CalendarSource**, or a stored text that cannot be read.
 pub fn answer_invitation_on_source(
     source: &CalendarSourceConfig,
     secrets: &dyn SecretStore,
@@ -612,7 +614,30 @@ pub fn answer_invitation_on_source(
     owner_address: &str,
     status: RsvpStatus,
     remote_href: Option<&str>,
-) -> Result<Option<String>, String> {
+) -> Result<Option<Invitation>, String> {
+    if source.kind == CalendarSourceKind::GoogleCalendar && source.writable {
+        let (api_base, calendar_id) = split_google_calendar_source_url(&source.url)
+            .ok_or_else(|| format!("Ungültige Google Calendar Source-URL '{}'", source.url))?;
+        let access_token = load_google_access_token(source, secrets)?;
+        // A merged event keeps the href of another copy: find this one by its iCalUID.
+        let event_id = match remote_href.and_then(|href| href.rsplit_once("/events/")) {
+            Some((_, id)) => id.to_string(),
+            None => {
+                find_google_event_by_ical_uid(&api_base, &calendar_id, &access_token, uid)?
+                    .ok_or_else(|| format!("no Google event with iCalUID {uid}"))?
+                    .event_id
+            }
+        };
+        return answer_google_event(
+            &api_base,
+            &calendar_id,
+            &access_token,
+            &event_id,
+            owner_address,
+            status,
+        )
+        .map(Some);
+    }
     if source.kind != CalendarSourceKind::CalDav || !source.writable {
         return rsvp_on_source(source, secrets, uid, owner_address, status, remote_href)
             .map(|_| None);
@@ -633,5 +658,5 @@ pub fn answer_invitation_on_source(
         owner_address,
         status,
     )
-    .map(|answered| Some(answered.stored_ics))
+    .map(|answered| parse_stored_invitation(&answered.stored_ics))
 }

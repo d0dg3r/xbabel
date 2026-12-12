@@ -1,6 +1,7 @@
 //! Answering an **Invitation** event (account-calendars 08): Accept and Maybe change only the
 //! owner's own `ATTENDEE` in the **InvitationCalendar**, Decline removes the event there.
 
+use super::event_answer::answer_selected_event;
 use super::*;
 use std::io::{Read, Write};
 use std::net::TcpListener;
@@ -183,10 +184,7 @@ fn accepting_an_invitation_sets_the_owners_partstat_in_the_invitation_calendar()
         invitation_event(&setup.invitation_calendar_id, href),
     );
 
-    setup
-        .hub
-        .rsvp_selected_event(RsvpStatus::Accepted)
-        .expect("accept");
+    answer_selected_event(&mut setup.hub, RsvpStatus::Accepted).expect("accept");
 
     let _get = next_request(&seen);
     let put = next_request(&seen);
@@ -212,10 +210,7 @@ fn declining_an_invitation_deletes_it_from_the_invitation_calendar() {
         invitation_event(&setup.invitation_calendar_id, href),
     );
 
-    setup
-        .hub
-        .rsvp_selected_event(RsvpStatus::Declined)
-        .expect("decline");
+    answer_selected_event(&mut setup.hub, RsvpStatus::Declined).expect("decline");
 
     let _get = next_request(&seen);
     let delete = next_request(&seen);
@@ -238,10 +233,7 @@ fn a_declined_invitation_leaves_the_hubs_calendar() {
         invitation_event(&setup.invitation_calendar_id, href),
     );
 
-    setup
-        .hub
-        .rsvp_selected_event(RsvpStatus::Declined)
-        .expect("decline");
+    answer_selected_event(&mut setup.hub, RsvpStatus::Declined).expect("decline");
 
     assert!(
         setup.hub.visible_events().is_empty(),
@@ -286,10 +278,7 @@ fn accepting_a_merged_invitation_answers_in_the_invitation_calendar_copy() {
     let merged = merge_with_org_copy(&mut setup, format!("{org_base}/cal/team/"));
     store_and_select(&mut setup.hub, merged);
 
-    setup
-        .hub
-        .rsvp_selected_event(RsvpStatus::Accepted)
-        .expect("accept");
+    answer_selected_event(&mut setup.hub, RsvpStatus::Accepted).expect("accept");
 
     let _get = next_request(&seen);
     assert_eq!(
@@ -307,10 +296,7 @@ fn declining_a_merged_invitation_keeps_the_event_in_the_org_calendar_only() {
     let org_source_id = merged.source_ids[0].clone();
     store_and_select(&mut setup.hub, merged);
 
-    setup
-        .hub
-        .rsvp_selected_event(RsvpStatus::Declined)
-        .expect("decline");
+    answer_selected_event(&mut setup.hub, RsvpStatus::Declined).expect("decline");
 
     let kept: Vec<Vec<String>> = setup
         .hub
@@ -410,8 +396,7 @@ fn declining_an_invitation_in_a_google_invitation_calendar_deletes_the_event() {
         ),
     );
 
-    hub.rsvp_selected_event(RsvpStatus::Declined)
-        .expect("decline");
+    answer_selected_event(&mut hub, RsvpStatus::Declined).expect("decline");
 
     let requests: Vec<String> = seen.try_iter().collect();
     assert!(

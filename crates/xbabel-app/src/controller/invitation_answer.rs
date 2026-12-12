@@ -4,9 +4,10 @@
 //! Google login of the **InvitationCalendar**. The answer goes to the **InvitationCalendar**
 //! copy, also when the **UnifiedEvent** merges it with the organizer's own copy.
 
+use super::event_answer::{AnswerWrite, EventAnswer, ReplyRoute};
 use super::*;
 use xbabel_core::{MailSourceConfig, MailSourceKind};
-use xbabel_mail::{InvitationReply, SUBMISSION_PORT, SmtpLogin, SmtpServer};
+use xbabel_mail::{SUBMISSION_PORT, SmtpServer};
 
 /// The **InvitationCalendar** copy of an **Invitation** event and whose answer it holds.
 pub(super) struct InvitationCopy {
@@ -55,84 +56,76 @@ impl HubController {
         })
     }
 
-    /// Accept or Maybe on an **Invitation** event: only the owner's own `ATTENDEE` in the
-    /// **InvitationCalendar** copy changes.
-    pub(super) fn answer_invitation(
-        &mut self,
-        mut selected: UnifiedEvent,
+    /// The answer to an **Invitation** event, to run in the background: Accept or Maybe change
+    /// only the owner's own `ATTENDEE` in the **InvitationCalendar** copy, Decline removes the
+    /// copy; then the reply goes to the organizer.
+    pub(super) fn invitation_answer(
+        &self,
+        selected: &UnifiedEvent,
         copy: InvitationCopy,
         status: RsvpStatus,
-    ) -> Result<(), StoreError> {
+    ) -> EventAnswer {
         let uid = selected
             .ical_uid
             .clone()
             .unwrap_or_else(|| selected.id.clone());
-        let href = invitation_copy_href(&selected, &copy.calendar, &uid);
-        if status == RsvpStatus::Declined {
-            let result = match href.as_deref() {
-                Some(href) => {
-                    xbabel_calendar::sync::decline_on_source(&copy.calendar, &self.secrets, href)
-                }
-                None => Err(format!("no stored copy of {uid}")),
-            };
-            match result {
-                Ok(stored) => {
-                    let reply =
-                        stored.map(|stored| self.send_invitation_reply(&copy, &stored, status));
-                    let event_id = selected.id.clone();
-                    let left_the_hub = selected.source_ids.iter().all(|id| id == &copy.calendar.id);
-                    self.drop_invitation_copy(selected, &copy.calendar)?;
-                    match reply {
-                        // No event is left to show it on: the mailbox row shows it.
-                        Some(Err(message)) if left_the_hub => {
-                            let message = self.calendar_invitation_reply_failed(&message);
-                            self.last_mail_sync_errors.push(xbabel_mail::MailSyncError {
-                                source_id: copy.mail_source.id.clone(),
-                                source_name: copy.mail_source.name.clone(),
-                                message,
-                            });
-                        }
-                        Some(sent) => self.keep_invitation_reply_outcome(&event_id, sent),
-                        None => {}
-                    }
-                }
-                Err(message) => self.last_sync_errors.push(SourceSyncError {
-                    source_id: copy.calendar.id.clone(),
-                    source_name: copy.calendar.name.clone(),
-                    message,
-                }),
-            }
-            return self.refresh_from_store();
-        }
-        match xbabel_calendar::sync::answer_invitation_on_source(
-            &copy.calendar,
-            &self.secrets,
-            &uid,
-            &copy.owner_address,
+        let href = invitation_copy_href(selected, &copy.calendar, &uid);
+        let server = SmtpServer {
+            host: super::invitations::smtp_host(&copy.mail_source).to_string(),
+            port: SUBMISSION_PORT,
+        };
+        EventAnswer {
+            event_id: selected.id.clone(),
             status,
-            href.as_deref(),
-        ) {
-            Ok(stored) => {
-                selected.rsvp_status = Some(status);
-                if let Some(stored) = stored {
-                    let sent = self.send_invitation_reply(&copy, &stored, status);
-                    self.keep_invitation_reply_outcome(&selected.id, sent);
-                }
-            }
-            Err(message) => self.last_sync_errors.push(SourceSyncError {
-                source_id: copy.calendar.id.clone(),
-                source_name: copy.calendar.name.clone(),
-                message,
-            }),
+            calendar: copy.calendar,
+            uid,
+            href,
+            write: AnswerWrite::Invitation {
+                owner_address: copy.owner_address,
+                reply: Box::new(ReplyRoute {
+                    subject: self.invitation_reply_subject(status, &selected.title),
+                    mail_source: copy.mail_source,
+                    server,
+                }),
+            },
         }
-        self.store.upsert_unified_event(&selected)?;
-        self.refresh_from_store()
+    }
+
+    /// A Decline landed: the copy is gone from the **InvitationCalendar**. A failed reply shows
+    /// on the event, or on the IMAP **MailSource** row when no event is left to show it on.
+    pub(super) fn apply_declined_invitation(
+        &mut self,
+        event: UnifiedEvent,
+        calendar: &CalendarSourceConfig,
+        mail_source: &MailSourceConfig,
+        reply: Option<Result<(), String>>,
+    ) -> Result<(), StoreError> {
+        let event_id = event.id.clone();
+        let left_the_hub = event.source_ids.iter().all(|id| id == &calendar.id);
+        self.drop_invitation_copy(event, calendar)?;
+        match reply {
+            Some(Err(message)) if left_the_hub => {
+                let message = self.calendar_invitation_reply_failed(&message);
+                self.last_mail_sync_errors.push(xbabel_mail::MailSyncError {
+                    source_id: mail_source.id.clone(),
+                    source_name: mail_source.name.clone(),
+                    message,
+                });
+            }
+            Some(sent) => self.keep_invitation_reply_outcome(&event_id, sent),
+            None => {}
+        }
+        Ok(())
     }
 }
 
 impl HubController {
     /// Keeps why the reply failed for the inspector of `event_id`; a sent one clears it.
-    fn keep_invitation_reply_outcome(&mut self, event_id: &str, sent: Result<(), String>) {
+    pub(super) fn keep_invitation_reply_outcome(
+        &mut self,
+        event_id: &str,
+        sent: Result<(), String>,
+    ) {
         match sent {
             Ok(()) => {
                 self.invitation_reply_errors.remove(event_id);
@@ -142,43 +135,6 @@ impl HubController {
                     .insert(event_id.to_string(), message);
             }
         }
-    }
-
-    /// Sends the organizer the owner's answer to the **Invitation** stored as `stored`, from the
-    /// IMAP login through the SMTP server of its **MailSource** (port 587, STARTTLS, the IMAP
-    /// keyring password).
-    fn send_invitation_reply(
-        &self,
-        copy: &InvitationCopy,
-        stored: &str,
-        status: RsvpStatus,
-    ) -> Result<(), String> {
-        let invitation = xbabel_calendar::ics::parse_stored_invitation(stored)
-            .ok_or_else(|| "the stored invitation cannot be read".to_string())?;
-        let mail = &copy.mail_source;
-        let password =
-            xbabel_mail::imap_mail::load_imap_password(&self.secrets, &mail.account_id, &mail.id)
-                .map_err(|err| err.message)?
-                .ok_or_else(|| "missing IMAP password in secret store".to_string())?;
-        let subject = self.invitation_reply_subject(status, &invitation.summary);
-        let reply = InvitationReply {
-            text: subject.clone(),
-            subject,
-            invitation,
-            owner_address: copy.owner_address.clone(),
-            status,
-        };
-        self.invitation_reply_sender.send_invitation_reply(
-            &SmtpServer {
-                host: super::invitations::smtp_host(mail).to_string(),
-                port: SUBMISSION_PORT,
-            },
-            &SmtpLogin {
-                username: copy.owner_address.clone(),
-                password,
-            },
-            &reply,
-        )
     }
 
     /// The declined copy is gone from the **InvitationCalendar**: the **UnifiedEvent** keeps

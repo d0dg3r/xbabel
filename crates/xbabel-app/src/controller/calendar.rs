@@ -524,7 +524,13 @@ impl HubController {
         self.refresh_from_store()?;
         Ok(updated)
     }
-    pub fn rsvp_selected_event(&mut self, status: RsvpStatus) -> Result<(), StoreError> {
+    /// Accept, Maybe or Decline on the selected event. Sends nothing: hands back the answer for
+    /// the shell to run in the background (`run_event_answer`, then `apply_event_answer`). An
+    /// event without a writable **CalendarSource** takes the answer at once (`None`).
+    pub fn rsvp_selected_event(
+        &mut self,
+        status: RsvpStatus,
+    ) -> Result<Option<EventAnswer>, StoreError> {
         let mut selected = self
             .selected_event()
             .cloned()
@@ -536,46 +542,42 @@ impl HubController {
             ));
         }
         if let Some(copy) = self.invitation_copy(&selected) {
-            return self.answer_invitation(selected, copy, status);
+            self.pending_answers.insert(selected.id.clone(), status);
+            return Ok(Some(self.invitation_answer(&selected, copy, status)));
         }
 
-        selected.rsvp_status = Some(status);
         let uid = selected
             .ical_uid
             .clone()
             .unwrap_or_else(|| selected.id.clone());
-
-        for src_id in &selected.source_ids {
-            if let Some(src) = self
-                .config
+        let writable = selected.source_ids.iter().find_map(|src_id| {
+            self.config
                 .calendar_sources
                 .iter()
-                .find(|s| &s.id == src_id)
-                && src.writable
-                && !src.url.is_empty()
-            {
-                let attendee = src.username.as_deref().unwrap_or("user@xbabel.local");
-                if let Err(msg) = rsvp_on_source(
-                    src,
-                    &self.secrets,
-                    &uid,
-                    attendee,
-                    status,
-                    selected.remote_href.as_deref(),
-                ) {
-                    self.last_sync_errors.push(SourceSyncError {
-                        source_id: src.id.clone(),
-                        source_name: src.name.clone(),
-                        message: msg,
-                    });
-                }
-                break;
-            }
+                .find(|s| &s.id == src_id && s.writable && !s.url.is_empty())
+        });
+        if let Some(src) = writable {
+            let src = src.clone();
+            self.pending_answers.insert(selected.id.clone(), status);
+            return Ok(Some(EventAnswer {
+                event_id: selected.id.clone(),
+                status,
+                calendar: src.clone(),
+                uid,
+                href: selected.remote_href.clone(),
+                write: event_answer::AnswerWrite::Rsvp {
+                    attendee: src
+                        .username
+                        .clone()
+                        .unwrap_or_else(|| "user@xbabel.local".to_string()),
+                },
+            }));
         }
 
+        selected.rsvp_status = Some(status);
         self.store.upsert_unified_event(&selected)?;
         self.refresh_from_store()?;
-        Ok(())
+        Ok(None)
     }
     pub(super) fn resolve_write_targets(
         &self,

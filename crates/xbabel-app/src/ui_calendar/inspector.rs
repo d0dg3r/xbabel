@@ -2,7 +2,7 @@
 //! the **Today** slot reuses. View data comes from the `HubController` calendar catalog.
 
 use super::*;
-use crate::controller::EventInspector;
+use crate::controller::{EventAnswer, EventInspector, run_event_answer};
 
 impl XbabelHubView {
     pub(super) fn inspector_details(
@@ -342,14 +342,24 @@ impl XbabelHubView {
     }
 
     /// The answer: the RSVP segments, or the note of an **Invitation** that does not name the
-    /// owner (no answer then). A reply to the organizer that failed shows beneath.
+    /// owner (no answer then). An answer still running in the background, or a reply to the
+    /// organizer that failed, shows beneath.
     fn inspector_answer(&self, view: &EventInspector, cx: &mut Context<Self>) -> AnyElement {
         let answer = self.inspector_answer_control(view, cx);
-        if let Some(error) = view.reply_error.clone() {
-            return v_flex()
-                .gap_1()
-                .child(answer)
-                .child(
+        if view.answer_pending.is_none() && view.reply_error.is_none() {
+            return answer;
+        }
+        v_flex()
+            .gap_1()
+            .child(answer)
+            .child(
+                div()
+                    .text_xs()
+                    .text_color(surface_rgba(surface::ObsidianText::Secondary.color()))
+                    .when_some(view.answer_pending, |column, pending| column.child(pending)),
+            )
+            .when_some(view.reply_error.clone(), |column, error| {
+                column.child(
                     div()
                         .text_xs()
                         .text_color(surface_rgba(
@@ -357,9 +367,30 @@ impl XbabelHubView {
                         ))
                         .child(error),
                 )
-                .into_any_element();
-        }
-        answer
+            })
+            .into_any_element()
+    }
+
+    /// Runs a chosen answer on the background executor, as the sync runs its fetches (own
+    /// keyring, the live SMTP sender for the reply), and hands the result to the Hub.
+    fn run_answer_in_background(&mut self, answer: EventAnswer, cx: &mut Context<Self>) {
+        cx.spawn(async move |this, cx| {
+            let answered = cx
+                .background_executor()
+                .spawn(async move {
+                    run_event_answer(
+                        answer,
+                        &OsKeyringSecretStore,
+                        &xbabel_mail::LiveSmtpSender::default(),
+                    )
+                })
+                .await;
+            let _ = this.update(cx, |view, cx| {
+                let _ = view.hub.apply_event_answer(answered);
+                cx.notify();
+            });
+        })
+        .detach();
     }
 
     fn inspector_answer_control(
@@ -391,8 +422,10 @@ impl XbabelHubView {
                     label: segment.label.into(),
                     active: segment.active,
                     on_click: Box::new(
-                        move |this: &mut Self, _: &mut Window, _: &mut Context<Self>| {
-                            let _ = this.hub.rsvp_selected_event(status);
+                        move |this: &mut Self, _: &mut Window, cx: &mut Context<Self>| {
+                            if let Ok(Some(answer)) = this.hub.rsvp_selected_event(status) {
+                                this.run_answer_in_background(answer, cx);
+                            }
                         },
                     ),
                 }
