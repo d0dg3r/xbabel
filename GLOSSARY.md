@@ -136,6 +136,14 @@ _Avoid_: Calendar provider, feed
 A deduplicated calendar entry produced by merging matching records across one or more **CalendarSource**s (via iCal UID or join URL), enriched with Smart-Join **MeetingPlatform** detection.
 _Avoid_: Appointment, meeting item, merged invite
 
+**Invitation**:
+A **MailMessage** in an IMAP **MailSource** whose iCalendar part (inline `text/calendar` or an `.ics` attachment) carries `METHOD:REQUEST` or `METHOD:CANCEL`. The **Hub** turns it into a **UnifiedEvent** in that **MailSource**'s **InvitationCalendar**, updates it, or removes it.
+_Avoid_: Invite mail, meeting request (when meaning the mail), iMIP message
+
+**InvitationCalendar**:
+The writable CalDAV or Google **CalendarSource** the user assigned to an IMAP **MailSource** for its **Invitation**s. Without one, the **Hub** ignores that mailbox's **Invitation**s.
+_Avoid_: Default calendar (that is per **Context**), inbox calendar
+
 ### Today Briefing & News
 
 **NewsFeed**:

@@ -16,11 +16,16 @@ Three separate causes:
 
 1. Every **CalendarSource** id is unique, also after an **Account** is removed and another is added. A config that already holds a duplicate id is repaired when it loads.
 2. Adding a Teams Personal **Account** creates no **CalendarSource**. An existing Personal Outlook/Teams **CalendarSource** is removed (or never synced), so the Graph token error disappears.
-3. An invitation mail becomes a **UnifiedEvent** in a **CalendarSource** the owner assigns to the receiving address, and the owner can answer it. This needs a design session before it is cut into slices.
+3. An **Invitation** becomes a **UnifiedEvent** in the **InvitationCalendar** the owner assigns to the receiving IMAP **MailSource**, and the owner can answer it; the answer reaches the organizer by mail. Settled in the [design answer of 03](issues/03-mail-invitations-into-an-assigned-calendar.md#answer).
 
 ## Tickets
 
 - [01: Unique CalendarSource ids](issues/01-unique-calendar-source-ids.md) (`done`)
-- [02: Teams Personal Account without a CalendarSource](issues/02-teams-personal-without-calendar-source.md) (`needs-triage`)
-- [03: Mail invitations into an assigned CalendarSource](issues/03-mail-invitations-into-an-assigned-calendar.md) (`needs-triage`)
+- [02: Teams Personal Account without a CalendarSource](issues/02-teams-personal-without-calendar-source.md) (`ready-for-agent`)
+- [03: Mail invitations into an assigned CalendarSource](issues/03-mail-invitations-into-an-assigned-calendar.md) (`done`: design session)
 - [04: Unique Account ids and other source ids](issues/04-unique-account-and-source-ids.md) (`ready-for-agent`)
+- [05: CalDAV RSVP keeps the event](issues/05-caldav-rsvp-keeps-the-event.md) (`ready-for-agent`)
+- [06: New Invitations into the InvitationCalendar](issues/06-new-invitations-into-the-invitation-calendar.md) (`ready-for-agent`, after 05)
+- [07: Invitation updates and cancels](issues/07-invitation-updates-and-cancels.md) (`ready-for-agent`, after 06)
+- [08: Answering an Invitation](issues/08-answering-an-invitation.md) (`ready-for-agent`, after 06)
+- [09: Invitation reply by SMTP](issues/09-invitation-reply-by-smtp.md) (`ready-for-agent`, after 08)

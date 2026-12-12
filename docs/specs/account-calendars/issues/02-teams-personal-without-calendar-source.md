@@ -6,11 +6,12 @@
 
 **Touches:** `crates/xbabel-app/src/controller/settings.rs`, `crates/xbabel-store/src/config.rs`
 
-**Status:** needs-triage
+**Status:** ready-for-agent
 
 - [ ] `HubController`: adding a Teams Personal **Account** creates no **CalendarSource**.
-- [ ] `HubController`: a config that holds an Outlook/Teams **CalendarSource** for a Teams Personal **Account** shows no Graph token notice for it after a sync.
+- [ ] `xbabel-store` `load_config`: an Outlook/Teams **CalendarSource** whose **Account** is a Teams Personal **Account** is dropped, and a Context default calendar id that named it is cleared. The file changes only when the Hub saves it.
 
 ## Comments
 
 - 2026-12-12: The owner confirmed that the Teams app on the phone shows no calendar for the Personal **Account** (Microsoft account with an external address, owner@example.com). The Graph token reader (`crates/xbabel-teams/src/graph_token.js`) looks for a token with calendar scopes in the Teams page; the Personal page never holds one. Open question for triage: remove the **CalendarSource** from the config on load, or keep it and skip it in the sync. A Personal **Account** of someone whose Microsoft account does have an Outlook.com calendar would still get none; nothing reaches that calendar today either.
+- 2026-12-12 (triage): Remove, not skip. A **CalendarSource** that can never deliver should vanish from Settings and the calendar sidebar, not stay as a dead toggle. Done in `load_config`, next to the duplicate-id repair of [01](01-unique-calendar-source-ids.md), so every start sees a clean config. The Personal Teams page never holds a calendar-scoped Graph token, whatever mailbox the Microsoft account has, so no Personal **Account** loses a working calendar.
