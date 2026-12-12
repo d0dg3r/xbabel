@@ -489,6 +489,7 @@ pub struct HubController {
 mod address_book;
 mod avatars;
 mod calendar;
+mod calendar_sync_removals;
 mod call;
 mod call_cockpit;
 mod call_history;

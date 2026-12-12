@@ -147,12 +147,10 @@ impl CalendarProvider for OutlookCalendarProvider<'_> {
         from_epoch_secs: i64,
         to_epoch_secs: i64,
     ) -> Result<Vec<UnifiedEvent>, ProviderError> {
-        listed(sync_fetch_outlook(
-            self.source,
-            self.secrets,
-            from_epoch_secs,
-            to_epoch_secs,
-        ))
+        listed(
+            sync_fetch_outlook(self.source, self.secrets, from_epoch_secs, to_epoch_secs)
+                .map(Option::unwrap_or_default),
+        )
     }
 }
 
@@ -222,7 +220,10 @@ pub fn sync_window(now_epoch_secs: i64) -> (i64, i64) {
 #[derive(Debug, Clone, PartialEq, Eq, Default)]
 pub struct FetchedCalendar {
     pub events: Vec<UnifiedEvent>,
-    pub synced_sources: usize,
+    /// The **CalendarSource**s fetched without error, in config order.
+    pub synced_source_ids: Vec<String>,
+    /// The `(start, end)` epoch seconds every source was asked for (`sync_window`).
+    pub window: (i64, i64),
     pub errors: Vec<SourceSyncError>,
 }
 
@@ -235,14 +236,14 @@ pub fn fetch_all_enabled_sources(
 ) -> FetchedCalendar {
     let (window_start, window_end) = sync_window(now_epoch_secs);
     let mut records: Vec<SourceEventRecord> = Vec::new();
-    let mut synced_sources = 0usize;
+    let mut synced_source_ids = Vec::new();
     let mut errors = Vec::new();
 
     for source in sources.iter().filter(|s| s.enabled) {
-        let provider = calendar_provider(source, secrets);
-        match provider.list_events(window_start, window_end) {
-            Ok(events) => {
-                synced_sources += 1;
+        match fetch_source(source, secrets, window_start, window_end) {
+            Ok(None) => {}
+            Ok(Some(events)) => {
+                synced_source_ids.push(source.id.clone());
                 records.extend(records_from_unified(source.kind, events));
             }
             Err(err) => errors.push(SourceSyncError {
@@ -255,9 +256,30 @@ pub fn fetch_all_enabled_sources(
 
     FetchedCalendar {
         events: merge_calendar_events(records),
-        synced_sources,
+        synced_source_ids,
+        window: (window_start, window_end),
         errors,
     }
+}
+
+/// One source's events over the window. `None`: the source was not asked (an Outlook
+/// source whose **Account** has no Graph token yet), so nothing it holds may be dropped.
+fn fetch_source(
+    source: &CalendarSourceConfig,
+    secrets: &dyn SecretStore,
+    window_start: i64,
+    window_end: i64,
+) -> Result<Option<Vec<UnifiedEvent>>, ProviderError> {
+    if source.kind == CalendarSourceKind::OutlookTeams {
+        return match sync_fetch_outlook(source, secrets, window_start, window_end) {
+            Ok(Some(records)) => Ok(Some(merge_calendar_events(records))),
+            Ok(None) => Ok(None),
+            Err(err) => Err(ProviderError::new(err)),
+        };
+    }
+    calendar_provider(source, secrets)
+        .list_events(window_start, window_end)
+        .map(Some)
 }
 
 pub fn sync_calendar_sources(
@@ -268,8 +290,9 @@ pub fn sync_calendar_sources(
 ) -> Result<SyncReport, ProviderError> {
     let FetchedCalendar {
         events,
-        synced_sources,
+        synced_source_ids,
         errors,
+        ..
     } = fetch_all_enabled_sources(sources, secrets, now_epoch_secs);
 
     let mut upserted_events = 0usize;
@@ -279,7 +302,7 @@ pub fn sync_calendar_sources(
     }
 
     Ok(SyncReport {
-        synced_sources,
+        synced_sources: synced_source_ids.len(),
         upserted_events,
         errors,
     })
@@ -389,12 +412,12 @@ fn sync_fetch_outlook(
     secrets: &dyn SecretStore,
     window_start: i64,
     window_end: i64,
-) -> Result<Vec<SourceEventRecord>, String> {
+) -> Result<Option<Vec<SourceEventRecord>>, String> {
     let Some(token) = secrets
         .get_secret(&outlook_secret_key(&source.account_id))
         .map_err(|e| e.to_string())?
     else {
-        return Ok(Vec::new());
+        return Ok(None);
     };
     let (api_base, calendar_id) = split_outlook_calendar_source_url(&source.url)
         .ok_or_else(|| format!("Ungültige Outlook/Teams Source-URL '{}'", source.url))?;
@@ -407,6 +430,7 @@ fn sync_fetch_outlook(
         window_start,
         window_end,
     )
+    .map(Some)
 }
 
 pub fn write_google_event_to_source(

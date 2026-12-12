@@ -150,6 +150,14 @@ pub trait HubStore: DraftStore + NewsStore + TranscriptStore {
         removed_source_ids: &[String],
         remaining_source_owners: &[(String, AccountId)],
     ) -> Result<(), StoreError>;
+    /// Like `forget_calendar_sources`, for the named **UnifiedEvent**s only: the sources a
+    /// sync fetched leave the stored events that fetch no longer returned.
+    fn forget_calendar_sources_of_events(
+        &mut self,
+        event_ids: &[String],
+        removed_source_ids: &[String],
+        remaining_source_owners: &[(String, AccountId)],
+    ) -> Result<(), StoreError>;
     /// Point stored **Conversation**s and **DraftProposal**s of one **Account** at a **Context**.
     fn set_account_history_context(
         &mut self,

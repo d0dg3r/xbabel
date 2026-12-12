@@ -285,6 +285,44 @@ impl SqliteHubStore {
             )
             .map_err(|err| StoreError::new(format!("migrate conversations failed: {err}")))
     }
+
+    /// Strip `removed_source_ids` from `events` and rebuild each one's `source_accounts` from
+    /// `remaining_source_owners`. An event with no source left is deleted.
+    fn strip_calendar_sources(
+        &mut self,
+        events: Vec<UnifiedEvent>,
+        removed_source_ids: &[String],
+        remaining_source_owners: &[(String, AccountId)],
+    ) -> Result<(), StoreError> {
+        let removed: std::collections::HashSet<&str> =
+            removed_source_ids.iter().map(String::as_str).collect();
+        let owners: std::collections::HashMap<&str, &AccountId> = remaining_source_owners
+            .iter()
+            .map(|(id, account)| (id.as_str(), account))
+            .collect();
+        for mut event in events {
+            let before = event.source_ids.len();
+            event.source_ids.retain(|id| !removed.contains(id.as_str()));
+            if event.source_ids.len() == before {
+                continue;
+            }
+            let mut accounts = Vec::new();
+            for source_id in &event.source_ids {
+                if let Some(account) = owners.get(source_id.as_str())
+                    && !accounts.iter().any(|existing| existing == *account)
+                {
+                    accounts.push((*account).clone());
+                }
+            }
+            event.source_accounts = accounts;
+            if event.source_ids.is_empty() {
+                delete_event_on(&self.conn, &event.id)?;
+            } else {
+                upsert_event_on(&self.conn, &event)?;
+            }
+        }
+        Ok(())
+    }
 }
 
 impl HubStore for SqliteHubStore {
@@ -552,35 +590,26 @@ impl HubStore for SqliteHubStore {
         if removed_source_ids.is_empty() {
             return Ok(());
         }
-        let removed: std::collections::HashSet<&str> =
-            removed_source_ids.iter().map(String::as_str).collect();
-        let owners: std::collections::HashMap<&str, &AccountId> = remaining_source_owners
-            .iter()
-            .map(|(id, account)| (id.as_str(), account))
-            .collect();
         let events = self.list_events_in_range(i64::MIN / 2, i64::MAX / 2)?;
-        for mut event in events {
-            let before = event.source_ids.len();
-            event.source_ids.retain(|id| !removed.contains(id.as_str()));
-            if event.source_ids.len() == before {
-                continue;
-            }
-            let mut accounts = Vec::new();
-            for source_id in &event.source_ids {
-                if let Some(account) = owners.get(source_id.as_str())
-                    && !accounts.iter().any(|existing| existing == *account)
-                {
-                    accounts.push((*account).clone());
-                }
-            }
-            event.source_accounts = accounts;
-            if event.source_ids.is_empty() {
-                delete_event_on(&self.conn, &event.id)?;
-            } else {
-                self.upsert_unified_event(&event)?;
-            }
+        self.strip_calendar_sources(events, removed_source_ids, remaining_source_owners)
+    }
+
+    fn forget_calendar_sources_of_events(
+        &mut self,
+        event_ids: &[String],
+        removed_source_ids: &[String],
+        remaining_source_owners: &[(String, AccountId)],
+    ) -> Result<(), StoreError> {
+        if event_ids.is_empty() || removed_source_ids.is_empty() {
+            return Ok(());
         }
-        Ok(())
+        let named: std::collections::HashSet<&str> = event_ids.iter().map(String::as_str).collect();
+        let events = self
+            .list_events_in_range(i64::MIN / 2, i64::MAX / 2)?
+            .into_iter()
+            .filter(|event| named.contains(event.id.as_str()))
+            .collect();
+        self.strip_calendar_sources(events, removed_source_ids, remaining_source_owners)
     }
 
     fn set_account_history_context(

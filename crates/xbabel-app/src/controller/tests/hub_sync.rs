@@ -139,8 +139,8 @@ fn the_calendar_result_applies_while_the_mail_fetch_holds() {
         .apply_calendar_sync(
             FetchedCalendar {
                 events: vec![event],
-                synced_sources: 1,
-                errors: Vec::new(),
+                synced_source_ids: vec![syncing.calendar_id.clone()],
+                ..FetchedCalendar::default()
             },
             NOW,
         )
@@ -174,7 +174,7 @@ fn a_second_sync_while_either_half_runs_starts_nothing() {
         .hub
         .apply_calendar_sync(
             FetchedCalendar {
-                synced_sources: 1,
+                synced_source_ids: vec![syncing.calendar_id.clone()],
                 ..FetchedCalendar::default()
             },
             NOW,
@@ -277,7 +277,7 @@ fn the_mail_sync_clock_moves_when_the_mail_result_is_applied() {
         .hub
         .apply_calendar_sync(
             FetchedCalendar {
-                synced_sources: 1,
+                synced_source_ids: vec![syncing.calendar_id.clone()],
                 ..FetchedCalendar::default()
             },
             NOW,

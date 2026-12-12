@@ -823,6 +823,7 @@ mod calendar;
 mod calendar_month_shell;
 mod calendar_shell;
 mod calendar_sync_batch;
+mod calendar_sync_removals;
 mod calls;
 mod calls_2;
 mod chats;

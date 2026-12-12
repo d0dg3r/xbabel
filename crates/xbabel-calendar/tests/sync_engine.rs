@@ -318,3 +318,77 @@ fn a_fetched_event_keeps_its_organizer_address_through_the_sync() {
         Some("organizer@example.com")
     );
 }
+
+#[test]
+fn the_fetch_names_only_the_sources_it_fetched_without_error() {
+    let (feed, handle) = feed_source_serving(INVITED_FEED);
+    let broken = CalendarSourceConfig {
+        id: "src-broken".into(),
+        url: "http://127.0.0.1:9/broken.ics".into(),
+        ..feed.clone()
+    };
+    let switched_off = CalendarSourceConfig {
+        id: "src-off".into(),
+        enabled: false,
+        ..feed.clone()
+    };
+    let now = Utc
+        .with_ymd_and_hms(2026, 12, 12, 8, 0, 0)
+        .unwrap()
+        .timestamp();
+    let fetched = xbabel_calendar::sync::fetch_all_enabled_sources(
+        &[feed, broken, switched_off],
+        &InMemorySecretStore::default(),
+        now,
+    );
+    handle.join().expect("mock join");
+
+    assert_eq!(fetched.synced_source_ids, vec!["src-ics".to_string()]);
+}
+
+#[test]
+fn the_fetch_carries_the_window_it_asked_its_sources_for() {
+    let now = Utc
+        .with_ymd_and_hms(2026, 12, 12, 8, 0, 0)
+        .unwrap()
+        .timestamp();
+    let fetched =
+        xbabel_calendar::sync::fetch_all_enabled_sources(&[], &InMemorySecretStore::default(), now);
+
+    let thirty_days_before = Utc
+        .with_ymd_and_hms(2026, 11, 12, 8, 0, 0)
+        .unwrap()
+        .timestamp();
+    let ninety_days_after = Utc
+        .with_ymd_and_hms(2027, 3, 12, 8, 0, 0)
+        .unwrap()
+        .timestamp();
+    assert_eq!(fetched.window, (thirty_days_before, ninety_days_after));
+}
+
+#[test]
+fn an_outlook_source_without_a_graph_token_is_not_named_as_fetched() {
+    let outlook = CalendarSourceConfig {
+        id: "src-outlook".into(),
+        account_id: AccountId("teams-1".into()),
+        kind: CalendarSourceKind::OutlookTeams,
+        context: ContextKind::Work,
+        name: "Kalender".into(),
+        color_hex: "#6264A7".into(),
+        enabled: true,
+        writable: true,
+        url: "http://127.0.0.1:9/v1.0/me/calendars/cal-1".into(),
+        username: None,
+    };
+    let now = Utc
+        .with_ymd_and_hms(2026, 12, 12, 8, 0, 0)
+        .unwrap()
+        .timestamp();
+    let fetched = xbabel_calendar::sync::fetch_all_enabled_sources(
+        &[outlook],
+        &InMemorySecretStore::default(),
+        now,
+    );
+
+    assert!(fetched.synced_source_ids.is_empty());
+}

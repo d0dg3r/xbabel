@@ -83,13 +83,15 @@ impl HubController {
         (!sources.is_empty()).then_some(CalendarRefetch { sources })
     }
 
-    /// The fetch again landed: its events go into the store, and the errors of the fetched
-    /// **CalendarSource**s are replaced by its own. Errors of other sources stay.
+    /// The fetch again landed: its events go into the store, what its sources no longer hold
+    /// leaves it, and the errors of the fetched **CalendarSource**s are replaced by its own.
+    /// Errors of other sources stay.
     pub fn apply_calendar_refetch(
         &mut self,
         refetch: CalendarRefetch,
         fetched: FetchedCalendar,
     ) -> Result<(), StoreError> {
+        self.forget_events_the_fetch_did_not_return(&fetched)?;
         for event in &fetched.events {
             self.store.upsert_unified_event(event)?;
         }
