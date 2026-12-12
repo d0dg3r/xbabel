@@ -30,6 +30,7 @@ Three separate causes:
 - [08: Answering an Invitation](issues/08-answering-an-invitation.md) (`done`)
 - [09: Invitation reply by SMTP](issues/09-invitation-reply-by-smtp.md) (`ready-for-agent`, after 08)
 - [10: Invitation times with zones, series and all-day events](issues/10-invitation-times-zones-and-series.md) (`done`)
-- [11: The calendar fetch reads zoned times in their zone](issues/11-calendar-fetch-reads-zoned-times.md) (`ready-for-agent`, after 10)
+- [11: The calendar fetch reads zoned times in their zone](issues/11-calendar-fetch-reads-zoned-times.md) (`done`)
 - [12: An answer in a Google InvitationCalendar keeps the attendees](issues/12-google-invitation-answer-keeps-attendees.md) (`ready-for-agent`)
 - [13: Answers run in the background](issues/13-answers-in-the-background.md) (`ready-for-agent`)
+- [14: A sync removes events its CalendarSource no longer holds](issues/14-sync-removes-events-the-source-no-longer-holds.md) (`ready-for-agent`)
