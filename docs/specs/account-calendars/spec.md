@@ -1,6 +1,6 @@
 # Feature Spec: Account Calendars
 
-**Status:** ready-for-agent
+**Status:** done
 
 ## Problem Statement
 
