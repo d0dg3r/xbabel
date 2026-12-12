@@ -263,6 +263,7 @@ fn imap_mail_sync_uses_secret_store_and_fake_mailbox() {
             attachments: Vec::new(),
         }],
         bodies: Default::default(),
+        calendar_mails: Vec::new(),
     };
 
     let mut index = PersonMailIndex::default();

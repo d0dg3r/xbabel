@@ -314,6 +314,7 @@ impl HubController {
             calendar_sources: Vec::new(),
             address_book_sources,
             mail_sources,
+            invitation_scans: Vec::new(),
         })
     }
 
