@@ -27,6 +27,6 @@ Three separate causes:
 - [05: CalDAV RSVP keeps the event](issues/05-caldav-rsvp-keeps-the-event.md) (`done`)
 - [06: New Invitations into the InvitationCalendar](issues/06-new-invitations-into-the-invitation-calendar.md) (`done`)
 - [07: Invitation updates and cancels](issues/07-invitation-updates-and-cancels.md) (`ready-for-agent`, after 06)
-- [08: Answering an Invitation](issues/08-answering-an-invitation.md) (`ready-for-agent`, after 06)
+- [08: Answering an Invitation](issues/08-answering-an-invitation.md) (`done`)
 - [09: Invitation reply by SMTP](issues/09-invitation-reply-by-smtp.md) (`ready-for-agent`, after 08)
 - [10: Invitation times with zones, series and all-day events](issues/10-invitation-times-zones-and-series.md) (`ready-for-agent`, after 06)
