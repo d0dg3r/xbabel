@@ -27,7 +27,8 @@ impl HubController {
         if registrar.is_empty() || username.is_empty() || password.is_empty() {
             return Err(StoreError::new(self.settings_sip_credentials_required()));
         }
-        let idx = self.config.sip_endpoints.len() + 1;
+        let start = self.config.sip_endpoints.len() + 1;
+        let idx = xbabel_store::unused_id_number(&self.config, start, "sip-");
         let account_id = AccountId(format!("sip-{idx}"));
         let endpoint_id = format!("sip-ep-{idx}");
         self.secrets
@@ -127,7 +128,8 @@ impl HubController {
         if host.is_empty() || username.is_empty() || password.is_empty() {
             return Err(StoreError::new(self.settings_imap_credentials_required()));
         }
-        let idx = self.config.mail_sources.len() + 1;
+        let start = self.config.mail_sources.len() + 1;
+        let idx = xbabel_store::unused_id_number(&self.config, start, "imap-");
         let account_id = AccountId(format!("imap-{idx}"));
         let source_id = format!("src-imap-{idx}");
         self.secrets
@@ -172,7 +174,8 @@ impl HubController {
     ) -> Result<String, StoreError> {
         let session = prepare_restore_session(homeserver_url, user_id, device_id, access_token)
             .map_err(StoreError::new)?;
-        let idx = self.config.matrix_accounts.len() + 1;
+        let start = self.config.matrix_accounts.len() + 1;
+        let idx = xbabel_store::unused_id_number(&self.config, start, "matrix-");
         let account_id = AccountId(format!("matrix-{idx}"));
         let matrix_id = format!("src-matrix-{idx}");
         self.secrets.set_secret(
@@ -234,7 +237,8 @@ impl HubController {
         if team_id.is_empty() || user_id.is_empty() || token.is_empty() {
             return Err(StoreError::new(self.settings_slack_credentials_required()));
         }
-        let idx = self.config.slack_accounts.len() + 1;
+        let start = self.config.slack_accounts.len() + 1;
+        let idx = xbabel_store::unused_id_number(&self.config, start, "slack-");
         let account_id = AccountId(format!("slack-{idx}"));
         let slack_id = format!("src-slack-{idx}");
         self.secrets
@@ -294,7 +298,8 @@ impl HubController {
         if base_url.is_empty() || username.is_empty() || app_password.is_empty() {
             return Err(StoreError::new(self.settings_talk_credentials_required()));
         }
-        let idx = self.config.talk_accounts.len() + 1;
+        let start = self.config.talk_accounts.len() + 1;
+        let idx = xbabel_store::unused_id_number(&self.config, start, "talk-");
         let account_id = AccountId(format!("talk-{idx}"));
         let talk_id = format!("src-talk-{idx}");
         self.secrets
@@ -491,7 +496,8 @@ impl HubController {
         if command.is_empty() {
             return Err(StoreError::new(self.settings_plugin_command_required()));
         }
-        let idx = self.config.plugin_accounts.len() + 1;
+        let start = self.config.plugin_accounts.len() + 1;
+        let idx = xbabel_store::unused_id_number(&self.config, start, "plugin-");
         let account_id = AccountId(format!("plugin-{idx}"));
         let plugin_id = format!("src-plugin-{idx}");
         let plugin_name = command.rsplit('/').next().unwrap_or(command).to_string();
@@ -566,7 +572,8 @@ impl HubController {
                 self.settings_carddav_credentials_required(),
             ));
         }
-        let idx = self.config.address_book_sources.len() + 1;
+        let start = self.config.address_book_sources.len() + 1;
+        let idx = xbabel_store::unused_id_number(&self.config, start, "carddav-");
         let account_id = AccountId(format!("carddav-{idx}"));
         let source_id = format!("src-carddav-{idx}");
         self.secrets
@@ -608,7 +615,8 @@ impl HubController {
         context: ContextKind,
         color_hex: &str,
     ) -> Result<String, StoreError> {
-        let idx = self.config.calendar_sources.len() + 1;
+        let start = self.config.calendar_sources.len() + 1;
+        let idx = xbabel_store::unused_id_number(&self.config, start, "ics-");
         let account_id = AccountId(format!("ics-{idx}"));
         let source_id =
             xbabel_store::unused_calendar_source_id(&self.config.calendar_sources, "src-ics");
@@ -642,7 +650,8 @@ impl HubController {
         context: ContextKind,
         calendars: Vec<DiscoveredCalendar>,
     ) -> Result<Vec<String>, StoreError> {
-        let idx = self.config.accounts.len() + 1;
+        let idx =
+            xbabel_store::unused_id_number(&self.config, self.config.accounts.len() + 1, "caldav-");
         let account_id = AccountId(format!("caldav-{idx}"));
         let secret_key = caldav_secret_key(&account_id);
         self.secrets.set_secret(&secret_key, password)?;
@@ -686,7 +695,8 @@ impl HubController {
         api_base: &str,
         discovered: Vec<GoogleCalendarInfo>,
     ) -> Result<Vec<CalendarSourceConfig>, StoreError> {
-        let idx = self.config.accounts.len() + 1;
+        let idx =
+            xbabel_store::unused_id_number(&self.config, self.config.accounts.len() + 1, "google-");
         let account_id = AccountId(format!("google-{idx}"));
         self.store_google_grant(&account_id, secret.clone())?;
 
@@ -728,12 +738,13 @@ impl HubController {
         kind: TeamsAccountKind,
         context: ContextKind,
     ) -> Result<TeamsSessionSpec, StoreError> {
-        let idx = self.config.accounts.len() + 1;
-        let slug = match kind {
-            TeamsAccountKind::Org => "org",
-            TeamsAccountKind::Personal => "personal",
+        let prefix = match kind {
+            TeamsAccountKind::Org => "teams:org:",
+            TeamsAccountKind::Personal => "teams:personal:",
         };
-        let account_id = AccountId(format!("teams:{slug}:{idx}"));
+        let idx =
+            xbabel_store::unused_id_number(&self.config, self.config.accounts.len() + 1, prefix);
+        let account_id = AccountId(format!("{prefix}{idx}"));
         let partition_name = stage_partition_name(&account_id, context);
         let spec = TeamsSessionSpec {
             account_id: account_id.clone(),
@@ -749,18 +760,25 @@ impl HubController {
             context,
         });
 
-        self.config.calendar_sources.push(CalendarSourceConfig {
-            id: xbabel_store::unused_calendar_source_id(&self.config.calendar_sources, "src-teams"),
-            account_id,
-            kind: CalendarSourceKind::OutlookTeams,
-            context,
-            name: self.settings_teams_calendar_name(display_name),
-            color_hex: String::from("#60A5FA"),
-            enabled: true,
-            writable: true,
-            url: outlook_calendar_source_url(OUTLOOK_GRAPH_API_BASE, "primary"),
-            username: None,
-        });
+        // The Personal Teams page never holds a calendar-scoped Graph token, so a
+        // **CalendarSource** for it could only report the token error on every sync.
+        if kind == TeamsAccountKind::Org {
+            self.config.calendar_sources.push(CalendarSourceConfig {
+                id: xbabel_store::unused_calendar_source_id(
+                    &self.config.calendar_sources,
+                    "src-teams",
+                ),
+                account_id,
+                kind: CalendarSourceKind::OutlookTeams,
+                context,
+                name: self.settings_teams_calendar_name(display_name),
+                color_hex: String::from("#60A5FA"),
+                enabled: true,
+                writable: true,
+                url: outlook_calendar_source_url(OUTLOOK_GRAPH_API_BASE, "primary"),
+                username: None,
+            });
+        }
         self.persist_config()?;
         Ok(spec)
     }
