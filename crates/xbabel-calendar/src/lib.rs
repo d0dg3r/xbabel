@@ -4,6 +4,7 @@ pub mod caldav;
 pub mod google;
 pub mod ics;
 pub mod ics_feed;
+pub mod invitation_reply;
 pub mod invitation_write;
 pub mod layout;
 pub mod outlook;
