@@ -30,6 +30,9 @@ pub const GOOGLE_CONTACTS_SCOPE: &str = "https://www.googleapis.com/auth/contact
 pub const GOOGLE_GMAIL_READONLY_SCOPE: &str = "https://www.googleapis.com/auth/gmail.readonly";
 
 const HTTP_TIMEOUT: Duration = Duration::from_secs(15);
+/// The most `events.list` pages one fetch reads. A Google that keeps sending
+/// `nextPageToken` past this fails the fetch rather than looping.
+const MAX_PAGES: usize = 50;
 
 pub fn google_secret_key(account_id: &AccountId) -> String {
     format!("google:oauth:{}", account_id.0)
@@ -483,22 +486,26 @@ pub fn fetch_google_events(
         .append_pair("timeMin", &time_min)
         .append_pair("timeMax", &time_max);
 
-    let resp = http_client()?
-        .get(url)
-        .bearer_auth(access_token)
-        .send()
-        .map_err(|err| format!("Google Events HTTP fehlgeschlagen: {err}"))?;
-    let status = resp.status();
-    let body = resp
-        .text()
-        .map_err(|err| format!("Google Events lesen fehlgeschlagen: {err}"))?;
-    if !status.is_success() {
-        return Err(format!("Google Events HTTP {}: {body}", status.as_u16()));
+    let mut items = Vec::new();
+    let mut page_url = url.clone();
+    let mut read_every_page = false;
+    for _ in 0..MAX_PAGES {
+        let page = get_events_page(page_url, access_token)?;
+        items.extend(page["items"].as_array().cloned().unwrap_or_default());
+        let Some(page_token) = page["nextPageToken"].as_str() else {
+            read_every_page = true;
+            break;
+        };
+        page_url = url.clone();
+        page_url
+            .query_pairs_mut()
+            .append_pair("pageToken", page_token);
     }
-
-    let parsed: Value =
-        serde_json::from_str(&body).map_err(|err| format!("Google Events JSON ungültig: {err}"))?;
-    let items = parsed["items"].as_array().cloned().unwrap_or_default();
+    if !read_every_page {
+        return Err(format!(
+            "Google Events: nach {MAX_PAGES} Seiten noch ein nextPageToken"
+        ));
+    }
     let mut records = Vec::new();
     for item in items {
         if item["status"].as_str() == Some("cancelled") {
@@ -579,6 +586,23 @@ pub fn fetch_google_events(
         });
     }
     Ok(records)
+}
+
+/// One `events.list` page: the window's query, plus `pageToken` after the first page.
+fn get_events_page(url: Url, access_token: &str) -> Result<Value, String> {
+    let resp = http_client()?
+        .get(url)
+        .bearer_auth(access_token)
+        .send()
+        .map_err(|err| format!("Google Events HTTP fehlgeschlagen: {err}"))?;
+    let status = resp.status();
+    let body = resp
+        .text()
+        .map_err(|err| format!("Google Events lesen fehlgeschlagen: {err}"))?;
+    if !status.is_success() {
+        return Err(format!("Google Events HTTP {}: {body}", status.as_u16()));
+    }
+    serde_json::from_str(&body).map_err(|err| format!("Google Events JSON ungültig: {err}"))
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]

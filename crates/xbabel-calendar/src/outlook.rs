@@ -13,6 +13,9 @@ use crate::ics::extract_urls_from_text;
 
 pub const OUTLOOK_GRAPH_API_BASE: &str = "https://graph.microsoft.com/v1.0/me";
 const HTTP_TIMEOUT: Duration = Duration::from_secs(15);
+/// The most `calendarView` pages one fetch reads. A Graph that keeps sending
+/// `@odata.nextLink` past this fails the fetch rather than looping.
+const MAX_PAGES: usize = 50;
 
 pub fn outlook_secret_key(account_id: &AccountId) -> String {
     xbabel_core::outlook_graph_secret_key(account_id)
@@ -77,26 +80,36 @@ pub fn fetch_outlook_calendar_view(
         .append_pair("endDateTime", &end_iso)
         .append_pair("$top", "250");
 
-    let resp = http_client()?
-        .get(url)
-        .bearer_auth(access_token)
-        .header("Prefer", "outlook.timezone=\"UTC\"")
-        .send()
-        .map_err(|err| format!("Outlook calendarView HTTP fehlgeschlagen: {err}"))?;
-    let status = resp.status();
-    let body = resp
-        .text()
-        .map_err(|err| format!("Outlook calendarView Antwort lesen fehlgeschlagen: {err}"))?;
-    if !status.is_success() {
-        return Err(format!(
-            "Outlook calendarView HTTP {}: {body}",
-            status.as_u16()
-        ));
+    let mut items = Vec::new();
+    let mut page_url = url.to_string();
+    for _ in 0..MAX_PAGES {
+        let page = get_calendar_view_page(&page_url, access_token)?;
+        items.extend(page["value"].as_array().cloned().unwrap_or_default());
+        match page["@odata.nextLink"].as_str() {
+            Some(next_link) => page_url = next_link.to_string(),
+            None => {
+                return Ok(outlook_records(
+                    items,
+                    api_base,
+                    calendar_id,
+                    account_id,
+                    source_id,
+                ));
+            }
+        }
     }
+    Err(format!(
+        "Outlook calendarView: nach {MAX_PAGES} Seiten noch ein @odata.nextLink"
+    ))
+}
 
-    let parsed: Value = serde_json::from_str(&body)
-        .map_err(|err| format!("Outlook calendarView JSON ungültig: {err}"))?;
-    let items = parsed["value"].as_array().cloned().unwrap_or_default();
+fn outlook_records(
+    items: Vec<Value>,
+    api_base: &str,
+    calendar_id: &str,
+    account_id: &AccountId,
+    source_id: &str,
+) -> Vec<SourceEventRecord> {
     let mut records = Vec::new();
     let cal_root = outlook_calendar_source_url(api_base, calendar_id);
 
@@ -169,7 +182,28 @@ pub fn fetch_outlook_calendar_view(
             attendee_addresses: Vec::new(),
         });
     }
-    Ok(records)
+    records
+}
+
+/// One `calendarView` page: the window's first URL or a `@odata.nextLink`, read as-is.
+fn get_calendar_view_page(url: &str, access_token: &str) -> Result<Value, String> {
+    let resp = http_client()?
+        .get(url)
+        .bearer_auth(access_token)
+        .header("Prefer", "outlook.timezone=\"UTC\"")
+        .send()
+        .map_err(|err| format!("Outlook calendarView HTTP fehlgeschlagen: {err}"))?;
+    let status = resp.status();
+    let body = resp
+        .text()
+        .map_err(|err| format!("Outlook calendarView Antwort lesen fehlgeschlagen: {err}"))?;
+    if !status.is_success() {
+        return Err(format!(
+            "Outlook calendarView HTTP {}: {body}",
+            status.as_u16()
+        ));
+    }
+    serde_json::from_str(&body).map_err(|err| format!("Outlook calendarView JSON ungültig: {err}"))
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
