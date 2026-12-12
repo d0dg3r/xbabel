@@ -2,6 +2,7 @@
 //! (account-calendars 12): the answer reaches the Google copy, also when the **UnifiedEvent**
 //! merges it behind another **CalendarSource**.
 
+use super::event_answer::{answer_selected_event, answer_selected_event_with};
 use super::invitation_answer::{invitation_event, store_and_select};
 use super::*;
 use std::io::{Read, Write};
@@ -143,8 +144,7 @@ fn accepting_a_merged_invitation_finds_the_google_copy_by_its_ical_uid() {
         },
     );
 
-    hub.rsvp_selected_event(RsvpStatus::Accepted)
-        .expect("accept");
+    answer_selected_event(&mut hub, RsvpStatus::Accepted).expect("accept");
 
     let requests: Vec<String> = seen.try_iter().collect();
     assert!(
@@ -167,10 +167,8 @@ fn accepting_a_google_invitation_replies_with_the_identity_google_holds() {
         ),
     );
     let sender = xbabel_mail::FakeReplySender::default();
-    hub.invitation_reply_sender = Box::new(sender.clone());
 
-    hub.rsvp_selected_event(RsvpStatus::Accepted)
-        .expect("accept");
+    answer_selected_event_with(&mut hub, RsvpStatus::Accepted, &sender).expect("accept");
 
     let replied: Vec<(String, u32, Option<String>, i64, i64)> = sender
         .sent()

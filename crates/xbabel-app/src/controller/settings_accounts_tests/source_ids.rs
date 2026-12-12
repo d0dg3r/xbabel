@@ -175,7 +175,16 @@ fn an_rsvp_on_an_org_event_from_a_repaired_config_goes_to_the_org_calendar_sourc
     let mut hub = HubController::boot(config, Box::new(store)).expect("boot");
     hub.select_event("ev-test");
 
-    hub.rsvp_selected_event(RsvpStatus::Accepted).expect("rsvp");
+    let answer = hub
+        .rsvp_selected_event(RsvpStatus::Accepted)
+        .expect("rsvp")
+        .expect("an answer to run");
+    let answered = run_event_answer(
+        answer,
+        &hub.secrets,
+        &xbabel_mail::FakeReplySender::default(),
+    );
+    hub.apply_event_answer(answered).expect("applied");
 
     let asked: Vec<&str> = hub
         .last_sync_errors()

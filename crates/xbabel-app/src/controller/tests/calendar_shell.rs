@@ -43,7 +43,7 @@ fn inspector_shell_draws_the_invitation_note_in_place_of_the_answer() {
 fn inspector_shell_draws_the_failed_reply_under_the_answer() {
     assert!(calls(
         INSPECTOR,
-        "if let Some(error) = view.reply_error.clone() {"
+        ".when_some(view.reply_error.clone(), |column, error| {"
     ));
 }
 
@@ -203,4 +203,29 @@ fn the_time_grid_scroll_asks_the_surface_when_to_go_to_the_opening() {
         TIME_GRID_SCROLL,
         "surface::time_grid_scroll_to(self.opened.get(), &frame)"
     ));
+}
+
+#[test]
+fn inspector_shell_draws_a_pending_answer_under_the_answer() {
+    assert!(calls(
+        INSPECTOR,
+        ".when_some(view.answer_pending, |column, pending| column.child(pending))"
+    ));
+}
+
+#[test]
+fn inspector_shell_runs_the_chosen_answer_on_the_background_executor() {
+    assert!(calls(
+        INSPECTOR,
+        "if let Ok(Some(answer)) = this.hub.rsvp_selected_event(status) { this.run_answer_in_background(answer, cx); }"
+    ));
+    assert!(calls(
+        INSPECTOR,
+        "cx.background_executor().spawn(async move {"
+    ));
+    assert!(calls(
+        INSPECTOR,
+        "run_event_answer(answer, &OsKeyringSecretStore, &xbabel_mail::LiveSmtpSender::default()"
+    ));
+    assert!(calls(INSPECTOR, "view.hub.apply_event_answer(answered)"));
 }

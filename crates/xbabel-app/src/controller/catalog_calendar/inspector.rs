@@ -35,6 +35,8 @@ pub struct EventInspector {
     /// «Antwort an den Organisator nicht gesendet: …» when the reply to the organizer of an
     /// **Invitation** event failed; the answer in the calendar stays.
     pub reply_error: Option<String>,
+    /// «Antwort wird gesendet…» while the chosen answer runs in the background.
+    pub answer_pending: Option<&'static str>,
 }
 
 impl HubController {
@@ -51,6 +53,12 @@ impl HubController {
             })
             .collect();
         let names_no_owner = self.invitation_names_no_owner(event);
+        // A pending answer shows as chosen until its result lands.
+        let answer = self
+            .pending_answers
+            .get(&event.id)
+            .copied()
+            .or(event.rsvp_status);
         let rsvp = if event.read_only || names_no_owner {
             Vec::new()
         } else {
@@ -63,7 +71,7 @@ impl HubController {
             .map(|(status, label)| RsvpSegment {
                 status,
                 label,
-                active: event.rsvp_status == Some(status),
+                active: answer == Some(status),
             })
             .collect()
         };
@@ -73,6 +81,10 @@ impl HubController {
             rsvp,
             invitation_note,
             reply_error: self.invitation_reply_error(event),
+            answer_pending: self
+                .pending_answers
+                .contains_key(&event.id)
+                .then(|| self.phrase("Antwort wird gesendet…", "Sending answer…")),
             read_only_badge: event
                 .read_only
                 .then(|| self.phrase("Nur lesen", "Read only")),
