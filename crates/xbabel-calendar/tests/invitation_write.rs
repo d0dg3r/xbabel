@@ -3,11 +3,14 @@
 use std::io::{Read, Write};
 use std::net::TcpListener;
 use std::sync::mpsc;
+use std::time::Duration;
 
 use serde_json::json;
 use xbabel_calendar::google::{GoogleOAuthSecret, google_calendar_source_url, google_secret_key};
 use xbabel_calendar::ics::parse_invitation;
-use xbabel_calendar::invitation_write::{invitation_calendar_object, write_invitation_to_source};
+use xbabel_calendar::invitation_write::{
+    cancel_invitation_in_source, invitation_calendar_object, write_invitation_to_source,
+};
 use xbabel_calendar::sync::caldav_secret_key;
 use xbabel_core::{
     AccountId, CalendarSourceConfig, CalendarSourceKind, ContextKind, InMemorySecretStore,
@@ -261,6 +264,11 @@ fn a_google_invitation_calendar_imports_the_event_with_its_people_and_link() {
         (
             "200 OK",
             "Content-Type: application/json\r\n",
+            json!({ "items": [] }).to_string(),
+        ),
+        (
+            "200 OK",
+            "Content-Type: application/json\r\n",
             imported.to_string(),
         ),
     ]);
@@ -271,6 +279,7 @@ fn a_google_invitation_calendar_imports_the_event_with_its_people_and_link() {
         .expect("written");
 
     let _token_request = seen.recv().expect("token request");
+    let _lookup = seen.recv().expect("lookup request");
     let import = seen.recv().expect("import request");
     assert!(
         import
@@ -300,5 +309,174 @@ fn a_google_invitation_calendar_imports_the_event_with_its_people_and_link() {
                 { "email": "bob@example.com", "responseStatus": "needsAction" }
             ]
         })
+    );
+}
+
+/// The Google token answer every Google test starts with.
+fn google_token() -> (&'static str, &'static str, String) {
+    let token = json!({ "access_token": "ya29.mock", "expires_in": 3600, "token_type": "Bearer" });
+    (
+        "200 OK",
+        "Content-Type: application/json\r\n",
+        token.to_string(),
+    )
+}
+
+/// The `events.list?iCalUID=` answer for `inv-2@example.com`, stored with `SEQUENCE` 2 on
+/// 2026-12-15 09:00–09:30 UTC, the owner having accepted.
+fn google_holds_inv_2_accepted() -> (&'static str, &'static str, String) {
+    let listed = json!({
+        "items": [{
+            "id": "g-ev-1",
+            "iCalUID": "inv-2@example.com",
+            "sequence": 2,
+            "start": { "dateTime": "2026-12-15T10:00:00+01:00" },
+            "end": { "dateTime": "2026-12-15T10:30:00+01:00" },
+            "attendees": [
+                { "email": "owner@example.com", "self": true, "responseStatus": "accepted" },
+                { "email": "bob@example.com", "responseStatus": "needsAction" }
+            ]
+        }]
+    });
+    (
+        "200 OK",
+        "Content-Type: application/json\r\n",
+        listed.to_string(),
+    )
+}
+
+#[test]
+fn a_google_invitation_calendar_holding_the_uid_updates_the_event_and_reopens_the_answer() {
+    let updated = json!({ "id": "g-ev-1" });
+    let (base, seen) = spawn_http(vec![
+        google_token(),
+        google_holds_inv_2_accepted(),
+        (
+            "200 OK",
+            "Content-Type: application/json\r\n",
+            updated.to_string(),
+        ),
+    ]);
+    let (source, secrets) = google_calendar(&base);
+    let moved = TEAMS_REQUEST
+        .replace("DTSTART:20261215T090000Z", "DTSTART:20261216T090000Z")
+        .replace("DTEND:20261215T093000Z", "DTEND:20261216T093000Z");
+    let invitation = parse_invitation(&moved).expect("invitation");
+
+    write_invitation_to_source(&source, &secrets, &invitation, "owner@example.com")
+        .expect("written");
+
+    let _token_request = seen.recv().expect("token request");
+    let _lookup = seen.recv().expect("lookup request");
+    let update = seen
+        .recv_timeout(Duration::from_secs(2))
+        .expect("update request");
+    assert!(
+        update
+            .head
+            .starts_with("PUT /calendars/primary/events/g-ev-1 HTTP/1.1"),
+        "{}",
+        update.head
+    );
+    let body: serde_json::Value = serde_json::from_str(&update.body).expect("json body");
+    assert_eq!(
+        body,
+        json!({
+            "iCalUID": "inv-2@example.com",
+            "sequence": 3,
+            "summary": "Planung",
+            "description": "Agenda\n\nhttps://teams.microsoft.com/l/meetup-join/19%3ameeting_abc",
+            "location": "Raum 1",
+            "start": { "dateTime": "2026-12-16T09:00:00+00:00" },
+            "end": { "dateTime": "2026-12-16T09:30:00+00:00" },
+            "organizer": { "email": "organizer@example.com", "displayName": "Ada" },
+            "attendees": [
+                {
+                    "email": "owner@example.com",
+                    "displayName": "Owner",
+                    "responseStatus": "needsAction"
+                },
+                { "email": "bob@example.com", "responseStatus": "needsAction" }
+            ]
+        })
+    );
+}
+
+#[test]
+fn a_google_update_that_keeps_the_times_keeps_the_owners_answer() {
+    let (base, seen) = spawn_http(vec![
+        google_token(),
+        google_holds_inv_2_accepted(),
+        (
+            "200 OK",
+            "Content-Type: application/json\r\n",
+            json!({ "id": "g-ev-1" }).to_string(),
+        ),
+    ]);
+    let (source, secrets) = google_calendar(&base);
+    let invitation = parse_invitation(TEAMS_REQUEST).expect("invitation");
+
+    write_invitation_to_source(&source, &secrets, &invitation, "owner@example.com")
+        .expect("written");
+
+    let update = seen.iter().nth(2).expect("update request");
+    let body: serde_json::Value = serde_json::from_str(&update.body).expect("json body");
+    assert_eq!(
+        body["attendees"][0],
+        json!({
+            "email": "owner@example.com",
+            "displayName": "Owner",
+            "responseStatus": "accepted"
+        })
+    );
+}
+
+#[test]
+fn a_google_invitation_with_a_lower_sequence_writes_nothing() {
+    let (base, seen) = spawn_http(vec![
+        google_token(),
+        google_holds_inv_2_accepted(),
+        (
+            "200 OK",
+            "Content-Type: application/json\r\n",
+            json!({ "id": "g-ev-1" }).to_string(),
+        ),
+    ]);
+    let (source, secrets) = google_calendar(&base);
+    let outdated = TEAMS_REQUEST.replace("SEQUENCE:3", "SEQUENCE:1");
+    let invitation = parse_invitation(&outdated).expect("invitation");
+
+    write_invitation_to_source(&source, &secrets, &invitation, "owner@example.com")
+        .expect("left alone");
+
+    let _token_request = seen.recv().expect("token request");
+    let lookup = seen.recv().expect("lookup request");
+    assert!(lookup.head.starts_with("GET "), "{}", lookup.head);
+    assert!(
+        seen.recv_timeout(Duration::from_millis(500)).is_err(),
+        "no write after the lookup"
+    );
+}
+
+#[test]
+fn a_google_cancel_deletes_the_event_with_that_uid() {
+    let (base, seen) = spawn_http(vec![
+        google_token(),
+        google_holds_inv_2_accepted(),
+        ("204 No Content", "", String::new()),
+    ]);
+    let (source, secrets) = google_calendar(&base);
+    let cancel = TEAMS_REQUEST.replace("METHOD:REQUEST", "METHOD:CANCEL");
+    let invitation = parse_invitation(&cancel).expect("invitation");
+
+    cancel_invitation_in_source(&source, &secrets, &invitation).expect("cancelled");
+
+    let delete = seen.iter().nth(2).expect("delete request");
+    assert!(
+        delete
+            .head
+            .starts_with("DELETE /calendars/primary/events/g-ev-1 HTTP/1.1"),
+        "{}",
+        delete.head
     );
 }

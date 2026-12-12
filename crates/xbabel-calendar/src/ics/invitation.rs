@@ -13,6 +13,20 @@ use xbabel_core::{
 /// Reads an iTIP iCalendar text. `None` without `METHOD:REQUEST` or `METHOD:CANCEL`, or
 /// without a `VEVENT` that has a `UID`.
 pub fn parse_invitation(raw_ics: &str) -> Option<Invitation> {
+    read_invitation(raw_ics, None)
+}
+
+/// Reads an **Invitation** as its **InvitationCalendar** stores it: without `METHOD`, so it
+/// reads as the `REQUEST` it came from. Its `SEQUENCE`, times and the owner's `PARTSTAT` decide
+/// what a later **Invitation** with the same UID does.
+pub fn parse_stored_invitation(raw_object: &str) -> Option<Invitation> {
+    read_invitation(raw_object, Some(InvitationMethod::Request))
+}
+
+fn read_invitation(
+    raw_ics: &str,
+    method_when_absent: Option<InvitationMethod>,
+) -> Option<Invitation> {
     let mut method = None;
     let mut depth = 0usize;
     let mut event: Option<Vec<IcsProp>> = None;
@@ -53,7 +67,7 @@ pub fn parse_invitation(raw_ics: &str) -> Option<Invitation> {
     let (start_epoch_secs, end_epoch_secs) = event_span(&props)?;
     let organizer = find_prop(&props, "ORGANIZER");
     Some(Invitation {
-        method: method?,
+        method: method.or(method_when_absent)?,
         uid,
         sequence,
         organizer: organizer.map(|(_, value)| bare_address(value)),

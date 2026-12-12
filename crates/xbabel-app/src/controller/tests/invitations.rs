@@ -99,15 +99,15 @@ fn spawn_caldav_answering(status: fn(usize) -> &'static str) -> (String, mpsc::R
     (base, seen)
 }
 
-struct InvitationHub {
-    hub: HubController,
-    mail_source_id: String,
-    calendar_source_id: String,
+pub(super) struct InvitationHub {
+    pub(super) hub: HubController,
+    pub(super) mail_source_id: String,
+    pub(super) calendar_source_id: String,
 }
 
 /// A Hub with the IMAP **MailSource** owner@example.com and an iCloud CalDAV **Account** with
 /// the calendar «Arbeit» at `calendar_url`.
-fn hub_with_inbox_and_caldav(calendar_url: String) -> InvitationHub {
+pub(super) fn hub_with_inbox_and_caldav(calendar_url: String) -> InvitationHub {
     let store = SqliteHubStore::open_in_memory().expect("store");
     let mut hub = HubController::boot_with_secrets(
         HubConfig::default(),
@@ -148,7 +148,7 @@ fn hub_with_inbox_and_caldav(calendar_url: String) -> InvitationHub {
     }
 }
 
-fn inbox_with(mails: &[(u32, &str)]) -> FakeImapMailbox {
+pub(super) fn inbox_with(mails: &[(u32, &str)]) -> FakeImapMailbox {
     let sent: Vec<(u32, i64, String)> = mails
         .iter()
         .map(|(uid, raw_mime)| (*uid, NOW - 3_600, (*raw_mime).to_string()))
@@ -190,7 +190,7 @@ fn written_uids(outcomes: &[InvitationScanOutcome]) -> Vec<String> {
 }
 
 /// One sync as the shell runs it, with `inbox` standing in for the IMAP server.
-fn sync_invitations(
+pub(super) fn sync_invitations(
     hub: &mut HubController,
     inbox: &FakeImapMailbox,
 ) -> Vec<InvitationScanOutcome> {
