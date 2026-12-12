@@ -719,6 +719,131 @@ pub fn import_google_event(
     })
 }
 
+/// A Google event found by its `iCalUID`: what decides whether a later **Invitation** with that
+/// UID replaces it.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct GoogleStoredEvent {
+    pub event_id: String,
+    pub sequence: u32,
+    pub start_epoch_secs: i64,
+    pub end_epoch_secs: i64,
+    /// Each attendee's address with its answer.
+    pub attendees: Vec<(String, Option<RsvpStatus>)>,
+}
+
+/// The event with `ical_uid` in a calendar (`events.list?iCalUID=`), `None` when there is none.
+pub fn find_google_event_by_ical_uid(
+    api_base: &str,
+    calendar_id: &str,
+    access_token: &str,
+    ical_uid: &str,
+) -> Result<Option<GoogleStoredEvent>, String> {
+    let base = google_calendar_source_url(api_base, calendar_id);
+    let resp = http_client()?
+        .get(format!("{base}/events"))
+        .query(&[("iCalUID", ical_uid)])
+        .bearer_auth(access_token)
+        .send()
+        .map_err(|err| format!("Google Event-Suche HTTP fehlgeschlagen: {err}"))?;
+    let status = resp.status();
+    let body = resp
+        .text()
+        .map_err(|err| format!("Google Event-Suche lesen fehlgeschlagen: {err}"))?;
+    if !status.is_success() {
+        return Err(format!(
+            "Google Event-Suche HTTP {}: {body}",
+            status.as_u16()
+        ));
+    }
+    let parsed: Value = serde_json::from_str(&body)
+        .map_err(|err| format!("Google Event-Suche JSON ungültig: {err}"))?;
+    let Some(item) = parsed["items"].as_array().and_then(|items| items.first()) else {
+        return Ok(None);
+    };
+    let (start_epoch_secs, end_epoch_secs, _, _) = parse_google_times(&item["start"], &item["end"]);
+    Ok(Some(GoogleStoredEvent {
+        event_id: item["id"].as_str().unwrap_or("").to_string(),
+        sequence: item["sequence"]
+            .as_u64()
+            .and_then(|n| u32::try_from(n).ok())
+            .unwrap_or(0),
+        start_epoch_secs,
+        end_epoch_secs,
+        attendees: item["attendees"]
+            .as_array()
+            .map(|attendees| {
+                attendees
+                    .iter()
+                    .map(|attendee| {
+                        (
+                            attendee["email"].as_str().unwrap_or("").to_string(),
+                            attendee["responseStatus"]
+                                .as_str()
+                                .and_then(map_google_response_status),
+                        )
+                    })
+                    .collect()
+            })
+            .unwrap_or_default(),
+    }))
+}
+
+/// Replaces an event as a whole (`events.update`) with `event`.
+pub fn update_google_event(
+    api_base: &str,
+    calendar_id: &str,
+    access_token: &str,
+    event_id: &str,
+    event: &Value,
+) -> Result<GoogleWriteResult, String> {
+    let base = google_calendar_source_url(api_base, calendar_id);
+    let url = format!("{base}/events/{event_id}");
+    let resp = http_client()?
+        .put(&url)
+        .bearer_auth(access_token)
+        .header("Content-Type", "application/json")
+        .body(event.to_string())
+        .send()
+        .map_err(|err| format!("Google Event-Update HTTP fehlgeschlagen: {err}"))?;
+    let status = resp.status();
+    if !status.is_success() {
+        let body = resp.text().unwrap_or_default();
+        return Err(format!(
+            "Google Event-Update HTTP {}: {body}",
+            status.as_u16()
+        ));
+    }
+    Ok(GoogleWriteResult {
+        event_id: event_id.to_string(),
+        remote_href: url,
+        meet_url: None,
+    })
+}
+
+/// Deletes an event (`events.delete`).
+pub fn delete_google_event(
+    api_base: &str,
+    calendar_id: &str,
+    access_token: &str,
+    event_id: &str,
+) -> Result<(), String> {
+    let base = google_calendar_source_url(api_base, calendar_id);
+    let resp = http_client()?
+        .delete(format!("{base}/events/{event_id}"))
+        .bearer_auth(access_token)
+        .send()
+        .map_err(|err| format!("Google Event-Löschen HTTP fehlgeschlagen: {err}"))?;
+    let status = resp.status();
+    if !status.is_success() {
+        let body = resp.text().unwrap_or_default();
+        return Err(format!(
+            "Google Event-Löschen HTTP {}: {body}",
+            status.as_u16()
+        ));
+    }
+    Ok(())
+}
+
 pub fn rsvp_google_event(
     api_base: &str,
     calendar_id: &str,

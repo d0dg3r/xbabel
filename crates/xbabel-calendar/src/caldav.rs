@@ -475,6 +475,95 @@ pub fn create_caldav_object(
     })
 }
 
+/// A stored CalDAV object: its ETag (when the server names one) and its iCalendar text.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct CalDavObject {
+    pub etag: Option<String>,
+    pub ics: String,
+}
+
+/// GETs the object at `object_url`; `None` when nothing lives there (HTTP 404).
+pub fn fetch_caldav_object(
+    object_url: &str,
+    username: &str,
+    password: &str,
+) -> Result<Option<CalDavObject>, String> {
+    let client = build_client()?;
+    let (_, resp) = send_webdav_with_redirects(
+        &client,
+        Method::GET,
+        object_url,
+        username,
+        password,
+        None,
+        None,
+        "text/calendar; charset=utf-8",
+        "",
+    )?;
+    if resp.status().as_u16() == 404 {
+        return Ok(None);
+    }
+    if !resp.status().is_success() {
+        return Err(format!("CalDAV GET HTTP {}", resp.status().as_u16()));
+    }
+    let etag = response_etag(&resp);
+    let ics = resp
+        .text()
+        .map_err(|err| format!("read CalDAV object failed: {err}"))?;
+    Ok(Some(CalDavObject { etag, ics }))
+}
+
+/// Replaces the object at `object_url` with `ics`, only while it still has `etag` (`If-Match`).
+pub fn replace_caldav_object(
+    object_url: &str,
+    username: &str,
+    password: &str,
+    etag: Option<&str>,
+    ics: &str,
+) -> Result<Option<String>, String> {
+    let client = build_client()?;
+    let (_, resp) = send_webdav_with_redirects(
+        &client,
+        Method::PUT,
+        object_url,
+        username,
+        password,
+        None,
+        etag.map(|etag| ("If-Match", etag)),
+        "text/calendar; charset=utf-8",
+        ics,
+    )?;
+    if !resp.status().is_success() {
+        return Err(format!("CalDAV PUT HTTP {}", resp.status().as_u16()));
+    }
+    Ok(response_etag(&resp))
+}
+
+/// Deletes the object at `object_url`, only while it still has `etag` (`If-Match`).
+pub fn delete_caldav_object(
+    object_url: &str,
+    username: &str,
+    password: &str,
+    etag: Option<&str>,
+) -> Result<(), String> {
+    let client = build_client()?;
+    let (_, resp) = send_webdav_with_redirects(
+        &client,
+        Method::DELETE,
+        object_url,
+        username,
+        password,
+        None,
+        etag.map(|etag| ("If-Match", etag)),
+        "text/calendar; charset=utf-8",
+        "",
+    )?;
+    if !resp.status().is_success() {
+        return Err(format!("CalDAV DELETE HTTP {}", resp.status().as_u16()));
+    }
+    Ok(())
+}
+
 fn response_etag(resp: &reqwest::blocking::Response) -> Option<String> {
     resp.headers()
         .get("etag")

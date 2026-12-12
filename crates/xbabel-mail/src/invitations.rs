@@ -1,10 +1,13 @@
-//! The **Invitation** scan of IMAP **MailSource**s: read new calendar parts of the INBOX,
-//! keep the `METHOD:REQUEST` **Invitation**s whose event has not ended, and write each into the
-//! **MailSource**'s **InvitationCalendar**. Network and secret store only; runs in the
-//! background. The **Hub** decides which scans run and keeps the marks they return.
+//! The **Invitation** scan of IMAP **MailSource**s: read new calendar parts of the INBOX, keep
+//! the **Invitation**s whose event has not ended, write each `METHOD:REQUEST` into the
+//! **MailSource**'s **InvitationCalendar** (new or updated) and remove the event of a `CANCEL`.
+//! Network and secret store only; runs in the background. The **Hub** decides which scans run
+//! and keeps the marks they return.
 
 use xbabel_calendar::ics::parse_invitation;
-use xbabel_calendar::invitation_write::{InvitationWrite, write_invitation_to_source};
+use xbabel_calendar::invitation_write::{
+    InvitationWrite, cancel_invitation_in_source, write_invitation_to_source,
+};
 use xbabel_core::{
     CalendarSourceConfig, InvitationMethod, InvitationScanMark, MailSourceConfig, SecretStore,
 };
@@ -23,7 +26,7 @@ pub struct InvitationScan {
 }
 
 /// What one scan did. `mark` is `None` when the INBOX read or a write failed: the next scan
-/// then reads the same mail again (writes are create-only, so nothing doubles).
+/// then reads the same mail again (a repeated write leaves one event per UID).
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct InvitationScanOutcome {
     pub mail_source_id: String,
@@ -75,20 +78,24 @@ fn run_invitation_scan(
         let Some(invitation) = parse_invitation(&part.calendar_text) else {
             continue;
         };
-        // Only new events that have not ended count; `CANCEL` is a later step.
-        if invitation.method != InvitationMethod::Request
-            || invitation.end_epoch_secs <= now_epoch_secs
-        {
+        // Only events that have not ended count.
+        if invitation.end_epoch_secs <= now_epoch_secs {
             continue;
         }
-        match write_invitation_to_source(
-            &scan.calendar_source,
-            secrets,
-            &invitation,
-            &scan.owner_address,
-        ) {
-            Ok(written) => outcome.written.push(written),
-            Err(err) => outcome.errors.push(err),
+        let done = match invitation.method {
+            InvitationMethod::Request => write_invitation_to_source(
+                &scan.calendar_source,
+                secrets,
+                &invitation,
+                &scan.owner_address,
+            )
+            .map(|written| outcome.written.push(written)),
+            InvitationMethod::Cancel => {
+                cancel_invitation_in_source(&scan.calendar_source, secrets, &invitation).map(|_| ())
+            }
+        };
+        if let Err(err) = done {
+            outcome.errors.push(err);
         }
     }
     // A failed write keeps the old mark: the next scan reads that mail again.

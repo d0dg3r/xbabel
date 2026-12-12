@@ -836,6 +836,7 @@ mod hub_4;
 mod hub_sync;
 mod invitation_settings;
 mod invitation_shell;
+mod invitation_updates;
 mod invitations;
 mod jitsi_always_stage;
 mod jitsi_call;
