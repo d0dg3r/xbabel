@@ -15,7 +15,9 @@ use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 use sha2::{Digest, Sha256};
 use url::Url;
-use xbabel_core::{AccountId, CalendarSourceKind, RsvpStatus};
+use xbabel_core::{
+    AccountId, CalendarSourceKind, Invitation, InvitationAttendee, InvitationMethod, RsvpStatus,
+};
 
 use crate::SourceEventRecord;
 use crate::ics::extract_urls_from_text;
@@ -889,12 +891,7 @@ pub fn rsvp_google_event(
 ) -> Result<String, String> {
     let base = google_calendar_source_url(api_base, calendar_id);
     let url = format!("{base}/events/{event_id}");
-    let status_str = match status {
-        RsvpStatus::Accepted => "accepted",
-        RsvpStatus::Tentative => "tentative",
-        RsvpStatus::Declined => "declined",
-        RsvpStatus::NeedsAction => "needsAction",
-    };
+    let status_str = google_response_status(status);
     let payload = json!({
         "attendees": [{
             "email": attendee_email,
@@ -916,6 +913,112 @@ pub fn rsvp_google_event(
         return Err(format!("Google RSVP HTTP {}: {body}", code.as_u16()));
     }
     Ok(url)
+}
+
+/// Accept or Maybe on an **Invitation** event in a Google calendar: reads the event
+/// (`events.get`) and PATCHes its whole `attendees` list back with only the entry of
+/// `owner_address` (case ignored) answered. Google replaces the list as a whole, so every other
+/// entry goes back as Google holds it. Fails without a write when no attendee is the owner.
+/// Hands back the event read as the **Invitation** it holds (no iCalendar text), for the reply.
+pub fn answer_google_event(
+    api_base: &str,
+    calendar_id: &str,
+    access_token: &str,
+    event_id: &str,
+    owner_address: &str,
+    status: RsvpStatus,
+) -> Result<Invitation, String> {
+    let base = google_calendar_source_url(api_base, calendar_id);
+    let url = format!("{base}/events/{event_id}");
+    let resp = http_client()?
+        .get(&url)
+        .bearer_auth(access_token)
+        .send()
+        .map_err(|err| format!("Google Event lesen HTTP fehlgeschlagen: {err}"))?;
+    let code = resp.status();
+    let body = resp
+        .text()
+        .map_err(|err| format!("Google Event lesen fehlgeschlagen: {err}"))?;
+    if !code.is_success() {
+        return Err(format!("Google Event lesen HTTP {}: {body}", code.as_u16()));
+    }
+    let stored: Value =
+        serde_json::from_str(&body).map_err(|err| format!("Google Event JSON ungültig: {err}"))?;
+    let mut attendees = stored["attendees"].as_array().cloned().unwrap_or_default();
+    let owner = attendees
+        .iter_mut()
+        .find(|attendee| {
+            attendee["email"]
+                .as_str()
+                .is_some_and(|email| email.eq_ignore_ascii_case(owner_address))
+        })
+        .ok_or_else(|| format!("the Google event names no attendee {owner_address}"))?;
+    owner["responseStatus"] = json!(google_response_status(status));
+    let resp = http_client()?
+        .patch(&url)
+        .bearer_auth(access_token)
+        .header("Content-Type", "application/json")
+        .body(json!({ "attendees": attendees }).to_string())
+        .send()
+        .map_err(|err| format!("Google RSVP HTTP fehlgeschlagen: {err}"))?;
+    let code = resp.status();
+    if !code.is_success() {
+        let body = resp.text().unwrap_or_default();
+        return Err(format!("Google RSVP HTTP {}: {body}", code.as_u16()));
+    }
+    Ok(google_event_invitation(&stored))
+}
+
+/// A Google event read as the **Invitation** it holds: `iCalUID`, `sequence`, organizer,
+/// attendees, text and times. `raw_ics` stays empty; Google keeps no iCalendar text.
+fn google_event_invitation(event: &Value) -> Invitation {
+    let (start_epoch_secs, end_epoch_secs, all_day_date, all_day_end_date) =
+        parse_google_times(&event["start"], &event["end"]);
+    let text = |field: &str| event[field].as_str().map(ToOwned::to_owned);
+    Invitation {
+        method: InvitationMethod::Request,
+        uid: text("iCalUID").unwrap_or_default(),
+        sequence: event["sequence"]
+            .as_u64()
+            .and_then(|n| u32::try_from(n).ok())
+            .unwrap_or(0),
+        organizer: event["organizer"]["email"].as_str().map(ToOwned::to_owned),
+        organizer_name: event["organizer"]["displayName"]
+            .as_str()
+            .map(ToOwned::to_owned),
+        attendees: event["attendees"]
+            .as_array()
+            .into_iter()
+            .flatten()
+            .map(|attendee| InvitationAttendee {
+                address: attendee["email"].as_str().unwrap_or("").to_string(),
+                name: attendee["displayName"].as_str().map(ToOwned::to_owned),
+                partstat: attendee["responseStatus"]
+                    .as_str()
+                    .and_then(map_google_response_status),
+            })
+            .collect(),
+        summary: text("summary").unwrap_or_default(),
+        description: text("description"),
+        location: text("location"),
+        start_epoch_secs,
+        end_epoch_secs,
+        last_end_epoch_secs: Some(end_epoch_secs),
+        all_day_date,
+        all_day_end_date,
+        time_zone: event["start"]["timeZone"].as_str().map(ToOwned::to_owned),
+        meeting_link: None,
+        raw_ics: String::new(),
+    }
+}
+
+fn google_response_status(status: RsvpStatus) -> &'static str {
+    match status {
+        RsvpStatus::Accepted => "accepted",
+        RsvpStatus::Tentative => "tentative",
+        RsvpStatus::Declined => "declined",
+        RsvpStatus::NeedsAction => "needsAction",
+    }
 }
 
 /// Declines an **Invitation** event by deleting it from its Google calendar (`events.delete`).

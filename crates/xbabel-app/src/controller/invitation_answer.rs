@@ -77,8 +77,13 @@ impl HubController {
             };
             match result {
                 Ok(stored) => {
-                    let reply =
-                        stored.map(|stored| self.send_invitation_reply(&copy, &stored, status));
+                    let reply = stored.map(|stored| {
+                        xbabel_calendar::ics::parse_stored_invitation(&stored)
+                            .ok_or_else(|| "the stored invitation cannot be read".to_string())
+                            .and_then(|invitation| {
+                                self.send_invitation_reply(&copy, invitation, status)
+                            })
+                    });
                     let event_id = selected.id.clone();
                     let left_the_hub = selected.source_ids.iter().all(|id| id == &copy.calendar.id);
                     self.drop_invitation_copy(selected, &copy.calendar)?;
@@ -112,10 +117,10 @@ impl HubController {
             status,
             href.as_deref(),
         ) {
-            Ok(stored) => {
+            Ok(answered) => {
                 selected.rsvp_status = Some(status);
-                if let Some(stored) = stored {
-                    let sent = self.send_invitation_reply(&copy, &stored, status);
+                if let Some(invitation) = answered {
+                    let sent = self.send_invitation_reply(&copy, invitation, status);
                     self.keep_invitation_reply_outcome(&selected.id, sent);
                 }
             }
@@ -144,17 +149,14 @@ impl HubController {
         }
     }
 
-    /// Sends the organizer the owner's answer to the **Invitation** stored as `stored`, from the
-    /// IMAP login through the SMTP server of its **MailSource** (port 587, STARTTLS, the IMAP
-    /// keyring password).
+    /// Sends the organizer the owner's answer to `invitation`, from the IMAP login through the
+    /// SMTP server of its **MailSource** (port 587, STARTTLS, the IMAP keyring password).
     fn send_invitation_reply(
         &self,
         copy: &InvitationCopy,
-        stored: &str,
+        invitation: xbabel_core::Invitation,
         status: RsvpStatus,
     ) -> Result<(), String> {
-        let invitation = xbabel_calendar::ics::parse_stored_invitation(stored)
-            .ok_or_else(|| "the stored invitation cannot be read".to_string())?;
         let mail = &copy.mail_source;
         let password =
             xbabel_mail::imap_mail::load_imap_password(&self.secrets, &mail.account_id, &mail.id)
