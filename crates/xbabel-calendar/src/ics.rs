@@ -1,7 +1,7 @@
 //! RFC 5545 iCalendar parsing, `RRULE` expansion, and VEVENT serialization.
 
 use crate::SourceEventRecord;
-use chrono::{DateTime, Duration, Months, NaiveDate, NaiveDateTime, TimeZone, Utc};
+use chrono::{DateTime, Duration, Months, NaiveDate, NaiveDateTime, NaiveTime, TimeZone, Utc};
 use xbabel_core::{AccountId, CalendarSourceKind, RsvpStatus};
 
 mod invitation;
@@ -27,6 +27,7 @@ pub fn parse_ics_events(
     window_end_secs: i64,
 ) -> Vec<SourceEventRecord> {
     let unfolded = unfold_lines(raw_ics);
+    let zones = zone::vtimezones(raw_ics);
     let mut records = Vec::new();
     let mut in_vevent = false;
     let mut props: Vec<IcsProp> = Vec::new();
@@ -42,6 +43,7 @@ pub fn parse_ics_events(
             if in_vevent {
                 expand_vevent(
                     &props,
+                    &zones,
                     account_id,
                     source_calendar_id,
                     source_kind,
@@ -326,6 +328,7 @@ fn parse_property_line(line: &str) -> Option<IcsProp> {
 #[allow(clippy::too_many_arguments)]
 fn expand_vevent(
     props: &[IcsProp],
+    zones: &[zone::VTimezone],
     account_id: &AccountId,
     source_calendar_id: &str,
     source_kind: CalendarSourceKind,
@@ -362,11 +365,25 @@ fn expand_vevent(
     let Some((dtstart_params, dtstart_val)) = find_prop(props, "DTSTART") else {
         return;
     };
-    let Some(parsed_start) = parse_ics_datetime(dtstart_params, dtstart_val) else {
+    let Some(read_start) = parse_ics_datetime(dtstart_params, dtstart_val) else {
         return;
     };
+    // The wall-clock time the start is written in and how it becomes an instant. A series
+    // steps in that wall-clock time, so it keeps its hour across a daylight-saving change.
+    let (base_local, start_clock) = match &read_start {
+        IcsDateTime::DateTime(read_as_utc) => (
+            read_as_utc.naive_utc(),
+            zone::WallClock::of(dtstart_params, dtstart_val, zones),
+        ),
+        IcsDateTime::Date(day) => (day.and_time(NaiveTime::MIN), zone::WallClock::Utc),
+    };
+    let parsed_start = match read_start {
+        IcsDateTime::DateTime(_) => IcsDateTime::DateTime(start_clock.instant(base_local)),
+        date => date,
+    };
 
-    let parsed_end = find_prop(props, "DTEND").and_then(|(p, v)| parse_ics_datetime(p, v));
+    let parsed_end =
+        find_prop(props, "DTEND").and_then(|(p, v)| parse_fetched_datetime(p, v, zones));
 
     let mut raw_urls = Vec::new();
     if let Some((_, url_val)) = find_prop(props, "URL") {
@@ -419,7 +436,8 @@ fn expand_vevent(
     let rrule_val = find_prop(props, "RRULE").map(|(_, v)| v);
     let occurrences = match rrule_val.and_then(parse_rrule) {
         Some(rule) => expand_occurrences(
-            base_start_secs,
+            base_local,
+            &start_clock,
             base_date,
             &rule,
             window_start_secs,
@@ -521,6 +539,20 @@ fn parse_ics_datetime(params: &[(String, String)], raw: &str) -> Option<IcsDateT
     None
 }
 
+/// A `DTSTART`/`DTEND` of a fetched event, a local time read in its `TZID` zone.
+fn parse_fetched_datetime(
+    params: &[IcsParam],
+    raw: &str,
+    zones: &[zone::VTimezone],
+) -> Option<IcsDateTime> {
+    match parse_ics_datetime(params, raw)? {
+        IcsDateTime::DateTime(read_as_utc) => Some(IcsDateTime::DateTime(
+            zone::WallClock::of(params, raw, zones).instant(read_as_utc.naive_utc()),
+        )),
+        date => Some(date),
+    }
+}
+
 enum Freq {
     Daily,
     Weekly,
@@ -581,21 +613,20 @@ fn parse_rrule(raw: &str) -> Option<RRule> {
 }
 
 fn expand_occurrences(
-    base_start_secs: i64,
+    base_local: NaiveDateTime,
+    clock: &zone::WallClock<'_>,
     base_date: Option<NaiveDate>,
     rule: &RRule,
     window_start_secs: i64,
     window_end_secs: i64,
 ) -> Vec<(i64, Option<NaiveDate>)> {
     let mut result = Vec::new();
-    let base_dt = Utc
-        .timestamp_opt(base_start_secs, 0)
-        .single()
-        .unwrap_or_else(Utc::now);
 
     let max_iterations = rule.count.unwrap_or(400).min(400);
     for step in 0..max_iterations {
-        let occ_ts = occurrence_start(base_dt, rule, step as u32).timestamp();
+        let occ_ts = clock
+            .instant(occurrence_start(base_local, rule, step as u32))
+            .timestamp();
 
         if let Some(until) = rule.until_secs
             && occ_ts > until
@@ -617,8 +648,8 @@ fn expand_occurrences(
     result
 }
 
-/// The start of occurrence `step` (0 is the first) of a series that starts at `base`.
-fn occurrence_start(base: DateTime<Utc>, rule: &RRule, step: u32) -> DateTime<Utc> {
+/// The wall-clock start of occurrence `step` (0 is the first) of a series that starts at `base`.
+fn occurrence_start(base: NaiveDateTime, rule: &RRule, step: u32) -> NaiveDateTime {
     match rule.freq {
         Freq::Daily => base + Duration::days(i64::from(step * rule.interval)),
         Freq::Weekly => base + Duration::weeks(i64::from(step * rule.interval)),

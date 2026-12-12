@@ -209,8 +209,8 @@ fn last_end(props: &[IcsProp], start: i64, end: i64) -> Option<i64> {
     }
     let count = rule.count?.max(1);
     let base = DateTime::from_timestamp(start, 0)?;
-    let last_start = occurrence_start(base, &rule, u32::try_from(count - 1).ok()?);
-    Some(last_start.timestamp() + (end - start))
+    let last_start = occurrence_start(base.naive_utc(), &rule, u32::try_from(count - 1).ok()?);
+    Some(last_start.and_utc().timestamp() + (end - start))
 }
 
 fn epoch_secs(when: &IcsDateTime) -> i64 {

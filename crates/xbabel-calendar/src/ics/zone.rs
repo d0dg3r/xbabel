@@ -200,6 +200,46 @@ pub(super) fn parse_zoned_datetime(
     }
 }
 
+/// How a wall-clock time of a fetched event becomes an instant. A `TZID` is read in its zone,
+/// by the text's own `VTIMEZONE` when the name is unknown; a `Z` time, a date and a floating
+/// time (no `TZID`) are read as UTC, as the fetch always did.
+pub(super) enum WallClock<'a> {
+    Utc,
+    Zone(Tz),
+    Own(&'a VTimezone),
+}
+
+impl<'a> WallClock<'a> {
+    /// The zone a `DTSTART`/`DTEND` value is read in.
+    pub(super) fn of(params: &[IcsParam], raw: &str, zones: &'a [VTimezone]) -> Self {
+        if raw.trim().ends_with('Z') {
+            return Self::Utc;
+        }
+        let Some((_, tzid)) = params.iter().find(|(key, _)| key == "TZID") else {
+            return Self::Utc;
+        };
+        if let Some(zone) = resolve_tzid(tzid) {
+            return Self::Zone(zone);
+        }
+        let tzid = tzid.trim().trim_matches('"');
+        match zones.iter().find(|zone| zone.tzid == tzid) {
+            Some(own) => Self::Own(own),
+            None => Self::Utc,
+        }
+    }
+
+    /// The instant of the wall-clock time `local`; UTC when the `VTIMEZONE` has no rule for it.
+    pub(super) fn instant(&self, local: NaiveDateTime) -> chrono::DateTime<Utc> {
+        match self {
+            Self::Utc => Utc.from_utc_datetime(&local),
+            Self::Zone(zone) => in_zone(*zone, local),
+            Self::Own(own) => own
+                .instant(local)
+                .unwrap_or_else(|| Utc.from_utc_datetime(&local)),
+        }
+    }
+}
+
 /// The IANA name of a `TZID` parameter's zone.
 pub(super) fn iana_zone_name(params: &[IcsParam]) -> Option<String> {
     let (_, tzid) = params.iter().find(|(key, _)| key == "TZID")?;

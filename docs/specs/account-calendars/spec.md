@@ -30,4 +30,4 @@ Three separate causes:
 - [08: Answering an Invitation](issues/08-answering-an-invitation.md) (`ready-for-agent`, after 06)
 - [09: Invitation reply by SMTP](issues/09-invitation-reply-by-smtp.md) (`ready-for-agent`, after 08)
 - [10: Invitation times with zones, series and all-day events](issues/10-invitation-times-zones-and-series.md) (`done`)
-- [11: The calendar fetch reads zoned times in their zone](issues/11-calendar-fetch-reads-zoned-times.md) (`ready-for-agent`, after 10)
+- [11: The calendar fetch reads zoned times in their zone](issues/11-calendar-fetch-reads-zoned-times.md) (`done`)
