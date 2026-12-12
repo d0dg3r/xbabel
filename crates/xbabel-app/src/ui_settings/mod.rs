@@ -9,6 +9,7 @@ mod source_connect;
 mod studio;
 mod studio_cards;
 
+pub(crate) use invitation_calendar::SmtpHostField;
 pub(crate) use news_feeds::NewsFeedsUiState;
 
 use super::*;
