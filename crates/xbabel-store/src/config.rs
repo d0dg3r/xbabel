@@ -388,13 +388,31 @@ pub fn load_config(path: &Path) -> Result<HubConfig, StoreError> {
     }
 }
 
+/// The first number from `start` upward that, put after `prefix`, gives an id `held` rejects.
+/// `len() + 1` alone repeats a number once an **Account** and its sources were removed, and
+/// two **Account**s with one id share their secrets in the keyring.
+fn first_free_number(start: usize, prefix: &str, held: impl Fn(&str) -> bool) -> usize {
+    (start..)
+        .find(|n| !held(&format!("{prefix}{n}")))
+        .expect("an unbounded range always yields a free number")
+}
+
 /// The first `<prefix>-<n>` from `len() + 1` upward that no **CalendarSource** holds.
-/// `len() + 1` alone repeats an id once an **Account** and its sources were removed.
 pub fn unused_calendar_source_id(sources: &[CalendarSourceConfig], prefix: &str) -> String {
-    (sources.len() + 1..)
-        .map(|n| format!("{prefix}-{n}"))
-        .find(|id| sources.iter().all(|source| &source.id != id))
-        .expect("an unbounded range always yields a free id")
+    let prefix = format!("{prefix}-");
+    let n = first_free_number(sources.len() + 1, &prefix, |id| {
+        sources.iter().any(|source| source.id == id)
+    });
+    format!("{prefix}{n}")
+}
+
+/// The first number from `start` upward that, put after `account_prefix`, gives an id no
+/// **Account** in `config` holds. The source an add creates beside its **Account**
+/// (`src-imap-<n>` beside `imap-<n>`) takes the same number, so it is free as well.
+pub fn unused_id_number(config: &HubConfig, start: usize, account_prefix: &str) -> usize {
+    first_free_number(start, account_prefix, |id| {
+        config.accounts.iter().any(|account| account.id.0 == id)
+    })
 }
 
 /// A **CalendarSource** whose id an earlier one already holds gets a free id; the first keeps it.
