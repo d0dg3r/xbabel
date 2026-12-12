@@ -2,8 +2,8 @@
 //! master `VEVENT` with its identity, people, text and time.
 
 use super::{
-    IcsDateTime, IcsParam, IcsProp, extract_urls_from_text, find_prop, parse_ics_datetime,
-    parse_property_line, unescape_ics_text, unfold_lines,
+    IcsDateTime, IcsParam, IcsProp, content_lines, extract_urls_from_text, find_prop,
+    parse_ics_datetime, parse_property_line, unescape_ics_text, unfold_lines,
 };
 use xbabel_core::{
     Invitation, InvitationAttendee, InvitationMethod, MeetingLink, RsvpStatus,
@@ -106,6 +106,23 @@ fn partstat(token: &str) -> Option<RsvpStatus> {
         "DECLINED" => Some(RsvpStatus::Declined),
         _ => None,
     }
+}
+
+/// The text without its calendar-level `METHOD` line: a stored CalDAV object must not carry
+/// one (RFC 4791 4.1). Every other line stays as it was.
+pub fn strip_itip_method(raw_ics: &str) -> String {
+    let mut out = String::with_capacity(raw_ics.len());
+    let mut depth = 0usize;
+    for content_line in content_lines(raw_ics) {
+        match parse_property_line(&content_line.unfolded) {
+            Some((name, _, _)) if name == "BEGIN" => depth += 1,
+            Some((name, _, _)) if name == "END" => depth = depth.saturating_sub(1),
+            Some((name, _, _)) if name == "METHOD" && depth == 1 => continue,
+            _ => {}
+        }
+        out.push_str(&raw_ics[content_line.raw]);
+    }
+    out
 }
 
 /// An unescaped `TEXT` property.

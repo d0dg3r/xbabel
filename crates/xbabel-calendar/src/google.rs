@@ -683,6 +683,42 @@ pub fn upsert_google_event(
     })
 }
 
+/// Imports an event with its own `iCalUID`, organizer and attendees (Calendar API
+/// `events.import`). Google keeps one event per `iCalUID` in a calendar.
+pub fn import_google_event(
+    api_base: &str,
+    calendar_id: &str,
+    access_token: &str,
+    event: &Value,
+) -> Result<GoogleWriteResult, String> {
+    let base = google_calendar_source_url(api_base, calendar_id);
+    let resp = http_client()?
+        .post(format!("{base}/events/import"))
+        .bearer_auth(access_token)
+        .header("Content-Type", "application/json")
+        .body(event.to_string())
+        .send()
+        .map_err(|err| format!("Google Event-Import HTTP fehlgeschlagen: {err}"))?;
+    let status = resp.status();
+    let body = resp
+        .text()
+        .map_err(|err| format!("Google Event-Import lesen fehlgeschlagen: {err}"))?;
+    if !status.is_success() {
+        return Err(format!(
+            "Google Event-Import HTTP {}: {body}",
+            status.as_u16()
+        ));
+    }
+    let parsed: Value = serde_json::from_str(&body)
+        .map_err(|err| format!("Google Event-Import JSON ungültig: {err}"))?;
+    let event_id = parsed["id"].as_str().unwrap_or("").to_string();
+    Ok(GoogleWriteResult {
+        remote_href: format!("{base}/events/{event_id}"),
+        event_id,
+        meet_url: parsed["hangoutLink"].as_str().map(ToOwned::to_owned),
+    })
+}
+
 pub fn rsvp_google_event(
     api_base: &str,
     calendar_id: &str,
