@@ -177,7 +177,11 @@ impl HubController {
         let stamp = Utc::now()
             .timestamp_nanos_opt()
             .unwrap_or(draft.start_epoch_secs);
-        let uid = format!("xbabel-{}@xbabel.local", stamp.abs());
+        let uid = format!(
+            "xbabel-{}{}",
+            stamp.abs(),
+            super::calendar_sync_removals::HUB_EVENT_UID_DOMAIN
+        );
 
         let mut meeting_links = Vec::new();
         let mut location = draft.location.clone();

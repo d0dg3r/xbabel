@@ -136,6 +136,18 @@ impl HubStore for SingleRowRefusingStore {
         self.0
             .forget_calendar_sources(removed_source_ids, remaining_source_owners)
     }
+    fn forget_calendar_sources_of_events(
+        &mut self,
+        event_ids: &[String],
+        removed_source_ids: &[String],
+        remaining_source_owners: &[(String, AccountId)],
+    ) -> Result<(), StoreError> {
+        self.0.forget_calendar_sources_of_events(
+            event_ids,
+            removed_source_ids,
+            remaining_source_owners,
+        )
+    }
     fn set_account_history_context(
         &mut self,
         account_id: &AccountId,
@@ -211,8 +223,8 @@ fn a_calendar_sync_stores_its_events_through_the_batch_write() {
     hub.apply_calendar_sync(
         FetchedCalendar {
             events,
-            synced_sources: 1,
-            errors: Vec::new(),
+            synced_source_ids: vec![source.id.clone()],
+            ..FetchedCalendar::default()
         },
         NOW,
     )

@@ -33,4 +33,4 @@ Three separate causes:
 - [11: The calendar fetch reads zoned times in their zone](issues/11-calendar-fetch-reads-zoned-times.md) (`done`)
 - [12: An answer in a Google InvitationCalendar keeps the attendees](issues/12-google-invitation-answer-keeps-attendees.md) (`ready-for-agent`)
 - [13: Answers run in the background](issues/13-answers-in-the-background.md) (`ready-for-agent`)
-- [14: A sync removes events its CalendarSource no longer holds](issues/14-sync-removes-events-the-source-no-longer-holds.md) (`ready-for-agent`)
+- [14: A sync removes events its CalendarSource no longer holds](issues/14-sync-removes-events-the-source-no-longer-holds.md) (`done`)

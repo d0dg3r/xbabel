@@ -58,12 +58,14 @@ impl HubController {
     ) -> Result<SyncReport, StoreError> {
         self.hub_sync.calendar_pending = false;
         self.renew_graph_tokens_after_outlook_lifetime_errors(&fetched.errors);
+        self.forget_events_the_fetch_did_not_return(&fetched)?;
         let FetchedCalendar {
             events,
-            synced_sources,
+            synced_source_ids,
             errors,
+            ..
         } = fetched;
-        self.apply_fetched_sync(events, synced_sources, errors, now_epoch_secs)
+        self.apply_fetched_sync(events, synced_source_ids.len(), errors, now_epoch_secs)
     }
 
     /// The mail half landed: ingest it into the **Person** index. Returns the notice for the
