@@ -34,4 +34,4 @@ Three separate causes:
 - [12: An answer in a Google InvitationCalendar keeps the attendees](issues/12-google-invitation-answer-keeps-attendees.md) (`ready-for-agent`)
 - [13: Answers run in the background](issues/13-answers-in-the-background.md) (`ready-for-agent`)
 - [14: A sync removes events its CalendarSource no longer holds](issues/14-sync-removes-events-the-source-no-longer-holds.md) (`done`)
-- [15: Google and Outlook fetches read every page](issues/15-google-and-outlook-fetch-every-page.md) (`ready-for-agent`)
+- [15: Google and Outlook fetches read every page](issues/15-google-and-outlook-fetch-every-page.md) (`done`)
