@@ -6,6 +6,7 @@ license.workspace = true
 publish.workspace = true
 
 [dependencies]
+base64 = { workspace = true }
 xbabel-core = { workspace = true }
 xbabel-calendar = { workspace = true }
 xbabel-store = { workspace = true }
