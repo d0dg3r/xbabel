@@ -1279,6 +1279,14 @@ pub enum RsvpStatus {
     Declined,
 }
 
+/// How far the **Invitation** scan of an IMAP **MailSource** read its INBOX: the mailbox's
+/// `UIDVALIDITY` and the highest UID already read. A later scan reads only UIDs above it.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
+pub struct InvitationScanMark {
+    pub uid_validity: u32,
+    pub last_uid: u32,
+}
+
 /// iTIP method of an **Invitation**: a new or changed event, or its cancellation.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
 pub enum InvitationMethod {

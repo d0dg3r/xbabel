@@ -23,12 +23,17 @@ fn calendar_text_of_entity(entity: &str) -> Option<String> {
     let file_name = header(&headers, "content-disposition")
         .and_then(|disposition| param(&split_value(disposition).1, "filename"))
         .or_else(|| param(&params, "name"));
-    let ics_file = file_name.is_some_and(|name| name.to_ascii_lowercase().ends_with(".ics"));
-    if mime_type != "text/calendar" && !ics_file {
+    if !is_calendar_part(&mime_type, file_name.as_deref()) {
         return None;
     }
     let encoding = header(&headers, "content-transfer-encoding").unwrap_or("7bit");
     Some(decode_transfer_encoding(body.as_bytes(), encoding))
+}
+
+/// A calendar part: `text/calendar`, or any part whose file name ends in `.ics`.
+pub(crate) fn is_calendar_part(mime_type: &str, file_name: Option<&str>) -> bool {
+    mime_type.eq_ignore_ascii_case("text/calendar")
+        || file_name.is_some_and(|name| name.to_ascii_lowercase().ends_with(".ics"))
 }
 
 /// Decodes a part body by its `Content-Transfer-Encoding`; text is read as UTF-8.
