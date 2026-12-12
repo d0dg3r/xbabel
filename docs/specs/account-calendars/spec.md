@@ -20,6 +20,7 @@ Three separate causes:
 
 ## Tickets
 
-- [01: Unique CalendarSource ids](issues/01-unique-calendar-source-ids.md) (`ready-for-agent`)
+- [01: Unique CalendarSource ids](issues/01-unique-calendar-source-ids.md) (`done`)
 - [02: Teams Personal Account without a CalendarSource](issues/02-teams-personal-without-calendar-source.md) (`needs-triage`)
 - [03: Mail invitations into an assigned CalendarSource](issues/03-mail-invitations-into-an-assigned-calendar.md) (`needs-triage`)
+- [04: Unique Account ids and other source ids](issues/04-unique-account-and-source-ids.md) (`ready-for-agent`)

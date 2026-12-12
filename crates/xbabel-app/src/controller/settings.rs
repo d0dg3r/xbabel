@@ -610,7 +610,8 @@ impl HubController {
     ) -> Result<String, StoreError> {
         let idx = self.config.calendar_sources.len() + 1;
         let account_id = AccountId(format!("ics-{idx}"));
-        let source_id = format!("src-ics-{idx}");
+        let source_id =
+            xbabel_store::unused_calendar_source_id(&self.config.calendar_sources, "src-ics");
 
         self.config.accounts.push(AccountConfig {
             id: account_id.clone(),
@@ -655,8 +656,10 @@ impl HubController {
 
         let mut added_ids = Vec::new();
         for cal in calendars {
-            let src_idx = self.config.calendar_sources.len() + 1;
-            let source_id = format!("src-caldav-{src_idx}");
+            let source_id = xbabel_store::unused_calendar_source_id(
+                &self.config.calendar_sources,
+                "src-caldav",
+            );
             self.config.calendar_sources.push(CalendarSourceConfig {
                 id: source_id.clone(),
                 account_id: account_id.clone(),
@@ -696,9 +699,11 @@ impl HubController {
 
         let mut added = Vec::new();
         for cal in discovered {
-            let src_idx = self.config.calendar_sources.len() + 1;
             let cfg = CalendarSourceConfig {
-                id: format!("src-google-{src_idx}"),
+                id: xbabel_store::unused_calendar_source_id(
+                    &self.config.calendar_sources,
+                    "src-google",
+                ),
                 account_id: account_id.clone(),
                 kind: CalendarSourceKind::GoogleCalendar,
                 context,
@@ -744,9 +749,8 @@ impl HubController {
             context,
         });
 
-        let src_idx = self.config.calendar_sources.len() + 1;
         self.config.calendar_sources.push(CalendarSourceConfig {
-            id: format!("src-teams-{src_idx}"),
+            id: xbabel_store::unused_calendar_source_id(&self.config.calendar_sources, "src-teams"),
             account_id,
             kind: CalendarSourceKind::OutlookTeams,
             context,

@@ -375,15 +375,46 @@ impl Default for HubConfig {
 
 pub fn load_config(path: &Path) -> Result<HubConfig, StoreError> {
     match std::fs::read_to_string(path) {
-        Ok(raw) => toml::from_str(&raw).map_err(|err| {
-            StoreError::new(format!("parse config {} failed: {err}", path.display()))
-        }),
+        Ok(raw) => toml::from_str(&raw)
+            .map(with_unique_calendar_source_ids)
+            .map_err(|err| {
+                StoreError::new(format!("parse config {} failed: {err}", path.display()))
+            }),
         Err(err) if err.kind() == std::io::ErrorKind::NotFound => Ok(HubConfig::default()),
         Err(err) => Err(StoreError::new(format!(
             "read config {} failed: {err}",
             path.display()
         ))),
     }
+}
+
+/// The first `<prefix>-<n>` from `len() + 1` upward that no **CalendarSource** holds.
+/// `len() + 1` alone repeats an id once an **Account** and its sources were removed.
+pub fn unused_calendar_source_id(sources: &[CalendarSourceConfig], prefix: &str) -> String {
+    (sources.len() + 1..)
+        .map(|n| format!("{prefix}-{n}"))
+        .find(|id| sources.iter().all(|source| &source.id != id))
+        .expect("an unbounded range always yields a free id")
+}
+
+/// A **CalendarSource** whose id an earlier one already holds gets a free id; the first keeps it.
+/// Configs written before ids were checked can hold the same id twice, which sent one
+/// **Account**'s events and RSVPs to the other. The file changes only when the Hub saves.
+fn with_unique_calendar_source_ids(mut config: HubConfig) -> HubConfig {
+    for index in 1..config.calendar_sources.len() {
+        let (earlier, rest) = config.calendar_sources.split_at(index);
+        if earlier.iter().any(|source| source.id == rest[0].id) {
+            let id = &rest[0].id;
+            let prefix = id
+                .rsplit_once('-')
+                .filter(|(_, n)| n.parse::<u32>().is_ok())
+                .map_or(id.as_str(), |(prefix, _)| prefix)
+                .to_string();
+            config.calendar_sources[index].id =
+                unused_calendar_source_id(&config.calendar_sources, &prefix);
+        }
+    }
+    config
 }
 
 pub fn save_config(path: &Path, config: &HubConfig) -> Result<(), StoreError> {

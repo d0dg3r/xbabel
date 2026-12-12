@@ -330,3 +330,44 @@ fn news_feed_url_normalizes_https_and_rejects_invalid_schemes() {
     assert!(xbabel_store::normalize_news_feed_url("https://bad host/rss").is_err());
     assert!(xbabel_store::normalize_news_feed_url("https://").is_err());
 }
+
+fn teams_calendar(account: &str, context: ContextKind) -> CalendarSourceConfig {
+    CalendarSourceConfig {
+        id: "src-teams-14".into(),
+        account_id: AccountId(account.into()),
+        kind: CalendarSourceKind::OutlookTeams,
+        context,
+        name: format!("{account} Kalender"),
+        color_hex: "#60A5FA".into(),
+        enabled: true,
+        writable: true,
+        url: "https://graph.microsoft.com/v1.0/me/calendars/primary".into(),
+        username: None,
+    }
+}
+
+/// The owner's config of 2026-12-11: both Teams **Account**s carried `src-teams-14`.
+#[test]
+fn a_config_whose_calendar_sources_share_an_id_loads_with_the_second_one_renamed() {
+    let dir = tempfile::tempdir().expect("create tempdir");
+    let path = dir.path().join("config.toml");
+    let saved = HubConfig {
+        calendar_sources: vec![
+            teams_calendar("teams:personal:4", ContextKind::Personal),
+            teams_calendar("teams:org:4", ContextKind::Work),
+        ],
+        ..HubConfig::default()
+    };
+    save_config(&path, &saved).expect("save config");
+
+    let cfg = load_config(&path).expect("load config");
+
+    let ids: Vec<(&str, &str)> = cfg
+        .calendar_sources
+        .iter()
+        .map(|source| (source.account_id.0.as_str(), source.id.as_str()))
+        .collect();
+    assert_eq!(ids[0], ("teams:personal:4", "src-teams-14"));
+    assert_eq!(ids[1].0, "teams:org:4");
+    assert_ne!(ids[1].1, "src-teams-14");
+}
