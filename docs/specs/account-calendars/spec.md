@@ -29,4 +29,4 @@ Three separate causes:
 - [07: Invitation updates and cancels](issues/07-invitation-updates-and-cancels.md) (`done`)
 - [08: Answering an Invitation](issues/08-answering-an-invitation.md) (`ready-for-agent`, after 06)
 - [09: Invitation reply by SMTP](issues/09-invitation-reply-by-smtp.md) (`ready-for-agent`, after 08)
-- [10: Invitation times with zones, series and all-day events](issues/10-invitation-times-zones-and-series.md) (`ready-for-agent`, after 06)
+- [10: Invitation times with zones, series and all-day events](issues/10-invitation-times-zones-and-series.md) (`done`)

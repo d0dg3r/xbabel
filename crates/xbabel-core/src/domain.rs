@@ -1314,6 +1314,16 @@ pub struct Invitation {
     pub location: Option<String>,
     pub start_epoch_secs: i64,
     pub end_epoch_secs: i64,
+    /// When the last occurrence ends: `end_epoch_secs` for a single event, the end of the last
+    /// `RRULE` occurrence for a series, `None` for a series without `UNTIL` or `COUNT`.
+    pub last_end_epoch_secs: Option<i64>,
+    /// An all-day event (`VALUE=DATE`): its first day and the day after its last
+    /// (`YYYY-MM-DD`), as `UnifiedEvent` keeps them.
+    pub all_day_date: Option<String>,
+    pub all_day_end_date: Option<String>,
+    /// The IANA zone of `DTSTART`'s `TZID` (a Windows name mapped), when it is one; `None` for
+    /// UTC, floating and all-day times and for a zone known only by its `VTIMEZONE`.
+    pub time_zone: Option<String>,
     /// The first join URL of a known meeting platform (`URL`, Teams/Google conference
     /// properties, location, description).
     pub meeting_link: Option<MeetingLink>,
