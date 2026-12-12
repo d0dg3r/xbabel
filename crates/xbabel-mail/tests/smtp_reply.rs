@@ -7,7 +7,11 @@ use std::io::{BufRead, BufReader, Read, Write};
 use std::net::TcpListener;
 use std::sync::{Arc, Mutex};
 
-use xbabel_mail::{MimeStamp, ReplyMail, SmtpLogin, SmtpServer, send_reply_mail};
+use xbabel_core::RsvpStatus;
+use xbabel_mail::{
+    InvitationReply, InvitationReplySender, LiveSmtpSender, MimeStamp, ReplyMail, SmtpLogin,
+    SmtpServer, send_reply_mail,
+};
 
 /// How the scripted server behaves.
 #[derive(Clone, Copy)]
@@ -188,4 +192,55 @@ fn a_server_without_starttls_gets_no_login() {
 
     assert!(sent.is_err(), "{sent:?}");
     assert_eq!(*seen.lock().unwrap(), vec!["EHLO [127.0.0.1]"]);
+}
+
+#[test]
+fn the_live_sender_mails_the_invitation_reply_from_the_owner_to_the_organizer() {
+    let (port, cert_pem, seen) = spawn_smtp(Script::Accepting);
+    let invitation = xbabel_calendar::ics::parse_stored_invitation(
+        "BEGIN:VCALENDAR\r\nBEGIN:VEVENT\r\nUID:inv-1@example.com\r\n\
+         DTSTART:20261215T090000Z\r\nDTEND:20261215T093000Z\r\nSUMMARY:Planung\r\n\
+         ORGANIZER:mailto:organizer@example.com\r\n\
+         ATTENDEE;PARTSTAT=NEEDS-ACTION:mailto:owner@example.com\r\n\
+         END:VEVENT\r\nEND:VCALENDAR\r\n",
+    )
+    .expect("invitation");
+    let sender = LiveSmtpSender {
+        trusted_roots_pem: vec![cert_pem.into_bytes()],
+    };
+
+    sender
+        .send_invitation_reply(
+            &SmtpServer {
+                host: "localhost".into(),
+                port,
+            },
+            &SmtpLogin {
+                username: "owner@example.com".into(),
+                password: "app-pw".into(),
+            },
+            &InvitationReply {
+                invitation,
+                owner_address: "owner@example.com".into(),
+                status: RsvpStatus::Accepted,
+                subject: "Accepted: Planung".into(),
+                text: "Accepted: Planung".into(),
+            },
+        )
+        .expect("sent");
+
+    let envelope: Vec<String> = seen
+        .lock()
+        .unwrap()
+        .iter()
+        .filter(|line| line.contains("MAIL FROM") || line.contains("RCPT TO"))
+        .cloned()
+        .collect();
+    assert_eq!(
+        envelope,
+        vec![
+            "tls MAIL FROM:<owner@example.com>",
+            "tls RCPT TO:<organizer@example.com>",
+        ]
+    );
 }

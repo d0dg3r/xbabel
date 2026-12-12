@@ -1,8 +1,8 @@
 //! Multi-source calendar sync engine (-30 to +90 days), read-only guards, and write/RSVP dispatch.
 
 use crate::caldav::{
-    CalDavEventWrite, decline_caldav_event, fetch_caldav_events, put_caldav_event,
-    rsvp_caldav_event,
+    CalDavEventWrite, answer_caldav_event, decline_caldav_event, fetch_caldav_events,
+    put_caldav_event, rsvp_caldav_event,
 };
 use crate::google::{
     GoogleEventWrite, GoogleOAuthSecret, GoogleWriteResult, decline_google_event,
@@ -465,12 +465,13 @@ fn sync_fetch_google(
     )
 }
 
-/// Declines an **Invitation** event by removing its copy at `remote_href` from `source`.
+/// Declines an **Invitation** event by removing its copy at `remote_href` from `source`. Hands
+/// back the stored iCalendar text it removed (CalDAV); `None` for Google.
 pub fn decline_on_source(
     source: &CalendarSourceConfig,
     secrets: &dyn SecretStore,
     remote_href: &str,
-) -> Result<(), String> {
+) -> Result<Option<String>, String> {
     match source.kind {
         CalendarSourceKind::CalDav => {
             let password = secrets
@@ -487,6 +488,7 @@ pub fn decline_on_source(
                 source.username.as_deref().unwrap_or(""),
                 &password,
             )
+            .map(Some)
         }
         CalendarSourceKind::GoogleCalendar => {
             let (api_base, calendar_id) = split_google_calendar_source_url(&source.url)
@@ -496,7 +498,7 @@ pub fn decline_on_source(
                 .rsplit_once("/events/")
                 .map(|(_, id)| id)
                 .ok_or_else(|| format!("no Google event id in {remote_href}"))?;
-            decline_google_event(&api_base, &calendar_id, &access_token, event_id)
+            decline_google_event(&api_base, &calendar_id, &access_token, event_id).map(|()| None)
         }
         other => Err(format!("decline_on_source not implemented for {other:?}")),
     }
@@ -574,4 +576,38 @@ pub fn rsvp_on_source(
             source.kind
         )),
     }
+}
+
+/// Accept or Maybe on the **InvitationCalendar** copy of an **Invitation**: what `rsvp_on_source`
+/// does, handing back the stored iCalendar text the answer edited (CalDAV). `None` for a
+/// **CalendarSource** that keeps no iCalendar text (Google).
+pub fn answer_invitation_on_source(
+    source: &CalendarSourceConfig,
+    secrets: &dyn SecretStore,
+    uid: &str,
+    owner_address: &str,
+    status: RsvpStatus,
+    remote_href: Option<&str>,
+) -> Result<Option<String>, String> {
+    if source.kind != CalendarSourceKind::CalDav || !source.writable {
+        return rsvp_on_source(source, secrets, uid, owner_address, status, remote_href)
+            .map(|_| None);
+    }
+    let password = secrets
+        .get_secret(&caldav_secret_key(&source.account_id))
+        .map_err(|e| e.to_string())?
+        .ok_or_else(|| {
+            format!(
+                "missing CalDAV credential in keyring for {}",
+                source.account_id.0
+            )
+        })?;
+    answer_caldav_event(
+        remote_href.unwrap_or(&source.url),
+        source.username.as_deref().unwrap_or(""),
+        &password,
+        owner_address,
+        status,
+    )
+    .map(|answered| Some(answered.stored_ics))
 }

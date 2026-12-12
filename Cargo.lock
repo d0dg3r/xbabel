@@ -12730,6 +12730,7 @@ dependencies = [
  "serde",
  "serde_json",
  "url",
+ "uuid",
  "xbabel-calendar",
  "xbabel-core",
  "xbabel-store",

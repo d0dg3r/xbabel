@@ -397,6 +397,26 @@ pub fn rsvp_caldav_event(
     owner_address: &str,
     status: RsvpStatus,
 ) -> Result<Option<String>, String> {
+    answer_caldav_event(event_href_url, username, password, owner_address, status)
+        .map(|answered| answered.etag)
+}
+
+/// A CalDAV answer that went through: the stored text it edited and the new ETag.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct CalDavAnswered {
+    pub stored_ics: String,
+    pub etag: Option<String>,
+}
+
+/// `rsvp_caldav_event` that also hands back the stored text (an **Invitation**'s reply is built
+/// from it).
+pub fn answer_caldav_event(
+    event_href_url: &str,
+    username: &str,
+    password: &str,
+    owner_address: &str,
+    status: RsvpStatus,
+) -> Result<CalDavAnswered, String> {
     let client = build_client()?;
     let (resolved_url, resp) = send_webdav_with_redirects(
         &client,
@@ -433,17 +453,21 @@ pub fn rsvp_caldav_event(
     if !resp.status().is_success() {
         return Err(format!("CalDAV PUT HTTP {}", resp.status().as_u16()));
     }
-    Ok(response_etag(&resp))
+    Ok(CalDavAnswered {
+        stored_ics: stored,
+        etag: response_etag(&resp),
+    })
 }
 
 /// Declines an **Invitation** event on a CalDAV **CalendarSource** by removing it: GETs the stored
 /// event for its ETag, then DELETEs the URL the GET resolved to with `If-Match` on that ETag
 /// (none sent when the server gave none). Kept apart from the **Invitation** cancel path.
+/// Hands back the stored text it removed (the reply to the organizer is built from it).
 pub fn decline_caldav_event(
     event_href_url: &str,
     username: &str,
     password: &str,
-) -> Result<(), String> {
+) -> Result<String, String> {
     let client = build_client()?;
     let (resolved_url, resp) = send_webdav_with_redirects(
         &client,
@@ -460,6 +484,9 @@ pub fn decline_caldav_event(
         return Err(format!("CalDAV GET HTTP {}", resp.status().as_u16()));
     }
     let stored_etag = response_etag(&resp);
+    let stored = resp
+        .text()
+        .map_err(|err| format!("read CalDAV event failed: {err}"))?;
     let (_, resp) = send_webdav_with_redirects(
         &client,
         Method::DELETE,
@@ -474,7 +501,7 @@ pub fn decline_caldav_event(
     if !resp.status().is_success() {
         return Err(format!("CalDAV DELETE HTTP {}", resp.status().as_u16()));
     }
-    Ok(())
+    Ok(stored)
 }
 
 /// What a create-only PUT of a CalDAV object did.
