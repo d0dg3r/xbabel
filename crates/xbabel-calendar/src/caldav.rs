@@ -1,7 +1,7 @@
 //! CalDAV presets, `.well-known/caldav` discovery, `REPORT` fetch, and `PUT` write/RSVP.
 
 use crate::SourceEventRecord;
-use crate::ics::{parse_ics_events, render_vevent_ics};
+use crate::ics::{parse_ics_events, render_vevent_ics, set_owner_partstat};
 use chrono::{TimeZone, Utc};
 use reqwest::Method;
 use reqwest::blocking::Client;
@@ -103,6 +103,7 @@ fn send_webdav_with_redirects(
     username: &str,
     password: &str,
     depth: Option<&str>,
+    if_match: Option<&str>,
     content_type: &str,
     body: &str,
 ) -> Result<(String, reqwest::blocking::Response), String> {
@@ -117,6 +118,9 @@ fn send_webdav_with_redirects(
             .header("Content-Type", content_type);
         if let Some(d) = depth {
             req = req.header("Depth", d);
+        }
+        if let Some(etag) = if_match {
+            req = req.header("If-Match", etag);
         }
         if !body.is_empty() {
             req = req.body(body.to_string());
@@ -189,6 +193,7 @@ pub fn discover_caldav_sources(
         username,
         password,
         Some("0"),
+        None,
         "application/xml; charset=utf-8",
         home_req,
     )?;
@@ -221,6 +226,7 @@ pub fn discover_caldav_sources(
         username,
         password,
         Some("1"),
+        None,
         "application/xml; charset=utf-8",
         list_req,
     )?;
@@ -281,6 +287,7 @@ pub fn fetch_caldav_events(
         username,
         password,
         Some("1"),
+        None,
         "application/xml; charset=utf-8",
         &report_body,
     )?;
@@ -296,6 +303,7 @@ pub fn fetch_caldav_events(
     parse_report_multistatus(
         &resolved_cal,
         &xml,
+        username,
         account_id,
         source_calendar_id,
         source_kind,
@@ -363,6 +371,7 @@ pub fn put_caldav_event(
         username,
         password,
         None,
+        None,
         "text/calendar; charset=utf-8",
         &ics,
     )?;
@@ -379,36 +388,59 @@ pub fn put_caldav_event(
     Ok(etag)
 }
 
-#[allow(clippy::too_many_arguments)]
+/// Answers an event on a CalDAV **CalendarSource**: GETs the stored event, sets only the owner's
+/// own `ATTENDEE` `PARTSTAT` (`set_owner_partstat`) and PUTs that copy back.
 pub fn rsvp_caldav_event(
     event_href_url: &str,
     username: &str,
     password: &str,
-    uid: &str,
-    title: &str,
-    start_epoch_secs: i64,
-    end_epoch_secs: i64,
-    attendee_email: &str,
+    owner_address: &str,
     status: RsvpStatus,
 ) -> Result<Option<String>, String> {
-    put_caldav_event(
+    let client = build_client()?;
+    let (resolved_url, resp) = send_webdav_with_redirects(
+        &client,
+        Method::GET,
         event_href_url,
         username,
         password,
-        &CalDavEventWrite {
-            uid: uid.to_string(),
-            title: title.to_string(),
-            start_epoch_secs,
-            end_epoch_secs,
-            description: None,
-            location: None,
-            attendee_email: Some(attendee_email.to_string()),
-            rsvp_status: Some(status),
-            remote_href: Some(event_href_url.to_string()),
-            rrule: None,
-            recurrence_id_epoch_secs: None,
-        },
-    )
+        None,
+        None,
+        "text/calendar; charset=utf-8",
+        "",
+    )?;
+    if !resp.status().is_success() {
+        return Err(format!("CalDAV GET HTTP {}", resp.status().as_u16()));
+    }
+    let stored_etag = response_etag(&resp);
+    let stored = resp
+        .text()
+        .map_err(|err| format!("read CalDAV event failed: {err}"))?;
+    let edited = set_owner_partstat(&stored, owner_address, status)
+        .ok_or_else(|| format!("CalDAV event {resolved_url} names no ATTENDEE {owner_address}"))?;
+
+    let (_, resp) = send_webdav_with_redirects(
+        &client,
+        Method::PUT,
+        &resolved_url,
+        username,
+        password,
+        None,
+        stored_etag.as_deref(),
+        "text/calendar; charset=utf-8",
+        &edited,
+    )?;
+    if !resp.status().is_success() {
+        return Err(format!("CalDAV PUT HTTP {}", resp.status().as_u16()));
+    }
+    Ok(response_etag(&resp))
+}
+
+fn response_etag(resp: &reqwest::blocking::Response) -> Option<String> {
+    resp.headers()
+        .get("etag")
+        .and_then(|v| v.to_str().ok())
+        .map(ToString::to_string)
 }
 
 fn parse_calendar_collections(
@@ -452,9 +484,11 @@ fn parse_calendar_collections(
     Ok(calendars)
 }
 
+#[allow(clippy::too_many_arguments)]
 fn parse_report_multistatus(
     base_url: &str,
     xml: &str,
+    owner_address: &str,
     account_id: &AccountId,
     source_calendar_id: &str,
     source_kind: CalendarSourceKind,
@@ -484,6 +518,7 @@ fn parse_report_multistatus(
             false,
             href.as_deref(),
             etag.as_deref(),
+            Some(owner_address),
             window_start_secs,
             window_end_secs,
         );
@@ -549,6 +584,7 @@ fn fetch_current_user_principal(
         username,
         password,
         Some("0"),
+        None,
         "application/xml; charset=utf-8",
         body,
     )?;

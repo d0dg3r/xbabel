@@ -1,7 +1,7 @@
 use std::io::{Read, Write};
 use std::net::TcpListener;
 use std::sync::{
-    Arc,
+    Arc, Mutex,
     atomic::{AtomicUsize, Ordering},
 };
 use xbabel_calendar::caldav::{
@@ -13,6 +13,22 @@ use xbabel_core::{AccountId, CalendarSourceKind, RsvpStatus};
 fn spawn_http_mock<F>(max_requests: usize, handler: F) -> (String, std::thread::JoinHandle<()>)
 where
     F: Fn(&str, &str, &str) -> (u16, Vec<(&'static str, &'static str)>, String)
+        + Send
+        + Sync
+        + 'static,
+{
+    spawn_http_mock_with_head(max_requests, move |method, path, _head, body| {
+        handler(method, path, body)
+    })
+}
+
+/// Like `spawn_http_mock`, and the handler also sees the request head (request line + headers).
+fn spawn_http_mock_with_head<F>(
+    max_requests: usize,
+    handler: F,
+) -> (String, std::thread::JoinHandle<()>)
+where
+    F: Fn(&str, &str, &str, &str) -> (u16, Vec<(&'static str, &'static str)>, String)
         + Send
         + Sync
         + 'static,
@@ -71,7 +87,7 @@ where
             let method = parts.next().unwrap_or("GET");
             let path = parts.next().unwrap_or("/");
 
-            let (status, extra_headers, resp_body) = handler(method, path, &body);
+            let (status, extra_headers, resp_body) = handler(method, path, &head, &body);
             let status_text = match status {
                 200 => "OK",
                 201 => "Created",
@@ -190,8 +206,8 @@ fn preset_urls_and_well_known_discovery_find_caldav_calendars() {
 }
 
 #[test]
-fn fetches_events_via_caldav_report_and_writes_or_rsvps_via_put() {
-    let (base, handle) = spawn_http_mock(4, |method, path, body| {
+fn fetches_events_via_caldav_report_and_writes_via_put() {
+    let (base, handle) = spawn_http_mock(3, |method, path, body| {
         if method == "REPORT" && path == "/dav/calendars/joe/work/" {
             return (
                 207,
@@ -223,10 +239,6 @@ END:VCALENDAR</c:calendar-data>
         if method == "PUT" && path == "/dav/calendars/joe/work/new-ev.ics" {
             assert!(body.contains("SUMMARY:Created Call"));
             return (201, vec![("ETag", "\"etag-created\"")], String::new());
-        }
-        if method == "PUT" && path == "/dav/calendars/joe/work/ev-1.ics" {
-            assert!(body.contains("PARTSTAT=ACCEPTED"));
-            return (204, vec![("ETag", "\"etag-2\"")], String::new());
         }
         (500, vec![], "boom".into())
     });
@@ -269,21 +281,7 @@ END:VCALENDAR</c:calendar-data>
     .expect("put event");
     assert_eq!(etag_new.as_deref(), Some("\"etag-created\""));
 
-    let etag_rsvp = rsvp_caldav_event(
-        &format!("{base}/dav/calendars/joe/work/ev-1.ics"),
-        "joe",
-        "pw",
-        "ev-1@xbabel",
-        "Team Sync",
-        1_764_583_200,
-        1_764_586_800,
-        "joe@example.com",
-        RsvpStatus::Accepted,
-    )
-    .expect("rsvp put");
-    assert_eq!(etag_rsvp.as_deref(), Some("\"etag-2\""));
-
-    // 4th request returns HTTP 500 -> surfaces clean error
+    // 3rd request returns HTTP 500 -> surfaces clean error
     let err = fetch_caldav_events(
         &format!("{base}/broken/"),
         "joe",
@@ -372,4 +370,211 @@ fn falls_back_from_well_known_401_to_base_url_for_icloud_style_discovery() {
     assert_eq!(sources.len(), 1);
     assert_eq!(sources[0].name, "Privat");
     assert!(sources[0].url.ends_with("/12345/calendars/home/"));
+}
+
+const STORED_EV_1: &str = "BEGIN:VCALENDAR\r\n\
+VERSION:2.0\r\n\
+PRODID:-//Example//Server//EN\r\n\
+BEGIN:VEVENT\r\n\
+UID:ev-1@example.com\r\n\
+DTSTART:20261215T100000Z\r\n\
+DTEND:20261215T110000Z\r\n\
+SUMMARY:Team Sync\r\n\
+DESCRIPTION:Bring the numbers\r\n\
+LOCATION:Room 4\r\n\
+ORGANIZER;CN=Boss:mailto:boss@example.com\r\n\
+ATTENDEE;PARTSTAT=ACCEPTED:mailto:other@example.com\r\n\
+ATTENDEE;PARTSTAT=NEEDS-ACTION:mailto:owner@example.com\r\n\
+END:VEVENT\r\n\
+END:VCALENDAR\r\n";
+
+#[test]
+fn an_rsvp_puts_back_the_stored_event_with_only_the_owners_partstat_changed() {
+    let put_body = Arc::new(Mutex::new(None::<String>));
+    let seen = Arc::clone(&put_body);
+    let (base, handle) = spawn_http_mock(2, move |method, path, body| {
+        if method == "GET" && path == "/dav/calendars/joe/work/ev-1.ics" {
+            return (200, vec![("ETag", "\"etag-1\"")], STORED_EV_1.into());
+        }
+        if method == "PUT" && path == "/dav/calendars/joe/work/ev-1.ics" {
+            *seen.lock().expect("lock") = Some(body.to_string());
+            return (204, vec![("ETag", "\"etag-2\"")], String::new());
+        }
+        (500, vec![], format!("unexpected {method} {path}"))
+    });
+
+    rsvp_caldav_event(
+        &format!("{base}/dav/calendars/joe/work/ev-1.ics"),
+        "owner@example.com",
+        "pw",
+        "owner@example.com",
+        RsvpStatus::Accepted,
+    )
+    .expect("rsvp");
+    handle.join().expect("mock join");
+
+    assert_eq!(
+        put_body.lock().expect("lock").as_deref(),
+        Some(
+            "BEGIN:VCALENDAR\r\n\
+VERSION:2.0\r\n\
+PRODID:-//Example//Server//EN\r\n\
+BEGIN:VEVENT\r\n\
+UID:ev-1@example.com\r\n\
+DTSTART:20261215T100000Z\r\n\
+DTEND:20261215T110000Z\r\n\
+SUMMARY:Team Sync\r\n\
+DESCRIPTION:Bring the numbers\r\n\
+LOCATION:Room 4\r\n\
+ORGANIZER;CN=Boss:mailto:boss@example.com\r\n\
+ATTENDEE;PARTSTAT=ACCEPTED:mailto:other@example.com\r\n\
+ATTENDEE;PARTSTAT=ACCEPTED:mailto:owner@example.com\r\n\
+END:VEVENT\r\n\
+END:VCALENDAR\r\n"
+        )
+    );
+}
+
+/// Value of `name` in a request head, header name case ignored.
+fn header_value(head: &str, name: &str) -> Option<String> {
+    head.lines().skip(1).find_map(|line| {
+        let (key, value) = line.split_once(':')?;
+        key.trim()
+            .eq_ignore_ascii_case(name)
+            .then(|| value.trim().to_string())
+    })
+}
+
+#[test]
+fn an_rsvp_put_carries_if_match_on_the_etag_of_the_stored_event() {
+    let put_if_match = Arc::new(Mutex::new(None::<String>));
+    let seen = Arc::clone(&put_if_match);
+    let (base, handle) = spawn_http_mock_with_head(2, move |method, path, head, _body| {
+        if method == "GET" && path == "/dav/calendars/joe/work/ev-1.ics" {
+            return (200, vec![("ETag", "\"etag-1\"")], STORED_EV_1.into());
+        }
+        if method == "PUT" && path == "/dav/calendars/joe/work/ev-1.ics" {
+            *seen.lock().expect("lock") = header_value(head, "If-Match");
+            return (204, vec![("ETag", "\"etag-2\"")], String::new());
+        }
+        (500, vec![], format!("unexpected {method} {path}"))
+    });
+
+    rsvp_caldav_event(
+        &format!("{base}/dav/calendars/joe/work/ev-1.ics"),
+        "owner@example.com",
+        "pw",
+        "owner@example.com",
+        RsvpStatus::Tentative,
+    )
+    .expect("rsvp");
+    handle.join().expect("mock join");
+
+    assert_eq!(
+        put_if_match.lock().expect("lock").as_deref(),
+        Some("\"etag-1\"")
+    );
+}
+
+#[test]
+fn an_rsvp_put_has_no_if_match_when_the_stored_event_has_no_etag() {
+    // Outer `None`: no PUT arrived. `Some(None)`: a PUT without `If-Match`.
+    let put_if_match = Arc::new(Mutex::new(None::<Option<String>>));
+    let seen = Arc::clone(&put_if_match);
+    let (base, handle) = spawn_http_mock_with_head(2, move |method, path, head, _body| {
+        if method == "GET" && path == "/dav/calendars/joe/work/ev-1.ics" {
+            return (200, vec![], STORED_EV_1.into());
+        }
+        if method == "PUT" && path == "/dav/calendars/joe/work/ev-1.ics" {
+            *seen.lock().expect("lock") = Some(header_value(head, "If-Match"));
+            return (204, vec![], String::new());
+        }
+        (500, vec![], format!("unexpected {method} {path}"))
+    });
+
+    rsvp_caldav_event(
+        &format!("{base}/dav/calendars/joe/work/ev-1.ics"),
+        "owner@example.com",
+        "pw",
+        "owner@example.com",
+        RsvpStatus::Accepted,
+    )
+    .expect("rsvp");
+    handle.join().expect("mock join");
+
+    assert_eq!(*put_if_match.lock().expect("lock"), Some(None));
+}
+
+#[test]
+fn an_rsvp_on_an_event_that_does_not_name_the_owner_fails_without_a_put() {
+    let (base, handle) = spawn_http_mock(1, |method, path, _body| {
+        if method == "GET" && path == "/dav/calendars/joe/work/ev-1.ics" {
+            return (200, vec![("ETag", "\"etag-1\"")], STORED_EV_1.into());
+        }
+        (500, vec![], format!("unexpected {method} {path}"))
+    });
+
+    let result = rsvp_caldav_event(
+        &format!("{base}/dav/calendars/joe/work/ev-1.ics"),
+        "alias@example.com",
+        "pw",
+        "alias@example.com",
+        RsvpStatus::Accepted,
+    );
+    handle.join().expect("mock join");
+
+    assert!(
+        result.is_err_and(|err| err.contains("alias@example.com")),
+        "an event without the owner must not be written back"
+    );
+}
+
+#[test]
+fn a_caldav_fetch_reads_the_rsvp_status_of_the_source_usernames_attendee() {
+    let (base, handle) = spawn_http_mock(1, |method, path, _body| {
+        if method == "REPORT" && path == "/dav/calendars/joe/work/" {
+            return (
+                207,
+                vec![("Content-Type", "application/xml")],
+                r#"<?xml version="1.0" encoding="utf-8"?>
+<d:multistatus xmlns:d="DAV:" xmlns:c="urn:ietf:params:xml:ns:caldav">
+  <d:response>
+    <d:href>/dav/calendars/joe/work/ev-1.ics</d:href>
+    <d:propstat>
+      <d:prop>
+        <d:getetag>"etag-1"</d:getetag>
+        <c:calendar-data>BEGIN:VCALENDAR
+BEGIN:VEVENT
+UID:ev-1@example.com
+SUMMARY:Team Sync
+DTSTART:20261215T100000Z
+DTEND:20261215T110000Z
+ATTENDEE;PARTSTAT=ACCEPTED:mailto:other@example.com
+ATTENDEE;PARTSTAT=TENTATIVE:mailto:owner@example.com
+END:VEVENT
+END:VCALENDAR</c:calendar-data>
+      </d:prop>
+    </d:propstat>
+  </d:response>
+</d:multistatus>"#
+                    .into(),
+            );
+        }
+        (500, vec![], format!("unexpected {method} {path}"))
+    });
+
+    let records = fetch_caldav_events(
+        &format!("{base}/dav/calendars/joe/work/"),
+        "owner@example.com",
+        "pw",
+        &AccountId("nc".into()),
+        "src-nc",
+        CalendarSourceKind::CalDav,
+        1_790_000_000,
+        1_800_000_000,
+    )
+    .expect("report fetch");
+    handle.join().expect("mock join");
+
+    assert_eq!(records[0].rsvp_status, Some(RsvpStatus::Tentative));
 }

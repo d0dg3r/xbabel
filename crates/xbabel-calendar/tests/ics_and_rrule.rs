@@ -1,7 +1,7 @@
 use chrono::{TimeZone, Utc};
 use xbabel_calendar::caldav::{CalDavEventWrite, caldav_write_target};
 use xbabel_calendar::ics::{parse_ics_events, render_vevent_ics, split_series_occurrence};
-use xbabel_core::{AccountId, CalendarSourceKind, MeetingPlatform};
+use xbabel_core::{AccountId, CalendarSourceKind, MeetingPlatform, RsvpStatus};
 
 #[test]
 fn parses_timed_and_all_day_ics_events_with_line_unfolding_and_smart_join() {
@@ -39,6 +39,7 @@ END:VCALENDAR\r\n";
         "src-nc",
         CalendarSourceKind::CalDav,
         false,
+        None,
         None,
         None,
         window_start,
@@ -141,6 +142,7 @@ END:VCALENDAR\r\n";
         false,
         None,
         None,
+        None,
         window_start,
         window_end,
     );
@@ -208,4 +210,51 @@ fn single_occurrence_edit_emits_recurrence_id_on_its_own_href() {
         format!("https://cal.example/work/series-xbabel-{original}.ics")
     );
     assert_ne!(target, "https://cal.example/work/master.ics");
+}
+
+const TWO_ATTENDEES: &str = "BEGIN:VCALENDAR\r\n\
+BEGIN:VEVENT\r\n\
+UID:review@example.com\r\n\
+SUMMARY:Review\r\n\
+DTSTART:20261215T100000Z\r\n\
+DTEND:20261215T110000Z\r\n\
+ATTENDEE;PARTSTAT=ACCEPTED:mailto:other@example.com\r\n\
+ATTENDEE;PARTSTAT=TENTATIVE:mailto:owner@example.com\r\n\
+END:VEVENT\r\n\
+END:VCALENDAR\r\n";
+
+#[test]
+fn the_rsvp_status_is_the_partstat_of_the_owners_attendee() {
+    let records = parse_ics_events(
+        TWO_ATTENDEES,
+        &AccountId("nextcloud".into()),
+        "src-nc",
+        CalendarSourceKind::CalDav,
+        false,
+        None,
+        None,
+        Some("owner@example.com"),
+        1_790_000_000,
+        1_800_000_000,
+    );
+
+    assert_eq!(records[0].rsvp_status, Some(RsvpStatus::Tentative));
+}
+
+#[test]
+fn the_rsvp_status_is_none_when_no_attendee_is_the_owner() {
+    let records = parse_ics_events(
+        TWO_ATTENDEES,
+        &AccountId("nextcloud".into()),
+        "src-nc",
+        CalendarSourceKind::CalDav,
+        false,
+        None,
+        None,
+        Some("alias@example.com"),
+        1_790_000_000,
+        1_800_000_000,
+    );
+
+    assert_eq!(records[0].rsvp_status, None);
 }

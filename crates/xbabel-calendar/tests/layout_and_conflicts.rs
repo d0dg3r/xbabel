@@ -95,6 +95,7 @@ fn simple_repeat_renders_rrule_and_round_trips_through_ics_parser() {
         false,
         None,
         None,
+        None,
         1_764_500_000,
         1_766_500_000,
     );

@@ -16,6 +16,7 @@ pub fn parse_ics_events(
     read_only: bool,
     remote_href: Option<&str>,
     etag: Option<&str>,
+    owner_address: Option<&str>,
     window_start_secs: i64,
     window_end_secs: i64,
 ) -> Vec<SourceEventRecord> {
@@ -41,6 +42,7 @@ pub fn parse_ics_events(
                     read_only,
                     remote_href,
                     etag,
+                    owner_address,
                     window_start_secs,
                     window_end_secs,
                     &mut records,
@@ -121,17 +123,142 @@ pub fn render_vevent_ics(
         lines.push(format!("RECURRENCE-ID:{}", when.format("%Y%m%dT%H%M%SZ")));
     }
     if let Some(email) = attendee_email {
-        let status = match partstat.unwrap_or(RsvpStatus::NeedsAction) {
-            RsvpStatus::NeedsAction => "NEEDS-ACTION",
-            RsvpStatus::Accepted => "ACCEPTED",
-            RsvpStatus::Tentative => "TENTATIVE",
-            RsvpStatus::Declined => "DECLINED",
-        };
+        let status = partstat_token(partstat.unwrap_or(RsvpStatus::NeedsAction));
         lines.push(format!("ATTENDEE;PARTSTAT={status}:mailto:{email}"));
     }
     lines.push("END:VEVENT".to_string());
     lines.push("END:VCALENDAR".to_string());
     lines.join("\r\n") + "\r\n"
+}
+
+/// Sets the `PARTSTAT` of the owner's own `ATTENDEE` in stored iCalendar text and keeps every
+/// other line as it was. `None` when no `ATTENDEE` names `owner_address`.
+pub fn set_owner_partstat(
+    raw_ics: &str,
+    owner_address: &str,
+    status: RsvpStatus,
+) -> Option<String> {
+    let mut out = String::with_capacity(raw_ics.len() + 16);
+    let mut matched = false;
+    // Components open around this line; an `ATTENDEE` of a `VALARM` is an alarm recipient.
+    let mut components: Vec<String> = Vec::new();
+    for content_line in content_lines(raw_ics) {
+        let property = parse_property_line(&content_line.unfolded);
+        let in_vevent = components.last().is_some_and(|c| c == "VEVENT");
+        match property {
+            Some((name, _, value)) if name == "BEGIN" => {
+                components.push(value.trim().to_ascii_uppercase());
+                out.push_str(&raw_ics[content_line.raw]);
+            }
+            Some((name, _, _)) if name == "END" => {
+                components.pop();
+                out.push_str(&raw_ics[content_line.raw]);
+            }
+            Some((name, _, value))
+                if in_vevent && name == "ATTENDEE" && names_owner(&value, owner_address) =>
+            {
+                matched = true;
+                let edited = with_partstat(&content_line.unfolded, status);
+                out.push_str(&fold_line(&edited, content_line.fold_break));
+                out.push_str(content_line.ending);
+            }
+            _ => out.push_str(&raw_ics[content_line.raw]),
+        }
+    }
+    matched.then_some(out)
+}
+
+/// One RFC 5545 content line: its physical lines as stored, and the unfolded text.
+struct ContentLine<'a> {
+    raw: std::ops::Range<usize>,
+    unfolded: String,
+    fold_break: &'a str,
+    ending: &'a str,
+}
+
+fn content_lines(raw_ics: &str) -> Vec<ContentLine<'_>> {
+    let mut lines: Vec<ContentLine<'_>> = Vec::new();
+    let mut start = 0;
+    for physical in raw_ics.split_inclusive('\n') {
+        let body = physical.trim_end_matches(['\r', '\n']);
+        let ending = &physical[body.len()..];
+        let end = start + physical.len();
+        let continued = body.strip_prefix(' ').or_else(|| body.strip_prefix('\t'));
+        match (continued, lines.last_mut()) {
+            (Some(rest), Some(last)) => {
+                last.raw.end = end;
+                last.unfolded.push_str(rest);
+                last.ending = ending;
+            }
+            _ => lines.push(ContentLine {
+                raw: start..end,
+                unfolded: body.to_string(),
+                fold_break: if ending.is_empty() { "\r\n" } else { ending },
+                ending,
+            }),
+        }
+        start = end;
+    }
+    lines
+}
+
+/// Folds a content line at 75 octets (RFC 5545 3.1), never inside a UTF-8 character.
+fn fold_line(line: &str, line_break: &str) -> String {
+    let mut out = String::with_capacity(line.len() + 8);
+    let mut budget = 75;
+    let mut used = 0;
+    for ch in line.chars() {
+        if used + ch.len_utf8() > budget {
+            out.push_str(line_break);
+            out.push(' ');
+            budget = 74;
+            used = 0;
+        }
+        out.push(ch);
+        used += ch.len_utf8();
+    }
+    out
+}
+
+/// True when a `CAL-ADDRESS` value (`mailto:` in any case) is `owner_address`, case ignored.
+fn names_owner(cal_address: &str, owner_address: &str) -> bool {
+    let bare = |raw: &str| {
+        let trimmed = raw.trim();
+        match trimmed.get(..7) {
+            Some(scheme) if scheme.eq_ignore_ascii_case("mailto:") => trimmed[7..].to_string(),
+            _ => trimmed.to_string(),
+        }
+    };
+    bare(cal_address).eq_ignore_ascii_case(&bare(owner_address))
+}
+
+fn partstat_token(status: RsvpStatus) -> &'static str {
+    match status {
+        RsvpStatus::NeedsAction => "NEEDS-ACTION",
+        RsvpStatus::Accepted => "ACCEPTED",
+        RsvpStatus::Tentative => "TENTATIVE",
+        RsvpStatus::Declined => "DECLINED",
+    }
+}
+
+fn with_partstat(line: &str, status: RsvpStatus) -> String {
+    let (left, value) = split_name_and_value(line).unwrap_or((line, ""));
+    let partstat = format!("PARTSTAT={}", partstat_token(status));
+    let mut replaced = false;
+    let mut params: Vec<String> = left
+        .split(';')
+        .map(|param| match param.split_once('=') {
+            Some((key, _)) if key.eq_ignore_ascii_case("PARTSTAT") => {
+                replaced = true;
+                partstat.clone()
+            }
+            _ => param.to_string(),
+        })
+        .collect();
+    if !replaced {
+        params.push(partstat);
+    }
+    format!("{}:{value}", params.join(";"))
 }
 
 fn escape_ics_text(raw: &str) -> String {
@@ -164,8 +291,21 @@ fn unfold_lines(raw: &str) -> Vec<String> {
     out
 }
 
+/// Splits a content line at the first `:` outside a quoted parameter value.
+fn split_name_and_value(line: &str) -> Option<(&str, &str)> {
+    let mut quoted = false;
+    for (idx, ch) in line.char_indices() {
+        match ch {
+            '"' => quoted = !quoted,
+            ':' if !quoted => return Some((&line[..idx], &line[idx + 1..])),
+            _ => {}
+        }
+    }
+    None
+}
+
 fn parse_property_line(line: &str) -> Option<IcsProp> {
-    let (left, value) = line.split_once(':')?;
+    let (left, value) = split_name_and_value(line)?;
     let mut parts = left.split(';');
     let name = parts.next()?.trim().to_ascii_uppercase();
     let mut params = Vec::new();
@@ -186,6 +326,7 @@ fn expand_vevent(
     read_only: bool,
     remote_href: Option<&str>,
     etag: Option<&str>,
+    owner_address: Option<&str>,
     window_start_secs: i64,
     window_end_secs: i64,
     out: &mut Vec<SourceEventRecord>,
@@ -196,7 +337,10 @@ fn expand_vevent(
         .unwrap_or_else(|| "(Untitled)".into());
     let description = find_prop(props, "DESCRIPTION").map(|(_, v)| unescape_ics_text(v));
     let location = find_prop(props, "LOCATION").map(|(_, v)| unescape_ics_text(v));
-    let rsvp_status = find_prop(props, "ATTENDEE").and_then(|(params, _)| {
+    let owner_attendee = props.iter().find(|(name, _, value)| {
+        name == "ATTENDEE" && owner_address.is_some_and(|owner| names_owner(value, owner))
+    });
+    let rsvp_status = owner_attendee.and_then(|(_, params, _)| {
         params
             .iter()
             .find(|(k, _)| k == "PARTSTAT")

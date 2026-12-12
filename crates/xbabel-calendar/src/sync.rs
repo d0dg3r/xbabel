@@ -459,14 +459,10 @@ fn sync_fetch_google(
     )
 }
 
-#[allow(clippy::too_many_arguments)]
 pub fn rsvp_on_source(
     source: &CalendarSourceConfig,
     secrets: &dyn SecretStore,
     uid: &str,
-    title: &str,
-    start_epoch_secs: i64,
-    end_epoch_secs: i64,
     attendee_email: &str,
     status: RsvpStatus,
     remote_href: Option<&str>,
@@ -491,17 +487,7 @@ pub fn rsvp_on_source(
                     )
                 })?;
             let href = remote_href.unwrap_or(&source.url);
-            rsvp_caldav_event(
-                href,
-                username,
-                &password,
-                uid,
-                title,
-                start_epoch_secs,
-                end_epoch_secs,
-                attendee_email,
-                status,
-            )
+            rsvp_caldav_event(href, username, &password, attendee_email, status)
         }
         CalendarSourceKind::GoogleCalendar => {
             let (api_base, calendar_id) = split_google_calendar_source_url(&source.url)

@@ -39,6 +39,7 @@ pub fn fetch_ics_feed(
         true,
         None,
         None,
+        None,
         window_start_secs,
         window_end_secs,
     ))
