@@ -14,4 +14,5 @@ mod removal_2;
 mod removal_3;
 mod source_ids;
 mod source_kind_ids;
+mod teams_personal_calendar;
 mod teams_sessions_row;

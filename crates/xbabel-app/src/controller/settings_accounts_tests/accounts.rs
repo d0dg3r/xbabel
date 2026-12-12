@@ -649,11 +649,11 @@ fn disconnecting_stops_the_teams_session_and_clears_its_default_calendar() {
         .expect("org");
     let kept = hub
         .add_teams_account(
-            "Microsoft Privat",
-            TeamsAccountKind::Personal,
+            "Example Verein",
+            TeamsAccountKind::Org,
             ContextKind::Personal,
         )
-        .expect("personal");
+        .expect("org in the personal context");
     let kept_source = hub
         .config()
         .calendar_sources

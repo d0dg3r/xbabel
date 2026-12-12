@@ -21,7 +21,7 @@ Three separate causes:
 ## Tickets
 
 - [01: Unique CalendarSource ids](issues/01-unique-calendar-source-ids.md) (`done`)
-- [02: Teams Personal Account without a CalendarSource](issues/02-teams-personal-without-calendar-source.md) (`ready-for-agent`)
+- [02: Teams Personal Account without a CalendarSource](issues/02-teams-personal-without-calendar-source.md) (`done`)
 - [03: Mail invitations into an assigned CalendarSource](issues/03-mail-invitations-into-an-assigned-calendar.md) (`done`: design session)
 - [04: Unique Account ids and other source ids](issues/04-unique-account-and-source-ids.md) (`done`)
 - [05: CalDAV RSVP keeps the event](issues/05-caldav-rsvp-keeps-the-event.md) (`ready-for-agent`)

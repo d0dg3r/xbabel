@@ -5,10 +5,10 @@ use directories::ProjectDirs;
 use serde::{Deserialize, Serialize};
 use std::path::{Path, PathBuf};
 use xbabel_core::{
-    AccountId, AddressBookSourceConfig, CalendarSourceConfig, CallCockpitLayout, ContextKind,
-    HubCallDevices, HubLaunchSection, HubTextSize, InterfaceLanguage, MailSourceConfig,
-    MatrixAccountConfig, NewsFeedConfig, NoiseSuppression, PluginAccountConfig, ProviderKind,
-    SipEndpointConfig, SlackAccountConfig, TalkAccountConfig,
+    AccountId, AddressBookSourceConfig, CalendarSourceConfig, CalendarSourceKind,
+    CallCockpitLayout, ContextKind, HubCallDevices, HubLaunchSection, HubTextSize,
+    InterfaceLanguage, MailSourceConfig, MatrixAccountConfig, NewsFeedConfig, NoiseSuppression,
+    PluginAccountConfig, ProviderKind, SipEndpointConfig, SlackAccountConfig, TalkAccountConfig,
 };
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -376,6 +376,9 @@ impl Default for HubConfig {
 pub fn load_config(path: &Path) -> Result<HubConfig, StoreError> {
     match std::fs::read_to_string(path) {
         Ok(raw) => toml::from_str(&raw)
+            // Drop first: when the Personal source shared its id with the Org source, the Org
+            // source keeps the id its stored **UnifiedEvent**s already name.
+            .map(without_teams_personal_calendar_sources)
             .map(with_unique_calendar_source_ids)
             .map_err(|err| {
                 StoreError::new(format!("parse config {} failed: {err}", path.display()))
@@ -413,6 +416,44 @@ pub fn unused_id_number(config: &HubConfig, start: usize, account_prefix: &str) 
     first_free_number(start, account_prefix, |id| {
         config.accounts.iter().any(|account| account.id.0 == id)
     })
+}
+
+/// Drops every Outlook/Teams **CalendarSource** of a Teams Personal **Account**. The Personal
+/// Teams page never holds a calendar-scoped Graph token, so such a source could only report
+/// the token error on every sync. A Context default calendar that named a dropped source is
+/// cleared. The file changes only when the Hub saves.
+fn without_teams_personal_calendar_sources(mut config: HubConfig) -> HubConfig {
+    let personal: Vec<AccountId> = config
+        .accounts
+        .iter()
+        .filter(|account| account.provider == ProviderKind::TeamsPersonal)
+        .map(|account| account.id.clone())
+        .collect();
+    let (dropped, kept): (Vec<_>, Vec<_>) = std::mem::take(&mut config.calendar_sources)
+        .into_iter()
+        .partition(|source| {
+            source.kind == CalendarSourceKind::OutlookTeams && personal.contains(&source.account_id)
+        });
+    for (context, default) in [
+        (ContextKind::Work, &mut config.work_default_calendar_id),
+        (
+            ContextKind::Personal,
+            &mut config.personal_default_calendar_id,
+        ),
+    ] {
+        let named = |source: &CalendarSourceConfig| default.as_ref() == Some(&source.id);
+        // The Org source of the owner's config shared its id with the Personal one; a
+        // default that still names a kept source of its Context stays.
+        if dropped.iter().any(named)
+            && !kept
+                .iter()
+                .any(|source| named(source) && source.context == context)
+        {
+            *default = None;
+        }
+    }
+    config.calendar_sources = kept;
+    config
 }
 
 /// A **CalendarSource** whose id an earlier one already holds gets a free id; the first keeps it.

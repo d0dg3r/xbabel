@@ -760,18 +760,25 @@ impl HubController {
             context,
         });
 
-        self.config.calendar_sources.push(CalendarSourceConfig {
-            id: xbabel_store::unused_calendar_source_id(&self.config.calendar_sources, "src-teams"),
-            account_id,
-            kind: CalendarSourceKind::OutlookTeams,
-            context,
-            name: self.settings_teams_calendar_name(display_name),
-            color_hex: String::from("#60A5FA"),
-            enabled: true,
-            writable: true,
-            url: outlook_calendar_source_url(OUTLOOK_GRAPH_API_BASE, "primary"),
-            username: None,
-        });
+        // The Personal Teams page never holds a calendar-scoped Graph token, so a
+        // **CalendarSource** for it could only report the token error on every sync.
+        if kind == TeamsAccountKind::Org {
+            self.config.calendar_sources.push(CalendarSourceConfig {
+                id: xbabel_store::unused_calendar_source_id(
+                    &self.config.calendar_sources,
+                    "src-teams",
+                ),
+                account_id,
+                kind: CalendarSourceKind::OutlookTeams,
+                context,
+                name: self.settings_teams_calendar_name(display_name),
+                color_hex: String::from("#60A5FA"),
+                enabled: true,
+                writable: true,
+                url: outlook_calendar_source_url(OUTLOOK_GRAPH_API_BASE, "primary"),
+                username: None,
+            });
+        }
         self.persist_config()?;
         Ok(spec)
     }
