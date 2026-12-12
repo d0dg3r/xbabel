@@ -1279,6 +1279,43 @@ pub enum RsvpStatus {
     Declined,
 }
 
+/// iTIP method of an **Invitation**: a new or changed event, or its cancellation.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
+pub enum InvitationMethod {
+    Request,
+    Cancel,
+}
+
+/// An **Invitation**: the iTIP iCalendar part of a **MailMessage**, read as one event.
+/// `raw_ics` is the text as it arrived; the event is written from it.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Invitation {
+    pub method: InvitationMethod,
+    pub uid: String,
+    pub sequence: u32,
+    /// `ORGANIZER` address without `mailto:`, and its `CN`.
+    pub organizer: Option<String>,
+    pub organizer_name: Option<String>,
+    pub attendees: Vec<InvitationAttendee>,
+    pub summary: String,
+    pub description: Option<String>,
+    pub location: Option<String>,
+    pub start_epoch_secs: i64,
+    pub end_epoch_secs: i64,
+    /// The first join URL of a known meeting platform (`URL`, Teams/Google conference
+    /// properties, location, description).
+    pub meeting_link: Option<MeetingLink>,
+    pub raw_ics: String,
+}
+
+/// One `ATTENDEE` of an **Invitation**: address without `mailto:`, `CN`, `PARTSTAT`.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct InvitationAttendee {
+    pub address: String,
+    pub name: Option<String>,
+    pub partstat: Option<RsvpStatus>,
+}
+
 /// Deduplicated calendar entry merged across one or more `CalendarSource`s.
 #[derive(Debug, Clone, PartialEq, Eq, Default, Serialize, Deserialize)]
 pub struct UnifiedEvent {

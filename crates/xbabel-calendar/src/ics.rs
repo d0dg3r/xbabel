@@ -4,6 +4,9 @@ use crate::SourceEventRecord;
 use chrono::{DateTime, Duration, Months, NaiveDate, NaiveDateTime, TimeZone, Utc};
 use xbabel_core::{AccountId, CalendarSourceKind, RsvpStatus};
 
+mod invitation;
+pub use invitation::parse_invitation;
+
 type IcsParam = (String, String);
 type IcsProp = (String, Vec<IcsParam>, String);
 
