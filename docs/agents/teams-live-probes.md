@@ -24,3 +24,5 @@ Bekannte Grenzen:
 - Nur lesen: kein Senden, kein Klick, kein Ausblenden. Ein Scroll im Web-Baum stellt die Position am Ende wieder her.
 - Tokens, Cookies und Header nie in Dateien schreiben oder ausgeben (Zero-token-Regel, ADR-0004/ADR-0018). Arbeitsdateien enthalten Chat-Ids und Vorschauen und gehören in ein Temp-Verzeichnis, nicht ins Repo.
 - `hub.sqlite` nur mit `sqlite3 -readonly` öffnen.
+
+Für einen offenen Live-Testanruf (Aufbau, Checkliste, Befunde): [live-call-test.md](live-call-test.md).
