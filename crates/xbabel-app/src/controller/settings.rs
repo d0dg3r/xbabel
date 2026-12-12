@@ -156,6 +156,7 @@ impl HubController {
             url: host.to_string(),
             username: Some(username.to_string()),
             imap_port,
+            invitation_calendar_id: None,
         });
         self.persist_config()?;
         Ok(source_id)

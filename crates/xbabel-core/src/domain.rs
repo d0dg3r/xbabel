@@ -236,6 +236,10 @@ pub struct MailSourceConfig {
     pub username: Option<String>,
     #[serde(default)]
     pub imap_port: Option<u16>,
+    /// The **InvitationCalendar**: id of the **CalendarSource** this IMAP mailbox writes its
+    /// **Invitation**s into. `None`: the **Hub** ignores this mailbox's **Invitation**s.
+    #[serde(default)]
+    pub invitation_calendar_id: Option<String>,
 }
 
 /// SIP signalling transport for softphone v1 (ADR-0008).

@@ -295,6 +295,7 @@ mod tests {
             url: host.into(),
             username: username.map(str::to_string),
             imap_port: port,
+            invitation_calendar_id: None,
         }
     }
 

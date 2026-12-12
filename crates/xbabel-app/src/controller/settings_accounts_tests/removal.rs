@@ -475,6 +475,7 @@ fn disconnecting_removes_a_configured_account_and_a_source_only_account() {
             url: "imap.example.ch".into(),
             username: Some("joe".into()),
             imap_port: Some(993),
+            invitation_calendar_id: None,
         }],
         address_book_sources: vec![AddressBookSourceConfig {
             id: "ab-full".into(),
@@ -901,6 +902,7 @@ fn arming_mail_source_removal_deletes_nothing() {
             url: "imap.example.ch".into(),
             username: Some("joe".into()),
             imap_port: Some(993),
+            invitation_calendar_id: None,
         }],
         ..HubConfig::default()
     };

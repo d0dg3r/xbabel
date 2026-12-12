@@ -40,6 +40,7 @@ fn imap_source(id: &str, name: &str) -> MailSourceConfig {
         url: "imap.example.com".into(),
         username: Some("joe@example.com".into()),
         imap_port: Some(993),
+        invitation_calendar_id: None,
     }
 }
 

@@ -53,6 +53,7 @@ fn a_teams_org_account_with_graph_mail_offers_nothing() {
         url: String::new(),
         username: None,
         imap_port: None,
+        invitation_calendar_id: None,
     });
     assert_eq!(hub.source_connect_offers(&AccountId(ORG.into())), vec![]);
 }

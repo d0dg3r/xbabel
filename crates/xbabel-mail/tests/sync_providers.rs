@@ -108,6 +108,7 @@ fn graph_contacts_and_mail_sync_into_person_index() {
         url: mail_base,
         username: None,
         imap_port: None,
+        invitation_calendar_id: None,
     };
 
     let mut index = PersonMailIndex::default();
@@ -205,6 +206,7 @@ fn google_people_and_gmail_sync_into_person_index() {
         url: gmail_base,
         username: None,
         imap_port: None,
+        invitation_calendar_id: None,
     };
 
     let mut index = PersonMailIndex::default();
@@ -236,6 +238,7 @@ fn imap_mail_sync_uses_secret_store_and_fake_mailbox() {
         url: "imap.example.com".into(),
         username: Some("joe@example.com".into()),
         imap_port: Some(993),
+        invitation_calendar_id: None,
     };
 
     let mut secrets = InMemorySecretStore::default();
@@ -318,6 +321,7 @@ fn mail_sync_error_preserves_existing_cache_messages() {
         url: "http://127.0.0.1:9".into(), // nothing listening
         username: None,
         imap_port: None,
+        invitation_calendar_id: None,
     };
     let secrets = InMemorySecretStore::default();
     // missing token -> error, cache untouched in index

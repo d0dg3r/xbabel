@@ -243,6 +243,7 @@ impl HubController {
                     url: String::new(),
                     username: None,
                     imap_port: None,
+                    invitation_calendar_id: None,
                 });
                 source_id
             }
@@ -274,6 +275,7 @@ impl HubController {
                     url: String::new(),
                     username: None,
                     imap_port: None,
+                    invitation_calendar_id: None,
                 });
                 source_id
             }

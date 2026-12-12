@@ -186,6 +186,7 @@ fn reauthentication_replaces_only_that_accounts_secret() {
             url: "imap.example.ch".into(),
             username: Some("joe@work.example".into()),
             imap_port: Some(993),
+            invitation_calendar_id: None,
         }],
         address_book_sources: vec![AddressBookSourceConfig {
             id: "ab-1".into(),
