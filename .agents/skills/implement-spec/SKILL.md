@@ -12,7 +12,7 @@ The goal is the entire spec implemented on a single **integration branch**, with
 
 The tickets are not a list of steps. They are a **task graph** with blocking relationships between them. This means there is always a **frontier** of tickets which are ready to be grabbed.
 
-Start every subagent with a fresh context window.
+Delegate all hands-on work, including debugging, to subagents, each started with a fresh context window.
 
 Communication to and from subagents should be sparse. Communicate primarily through **context pointers**: to the spec, tickets, research notes, and previous commits. Don't duplicate information already available via pointers.
 
@@ -59,7 +59,7 @@ Each checkbox names its seam (`docs/agents/issue-tracker.md`). Under `/implement
 
 8. Once all tickets are complete, call the Skill tool with `code-review` on the integration branch (fixed point = branch the integration diverged from). Fix the hard findings in a single fresh **implementer subagent**. Judgement calls stay in the review text.
 
-9. **Close the spec (hard stop).** After the review fix (if any) is on the integration tip and every ticket file is `Status: done`, close it as **Spec Done** in `docs/agents/issue-tracker.md` describes (spec status, `docs/specs/README.md` marker, `docs/FEATURES.md`). Commit that on the integration branch; `./scripts/check-agent-guardrails.sh` green. If a draft PR exists, mark it ready for review. Otherwise report the integration branch. If step 4 owed a GitHub draft PR and none exists yet, open it here before reporting.
+9. **Close the spec (hard stop).** After the review fix (if any) is on the integration tip and every ticket file is `Status: done`, close it as **Spec Done** in `docs/agents/issue-tracker.md` describes (spec status, `docs/specs/README.md` marker, `docs/FEATURES.md`). Commit that on the integration branch; `./scripts/check-agent-guardrails.sh` green. If a draft PR exists, rewrite its body (keeping the closing references), comment the code review's reports on it and mark it ready for review. Otherwise report the integration branch. If step 4 owed a GitHub draft PR and none exists yet, open it here before reporting.
 
 10. Clean up all **implementer subagent** worktrees, then delete the local ticket branches from the integration worktree: `git -C <integration-worktree> branch -d <ticket-branch>` after `git -C <integration-worktree> merge-base --is-ancestor <tip> HEAD`. `git branch -d` uses the HEAD of the checkout it runs in, so the same command in a different feature checkout reports the branch unmerged. Every compound shell starts with `export PATH="/usr/bin:/bin:/usr/local/bin:/usr/sbin:/sbin:$PATH"`.
 
