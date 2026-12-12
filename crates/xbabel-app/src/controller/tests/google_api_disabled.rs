@@ -89,6 +89,7 @@ fn gmail_source(url: String) -> MailSourceConfig {
         username: None,
         imap_port: None,
         invitation_calendar_id: None,
+        invitation_scan: None,
     }
 }
 

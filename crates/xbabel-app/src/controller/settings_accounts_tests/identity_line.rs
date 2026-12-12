@@ -108,6 +108,7 @@ fn hub_with_one_account_per_source_kind() -> HubController {
             username: Some("joe@ch.example.com".into()),
             imap_port: Some(993),
             invitation_calendar_id: None,
+            invitation_scan: None,
         }],
         address_book_sources: vec![AddressBookSourceConfig {
             id: "ab-1".into(),

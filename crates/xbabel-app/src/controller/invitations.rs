@@ -37,6 +37,10 @@ impl HubController {
             .iter_mut()
             .find(|source| source.id == mail_source_id && source.kind == MailSourceKind::Imap)
             .ok_or_else(|| StoreError::new(unknown))?;
+        // Another assignment starts over: its first scan searches the last 30 days.
+        if source.invitation_calendar_id != calendar_source_id {
+            source.invitation_scan = None;
+        }
         source.invitation_calendar_id = calendar_source_id;
         self.persist_config()
     }
@@ -58,15 +62,43 @@ impl HubController {
                     owner_address: source.username.clone().unwrap_or_default(),
                     start: InvitationScanStart {
                         since_epoch_secs: now_epoch_secs - FIRST_SCAN_SECS,
-                        mark: None,
+                        mark: source.invitation_scan,
                     },
                 })
             })
             .collect()
     }
 
-    /// The scans landed. A failed scan shows on its **MailSource** row until the next mail sync.
+    /// The scans landed: each keeps its mark, so the next sync reads only newer mail. A mark for
+    /// an **InvitationCalendar** that changed meanwhile is dropped. A failed scan shows on its
+    /// **MailSource** row until the next mail sync.
     pub fn apply_invitation_scans(&mut self, outcomes: Vec<InvitationScanOutcome>) {
+        let mut marked = false;
+        for outcome in &outcomes {
+            let Some(mark) = outcome.mark else {
+                continue;
+            };
+            if let Some(source) = self.config.mail_sources.iter_mut().find(|source| {
+                source.id == outcome.mail_source_id
+                    && source.invitation_calendar_id.as_deref()
+                        == Some(outcome.calendar_source_id.as_str())
+            }) {
+                source.invitation_scan = Some(mark);
+                marked = true;
+            }
+        }
+        if marked && self.persist_config().is_err() {
+            // The marks stay in memory; the next save writes them.
+            xbabel_core::diagnostics::record(xbabel_core::diagnostics::DiagnosticEvent {
+                level: xbabel_core::diagnostics::DiagnosticLevel::Warn,
+                subsystem: "mail",
+                message: "Invitation scan mark not saved".to_string(),
+                provider: None,
+                account: None,
+                code: Some("invitation_scan_mark_not_saved".to_string()),
+                host: None,
+            });
+        }
         for outcome in outcomes {
             let Some(source) = self
                 .config

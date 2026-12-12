@@ -555,6 +555,7 @@ mod tests {
                 username: Some("joe".into()),
                 imap_port: Some(993),
                 invitation_calendar_id: None,
+                invitation_scan: None,
             }],
             ..HubConfig::default()
         };
@@ -609,6 +610,7 @@ mod tests {
                 username: Some("joe".into()),
                 imap_port: None,
                 invitation_calendar_id: None,
+                invitation_scan: None,
             }],
             ..HubConfig::default()
         };

@@ -240,6 +240,10 @@ pub struct MailSourceConfig {
     /// **Invitation**s into. `None`: the **Hub** ignores this mailbox's **Invitation**s.
     #[serde(default)]
     pub invitation_calendar_id: Option<String>,
+    /// How far the **Invitation** scan read the INBOX for this **InvitationCalendar**. `None`:
+    /// the next scan searches the last 30 days.
+    #[serde(default)]
+    pub invitation_scan: Option<InvitationScanMark>,
 }
 
 /// SIP signalling transport for softphone v1 (ADR-0008).

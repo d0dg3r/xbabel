@@ -91,6 +91,7 @@ fn run_invitation_scan(
             Err(err) => outcome.errors.push(err),
         }
     }
+    // A failed write keeps the old mark: the next scan reads that mail again.
     if outcome.errors.is_empty() {
         outcome.mark = scanned.mark;
     }

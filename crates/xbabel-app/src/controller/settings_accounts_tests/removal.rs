@@ -476,6 +476,7 @@ fn disconnecting_removes_a_configured_account_and_a_source_only_account() {
             username: Some("joe".into()),
             imap_port: Some(993),
             invitation_calendar_id: None,
+            invitation_scan: None,
         }],
         address_book_sources: vec![AddressBookSourceConfig {
             id: "ab-full".into(),
@@ -903,6 +904,7 @@ fn arming_mail_source_removal_deletes_nothing() {
             username: Some("joe".into()),
             imap_port: Some(993),
             invitation_calendar_id: None,
+            invitation_scan: None,
         }],
         ..HubConfig::default()
     };

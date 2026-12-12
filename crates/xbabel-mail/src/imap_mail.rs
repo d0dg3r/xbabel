@@ -369,6 +369,7 @@ mod tests {
             username: username.map(str::to_string),
             imap_port: port,
             invitation_calendar_id: None,
+            invitation_scan: None,
         }
     }
 

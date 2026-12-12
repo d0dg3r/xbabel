@@ -215,6 +215,7 @@ fn committing_mail_source_removal_drops_its_imap_secret_and_keeps_account_secret
             username: Some("joe".into()),
             imap_port: Some(993),
             invitation_calendar_id: None,
+            invitation_scan: None,
         }],
         ..HubConfig::default()
     };
@@ -426,6 +427,7 @@ fn committing_mail_source_removal_drops_its_mail_messages() {
                 username: Some("joe".into()),
                 imap_port: Some(993),
                 invitation_calendar_id: None,
+                invitation_scan: None,
             },
             MailSourceConfig {
                 id: keep_id.into(),
@@ -438,6 +440,7 @@ fn committing_mail_source_removal_drops_its_mail_messages() {
                 username: Some("joe".into()),
                 imap_port: Some(993),
                 invitation_calendar_id: None,
+                invitation_scan: None,
             },
         ],
         ..HubConfig::default()
@@ -653,6 +656,7 @@ fn committing_address_book_source_removal_keeps_person_identified_by_remaining_m
             username: None,
             imap_port: None,
             invitation_calendar_id: None,
+            invitation_scan: None,
         }],
         address_book_sources: vec![AddressBookSourceConfig {
             id: ab_id.into(),
@@ -723,6 +727,7 @@ fn committing_mail_source_removal_drops_mail_only_person() {
             username: Some("joe".into()),
             imap_port: Some(993),
             invitation_calendar_id: None,
+            invitation_scan: None,
         }],
         ..HubConfig::default()
     };
@@ -891,6 +896,7 @@ fn account_card_source_rows_expose_removal_for_calendar_mail_and_address_book() 
             username: Some("joe".into()),
             imap_port: Some(993),
             invitation_calendar_id: None,
+            invitation_scan: None,
         }],
         address_book_sources: vec![AddressBookSourceConfig {
             id: "ab-1".into(),

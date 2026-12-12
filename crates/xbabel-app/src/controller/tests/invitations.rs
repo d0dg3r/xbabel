@@ -47,11 +47,16 @@ struct SeenPut {
 
 /// A CalDAV server that answers `201 Created` to every request and reports each one.
 fn spawn_caldav() -> (String, mpsc::Receiver<SeenPut>) {
+    spawn_caldav_answering(|_| "201 Created")
+}
+
+/// A CalDAV server that answers request `n` (from 0) with `status(n)` and reports each one.
+fn spawn_caldav_answering(status: fn(usize) -> &'static str) -> (String, mpsc::Receiver<SeenPut>) {
     let listener = TcpListener::bind("127.0.0.1:0").expect("bind caldav mock");
     let base = format!("http://{}", listener.local_addr().expect("addr"));
     let (sender, seen) = mpsc::channel();
     std::thread::spawn(move || {
-        for stream in listener.incoming() {
+        for (index, stream) in listener.incoming().enumerate() {
             let Ok(mut stream) = stream else { break };
             let mut raw = Vec::new();
             let mut chunk = [0u8; 4096];
@@ -84,9 +89,11 @@ fn spawn_caldav() -> (String, mpsc::Receiver<SeenPut>) {
             let body = String::from_utf8_lossy(&raw[(head_end + 4).min(raw.len())..]).to_string();
             let request_line = head.lines().next().unwrap_or("").to_string();
             sender.send(SeenPut { request_line, body }).ok();
-            let _ = stream.write_all(
-                b"HTTP/1.1 201 Created\r\nContent-Length: 0\r\nConnection: close\r\n\r\n",
+            let reply = format!(
+                "HTTP/1.1 {}\r\nContent-Length: 0\r\nConnection: close\r\n\r\n",
+                status(index)
             );
+            let _ = stream.write_all(reply.as_bytes());
         }
     });
     (base, seen)
@@ -142,17 +149,44 @@ fn hub_with_inbox_and_caldav(calendar_url: String) -> InvitationHub {
 }
 
 fn inbox_with(mails: &[(u32, &str)]) -> FakeImapMailbox {
+    let sent: Vec<(u32, i64, String)> = mails
+        .iter()
+        .map(|(uid, raw_mime)| (*uid, NOW - 3_600, (*raw_mime).to_string()))
+        .collect();
+    inbox_sent(&sent)
+}
+
+/// An INBOX whose mails were sent at the given times.
+fn inbox_sent(mails: &[(u32, i64, String)]) -> FakeImapMailbox {
     FakeImapMailbox {
         calendar_mails: mails
             .iter()
-            .map(|(uid, raw_mime)| FakeCalendarMail {
+            .map(|(uid, sent_at_epoch_secs, raw_mime)| FakeCalendarMail {
                 uid: *uid,
-                sent_at_epoch_secs: NOW - 3_600,
-                raw_mime: (*raw_mime).to_string(),
+                sent_at_epoch_secs: *sent_at_epoch_secs,
+                raw_mime: raw_mime.clone(),
             })
             .collect(),
         ..FakeImapMailbox::default()
     }
+}
+
+/// A mail inviting to a 30-minute event on 2026-12-15 09:00 UTC with iCal UID `uid`.
+fn future_invitation_mail(uid: &str) -> String {
+    format!(
+        "Content-Type: text/calendar; method=REQUEST\r\n\r\n\
+BEGIN:VCALENDAR\r\nMETHOD:REQUEST\r\nBEGIN:VEVENT\r\nUID:{uid}\r\n\
+ATTENDEE:mailto:owner@example.com\r\nSUMMARY:Termin\r\n\
+DTSTART:20261215T090000Z\r\nDTEND:20261215T093000Z\r\n\
+END:VEVENT\r\nEND:VCALENDAR\r\n"
+    )
+}
+
+fn written_uids(outcomes: &[InvitationScanOutcome]) -> Vec<String> {
+    outcomes
+        .iter()
+        .flat_map(|outcome| outcome.written.iter().map(|write| write.uid.clone()))
+        .collect()
 }
 
 /// One sync as the shell runs it, with `inbox` standing in for the IMAP server.
@@ -167,7 +201,10 @@ fn sync_invitations(
         start.now_epoch_secs,
         Some(inbox),
     );
+    hub.apply_mail_sync(xbabel_mail::FetchedPersonMail::default(), NOW);
     hub.apply_invitation_scans(outcomes.clone());
+    hub.apply_calendar_sync(Default::default(), NOW)
+        .expect("calendar half");
     outcomes
 }
 
@@ -252,4 +289,127 @@ fn an_invitation_whose_event_has_ended_is_skipped() {
     let outcomes = sync_invitations(&mut setup.hub, &inbox_with(&[(8, ENDED_INVITATION_MAIL)]));
 
     assert_eq!(outcomes[0].written, Vec::new());
+}
+
+#[test]
+fn turning_the_assignment_on_searches_the_last_thirty_days() {
+    let (base, _seen) = spawn_caldav();
+    let mut setup = hub_with_inbox_and_caldav(format!("{base}/cal/arbeit/"));
+    setup
+        .hub
+        .set_mail_invitation_calendar(
+            &setup.mail_source_id,
+            Some(setup.calendar_source_id.clone()),
+        )
+        .expect("assign");
+    let inbox = inbox_sent(&[
+        (
+            5,
+            NOW - 31 * 86_400,
+            future_invitation_mail("inv-31-days@example.com"),
+        ),
+        (
+            6,
+            NOW - 29 * 86_400,
+            future_invitation_mail("inv-29-days@example.com"),
+        ),
+    ]);
+
+    let outcomes = sync_invitations(&mut setup.hub, &inbox);
+
+    assert_eq!(written_uids(&outcomes), vec!["inv-29-days@example.com"]);
+}
+
+#[test]
+fn a_later_sync_reads_only_mail_that_arrived_since() {
+    let (base, _seen) = spawn_caldav();
+    let mut setup = hub_with_inbox_and_caldav(format!("{base}/cal/arbeit/"));
+    setup
+        .hub
+        .set_mail_invitation_calendar(
+            &setup.mail_source_id,
+            Some(setup.calendar_source_id.clone()),
+        )
+        .expect("assign");
+    let first = inbox_sent(&[(7, NOW - 3_600, future_invitation_mail("inv-a@example.com"))]);
+    sync_invitations(&mut setup.hub, &first);
+    let later = inbox_sent(&[
+        (7, NOW - 3_600, future_invitation_mail("inv-a@example.com")),
+        (9, NOW - 60, future_invitation_mail("inv-b@example.com")),
+    ]);
+
+    let outcomes = sync_invitations(&mut setup.hub, &later);
+
+    assert_eq!(written_uids(&outcomes), vec!["inv-b@example.com"]);
+}
+
+#[test]
+fn turning_the_assignment_on_again_searches_the_last_thirty_days_again() {
+    let (base, _seen) = spawn_caldav();
+    let mut setup = hub_with_inbox_and_caldav(format!("{base}/cal/arbeit/"));
+    let calendar = Some(setup.calendar_source_id.clone());
+    setup
+        .hub
+        .set_mail_invitation_calendar(&setup.mail_source_id, calendar.clone())
+        .expect("assign");
+    let inbox = inbox_sent(&[(7, NOW - 3_600, future_invitation_mail("inv-a@example.com"))]);
+    sync_invitations(&mut setup.hub, &inbox);
+    setup
+        .hub
+        .set_mail_invitation_calendar(&setup.mail_source_id, None)
+        .expect("off");
+    setup
+        .hub
+        .set_mail_invitation_calendar(&setup.mail_source_id, calendar)
+        .expect("on again");
+
+    let outcomes = sync_invitations(&mut setup.hub, &inbox);
+
+    assert_eq!(written_uids(&outcomes), vec!["inv-a@example.com"]);
+}
+
+#[test]
+fn an_invitation_whose_write_failed_is_read_again_by_the_next_sync() {
+    let (base, _seen) = spawn_caldav_answering(|index| {
+        if index == 0 {
+            "500 Internal Server Error"
+        } else {
+            "201 Created"
+        }
+    });
+    let mut setup = hub_with_inbox_and_caldav(format!("{base}/cal/arbeit/"));
+    setup
+        .hub
+        .set_mail_invitation_calendar(
+            &setup.mail_source_id,
+            Some(setup.calendar_source_id.clone()),
+        )
+        .expect("assign");
+    let inbox = inbox_sent(&[(7, NOW - 3_600, future_invitation_mail("inv-a@example.com"))]);
+    sync_invitations(&mut setup.hub, &inbox);
+
+    let outcomes = sync_invitations(&mut setup.hub, &inbox);
+
+    assert_eq!(written_uids(&outcomes), vec!["inv-a@example.com"]);
+}
+
+#[test]
+fn a_failed_invitation_write_shows_on_the_mail_source_row() {
+    let (base, _seen) = spawn_caldav_answering(|_| "500 Internal Server Error");
+    let mut setup = hub_with_inbox_and_caldav(format!("{base}/cal/arbeit/"));
+    setup
+        .hub
+        .set_mail_invitation_calendar(
+            &setup.mail_source_id,
+            Some(setup.calendar_source_id.clone()),
+        )
+        .expect("assign");
+    let inbox = inbox_sent(&[(7, NOW - 3_600, future_invitation_mail("inv-a@example.com"))]);
+
+    sync_invitations(&mut setup.hub, &inbox);
+
+    assert_eq!(
+        setup.hub.settings_mail_source_status(&setup.mail_source_id),
+        Some("CalDAV PUT HTTP 500".to_string())
+    );
 }
