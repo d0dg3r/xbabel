@@ -292,6 +292,31 @@ fn an_invitation_whose_event_has_ended_is_skipped() {
 }
 
 #[test]
+fn a_series_whose_later_occurrences_are_ahead_is_written() {
+    let (base, _seen) = spawn_caldav();
+    let mut setup = hub_with_inbox_and_caldav(format!("{base}/cal/arbeit/"));
+    setup
+        .hub
+        .set_mail_invitation_calendar(
+            &setup.mail_source_id,
+            Some(setup.calendar_source_id.clone()),
+        )
+        .expect("assign");
+    // Weekly from 2026-12-01, ten times: the first is over, nine are ahead of `NOW`.
+    let series_mail = ENDED_INVITATION_MAIL.replace(
+        "DTEND:20261201T093000Z\r\n",
+        "DTEND:20261201T093000Z\r\nRRULE:FREQ=WEEKLY;COUNT=10\r\n",
+    );
+
+    let outcomes = sync_invitations(&mut setup.hub, &inbox_with(&[(8, &series_mail)]));
+
+    assert_eq!(
+        written_uids(&outcomes),
+        vec!["inv-old@example.com".to_string()]
+    );
+}
+
+#[test]
 fn turning_the_assignment_on_searches_the_last_thirty_days() {
     let (base, _seen) = spawn_caldav();
     let mut setup = hub_with_inbox_and_caldav(format!("{base}/cal/arbeit/"));

@@ -480,3 +480,69 @@ fn a_google_cancel_deletes_the_event_with_that_uid() {
         delete.head
     );
 }
+
+/// The `events.import` body Google receives for a new **Invitation** `raw` (account-calendars
+/// 10): token, an empty `iCalUID` lookup, then the import.
+fn google_import_body_of(raw: &str) -> serde_json::Value {
+    let (base, seen) = spawn_http(vec![
+        google_token(),
+        (
+            "200 OK",
+            "Content-Type: application/json\r\n",
+            json!({ "items": [] }).to_string(),
+        ),
+        (
+            "200 OK",
+            "Content-Type: application/json\r\n",
+            json!({ "id": "g-ev-1" }).to_string(),
+        ),
+    ]);
+    let (source, secrets) = google_calendar(&base);
+    let invitation = parse_invitation(raw).expect("invitation");
+
+    write_invitation_to_source(&source, &secrets, &invitation, "owner@example.com")
+        .expect("written");
+
+    let import = seen.iter().nth(2).expect("import request");
+    serde_json::from_str(&import.body).expect("json body")
+}
+
+#[test]
+fn a_google_all_day_invitation_is_imported_with_start_and_end_dates() {
+    let all_day = TEAMS_REQUEST
+        .replace("DTSTART:20261215T090000Z", "DTSTART;VALUE=DATE:20261215")
+        .replace("DTEND:20261215T093000Z", "DTEND;VALUE=DATE:20261216");
+
+    let body = google_import_body_of(&all_day);
+
+    assert_eq!(
+        (&body["start"], &body["end"]),
+        (
+            &json!({ "date": "2026-12-15" }),
+            &json!({ "date": "2026-12-16" })
+        )
+    );
+}
+
+#[test]
+fn a_google_timed_invitation_carries_its_time_zone() {
+    let zoned = TEAMS_REQUEST
+        .replace(
+            "DTSTART:20261215T090000Z",
+            "DTSTART;TZID=W. Europe Standard Time:20261215T100000",
+        )
+        .replace(
+            "DTEND:20261215T093000Z",
+            "DTEND;TZID=W. Europe Standard Time:20261215T103000",
+        );
+
+    let body = google_import_body_of(&zoned);
+
+    assert_eq!(
+        (&body["start"], &body["end"]),
+        (
+            &json!({ "dateTime": "2026-12-15T09:00:00+00:00", "timeZone": "Europe/Berlin" }),
+            &json!({ "dateTime": "2026-12-15T09:30:00+00:00", "timeZone": "Europe/Berlin" })
+        )
+    );
+}

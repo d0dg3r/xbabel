@@ -281,9 +281,13 @@ fn google_import_body(
     owner_status: RsvpStatus,
 ) -> Result<Value, String> {
     let moment = |epoch_secs: i64| {
-        DateTime::<Utc>::from_timestamp(epoch_secs, 0)
-            .map(|at| json!({ "dateTime": at.to_rfc3339() }))
-            .ok_or_else(|| format!("Ungültiger Zeitpunkt {epoch_secs}"))
+        let at = DateTime::<Utc>::from_timestamp(epoch_secs, 0)
+            .ok_or_else(|| format!("Ungültiger Zeitpunkt {epoch_secs}"))?;
+        let mut moment = json!({ "dateTime": at.to_rfc3339() });
+        if let Some(zone) = &invitation.time_zone {
+            moment["timeZone"] = json!(zone);
+        }
+        Ok::<Value, String>(moment)
     };
     let attendees: Vec<Value> = invitation
         .attendees
@@ -312,6 +316,13 @@ fn google_import_body(
         "end": moment(invitation.end_epoch_secs)?,
         "attendees": attendees,
     });
+    // An all-day event is a `date` on Google, not a midnight `dateTime`.
+    if let (Some(first), Some(after_last)) =
+        (&invitation.all_day_date, &invitation.all_day_end_date)
+    {
+        body["start"] = json!({ "date": first });
+        body["end"] = json!({ "date": after_last });
+    }
     if let Some(organizer) = &invitation.organizer {
         body["organizer"] = json!({ "email": organizer });
         if let Some(name) = &invitation.organizer_name {

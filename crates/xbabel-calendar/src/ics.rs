@@ -5,7 +5,10 @@ use chrono::{DateTime, Duration, Months, NaiveDate, NaiveDateTime, TimeZone, Utc
 use xbabel_core::{AccountId, CalendarSourceKind, RsvpStatus};
 
 mod invitation;
-pub use invitation::{parse_invitation, parse_stored_invitation, strip_itip_method};
+mod zone;
+pub use invitation::{
+    invitation_has_ended, parse_invitation, parse_stored_invitation, strip_itip_method,
+};
 
 type IcsParam = (String, String);
 type IcsProp = (String, Vec<IcsParam>, String);
@@ -592,12 +595,7 @@ fn expand_occurrences(
 
     let max_iterations = rule.count.unwrap_or(400).min(400);
     for step in 0..max_iterations {
-        let occ_dt = match rule.freq {
-            Freq::Daily => base_dt + Duration::days(i64::from(step as u32 * rule.interval)),
-            Freq::Weekly => base_dt + Duration::weeks(i64::from(step as u32 * rule.interval)),
-            Freq::Monthly => base_dt + Months::new(step as u32 * rule.interval),
-        };
-        let occ_ts = occ_dt.timestamp();
+        let occ_ts = occurrence_start(base_dt, rule, step as u32).timestamp();
 
         if let Some(until) = rule.until_secs
             && occ_ts > until
@@ -617,6 +615,15 @@ fn expand_occurrences(
         }
     }
     result
+}
+
+/// The start of occurrence `step` (0 is the first) of a series that starts at `base`.
+fn occurrence_start(base: DateTime<Utc>, rule: &RRule, step: u32) -> DateTime<Utc> {
+    match rule.freq {
+        Freq::Daily => base + Duration::days(i64::from(step * rule.interval)),
+        Freq::Weekly => base + Duration::weeks(i64::from(step * rule.interval)),
+        Freq::Monthly => base + Months::new(step * rule.interval),
+    }
 }
 
 pub(crate) fn extract_urls_from_text(text: &str, out: &mut Vec<String>) {

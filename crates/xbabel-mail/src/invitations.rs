@@ -4,7 +4,7 @@
 //! Network and secret store only; runs in the background. The **Hub** decides which scans run
 //! and keeps the marks they return.
 
-use xbabel_calendar::ics::parse_invitation;
+use xbabel_calendar::ics::{invitation_has_ended, parse_invitation};
 use xbabel_calendar::invitation_write::{
     InvitationWrite, cancel_invitation_in_source, write_invitation_to_source,
 };
@@ -78,8 +78,8 @@ fn run_invitation_scan(
         let Some(invitation) = parse_invitation(&part.calendar_text) else {
             continue;
         };
-        // Only events that have not ended count.
-        if invitation.end_epoch_secs <= now_epoch_secs {
+        // Only events that have not ended count; a series ends with its last occurrence.
+        if invitation_has_ended(&invitation, now_epoch_secs) {
             continue;
         }
         let done = match invitation.method {
