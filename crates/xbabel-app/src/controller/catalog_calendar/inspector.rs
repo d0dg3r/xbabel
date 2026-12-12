@@ -26,8 +26,12 @@ pub struct EventInspector {
     pub sources: Vec<InspectorSource>,
     /// «Nur lesen» / «Read only» for a read-only **UnifiedEvent**; `None` for a writable one.
     pub read_only_badge: Option<&'static str>,
-    /// «Zusagen | Vielleicht | Absagen»; empty for a read-only **UnifiedEvent**.
+    /// «Zusagen | Vielleicht | Absagen»; empty for a read-only **UnifiedEvent** and for an
+    /// **Invitation** event that does not name the owner.
     pub rsvp: Vec<RsvpSegment>,
+    /// «Diese Einladung nennt dich nicht als Teilnehmer» for an **Invitation** event without an
+    /// `ATTENDEE` that is the IMAP login; `None` otherwise.
+    pub invitation_note: Option<&'static str>,
 }
 
 impl HubController {
@@ -43,7 +47,8 @@ impl HubController {
                 color_hex: source.color_hex.clone(),
             })
             .collect();
-        let rsvp = if event.read_only {
+        let names_no_owner = self.invitation_names_no_owner(event);
+        let rsvp = if event.read_only || names_no_owner {
             Vec::new()
         } else {
             [
@@ -59,9 +64,11 @@ impl HubController {
             })
             .collect()
         };
+        let invitation_note = names_no_owner.then(|| self.calendar_invitation_not_named());
         Some(EventInspector {
             sources,
             rsvp,
+            invitation_note,
             read_only_badge: event
                 .read_only
                 .then(|| self.phrase("Nur lesen", "Read only")),

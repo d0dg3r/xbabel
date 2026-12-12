@@ -228,14 +228,32 @@ fn fold_line(line: &str, line_break: &str) -> String {
 
 /// True when a `CAL-ADDRESS` value (`mailto:` in any case) is `owner_address`, case ignored.
 fn names_owner(cal_address: &str, owner_address: &str) -> bool {
-    let bare = |raw: &str| {
-        let trimmed = raw.trim();
-        match trimmed.get(..7) {
-            Some(scheme) if scheme.eq_ignore_ascii_case("mailto:") => trimmed[7..].to_string(),
-            _ => trimmed.to_string(),
+    bare_address(cal_address).eq_ignore_ascii_case(bare_address(owner_address))
+}
+
+/// The `ATTENDEE` addresses of a `VEVENT`, without `mailto:`. An `ATTENDEE` inside a `VALARM`
+/// is the recipient of an email alarm, not a person at the event.
+fn vevent_attendee_addresses(props: &[IcsProp]) -> Vec<String> {
+    let mut in_alarm = false;
+    let mut addresses = Vec::new();
+    for (name, _, value) in props {
+        match name.as_str() {
+            "BEGIN" if value.trim().eq_ignore_ascii_case("VALARM") => in_alarm = true,
+            "END" if value.trim().eq_ignore_ascii_case("VALARM") => in_alarm = false,
+            "ATTENDEE" if !in_alarm => addresses.push(bare_address(value).to_string()),
+            _ => {}
         }
-    };
-    bare(cal_address).eq_ignore_ascii_case(&bare(owner_address))
+    }
+    addresses
+}
+
+/// A `CAL-ADDRESS` value without its `mailto:` (in any case).
+fn bare_address(cal_address: &str) -> &str {
+    let trimmed = cal_address.trim();
+    match trimmed.get(..7) {
+        Some(scheme) if scheme.eq_ignore_ascii_case("mailto:") => &trimmed[7..],
+        _ => trimmed,
+    }
 }
 
 fn partstat_token(status: RsvpStatus) -> &'static str {
@@ -343,6 +361,9 @@ fn expand_vevent(
         .unwrap_or_else(|| "(Untitled)".into());
     let description = find_prop(props, "DESCRIPTION").map(|(_, v)| unescape_ics_text(v));
     let location = find_prop(props, "LOCATION").map(|(_, v)| unescape_ics_text(v));
+    let organizer_address =
+        find_prop(props, "ORGANIZER").map(|(_, value)| bare_address(value).to_string());
+    let attendee_addresses = vevent_attendee_addresses(props);
     let owner_attendee = props.iter().find(|(name, _, value)| {
         name == "ATTENDEE" && owner_address.is_some_and(|owner| names_owner(value, owner))
     });
@@ -481,6 +502,8 @@ fn expand_vevent(
             remote_href: remote_href.map(ToString::to_string),
             etag: etag.map(ToString::to_string),
             raw_urls: raw_urls.clone(),
+            organizer_address: organizer_address.clone(),
+            attendee_addresses: attendee_addresses.clone(),
         });
     }
 }

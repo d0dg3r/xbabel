@@ -340,6 +340,8 @@ impl HubController {
             remote_href,
             etag,
             meeting_links,
+            organizer_address: None,
+            attendee_addresses: Vec::new(),
         };
 
         self.store.upsert_unified_event(&event)?;
@@ -528,6 +530,9 @@ impl HubController {
             return Err(StoreError::new(
                 "Event is read-only and does not support RSVP",
             ));
+        }
+        if let Some(copy) = self.invitation_copy(&selected) {
+            return self.answer_invitation(selected, copy, status);
         }
 
         selected.rsvp_status = Some(status);

@@ -65,6 +65,8 @@ fn cancelling_source_removal_clears_the_question_and_keeps_the_source() {
             remote_href: None,
             etag: None,
             meeting_links: Vec::new(),
+            organizer_address: None,
+            attendee_addresses: Vec::new(),
         })
         .expect("seed event");
     let mut hub = HubController::boot(config, Box::new(store)).expect("boot");
@@ -317,6 +319,8 @@ fn committing_calendar_source_removal_drops_events_that_used_only_that_source() 
             remote_href: None,
             etag: None,
             meeting_links: Vec::new(),
+            organizer_address: None,
+            attendee_addresses: Vec::new(),
         })
         .expect("seed");
     let mut hub = HubController::boot(config, Box::new(store)).expect("boot");
@@ -392,6 +396,8 @@ fn committing_calendar_source_removal_keeps_merged_events_without_that_source() 
             remote_href: None,
             etag: None,
             meeting_links: Vec::new(),
+            organizer_address: None,
+            attendee_addresses: Vec::new(),
         })
         .expect("seed");
     let mut hub = HubController::boot(config, Box::new(store)).expect("boot");

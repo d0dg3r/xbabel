@@ -108,6 +108,9 @@ impl HubStore for SingleRowRefusingStore {
     fn upsert_unified_events(&mut self, events: &[UnifiedEvent]) -> Result<(), StoreError> {
         self.0.upsert_unified_events(events)
     }
+    fn delete_unified_event(&mut self, event_id: &str) -> Result<(), StoreError> {
+        self.0.delete_unified_event(event_id)
+    }
     fn list_events_in_range(
         &self,
         from_epoch_secs: i64,

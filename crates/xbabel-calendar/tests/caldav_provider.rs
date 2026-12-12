@@ -5,8 +5,8 @@ use std::sync::{
     atomic::{AtomicUsize, Ordering},
 };
 use xbabel_calendar::caldav::{
-    CalDavEventWrite, CalDavPreset, discover_caldav_sources, fetch_caldav_events, put_caldav_event,
-    rsvp_caldav_event,
+    CalDavEventWrite, CalDavPreset, decline_caldav_event, discover_caldav_sources,
+    fetch_caldav_events, put_caldav_event, rsvp_caldav_event,
 };
 use xbabel_core::{AccountId, CalendarSourceKind, RsvpStatus};
 
@@ -577,4 +577,33 @@ END:VCALENDAR</c:calendar-data>
     handle.join().expect("mock join");
 
     assert_eq!(records[0].rsvp_status, Some(RsvpStatus::Tentative));
+}
+
+#[test]
+fn a_declined_event_is_deleted_with_if_match_on_the_etag_of_the_stored_event() {
+    let delete_if_match = Arc::new(Mutex::new(None::<String>));
+    let seen = Arc::clone(&delete_if_match);
+    let (base, handle) = spawn_http_mock_with_head(2, move |method, path, head, _body| {
+        if method == "GET" && path == "/dav/calendars/joe/invitations/ev-1.ics" {
+            return (200, vec![("ETag", "\"etag-1\"")], STORED_EV_1.into());
+        }
+        if method == "DELETE" && path == "/dav/calendars/joe/invitations/ev-1.ics" {
+            *seen.lock().expect("lock") = header_value(head, "If-Match");
+            return (204, vec![], String::new());
+        }
+        (500, vec![], format!("unexpected {method} {path}"))
+    });
+
+    decline_caldav_event(
+        &format!("{base}/dav/calendars/joe/invitations/ev-1.ics"),
+        "joe",
+        "pw",
+    )
+    .expect("decline");
+    handle.join().expect("mock join");
+
+    assert_eq!(
+        delete_if_match.lock().expect("lock").as_deref(),
+        Some("\"etag-1\"")
+    );
 }

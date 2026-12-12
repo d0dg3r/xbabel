@@ -138,6 +138,8 @@ fn context_inspector_projects_participant_shared_events_and_linked_mails() {
             remote_href: None,
             etag: None,
             meeting_links: Vec::new(),
+            organizer_address: None,
+            attendee_addresses: Vec::new(),
         },
         UnifiedEvent {
             id: "ev-past".into(),
@@ -156,6 +158,8 @@ fn context_inspector_projects_participant_shared_events_and_linked_mails() {
             remote_href: None,
             etag: None,
             meeting_links: Vec::new(),
+            organizer_address: None,
+            attendee_addresses: Vec::new(),
         },
         UnifiedEvent {
             id: "ev-other".into(),
@@ -174,6 +178,8 @@ fn context_inspector_projects_participant_shared_events_and_linked_mails() {
             remote_href: None,
             etag: None,
             meeting_links: Vec::new(),
+            organizer_address: None,
+            attendee_addresses: Vec::new(),
         },
     ];
     hub.person_mail_index_mut()

@@ -487,3 +487,63 @@ fn stored_grant_with_a_grant_time_round_trips() {
     let parsed: GoogleOAuthSecret = serde_json::from_str(&stored).expect("parse");
     assert_eq!(parsed, grant);
 }
+
+/// A Google Calendar API that answers one `events.list` with `items`.
+fn serve_google_events(items: serde_json::Value) -> (String, thread::JoinHandle<()>) {
+    let listener = TcpListener::bind("127.0.0.1:0").expect("bind mock gcal events");
+    let api_base = format!("http://{}", listener.local_addr().expect("addr"));
+    let handle = thread::spawn(move || {
+        let (mut stream, _) = listener.accept().expect("accept");
+        let mut buf = [0u8; 4096];
+        let _ = stream.read(&mut buf);
+        let body = json!({ "items": items }).to_string();
+        let resp = format!(
+            "HTTP/1.1 200 OK\r\nContent-Type: application/json\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{body}",
+            body.len()
+        );
+        stream.write_all(resp.as_bytes()).expect("write");
+    });
+    (api_base, handle)
+}
+
+#[test]
+fn a_google_event_carries_its_organizer_and_attendee_addresses() {
+    let (api_base, handle) = serve_google_events(json!([{
+        "id": "evt-inv-1",
+        "iCalUID": "plan@example.com",
+        "summary": "Planung",
+        "start": { "dateTime": "2026-12-15T09:00:00Z" },
+        "end": { "dateTime": "2026-12-15T09:30:00Z" },
+        "organizer": { "email": "organizer@example.com" },
+        "attendees": [
+            { "email": "owner@example.com", "responseStatus": "needsAction" },
+            { "email": "bob@example.com", "responseStatus": "accepted" }
+        ]
+    }]));
+
+    let records = fetch_google_events(
+        &api_base,
+        "primary",
+        "tok-1",
+        &AccountId("google:personal:1".into()),
+        "src-google-1",
+        0,
+        2_000_000_000,
+    )
+    .expect("fetch events");
+    handle.join().expect("mock join");
+
+    assert_eq!(
+        (
+            records[0].organizer_address.as_deref(),
+            records[0].attendee_addresses.clone()
+        ),
+        (
+            Some("organizer@example.com"),
+            vec![
+                "owner@example.com".to_string(),
+                "bob@example.com".to_string()
+            ]
+        )
+    );
+}

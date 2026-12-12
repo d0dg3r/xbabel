@@ -171,6 +171,14 @@ impl SqliteHubStore {
                 "ALTER TABLE unified_events ADD COLUMN remote_href TEXT",
             ),
             ("etag", "ALTER TABLE unified_events ADD COLUMN etag TEXT"),
+            (
+                "organizer_address",
+                "ALTER TABLE unified_events ADD COLUMN organizer_address TEXT",
+            ),
+            (
+                "attendee_addresses_json",
+                "ALTER TABLE unified_events ADD COLUMN attendee_addresses_json TEXT NOT NULL DEFAULT '[]'",
+            ),
         ];
 
         for (col, sql) in migrations {
@@ -441,7 +449,8 @@ impl HubStore for SqliteHubStore {
                 "SELECT id, ical_uid, title, start_epoch_secs, end_epoch_secs,
                         source_accounts_json, meeting_links_json,
                         all_day_date, all_day_end_date, description, location,
-                        source_ids_json, read_only, rsvp_status_json, remote_href, etag
+                        source_ids_json, read_only, rsvp_status_json, remote_href, etag,
+                        organizer_address, attendee_addresses_json
                  FROM unified_events
                  WHERE end_epoch_secs >= ?1 AND start_epoch_secs <= ?2
                  ORDER BY start_epoch_secs ASC, title ASC",
@@ -470,7 +479,8 @@ impl HubStore for SqliteHubStore {
                 "SELECT e.id, e.ical_uid, e.title, e.start_epoch_secs, e.end_epoch_secs,
                         e.source_accounts_json, e.meeting_links_json,
                         e.all_day_date, e.all_day_end_date, e.description, e.location,
-                        e.source_ids_json, e.read_only, e.rsvp_status_json, e.remote_href, e.etag
+                        e.source_ids_json, e.read_only, e.rsvp_status_json, e.remote_href, e.etag,
+                        e.organizer_address, e.attendee_addresses_json
                  FROM events_fts f
                  JOIN unified_events e ON e.search_key = f.rowid
                  WHERE events_fts MATCH ?1
@@ -528,6 +538,10 @@ impl HubStore for SqliteHubStore {
             }
         }
         Ok(())
+    }
+
+    fn delete_unified_event(&mut self, event_id: &str) -> Result<(), StoreError> {
+        delete_event_on(&self.conn, event_id)
     }
 
     fn forget_calendar_sources(
@@ -928,6 +942,15 @@ fn row_to_event(row: &rusqlite::Row<'_>) -> rusqlite::Result<UnifiedEvent> {
     let source_ids_json: String = row.get(11)?;
     let read_only_int: i64 = row.get(12)?;
     let rsvp_json: Option<String> = row.get(13)?;
+    let attendee_addresses_json: String = row.get(17)?;
+    let attendee_addresses: Vec<String> =
+        serde_json::from_str(&attendee_addresses_json).map_err(|err| {
+            rusqlite::Error::FromSqlConversionFailure(
+                17,
+                rusqlite::types::Type::Text,
+                Box::new(err),
+            )
+        })?;
 
     let source_accounts: Vec<AccountId> = serde_json::from_str(&accounts_json).map_err(|err| {
         rusqlite::Error::FromSqlConversionFailure(5, rusqlite::types::Type::Text, Box::new(err))
@@ -967,6 +990,8 @@ fn row_to_event(row: &rusqlite::Row<'_>) -> rusqlite::Result<UnifiedEvent> {
         rsvp_status,
         remote_href: row.get(14)?,
         etag: row.get(15)?,
+        organizer_address: row.get(16)?,
+        attendee_addresses,
     })
 }
 
@@ -978,6 +1003,8 @@ fn upsert_event_on(conn: &Connection, event: &UnifiedEvent) -> Result<(), StoreE
         .map_err(|err| StoreError::new(format!("serialize links failed: {err}")))?;
     let source_ids_json = serde_json::to_string(&event.source_ids)
         .map_err(|err| StoreError::new(format!("serialize source_ids failed: {err}")))?;
+    let attendee_addresses_json = serde_json::to_string(&event.attendee_addresses)
+        .map_err(|err| StoreError::new(format!("serialize attendee addresses failed: {err}")))?;
     let rsvp_status_json = event
         .rsvp_status
         .map(|r| serde_json::to_string(&r))
@@ -989,8 +1016,10 @@ fn upsert_event_on(conn: &Connection, event: &UnifiedEvent) -> Result<(), StoreE
                 id, ical_uid, title, start_epoch_secs, end_epoch_secs,
                 source_accounts_json, meeting_links_json,
                 all_day_date, all_day_end_date, description, location,
-                source_ids_json, read_only, rsvp_status_json, remote_href, etag
-             ) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14, ?15, ?16)
+                source_ids_json, read_only, rsvp_status_json, remote_href, etag,
+                organizer_address, attendee_addresses_json
+             ) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14, ?15, ?16,
+                ?17, ?18)
              ON CONFLICT(id) DO UPDATE SET
                 ical_uid = excluded.ical_uid,
                 title = excluded.title,
@@ -1006,7 +1035,9 @@ fn upsert_event_on(conn: &Connection, event: &UnifiedEvent) -> Result<(), StoreE
                 read_only = excluded.read_only,
                 rsvp_status_json = excluded.rsvp_status_json,
                 remote_href = excluded.remote_href,
-                etag = excluded.etag",
+                etag = excluded.etag,
+                organizer_address = excluded.organizer_address,
+                attendee_addresses_json = excluded.attendee_addresses_json",
         params![
             event.id,
             event.ical_uid,
@@ -1024,6 +1055,8 @@ fn upsert_event_on(conn: &Connection, event: &UnifiedEvent) -> Result<(), StoreE
             rsvp_status_json,
             event.remote_href,
             event.etag,
+            event.organizer_address,
+            attendee_addresses_json,
         ],
     )
     .map_err(|err| StoreError::new(format!("upsert event failed: {err}")))?;

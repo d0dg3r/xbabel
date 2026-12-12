@@ -786,6 +786,8 @@ fn arming_calendar_source_removal_deletes_nothing() {
             remote_href: None,
             etag: None,
             meeting_links: Vec::new(),
+            organizer_address: None,
+            attendee_addresses: Vec::new(),
         })
         .expect("seed event");
     let mut hub = HubController::boot(config, Box::new(store)).expect("boot");
