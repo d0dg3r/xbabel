@@ -41,6 +41,16 @@ impl HubController {
             })
     }
 
+    /// `event` is an **Invitation** event and no `ATTENDEE` of it is the owner (an alias).
+    pub(super) fn invitation_names_no_owner(&self, event: &UnifiedEvent) -> bool {
+        self.invitation_copy(event).is_some_and(|copy| {
+            !event
+                .attendee_addresses
+                .iter()
+                .any(|address| address.eq_ignore_ascii_case(&copy.owner_address))
+        })
+    }
+
     /// Accept or Maybe on an **Invitation** event: only the owner's own `ATTENDEE` in the
     /// **InvitationCalendar** copy changes.
     pub(super) fn answer_invitation(

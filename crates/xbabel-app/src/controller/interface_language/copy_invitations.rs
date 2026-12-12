@@ -1,4 +1,5 @@
-//! Sentences of the **Invitation** assignment on the IMAP mail **Account** card.
+//! Sentences of the **Invitation** assignment on the IMAP mail **Account** card, and of an
+//! **Invitation** event in the calendar inspector.
 
 use super::*;
 
@@ -20,6 +21,14 @@ impl HubController {
             InterfaceLanguage::English => {
                 "Invitations can only go into a switched-on, writable CalDAV or Google calendar"
             }
+        }
+    }
+
+    /// Inspector note of an **Invitation** event that names no `ATTENDEE` with the IMAP login.
+    pub fn calendar_invitation_not_named(&self) -> &'static str {
+        match self.interface_language {
+            InterfaceLanguage::German => "Diese Einladung nennt dich nicht als Teilnehmer",
+            InterfaceLanguage::English => "This invitation does not name you as an attendee",
         }
     }
 }

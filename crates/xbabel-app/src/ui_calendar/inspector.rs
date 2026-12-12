@@ -253,7 +253,7 @@ impl XbabelHubView {
                                         self.step_size(surface::ShellStep::Meta),
                                         self.hub.calendar_rsvp(),
                                     ))
-                                    .child(h_flex().child(self.rsvp_segmented_control(&view, cx)))
+                                    .child(self.inspector_answer(&view, cx))
                                     .child(
                                         h_flex().child(
                                             div()
@@ -290,7 +290,7 @@ impl XbabelHubView {
                                         ))
                                         .child(self.hub.calendar_rsvp()),
                                 )
-                                .child(h_flex().child(self.rsvp_segmented_control(&view, cx)))
+                                .child(self.inspector_answer(&view, cx))
                                 .child(Self::pill_button(
                                     "insp-edit",
                                     self.hub.calendar_editor_edit(),
@@ -339,6 +339,21 @@ impl XbabelHubView {
                     self.inspector_details(None, cx).into_any_element()
                 }
             })
+    }
+
+    /// The answer: the RSVP segments, or the note of an **Invitation** that does not name the
+    /// owner (no answer then).
+    fn inspector_answer(&self, view: &EventInspector, cx: &mut Context<Self>) -> AnyElement {
+        match view.invitation_note {
+            Some(note) => div()
+                .text_xs()
+                .text_color(surface_rgba(surface::ObsidianText::Secondary.color()))
+                .child(note)
+                .into_any_element(),
+            None => h_flex()
+                .child(self.rsvp_segmented_control(view, cx))
+                .into_any_element(),
+        }
     }
 
     /// «Zusagen | Vielleicht | Absagen» as the shared segmented control.

@@ -31,6 +31,15 @@ fn inspector_shell_draws_rsvp_through_the_segmented_control() {
 }
 
 #[test]
+fn inspector_shell_draws_the_invitation_note_in_place_of_the_answer() {
+    assert!(calls(INSPECTOR, ".child(self.inspector_answer(&view, cx))"));
+    assert!(calls(
+        INSPECTOR,
+        "match view.invitation_note { Some(note) =>"
+    ));
+}
+
+#[test]
 fn agenda_shell_draws_the_days_the_hub_groups() {
     assert!(calls(GRIDS, "self.hub.calendar_agenda()"));
 }

@@ -421,3 +421,81 @@ fn declining_an_invitation_in_a_google_invitation_calendar_deletes_the_event() {
         "{requests:?}"
     );
 }
+
+/// An **Invitation** that reached the mailbox through an alias: no `ATTENDEE` is the login.
+fn invitation_to_an_alias(source_id: &str) -> UnifiedEvent {
+    UnifiedEvent {
+        attendee_addresses: vec!["team@example.com".into(), "bob@example.com".into()],
+        ..invitation_event(source_id, "https://dav.example.com/inv-1.ics".into())
+    }
+}
+
+#[test]
+fn an_invitation_that_does_not_name_the_owner_says_so_in_the_inspector() {
+    let mut setup = hub_with_invitation_calendar("https://dav.example.com/cal/".into());
+    setup.hub.resolve_interface_language("de");
+    store_and_select(
+        &mut setup.hub,
+        invitation_to_an_alias(&setup.invitation_calendar_id),
+    );
+
+    assert_eq!(
+        setup
+            .hub
+            .event_inspector()
+            .expect("selected")
+            .invitation_note,
+        Some("Diese Einladung nennt dich nicht als Teilnehmer")
+    );
+}
+
+#[test]
+fn an_invitation_that_does_not_name_the_owner_offers_no_answer() {
+    let mut setup = hub_with_invitation_calendar("https://dav.example.com/cal/".into());
+    store_and_select(
+        &mut setup.hub,
+        invitation_to_an_alias(&setup.invitation_calendar_id),
+    );
+
+    assert_eq!(setup.hub.event_inspector().expect("selected").rsvp, vec![]);
+}
+
+#[test]
+fn an_english_hub_says_the_invitation_does_not_name_you() {
+    let mut setup = hub_with_invitation_calendar("https://dav.example.com/cal/".into());
+    setup.hub.resolve_interface_language("en");
+    store_and_select(
+        &mut setup.hub,
+        invitation_to_an_alias(&setup.invitation_calendar_id),
+    );
+
+    assert_eq!(
+        setup
+            .hub
+            .event_inspector()
+            .expect("selected")
+            .invitation_note,
+        Some("This invitation does not name you as an attendee")
+    );
+}
+
+#[test]
+fn an_event_the_owner_organizes_in_the_invitation_calendar_is_no_invitation() {
+    let mut setup = hub_with_invitation_calendar("https://dav.example.com/cal/".into());
+    store_and_select(
+        &mut setup.hub,
+        UnifiedEvent {
+            organizer_address: Some("Owner@example.com".into()),
+            ..invitation_to_an_alias(&setup.invitation_calendar_id)
+        },
+    );
+
+    assert_eq!(
+        setup
+            .hub
+            .event_inspector()
+            .expect("selected")
+            .invitation_note,
+        None
+    );
+}
