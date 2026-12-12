@@ -197,6 +197,8 @@ fn records_from_unified(
                 .iter()
                 .map(|link| link.url.clone())
                 .collect(),
+            organizer_address: event.organizer_address,
+            attendee_addresses: event.attendee_addresses,
         })
         .collect()
 }

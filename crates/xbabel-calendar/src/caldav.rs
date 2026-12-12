@@ -436,6 +436,47 @@ pub fn rsvp_caldav_event(
     Ok(response_etag(&resp))
 }
 
+/// Declines an **Invitation** event on a CalDAV **CalendarSource** by removing it: GETs the stored
+/// event for its ETag, then DELETEs the URL the GET resolved to with `If-Match` on that ETag
+/// (none sent when the server gave none). Kept apart from the **Invitation** cancel path.
+pub fn decline_caldav_event(
+    event_href_url: &str,
+    username: &str,
+    password: &str,
+) -> Result<(), String> {
+    let client = build_client()?;
+    let (resolved_url, resp) = send_webdav_with_redirects(
+        &client,
+        Method::GET,
+        event_href_url,
+        username,
+        password,
+        None,
+        None,
+        "text/calendar; charset=utf-8",
+        "",
+    )?;
+    if !resp.status().is_success() {
+        return Err(format!("CalDAV GET HTTP {}", resp.status().as_u16()));
+    }
+    let stored_etag = response_etag(&resp);
+    let (_, resp) = send_webdav_with_redirects(
+        &client,
+        Method::DELETE,
+        &resolved_url,
+        username,
+        password,
+        None,
+        stored_etag.as_deref().map(|etag| ("If-Match", etag)),
+        "text/calendar; charset=utf-8",
+        "",
+    )?;
+    if !resp.status().is_success() {
+        return Err(format!("CalDAV DELETE HTTP {}", resp.status().as_u16()));
+    }
+    Ok(())
+}
+
 /// What a create-only PUT of a CalDAV object did.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum CalDavCreate {

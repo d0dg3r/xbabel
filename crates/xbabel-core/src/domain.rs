@@ -1356,6 +1356,12 @@ pub struct UnifiedEvent {
     #[serde(default)]
     pub etag: Option<String>,
     pub meeting_links: Vec<MeetingLink>,
+    /// `ORGANIZER` address (without `mailto:`) of the first stored copy that names one.
+    #[serde(default)]
+    pub organizer_address: Option<String>,
+    /// Every `ATTENDEE` address (without `mailto:`) of the stored copies, each once.
+    #[serde(default)]
+    pub attendee_addresses: Vec<String>,
 }
 
 /// Kind of Babelfish **DraftProposal** (chat reply or calendar create/update).

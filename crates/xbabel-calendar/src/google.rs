@@ -565,6 +565,17 @@ pub fn fetch_google_events(
             remote_href: Some(format!("{}/events/{}", base, event_id)),
             etag: item["etag"].as_str().map(ToOwned::to_owned),
             raw_urls,
+            organizer_address: item["organizer"]["email"].as_str().map(ToOwned::to_owned),
+            attendee_addresses: item["attendees"]
+                .as_array()
+                .map(|attendees| {
+                    attendees
+                        .iter()
+                        .filter_map(|attendee| attendee["email"].as_str())
+                        .map(ToOwned::to_owned)
+                        .collect()
+                })
+                .unwrap_or_default(),
         });
     }
     Ok(records)

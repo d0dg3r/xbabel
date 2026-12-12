@@ -512,6 +512,7 @@ mod hub_call_devices;
 mod hub_sync;
 mod hub_text_size;
 mod interface_language;
+mod invitation_answer;
 mod invitations;
 mod jitsi_meeting;
 pub use jitsi_meeting::{JitsiJoinPrompt, JitsiJoinWait, jitsi_hub_account_id};

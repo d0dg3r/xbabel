@@ -258,3 +258,53 @@ fn the_rsvp_status_is_none_when_no_attendee_is_the_owner() {
 
     assert_eq!(records[0].rsvp_status, None);
 }
+
+const ORGANIZED: &str = "BEGIN:VCALENDAR\r\n\
+BEGIN:VEVENT\r\n\
+UID:planning@example.com\r\n\
+SUMMARY:Planung\r\n\
+DTSTART:20261215T090000Z\r\n\
+DTEND:20261215T093000Z\r\n\
+ORGANIZER;CN=Ada;SENT-BY=\"mailto:assistant@example.com\":MAILTO:Organizer@example.com\r\n\
+ATTENDEE;PARTSTAT=ACCEPTED:mailto:bob@example.com\r\n\
+ATTENDEE;CN=Owner;PARTSTAT=NEEDS-ACTION:mailto:Owner@example.com\r\n\
+BEGIN:VALARM\r\n\
+ACTION:EMAIL\r\n\
+ATTENDEE:mailto:alarm@example.com\r\n\
+END:VALARM\r\n\
+END:VEVENT\r\n\
+END:VCALENDAR\r\n";
+
+fn parse_organized() -> Vec<xbabel_calendar::SourceEventRecord> {
+    parse_ics_events(
+        ORGANIZED,
+        &AccountId("nextcloud".into()),
+        "src-nc",
+        CalendarSourceKind::CalDav,
+        false,
+        None,
+        None,
+        None,
+        1_790_000_000,
+        1_800_000_000,
+    )
+}
+
+#[test]
+fn a_parsed_event_carries_its_organizer_address_without_mailto() {
+    assert_eq!(
+        parse_organized()[0].organizer_address.as_deref(),
+        Some("Organizer@example.com")
+    );
+}
+
+#[test]
+fn a_parsed_event_lists_its_attendee_addresses_but_not_an_email_alarm_recipient() {
+    assert_eq!(
+        parse_organized()[0].attendee_addresses,
+        vec![
+            "bob@example.com".to_string(),
+            "Owner@example.com".to_string()
+        ]
+    );
+}

@@ -7,7 +7,8 @@ use crate::{SqliteHubStore, StoreError};
 /// The event columns after `search_key`, in table order.
 const EVENT_COLUMNS: &str = "id, ical_uid, title, start_epoch_secs, end_epoch_secs,
     source_accounts_json, meeting_links_json, all_day_date, all_day_end_date, description,
-    location, source_ids_json, read_only, rsvp_status_json, remote_href, etag";
+    location, source_ids_json, read_only, rsvp_status_json, remote_href, etag,
+    organizer_address, attendee_addresses_json";
 
 fn create_event_table(name: &str) -> String {
     format!(
@@ -28,7 +29,9 @@ fn create_event_table(name: &str) -> String {
             read_only INTEGER NOT NULL DEFAULT 0,
             rsvp_status_json TEXT,
             remote_href TEXT,
-            etag TEXT
+            etag TEXT,
+            organizer_address TEXT,
+            attendee_addresses_json TEXT NOT NULL DEFAULT '[]'
         );"
     )
 }

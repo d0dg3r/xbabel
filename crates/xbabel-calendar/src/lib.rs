@@ -34,6 +34,10 @@ pub struct SourceEventRecord {
     pub remote_href: Option<String>,
     pub etag: Option<String>,
     pub raw_urls: Vec<String>,
+    /// `ORGANIZER` address of the stored event, without `mailto:`.
+    pub organizer_address: Option<String>,
+    /// Every `ATTENDEE` address of the stored event, without `mailto:`.
+    pub attendee_addresses: Vec<String>,
 }
 
 impl Default for SourceEventRecord {
@@ -56,6 +60,8 @@ impl Default for SourceEventRecord {
             remote_href: None,
             etag: None,
             raw_urls: Vec::new(),
+            organizer_address: None,
+            attendee_addresses: Vec::new(),
         }
     }
 }
@@ -116,6 +122,18 @@ pub fn merge_calendar_events(records: Vec<SourceEventRecord>) -> Vec<UnifiedEven
                     target.remote_href = record.remote_href;
                     target.etag = record.etag;
                 }
+                if target.organizer_address.is_none() {
+                    target.organizer_address = record.organizer_address;
+                }
+                for address in record.attendee_addresses {
+                    if !target
+                        .attendee_addresses
+                        .iter()
+                        .any(|known| known.eq_ignore_ascii_case(&address))
+                    {
+                        target.attendee_addresses.push(address);
+                    }
+                }
                 for link in detected_links {
                     let norm = normalize_join_url(&link.url);
                     let already_present = target
@@ -148,6 +166,8 @@ pub fn merge_calendar_events(records: Vec<SourceEventRecord>) -> Vec<UnifiedEven
                 remote_href: record.remote_href,
                 etag: record.etag,
                 meeting_links: detected_links,
+                organizer_address: record.organizer_address,
+                attendee_addresses: record.attendee_addresses,
             }),
         }
     }
@@ -256,6 +276,46 @@ mod tests {
         assert_eq!(
             unified[0].meeting_links[0].platform,
             MeetingPlatform::GoogleMeet
+        );
+    }
+
+    fn invitation_copies() -> Vec<SourceEventRecord> {
+        vec![
+            SourceEventRecord {
+                source_id: "org-1".into(),
+                source_calendar_id: "src-org".into(),
+                account_id: AccountId("caldav:org:1".into()),
+                ical_uid: Some("plan@example.com".into()),
+                title: "Planung".into(),
+                start_epoch_secs: 1_797_325_200,
+                end_epoch_secs: 1_797_327_000,
+                attendee_addresses: vec!["bob@example.com".into()],
+                ..SourceEventRecord::default()
+            },
+            SourceEventRecord {
+                source_id: "inv-1".into(),
+                source_calendar_id: "src-inv".into(),
+                account_id: AccountId("caldav:personal:2".into()),
+                ical_uid: Some("plan@example.com".into()),
+                title: "Planung".into(),
+                start_epoch_secs: 1_797_325_200,
+                end_epoch_secs: 1_797_327_000,
+                organizer_address: Some("organizer@example.com".into()),
+                attendee_addresses: vec!["Bob@example.com".into(), "owner@example.com".into()],
+                ..SourceEventRecord::default()
+            },
+        ]
+    }
+
+    #[test]
+    fn a_merged_event_lists_the_attendee_addresses_of_every_copy_once() {
+        let unified = merge_calendar_events(invitation_copies());
+        assert_eq!(
+            unified[0].attendee_addresses,
+            vec![
+                "bob@example.com".to_string(),
+                "owner@example.com".to_string()
+            ]
         );
     }
 }

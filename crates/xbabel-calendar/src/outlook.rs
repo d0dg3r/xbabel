@@ -165,6 +165,8 @@ pub fn fetch_outlook_calendar_view(
             remote_href: Some(format!("{cal_root}/events/{event_id}")),
             etag: item["changeKey"].as_str().map(ToOwned::to_owned),
             raw_urls,
+            organizer_address: None,
+            attendee_addresses: Vec::new(),
         });
     }
     Ok(records)

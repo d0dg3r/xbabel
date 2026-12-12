@@ -247,3 +247,74 @@ fn syncs_enabled_sources_into_event_cache_skips_disabled_and_guards_read_only() 
     .expect_err("ics rsvp must fail");
     assert!(rsvp_err.to_lowercase().contains("read-only"));
 }
+
+/// One ICS feed source served once from a local socket with `body`.
+fn feed_source_serving(body: &'static str) -> (CalendarSourceConfig, std::thread::JoinHandle<()>) {
+    let listener = TcpListener::bind("127.0.0.1:0").expect("bind mock");
+    let addr = listener.local_addr().expect("local addr");
+    let handle = std::thread::spawn(move || {
+        let (mut stream, _) = listener.accept().expect("accept");
+        let mut buf = [0u8; 1024];
+        let _ = stream.read(&mut buf);
+        let resp = format!(
+            "HTTP/1.1 200 OK\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{body}",
+            body.len()
+        );
+        let _ = stream.write_all(resp.as_bytes());
+    });
+    let source = CalendarSourceConfig {
+        id: "src-ics".into(),
+        account_id: AccountId("acc-feed".into()),
+        kind: CalendarSourceKind::IcsFeed,
+        context: ContextKind::Personal,
+        name: "Feed".into(),
+        color_hex: "#2DD4BF".into(),
+        enabled: true,
+        writable: false,
+        url: format!("http://{addr}/feed.ics"),
+        username: None,
+    };
+    (source, handle)
+}
+
+const INVITED_FEED: &str = "BEGIN:VCALENDAR\r\nVERSION:2.0\r\nBEGIN:VEVENT\r\nUID:plan@example.com\r\nSUMMARY:Planung\r\nDTSTART:20261215T090000Z\r\nDTEND:20261215T093000Z\r\nORGANIZER:mailto:organizer@example.com\r\nATTENDEE:mailto:owner@example.com\r\nEND:VEVENT\r\nEND:VCALENDAR\r\n";
+
+#[test]
+fn a_fetched_event_keeps_its_attendee_addresses_through_the_sync() {
+    let (source, handle) = feed_source_serving(INVITED_FEED);
+    let now = Utc
+        .with_ymd_and_hms(2026, 12, 12, 8, 0, 0)
+        .unwrap()
+        .timestamp();
+    let fetched = xbabel_calendar::sync::fetch_all_enabled_sources(
+        &[source],
+        &InMemorySecretStore::default(),
+        now,
+    );
+    handle.join().expect("mock join");
+
+    assert_eq!(
+        fetched.events[0].attendee_addresses,
+        vec!["owner@example.com".to_string()]
+    );
+}
+
+#[test]
+fn a_fetched_event_keeps_its_organizer_address_through_the_sync() {
+    let (source, handle) = feed_source_serving(INVITED_FEED);
+    let now = Utc
+        .with_ymd_and_hms(2026, 12, 12, 8, 0, 0)
+        .unwrap()
+        .timestamp();
+    let fetched = xbabel_calendar::sync::fetch_all_enabled_sources(
+        &[source],
+        &InMemorySecretStore::default(),
+        now,
+    );
+    handle.join().expect("mock join");
+
+    assert_eq!(
+        fetched.events[0].organizer_address.as_deref(),
+        Some("organizer@example.com")
+    );
+}

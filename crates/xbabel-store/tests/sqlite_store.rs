@@ -318,3 +318,35 @@ fn cache_from_before_account_keys_takes_the_same_id_for_a_second_account() {
 
     assert_eq!(store.list_conversations().expect("list").len(), 2);
 }
+
+#[test]
+fn a_stored_event_keeps_its_organizer_and_attendee_addresses() {
+    let mut store = SqliteHubStore::open_in_memory().expect("open in-memory sqlite store");
+    let invited = UnifiedEvent {
+        id: "ev-inv".into(),
+        title: "Planung".into(),
+        start_epoch_secs: 1_797_325_200,
+        end_epoch_secs: 1_797_327_000,
+        organizer_address: Some("organizer@example.com".into()),
+        attendee_addresses: vec!["owner@example.com".into(), "bob@example.com".into()],
+        ..UnifiedEvent::default()
+    };
+    store.upsert_unified_event(&invited).expect("upsert");
+
+    let stored = store
+        .list_events_in_range(1_797_000_000, 1_798_000_000)
+        .expect("list events");
+    assert_eq!(
+        (
+            stored[0].organizer_address.as_deref(),
+            stored[0].attendee_addresses.clone()
+        ),
+        (
+            Some("organizer@example.com"),
+            vec![
+                "owner@example.com".to_string(),
+                "bob@example.com".to_string()
+            ]
+        )
+    );
+}
