@@ -40,6 +40,14 @@ fn inspector_shell_draws_the_invitation_note_in_place_of_the_answer() {
 }
 
 #[test]
+fn inspector_shell_draws_the_failed_reply_under_the_answer() {
+    assert!(calls(
+        INSPECTOR,
+        "if let Some(error) = view.reply_error.clone() {"
+    ));
+}
+
+#[test]
 fn agenda_shell_draws_the_days_the_hub_groups() {
     assert!(calls(GRIDS, "self.hub.calendar_agenda()"));
 }

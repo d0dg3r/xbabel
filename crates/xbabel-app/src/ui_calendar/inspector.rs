@@ -342,8 +342,31 @@ impl XbabelHubView {
     }
 
     /// The answer: the RSVP segments, or the note of an **Invitation** that does not name the
-    /// owner (no answer then).
+    /// owner (no answer then). A reply to the organizer that failed shows beneath.
     fn inspector_answer(&self, view: &EventInspector, cx: &mut Context<Self>) -> AnyElement {
+        let answer = self.inspector_answer_control(view, cx);
+        if let Some(error) = view.reply_error.clone() {
+            return v_flex()
+                .gap_1()
+                .child(answer)
+                .child(
+                    div()
+                        .text_xs()
+                        .text_color(surface_rgba(
+                            surface::status(surface::StatusRole::Error).color,
+                        ))
+                        .child(error),
+                )
+                .into_any_element();
+        }
+        answer
+    }
+
+    fn inspector_answer_control(
+        &self,
+        view: &EventInspector,
+        cx: &mut Context<Self>,
+    ) -> AnyElement {
         match view.invitation_note {
             Some(note) => div()
                 .text_xs()

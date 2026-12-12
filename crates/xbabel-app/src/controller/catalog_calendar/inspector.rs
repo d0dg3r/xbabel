@@ -32,6 +32,9 @@ pub struct EventInspector {
     /// «Diese Einladung nennt dich nicht als Teilnehmer» for an **Invitation** event without an
     /// `ATTENDEE` that is the IMAP login; `None` otherwise.
     pub invitation_note: Option<&'static str>,
+    /// «Antwort an den Organisator nicht gesendet: …» when the reply to the organizer of an
+    /// **Invitation** event failed; the answer in the calendar stays.
+    pub reply_error: Option<String>,
 }
 
 impl HubController {
@@ -69,6 +72,7 @@ impl HubController {
             sources,
             rsvp,
             invitation_note,
+            reply_error: self.invitation_reply_error(event),
             read_only_badge: event
                 .read_only
                 .then(|| self.phrase("Nur lesen", "Read only")),

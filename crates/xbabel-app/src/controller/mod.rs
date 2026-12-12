@@ -433,6 +433,10 @@ pub struct HubController {
     teams_session_probe: Option<Box<dyn session_lifecycle::TeamsSessionStatusProbe>>,
     teams_probe_status: HashMap<AccountId, session_lifecycle::TeamsProbeStatus>,
     live_teams_bridge: Option<Box<dyn session_lifecycle::LiveTeamsBridge>>,
+    /// Sends the reply to an **Invitation**'s organizer (SMTP; a recording fake in tests).
+    invitation_reply_sender: Box<dyn xbabel_mail::InvitationReplySender>,
+    /// Why the reply to an **Invitation** event's organizer was not sent, per event id.
+    invitation_reply_errors: HashMap<String, String>,
     #[cfg_attr(not(test), allow(dead_code))]
     live_teams_rx: Option<tokio::sync::mpsc::UnboundedReceiver<session_lifecycle::LiveTeamsEvent>>,
     teams_msal_persisted: HashSet<AccountId>,
@@ -789,6 +793,11 @@ impl HubController {
             teams_session_probe: None,
             teams_probe_status: HashMap::new(),
             live_teams_bridge: None,
+            #[cfg(not(test))]
+            invitation_reply_sender: Box::new(xbabel_mail::LiveSmtpSender::default()),
+            #[cfg(test)]
+            invitation_reply_sender: Box::new(xbabel_mail::FakeReplySender::default()),
+            invitation_reply_errors: HashMap::new(),
             live_teams_rx: None,
             teams_msal_persisted: HashSet::new(),
             teams_spa_reauth: HashSet::new(),

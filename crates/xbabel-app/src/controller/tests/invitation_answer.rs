@@ -25,15 +25,15 @@ END:VEVENT\r\n\
 END:VCALENDAR\r\n";
 
 /// One request the CalDAV mock saw.
-struct Seen {
+pub(super) struct Seen {
     request_line: String,
     if_match: Option<String>,
-    body: String,
+    pub(super) body: String,
 }
 
 /// A CalDAV server: GET answers `STORED_INVITATION` with ETag `"etag-1"`, PUT and DELETE
 /// answer `204`. Every request is reported.
-fn spawn_caldav() -> (String, mpsc::Receiver<Seen>) {
+pub(super) fn spawn_caldav() -> (String, mpsc::Receiver<Seen>) {
     let listener = TcpListener::bind("127.0.0.1:0").expect("bind caldav mock");
     let base = format!("http://{}", listener.local_addr().expect("addr"));
     let (sender, seen) = mpsc::channel();
@@ -94,15 +94,15 @@ fn spawn_caldav() -> (String, mpsc::Receiver<Seen>) {
     (base, seen)
 }
 
-struct InvitationHub {
-    hub: HubController,
-    invitation_calendar_id: String,
+pub(super) struct InvitationHub {
+    pub(super) hub: HubController,
+    pub(super) invitation_calendar_id: String,
 }
 
 /// A Hub with the IMAP **MailSource** owner@example.com whose **InvitationCalendar** is the
 /// Nextcloud calendar «Einladungen» at `calendar_url`. The CalDAV login is `joe`, not the
 /// mail address.
-fn hub_with_invitation_calendar(calendar_url: String) -> InvitationHub {
+pub(super) fn hub_with_invitation_calendar(calendar_url: String) -> InvitationHub {
     let store = SqliteHubStore::open_in_memory().expect("store");
     let mut hub = HubController::boot_with_secrets(
         HubConfig::default(),
@@ -145,7 +145,7 @@ fn hub_with_invitation_calendar(calendar_url: String) -> InvitationHub {
 }
 
 /// The **Invitation** event as the calendar fetch of the **InvitationCalendar** stores it.
-fn invitation_event(source_id: &str, remote_href: String) -> UnifiedEvent {
+pub(super) fn invitation_event(source_id: &str, remote_href: String) -> UnifiedEvent {
     UnifiedEvent {
         id: "ev-inv-1".into(),
         ical_uid: Some("inv-1@example.com".into()),
@@ -162,13 +162,13 @@ fn invitation_event(source_id: &str, remote_href: String) -> UnifiedEvent {
 }
 
 /// Stores `event` as a sync would and selects it in the inspector.
-fn store_and_select(hub: &mut HubController, event: UnifiedEvent) {
+pub(super) fn store_and_select(hub: &mut HubController, event: UnifiedEvent) {
     hub.store.upsert_unified_event(&event).expect("store event");
     hub.refresh_from_store().expect("refresh");
     hub.select_event(&event.id);
 }
 
-fn next_request(seen: &mpsc::Receiver<Seen>) -> Seen {
+pub(super) fn next_request(seen: &mpsc::Receiver<Seen>) -> Seen {
     seen.recv_timeout(Duration::from_secs(5))
         .expect("a CalDAV request")
 }

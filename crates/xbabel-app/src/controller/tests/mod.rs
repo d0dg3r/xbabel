@@ -836,6 +836,7 @@ mod hub_3;
 mod hub_4;
 mod hub_sync;
 mod invitation_answer;
+mod invitation_reply;
 mod invitation_settings;
 mod invitation_shell;
 mod invitation_updates;

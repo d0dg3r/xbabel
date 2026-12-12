@@ -245,6 +245,7 @@ impl HubController {
                     imap_port: None,
                     invitation_calendar_id: None,
                     invitation_scan: None,
+                    smtp_host: None,
                 });
                 source_id
             }
@@ -278,6 +279,7 @@ impl HubController {
                     imap_port: None,
                     invitation_calendar_id: None,
                     invitation_scan: None,
+                    smtp_host: None,
                 });
                 source_id
             }

@@ -7,6 +7,9 @@ pub mod imap_calendar_parts;
 pub mod imap_mail;
 pub mod invitation_mime;
 pub mod invitations;
+pub mod reply_mail;
+pub mod reply_sender;
+pub mod smtp_reply;
 pub mod sync;
 
 pub use carddav::{
@@ -31,6 +34,12 @@ pub use imap_mail::{
 };
 pub use invitation_mime::calendar_text_from_mime;
 pub use invitations::{InvitationScan, InvitationScanOutcome, run_invitation_scans};
+pub use reply_mail::{MimeStamp, ReplyMail, reply_mime};
+pub use reply_sender::{
+    FakeReplySender, InvitationReply, InvitationReplySender, LiveSmtpSender, SUBMISSION_PORT,
+    SentReply,
+};
+pub use smtp_reply::{SmtpLogin, SmtpServer, send_reply_mail};
 pub use sync::{
     FetchedAddressBook, FetchedMailbox, FetchedPersonMail, MailSyncError, MailSyncReport,
     fetch_person_mail, ingest_person_mail, live_source_ids, sync_address_book_sources,

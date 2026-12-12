@@ -42,6 +42,7 @@ impl XbabelHubView {
     /// Runs at the start of every `render`.
     pub(crate) fn before_frame(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         self.schedule_account_label_sync(window, cx);
+        self.schedule_smtp_host_sync(window, cx);
         self.schedule_list_filter_sync(window, cx);
         let Some((started, period)) = frame_probe() else {
             return;

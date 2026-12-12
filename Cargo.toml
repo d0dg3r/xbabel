@@ -67,6 +67,9 @@ uuid = { version = "1", features = ["v4"] }
 imap = { version = "2.4.1", default-features = true }
 imap-proto = "0.10"
 native-tls = "0.2"
+# SMTP for iTIP replies; native-tls like the IMAP client, blocking like the rest of xbabel-mail.
+lettre = { version = "0.11", default-features = false, features = ["smtp-transport", "builder", "native-tls"] }
+rcgen = "0.14"
 matrix-sdk = { version = "0.20", default-features = false, features = ["e2e-encryption", "sqlite", "rustls-aws-lc-rs"] }
 tokio = { version = "1", features = ["rt-multi-thread", "macros", "net", "time", "io-util", "sync", "process"] }
 

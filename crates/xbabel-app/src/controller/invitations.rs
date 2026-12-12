@@ -3,7 +3,7 @@
 //! (`xbabel_mail::run_invitation_scans`); nothing here touches the network.
 
 use super::*;
-use xbabel_core::MailSourceKind;
+use xbabel_core::{MailSourceConfig, MailSourceKind};
 use xbabel_mail::{InvitationScan, InvitationScanOutcome, InvitationScanStart};
 
 /// «Einladungen eintragen in» for one IMAP **MailSource** on its **Account** card.
@@ -19,6 +19,10 @@ pub struct SettingsInvitationCalendarCard {
     pub selected_source_id: Option<String>,
     /// The **CalendarSource**s that can be the **InvitationCalendar**.
     pub choices: Vec<SettingsInvitationCalendarChoice>,
+    /// «Antworten auf Einladungen senden über» in the active **InterfaceLanguage**.
+    pub smtp_host_label: String,
+    /// The SMTP server for the replies to **Invitation**s: the saved one, else the IMAP host.
+    pub smtp_host: String,
 }
 
 /// One **CalendarSource** offered as **InvitationCalendar**, with its **Account** label.
@@ -73,6 +77,8 @@ impl HubController {
                     enabled: source.invitation_calendar_id.is_some(),
                     selected_source_id: source.invitation_calendar_id.clone().or(offered),
                     choices: choices.clone(),
+                    smtp_host_label: self.settings_invitation_smtp_host_label().to_string(),
+                    smtp_host: smtp_host(source).to_string(),
                 }
             })
             .collect()
@@ -110,6 +116,25 @@ impl HubController {
             source.invitation_scan = None;
         }
         source.invitation_calendar_id = calendar_source_id;
+        self.persist_config()
+    }
+
+    /// Saves the SMTP server for the replies of an IMAP **MailSource**.
+    pub fn set_mail_smtp_host(
+        &mut self,
+        mail_source_id: &str,
+        host: &str,
+    ) -> Result<(), StoreError> {
+        let unknown = self.settings_unknown_source(mail_source_id);
+        let source = self
+            .config
+            .mail_sources
+            .iter_mut()
+            .find(|source| source.id == mail_source_id && source.kind == MailSourceKind::Imap)
+            .ok_or_else(|| StoreError::new(unknown))?;
+        // Blank: the IMAP host again.
+        let host = host.trim();
+        source.smtp_host = (!host.is_empty()).then(|| host.to_string());
         self.persist_config()
     }
 
@@ -196,4 +221,13 @@ fn is_invitation_calendar(calendar: &CalendarSourceConfig) -> bool {
             calendar.kind,
             CalendarSourceKind::CalDav | CalendarSourceKind::GoogleCalendar
         )
+}
+
+/// The SMTP server for the replies of an IMAP **MailSource**: the saved one, else its IMAP host.
+pub(super) fn smtp_host(source: &MailSourceConfig) -> &str {
+    source
+        .smtp_host
+        .as_deref()
+        .unwrap_or(source.url.as_str())
+        .trim()
 }

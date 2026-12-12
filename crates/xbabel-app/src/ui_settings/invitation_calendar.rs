@@ -1,8 +1,38 @@
 //! «Einladungen eintragen in» on the IMAP mail **Account** card: a switch and the calendars
 //! that can be the **InvitationCalendar**. The Hub hands every line and the selection; a click
 //! saves the choice through the Hub and starts a sync, so the 30-day search runs at once.
+//! Beneath, the SMTP server for the replies to **Invitation**s: one text field, bound to the
+//! IMAP **MailSource** of the **Account** shown, saved on Enter or when it loses focus.
 
 use super::*;
+
+/// The SMTP host field of the IMAP mail **Account** card.
+pub(crate) struct SmtpHostField {
+    pub(crate) input: Entity<InputState>,
+    /// The IMAP **MailSource** whose host the field shows.
+    bound: Option<String>,
+    _sub: Subscription,
+}
+
+impl SmtpHostField {
+    pub(crate) fn new(window: &mut Window, cx: &mut Context<XbabelHubView>) -> Self {
+        let input = cx.new(|cx| InputState::new(window, cx));
+        let _sub = cx.subscribe_in(
+            &input,
+            window,
+            |this: &mut XbabelHubView, _, event: &InputEvent, window, cx| {
+                if matches!(event, InputEvent::PressEnter { .. } | InputEvent::Blur) {
+                    this.commit_smtp_host_field(window, cx);
+                }
+            },
+        );
+        Self {
+            input,
+            bound: None,
+            _sub,
+        }
+    }
+}
 
 impl XbabelHubView {
     pub(super) fn render_invitation_calendar_cards(
@@ -62,6 +92,11 @@ impl XbabelHubView {
                         cx,
                     )
                 });
+                let smtp_host = if self.smtp_host_field.bound.as_deref() == Some(&mail_source_id) {
+                    Input::new(&self.smtp_host_field.input).into_any_element()
+                } else {
+                    div().child(card.smtp_host.clone()).into_any_element()
+                };
                 v_flex()
                     .id(("settings-invitation-calendar", card_index))
                     .gap_2()
@@ -80,6 +115,15 @@ impl XbabelHubView {
                             .child(switch),
                     )
                     .child(h_flex().flex_wrap().gap_2().children(choices))
+                    .child(
+                        div()
+                            .font_family(body.family)
+                            .font_weight(FontWeight(f32::from(body.weight)))
+                            .text_size(px(f32::from(body.size_px)))
+                            .text_color(Self::settings_rgba(body.color))
+                            .child(card.smtp_host_label.clone()),
+                    )
+                    .child(smtp_host)
                     .into_any_element()
             })
             .collect()
@@ -106,6 +150,58 @@ impl XbabelHubView {
                 ));
             }
         }
+        cx.notify();
+    }
+
+    /// The IMAP **MailSource** the shown **Account** draws first, and its SMTP host.
+    fn shown_smtp_host(&self) -> Option<(String, String)> {
+        let detail = self.hub.settings_account_detail()?;
+        self.hub
+            .settings_invitation_calendar_cards(&detail.account_id)
+            .into_iter()
+            .next()
+            .map(|card| (card.mail_source_id, card.smtp_host))
+    }
+
+    /// Before a frame: when the shown **Account** has another IMAP **MailSource** than the field
+    /// holds, fill the field with its SMTP host on the next frame.
+    pub(crate) fn schedule_smtp_host_sync(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        let shown = self
+            .shown_smtp_host()
+            .map(|(mail_source_id, _)| mail_source_id);
+        if shown.is_some() && shown != self.smtp_host_field.bound {
+            cx.on_next_frame(window, |this: &mut Self, window, cx| {
+                this.sync_smtp_host_field(window, cx);
+                cx.notify();
+            });
+        }
+    }
+
+    fn sync_smtp_host_field(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        let Some((mail_source_id, host)) = self.shown_smtp_host() else {
+            return;
+        };
+        self.smtp_host_field.bound = Some(mail_source_id);
+        self.smtp_host_field.input.update(cx, |input, cx| {
+            input.set_value(host, window, cx);
+        });
+    }
+
+    /// Saves the typed SMTP host through the Hub and shows what the Hub kept (blank: the IMAP
+    /// host again).
+    fn commit_smtp_host_field(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        let Some(mail_source_id) = self.smtp_host_field.bound.clone() else {
+            return;
+        };
+        let typed = self.smtp_host_field.input.read(cx).value().to_string();
+        if let Err(err) = self.hub.set_mail_smtp_host(&mail_source_id, &typed) {
+            self.onboarding_status = Some(onboarding_notice(
+                self.hub.visible_failure(&err.to_string()),
+                true,
+            ));
+        }
+        self.smtp_host_field.bound = None;
+        self.sync_smtp_host_field(window, cx);
         cx.notify();
     }
 }

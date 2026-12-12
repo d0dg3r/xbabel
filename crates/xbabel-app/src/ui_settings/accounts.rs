@@ -150,6 +150,26 @@ impl XbabelHubView {
         list
     }
 
+    /// The **Account** label field of the card, saved on Enter or when it loses focus.
+    pub(crate) fn account_label_field(
+        window: &mut Window,
+        cx: &mut Context<Self>,
+        hub: &HubController,
+    ) -> (Entity<InputState>, Subscription) {
+        let input =
+            cx.new(|cx| InputState::new(window, cx).placeholder(hub.settings_name_placeholder()));
+        let sub = cx.subscribe_in(
+            &input,
+            window,
+            |this: &mut Self, _, event: &InputEvent, window, cx| {
+                if matches!(event, InputEvent::PressEnter { .. } | InputEvent::Blur) {
+                    this.commit_account_label_field(window, cx);
+                }
+            },
+        );
+        (input, sub)
+    }
+
     pub(crate) fn commit_account_label_field(
         &mut self,
         window: &mut Window,

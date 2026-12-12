@@ -312,6 +312,7 @@ active_end_hour = 18
                 imap_port: Some(993),
                 invitation_calendar_id: None,
                 invitation_scan: None,
+                smtp_host: None,
             }],
             ..HubConfig::default()
         };

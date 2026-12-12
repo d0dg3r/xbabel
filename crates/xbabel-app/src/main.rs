@@ -135,6 +135,7 @@ struct XbabelHubView {
     sync_time_zone_input: Entity<InputState>,
     _sync_time_zone_sub: Subscription,
     news_feeds_ui: ui_settings::NewsFeedsUiState,
+    smtp_host_field: ui_settings::SmtpHostField,
     hub_backup_name_input: Entity<InputState>,
     hub_backup_passphrase_input: Entity<InputState>,
     hub_backup_passphrase_again_input: Entity<InputState>,
@@ -440,22 +441,12 @@ impl XbabelHubView {
                 }
             },
         );
-        let account_label_input =
-            cx.new(|cx| InputState::new(window, cx).placeholder(hub.settings_name_placeholder()));
         let reauth_secret_input = cx
             .new(|cx| InputState::new(window, cx).placeholder(hub.settings_password_placeholder()));
         let jitsi_password_input =
             cx.new(|cx| InputState::new(window, cx).placeholder(hub.jitsi_password_placeholder()));
         jitsi_password_input.update(cx, |input, cx| input.toggle_masked(window, cx));
-        let _account_label_sub = cx.subscribe_in(
-            &account_label_input,
-            window,
-            |this: &mut Self, _, event: &InputEvent, window, cx| {
-                if matches!(event, InputEvent::PressEnter { .. } | InputEvent::Blur) {
-                    this.commit_account_label_field(window, cx);
-                }
-            },
-        );
+        let (account_label_input, _account_label_sub) = Self::account_label_field(window, cx, &hub);
         let window_focused = window.is_window_active();
         let window_activation = cx.observe_window_activation(window, |view, window, _cx| {
             view.window_focused = window.is_window_active();
@@ -493,6 +484,7 @@ impl XbabelHubView {
             sync_time_zone_input,
             _sync_time_zone_sub,
             news_feeds_ui,
+            smtp_host_field: ui_settings::SmtpHostField::new(window, cx),
             hub_backup_name_input,
             hub_backup_passphrase_input,
             hub_backup_passphrase_again_input,
@@ -1129,6 +1121,7 @@ impl XbabelHubView {
             &self.hub_backup_path_input,
             &self.hub_backup_import_passphrase_input,
             &self.account_label_input,
+            &self.smtp_host_field.input,
             &self.reauth_secret_input,
             &self.jitsi_password_input,
             &self.palette_input,
