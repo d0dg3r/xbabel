@@ -40,6 +40,8 @@ fn imap_source(id: &str, name: &str) -> MailSourceConfig {
         url: "imap.example.com".into(),
         username: Some("joe@example.com".into()),
         imap_port: Some(993),
+        invitation_calendar_id: None,
+        invitation_scan: None,
     }
 }
 
@@ -89,6 +91,7 @@ fn the_fetch_returns_entries_messages_and_errors_without_an_index() {
     let mailbox = FakeImapMailbox {
         messages: vec![mail_from_ada()],
         bodies: Default::default(),
+        calendar_mails: Vec::new(),
     };
 
     let fetched = fetch_person_mail(

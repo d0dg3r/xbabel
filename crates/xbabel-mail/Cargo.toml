@@ -6,11 +6,13 @@ license.workspace = true
 publish.workspace = true
 
 [dependencies]
+base64 = { workspace = true }
 xbabel-core = { workspace = true }
 xbabel-calendar = { workspace = true }
 xbabel-store = { workspace = true }
 chrono = { workspace = true }
 imap = { workspace = true }
+imap-proto = { workspace = true }
 native-tls = { workspace = true }
 reqwest = { workspace = true }
 serde = { workspace = true }

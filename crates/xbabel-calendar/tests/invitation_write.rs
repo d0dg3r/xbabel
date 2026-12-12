@@ -1,0 +1,304 @@
+//! An **Invitation** written into its **InvitationCalendar** (account-calendars 06).
+
+use std::io::{Read, Write};
+use std::net::TcpListener;
+use std::sync::mpsc;
+
+use serde_json::json;
+use xbabel_calendar::google::{GoogleOAuthSecret, google_calendar_source_url, google_secret_key};
+use xbabel_calendar::ics::parse_invitation;
+use xbabel_calendar::invitation_write::{invitation_calendar_object, write_invitation_to_source};
+use xbabel_calendar::sync::caldav_secret_key;
+use xbabel_core::{
+    AccountId, CalendarSourceConfig, CalendarSourceKind, ContextKind, InMemorySecretStore,
+    SecretStore,
+};
+
+/// One HTTP request as the mock saw it.
+struct SeenRequest {
+    head: String,
+    body: String,
+}
+
+/// Answers each of `answers` (status line, extra headers, body) to one request, in order, and
+/// hands every request it saw to the returned receiver.
+fn spawn_http(
+    answers: Vec<(&'static str, &'static str, String)>,
+) -> (String, mpsc::Receiver<SeenRequest>) {
+    let listener = TcpListener::bind("127.0.0.1:0").expect("bind mock");
+    let base = format!("http://{}", listener.local_addr().expect("addr"));
+    let (sender, seen) = mpsc::channel();
+    std::thread::spawn(move || {
+        for (status, headers, body) in answers {
+            let (mut stream, _) = listener.accept().expect("accept");
+            let mut raw = Vec::new();
+            let mut chunk = [0u8; 4096];
+            let head_end = loop {
+                let n = stream.read(&mut chunk).unwrap_or(0);
+                raw.extend_from_slice(&chunk[..n]);
+                if let Some(at) = raw.windows(4).position(|w| w == b"\r\n\r\n") {
+                    break at;
+                }
+                if n == 0 {
+                    break raw.len();
+                }
+            };
+            let head = String::from_utf8_lossy(&raw[..head_end]).to_string();
+            let length = head
+                .lines()
+                .find_map(|line| {
+                    let (name, value) = line.split_once(':')?;
+                    name.eq_ignore_ascii_case("content-length")
+                        .then(|| value.trim().parse::<usize>().ok())?
+                })
+                .unwrap_or(0);
+            while raw.len() < head_end + 4 + length {
+                let n = stream.read(&mut chunk).unwrap_or(0);
+                if n == 0 {
+                    break;
+                }
+                raw.extend_from_slice(&chunk[..n]);
+            }
+            let request_body =
+                String::from_utf8_lossy(&raw[(head_end + 4).min(raw.len())..]).to_string();
+            sender
+                .send(SeenRequest {
+                    head,
+                    body: request_body,
+                })
+                .ok();
+            let reply = format!(
+                "HTTP/1.1 {status}\r\n{headers}Content-Length: {}\r\nConnection: close\r\n\r\n{body}",
+                body.len()
+            );
+            stream.write_all(reply.as_bytes()).ok();
+        }
+    });
+    (base, seen)
+}
+
+fn caldav_calendar(url: String) -> (CalendarSourceConfig, InMemorySecretStore) {
+    let source = CalendarSourceConfig {
+        id: "src-caldav-1".into(),
+        account_id: AccountId("caldav-1".into()),
+        kind: CalendarSourceKind::CalDav,
+        context: ContextKind::Work,
+        name: "Arbeit".into(),
+        color_hex: "#F5C542".into(),
+        enabled: true,
+        writable: true,
+        url,
+        username: Some("owner@example.com".into()),
+    };
+    let mut secrets = InMemorySecretStore::default();
+    secrets
+        .set_secret(&caldav_secret_key(&source.account_id), "app-password")
+        .expect("secret");
+    (source, secrets)
+}
+
+const REQUEST: &str = "BEGIN:VCALENDAR\r\n\
+METHOD:REQUEST\r\n\
+VERSION:2.0\r\n\
+BEGIN:VEVENT\r\n\
+UID:inv-1@example.com\r\n\
+SEQUENCE:0\r\n\
+ORGANIZER;CN=Ada:mailto:organizer@example.com\r\n\
+ATTENDEE;CN=Owner;RSVP=TRUE:mailto:owner@example.com\r\n\
+ATTENDEE;PARTSTAT=ACCEPTED:mailto:bob@example.com\r\n\
+SUMMARY:Planung\r\n\
+DTSTART:20261215T090000Z\r\n\
+DTEND:20261215T093000Z\r\n\
+END:VEVENT\r\n\
+END:VCALENDAR\r\n";
+
+#[test]
+fn the_calendar_object_has_no_method_and_the_owner_needs_action() {
+    let invitation = parse_invitation(REQUEST).expect("invitation");
+
+    assert_eq!(
+        invitation_calendar_object(&invitation, "owner@example.com"),
+        "BEGIN:VCALENDAR\r\n\
+VERSION:2.0\r\n\
+BEGIN:VEVENT\r\n\
+UID:inv-1@example.com\r\n\
+SEQUENCE:0\r\n\
+ORGANIZER;CN=Ada:mailto:organizer@example.com\r\n\
+ATTENDEE;CN=Owner;RSVP=TRUE;PARTSTAT=NEEDS-ACTION:mailto:owner@example.com\r\n\
+ATTENDEE;PARTSTAT=ACCEPTED:mailto:bob@example.com\r\n\
+SUMMARY:Planung\r\n\
+DTSTART:20261215T090000Z\r\n\
+DTEND:20261215T093000Z\r\n\
+END:VEVENT\r\n\
+END:VCALENDAR\r\n"
+    );
+}
+
+#[test]
+fn an_invitation_that_does_not_name_the_owner_is_kept_apart_from_its_method() {
+    let invitation = parse_invitation(REQUEST).expect("invitation");
+
+    assert_eq!(
+        invitation_calendar_object(&invitation, "alias@example.com"),
+        "BEGIN:VCALENDAR\r\n\
+VERSION:2.0\r\n\
+BEGIN:VEVENT\r\n\
+UID:inv-1@example.com\r\n\
+SEQUENCE:0\r\n\
+ORGANIZER;CN=Ada:mailto:organizer@example.com\r\n\
+ATTENDEE;CN=Owner;RSVP=TRUE:mailto:owner@example.com\r\n\
+ATTENDEE;PARTSTAT=ACCEPTED:mailto:bob@example.com\r\n\
+SUMMARY:Planung\r\n\
+DTSTART:20261215T090000Z\r\n\
+DTEND:20261215T093000Z\r\n\
+END:VEVENT\r\n\
+END:VCALENDAR\r\n"
+    );
+}
+
+#[test]
+fn a_caldav_invitation_calendar_receives_the_object_by_a_create_only_put() {
+    let (base, seen) = spawn_http(vec![("201 Created", "ETag: \"e1\"\r\n", String::new())]);
+    let (source, secrets) = caldav_calendar(format!("{base}/cal/work/"));
+    let invitation = parse_invitation(REQUEST).expect("invitation");
+
+    write_invitation_to_source(&source, &secrets, &invitation, "owner@example.com")
+        .expect("written");
+
+    let request = seen.recv().expect("one request");
+    assert!(
+        request
+            .head
+            .starts_with("PUT /cal/work/inv-1-example-com.ics HTTP/1.1"),
+        "{}",
+        request.head
+    );
+    assert!(
+        request
+            .head
+            .to_ascii_lowercase()
+            .contains("if-none-match: *"),
+        "{}",
+        request.head
+    );
+    assert_eq!(
+        request.body,
+        "BEGIN:VCALENDAR\r\n\
+VERSION:2.0\r\n\
+BEGIN:VEVENT\r\n\
+UID:inv-1@example.com\r\n\
+SEQUENCE:0\r\n\
+ORGANIZER;CN=Ada:mailto:organizer@example.com\r\n\
+ATTENDEE;CN=Owner;RSVP=TRUE;PARTSTAT=NEEDS-ACTION:mailto:owner@example.com\r\n\
+ATTENDEE;PARTSTAT=ACCEPTED:mailto:bob@example.com\r\n\
+SUMMARY:Planung\r\n\
+DTSTART:20261215T090000Z\r\n\
+DTEND:20261215T093000Z\r\n\
+END:VEVENT\r\n\
+END:VCALENDAR\r\n"
+    );
+}
+
+/// A Teams invitation with text, a room and a join URL only in the Teams property.
+const TEAMS_REQUEST: &str = "BEGIN:VCALENDAR\r\n\
+METHOD:REQUEST\r\n\
+BEGIN:VEVENT\r\n\
+UID:inv-2@example.com\r\n\
+SEQUENCE:3\r\n\
+ORGANIZER;CN=Ada:mailto:organizer@example.com\r\n\
+ATTENDEE;CN=Owner;PARTSTAT=TENTATIVE:mailto:owner@example.com\r\n\
+ATTENDEE:mailto:bob@example.com\r\n\
+SUMMARY:Planung\r\n\
+DESCRIPTION:Agenda\r\n\
+LOCATION:Raum 1\r\n\
+X-MICROSOFT-SKYPETEAMSMEETINGURL:https://teams.microsoft.com/l/meetup-join/19%3ameeting_abc\r\n\
+DTSTART:20261215T090000Z\r\n\
+DTEND:20261215T093000Z\r\n\
+END:VEVENT\r\n\
+END:VCALENDAR\r\n";
+
+fn google_calendar(base: &str) -> (CalendarSourceConfig, InMemorySecretStore) {
+    let source = CalendarSourceConfig {
+        id: "src-google-1".into(),
+        account_id: AccountId("google-1".into()),
+        kind: CalendarSourceKind::GoogleCalendar,
+        context: ContextKind::Personal,
+        name: "Privat".into(),
+        color_hex: "#4285F4".into(),
+        enabled: true,
+        writable: true,
+        url: google_calendar_source_url(base, "primary"),
+        username: Some("owner@example.com".into()),
+    };
+    let grant = GoogleOAuthSecret {
+        client_id: "client-1".into(),
+        client_secret: None,
+        refresh_token: "refresh-1".into(),
+        token_endpoint: Some(format!("{base}/token")),
+        granted_at_epoch_secs: None,
+        scopes: Vec::new(),
+    };
+    let mut secrets = InMemorySecretStore::default();
+    secrets
+        .set_secret(
+            &google_secret_key(&source.account_id),
+            &serde_json::to_string(&grant).expect("grant json"),
+        )
+        .expect("secret");
+    (source, secrets)
+}
+
+#[test]
+fn a_google_invitation_calendar_imports_the_event_with_its_people_and_link() {
+    let token = json!({ "access_token": "ya29.mock", "expires_in": 3600, "token_type": "Bearer" });
+    let imported = json!({ "id": "g-ev-1" });
+    let (base, seen) = spawn_http(vec![
+        (
+            "200 OK",
+            "Content-Type: application/json\r\n",
+            token.to_string(),
+        ),
+        (
+            "200 OK",
+            "Content-Type: application/json\r\n",
+            imported.to_string(),
+        ),
+    ]);
+    let (source, secrets) = google_calendar(&base);
+    let invitation = parse_invitation(TEAMS_REQUEST).expect("invitation");
+
+    write_invitation_to_source(&source, &secrets, &invitation, "owner@example.com")
+        .expect("written");
+
+    let _token_request = seen.recv().expect("token request");
+    let import = seen.recv().expect("import request");
+    assert!(
+        import
+            .head
+            .starts_with("POST /calendars/primary/events/import HTTP/1.1"),
+        "{}",
+        import.head
+    );
+    let body: serde_json::Value = serde_json::from_str(&import.body).expect("json body");
+    assert_eq!(
+        body,
+        json!({
+            "iCalUID": "inv-2@example.com",
+            "sequence": 3,
+            "summary": "Planung",
+            "description": "Agenda\n\nhttps://teams.microsoft.com/l/meetup-join/19%3ameeting_abc",
+            "location": "Raum 1",
+            "start": { "dateTime": "2026-12-15T09:00:00+00:00" },
+            "end": { "dateTime": "2026-12-15T09:30:00+00:00" },
+            "organizer": { "email": "organizer@example.com", "displayName": "Ada" },
+            "attendees": [
+                {
+                    "email": "owner@example.com",
+                    "displayName": "Owner",
+                    "responseStatus": "needsAction"
+                },
+                { "email": "bob@example.com", "responseStatus": "needsAction" }
+            ]
+        })
+    );
+}

@@ -915,6 +915,7 @@ impl XbabelHubView {
             }
             card = card.child(mails);
         }
+        card = card.children(self.render_invitation_calendar_cards(&detail.account_id, cx));
         if !detail.address_book_sources.is_empty() {
             let mut books = v_flex()
                 .id("settings-account-address-book-sources")

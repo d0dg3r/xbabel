@@ -58,6 +58,8 @@ fn settings_account_list_includes_orphan_mail_address_book_sip_and_chat() {
             url: "imap.example.ch".into(),
             username: Some("joe".into()),
             imap_port: Some(993),
+            invitation_calendar_id: None,
+            invitation_scan: None,
         }],
         address_book_sources: vec![AddressBookSourceConfig {
             id: "src-carddav-1".into(),
@@ -593,6 +595,8 @@ fn settings_account_detail_lists_owned_mail_and_address_book_sources() {
                 url: "https://gmail.googleapis.com/".into(),
                 username: Some("joe@gmail.example.com".into()),
                 imap_port: None,
+                invitation_calendar_id: None,
+                invitation_scan: None,
             },
             MailSourceConfig {
                 id: "src-mail-other".into(),
@@ -604,6 +608,8 @@ fn settings_account_detail_lists_owned_mail_and_address_book_sources() {
                 url: "imap.example.ch".into(),
                 username: Some("other".into()),
                 imap_port: Some(993),
+                invitation_calendar_id: None,
+                invitation_scan: None,
             },
         ],
         address_book_sources: vec![AddressBookSourceConfig {

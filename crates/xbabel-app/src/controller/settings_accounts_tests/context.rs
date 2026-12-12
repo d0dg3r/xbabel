@@ -223,6 +223,8 @@ fn committing_a_configuration_row_label_leaves_source_names() {
             url: "https://graph.microsoft.com/v1.0/me/messages".into(),
             username: Some("joe@example.com".into()),
             imap_port: None,
+            invitation_calendar_id: None,
+            invitation_scan: None,
         }],
         address_book_sources: vec![AddressBookSourceConfig {
             id: "src-ab".into(),
@@ -293,6 +295,8 @@ fn committing_a_source_only_row_label_changes_the_listed_name_only() {
             url: "imap.example.ch".into(),
             username: Some("joe".into()),
             imap_port: Some(993),
+            invitation_calendar_id: None,
+            invitation_scan: None,
         }],
         address_book_sources: vec![AddressBookSourceConfig {
             id: "src-ab".into(),
@@ -465,6 +469,8 @@ fn switching_account_context_moves_every_backing_row() {
             url: "https://graph.microsoft.com/v1.0/me/messages".into(),
             username: Some("joe@example.com".into()),
             imap_port: None,
+            invitation_calendar_id: None,
+            invitation_scan: None,
         }],
         address_book_sources: vec![AddressBookSourceConfig {
             id: "ab-moved".into(),

@@ -1,6 +1,7 @@
 mod accounts;
 mod backup;
 mod google_sign_in;
+mod invitation_calendar;
 mod news_feeds;
 mod onboarding;
 mod pages;
@@ -194,26 +195,37 @@ impl XbabelHubView {
         let calendar_sources = start.calendar_sources;
         let address_book_sources = start.address_book_sources;
         let mail_sources = start.mail_sources;
+        let invitation_scans = start.invitation_scans;
 
         cx.spawn(async move |this, cx| {
-            let fetched = cx
+            let (fetched, invitations) = cx
                 .background_executor()
                 .spawn(async move {
                     let secrets = OsKeyringSecretStore;
-                    xbabel_mail::fetch_person_mail(
+                    let fetched = xbabel_mail::fetch_person_mail(
                         &address_book_sources,
                         &mail_sources,
                         &secrets,
                         now_secs,
                         None,
                         None,
-                    )
+                    );
+                    // New Invitations go into their InvitationCalendar on the same job.
+                    let invitations = xbabel_mail::run_invitation_scans(
+                        &invitation_scans,
+                        &secrets,
+                        now_secs,
+                        None,
+                    );
+                    (fetched, invitations)
                 })
                 .await;
             let _ = this.update(cx, |view, cx| {
                 if let Some(notice) = view.hub.apply_mail_sync(fetched, now_secs) {
                     view.onboarding_status = Some(onboarding_notice(notice, false));
                 }
+                // After the mail result: its errors stay on the mail-source row.
+                view.hub.apply_invitation_scans(invitations);
                 cx.notify();
             });
         })

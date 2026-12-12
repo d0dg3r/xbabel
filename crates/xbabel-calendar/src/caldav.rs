@@ -103,7 +103,7 @@ fn send_webdav_with_redirects(
     username: &str,
     password: &str,
     depth: Option<&str>,
-    if_match: Option<&str>,
+    precondition: Option<(&str, &str)>,
     content_type: &str,
     body: &str,
 ) -> Result<(String, reqwest::blocking::Response), String> {
@@ -119,8 +119,8 @@ fn send_webdav_with_redirects(
         if let Some(d) = depth {
             req = req.header("Depth", d);
         }
-        if let Some(etag) = if_match {
-            req = req.header("If-Match", etag);
+        if let Some((name, value)) = precondition {
+            req = req.header(name, value);
         }
         if !body.is_empty() {
             req = req.body(body.to_string());
@@ -426,7 +426,7 @@ pub fn rsvp_caldav_event(
         username,
         password,
         None,
-        stored_etag.as_deref(),
+        stored_etag.as_deref().map(|etag| ("If-Match", etag)),
         "text/calendar; charset=utf-8",
         &edited,
     )?;
@@ -434,6 +434,45 @@ pub fn rsvp_caldav_event(
         return Err(format!("CalDAV PUT HTTP {}", resp.status().as_u16()));
     }
     Ok(response_etag(&resp))
+}
+
+/// What a create-only PUT of a CalDAV object did.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum CalDavCreate {
+    /// The server stored the object (with its new ETag, when it named one).
+    Created { etag: Option<String> },
+    /// An object already lives at that href (HTTP 412): it was left as it was.
+    AlreadyThere,
+}
+
+/// Stores `ics` at `object_url` only when nothing lives there yet (`If-None-Match: *`).
+pub fn create_caldav_object(
+    object_url: &str,
+    username: &str,
+    password: &str,
+    ics: &str,
+) -> Result<CalDavCreate, String> {
+    let client = build_client()?;
+    let (_, resp) = send_webdav_with_redirects(
+        &client,
+        Method::PUT,
+        object_url,
+        username,
+        password,
+        None,
+        Some(("If-None-Match", "*")),
+        "text/calendar; charset=utf-8",
+        ics,
+    )?;
+    if resp.status().as_u16() == 412 {
+        return Ok(CalDavCreate::AlreadyThere);
+    }
+    if !resp.status().is_success() {
+        return Err(format!("CalDAV PUT HTTP {}", resp.status().as_u16()));
+    }
+    Ok(CalDavCreate::Created {
+        etag: response_etag(&resp),
+    })
 }
 
 fn response_etag(resp: &reqwest::blocking::Response) -> Option<String> {

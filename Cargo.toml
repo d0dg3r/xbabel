@@ -65,6 +65,7 @@ rand = "0.9"
 url = "2"
 uuid = { version = "1", features = ["v4"] }
 imap = { version = "2.4.1", default-features = true }
+imap-proto = "0.10"
 native-tls = "0.2"
 matrix-sdk = { version = "0.20", default-features = false, features = ["e2e-encryption", "sqlite", "rustls-aws-lc-rs"] }
 tokio = { version = "1", features = ["rt-multi-thread", "macros", "net", "time", "io-util", "sync", "process"] }

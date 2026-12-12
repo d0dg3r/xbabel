@@ -139,6 +139,8 @@ fn gmail_source(account: AccountId, url: String) -> MailSourceConfig {
         url,
         username: None,
         imap_port: None,
+        invitation_calendar_id: None,
+        invitation_scan: None,
     }
 }
 

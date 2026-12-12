@@ -84,6 +84,7 @@ fn ada_mailbox() -> FakeImapMailbox {
             attachments: Vec::new(),
         }],
         bodies: Default::default(),
+        calendar_mails: Vec::new(),
     }
 }
 

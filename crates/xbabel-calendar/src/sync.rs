@@ -420,7 +420,7 @@ pub fn write_google_event_to_source(
     upsert_google_event(&api_base, &calendar_id, &access_token, event)
 }
 
-fn load_google_access_token(
+pub(crate) fn load_google_access_token(
     source: &CalendarSourceConfig,
     secrets: &dyn SecretStore,
 ) -> Result<String, String> {

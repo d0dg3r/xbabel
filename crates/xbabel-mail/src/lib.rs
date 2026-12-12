@@ -3,7 +3,10 @@
 pub mod carddav;
 pub mod google;
 pub mod graph;
+pub mod imap_calendar_parts;
 pub mod imap_mail;
+pub mod invitation_mime;
+pub mod invitations;
 pub mod sync;
 
 pub use carddav::{
@@ -19,10 +22,15 @@ pub use graph::{
     fetch_graph_contacts, fetch_graph_mail_messages, fetch_graph_person_photo_bytes,
     fetch_remote_photo_bytes, graph_mail_secret_key, load_graph_person_photo_into_cache,
 };
-pub use imap_mail::{
-    FakeImapMailbox, ImapMailProvider, ImapMailbox, LiveImapMailbox, imap_secret_key,
-    parse_imap_envelope_addrs,
+pub use imap_calendar_parts::{
+    CalendarPart, InvitationScanStart, ScannedCalendarParts, scan_calendar_parts,
 };
+pub use imap_mail::{
+    FAKE_UID_VALIDITY, FakeCalendarMail, FakeImapMailbox, ImapMailProvider, ImapMailbox,
+    LiveImapMailbox, imap_secret_key, parse_imap_envelope_addrs,
+};
+pub use invitation_mime::calendar_text_from_mime;
+pub use invitations::{InvitationScan, InvitationScanOutcome, run_invitation_scans};
 pub use sync::{
     FetchedAddressBook, FetchedMailbox, FetchedPersonMail, MailSyncError, MailSyncReport,
     fetch_person_mail, ingest_person_mail, live_source_ids, sync_address_book_sources,

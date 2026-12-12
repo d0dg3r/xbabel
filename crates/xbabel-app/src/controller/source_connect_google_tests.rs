@@ -429,6 +429,8 @@ fn add_gmail_source(hub: &mut HubController, account_id: &AccountId) -> String {
         url: String::new(),
         username: None,
         imap_port: None,
+        invitation_calendar_id: None,
+        invitation_scan: None,
     });
     source_id
 }

@@ -14,6 +14,8 @@ pub struct HubSyncStart {
     pub calendar_sources: Vec<CalendarSourceConfig>,
     pub address_book_sources: Vec<xbabel_core::AddressBookSourceConfig>,
     pub mail_sources: Vec<xbabel_core::MailSourceConfig>,
+    /// **Invitation** scans; they run after the mail fetch, in the same background job.
+    pub invitation_scans: Vec<xbabel_mail::InvitationScan>,
 }
 
 /// The running sync counts until both halves have landed.
@@ -39,6 +41,7 @@ impl HubController {
             calendar_sources: self.config.calendar_sources.clone(),
             address_book_sources: self.config.address_book_sources.clone(),
             mail_sources: self.config.mail_sources.clone(),
+            invitation_scans: self.invitation_scans(now_epoch_secs),
         })
     }
 

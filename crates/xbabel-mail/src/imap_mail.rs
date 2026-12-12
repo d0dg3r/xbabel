@@ -2,9 +2,14 @@
 
 use chrono::{DateTime, TimeZone, Utc};
 use xbabel_core::{
-    AccountId, ContextKind, MAIL_HISTORY_WINDOW_SECS, MailMessage, MailProvider, MailSourceConfig,
-    ProviderError, SecretStore,
+    AccountId, ContextKind, InvitationScanMark, MAIL_HISTORY_WINDOW_SECS, MailMessage,
+    MailProvider, MailSourceConfig, ProviderError, SecretStore,
 };
+
+use crate::imap_calendar_parts::{
+    CalendarPart, InvitationScanStart, ScannedCalendarParts, scan_calendar_parts,
+};
+use crate::invitation_mime::calendar_text_from_mime;
 
 pub fn imap_secret_key(account_id: &AccountId, source_id: &str) -> String {
     format!("imap:{}:{}", account_id.0, source_id)
@@ -18,13 +23,31 @@ pub trait ImapMailbox {
         to_epoch_secs: i64,
     ) -> Result<Vec<MailMessage>, String>;
     fn fetch_body(&self, message_id: &str) -> Result<Option<String>, String>;
+    /// The **Invitation** scan: the calendar parts of INBOX mail from `start` on.
+    fn scan_calendar_parts(
+        &self,
+        start: &InvitationScanStart,
+    ) -> Result<ScannedCalendarParts, String>;
 }
 
 #[derive(Debug, Default, Clone)]
 pub struct FakeImapMailbox {
     pub messages: Vec<MailMessage>,
     pub bodies: std::collections::HashMap<String, String>,
+    /// INBOX mail for the **Invitation** scan, as raw MIME text.
+    pub calendar_mails: Vec<FakeCalendarMail>,
 }
+
+/// One raw MIME mail of a `FakeImapMailbox` INBOX.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct FakeCalendarMail {
+    pub uid: u32,
+    pub sent_at_epoch_secs: i64,
+    pub raw_mime: String,
+}
+
+/// The `UIDVALIDITY` of every `FakeImapMailbox` INBOX.
+pub const FAKE_UID_VALIDITY: u32 = 1;
 
 impl ImapMailbox for FakeImapMailbox {
     fn list_messages(
@@ -44,6 +67,46 @@ impl ImapMailbox for FakeImapMailbox {
 
     fn fetch_body(&self, message_id: &str) -> Result<Option<String>, String> {
         Ok(self.bodies.get(message_id).cloned())
+    }
+
+    fn scan_calendar_parts(
+        &self,
+        start: &InvitationScanStart,
+    ) -> Result<ScannedCalendarParts, String> {
+        let after = start
+            .mark
+            .filter(|mark| mark.uid_validity == FAKE_UID_VALIDITY)
+            .map(|mark| mark.last_uid);
+        let read: Vec<&FakeCalendarMail> = self
+            .calendar_mails
+            .iter()
+            .filter(|mail| match after {
+                Some(last_uid) => mail.uid > last_uid,
+                None => mail.sent_at_epoch_secs >= start.since_epoch_secs,
+            })
+            .collect();
+        let last_uid = self
+            .calendar_mails
+            .iter()
+            .map(|mail| mail.uid)
+            .chain(after)
+            .max()
+            .unwrap_or(0);
+        Ok(ScannedCalendarParts {
+            parts: read
+                .into_iter()
+                .filter_map(|mail| {
+                    Some(CalendarPart {
+                        message_uid: mail.uid,
+                        calendar_text: calendar_text_from_mime(&mail.raw_mime)?,
+                    })
+                })
+                .collect(),
+            mark: Some(InvitationScanMark {
+                uid_validity: FAKE_UID_VALIDITY,
+                last_uid,
+            }),
+        })
     }
 }
 
@@ -211,6 +274,16 @@ impl ImapMailbox for LiveImapMailbox {
         Ok(messages)
     }
 
+    fn scan_calendar_parts(
+        &self,
+        start: &InvitationScanStart,
+    ) -> Result<ScannedCalendarParts, String> {
+        let mut session = self.session()?;
+        let scanned = scan_calendar_parts(&mut session, start);
+        let _ = session.logout();
+        scanned
+    }
+
     fn fetch_body(&self, message_id: &str) -> Result<Option<String>, String> {
         let mut session = self.session()?;
         session
@@ -295,6 +368,8 @@ mod tests {
             url: host.into(),
             username: username.map(str::to_string),
             imap_port: port,
+            invitation_calendar_id: None,
+            invitation_scan: None,
         }
     }
 
