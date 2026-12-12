@@ -6,10 +6,78 @@ use super::*;
 use xbabel_core::MailSourceKind;
 use xbabel_mail::{InvitationScan, InvitationScanOutcome, InvitationScanStart};
 
+/// «Einladungen eintragen in» for one IMAP **MailSource** on its **Account** card.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct SettingsInvitationCalendarCard {
+    pub mail_source_id: String,
+    /// «Einladungen eintragen in» in the active **InterfaceLanguage**.
+    pub label: String,
+    /// An **InvitationCalendar** is assigned.
+    pub enabled: bool,
+    /// The assigned **InvitationCalendar**; while none is assigned, the default
+    /// **CalendarSource** of the mailbox's **Context** when it can be one (offered, not on).
+    pub selected_source_id: Option<String>,
+    /// The **CalendarSource**s that can be the **InvitationCalendar**.
+    pub choices: Vec<SettingsInvitationCalendarChoice>,
+}
+
+/// One **CalendarSource** offered as **InvitationCalendar**, with its **Account** label.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct SettingsInvitationCalendarChoice {
+    pub source_id: String,
+    pub name: String,
+    pub account_label: String,
+}
+
 /// The first scan after an assignment reads the INBOX this far back.
 const FIRST_SCAN_SECS: i64 = 30 * 86_400;
 
 impl HubController {
+    /// One card per IMAP **MailSource** of the **Account**.
+    pub fn settings_invitation_calendar_cards(
+        &self,
+        account_id: &AccountId,
+    ) -> Vec<SettingsInvitationCalendarCard> {
+        let eligible: Vec<String> = self
+            .config
+            .calendar_sources
+            .iter()
+            .filter(|calendar| is_invitation_calendar(calendar))
+            .map(|calendar| calendar.id.clone())
+            .collect();
+        let choices: Vec<SettingsInvitationCalendarChoice> = self
+            .settings_mixed_calendar_rows()
+            .into_iter()
+            .filter(|row| eligible.contains(&row.source_id))
+            .map(|row| SettingsInvitationCalendarChoice {
+                source_id: row.source_id,
+                name: row.name,
+                account_label: row.account_label,
+            })
+            .collect();
+        self.config
+            .mail_sources
+            .iter()
+            .filter(|source| {
+                &source.account_id == account_id && source.kind == MailSourceKind::Imap
+            })
+            .map(|source| {
+                let context_default = match source.context {
+                    ContextKind::Work => self.config.work_default_calendar_id.clone(),
+                    ContextKind::Personal => self.config.personal_default_calendar_id.clone(),
+                };
+                let offered = context_default.filter(|id| eligible.contains(id));
+                SettingsInvitationCalendarCard {
+                    mail_source_id: source.id.clone(),
+                    label: self.settings_invitation_calendar_label().to_string(),
+                    enabled: source.invitation_calendar_id.is_some(),
+                    selected_source_id: source.invitation_calendar_id.clone().or(offered),
+                    choices: choices.clone(),
+                }
+            })
+            .collect()
+    }
+
     /// Assigns the **InvitationCalendar** of an IMAP **MailSource** (`None` turns it off). Only a
     /// writable CalDAV or Google **CalendarSource** can be one.
     pub fn set_mail_invitation_calendar(
