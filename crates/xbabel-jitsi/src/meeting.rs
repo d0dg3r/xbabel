@@ -80,12 +80,13 @@ pub(crate) async fn run(
     events: mpsc::UnboundedSender<CallEvent>,
     counters: Arc<MediaCounters>,
 ) {
-    let xmpp = match ports.transport.open(deployment.websocket.clone()).await {
-        Ok(link) => login(link, &deployment.login_domain).await,
-        Err(err) => Err(err),
+    let connect = async {
+        let link = ports.transport.open(deployment.websocket.clone()).await?;
+        login(link, &deployment.login_domain).await
     };
-    // A transport or login failure: the meeting is unavailable natively.
-    let Ok(xmpp) = xmpp else {
+    // A transport or login failure, or a server that never answers: the meeting is
+    // unavailable natively, and the **Hub** falls back to the **MeetingStage**.
+    let Ok(Ok(xmpp)) = tokio::time::timeout(options.connect_timeout, connect).await else {
         return refuse(&events, MeetingRefusal::Unavailable);
     };
     let (media_tx, media_rx) = mpsc::unbounded_channel();

@@ -18,8 +18,8 @@ A **Call** must always be possible to end. Today it is not:
 ## Solution
 
 - The bridge answers a `Hangup`/`EndMeeting` without an active **Call** with an ended state event, so the **Hub** and the bridge agree.
-- `hangup_call` and `reject_call` always end the **Call** locally. A **Provider** error is still returned and shown in the status line. Views no longer drop the result, and a guardrail keeps it that way.
-- SIGTERM takes the same quit path as the tray: hang up, give the hangup its ticks, then quit. Chromium children die with the **Hub** process.
+- `hangup_call` and `reject_call` always end the **Call** locally. A **Provider** error is still returned and queued as a notice the shell shows in the status line, whichever view hung up.
+- SIGTERM takes the same quit path as the tray: hang up, give the hangup its ticks, then quit. A clean quit ends the Teams sessions in order.
 - `EndMeeting` reaches the engine as `EndMeeting`.
 - The Jitsi WebSocket open and the XMPP login each get a time limit; past it the join is refused as unavailable.
 - The lobby flag of a **Participant** reaches the **Hub**: the chip says so, and the **Hub** offers «Zulassen» for one and «Alle zulassen».
@@ -43,23 +43,23 @@ A **Call** must always be possible to end. Today it is not:
 4. As a meeting organizer, I want «Meeting beenden» to end the meeting for everyone when the engine supports it.
 5. As a Jitsi user, I want a join that cannot connect to fail within seconds, so that I can try again or use the browser.
 6. As a **Hub** user, I want a system shutdown (SIGTERM) to hang up my **Call** first, so that the other side does not keep a dead **Call**.
-7. As a **Hub** user, I want no Teams Chromium left running after the **Hub** has gone.
+7. As a **Hub** user, I want a SIGTERM to leave no Teams Chromium running behind a clean quit.
 8. As a meeting organizer, I want to see who waits in the lobby and admit one or all of them from the **Hub**.
 
 ## Implementation Decisions
 
 - **Local end first** (`xbabel-app`): `hangup_call`/`reject_call` call the **Provider**, then end the **Call** locally whatever the answer, then return the **Provider** error. A stuck **Call** is worse than a possibly late end on the other side. The audit's «set Ended only on the event» is dropped in favour of this. The bridge's ended event (ticket 01) arrives later and finds the **Call** already ended, which is harmless.
 - **Bridge** (`xbabel-teams` `spawn_org_call_bridge`): in the catch-all command arm, a `Hangup`/`EndMeeting` with `active_call == None` sends `CallEvent::State(CallState::Ended)`.
-- **EndMeeting** (`TeamsOrgLiveCallProvider`, `TeamsOrgLibraryCall`): `EndMeeting` is sent as `CallCommand::EndMeeting`, and local state is cleared as for a hangup. The engine already ends for all in a meeting and falls back to leaving otherwise.
-- **Quit** (`xbabel-app`): the tray «Beenden» body becomes `HubController::request_quit`. A SIGTERM handler only sets a flag. The shell tick takes the flag and calls `request_quit`. On Linux, Chromium children are spawned with a parent-death signal, so they end with the **Hub** even on SIGKILL.
-- **Jitsi** (`xbabel-jitsi` `meeting::run`): `tokio::time::timeout` around `transport.open` and around `login`, 15 s each. A timeout is the existing `MeetingRefusal::Unavailable`.
+- **EndMeeting** (`TeamsOrgLiveCallProvider`): `EndMeeting` is sent as `CallCommand::EndMeeting`, and local state is cleared as for a hangup. The page-bridge `TeamsOrgLibraryCall` has no end-for-all signalling and keeps its hangup. The engine already ends for all in a meeting and falls back to leaving otherwise.
+- **Quit** (`xbabel-app`): the tray «Beenden» body becomes `HubController::request_quit`. A SIGTERM handler only sets a flag. The shell tick takes the flag and calls `request_quit`. No parent-death signal for Chromium: `PR_SET_PDEATHSIG` fires when the parent *thread* ends, and Teams session threads spawn Chromium. A killed **Hub** still leaves Chromium behind; that half of audit A11 stays open.
+- **Jitsi** (`xbabel-jitsi` `meeting::run`): one `tokio::time::timeout` around `transport.open` and `login` together, `JitsiJoinOptions::connect_timeout` (15 s in the **Hub**). A timeout is the existing `MeetingRefusal::Unavailable`.
 - **Lobby** (`xbabel-core`, `xbabel-teams`, `xbabel-app`): **Participant** chips carry `in_lobby` from the engine roster. `CallCommand::Admit { participant_id }` and `CallCommand::AdmitAll` map to the engine commands. The cockpit chip shows «Wartet» / «Waiting» and offers «Zulassen» / «Admit». The roster widget offers «Alle zulassen» / «Admit all» while someone waits.
 
 ## Testing Decisions
 
 - Bridge: the existing fake engine in `crates/xbabel-teams/tests/org_call.rs`.
 - **Hub**: `HubController` tests with a **Call** **Provider** whose `hangup`/`reject` fail; UI wiring by source checks as in other `ui_*` tests.
-- Jitsi: a transport stand-in whose `open` never resolves, under paused tokio time.
+- Jitsi: a transport stand-in whose `open` never resolves, and one whose login is never answered, with a short `connect_timeout`.
 - Quit: `request_quit` with an active **Call** hangs up before the process end is due; the signal flag drives the same path.
 
 ## Out of Scope

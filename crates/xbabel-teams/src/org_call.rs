@@ -391,7 +391,10 @@ pub fn map_end_kind(kind: calling::EndKind) -> CallEndKind {
 }
 
 mod call_end;
+mod devices;
 mod roster_tiles;
+
+pub use devices::*;
 
 /// Map `calling::CallState` into framework-free `CallState`.
 pub fn map_call_state(state: calling::CallState) -> Option<CallState> {
@@ -456,73 +459,6 @@ pub fn map_camera_device(device: calling::CameraDevice) -> CameraDevice {
     CameraDevice {
         key: device.key,
         name: device.name,
-    }
-}
-
-/// Map framework-free `NoiseSuppression` into `calling::NoiseSuppression`.
-pub fn to_calling_noise_suppression(mode: NoiseSuppression) -> calling::NoiseSuppression {
-    match mode {
-        NoiseSuppression::Auto => calling::NoiseSuppression::Auto,
-        NoiseSuppression::Low => calling::NoiseSuppression::Low,
-        NoiseSuppression::Off => calling::NoiseSuppression::Off,
-    }
-}
-
-/// Map `calling::NoiseSuppression` into framework-free `NoiseSuppression`.
-pub fn map_noise_suppression(mode: calling::NoiseSuppression) -> NoiseSuppression {
-    match mode {
-        calling::NoiseSuppression::Auto => NoiseSuppression::Auto,
-        calling::NoiseSuppression::Low => NoiseSuppression::Low,
-        calling::NoiseSuppression::Off => NoiseSuppression::Off,
-    }
-}
-
-/// Map framework-free `MicSettings` into `calling::MicSettings`.
-pub fn to_calling_mic_settings(settings: MicSettings) -> calling::MicSettings {
-    calling::MicSettings {
-        noise_suppression: to_calling_noise_suppression(settings.noise_suppression),
-        music_mode: settings.music_mode,
-    }
-}
-
-/// Map `calling::MicSettings` into framework-free `MicSettings`.
-pub fn map_mic_settings(settings: calling::MicSettings) -> MicSettings {
-    MicSettings {
-        noise_suppression: map_noise_suppression(settings.noise_suppression),
-        music_mode: settings.music_mode,
-    }
-}
-
-/// Map framework-free `DeviceChoice` into `calling::DeviceChoice`.
-pub fn to_calling_device_choice(choice: &DeviceChoice) -> calling::DeviceChoice {
-    match choice {
-        DeviceChoice::SystemDefault => calling::DeviceChoice::SystemDefault,
-        DeviceChoice::Device(key) => calling::DeviceChoice::Device(key.clone()),
-    }
-}
-
-/// Map `calling::DeviceChoice` into framework-free `DeviceChoice`.
-pub fn map_device_choice(choice: calling::DeviceChoice) -> DeviceChoice {
-    match choice {
-        calling::DeviceChoice::SystemDefault => DeviceChoice::SystemDefault,
-        calling::DeviceChoice::Device(key) => DeviceChoice::Device(key),
-    }
-}
-
-/// Map `calling::AudioDevice` into framework-free `AudioDevice`.
-pub fn map_audio_device(device: calling::AudioDevice) -> AudioDevice {
-    AudioDevice {
-        index: device.index,
-        key: device.key(),
-        name: device.name,
-    }
-}
-
-/// Map `calling::DeviceLists` into framework-free `DeviceLists`.
-pub fn map_device_lists(lists: calling::DeviceLists) -> DeviceLists {
-    DeviceLists {
-        inputs: lists.inputs.into_iter().map(map_audio_device).collect(),
-        outputs: lists.outputs.into_iter().map(map_audio_device).collect(),
     }
 }
 
@@ -953,6 +889,11 @@ pub fn spawn_org_call_bridge<E: OrgCallEnginePort>(
                                 && let Some(handle) = active_call.as_ref()
                             {
                                 let _ = handle.commands.send(calling_cmd);
+                            } else if active_call.is_none()
+                                && matches!(other, CallCommand::Hangup | CallCommand::EndMeeting)
+                            {
+                                // Nothing to end on the wire: the Call is over all the same.
+                                let _ = event_tx.send(CallEvent::State(CallState::Ended));
                             }
                         }
                     }
@@ -989,6 +930,14 @@ pub struct TeamsOrgLiveCallProvider {
 }
 
 impl TeamsOrgLiveCallProvider {
+    /// The **Call** is over here, whatever the engine still has to do.
+    fn end_locally(&mut self) {
+        self.state = Some(CallState::Ended);
+        self.muted = false;
+        self.camera = false;
+        self.media = None;
+    }
+
     pub fn new(
         account_id: AccountId,
         commands: mpsc::UnboundedSender<CallCommand>,
@@ -1136,10 +1085,7 @@ impl CallProvider for TeamsOrgLiveCallProvider {
 
     fn hangup(&mut self) -> Result<(), ProviderError> {
         self.send_command(CallCommand::Hangup)?;
-        self.state = Some(CallState::Ended);
-        self.muted = false;
-        self.camera = false;
-        self.media = None;
+        self.end_locally();
         Ok(())
     }
 
@@ -1210,7 +1156,12 @@ impl CallProvider for TeamsOrgLiveCallProvider {
             | CallCommand::StartPortalShare(_)
             | CallCommand::StartShare(_)
             | CallCommand::StopShare => self.send_command(command),
-            CallCommand::Hangup | CallCommand::EndMeeting => self.hangup(),
+            CallCommand::Hangup => self.hangup(),
+            CallCommand::EndMeeting => {
+                self.send_command(command)?;
+                self.end_locally();
+                Ok(())
+            }
         }
     }
 

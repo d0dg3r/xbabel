@@ -9,4 +9,6 @@
 **Status:** ready-for-agent
 
 - [ ] `xbabel-teams` `TeamsOrgLiveCallProvider`: dispatching `EndMeeting` sends `CallCommand::EndMeeting` to the bridge (not `Hangup`) and reports the **Call** ended.
-- [ ] `xbabel-teams` `TeamsOrgLibraryCall`: dispatching `EndMeeting` records `EndMeeting` on the transport and ends the **Call**.
+- [ ] `xbabel-teams` `TeamsOrgLiveCallProvider`: dispatching `Hangup` still sends `CallCommand::Hangup`.
+
+The page-bridge `TeamsOrgLibraryCall` has no end-for-all signalling on its transport; it keeps treating `EndMeeting` as a hangup.

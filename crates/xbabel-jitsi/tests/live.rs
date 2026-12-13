@@ -62,6 +62,7 @@ fn live_guest_join_carries_audio_both_ways_and_decodes_the_browser_camera() {
             display_name: "xbabel live".into(),
             audio: AudioMode::Tone,
             focus_retry: Duration::from_secs(2),
+            connect_timeout: Duration::from_secs(15),
         },
     );
     provider.join_meeting(&url).unwrap();

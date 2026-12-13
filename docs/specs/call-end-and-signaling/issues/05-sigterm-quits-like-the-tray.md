@@ -1,13 +1,14 @@
 # 05: SIGTERM quits like the tray
 
-**What to build:** A SIGTERM takes the tray quit path: hang up the active **Call**, give the hangup its ticks, then end the process. On Linux, Chromium children are spawned with a parent-death signal, so they end with the **Hub** (audit A11). See [spec](../spec.md).
+**What to build:** A SIGTERM takes the tray quit path: hang up the active **Call**, give the hangup its ticks, then end the process. (audit A11, first half). See [spec](../spec.md).
 
 **Blocked by:** 02
 
-**Touches:** `crates/xbabel-app/src/controller/chats/hub_tray.rs`, `crates/xbabel-app/src/hub_tick.rs`, `crates/xbabel-app/src/main.rs`, `crates/xbabel-core/src/platform.rs`, the Teams session Chromium spawn
+**Touches:** `crates/xbabel-app/src/controller/chats/hub_tray.rs`, `crates/xbabel-app/src/hub_tick.rs`, `crates/xbabel-app/src/hub_tick/termination.rs`, `crates/xbabel-app/Cargo.toml`
 
 **Status:** ready-for-agent
 
 - [ ] `HubController`: `request_quit` with an active **Call** hangs up and the process end becomes due only after the hangup ticks; without a **Call** it is due at once. The tray «Beenden» uses it.
 - [ ] Shell: the termination flag a SIGTERM sets is taken by the function the shell tick calls and runs `request_quit` once.
-- [ ] `xbabel-core`/Teams session: on Linux the Chromium command is spawned with a parent-death signal (checked on the built command).
+
+Out of scope: a parent-death signal for Chromium. `PR_SET_PDEATHSIG` fires when the parent *thread* ends, and Teams session threads spawn Chromium, so the browser would die with a session thread, not with the **Hub**. A clean SIGTERM now hangs up and ends the **Hub** in order; a killed **Hub** still leaves Chromium behind (audit A11, second half, stays open).

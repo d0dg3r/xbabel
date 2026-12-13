@@ -100,6 +100,8 @@ pub struct ServerLink {
 struct ScriptedTransport {
     opens: Arc<AtomicUsize>,
     links: mpsc::UnboundedSender<ServerLink>,
+    /// `open` never finishes, like a server that accepts the TCP connection and goes quiet.
+    hangs: bool,
 }
 
 impl XmppTransport for ScriptedTransport {
@@ -108,6 +110,9 @@ impl XmppTransport for ScriptedTransport {
         ws_url: String,
     ) -> Pin<Box<dyn Future<Output = Result<FrameLink, String>> + Send + '_>> {
         self.opens.fetch_add(1, Ordering::SeqCst);
+        if self.hangs {
+            return Box::pin(std::future::pending());
+        }
         let (to_client, incoming) = mpsc::unbounded_channel();
         let (outgoing, from_client) = mpsc::unbounded_channel();
         let _ = self.links.send(ServerLink {
@@ -119,6 +124,9 @@ impl XmppTransport for ScriptedTransport {
     }
 }
 
+/// The harness's open and login limit: short, so a timeout test stays fast.
+pub const CONNECT_TIMEOUT: Duration = Duration::from_millis(300);
+
 pub struct Harness {
     pub rt: Runtime,
     pub provider: JitsiCallProvider,
@@ -129,6 +137,15 @@ pub struct Harness {
 
 impl Harness {
     pub fn new(config_js: Option<&str>) -> Harness {
+        Self::with_transport(config_js, false)
+    }
+
+    /// A **Hub** whose XMPP WebSocket never opens.
+    pub fn hanging_open(config_js: Option<&str>) -> Harness {
+        Self::with_transport(config_js, true)
+    }
+
+    fn with_transport(config_js: Option<&str>, hangs: bool) -> Harness {
         let rt = tokio::runtime::Builder::new_multi_thread()
             .worker_threads(2)
             .enable_all()
@@ -143,12 +160,14 @@ impl Harness {
             transport: Arc::new(ScriptedTransport {
                 opens: opens.clone(),
                 links: links_tx,
+                hangs,
             }),
         };
         let options = JitsiJoinOptions {
             display_name: "Ada Hub".into(),
             audio: xbabel_jitsi::AudioMode::Silence,
             focus_retry: Duration::from_millis(10),
+            connect_timeout: CONNECT_TIMEOUT,
         };
         let provider =
             JitsiCallProvider::start(AccountId("jitsi-test".into()), rt.handle(), ports, options);
