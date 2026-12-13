@@ -14,10 +14,10 @@ Chromium is started with `--remote-debugging-pipe`: it reads DevTools commands f
 
 ## Tickets
 
-- [01: A DevTools pipe in xbabel-core](issues/01-devtools-pipe-in-core.md) (`ready-for-agent`)
-- [02: Teams Sessions and the MeetingStage start on the pipe](issues/02-browsers-start-on-the-pipe.md) (`ready-for-agent`)
-- [03: The Teams Engine talks over the pipe](issues/03-engine-pipe-transport.md) (`ready-for-agent`)
-- [04: No DevTools port in production code](issues/04-no-devtools-port.md) (`ready-for-agent`)
+- [01: A DevTools pipe in xbabel-core](issues/01-devtools-pipe-in-core.md) (`done`)
+- [02: Teams Sessions and the MeetingStage start on the pipe](issues/02-browsers-start-on-the-pipe.md) (`done`)
+- [03: The Teams Engine talks over the pipe](issues/03-engine-pipe-transport.md) (`done`)
+- [04: No DevTools port in production code](issues/04-no-devtools-port.md) (`done`)
 
 ## User Stories
 

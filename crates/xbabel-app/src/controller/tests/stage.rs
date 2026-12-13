@@ -440,8 +440,8 @@ fn teams_session_holds_the_partition_so_the_stage_does_not_spawn() {
             &account,
             ContextKind::Work,
             &MeetingLink {
-                platform: MeetingPlatform::Jitsi,
-                url: "https://meet.jit.si/room".into(),
+                platform: MeetingPlatform::Teams,
+                url: "https://teams.microsoft.com/l/meetup-join/19%3ameeting".into(),
             },
             None,
         )

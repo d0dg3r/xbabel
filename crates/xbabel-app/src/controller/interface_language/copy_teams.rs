@@ -77,6 +77,26 @@ impl HubController {
         }
     }
 
+    /// MeetingStage refusal for a link that is not `https://` (audit B2).
+    pub fn settings_stage_link_not_https(&self) -> String {
+        match self.interface_language {
+            InterfaceLanguage::German => "Meeting-Links öffnen sich nur über https".to_string(),
+            InterfaceLanguage::English => "Meeting links open only over https".to_string(),
+        }
+    }
+
+    /// MeetingStage refusal to borrow the Teams page for a link that is no Teams meeting.
+    pub fn settings_stage_borrow_not_teams(&self) -> String {
+        match self.interface_language {
+            InterfaceLanguage::German => {
+                "Nur ein Teams-Meeting öffnet sich in der Teams-Session".to_string()
+            }
+            InterfaceLanguage::English => {
+                "Only a Teams meeting opens in the Teams session".to_string()
+            }
+        }
+    }
+
     /// The DevTools pipe of a Hub-started Chromium closed (the browser went away).
     pub fn settings_devtools_pipe_closed(&self) -> String {
         match self.interface_language {

@@ -208,6 +208,8 @@ Ziel: Keine Netz-, D-Bus- oder Subprozess-Wartezeit mehr auf dem UI-Thread, und 
 
 «spec'd: cdp-pipe» — [Spec](../specs/cdp-pipe/spec.md) deckt B1 (Punkt 1), alle vier Tickets `done`; kein TCP-Fallback, die Entwickler-Proben mit `CDP_ENDPOINT` bleiben Werkzeuge.
 
+«spec'd: meeting-stage-isolation» — [Spec](../specs/meeting-stage-isolation/spec.md) deckt B2 (Punkt 2), beide Tickets `done`; die Erkennung bleibt eine Heuristik, die Partition folgt dem Host.
+
 1. **Chromium-Debugging über Pipe** (`--remote-debugging-pipe`, FD 3/4) für Teams-**Session**s und **MeetingStage**; `cdp.rs` bekommt einen Pipe-Transport. Fallback TCP nur mit Opt-in-Flag. (B1) *Grösster Posten; ggf. Spike unter `spikes/cdp-pipe`.*
 2. **MeetingStage-Partitionen:** eigene Partition pro Plattform+Host für Jitsi/Meet/Zoom; `show_borrowed_session` nur für Teams-Hosts; `https` Pflicht; Host-Regeln auf exakte Suffix-Matches. (B2)
 3. Dateirechte: Data-/Config-/Profile-Ordner 0700, Dateien 0600, `umask(0o077)` beim Start; Backup-Import setzt Rechte. (B3)
