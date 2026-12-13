@@ -11,4 +11,4 @@
 - [ ] `HubController`: `request_quit` with an active **Call** hangs up and the process end becomes due only after the hangup ticks; without a **Call** it is due at once. The tray «Beenden» uses it.
 - [ ] Shell: the termination flag a SIGTERM sets is taken by the function the shell tick calls and runs `request_quit` once.
 
-Out of scope: a parent-death signal for Chromium. `PR_SET_PDEATHSIG` fires when the parent *thread* ends, and Teams session threads spawn Chromium, so the browser would die with a session thread, not with the **Hub**. A clean SIGTERM now hangs up and ends the **Hub** in order; a killed **Hub** still leaves Chromium behind (audit A11, second half, stays open).
+Out of scope: a parent-death signal for Chromium. `PR_SET_PDEATHSIG` fires when the spawning OS task ends, not the process, and each Teams session spawns Chromium from its own worker task, so the browser would die with that worker, not with the **Hub**. A clean SIGTERM now hangs up and ends the **Hub** in order; a killed **Hub** still leaves Chromium behind (audit A11, second half, stays open).
