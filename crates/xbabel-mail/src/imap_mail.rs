@@ -111,12 +111,23 @@ impl ImapMailbox for FakeImapMailbox {
 }
 
 /// Live IMAP mailbox over TLS. Password comes from the caller (already loaded from keyring).
-#[derive(Debug, Clone)]
+#[derive(Clone)]
 pub struct LiveImapMailbox {
     pub host: String,
     pub port: u16,
     pub username: String,
     pub password: String,
+}
+
+/// Leaves the secret out (audit B10).
+impl std::fmt::Debug for LiveImapMailbox {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("LiveImapMailbox")
+            .field("host", &self.host)
+            .field("port", &self.port)
+            .field("username", &self.username)
+            .finish_non_exhaustive()
+    }
 }
 
 impl LiveImapMailbox {
@@ -355,6 +366,19 @@ pub fn load_imap_password(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn an_imap_mailbox_prints_without_its_password() {
+        let mailbox = LiveImapMailbox {
+            host: "imap.example.org".into(),
+            port: 993,
+            username: "alice".into(),
+            password: "imap-secret".into(),
+        };
+        let shown = format!("{mailbox:?}");
+        assert!(!shown.contains("imap-secret"), "{shown}");
+        assert!(shown.contains("imap.example.org"), "{shown}");
+    }
     use xbabel_core::MailSourceKind;
 
     fn sample_source(host: &str, username: Option<&str>, port: Option<u16>) -> MailSourceConfig {

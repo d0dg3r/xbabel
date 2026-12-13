@@ -10,6 +10,7 @@
 
 - [ ] `xbabel-store` `SqliteHubStore::open`: the database file is 0600 and its folder 0700, also when both existed with 0644/0755 before.
 - [ ] `xbabel-store` `save_config`: `config.toml` and `config.toml.bak` are 0600 and the config folder 0700.
-- [ ] `HubController` **HubBackup** export: the written file is 0600.
+- [ ] `HubController` **HubBackup** create: the file is 0600 and the `hub-backups` folder 0700.
+- [ ] `HubController` **HubBackup** import: a restored Teams profile file is 0600 and its folder 0700.
 
 ## Comments

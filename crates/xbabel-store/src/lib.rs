@@ -4,6 +4,7 @@ pub mod avatar_cache;
 pub mod config;
 mod instance_lock;
 pub mod news;
+pub mod private_files;
 pub mod secrets;
 pub mod sqlite;
 mod sqlite_event_search;

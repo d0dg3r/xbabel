@@ -17,10 +17,10 @@ Another local user, a malicious server or a crafted link can reach what the **Hu
 ## Solution
 
 - The **Hub**'s data and config folders are 0700 and the files in them 0600, on every open and save. Existing installs are tightened on the next start.
-- WebDAV credentials stay on their origin: CalDAV and CardDAV send Basic auth only over https, or plain http to a loopback host. A redirect or `href` that leaves the origin is refused.
+- WebDAV credentials stay on their origin: CalDAV and CardDAV send Basic auth only over https, or plain http to a loopback host. A redirect or `href` that leaves the origin is refused, except an https host inside the parent domain of the configured host.
 - `XdgUrlOpener` opens only `http` and `https` URLs.
 - Secret-bearing structs get a hand-written `Debug` that leaves the secret out.
-- The avatar fallback lives in `$XDG_RUNTIME_DIR`, and a remote avatar is fetched only over https.
+- The avatar fallback lives in `$XDG_RUNTIME_DIR` or a fresh private folder, and a remote avatar is fetched only over https.
 
 ## Tickets
 
@@ -40,11 +40,11 @@ Another local user, a malicious server or a crafted link can reach what the **Hu
 
 ## Implementation Decisions
 
-- **File modes** (`xbabel-store`): one small module with `private_dir_all` (create with 0700, tighten an existing folder) and `write_private` (create with 0600). `SqliteHubStore::open` tightens the folder and the database file; SQLite gives its `-wal`/`-shm` files the database file's mode. `save_config` writes the temporary file 0600, and `.bak` is tightened too. The **HubBackup** export writes its file 0600 and leaves the folder it is written to alone (the user may have chosen it). Unix only; elsewhere the helpers create as before. No process-wide `umask`: the explicit modes on the data folder already cover the Chromium profiles inside it, and a umask would also change files the **Hub** hands to other programs.
-- **WebDAV** (`xbabel-calendar`, `xbabel-mail`): a URL may carry Basic auth if it is https, or http to `localhost`/`127.0.0.0/8`/`::1`. CalDAV checks every request URL and refuses a redirect or `href` whose origin (scheme, host, port) differs from the URL it came from. The error messages stay fixed and carry no server text.
+- **File modes** (`xbabel-store`): one small module with `private_dir_all` (create with 0700, tighten an existing folder) and `write_private` (create with 0600). `SqliteHubStore::open` tightens the folder and the database file; SQLite gives its `-wal`/`-shm` files the database file's mode. `save_config` writes the temporary file 0600, and `.bak` is tightened too. The **HubBackup** folder (`hub-backups` beside `config.toml`) is 0700 and each **HubBackup** 0600; a confirmed import writes the restored Teams profile folders 0700 and their files 0600, because they hold the Teams cookies. Unix only; elsewhere the helpers create as before. No process-wide `umask`: the explicit modes on the data folder already cover the Chromium profiles inside it, and a umask would also change files the **Hub** hands to other programs.
+- **WebDAV** (`xbabel-calendar`, `xbabel-mail`): a URL may carry Basic auth if it is https, or http to `localhost`/`127.0.0.0/8`/`::1`. CalDAV checks every request URL. A redirect or `href` may change the origin only to an https host inside the parent domain of the host it came from: iCloud sends `caldav.icloud.com` on to `p42-caldav.icloud.com`, and a strict same-origin rule would break the iCloud preset. A parent of one label (`com`) and IP hosts allow no host change. Residual risk: for a host directly under a public suffix of two labels (`example.co.uk`), the parent is the suffix itself. CardDAV checks its directory URL and each entry `href` the same way; `reqwest` already drops the credentials when a redirect changes host or scheme. The error messages stay fixed and carry no server text.
 - **Links** (`xbabel-core`): `XdgUrlOpener::open_url` refuses any scheme other than `http`/`https` before it spawns anything. `RecordingUrlOpener` stays a plain recorder for tests.
 - **Debug** (`xbabel-mail`, `xbabel-matrix`, `xbabel-slack`, `xbabel-calendar`): hand-written `Debug` in the style of `calling::relay::RelayCredentials`: non-secret fields shown, then `finish_non_exhaustive()`.
-- **Avatars** (`xbabel-app`, `xbabel-mail`): the fallback directory is `$XDG_RUNTIME_DIR/xbabel-avatars`. Without `XDG_RUNTIME_DIR`, the **Hub** keeps no avatar cache on disk for that run. `fetch_remote_photo_bytes` refuses a non-https URL before any request.
+- **Avatars** (`xbabel-store`, `xbabel-app`, `xbabel-mail`): `AvatarCache::private_fallback` uses `$XDG_RUNTIME_DIR/xbabel-avatars` (0700). Without `XDG_RUNTIME_DIR` it creates a new 0700 folder under the temp folder whose name holds the process id and a time stamp; creating fails rather than reuse a folder someone planted. `fetch_remote_photo_bytes` refuses a non-https URL before any request.
 
 ## Testing Decisions
 

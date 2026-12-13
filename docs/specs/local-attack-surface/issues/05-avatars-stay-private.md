@@ -4,11 +4,12 @@
 
 **Blocked by:** None (can start immediately).
 
-**Touches:** `crates/xbabel-app/src/controller/avatars.rs`, `crates/xbabel-mail/src/graph.rs`
+**Touches:** `crates/xbabel-store/src/avatar_cache.rs`, `crates/xbabel-app/src/controller/avatars.rs`, `crates/xbabel-mail/src/graph.rs`
 
 **Status:** ready-for-agent
 
-- [ ] `HubController` avatar cache fallback: with `XDG_RUNTIME_DIR` set it is `$XDG_RUNTIME_DIR/xbabel-avatars`; without it there is no fallback folder.
+- [ ] `xbabel-store` `AvatarCache::private_fallback`: with a runtime folder it is `<runtime>/xbabel-avatars`, 0700.
+- [ ] `xbabel-store` `AvatarCache::private_fallback`: without one it is a new 0700 folder under the temp folder, never a planted `xbabel-avatars`.
 - [ ] `xbabel-mail` `fetch_remote_photo_bytes`: an `http://` URL returns an error before any request.
 
 ## Comments

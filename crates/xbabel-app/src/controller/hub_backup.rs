@@ -95,12 +95,12 @@ impl HubController {
         )?;
         let path = self.backup_file(name)?;
         if let Some(parent) = path.parent() {
-            std::fs::create_dir_all(parent).map_err(|err| {
+            xbabel_store::private_files::private_dir_all(parent).map_err(|err| {
                 StoreError::new(self.settings_hub_backup_directory_create_failed(&err.to_string()))
             })?;
         }
         let label = path.display().to_string();
-        std::fs::write(&path, sealed).map_err(|err| {
+        xbabel_store::private_files::write_private(&path, &sealed).map_err(|err| {
             StoreError::new(self.settings_hub_backup_write_failed(&label, &err.to_string()))
         })?;
         Ok(())
@@ -479,7 +479,8 @@ impl HubController {
                 })?;
             }
             let label = dir.display().to_string();
-            std::fs::create_dir_all(&dir).map_err(|err| {
+            // A restored profile holds the Teams cookies: owner-only (audit B3).
+            xbabel_store::private_files::private_dir_all(&dir).map_err(|err| {
                 StoreError::new(
                     self.settings_hub_backup_profile_create_failed(&label, &err.to_string()),
                 )
@@ -508,7 +509,7 @@ impl HubController {
                     })?;
                 }
                 let label = path.display().to_string();
-                std::fs::write(&path, bytes).map_err(|err| {
+                xbabel_store::private_files::write_private(&path, bytes).map_err(|err| {
                     StoreError::new(
                         self.settings_hub_backup_profile_write_failed(&label, &err.to_string()),
                     )

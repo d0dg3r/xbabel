@@ -112,6 +112,10 @@ fn send_webdav_with_redirects(
     let pass = password.trim();
 
     for _ in 0..5 {
+        // Basic auth goes only over https or to this machine (audit B4).
+        if !xbabel_core::web_credentials::may_carry_credentials(&current_url) {
+            return Err(xbabel_core::web_credentials::PLAIN_HTTP_REFUSED.to_string());
+        }
         let mut req = client
             .request(method.clone(), &current_url)
             .basic_auth(user, Some(pass))
@@ -806,7 +810,14 @@ fn fetch_current_user_principal(
 fn resolve_href(base_url: &str, href: &str) -> Result<String, String> {
     let base = reqwest::Url::parse(base_url)
         .map_err(|err| format!("invalid base URL {base_url}: {err}"))?;
-    base.join(href)
+    let joined = base
+        .join(href)
         .map(|u| u.to_string())
-        .map_err(|err| format!("resolve href {href} against {base_url} failed: {err}"))
+        .map_err(|err| format!("resolve href {href} against {base_url} failed: {err}"))?;
+    // A redirect or an `href` the server names takes the credentials along: never to a
+    // foreign host or down to plain http (audit B4).
+    if !xbabel_core::web_credentials::may_follow(base_url, &joined) {
+        return Err(xbabel_core::web_credentials::OTHER_ORIGIN_REFUSED.to_string());
+    }
+    Ok(joined)
 }

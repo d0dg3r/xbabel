@@ -4,12 +4,13 @@
 
 **Blocked by:** None (can start immediately).
 
-**Touches:** `crates/xbabel-calendar/src/caldav.rs`, `crates/xbabel-mail/src/carddav.rs`
+**Touches:** `crates/xbabel-core/src/web_credentials.rs`, `crates/xbabel-calendar/src/caldav.rs`, `crates/xbabel-mail/src/carddav.rs`
 
 **Status:** ready-for-agent
 
 - [ ] `xbabel-calendar` CalDAV: a plain-http URL to a non-loopback host is refused before any request; http to `localhost`, `127.0.0.1` or `::1` is allowed.
-- [ ] `xbabel-calendar` CalDAV: a redirect `Location` or a server `href` on another scheme, host or port is refused with a fixed message.
+- [ ] `xbabel-core` rule: credentials follow a redirect or `href` within the origin, or to an https host inside the parent domain (iCloud); never down to http, to a foreign host, or between IP hosts.
+- [ ] `xbabel-calendar` CalDAV: a redirect `Location` or a server `href` to another origin outside that rule is refused with a fixed message.
 - [ ] `xbabel-mail` CardDAV: a plain-http directory URL to a non-loopback host is refused before any request.
 
 ## Comments
