@@ -204,6 +204,8 @@ Ziel: Keine Netz-, D-Bus- oder Subprozess-Wartezeit mehr auf dem UI-Thread, und 
 
 ### Welle 3 · `local-attack-surface` (P0/P1, Pflicht vor Public-Gang)
 
+«spec'd (erster Teil): local-attack-surface» — [Spec](../specs/local-attack-surface/spec.md) deckt B3, B4 (CalDAV/CardDAV), B6, B10, B13; Punkte 1, 2, 5, 7, 8 und B9/B12 bleiben für eigene Specs.
+
 1. **Chromium-Debugging über Pipe** (`--remote-debugging-pipe`, FD 3/4) für Teams-**Session**s und **MeetingStage**; `cdp.rs` bekommt einen Pipe-Transport. Fallback TCP nur mit Opt-in-Flag. (B1) *Grösster Posten; ggf. Spike unter `spikes/cdp-pipe`.*
 2. **MeetingStage-Partitionen:** eigene Partition pro Plattform+Host für Jitsi/Meet/Zoom; `show_borrowed_session` nur für Teams-Hosts; `https` Pflicht; Host-Regeln auf exakte Suffix-Matches. (B2)
 3. Dateirechte: Data-/Config-/Profile-Ordner 0700, Dateien 0600, `umask(0o077)` beim Start; Backup-Import setzt Rechte. (B3)
