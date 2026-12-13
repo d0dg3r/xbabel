@@ -37,7 +37,7 @@ The **Hub** keeps its configuration in `config.toml` and its cache (**Conversati
 - [05: Failed Settings and UI writes are visible](issues/05-settings-and-ui-writes-are-visible.md) (`ready-for-agent`)
 - [06: Unsaved Transcript, privacy errors, retention pass](issues/06-unsaved-transcript-and-privacy-errors.md) (`ready-for-agent`)
 - [07: Today paints with one clock read](issues/07-today-paints-with-one-clock-read.md) (`ready-for-agent`)
-- [08: OAuth loopback waits for the real callback](issues/08-oauth-loopback-waits-for-the-real-callback.md) (`ready-for-agent`)
+- [08: OAuth loopback waits for the real callback](issues/08-oauth-loopback-waits-for-the-real-callback.md) (`done`)
 
 ## User Stories
 
