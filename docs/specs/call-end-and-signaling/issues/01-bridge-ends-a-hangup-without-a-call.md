@@ -6,8 +6,12 @@
 
 **Touches:** `crates/xbabel-teams/src/org_call.rs`, `crates/xbabel-teams/tests/org_call.rs`
 
-**Status:** ready-for-agent
+**Status:** done
 
-- [ ] `xbabel-teams` bridge: `Hangup` with no active **Call** sends one `CallEvent::State(CallState::Ended)`.
-- [ ] `xbabel-teams` bridge: `EndMeeting` with no active **Call** sends one `CallEvent::State(CallState::Ended)`.
-- [ ] `xbabel-teams` bridge: other commands with no active **Call** still send nothing.
+- [x] `xbabel-teams` bridge: `Hangup` with no active **Call** sends one `CallEvent::State(CallState::Ended)`.
+- [x] `xbabel-teams` bridge: `EndMeeting` with no active **Call** sends one `CallEvent::State(CallState::Ended)`.
+- [x] `xbabel-teams` bridge: other commands with no active **Call** still send nothing.
+
+## Comments
+
+Done. `spawn_org_call_bridge` sends `State(Ended)` for `Hangup`/`EndMeeting` with no active **Call**. Tests in `crates/xbabel-teams/tests/org_call_end.rs` (RED on the old bridge: empty event list). Device mappers moved to `org_call/devices.rs` so the frozen `org_call.rs` shrinks (ceiling 1525).

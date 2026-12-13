@@ -28,7 +28,7 @@ fn install_handler() {
             }
             // SAFETY: the handler only stores an atomic flag, which is async-signal-safe.
             unsafe {
-                libc::signal(libc::SIGTERM, on_sigterm as libc::sighandler_t);
+                libc::signal(libc::SIGTERM, on_sigterm as extern "C" fn(libc::c_int) as libc::sighandler_t);
             }
         });
     }

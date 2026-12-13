@@ -6,9 +6,13 @@
 
 **Touches:** `crates/xbabel-teams/src/org_call.rs`, `crates/xbabel-teams/tests/org_call.rs`
 
-**Status:** ready-for-agent
+**Status:** done
 
-- [ ] `xbabel-teams` `TeamsOrgLiveCallProvider`: dispatching `EndMeeting` sends `CallCommand::EndMeeting` to the bridge (not `Hangup`) and reports the **Call** ended.
-- [ ] `xbabel-teams` `TeamsOrgLiveCallProvider`: dispatching `Hangup` still sends `CallCommand::Hangup`.
+- [x] `xbabel-teams` `TeamsOrgLiveCallProvider`: dispatching `EndMeeting` sends `CallCommand::EndMeeting` to the bridge (not `Hangup`) and reports the **Call** ended.
+- [x] `xbabel-teams` `TeamsOrgLiveCallProvider`: dispatching `Hangup` still sends `CallCommand::Hangup`.
 
 The page-bridge `TeamsOrgLibraryCall` has no end-for-all signalling on its transport; it keeps treating `EndMeeting` as a hangup.
+
+## Comments
+
+Done. `TeamsOrgLiveCallProvider` sends `CallCommand::EndMeeting` and clears local state through the shared `end_locally`. Tests in `crates/xbabel-teams/tests/org_call_end.rs` (RED: the old provider sent `Hangup`).

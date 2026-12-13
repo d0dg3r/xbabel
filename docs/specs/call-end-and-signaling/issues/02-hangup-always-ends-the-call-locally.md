@@ -6,9 +6,13 @@
 
 **Touches:** `crates/xbabel-app/src/controller/call.rs`, `crates/xbabel-app/src/ui_stage.rs`, copy catalog
 
-**Status:** ready-for-agent
+**Status:** done
 
-- [ ] `HubController`: when the **Provider**'s `hangup` fails, `hangup_call` returns the error, and the **Call** banner and the active **Call** are gone.
-- [ ] `HubController`: when no **Call** **Provider** is attached for the **Account**, `hangup_call` still ends the **Call** locally.
-- [ ] `HubController`: when the **Provider**'s `reject` fails, `reject_call` returns the error and the incoming ring is gone.
-- [ ] `HubController` + shell: after a failed hangup or reject, the function the shell tick calls (`ui_stage::poll_meeting_notice`) returns a line naming the failure in the active **InterfaceLanguage**, once.
+- [x] `HubController`: when the **Provider**'s `hangup` fails, `hangup_call` returns the error, and the **Call** banner and the active **Call** are gone.
+- [x] `HubController`: when no **Call** **Provider** is attached for the **Account**, `hangup_call` still ends the **Call** locally.
+- [x] `HubController`: when the **Provider**'s `reject` fails, `reject_call` returns the error and the incoming ring is gone.
+- [x] `HubController` + shell: after a failed hangup or reject, the function the shell tick calls (`ui_stage::poll_meeting_notice`) returns a line naming the failure in the active **InterfaceLanguage**, once.
+
+## Comments
+
+Done. `hangup_call`/`reject_call` moved to `controller/call_end.rs`; both end locally first, return the **Provider** error and queue `hangup_failed_notice`/`reject_failed_notice` (DE/EN) as the meeting notice. Tests in `controller/call_end_tests.rs`, RED against the old `?`-first bodies. `call.rs` ceiling now 1377.
