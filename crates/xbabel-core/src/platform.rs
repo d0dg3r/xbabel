@@ -12,6 +12,9 @@ use crate::{PresenceStatus, ProviderError};
 pub struct ProcessCommand {
     pub program: String,
     pub args: Vec<String>,
+    /// Chromium's DevTools pipe: the spawner hands it fd 3 and fd 4 and registers the
+    /// connection under this id (`--remote-debugging-pipe`).
+    pub devtools: Option<crate::cdp_pipe::DevtoolsId>,
 }
 
 /// A spawned process the caller can stop. The concrete OS child stays behind this trait.
@@ -267,16 +270,22 @@ impl Hotkeys for RecordingHotkeys {
     }
 }
 
-struct OsChild(Child);
+struct OsChild {
+    child: Child,
+    devtools: Option<crate::cdp_pipe::DevtoolsId>,
+}
 
 impl ManagedProcess for OsChild {
     fn try_exited(&mut self) -> bool {
-        matches!(self.0.try_wait(), Ok(Some(_)) | Err(_))
+        matches!(self.child.try_wait(), Ok(Some(_)) | Err(_))
     }
 
     fn stop(&mut self) {
-        let _ = self.0.kill();
-        let _ = self.0.wait();
+        let _ = self.child.kill();
+        let _ = self.child.wait();
+        if let Some(devtools) = self.devtools.take() {
+            crate::cdp_pipe::unregister(devtools);
+        }
     }
 }
 
@@ -290,19 +299,31 @@ impl ProcessSpawner for OsProcessSpawner {
     }
 
     fn spawn(&self, command: &ProcessCommand) -> Result<Box<dyn ManagedProcess>, ProviderError> {
-        let child = Command::new(&command.program)
+        let mut os_command = Command::new(&command.program);
+        os_command
             .args(&command.args)
             .stdin(Stdio::null())
             .stdout(Stdio::null())
-            .stderr(Stdio::null())
-            .spawn()
-            .map_err(|err| {
-                ProviderError::new(format!(
-                    "Prozess '{}' starten fehlgeschlagen: {err}",
-                    command.program
-                ))
-            })?;
-        Ok(Box::new(OsChild(child)))
+            .stderr(Stdio::null());
+        let failed = |err: std::io::Error| {
+            ProviderError::new(format!(
+                "Prozess '{}' starten fehlgeschlagen: {err}",
+                command.program
+            ))
+        };
+        let child = match command.devtools {
+            Some(devtools) => {
+                let (child, pipe) =
+                    crate::cdp_pipe::spawn_on_pipe(&mut os_command).map_err(failed)?;
+                crate::cdp_pipe::register(devtools, pipe);
+                child
+            }
+            None => os_command.spawn().map_err(failed)?,
+        };
+        Ok(Box::new(OsChild {
+            child,
+            devtools: command.devtools,
+        }))
     }
 }
 
@@ -519,9 +540,10 @@ mod tests {
             args: vec![
                 "--app=https://meet.jit.si/room".into(),
                 "--user-data-dir=/tmp/xbabel/stage/work".into(),
-                "--remote-debugging-port=9333".into(),
+                "--remote-debugging-pipe".into(),
                 "--no-first-run".into(),
             ],
+            devtools: Some(7),
         };
         spawner.spawn(&command).expect("spawn");
         let recorded = spawner.commands();

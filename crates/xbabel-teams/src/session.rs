@@ -107,6 +107,7 @@ pub fn teams_chromium_command(
     ProcessCommand {
         program: binary.to_string(),
         args,
+        devtools: None,
     }
 }
 

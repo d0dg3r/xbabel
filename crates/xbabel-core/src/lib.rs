@@ -3,6 +3,7 @@
 pub mod browser;
 pub mod call_messages;
 pub mod cdp;
+pub mod cdp_pipe;
 pub mod contracts;
 pub mod diagnostics;
 pub mod domain;
