@@ -28,7 +28,10 @@ fn install_handler() {
             }
             // SAFETY: the handler only stores an atomic flag, which is async-signal-safe.
             unsafe {
-                libc::signal(libc::SIGTERM, on_sigterm as extern "C" fn(libc::c_int) as libc::sighandler_t);
+                libc::signal(
+                    libc::SIGTERM,
+                    on_sigterm as extern "C" fn(libc::c_int) as libc::sighandler_t,
+                );
             }
         });
     }
@@ -42,9 +45,8 @@ mod tests {
     #[test]
     fn a_noted_sigterm_asks_the_hub_to_quit_once() {
         let store = SqliteHubStore::open_in_memory().expect("store");
-        let mut hub =
-            crate::controller::HubController::boot(HubConfig::default(), Box::new(store))
-                .expect("boot");
+        let mut hub = crate::controller::HubController::boot(HubConfig::default(), Box::new(store))
+            .expect("boot");
         assert!(!poll_termination(&mut hub), "no SIGTERM yet");
 
         note_termination();

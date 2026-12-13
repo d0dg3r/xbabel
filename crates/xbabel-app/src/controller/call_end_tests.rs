@@ -46,7 +46,10 @@ fn hub() -> HubController {
 fn connected(hub: &mut HubController) {
     hub.call.active_call_conversation_id = Some("19:ada".into());
     hub.apply_reported_call(work(), Some(CallState::Connected));
-    assert!(hub.call_banner().is_some(), "the Call is live before the hangup");
+    assert!(
+        hub.call_banner().is_some(),
+        "the Call is live before the hangup"
+    );
 }
 
 #[test]
@@ -177,5 +180,8 @@ fn the_shell_tick_shows_a_failed_hangup_once() {
         shown.as_deref(),
         Some("Auflegen hat den Call nur hier beendet: hangup did not reach Teams")
     );
-    assert_eq!(crate::ui_stage::poll_meeting_notice(&mut hub, None, 0), None);
+    assert_eq!(
+        crate::ui_stage::poll_meeting_notice(&mut hub, None, 0),
+        None
+    );
 }

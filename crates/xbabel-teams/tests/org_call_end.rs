@@ -37,7 +37,8 @@ async fn events_after(command: CallCommand) -> Vec<CallEvent> {
     let cmd_tx = spawn_org_call_bridge(IdleEngine, engine_rx, event_tx);
     cmd_tx.send(command).expect("bridge runs");
     let mut seen = Vec::new();
-    while let Ok(Some(event)) = tokio::time::timeout(Duration::from_millis(200), event_rx.recv()).await
+    while let Ok(Some(event)) =
+        tokio::time::timeout(Duration::from_millis(200), event_rx.recv()).await
     {
         seen.push(event);
     }
