@@ -8,6 +8,8 @@ use xbabel_jitsi::{AudioMode, JitsiCallProvider, JitsiJoinOptions, JitsiPorts};
 
 /// Pause between conference requests while Jicofo answers `ready=false`.
 const FOCUS_RETRY: Duration = Duration::from_secs(2);
+/// A join that cannot reach the XMPP server or log in gives up after this (audit A16).
+const CONNECT_TIMEOUT: Duration = Duration::from_secs(15);
 
 /// Attaches the Jitsi `CallProvider` on the app's Tokio runtime.
 pub fn install_at_hub_start(hub: &mut HubController, runtime: &tokio::runtime::Handle) {
@@ -15,6 +17,7 @@ pub fn install_at_hub_start(hub: &mut HubController, runtime: &tokio::runtime::H
         display_name: guest_display_name(),
         audio: AudioMode::Platform,
         focus_retry: FOCUS_RETRY,
+        connect_timeout: CONNECT_TIMEOUT,
     };
     let provider =
         JitsiCallProvider::start(jitsi_hub_account_id(), runtime, JitsiPorts::live(), options);

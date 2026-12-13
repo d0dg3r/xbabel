@@ -12632,6 +12632,7 @@ dependencies = [
  "gpui-kit",
  "gpui-pre",
  "image",
+ "libc",
  "log",
  "notify-rust",
  "rand 0.9.5",

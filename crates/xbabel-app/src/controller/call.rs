@@ -460,28 +460,6 @@ impl HubController {
         Ok(())
     }
 
-    pub fn reject_call(&mut self, account_id: &AccountId) -> Result<(), ProviderError> {
-        self.call_provider_mut(account_id)?.reject()?;
-        self.finish_unanswered_incoming(account_id);
-        self.incoming_offer = None;
-        self.call.incoming_on_stage = false;
-        if self.session_use(account_id) == SessionUse::InCall {
-            self.set_call_banner(Some(CallBanner {
-                account_id: account_id.clone(),
-                state: CallState::Connected,
-            }));
-            return Ok(());
-        }
-        self.set_call_banner(None);
-        Ok(())
-    }
-
-    pub fn hangup_call(&mut self, account_id: &AccountId) -> Result<(), ProviderError> {
-        self.call_provider_mut(account_id)?.hangup()?;
-        self.end_call(account_id);
-        Ok(())
-    }
-
     fn account_kind(&self, account_id: &AccountId) -> Option<&ProviderKind> {
         self.config
             .accounts

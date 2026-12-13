@@ -2,6 +2,9 @@
 
 use super::*;
 
+/// SIGTERM to the tray quit path.
+pub(crate) mod termination;
+
 impl XbabelHubView {
     /// One pass of the one-second tick. `ticks` counts passes since the Hub started.
     pub(crate) fn hub_tick(&mut self, ticks: u64, cx: &mut Context<Self>) {
@@ -80,6 +83,7 @@ impl XbabelHubView {
         }
         // A quit during a Call hung it up and waits until the hangup had time to leave.
         end_process |= self.hub.take_due_quit();
+        end_process |= termination::poll_termination(&mut self.hub);
         if menu_show {
             self.hub
                 .apply_window_visibility(xbabel_core::TrayPointerDecision::Show);

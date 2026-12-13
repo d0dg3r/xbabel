@@ -838,4 +838,20 @@ impl HubController {
             InterfaceLanguage::English => "no chat account",
         }
     }
+
+    /// Shown once when the **Provider** did not hear the hangup: the **Call** is over here.
+    pub(crate) fn hangup_failed_notice(&self, err: &ProviderError) -> String {
+        match self.interface_language {
+            InterfaceLanguage::German => format!("Auflegen hat den Call nur hier beendet: {err}"),
+            InterfaceLanguage::English => format!("Hang-up ended the call only here: {err}"),
+        }
+    }
+
+    /// Shown once when the **Provider** did not hear the reject: the ring is gone here.
+    pub(crate) fn reject_failed_notice(&self, err: &ProviderError) -> String {
+        match self.interface_language {
+            InterfaceLanguage::German => format!("Ablehnen hat den Anruf nur hier beendet: {err}"),
+            InterfaceLanguage::English => format!("Decline ended the call only here: {err}"),
+        }
+    }
 }

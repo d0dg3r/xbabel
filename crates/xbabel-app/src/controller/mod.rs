@@ -500,6 +500,7 @@ mod calendar;
 mod calendar_sync_removals;
 mod call;
 mod call_cockpit;
+mod call_end;
 mod call_history;
 mod call_reactions;
 mod call_sounds;

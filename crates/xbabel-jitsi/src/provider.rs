@@ -22,6 +22,9 @@ pub struct JitsiJoinOptions {
     pub audio: AudioMode,
     /// Pause between conference requests while Jicofo answers `ready=false`.
     pub focus_retry: Duration,
+    /// How long opening the XMPP WebSocket, and then the XMPP login, may each take before the
+    /// join is refused as unavailable.
+    pub connect_timeout: Duration,
 }
 
 /// Jitsi meeting as a native **Call**. Async work runs on the Tokio handle passed to `start`.
