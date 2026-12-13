@@ -190,6 +190,10 @@ _Avoid_: Test call, Testanruf, sound test
 A named, passphrase-sealed copy of the **Hub** configuration, its secrets, and each Teams **Account**'s **Session** profile. Calendar, mail, chat, and **DraftProposal** history sit outside it. The live **Session** still keeps secrets in the OS keyring.
 _Avoid_: Settings export, plain config file, token dump, full data dump
 
+**StartNotice**:
+A notice the **Hub** shows once after start when it could not use its saved configuration or its cache as they were: it names what the **Hub** did instead and where the untouched file lies.
+_Avoid_: Error dialog, crash screen, recovery mode
+
 ### Diagnosis
 
 **DiagnosticEvent**:

@@ -464,7 +464,8 @@ impl XbabelHubView {
                             surface::ShellAction::Refresh,
                             paints,
                             move |this, _, _cx| {
-                                let _ = this.hub.save_speed_dial(&target, &account_id);
+                                let written = this.hub.save_speed_dial(&target, &account_id);
+                                this.show_write(written);
                             },
                             cx,
                         )

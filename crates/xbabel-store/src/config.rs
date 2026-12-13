@@ -121,6 +121,9 @@ pub struct AccountConfig {
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+// A missing top-level field takes its value from `HubConfig::default()`: a hand-edited or older
+// config.toml must not stop the **Hub** from starting.
+#[serde(default)]
 pub struct HubConfig {
     pub default_jitsi_base_url: String,
     pub work_default_calendar_id: Option<String>,
@@ -391,6 +394,61 @@ pub fn load_config(path: &Path) -> Result<HubConfig, StoreError> {
     }
 }
 
+/// Where a recovering load took the configuration from instead of `config.toml`.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum RecoveredFrom {
+    /// `config.toml.bak`, the file the last save replaced.
+    Backup(PathBuf),
+    /// `HubConfig::default()`: neither file could be used.
+    Defaults,
+}
+
+/// What a recovering load did because `config.toml` could not be used as it was.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct ConfigRecovery {
+    /// Where the file that did not parse was moved; `None` when it was left in place
+    /// (it could not be read, or the move failed).
+    pub broken: Option<PathBuf>,
+    pub from: RecoveredFrom,
+}
+
+/// Like [`load_config`], but never fails: a `config.toml` that does not parse is moved to
+/// `config.toml.broken-<unix seconds>`, then `config.toml.bak` is tried, then defaults.
+/// Nothing is deleted, and nothing is written until the **Hub** saves.
+pub fn load_config_recovering(path: &Path) -> (HubConfig, Option<ConfigRecovery>) {
+    let unreadable = match load_config(path) {
+        Ok(config) => return (config, None),
+        Err(_) => std::fs::read_to_string(path).is_err(),
+    };
+    // A file that cannot be read (permissions) is left where it is.
+    let broken = (!unreadable).then(|| {
+        let secs = std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .map_or(0, |elapsed| elapsed.as_secs());
+        let moved = path_with_suffix(path, &format!(".broken-{secs}"));
+        std::fs::rename(path, &moved).ok().map(|()| moved)
+    });
+    let backup = config_backup_path(path);
+    let (config, from) = match std::fs::read_to_string(&backup)
+        .ok()
+        .and_then(|raw| toml::from_str::<HubConfig>(&raw).ok())
+    {
+        Some(config) => (repaired(config), RecoveredFrom::Backup(backup)),
+        None => (HubConfig::default(), RecoveredFrom::Defaults),
+    };
+    (
+        config,
+        Some(ConfigRecovery {
+            broken: broken.flatten(),
+            from,
+        }),
+    )
+}
+
+fn repaired(config: HubConfig) -> HubConfig {
+    with_unique_calendar_source_ids(without_teams_personal_calendar_sources(config))
+}
+
 /// The first number from `start` upward that, put after `prefix`, gives an id `held` rejects.
 /// `len() + 1` alone repeats a number once an **Account** and its sources were removed, and
 /// two **Account**s with one id share their secrets in the keyring.
@@ -483,6 +541,48 @@ pub fn save_config(path: &Path, config: &HubConfig) -> Result<(), StoreError> {
     }
     let body = toml::to_string_pretty(config)
         .map_err(|err| StoreError::new(format!("serialize config failed: {err}")))?;
-    std::fs::write(path, body)
+    replace_file(path, body.as_bytes())
         .map_err(|err| StoreError::new(format!("write config {} failed: {err}", path.display())))
+}
+
+/// `<path>.bak`: the file `path` held before the last save replaced it.
+pub fn config_backup_path(path: &Path) -> PathBuf {
+    path_with_suffix(path, ".bak")
+}
+
+fn path_with_suffix(path: &Path, suffix: &str) -> PathBuf {
+    let mut name = path.file_name().unwrap_or_default().to_os_string();
+    name.push(suffix);
+    path.with_file_name(name)
+}
+
+/// Writes `bytes` beside `path`, flushes them, keeps the old file as `.bak`, then renames the
+/// new file over `path`. A crash before the rename leaves `path` as it was; a failure removes
+/// the temporary file.
+fn replace_file(path: &Path, bytes: &[u8]) -> std::io::Result<()> {
+    use std::io::Write;
+    let tmp = path_with_suffix(path, &format!(".tmp.{}", std::process::id()));
+    let written = (|| {
+        let mut file = std::fs::File::create(&tmp)?;
+        file.write_all(bytes)?;
+        file.sync_all()
+    })();
+    if let Err(err) = written {
+        let _ = std::fs::remove_file(&tmp);
+        return Err(err);
+    }
+    if path.exists()
+        && let Err(err) = std::fs::copy(path, config_backup_path(path))
+    {
+        let _ = std::fs::remove_file(&tmp);
+        return Err(err);
+    }
+    if let Err(err) = std::fs::rename(&tmp, path) {
+        let _ = std::fs::remove_file(&tmp);
+        return Err(err);
+    }
+    if let Some(dir) = path.parent().and_then(|dir| std::fs::File::open(dir).ok()) {
+        let _ = dir.sync_all();
+    }
+    Ok(())
 }

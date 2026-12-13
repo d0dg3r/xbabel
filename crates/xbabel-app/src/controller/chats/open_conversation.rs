@@ -1033,7 +1033,8 @@ impl HubController {
         }
         let mut stored = chat.clone();
         stored.unread_count = 0;
-        let _ = self.store.upsert_conversation(&stored);
+        // Noted once `provider` is no longer borrowed, below.
+        let written = self.store.upsert_conversation(&stored);
         if let Some(item) = self
             .cached_conversations
             .iter_mut()
@@ -1051,6 +1052,7 @@ impl HubController {
         {
             let _ = provider.begin_direct_presence(&participant_id);
         }
+        self.note_store_write("upsert_conversation", written);
         self.remember_open_row();
         self.request_open_thread_media();
         Ok(())

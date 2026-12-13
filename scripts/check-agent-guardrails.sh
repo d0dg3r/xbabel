@@ -126,6 +126,29 @@ else
   fi
 fi
 
+echo "[guardrails] dropped write in the Hub controller and views"
+# A failed write must reach a DiagnosticEvent and a status line (hub-store-resilience).
+WRITES_ALLOW="$ROOT/scripts/guard-allowlists/dropped-writes.txt"
+if [[ ! -f "$WRITES_ALLOW" ]]; then
+  echo "Missing $WRITES_ALLOW" >&2
+  fail=1
+else
+  rg -n -U --pcre2 \
+    'let _ = (self\s*\.\s*store\b|(this|self)\.hub\s*\.\s*(set_[a-z_]+|persist_config|save_[a-z_]+|confirm_[a-z_]+|remove_[a-z_]+|store\b))' \
+    crates/xbabel-app/src/controller crates/xbabel-app/src/ui_*.rs crates/xbabel-app/src/ui_* \
+    crates/xbabel-app/src/main.rs \
+    -g '!**/tests/**' -g '!**/*tests.rs' -g '!**/tests.rs' \
+    | sed -E 's/^([^:]+):[0-9]+:/\1:/' \
+    | sort -u >"$GUARD_TMP"/writes.txt 2>/dev/null || true
+  grep -v -e '^#' -e '^$' "$WRITES_ALLOW" | sort -u >"$GUARD_TMP"/writes-allow.txt
+  comm -13 "$GUARD_TMP"/writes-allow.txt "$GUARD_TMP"/writes.txt >"$GUARD_TMP"/writes-new.txt || true
+  if [[ -s "$GUARD_TMP"/writes-new.txt ]]; then
+    echo "Dropped write result (use note_store_write in the controller, show_write in views):" >&2
+    cat "$GUARD_TMP"/writes-new.txt >&2
+    fail=1
+  fi
+fi
+
 echo "[guardrails] casual thread in specs and ADRs"
 # Glossary: Conversation / Channel. Protocol tokens and the frozen line list stay.
 DOCS_THREAD_ALLOW="$ROOT/scripts/guard-allowlists/docs-thread.txt"

@@ -162,6 +162,8 @@ Reihenfolge nach Schaden × Aufwand. Jede Welle wird eine Spec unter `docs/specs
 
 ### Welle 0 · `hub-store-resilience` (P0, klein, 1–2 Tage)
 
+«spec'd: hub-store-resilience» — [Spec](../specs/hub-store-resilience/spec.md), alle acht Tickets `done` (A4: der Busy-Timeout galt schon, rusqlite setzt 5 s).
+
 Ziel: Kein Datenverlust, kein Start-Panic, kein stiller Fehlschlag beim Speichern.
 
 1. `save_config`: Temp-File + `sync_all` + rename (Vorbild `avatar_cache.rs:234`); `.bak` behalten. Test: abgebrochener Write lässt alte Datei intakt. (A1)

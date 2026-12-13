@@ -197,6 +197,7 @@ impl XbabelHubView {
                             surface::LucideIcon::UserPlus,
                             self.hub.personen_add_label(),
                             move |this, _, _| {
+                                // `false` is a duplicate; a failed cache write is noted by the Hub.
                                 let _ = this.hub.save_directory_person(&add_person);
                             },
                             cx,

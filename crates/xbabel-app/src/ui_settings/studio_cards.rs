@@ -431,7 +431,9 @@ impl XbabelHubView {
                                         control.larger_option.clone(),
                                         active == HubTextSize::Larger,
                                         |this, _, _| {
-                                            let _ = this.hub.set_hub_text_size(HubTextSize::Larger);
+                                            let written =
+                                                this.hub.set_hub_text_size(HubTextSize::Larger);
+                                            this.show_write(written);
                                         },
                                         cx,
                                     )),
@@ -524,10 +526,11 @@ impl XbabelHubView {
                                         work_qh.enabled,
                                         work_window,
                                         move |this, _, _| {
-                                            let _ = this.hub.set_quiet_hours(
+                                            let written = this.hub.set_quiet_hours(
                                                 ContextKind::Work,
                                                 !work_qh.enabled,
                                             );
+                                            this.show_write(written);
                                         },
                                         cx,
                                     ),
@@ -566,10 +569,11 @@ impl XbabelHubView {
                                         pers_qh.enabled,
                                         personal_window,
                                         move |this, _, _| {
-                                            let _ = this.hub.set_quiet_hours(
+                                            let written = this.hub.set_quiet_hours(
                                                 ContextKind::Personal,
                                                 !pers_qh.enabled,
                                             );
+                                            this.show_write(written);
                                         },
                                         cx,
                                     ),

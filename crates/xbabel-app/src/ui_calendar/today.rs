@@ -618,7 +618,9 @@ impl XbabelHubView {
                                         })
                                         .on_click(cx.listener(move |this, _, _, cx| {
                                             cx.stop_propagation();
-                                            let _ = this.hub.remove_today_quick_link(&remove_id);
+                                            let written =
+                                                this.hub.remove_today_quick_link(&remove_id);
+                                            this.show_write(written);
                                             cx.notify();
                                         }))
                                         .child(
@@ -681,54 +683,6 @@ impl XbabelHubView {
                 .child(heading)
                 .into_any_element()
         }
-    }
-
-    pub(super) fn today_actions(&self) -> Vec<surface::TodayAction> {
-        use surface::TodayAction::{CommitOrEnter, Other};
-        let mut actions = vec![Other, Other];
-        match self.hub.today_slot(Local::now()) {
-            controller::TodaySlot::Call {
-                actions: call,
-                stage_line,
-                ..
-            } => {
-                if call.answer {
-                    actions.push(CommitOrEnter);
-                    actions.push(Other);
-                }
-                if call.reject {
-                    actions.push(Other);
-                }
-                if call.mute {
-                    actions.push(Other);
-                }
-                if self.hub.compact_active_call_bar().is_some() {
-                    actions.push(Other);
-                }
-                if call.hangup {
-                    actions.push(Other);
-                }
-                if stage_line.is_some() {
-                    actions.push(Other);
-                }
-            }
-            controller::TodaySlot::Stage(_) => actions.push(Other),
-            controller::TodaySlot::Event { .. } => actions.push(CommitOrEnter),
-            controller::TodaySlot::Empty => {}
-        }
-        if let Some(ev) = self.hub.selected_event() {
-            actions.push(Other);
-            if !ev.meeting_links.is_empty() && self.hub.selected_event_offers_join(Local::now()) {
-                actions.push(CommitOrEnter);
-            }
-            if !ev.read_only {
-                actions.extend([Other, Other, Other, Other]);
-            }
-        }
-        if self.hub.today_unread_column().show_all_chats {
-            actions.push(Other);
-        }
-        actions
     }
 
     pub(super) fn today_role_button<
@@ -819,4 +773,56 @@ impl XbabelHubView {
             )
             .child(self.inspector_details(Some(paints), cx))
     }
+}
+
+/// The Today actions in render order for the slot, agenda and inspector at `now`.
+pub(crate) fn today_actions_for(
+    hub: &HubController,
+    now: chrono::DateTime<Local>,
+) -> Vec<surface::TodayAction> {
+    use surface::TodayAction::{CommitOrEnter, Other};
+    let mut actions = vec![Other, Other];
+    match hub.today_slot(now) {
+        controller::TodaySlot::Call {
+            actions: call,
+            stage_line,
+            ..
+        } => {
+            if call.answer {
+                actions.push(CommitOrEnter);
+                actions.push(Other);
+            }
+            if call.reject {
+                actions.push(Other);
+            }
+            if call.mute {
+                actions.push(Other);
+            }
+            if hub.compact_active_call_bar().is_some() {
+                actions.push(Other);
+            }
+            if call.hangup {
+                actions.push(Other);
+            }
+            if stage_line.is_some() {
+                actions.push(Other);
+            }
+        }
+        controller::TodaySlot::Stage(_) => actions.push(Other),
+        controller::TodaySlot::Event { .. } => actions.push(CommitOrEnter),
+        controller::TodaySlot::Empty => {}
+    }
+    if let Some(ev) = hub.selected_event() {
+        actions.push(Other);
+        if !ev.meeting_links.is_empty() && hub.selected_event_offers_join(now) {
+            actions.push(CommitOrEnter);
+        }
+        if !ev.read_only {
+            actions.extend([Other, Other, Other, Other]);
+        }
+    }
+    if hub.today_unread_column().show_all_chats {
+        actions.push(Other);
+    }
+    actions
 }

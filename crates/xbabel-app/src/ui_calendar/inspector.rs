@@ -11,7 +11,8 @@ impl XbabelHubView {
         cx: &mut Context<Self>,
     ) -> impl IntoElement + use<> {
         let conflicts = self.hub.selected_event_conflicts();
-        let offers_join = self.hub.selected_event_offers_join(Local::now());
+        let now = paints.as_ref().map_or_else(Local::now, |paints| paints.now);
+        let offers_join = self.hub.selected_event_offers_join(now);
         match (self.hub.selected_event(), self.hub.event_inspector()) {
             (Some(ev), Some(view)) => {
                 let conflict_names = conflicts

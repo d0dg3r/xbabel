@@ -406,7 +406,8 @@ impl XbabelHubView {
                         .cursor_pointer()
                         .hover(move |s| s.bg(row_hover_bg).text_color(text_primary))
                         .on_click(cx.listener(|this, _, _, cx| {
-                            let _ = this.hub.mark_all_today_news_read();
+                            let written = this.hub.mark_all_today_news_read();
+                            this.show_write(written);
                             cx.notify();
                         }))
                         .child(self.hub.today_news_mark_all_read_label()),
@@ -542,10 +543,11 @@ impl XbabelHubView {
                                 })
                                 .on_click(cx.listener(move |this, _, _, cx| {
                                     cx.stop_propagation();
-                                    let _ = this.hub.toggle_today_news_item_read(
+                                    let written = this.hub.toggle_today_news_item_read(
                                         &toggle_feed_id,
                                         &toggle_item_id,
                                     );
+                                    this.show_write(written);
                                     cx.notify();
                                 }))
                                 .child(

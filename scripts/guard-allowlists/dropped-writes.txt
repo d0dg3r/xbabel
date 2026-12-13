@@ -1,0 +1,9 @@
+# Frozen `let _ =` on a write in the Hub controller, ui_* and main.rs (hub-store-resilience).
+# A new line fails the guardrail: hand the result to `note_store_write` (controller) or
+# `show_write` (views). `persist_config` notes its own failure.
+# Format: path:line content (no line number), as rg prints it.
+# The typing indicator is a Provider signal, not a stored write.
+crates/xbabel-app/src/main.rs:                let _ = this.hub.set_open_typing(&conversation_id, false);
+crates/xbabel-app/src/ui_call_cockpit/widgets.rs:                            let _ = this.hub.set_open_typing(&conv_id, false);
+# Returns `false` for a duplicate; its cache write goes through `note_store_write`.
+crates/xbabel-app/src/ui_people.rs:                                let _ = this.hub.save_directory_person(&add_person);
