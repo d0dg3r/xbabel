@@ -30,7 +30,7 @@ The **Hub** keeps its configuration in `config.toml` and its cache (**Conversati
 
 ## Tickets
 
-- [01: Atomic configuration save](issues/01-atomic-config-save.md) (`ready-for-agent`)
+- [01: Atomic configuration save](issues/01-atomic-config-save.md) (`done`)
 - [02: Configuration defaults, recovery and StartNotice](issues/02-config-recovery-and-start-notice.md) (`ready-for-agent`)
 - [03: Cache fallback, one Hub per data directory, busy timeout](issues/03-cache-fallback-single-hub-busy-timeout.md) (`ready-for-agent`)
 - [04: Failed cache writes in the controller are visible](issues/04-controller-store-writes-are-visible.md) (`ready-for-agent`)

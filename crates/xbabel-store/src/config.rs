@@ -483,6 +483,48 @@ pub fn save_config(path: &Path, config: &HubConfig) -> Result<(), StoreError> {
     }
     let body = toml::to_string_pretty(config)
         .map_err(|err| StoreError::new(format!("serialize config failed: {err}")))?;
-    std::fs::write(path, body)
+    replace_file(path, body.as_bytes())
         .map_err(|err| StoreError::new(format!("write config {} failed: {err}", path.display())))
+}
+
+/// `<path>.bak`: the file `path` held before the last save replaced it.
+pub fn config_backup_path(path: &Path) -> PathBuf {
+    path_with_suffix(path, ".bak")
+}
+
+fn path_with_suffix(path: &Path, suffix: &str) -> PathBuf {
+    let mut name = path.file_name().unwrap_or_default().to_os_string();
+    name.push(suffix);
+    path.with_file_name(name)
+}
+
+/// Writes `bytes` beside `path`, flushes them, keeps the old file as `.bak`, then renames the
+/// new file over `path`. A crash before the rename leaves `path` as it was; a failure removes
+/// the temporary file.
+fn replace_file(path: &Path, bytes: &[u8]) -> std::io::Result<()> {
+    use std::io::Write;
+    let tmp = path_with_suffix(path, &format!(".tmp.{}", std::process::id()));
+    let written = (|| {
+        let mut file = std::fs::File::create(&tmp)?;
+        file.write_all(bytes)?;
+        file.sync_all()
+    })();
+    if let Err(err) = written {
+        let _ = std::fs::remove_file(&tmp);
+        return Err(err);
+    }
+    if path.exists()
+        && let Err(err) = std::fs::copy(path, config_backup_path(path))
+    {
+        let _ = std::fs::remove_file(&tmp);
+        return Err(err);
+    }
+    if let Err(err) = std::fs::rename(&tmp, path) {
+        let _ = std::fs::remove_file(&tmp);
+        return Err(err);
+    }
+    if let Some(dir) = path.parent().and_then(|dir| std::fs::File::open(dir).ok()) {
+        let _ = dir.sync_all();
+    }
+    Ok(())
 }
