@@ -471,12 +471,12 @@ fn running_session_stores_graph_token_only_in_the_secret_store() {
 
     struct FixedPageReader;
     impl xbabel_teams::session::TeamsSessionPageReader for FixedPageReader {
-        fn graph_token(&self, _debug_port: u16) -> Result<Option<String>, ProviderError> {
+        fn graph_token(&self, _devtools: u16) -> Result<Option<String>, ProviderError> {
             Ok(Some("graph-live-token".into()))
         }
         fn probe(
             &self,
-            _debug_port: u16,
+            _devtools: u16,
         ) -> Result<xbabel_teams::session::TeamsSessionProbe, ProviderError> {
             Err(ProviderError::new("no probe in this test"))
         }

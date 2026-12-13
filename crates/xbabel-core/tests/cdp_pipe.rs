@@ -9,9 +9,7 @@ use xbabel_core::cdp_pipe::CdpPipe;
 
 /// A stand-in browser on two OS pipes: answers each command with `answer(command)`, after
 /// sending the `events` that `before(command)` returns.
-fn stand_in(
-    answer: impl Fn(&Value) -> Option<Value> + Send + 'static,
-) -> std::sync::Arc<CdpPipe> {
+fn stand_in(answer: impl Fn(&Value) -> Option<Value> + Send + 'static) -> std::sync::Arc<CdpPipe> {
     let (browser_reads, hub_writes) = std::io::pipe().expect("pipe");
     let (hub_reads, mut browser_writes) = std::io::pipe().expect("pipe");
     std::thread::spawn(move || {
@@ -53,7 +51,12 @@ fn an_error_answer_becomes_an_error() {
     });
 
     let err = pipe
-        .call(Some("S1"), "Nope.nothing", json!({}), Duration::from_secs(2))
+        .call(
+            Some("S1"),
+            "Nope.nothing",
+            json!({}),
+            Duration::from_secs(2),
+        )
         .expect_err("error");
 
     assert!(err.to_string().contains("no such method"), "{err}");
@@ -66,7 +69,12 @@ fn a_command_on_a_session_carries_its_session_id() {
     });
 
     let answer = pipe
-        .call(Some("S7"), "Runtime.evaluate", json!({}), Duration::from_secs(2))
+        .call(
+            Some("S7"),
+            "Runtime.evaluate",
+            json!({}),
+            Duration::from_secs(2),
+        )
         .expect("answer");
 
     assert_eq!(answer, json!({"session": "S7"}));
@@ -95,7 +103,10 @@ fn events_reach_the_subscriber_of_their_session() {
     }
 
     let got = seen.recv_timeout(Duration::from_secs(2)).expect("event");
-    assert_eq!(got, ("Runtime.consoleAPICalled".to_string(), json!({"n": 1})));
+    assert_eq!(
+        got,
+        ("Runtime.consoleAPICalled".to_string(), json!({"n": 1}))
+    );
     assert!(seen.recv_timeout(Duration::from_millis(100)).is_err());
     drop(browser_reads);
 }
@@ -113,10 +124,18 @@ fn a_waiting_call_fails_at_once_when_the_browser_goes_away() {
 
     let started = std::time::Instant::now();
     let err = pipe
-        .call(None, "Target.getTargets", json!({}), Duration::from_secs(10))
+        .call(
+            None,
+            "Target.getTargets",
+            json!({}),
+            Duration::from_secs(10),
+        )
         .expect_err("gone");
 
-    assert!(started.elapsed() < Duration::from_secs(5), "waited for the timeout: {err}");
+    assert!(
+        started.elapsed() < Duration::from_secs(5),
+        "waited for the timeout: {err}"
+    );
     assert!(pipe.is_closed());
 }
 
@@ -126,7 +145,9 @@ fn chromium() -> Option<String> {
         .map(str::to_string)
         .or_else(|| {
             let bundled = "/opt/pw-browsers/chromium";
-            std::path::Path::new(bundled).exists().then(|| bundled.to_string())
+            std::path::Path::new(bundled)
+                .exists()
+                .then(|| bundled.to_string())
         })
 }
 
@@ -178,8 +199,7 @@ fn a_real_chromium_on_the_pipe_lists_evaluates_and_navigates_its_page() {
         eprintln!("no Chromium installed: skipped");
         return;
     };
-    let (mut child, devtools) =
-        start_chromium(binary, "data:text/html,<title>xbabel-one</title>");
+    let (mut child, devtools) = start_chromium(binary, "data:text/html,<title>xbabel-one</title>");
 
     let target = xbabel_core::cdp::wait_for_page_target(devtools, Duration::from_secs(20))
         .expect("page target");

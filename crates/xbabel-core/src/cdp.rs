@@ -1,7 +1,6 @@
 //! Minimal Chrome DevTools Protocol (CDP) client over Chromium's DevTools pipe
 //! (`--remote-debugging-pipe`, see [`crate::cdp_pipe`]). No TCP port is involved.
 
-use std::net::TcpListener;
 use std::time::{Duration, Instant};
 
 use crate::ProviderError;
@@ -42,24 +41,15 @@ pub fn detect_chromium_binary() -> Option<&'static str> {
     .find(|candidate| std::path::Path::new(candidate).is_file())
 }
 
-/// Picks an unused TCP port on localhost for `--remote-debugging-port`.
-pub fn pick_free_port() -> Result<u16, ProviderError> {
-    let listener = TcpListener::bind("127.0.0.1:0").map_err(|err| {
-        ProviderError::new(format!("Freien CDP-Port binden fehlgeschlagen: {err}"))
-    })?;
-    let port = listener
-        .local_addr()
-        .map_err(|err| ProviderError::new(format!("CDP-Port lesen fehlgeschlagen: {err}")))?
-        .port();
-    Ok(port)
-}
-
 /// The page targets of the browser behind `devtools`, from `Target.getTargets`.
 pub fn query_page_targets(devtools: DevtoolsId) -> Result<Vec<CdpTarget>, ProviderError> {
     let pipe = cdp_pipe::lookup(devtools)
         .ok_or_else(|| ProviderError::new("DevTools-Pipe nicht verbunden"))?;
     let answer = pipe.call(None, "Target.getTargets", json!({}), CDP_TIMEOUT)?;
-    let infos = answer["targetInfos"].as_array().cloned().unwrap_or_default();
+    let infos = answer["targetInfos"]
+        .as_array()
+        .cloned()
+        .unwrap_or_default();
     Ok(infos
         .iter()
         .filter(|info| info["type"] == "page")
@@ -77,7 +67,10 @@ pub fn query_page_targets(devtools: DevtoolsId) -> Result<Vec<CdpTarget>, Provid
 }
 
 /// Polls the page targets until one appears or `timeout` elapses.
-pub fn wait_for_page_target(devtools: DevtoolsId, timeout: Duration) -> Result<CdpTarget, ProviderError> {
+pub fn wait_for_page_target(
+    devtools: DevtoolsId,
+    timeout: Duration,
+) -> Result<CdpTarget, ProviderError> {
     let deadline = Instant::now() + timeout;
     let mut last_err = String::from("kein CDP page target gefunden");
     while Instant::now() < deadline {

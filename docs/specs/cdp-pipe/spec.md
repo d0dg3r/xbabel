@@ -1,6 +1,6 @@
 # Feature Spec: CDP over a Pipe
 
-**Status:** ready-for-agent
+**Status:** done
 
 Wave 3 of the [audit 2026-12-13](../../audit/2026-12-13-fehler-luecken-plan.md), finding B1: the largest local hole before going public.
 

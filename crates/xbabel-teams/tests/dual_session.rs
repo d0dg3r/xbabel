@@ -109,9 +109,9 @@ fn manages_concurrent_org_and_personal_specs_with_distinct_partitions() {
 
 #[test]
 fn reads_a_graph_token_over_the_devtools_pipe_into_the_secret_store_only() {
-    let devtools = stand_in_browser(|_method, _params| {
-        json!({ "result": { "type": "string", "value": "ey.graph-token-test" } })
-    });
+    let devtools = stand_in_browser(
+        |_method, _params| json!({ "result": { "type": "string", "value": "ey.graph-token-test" } }),
+    );
 
     let token = read_graph_access_token(devtools)
         .expect("read")

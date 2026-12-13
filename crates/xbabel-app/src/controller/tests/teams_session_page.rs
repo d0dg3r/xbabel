@@ -36,11 +36,11 @@ struct FakePageReader {
 }
 
 impl TeamsSessionPageReader for FakePageReader {
-    fn graph_token(&self, _debug_port: u16) -> Result<Option<String>, ProviderError> {
+    fn graph_token(&self, _devtools: u16) -> Result<Option<String>, ProviderError> {
         self.tokens.next()
     }
 
-    fn probe(&self, _debug_port: u16) -> Result<TeamsSessionProbe, ProviderError> {
+    fn probe(&self, _devtools: u16) -> Result<TeamsSessionProbe, ProviderError> {
         self.probes.next()
     }
 }

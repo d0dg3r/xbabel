@@ -36,11 +36,13 @@ fn stand_in_browser() -> (u16, Arc<Mutex<Vec<serde_json::Value>>>) {
                      "url": "https://teams.microsoft.com/sw.js"}
                 ]}),
                 Some("Target.attachToTarget") => json!({"sessionId": "S-page-1"}),
-                Some("Runtime.evaluate") => json!({"result": {"type": "string", "value": "clicked:Mute"}}),
+                Some("Runtime.evaluate") => {
+                    json!({"result": {"type": "string", "value": "clicked:Mute"}})
+                }
                 _ => json!({}),
             };
-            let mut bytes = serde_json::to_vec(&json!({"id": command["id"], "result": result}))
-                .expect("bytes");
+            let mut bytes =
+                serde_json::to_vec(&json!({"id": command["id"], "result": result})).expect("bytes");
             bytes.push(0);
             if browser_writes.write_all(&bytes).is_err() {
                 break;
@@ -48,7 +50,10 @@ fn stand_in_browser() -> (u16, Arc<Mutex<Vec<serde_json::Value>>>) {
         }
     });
     let devtools = xbabel_core::cdp_pipe::reserve();
-    xbabel_core::cdp_pipe::register(devtools, xbabel_core::cdp_pipe::CdpPipe::new(hub_writes, hub_reads));
+    xbabel_core::cdp_pipe::register(
+        devtools,
+        xbabel_core::cdp_pipe::CdpPipe::new(hub_writes, hub_reads),
+    );
     (devtools, seen)
 }
 
@@ -86,11 +91,13 @@ fn sends_navigate_and_toggle_mute_on_a_page_session_of_the_pipe() {
         navigate["params"]["url"],
         "https://teams.microsoft.com/l/meetup-join/next"
     );
+    assert!(seen.iter().any(
+        |command| command["method"] == "Runtime.evaluate" && command["sessionId"] == "S-page-1"
+    ));
     assert!(
         seen.iter()
-            .any(|command| command["method"] == "Runtime.evaluate" && command["sessionId"] == "S-page-1")
+            .any(|command| command["method"] == "Target.detachFromTarget")
     );
-    assert!(seen.iter().any(|command| command["method"] == "Target.detachFromTarget"));
 }
 
 #[test]
@@ -104,7 +111,12 @@ fn a_stage_chromium_command_uses_the_devtools_pipe_and_no_port() {
     );
 
     assert_eq!(command.devtools, Some(42));
-    assert!(command.args.iter().any(|arg| arg == "--remote-debugging-pipe"));
+    assert!(
+        command
+            .args
+            .iter()
+            .any(|arg| arg == "--remote-debugging-pipe")
+    );
     assert!(
         !command
             .args

@@ -231,6 +231,17 @@ if [[ -s "$GUARD_TMP"/clone-only.txt ]]; then
   fail=1
 fi
 
+echo "[guardrails] no DevTools port in production code (docs/specs/cdp-pipe/spec.md)"
+# Chromium talks to the Hub over --remote-debugging-pipe only; a DevTools port would let any
+# local process drive the signed-in Teams page (audit B1).
+rg -n --glob 'crates/*/src/**/*.rs' -e '--remote-debugging-port' -e 'pick_free_port' crates \
+  >"$GUARD_TMP"/devtools-port.txt || true
+if [[ -s "$GUARD_TMP"/devtools-port.txt ]]; then
+  echo "A DevTools port in production code (use the DevTools pipe, xbabel_core::cdp_pipe):" >&2
+  cat "$GUARD_TMP"/devtools-port.txt >&2
+  fail=1
+fi
+
 echo "[guardrails] new allow(dead_code) on the Hub controller"
 # A controller method the shell never calls stays green under clippy once this attribute is added.
 if git rev-parse --verify -q main >/dev/null 2>&1; then
