@@ -6,7 +6,7 @@
 
 **Touches:** `crates/xbabel-core/src/contracts.rs`, `crates/xbabel-app/src/controller/chats/open_send.rs`, `crates/xbabel-app/src/controller/chats/mod.rs`, `crates/xbabel-app/src/ui_calendar/chat_thread.rs`, `crates/xbabel-app/src/ui_call_cockpit/widgets.rs`, `crates/xbabel-app/src/controller/catalog/conversation_view.rs`, `crates/xbabel-app/src/main.rs`, `crates/xbabel-app/src/controller/chats/tests/`
 
-**Status:** ready-for-agent
+**Status:** claimed
 
 - [ ] **Provider contract** (`xbabel-core`): `ChatProvider` has one start-action method taking an action from the closed list of the spec and returning a ticket, and one take-finished-actions method returning tickets with results; a send result carries the server message id. Both default to «not started» / empty. No `Send`/`Sync` bound is added.
 - [ ] **Hub**: with a holding fake **Provider**, `send_open_text` returns without calling the fake's blocking `send_text`, and the open **Conversation** shows the **PendingMessage** marked as sending.
