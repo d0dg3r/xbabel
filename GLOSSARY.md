@@ -52,6 +52,10 @@ _Avoid_: Conversation, room, thread (when meaning the channel itself)
 A fenced or preformatted source fragment on a message in a **Channel** or a **Conversation**, with its source text and a language name when one is known.
 _Avoid_: Attachment, file, snippet widget
 
+**PendingMessage**:
+A message the user sent from the **Hub** in a **Conversation** or a **Channel** that its **Provider** has not yet confirmed. It shows as sending, or as not sent once the **Provider** refused it; the user may retry or discard it.
+_Avoid_: Outbox, optimistic line, local line, draft
+
 **ScheduledMessage**:
 A message the user wrote and timed to send later, belonging to a **Conversation** or a **Channel**. Teams holds it and sends it at that time.
 _Avoid_: DraftProposal, draft, outbox
