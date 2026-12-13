@@ -80,6 +80,33 @@ impl TeamsLibrarySession {
         }
     }
 
+    /// Connect an Org or Personal Session over the DevTools pipe of the Chromium the **Hub**
+    /// started under `devtools` (audit B1: no DevTools port).
+    pub async fn connect_pipe(
+        account_id: AccountId,
+        kind: TeamsAccountKind,
+        devtools: xbabel_core::cdp_pipe::DevtoolsId,
+    ) -> session::Result<Self> {
+        use crate::pipe_transport::PipeTransport;
+        match kind {
+            TeamsAccountKind::Org => {
+                Self::connect_org_with_transports(
+                    account_id,
+                    Arc::new(PipeTransport::new(devtools)),
+                    Arc::new(PipeTransport::new(devtools)),
+                )
+                .await
+            }
+            TeamsAccountKind::Personal => {
+                Self::connect_personal_with_transport(
+                    account_id,
+                    Arc::new(PipeTransport::new(devtools)),
+                )
+                .await
+            }
+        }
+    }
+
     pub fn account_id(&self) -> &AccountId {
         &self.account_id
     }
