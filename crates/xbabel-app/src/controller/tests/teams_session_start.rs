@@ -320,11 +320,7 @@ impl ThreeAccountHub {
 }
 
 fn debug_port_of(command: &ProcessCommand) -> Option<u16> {
-    command
-        .args
-        .iter()
-        .find_map(|arg| arg.strip_prefix("--remote-debugging-port="))
-        .and_then(|port| port.parse().ok())
+    command.devtools
 }
 
 fn spawned_for(command: &ProcessCommand, partition: &str) -> bool {

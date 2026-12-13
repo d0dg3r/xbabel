@@ -1,5 +1,7 @@
-use std::io::{Read, Write};
-use std::net::TcpListener;
+#[path = "support/stand_in_browser.rs"]
+mod stand_in;
+
+use stand_in::stand_in_browser;
 use std::path::PathBuf;
 use std::sync::{Arc, Mutex};
 use std::thread;
@@ -19,7 +21,7 @@ use xbabel_teams::session::{
 use xbabel_teams::{TeamsAccountKind, TeamsSessionSpec};
 
 #[test]
-fn probes_msal_hydration_and_encryption_cookie_over_keep_alive_cdp_without_persisting_tokens() {
+fn probes_msal_hydration_and_encryption_cookie_over_the_devtools_pipe_without_persisting_tokens() {
     assert_eq!(
         classify_teams_session_state("https://teams.cloud.microsoft/v2/"),
         TeamsSessionState::SignedIn
@@ -33,83 +35,32 @@ fn probes_msal_hydration_and_encryption_cookie_over_keep_alive_cdp_without_persi
         TeamsSessionState::SignInRequired
     );
 
-    let ws_listener = TcpListener::bind("127.0.0.1:0").expect("bind mock cdp ws");
-    let ws_addr = ws_listener.local_addr().unwrap();
-
-    let http_listener = TcpListener::bind("127.0.0.1:0").expect("bind mock cdp http");
-    let http_port = http_listener.local_addr().unwrap().port();
-
-    let http_srv = thread::spawn(move || {
-        let (mut stream, _) = http_listener.accept().unwrap();
-        let mut buf = [0u8; 512];
-        let _ = stream.read(&mut buf);
-
-        let body = json!([
-            {
-                "id": "teams-page-1",
-                "type": "page",
-                "title": "Chat | Microsoft Teams",
-                "url": "https://teams.cloud.microsoft/",
-                "webSocketDebuggerUrl": format!("ws://{ws_addr}/devtools/page/teams-page-1")
-            }
-        ])
-        .to_string();
-        let hdr = format!(
-            "HTTP/1.1 200 OK\r\nContent-Type: application/json\r\nContent-Length: {}\r\nConnection: keep-alive\r\n\r\n",
-            body.len()
-        );
-        stream.write_all(hdr.as_bytes()).unwrap();
-        stream.write_all(body.as_bytes()).unwrap();
-        stream.flush().unwrap();
-        thread::sleep(std::time::Duration::from_millis(500));
-    });
-
-    let ws_srv = thread::spawn(move || {
-        for _ in 0..2 {
-            let (stream, _) = ws_listener.accept().unwrap();
-            let mut ws = tungstenite::accept(stream).unwrap();
-            let msg = ws.read().unwrap();
-            let req: serde_json::Value = serde_json::from_str(msg.to_text().unwrap()).unwrap();
-            let id = req["id"].as_u64().unwrap();
-            let method = req["method"].as_str().unwrap();
-
-            let reply = if method == "Runtime.evaluate" {
-                json!({
-                    "id": id,
-                    "result": {
-                        "result": {
-                            "type": "object",
-                            "value": {
-                                "msalKeys": 6,
-                                "tmpAuthKeys": 1,
-                                "tsKeys": 4,
-                                "localTotal": 14,
-                                "sessionTotal": 3
-                            }
-                        }
+    let devtools = stand_in_browser(|method, _params| {
+        if method == "Runtime.evaluate" {
+            json!({
+                "result": {
+                    "type": "object",
+                    "value": {
+                        "msalKeys": 6,
+                        "tmpAuthKeys": 1,
+                        "tsKeys": 4,
+                        "localTotal": 14,
+                        "sessionTotal": 3
                     }
-                })
-            } else {
-                // Cookie values are never returned to callers by probe_teams_session; only presence/count.
-                json!({
-                    "id": id,
-                    "result": {
-                        "cookies": [
-                            { "name": "msal.cache.encryption", "value": "DO_NOT_PERSIST" },
-                            { "name": "ESTSAUTH", "value": "DO_NOT_PERSIST" }
-                        ]
-                    }
-                })
-            };
-            ws.send(tungstenite::Message::Text(reply.to_string().into()))
-                .unwrap();
-            let _ = ws.close(None);
+                }
+            })
+        } else {
+            // Cookie values are never returned to callers by probe_teams_session; only presence/count.
+            json!({
+                "cookies": [
+                    { "name": "msal.cache.encryption", "value": "DO_NOT_PERSIST" },
+                    { "name": "ESTSAUTH", "value": "DO_NOT_PERSIST" }
+                ]
+            })
         }
     });
 
-    let probe = probe_teams_session(http_port).expect("probe teams session");
-    http_srv.join().unwrap();
-    ws_srv.join().unwrap();
+    let probe = probe_teams_session(devtools).expect("probe teams session");
 
     assert_eq!(probe.session_state, TeamsSessionState::SignedIn);
     assert_eq!(probe.session_health(), SessionHealth::Connected);
@@ -157,53 +108,14 @@ fn manages_concurrent_org_and_personal_specs_with_distinct_partitions() {
 }
 
 #[test]
-fn reads_a_graph_token_from_cdp_into_the_secret_store_only() {
-    let ws_listener = TcpListener::bind("127.0.0.1:0").expect("bind mock cdp ws");
-    let ws_addr = ws_listener.local_addr().unwrap();
-    let http_listener = TcpListener::bind("127.0.0.1:0").expect("bind mock cdp http");
-    let http_port = http_listener.local_addr().unwrap().port();
-
-    let http_srv = thread::spawn(move || {
-        let (mut stream, _) = http_listener.accept().unwrap();
-        let mut buf = [0u8; 512];
-        let _ = stream.read(&mut buf);
-        let body = json!([{
-            "id": "teams-page-1",
-            "type": "page",
-            "title": "Chat | Microsoft Teams",
-            "url": "https://teams.cloud.microsoft/",
-            "webSocketDebuggerUrl": format!("ws://{ws_addr}/devtools/page/teams-page-1")
-        }])
-        .to_string();
-        let hdr = format!(
-            "HTTP/1.1 200 OK\r\nContent-Type: application/json\r\nContent-Length: {}\r\nConnection: keep-alive\r\n\r\n",
-            body.len()
-        );
-        stream.write_all(hdr.as_bytes()).unwrap();
-        stream.write_all(body.as_bytes()).unwrap();
-        thread::sleep(std::time::Duration::from_millis(300));
+fn reads_a_graph_token_over_the_devtools_pipe_into_the_secret_store_only() {
+    let devtools = stand_in_browser(|_method, _params| {
+        json!({ "result": { "type": "string", "value": "ey.graph-token-test" } })
     });
 
-    let ws_srv = thread::spawn(move || {
-        let (stream, _) = ws_listener.accept().unwrap();
-        let mut ws = tungstenite::accept(stream).unwrap();
-        let msg = ws.read().unwrap();
-        let req: serde_json::Value = serde_json::from_str(msg.to_text().unwrap()).unwrap();
-        let id = req["id"].as_u64().unwrap();
-        let reply = json!({
-            "id": id,
-            "result": { "result": { "type": "string", "value": "ey.graph-token-test" } }
-        });
-        ws.send(tungstenite::Message::Text(reply.to_string().into()))
-            .unwrap();
-        let _ = ws.close(None);
-    });
-
-    let token = read_graph_access_token(http_port)
+    let token = read_graph_access_token(devtools)
         .expect("read")
         .expect("token present");
-    http_srv.join().unwrap();
-    ws_srv.join().unwrap();
     assert_eq!(token, "ey.graph-token-test");
 
     let account = AccountId("teams:org:1".into());

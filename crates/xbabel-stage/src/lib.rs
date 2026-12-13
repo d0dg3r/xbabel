@@ -51,7 +51,7 @@ pub trait MeetingStageController {
         _account_id: &AccountId,
         _context: ContextKind,
         _link: &MeetingLink,
-        _debug_port: u16,
+        _devtools: xbabel_core::cdp_pipe::DevtoolsId,
     ) -> Result<(), ProviderError> {
         Err(ProviderError::new(
             "Die laufende Session kann nicht im Meeting-Fenster gezeigt werden",
