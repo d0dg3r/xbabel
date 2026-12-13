@@ -255,6 +255,10 @@ pub struct HubController {
     jitsi_retry_at: Option<i64>,
     /// One line for the shell after a Jitsi fallback, taken once.
     meeting_notice: Option<String>,
+    /// What the start could not use as it was, shown once as **StartNotice**s.
+    start_problems: Vec<start_notice::StartProblem>,
+    /// The store method of the last failed write the shell has not shown yet.
+    store_failure: std::cell::Cell<Option<&'static str>>,
     /// Mute, camera and dominant speaker of the live **Call**, from the **Account** that reported them.
     call_participant_marks: Option<(AccountId, xbabel_core::CallParticipantMarks)>,
     /// Reactions shown next to their sender on the live **Call**, until they clear.
@@ -553,7 +557,9 @@ mod settings_sync;
 mod settings_transcript;
 mod source_connect;
 mod stage;
+mod start_notice;
 mod startup;
+mod store_failure;
 mod stream;
 mod teams_graph_tokens;
 mod teams_session_health;
@@ -680,6 +686,8 @@ impl HubController {
             jitsi_password_sent: false,
             jitsi_retry_at: None,
             meeting_notice: None,
+            start_problems: Vec::new(),
+            store_failure: std::cell::Cell::new(None),
             call_participant_marks: None,
             call_reactions: Default::default(),
             reminders: ReminderScheduler::default(),
@@ -984,9 +992,12 @@ impl HubController {
             .list_events_in_range(i64::MIN / 2, i64::MAX / 2)?;
         Ok(())
     }
+    /// Writes the configuration. A failed write is recorded like a failed cache write and
+    /// still returned, so the caller can show it where the change was made.
     fn persist_config(&self) -> Result<(), StoreError> {
         if let Some(path) = &self.config_path {
-            save_config(path, &self.config)?;
+            save_config(path, &self.config)
+                .inspect_err(|err| self.note_failed_write("save_config", err))?;
         }
         Ok(())
     }

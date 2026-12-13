@@ -64,6 +64,14 @@ impl HubController {
         }
     }
 
+    /// After the heading of a **Transcript** the store refused: it lives only in this **Hub**.
+    pub(crate) fn transcript_unsaved_mark(&self) -> &'static str {
+        match self.interface_language {
+            InterfaceLanguage::German => "nicht gespeichert",
+            InterfaceLanguage::English => "not saved",
+        }
+    }
+
     /// Copies a **Transcript** as plain text.
     pub fn transcript_copy_label(&self) -> &'static str {
         match self.interface_language {

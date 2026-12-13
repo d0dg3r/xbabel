@@ -8,8 +8,14 @@ impl XbabelHubView {
         let sync_errors = self.hub.last_sync_errors().to_vec();
         let period_label = self.hub.calendar_period_label(self.hub.anchor_date());
         let on_today = self.hub.section() == HubSection::Today;
-        let mut today_paints = on_today
-            .then(|| TodayPaints::from_actions(&self.today_actions(), self.front_surface()));
+        let now = Local::now();
+        let mut today_paints = on_today.then(|| {
+            TodayPaints::from_actions(
+                &today_actions_for(&self.hub, now),
+                self.front_surface(),
+                now,
+            )
+        });
         let new_event_paint = today_paints.as_mut().map(|paints| paints.take());
         let sync_paint = today_paints.as_mut().map(|paints| paints.take());
         let on_calendar = self.hub.section() == HubSection::Calendar;

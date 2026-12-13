@@ -205,6 +205,15 @@ impl XbabelHubView {
                     .border_b_1()
                     .border_color(Self::settings_rgba(obsidian.border_subtle))
                     .child(self.settings_page_header(selected_name))
+                    .when_some(self.stage_status.clone(), |row, line| {
+                        row.child(
+                            div()
+                                .flex_1()
+                                .min_w_0()
+                                .overflow_hidden()
+                                .child(self.settings_status_line(line, surface::SettingsStatus::Warning)),
+                        )
+                    })
                     .when(selected == SettingsArea::Accounts, |row| {
                         row.child(self.settings_choice_button(
                             "settings-open-provider-catalog",

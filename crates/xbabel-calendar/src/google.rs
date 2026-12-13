@@ -193,6 +193,49 @@ pub fn parse_oauth_callback_request(request: &str, expected_state: &str) -> Resu
         .ok_or_else(|| String::from("OAuth-Callback enthält keinen Authorization Code"))
 }
 
+/// What the loopback does with one accepted connection.
+#[derive(Debug, PartialEq, Eq)]
+enum CallbackAnswer {
+    /// No request at all (a browser preconnect): close and keep waiting.
+    Ignore,
+    /// A request for anything but `/callback` (`/favicon.ico`): 404 and keep waiting.
+    NotFound,
+    /// A `/callback` without the expected `state`: failure page and keep waiting, so another
+    /// local process cannot end the sign-in.
+    Foreign,
+    /// The `/callback` with the expected `state`: it ends the wait, with the code or the error.
+    Ours,
+}
+
+fn callback_answer(request: &str, expected_state: &str) -> CallbackAnswer {
+    let Some(target) = request
+        .lines()
+        .next()
+        .and_then(|line| line.strip_prefix("GET "))
+        .and_then(|rest| rest.split_whitespace().next())
+    else {
+        return if request.trim().is_empty() {
+            CallbackAnswer::Ignore
+        } else {
+            CallbackAnswer::NotFound
+        };
+    };
+    let Ok(url) = Url::parse(&format!("http://127.0.0.1{target}")) else {
+        return CallbackAnswer::NotFound;
+    };
+    if url.path() != "/callback" {
+        return CallbackAnswer::NotFound;
+    }
+    let ours = url
+        .query_pairs()
+        .any(|(key, value)| key == "state" && value == expected_state);
+    if ours {
+        CallbackAnswer::Ours
+    } else {
+        CallbackAnswer::Foreign
+    }
+}
+
 pub struct OAuthLoopbackListener {
     listener: TcpListener,
     port: u16,
@@ -243,6 +286,16 @@ impl OAuthLoopbackListener {
                     let mut buf = [0u8; 4096];
                     let n = stream.read(&mut buf).unwrap_or(0);
                     let request = String::from_utf8_lossy(&buf[..n]);
+                    match callback_answer(&request, expected_state) {
+                        CallbackAnswer::Ignore => continue,
+                        CallbackAnswer::NotFound => {
+                            let _ = stream.write_all(
+                                b"HTTP/1.1 404 Not Found\r\nContent-Length: 0\r\nConnection: close\r\n\r\n",
+                            );
+                            continue;
+                        }
+                        CallbackAnswer::Foreign | CallbackAnswer::Ours => {}
+                    }
                     let parsed = parse_oauth_callback_request(&request, expected_state);
                     let html = match &parsed {
                         Ok(_) => format!(
@@ -261,6 +314,9 @@ impl OAuthLoopbackListener {
                     );
                     let _ = stream.write_all(response.as_bytes());
                     let _ = stream.flush();
+                    if callback_answer(&request, expected_state) == CallbackAnswer::Foreign {
+                        continue;
+                    }
                     return parsed;
                 }
                 Err(err) if err.kind() == std::io::ErrorKind::WouldBlock => {

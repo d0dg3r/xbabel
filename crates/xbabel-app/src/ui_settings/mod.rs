@@ -355,7 +355,8 @@ impl XbabelHubView {
                                 choice_label,
                                 active,
                                 move |this, _, _| {
-                                    let _ = this.hub.set_hub_sync_interval_minutes(minutes);
+                                    let written = this.hub.set_hub_sync_interval_minutes(minutes);
+                                    this.show_write(written);
                                 },
                                 cx,
                             )

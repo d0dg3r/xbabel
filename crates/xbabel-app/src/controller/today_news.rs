@@ -154,6 +154,7 @@ impl HubController {
         if !self.cached_news_items[idx].read {
             self.store
                 .set_news_item_read(feed_id, item_id, true)
+                .inspect_err(|err| self.note_failed_write("set_news_item_read", err))
                 .map_err(|err| ProviderError::new(err.to_string()))?;
             self.cached_news_items[idx].read = true;
         }
@@ -176,6 +177,7 @@ impl HubController {
         let next_read = !self.cached_news_items[idx].read;
         self.store
             .set_news_item_read(feed_id, item_id, next_read)
+            .inspect_err(|err| self.note_failed_write("set_news_item_read", err))
             .map_err(|err| ProviderError::new(err.to_string()))?;
         self.cached_news_items[idx].read = next_read;
         Ok(Some(next_read))
@@ -237,6 +239,7 @@ impl HubController {
         let marked = self
             .store
             .mark_news_items_read(&keys)
+            .inspect_err(|err| self.note_failed_write("mark_news_items_read", err))
             .map_err(|err| ProviderError::new(err.to_string()))?;
         let key_set: HashSet<(String, String)> = keys.into_iter().collect();
         for item in &mut self.cached_news_items {
@@ -667,8 +670,9 @@ impl HubController {
                     last_modified,
                     fetched_epoch_secs,
                 } => {
-                    let _ = self.store.upsert_news_items(&feed_id, &items);
-                    let _ = self
+                    let written = self.store.upsert_news_items(&feed_id, &items);
+                    self.note_store_write("upsert_news_items", written);
+                    let written = self
                         .store
                         .upsert_news_feed_state(&xbabel_core::NewsFeedState {
                             feed_id: feed_id.clone(),
@@ -677,6 +681,7 @@ impl HubController {
                             last_fetched_epoch_secs: Some(fetched_epoch_secs),
                             last_error: None,
                         });
+                    self.note_store_write("upsert_news_feed_state", written);
                     if let Some(clean_title) = feed_title
                         .as_deref()
                         .map(str::trim)
@@ -699,7 +704,7 @@ impl HubController {
                     last_modified,
                     fetched_epoch_secs,
                 } => {
-                    let _ = self
+                    let written = self
                         .store
                         .upsert_news_feed_state(&xbabel_core::NewsFeedState {
                             feed_id,
@@ -708,6 +713,7 @@ impl HubController {
                             last_fetched_epoch_secs: Some(fetched_epoch_secs),
                             last_error: None,
                         });
+                    self.note_store_write("upsert_news_feed_state", written);
                 }
                 NewsFeedSyncOutcome::Failed {
                     feed_id,
@@ -716,7 +722,7 @@ impl HubController {
                     fetched_epoch_secs,
                 } => {
                     let prev = existing_states.get(&feed_id);
-                    let _ = self
+                    let written = self
                         .store
                         .upsert_news_feed_state(&xbabel_core::NewsFeedState {
                             feed_id,
@@ -725,6 +731,7 @@ impl HubController {
                             last_fetched_epoch_secs: Some(fetched_epoch_secs),
                             last_error: Some(error),
                         });
+                    self.note_store_write("upsert_news_feed_state", written);
                     xbabel_core::diagnostics::record(xbabel_core::diagnostics::DiagnosticEvent {
                         level: xbabel_core::diagnostics::DiagnosticLevel::Warn,
                         subsystem: "news",

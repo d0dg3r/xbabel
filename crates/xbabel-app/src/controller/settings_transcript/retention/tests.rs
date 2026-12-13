@@ -193,3 +193,44 @@ fn ui_settings_draws_retention_storage_and_accounts_and_the_tick_runs_retention(
     let tick = include_str!("../../../hub_tick.rs");
     assert!(tick.contains("hub.apply_transcript_retention(now.timestamp())"));
 }
+
+/// A German **Hub** with `stored` saved, on a store whose writes fail while the switch is on.
+fn refusing_hub_with(
+    stored: &[Transcript],
+) -> (HubController, std::sync::Arc<std::sync::atomic::AtomicBool>) {
+    use crate::controller::tests::write_refusing_store::WriteRefusingStore;
+    let (mut store, refuse) = WriteRefusingStore::new();
+    for transcript in stored {
+        store.save_transcript(transcript).expect("save");
+    }
+    let mut hub = HubController::boot(HubConfig::default(), Box::new(store)).expect("boot");
+    hub.resolve_interface_language("de");
+    (hub, refuse)
+}
+
+#[test]
+fn a_retention_pass_whose_delete_fails_runs_again_on_the_next_tick() {
+    use std::sync::atomic::Ordering;
+    let (mut hub, refuse) = refusing_hub_with(&[transcript(NOW - 40 * DAY, "Alt")]);
+    hub.set_transcript_retention(TranscriptRetention::Days(30))
+        .expect("retention");
+    refuse.store(true, Ordering::SeqCst);
+
+    assert!(hub.apply_transcript_retention(NOW).is_err());
+
+    refuse.store(false, Ordering::SeqCst);
+    hub.apply_transcript_retention(NOW + 1)
+        .expect("second pass");
+    assert!(stored_texts(&hub).is_empty());
+}
+
+#[test]
+fn alle_transkripte_loeschen_on_a_failing_store_returns_the_error() {
+    use std::sync::atomic::Ordering;
+    let (mut hub, refuse) = refusing_hub_with(&[transcript(NOW, "Hallo Ada")]);
+    refuse.store(true, Ordering::SeqCst);
+    hub.ask_delete_all_transcripts();
+
+    assert!(hub.confirm_delete_all_transcripts().is_err());
+    assert_eq!(stored_texts(&hub), vec!["Hallo Ada"]);
+}

@@ -22,6 +22,8 @@ pub(crate) struct TranscriptKeeping {
     last_pass_epoch_secs: Option<i64>,
     /// «Alle Transkripte löschen» was pressed and waits for the confirmation.
     delete_all_asked: bool,
+    /// The last pass failed; its error is recorded once, not on every retrying tick.
+    pass_failing: bool,
 }
 
 /// «Speicher»: what models and **Transcript**s take on disk.
@@ -73,7 +75,7 @@ impl HubController {
     }
 
     /// The retention pass, called by the **Hub** tick with its time: it runs on the first tick
-    /// and then once a day, and deletes **Transcript**s whose **Call** started before the chosen
+    /// and then once a day (again on the next tick after a failed delete), and deletes **Transcript**s whose **Call** started before the chosen
     /// age. A **Transcript** without a start time stays.
     pub fn apply_transcript_retention(&mut self, now_epoch_secs: i64) -> Result<(), StoreError> {
         if let Some(last) = self.transcript_keeping.last_pass_epoch_secs
@@ -81,8 +83,8 @@ impl HubController {
         {
             return Ok(());
         }
-        self.transcript_keeping.last_pass_epoch_secs = Some(now_epoch_secs);
         let TranscriptRetention::Days(days) = self.transcript_retention() else {
+            self.transcript_keeping.last_pass_epoch_secs = Some(now_epoch_secs);
             return Ok(());
         };
         let oldest_kept = now_epoch_secs - i64::from(days) * DAY_SECS;
@@ -97,8 +99,16 @@ impl HubController {
             .map(|transcript| transcript.id)
             .collect();
         for id in expired {
-            self.delete_transcript(id)?;
+            if let Err(err) = self.delete_transcript(id) {
+                if !std::mem::replace(&mut self.transcript_keeping.pass_failing, true) {
+                    self.note_failed_write("delete_transcript", &err);
+                }
+                return Err(err);
+            }
         }
+        self.transcript_keeping.pass_failing = false;
+        // Only a pass whose deletes all went through counts: a failed one runs on the next tick.
+        self.transcript_keeping.last_pass_epoch_secs = Some(now_epoch_secs);
         Ok(())
     }
 
@@ -179,7 +189,8 @@ impl HubController {
             .map(|transcript| transcript.id)
             .collect();
         for id in ids {
-            self.delete_transcript(id)?;
+            self.delete_transcript(id)
+                .inspect_err(|err| self.note_failed_write("delete_transcript", err))?;
         }
         Ok(())
     }
