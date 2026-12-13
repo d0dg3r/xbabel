@@ -121,6 +121,9 @@ pub struct AccountConfig {
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+// A missing top-level field takes its value from `HubConfig::default()`: a hand-edited or older
+// config.toml must not stop the **Hub** from starting.
+#[serde(default)]
 pub struct HubConfig {
     pub default_jitsi_base_url: String,
     pub work_default_calendar_id: Option<String>,
@@ -389,6 +392,61 @@ pub fn load_config(path: &Path) -> Result<HubConfig, StoreError> {
             path.display()
         ))),
     }
+}
+
+/// Where a recovering load took the configuration from instead of `config.toml`.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum RecoveredFrom {
+    /// `config.toml.bak`, the file the last save replaced.
+    Backup(PathBuf),
+    /// `HubConfig::default()`: neither file could be used.
+    Defaults,
+}
+
+/// What a recovering load did because `config.toml` could not be used as it was.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct ConfigRecovery {
+    /// Where the file that did not parse was moved; `None` when it was left in place
+    /// (it could not be read, or the move failed).
+    pub broken: Option<PathBuf>,
+    pub from: RecoveredFrom,
+}
+
+/// Like [`load_config`], but never fails: a `config.toml` that does not parse is moved to
+/// `config.toml.broken-<unix seconds>`, then `config.toml.bak` is tried, then defaults.
+/// Nothing is deleted, and nothing is written until the **Hub** saves.
+pub fn load_config_recovering(path: &Path) -> (HubConfig, Option<ConfigRecovery>) {
+    let unreadable = match load_config(path) {
+        Ok(config) => return (config, None),
+        Err(_) => std::fs::read_to_string(path).is_err(),
+    };
+    // A file that cannot be read (permissions) is left where it is.
+    let broken = (!unreadable).then(|| {
+        let secs = std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .map_or(0, |elapsed| elapsed.as_secs());
+        let moved = path_with_suffix(path, &format!(".broken-{secs}"));
+        std::fs::rename(path, &moved).ok().map(|()| moved)
+    });
+    let backup = config_backup_path(path);
+    let (config, from) = match std::fs::read_to_string(&backup)
+        .ok()
+        .and_then(|raw| toml::from_str::<HubConfig>(&raw).ok())
+    {
+        Some(config) => (repaired(config), RecoveredFrom::Backup(backup)),
+        None => (HubConfig::default(), RecoveredFrom::Defaults),
+    };
+    (
+        config,
+        Some(ConfigRecovery {
+            broken: broken.flatten(),
+            from,
+        }),
+    )
+}
+
+fn repaired(config: HubConfig) -> HubConfig {
+    with_unique_calendar_source_ids(without_teams_personal_calendar_sources(config))
 }
 
 /// The first number from `start` upward that, put after `prefix`, gives an id `held` rejects.
