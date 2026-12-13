@@ -14,7 +14,7 @@
 
 Was solide ist: SQL ist überall parametrisiert, TLS ist nirgends abgeschaltet, die In-Tree-Engine hält Tokens im Speicher und loggt sie nicht, GPUI rendert nur Text (kein HTML/WebView), MCP ist tatsächlich draft-only und opt-in. Kein Panic aus Netzeingaben gefunden.
 
-**Quality-Gate:** lief zum Zeitpunkt dieses Dokuments noch (kalter Build); Ergebnis bitte in `## Nachtrag` eintragen.
+**Quality-Gate:** grün auf f5e97936 (siehe `## Nachtrag`). Die Befunde sind also nichts, was fmt, Clippy oder die bestehenden Tests sehen.
 
 ---
 
@@ -247,7 +247,7 @@ Die Provider können es schon, nur der **Hub** nicht: Bearbeiten, Löschen (mit 
 
 ## Nachtrag
 
-- Quality-Gate (`./scripts/quality-gate.sh` auf f5e97936): _ausstehend_.
+- Quality-Gate (`./scripts/quality-gate.sh` auf f5e97936, 2026-12-13): **OK**. fmt, Clippy `-D warnings`, `--check` grün; 179 Test-Binaries, 5208 Tests bestanden, 0 fehlgeschlagen, 4 ignoriert (Jitsi-Live, zwei Timing-Tests, Kamera). Einzige Warnung: `webrtc-sys` ohne `cuda.h` (kein NVidia-Encoder), erwartet.
 
 ## Briefing für Cloud-Agenten
 
