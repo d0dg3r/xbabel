@@ -7,7 +7,11 @@ use std::path::Path;
 use xbabel_store::{HubConfig, SqliteHubStore, config_backup_path, save_config};
 
 fn mode(path: &Path) -> u32 {
-    std::fs::metadata(path).expect("metadata").permissions().mode() & 0o777
+    std::fs::metadata(path)
+        .expect("metadata")
+        .permissions()
+        .mode()
+        & 0o777
 }
 
 fn loosen(path: &Path, mode: u32) {

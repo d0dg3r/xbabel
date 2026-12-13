@@ -515,7 +515,9 @@ mod tests {
 
     #[test]
     fn carddav_refuses_to_write_over_plain_http_to_another_machine() {
-        let err = plain_http_directory().remove_entry("bob@example.org").expect_err("refused");
+        let err = plain_http_directory()
+            .remove_entry("bob@example.org")
+            .expect_err("refused");
         assert_eq!(err, xbabel_core::web_credentials::PLAIN_HTTP_REFUSED);
     }
 

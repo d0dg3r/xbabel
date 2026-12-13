@@ -92,8 +92,14 @@ mod tests {
 
     #[test]
     fn credentials_follow_within_the_same_origin() {
-        assert!(may_follow("https://dav.example.org/a/", "https://dav.example.org/b/"));
-        assert!(may_follow("http://127.0.0.1:8080/a/", "http://127.0.0.1:8080/b/"));
+        assert!(may_follow(
+            "https://dav.example.org/a/",
+            "https://dav.example.org/b/"
+        ));
+        assert!(may_follow(
+            "http://127.0.0.1:8080/a/",
+            "http://127.0.0.1:8080/b/"
+        ));
     }
 
     #[test]
@@ -102,26 +108,53 @@ mod tests {
             "https://caldav.icloud.com/",
             "https://p42-caldav.icloud.com/123/calendars/"
         ));
-        assert!(may_follow("https://caldav.icloud.com/", "https://icloud.com/"));
+        assert!(may_follow(
+            "https://caldav.icloud.com/",
+            "https://icloud.com/"
+        ));
     }
 
     #[test]
     fn credentials_never_follow_a_downgrade_or_a_foreign_host() {
-        assert!(!may_follow("https://dav.example.org/", "http://dav.example.org/"));
-        assert!(!may_follow("https://caldav.icloud.com/", "http://p42-caldav.icloud.com/"));
-        assert!(!may_follow("https://dav.example.org/", "https://evil.example.net/"));
+        assert!(!may_follow(
+            "https://dav.example.org/",
+            "http://dav.example.org/"
+        ));
+        assert!(!may_follow(
+            "https://caldav.icloud.com/",
+            "http://p42-caldav.icloud.com/"
+        ));
+        assert!(!may_follow(
+            "https://dav.example.org/",
+            "https://evil.example.net/"
+        ));
         assert!(!may_follow("https://icloud.com/", "https://evil.com/"));
-        assert!(!may_follow("https://dav.example.org/", "https://example.org.evil.net/"));
+        assert!(!may_follow(
+            "https://dav.example.org/",
+            "https://example.org.evil.net/"
+        ));
         assert!(!may_follow("http://127.0.0.1:8080/", "http://127.0.0.1:1/"));
         assert!(!may_follow("https://10.0.0.5/", "https://10.0.0.6/"));
     }
 
     #[test]
     fn origins_differ_by_scheme_host_or_port() {
-        assert!(same_origin("https://a.example.org/x", "https://a.example.org:443/y"));
-        assert!(!same_origin("https://a.example.org/", "http://a.example.org/"));
-        assert!(!same_origin("https://a.example.org/", "https://b.example.org/"));
-        assert!(!same_origin("https://a.example.org/", "https://a.example.org:8443/"));
+        assert!(same_origin(
+            "https://a.example.org/x",
+            "https://a.example.org:443/y"
+        ));
+        assert!(!same_origin(
+            "https://a.example.org/",
+            "http://a.example.org/"
+        ));
+        assert!(!same_origin(
+            "https://a.example.org/",
+            "https://b.example.org/"
+        ));
+        assert!(!same_origin(
+            "https://a.example.org/",
+            "https://a.example.org:8443/"
+        ));
         assert!(!same_origin("https://a.example.org/", "garbage"));
     }
 }

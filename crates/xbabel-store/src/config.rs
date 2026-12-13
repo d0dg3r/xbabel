@@ -535,7 +535,10 @@ fn with_unique_calendar_source_ids(mut config: HubConfig) -> HubConfig {
 }
 
 pub fn save_config(path: &Path, config: &HubConfig) -> Result<(), StoreError> {
-    if let Some(parent) = path.parent().filter(|parent| !parent.as_os_str().is_empty()) {
+    if let Some(parent) = path
+        .parent()
+        .filter(|parent| !parent.as_os_str().is_empty())
+    {
         crate::private_files::private_dir_all(parent)
             .map_err(|err| StoreError::new(format!("create config dir failed: {err}")))?;
     }
@@ -573,8 +576,8 @@ fn replace_file(path: &Path, bytes: &[u8]) -> std::io::Result<()> {
     }
     let backup = config_backup_path(path);
     if path.exists()
-        && let Err(err) = std::fs::copy(path, &backup)
-            .and_then(|_| crate::private_files::private_file(&backup))
+        && let Err(err) =
+            std::fs::copy(path, &backup).and_then(|_| crate::private_files::private_file(&backup))
     {
         let _ = std::fs::remove_file(&tmp);
         return Err(err);

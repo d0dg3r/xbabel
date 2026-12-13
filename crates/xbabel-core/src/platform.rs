@@ -477,7 +477,9 @@ mod tests {
 
     #[test]
     fn the_desktop_opener_refuses_a_file_link() {
-        let refused = XdgUrlOpener.open_url("file:///etc/passwd").expect_err("refused");
+        let refused = XdgUrlOpener
+            .open_url("file:///etc/passwd")
+            .expect_err("refused");
         assert_eq!(refused.to_string(), NOT_A_WEB_LINK);
     }
 

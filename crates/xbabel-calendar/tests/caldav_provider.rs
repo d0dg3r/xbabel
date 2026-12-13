@@ -618,10 +618,14 @@ fn caldav_refuses_plain_http_to_another_machine_before_any_request() {
 #[test]
 fn caldav_refuses_a_redirect_to_another_origin() {
     let (base, _server) = spawn_http_mock(1, |_, _, _| {
-        (301, vec![("Location", "http://127.0.0.1:1/dav/")], String::new())
+        (
+            301,
+            vec![("Location", "http://127.0.0.1:1/dav/")],
+            String::new(),
+        )
     });
-    let err = discover_caldav_sources(&format!("{base}/dav"), "alice", "secret")
-        .expect_err("refused");
+    let err =
+        discover_caldav_sources(&format!("{base}/dav"), "alice", "secret").expect_err("refused");
     assert_eq!(err, xbabel_core::web_credentials::OTHER_ORIGIN_REFUSED);
 }
 
@@ -635,7 +639,7 @@ fn caldav_refuses_a_principal_href_on_another_origin() {
                 .to_string(),
         )
     });
-    let err = discover_caldav_sources(&format!("{base}/dav"), "alice", "secret")
-        .expect_err("refused");
+    let err =
+        discover_caldav_sources(&format!("{base}/dav"), "alice", "secret").expect_err("refused");
     assert_eq!(err, xbabel_core::web_credentials::OTHER_ORIGIN_REFUSED);
 }

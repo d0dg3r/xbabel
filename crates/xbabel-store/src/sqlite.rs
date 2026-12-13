@@ -16,7 +16,10 @@ pub struct SqliteHubStore {
 
 impl SqliteHubStore {
     pub fn open(path: &Path) -> Result<Self, StoreError> {
-        if let Some(parent) = path.parent().filter(|parent| !parent.as_os_str().is_empty()) {
+        if let Some(parent) = path
+            .parent()
+            .filter(|parent| !parent.as_os_str().is_empty())
+        {
             crate::private_files::private_dir_all(parent)
                 .map_err(|err| StoreError::new(format!("create db dir failed: {err}")))?;
         }
