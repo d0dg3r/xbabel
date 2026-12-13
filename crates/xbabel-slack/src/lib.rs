@@ -67,12 +67,23 @@ impl SlackOauthPkce {
 }
 
 /// Result of `oauth.v2.access` (user token).
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Clone, PartialEq, Eq)]
 pub struct SlackOauthTokens {
     pub access_token: String,
     pub team_id: String,
     pub team_name: String,
     pub user_id: String,
+}
+
+/// Leaves the secret out (audit B10).
+impl std::fmt::Debug for SlackOauthTokens {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("SlackOauthTokens")
+            .field("team_id", &self.team_id)
+            .field("team_name", &self.team_name)
+            .field("user_id", &self.user_id)
+            .finish_non_exhaustive()
+    }
 }
 
 /// Exchange authorization `code` for a user token (PKCE + client_secret).

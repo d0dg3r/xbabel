@@ -93,10 +93,16 @@ pub fn fetch_graph_person_photo_bytes(
     }))
 }
 
+/// Why `fetch_remote_photo_bytes` refused a URL: fixed, it never repeats the URL.
+pub const REMOTE_PHOTO_NEEDS_HTTPS: &str = "remote avatars load only over https";
+
 /// Fetch raw photo bytes from a direct HTTPS avatar URL (e.g. Google People `photos[].url`).
 ///
 /// Returns `Ok(None)` on HTTP `404` or empty body, and `Err(...)` for transient/HTTP failures.
 pub fn fetch_remote_photo_bytes(url: &str) -> Result<Option<GraphPhotoBytes>, String> {
+    if !reqwest::Url::parse(url).is_ok_and(|parsed| parsed.scheme() == "https") {
+        return Err(REMOTE_PHOTO_NEEDS_HTTPS.to_string());
+    }
     let resp = http_client()?
         .get(url)
         .send()
@@ -557,6 +563,13 @@ mod tests {
         AccountId, AddressBookEntry, AddressBookProvider, AddressBookSourceKind, AddressBookWrite,
         ContextKind,
     };
+
+    #[test]
+    fn a_remote_avatar_over_plain_http_is_refused_before_any_request() {
+        let err = super::fetch_remote_photo_bytes("http://photos.example.org/alice.jpg")
+            .expect_err("refused");
+        assert_eq!(err, super::REMOTE_PHOTO_NEEDS_HTTPS);
+    }
 
     use super::*;
 

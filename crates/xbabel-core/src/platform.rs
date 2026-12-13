@@ -310,8 +310,24 @@ impl ProcessSpawner for OsProcessSpawner {
 #[derive(Debug, Default)]
 pub struct XdgUrlOpener;
 
+/// Why `XdgUrlOpener` refused a link: fixed, it never repeats the link.
+pub const NOT_A_WEB_LINK: &str = "only http and https links open";
+
+/// `true` for an `http` or `https` URL, the only links the **Hub** hands to the desktop.
+pub fn is_web_link(url: &str) -> bool {
+    let Some((scheme, rest)) = url.split_once("://") else {
+        return false;
+    };
+    !rest.is_empty()
+        && (scheme.eq_ignore_ascii_case("http") || scheme.eq_ignore_ascii_case("https"))
+}
+
 impl UrlOpener for XdgUrlOpener {
     fn open_url(&self, url: &str) -> Result<(), ProviderError> {
+        // `file://`, `smb://` or a custom handler would start another program (audit B6).
+        if !is_web_link(url) {
+            return Err(ProviderError::new(NOT_A_WEB_LINK));
+        }
         Command::new("xdg-open")
             .arg(url)
             .stdin(Stdio::null())
@@ -457,6 +473,30 @@ mod tests {
             tray_pointer_decision(TrayPointer::Right),
             TrayPointerDecision::Menu
         );
+    }
+
+    #[test]
+    fn the_desktop_opener_refuses_a_file_link() {
+        let refused = XdgUrlOpener
+            .open_url("file:///etc/passwd")
+            .expect_err("refused");
+        assert_eq!(refused.to_string(), NOT_A_WEB_LINK);
+    }
+
+    #[test]
+    fn the_desktop_opener_refuses_a_share_or_custom_scheme_link() {
+        for url in ["smb://host/share", "evil-handler:payload", "not a url"] {
+            let refused = XdgUrlOpener.open_url(url).expect_err("refused");
+            assert_eq!(refused.to_string(), NOT_A_WEB_LINK, "{url}");
+        }
+    }
+
+    #[test]
+    fn only_http_and_https_count_as_web_links_in_any_case() {
+        assert!(is_web_link("https://example.org/news"));
+        assert!(is_web_link("HTTP://example.org"));
+        assert!(!is_web_link("javascript:alert(1)"));
+        assert!(!is_web_link("httpx://example.org"));
     }
 
     #[test]

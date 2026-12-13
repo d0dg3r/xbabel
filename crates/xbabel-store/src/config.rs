@@ -535,8 +535,11 @@ fn with_unique_calendar_source_ids(mut config: HubConfig) -> HubConfig {
 }
 
 pub fn save_config(path: &Path, config: &HubConfig) -> Result<(), StoreError> {
-    if let Some(parent) = path.parent() {
-        std::fs::create_dir_all(parent)
+    if let Some(parent) = path
+        .parent()
+        .filter(|parent| !parent.as_os_str().is_empty())
+    {
+        crate::private_files::private_dir_all(parent)
             .map_err(|err| StoreError::new(format!("create config dir failed: {err}")))?;
     }
     let body = toml::to_string_pretty(config)
@@ -563,7 +566,7 @@ fn replace_file(path: &Path, bytes: &[u8]) -> std::io::Result<()> {
     use std::io::Write;
     let tmp = path_with_suffix(path, &format!(".tmp.{}", std::process::id()));
     let written = (|| {
-        let mut file = std::fs::File::create(&tmp)?;
+        let mut file = crate::private_files::create_private(&tmp)?;
         file.write_all(bytes)?;
         file.sync_all()
     })();
@@ -571,8 +574,10 @@ fn replace_file(path: &Path, bytes: &[u8]) -> std::io::Result<()> {
         let _ = std::fs::remove_file(&tmp);
         return Err(err);
     }
+    let backup = config_backup_path(path);
     if path.exists()
-        && let Err(err) = std::fs::copy(path, config_backup_path(path))
+        && let Err(err) =
+            std::fs::copy(path, &backup).and_then(|_| crate::private_files::private_file(&backup))
     {
         let _ = std::fs::remove_file(&tmp);
         return Err(err);

@@ -12,6 +12,7 @@ pub mod person_mail;
 pub mod platform;
 pub mod profile_lock;
 pub mod secrets;
+pub mod web_credentials;
 
 pub use browser::{
     meeting_stage_partition, stage_partition_name, stage_profile_dir,

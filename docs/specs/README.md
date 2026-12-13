@@ -71,6 +71,7 @@ Current specs:
 - [Call Frame Budget](call-frame-budget/spec.md) (`ready-for-agent`; 01, 07 and 10 done, 03–05 `wontfix`, 02/08 `ready-for-human`, 06 acceptance open, 09 `needs-triage`)
 - [Account Calendars](account-calendars/spec.md)
 - [Hub Store Resilience](hub-store-resilience/spec.md)
+- [Local Attack Surface](local-attack-surface/spec.md)
 - [Call End and Signaling](call-end-and-signaling/spec.md) (`ready-for-agent`)
 
 See [docs/agents/issue-tracker.md](../agents/issue-tracker.md) for status conventions.

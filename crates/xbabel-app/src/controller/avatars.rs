@@ -49,8 +49,12 @@ pub struct FetchedAvatarBytes {
 
 #[cfg(not(test))]
 pub(super) fn default_avatar_cache() -> AvatarCache {
-    AvatarCache::open_default()
-        .unwrap_or_else(|_| AvatarCache::new(std::env::temp_dir().join("xbabel-avatars")))
+    AvatarCache::open_default().unwrap_or_else(|_| {
+        let runtime_dir = std::env::var_os("XDG_RUNTIME_DIR").map(std::path::PathBuf::from);
+        AvatarCache::private_fallback(runtime_dir.as_deref(), &std::env::temp_dir())
+            // No private folder to be had: a cache that cannot write keeps nothing on disk.
+            .unwrap_or_else(|_| AvatarCache::new(std::path::PathBuf::from("/nonexistent")))
+    })
 }
 
 #[cfg(test)]
