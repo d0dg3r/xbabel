@@ -41,7 +41,7 @@ use gpui_kit::component::{
 use gpui_kit::prelude::FluentBuilder as _;
 use gpui_kit::*;
 use process_cmd::{
-    ProcessCommand, exit_unless, run_check, run_mcp, run_process_command, start_process,
+    ProcessCommand, exit_unless, run_check, run_mcp, run_process_command, start_hub_process,
     system_language_code,
 };
 use raw_window_handle::{HasDisplayHandle, HasWindowHandle, RawDisplayHandle, RawWindowHandle};
@@ -414,7 +414,8 @@ impl XbabelHubView {
             |this: &mut Self, input, event: &InputEvent, window, cx| {
                 if matches!(event, InputEvent::PressEnter { .. } | InputEvent::Blur) {
                     let typed = input.read(cx).value().to_string();
-                    let _ = this.hub.set_hub_time_zone(&typed);
+                    let written = this.hub.set_hub_time_zone(&typed);
+                    this.show_write(written);
                     let resolved = this.hub.hub_time_zone();
                     if input.read(cx).value() != resolved {
                         input.update(cx, |input, cx| input.set_value(resolved, window, cx));
@@ -1888,23 +1889,21 @@ fn main() {
         .parent()
         .expect("local data directory")
         .to_path_buf();
-    start_process(&data_dir, ProcessCommand::Hub, || {
-        let config = load_config(&paths.config_file).expect("load hub config");
-        let store = SqliteHubStore::open(&paths.sqlite_db).expect("open sqlite store");
+    start_hub_process(&data_dir, || {
         let profile_lock =
             std::sync::Arc::new(std::sync::Mutex::new(ChromiumProfileLock::default()));
-        let mut hub = HubController::boot_with_stage(
-            config,
-            Some(paths.config_file.clone()),
-            Box::new(store),
-            Box::new(OsKeyringSecretStore),
-            Box::new(ChromiumStageController::with_runtime(
-                paths.profiles_dir.clone(),
-                profile_lock.clone(),
-                Box::new(xbabel_core::OsProcessSpawner),
-            )),
-        )
-        .expect("boot hub controller");
+        let mut hub = HubController::boot_from_disk(
+            &paths.config_file,
+            &paths.sqlite_db,
+            || Box::new(OsKeyringSecretStore),
+            || {
+                Box::new(ChromiumStageController::with_runtime(
+                    paths.profiles_dir.clone(),
+                    profile_lock.clone(),
+                    Box::new(xbabel_core::OsProcessSpawner),
+                ))
+            },
+        );
         hub.resolve_interface_language(&system_language_code());
 
         let tokio_runtime = std::sync::Arc::new(
@@ -1957,8 +1956,7 @@ fn main() {
                 cx.activate(true);
             });
         Ok(())
-    })
-    .expect("start hub");
+    });
 }
 
 #[cfg(test)]

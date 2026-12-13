@@ -48,6 +48,9 @@ pub(crate) struct CallTranscripts {
     jobs: Vec<Job>,
     waiting: Vec<WaitingRun>,
     stored: Vec<Transcript>,
+    /// Finished **Transcript**s the store refused, with a stand-in id below zero; the tick
+    /// retries their save.
+    unsaved: Vec<Transcript>,
     /// **Account** and **Conversation** of each **Transcript** stored since the last notice.
     ready: Vec<(AccountId, String)>,
     /// The **Call** whose «Startmodus» is applied: its **Account** and start.
@@ -65,6 +68,7 @@ impl CallTranscripts {
             jobs: Vec::new(),
             waiting: Vec::new(),
             stored,
+            unsaved: Vec::new(),
             ready: Vec::new(),
             start_mode_call: None,
         }
@@ -88,6 +92,8 @@ pub struct TranscriptCard {
     pub heading: String,
     /// `mm:ss Ich: text`, one per segment.
     pub lines: Vec<String>,
+    /// The store refused it: it lives only in this **Hub** until a retry saves it.
+    pub unsaved: bool,
 }
 
 /// What the **Conversation** of a **Call** shows of its **Transcript**s.
@@ -288,8 +294,9 @@ impl HubController {
     pub fn poll_call_transcripts(&mut self) -> bool {
         self.apply_transcript_start_mode();
         self.note_transcript_newcomers();
+        let mut changed = self.retry_unsaved_transcripts();
         let jobs = std::mem::take(&mut self.call_transcripts.jobs);
-        let changed = !jobs.is_empty();
+        changed |= !jobs.is_empty();
         for job in jobs {
             let finished = job
                 .outcome
@@ -299,7 +306,7 @@ impl HubController {
             match finished {
                 None => self.call_transcripts.jobs.push(job),
                 Some(Ok(segments)) => self.store_transcript(job.call, segments),
-                Some(Err(_)) => {}
+                Some(Err(_)) => record_failed_speech_run(),
             }
         }
         changed
@@ -346,14 +353,40 @@ impl HubController {
                 .map(|whole_call| whole_call.consents)
                 .unwrap_or_default(),
         };
-        if let Ok(id) = self.store.save_transcript(&transcript) {
-            transcript.id = id;
-            self.call_transcripts.ready.push((
-                transcript.account_id.clone(),
-                transcript.conversation_id.clone(),
-            ));
-            self.call_transcripts.stored.push(transcript);
+        match self.store.save_transcript(&transcript) {
+            Ok(id) => self.keep_saved_transcript(transcript, id),
+            Err(err) => {
+                self.note_failed_write("save_transcript", &err);
+                let lowest = self.call_transcripts.unsaved.iter().map(|t| t.id).min();
+                transcript.id = lowest.unwrap_or(0).min(0) - 1;
+                self.call_transcripts.unsaved.push(transcript);
+            }
         }
+    }
+
+    fn keep_saved_transcript(&mut self, mut transcript: Transcript, id: i64) {
+        transcript.id = id;
+        self.call_transcripts.ready.push((
+            transcript.account_id.clone(),
+            transcript.conversation_id.clone(),
+        ));
+        self.call_transcripts.stored.push(transcript);
+    }
+
+    /// Saves the **Transcript**s the store refused before. `true` when one got saved.
+    fn retry_unsaved_transcripts(&mut self) -> bool {
+        let unsaved = std::mem::take(&mut self.call_transcripts.unsaved);
+        let mut saved = false;
+        for transcript in unsaved {
+            match self.store.save_transcript(&transcript) {
+                Ok(id) => {
+                    self.keep_saved_transcript(transcript, id);
+                    saved = true;
+                }
+                Err(_) => self.call_transcripts.unsaved.push(transcript),
+            }
+        }
+        saved
     }
 
     /// `mm:ss Ich: text` (`h:mm:ss` from the first hour on).
@@ -385,20 +418,27 @@ impl HubController {
             .call_transcripts
             .stored
             .iter()
+            .chain(&self.call_transcripts.unsaved)
             .filter(|transcript| transcript.conversation_id == conversation_id)
             .map(|transcript| {
                 let when = transcript
                     .call_started_epoch_secs
                     .and_then(|secs| Local.timestamp_opt(secs, 0).single())
                     .map(|time| time.format("%d.%m.%Y %H:%M").to_string());
+                let unsaved = transcript.id < 0;
+                let mut heading = self.transcript_heading(when.as_deref());
+                if unsaved {
+                    heading = format!("{heading} · {}", self.transcript_unsaved_mark());
+                }
                 TranscriptCard {
                     id: transcript.id,
-                    heading: self.transcript_heading(when.as_deref()),
+                    heading,
                     lines: transcript
                         .segments
                         .iter()
                         .map(|segment| self.transcript_line(segment))
                         .collect(),
+                    unsaved,
                 }
             })
             .collect();
@@ -421,6 +461,7 @@ impl HubController {
             .call_transcripts
             .stored
             .iter()
+            .chain(&self.call_transcripts.unsaved)
             .find(|transcript| transcript.id == id)?;
         let lines: Vec<String> = transcript
             .segments
@@ -437,6 +478,12 @@ impl HubController {
 
     /// Deletes a **Transcript** from the store and the **Conversation**.
     pub fn delete_transcript(&mut self, id: i64) -> Result<(), StoreError> {
+        if id < 0 {
+            self.call_transcripts
+                .unsaved
+                .retain(|transcript| transcript.id != id);
+            return Ok(());
+        }
         self.store.delete_transcript(id)?;
         self.call_transcripts
             .stored
@@ -461,6 +508,20 @@ impl HubController {
 }
 
 /// The microphone samples inside `windows`, silence outside; nothing when it never counted.
+/// One error **DiagnosticEvent** for a speech run that ended with an error. The transcriber's
+/// own text stays out of the log.
+fn record_failed_speech_run() {
+    xbabel_core::diagnostics::record(xbabel_core::diagnostics::DiagnosticEvent {
+        level: xbabel_core::diagnostics::DiagnosticLevel::Error,
+        subsystem: "xbabel_app",
+        message: "speech run failed".to_string(),
+        provider: None,
+        account: None,
+        code: Some("transcribe".to_string()),
+        host: None,
+    });
+}
+
 fn own_voice_in_windows(mut samples: Vec<i16>, windows: &[(u64, Option<u64>)]) -> Vec<i16> {
     if windows.is_empty() {
         return Vec::new();
@@ -524,3 +585,5 @@ pub(crate) mod fixture;
 mod ready_tests;
 #[cfg(test)]
 mod tests;
+#[cfg(test)]
+mod unsaved_tests;

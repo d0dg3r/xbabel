@@ -36,7 +36,8 @@ impl HubController {
             {
                 chat.latest_line = line.body;
                 let stored = chat.clone();
-                let _ = self.store.upsert_conversation(&stored);
+                let written = self.store.upsert_conversation(&stored);
+                self.note_store_write("upsert_conversation", written);
             }
         }
         if let Some(line) = &reply {
@@ -71,7 +72,8 @@ impl HubController {
                     {
                         chat.unread_count = chat.unread_count.saturating_add(1);
                         let stored = chat.clone();
-                        let _ = self.store.upsert_conversation(&stored);
+                        let written = self.store.upsert_conversation(&stored);
+                        self.note_store_write("upsert_conversation", written);
                     }
                 }
             } else if self
@@ -85,7 +87,8 @@ impl HubController {
             {
                 chat.unread_count = chat.unread_count.saturating_add(1);
                 let stored = chat.clone();
-                let _ = self.store.upsert_conversation(&stored);
+                let written = self.store.upsert_conversation(&stored);
+                self.note_store_write("upsert_conversation", written);
             }
         }
     }
@@ -201,7 +204,8 @@ impl HubController {
         {
             chat.unread_count = 0;
             let stored = chat.clone();
-            let _ = self.store.upsert_conversation(&stored);
+            let written = self.store.upsert_conversation(&stored);
+            self.note_store_write("upsert_conversation", written);
         }
     }
 
@@ -472,7 +476,8 @@ impl HubController {
                 chat.clone()
             });
         if let Some(stored) = stored {
-            let _ = self.store.upsert_conversation(&stored);
+            let written = self.store.upsert_conversation(&stored);
+            self.note_store_write("upsert_conversation", written);
         }
         let context = self
             .conversation_for(conversation_id)

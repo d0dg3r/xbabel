@@ -666,7 +666,9 @@ impl XbabelHubView {
                                     .bg(rgb(dot_color))
                                     .cursor_pointer()
                                     .on_click(cx.listener(move |this, _, _, cx| {
-                                        let _ = this.hub.set_source_color(&id_color, next_color);
+                                        let written =
+                                            this.hub.set_source_color(&id_color, next_color);
+                                        this.show_write(written);
                                         cx.notify();
                                     })),
                             )
@@ -720,7 +722,8 @@ impl XbabelHubView {
                     source.enabled,
                     source.name.clone(),
                     move |this, _, _| {
-                        let _ = this.hub.toggle_calendar_source(&id_toggle, next_enabled);
+                        let written = this.hub.toggle_calendar_source(&id_toggle, next_enabled);
+                        this.show_write(written);
                     },
                     cx,
                 ));
@@ -731,10 +734,11 @@ impl XbabelHubView {
                         false,
                         filled_gold,
                         move |this, _, cx| {
-                            let _ = this.hub.set_context_default_calendar(
+                            let written = this.hub.set_context_default_calendar(
                                 default_context,
                                 Some(id_default.clone()),
                             );
+                            this.show_write(written);
                             cx.notify();
                         },
                         cx,
@@ -830,7 +834,8 @@ impl XbabelHubView {
                     self.hub.settings_switch_label(source.enabled),
                     source.enabled,
                     move |this, _, _| {
-                        let _ = this.hub.toggle_mail_source(&id_toggle, next_enabled);
+                        let written = this.hub.toggle_mail_source(&id_toggle, next_enabled);
+                        this.show_write(written);
                     },
                     cx,
                 ));

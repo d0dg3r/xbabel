@@ -1,6 +1,6 @@
 # Feature Spec: Hub Store Resilience
 
-**Status:** ready-for-agent
+**Status:** done
 
 Wave 0 of the [audit 2026-12-13](../../audit/2026-12-13-fehler-luecken-plan.md) (findings A1–A8, A26, A30).
 
@@ -31,12 +31,12 @@ The **Hub** keeps its configuration in `config.toml` and its cache (**Conversati
 ## Tickets
 
 - [01: Atomic configuration save](issues/01-atomic-config-save.md) (`done`)
-- [02: Configuration defaults, recovery and StartNotice](issues/02-config-recovery-and-start-notice.md) (`ready-for-agent`)
-- [03: Cache fallback, one Hub per data directory, busy timeout](issues/03-cache-fallback-single-hub-busy-timeout.md) (`ready-for-agent`)
-- [04: Failed cache writes in the controller are visible](issues/04-controller-store-writes-are-visible.md) (`ready-for-agent`)
-- [05: Failed Settings and UI writes are visible](issues/05-settings-and-ui-writes-are-visible.md) (`ready-for-agent`)
-- [06: Unsaved Transcript, privacy errors, retention pass](issues/06-unsaved-transcript-and-privacy-errors.md) (`ready-for-agent`)
-- [07: Today paints with one clock read](issues/07-today-paints-with-one-clock-read.md) (`ready-for-agent`)
+- [02: Configuration defaults, recovery and StartNotice](issues/02-config-recovery-and-start-notice.md) (`done`)
+- [03: Cache fallback, one Hub per data directory, busy timeout](issues/03-cache-fallback-single-hub-busy-timeout.md) (`done`)
+- [04: Failed cache writes in the controller are visible](issues/04-controller-store-writes-are-visible.md) (`done`)
+- [05: Failed Settings and UI writes are visible](issues/05-settings-and-ui-writes-are-visible.md) (`done`)
+- [06: Unsaved Transcript, privacy errors, retention pass](issues/06-unsaved-transcript-and-privacy-errors.md) (`done`)
+- [07: Today paints with one clock read](issues/07-today-paints-with-one-clock-read.md) (`done`)
 - [08: OAuth loopback waits for the real callback](issues/08-oauth-loopback-waits-for-the-real-callback.md) (`done`)
 
 ## User Stories
@@ -78,9 +78,9 @@ The **Hub** keeps its configuration in `config.toml` and its cache (**Conversati
 - **Cache fallback** (`xbabel-app` start): when `SqliteHubStore::open` fails, or when boot fails while reading the cache, the **Hub** boots on an in-memory store and records a **StartNotice**. `hub.sqlite` is not renamed, deleted or migrated further.
 - **Single instance** (`xbabel-app` start): the interactive **Hub** takes an exclusive lock on a lock file in the data directory (standard library file locking, no new dependency). A second interactive **Hub** that cannot take the lock records an error **DiagnosticEvent**, prints one line to stderr and exits with status 1 before opening the cache. `--check` and `--mcp` do not take the lock.
 - **Busy timeout** (`xbabel-store`): every SQLite connection the store opens on a file sets a five-second busy timeout.
-- **Visible write failures** (`xbabel-app`): `HubController` gets one place that turns a failed cache or configuration write into an error **DiagnosticEvent** (subsystem, operation code, no foreign text) and a pending **Hub** line the shell shows in its status line. Every `let _ =` on a store write or on `persist_config` in controller and UI code goes through it; **Settings** writes keep their existing **Settings** status line for the visible part. Teardown paths where nothing can be shown keep the **DiagnosticEvent** only.
+- **Visible write failures** (`xbabel-app`): `HubController` gets one place that turns a failed cache or configuration write into an error **DiagnosticEvent** (subsystem, operation code, no foreign text) and a pending **Hub** line the shell shows in its status line. Every `let _ =` on a store write or on `persist_config` in controller and UI code goes through it; Views hand a failed write to the shell status line (`show_write`), which the **Settings** header shows too; `persist_config` notes its own failure. Teardown paths where nothing can be shown keep the **DiagnosticEvent** only.
 - **Guardrail**: `scripts/check-agent-guardrails.sh` rejects `let _ =` followed by a store write, `persist_config` or a `hub.set_…` call in `crates/xbabel-app/src`, with an allowlist file for reviewed exceptions.
-- **Unsaved Transcript**: a **Transcript** whose save fails is kept in the in-memory list with id 0 and an «unsaved» flag; the **Hub** tick retries the save (at most once a minute) until it succeeds, then gives it its id. A failed transcription records an error **DiagnosticEvent**. The retention pass sets its last-pass time only after every delete succeeded; «Alle Transkripte löschen» returns its error to the **Settings** status line.
+- **Unsaved Transcript**: a **Transcript** whose save fails is kept in the in-memory list with a stand-in id below zero and an «unsaved» flag; each **Hub** tick poll retries the save until it succeeds, then gives it its id. A failed transcription records an error **DiagnosticEvent**. The retention pass sets its last-pass time only after every delete succeeded; «Alle Transkripte löschen» returns its error to the **Settings** status line.
 - **Today paint**: the view reads the clock once per paint and passes that time to the slot, the actions and the agenda. The action paint list no longer uses `expect`/`assert!`: a missing paint falls back to the neutral button paint and a surplus is ignored, each with a debug-level **DiagnosticEvent** in debug builds.
 - **OAuth loopback** (`xbabel-calendar`): the wait loop answers any request that is not `GET /callback` with 404 and keeps waiting; a `/callback` with a wrong or missing `state` gets the failure page and the wait continues; a `/callback` with the expected `state` ends the wait with the code, or with the error Google sent (`error=access_denied`).
 

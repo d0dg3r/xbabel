@@ -563,7 +563,8 @@ impl XbabelHubView {
                                     .build(window, cx)
                             })
                             .on_click(cx.listener(move |this, _, _, cx| {
-                                let _ = this.hub.toggle_cockpit_widget(widget);
+                                let written = this.hub.toggle_cockpit_widget(widget);
+                                this.show_write(written);
                                 cx.notify();
                             }))
                             .child(

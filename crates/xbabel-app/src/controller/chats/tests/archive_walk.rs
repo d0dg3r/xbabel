@@ -380,3 +380,36 @@ fn load_more_starts_no_walk_while_a_page_one_refresh_is_in_flight() {
 
     assert_eq!(control.started(), 1);
 }
+
+#[test]
+fn a_finished_walk_whose_cache_write_fails_leaves_an_error_event_and_one_shell_line() {
+    use crate::controller::tests::write_refusing_store::WriteRefusingStore;
+    use std::sync::atomic::Ordering;
+    let (mut hub, control) = org_hub(&["19:new"], &["19:old"]);
+    let (store, refuse) = WriteRefusingStore::new();
+    hub.store = Box::new(store);
+    hub.set_interface_language(InterfaceLanguage::English)
+        .expect("language");
+    hub.refresh_live_inbox();
+    shell_tick(&mut hub);
+    let capture = xbabel_core::diagnostics::install_capture();
+    refuse.store(true, Ordering::SeqCst);
+
+    control.finish(Ok(rows(&["19:old"])));
+    shell_tick(&mut hub);
+
+    let lines = capture.lines();
+    assert!(
+        lines
+            .iter()
+            .any(|line| line.contains("error") && line.contains("code=upsert_conversation")),
+        "{lines:?}"
+    );
+    assert!(
+        lines.iter().any(|line| line.contains("error")
+            && line.contains("code=mark_conversation_archive_walk_finished")),
+        "{lines:?}"
+    );
+    assert!(hub.take_store_failure_notice().is_some());
+    assert_eq!(hub.take_store_failure_notice(), None);
+}

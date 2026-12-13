@@ -984,18 +984,17 @@ impl HubController {
         if !self.address_book.record_used_account(directory_person) {
             return;
         }
-        let Ok(saved) = self.store.list_local_people() else {
-            return;
-        };
+        let saved = self.store.list_local_people().unwrap_or_default();
         let Some(saved_person) = saved.iter().find(|row| row.email == normalized) else {
             return;
         };
-        let _ = self.store.upsert_local_person(&LocalPersonRecord {
+        let written = self.store.upsert_local_person(&LocalPersonRecord {
             display_name: saved_person.display_name.clone(),
             email: normalized,
             context: saved_person.context,
             account_id: directory_person.account_id.clone(),
         });
+        self.note_store_write("upsert_local_person", written);
     }
 
     /// Chat on a **DirectoryPerson** row. Records the **Account** when she is already a **Person**.

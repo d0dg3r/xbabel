@@ -353,7 +353,8 @@ impl XbabelHubView {
                             opt.label,
                             opt.selected,
                             move |this, _, cx| {
-                                let _ = this.hub.set_call_noise_suppression(&account, mode);
+                                let written = this.hub.set_call_noise_suppression(&account, mode);
+                                this.show_write(written);
                                 cx.notify();
                             },
                             cx,

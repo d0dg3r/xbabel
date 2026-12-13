@@ -25,7 +25,7 @@ impl XbabelHubView {
         let body_size = px(f32::from(self.step_size(surface::ShellStep::Body)));
         let meta_size = px(f32::from(self.step_size(surface::ShellStep::Meta)));
 
-        match self.hub.today_slot(Local::now()) {
+        match self.hub.today_slot(paints.now) {
             controller::TodaySlot::Empty => h_flex()
                 .id("today-slot")
                 .w_full()
@@ -688,7 +688,7 @@ impl XbabelHubView {
     ) -> impl IntoElement + use<> {
         let today_surface = surface::today_obsidian_surface();
         let agenda_surface = surface::today_agenda_surface();
-        let agenda = self.hub.today_agenda(Local::now());
+        let agenda = self.hub.today_agenda(paints.now);
         if self.hub.selected_event().is_some() {
             return self.render_today_inspector(paints, cx).into_any_element();
         }

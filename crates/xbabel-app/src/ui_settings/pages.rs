@@ -58,7 +58,8 @@ impl XbabelHubView {
                 identified == Some(SettingsField::StartAtLogin),
                 enabled,
                 |this, enabled| {
-                    let _ = this.hub.set_hub_start_at_login(enabled);
+                    let written = this.hub.set_hub_start_at_login(enabled);
+                    this.show_write(written);
                 },
                 cx,
             ))
@@ -102,7 +103,8 @@ impl XbabelHubView {
                                 choice_label,
                                 active,
                                 move |this, _, _| {
-                                    let _ = this.hub.set_hub_launch_section(section);
+                                    let written = this.hub.set_hub_launch_section(section);
+                                    this.show_write(written);
                                 },
                                 cx,
                             )
@@ -126,7 +128,8 @@ impl XbabelHubView {
             identified == Some(SettingsField::NotificationSound),
             enabled,
             |this, enabled| {
-                let _ = this.hub.set_hub_notification_sound(enabled);
+                let written = this.hub.set_hub_notification_sound(enabled);
+                this.show_write(written);
             },
             cx,
         ))
@@ -179,7 +182,8 @@ impl XbabelHubView {
                 identified == Some(SettingsField::MusicMode),
                 music,
                 |this, enabled| {
-                    let _ = this.hub.set_hub_music_mode(enabled);
+                    let written = this.hub.set_hub_music_mode(enabled);
+                    this.show_write(written);
                 },
                 cx,
             ))
@@ -189,7 +193,8 @@ impl XbabelHubView {
                 identified == Some(SettingsField::MirrorSelfView),
                 mirror,
                 |this, enabled| {
-                    let _ = this.hub.set_hub_mirror_self_view(enabled);
+                    let written = this.hub.set_hub_mirror_self_view(enabled);
+                    this.show_write(written);
                 },
                 cx,
             ))
@@ -199,7 +204,8 @@ impl XbabelHubView {
                 identified == Some(SettingsField::JitsiAlwaysMeetingStage),
                 jitsi_stage,
                 |this, enabled| {
-                    let _ = this.hub.set_hub_jitsi_always_meeting_stage(enabled);
+                    let written = this.hub.set_hub_jitsi_always_meeting_stage(enabled);
+                    this.show_write(written);
                 },
                 cx,
             ))
@@ -236,7 +242,8 @@ impl XbabelHubView {
                                 choice_label,
                                 active,
                                 move |this, _, _| {
-                                    let _ = this.hub.set_hub_noise_suppression(mode);
+                                    let written = this.hub.set_hub_noise_suppression(mode);
+                                    this.show_write(written);
                                 },
                                 cx,
                             )
@@ -478,7 +485,8 @@ impl XbabelHubView {
                 label.clone(),
                 model == chosen,
                 move |this, _, _| {
-                    let _ = this.hub.set_transcript_model(model);
+                    let written = this.hub.set_transcript_model(model);
+                    this.show_write(written);
                 },
                 cx,
             )
@@ -519,7 +527,8 @@ impl XbabelHubView {
                 identified == Some(SettingsField::TranscriptionEnabled),
                 enabled,
                 |this, enabled| {
-                    let _ = this.hub.set_transcription_enabled(enabled);
+                    let written = this.hub.set_transcription_enabled(enabled);
+                    this.show_write(written);
                 },
                 cx,
             ))
@@ -624,7 +633,8 @@ impl XbabelHubView {
                     identified == Some(SettingsField::TranscriptionFallback),
                     self.hub.transcript_own_voice_fallback(),
                     |this, on| {
-                        let _ = this.hub.set_transcript_own_voice_fallback(on);
+                        let written = this.hub.set_transcript_own_voice_fallback(on);
+                        this.show_write(written);
                     },
                     cx,
                 ),
@@ -768,7 +778,8 @@ impl XbabelHubView {
                             delete,
                             true,
                             |this, _, _| {
-                                let _ = this.hub.confirm_delete_all_transcripts();
+                                let written = this.hub.confirm_delete_all_transcripts();
+                                this.show_write(written);
                             },
                             cx,
                         ))

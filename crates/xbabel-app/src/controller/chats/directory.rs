@@ -390,7 +390,8 @@ impl HubController {
         };
         match provider.open_directory_person(person) {
             Ok((conversation, participant)) => {
-                let _ = self.store.upsert_conversation(&conversation);
+                let written = self.store.upsert_conversation(&conversation);
+                self.note_store_write("upsert_conversation", written);
                 if let Some(existing) = self.cached_conversations.iter_mut().find(|row| {
                     row.id == conversation.id && row.account_id == conversation.account_id
                 }) {

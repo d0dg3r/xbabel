@@ -49,7 +49,8 @@ impl HubController {
         }
         let mut stored = channel;
         stored.unread_count = 0;
-        let _ = self.store.upsert_channel(&stored);
+        let written = self.store.upsert_channel(&stored);
+        self.note_store_write("upsert_channel", written);
         self.selected_conversation_account = Some(stored.account_id.clone());
         self.selected_conversation_id = Some(channel_id.to_string());
         self.open_thread = Some(OpenThread {
