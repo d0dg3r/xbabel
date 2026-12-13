@@ -6,11 +6,13 @@
 
 **Touches:** `crates/xbabel-mail/src/imap_mail.rs`, `crates/xbabel-mail/src/carddav.rs`, `crates/xbabel-matrix/src/lib.rs`, `crates/xbabel-slack/src/lib.rs`, `crates/xbabel-calendar/src/google.rs`
 
-**Status:** ready-for-agent
+**Status:** done
 
-- [ ] `xbabel-mail`: `LiveImapMailbox` and `LiveCardDavDirectory` debug output has no password.
-- [ ] `xbabel-matrix`: `MatrixRestoreSession` debug output has no access token.
-- [ ] `xbabel-slack`: `SlackOauthTokens` debug output has no access token.
-- [ ] `xbabel-calendar`: `GoogleOAuthSecret` and `GoogleTokenResponse` debug output has no client secret, refresh token or access token.
+- [x] `xbabel-mail`: `LiveImapMailbox` and `LiveCardDavDirectory` debug output has no password.
+- [x] `xbabel-matrix`: `MatrixRestoreSession` debug output has no access token.
+- [x] `xbabel-slack`: `SlackOauthTokens` debug output has no access token.
+- [x] `xbabel-calendar`: `GoogleOAuthSecret` and `GoogleTokenResponse` debug output has no client secret, refresh token or access token.
 
 ## Comments
+
+Done. Hand-written `Debug` without the secret for `LiveImapMailbox`, `LiveCardDavDirectory`, `MatrixRestoreSession`, `SlackOauthTokens`, `GoogleOAuthSecret` and `GoogleTokenResponse`. Tests per crate (`tests/secret_debug.rs`, inline for IMAP/CardDAV), each RED on the derived `Debug`.

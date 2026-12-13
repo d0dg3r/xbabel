@@ -1,6 +1,6 @@
 # Feature Spec: Local Attack Surface
 
-**Status:** ready-for-agent
+**Status:** done
 
 Wave 3 of the [audit 2026-12-13](../../audit/2026-12-13-fehler-luecken-plan.md), first part: the small findings B3, B4, B6, B10 and B13. The large findings (B1 Chromium debugging over a pipe, B2 **MeetingStage** partitions) and the import, MCP and plugin findings (B5, B7, B8, B9, B11, B12, B14) stay in the audit for later specs.
 
@@ -24,11 +24,11 @@ Another local user, a malicious server or a crafted link can reach what the **Hu
 
 ## Tickets
 
-- [01: Only web links open](issues/01-only-web-links-open.md) (`ready-for-agent`)
-- [02: Private data files](issues/02-private-data-files.md) (`ready-for-agent`)
-- [03: WebDAV credentials stay on their origin](issues/03-webdav-credentials-stay-on-their-origin.md) (`ready-for-agent`)
-- [04: Secrets stay out of debug output](issues/04-secrets-stay-out-of-debug-output.md) (`ready-for-agent`)
-- [05: Avatars stay private](issues/05-avatars-stay-private.md) (`ready-for-agent`)
+- [01: Only web links open](issues/01-only-web-links-open.md) (`done`)
+- [02: Private data files](issues/02-private-data-files.md) (`done`)
+- [03: WebDAV credentials stay on their origin](issues/03-webdav-credentials-stay-on-their-origin.md) (`done`)
+- [04: Secrets stay out of debug output](issues/04-secrets-stay-out-of-debug-output.md) (`done`)
+- [05: Avatars stay private](issues/05-avatars-stay-private.md) (`done`)
 
 ## User Stories
 
