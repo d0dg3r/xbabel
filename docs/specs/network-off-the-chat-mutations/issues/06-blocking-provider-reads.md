@@ -6,7 +6,7 @@
 
 **Touches:** `crates/xbabel-app/src/controller/chats/blocking_provider_worker.rs` (new), `crates/xbabel-app/src/controller/chats/chat_providers.rs`, `crates/xbabel-app/src/controller/chats/open_conversation.rs`, `crates/xbabel-app/src/controller/chats/tests/`
 
-**Status:** ready-for-agent
+**Status:** claimed
 
 - [ ] **Wrapper seam**: with a fake blocking **Provider** held on a barrier, list, health, latest lines and list error answer without calling the fake; before the first result health is unknown and the list is loading.
 - [ ] **Wrapper seam**: a background inbox refresh calls the fake's `conversation_list` and `session_health` on the worker, and the next read returns their results.
