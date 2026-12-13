@@ -110,18 +110,23 @@ impl HubController {
                 self.set_section(HubSection::Settings);
                 Ok(Some(xbabel_core::TrayShellRequest::Show))
             }
-            xbabel_core::TrayMenuRow::Quit { .. } => {
-                // Without a hangup the other side's Call stays open, and a new Call to them
-                // reads as busy. A failed hangup does not keep the Hub from quitting.
-                let Some(account_id) = self.active_call_account().cloned() else {
-                    return Ok(Some(xbabel_core::TrayShellRequest::EndProcess));
-                };
-                let _ = self.hangup_call(&account_id);
-                // The call engine sends the hangup in the background: quit a few ticks later.
-                self.quit_after_hangup_ticks = Some(QUIT_AFTER_HANGUP_TICKS);
-                Ok(None)
-            }
+            xbabel_core::TrayMenuRow::Quit { .. } => Ok(self
+                .request_quit()
+                .then_some(xbabel_core::TrayShellRequest::EndProcess)),
         }
+    }
+
+    /// «Beenden» from the tray or a SIGTERM. `true` when the process may end now.
+    pub fn request_quit(&mut self) -> bool {
+        // Without a hangup the other side's Call stays open, and a new Call to them
+        // reads as busy. A failed hangup does not keep the Hub from quitting.
+        let Some(account_id) = self.active_call_account().cloned() else {
+            return true;
+        };
+        let _ = self.hangup_call(&account_id);
+        // The call engine sends the hangup in the background: quit a few ticks later.
+        self.quit_after_hangup_ticks = Some(QUIT_AFTER_HANGUP_TICKS);
+        false
     }
 
     /// Every tick: `true` once a quit that hung up a **Call** has given the hangup its ticks.

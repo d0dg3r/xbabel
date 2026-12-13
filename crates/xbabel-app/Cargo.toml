@@ -33,6 +33,9 @@ notify-rust = { workspace = true }
 serde_json = { workspace = true }
 tokio = { workspace = true }
 
+[target.'cfg(unix)'.dependencies]
+libc = "0.2"
+
 [features]
 default = []
 # Dev fixtures: a fixture chat **Provider** for the screenshot run and other dev runs

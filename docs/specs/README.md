@@ -72,5 +72,6 @@ Current specs:
 - [Account Calendars](account-calendars/spec.md)
 - [Hub Store Resilience](hub-store-resilience/spec.md)
 - [Local Attack Surface](local-attack-surface/spec.md)
+- [Call End and Signaling](call-end-and-signaling/spec.md) (`ready-for-agent`)
 
 See [docs/agents/issue-tracker.md](../agents/issue-tracker.md) for status conventions.
