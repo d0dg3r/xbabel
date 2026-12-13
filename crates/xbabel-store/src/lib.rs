@@ -2,6 +2,7 @@
 
 pub mod avatar_cache;
 pub mod config;
+mod instance_lock;
 pub mod news;
 pub mod secrets;
 pub mod sqlite;
@@ -17,6 +18,7 @@ pub use config::{
     config_backup_path, default_model_folder, load_config, load_config_recovering, save_config,
     unused_calendar_source_id, unused_id_number,
 };
+pub use instance_lock::HubInstanceLock;
 pub use news::{
     NewsFetchOutcome, ParsedNewsFeed, ParsedNewsItem, fetch_news_feed, parse_news_feed_xml,
 };

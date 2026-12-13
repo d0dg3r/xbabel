@@ -9,6 +9,6 @@
 **Status:** ready-for-agent
 
 - [ ] `xbabel-store` `SqliteHubStore::open`: while a second connection holds a write transaction on the same file and releases it after 300 ms, a write through the store succeeds instead of failing with «database is locked».
-- [ ] `xbabel-app` start: the instance lock on a data directory is refused while another holder keeps it, and granted again once that holder is dropped.
+- [ ] `xbabel-store` `HubInstanceLock`: the lock on a data directory is refused while another holder keeps it, and granted again once that holder is dropped.
 - [ ] `xbabel-app` start: a second interactive start on a locked data directory returns an error before the cache is opened, and records an error **DiagnosticEvent** with code `already-running`.
 - [ ] `HubController` boot path the shell calls: with a cache file that cannot be opened (a directory in its place), boot succeeds on an in-memory store, holds a cache **StartNotice**, and the path on disk is unchanged.
