@@ -1,5 +1,6 @@
 //! Capability contracts implemented by built-in providers and IPC plugin bridges.
 
+use crate::chat_action::{ChatAction, ChatActionTicket, FinishedChatAction};
 use crate::domain::{
     AccountId, CallCommand, CallEvent, CallMediaSurface, CallStartMedia, CallState, ChannelSummary,
     ChatLine, ConversationSummary, DirectoryPerson, IncomingCallOffer, Participant, PresenceStatus,
@@ -250,6 +251,17 @@ pub trait ChatProvider {
         }
     }
     fn send_text(&mut self, conversation_id: &str, text: &str) -> Result<(), ProviderError>;
+
+    /// Start one chat action off the caller (ADR-0038). The ticket names it in
+    /// `take_finished_chat_actions`. `None` means not started: the Hub runs it on the caller.
+    fn begin_chat_action(&mut self, _action: ChatAction) -> Option<ChatActionTicket> {
+        None
+    }
+
+    /// Every chat action that finished since the last take, each with its ticket. Never waits.
+    fn take_finished_chat_actions(&mut self) -> Vec<FinishedChatAction> {
+        Vec::new()
+    }
 
     /// Post text that names one person. Defaults to unsupported.
     fn send_mention(
