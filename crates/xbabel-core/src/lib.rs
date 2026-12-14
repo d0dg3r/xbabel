@@ -18,7 +18,9 @@ pub use browser::{
     meeting_stage_partition, stage_partition_name, stage_profile_dir,
     stage_profile_dir_for_partition, stage_talk_partition_from_base_url,
 };
-pub use chat_action::{ChatAction, ChatActionOutcome, ChatActionTicket, FinishedChatAction};
+pub use chat_action::{
+    ChatAction, ChatActionOutcome, ChatActionTicket, FinishedChatAction, ResultWaker,
+};
 pub use contracts::{
     AddressBookProvider, AddressBookWrite, ArchiveWalk, ArchiveWalkReach,
     CONVERSATION_ARCHIVE_PAGE_CAP, CalendarProvider, CallAudioTap, CallProvider, ChatProvider,

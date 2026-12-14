@@ -2,8 +2,10 @@
 
 use xbabel_core::{
     AccountId, ChatAction, ChatLine, ChatProvider, ConversationSummary, ProviderError,
-    SessionHealth,
+    ResultWaker, SessionHealth,
 };
+use std::sync::Arc;
+use std::sync::atomic::{AtomicUsize, Ordering};
 
 struct NoActionPair {
     account_id: AccountId,
@@ -48,4 +50,22 @@ fn a_provider_without_the_action_pair_starts_no_send_and_finishes_nothing() {
 
     assert_eq!(ticket, None);
     assert!(chat.take_finished_chat_actions().is_empty());
+}
+
+#[test]
+fn a_provider_without_the_action_pair_takes_a_result_waker_and_never_calls_it() {
+    let mut chat = NoActionPair {
+        account_id: AccountId("stub".into()),
+    };
+    let wakes = Arc::new(AtomicUsize::new(0));
+    let counted = Arc::clone(&wakes);
+
+    chat.set_result_waker(ResultWaker::new(move || {
+        counted.fetch_add(1, Ordering::SeqCst);
+    }));
+    let _ = chat.begin_chat_action(ChatAction::MarkRead {
+        conversation_id: "19:ada@unq.gbl.spaces".into(),
+    });
+
+    assert_eq!(wakes.load(Ordering::SeqCst), 0);
 }

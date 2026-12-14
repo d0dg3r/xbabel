@@ -1,6 +1,6 @@
 //! Capability contracts implemented by built-in providers and IPC plugin bridges.
 
-use crate::chat_action::{ChatAction, ChatActionTicket, FinishedChatAction};
+use crate::chat_action::{ChatAction, ChatActionTicket, FinishedChatAction, ResultWaker};
 use crate::domain::{
     AccountId, CallCommand, CallEvent, CallMediaSurface, CallStartMedia, CallState, ChannelSummary,
     ChatLine, ConversationSummary, DirectoryPerson, IncomingCallOffer, Participant, PresenceStatus,
@@ -262,6 +262,10 @@ pub trait ChatProvider {
     fn take_finished_chat_actions(&mut self) -> Vec<FinishedChatAction> {
         Vec::new()
     }
+
+    /// The **Hub** hands its waker when it attaches this **Provider**: call it once a finished
+    /// action or background load is ready to take. The default ignores it.
+    fn set_result_waker(&mut self, _waker: ResultWaker) {}
 
     /// Post text that names one person. Defaults to unsupported.
     fn send_mention(

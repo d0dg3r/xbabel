@@ -95,3 +95,31 @@ pub struct FinishedChatAction {
     pub ticket: ChatActionTicket,
     pub result: Result<ChatActionOutcome, ProviderError>,
 }
+
+/// Wakes the **Hub** window when a background result of a **Provider** is ready (ADR-0038).
+/// Cheap and safe from any worker; the default wakes nobody, and the tick still takes results.
+#[derive(Clone, Default)]
+pub struct ResultWaker(Option<std::sync::Arc<dyn Fn() + Send + Sync>>);
+
+impl ResultWaker {
+    pub fn new(wake: impl Fn() + Send + Sync + 'static) -> Self {
+        Self(Some(std::sync::Arc::new(wake)))
+    }
+
+    /// Tell the **Hub** a result is ready. Never waits.
+    pub fn wake(&self) {
+        if let Some(wake) = &self.0 {
+            wake();
+        }
+    }
+}
+
+impl std::fmt::Debug for ResultWaker {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str(if self.0.is_some() {
+            "ResultWaker(set)"
+        } else {
+            "ResultWaker(none)"
+        })
+    }
+}
