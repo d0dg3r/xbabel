@@ -153,8 +153,9 @@ impl HubController {
                 &send.account_id == account_id && send.ticket == Some(action.ticket)
             })
         else {
-            self.apply_finished_mark_read(account_id, &action);
-            return false;
+            // A mark read shows nothing; another action may set the chat notice.
+            return !self.apply_finished_mark_read(account_id, &action)
+                && self.apply_finished_open_action(account_id, &action);
         };
         let conversation_id = self.pending_sends.sends[at].conversation_id.clone();
         match action.result {

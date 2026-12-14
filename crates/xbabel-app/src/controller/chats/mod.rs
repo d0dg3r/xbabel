@@ -496,6 +496,7 @@ mod status_error;
 
 pub(crate) use blocking_provider_worker::{BlockingProviderReads, BlockingProviderWorker};
 pub(crate) use call_chat_history::CallChatHistory;
+pub(crate) use conversation_actions::OpenActions;
 pub use open_history::HistoryMark;
 pub(crate) use open_history::OpenHistory;
 pub(crate) use open_read_receipts::OpenReadReceipts;

@@ -1,5 +1,5 @@
 use super::*;
-use xbabel_core::ChatAction;
+use xbabel_core::{ChatAction, ChatActionTicket, FinishedChatAction};
 
 /// What a successful action on the open **Conversation** changes on the **Hub**.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -13,6 +13,12 @@ enum AfterOpenAction {
     },
     /// Nothing to show: a card action changes no line.
     Keep,
+}
+
+/// Actions the **Hub** started through the action pair and has not taken back yet.
+#[derive(Debug, Default)]
+pub(crate) struct OpenActions {
+    started: Vec<(AccountId, ChatActionTicket, AfterOpenAction)>,
 }
 
 fn reload(target_id: &str) -> AfterOpenAction {
@@ -282,7 +288,10 @@ impl HubController {
         else {
             return Err(ProviderError::new("Kein Chat-Provider für dieses Konto"));
         };
-        if provider.begin_chat_action(action).is_some() {
+        if let Some(ticket) = provider.begin_chat_action(action) {
+            self.open_actions
+                .started
+                .push((account_id.clone(), ticket, after));
             return Ok(());
         }
         let result = blocking(provider.as_mut());
@@ -315,21 +324,30 @@ impl HubController {
         }
     }
 
-    #[cfg_attr(not(test), allow(dead_code))]
+    /// A finished action this file started: `true` when it was one of them.
+    pub(super) fn apply_finished_open_action(
+        &mut self,
+        account_id: &AccountId,
+        action: &FinishedChatAction,
+    ) -> bool {
+        let started = &mut self.open_actions.started;
+        let Some(at) = started
+            .iter()
+            .position(|(account, ticket, _)| account == account_id && *ticket == action.ticket)
+        else {
+            return false;
+        };
+        let (_, _, after) = started.remove(at);
+        let result = action.result.clone().map(|_| ());
+        let _ = self.finish_chat_action(after, result);
+        true
+    }
+
+    /// Load `target_id` again in the background, while it is the open **Conversation**.
     fn refresh_open_thread_lines(&mut self, target_id: &str) -> Result<(), ProviderError> {
         let account_id = self.open_target_account_id(target_id)?;
-        let Some(provider) = self
-            .chat_providers
-            .iter()
-            .find(|provider| provider.account_id() == &account_id)
-        else {
-            return Err(ProviderError::new("Kein Chat-Provider für dieses Konto"));
-        };
-        let lines = provider.open_stream(target_id)?;
-        if let Some(thread) = self.open_thread.as_mut()
-            && thread.conversation_id == target_id
-        {
-            thread.lines = lines;
+        if self.is_open_on(&account_id, target_id) {
+            self.begin_open_history(&account_id, target_id);
         }
         Ok(())
     }

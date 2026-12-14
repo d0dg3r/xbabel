@@ -3,7 +3,9 @@
 
 use super::*;
 use std::collections::VecDeque;
-use xbabel_core::{ChatAction, ChatActionTicket, FinishedChatAction, ProviderError};
+use xbabel_core::{
+    ChatAction, ChatActionOutcome, ChatActionTicket, FinishedChatAction, ProviderError,
+};
 
 const ADA: &str = "19:ada_me@unq.gbl.spaces";
 
@@ -16,7 +18,23 @@ struct Held {
     loads: RefCell<Vec<String>>,
     finished_loads: RefCell<VecDeque<Load>>,
     actions: RefCell<Vec<(ChatActionTicket, ChatAction)>>,
+    last_ticket: std::cell::Cell<u64>,
     finished_actions: RefCell<Vec<FinishedChatAction>>,
+}
+
+impl Held {
+    /// The **Provider** finished the last started action with `result`.
+    fn release_last(&self, result: Result<ChatActionOutcome, ProviderError>) {
+        let (ticket, _) = self
+            .actions
+            .borrow()
+            .last()
+            .cloned()
+            .expect("action started");
+        self.finished_actions
+            .borrow_mut()
+            .push(FinishedChatAction { ticket, result });
+    }
 }
 
 /// A **ChatProvider** that holds every background load and action until the test releases it.
@@ -115,9 +133,9 @@ impl ChatProvider for HoldingActions {
     }
 
     fn begin_chat_action(&mut self, action: ChatAction) -> Option<ChatActionTicket> {
-        let mut actions = self.held.actions.borrow_mut();
-        let ticket = ChatActionTicket(actions.len() as u64 + 1);
-        actions.push((ticket, action));
+        self.held.last_ticket.set(self.held.last_ticket.get() + 1);
+        let ticket = ChatActionTicket(self.held.last_ticket.get());
+        self.held.actions.borrow_mut().push((ticket, action));
         Some(ticket)
     }
 
@@ -340,5 +358,21 @@ fn cancelling_a_scheduled_message_returns_without_the_blocking_cancel_and_starts
         Some(ChatAction::CancelScheduledMessage {
             scheduled_message_id: "d/1".into(),
         })
+    );
+}
+
+#[test]
+fn a_released_edit_starts_one_background_reload_of_the_open_conversation() {
+    let (mut hub, held) = hub_with_ada_open();
+    hub.edit_open_message(ADA, "m-1", "hello").expect("edit");
+
+    held.release_last(Ok(ChatActionOutcome::Done));
+    hub.poll_chat_actions();
+
+    assert_eq!(*held.loads.borrow(), vec![ADA.to_string()]);
+    assert!(
+        held.blocking.borrow().is_empty(),
+        "{:?}",
+        held.blocking.borrow()
     );
 }

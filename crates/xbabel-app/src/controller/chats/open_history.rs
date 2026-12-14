@@ -134,7 +134,7 @@ impl HubController {
         shown
     }
 
-    fn is_open_on(&self, account_id: &AccountId, conversation_id: &str) -> bool {
+    pub(super) fn is_open_on(&self, account_id: &AccountId, conversation_id: &str) -> bool {
         self.open_thread
             .as_ref()
             .is_some_and(|open| open.conversation_id == conversation_id)
