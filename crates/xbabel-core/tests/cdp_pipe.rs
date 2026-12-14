@@ -166,10 +166,9 @@ fn start_chromium(binary: String, page: &str) -> (Box<dyn xbabel_core::ManagedPr
         "--no-first-run".to_string(),
         "--no-default-browser-check".to_string(),
     ];
-    // Containers run tests as root, where Chromium refuses its sandbox.
-    if running_as_root() {
-        args.push("--no-sandbox".to_string());
-    }
+    // The test pages are local data: URLs. CI runners (Ubuntu 24.04) forbid the user
+    // namespaces Chromium's sandbox needs, and root may not use it at all.
+    args.push("--no-sandbox".to_string());
     args.push(page.to_string());
     let child = xbabel_core::OsProcessSpawner
         .spawn(&xbabel_core::ProcessCommand {
@@ -179,18 +178,6 @@ fn start_chromium(binary: String, page: &str) -> (Box<dyn xbabel_core::ManagedPr
         })
         .expect("spawn chromium");
     (child, devtools)
-}
-
-fn running_as_root() -> bool {
-    std::fs::read_to_string("/proc/self/status")
-        .ok()
-        .and_then(|status| {
-            status
-                .lines()
-                .find(|line| line.starts_with("Uid:"))
-                .map(|line| line.split_whitespace().nth(1) == Some("0"))
-        })
-        .unwrap_or(false)
 }
 
 #[test]

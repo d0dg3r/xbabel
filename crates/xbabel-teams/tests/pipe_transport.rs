@@ -41,18 +41,6 @@ fn chromium() -> Option<String> {
         })
 }
 
-fn running_as_root() -> bool {
-    std::fs::read_to_string("/proc/self/status")
-        .ok()
-        .and_then(|status| {
-            status
-                .lines()
-                .find(|line| line.starts_with("Uid:"))
-                .map(|line| line.split_whitespace().nth(1) == Some("0"))
-        })
-        .unwrap_or(false)
-}
-
 #[test]
 fn a_pipe_tab_on_a_real_chromium_answers_calls_and_delivers_page_events() {
     use xbabel_core::ProcessSpawner;
@@ -71,9 +59,9 @@ fn a_pipe_tab_on_a_real_chromium_answers_calls_and_delivers_page_events() {
         format!("--user-data-dir={}", profile.display()),
         "--no-first-run".to_string(),
     ];
-    if running_as_root() {
-        args.push("--no-sandbox".to_string());
-    }
+    // The test page is a local data: URL. CI runners (Ubuntu 24.04) forbid the user
+    // namespaces Chromium's sandbox needs, and root may not use it at all.
+    args.push("--no-sandbox".to_string());
     args.push("data:text/html,<title>engine-tab</title>".to_string());
     let mut child = xbabel_core::OsProcessSpawner
         .spawn(&xbabel_core::ProcessCommand {
