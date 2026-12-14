@@ -278,11 +278,9 @@ impl XbabelHubView {
                 else {
                     return;
                 };
-                let sent = this.hub.send_open_text(&conversation_id, &text);
-                if sent.is_ok() {
+                if this.hub.send_open_text(&conversation_id, &text).is_ok() {
                     input.update(cx, |input, cx| input.set_value("", window, cx));
                 }
-                let _ = this.hub.set_open_typing(&conversation_id, false);
                 cx.notify();
             },
         );

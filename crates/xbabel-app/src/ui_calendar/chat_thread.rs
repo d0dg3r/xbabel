@@ -342,6 +342,12 @@ impl XbabelHubView {
                             );
                         }
                     }
+                    if let Some(mark) = item.pending {
+                        body_col = body_col.child(Self::shell_text(
+                            meta,
+                            self.hub.chats_pending_mark_label(mark),
+                        ));
+                    }
                     let mut reactions: Vec<(String, usize)> = Vec::new();
                     for part in &item.parts {
                         match part {
@@ -808,15 +814,15 @@ impl XbabelHubView {
                                             ) else {
                                                 return;
                                             };
-                                            let sent =
-                                                this.hub.send_open_text(&conversation_id, &text);
-                                            if sent.is_ok() {
+                                            if this
+                                                .hub
+                                                .send_open_text(&conversation_id, &text)
+                                                .is_ok()
+                                            {
                                                 this.chat_draft.update(cx, |input, cx| {
                                                     input.set_value("", window, cx);
                                                 });
                                             }
-                                            let _ =
-                                                this.hub.set_open_typing(&conversation_id, false);
                                             cx.notify();
                                         }
                                     }))

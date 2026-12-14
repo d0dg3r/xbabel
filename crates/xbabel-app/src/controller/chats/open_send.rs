@@ -78,7 +78,7 @@ impl HubController {
 
     /// One send on the open **Conversation** or **Channel**. `stream.send` names the row.
     pub fn send_open_text(&mut self, _id: &str, text: &str) -> Result<(), ProviderError> {
-        let Some(target) = self.stream.send(text) else {
+        let Some(target) = self.stream.send_target() else {
             return Err(ProviderError::new(self.settings_conversation_missing()));
         };
         let Some(account_id) = self.account_on_open_icon(&target) else {
@@ -119,6 +119,10 @@ impl HubController {
         let sent = if account_id == &jitsi_hub_account_id() {
             self.send_jitsi_meeting_chat(text)
         } else {
+            if self.start_pending_send(account_id, target_id, text) {
+                self.chat_error = None;
+                return Ok(());
+            }
             let Some(provider) = self
                 .chat_providers
                 .iter_mut()
@@ -132,39 +136,9 @@ impl HubController {
             self.chat_error = Some(err.message.clone());
             return Err(err);
         }
-        let split = xbabel_core::split_message_code_blocks(text);
-        let sent_line = ChatLine {
-            id: format!(
-                "local-{}",
-                self.open_thread
-                    .as_ref()
-                    .filter(|thread| thread.conversation_id == target_id)
-                    .map(|thread| thread.lines.len())
-                    .unwrap_or_else(|| {
-                        self.live_conversation_lines
-                            .get(target_id)
-                            .map_or(0, Vec::len)
-                    })
-            ),
-            body: split.text.trim().to_string(),
-            parts: split.code_blocks,
-            edited: false,
-            deleted: false,
-            from_self: true,
-            sender_id: None,
-            sender_name: None,
-        };
-        if let Some(thread) = self.open_thread.as_mut()
-            && thread.conversation_id == target_id
-        {
-            thread.lines.push(sent_line.clone());
-        }
-        upsert_chat_line(
-            self.live_conversation_lines
-                .entry(target_id.to_string())
-                .or_default(),
-            sent_line,
-        );
+        let local_id = self.next_local_line_id();
+        self.show_local_line(target_id, &local_id, text);
+        self.note_blocking_sent_line(target_id, &local_id);
         self.note_read_receipts_stale(target_id);
         self.chat_error = None;
         Ok(())

@@ -63,6 +63,16 @@ impl HubController {
         }
     }
 
+    /// The mark on a **PendingMessage** in the open stream.
+    pub fn chats_pending_mark_label(&self, mark: chats::PendingMark) -> &'static str {
+        match (self.interface_language, mark) {
+            (InterfaceLanguage::German, chats::PendingMark::Sending) => "Wird gesendet…",
+            (InterfaceLanguage::German, chats::PendingMark::NotSent) => "Nicht gesendet",
+            (InterfaceLanguage::English, chats::PendingMark::Sending) => "Sending…",
+            (InterfaceLanguage::English, chats::PendingMark::NotSent) => "Not sent",
+        }
+    }
+
     /// The sentence of the calm empty view while no **Conversation** or **Channel** is open.
     pub fn conversation_empty_view(&self) -> Option<String> {
         if self.prepared_stream().is_some() {

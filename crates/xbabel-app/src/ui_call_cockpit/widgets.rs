@@ -356,7 +356,7 @@ impl XbabelHubView {
                     .into_any_element()
             })
             .collect();
-        let composer = if let Some(conv_id) = conv_id {
+        let composer = if conv_id.is_some() {
             h_flex()
                 .id("cockpit-chat-composer")
                 .items_center()
@@ -401,7 +401,6 @@ impl XbabelHubView {
                                     input.set_value("", window, cx);
                                 });
                             }
-                            let _ = this.hub.set_open_typing(&conv_id, false);
                             cx.notify();
                         }))
                         .child(

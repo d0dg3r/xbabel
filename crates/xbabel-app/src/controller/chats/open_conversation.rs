@@ -255,7 +255,7 @@ impl HubController {
         let is_direct = self
             .conversation_for(&open.conversation_id)
             .is_some_and(|chat| chat.kind == ConversationKind::Direct);
-        Some(stream::Stream::assemble(
+        let mut prepared = stream::Stream::assemble(
             &open.conversation_id,
             &title,
             &open.lines,
@@ -264,7 +264,11 @@ impl HubController {
             self.resolve_open_stream_header_image(&open.conversation_id),
             is_direct,
             |line| self.resolve_chat_line_sender_image(line),
-        ))
+        );
+        for (message, line) in prepared.messages.iter_mut().zip(&open.lines) {
+            message.pending = self.pending_mark(&line.id);
+        }
+        Some(prepared)
     }
 
     fn list_icon(section: HubSection) -> Option<HubSection> {
