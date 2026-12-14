@@ -1,5 +1,6 @@
 //! Core domain model, provider capability contracts, and Smart-Join URL detection for xbabel.
 
+pub mod autostart;
 pub mod browser;
 pub mod call_messages;
 pub mod cdp;

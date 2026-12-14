@@ -231,6 +231,8 @@ Ziel: Keine Netz-, D-Bus- oder Subprozess-Wartezeit mehr auf dem UI-Thread, und 
 
 ### Welle 4 · `claims-match-code` (P1, Doku + Entscheidungen, klein bis mittel)
 
+«spec'd: claims-match-code» — [Spec](../specs/claims-match-code/spec.md), alle sieben Tickets `done`. SIP ist als Vorschau ohne Netz und Ton beschriftet (Owner-Entscheid 2026-12-14); die übrigen deutschen **Provider**-Texte im Hub-Controller sind per Guardrail eingefroren; Personal-Lesebestätigungen, `GraphContactsProvider`, `set_call_share_sound`, `sip_call_devices` und die Person-Sheet-Einstiege bleiben für eigene Specs.
+
 1. **SIP ehrlich machen:** Entscheidung des Owners: (a) rvoip aus dem Spike in `xbabel-sip` verdrahten (neue Spec `sip-live-registrar`, gross), oder (b) SIP in FEATURES/README als «Vorschau, ohne Audio» kennzeichnen und den Dialer im **Hub** als solche beschriften. Bis dahin FEATURES.md:77 korrigieren. (C1)
 2. «Start bei Anmeldung»: XDG-Autostart-Eintrag schreiben/löschen (`~/.config/autostart/xbabel.desktop`) oder Schalter entfernen. (C5)
 3. Personal-Gate-Text aktualisieren; Personal Read-Receipts freischalten (Engine researched). (C7)

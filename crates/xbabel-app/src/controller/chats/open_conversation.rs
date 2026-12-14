@@ -934,7 +934,11 @@ impl HubController {
             .iter()
             .find(|provider| provider.account_id() == &chat.account_id)
         else {
-            return Err(ProviderError::new("Kein Chat-Provider für dieses Konto"));
+            return Err(ProviderError::new(
+                crate::controller::interface_language::chat_provider_missing(
+                    self.interface_language,
+                ),
+            ));
         };
         let older = provider.older_messages(&conversation_id)?;
         if let Some(thread) = self.open_thread.as_mut() {

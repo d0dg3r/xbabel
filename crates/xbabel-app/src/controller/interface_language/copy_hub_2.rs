@@ -23,6 +23,12 @@ impl HubController {
         if let Some(disabled) = xbabel_mail::google::GoogleApiDisabled::from_message(message) {
             return Some(self.settings_google_api_disabled(&disabled));
         }
+        if let Some(operation) = message.strip_prefix(xbabel_core::contracts::UNSUPPORTED_PREFIX) {
+            return Some(match self.interface_language {
+                InterfaceLanguage::German => format!("nicht unterstützt: {operation}"),
+                InterfaceLanguage::English => format!("not supported: {operation}"),
+            });
+        }
         if let Some(named) = message.strip_prefix("presence choice rejected:\n") {
             return Some(self.settings_presence_choice_rejected(named));
         }

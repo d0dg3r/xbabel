@@ -1,0 +1,21 @@
+# Frozen German ProviderError::new("…") texts in the Hub controller (claims-match-code 03).
+# A new line fails the guardrail: take the text from the catalog in the InterfaceLanguage.
+# Format: path:line content (no line number), as rg prints it.
+crates/xbabel-app/src/controller/address_book.rs:            return Err(ProviderError::new("Person nicht gefunden"));
+crates/xbabel-app/src/controller/chats/chat_providers.rs:            .ok_or_else(|| ProviderError::new("Kein Presence-Provider"))
+crates/xbabel-app/src/controller/chats/open_conversation.rs:            return Err(ProviderError::new("Conversation nicht gefunden"));
+crates/xbabel-app/src/controller/chats/open_conversation.rs:            return Err(ProviderError::new("Kein Chat geöffnet"));
+crates/xbabel-app/src/controller/chats/open_send.rs:            return Err(ProviderError::new("Channel nicht gefunden"));
+crates/xbabel-app/src/controller/people.rs:                    .ok_or_else(|| ProviderError::new("Kein Calls-Pfad"))?;
+crates/xbabel-app/src/controller/people.rs:                    return Err(ProviderError::new("Keine 1:1 Conversation"));
+crates/xbabel-app/src/controller/people.rs:                Err(ProviderError::new("Kein Calls-Treffer"))
+crates/xbabel-app/src/controller/people.rs:            .ok_or_else(|| ProviderError::new("Kein Calls-Treffer"))?;
+crates/xbabel-app/src/controller/people.rs:            .ok_or_else(|| ProviderError::new("Kein Pfad"))?;
+crates/xbabel-app/src/controller/people.rs:            .ok_or_else(|| ProviderError::new("Kein SIP-Endpoint verfügbar"))?;
+crates/xbabel-app/src/controller/people.rs:            .ok_or_else(|| ProviderError::new("Person nicht gefunden"))?;
+crates/xbabel-app/src/controller/people.rs:            return Err(ProviderError::new("Keine 1:1 Conversation"));
+crates/xbabel-app/src/controller/people.rs:            return Err(ProviderError::new("Nummer gehört nicht zu dieser Person"));
+crates/xbabel-app/src/controller/people.rs:            return Err(ProviderError::new("Person nicht gefunden"));
+crates/xbabel-app/src/controller/people/neuer_chat_card.rs:            return Err(ProviderError::new("Kein Chat-Pfad"));
+crates/xbabel-app/src/controller/people/neuer_chat_card.rs:            return Err(ProviderError::new("Kein Neuer-Chat-Treffer"));
+crates/xbabel-app/src/controller/people/neuer_chat_card.rs:            return Err(ProviderError::new("Keine 1:1 Conversation"));

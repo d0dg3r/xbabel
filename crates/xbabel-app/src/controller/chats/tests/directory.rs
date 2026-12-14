@@ -246,7 +246,7 @@ fn directory_dropdown_personal_anrufen_surfaces_wave2_notice_without_crashing() 
         .call_directory_person(&person, CallStartMedia::Audio)
         .expect_err("Personal Anrufen must report Wave-2 unavailable without dialing");
     assert!(
-        err.message.contains("Welle 2") && err.message.contains("Mia Keller"),
+        err.message.contains("noch nicht bereit") && err.message.contains("Mia Keller"),
         "German Wave-2 message expected, got {}",
         err.message
     );
@@ -261,7 +261,7 @@ fn directory_dropdown_personal_anrufen_surfaces_wave2_notice_without_crashing() 
         .expect_err("Personal Video must report Wave-2 unavailable in English");
     let shown = hub.settings_shown_message(&en_err.message);
     assert!(
-        shown.contains("Wave 2") && shown.contains("Mia Keller"),
+        shown.contains("not ready") && shown.contains("Mia Keller"),
         "English shell Wave-2 message expected, got {shown}"
     );
     assert!(hub.active_call_account().is_none());

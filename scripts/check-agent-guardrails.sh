@@ -126,6 +126,29 @@ else
   fi
 fi
 
+echo "[guardrails] German Provider text in the Hub controller"
+# A ProviderError the Hub controller builds is shown as is; its text comes from the catalog
+# in the InterfaceLanguage (claims-match-code 03). Today's German lines are frozen.
+GERMAN_ALLOW="$ROOT/scripts/guard-allowlists/german-provider-errors.txt"
+if [[ ! -f "$GERMAN_ALLOW" ]]; then
+  echo "Missing $GERMAN_ALLOW" >&2
+  fail=1
+else
+  rg -n -U --pcre2 \
+    'ProviderError::new\(\s*"[^"]*([äöüÄÖÜß]|\b(Kein|Keine|nicht|für|fehlgeschlagen|Konto|unbekannt|Unbekannt)\b)' \
+    crates/xbabel-app/src/controller \
+    -g '!**/tests/**' -g '!**/*tests.rs' -g '!**/tests.rs' -g '!**/*_tests/**' \
+    | sed -E 's/^([^:]+):[0-9]+:/\1:/' \
+    | sort -u >"$GUARD_TMP"/german.txt 2>/dev/null || true
+  grep -v -e '^#' -e '^$' "$GERMAN_ALLOW" | sort -u >"$GUARD_TMP"/german-allow.txt
+  comm -13 "$GUARD_TMP"/german-allow.txt "$GUARD_TMP"/german.txt >"$GUARD_TMP"/german-new.txt || true
+  if [[ -s "$GUARD_TMP"/german-new.txt ]]; then
+    echo "New German ProviderError text in crates/xbabel-app/src/controller (take it from the catalog):" >&2
+    cat "$GUARD_TMP"/german-new.txt >&2
+    fail=1
+  fi
+fi
+
 echo "[guardrails] dropped write in the Hub controller and views"
 # A failed write must reach a DiagnosticEvent and a status line (hub-store-resilience).
 WRITES_ALLOW="$ROOT/scripts/guard-allowlists/dropped-writes.txt"
