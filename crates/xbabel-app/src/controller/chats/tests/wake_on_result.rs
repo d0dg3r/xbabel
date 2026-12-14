@@ -6,8 +6,7 @@ use super::*;
 use crate::controller::chats::PendingMark;
 use crate::controller::session_lifecycle::LiveTeamsBridge;
 use xbabel_core::{
-    ChatAction, ChatActionOutcome, ChatActionTicket, FinishedChatAction, ProviderError,
-    ResultWaker,
+    ChatAction, ChatActionOutcome, ChatActionTicket, FinishedChatAction, ProviderError, ResultWaker,
 };
 
 const ADA: &str = "19:ada_me@unq.gbl.spaces";
@@ -94,7 +93,10 @@ impl ChatProvider for HoldingProvider {
     }
 
     fn begin_background_latest_messages(&self, conversation_id: &str) -> bool {
-        self.held.loads.borrow_mut().push(conversation_id.to_string());
+        self.held
+            .loads
+            .borrow_mut()
+            .push(conversation_id.to_string());
         true
     }
 

@@ -1,11 +1,11 @@
 //! The one chat action pair (ADR-0038): a Provider without it starts nothing and finishes nothing.
 
-use xbabel_core::{
-    AccountId, ChatAction, ChatLine, ChatProvider, ConversationSummary, ProviderError,
-    ResultWaker, SessionHealth,
-};
 use std::sync::Arc;
 use std::sync::atomic::{AtomicUsize, Ordering};
+use xbabel_core::{
+    AccountId, ChatAction, ChatLine, ChatProvider, ConversationSummary, ProviderError, ResultWaker,
+    SessionHealth,
+};
 
 struct NoActionPair {
     account_id: AccountId,
