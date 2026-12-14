@@ -16,6 +16,8 @@ pub enum HistoryMark {
 pub(crate) struct OpenHistory {
     /// Loads started and not taken yet.
     loading: Vec<(AccountId, String)>,
+    /// The latest messages each finished load brought, per **Account** and id.
+    loaded: HashMap<(AccountId, String), Vec<ChatLine>>,
 }
 
 impl HubController {
@@ -43,12 +45,85 @@ impl HubController {
         true
     }
 
-    /// The lines the **Hub** already holds for `conversation_id`.
-    pub(super) fn held_lines(&self, conversation_id: &str) -> Vec<ChatLine> {
-        self.live_conversation_lines
-            .get(conversation_id)
+    /// The lines the **Hub** already holds for `conversation_id`: the last load, then the
+    /// live lines it does not have.
+    pub(super) fn held_lines(
+        &self,
+        account_id: &AccountId,
+        conversation_id: &str,
+    ) -> Vec<ChatLine> {
+        let mut lines = self
+            .open_history
+            .loaded
+            .get(&(account_id.clone(), conversation_id.to_string()))
             .cloned()
-            .unwrap_or_default()
+            .unwrap_or_default();
+        for line in self
+            .live_conversation_lines
+            .get(conversation_id)
+            .into_iter()
+            .flatten()
+        {
+            upsert_chat_line(&mut lines, line.clone());
+        }
+        lines
+    }
+
+    /// Every tick: take each finished load of latest messages. `true` when the open
+    /// **Conversation** or the in-call chat changed.
+    pub fn poll_open_history(&mut self) -> bool {
+        self.take_latest_message_loads()
+    }
+
+    /// Take the finished loads of every **Provider** and hand each to the open view and the
+    /// in-call chat, so neither drops a load the other started.
+    pub(super) fn take_latest_message_loads(&mut self) -> bool {
+        let mut finished = Vec::new();
+        for provider in &self.chat_providers {
+            while let Some((id, result)) = provider.take_background_latest_messages() {
+                finished.push((provider.account_id().clone(), id, result));
+            }
+        }
+        let mut changed = false;
+        for (account_id, conversation_id, result) in finished {
+            changed |= self.accept_call_chat_history(&conversation_id, &result);
+            changed |= self.apply_open_history(account_id, conversation_id, result);
+        }
+        if changed {
+            self.remember_open_row_slot();
+        }
+        changed
+    }
+
+    fn apply_open_history(
+        &mut self,
+        account_id: AccountId,
+        conversation_id: String,
+        result: Result<Vec<ChatLine>, ProviderError>,
+    ) -> bool {
+        let key = (account_id, conversation_id);
+        let Some(at) = self.open_history.loading.iter().position(|k| k == &key) else {
+            return false;
+        };
+        self.open_history.loading.remove(at);
+        let shown = self.is_open_on(&key.0, &key.1);
+        if let Ok(lines) = result {
+            self.open_history.loaded.insert(key.clone(), lines);
+            if shown {
+                let lines = self.held_lines(&key.0, &key.1);
+                if let Some(thread) = self.open_thread.as_mut() {
+                    thread.lines = lines;
+                }
+            }
+        }
+        shown
+    }
+
+    fn is_open_on(&self, account_id: &AccountId, conversation_id: &str) -> bool {
+        self.open_thread
+            .as_ref()
+            .is_some_and(|open| open.conversation_id == conversation_id)
+            && self.selected_conversation_account.as_ref() == Some(account_id)
     }
 
     /// Mark `conversation_id` read through the action pair; a **Provider** without the pair

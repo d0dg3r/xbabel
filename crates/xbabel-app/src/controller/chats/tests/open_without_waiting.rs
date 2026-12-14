@@ -177,3 +177,21 @@ fn opening_returns_without_blocking_calls_and_shows_held_lines_with_the_loading_
     assert_eq!(shown(&hub), vec!["held".to_string()]);
     assert_eq!(hub.open_history_mark(), Some(HistoryMark::Loading));
 }
+
+#[test]
+fn a_released_history_load_replaces_the_loading_mark_with_the_lines() {
+    let (mut hub, held) = hub_with_holding_provider();
+    hub.open_account_conversation(&org(), ADA).expect("open");
+
+    held.release_load(
+        ADA,
+        Ok(vec![
+            ChatLine::plain("m-1", "first"),
+            ChatLine::plain("m-2", "second"),
+        ]),
+    );
+    assert!(hub.poll_open_history());
+
+    assert_eq!(shown(&hub), vec!["first".to_string(), "second".to_string()]);
+    assert_eq!(hub.open_history_mark(), None);
+}
