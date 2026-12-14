@@ -388,13 +388,13 @@ fn snapshot_provider() -> TeamsOrgLibraryChat {
     provider
 }
 
+/// The blocking `ChatProvider` method an action stands for.
+type BlockingCall = fn(&mut TeamsOrgLibraryChat) -> Result<(), ProviderError>;
+
 #[test]
 fn actions_without_a_chatsvc_call_finish_with_the_blocking_result() {
     let message = || "1700000000000".to_string();
-    let cases: Vec<(
-        ChatAction,
-        fn(&mut TeamsOrgLibraryChat) -> Result<(), ProviderError>,
-    )> = vec![
+    let cases: Vec<(ChatAction, BlockingCall)> = vec![
         (
             ChatAction::RemoveReaction {
                 conversation_id: ADA.into(),
