@@ -18,6 +18,8 @@ pub(crate) struct OpenHistory {
     loading: Vec<(AccountId, String)>,
     /// The latest messages each finished load brought, per **Account** and id.
     loaded: HashMap<(AccountId, String), Vec<ChatLine>>,
+    /// Loads that failed and were not started again.
+    failed: Vec<(AccountId, String)>,
 }
 
 impl HubController {
@@ -39,6 +41,7 @@ impl HubController {
             return false;
         }
         let key = (account_id.clone(), conversation_id.to_string());
+        self.open_history.failed.retain(|failed| failed != &key);
         if !self.open_history.loading.contains(&key) {
             self.open_history.loading.push(key);
         }
@@ -107,14 +110,17 @@ impl HubController {
         };
         self.open_history.loading.remove(at);
         let shown = self.is_open_on(&key.0, &key.1);
-        if let Ok(lines) = result {
-            self.open_history.loaded.insert(key.clone(), lines);
-            if shown {
-                let lines = self.held_lines(&key.0, &key.1);
-                if let Some(thread) = self.open_thread.as_mut() {
-                    thread.lines = lines;
+        match result {
+            Ok(lines) => {
+                self.open_history.loaded.insert(key.clone(), lines);
+                if shown {
+                    let lines = self.held_lines(&key.0, &key.1);
+                    if let Some(thread) = self.open_thread.as_mut() {
+                        thread.lines = lines;
+                    }
                 }
             }
+            Err(_) => self.open_history.failed.push(key),
         }
         shown
     }
@@ -151,13 +157,27 @@ impl HubController {
 
     /// The mark of the open **Conversation** or **Channel** while its latest messages load.
     pub fn open_history_mark(&self) -> Option<HistoryMark> {
+        let key = self.open_history_key()?;
+        if self.open_history.loading.contains(&key) {
+            Some(HistoryMark::Loading)
+        } else if self.open_history.failed.contains(&key) {
+            Some(HistoryMark::CouldNotLoad)
+        } else {
+            None
+        }
+    }
+
+    /// Retry on the could-not-load mark: one new load of the open **Conversation**.
+    pub fn retry_open_history(&mut self) {
+        if let Some((account_id, conversation_id)) = self.open_history_key() {
+            self.begin_open_history(&account_id, &conversation_id);
+        }
+    }
+
+    fn open_history_key(&self) -> Option<(AccountId, String)> {
         let open = self.open_thread.as_ref()?;
-        let account_id = self.selected_conversation_account.as_ref()?;
-        self.open_history
-            .loading
-            .iter()
-            .any(|(account, id)| account == account_id && id == &open.conversation_id)
-            .then_some(HistoryMark::Loading)
+        let account_id = self.selected_conversation_account.clone()?;
+        Some((account_id, open.conversation_id.clone()))
     }
 }
 
