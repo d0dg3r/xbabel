@@ -9,7 +9,7 @@ use std::sync::mpsc;
 use std::sync::{Arc, Condvar, Mutex, MutexGuard};
 use xbabel_core::{
     AccountId, ChatAction, ChatActionOutcome, ChatActionTicket, ChatLine, ChatProvider,
-    ConversationSummary, FinishedChatAction, ProviderError, SessionHealth,
+    ConversationSummary, FinishedChatAction, ProviderError, ResultWaker, SessionHealth,
 };
 
 /// A blocking **Provider** that may move to its own OS worker.
@@ -65,6 +65,7 @@ struct Shared {
     queue: Mutex<Queue>,
     queued: Condvar,
     last: Mutex<LastResults>,
+    waker: Mutex<ResultWaker>,
 }
 
 impl Shared {
@@ -93,6 +94,17 @@ impl Shared {
     /// The one place a finished chat action becomes visible to the **Hub**.
     fn publish(&self, finished: FinishedChatAction) {
         self.last().finished_actions.push(finished);
+        self.wake();
+    }
+
+    /// Tell the **Hub** a result is ready; called after the result is in [`LastResults`].
+    fn wake(&self) {
+        let waker = self
+            .waker
+            .lock()
+            .unwrap_or_else(|poisoned| poisoned.into_inner())
+            .clone();
+        waker.wake();
     }
 
     /// Blocks the worker until a job waits; `None` once the wrapper is gone.
@@ -147,6 +159,7 @@ impl BlockingProviderWorker {
             queue: Mutex::new(Queue::default()),
             queued: Condvar::new(),
             last: Mutex::new(LastResults::default()),
+            waker: Mutex::default(),
         });
         let worker_shared = Arc::clone(&shared);
         let spawned = std::thread::Builder::new()
@@ -204,6 +217,8 @@ fn run(mut provider: BlockingProvider, shared: &Shared) {
                 }
                 last.latest_running.retain(|id| id != &conversation_id);
                 last.latest_finished.push_back((conversation_id, loaded));
+                drop(last);
+                shared.wake();
             }
             Job::Action(ticket, action) => {
                 let result = run_action(provider.as_mut(), action);
@@ -317,6 +332,8 @@ fn refresh_inbox(provider: &dyn ChatProvider, shared: &Shared) {
     last.list_error = list_error;
     last.inbox_running = false;
     last.inbox_finished = Some(listed);
+    drop(last);
+    shared.wake();
 }
 
 impl ChatProvider for BlockingProviderWorker {
@@ -401,6 +418,14 @@ impl ChatProvider for BlockingProviderWorker {
 
     fn take_finished_chat_actions(&mut self) -> Vec<FinishedChatAction> {
         std::mem::take(&mut self.shared.last().finished_actions)
+    }
+
+    fn set_result_waker(&mut self, waker: ResultWaker) {
+        *self
+            .shared
+            .waker
+            .lock()
+            .unwrap_or_else(|poisoned| poisoned.into_inner()) = waker;
     }
 
     fn open_stream(&self, conversation_id: &str) -> Result<Vec<ChatLine>, ProviderError> {
