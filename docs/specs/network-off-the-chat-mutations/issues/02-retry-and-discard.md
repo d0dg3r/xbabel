@@ -6,7 +6,7 @@
 
 **Touches:** `crates/xbabel-app/src/controller/chats/open_send.rs`, `crates/xbabel-app/src/ui_calendar/chat_thread.rs`, `crates/xbabel-app/src/ui_call_cockpit/widgets.rs`, `crates/xbabel-app/src/controller/catalog/conversation_view.rs`, `crates/xbabel-app/src/controller/chats/tests/`
 
-**Status:** ready-for-agent
+**Status:** claimed
 
 - [ ] **Hub**: Retry on a not-sent **PendingMessage** marks it as sending again and starts one new send with the same text; a success confirms it, a failure marks it not sent again.
 - [ ] **Hub**: Discard removes the not-sent **PendingMessage**; the other lines of the **Conversation** stay unchanged.
