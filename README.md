@@ -93,7 +93,7 @@ sudo pacman -U xbabel-0.1.0-1-x86_64.pkg.tar.zst
 
 Replace `0.1.0` with the release you want. Downloading the two files from the Releases page in a browser works the same way. Start the **Hub** with `xbabel` or from your application menu.
 
-For the **MeetingStage** and the Teams **Session**s, a Chromium-based browser must be installed: Chromium, Google Chrome or Brave.
+For the **MeetingStage** and the Teams **Session**s, a Chromium-based browser must be installed: Chromium, Google Chrome, Brave, Microsoft Edge or Vivaldi (looked for in that order under `/usr/bin`).
 
 ### Build from source
 
