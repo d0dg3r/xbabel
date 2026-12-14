@@ -75,7 +75,9 @@ impl HubController {
             return;
         }
         if let Some(raw) = &raw {
-            write_error_log_line(format!("xbabel-status-error {raw}"));
+            // Host only, never path, query or e-mail (audit B9).
+            let redacted = xbabel_core::diagnostics::redact_text(raw);
+            write_error_log_line(format!("xbabel-status-error {redacted}"));
         }
         self.status_error_origin.logged = raw;
     }

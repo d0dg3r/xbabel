@@ -58,7 +58,22 @@ pub use platform::{
 pub use profile_lock::ChromiumProfileLock;
 pub use secrets::{InMemorySecretStore, SecretStore};
 
-/// Keyring key for a runtime Outlook/Graph access token. The value is never written to a file.
+/// The `--password-store` a Hub-started Chromium uses (audit B12). Pinned, so a windowless
+/// start never falls back to `basic` and keeps the Teams cookies under the same key as a
+/// window: KWallet on KDE (by its session version), the Secret Service everywhere else.
+pub fn chromium_password_store(desktop: Option<&str>, kde_version: Option<&str>) -> &'static str {
+    let kde = desktop.is_some_and(|names| {
+        names
+            .split(':')
+            .any(|name| name.eq_ignore_ascii_case("kde"))
+    });
+    match (kde, kde_version.map(str::trim)) {
+        (true, Some("5")) => "kwallet5",
+        (true, _) => "kwallet6",
+        (false, _) => "gnome-libsecret",
+    }
+}
+
 pub fn outlook_graph_secret_key(account_id: &AccountId) -> String {
     format!("outlook:graph:{}", account_id.0)
 }

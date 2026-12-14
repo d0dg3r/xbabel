@@ -214,6 +214,8 @@ Ziel: Keine Netz-, D-Bus- oder Subprozess-Wartezeit mehr auf dem UI-Thread, und 
 
 «spec'd: babelfish-plugin-limits» — [Spec](../specs/babelfish-plugin-limits/spec.md) deckt B7, B8, B11, B14 (Punkte 7 und 8), alle vier Tickets `done`; ein Plugin-Sandbox (Namespaces, seccomp) bleibt offen.
 
+«spec'd: local-attack-surface-2» — [Spec](../specs/local-attack-surface-2/spec.md) deckt B4 (Talk, Matrix), B9, B12 (Punkte 4, 9, 10), alle drei Tickets `done`. Damit ist jeder Punkt der Welle 3 spec'd; offen bleiben die Live-Prüfungen des Owners.
+
 1. **Chromium-Debugging über Pipe** (`--remote-debugging-pipe`, FD 3/4) für Teams-**Session**s und **MeetingStage**; `cdp.rs` bekommt einen Pipe-Transport. Fallback TCP nur mit Opt-in-Flag. (B1) *Grösster Posten; ggf. Spike unter `spikes/cdp-pipe`.*
 2. **MeetingStage-Partitionen:** eigene Partition pro Plattform+Host für Jitsi/Meet/Zoom; `show_borrowed_session` nur für Teams-Hosts; `https` Pflicht; Host-Regeln auf exakte Suffix-Matches. (B2)
 3. Dateirechte: Data-/Config-/Profile-Ordner 0700, Dateien 0600, `umask(0o077)` beim Start; Backup-Import setzt Rechte. (B3)

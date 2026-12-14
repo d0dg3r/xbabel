@@ -430,6 +430,10 @@ pub fn prepare_restore_session(
     if homeserver_url.is_empty() {
         return Err("Matrix Homeserver-URL fehlt".into());
     }
+    // The access token goes only over https, or plain http to this machine (audit B4).
+    if !xbabel_core::web_credentials::may_carry_credentials(homeserver_url) {
+        return Err(xbabel_core::web_credentials::PLAIN_HTTP_REFUSED.into());
+    }
     if !user_id.starts_with('@') || !user_id.contains(':') {
         return Err("Matrix MXID ungültig (erwartet @user:server)".into());
     }
