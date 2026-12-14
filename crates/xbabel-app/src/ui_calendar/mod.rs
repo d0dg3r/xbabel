@@ -12,6 +12,7 @@ mod grids;
 mod icon_button;
 mod inspector;
 mod left_column;
+mod message_actions;
 mod row_card;
 mod segmented;
 mod switch;

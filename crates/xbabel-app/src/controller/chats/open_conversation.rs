@@ -917,7 +917,6 @@ impl HubController {
     }
 
     /// Prepend the previous message page on the open Conversation.
-    #[cfg_attr(not(test), allow(dead_code))]
     pub fn load_older_open_lines(&mut self) -> Result<(), ProviderError> {
         let Some(conversation_id) = self
             .open_thread

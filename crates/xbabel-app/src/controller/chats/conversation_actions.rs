@@ -247,7 +247,7 @@ impl HubController {
         Err(ProviderError::new(self.settings_conversation_missing()))
     }
 
-    fn with_open_chat_provider_mut<R>(
+    pub(super) fn with_open_chat_provider_mut<R>(
         &mut self,
         target_id: &str,
         f: impl FnOnce(&mut dyn ChatProvider) -> Result<R, ProviderError>,
@@ -276,8 +276,10 @@ impl HubController {
         }
     }
 
-    #[cfg_attr(not(test), allow(dead_code))]
-    fn refresh_open_thread_lines(&mut self, target_id: &str) -> Result<(), ProviderError> {
+    pub(super) fn refresh_open_thread_lines(
+        &mut self,
+        target_id: &str,
+    ) -> Result<(), ProviderError> {
         let account_id = self.open_target_account_id(target_id)?;
         let Some(provider) = self
             .chat_providers
@@ -300,7 +302,6 @@ impl HubController {
     }
 
     /// Edit a message on the open Conversation or Channel.
-    #[cfg_attr(not(test), allow(dead_code))]
     pub fn edit_open_message(
         &mut self,
         target_id: &str,
@@ -314,7 +315,6 @@ impl HubController {
     }
 
     /// Soft-delete a message on the open Conversation or Channel.
-    #[cfg_attr(not(test), allow(dead_code))]
     pub fn soft_delete_open_message(
         &mut self,
         target_id: &str,
@@ -327,7 +327,6 @@ impl HubController {
     }
 
     /// Undo a soft-delete on the open Conversation or Channel.
-    #[cfg_attr(not(test), allow(dead_code))]
     pub fn undo_delete_open_message(
         &mut self,
         target_id: &str,
@@ -399,7 +398,6 @@ impl HubController {
     }
 
     /// Add a reaction on a message in the open Conversation or Channel.
-    #[cfg_attr(not(test), allow(dead_code))]
     pub fn add_open_reaction(
         &mut self,
         target_id: &str,

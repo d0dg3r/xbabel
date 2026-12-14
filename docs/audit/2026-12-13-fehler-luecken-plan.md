@@ -243,6 +243,8 @@ Ziel: Keine Netz-, D-Bus- oder Subprozess-Wartezeit mehr auf dem UI-Thread, und 
 
 ### Welle 5 · `chat-actions-in-the-hub` (P1, Feature, mittel) — der günstigste Produktgewinn
 
+«spec'd: chat-actions-in-the-hub» — [Spec](../specs/chat-actions-in-the-hub/spec.md), alle fünf Tickets `done`: Antworten, Bearbeiten, Löschen mit Rückgängig, drei Reaktionen und ältere Nachrichten für Teams-**Account**s. Erwähnungen, GIF und geplante Nachrichten aus dem **Hub** bleiben offen (je ein Picker).
+
 Die Provider können es schon, nur der **Hub** nicht: Bearbeiten, Löschen (mit Undo), Reaktionen setzen, Antworten mit Zitat, Mentions, GIF, geplante Nachrichten, ältere Nachrichten laden. Hub-Seam-Tests nach `issue-tracker.md` (UI-Datei + `main.rs` ruft Controller). (C2–C4)
 
 ### Welle 6 · Pflege (`/improve-codebase-architecture`, laufend)

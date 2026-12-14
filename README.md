@@ -50,7 +50,7 @@ The full list, with a link to every spec, is [docs/FEATURES.md](docs/FEATURES.md
 
 Teams Org and Teams Personal run side by side, each in its own **Session** without a window. The **Hub** talks to Teams the way the Teams web client does, through your own signed-in **Session**. Expect it to break when Teams changes.
 
-- Chat on both: edit, delete, reactions, quoted replies, mentions, images, link previews and **ScheduledMessage**s.
+- Chat on both: click a message to reply with a quote, react, or edit and delete your own (with undo), and load older messages; images, link previews and incoming **ScheduledMessage**s show in the stream. Sending mentions, GIFs and **ScheduledMessage**s from the **Hub** is still open.
 - Teams Org 1:1 and meeting **Call**s with camera, microphone, noise suppression and screen share on Wayland; your **Presence** choice is published to Teams Org.
 - Teams Personal 1:1 **Call**s, incoming and outgoing, with ringing in the **Hub**.
 - Still open: the chat list does not yet match the Teams web client in every case, **CallTone**s for Teams Personal, and Teams Personal group **Call**s.

@@ -79,5 +79,6 @@ Current specs:
 - [Local Attack Surface, Second Part](local-attack-surface-2/spec.md)
 - [Call End and Signaling](call-end-and-signaling/spec.md) (`ready-for-agent`)
 - [Claims Match the Code](claims-match-code/spec.md)
+- [Chat Actions in the Hub](chat-actions-in-the-hub/spec.md)
 
 See [docs/agents/issue-tracker.md](../agents/issue-tracker.md) for status conventions.

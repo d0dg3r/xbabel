@@ -1,0 +1,323 @@
+use std::cell::RefCell;
+use std::rc::Rc;
+
+use super::*;
+use xbabel_core::{ChatProvider, ContextKind, ConversationKind, ConversationSummary};
+use xbabel_store::{AccountConfig, HubConfig, SqliteHubStore};
+
+const ADA: &str = "19:ada_me@unq.gbl.spaces";
+
+type Log = Rc<RefCell<Vec<String>>>;
+
+struct ActingChat {
+    account_id: AccountId,
+    lines: Rc<RefCell<Vec<ChatLine>>>,
+    log: Log,
+    /// The first page (read on open) has nothing older; a later page does.
+    older_asked: std::cell::Cell<bool>,
+}
+
+impl ChatProvider for ActingChat {
+    fn account_id(&self) -> &AccountId {
+        &self.account_id
+    }
+    fn session_health(&self) -> xbabel_core::SessionHealth {
+        xbabel_core::SessionHealth::Connected
+    }
+    fn list_conversations(&self) -> Result<Vec<ConversationSummary>, ProviderError> {
+        Ok(vec![ConversationSummary {
+            id: ADA.into(),
+            account_id: self.account_id.clone(),
+            context: ContextKind::Work,
+            kind: ConversationKind::Direct,
+            title: "Ada".into(),
+            unread_count: 0,
+            latest_line: "hi".into(),
+            latest_from_self: false,
+            presence: None,
+            direct_participant_email: None,
+            direct_participant_id: None,
+        }])
+    }
+    fn has_conversation_list(&self) -> bool {
+        true
+    }
+    fn latest_messages(&self, _: &str) -> Result<Vec<ChatLine>, ProviderError> {
+        Ok(self.lines.borrow().clone())
+    }
+    fn older_messages(&self, _: &str) -> Result<Vec<ChatLine>, ProviderError> {
+        if !self.older_asked.replace(true) {
+            return Ok(Vec::new());
+        }
+        Ok(vec![ChatLine::plain("0900", "from before")])
+    }
+    fn send_text(&mut self, _: &str, text: &str) -> Result<(), ProviderError> {
+        self.log.borrow_mut().push(format!("send:{text}"));
+        Ok(())
+    }
+    fn send_reply(
+        &mut self,
+        _: &str,
+        text: &str,
+        quoted_message_id: &str,
+        quoted_preview: &str,
+    ) -> Result<(), ProviderError> {
+        self.log
+            .borrow_mut()
+            .push(format!("reply:{quoted_message_id}:{quoted_preview}:{text}"));
+        Ok(())
+    }
+    fn edit_message(&mut self, _: &str, message_id: &str, text: &str) -> Result<(), ProviderError> {
+        self.log
+            .borrow_mut()
+            .push(format!("edit:{message_id}:{text}"));
+        Ok(())
+    }
+    fn soft_delete_message(&mut self, _: &str, message_id: &str) -> Result<(), ProviderError> {
+        self.log.borrow_mut().push(format!("delete:{message_id}"));
+        Ok(())
+    }
+    fn undo_delete_message(&mut self, _: &str, message_id: &str) -> Result<(), ProviderError> {
+        self.log.borrow_mut().push(format!("undo:{message_id}"));
+        Ok(())
+    }
+    fn add_reaction(&mut self, _: &str, message_id: &str, key: &str) -> Result<(), ProviderError> {
+        self.log
+            .borrow_mut()
+            .push(format!("react:{message_id}:{key}"));
+        Ok(())
+    }
+    fn mark_read(&mut self, _: &str) -> Result<(), ProviderError> {
+        Ok(())
+    }
+}
+
+fn own(id: &str, body: &str) -> ChatLine {
+    ChatLine {
+        from_self: true,
+        ..ChatLine::plain(id, body)
+    }
+}
+
+fn theirs(id: &str, body: &str) -> ChatLine {
+    ChatLine {
+        sender_name: Some("Ada".into()),
+        ..ChatLine::plain(id, body)
+    }
+}
+
+fn hub_on(provider: ProviderKind, lines: Vec<ChatLine>) -> (HubController, Log) {
+    let org = AccountId("teams-org".into());
+    let config = HubConfig {
+        accounts: vec![AccountConfig {
+            id: org.clone(),
+            display_name: "Arbeit".into(),
+            provider,
+            context: ContextKind::Work,
+        }],
+        ..HubConfig::default()
+    };
+    let store = SqliteHubStore::open_in_memory().expect("store");
+    let mut hub = HubController::boot(config, Box::new(store)).expect("boot");
+    let log = Log::default();
+    hub.attach_chat_provider(Box::new(ActingChat {
+        account_id: org,
+        lines: Rc::new(RefCell::new(lines)),
+        log: Rc::clone(&log),
+        older_asked: std::cell::Cell::new(false),
+    }));
+    hub.refresh_live_inbox();
+    hub.open_conversation(ADA).expect("open");
+    log.borrow_mut().clear();
+    (hub, log)
+}
+
+fn kinds(actions: &[MessageAction]) -> Vec<MessageActionKind> {
+    actions.iter().map(|action| action.kind).collect()
+}
+
+#[test]
+fn own_messages_offer_edit_and_delete_others_only_reply_and_reactions() {
+    let (hub, _) = hub_on(
+        ProviderKind::TeamsOrg,
+        vec![theirs("1000", "hi"), own("1001", "hello")],
+    );
+    let reactions = [
+        MessageActionKind::React("like"),
+        MessageActionKind::React("heart"),
+        MessageActionKind::React("laugh"),
+    ];
+    let mut on_own = vec![
+        MessageActionKind::Reply,
+        MessageActionKind::Edit,
+        MessageActionKind::Delete,
+    ];
+    on_own.extend(reactions);
+    let mut on_theirs = vec![MessageActionKind::Reply];
+    on_theirs.extend(reactions);
+    assert_eq!(kinds(&hub.open_message_actions("1001")), on_own);
+    assert_eq!(kinds(&hub.open_message_actions("1000")), on_theirs);
+    let labels: Vec<String> = hub
+        .open_message_actions("1001")
+        .into_iter()
+        .map(|action| action.label)
+        .collect();
+    assert_eq!(
+        labels,
+        ["Antworten", "Bearbeiten", "Löschen", "👍", "❤️", "😂"]
+    );
+    assert_eq!(hub.older_messages_label(), Some("Ältere Nachrichten laden"));
+}
+
+#[test]
+fn a_deleted_message_and_a_slack_conversation_offer_nothing() {
+    let deleted = ChatLine {
+        deleted: true,
+        ..own("1001", "gone")
+    };
+    let (hub, _) = hub_on(ProviderKind::TeamsOrg, vec![deleted]);
+    assert!(hub.open_message_actions("1001").is_empty());
+
+    let (slack, _) = hub_on(ProviderKind::Slack, vec![own("1001", "hello")]);
+    assert!(slack.open_message_actions("1001").is_empty());
+    assert_eq!(slack.older_messages_label(), None);
+}
+
+#[test]
+fn selecting_a_message_twice_clears_the_selection() {
+    let (mut hub, _) = hub_on(ProviderKind::TeamsOrg, vec![own("1001", "hello")]);
+    hub.select_open_message("1001");
+    assert_eq!(hub.selected_open_message(), Some("1001"));
+    hub.select_open_message("1001");
+    assert_eq!(hub.selected_open_message(), None);
+}
+
+#[test]
+fn a_reaction_reaches_the_provider_with_its_teams_key() {
+    let (mut hub, log) = hub_on(ProviderKind::TeamsOrg, vec![theirs("1000", "hi")]);
+    hub.run_open_message_action("1000", MessageActionKind::React("heart"))
+        .expect("react");
+    assert_eq!(*log.borrow(), ["react:1000:heart"]);
+}
+
+#[test]
+fn edit_fills_the_composer_and_enter_saves_the_edit() {
+    let (mut hub, log) = hub_on(ProviderKind::TeamsOrg, vec![own("1001", "helo")]);
+
+    let prefill = hub
+        .run_open_message_action("1001", MessageActionKind::Edit)
+        .expect("edit");
+    assert_eq!(prefill.as_deref(), Some("helo"));
+    assert_eq!(
+        hub.open_composer_bar(),
+        Some(StreamBar {
+            text: "Nachricht bearbeiten".into(),
+            button: "Abbrechen",
+        })
+    );
+
+    hub.submit_open_composer(ADA, "hello").expect("save");
+    assert_eq!(*log.borrow(), ["edit:1001:hello"]);
+    assert_eq!(hub.open_composer_bar(), None, "the edit mode ends");
+
+    hub.submit_open_composer(ADA, "next").expect("plain send");
+    assert_eq!(log.borrow().last().map(String::as_str), Some("send:next"));
+}
+
+#[test]
+fn cancel_leaves_edit_mode_without_touching_the_message() {
+    let (mut hub, log) = hub_on(ProviderKind::TeamsOrg, vec![own("1001", "helo")]);
+    hub.run_open_message_action("1001", MessageActionKind::Edit)
+        .expect("edit");
+    hub.cancel_composer_mode();
+    hub.submit_open_composer(ADA, "new").expect("send");
+    assert_eq!(*log.borrow(), ["send:new"]);
+}
+
+#[test]
+fn delete_shows_undo_and_undo_restores() {
+    let (mut hub, log) = hub_on(ProviderKind::TeamsOrg, vec![own("1001", "oops")]);
+    hub.run_open_message_action("1001", MessageActionKind::Delete)
+        .expect("delete");
+    assert_eq!(
+        hub.open_undo_delete_bar(),
+        Some(StreamBar {
+            text: "Nachricht gelöscht".into(),
+            button: "Rückgängig",
+        })
+    );
+
+    hub.undo_open_delete().expect("undo");
+    assert_eq!(*log.borrow(), ["delete:1001", "undo:1001"]);
+    assert_eq!(hub.open_undo_delete_bar(), None);
+}
+
+#[test]
+fn reply_quotes_the_message_and_enter_sends_a_reply() {
+    let long = "x".repeat(100);
+    let (mut hub, log) = hub_on(ProviderKind::TeamsOrg, vec![theirs("1000", &long)]);
+    hub.interface_language = InterfaceLanguage::English;
+
+    hub.run_open_message_action("1000", MessageActionKind::Reply)
+        .expect("reply");
+    let bar = hub.open_composer_bar().expect("reply bar");
+    assert_eq!(bar.text, format!("Reply to Ada: {}", "x".repeat(80)));
+    assert_eq!(bar.button, "Cancel");
+
+    hub.submit_open_composer(ADA, "agreed").expect("send reply");
+    assert_eq!(
+        *log.borrow(),
+        [format!("reply:1000:{}:agreed", "x".repeat(80))]
+    );
+}
+
+#[test]
+fn older_messages_come_before_the_shown_ones() {
+    let (mut hub, log) = hub_on(ProviderKind::TeamsOrg, vec![theirs("1000", "hi")]);
+    hub.interface_language = InterfaceLanguage::English;
+    assert_eq!(hub.older_messages_label(), Some("Load older messages"));
+
+    let shown = hub.open_thread().expect("open").lines.len();
+    hub.load_older_open_lines().expect("older");
+    assert!(log.borrow().is_empty(), "loading sends nothing");
+    let ids: Vec<&str> = hub
+        .open_thread()
+        .expect("open")
+        .lines
+        .iter()
+        .map(|line| line.id.as_str())
+        .collect();
+    assert_eq!(ids.first(), Some(&"0900"));
+    assert_eq!(ids.len(), shown + 1);
+}
+
+#[test]
+fn prepared_messages_carry_their_id() {
+    let (hub, _) = hub_on(ProviderKind::TeamsOrg, vec![own("1001", "hello")]);
+    let stream = hub.prepared_stream().expect("stream");
+    assert!(stream.messages.iter().any(|message| message.id == "1001"));
+}
+
+#[test]
+fn the_stream_draws_the_actions_and_both_send_paths_use_the_composer_mode() {
+    let thread = include_str!("../../ui_calendar/chat_thread.rs");
+    let bars = include_str!("../../ui_calendar/message_actions.rs");
+    let shell = include_str!("../../main.rs");
+    assert!(thread.contains("submit_open_composer("));
+    assert!(shell.contains("submit_open_composer("));
+    assert!(!thread.contains("send_open_text("));
+    assert!(!shell.contains("send_open_text("));
+    for call in [
+        "select_open_message(",
+        "open_message_actions(",
+        "run_open_message_action(",
+        "open_composer_bar()",
+        "cancel_composer_mode()",
+        "open_undo_delete_bar()",
+        "undo_open_delete()",
+        "older_messages_label()",
+        "load_older_open_lines()",
+    ] {
+        assert!(bars.contains(call), "{call}");
+    }
+}
