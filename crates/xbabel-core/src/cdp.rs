@@ -28,17 +28,33 @@ pub struct CdpTarget {
     pub web_socket_debugger_url: String,
 }
 
-/// Detects an installed Chromium/Chrome binary suitable for isolated `--app` windows.
+/// The Chromium-family browsers the **Hub** looks for, in this order.
+pub const CHROMIUM_BINARIES: &[&str] = &[
+    "/usr/bin/chromium",
+    "/usr/bin/google-chrome-stable",
+    "/usr/local/bin/google-chrome",
+    "/usr/bin/google-chrome",
+    "/usr/bin/brave",
+    "/usr/bin/microsoft-edge-stable",
+    "/usr/bin/microsoft-edge",
+    "/usr/bin/vivaldi-stable",
+    "/usr/bin/vivaldi",
+];
+
+/// The first of `candidates` that `exists` accepts.
+pub fn first_present_binary(
+    candidates: &[&'static str],
+    exists: impl Fn(&std::path::Path) -> bool,
+) -> Option<&'static str> {
+    candidates
+        .iter()
+        .copied()
+        .find(|candidate| exists(std::path::Path::new(candidate)))
+}
+
+/// Detects an installed Chromium-family binary suitable for isolated `--app` windows.
 pub fn detect_chromium_binary() -> Option<&'static str> {
-    [
-        "/usr/bin/chromium",
-        "/usr/bin/google-chrome-stable",
-        "/usr/local/bin/google-chrome",
-        "/usr/bin/google-chrome",
-        "/usr/bin/brave",
-    ]
-    .into_iter()
-    .find(|candidate| std::path::Path::new(candidate).is_file())
+    first_present_binary(CHROMIUM_BINARIES, std::path::Path::is_file)
 }
 
 /// The page targets of the browser behind `devtools`, from `Target.getTargets`.
