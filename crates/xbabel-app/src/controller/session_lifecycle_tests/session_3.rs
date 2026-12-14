@@ -880,6 +880,10 @@ fn opening_and_sending_personal_conversation_uses_live_page_fetch() {
 
     hub.send_conversation_text("19:mia_me@unq.gbl.spaces", "Bis bald!")
         .expect("sending Personal text must execute live page-fetch");
+    let deadline = std::time::Instant::now() + Duration::from_secs(2);
+    while !hub.poll_chat_actions() && std::time::Instant::now() < deadline {
+        std::thread::sleep(Duration::from_millis(5));
+    }
     assert!(
         evals
             .lock()
