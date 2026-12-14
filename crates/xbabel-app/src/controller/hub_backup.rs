@@ -32,6 +32,9 @@ impl HubController {
         if passphrase.is_empty() {
             return Err(StoreError::new(self.settings_hub_backup_passphrase_empty()));
         }
+        if passphrase.chars().count() < HUB_BACKUP_PASSPHRASE_MIN {
+            return Err(StoreError::new(self.settings_hub_backup_passphrase_short()));
+        }
         if passphrase != passphrase_again {
             return Err(StoreError::new(
                 self.settings_hub_backup_passphrase_mismatch(),
@@ -398,7 +401,9 @@ impl HubController {
         }
         let old_keys = self.account_secret_keys();
         let old_profiles = self.teams_profile_dirs();
-        self.config = parsed.config;
+        let mut imported_config = parsed.config;
+        self.switch_off_plugins_not_running_here(&mut imported_config);
+        self.config = imported_config;
         self.hub_text_size = self.config.hub_text_size;
         if let Some(language) = self.config.interface_language {
             self.interface_language = language;
@@ -407,13 +412,28 @@ impl HubController {
         for key in old_keys {
             self.secrets.delete_secret(&key)?;
         }
+        // Only the imported Accounts' own keys reach the keyring (audit B5).
+        let allowed: HashSet<String> = self.account_secret_keys().into_iter().collect();
         for (key, value) in parsed.secrets {
-            self.secrets.set_secret(&key, &value)?;
+            if allowed.contains(&key) {
+                self.secrets.set_secret(&key, &value)?;
+            }
         }
         self.forget_google_grants();
         self.restore_teams_profiles(&old_profiles, &parsed.profiles)?;
         self.start_imported_sessions_like_a_fresh_open();
         Ok(())
+    }
+
+    /// An imported plugin **Account** stays on only when the same command and arguments
+    /// already run on this **Hub**; any other arrives switched off (audit B5).
+    fn switch_off_plugins_not_running_here(&self, imported: &mut HubConfig) {
+        for account in &mut imported.plugin_accounts {
+            let running_here = self.config.plugin_accounts.iter().any(|local| {
+                local.enabled && local.command == account.command && local.args == account.args
+            });
+            account.enabled &= running_here;
+        }
     }
 
     fn start_imported_sessions_like_a_fresh_open(&mut self) {
@@ -546,12 +566,26 @@ fn read_sealed_hub_backup(
     std::fs::read(path).map_err(|err| StoreError::new(read_failed(&label, &err.to_string())))
 }
 
+/// Fewest characters a new **HubBackup** passphrase may have (audit B5).
+const HUB_BACKUP_PASSPHRASE_MIN: usize = 12;
+
+/// File magic of a **HubBackup** sealed with Argon2id 19 MiB / t=2 (before audit B5).
+const MAGIC_V1: &[u8] = b"XBHB1";
+/// File magic of a **HubBackup** sealed with Argon2id 64 MiB / t=3.
+const MAGIC_V2: &[u8] = b"XBHB2";
+
 fn hub_backup_argon2(
+    magic: &[u8],
     argon_params_failed: &dyn Fn(&str) -> String,
 ) -> Result<argon2::Argon2<'static>, StoreError> {
     use argon2::{Algorithm, Argon2, Params, Version};
 
-    let params = Params::new(19 * 1024, 2, 1, Some(32))
+    let (memory_kib, passes) = if magic == MAGIC_V1 {
+        (19 * 1024, 2)
+    } else {
+        (64 * 1024, 3)
+    };
+    let params = Params::new(memory_kib, passes, 1, Some(32))
         .map_err(|err| StoreError::new(argon_params_failed(&err.to_string())))?;
     Ok(Argon2::new(Algorithm::Argon2id, Version::V0x13, params))
 }
@@ -568,7 +602,7 @@ fn seal_payload(
     use aes_gcm::{Aes256Gcm, KeyInit};
     use rand::Rng;
 
-    let argon = hub_backup_argon2(argon_params_failed)?;
+    let argon = hub_backup_argon2(MAGIC_V2, argon_params_failed)?;
     let mut salt = [0u8; 16];
     let mut nonce_bytes = [0u8; 12];
     let mut rng = rand::rng();
@@ -585,7 +619,7 @@ fn seal_payload(
         .encrypt(nonce, payload)
         .map_err(|err| StoreError::new(aes_failed(&err.to_string())))?;
     let mut sealed = Vec::with_capacity(5 + salt.len() + nonce_bytes.len() + ciphertext.len());
-    sealed.extend_from_slice(b"XBHB1");
+    sealed.extend_from_slice(MAGIC_V2);
     sealed.extend_from_slice(&salt);
     sealed.extend_from_slice(&nonce_bytes);
     sealed.extend_from_slice(&ciphertext);
@@ -605,17 +639,21 @@ fn unseal_payload(
     use aes_gcm::aead::Aead;
     use aes_gcm::{Aes256Gcm, KeyInit};
 
-    const MAGIC: &[u8] = b"XBHB1";
     const SALT_LEN: usize = 16;
     const NONCE_LEN: usize = 12;
-    let header = MAGIC.len() + SALT_LEN + NONCE_LEN;
-    if sealed.len() < header || &sealed[..MAGIC.len()] != MAGIC {
+    let magic_len = MAGIC_V2.len();
+    let header = magic_len + SALT_LEN + NONCE_LEN;
+    if sealed.len() < header {
         return Err(StoreError::new(not_a_backup));
     }
-    let salt = &sealed[MAGIC.len()..MAGIC.len() + SALT_LEN];
-    let nonce_bytes = &sealed[MAGIC.len() + SALT_LEN..header];
+    let magic = &sealed[..magic_len];
+    if magic != MAGIC_V1 && magic != MAGIC_V2 {
+        return Err(StoreError::new(not_a_backup));
+    }
+    let salt = &sealed[magic_len..magic_len + SALT_LEN];
+    let nonce_bytes = &sealed[magic_len + SALT_LEN..header];
     let ciphertext = &sealed[header..];
-    let argon = hub_backup_argon2(argon_params_failed)?;
+    let argon = hub_backup_argon2(magic, argon_params_failed)?;
     let mut key = [0u8; 32];
     argon
         .hash_password_into(passphrase.as_bytes(), salt, &mut key)

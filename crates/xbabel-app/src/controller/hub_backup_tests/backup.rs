@@ -42,7 +42,7 @@ fn duplicate_name_is_refused_and_the_existing_entry_stays() {
     let mut hub = boot_hub(dir.path());
     hub.create_hub_backup("Reise", "correct horse", "correct horse")
         .expect("first create");
-    let result = hub.create_hub_backup("Reise", "other horse", "other horse");
+    let result = hub.create_hub_backup("Reise", "other horse!", "other horse!");
     assert!(result.is_err());
     assert_eq!(hub.hub_backups(), vec!["Reise".to_string()]);
 }

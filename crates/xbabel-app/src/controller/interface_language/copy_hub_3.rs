@@ -400,6 +400,13 @@ impl HubController {
             InterfaceLanguage::English => "Backup passphrase is empty",
         }
     }
+    /// HubBackup passphrase shorter than `HUB_BACKUP_PASSPHRASE_MIN` characters (audit B5).
+    pub fn settings_hub_backup_passphrase_short(&self) -> &'static str {
+        match self.interface_language {
+            InterfaceLanguage::German => "Die Passphrase braucht mindestens 12 Zeichen",
+            InterfaceLanguage::English => "The passphrase needs at least 12 characters",
+        }
+    }
     /// Empty HubBackup name.
     pub fn settings_hub_backup_name_empty(&self) -> &'static str {
         match self.interface_language {
