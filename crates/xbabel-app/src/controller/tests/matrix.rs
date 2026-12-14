@@ -209,9 +209,9 @@ fn matrix_offline_session_keeps_list_and_blocks_history() {
 }
 
 #[test]
-fn matrix_undecryptable_room_could_not_load_without_dropping_list() {
+fn matrix_undecryptable_room_surfaces_element_fallback_without_dropping_list() {
     use xbabel_core::{ConversationKind, ConversationSummary};
-    use xbabel_matrix::FakeMatrixChatProvider;
+    use xbabel_matrix::{FakeMatrixChatProvider, MATRIX_ELEMENT_FALLBACK};
 
     let (mut hub, matrix_account) = boot_matrix_hub();
     let mut matrix = FakeMatrixChatProvider::new(matrix_account.clone());
@@ -234,10 +234,8 @@ fn matrix_undecryptable_room_could_not_load_without_dropping_list() {
 
     hub.open_conversation("!e2ee:example.test").expect("open");
     hub.settle_open_history();
-    assert_eq!(
-        hub.open_history_mark(),
-        Some(crate::controller::chats::HistoryMark::CouldNotLoad)
-    );
+    let mark = hub.open_history_mark_text().expect("could-not-load mark");
+    assert!(mark.contains(MATRIX_ELEMENT_FALLBACK), "{mark}");
     assert!(
         hub.visible_conversations()
             .iter()

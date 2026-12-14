@@ -553,8 +553,10 @@ impl XbabelHubView {
                     stream_rows.push(row.child(gutter).child(body_col).into_any_element());
                 }
 
-                if let Some(mark) = self.hub.open_history_mark() {
-                    stream_rows.push(self.render_history_mark(mark, meta, cx));
+                if let (Some(mark), Some(text)) =
+                    (self.hub.open_history_mark(), self.hub.open_history_mark_text())
+                {
+                    stream_rows.push(self.render_history_mark(mark, text, meta, cx));
                 }
                 let stream_scroll = div()
                     .id("chat-pro-stream-scroll")
@@ -923,10 +925,10 @@ impl XbabelHubView {
     fn render_history_mark(
         &self,
         mark: crate::controller::HistoryMark,
+        label: String,
         meta: surface::TypeFace,
         cx: &mut Context<Self>,
     ) -> AnyElement {
-        let label = self.hub.chats_history_mark_label(mark);
         let mut row = h_flex()
             .px(px(12.))
             .py(px(4.))

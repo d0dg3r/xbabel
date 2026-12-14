@@ -18,8 +18,8 @@ pub(crate) struct OpenHistory {
     loading: Vec<(AccountId, String)>,
     /// The latest messages each finished load brought, per **Account** and id.
     loaded: HashMap<(AccountId, String), Vec<ChatLine>>,
-    /// Loads that failed and were not started again.
-    failed: Vec<(AccountId, String)>,
+    /// Loads that failed and were not started again, with the **Provider**'s error text.
+    failed: HashMap<(AccountId, String), Option<String>>,
     /// Loads asked for while an earlier one of the same id still ran: each starts once that
     /// one lands, so the later request wins.
     again_after_load: Vec<(AccountId, String)>,
@@ -63,14 +63,14 @@ impl HubController {
             return false;
         };
         let started = provider.begin_background_latest_messages(conversation_id);
-        self.open_history.failed.retain(|failed| failed != &key);
+        self.open_history.failed.remove(&key);
         if started {
             for sent in &mut self.open_history.sent_without_id {
                 sent.load_started |= sent.key == key;
             }
             self.open_history.loading.push(key);
         } else {
-            self.open_history.failed.push(key);
+            self.open_history.failed.insert(key, None);
         }
         true
     }
@@ -154,7 +154,9 @@ impl HubController {
                     }
                 }
             }
-            Err(_) => self.open_history.failed.push(key.clone()),
+            Err(err) => {
+                self.open_history.failed.insert(key.clone(), Some(err.message));
+            }
         }
         let again = &mut self.open_history.again_after_load;
         if let Some(at) = again.iter().position(|asked| asked == &key) {
@@ -257,11 +259,26 @@ impl HubController {
         let key = self.open_history_key()?;
         if self.open_history.loading.contains(&key) {
             Some(HistoryMark::Loading)
-        } else if self.open_history.failed.contains(&key) {
+        } else if self.open_history.failed.contains_key(&key) {
             Some(HistoryMark::CouldNotLoad)
         } else {
             None
         }
+    }
+
+    /// The mark as the open stream shows it: could not load carries the **Provider**'s error
+    /// text, such as the Matrix hint to open an undecryptable room in Element.
+    pub fn open_history_mark_text(&self) -> Option<String> {
+        let mark = self.open_history_mark()?;
+        let label = self.chats_history_mark_label(mark);
+        let reason = self
+            .open_history_key()
+            .and_then(|key| self.open_history.failed.get(&key).cloned().flatten())
+            .filter(|_| mark == HistoryMark::CouldNotLoad);
+        Some(match reason {
+            Some(reason) => format!("{label}: {reason}"),
+            None => label.to_string(),
+        })
     }
 
     /// Retry on the could-not-load mark: one new load of the open **Conversation**.
