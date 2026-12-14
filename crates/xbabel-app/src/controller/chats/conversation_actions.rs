@@ -21,6 +21,14 @@ pub(crate) struct OpenActions {
     started: Vec<(AccountId, ChatActionTicket, AfterOpenAction)>,
 }
 
+#[cfg(test)]
+impl HubController {
+    /// Tests of the whole **Hub**: an action started through the pair is not taken yet.
+    pub(crate) fn has_started_open_actions(&self) -> bool {
+        !self.open_actions.started.is_empty()
+    }
+}
+
 fn reload(target_id: &str) -> AfterOpenAction {
     AfterOpenAction::Reload {
         target_id: target_id.to_string(),

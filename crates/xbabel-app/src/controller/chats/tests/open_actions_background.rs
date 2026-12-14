@@ -8,6 +8,7 @@ use xbabel_core::{
 };
 
 const ADA: &str = "19:ada_me@unq.gbl.spaces";
+const BOB: &str = "19:bob_me@unq.gbl.spaces";
 
 type Load = (String, Result<Vec<ChatLine>, ProviderError>);
 
@@ -166,7 +167,10 @@ fn hub_with_ada_open() -> (HubController, Rc<Held>) {
     let held = Rc::new(Held::default());
     hub.attach_chat_provider(Box::new(HoldingActions {
         account_id: org(),
-        conversations: vec![direct_summary(&org(), ADA, ContextKind::Work, 0)],
+        conversations: vec![
+            direct_summary(&org(), ADA, ContextKind::Work, 0),
+            direct_summary(&org(), BOB, ContextKind::Work, 0),
+        ],
         held: Rc::clone(&held),
     }));
     hub.refresh_live_inbox();
@@ -375,4 +379,46 @@ fn a_released_edit_starts_one_background_reload_of_the_open_conversation() {
         "{:?}",
         held.blocking.borrow()
     );
+}
+
+#[test]
+fn a_refused_edit_sets_the_chat_notice_with_the_providers_text() {
+    let (mut hub, held) = hub_with_ada_open();
+    hub.edit_open_message(ADA, "m-1", "hello").expect("edit");
+
+    held.release_last(Err(ProviderError::new("Bearbeiten abgelehnt")));
+    hub.poll_chat_actions();
+
+    assert_eq!(hub.chat_error(), Some("Bearbeiten abgelehnt"));
+    assert!(held.loads.borrow().is_empty(), "{:?}", held.loads.borrow());
+}
+
+#[test]
+fn a_finished_edit_of_a_conversation_no_longer_open_reloads_nothing() {
+    let (mut hub, held) = hub_with_ada_open();
+    hub.edit_open_message(ADA, "m-1", "hello").expect("edit");
+    hub.open_account_conversation(&org(), BOB)
+        .expect("open Bob");
+    held.loads.borrow_mut().clear();
+
+    held.release_last(Ok(ChatActionOutcome::Done));
+    hub.poll_chat_actions();
+
+    assert!(held.loads.borrow().is_empty(), "{:?}", held.loads.borrow());
+    assert_eq!(
+        hub.open_thread().map(|open| open.conversation_id.clone()),
+        Some(BOB.to_string())
+    );
+}
+
+#[test]
+fn a_released_cancel_forgets_the_scheduled_message() {
+    let (mut hub, held) = hub_with_ada_open();
+    hub.remember_scheduled_message(later_to_ada());
+    hub.cancel_scheduled_message(&org(), "d/1").expect("cancel");
+
+    held.release_last(Ok(ChatActionOutcome::Done));
+    hub.poll_chat_actions();
+
+    assert!(hub.scheduled_messages().is_empty());
 }

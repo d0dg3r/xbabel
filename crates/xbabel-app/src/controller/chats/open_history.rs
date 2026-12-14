@@ -228,12 +228,15 @@ impl HubController {
 #[cfg(test)]
 impl HubController {
     /// Tests of the whole **Hub**: wait (at most about five seconds) until every started
-    /// history load and mark read of an open has been taken, as the tick would.
+    /// history load, mark read and action on an open has been taken, as the tick would.
     pub(crate) fn settle_open_history(&mut self) {
         for _ in 0..2500 {
             self.poll_open_history();
             self.poll_chat_actions();
-            if self.open_history.loading.is_empty() && self.open_history.mark_reads.is_empty() {
+            if self.open_history.loading.is_empty()
+                && self.open_history.mark_reads.is_empty()
+                && !self.has_started_open_actions()
+            {
                 return;
             }
             std::thread::sleep(std::time::Duration::from_millis(2));

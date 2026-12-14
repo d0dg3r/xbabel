@@ -238,17 +238,21 @@ fn hub_rich_actions_edit_react_gif_and_typing_on_open_conversation() {
     hub.refresh_live_inbox();
     hub.open_conversation("19:ada_me@unq.gbl.spaces")
         .expect("open");
+    hub.settle_open_history();
 
     hub.edit_open_message("19:ada_me@unq.gbl.spaces", "1000", "hello")
         .expect("edit");
+    hub.settle_open_history();
     hub.add_open_reaction("19:ada_me@unq.gbl.spaces", "1000", "👍")
         .expect("react");
+    hub.settle_open_history();
     hub.send_open_gif(
         "19:ada_me@unq.gbl.spaces",
         "https://media0.giphy.com/media/a/giphy.gif",
         "Wave",
     )
     .expect("gif");
+    hub.settle_open_history();
     hub.set_open_typing("19:ada_me@unq.gbl.spaces", true)
         .expect("typing");
     assert_eq!(
@@ -259,8 +263,10 @@ fn hub_rich_actions_edit_react_gif_and_typing_on_open_conversation() {
     );
     hub.soft_delete_open_message("19:ada_me@unq.gbl.spaces", "1000")
         .expect("soft-delete");
+    hub.settle_open_history();
     hub.undo_delete_open_message("19:ada_me@unq.gbl.spaces", "1000")
         .expect("undo");
+    hub.settle_open_history();
     hub.invoke_open_card_action(
         "19:ada_me@unq.gbl.spaces",
         "1000",
@@ -268,6 +274,7 @@ fn hub_rich_actions_edit_react_gif_and_typing_on_open_conversation() {
         r#"{"ok":true}"#,
     )
     .expect("card");
+    hub.settle_open_history();
 
     let lines = hub.open_thread().expect("open").lines.clone();
     assert!(lines.iter().any(|line| line.edited || line.body == "hello"));
