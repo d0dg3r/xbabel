@@ -67,10 +67,7 @@ impl HubController {
     }
     /// Account with no chat provider.
     pub fn settings_chat_provider_missing(&self) -> &'static str {
-        match self.interface_language {
-            InterfaceLanguage::German => "Kein Chat-Provider für dieses Konto",
-            InterfaceLanguage::English => "No chat provider for this account",
-        }
+        chat_provider_missing(self.interface_language)
     }
     /// Encrypting a HubBackup with AES-256-GCM failed.
     pub fn settings_hub_backup_aes_failed(&self, error: &str) -> String {
@@ -860,5 +857,13 @@ impl HubController {
             InterfaceLanguage::German => format!("Ablehnen hat den Anruf nur hier beendet: {err}"),
             InterfaceLanguage::English => format!("Decline ended the call only here: {err}"),
         }
+    }
+}
+
+/// Account with no chat provider, for callers that hold a borrow of the **Provider** list.
+pub(crate) fn chat_provider_missing(language: InterfaceLanguage) -> &'static str {
+    match language {
+        InterfaceLanguage::German => "Kein Chat-Provider für dieses Konto",
+        InterfaceLanguage::English => "No chat provider for this account",
     }
 }

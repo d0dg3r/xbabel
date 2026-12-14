@@ -1905,7 +1905,7 @@ fn main() {
             },
         );
         hub.resolve_interface_language(&system_language_code());
-
+        hub.use_desktop_autostart();
         let tokio_runtime = std::sync::Arc::new(
             tokio::runtime::Builder::new_multi_thread()
                 .enable_all()

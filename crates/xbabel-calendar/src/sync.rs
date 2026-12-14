@@ -491,7 +491,7 @@ fn sync_fetch_google(
 }
 
 /// Declines an **Invitation** event by removing its copy at `remote_href` from `source`. Hands
-/// back the stored iCalendar text it removed (CalDAV); `None` for Google.
+/// back the stored iCalendar text it removed (CalDAV); `None` for Google and Outlook.
 pub fn decline_on_source(
     source: &CalendarSourceConfig,
     secrets: &dyn SecretStore,
@@ -524,6 +524,31 @@ pub fn decline_on_source(
                 .map(|(_, id)| id)
                 .ok_or_else(|| format!("no Google event id in {remote_href}"))?;
             decline_google_event(&api_base, &calendar_id, &access_token, event_id).map(|()| None)
+        }
+        CalendarSourceKind::OutlookTeams => {
+            let (api_base, calendar_id) = split_outlook_calendar_source_url(&source.url)
+                .ok_or_else(|| format!("Ungültige Outlook/Teams Source-URL '{}'", source.url))?;
+            let access_token = secrets
+                .get_secret(&outlook_secret_key(&source.account_id))
+                .map_err(|e| e.to_string())?
+                .ok_or_else(|| {
+                    format!(
+                        "Kein Laufzeit-Graph-Token für Teams-Konto {} aktiv",
+                        source.account_id.0
+                    )
+                })?;
+            let event_id = remote_href
+                .rsplit_once("/events/")
+                .map(|(_, id)| id)
+                .ok_or_else(|| format!("no Outlook event id in {remote_href}"))?;
+            rsvp_outlook_event(
+                &api_base,
+                &calendar_id,
+                &access_token,
+                event_id,
+                RsvpStatus::Declined,
+            )
+            .map(|_| None)
         }
         other => Err(format!("decline_on_source not implemented for {other:?}")),
     }

@@ -369,8 +369,12 @@ impl XbabelHubView {
         );
         let sentence = self.hub.dial_field_sentence();
         let choice = self.hub.dial_account_choice();
+        let sip_preview = self.hub.sip_preview_note();
         self.calls_side_card("calls-call-card", title, Some(place))
             .child(self.render_compact_directory_search("call-idle", meta, paints, cx))
+            .when_some(sip_preview, |card, note| {
+                card.child(Self::shell_text(meta, note))
+            })
             .when_some(sentence, |card, sentence| {
                 card.child(Self::shell_text(meta, sentence))
             })

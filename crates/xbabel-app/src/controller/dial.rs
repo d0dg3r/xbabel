@@ -93,6 +93,18 @@ impl HubController {
             .collect()
     }
 
+    /// While a SIP endpoint is set up: SIP is a preview without network and audio
+    /// (claims-match-code 01).
+    pub fn sip_preview_note(&self) -> Option<&'static str> {
+        if self.config.sip_endpoints.is_empty() {
+            return None;
+        }
+        Some(match self.interface_language {
+            InterfaceLanguage::German => "SIP ist eine Vorschau: ohne Netz und ohne Ton",
+            InterfaceLanguage::English => "SIP is a preview: no network and no audio",
+        })
+    }
+
     /// Place action in the active **InterfaceLanguage**.
     pub fn dial_place_label(&self) -> &'static str {
         match self.interface_language {

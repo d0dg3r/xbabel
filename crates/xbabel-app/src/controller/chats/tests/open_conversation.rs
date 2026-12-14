@@ -814,7 +814,7 @@ fn personal_anrufen_keeps_wave2_notice_until_live_commands_succeed() {
         .call_directory_person(&rows[0].directory_person, CallStartMedia::Audio)
         .expect_err("URL logging is not a Personal place");
     assert!(
-        err.message.contains("Welle 2"),
+        err.message.contains("noch nicht bereit"),
         "Wave-2 notice expected, got {}",
         err.message
     );
@@ -958,7 +958,7 @@ fn personal_direct_conversation_header_keeps_wave2_notice_while_the_path_is_down
         .place_call_with_media(conversation_id, CallStartMedia::Audio)
         .expect_err("header Anrufen keeps the Wave-2 notice");
     assert!(
-        err.message.contains("Welle 2") && err.message.contains("Mia Keller"),
+        err.message.contains("noch nicht bereit") && err.message.contains("Mia Keller"),
         "Wave-2 notice expected, got {}",
         err.message
     );

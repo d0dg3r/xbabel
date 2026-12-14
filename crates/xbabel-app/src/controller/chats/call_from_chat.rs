@@ -41,7 +41,7 @@ impl HubController {
             && chat.kind == ConversationKind::Direct
             && !self.personal_audio_call_ready(&chat.account_id)
         {
-            Some(self.personal_call_wave2_unavailable(&chat.title))
+            Some(self.personal_call_not_ready(&chat.title))
         } else {
             None
         }
@@ -58,7 +58,7 @@ impl HubController {
         });
         let personal_ready = is_personal && self.personal_audio_call_ready(&person.account_id);
         if is_personal && !personal_ready {
-            let message = self.personal_call_wave2_unavailable(&person.display_name);
+            let message = self.personal_call_not_ready(&person.display_name);
             self.chat_error = Some(message.clone());
             return Err(ProviderError::new(message));
         }

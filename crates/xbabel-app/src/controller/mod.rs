@@ -263,6 +263,8 @@ pub struct HubController {
     call_participant_marks: Option<(AccountId, xbabel_core::CallParticipantMarks)>,
     /// Who waits in the meeting lobby of the live **Call**, from the **Account** that reported it.
     call_lobby: Option<(AccountId, Vec<xbabel_core::Participant>)>,
+    /// The desktop autostart folder and the executable its entry runs; `None` in tests.
+    autostart_target: Option<(std::path::PathBuf, std::path::PathBuf)>,
     /// Reactions shown next to their sender on the live **Call**, until they clear.
     call_reactions: call_reactions::ShownReactions,
     reminders: ReminderScheduler,
@@ -511,6 +513,8 @@ mod call_transcript;
 mod catalog;
 mod catalog_calendar;
 mod chats;
+#[cfg(test)]
+mod claims_match_tests;
 mod connect_copy;
 mod dial;
 mod drafts;
@@ -693,6 +697,7 @@ impl HubController {
             store_failure: std::cell::Cell::new(None),
             call_participant_marks: None,
             call_lobby: None,
+            autostart_target: None,
             call_reactions: Default::default(),
             reminders: ReminderScheduler::default(),
             pending_reminders: Vec::new(),

@@ -125,7 +125,11 @@ impl HubController {
                 .iter_mut()
                 .find(|provider| provider.account_id() == account_id)
             else {
-                return Err(ProviderError::new("Kein Chat-Provider für dieses Konto"));
+                return Err(ProviderError::new(
+                    crate::controller::interface_language::chat_provider_missing(
+                        self.interface_language,
+                    ),
+                ));
             };
             provider.send_text(target_id, text)
         };

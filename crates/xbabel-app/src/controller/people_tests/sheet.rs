@@ -818,12 +818,12 @@ fn account_that_cannot_call_shows_unavailable_and_does_not_dial() {
 
     assert_eq!(
         error.message,
-        "Personal-Anruf für Ada ist erst in Welle 2 verfügbar (teams.live.com noch nicht erfasst)"
+        "Teams Personal kann Ada noch nicht anrufen: die Teams-Personal-Session ist noch nicht bereit"
     );
     assert_eq!(
         hub.chat_error(),
         Some(
-            "Personal-Anruf für Ada ist erst in Welle 2 verfügbar (teams.live.com noch nicht erfasst)"
+            "Teams Personal kann Ada noch nicht anrufen: die Teams-Personal-Session ist noch nicht bereit"
         )
     );
     assert_eq!(hub.section(), HubSection::Personen);

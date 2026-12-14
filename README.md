@@ -39,7 +39,6 @@ The full list, with a link to every spec, is [docs/FEATURES.md](docs/FEATURES.md
 - **Calendar** — Outlook (Microsoft Graph), Google Calendar, CalDAV (Nextcloud, Radicale, iCloud) and read-only ICS, merged into **UnifiedEvent**s. Day, week, month and agenda views: a scrollable 24-hour time grid for day and week with an all-day row, and a month grid of equal week rows with multi-day bars, week numbers and «+N more». Conflicts, RSVP, and creating and editing events on writable **CalendarSource**s.
 - **Smart-Join and MeetingStage** — recognizes Google Meet, Zoom, Jitsi, Nextcloud Talk, BigBlueButton and Teams links. The meeting opens in an isolated Chromium window, the **MeetingStage**; reminders respect your **QuietHours**. Jitsi meetings join natively as a guest **Call** and fall back to the **MeetingStage** for a lobby, E2EE or a refusal.
 - **Chats, Groups and Channels** — one list per kind across all chat **Provider**s, keyboard triage, an explicit «Reply as» bar and **CodeBlock**s. Matrix, Slack and Nextcloud Talk list **Conversation**s, mark them read and send plain text. Out-of-process chat plugins talk to the **Hub** over JSON-RPC.
-- **SIP softphone** — registration, incoming and outgoing voice **Call**s, a dialer, **SpeedDial** and a **Call** history.
 - **Call Cockpit** — microphone, camera, screen share and hang up in one dock, with in-call chat, calendar and mail beside the **Call**. **HubCallDevices** and a **DeviceCheck** live in **Settings**.
 - **People and mail** — **Person**s merged from Google and CardDAV address books, a live **DirectoryPerson** search, and explicit writes back to an address book. A **Person**'s **MailMessage**s from Gmail, Outlook and IMAP open from that **Person** or beside a **Call**; xbabel is not a mail client.
 - **Command Palette** — `Ctrl+K` finds **UnifiedEvent**s, **Conversation**s, **Channel**s and **Person**s in the local SQLite cache, also offline.
@@ -56,16 +55,20 @@ Teams Org and Teams Personal run side by side, each in its own **Session** witho
 - Teams Personal 1:1 **Call**s, incoming and outgoing, with ringing in the **Hub**.
 - Still open: the chat list does not yet match the Teams web client in every case, **CallTone**s for Teams Personal, and Teams Personal group **Call**s.
 
+### Preview
+
+- **SIP softphone** — the dialer, **SpeedDial** and **Call** history work, but SIP itself is a stand-in: no network and no audio yet. The **Hub** says so on the Call card.
+
 ### Planned
 
 - Smooth drawing during a native **Call**.
 - More depth for Matrix, Slack and Nextcloud Talk (reactions, edits, replies, files) and their **Avatar**s.
 - **Presence** publishing for more **Provider**s, and **Presence** control in the window when no tray runs.
-- SIP over TLS with TURN, hold and transfer.
+- A real SIP stack, then SIP over TLS with TURN, hold and transfer.
 - Screen share with system sound, background blur, and reconnecting long Teams **Call**s.
 - Microsoft address books.
 - Meeting notes saved to Obsidian, Nextcloud Notes or a Markdown folder, linked to the **UnifiedEvent**.
-- A light color scheme, draggable panel splitters, device hotplug, autostart, sync interval and time zone choice.
+- A light color scheme, draggable panel splitters and device hotplug.
 - Windows and macOS.
 
 **Out of scope:** a mail client, WhatsApp, Telegram, Signal, iMessage and Discord.

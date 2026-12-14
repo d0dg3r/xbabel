@@ -258,7 +258,11 @@ impl HubController {
             .iter_mut()
             .find(|provider| provider.account_id() == &account_id)
         else {
-            return Err(ProviderError::new("Kein Chat-Provider für dieses Konto"));
+            return Err(ProviderError::new(
+                crate::controller::interface_language::chat_provider_missing(
+                    self.interface_language,
+                ),
+            ));
         };
         match f(provider.as_mut()) {
             Ok(value) => {
@@ -280,7 +284,11 @@ impl HubController {
             .iter()
             .find(|provider| provider.account_id() == &account_id)
         else {
-            return Err(ProviderError::new("Kein Chat-Provider für dieses Konto"));
+            return Err(ProviderError::new(
+                crate::controller::interface_language::chat_provider_missing(
+                    self.interface_language,
+                ),
+            ));
         };
         let lines = provider.open_stream(target_id)?;
         if let Some(thread) = self.open_thread.as_mut()
@@ -340,7 +348,11 @@ impl HubController {
             .iter_mut()
             .find(|provider| provider.account_id() == &account_id)
         else {
-            return Err(ProviderError::new("Kein Chat-Provider für dieses Konto"));
+            return Err(ProviderError::new(
+                crate::controller::interface_language::chat_provider_missing(
+                    self.interface_language,
+                ),
+            ));
         };
         match provider.set_typing(target_id, active) {
             Ok(()) => {
@@ -366,7 +378,11 @@ impl HubController {
             .iter()
             .find(|provider| provider.account_id() == &account_id)
         else {
-            return Err(ProviderError::new("Kein Chat-Provider für dieses Konto"));
+            return Err(ProviderError::new(
+                crate::controller::interface_language::chat_provider_missing(
+                    self.interface_language,
+                ),
+            ));
         };
         let mut hints = provider.typing_hints(target_id)?;
         if let Some(live) = self.live_typing_hints.get(target_id) {
@@ -444,7 +460,11 @@ impl HubController {
             .iter_mut()
             .find(|provider| provider.account_id() == account_id)
         else {
-            return Err(ProviderError::new("Kein Chat-Provider für dieses Konto"));
+            return Err(ProviderError::new(
+                crate::controller::interface_language::chat_provider_missing(
+                    self.interface_language,
+                ),
+            ));
         };
         match provider.cancel_scheduled_message(scheduled_message_id) {
             Ok(()) => {

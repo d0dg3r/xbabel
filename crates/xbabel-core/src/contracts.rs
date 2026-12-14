@@ -26,6 +26,9 @@ pub struct ProviderError {
     pub message: String,
 }
 
+/// How `ProviderError::unsupported` starts its text.
+pub const UNSUPPORTED_PREFIX: &str = "unsupported: ";
+
 impl ProviderError {
     pub fn new(message: impl Into<String>) -> Self {
         Self {
@@ -41,11 +44,12 @@ impl ProviderError {
         }
     }
 
-    /// Clear Unsupported reply for a capability the `Provider` does not implement.
+    /// Clear Unsupported reply for a capability the `Provider` does not implement. The text is
+    /// neutral; the **Hub** shows it in the **InterfaceLanguage**.
     pub fn unsupported(operation: &str) -> Self {
         Self::with_kind(
             ProviderErrorKind::Unsupported,
-            format!("nicht unterstützt: {operation}"),
+            format!("{UNSUPPORTED_PREFIX}{operation}"),
         )
     }
 
