@@ -229,3 +229,23 @@ fn a_failed_history_load_shows_could_not_load_and_retry_starts_one_new_load() {
     assert_eq!(*held.loads.borrow(), vec![ADA.to_string(), ADA.to_string()]);
     assert_eq!(hub.open_history_mark(), Some(HistoryMark::Loading));
 }
+
+#[test]
+fn opening_a_channel_returns_without_blocking_calls_and_its_load_lands_later() {
+    let (mut hub, held) = hub_with_holding_provider();
+    hub.set_section(HubSection::Channels);
+    let general = "19:general@thread.tacv2";
+
+    hub.open_channel(general).expect("open");
+
+    assert!(
+        held.blocking.borrow().is_empty(),
+        "{:?}",
+        held.blocking.borrow()
+    );
+    assert_eq!(hub.open_history_mark(), Some(HistoryMark::Loading));
+    held.release_load(general, Ok(vec![ChatLine::plain("p-1", "post")]));
+    hub.poll_open_history();
+    assert_eq!(shown(&hub), vec!["post".to_string()]);
+    assert_eq!(hub.open_history_mark(), None);
+}
