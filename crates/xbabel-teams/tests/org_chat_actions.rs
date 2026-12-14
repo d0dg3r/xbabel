@@ -155,3 +155,66 @@ fn started_send_finishes_with_the_server_message_id_after_the_post_answer() {
         }]
     );
 }
+
+#[test]
+fn refused_post_finishes_as_an_error_and_keeps_the_other_finished_send() {
+    let chatsvc = GatedChatsvc::answering_posts(vec![
+        (403, json!({ "message": "forbidden" })),
+        (201, json!({ "OriginalArrivalTime": "1700000006000" })),
+    ]);
+    let (_runtime, mut provider) = org_provider(&chatsvc);
+    let send = |text: &str| ChatAction::SendText {
+        conversation_id: ADA.into(),
+        text: text.into(),
+    };
+
+    let refused = provider.begin_chat_action(send("first")).expect("started");
+    chatsvc.wait_for_posts(1);
+    chatsvc.release_one();
+    let accepted = provider.begin_chat_action(send("second")).expect("started");
+    chatsvc.wait_for_posts(2);
+    chatsvc.release_one();
+
+    let finished = take_within(&mut provider, 2);
+    assert_eq!(finished.len(), 2);
+    assert!(
+        finished
+            .iter()
+            .any(|action| action.ticket == refused && action.result.is_err())
+    );
+    assert!(finished.contains(&FinishedChatAction {
+        ticket: accepted,
+        result: Ok(ChatActionOutcome::Sent {
+            message_id: "1700000006000".into()
+        }),
+    }));
+}
+
+#[test]
+fn quote_replies_post_fresh_client_message_ids() {
+    let answer = || (201, json!({ "OriginalArrivalTime": "1700000007000" }));
+    let chatsvc = GatedChatsvc::answering_posts(vec![answer(), answer()]);
+    let (_runtime, mut provider) = org_provider(&chatsvc);
+    let reply = || ChatAction::SendReply {
+        conversation_id: ADA.into(),
+        text: "agreed".into(),
+        quoted_message_id: "1700000000000".into(),
+        quoted_preview: "hi".into(),
+    };
+
+    provider.begin_chat_action(reply()).expect("started");
+    provider.begin_chat_action(reply()).expect("started");
+    chatsvc.wait_for_posts(2);
+    chatsvc.release_one();
+    chatsvc.release_one();
+    take_within(&mut provider, 2);
+
+    let client_ids: Vec<Value> = chatsvc
+        .posts()
+        .iter()
+        .map(|post| post.body.as_ref().expect("post body")["clientmessageid"].clone())
+        .collect();
+    assert_ne!(client_ids[0], json!("1"));
+    assert_ne!(client_ids[1], json!("1"));
+    assert_ne!(client_ids[0], client_ids[1]);
+}
