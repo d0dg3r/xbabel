@@ -8,6 +8,8 @@ use xbabel_core::ProviderError;
 const ADA: &str = "19:ada_me@unq.gbl.spaces";
 const GENERAL: &str = "19:general@thread.tacv2";
 
+type Load = (String, Result<Vec<ChatLine>, ProviderError>);
+
 /// A **ChatProvider** without the action pair, and with the background load only when
 /// `loads` holds finished loads; it records every blocking call the **Hub** makes.
 struct NotStarted {
@@ -15,7 +17,7 @@ struct NotStarted {
     conversations: Vec<ConversationSummary>,
     channels: Vec<ChannelSummary>,
     blocking: Rc<RefCell<Vec<&'static str>>>,
-    loads: Option<RefCell<Vec<(String, Result<Vec<ChatLine>, ProviderError>)>>>,
+    loads: Option<RefCell<Vec<Load>>>,
 }
 
 impl NotStarted {
@@ -77,9 +79,7 @@ impl ChatProvider for NotStarted {
         true
     }
 
-    fn take_background_latest_messages(
-        &self,
-    ) -> Option<(String, Result<Vec<ChatLine>, ProviderError>)> {
+    fn take_background_latest_messages(&self) -> Option<Load> {
         self.loads.as_ref()?.borrow_mut().pop()
     }
 }
