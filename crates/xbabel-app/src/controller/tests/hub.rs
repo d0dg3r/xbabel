@@ -253,14 +253,6 @@ fn hub_rich_actions_edit_react_gif_and_typing_on_open_conversation() {
     )
     .expect("gif");
     hub.settle_open_history();
-    hub.set_open_typing("19:ada_me@unq.gbl.spaces", true)
-        .expect("typing");
-    assert_eq!(
-        hub.open_typing_hints("19:ada_me@unq.gbl.spaces")
-            .expect("hints")
-            .len(),
-        1
-    );
     hub.soft_delete_open_message("19:ada_me@unq.gbl.spaces", "1000")
         .expect("soft-delete");
     hub.settle_open_history();

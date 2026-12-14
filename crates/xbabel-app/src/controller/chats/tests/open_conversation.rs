@@ -55,51 +55,6 @@ fn realtime_org_prefix_paints_the_bare_participant_row() {
 }
 
 #[test]
-fn loading_older_lines_prepends_them() {
-    let (mut hub, org) = hub_with_org_call_and_chats();
-    hub.attach_org_library_chat(
-        TeamsOrgLibraryChat::connected(
-            org,
-            vec![ConversationSummary {
-                id: "19:ada_me@unq.gbl.spaces".into(),
-                account_id: AccountId("teams-org".into()),
-                context: ContextKind::Work,
-                kind: ConversationKind::Direct,
-                title: "Ada".into(),
-                unread_count: 0,
-                latest_line: "hi".into(),
-                latest_from_self: false,
-                presence: None,
-                direct_participant_email: None,
-                direct_participant_id: None,
-            }],
-        )
-        .with_conversation_messages(
-            "19:ada_me@unq.gbl.spaces",
-            vec![ChatLine::plain("2", "new")],
-            2000,
-        )
-        .with_older_page(
-            "19:ada_me@unq.gbl.spaces",
-            vec![ChatLine::plain("1", "old")],
-        ),
-    );
-    hub.refresh_live_inbox();
-    hub.open_conversation("19:ada_me@unq.gbl.spaces")
-        .expect("open");
-    hub.settle_open_history();
-    hub.load_older_open_lines().expect("older");
-    let bodies: Vec<_> = hub
-        .open_thread()
-        .expect("open")
-        .lines
-        .iter()
-        .map(|line| line.body.as_str())
-        .collect();
-    assert_eq!(bodies, ["old", "new"]);
-}
-
-#[test]
 fn personal_listing_polls_every_eight_seconds() {
     assert!(!HubController::personal_listing_poll_due(0));
     assert!(!HubController::personal_listing_poll_due(7));

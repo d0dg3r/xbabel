@@ -921,38 +921,6 @@ impl HubController {
         self.open_conversation_of(None, conversation_id)
     }
 
-    /// Prepend the previous message page on the open Conversation.
-    #[cfg_attr(not(test), allow(dead_code))]
-    pub fn load_older_open_lines(&mut self) -> Result<(), ProviderError> {
-        let Some(conversation_id) = self
-            .open_thread
-            .as_ref()
-            .map(|thread| thread.conversation_id.clone())
-        else {
-            return Err(ProviderError::new("keine offene Conversation"));
-        };
-        let Some(chat) = self.conversation_for(&conversation_id).cloned() else {
-            return Err(ProviderError::new("Conversation nicht gefunden"));
-        };
-        let Some(provider) = self
-            .chat_providers
-            .iter()
-            .find(|provider| provider.account_id() == &chat.account_id)
-        else {
-            return Err(ProviderError::new("Kein Chat-Provider für dieses Konto"));
-        };
-        let older = provider.older_messages(&conversation_id)?;
-        if let Some(thread) = self.open_thread.as_mut() {
-            let mut lines: Vec<ChatLine> = older
-                .into_iter()
-                .filter(|line| thread.lines.iter().all(|shown| shown.id != line.id))
-                .collect();
-            lines.append(&mut thread.lines);
-            thread.lines = lines;
-        }
-        Ok(())
-    }
-
     /// Open the **Conversation** `conversation_id` of `account_id` (ids can repeat across Accounts).
     pub fn open_account_conversation(
         &mut self,

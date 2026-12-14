@@ -274,20 +274,21 @@ impl HubController {
         target_id: &str,
         action: ChatAction,
         after: AfterOpenAction,
-        blocking: impl FnOnce(&mut dyn ChatProvider) -> Result<(), ProviderError>,
+        operation: &str,
     ) -> Result<(), ProviderError> {
         let account_id = self.open_target_account_id(target_id)?;
-        self.start_chat_action(&account_id, action, after, blocking)
+        self.start_chat_action(&account_id, action, after, operation)
     }
 
-    /// Start `action` on `account_id` through the action pair and return at once. A
-    /// **Provider** without the pair runs `blocking` on the caller (until ticket 10).
+    /// Start `action` on `account_id` through the action pair and return at once. An action
+    /// the **Provider** does not start fails as unsupported `operation`, as a background
+    /// failure does; nothing runs on the caller.
     fn start_chat_action(
         &mut self,
         account_id: &AccountId,
         action: ChatAction,
         after: AfterOpenAction,
-        blocking: impl FnOnce(&mut dyn ChatProvider) -> Result<(), ProviderError>,
+        operation: &str,
     ) -> Result<(), ProviderError> {
         let Some(provider) = self
             .chat_providers
@@ -302,8 +303,7 @@ impl HubController {
                 .push((account_id.clone(), ticket, after));
             return Ok(());
         }
-        let result = blocking(provider.as_mut());
-        self.finish_chat_action(after, result)
+        self.finish_chat_action(after, Err(ProviderError::unsupported(operation)))
     }
 
     /// A finished action: a failure sets the chat notice, a success shows its change.
@@ -373,9 +373,7 @@ impl HubController {
             message_id: message_id.to_string(),
             text: text.to_string(),
         };
-        self.start_open_action(target_id, action, reload(target_id), |provider| {
-            provider.edit_message(target_id, message_id, text)
-        })
+        self.start_open_action(target_id, action, reload(target_id), "edit_message")
     }
 
     /// Soft-delete a message on the open Conversation or Channel.
@@ -389,9 +387,7 @@ impl HubController {
             conversation_id: target_id.to_string(),
             message_id: message_id.to_string(),
         };
-        self.start_open_action(target_id, action, reload(target_id), |provider| {
-            provider.soft_delete_message(target_id, message_id)
-        })
+        self.start_open_action(target_id, action, reload(target_id), "soft_delete_message")
     }
 
     /// Undo a soft-delete on the open Conversation or Channel.
@@ -405,34 +401,7 @@ impl HubController {
             conversation_id: target_id.to_string(),
             message_id: message_id.to_string(),
         };
-        self.start_open_action(target_id, action, reload(target_id), |provider| {
-            provider.undo_delete_message(target_id, message_id)
-        })
-    }
-
-    /// Publish or clear typing on the open Conversation or Channel. The Hub sends no typing yet.
-    #[cfg(test)]
-    /// A Personal account whose typing surface is still gated must not paint that gate over the chat list.
-    pub fn set_open_typing(&mut self, target_id: &str, active: bool) -> Result<(), ProviderError> {
-        let account_id = self.open_target_account_id(target_id)?;
-        let Some(provider) = self
-            .chat_providers
-            .iter_mut()
-            .find(|provider| provider.account_id() == &account_id)
-        else {
-            return Err(ProviderError::new("Kein Chat-Provider für dieses Konto"));
-        };
-        match provider.set_typing(target_id, active) {
-            Ok(()) => {
-                self.chat_error = None;
-                Ok(())
-            }
-            Err(err) if err.is_gated() => Err(err),
-            Err(err) => {
-                self.chat_error = Some(err.message.clone());
-                Err(err)
-            }
-        }
+        self.start_open_action(target_id, action, reload(target_id), "undo_delete_message")
     }
 
     /// Typing hints for the open Conversation or Channel.
@@ -475,9 +444,7 @@ impl HubController {
             message_id: message_id.to_string(),
             reaction: reaction.to_string(),
         };
-        self.start_open_action(target_id, action, reload(target_id), |provider| {
-            provider.add_reaction(target_id, message_id, reaction)
-        })
+        self.start_open_action(target_id, action, reload(target_id), "add_reaction")
     }
 
     /// Send a GIF into the open Conversation or Channel.
@@ -493,9 +460,7 @@ impl HubController {
             gif_url: gif_url.to_string(),
             title: title.to_string(),
         };
-        self.start_open_action(target_id, action, reload(target_id), |provider| {
-            provider.send_gif(target_id, gif_url, title)
-        })
+        self.start_open_action(target_id, action, reload(target_id), "send_gif")
     }
 
     /// Invoke an Adaptive Card action on the open Conversation or Channel.
@@ -513,9 +478,7 @@ impl HubController {
             action_name: action_name.to_string(),
             action_value_json: action_value_json.to_string(),
         };
-        self.start_open_action(target_id, action, AfterOpenAction::Keep, |provider| {
-            provider.invoke_card_action(target_id, message_id, action_name, action_value_json)
-        })
+        self.start_open_action(target_id, action, AfterOpenAction::Keep, "invoke_card_action")
     }
 
     /// Remember a chatsvc **ScheduledMessage** (Hub does not invent the send clock).
@@ -540,9 +503,7 @@ impl HubController {
             account_id: account_id.clone(),
             scheduled_message_id: scheduled_message_id.to_string(),
         };
-        self.start_chat_action(account_id, action, after, |provider| {
-            provider.cancel_scheduled_message(scheduled_message_id)
-        })
+        self.start_chat_action(account_id, action, after, "cancel_scheduled_message")
     }
 
     pub fn scheduled_messages(&self) -> &[xbabel_core::ScheduledMessage] {

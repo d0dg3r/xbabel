@@ -35,37 +35,6 @@ fn incoming_live_typing_event_updates_open_typing_hints() {
 }
 
 #[test]
-fn clearing_personal_typing_leaves_the_chat_list_clear() {
-    use xbabel_core::{ConversationKind, ConversationSummary};
-    use xbabel_teams::personal_chat::TeamsPersonalLibraryChat;
-
-    let (mut hub, _org, personal) = hub_with_org_and_personal_directory();
-    let conversation_id = "19:me-personal_mia-personal@unq.gbl.spaces";
-    hub.attach_personal_library_chat(TeamsPersonalLibraryChat::connected(
-        personal.clone(),
-        vec![ConversationSummary {
-            id: conversation_id.into(),
-            account_id: personal,
-            context: ContextKind::Personal,
-            kind: ConversationKind::Direct,
-            title: "Mia Keller".into(),
-            unread_count: 0,
-            latest_line: "hi".into(),
-            latest_from_self: false,
-            presence: None,
-            direct_participant_email: None,
-            direct_participant_id: None,
-        }],
-    ));
-    hub.refresh_live_inbox();
-
-    let cleared = hub.set_open_typing(conversation_id, false);
-
-    assert!(cleared.is_err());
-    assert!(hub.chat_error().is_none());
-}
-
-#[test]
 fn reaction_emoji_maps_teams_keys_to_unicode() {
     assert_eq!(format_reaction_emoji("heart"), "❤️");
     assert_eq!(format_reaction_emoji("like"), "👍");

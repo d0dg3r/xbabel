@@ -187,3 +187,16 @@ fn a_mark_read_the_provider_does_not_start_makes_no_blocking_call() {
 
     assert_eq!(blocking.borrow().clone(), Vec::<&str>::new());
 }
+
+#[test]
+fn an_edit_the_provider_does_not_start_sets_the_unsupported_notice_without_a_blocking_call() {
+    let (mut hub, blocking) = hub_on_not_started();
+    hub.open_account_conversation(&org(), ADA).expect("open");
+
+    let _ = hub.edit_open_message(ADA, "m-1", "hello");
+
+    assert_eq!(
+        (hub.chat_error(), blocking.borrow().clone()),
+        (Some("nicht unterstützt: edit_message"), Vec::new())
+    );
+}

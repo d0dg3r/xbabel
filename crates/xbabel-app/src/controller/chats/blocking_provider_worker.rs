@@ -5,7 +5,6 @@
 //! tokio task: blocking HTTP clients and Matrix's own runtime break inside one.
 
 use std::collections::{HashMap, VecDeque};
-use std::sync::mpsc;
 use std::sync::{Arc, Condvar, Mutex, MutexGuard};
 use xbabel_core::{
     AccountId, ChatAction, ChatActionOutcome, ChatActionTicket, ChatLine, ChatProvider,
@@ -15,9 +14,6 @@ use xbabel_core::{
 /// A blocking **Provider** that may move to its own OS worker.
 pub(crate) type BlockingProvider = Box<dyn ChatProvider + Send>;
 
-/// A call the UI side waits for, run on the worker's **Provider**.
-type WaitedCall = Box<dyn FnOnce(&mut dyn ChatProvider) + Send>;
-
 /// A call the worker runs on the **Provider** it owns.
 enum Job {
     /// List refresh and health check, asked by a background inbox refresh.
@@ -26,9 +22,6 @@ enum Job {
     LatestMessages(String),
     /// One started chat action of the action pair.
     Action(ChatActionTicket, ChatAction),
-    /// A call the UI side still waits for (send, mark read, stream open) until it moves to the
-    /// action pair.
-    Call(WaitedCall),
 }
 
 /// The jobs waiting for the worker. Actions go ahead of reads; each kind runs in the order it
@@ -181,20 +174,6 @@ impl BlockingProviderWorker {
     pub(crate) fn reads(&self) -> BlockingProviderReads {
         BlockingProviderReads(Arc::clone(&self.shared))
     }
-
-    /// Runs `call` on the worker and waits for it: the calls not yet on the action pair.
-    fn wait_for<T: Send + 'static>(
-        &self,
-        call: impl FnOnce(&mut dyn ChatProvider) -> Result<T, ProviderError> + Send + 'static,
-    ) -> Result<T, ProviderError> {
-        let (answer, answered) = mpsc::channel();
-        self.shared.push(Job::Call(Box::new(move |provider| {
-            let _ = answer.send(call(provider));
-        })));
-        answered
-            .recv()
-            .unwrap_or_else(|_| Err(ProviderError::new("Chat-Provider beendet")))
-    }
 }
 
 impl Drop for BlockingProviderWorker {
@@ -224,7 +203,6 @@ fn run(mut provider: BlockingProvider, shared: &Shared) {
                 let result = run_action(provider.as_mut(), action);
                 shared.publish(FinishedChatAction { ticket, result });
             }
-            Job::Call(call) => call(provider.as_mut()),
         }
     }
 }
@@ -428,18 +406,13 @@ impl ChatProvider for BlockingProviderWorker {
             .unwrap_or_else(|poisoned| poisoned.into_inner()) = waker;
     }
 
-    fn open_stream(&self, conversation_id: &str) -> Result<Vec<ChatLine>, ProviderError> {
-        let conversation_id = conversation_id.to_string();
-        self.wait_for(move |provider| provider.open_stream(&conversation_id))
+    /// The **Hub** sends through the action pair; the wrapper never sends on the caller.
+    fn send_text(&mut self, _conversation_id: &str, _text: &str) -> Result<(), ProviderError> {
+        Err(ProviderError::unsupported("send_text"))
     }
 
-    fn send_text(&mut self, conversation_id: &str, text: &str) -> Result<(), ProviderError> {
-        let (conversation_id, text) = (conversation_id.to_string(), text.to_string());
-        self.wait_for(move |provider| provider.send_text(&conversation_id, &text))
-    }
-
-    fn mark_read(&mut self, conversation_id: &str) -> Result<(), ProviderError> {
-        let conversation_id = conversation_id.to_string();
-        self.wait_for(move |provider| provider.mark_read(&conversation_id))
+    /// The **Hub** marks read through the action pair; the wrapper never marks on the caller.
+    fn mark_read(&mut self, _conversation_id: &str) -> Result<(), ProviderError> {
+        Err(ProviderError::unsupported("mark_read"))
     }
 }

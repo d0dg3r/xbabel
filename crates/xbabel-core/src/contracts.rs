@@ -223,7 +223,8 @@ pub trait ChatProvider {
     }
 
     /// Start loading the latest messages of `conversation_id` off the caller.
-    /// `false` means no background load: the Hub reads them once on the caller.
+    /// `false` means no background load: the Hub shows the load as failed and never reads on
+    /// the caller.
     fn begin_background_latest_messages(&self, _conversation_id: &str) -> bool {
         false
     }
@@ -253,7 +254,8 @@ pub trait ChatProvider {
     fn send_text(&mut self, conversation_id: &str, text: &str) -> Result<(), ProviderError>;
 
     /// Start one chat action off the caller (ADR-0038). The ticket names it in
-    /// `take_finished_chat_actions`. `None` means not started: the Hub runs it on the caller.
+    /// `take_finished_chat_actions`. `None` means not started: the Hub never runs it on the
+    /// caller; a send shows as not sent, another action fails as unsupported.
     fn begin_chat_action(&mut self, _action: ChatAction) -> Option<ChatActionTicket> {
         None
     }
@@ -451,7 +453,8 @@ pub trait ChatProvider {
     }
 
     /// Start loading the read receipts of `conversation_id` off the caller.
-    /// `false` means no background load: the Hub reads them once on the caller.
+    /// `false` means no background load: the Hub shows the load as failed and never reads on
+    /// the caller.
     fn begin_background_read_receipts(&self, _conversation_id: &str) -> bool {
         false
     }
