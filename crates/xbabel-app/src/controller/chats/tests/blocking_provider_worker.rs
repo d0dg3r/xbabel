@@ -68,7 +68,10 @@ fn a_background_latest_messages_load_runs_on_the_worker_and_its_take_names_the_c
 
     assert_eq!(loaded_id, "D1");
     assert_eq!(loaded.expect("lines")[0].body, "Hallo");
-    assert_eq!(worker.latest_messages("D1").expect("cached")[0].body, "Hallo");
+    assert_eq!(
+        worker.latest_messages("D1").expect("cached")[0].body,
+        "Hallo"
+    );
     assert!(calls.none_on(std::thread::current().id()));
 }
 
@@ -88,7 +91,10 @@ fn dropping_the_wrapper_ends_the_worker_without_waiting_for_the_held_call() {
     assert!(!calls.dropped.load(std::sync::atomic::Ordering::SeqCst));
 
     gate.release();
-    assert!(calls.wait_for_drop(), "the worker must end and drop the Provider");
+    assert!(
+        calls.wait_for_drop(),
+        "the worker must end and drop the Provider"
+    );
 }
 
 #[test]

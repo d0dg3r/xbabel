@@ -130,7 +130,10 @@ impl BlockingProviderWorker {
             .name(format!("xbabel-chat-{}", account_id.0))
             .spawn(move || run(provider, &worker_shared));
         if let Err(err) = spawned {
-            log::warn!("blocking chat worker for {} did not start: {err}", account_id.0);
+            log::warn!(
+                "blocking chat worker for {} did not start: {err}",
+                account_id.0
+            );
         }
         Self { account_id, shared }
     }
