@@ -98,6 +98,14 @@ pub fn teams_chromium_command(
         "--ozone-platform-hint=auto".into(),
         "--no-first-run".into(),
         "--no-default-browser-check".into(),
+        // One key store with and without a window, never `basic` (audit B12).
+        format!(
+            "--password-store={}",
+            xbabel_core::chromium_password_store(
+                std::env::var("XDG_CURRENT_DESKTOP").ok().as_deref(),
+                std::env::var("KDE_SESSION_VERSION").ok().as_deref(),
+            )
+        ),
     ];
     match mode {
         TeamsLaunchMode::Visible => args.push(format!("--app={entry_url}")),

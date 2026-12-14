@@ -301,3 +301,23 @@ fn a_begin_after_a_cancelled_start_spawns_only_once_that_start_has_cleared_the_p
             .any(|arg| arg.starts_with("--remote-debugging-port"))
     );
 }
+
+#[test]
+fn a_teams_chromium_pins_one_password_store_with_and_without_a_window() {
+    use xbabel_teams::session::{TeamsLaunchMode, teams_chromium_command};
+    let store = |mode| {
+        teams_chromium_command(
+            "chromium",
+            std::path::Path::new("/tmp/profile"),
+            1,
+            "teams-org-1",
+            mode,
+            "https://teams.microsoft.com/v2/",
+        )
+        .args
+        .into_iter()
+        .find(|arg| arg.starts_with("--password-store="))
+    };
+    let visible = store(TeamsLaunchMode::Visible).expect("pinned with a window");
+    assert_eq!(store(TeamsLaunchMode::Headless), Some(visible));
+}

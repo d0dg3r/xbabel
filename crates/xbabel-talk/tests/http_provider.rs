@@ -122,3 +122,19 @@ fn plain_body_on_talk_conversation_gains_no_code_block() {
     assert_eq!(lines[0].body, "use `let` here");
     assert!(lines[0].parts.is_empty());
 }
+
+#[test]
+fn talk_sends_its_app_password_only_over_https_or_to_this_machine() {
+    use xbabel_core::ChatProvider;
+    let provider = xbabel_talk::TalkHttpChatProvider::new(
+        xbabel_core::AccountId("talk-1".into()),
+        "http://cloud.example.org",
+        "joe",
+        "app-password",
+    );
+    let err = provider.list_conversations().expect_err("refused");
+    assert_eq!(
+        err.message,
+        xbabel_core::web_credentials::PLAIN_HTTP_REFUSED
+    );
+}

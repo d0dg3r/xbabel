@@ -278,6 +278,83 @@ pub fn install_panic_hook() {
     });
 }
 
+/// Message text as it may go into the log (audit B9): a URL keeps its scheme, host and
+/// port, never its path or query; an e-mail address becomes `<email>`. Graph `$filter`s
+/// and the people named in them stay off the disk.
+pub fn redact_text(text: &str) -> String {
+    let mut out = String::with_capacity(text.len());
+    let mut rest = text;
+    while !rest.is_empty() {
+        let next_url = ["https://", "http://"]
+            .iter()
+            .filter_map(|scheme| rest.find(scheme))
+            .min();
+        let Some(start) = next_url else {
+            out.push_str(rest);
+            break;
+        };
+        out.push_str(&rest[..start]);
+        let tail = &rest[start..];
+        let end = tail
+            .find(|ch: char| ch.is_whitespace() || matches!(ch, '"' | '\'' | '<' | '>' | ')'))
+            .unwrap_or(tail.len());
+        let url = &tail[..end];
+        let scheme_end = url.find("://").map(|at| at + 3).unwrap_or(0);
+        match url[scheme_end..].find(['/', '?', '#']) {
+            Some(cut) => {
+                out.push_str(&url[..scheme_end + cut]);
+                out.push_str("/…");
+            }
+            None => out.push_str(url),
+        }
+        rest = &tail[end..];
+    }
+    mask_emails(&out)
+}
+
+/// Replaces each `user@example.com` word part with `<email>`.
+fn mask_emails(text: &str) -> String {
+    let is_mail_char = |ch: char| ch.is_ascii_alphanumeric() || matches!(ch, '.' | '_' | '-' | '+');
+    let mut out = String::with_capacity(text.len());
+    let chars: Vec<char> = text.chars().collect();
+    let mut index = 0;
+    while index < chars.len() {
+        if chars[index] == '@' {
+            let mut left = out.len();
+            while left > 0 {
+                let previous = out[..left].chars().next_back().expect("char");
+                if !is_mail_char(previous) {
+                    break;
+                }
+                left -= previous.len_utf8();
+            }
+            let mut right = index + 1;
+            while right < chars.len() && is_mail_char(chars[right]) {
+                right += 1;
+            }
+            let domain: String = chars[index + 1..right].iter().collect();
+            let domain = domain.trim_end_matches('.');
+            if left < out.len() && domain.contains('.') {
+                out.truncate(left);
+                out.push_str("<email>");
+                index += 1 + domain.chars().count();
+                continue;
+            }
+        }
+        out.push(chars[index]);
+        index += 1;
+    }
+    out
+}
+
+/// The crates whose `log` records reach the log: the **Hub**'s own, the Teams Engine's and
+/// the WebRTC stack of its **Call**s.
+/// HTTP, TLS and SDK crates log URLs and headers, so they stay out (audit B9).
+pub fn log_target_kept(target: &str) -> bool {
+    let name = crate_name(target);
+    name.starts_with("xbabel") || matches!(name, "session" | "chatsvc" | "calling" | "libwebrtc")
+}
+
 /// Attach the Teams library's `log` facade to this **DiagnosticEvent** stream and filter.
 pub fn install_teams_log() {
     static ONCE: std::sync::Once = std::sync::Once::new();
@@ -292,11 +369,14 @@ struct TeamsLog;
 static TEAMS_LOG: TeamsLog = TeamsLog;
 
 impl log::Log for TeamsLog {
-    fn enabled(&self, _metadata: &log::Metadata<'_>) -> bool {
-        true
+    fn enabled(&self, metadata: &log::Metadata<'_>) -> bool {
+        log_target_kept(metadata.target())
     }
 
     fn log(&self, logged: &log::Record<'_>) {
+        if !log_target_kept(logged.target()) {
+            return;
+        }
         let level = diagnostic_level(logged.level());
         record(DiagnosticEvent {
             level,
@@ -510,7 +590,7 @@ fn format_line(event: &DiagnosticEvent) -> String {
         "{stamp} {} {} \"{}\"",
         event.level.as_str(),
         fold_text(event.subsystem),
-        fold_text(&event.message)
+        fold_text(&redact_text(&event.message))
     );
     if let Some(provider) = &event.provider {
         push_field(&mut line, "provider", provider);
