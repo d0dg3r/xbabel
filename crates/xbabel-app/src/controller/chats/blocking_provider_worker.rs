@@ -14,6 +14,9 @@ use xbabel_core::{
 /// A blocking **Provider** that may move to its own OS worker.
 pub(crate) type BlockingProvider = Box<dyn ChatProvider + Send>;
 
+/// A call the UI side waits for, run on the worker's **Provider**.
+type WaitedCall = Box<dyn FnOnce(&mut dyn ChatProvider) + Send>;
+
 /// A call the worker runs on the **Provider** it owns.
 enum Job {
     /// List refresh and health check, asked by a background inbox refresh.
@@ -22,7 +25,7 @@ enum Job {
     LatestMessages(String),
     /// A call the UI side still waits for (send, mark read, stream open) until it moves to the
     /// action pair.
-    Call(Box<dyn FnOnce(&mut dyn ChatProvider) + Send>),
+    Call(WaitedCall),
 }
 
 /// The jobs waiting for the worker. Reads run in the order they were asked.
