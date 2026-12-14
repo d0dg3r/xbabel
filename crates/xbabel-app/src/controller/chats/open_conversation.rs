@@ -1017,25 +1017,12 @@ impl HubController {
                 self.settings_session_not_on_teams_client(),
             ));
         }
-        let missing_provider = self.settings_chat_provider_missing();
-        let Some(provider) = self
-            .chat_providers
-            .iter_mut()
-            .find(|provider| provider.account_id() == &chat.account_id)
-        else {
-            return Err(ProviderError::new(missing_provider));
+        let lines = if self.begin_open_history(&chat.account_id, conversation_id) {
+            self.begin_open_mark_read(&chat.account_id, conversation_id);
+            self.held_lines(conversation_id)
+        } else {
+            self.open_stream_waiting(&chat.account_id, conversation_id)?
         };
-        let mut lines = provider.open_stream(conversation_id)?;
-        if let Some(extra) = self.live_conversation_lines.get(conversation_id) {
-            for line in extra {
-                upsert_chat_line(&mut lines, line.clone());
-            }
-        }
-        if let Err(err) = provider.mark_read(conversation_id)
-            && !err.is_gated()
-        {
-            return Err(err);
-        }
         let mut stored = chat.clone();
         stored.unread_count = 0;
         let _ = self.store.upsert_conversation(&stored);
@@ -1053,11 +1040,44 @@ impl HubController {
         });
         if stored.kind == ConversationKind::Direct
             && let Some(participant_id) = stored.direct_participant_id.clone()
+            && let Some(provider) = self
+                .chat_providers
+                .iter()
+                .find(|provider| provider.account_id() == &chat.account_id)
         {
             let _ = provider.begin_direct_presence(&participant_id);
         }
         self.remember_open_row();
         self.request_open_thread_media();
         Ok(())
+    }
+
+    /// Today's open on the caller, for a **Provider** without the background load (ticket 10
+    /// removes it).
+    fn open_stream_waiting(
+        &mut self,
+        account_id: &AccountId,
+        conversation_id: &str,
+    ) -> Result<Vec<ChatLine>, ProviderError> {
+        let missing_provider = self.settings_chat_provider_missing();
+        let Some(provider) = self
+            .chat_providers
+            .iter_mut()
+            .find(|provider| provider.account_id() == account_id)
+        else {
+            return Err(ProviderError::new(missing_provider));
+        };
+        let mut lines = provider.open_stream(conversation_id)?;
+        if let Some(extra) = self.live_conversation_lines.get(conversation_id) {
+            for line in extra {
+                upsert_chat_line(&mut lines, line.clone());
+            }
+        }
+        if let Err(err) = provider.mark_read(conversation_id)
+            && !err.is_gated()
+        {
+            return Err(err);
+        }
+        Ok(lines)
     }
 }

@@ -1,0 +1,179 @@
+//! Opening a **Conversation** or a **Channel** returns at once: the held lines show with a
+//! loading mark and the latest messages load in the background (network-off-the-chat-mutations 03).
+
+use super::*;
+use crate::controller::chats::HistoryMark;
+use std::collections::VecDeque;
+use xbabel_core::{ChatAction, ChatActionTicket, FinishedChatAction, ProviderError};
+
+const ADA: &str = "19:ada_me@unq.gbl.spaces";
+const BOB: &str = "19:bob_me@unq.gbl.spaces";
+
+type Load = (String, Result<Vec<ChatLine>, ProviderError>);
+
+/// What the test sees of the holding fake: blocking calls, started loads and actions.
+#[derive(Default)]
+struct Held {
+    blocking: RefCell<Vec<&'static str>>,
+    loads: RefCell<Vec<String>>,
+    finished_loads: RefCell<VecDeque<Load>>,
+    actions: RefCell<Vec<(ChatActionTicket, ChatAction)>>,
+    finished_actions: RefCell<Vec<FinishedChatAction>>,
+}
+
+impl Held {
+    fn release_load(&self, conversation_id: &str, result: Result<Vec<ChatLine>, ProviderError>) {
+        self.finished_loads
+            .borrow_mut()
+            .push_back((conversation_id.to_string(), result));
+    }
+}
+
+/// A **ChatProvider** that holds every background load and action until the test releases it.
+struct HoldingOpens {
+    account_id: AccountId,
+    conversations: Vec<ConversationSummary>,
+    channels: Vec<ChannelSummary>,
+    held: Rc<Held>,
+}
+
+impl ChatProvider for HoldingOpens {
+    fn account_id(&self) -> &AccountId {
+        &self.account_id
+    }
+
+    fn session_health(&self) -> xbabel_core::SessionHealth {
+        xbabel_core::SessionHealth::Connected
+    }
+
+    fn list_conversations(&self) -> Result<Vec<ConversationSummary>, ProviderError> {
+        Ok(self.conversations.clone())
+    }
+
+    fn has_conversation_list(&self) -> bool {
+        true
+    }
+
+    fn list_channels(&self) -> Result<Vec<ChannelSummary>, ProviderError> {
+        Ok(self.channels.clone())
+    }
+
+    fn latest_messages(&self, _: &str) -> Result<Vec<ChatLine>, ProviderError> {
+        self.held.blocking.borrow_mut().push("latest_messages");
+        Ok(Vec::new())
+    }
+
+    fn open_stream(&self, _: &str) -> Result<Vec<ChatLine>, ProviderError> {
+        self.held.blocking.borrow_mut().push("open_stream");
+        Ok(Vec::new())
+    }
+
+    fn send_text(&mut self, _: &str, _: &str) -> Result<(), ProviderError> {
+        self.held.blocking.borrow_mut().push("send_text");
+        Ok(())
+    }
+
+    fn mark_read(&mut self, _: &str) -> Result<(), ProviderError> {
+        self.held.blocking.borrow_mut().push("mark_read");
+        Ok(())
+    }
+
+    fn begin_background_latest_messages(&self, conversation_id: &str) -> bool {
+        self.held
+            .loads
+            .borrow_mut()
+            .push(conversation_id.to_string());
+        true
+    }
+
+    fn take_background_latest_messages(&self) -> Option<Load> {
+        self.held.finished_loads.borrow_mut().pop_front()
+    }
+
+    fn begin_chat_action(&mut self, action: ChatAction) -> Option<ChatActionTicket> {
+        let mut actions = self.held.actions.borrow_mut();
+        let ticket = ChatActionTicket(actions.len() as u64 + 1);
+        actions.push((ticket, action));
+        Some(ticket)
+    }
+
+    fn take_finished_chat_actions(&mut self) -> Vec<FinishedChatAction> {
+        std::mem::take(&mut *self.held.finished_actions.borrow_mut())
+    }
+}
+
+/// A **Hub** with a Teams Org **Account** whose Provider holds every load and action.
+fn hub_with_holding_provider() -> (HubController, Rc<Held>) {
+    let org = AccountId("teams-org".into());
+    let config = HubConfig {
+        accounts: vec![AccountConfig {
+            id: org.clone(),
+            display_name: "Arbeit".into(),
+            provider: ProviderKind::TeamsOrg,
+            context: ContextKind::Work,
+        }],
+        ..HubConfig::default()
+    };
+    let store = SqliteHubStore::open_in_memory().expect("store");
+    let mut hub = HubController::boot(config, Box::new(store)).expect("boot");
+    hub.note_live_session(org.clone(), 9222);
+    let held = Rc::new(Held::default());
+    hub.attach_chat_provider(Box::new(HoldingOpens {
+        account_id: org.clone(),
+        conversations: vec![
+            direct_summary(&org, ADA, ContextKind::Work, 2),
+            direct_summary(&org, BOB, ContextKind::Work, 0),
+        ],
+        channels: vec![channel_summary(&org, "19:general@thread.tacv2", 1)],
+        held: Rc::clone(&held),
+    }));
+    hub.refresh_live_inbox();
+    held.blocking.borrow_mut().clear();
+    (hub, held)
+}
+
+/// A line from Ada as the Teams Org live connection delivers it.
+fn live_line(hub: &mut HubController, conversation_id: &str, message_id: &str, body: &str) {
+    use xbabel_teams::teams_engine::chatsvc::{EventKind, MessageEvent};
+    hub.apply_live_teams_event(LiveTeamsEvent::OrgRealtimeMessage {
+        account_id: AccountId("teams-org".into()),
+        event: MessageEvent {
+            resource_type: "NewMessage".into(),
+            kind: EventKind::NewMessage,
+            conversation_id: Some(conversation_id.into()),
+            message_id: Some(message_id.into()),
+            received_at: chrono::DateTime::from_timestamp(1_700_000_009, 0).expect("time"),
+        },
+        line: Some(ChatLine::plain(message_id, body)),
+    });
+}
+
+fn org() -> AccountId {
+    AccountId("teams-org".into())
+}
+
+/// The bodies the open **Conversation** or **Channel** shows.
+fn shown(hub: &HubController) -> Vec<String> {
+    hub.prepared_stream()
+        .expect("open stream")
+        .messages
+        .into_iter()
+        .map(|message| message.body)
+        .collect()
+}
+
+#[test]
+fn opening_returns_without_blocking_calls_and_shows_held_lines_with_the_loading_mark() {
+    let (mut hub, held) = hub_with_holding_provider();
+    live_line(&mut hub, ADA, "m-0", "held");
+
+    hub.open_account_conversation(&org(), ADA).expect("open");
+
+    assert!(
+        held.blocking.borrow().is_empty(),
+        "{:?}",
+        held.blocking.borrow()
+    );
+    assert_eq!(shown(&hub), vec!["held".to_string()]);
+    assert_eq!(hub.open_history_mark(), Some(HistoryMark::Loading));
+}
