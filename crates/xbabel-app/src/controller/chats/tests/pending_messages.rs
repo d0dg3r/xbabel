@@ -2,6 +2,7 @@
 //! **PendingMessage** (network-off-the-chat-mutations 01).
 
 use super::*;
+use crate::controller::call_transcript::fixture::InCall;
 use crate::controller::chats::PendingMark;
 use std::cell::Cell;
 use xbabel_core::{
@@ -358,7 +359,7 @@ fn the_sending_and_not_sent_marks_come_from_the_catalog_and_paint_on_the_line() 
 }
 
 /// A one-to-one **Call** with Ada whose chat **Provider** holds every send.
-fn call_with_holding_chat() -> (crate::controller::call_transcript::fixture::InCall, Rc<Held>) {
+fn call_with_holding_chat() -> (InCall, Rc<Held>) {
     use crate::controller::call_transcript::fixture::{one_to_one, ungated, work};
     let mut call = one_to_one(ungated());
     let held = Rc::new(Held::default());
