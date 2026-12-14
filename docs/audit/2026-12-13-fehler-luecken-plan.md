@@ -212,6 +212,8 @@ Ziel: Keine Netz-, D-Bus- oder Subprozess-Wartezeit mehr auf dem UI-Thread, und 
 
 «spec'd: hub-backup-import-hardening» — [Spec](../specs/hub-backup-import-hardening/spec.md) deckt B5 (Punkt 5), beide Tickets `done`; der Teams-Graph-Token bleibt im versiegelten **HubBackup** (kurzlebig, ADR-0015).
 
+«spec'd: babelfish-plugin-limits» — [Spec](../specs/babelfish-plugin-limits/spec.md) deckt B7, B8, B11, B14 (Punkte 7 und 8), alle vier Tickets `done`; ein Plugin-Sandbox (Namespaces, seccomp) bleibt offen.
+
 1. **Chromium-Debugging über Pipe** (`--remote-debugging-pipe`, FD 3/4) für Teams-**Session**s und **MeetingStage**; `cdp.rs` bekommt einen Pipe-Transport. Fallback TCP nur mit Opt-in-Flag. (B1) *Grösster Posten; ggf. Spike unter `spikes/cdp-pipe`.*
 2. **MeetingStage-Partitionen:** eigene Partition pro Plattform+Host für Jitsi/Meet/Zoom; `show_borrowed_session` nur für Teams-Hosts; `https` Pflicht; Host-Regeln auf exakte Suffix-Matches. (B2)
 3. Dateirechte: Data-/Config-/Profile-Ordner 0700, Dateien 0600, `umask(0o077)` beim Start; Backup-Import setzt Rechte. (B3)

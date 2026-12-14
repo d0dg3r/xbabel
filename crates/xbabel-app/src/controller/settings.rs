@@ -423,6 +423,7 @@ impl HubController {
                 .map_err(|err| StoreError::new(err.message))?;
             self.attach_chat_provider(Box::new(IpcChatProvider::new(
                 account.account_id.clone(),
+                account.context,
                 Box::new(transport),
             )));
             self.call
@@ -534,6 +535,7 @@ impl HubController {
         self.persist_config()?;
         self.attach_chat_provider(Box::new(IpcChatProvider::new(
             account_id.clone(),
+            context,
             transport,
         )));
         self.call
@@ -1066,6 +1068,10 @@ impl HubController {
         let trimmed = base_url.trim().trim_end_matches('/');
         if trimmed.is_empty() {
             return Err(StoreError::new(self.settings_ollama_url_required()));
+        }
+        // Whole Conversations go to the LLM: plain http only on this computer (audit B8).
+        if !xbabel_core::web_credentials::may_carry_credentials(trimmed) {
+            return Err(StoreError::new(self.settings_ollama_url_not_local()));
         }
         self.config.babelfish.ollama_base_url = trimmed.to_string();
         self.persist_config()

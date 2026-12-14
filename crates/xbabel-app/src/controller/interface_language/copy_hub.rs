@@ -180,6 +180,18 @@ impl HubController {
             InterfaceLanguage::English => "Babelfish model must not be empty",
         }
     }
+    /// Ollama URL that is plain http to another machine (audit B8).
+    pub fn settings_ollama_url_not_local(&self) -> &'static str {
+        match self.interface_language {
+            InterfaceLanguage::German => {
+                "Das lokale LLM nimmt reines http nur auf diesem Computer; für einen anderen Host https verwenden"
+            }
+            InterfaceLanguage::English => {
+                "The local LLM takes plain http only on this computer; use https for another host"
+            }
+        }
+    }
+
     /// Empty Ollama base URL.
     pub fn settings_ollama_url_required(&self) -> &'static str {
         match self.interface_language {
