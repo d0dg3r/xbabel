@@ -498,3 +498,40 @@ fn a_finished_history_load_wakes_the_hub_once_its_lines_are_ready_to_take() {
         .expect("the finished load wakes the Hub");
     assert!(provider.take_background_latest_messages().is_some());
 }
+
+#[test]
+fn a_snapshot_send_finishes_done_without_a_made_up_server_id() {
+    let mut provider = snapshot_provider();
+    let ticket = provider
+        .begin_chat_action(ChatAction::SendText {
+            conversation_id: ADA.into(),
+            text: "hello".into(),
+        })
+        .expect("started");
+    assert_eq!(
+        provider.take_finished_chat_actions(),
+        vec![FinishedChatAction {
+            ticket,
+            result: Ok(ChatActionOutcome::Done),
+        }]
+    );
+}
+
+#[test]
+fn a_snapshot_gif_finishes_done_without_a_made_up_server_id() {
+    let mut provider = snapshot_provider();
+    let ticket = provider
+        .begin_chat_action(ChatAction::SendGif {
+            conversation_id: ADA.into(),
+            gif_url: "https://media.example/cat.gif".into(),
+            title: "cat".into(),
+        })
+        .expect("started");
+    assert_eq!(
+        provider.take_finished_chat_actions(),
+        vec![FinishedChatAction {
+            ticket,
+            result: Ok(ChatActionOutcome::Done),
+        }]
+    );
+}

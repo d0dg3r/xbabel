@@ -282,9 +282,14 @@ impl TeamsOrgLibraryChat {
             } => {
                 self.sent_texts
                     .push((conversation_id.clone(), text.clone()));
-                let message_id =
-                    posted.unwrap_or_else(|| format!("sent-{}", self.sent_texts.len()));
-                Ok(ChatActionOutcome::Sent { message_id })
+                if !networked {
+                    // The snapshot keeps its own copy, as its GIF does; the Hub's next load
+                    // replaces the local line with it.
+                    let lines = self.histories.entry(conversation_id.clone()).or_default();
+                    let local_id = format!("sent-{}", lines.len() + 1);
+                    lines.push(ChatLine::plain(local_id, text.clone()).with_from_self(true));
+                }
+                Ok(posted_or_done(posted))
             }
             ChatAction::SendMention { .. } if !networked => {
                 Err(ProviderError::unsupported("send_mention"))
@@ -293,9 +298,7 @@ impl TeamsOrgLibraryChat {
                 Err(ProviderError::unsupported("send_reply"))
             }
             ChatAction::SendMention { .. } | ChatAction::SendReply { .. } => {
-                Ok(ChatActionOutcome::Sent {
-                    message_id: posted.unwrap_or_default(),
-                })
+                Ok(posted_or_done(posted))
             }
             ChatAction::MarkRead { conversation_id } => {
                 if !self.marked_read.contains(conversation_id) {
@@ -365,11 +368,9 @@ impl TeamsOrgLibraryChat {
                         url: gif_url.clone(),
                         title: title.clone(),
                     }],
-                    ..ChatLine::plain(local_id.clone(), title.clone()).with_from_self(true)
+                    ..ChatLine::plain(local_id, title.clone()).with_from_self(true)
                 });
-                Ok(ChatActionOutcome::Sent {
-                    message_id: posted.unwrap_or(local_id),
-                })
+                Ok(posted_or_done(posted))
             }
             ChatAction::CreateScheduledMessage { .. } => Err(ProviderError::new(
                 "ScheduledMessage create geht über chatsvc scheduled-draft; Hub erfindet keine Send-Uhr",
@@ -441,5 +442,14 @@ impl TeamsOrgLibraryChat {
             .iter_mut()
             .find(|line| line.id == message_id)
             .ok_or_else(|| ProviderError::new("Org-Nachricht für Reaktion fehlt"))
+    }
+}
+
+/// A post answers the server message id; a send nothing posted, or whose post answered no
+/// id, is `Done`. A local id is never passed off as a server id.
+fn posted_or_done(posted: Option<String>) -> ChatActionOutcome {
+    match posted {
+        Some(message_id) => ChatActionOutcome::Sent { message_id },
+        None => ChatActionOutcome::Done,
     }
 }
