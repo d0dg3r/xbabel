@@ -31,12 +31,16 @@ impl PersonalFinishedActions {
             .lock()
             .expect("Personal-Aktionen")
             .push(finished);
-        let waker = self.waker.lock().expect("Personal-Aktionen").clone();
-        waker.wake();
+        self.waker().wake();
     }
 
     pub(super) fn set_waker(&self, waker: ResultWaker) {
         *self.waker.lock().expect("Personal-Aktionen") = waker;
+    }
+
+    /// The waker the **Hub** handed this **Provider**, for its other background loads.
+    pub(super) fn waker(&self) -> ResultWaker {
+        self.waker.lock().expect("Personal-Aktionen").clone()
     }
 
     pub(super) fn take(&self) -> Vec<FinishedChatAction> {

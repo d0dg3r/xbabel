@@ -84,6 +84,7 @@ impl TeamsOrgLibraryChat {
         let my_user_id = self.my_user_id.clone();
         let conversation_id = conversation_id.to_owned();
         let background = Arc::clone(&self.background_history);
+        let waker = self.background_actions.waker();
         std::thread::spawn(move || {
             let loaded = runtime.block_on(latest_org_messages_for(
                 transport,
@@ -96,6 +97,7 @@ impl TeamsOrgLibraryChat {
                 .lock()
                 .expect("Org-History")
                 .push((conversation_id, loaded.map_err(|err| err.message)));
+            waker.wake();
         });
         true
     }
@@ -151,6 +153,7 @@ impl TeamsOrgLibraryChat {
         let runtime = paging.runtime.clone();
         let conversation_id = conversation_id.to_owned();
         let background = Arc::clone(&self.background_history);
+        let waker = self.background_actions.waker();
         std::thread::spawn(move || {
             let loaded = runtime.block_on(org_read_receipts(transport, &conversation_id, &region));
             background

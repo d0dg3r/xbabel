@@ -269,3 +269,23 @@ fn a_finished_personal_send_wakes_the_hub_once_its_answer_is_ready() {
         .expect("the finished send wakes the Hub");
     assert_eq!(chat.take_finished_chat_actions().len(), 1);
 }
+
+#[test]
+fn a_finished_personal_history_load_wakes_the_hub_once_its_lines_are_ready() {
+    let runtime = runtime();
+    let page = HeldPage::default();
+    let mut chat = personal_chat(&runtime, &page);
+    let (woke, wakes) = std::sync::mpsc::channel();
+    chat.set_result_waker(xbabel_core::ResultWaker::new(move || {
+        let _ = woke.send(());
+    }));
+
+    assert!(chat.begin_background_latest_messages(MIA_CHAT));
+    assert!(wakes.try_recv().is_err());
+    page.release();
+
+    wakes
+        .recv_timeout(Duration::from_secs(10))
+        .expect("the finished load wakes the Hub");
+    assert!(chat.take_background_latest_messages().is_some());
+}

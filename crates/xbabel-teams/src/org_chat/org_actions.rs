@@ -55,12 +55,16 @@ impl OrgBackgroundActions {
     /// Puts `landed` in the slot, then wakes the **Hub** to take it.
     fn land(&self, landed: Landed) {
         self.landed.lock().expect("Org-Actions").push(landed);
-        let waker = self.waker.lock().expect("Org-Actions").clone();
-        waker.wake();
+        self.waker().wake();
     }
 
     pub(super) fn set_waker(&self, waker: ResultWaker) {
         *self.waker.lock().expect("Org-Actions") = waker;
+    }
+
+    /// The waker the **Hub** handed this **Provider**, for its other background loads.
+    pub(super) fn waker(&self) -> ResultWaker {
+        self.waker.lock().expect("Org-Actions").clone()
     }
 }
 

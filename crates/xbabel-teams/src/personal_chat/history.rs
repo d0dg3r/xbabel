@@ -40,6 +40,7 @@ impl TeamsPersonalLibraryChat {
         let (runtime, transport) = (live.runtime.clone(), Arc::clone(&live.transport));
         let arrivals = Arc::clone(&self.last_arrival_ms);
         let history = Arc::clone(&self.background_history);
+        let waker = self.finished_actions.waker();
         let conversation_id = conversation_id.to_owned();
         std::thread::spawn(move || {
             let loaded = transport.latest_messages(&runtime, &conversation_id);
@@ -51,6 +52,7 @@ impl TeamsPersonalLibraryChat {
                 .lock()
                 .expect("Personal-History")
                 .push_back((conversation_id, loaded));
+            waker.wake();
         });
         true
     }

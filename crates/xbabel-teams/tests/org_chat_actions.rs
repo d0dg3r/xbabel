@@ -481,3 +481,20 @@ fn a_finished_send_wakes_the_hub_once_its_answer_is_ready_to_take() {
         .expect("the finished send wakes the Hub");
     assert_eq!(provider.take_finished_chat_actions().len(), 1);
 }
+
+#[test]
+fn a_finished_history_load_wakes_the_hub_once_its_lines_are_ready_to_take() {
+    let chatsvc = GatedChatsvc::answering_posts(Vec::new());
+    let (_runtime, mut provider) = org_provider(&chatsvc);
+    let (woke, wakes) = std::sync::mpsc::channel();
+    provider.set_result_waker(xbabel_core::ResultWaker::new(move || {
+        let _ = woke.send(());
+    }));
+
+    assert!(provider.begin_background_latest_messages(ADA));
+
+    wakes
+        .recv_timeout(Duration::from_secs(3))
+        .expect("the finished load wakes the Hub");
+    assert!(provider.take_background_latest_messages().is_some());
+}
