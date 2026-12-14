@@ -195,3 +195,20 @@ fn a_released_history_load_replaces_the_loading_mark_with_the_lines() {
     assert_eq!(shown(&hub), vec!["first".to_string(), "second".to_string()]);
     assert_eq!(hub.open_history_mark(), None);
 }
+
+#[test]
+fn a_late_load_of_a_closed_conversation_keeps_the_open_one_and_shows_on_the_next_open() {
+    let (mut hub, held) = hub_with_holding_provider();
+    hub.open_account_conversation(&org(), ADA).expect("open Ada");
+    hub.open_account_conversation(&org(), BOB).expect("open Bob");
+    live_line(&mut hub, BOB, "b-1", "from Bob");
+
+    held.release_load(ADA, Ok(vec![ChatLine::plain("a-1", "from Ada")]));
+    hub.poll_open_history();
+
+    assert_eq!(hub.open_thread().expect("open").conversation_id, BOB);
+    assert_eq!(shown(&hub), vec!["from Bob".to_string()]);
+
+    hub.open_account_conversation(&org(), ADA).expect("open Ada again");
+    assert_eq!(shown(&hub), vec!["from Ada".to_string()]);
+}
