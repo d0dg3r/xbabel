@@ -6,7 +6,7 @@
 
 **Touches:** `crates/xbabel-core/src/contracts.rs`, `crates/xbabel-app/src/controller/chats/chat_providers.rs`, `crates/xbabel-app/src/controller/session_lifecycle.rs`, `crates/xbabel-teams/src/org_chat/org_actions.rs`, `crates/xbabel-teams/src/personal_chat/actions.rs`, `crates/xbabel-app/src/controller/chats/blocking_provider_worker.rs`, `crates/xbabel-app/src/controller/chats/tests/`
 
-**Status:** ready-for-agent
+**Status:** claimed
 
 - [ ] **Provider contract** (`xbabel-core`): a **Provider** can be handed a waker when it attaches; the default ignores it.
 - [ ] **Hub**: with a holding fake **Provider**, releasing a send sends one wake event; applying it confirms the **PendingMessage** without a tick.
