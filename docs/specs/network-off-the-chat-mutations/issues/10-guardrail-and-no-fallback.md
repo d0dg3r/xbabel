@@ -6,7 +6,7 @@
 
 **Touches:** `scripts/check-agent-guardrails.sh`, `CODING_STANDARDS.md`, `crates/xbabel-app/src/controller/chats/open_send.rs`, `crates/xbabel-app/src/controller/chats/open_conversation.rs`, `crates/xbabel-app/src/controller/chats/conversation_actions.rs`
 
-**Status:** ready-for-agent
+**Status:** claimed
 
 - [ ] **Hub**: `send_open_text`, opening a **Conversation** or **Channel**, mark read and the actions of ticket 09 have no blocking branch left; a fake that answers «not started» gets an unsupported notice instead of a blocking call.
 - [ ] Guardrail: the script fails on a planted direct call to `send_text`, `mark_read`, `set_typing`, `edit_message`, `soft_delete_message`, `undo_delete_message`, `add_reaction`, `remove_reaction`, `send_gif`, `invoke_card_action`, `send_reply`, `send_mention`, `create_scheduled_message`, `cancel_scheduled_message`, `open_stream`, `latest_messages` or `older_messages` in a controller or `ui_*.rs` file, and passes on the action dispatcher, the wrapper and tests.
