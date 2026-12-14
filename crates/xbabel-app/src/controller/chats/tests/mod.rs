@@ -748,6 +748,7 @@ fn channel_summary(account_id: &AccountId, id: &str, unread_count: u32) -> Chann
 mod archive_walk;
 mod blocking_fake;
 mod blocking_provider_reads;
+mod blocking_provider_sends;
 mod blocking_provider_worker;
 mod call_chat_history;
 mod call_media;
