@@ -208,7 +208,7 @@ impl HubController {
         });
         self.persist_config()?;
         // Live matrix-sdk provider (ADR-0009); Hub tests may replace via `attach_chat_provider(Fake…)`.
-        self.attach_chat_provider(Box::new(MatrixLiveChatProvider::from_restore(
+        self.attach_blocking_chat_provider(Box::new(MatrixLiveChatProvider::from_restore(
             account_id.clone(),
             context,
             MatrixRestoreSession {
@@ -275,7 +275,7 @@ impl HubController {
         self.persist_config()?;
         // Live Web API provider (ADR-0011); Hub tests may replace via `attach_chat_provider(Fake…)`.
         // SessionUse mirrors Matrix until a neutral chat use exists.
-        self.attach_chat_provider(Box::new(SlackHttpChatProvider::with_context(
+        self.attach_blocking_chat_provider(Box::new(SlackHttpChatProvider::with_context(
             account_id.clone(),
             token.to_string(),
             "https://slack.com/api",
@@ -329,7 +329,7 @@ impl HubController {
         });
         self.persist_config()?;
         // Live Spreed OCS provider (ADR-0012); Hub tests may replace via `attach_chat_provider(Fake…)`.
-        self.attach_chat_provider(Box::new(TalkHttpChatProvider::with_context(
+        self.attach_blocking_chat_provider(Box::new(TalkHttpChatProvider::with_context(
             account_id.clone(),
             base_url,
             username.to_string(),
@@ -355,7 +355,7 @@ impl HubController {
             else {
                 continue;
             };
-            self.attach_chat_provider(Box::new(MatrixLiveChatProvider::from_restore(
+            self.attach_blocking_chat_provider(Box::new(MatrixLiveChatProvider::from_restore(
                 account.account_id.clone(),
                 account.context,
                 MatrixRestoreSession {
@@ -381,7 +381,7 @@ impl HubController {
             else {
                 continue;
             };
-            self.attach_chat_provider(Box::new(SlackHttpChatProvider::with_context(
+            self.attach_blocking_chat_provider(Box::new(SlackHttpChatProvider::with_context(
                 account.account_id.clone(),
                 token,
                 "https://slack.com/api",
@@ -403,7 +403,7 @@ impl HubController {
             else {
                 continue;
             };
-            self.attach_chat_provider(Box::new(TalkHttpChatProvider::with_context(
+            self.attach_blocking_chat_provider(Box::new(TalkHttpChatProvider::with_context(
                 account.account_id.clone(),
                 &account.base_url,
                 account.username.clone(),
@@ -421,7 +421,7 @@ impl HubController {
             }
             let transport = spawn_stdio_transport(&account.command, &account.args)
                 .map_err(|err| StoreError::new(err.message))?;
-            self.attach_chat_provider(Box::new(IpcChatProvider::new(
+            self.attach_blocking_chat_provider(Box::new(IpcChatProvider::new(
                 account.account_id.clone(),
                 Box::new(transport),
             )));
@@ -532,7 +532,7 @@ impl HubController {
             args: args.to_vec(),
         });
         self.persist_config()?;
-        self.attach_chat_provider(Box::new(IpcChatProvider::new(
+        self.attach_blocking_chat_provider(Box::new(IpcChatProvider::new(
             account_id.clone(),
             transport,
         )));
@@ -911,6 +911,7 @@ impl HubController {
             .retain(|channel| &channel.account_id != account_id);
         self.chat_providers
             .retain(|provider| provider.account_id() != account_id);
+        self.blocking_chat_reads.remove(account_id);
         self.call_providers
             .retain(|provider| provider.account_id() != account_id);
         self.presence_providers

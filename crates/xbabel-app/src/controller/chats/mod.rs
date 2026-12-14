@@ -477,6 +477,7 @@ impl PresenceChoiceRound {
 }
 
 mod archive_walk;
+mod blocking_provider_worker;
 mod call_chat_history;
 mod call_from_chat;
 mod call_media;
@@ -492,6 +493,7 @@ mod open_send;
 mod pending_messages;
 mod status_error;
 
+pub(crate) use blocking_provider_worker::{BlockingProviderReads, BlockingProviderWorker};
 pub(crate) use call_chat_history::CallChatHistory;
 pub(crate) use open_read_receipts::OpenReadReceipts;
 pub use pending_messages::PendingMark;

@@ -224,15 +224,42 @@ impl HubController {
             .collect()
     }
 
+    /// Attaches a **Provider** that answers on the UI side without blocking (Teams, fixtures).
     pub fn attach_chat_provider(&mut self, provider: Box<dyn ChatProvider>) {
         let account_id = provider.account_id().clone();
         self.chat_providers
             .retain(|existing| existing.account_id() != &account_id);
+        self.blocking_chat_reads.remove(&account_id);
         self.chat_providers.push(provider);
     }
 
+    /// Attaches a blocking **Provider** (Slack, Matrix, Nextcloud Talk, IPC plugin) behind its
+    /// own worker (ADR-0038). Only a **Provider** that can move to another OS worker fits.
+    pub fn attach_blocking_chat_provider(&mut self, provider: Box<dyn ChatProvider + Send>) {
+        let account_id = provider.account_id().clone();
+        let worker = BlockingProviderWorker::start(provider);
+        let reads = worker.reads();
+        self.attach_chat_provider(Box::new(worker));
+        self.blocking_chat_reads.insert(account_id, reads);
+    }
+
+    /// A wrapped, enabled **Account** has not brought its first **Conversation** list yet.
+    pub(super) fn first_chat_list_loading(&self) -> bool {
+        self.blocking_chat_reads.iter().any(|(account_id, reads)| {
+            !self.chat_account_disabled(account_id) && reads.list_loading()
+        })
+    }
+
+    /// `None` without a chat **Provider**, and while a wrapped **Account**'s health is unknown.
     #[allow(dead_code)]
     pub fn chat_provider_health(&self, account_id: &AccountId) -> Option<SessionHealth> {
+        if let Some(reads) = self.blocking_chat_reads.get(account_id) {
+            return self
+                .observed_health
+                .get(account_id)
+                .copied()
+                .or(reads.health());
+        }
         self.chat_providers
             .iter()
             .find(|p| p.account_id() == account_id)

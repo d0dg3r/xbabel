@@ -777,6 +777,8 @@ impl HubController {
             .iter()
             .map(|provider| {
                 let account_id = provider.account_id().clone();
+                // Take first: a worker that finishes in between publishes its health with the list.
+                let finished = provider.take_background_inbox_refresh();
                 let health = self
                     .observed_health
                     .get(&account_id)
@@ -784,7 +786,6 @@ impl HubController {
                     .unwrap_or_else(|| provider.session_health());
                 let from_page_one =
                     health == SessionHealth::Connected && provider.has_conversation_list();
-                let finished = provider.take_background_inbox_refresh();
                 let from_background = finished.is_some();
                 let walk_pending = self.older_pages_pending.contains(&account_id)
                     || self.archive_walks.contains_key(&account_id);

@@ -6,13 +6,13 @@
 
 **Touches:** `crates/xbabel-app/src/controller/chats/blocking_provider_worker.rs` (new), `crates/xbabel-app/src/controller/chats/chat_providers.rs`, `crates/xbabel-app/src/controller/chats/open_conversation.rs`, `crates/xbabel-app/src/controller/chats/tests/`
 
-**Status:** ready-for-agent
+**Status:** done
 
-- [ ] **Wrapper seam**: with a fake blocking **Provider** held on a barrier, list, health, latest lines and list error answer without calling the fake; before the first result health is unknown and the list is loading.
-- [ ] **Wrapper seam**: a background inbox refresh calls the fake's `conversation_list` and `session_health` on the worker, and the next read returns their results.
-- [ ] **Wrapper seam**: the background latest-messages load runs `latest_messages` on the worker and its take returns the lines for that **Conversation**.
-- [ ] **Hub**: attaching a Slack, Matrix, Talk or plugin **Provider** through `attach_chat_provider` wraps it; Teams **Provider**s are not wrapped.
-- [ ] **Hub**: running ticks with a wrapped counting fake never calls `session_health` or `conversation_list` on the tick; the list shows loading, then the rows once the background refresh is taken.
-- [ ] **Hub**: the health badge of a wrapped **Account** shows unknown until the first check answers.
-- [ ] Dropping the wrapper (removing the **Account**) ends the worker without blocking the UI side.
-- [ ] `./scripts/check-agent-guardrails.sh` and `./scripts/quality-gate.sh` are green.
+- [x] **Wrapper seam**: with a fake blocking **Provider** held on a barrier, list, health, latest lines and list error answer without calling the fake; before the first result health is unknown and the list is loading.
+- [x] **Wrapper seam**: a background inbox refresh calls the fake's `conversation_list` and `session_health` on the worker, and the next read returns their results.
+- [x] **Wrapper seam**: the background latest-messages load runs `latest_messages` on the worker and its take returns the lines for that **Conversation**.
+- [x] **Hub**: attaching a Slack, Matrix, Talk or plugin **Provider** through `attach_chat_provider` wraps it; Teams **Provider**s are not wrapped.
+- [x] **Hub**: running ticks with a wrapped counting fake never calls `session_health` or `conversation_list` on the tick; the list shows loading, then the rows once the background refresh is taken.
+- [x] **Hub**: the health badge of a wrapped **Account** shows unknown until the first check answers.
+- [x] Dropping the wrapper (removing the **Account**) ends the worker without blocking the UI side.
+- [x] `./scripts/check-agent-guardrails.sh` and `./scripts/quality-gate.sh` are green.
