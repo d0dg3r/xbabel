@@ -6,12 +6,12 @@
 
 **Touches:** `crates/xbabel-core/src/contracts.rs`, `crates/xbabel-app/src/controller/chats/chat_providers.rs`, `crates/xbabel-app/src/controller/session_lifecycle.rs`, `crates/xbabel-teams/src/org_chat/org_actions.rs`, `crates/xbabel-teams/src/personal_chat/actions.rs`, `crates/xbabel-app/src/controller/chats/blocking_provider_worker.rs`, `crates/xbabel-app/src/controller/chats/tests/`
 
-**Status:** claimed
+**Status:** done
 
-- [ ] **Provider contract** (`xbabel-core`): a **Provider** can be handed a waker when it attaches; the default ignores it.
-- [ ] **Hub**: with a holding fake **Provider**, releasing a send sends one wake event; applying it confirms the **PendingMessage** without a tick.
-- [ ] **Hub**: releasing a history load and applying the wake event shows the lines without a tick.
-- [ ] **Wrapper seam**: a finished read or action on the worker calls the waker once.
-- [ ] **Teams Org Provider** and **Teams Personal Provider**: a finished action calls the waker.
-- [ ] **Hub**: without any wake, the tick still takes the result (fallback).
-- [ ] `./scripts/check-agent-guardrails.sh` and `./scripts/quality-gate.sh` are green.
+- [x] **Provider contract** (`xbabel-core`): a **Provider** can be handed a waker when it attaches; the default ignores it.
+- [x] **Hub**: with a holding fake **Provider**, releasing a send sends one wake event; applying it confirms the **PendingMessage** without a tick.
+- [x] **Hub**: releasing a history load and applying the wake event shows the lines without a tick.
+- [x] **Wrapper seam**: a finished read or action on the worker calls the waker once.
+- [x] **Teams Org Provider** and **Teams Personal Provider**: a finished action calls the waker.
+- [x] **Hub**: without any wake, the tick still takes the result (fallback).
+- [x] `./scripts/check-agent-guardrails.sh` and `./scripts/quality-gate.sh` are green.
