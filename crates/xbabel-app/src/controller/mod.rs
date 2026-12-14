@@ -583,8 +583,8 @@ pub use chats::CallSharedScreenStage;
 pub use chats::MessagePlacement;
 pub use chats::{
     CallActions, CallAudioPopoverState, CallRemoteTile, CallStageLayout, CallStageViewModel,
-    ChatTriageTab, InspectorQuickAction, composer_text_on_enter, format_reaction_emoji,
-    insert_code_fence, is_image_filename, summarize_adaptive_card,
+    ChatTriageTab, HistoryMark, InspectorQuickAction, composer_text_on_enter,
+    format_reaction_emoji, insert_code_fence, is_image_filename, summarize_adaptive_card,
 };
 pub use google_grants::read_google_grants;
 pub use hub_call_devices::{ComputerCallDeviceList, ComputerCallDeviceSource, HubCallDeviceRole};

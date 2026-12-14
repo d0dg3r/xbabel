@@ -550,6 +550,9 @@ impl XbabelHubView {
                     stream_rows.push(row.child(gutter).child(body_col).into_any_element());
                 }
 
+                if let Some(mark) = self.hub.open_history_mark() {
+                    stream_rows.push(self.render_history_mark(mark, meta, cx));
+                }
                 let stream_scroll = div()
                     .id("chat-pro-stream-scroll")
                     .flex_1()
@@ -875,5 +878,36 @@ impl XbabelHubView {
             .child(left_pane)
             .child(stage_pane)
             .children(inspector_pane)
+    }
+
+    /// The loading mark of the open stream, or could-not-load with Retry.
+    fn render_history_mark(
+        &self,
+        mark: crate::controller::HistoryMark,
+        meta: surface::TypeFace,
+        cx: &mut Context<Self>,
+    ) -> AnyElement {
+        let label = self.hub.chats_history_mark_label(mark);
+        let mut row = h_flex()
+            .px(px(12.))
+            .py(px(4.))
+            .gap(px(8.))
+            .items_center()
+            .child(Self::shell_text(meta, label));
+        if mark == crate::controller::HistoryMark::CouldNotLoad {
+            row = row.child(
+                div()
+                    .id("chat-history-retry")
+                    .text_size(px(12.))
+                    .text_color(surface_rgba(surface::ObsidianAccent::Champagne.color()))
+                    .cursor_pointer()
+                    .on_click(cx.listener(|this, _, _, cx| {
+                        this.hub.retry_open_history();
+                        cx.notify();
+                    }))
+                    .child(self.hub.chats_history_retry_label()),
+            );
+        }
+        row.into_any_element()
     }
 }

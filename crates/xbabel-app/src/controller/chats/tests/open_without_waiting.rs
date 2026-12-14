@@ -282,3 +282,27 @@ fn mark_read_starts_as_an_action_and_its_failure_changes_nothing_the_user_sees()
         )]
     );
 }
+
+#[test]
+fn the_loading_mark_could_not_load_and_retry_come_from_the_catalog() {
+    let (mut hub, held) = hub_with_holding_provider();
+    hub.resolve_interface_language("de");
+    hub.open_account_conversation(&org(), ADA).expect("open");
+    let loading = hub
+        .open_history_mark()
+        .map(|mark| hub.chats_history_mark_label(mark));
+    held.release_load(ADA, Err(ProviderError::new("history failed")));
+    hub.poll_open_history();
+    let failed = hub
+        .open_history_mark()
+        .map(|mark| hub.chats_history_mark_label(mark));
+
+    assert_eq!(
+        (loading, failed, hub.chats_history_retry_label()),
+        (
+            Some("Nachrichten werden geladen…"),
+            Some("Nachrichten konnten nicht geladen werden"),
+            "Erneut versuchen"
+        )
+    );
+}

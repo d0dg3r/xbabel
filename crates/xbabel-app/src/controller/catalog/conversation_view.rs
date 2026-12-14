@@ -73,6 +73,30 @@ impl HubController {
         }
     }
 
+    /// The mark in the open stream while its latest messages load or after they failed.
+    pub fn chats_history_mark_label(&self, mark: chats::HistoryMark) -> &'static str {
+        match (self.interface_language, mark) {
+            (InterfaceLanguage::German, chats::HistoryMark::Loading) => {
+                "Nachrichten werden geladen…"
+            }
+            (InterfaceLanguage::German, chats::HistoryMark::CouldNotLoad) => {
+                "Nachrichten konnten nicht geladen werden"
+            }
+            (InterfaceLanguage::English, chats::HistoryMark::Loading) => "Loading messages…",
+            (InterfaceLanguage::English, chats::HistoryMark::CouldNotLoad) => {
+                "Messages could not load"
+            }
+        }
+    }
+
+    /// Retry beside the could-not-load mark of the open stream.
+    pub fn chats_history_retry_label(&self) -> &'static str {
+        match self.interface_language {
+            InterfaceLanguage::German => "Erneut versuchen",
+            InterfaceLanguage::English => "Retry",
+        }
+    }
+
     /// The sentence of the calm empty view while no **Conversation** or **Channel** is open.
     pub fn conversation_empty_view(&self) -> Option<String> {
         if self.prepared_stream().is_some() {
