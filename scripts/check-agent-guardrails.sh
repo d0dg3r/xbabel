@@ -30,6 +30,8 @@ source "$ROOT/scripts/lib/catalog-copy.sh"
 source "$ROOT/scripts/lib/dev-fixtures-off.sh"
 # shellcheck source=scripts/lib/email-guard.sh
 source "$ROOT/scripts/lib/email-guard.sh"
+# shellcheck source=scripts/lib/chat-blocking-calls.sh
+source "$ROOT/scripts/lib/chat-blocking-calls.sh"
 
 # Eigenes Temp-Verzeichnis pro Lauf: parallele Läufe (zwei Worktrees) teilen keine Dateien.
 GUARD_TMP="$(mktemp -d "${TMPDIR:-/tmp}/xbabel-guard.XXXXXX")"
@@ -122,6 +124,21 @@ else
   if [[ -s "$GUARD_TMP"/clock-new.txt ]]; then
     echo "New wall-clock read in crates/xbabel-app/src/controller (take the time from the data, or pass now in as a parameter):" >&2
     cat "$GUARD_TMP"/clock-new.txt >&2
+    fail=1
+  fi
+fi
+
+echo "[guardrails] blocking chat call in the Hub controller or a ui_*.rs file"
+# CODING_STANDARDS.md «No waiting on the UI side», ADR-0038. The wrapper lives in the allowlist.
+CHAT_CALLS_ALLOW="$ROOT/scripts/guard-allowlists/chat-blocking-calls.txt"
+if [[ ! -f "$CHAT_CALLS_ALLOW" ]]; then
+  echo "Missing $CHAT_CALLS_ALLOW" >&2
+  fail=1
+else
+  chat_blocking_call_hits "$ROOT" "$CHAT_CALLS_ALLOW" >"$GUARD_TMP"/chat-calls.txt
+  if [[ -s "$GUARD_TMP"/chat-calls.txt ]]; then
+    echo "Blocking chat call of a Provider on the UI side (start it through the chat action pair or the background load):" >&2
+    cat "$GUARD_TMP"/chat-calls.txt >&2
     fail=1
   fi
 fi
