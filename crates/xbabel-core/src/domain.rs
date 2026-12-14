@@ -694,6 +694,12 @@ pub enum CallCommand {
     StartShare(ShareSource),
     StopShare,
     SetShareSound(bool),
+    /// Let one **Participant** in from the meeting lobby.
+    Admit {
+        participant_id: String,
+    },
+    /// Let every **Participant** in the meeting lobby in.
+    AdmitAll,
     Hangup,
     EndMeeting,
 }
@@ -754,6 +760,8 @@ pub enum CallEvent {
         active: bool,
     },
     Media(CallMediaSurface),
+    /// The **Participant**s waiting in the meeting lobby of the live **Call** (empty: nobody waits).
+    Lobby(Vec<Participant>),
     Notice(String),
     Failed(String),
     /// The meeting cannot be joined natively; the **Call** ends with this reason.
