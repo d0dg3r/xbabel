@@ -348,6 +348,9 @@ impl XbabelHubView {
                             self.hub.chats_pending_mark_label(mark),
                         ));
                     }
+                    if self.hub.pending_message_offers_retry(&item.line_id) {
+                        body_col = body_col.child(self.render_pending_controls(&item.line_id, cx));
+                    }
                     let mut reactions: Vec<(String, usize)> = Vec::new();
                     for part in &item.parts {
                         match part {
@@ -878,6 +881,42 @@ impl XbabelHubView {
             .child(left_pane)
             .child(stage_pane)
             .children(inspector_pane)
+    }
+
+    /// Retry and Discard under a not-sent **PendingMessage** of the open stream.
+    fn render_pending_controls(&self, line_id: &str, cx: &mut Context<Self>) -> AnyElement {
+        let champagne = surface_rgba(surface::ObsidianAccent::Champagne.color());
+        let retry_id = line_id.to_string();
+        let discard_id = line_id.to_string();
+        h_flex()
+            .gap(px(12.))
+            .child(
+                div()
+                    .id(SharedString::from(format!("chat-pending-retry-{line_id}")))
+                    .text_size(px(12.))
+                    .text_color(champagne)
+                    .cursor_pointer()
+                    .on_click(cx.listener(move |this, _, _, cx| {
+                        this.hub.retry_pending_message(&retry_id);
+                        cx.notify();
+                    }))
+                    .child(self.hub.chats_pending_retry_label()),
+            )
+            .child(
+                div()
+                    .id(SharedString::from(format!(
+                        "chat-pending-discard-{line_id}"
+                    )))
+                    .text_size(px(12.))
+                    .text_color(champagne)
+                    .cursor_pointer()
+                    .on_click(cx.listener(move |this, _, _, cx| {
+                        this.hub.discard_pending_message(&discard_id);
+                        cx.notify();
+                    }))
+                    .child(self.hub.chats_pending_discard_label()),
+            )
+            .into_any_element()
     }
 
     /// The loading mark of the open stream, or could-not-load with Retry.

@@ -31,10 +31,12 @@ impl Held {
             .collect()
     }
 
+    /// The ticket of the latest started send of `text`.
     fn ticket_of(&self, text: &str) -> ChatActionTicket {
         self.started
             .borrow()
             .iter()
+            .rev()
             .find(|(_, action)| matches!(action, ChatAction::SendText { text: sent, .. } if sent == text))
             .map(|(ticket, _)| *ticket)
             .expect("send started")
@@ -402,4 +404,167 @@ fn the_transcript_consent_request_sends_through_the_action_pair() {
 fn the_tick_takes_finished_chat_actions() {
     let tick = include_str!("../../../hub_tick.rs");
     assert!(tick.contains("self.hub.poll_chat_actions()"));
+}
+
+/// The local id of the line the open **Conversation** shows with `body`.
+fn line_id_of(hub: &HubController, body: &str) -> String {
+    hub.open_thread()
+        .expect("open")
+        .lines
+        .iter()
+        .find(|line| line.body == body)
+        .map(|line| line.id.clone())
+        .expect("line shows")
+}
+
+#[test]
+fn retry_on_a_not_sent_line_marks_it_sending_and_starts_one_new_send() {
+    let (mut hub, held) = hub_with_open_ada(Vec::new());
+    hub.send_open_text(ADA, "ping").expect("send starts");
+    held.refuse("ping", "post failed");
+    hub.poll_chat_actions();
+
+    hub.retry_pending_message(&line_id_of(&hub, "ping"));
+
+    assert_eq!(
+        held.started_texts(),
+        vec!["ping".to_string(), "ping".to_string()]
+    );
+    assert_eq!(
+        shown(&hub),
+        vec![("ping".to_string(), Some(PendingMark::Sending))]
+    );
+}
+
+#[test]
+fn a_retried_send_the_provider_accepts_becomes_the_confirmed_line() {
+    let (mut hub, held) = hub_with_open_ada(Vec::new());
+    hub.send_open_text(ADA, "ping").expect("send starts");
+    held.refuse("ping", "post failed");
+    hub.poll_chat_actions();
+    hub.retry_pending_message(&line_id_of(&hub, "ping"));
+
+    held.confirm("ping", "m-7");
+    hub.poll_chat_actions();
+
+    assert_eq!(line_id_of(&hub, "ping"), "m-7");
+    assert_eq!(shown(&hub), vec![("ping".to_string(), None)]);
+}
+
+#[test]
+fn a_retried_send_goes_out_behind_the_sends_already_queued() {
+    let (mut hub, held) = hub_with_open_ada(Vec::new());
+    for text in ["one", "two", "three"] {
+        hub.send_open_text(ADA, text).expect("send starts");
+    }
+    held.refuse("one", "post failed");
+    hub.poll_chat_actions();
+
+    hub.retry_pending_message(&line_id_of(&hub, "one"));
+    held.confirm("two", "m-2");
+    hub.poll_chat_actions();
+    held.confirm("three", "m-3");
+    hub.poll_chat_actions();
+
+    assert_eq!(
+        held.started_texts(),
+        ["one", "two", "three", "one"].map(String::from)
+    );
+}
+
+#[test]
+fn a_retried_send_the_provider_refuses_again_is_marked_not_sent_again() {
+    let (mut hub, held) = hub_with_open_ada(Vec::new());
+    hub.send_open_text(ADA, "ping").expect("send starts");
+    held.refuse("ping", "post failed");
+    hub.poll_chat_actions();
+    hub.retry_pending_message(&line_id_of(&hub, "ping"));
+
+    held.refuse("ping", "post failed again");
+    hub.poll_chat_actions();
+
+    assert_eq!(
+        shown(&hub),
+        vec![("ping".to_string(), Some(PendingMark::NotSent))]
+    );
+}
+
+#[test]
+fn discard_removes_the_not_sent_line_and_leaves_the_others() {
+    let (mut hub, held) = hub_with_open_ada(vec![ChatLine::plain("m-0", "hi Ada")]);
+    hub.send_open_text(ADA, "one").expect("send starts");
+    hub.send_open_text(ADA, "two").expect("send waits");
+    held.refuse("one", "post failed");
+    hub.poll_chat_actions();
+
+    hub.discard_pending_message(&line_id_of(&hub, "one"));
+
+    assert_eq!(
+        shown(&hub),
+        vec![
+            ("hi Ada".to_string(), None),
+            ("two".to_string(), Some(PendingMark::Sending)),
+        ]
+    );
+}
+
+#[test]
+fn retry_and_discard_are_offered_only_on_a_not_sent_line() {
+    let (mut hub, held) = hub_with_open_ada(Vec::new());
+    for text in ["confirmed", "refused", "sending"] {
+        hub.send_open_text(ADA, text).expect("send starts");
+    }
+    held.confirm("confirmed", "m-1");
+    hub.poll_chat_actions();
+    held.refuse("refused", "post failed");
+    hub.poll_chat_actions();
+
+    let offered = ["confirmed", "refused", "sending"]
+        .map(|body| hub.pending_message_offers_retry(&line_id_of(&hub, body)));
+
+    assert_eq!(offered, [false, true, false]);
+}
+
+#[test]
+fn retry_and_discard_leave_a_sending_line_alone() {
+    let (mut hub, held) = hub_with_open_ada(Vec::new());
+    hub.send_open_text(ADA, "ping").expect("send starts");
+    let ping = line_id_of(&hub, "ping");
+
+    hub.retry_pending_message(&ping);
+    hub.discard_pending_message(&ping);
+
+    assert_eq!(held.started_texts(), vec!["ping".to_string()]);
+    assert_eq!(
+        shown(&hub),
+        vec![("ping".to_string(), Some(PendingMark::Sending))]
+    );
+}
+
+#[test]
+fn the_retry_and_discard_controls_take_their_labels_from_the_catalog_and_call_the_hub() {
+    let (mut hub, _held) = hub_with_open_ada(Vec::new());
+    hub.resolve_interface_language("de");
+    let german = [
+        hub.chats_pending_retry_label(),
+        hub.chats_pending_discard_label(),
+    ];
+    hub.resolve_interface_language("en");
+    let english = [
+        hub.chats_pending_retry_label(),
+        hub.chats_pending_discard_label(),
+    ];
+
+    assert_eq!(german, ["Erneut senden", "Verwerfen"]);
+    assert_eq!(english, ["Send again", "Discard"]);
+    for shell in [
+        include_str!("../../../ui_calendar/chat_thread.rs"),
+        include_str!("../../../ui_call_cockpit/widgets.rs"),
+    ] {
+        assert!(shell.contains("pending_message_offers_retry("));
+        assert!(shell.contains(".retry_pending_message("));
+        assert!(shell.contains(".discard_pending_message("));
+        assert!(shell.contains("chats_pending_retry_label()"));
+        assert!(shell.contains("chats_pending_discard_label()"));
+    }
 }

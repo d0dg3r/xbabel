@@ -23,6 +23,8 @@ pub(crate) struct PreparedStream {
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub(crate) struct PreparedMessage {
+    /// The id of the line, for the controls that act on it.
+    pub line_id: String,
     pub body: String,
     pub from_self: bool,
     pub grouped: bool,
@@ -122,6 +124,7 @@ impl Stream {
                         (author.to_string(), author_initials, resolved)
                     };
                     PreparedMessage {
+                        line_id: line.id.clone(),
                         body: line.body.clone(),
                         from_self: line.from_self,
                         grouped,
