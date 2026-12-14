@@ -6,7 +6,7 @@
 
 **Touches:** `crates/xbabel-app/src/controller/chats/open_conversation.rs`, `crates/xbabel-app/src/controller/chats/open_send.rs`, `crates/xbabel-app/src/ui_calendar/chat_thread.rs`, `crates/xbabel-app/src/controller/catalog/conversation_view.rs`, `crates/xbabel-app/src/controller/chats/tests/`
 
-**Status:** ready-for-agent
+**Status:** claimed
 
 - [ ] **Hub**: with a holding fake **Provider**, `open_account_conversation` returns without calling the fake's `open_stream`, `latest_messages` or `mark_read`; the open view shows the held lines and the loading mark.
 - [ ] **Hub**: releasing the history load replaces the loading mark with the lines.
