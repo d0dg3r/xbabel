@@ -6,7 +6,7 @@
 
 **Touches:** `crates/xbabel-app/src/controller/chats/blocking_provider_worker.rs`, `crates/xbabel-app/src/controller/chats/open_send.rs`, `crates/xbabel-app/src/controller/chats/tests/`
 
-**Status:** ready-for-agent
+**Status:** claimed
 
 - [ ] **Wrapper seam**: a send queued behind a pending list refresh and a history read runs right after the call that is running, before the queued reads.
 - [ ] **Wrapper seam**: three sends to one **Conversation** run in order; a failing first one yields an error result and the others still run.
