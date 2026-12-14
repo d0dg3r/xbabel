@@ -8,13 +8,14 @@ use xbabel_core::ProviderError;
 const ADA: &str = "19:ada_me@unq.gbl.spaces";
 const GENERAL: &str = "19:general@thread.tacv2";
 
-/// A **ChatProvider** without the action pair or the background load; it records every
-/// blocking call the **Hub** makes.
+/// A **ChatProvider** without the action pair, and with the background load only when
+/// `loads` holds finished loads; it records every blocking call the **Hub** makes.
 struct NotStarted {
     account_id: AccountId,
     conversations: Vec<ConversationSummary>,
     channels: Vec<ChannelSummary>,
     blocking: Rc<RefCell<Vec<&'static str>>>,
+    loads: Option<RefCell<Vec<(String, Result<Vec<ChatLine>, ProviderError>)>>>,
 }
 
 impl NotStarted {
@@ -66,6 +67,21 @@ impl ChatProvider for NotStarted {
     fn edit_message(&mut self, _: &str, _: &str, _: &str) -> Result<(), ProviderError> {
         self.blocked("edit_message")
     }
+
+    fn begin_background_latest_messages(&self, conversation_id: &str) -> bool {
+        let Some(loads) = &self.loads else {
+            return false;
+        };
+        let lines = vec![ChatLine::plain("m-1", "hi")];
+        loads.borrow_mut().push((conversation_id.into(), Ok(lines)));
+        true
+    }
+
+    fn take_background_latest_messages(
+        &self,
+    ) -> Option<(String, Result<Vec<ChatLine>, ProviderError>)> {
+        self.loads.as_ref()?.borrow_mut().pop()
+    }
 }
 
 fn org() -> AccountId {
@@ -75,6 +91,11 @@ fn org() -> AccountId {
 /// A **Hub** with a Teams Org **Account** whose **Provider** starts nothing in the background,
 /// Ada's **Conversation** and the General **Channel** listed, and the blocking calls it saw.
 fn hub_on_not_started() -> (HubController, Rc<RefCell<Vec<&'static str>>>) {
+    hub_on(false)
+}
+
+/// The same **Hub**; with `loads` its **Provider** loads latest messages in the background.
+fn hub_on(loads: bool) -> (HubController, Rc<RefCell<Vec<&'static str>>>) {
     let config = HubConfig {
         accounts: vec![AccountConfig {
             id: org(),
@@ -101,6 +122,7 @@ fn hub_on_not_started() -> (HubController, Rc<RefCell<Vec<&'static str>>>) {
             image: None,
         }],
         blocking: Rc::clone(&blocking),
+        loads: loads.then(RefCell::default),
     }));
     hub.refresh_live_inbox();
     (hub, blocking)
@@ -141,4 +163,27 @@ fn opening_a_conversation_the_provider_does_not_load_shows_could_not_load_withou
         (hub.open_history_mark(), blocking.borrow().clone()),
         (Some(HistoryMark::CouldNotLoad), Vec::new())
     );
+}
+
+#[test]
+fn opening_a_channel_the_provider_does_not_load_shows_could_not_load_without_a_blocking_call() {
+    let (mut hub, blocking) = hub_on_not_started();
+    hub.set_section(HubSection::Channels);
+
+    hub.open_channel(GENERAL).expect("open");
+
+    assert_eq!(
+        (hub.open_history_mark(), blocking.borrow().clone()),
+        (Some(HistoryMark::CouldNotLoad), Vec::new())
+    );
+}
+
+#[test]
+fn a_mark_read_the_provider_does_not_start_makes_no_blocking_call() {
+    let (mut hub, blocking) = hub_on(true);
+
+    hub.open_account_conversation(&org(), ADA).expect("open");
+    hub.poll_open_history();
+
+    assert_eq!(blocking.borrow().clone(), Vec::<&str>::new());
 }

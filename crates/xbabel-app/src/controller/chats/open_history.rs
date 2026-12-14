@@ -163,8 +163,8 @@ impl HubController {
         }
     }
 
-    /// Mark `conversation_id` read through the action pair; a **Provider** without the pair
-    /// marks it on the caller (until ticket 10). A failure is logged only.
+    /// Mark `conversation_id` read through the action pair. A mark read the **Provider** does
+    /// not start is skipped like a gated one; a failure is logged only.
     fn begin_open_mark_read(&mut self, account_id: &AccountId, conversation_id: &str) {
         let Some(provider) = self
             .chat_providers
@@ -182,12 +182,6 @@ impl HubController {
                 ticket,
                 conversation_id.to_string(),
             ));
-            return;
-        }
-        if let Err(err) = provider.mark_read(conversation_id)
-            && !err.is_gated()
-        {
-            log_failed_mark_read(conversation_id, &err);
         }
     }
 

@@ -30,22 +30,11 @@ impl HubController {
                 self.settings_session_not_on_teams_client(),
             ));
         }
-        let lines = if self.begin_open_history(&channel.account_id, channel_id) {
-            self.mark_read_after_load(&channel.account_id, channel_id);
-            self.held_lines(&channel.account_id, channel_id)
-        } else {
-            let missing_provider = self.settings_chat_provider_missing();
-            let Some(provider) = self
-                .chat_providers
-                .iter_mut()
-                .find(|provider| provider.account_id() == &channel.account_id)
-            else {
-                return Err(ProviderError::new(missing_provider));
-            };
-            let lines = provider.open_stream(channel_id)?;
-            let _ = provider.mark_read(channel_id);
-            lines
-        };
+        if !self.begin_open_history(&channel.account_id, channel_id) {
+            return Err(ProviderError::new(self.settings_chat_provider_missing()));
+        }
+        self.mark_read_after_load(&channel.account_id, channel_id);
+        let lines = self.held_lines(&channel.account_id, channel_id);
         if let Some(item) = self
             .cached_channels
             .iter_mut()
