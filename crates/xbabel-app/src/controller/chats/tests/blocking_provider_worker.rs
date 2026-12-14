@@ -43,7 +43,7 @@ fn a_background_inbox_refresh_runs_the_list_and_health_on_the_worker() {
     let worker = BlockingProviderWorker::start(Box::new(fake));
 
     assert!(worker.begin_background_inbox_refresh());
-    let taken = wait_for(|| worker.take_background_inbox_refresh()).expect("refresh");
+    let taken = wait_for(|| worker.take_background_inbox_refresh());
 
     let ids = |rows: Vec<ConversationSummary>| -> Vec<String> {
         rows.into_iter().map(|row| row.id).collect()
@@ -63,8 +63,7 @@ fn a_background_latest_messages_load_runs_on_the_worker_and_its_take_names_the_c
     let worker = BlockingProviderWorker::start(Box::new(fake));
 
     assert!(worker.begin_background_latest_messages("D1"));
-    let (loaded_id, loaded) =
-        wait_for(|| worker.take_background_latest_messages()).expect("latest");
+    let (loaded_id, loaded) = wait_for(|| worker.take_background_latest_messages());
 
     assert_eq!(loaded_id, "D1");
     assert_eq!(loaded.expect("lines")[0].body, "Hallo");
@@ -91,10 +90,7 @@ fn dropping_the_wrapper_ends_the_worker_without_waiting_for_the_held_call() {
     assert!(!calls.dropped.load(std::sync::atomic::Ordering::SeqCst));
 
     gate.release();
-    assert!(
-        calls.wait_for_drop(),
-        "the worker must end and drop the Provider"
-    );
+    calls.wait_for_drop();
 }
 
 #[test]
@@ -104,7 +100,7 @@ fn a_failed_first_list_ends_the_loading_state() {
     let worker = BlockingProviderWorker::start(Box::new(fake));
 
     assert!(worker.begin_background_inbox_refresh());
-    let taken = wait_for(|| worker.take_background_inbox_refresh()).expect("refresh");
+    let taken = wait_for(|| worker.take_background_inbox_refresh());
 
     assert_eq!(taken.expect_err("fails").message, "invalid_auth");
     assert!(!worker.reads().list_loading());
@@ -146,9 +142,9 @@ fn a_send_queued_behind_a_list_refresh_and_a_history_read_runs_right_after_the_r
     });
     gate.release();
 
-    let finished = wait_for(|| worker.take_finished_chat_actions().pop()).expect("send");
+    let finished = wait_for(|| worker.take_finished_chat_actions().pop());
     assert_eq!(Some(finished.ticket), ticket);
-    let _ = wait_for(|| (calls.logged().len() == 5).then_some(()));
+    wait_for(|| (calls.logged().len() == 5).then_some(()));
     assert_eq!(
         calls.logged(),
         ["latest D0", "send D0 ping", "health", "list", "latest D1"]
@@ -172,7 +168,7 @@ fn three_sends_to_one_conversation_run_in_order_and_a_failed_first_does_not_stop
         })
         .collect();
     let mut finished = Vec::new();
-    let _ = wait_for(|| {
+    wait_for(|| {
         finished.extend(worker.take_finished_chat_actions());
         (finished.len() == 3).then_some(())
     });
@@ -270,7 +266,7 @@ fn every_action_runs_its_blocking_method_and_an_unsupported_one_finishes_with_it
         worker.begin_chat_action(action);
     }
     let mut finished = Vec::new();
-    let _ = wait_for(|| {
+    wait_for(|| {
         finished.extend(worker.take_finished_chat_actions());
         (finished.len() == count).then_some(())
     });

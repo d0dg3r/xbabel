@@ -106,15 +106,16 @@ impl Calls {
             .all(|worker| *worker != ui)
     }
 
-    pub(super) fn wait_for_drop(&self) -> bool {
+    /// Waits until the Provider was dropped; panics at the deadline.
+    pub(super) fn wait_for_drop(&self) {
         let deadline = Instant::now() + DEADLINE;
         while !self.dropped.load(Ordering::SeqCst) {
-            if Instant::now() > deadline {
-                return false;
-            }
+            assert!(
+                Instant::now() <= deadline,
+                "the worker must end and drop the Provider"
+            );
             std::thread::sleep(Duration::from_millis(2));
         }
-        true
     }
 }
 
@@ -206,7 +207,8 @@ impl ChatProvider for BlockingFake {
         self.calls.log(format!("send {conversation_id} {text}"));
         // The server keeps its own copy, under an id the blocking send does not answer.
         let id = format!("srv-{}", self.lines.len() + 1);
-        self.lines.push(ChatLine::plain(id, text).with_from_self(true));
+        self.lines
+            .push(ChatLine::plain(id, text).with_from_self(true));
         Ok(())
     }
 
@@ -328,16 +330,17 @@ impl ChatProvider for BlockingFake {
     }
 }
 
-/// Polls `take` until it answers or the deadline passes.
-pub(super) fn wait_for<T>(mut take: impl FnMut() -> Option<T>) -> Option<T> {
+/// Polls `take` until it answers; panics when the deadline passes first.
+pub(super) fn wait_for<T>(mut take: impl FnMut() -> Option<T>) -> T {
     let deadline = Instant::now() + DEADLINE;
     loop {
         if let Some(found) = take() {
-            return Some(found);
+            return found;
         }
-        if Instant::now() > deadline {
-            return None;
-        }
+        assert!(
+            Instant::now() <= deadline,
+            "nothing landed within {DEADLINE:?}"
+        );
         std::thread::sleep(Duration::from_millis(2));
     }
 }

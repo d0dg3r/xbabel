@@ -50,10 +50,12 @@ impl PersonalFinishedActions {
 
 impl TeamsPersonalLibraryChat {
     /// Start `action` in the background. Send and mark read need the live page: without it
-    /// they answer `None` and the Hub runs them as today. Every action Personal does not
-    /// support finishes at once with the error its blocking method answers.
+    /// they answer `None`, and the Hub shows the send as not sent and skips the mark read; it
+    /// never falls back to a blocking call. Every action Personal does not support finishes at
+    /// once with the error its blocking method answers; none of them reaches the network.
     pub(super) fn begin_action(&mut self, action: ChatAction) -> Option<ChatActionTicket> {
-        match action {
+        let done = |result: Result<(), ProviderError>| result.map(|()| ChatActionOutcome::Done);
+        let result = match action {
             ChatAction::SendText {
                 conversation_id,
                 text,
@@ -61,41 +63,21 @@ impl TeamsPersonalLibraryChat {
                 let live = self.live_page_fetch.as_ref()?;
                 let (runtime, transport) = (live.runtime.clone(), Arc::clone(&live.transport));
                 let display_name = self.display_name.clone();
-                Some(self.spawn_action(move || {
+                return Some(self.spawn_action(move || {
                     transport
                         .send_text(&runtime, &conversation_id, &text, &display_name)
                         .map(|message_id| ChatActionOutcome::Sent { message_id })
-                }))
+                }));
             }
             ChatAction::MarkRead { conversation_id } => {
                 let live = self.live_page_fetch.as_ref()?;
                 let (runtime, transport) = (live.runtime.clone(), Arc::clone(&live.transport));
                 let last_arrival_ms = self.last_arrival_of(&conversation_id);
-                Some(self.spawn_action(move || {
+                return Some(self.spawn_action(move || {
                     transport
                         .mark_read(&runtime, &conversation_id, last_arrival_ms)
                         .map(|()| ChatActionOutcome::Done)
-                }))
-            }
-            unsupported => {
-                let result = self.answer_unsupported(unsupported);
-                let ticket = self.finished_actions.next_ticket();
-                self.finished_actions
-                    .push(FinishedChatAction { ticket, result });
-                Some(ticket)
-            }
-        }
-    }
-
-    /// The answer of the blocking method Personal has for `action`; none reaches the network.
-    fn answer_unsupported(
-        &mut self,
-        action: ChatAction,
-    ) -> Result<ChatActionOutcome, ProviderError> {
-        let done = |result: Result<(), ProviderError>| result.map(|()| ChatActionOutcome::Done);
-        match action {
-            ChatAction::SendText { .. } | ChatAction::MarkRead { .. } => {
-                unreachable!("Personal starts send and mark read in the background")
+                }));
             }
             ChatAction::SendReply {
                 conversation_id,
@@ -160,7 +142,11 @@ impl TeamsPersonalLibraryChat {
             ChatAction::CancelScheduledMessage {
                 scheduled_message_id,
             } => done(self.cancel_scheduled_message(&scheduled_message_id)),
-        }
+        };
+        let ticket = self.finished_actions.next_ticket();
+        self.finished_actions
+            .push(FinishedChatAction { ticket, result });
+        Some(ticket)
     }
 
     /// Run `call` on a worker thread; its result lands in the finished slot under a new ticket.

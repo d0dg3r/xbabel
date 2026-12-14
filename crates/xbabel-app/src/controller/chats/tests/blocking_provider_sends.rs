@@ -24,7 +24,7 @@ fn a_send_without_a_server_id_leaves_one_confirmed_line() {
     hub.attach_blocking_chat_provider(Box::new(fake));
     hub.mark_session_teams_client(&slack());
     hub.refresh_live_inbox_at(12);
-    let _ = wait_for(|| {
+    wait_for(|| {
         hub.refresh_stream(12);
         (!hub.visible_conversations().is_empty()).then_some(())
     });
@@ -37,7 +37,7 @@ fn a_send_without_a_server_id_leaves_one_confirmed_line() {
         vec![("ping".to_string(), Some(PendingMark::Sending))]
     );
 
-    let _ = wait_for(|| hub.poll_chat_actions().then_some(()));
+    wait_for(|| hub.poll_chat_actions().then_some(()));
     assert_eq!(hub.open_thread().expect("open").lines.len(), 1);
     assert_eq!(shown(&hub), vec![("ping".to_string(), None)]);
 }
@@ -50,14 +50,14 @@ fn a_send_without_a_server_id_shows_once_after_a_reopen() {
     hub.attach_blocking_chat_provider(Box::new(fake));
     hub.mark_session_teams_client(&slack());
     hub.refresh_live_inbox_at(12);
-    let _ = wait_for(|| {
+    wait_for(|| {
         hub.refresh_stream(12);
         (!hub.visible_conversations().is_empty()).then_some(())
     });
     hub.open_conversation("D1").expect("open");
     hub.settle_open_history();
     hub.send_open_text("D1", "ping").expect("send starts");
-    let _ = wait_for(|| hub.poll_chat_actions().then_some(()));
+    wait_for(|| hub.poll_chat_actions().then_some(()));
     hub.settle_open_history();
 
     hub.open_conversation("D1").expect("reopen");
@@ -76,14 +76,14 @@ fn a_send_without_a_server_id_turns_into_the_provider_copy_while_open() {
     hub.attach_blocking_chat_provider(Box::new(fake));
     hub.mark_session_teams_client(&slack());
     hub.refresh_live_inbox_at(12);
-    let _ = wait_for(|| {
+    wait_for(|| {
         hub.refresh_stream(12);
         (!hub.visible_conversations().is_empty()).then_some(())
     });
     hub.open_conversation("D1").expect("open");
     hub.settle_open_history();
     hub.send_open_text("D1", "ping").expect("send starts");
-    let _ = wait_for(|| hub.poll_chat_actions().then_some(()));
+    wait_for(|| hub.poll_chat_actions().then_some(()));
     hub.settle_open_history();
 
     let lines = &hub.open_thread().expect("open").lines;

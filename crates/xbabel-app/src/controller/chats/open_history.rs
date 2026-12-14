@@ -155,7 +155,9 @@ impl HubController {
                 }
             }
             Err(err) => {
-                self.open_history.failed.insert(key.clone(), Some(err.message));
+                self.open_history
+                    .failed
+                    .insert(key.clone(), Some(err.message));
             }
         }
         let again = &mut self.open_history.again_after_load;
@@ -321,6 +323,7 @@ impl HubController {
 impl HubController {
     /// Tests of the whole **Hub**: wait (at most about five seconds) until every started
     /// history load, mark read and action on an open has been taken, as the tick would.
+    /// Panics when they have not settled by then.
     pub(crate) fn settle_open_history(&mut self) {
         for _ in 0..2500 {
             self.poll_open_history();
@@ -333,6 +336,7 @@ impl HubController {
             }
             std::thread::sleep(std::time::Duration::from_millis(2));
         }
+        panic!("open history, mark reads or open actions did not settle within five seconds");
     }
 }
 

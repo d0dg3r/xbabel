@@ -103,7 +103,7 @@ fn a_wrapped_accounts_health_is_unknown_until_the_first_check_answers() {
         hub.refresh_stream(12);
         hub.chat_provider_health(&slack())
     });
-    assert_eq!(health, Some(SessionHealth::Connected));
+    assert_eq!(health, SessionHealth::Connected);
 }
 
 #[test]
@@ -126,7 +126,7 @@ fn ticks_read_a_wrapped_account_from_its_worker_and_show_loading_until_its_first
         let rows = hub.visible_conversations();
         (!rows.is_empty()).then_some(rows.len())
     });
-    assert_eq!(rows, Some(1));
+    assert_eq!(rows, 1);
     assert_eq!(hub.older_chats_label(), None);
     assert!(calls.none_on(std::thread::current().id()));
 }
@@ -147,5 +147,5 @@ fn a_wake_applies_a_finished_list_refresh_without_waiting_for_the_tick() {
         let rows = hub.visible_conversations();
         (!rows.is_empty()).then_some(rows.len())
     });
-    assert_eq!(rows, Some(1));
+    assert_eq!(rows, 1);
 }

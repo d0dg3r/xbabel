@@ -553,9 +553,10 @@ impl XbabelHubView {
                     stream_rows.push(row.child(gutter).child(body_col).into_any_element());
                 }
 
-                if let (Some(mark), Some(text)) =
-                    (self.hub.open_history_mark(), self.hub.open_history_mark_text())
-                {
+                if let (Some(mark), Some(text)) = (
+                    self.hub.open_history_mark(),
+                    self.hub.open_history_mark_text(),
+                ) {
                     stream_rows.push(self.render_history_mark(mark, text, meta, cx));
                 }
                 let stream_scroll = div()
