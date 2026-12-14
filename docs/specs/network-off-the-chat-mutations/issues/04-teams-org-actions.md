@@ -6,7 +6,7 @@
 
 **Touches:** `crates/xbabel-teams/src/org_chat/mod.rs`, `crates/xbabel-teams/src/org_chat/org_actions.rs` (new), `crates/xbabel-teams/src/org_chat/org_message_io.rs`, `crates/xbabel-teams/tests/`
 
-**Status:** ready-for-agent
+**Status:** claimed
 
 - [ ] **Teams Org Provider** (`xbabel-teams`): against a recorded chatsvc post answer, a started send is not finished before the answer and then yields the server message id as its result.
 - [ ] **Teams Org Provider**: mark read, edit, delete, undo delete, add and remove reaction, GIF, card action, reply, mention and create/cancel **ScheduledMessage** each start without blocking the caller and finish with the result of today's blocking method.
