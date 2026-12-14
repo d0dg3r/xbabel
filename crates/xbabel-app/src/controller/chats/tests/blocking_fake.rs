@@ -6,7 +6,7 @@ use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
 use std::sync::{Arc, Condvar, Mutex};
 use std::thread::ThreadId;
 use std::time::{Duration, Instant};
-use xbabel_core::{ProviderError, SessionHealth};
+use xbabel_core::{ProviderError, ScheduledMessage, SessionHealth};
 
 const DEADLINE: Duration = Duration::from_secs(10);
 
@@ -70,6 +70,8 @@ pub(super) struct Calls {
     pub(super) health: Arc<AtomicUsize>,
     pub(super) list: Arc<AtomicUsize>,
     pub(super) latest: Arc<AtomicUsize>,
+    /// Every blocking call in the order it ran, e.g. `send D1 ping`.
+    pub(super) log: Arc<Mutex<Vec<String>>>,
     pub(super) workers: Arc<Mutex<Vec<ThreadId>>>,
     pub(super) dropped: Arc<AtomicBool>,
 }
@@ -81,6 +83,14 @@ impl Calls {
             .lock()
             .expect("workers")
             .push(std::thread::current().id());
+    }
+
+    fn log(&self, entry: String) {
+        self.log.lock().expect("log").push(entry);
+    }
+
+    pub(super) fn logged(&self) -> Vec<String> {
+        self.log.lock().expect("log").clone()
     }
 
     pub(super) fn count(counter: &AtomicUsize) -> usize {
@@ -117,6 +127,8 @@ pub(super) struct BlockingFake {
     /// When set, the list fails with this message.
     pub(super) list_fails: Option<&'static str>,
     pub(super) lines: Vec<ChatLine>,
+    /// A send of this text fails before it reaches the server.
+    pub(super) refused_send: Option<&'static str>,
 }
 
 impl BlockingFake {
@@ -129,7 +141,17 @@ impl BlockingFake {
             rows: Vec::new(),
             list_fails: None,
             lines: Vec::new(),
+            refused_send: None,
         }
+    }
+}
+
+impl BlockingFake {
+    /// An action the fake accepts: it passes the gate and notes `entry`.
+    fn done(&self, entry: String) -> Result<(), ProviderError> {
+        self.gate.pass();
+        self.calls.log(entry);
+        Ok(())
     }
 }
 
@@ -147,12 +169,14 @@ impl ChatProvider for BlockingFake {
     fn session_health(&self) -> SessionHealth {
         self.gate.pass();
         self.calls.note(&self.calls.health);
+        self.calls.log("health".into());
         self.health
     }
 
     fn list_conversations(&self) -> Result<Vec<ConversationSummary>, ProviderError> {
         self.gate.pass();
         self.calls.note(&self.calls.list);
+        self.calls.log("list".into());
         match self.list_fails {
             Some(message) => Err(ProviderError::new(message)),
             None => Ok(self.rows.clone()),
@@ -167,20 +191,137 @@ impl ChatProvider for BlockingFake {
             .map(|index| 1_000 + index as i64)
     }
 
-    fn latest_messages(&self, _conversation_id: &str) -> Result<Vec<ChatLine>, ProviderError> {
+    fn latest_messages(&self, conversation_id: &str) -> Result<Vec<ChatLine>, ProviderError> {
         self.gate.pass();
         self.calls.note(&self.calls.latest);
+        self.calls.log(format!("latest {conversation_id}"));
         Ok(self.lines.clone())
     }
 
-    fn send_text(&mut self, _conversation_id: &str, _text: &str) -> Result<(), ProviderError> {
+    fn send_text(&mut self, conversation_id: &str, text: &str) -> Result<(), ProviderError> {
         self.gate.pass();
+        if self.refused_send == Some(text) {
+            return Err(ProviderError::new("channel_not_found"));
+        }
+        self.calls.log(format!("send {conversation_id} {text}"));
         Ok(())
     }
 
-    fn mark_read(&mut self, _conversation_id: &str) -> Result<(), ProviderError> {
+    fn mark_read(&mut self, conversation_id: &str) -> Result<(), ProviderError> {
         self.gate.pass();
+        self.calls.log(format!("mark read {conversation_id}"));
         Ok(())
+    }
+
+    fn send_reply(
+        &mut self,
+        conversation_id: &str,
+        text: &str,
+        quoted_message_id: &str,
+        quoted_preview: &str,
+    ) -> Result<(), ProviderError> {
+        self.done(format!(
+            "reply {conversation_id} {text} {quoted_message_id} {quoted_preview}"
+        ))
+    }
+
+    fn send_mention(
+        &mut self,
+        conversation_id: &str,
+        text: &str,
+        mention_mri: &str,
+        mention_name: &str,
+    ) -> Result<(), ProviderError> {
+        self.done(format!(
+            "mention {conversation_id} {text} {mention_mri} {mention_name}"
+        ))
+    }
+
+    fn edit_message(
+        &mut self,
+        conversation_id: &str,
+        message_id: &str,
+        text: &str,
+    ) -> Result<(), ProviderError> {
+        self.done(format!("edit {conversation_id} {message_id} {text}"))
+    }
+
+    fn soft_delete_message(
+        &mut self,
+        conversation_id: &str,
+        message_id: &str,
+    ) -> Result<(), ProviderError> {
+        self.done(format!("delete {conversation_id} {message_id}"))
+    }
+
+    fn undo_delete_message(
+        &mut self,
+        conversation_id: &str,
+        message_id: &str,
+    ) -> Result<(), ProviderError> {
+        self.done(format!("undo delete {conversation_id} {message_id}"))
+    }
+
+    fn add_reaction(
+        &mut self,
+        conversation_id: &str,
+        message_id: &str,
+        reaction: &str,
+    ) -> Result<(), ProviderError> {
+        self.done(format!(
+            "add reaction {conversation_id} {message_id} {reaction}"
+        ))
+    }
+
+    fn remove_reaction(
+        &mut self,
+        conversation_id: &str,
+        message_id: &str,
+        reaction: &str,
+    ) -> Result<(), ProviderError> {
+        self.done(format!(
+            "remove reaction {conversation_id} {message_id} {reaction}"
+        ))
+    }
+
+    fn send_gif(
+        &mut self,
+        conversation_id: &str,
+        gif_url: &str,
+        title: &str,
+    ) -> Result<(), ProviderError> {
+        self.done(format!("gif {conversation_id} {gif_url} {title}"))
+    }
+
+    fn invoke_card_action(
+        &mut self,
+        conversation_id: &str,
+        message_id: &str,
+        action_name: &str,
+        action_value_json: &str,
+    ) -> Result<(), ProviderError> {
+        self.done(format!(
+            "card {conversation_id} {message_id} {action_name} {action_value_json}"
+        ))
+    }
+
+    /// The fake has no `cancel_scheduled_message`: it keeps the unsupported default.
+    fn create_scheduled_message(
+        &mut self,
+        conversation_or_channel_id: &str,
+        text: &str,
+        send_at_epoch_secs: i64,
+    ) -> Result<ScheduledMessage, ProviderError> {
+        self.done(format!(
+            "schedule {conversation_or_channel_id} {text} {send_at_epoch_secs}"
+        ))?;
+        Ok(ScheduledMessage {
+            id: "s1".into(),
+            account_id: self.account_id.clone(),
+            conversation_or_channel_id: conversation_or_channel_id.into(),
+            body: text.into(),
+            send_at_epoch_secs,
+        })
     }
 }
 

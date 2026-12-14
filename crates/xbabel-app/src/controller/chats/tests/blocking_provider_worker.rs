@@ -4,7 +4,7 @@
 use super::blocking_fake::{BlockingFake, Calls, Gate, wait_for};
 use super::*;
 use crate::controller::chats::BlockingProviderWorker;
-use xbabel_core::SessionHealth;
+use xbabel_core::{ChatAction, ChatActionOutcome, ProviderError, ScheduledMessage, SessionHealth};
 
 fn slack() -> AccountId {
     AccountId("slack-1".into())
@@ -124,4 +124,184 @@ fn the_activity_of_the_last_list_answers_without_the_provider() {
     let _ = wait_for(|| worker.take_background_inbox_refresh());
 
     assert_eq!(worker.latest_message_epoch_secs("D2"), Some(1_001));
+}
+
+#[test]
+fn a_send_queued_behind_a_list_refresh_and_a_history_read_runs_right_after_the_running_call() {
+    let gate = Gate::closed();
+    let calls = Calls::default();
+    let mut worker = BlockingProviderWorker::start(Box::new(BlockingFake::new(
+        &slack(),
+        gate.clone(),
+        calls.clone(),
+    )));
+    assert!(worker.begin_background_latest_messages("D0"));
+    gate.wait_for_held_call();
+    assert!(worker.begin_background_inbox_refresh());
+    assert!(worker.begin_background_latest_messages("D1"));
+
+    let ticket = worker.begin_chat_action(ChatAction::SendText {
+        conversation_id: "D0".into(),
+        text: "ping".into(),
+    });
+    gate.release();
+
+    let finished = wait_for(|| worker.take_finished_chat_actions().pop()).expect("send");
+    assert_eq!(Some(finished.ticket), ticket);
+    let _ = wait_for(|| (calls.logged().len() == 5).then_some(()));
+    assert_eq!(
+        calls.logged(),
+        ["latest D0", "send D0 ping", "health", "list", "latest D1"]
+    );
+}
+
+#[test]
+fn three_sends_to_one_conversation_run_in_order_and_a_failed_first_does_not_stop_the_others() {
+    let calls = Calls::default();
+    let mut fake = BlockingFake::new(&slack(), Gate::open(), calls.clone());
+    fake.refused_send = Some("one");
+    let mut worker = BlockingProviderWorker::start(Box::new(fake));
+
+    let tickets: Vec<_> = ["one", "two", "three"]
+        .into_iter()
+        .map(|text| {
+            worker.begin_chat_action(ChatAction::SendText {
+                conversation_id: "D1".into(),
+                text: text.into(),
+            })
+        })
+        .collect();
+    let mut finished = Vec::new();
+    let _ = wait_for(|| {
+        finished.extend(worker.take_finished_chat_actions());
+        (finished.len() == 3).then_some(())
+    });
+
+    assert_eq!(calls.logged(), ["send D1 two", "send D1 three"]);
+    let results: Vec<_> = finished
+        .into_iter()
+        .map(|action| (Some(action.ticket), action.result.is_ok()))
+        .collect();
+    assert_eq!(
+        results,
+        [(tickets[0], false), (tickets[1], true), (tickets[2], true)]
+    );
+}
+
+/// One of every action of the closed list, on **Conversation** `D1` and message `m1`.
+fn every_action() -> Vec<ChatAction> {
+    let (conversation_id, message_id) = (String::from("D1"), String::from("m1"));
+    vec![
+        ChatAction::SendText {
+            conversation_id: conversation_id.clone(),
+            text: "hi".into(),
+        },
+        ChatAction::SendReply {
+            conversation_id: conversation_id.clone(),
+            text: "yes".into(),
+            quoted_message_id: message_id.clone(),
+            quoted_preview: "hi".into(),
+        },
+        ChatAction::SendMention {
+            conversation_id: conversation_id.clone(),
+            text: "@Ada".into(),
+            mention_mri: "U2".into(),
+            mention_name: "Ada".into(),
+        },
+        ChatAction::MarkRead {
+            conversation_id: conversation_id.clone(),
+        },
+        ChatAction::EditMessage {
+            conversation_id: conversation_id.clone(),
+            message_id: message_id.clone(),
+            text: "hey".into(),
+        },
+        ChatAction::DeleteMessage {
+            conversation_id: conversation_id.clone(),
+            message_id: message_id.clone(),
+        },
+        ChatAction::UndoDeleteMessage {
+            conversation_id: conversation_id.clone(),
+            message_id: message_id.clone(),
+        },
+        ChatAction::AddReaction {
+            conversation_id: conversation_id.clone(),
+            message_id: message_id.clone(),
+            reaction: "like".into(),
+        },
+        ChatAction::RemoveReaction {
+            conversation_id: conversation_id.clone(),
+            message_id: message_id.clone(),
+            reaction: "like".into(),
+        },
+        ChatAction::SendGif {
+            conversation_id: conversation_id.clone(),
+            gif_url: "https://gif.test/1".into(),
+            title: "cat".into(),
+        },
+        ChatAction::InvokeCardAction {
+            conversation_id: conversation_id.clone(),
+            message_id,
+            action_name: "approve".into(),
+            action_value_json: "{}".into(),
+        },
+        ChatAction::CreateScheduledMessage {
+            conversation_or_channel_id: conversation_id,
+            text: "later".into(),
+            send_at_epoch_secs: 1_800_000_000,
+        },
+        ChatAction::CancelScheduledMessage {
+            scheduled_message_id: "s1".into(),
+        },
+    ]
+}
+
+#[test]
+fn every_action_runs_its_blocking_method_and_an_unsupported_one_finishes_with_its_error() {
+    let calls = Calls::default();
+    let mut worker = BlockingProviderWorker::start(Box::new(BlockingFake::new(
+        &slack(),
+        Gate::open(),
+        calls.clone(),
+    )));
+    let actions = every_action();
+    let count = actions.len();
+    for action in actions {
+        worker.begin_chat_action(action);
+    }
+    let mut finished = Vec::new();
+    let _ = wait_for(|| {
+        finished.extend(worker.take_finished_chat_actions());
+        (finished.len() == count).then_some(())
+    });
+
+    assert_eq!(
+        calls.logged(),
+        [
+            "send D1 hi",
+            "reply D1 yes m1 hi",
+            "mention D1 @Ada U2 Ada",
+            "mark read D1",
+            "edit D1 m1 hey",
+            "delete D1 m1",
+            "undo delete D1 m1",
+            "add reaction D1 m1 like",
+            "remove reaction D1 m1 like",
+            "gif D1 https://gif.test/1 cat",
+            "card D1 m1 approve {}",
+            "schedule D1 later 1800000000",
+        ]
+    );
+    let scheduled = ScheduledMessage {
+        id: "s1".into(),
+        account_id: slack(),
+        conversation_or_channel_id: "D1".into(),
+        body: "later".into(),
+        send_at_epoch_secs: 1_800_000_000,
+    };
+    let mut expected = vec![Ok(ChatActionOutcome::Done); count - 2];
+    expected.push(Ok(ChatActionOutcome::Scheduled(scheduled)));
+    expected.push(Err(ProviderError::unsupported("cancel_scheduled_message")));
+    let results: Vec<_> = finished.into_iter().map(|action| action.result).collect();
+    assert_eq!(results, expected);
 }
