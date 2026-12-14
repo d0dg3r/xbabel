@@ -31,24 +31,25 @@ impl HubController {
             };
             return self.begin_call_chat_history(&conversation_id);
         }
-        self.call_chat_history.pending && self.take_call_chat_history(&conversation_id)
+        self.call_chat_history.pending && self.take_latest_message_loads()
     }
 
-    /// Take the finished background load of `conversation_id`; a load of another id is dropped.
-    fn take_call_chat_history(&mut self, conversation_id: &str) -> bool {
-        let Some(provider) = self.call_chat_provider(conversation_id) else {
-            return false;
-        };
-        let Some((loaded_id, loaded)) = provider.take_background_latest_messages() else {
-            return false;
-        };
-        if loaded_id != conversation_id {
+    /// A finished load of latest messages, taken for every **Provider** at once. `true` when it
+    /// was the first load of the **Call**'s **Conversation**.
+    pub(super) fn accept_call_chat_history(
+        &mut self,
+        loaded_id: &str,
+        loaded: &Result<Vec<ChatLine>, ProviderError>,
+    ) -> bool {
+        if !self.call_chat_history.pending
+            || self.call_chat_history.requested.as_deref() != Some(loaded_id)
+        {
             return false;
         }
         self.call_chat_history.pending = false;
         match loaded {
             Ok(lines) => {
-                self.call_chat_history.lines = lines;
+                self.call_chat_history.lines = lines.clone();
                 true
             }
             Err(_) => false,

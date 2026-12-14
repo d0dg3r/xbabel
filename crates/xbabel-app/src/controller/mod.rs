@@ -326,6 +326,8 @@ pub struct HubController {
     /// Last known read receipts per **Conversation**, loaded off the UI side.
     open_read_receipts: chats::OpenReadReceipts,
     pending_sends: chats::PendingSends,
+    open_history: chats::OpenHistory,
+    open_actions: chats::OpenActions,
     /// The **MeetingChat** of the live Jitsi **Call**; in memory only, never stored.
     jitsi_meeting_chat: Option<ConversationSummary>,
     /// Numbers each Jitsi **Call**'s **MeetingChat**, so a new **Call** never shows old lines.
@@ -582,8 +584,8 @@ pub use chats::CallSharedScreenStage;
 pub use chats::MessagePlacement;
 pub use chats::{
     CallActions, CallAudioPopoverState, CallRemoteTile, CallStageLayout, CallStageViewModel,
-    ChatTriageTab, InspectorQuickAction, composer_text_on_enter, format_reaction_emoji,
-    insert_code_fence, is_image_filename, summarize_adaptive_card,
+    ChatTriageTab, HistoryMark, InspectorQuickAction, composer_text_on_enter,
+    format_reaction_emoji, insert_code_fence, is_image_filename, summarize_adaptive_card,
 };
 pub use google_grants::read_google_grants;
 pub use hub_call_devices::{ComputerCallDeviceList, ComputerCallDeviceSource, HubCallDeviceRole};
@@ -729,6 +731,8 @@ impl HubController {
             call_chat_history: chats::CallChatHistory::default(),
             open_read_receipts: chats::OpenReadReceipts::default(),
             pending_sends: chats::PendingSends::default(),
+            open_history: chats::OpenHistory::default(),
+            open_actions: chats::OpenActions::default(),
             jitsi_meeting_chat: None,
             jitsi_chat_seq: 0,
             live_typing_hints: HashMap::new(),

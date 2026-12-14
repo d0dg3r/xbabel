@@ -874,12 +874,17 @@ fn opening_and_sending_personal_conversation_uses_live_page_fetch() {
     hub.open_conversation("19:mia_me@unq.gbl.spaces").expect(
         "opening Personal Conversation must load history despite unresearched read_receipts",
     );
+    hub.settle_open_history();
     let thread = hub.open_thread().expect("open Personal thread");
     assert_eq!(thread.lines.len(), 1);
     assert_eq!(thread.lines[0].body, "Hoi Joe!");
 
     hub.send_conversation_text("19:mia_me@unq.gbl.spaces", "Bis bald!")
         .expect("sending Personal text must execute live page-fetch");
+    let deadline = std::time::Instant::now() + Duration::from_secs(2);
+    while !hub.poll_chat_actions() && std::time::Instant::now() < deadline {
+        std::thread::sleep(Duration::from_millis(5));
+    }
     assert!(
         evals
             .lock()

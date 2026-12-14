@@ -153,7 +153,9 @@ impl HubController {
                 &send.account_id == account_id && send.ticket == Some(action.ticket)
             })
         else {
-            return false;
+            // A mark read shows nothing; another action may set the chat notice.
+            return !self.apply_finished_mark_read(account_id, &action)
+                && self.apply_finished_open_action(account_id, &action);
         };
         let conversation_id = self.pending_sends.sends[at].conversation_id.clone();
         match action.result {
@@ -304,6 +306,67 @@ fn replace_line(lines: &mut Vec<ChatLine>, local_id: &str, line: ChatLine) {
         Some(existing) => *existing = line,
         None => {
             upsert_chat_line(lines, line);
+        }
+    }
+}
+
+impl HubController {
+    /// Retry on a not-sent **PendingMessage**: it is marked sending again and goes out behind
+    /// any send already queued for its **Conversation**. Any other line is left alone.
+    pub fn retry_pending_message(&mut self, line_id: &str) {
+        let Some(at) = self.not_sent_at(line_id) else {
+            return;
+        };
+        let mut send = self.pending_sends.sends.remove(at);
+        send.mark = PendingMark::Sending;
+        let conversation_id = send.conversation_id.clone();
+        self.pending_sends.sends.push(send);
+        self.move_line_to_end(&conversation_id, line_id);
+        self.start_next_send(&conversation_id);
+        self.remember_open_row_slot();
+    }
+
+    /// Discard on a not-sent **PendingMessage**: its line goes; the other lines stay.
+    pub fn discard_pending_message(&mut self, line_id: &str) {
+        let Some(at) = self.not_sent_at(line_id) else {
+            return;
+        };
+        let send = self.pending_sends.sends.remove(at);
+        if let Some(lines) = self.live_conversation_lines.get_mut(&send.conversation_id) {
+            lines.retain(|line| line.id != line_id);
+        }
+        if let Some(thread) = self.open_thread.as_mut()
+            && thread.conversation_id == send.conversation_id
+        {
+            thread.lines.retain(|line| line.id != line_id);
+        }
+        self.remember_open_row_slot();
+    }
+
+    /// Whether the line `line_id` offers Retry and Discard: only a not-sent **PendingMessage**.
+    pub fn pending_message_offers_retry(&self, line_id: &str) -> bool {
+        self.not_sent_at(line_id).is_some()
+    }
+
+    fn not_sent_at(&self, line_id: &str) -> Option<usize> {
+        self.pending_sends
+            .sends
+            .iter()
+            .position(|send| send.local_id == line_id && send.mark == PendingMark::NotSent)
+    }
+
+    fn move_line_to_end(&mut self, conversation_id: &str, line_id: &str) {
+        let thread = self
+            .open_thread
+            .as_mut()
+            .filter(|thread| thread.conversation_id == conversation_id)
+            .map(|thread| &mut thread.lines);
+        let live = self.live_conversation_lines.get_mut(conversation_id);
+        for lines in thread.into_iter().chain(live) {
+            if let Some(at) = lines.iter().position(|line| line.id == line_id) {
+                let line = lines.remove(at);
+                lines.push(line);
+            }
         }
     }
 }

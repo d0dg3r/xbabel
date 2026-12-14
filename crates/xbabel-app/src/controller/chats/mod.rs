@@ -488,6 +488,7 @@ mod directory;
 mod hub_tray;
 mod jitsi_meeting_chat;
 mod open_conversation;
+mod open_history;
 mod open_read_receipts;
 mod open_send;
 mod pending_messages;
@@ -495,6 +496,9 @@ mod status_error;
 
 pub(crate) use blocking_provider_worker::{BlockingProviderReads, BlockingProviderWorker};
 pub(crate) use call_chat_history::CallChatHistory;
+pub(crate) use conversation_actions::OpenActions;
+pub use open_history::HistoryMark;
+pub(crate) use open_history::OpenHistory;
 pub(crate) use open_read_receipts::OpenReadReceipts;
 pub use pending_messages::PendingMark;
 pub(crate) use pending_messages::PendingSends;

@@ -67,11 +67,11 @@ fn teams_accounts_answer_health_without_a_worker() {
     assert!(hub.chat_provider_health(&org).is_some());
 }
 
-fn slack() -> AccountId {
+pub(super) fn slack() -> AccountId {
     AccountId("slack-1".into())
 }
 
-fn hub_with_slack_account() -> HubController {
+pub(super) fn hub_with_slack_account() -> HubController {
     let config = HubConfig {
         accounts: vec![AccountConfig {
             id: slack(),

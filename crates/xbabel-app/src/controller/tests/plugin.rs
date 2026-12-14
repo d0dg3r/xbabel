@@ -67,6 +67,7 @@ fn add_plugin_account_attaches_ipc_chat_provider_and_merges_inbox() {
     hub.refresh_live_inbox();
     assert_eq!(hub.visible_conversations()[0].title, "Plugin Ada");
     hub.open_conversation("plug-1").expect("open");
+    hub.settle_open_history();
     assert_eq!(hub.open_thread().unwrap().lines[0].body, "from plugin");
     assert_eq!(hub.visible_conversations()[0].unread_count, 0);
     hub.send_conversation_text("plug-1", "pong").expect("send");
@@ -144,7 +145,7 @@ fn plugin_list_error_leaves_cached_conversations_intact() {
 }
 
 #[test]
-fn plugin_send_failure_sets_chat_error_and_keeps_list() {
+fn plugin_send_failure_marks_the_message_not_sent_and_keeps_list() {
     use serde_json::{Value, json};
     use xbabel_core::ProviderError;
     use xbabel_plugin::PluginTransport;
@@ -192,13 +193,23 @@ fn plugin_send_failure_sets_chat_error_and_keeps_list() {
     .expect("add");
     hub.refresh_live_inbox();
     hub.open_conversation("c1").expect("open");
-    let err = hub
-        .send_conversation_text("c1", "nope")
-        .expect_err("send fails");
-    assert_eq!(err.message, "plugin send down");
-    assert_eq!(hub.chat_error(), Some("plugin send down"));
+    hub.settle_open_history();
+    hub.send_conversation_text("c1", "nope")
+        .expect("send starts on the worker");
+    for _ in 0..2500 {
+        if hub.poll_chat_actions() {
+            break;
+        }
+        std::thread::sleep(std::time::Duration::from_millis(2));
+    }
+    let lines = hub.open_thread().unwrap().lines.clone();
+    assert_eq!(lines.len(), 2);
+    assert_eq!(lines[1].body, "nope");
+    assert_eq!(
+        hub.pending_mark(&lines[1].id),
+        Some(crate::controller::chats::PendingMark::NotSent)
+    );
     assert_eq!(hub.visible_conversations()[0].title, "Ada");
-    assert_eq!(hub.open_thread().unwrap().lines.len(), 1);
 }
 
 #[test]

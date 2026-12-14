@@ -6,10 +6,10 @@
 
 **Touches:** `crates/xbabel-app/src/controller/chats/blocking_provider_worker.rs`, `crates/xbabel-app/src/controller/chats/open_send.rs`, `crates/xbabel-app/src/controller/chats/tests/`
 
-**Status:** ready-for-agent
+**Status:** done
 
-- [ ] **Wrapper seam**: a send queued behind a pending list refresh and a history read runs right after the call that is running, before the queued reads.
-- [ ] **Wrapper seam**: three sends to one **Conversation** run in order; a failing first one yields an error result and the others still run.
-- [ ] **Wrapper seam**: every action of the closed list maps to the matching blocking method; an unsupported one finishes with its unsupported error.
-- [ ] **Hub**: a send on a wrapped **Provider** that answers without a server id leaves one confirmed line, never a sending one.
-- [ ] `./scripts/check-agent-guardrails.sh` and `./scripts/quality-gate.sh` are green.
+- [x] **Wrapper seam**: a send queued behind a pending list refresh and a history read runs right after the call that is running, before the queued reads.
+- [x] **Wrapper seam**: three sends to one **Conversation** run in order; a failing first one yields an error result and the others still run.
+- [x] **Wrapper seam**: every action of the closed list maps to the matching blocking method; an unsupported one finishes with its unsupported error.
+- [x] **Hub**: a send on a wrapped **Provider** that answers without a server id leaves one confirmed line, never a sending one.
+- [x] `./scripts/check-agent-guardrails.sh` and `./scripts/quality-gate.sh` are green.
