@@ -30,8 +30,8 @@ pub(crate) struct OpenHistory {
 }
 
 impl HubController {
-    /// Start the background load of `conversation_id`. `false` when the **Provider** has none:
-    /// the caller opens on its own side.
+    /// Start the background load of `conversation_id`. A load the **Provider** does not start
+    /// shows as could not load; nothing loads on the caller. `false` without a **Provider**.
     pub(super) fn begin_open_history(
         &mut self,
         account_id: &AccountId,
@@ -51,11 +51,13 @@ impl HubController {
         else {
             return false;
         };
-        if !provider.begin_background_latest_messages(conversation_id) {
-            return false;
-        }
+        let started = provider.begin_background_latest_messages(conversation_id);
         self.open_history.failed.retain(|failed| failed != &key);
-        self.open_history.loading.push(key);
+        if started {
+            self.open_history.loading.push(key);
+        } else {
+            self.open_history.failed.push(key);
+        }
         true
     }
 

@@ -129,3 +129,16 @@ fn a_send_the_provider_does_not_start_shows_as_not_sent_without_a_blocking_send(
         (Some(("ping".to_string(), Some(PendingMark::NotSent))), false)
     );
 }
+
+#[test]
+fn opening_a_conversation_the_provider_does_not_load_shows_could_not_load_without_a_blocking_call()
+{
+    let (mut hub, blocking) = hub_on_not_started();
+
+    hub.open_account_conversation(&org(), ADA).expect("open");
+
+    assert_eq!(
+        (hub.open_history_mark(), blocking.borrow().clone()),
+        (Some(HistoryMark::CouldNotLoad), Vec::new())
+    );
+}
