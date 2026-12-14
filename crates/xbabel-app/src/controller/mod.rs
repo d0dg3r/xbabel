@@ -312,6 +312,8 @@ pub struct HubController {
     archive_walks: HashMap<AccountId, chats::ArchiveWalkPurpose>,
     cached_channels: Vec<ChannelSummary>,
     chat_providers: Vec<Box<dyn ChatProvider>>,
+    /// What the worker of each wrapped blocking **Provider** knows (ADR-0038).
+    blocking_chat_reads: HashMap<AccountId, chats::BlockingProviderReads>,
     call_providers: Vec<Box<dyn CallProvider>>,
     presence_providers: Vec<Box<dyn PresenceProvider>>,
     chat_error: Option<String>,
@@ -715,6 +717,7 @@ impl HubController {
             archive_walks: HashMap::new(),
             cached_channels,
             chat_providers: Vec::new(),
+            blocking_chat_reads: HashMap::new(),
             call_providers: Vec::new(),
             presence_providers: Vec::new(),
             chat_error: None,
