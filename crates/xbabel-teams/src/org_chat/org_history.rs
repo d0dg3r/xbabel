@@ -153,7 +153,6 @@ impl TeamsOrgLibraryChat {
         let runtime = paging.runtime.clone();
         let conversation_id = conversation_id.to_owned();
         let background = Arc::clone(&self.background_history);
-        let waker = self.background_actions.waker();
         std::thread::spawn(move || {
             let loaded = runtime.block_on(org_read_receipts(transport, &conversation_id, &region));
             background
