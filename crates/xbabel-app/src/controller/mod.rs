@@ -265,6 +265,8 @@ pub struct HubController {
     call_lobby: Option<(AccountId, Vec<xbabel_core::Participant>)>,
     /// The desktop autostart folder and the executable its entry runs; `None` in tests.
     autostart_target: Option<(std::path::PathBuf, std::path::PathBuf)>,
+    /// Selected message, edit or reply mode, and the last delete of the open stream.
+    message_actions: chats::MessageActionsState,
     /// Reactions shown next to their sender on the live **Call**, until they clear.
     call_reactions: call_reactions::ShownReactions,
     reminders: ReminderScheduler,
@@ -596,6 +598,8 @@ pub use chats::{
     ChatTriageTab, InspectorQuickAction, composer_text_on_enter, format_reaction_emoji,
     insert_code_fence, is_image_filename, summarize_adaptive_card,
 };
+#[allow(unused_imports)]
+pub use chats::{MessageAction, MessageActionKind, StreamBar};
 pub use google_grants::read_google_grants;
 pub use hub_call_devices::{ComputerCallDeviceList, ComputerCallDeviceSource, HubCallDeviceRole};
 pub use hub_text_size::HubTextSize;
@@ -698,6 +702,7 @@ impl HubController {
             call_participant_marks: None,
             call_lobby: None,
             autostart_target: None,
+            message_actions: Default::default(),
             call_reactions: Default::default(),
             reminders: ReminderScheduler::default(),
             pending_reminders: Vec::new(),

@@ -23,6 +23,8 @@ pub(crate) struct PreparedStream {
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub(crate) struct PreparedMessage {
+    /// The **Provider**'s message id; the stream's actions name the message by it.
+    pub id: String,
     pub body: String,
     pub from_self: bool,
     pub grouped: bool,
@@ -120,6 +122,7 @@ impl Stream {
                         (author.to_string(), author_initials, resolved)
                     };
                     PreparedMessage {
+                        id: line.id.clone(),
                         body: line.body.clone(),
                         from_self: line.from_self,
                         grouped,
@@ -499,7 +502,7 @@ mod tests {
             .split("let _call_chat_draft_sub")
             .next()
             .expect("composer body");
-        assert!(composer.contains("send_open_text"));
+        assert!(composer.contains("submit_open_composer"));
         assert!(!composer.contains("send_conversation_text"));
         assert!(!composer.contains("send_channel_text"));
     }
@@ -525,7 +528,7 @@ mod tests {
             .split("fn render_")
             .next()
             .expect("send body");
-        assert!(send.contains("send_open_text"));
+        assert!(send.contains("submit_open_composer"));
         assert!(!send.contains("send_conversation_text"));
         assert!(!send.contains("send_channel_text"));
     }

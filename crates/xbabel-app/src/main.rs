@@ -278,7 +278,7 @@ impl XbabelHubView {
                 else {
                     return;
                 };
-                let sent = this.hub.send_open_text(&conversation_id, &text);
+                let sent = this.hub.submit_open_composer(&conversation_id, &text);
                 if sent.is_ok() {
                     input.update(cx, |input, cx| input.set_value("", window, cx));
                 }
