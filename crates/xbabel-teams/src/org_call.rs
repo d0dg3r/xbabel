@@ -61,6 +61,10 @@ pub trait OrgCallTransport {
     fn set_share_sound(&mut self, _enabled: bool) -> Result<(), ProviderError> {
         Err(ProviderError::unsupported("set_share_sound"))
     }
+    /// Let one **Participant** (`Some(id)`) or everyone (`None`) in from the lobby.
+    fn admit(&mut self, _participant_id: Option<&str>) -> Result<(), ProviderError> {
+        Err(ProviderError::unsupported("admit"))
+    }
 }
 
 /// Placeholder until a live `calling` transport is wired; Hub shows the error (no page bridge).
@@ -102,207 +106,6 @@ impl OrgCallTransport for UnconnectedOrgCallTransport {
         Err(ProviderError::new(
             xbabel_core::call_messages::TRANSPORT_NOT_CONNECTED,
         ))
-    }
-}
-
-/// Records Org Call signalling for provider tests.
-#[derive(Debug, Clone)]
-pub struct FakeOrgCallTransport {
-    log: Rc<RefCell<Vec<String>>>,
-    fail_with: Option<String>,
-}
-
-impl FakeOrgCallTransport {
-    pub fn recording(log: Rc<RefCell<Vec<String>>>) -> Self {
-        Self {
-            log,
-            fail_with: None,
-        }
-    }
-
-    /// Every signalling call fails with the given Hub-visible message (no page-bridge fallback).
-    pub fn failing(message: impl Into<String>) -> Self {
-        Self {
-            log: Rc::new(RefCell::new(Vec::new())),
-            fail_with: Some(message.into()),
-        }
-    }
-}
-
-impl OrgCallTransport for FakeOrgCallTransport {
-    fn place(&mut self, conversation_id: &str) -> Result<(), ProviderError> {
-        if let Some(message) = &self.fail_with {
-            return Err(ProviderError::new(message.clone()));
-        }
-        self.log
-            .borrow_mut()
-            .push(format!("place:{conversation_id}"));
-        Ok(())
-    }
-
-    fn join_meeting(&mut self, meeting_url: &str) -> Result<(), ProviderError> {
-        if let Some(message) = &self.fail_with {
-            return Err(ProviderError::new(message.clone()));
-        }
-        self.log.borrow_mut().push(format!("join:{meeting_url}"));
-        Ok(())
-    }
-
-    fn answer(&mut self) -> Result<(), ProviderError> {
-        if let Some(message) = &self.fail_with {
-            return Err(ProviderError::new(message.clone()));
-        }
-        self.log.borrow_mut().push("answer".into());
-        Ok(())
-    }
-
-    fn reject(&mut self) -> Result<(), ProviderError> {
-        if let Some(message) = &self.fail_with {
-            return Err(ProviderError::new(message.clone()));
-        }
-        self.log.borrow_mut().push("reject".into());
-        Ok(())
-    }
-
-    fn hangup(&mut self) -> Result<(), ProviderError> {
-        if let Some(message) = &self.fail_with {
-            return Err(ProviderError::new(message.clone()));
-        }
-        self.log.borrow_mut().push("hangup".into());
-        Ok(())
-    }
-
-    fn set_muted(&mut self, muted: bool) -> Result<(), ProviderError> {
-        if let Some(message) = &self.fail_with {
-            return Err(ProviderError::new(message.clone()));
-        }
-        self.log.borrow_mut().push(format!("mute:{muted}"));
-        Ok(())
-    }
-
-    fn set_mic_settings(&mut self, settings: &MicSettings) -> Result<(), ProviderError> {
-        if let Some(message) = &self.fail_with {
-            return Err(ProviderError::new(message.clone()));
-        }
-        let noise = match settings.noise_suppression {
-            NoiseSuppression::Auto => "auto",
-            NoiseSuppression::Low => "low",
-            NoiseSuppression::Off => "off",
-        };
-        self.log
-            .borrow_mut()
-            .push(format!("set_mic_settings:{noise}:{}", settings.music_mode));
-        Ok(())
-    }
-
-    fn select_input(&mut self, choice: &DeviceChoice) -> Result<(), ProviderError> {
-        if let Some(message) = &self.fail_with {
-            return Err(ProviderError::new(message.clone()));
-        }
-        let label = match choice {
-            DeviceChoice::SystemDefault => "default",
-            DeviceChoice::Device(key) => key.as_str(),
-        };
-        self.log.borrow_mut().push(format!("select_input:{label}"));
-        Ok(())
-    }
-
-    fn select_output(&mut self, choice: &DeviceChoice) -> Result<(), ProviderError> {
-        if let Some(message) = &self.fail_with {
-            return Err(ProviderError::new(message.clone()));
-        }
-        let label = match choice {
-            DeviceChoice::SystemDefault => "default",
-            DeviceChoice::Device(key) => key.as_str(),
-        };
-        self.log.borrow_mut().push(format!("select_output:{label}"));
-        Ok(())
-    }
-
-    fn refresh_devices(&mut self) -> Result<DeviceLists, ProviderError> {
-        if let Some(message) = &self.fail_with {
-            return Err(ProviderError::new(message.clone()));
-        }
-        self.log.borrow_mut().push("refresh_devices".into());
-        Ok(DeviceLists::default())
-    }
-
-    fn set_camera(&mut self, enabled: bool) -> Result<(), ProviderError> {
-        if let Some(message) = &self.fail_with {
-            return Err(ProviderError::new(message.clone()));
-        }
-        self.log.borrow_mut().push(format!("camera:{enabled}"));
-        Ok(())
-    }
-
-    fn select_camera(&mut self, choice: &DeviceChoice) -> Result<(), ProviderError> {
-        if let Some(message) = &self.fail_with {
-            return Err(ProviderError::new(message.clone()));
-        }
-        let label = match choice {
-            DeviceChoice::SystemDefault => "default",
-            DeviceChoice::Device(key) => key.as_str(),
-        };
-        self.log.borrow_mut().push(format!("select_camera:{label}"));
-        Ok(())
-    }
-
-    fn list_cameras(&mut self) -> Result<Vec<CameraDevice>, ProviderError> {
-        if let Some(message) = &self.fail_with {
-            return Err(ProviderError::new(message.clone()));
-        }
-        self.log.borrow_mut().push("list_cameras".into());
-        Ok(Vec::new())
-    }
-
-    fn list_share_sources(&mut self) -> Result<Vec<ShareSource>, ProviderError> {
-        if let Some(message) = &self.fail_with {
-            return Err(ProviderError::new(message.clone()));
-        }
-        self.log.borrow_mut().push("list_share_sources".into());
-        Ok(Vec::new())
-    }
-
-    fn start_portal_share(&mut self, kind: ShareKind) -> Result<(), ProviderError> {
-        if let Some(message) = &self.fail_with {
-            return Err(ProviderError::new(message.clone()));
-        }
-        let tag = match kind {
-            ShareKind::Screen => "screen",
-            ShareKind::Window => "window",
-        };
-        self.log
-            .borrow_mut()
-            .push(format!("start_portal_share:{tag}"));
-        Ok(())
-    }
-
-    fn start_share(&mut self, source: &ShareSource) -> Result<(), ProviderError> {
-        if let Some(message) = &self.fail_with {
-            return Err(ProviderError::new(message.clone()));
-        }
-        self.log
-            .borrow_mut()
-            .push(format!("start_share:{}:{}", source.id, source.title));
-        Ok(())
-    }
-
-    fn stop_share(&mut self) -> Result<(), ProviderError> {
-        if let Some(message) = &self.fail_with {
-            return Err(ProviderError::new(message.clone()));
-        }
-        self.log.borrow_mut().push("stop_share".into());
-        Ok(())
-    }
-
-    fn set_share_sound(&mut self, enabled: bool) -> Result<(), ProviderError> {
-        if let Some(message) = &self.fail_with {
-            return Err(ProviderError::new(message.clone()));
-        }
-        self.log
-            .borrow_mut()
-            .push(format!("set_share_sound:{enabled}"));
-        Ok(())
     }
 }
 
@@ -392,9 +195,11 @@ pub fn map_end_kind(kind: calling::EndKind) -> CallEndKind {
 
 mod call_end;
 mod devices;
+mod fake_transport;
 mod roster_tiles;
 
 pub use devices::*;
+pub use fake_transport::FakeOrgCallTransport;
 
 /// Map `calling::CallState` into framework-free `CallState`.
 pub fn map_call_state(state: calling::CallState) -> Option<CallState> {
@@ -606,7 +411,10 @@ pub fn map_call_update(update: calling::CallUpdate) -> Vec<CallEvent> {
             ]
         }
         calling::CallUpdate::Roster(entries) => {
-            vec![CallEvent::Media(roster_tiles::media_surface(&entries))]
+            vec![
+                CallEvent::Media(roster_tiles::media_surface(&entries)),
+                CallEvent::Lobby(roster_tiles::lobby(&entries)),
+            ]
         }
         calling::CallUpdate::Notice(notice) => vec![CallEvent::Notice(notice)],
         _ => Vec::new(),
@@ -651,6 +459,10 @@ pub fn to_calling_command(command: &CallCommand) -> Option<calling::CallCommand>
         }
         CallCommand::Hangup => Some(calling::CallCommand::Hangup),
         CallCommand::EndMeeting => Some(calling::CallCommand::EndMeeting),
+        CallCommand::Admit { participant_id } => Some(calling::CallCommand::Admit {
+            mri: participant_id.clone(),
+        }),
+        CallCommand::AdmitAll => Some(calling::CallCommand::AdmitAll),
         CallCommand::Dial { .. }
         | CallCommand::Answer { .. }
         | CallCommand::Decline { .. }
@@ -1155,7 +967,9 @@ impl CallProvider for TeamsOrgLiveCallProvider {
             | CallCommand::RefreshShareSources
             | CallCommand::StartPortalShare(_)
             | CallCommand::StartShare(_)
-            | CallCommand::StopShare => self.send_command(command),
+            | CallCommand::StopShare
+            | CallCommand::Admit { .. }
+            | CallCommand::AdmitAll => self.send_command(command),
             CallCommand::Hangup => self.hangup(),
             CallCommand::EndMeeting => {
                 self.send_command(command)?;
@@ -1508,6 +1322,8 @@ impl<T: OrgCallTransport> CallProvider for TeamsOrgLibraryCall<T> {
                 Ok(())
             }
             CallCommand::Hangup | CallCommand::EndMeeting => self.hangup(),
+            CallCommand::Admit { participant_id } => self.transport.admit(Some(&participant_id)),
+            CallCommand::AdmitAll => self.transport.admit(None),
         }
     }
 

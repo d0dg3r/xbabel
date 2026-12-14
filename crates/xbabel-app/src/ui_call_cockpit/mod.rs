@@ -1,6 +1,7 @@
 mod chat_column;
 pub(crate) mod dial;
 pub(crate) mod jitsi_wait;
+mod lobby_bar;
 mod media;
 mod share_frame;
 mod tile_marks;

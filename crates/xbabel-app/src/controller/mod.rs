@@ -261,6 +261,8 @@ pub struct HubController {
     store_failure: std::cell::Cell<Option<&'static str>>,
     /// Mute, camera and dominant speaker of the live **Call**, from the **Account** that reported them.
     call_participant_marks: Option<(AccountId, xbabel_core::CallParticipantMarks)>,
+    /// Who waits in the meeting lobby of the live **Call**, from the **Account** that reported it.
+    call_lobby: Option<(AccountId, Vec<xbabel_core::Participant>)>,
     /// Reactions shown next to their sender on the live **Call**, until they clear.
     call_reactions: call_reactions::ShownReactions,
     reminders: ReminderScheduler,
@@ -502,6 +504,7 @@ mod call;
 mod call_cockpit;
 mod call_end;
 mod call_history;
+mod call_lobby;
 mod call_reactions;
 mod call_sounds;
 mod call_transcript;
@@ -689,6 +692,7 @@ impl HubController {
             start_problems: Vec::new(),
             store_failure: std::cell::Cell::new(None),
             call_participant_marks: None,
+            call_lobby: None,
             call_reactions: Default::default(),
             reminders: ReminderScheduler::default(),
             pending_reminders: Vec::new(),

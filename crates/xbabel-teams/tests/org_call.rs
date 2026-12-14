@@ -1413,7 +1413,7 @@ async fn mid_call_screen_share_start_stop_renegotiates_and_separates_screen_vide
             }),
         }))
     );
-
+    assert_eq!(event_rx.recv().await, Some(CallEvent::Lobby(Vec::new())));
     control.send(CallUpdate::ScreenShare(Some("8:orgid:ada".into())));
     assert_eq!(
         event_rx.recv().await,

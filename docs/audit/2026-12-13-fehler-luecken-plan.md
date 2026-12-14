@@ -178,6 +178,8 @@ Ziel: Kein Datenverlust, kein Start-Panic, kein stiller Fehlschlag beim Speicher
 
 Ziel: Ein **Call** lässt sich immer beenden, und der Live-Test-Stopp ist verstanden.
 
+«spec'd: call-end-and-signaling» — [Spec](../specs/call-end-and-signaling/spec.md), Tickets 01–06 `done` (06: Lobby-Leiste mit «Zulassen»/«Alle zulassen»); 07 wartet auf die Live-Prüfung des Owners, der Link-Join-Chat (A12, zweite Hälfte) bleibt offen.
+
 1. Bridge: `Hangup`/`EndMeeting` ohne `active_call` → `CallEvent::State(Ended)` senden statt still verwerfen; **Hub** setzt `Ended` erst auf das Event, nicht blind lokal. Headless-Test an der Bridge-Seam. (A9a)
 2. Hub: `hangup_call`/`reject_call` reissen lokale Medien **immer** ab, Fehler gehen in den Call-Banner; «Beenden erzwingen» nach Fehlschlag. UI-Aufrufer dürfen das `Result` nicht verwerfen (Guardrail). (A10)
 3. Engine: bei `RealtimeEvent::Endpoint` mit geänderter `trouter_uri` laufende **Call**s neu registrieren (Callback-Links aktualisieren oder `conversationUpdate`-Re-Subscribe) und das Event in den Timeline-Trace schreiben. Live nachstellen (Owner, `debug/c4s1-probes.patch`). (A9b)

@@ -32,7 +32,7 @@ A **Call** must always be possible to end. Today it is not:
 - [03: EndMeeting reaches the engine](issues/03-end-meeting-reaches-the-engine.md) (`ready-for-agent`)
 - [04: A Jitsi join times out](issues/04-jitsi-join-times-out.md) (`ready-for-agent`)
 - [05: SIGTERM quits like the tray](issues/05-sigterm-quits-like-the-tray.md) (`ready-for-agent`)
-- [06: Lobby on the chip, admit from the Hub](issues/06-lobby-and-admit.md) (`ready-for-agent`)
+- [06: Lobby on the chip, admit from the Hub](issues/06-lobby-and-admit.md) (`done`)
 - [07: Re-register running Calls on a new endpoint](issues/07-reregister-calls-on-a-new-endpoint.md) (`ready-for-human`)
 
 ## User Stories

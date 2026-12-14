@@ -656,6 +656,7 @@ impl HubController {
                 CallState::Ended => {
                     self.call_participant_marks
                         .take_if(|(marked, _)| marked == &account_id);
+                    self.forget_call_lobby(&account_id);
                     self.forget_call_reactions(&account_id);
                     if account_id == jitsi_hub_account_id() {
                         self.end_jitsi_meeting_chat();
@@ -784,6 +785,7 @@ impl HubController {
             xbabel_core::CallEvent::Media(surface) => {
                 self.call.call_media_override = Some(surface);
             }
+            xbabel_core::CallEvent::Lobby(waiting) => self.note_call_lobby(account_id, waiting),
             xbabel_core::CallEvent::ParticipantMarks(marks) => {
                 self.note_transcript_speaker(marks.dominant_speaker.as_deref());
                 self.call_participant_marks = Some((account_id, marks));
