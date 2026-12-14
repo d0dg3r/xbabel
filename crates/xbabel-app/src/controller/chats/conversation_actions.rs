@@ -1,4 +1,25 @@
 use super::*;
+use xbabel_core::ChatAction;
+
+/// What a successful action on the open **Conversation** changes on the **Hub**.
+#[derive(Debug, Clone, PartialEq, Eq)]
+enum AfterOpenAction {
+    /// Load the open **Conversation** again, so it shows the change.
+    Reload { target_id: String },
+    /// The **Provider** no longer holds this **ScheduledMessage**.
+    ForgetScheduled {
+        account_id: AccountId,
+        scheduled_message_id: String,
+    },
+    /// Nothing to show: a card action changes no line.
+    Keep,
+}
+
+fn reload(target_id: &str) -> AfterOpenAction {
+    AfterOpenAction::Reload {
+        target_id: target_id.to_string(),
+    }
+}
 
 impl HubController {
     pub(crate) fn apply_org_realtime_message(
@@ -233,28 +254,64 @@ impl HubController {
         Err(ProviderError::new(self.settings_conversation_missing()))
     }
 
-    fn with_open_chat_provider_mut<R>(
+    /// Start `action` on the open **Conversation** through the action pair and return at once.
+    fn start_open_action(
         &mut self,
         target_id: &str,
-        f: impl FnOnce(&mut dyn ChatProvider) -> Result<R, ProviderError>,
-    ) -> Result<R, ProviderError> {
+        action: ChatAction,
+        after: AfterOpenAction,
+        blocking: impl FnOnce(&mut dyn ChatProvider) -> Result<(), ProviderError>,
+    ) -> Result<(), ProviderError> {
         let account_id = self.open_target_account_id(target_id)?;
+        self.start_chat_action(&account_id, action, after, blocking)
+    }
+
+    /// Start `action` on `account_id` through the action pair and return at once. A
+    /// **Provider** without the pair runs `blocking` on the caller (until ticket 10).
+    fn start_chat_action(
+        &mut self,
+        account_id: &AccountId,
+        action: ChatAction,
+        after: AfterOpenAction,
+        blocking: impl FnOnce(&mut dyn ChatProvider) -> Result<(), ProviderError>,
+    ) -> Result<(), ProviderError> {
         let Some(provider) = self
             .chat_providers
             .iter_mut()
-            .find(|provider| provider.account_id() == &account_id)
+            .find(|provider| provider.account_id() == account_id)
         else {
             return Err(ProviderError::new("Kein Chat-Provider für dieses Konto"));
         };
-        match f(provider.as_mut()) {
-            Ok(value) => {
-                self.chat_error = None;
-                Ok(value)
+        if provider.begin_chat_action(action).is_some() {
+            return Ok(());
+        }
+        let result = blocking(provider.as_mut());
+        self.finish_chat_action(after, result)
+    }
+
+    /// A finished action: a failure sets the chat notice, a success shows its change.
+    fn finish_chat_action(
+        &mut self,
+        after: AfterOpenAction,
+        result: Result<(), ProviderError>,
+    ) -> Result<(), ProviderError> {
+        if let Err(err) = result {
+            self.chat_error = Some(err.message.clone());
+            return Err(err);
+        }
+        self.chat_error = None;
+        match after {
+            AfterOpenAction::Reload { target_id } => self.refresh_open_thread_lines(&target_id),
+            AfterOpenAction::ForgetScheduled {
+                account_id,
+                scheduled_message_id,
+            } => {
+                self.scheduled_messages.retain(|row| {
+                    !(row.account_id == account_id && row.id == scheduled_message_id)
+                });
+                Ok(())
             }
-            Err(err) => {
-                self.chat_error = Some(err.message.clone());
-                Err(err)
-            }
+            AfterOpenAction::Keep => Ok(()),
         }
     }
 
@@ -285,10 +342,14 @@ impl HubController {
         message_id: &str,
         text: &str,
     ) -> Result<(), ProviderError> {
-        self.with_open_chat_provider_mut(target_id, |provider| {
+        let action = ChatAction::EditMessage {
+            conversation_id: target_id.to_string(),
+            message_id: message_id.to_string(),
+            text: text.to_string(),
+        };
+        self.start_open_action(target_id, action, reload(target_id), |provider| {
             provider.edit_message(target_id, message_id, text)
-        })?;
-        self.refresh_open_thread_lines(target_id)
+        })
     }
 
     /// Soft-delete a message on the open Conversation or Channel.
@@ -298,10 +359,13 @@ impl HubController {
         target_id: &str,
         message_id: &str,
     ) -> Result<(), ProviderError> {
-        self.with_open_chat_provider_mut(target_id, |provider| {
+        let action = ChatAction::DeleteMessage {
+            conversation_id: target_id.to_string(),
+            message_id: message_id.to_string(),
+        };
+        self.start_open_action(target_id, action, reload(target_id), |provider| {
             provider.soft_delete_message(target_id, message_id)
-        })?;
-        self.refresh_open_thread_lines(target_id)
+        })
     }
 
     /// Undo a soft-delete on the open Conversation or Channel.
@@ -311,10 +375,13 @@ impl HubController {
         target_id: &str,
         message_id: &str,
     ) -> Result<(), ProviderError> {
-        self.with_open_chat_provider_mut(target_id, |provider| {
+        let action = ChatAction::UndoDeleteMessage {
+            conversation_id: target_id.to_string(),
+            message_id: message_id.to_string(),
+        };
+        self.start_open_action(target_id, action, reload(target_id), |provider| {
             provider.undo_delete_message(target_id, message_id)
-        })?;
-        self.refresh_open_thread_lines(target_id)
+        })
     }
 
     /// Publish or clear typing on the open Conversation or Channel. The Hub sends no typing yet.
@@ -377,10 +444,14 @@ impl HubController {
         message_id: &str,
         reaction: &str,
     ) -> Result<(), ProviderError> {
-        self.with_open_chat_provider_mut(target_id, |provider| {
+        let action = ChatAction::AddReaction {
+            conversation_id: target_id.to_string(),
+            message_id: message_id.to_string(),
+            reaction: reaction.to_string(),
+        };
+        self.start_open_action(target_id, action, reload(target_id), |provider| {
             provider.add_reaction(target_id, message_id, reaction)
-        })?;
-        self.refresh_open_thread_lines(target_id)
+        })
     }
 
     /// Send a GIF into the open Conversation or Channel.
@@ -391,10 +462,14 @@ impl HubController {
         gif_url: &str,
         title: &str,
     ) -> Result<(), ProviderError> {
-        self.with_open_chat_provider_mut(target_id, |provider| {
+        let action = ChatAction::SendGif {
+            conversation_id: target_id.to_string(),
+            gif_url: gif_url.to_string(),
+            title: title.to_string(),
+        };
+        self.start_open_action(target_id, action, reload(target_id), |provider| {
             provider.send_gif(target_id, gif_url, title)
-        })?;
-        self.refresh_open_thread_lines(target_id)
+        })
     }
 
     /// Invoke an Adaptive Card action on the open Conversation or Channel.
@@ -406,7 +481,13 @@ impl HubController {
         action_name: &str,
         action_value_json: &str,
     ) -> Result<(), ProviderError> {
-        self.with_open_chat_provider_mut(target_id, |provider| {
+        let action = ChatAction::InvokeCardAction {
+            conversation_id: target_id.to_string(),
+            message_id: message_id.to_string(),
+            action_name: action_name.to_string(),
+            action_value_json: action_value_json.to_string(),
+        };
+        self.start_open_action(target_id, action, AfterOpenAction::Keep, |provider| {
             provider.invoke_card_action(target_id, message_id, action_name, action_value_json)
         })
     }
@@ -426,26 +507,16 @@ impl HubController {
         account_id: &AccountId,
         scheduled_message_id: &str,
     ) -> Result<(), ProviderError> {
-        let Some(provider) = self
-            .chat_providers
-            .iter_mut()
-            .find(|provider| provider.account_id() == account_id)
-        else {
-            return Err(ProviderError::new("Kein Chat-Provider für dieses Konto"));
+        let action = ChatAction::CancelScheduledMessage {
+            scheduled_message_id: scheduled_message_id.to_string(),
         };
-        match provider.cancel_scheduled_message(scheduled_message_id) {
-            Ok(()) => {
-                self.scheduled_messages.retain(|row| {
-                    !(row.account_id == *account_id && row.id == scheduled_message_id)
-                });
-                self.chat_error = None;
-                Ok(())
-            }
-            Err(err) => {
-                self.chat_error = Some(err.message.clone());
-                Err(err)
-            }
-        }
+        let after = AfterOpenAction::ForgetScheduled {
+            account_id: account_id.clone(),
+            scheduled_message_id: scheduled_message_id.to_string(),
+        };
+        self.start_chat_action(account_id, action, after, |provider| {
+            provider.cancel_scheduled_message(scheduled_message_id)
+        })
     }
 
     pub fn scheduled_messages(&self) -> &[xbabel_core::ScheduledMessage] {

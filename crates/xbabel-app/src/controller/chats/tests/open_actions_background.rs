@@ -1,0 +1,344 @@
+//! Edit, delete, reaction and the other actions on the open **Conversation** start through the
+//! chat action pair and return at once (network-off-the-chat-mutations 09).
+
+use super::*;
+use std::collections::VecDeque;
+use xbabel_core::{ChatAction, ChatActionTicket, FinishedChatAction, ProviderError};
+
+const ADA: &str = "19:ada_me@unq.gbl.spaces";
+
+type Load = (String, Result<Vec<ChatLine>, ProviderError>);
+
+/// What the test sees of the holding fake: blocking calls, started loads and actions.
+#[derive(Default)]
+struct Held {
+    blocking: RefCell<Vec<&'static str>>,
+    loads: RefCell<Vec<String>>,
+    finished_loads: RefCell<VecDeque<Load>>,
+    actions: RefCell<Vec<(ChatActionTicket, ChatAction)>>,
+    finished_actions: RefCell<Vec<FinishedChatAction>>,
+}
+
+/// A **ChatProvider** that holds every background load and action until the test releases it.
+struct HoldingActions {
+    account_id: AccountId,
+    conversations: Vec<ConversationSummary>,
+    held: Rc<Held>,
+}
+
+impl HoldingActions {
+    fn blocked(&self, method: &'static str) -> Result<(), ProviderError> {
+        self.held.blocking.borrow_mut().push(method);
+        Ok(())
+    }
+}
+
+impl ChatProvider for HoldingActions {
+    fn account_id(&self) -> &AccountId {
+        &self.account_id
+    }
+
+    fn session_health(&self) -> xbabel_core::SessionHealth {
+        xbabel_core::SessionHealth::Connected
+    }
+
+    fn list_conversations(&self) -> Result<Vec<ConversationSummary>, ProviderError> {
+        Ok(self.conversations.clone())
+    }
+
+    fn has_conversation_list(&self) -> bool {
+        true
+    }
+
+    fn latest_messages(&self, _: &str) -> Result<Vec<ChatLine>, ProviderError> {
+        self.held.blocking.borrow_mut().push("latest_messages");
+        Ok(Vec::new())
+    }
+
+    fn open_stream(&self, _: &str) -> Result<Vec<ChatLine>, ProviderError> {
+        self.held.blocking.borrow_mut().push("open_stream");
+        Ok(Vec::new())
+    }
+
+    fn send_text(&mut self, _: &str, _: &str) -> Result<(), ProviderError> {
+        self.blocked("send_text")
+    }
+
+    fn mark_read(&mut self, _: &str) -> Result<(), ProviderError> {
+        self.blocked("mark_read")
+    }
+
+    fn edit_message(&mut self, _: &str, _: &str, _: &str) -> Result<(), ProviderError> {
+        self.blocked("edit_message")
+    }
+
+    fn soft_delete_message(&mut self, _: &str, _: &str) -> Result<(), ProviderError> {
+        self.blocked("soft_delete_message")
+    }
+
+    fn undo_delete_message(&mut self, _: &str, _: &str) -> Result<(), ProviderError> {
+        self.blocked("undo_delete_message")
+    }
+
+    fn add_reaction(&mut self, _: &str, _: &str, _: &str) -> Result<(), ProviderError> {
+        self.blocked("add_reaction")
+    }
+
+    fn send_gif(&mut self, _: &str, _: &str, _: &str) -> Result<(), ProviderError> {
+        self.blocked("send_gif")
+    }
+
+    fn invoke_card_action(
+        &mut self,
+        _: &str,
+        _: &str,
+        _: &str,
+        _: &str,
+    ) -> Result<(), ProviderError> {
+        self.blocked("invoke_card_action")
+    }
+
+    fn cancel_scheduled_message(&mut self, _: &str) -> Result<(), ProviderError> {
+        self.blocked("cancel_scheduled_message")
+    }
+
+    fn begin_background_latest_messages(&self, conversation_id: &str) -> bool {
+        self.held
+            .loads
+            .borrow_mut()
+            .push(conversation_id.to_string());
+        true
+    }
+
+    fn take_background_latest_messages(&self) -> Option<Load> {
+        self.held.finished_loads.borrow_mut().pop_front()
+    }
+
+    fn begin_chat_action(&mut self, action: ChatAction) -> Option<ChatActionTicket> {
+        let mut actions = self.held.actions.borrow_mut();
+        let ticket = ChatActionTicket(actions.len() as u64 + 1);
+        actions.push((ticket, action));
+        Some(ticket)
+    }
+
+    fn take_finished_chat_actions(&mut self) -> Vec<FinishedChatAction> {
+        std::mem::take(&mut *self.held.finished_actions.borrow_mut())
+    }
+}
+
+fn org() -> AccountId {
+    AccountId("teams-org".into())
+}
+
+/// A **Hub** with a Teams Org **Account** whose Provider holds every load and action, and
+/// Ada's **Conversation** open with its first load taken.
+fn hub_with_ada_open() -> (HubController, Rc<Held>) {
+    let config = HubConfig {
+        accounts: vec![AccountConfig {
+            id: org(),
+            display_name: "Arbeit".into(),
+            provider: ProviderKind::TeamsOrg,
+            context: ContextKind::Work,
+        }],
+        ..HubConfig::default()
+    };
+    let store = SqliteHubStore::open_in_memory().expect("store");
+    let mut hub = HubController::boot(config, Box::new(store)).expect("boot");
+    hub.note_live_session(org(), 9222);
+    let held = Rc::new(Held::default());
+    hub.attach_chat_provider(Box::new(HoldingActions {
+        account_id: org(),
+        conversations: vec![direct_summary(&org(), ADA, ContextKind::Work, 0)],
+        held: Rc::clone(&held),
+    }));
+    hub.refresh_live_inbox();
+    hub.open_account_conversation(&org(), ADA).expect("open");
+    held.finished_loads
+        .borrow_mut()
+        .push_back((ADA.to_string(), Ok(vec![ChatLine::plain("m-1", "hi")])));
+    hub.poll_open_history();
+    hub.poll_chat_actions();
+    held.blocking.borrow_mut().clear();
+    held.loads.borrow_mut().clear();
+    held.actions.borrow_mut().clear();
+    (hub, held)
+}
+
+#[test]
+fn editing_a_message_returns_without_the_blocking_edit_and_starts_it_in_the_background() {
+    let (mut hub, held) = hub_with_ada_open();
+
+    hub.edit_open_message(ADA, "m-1", "hello").expect("edit");
+
+    assert!(
+        held.blocking.borrow().is_empty(),
+        "{:?}",
+        held.blocking.borrow()
+    );
+    assert_eq!(
+        held.actions
+            .borrow()
+            .last()
+            .map(|(_, action)| action.clone()),
+        Some(ChatAction::EditMessage {
+            conversation_id: ADA.into(),
+            message_id: "m-1".into(),
+            text: "hello".into(),
+        })
+    );
+}
+
+#[test]
+fn deleting_a_message_returns_without_the_blocking_delete_and_starts_it_in_the_background() {
+    let (mut hub, held) = hub_with_ada_open();
+
+    hub.soft_delete_open_message(ADA, "m-1").expect("delete");
+
+    assert!(
+        held.blocking.borrow().is_empty(),
+        "{:?}",
+        held.blocking.borrow()
+    );
+    assert_eq!(
+        held.actions
+            .borrow()
+            .last()
+            .map(|(_, action)| action.clone()),
+        Some(ChatAction::DeleteMessage {
+            conversation_id: ADA.into(),
+            message_id: "m-1".into(),
+        })
+    );
+}
+
+#[test]
+fn undoing_a_delete_returns_without_the_blocking_undo_and_starts_it_in_the_background() {
+    let (mut hub, held) = hub_with_ada_open();
+
+    hub.undo_delete_open_message(ADA, "m-1").expect("undo");
+
+    assert!(
+        held.blocking.borrow().is_empty(),
+        "{:?}",
+        held.blocking.borrow()
+    );
+    assert_eq!(
+        held.actions
+            .borrow()
+            .last()
+            .map(|(_, action)| action.clone()),
+        Some(ChatAction::UndoDeleteMessage {
+            conversation_id: ADA.into(),
+            message_id: "m-1".into(),
+        })
+    );
+}
+
+#[test]
+fn adding_a_reaction_returns_without_the_blocking_reaction_and_starts_it_in_the_background() {
+    let (mut hub, held) = hub_with_ada_open();
+
+    hub.add_open_reaction(ADA, "m-1", "like").expect("react");
+
+    assert!(
+        held.blocking.borrow().is_empty(),
+        "{:?}",
+        held.blocking.borrow()
+    );
+    assert_eq!(
+        held.actions
+            .borrow()
+            .last()
+            .map(|(_, action)| action.clone()),
+        Some(ChatAction::AddReaction {
+            conversation_id: ADA.into(),
+            message_id: "m-1".into(),
+            reaction: "like".into(),
+        })
+    );
+}
+
+#[test]
+fn sending_a_gif_returns_without_the_blocking_send_and_starts_it_in_the_background() {
+    let (mut hub, held) = hub_with_ada_open();
+
+    hub.send_open_gif(ADA, "https://media0.giphy.com/media/a/giphy.gif", "Wave")
+        .expect("gif");
+
+    assert!(
+        held.blocking.borrow().is_empty(),
+        "{:?}",
+        held.blocking.borrow()
+    );
+    assert_eq!(
+        held.actions
+            .borrow()
+            .last()
+            .map(|(_, action)| action.clone()),
+        Some(ChatAction::SendGif {
+            conversation_id: ADA.into(),
+            gif_url: "https://media0.giphy.com/media/a/giphy.gif".into(),
+            title: "Wave".into(),
+        })
+    );
+}
+
+#[test]
+fn a_card_action_returns_without_the_blocking_invoke_and_starts_it_in_the_background() {
+    let (mut hub, held) = hub_with_ada_open();
+
+    hub.invoke_open_card_action(ADA, "m-1", "messageback", r#"{"ok":true}"#)
+        .expect("card");
+
+    assert!(
+        held.blocking.borrow().is_empty(),
+        "{:?}",
+        held.blocking.borrow()
+    );
+    assert_eq!(
+        held.actions
+            .borrow()
+            .last()
+            .map(|(_, action)| action.clone()),
+        Some(ChatAction::InvokeCardAction {
+            conversation_id: ADA.into(),
+            message_id: "m-1".into(),
+            action_name: "messageback".into(),
+            action_value_json: r#"{"ok":true}"#.into(),
+        })
+    );
+}
+
+fn later_to_ada() -> xbabel_core::ScheduledMessage {
+    xbabel_core::ScheduledMessage {
+        id: "d/1".into(),
+        account_id: org(),
+        conversation_or_channel_id: ADA.into(),
+        body: "later".into(),
+        send_at_epoch_secs: 1_700_000_000,
+    }
+}
+
+#[test]
+fn cancelling_a_scheduled_message_returns_without_the_blocking_cancel_and_starts_it_in_the_background()
+ {
+    let (mut hub, held) = hub_with_ada_open();
+    hub.remember_scheduled_message(later_to_ada());
+
+    hub.cancel_scheduled_message(&org(), "d/1").expect("cancel");
+
+    assert!(
+        held.blocking.borrow().is_empty(),
+        "{:?}",
+        held.blocking.borrow()
+    );
+    assert_eq!(
+        held.actions
+            .borrow()
+            .last()
+            .map(|(_, action)| action.clone()),
+        Some(ChatAction::CancelScheduledMessage {
+            scheduled_message_id: "d/1".into(),
+        })
+    );
+}
