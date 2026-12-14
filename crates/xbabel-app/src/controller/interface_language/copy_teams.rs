@@ -10,121 +10,11 @@ impl HubController {
         }
     }
 
-    /// CDP target list JSON the stage could not parse.
-    pub fn settings_cdp_json_list_failed(&self, error: &str) -> String {
-        match self.interface_language {
-            InterfaceLanguage::German => format!("CDP /json/list JSON ungültig: {error}"),
-            InterfaceLanguage::English => format!("CDP /json/list JSON is invalid: {error}"),
-        }
-    }
-
     /// CDP error object the stage received.
     pub fn settings_cdp_error_object(&self, error: &str) -> String {
         match self.interface_language {
             InterfaceLanguage::German => format!("CDP Fehler: {error}"),
             InterfaceLanguage::English => format!("CDP error: {error}"),
-        }
-    }
-
-    /// CDP HTTP response the stage could not read.
-    pub fn settings_cdp_http_read_failed(&self, error: &str) -> String {
-        match self.interface_language {
-            InterfaceLanguage::German => format!("CDP HTTP-Antwort lesen fehlgeschlagen: {error}"),
-            InterfaceLanguage::English => format!("Could not read the CDP HTTP response: {error}"),
-        }
-    }
-
-    /// CDP HTTP response without a header end.
-    pub fn settings_cdp_http_headers_incomplete(&self) -> String {
-        match self.interface_language {
-            InterfaceLanguage::German => {
-                "CDP HTTP-Antwort unvollständig (Header-Ende fehlt)".to_string()
-            }
-            InterfaceLanguage::English => {
-                "CDP HTTP response is incomplete (header end is missing)".to_string()
-            }
-        }
-    }
-
-    /// CDP HTTP body the stage could not read.
-    pub fn settings_cdp_http_body_failed(&self, error: &str) -> String {
-        match self.interface_language {
-            InterfaceLanguage::German => format!("CDP HTTP-Body lesen fehlgeschlagen: {error}"),
-            InterfaceLanguage::English => format!("Could not read the CDP HTTP body: {error}"),
-        }
-    }
-
-    /// CDP HTTP request the stage could not send.
-    pub fn settings_cdp_http_request_failed(&self, error: &str) -> String {
-        match self.interface_language {
-            InterfaceLanguage::German => format!("CDP HTTP-Request fehlgeschlagen: {error}"),
-            InterfaceLanguage::English => format!("CDP HTTP request failed: {error}"),
-        }
-    }
-
-    /// CDP HTTP connection the stage could not open.
-    pub fn settings_cdp_http_connect_failed(&self, error: &str) -> String {
-        match self.interface_language {
-            InterfaceLanguage::German => format!("CDP HTTP-Verbindung fehlgeschlagen: {error}"),
-            InterfaceLanguage::English => format!("CDP HTTP connection failed: {error}"),
-        }
-    }
-
-    /// CDP JSON the stage could not parse.
-    pub fn settings_cdp_json_failed(&self, error: &str) -> String {
-        match self.interface_language {
-            InterfaceLanguage::German => format!("CDP JSON-Antwort ungültig: {error}"),
-            InterfaceLanguage::English => format!("CDP JSON response is invalid: {error}"),
-        }
-    }
-
-    /// CDP WebSocket the stage saw close.
-    pub fn settings_cdp_websocket_closed(&self) -> String {
-        match self.interface_language {
-            InterfaceLanguage::German => "CDP WebSocket vor Antwort geschlossen".to_string(),
-            InterfaceLanguage::English => "CDP WebSocket closed before a response".to_string(),
-        }
-    }
-
-    /// CDP WebSocket the stage could not open.
-    pub fn settings_cdp_websocket_connect_failed(&self, error: &str) -> String {
-        match self.interface_language {
-            InterfaceLanguage::German => {
-                format!("CDP WebSocket-Verbindung fehlgeschlagen: {error}")
-            }
-            InterfaceLanguage::English => format!("CDP WebSocket connection failed: {error}"),
-        }
-    }
-
-    /// CDP reply the stage could not read.
-    pub fn settings_cdp_reply_read_failed(&self, error: &str) -> String {
-        match self.interface_language {
-            InterfaceLanguage::German => format!("CDP-Antwort lesen fehlgeschlagen: {error}"),
-            InterfaceLanguage::English => format!("Could not read the CDP reply: {error}"),
-        }
-    }
-
-    /// CDP command the stage could not send.
-    pub fn settings_cdp_command_failed(&self, error: &str) -> String {
-        match self.interface_language {
-            InterfaceLanguage::German => format!("CDP-Befehl senden fehlgeschlagen: {error}"),
-            InterfaceLanguage::English => format!("Could not send the CDP command: {error}"),
-        }
-    }
-
-    /// CDP port the stage could not read.
-    pub fn settings_cdp_port_read_failed(&self, error: &str) -> String {
-        match self.interface_language {
-            InterfaceLanguage::German => format!("CDP-Port lesen fehlgeschlagen: {error}"),
-            InterfaceLanguage::English => format!("Could not read the CDP port: {error}"),
-        }
-    }
-
-    /// CDP port the stage could not bind.
-    pub fn settings_cdp_port_bind_failed(&self, error: &str) -> String {
-        match self.interface_language {
-            InterfaceLanguage::German => format!("Freien CDP-Port binden fehlgeschlagen: {error}"),
-            InterfaceLanguage::English => format!("Could not bind a free CDP port: {error}"),
         }
     }
 
@@ -184,6 +74,50 @@ impl HubController {
             InterfaceLanguage::English => {
                 "The running session cannot be shown in the meeting window".to_string()
             }
+        }
+    }
+
+    /// The DevTools pipe of a Hub-started Chromium closed (the browser went away).
+    pub fn settings_devtools_pipe_closed(&self) -> String {
+        match self.interface_language {
+            InterfaceLanguage::German => "DevTools-Pipe geschlossen".to_string(),
+            InterfaceLanguage::English => "The browser's DevTools pipe is closed".to_string(),
+        }
+    }
+
+    /// No DevTools pipe is registered for the browser.
+    pub fn settings_devtools_pipe_missing(&self) -> String {
+        match self.interface_language {
+            InterfaceLanguage::German => "DevTools-Pipe nicht verbunden".to_string(),
+            InterfaceLanguage::English => {
+                "The browser's DevTools pipe is not connected".to_string()
+            }
+        }
+    }
+
+    /// A CDP target address that does not name a DevTools pipe.
+    pub fn settings_cdp_target_not_on_pipe(&self) -> String {
+        match self.interface_language {
+            InterfaceLanguage::German => "CDP-Ziel ist keine DevTools-Pipe".to_string(),
+            InterfaceLanguage::English => "The CDP target is not on a DevTools pipe".to_string(),
+        }
+    }
+
+    /// Attaching to a page answered without a session.
+    pub fn settings_cdp_attach_without_session(&self) -> String {
+        match self.interface_language {
+            InterfaceLanguage::German => "CDP Target.attachToTarget ohne sessionId".to_string(),
+            InterfaceLanguage::English => {
+                "CDP Target.attachToTarget returned no session".to_string()
+            }
+        }
+    }
+
+    /// A CDP command the browser did not answer in time.
+    pub fn settings_cdp_no_answer(&self, method: &str) -> String {
+        match self.interface_language {
+            InterfaceLanguage::German => format!("CDP {method}: keine Antwort"),
+            InterfaceLanguage::English => format!("CDP {method}: no answer"),
         }
     }
 

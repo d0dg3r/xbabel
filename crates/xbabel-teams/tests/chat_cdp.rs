@@ -1,6 +1,7 @@
-use std::io::{Read, Write};
-use std::net::TcpListener;
-use std::thread;
+#[path = "support/stand_in_browser.rs"]
+mod stand_in;
+
+use stand_in::stand_in_browser;
 
 use serde_json::json;
 use xbabel_core::{AccountId, CallState, ContextKind, ConversationKind, PresenceStatus};
@@ -13,59 +14,17 @@ fn serve_evaluations(
     values: Vec<serde_json::Value>,
     seen: std::sync::Arc<std::sync::Mutex<Vec<String>>>,
 ) -> u16 {
-    let ws_listener = TcpListener::bind("127.0.0.1:0").unwrap();
-    let ws_addr = ws_listener.local_addr().unwrap();
-    let http_listener = TcpListener::bind("127.0.0.1:0").unwrap();
-    let http_port = http_listener.local_addr().unwrap().port();
-    let count = values.len();
-
-    thread::spawn(move || {
-        for _ in 0..count {
-            let (mut stream, _) = http_listener.accept().unwrap();
-            let mut buf = [0u8; 1024];
-            let _ = stream.read(&mut buf);
-            let body = json!([{
-                "id": "teams-page-1",
-                "type": "page",
-                "title": "Chat | Microsoft Teams",
-                "url": "https://teams.cloud.microsoft/",
-                "webSocketDebuggerUrl": format!("ws://{ws_addr}/devtools/page/teams-page-1")
-            }])
-            .to_string();
-            let hdr = format!(
-                "HTTP/1.1 200 OK\r\nContent-Type: application/json\r\nContent-Length: {}\r\nConnection: keep-alive\r\n\r\n",
-                body.len()
-            );
-            stream.write_all(hdr.as_bytes()).unwrap();
-            stream.write_all(body.as_bytes()).unwrap();
+    let mut values = values.into_iter();
+    stand_in_browser(move |_method, params| {
+        if let Some(expression) = params["expression"].as_str() {
+            seen.lock().expect("seen").push(expression.to_string());
         }
-    });
-
-    thread::spawn(move || {
-        for value in values {
-            let (stream, _) = ws_listener.accept().unwrap();
-            let mut ws = tungstenite::accept(stream).unwrap();
-            let msg = ws.read().unwrap();
-            let req: serde_json::Value = serde_json::from_str(msg.to_text().unwrap()).unwrap();
-            if let Some(expression) = req["params"]["expression"].as_str() {
-                seen.lock().expect("seen").push(expression.to_string());
-            }
-            let id = req["id"].as_u64().unwrap();
-            let reply = json!({
-                "id": id,
-                "result": { "result": { "type": "object", "value": value } }
-            });
-            ws.send(tungstenite::Message::Text(reply.to_string().into()))
-                .unwrap();
-            let _ = ws.close(None);
-        }
-    });
-
-    http_port
+        json!({ "result": { "type": "object", "value": values.next() } })
+    })
 }
 
 #[test]
-fn reads_chat_list_presence_thread_and_call_controls_over_loopback_cdp() {
+fn reads_chat_list_presence_thread_and_call_controls_over_the_devtools_pipe() {
     let seen = std::sync::Arc::new(std::sync::Mutex::new(Vec::new()));
     let port = serve_evaluations(
         vec![

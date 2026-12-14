@@ -10,6 +10,7 @@ pub mod participant_avatar;
 pub mod personal_call;
 pub mod personal_chat;
 mod personal_page_sounds;
+pub mod pipe_transport;
 pub mod session;
 pub mod transcript_tap;
 

@@ -212,12 +212,12 @@ impl TokioLiveTeamsBridge {
         Self::with_connector(
             handle,
             sender,
-            std::sync::Arc::new(|spec, port| {
+            std::sync::Arc::new(|spec, devtools| {
                 Box::pin(
-                    xbabel_teams::library_sessions::TeamsLibrarySession::connect_cdp(
+                    xbabel_teams::library_sessions::TeamsLibrarySession::connect_pipe(
                         spec.account_id,
                         spec.kind,
-                        port,
+                        devtools,
                     ),
                 )
             }),

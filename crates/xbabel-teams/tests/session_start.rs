@@ -38,7 +38,7 @@ impl HeldReadiness {
 }
 
 impl TeamsSessionReadiness for HeldReadiness {
-    fn wait_for_page(&self, _debug_port: u16, _timeout: Duration) -> Result<(), ProviderError> {
+    fn wait_for_page(&self, _devtools: u16, _timeout: Duration) -> Result<(), ProviderError> {
         let mut inner = self.inner.lock().expect("held");
         inner.calls += 1;
         self.changed.notify_all();
@@ -110,10 +110,18 @@ fn a_begun_session_start_returns_while_readiness_holds() {
     assert!(started.elapsed() < Duration::from_secs(1));
     let commands = fixture.spawner.commands();
     assert_eq!(commands.len(), 1);
+    assert_eq!(commands[0].devtools, Some(port));
     assert!(
         commands[0]
             .args
-            .contains(&format!("--remote-debugging-port={port}"))
+            .iter()
+            .any(|arg| arg == "--remote-debugging-pipe")
+    );
+    assert!(
+        !commands[0]
+            .args
+            .iter()
+            .any(|arg| arg.starts_with("--remote-debugging-port"))
     );
     assert!(fixture.manager.take_session_starts().is_empty());
     fixture.readiness.release(Ok(()));
@@ -279,9 +287,17 @@ fn a_begin_after_a_cancelled_start_spawns_only_once_that_start_has_cleared_the_p
     std::thread::sleep(Duration::from_millis(300));
     let commands = fixture.spawner.commands();
     assert_eq!(commands.len(), 1, "the cancelled start never spawns");
+    assert_eq!(commands[0].devtools, Some(port));
     assert!(
         commands[0]
             .args
-            .contains(&format!("--remote-debugging-port={port}"))
+            .iter()
+            .any(|arg| arg == "--remote-debugging-pipe")
+    );
+    assert!(
+        !commands[0]
+            .args
+            .iter()
+            .any(|arg| arg.starts_with("--remote-debugging-port"))
     );
 }

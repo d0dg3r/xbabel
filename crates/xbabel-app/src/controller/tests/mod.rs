@@ -371,11 +371,9 @@ impl MeetingStageController for ReuseStage {
         _account_id: &AccountId,
         _context: ContextKind,
         link: &MeetingLink,
-        debug_port: u16,
+        devtools: u16,
     ) -> Result<(), ProviderError> {
-        self.reused
-            .borrow_mut()
-            .push((debug_port, link.url.clone()));
+        self.reused.borrow_mut().push((devtools, link.url.clone()));
         Ok(())
     }
 
