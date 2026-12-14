@@ -153,6 +153,7 @@ impl HubController {
                 &send.account_id == account_id && send.ticket == Some(action.ticket)
             })
         else {
+            self.apply_finished_mark_read(account_id, &action);
             return false;
         };
         let conversation_id = self.pending_sends.sends[at].conversation_id.clone();

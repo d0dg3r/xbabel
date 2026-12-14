@@ -2,7 +2,7 @@
 //! latest messages and its mark read through the chat action pair (ADR-0038).
 
 use super::*;
-use xbabel_core::{ChatAction, ChatActionTicket};
+use xbabel_core::{ChatAction, ChatActionTicket, FinishedChatAction};
 
 /// The mark the open **Conversation** or **Channel** carries while its latest messages load.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -20,6 +20,8 @@ pub(crate) struct OpenHistory {
     loaded: HashMap<(AccountId, String), Vec<ChatLine>>,
     /// Loads that failed and were not started again.
     failed: Vec<(AccountId, String)>,
+    /// Started mark reads: **Account**, ticket and **Conversation**.
+    mark_reads: Vec<(AccountId, ChatActionTicket, String)>,
 }
 
 impl HubController {
@@ -145,7 +147,12 @@ impl HubController {
         let started: Option<ChatActionTicket> = provider.begin_chat_action(ChatAction::MarkRead {
             conversation_id: conversation_id.to_string(),
         });
-        if started.is_some() {
+        if let Some(ticket) = started {
+            self.open_history.mark_reads.push((
+                account_id.clone(),
+                ticket,
+                conversation_id.to_string(),
+            ));
             return;
         }
         if let Err(err) = provider.mark_read(conversation_id)
@@ -178,6 +185,28 @@ impl HubController {
         let open = self.open_thread.as_ref()?;
         let account_id = self.selected_conversation_account.clone()?;
         Some((account_id, open.conversation_id.clone()))
+    }
+}
+
+impl HubController {
+    /// A finished mark read: a failure is logged and shows nothing. `false` for another action.
+    pub(super) fn apply_finished_mark_read(
+        &mut self,
+        account_id: &AccountId,
+        action: &FinishedChatAction,
+    ) -> bool {
+        let reads = &mut self.open_history.mark_reads;
+        let Some(at) = reads
+            .iter()
+            .position(|(account, ticket, _)| account == account_id && *ticket == action.ticket)
+        else {
+            return false;
+        };
+        let (_, _, conversation_id) = reads.remove(at);
+        if let Err(err) = &action.result {
+            log_failed_mark_read(&conversation_id, err);
+        }
+        true
     }
 }
 

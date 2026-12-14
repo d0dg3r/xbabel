@@ -249,3 +249,36 @@ fn opening_a_channel_returns_without_blocking_calls_and_its_load_lands_later() {
     assert_eq!(shown(&hub), vec!["post".to_string()]);
     assert_eq!(hub.open_history_mark(), None);
 }
+
+#[test]
+fn mark_read_starts_as_an_action_and_its_failure_changes_nothing_the_user_sees() {
+    let (mut hub, held) = hub_with_holding_provider();
+    hub.open_account_conversation(&org(), ADA).expect("open");
+    held.release_load(ADA, Ok(vec![ChatLine::plain("a-1", "from Ada")]));
+    hub.poll_open_history();
+    let (ticket, action) = held.actions.borrow()[0].clone();
+    assert_eq!(
+        action,
+        ChatAction::MarkRead {
+            conversation_id: ADA.into()
+        }
+    );
+    let before = (hub.prepared_stream(), hub.chat_error().map(str::to_string));
+
+    held.finished_actions.borrow_mut().push(FinishedChatAction {
+        ticket,
+        result: Err(ProviderError::new("consumption horizon refused")),
+    });
+    hub.poll_chat_actions();
+
+    assert_eq!(
+        (hub.prepared_stream(), hub.chat_error().map(str::to_string)),
+        before
+    );
+    assert_eq!(
+        crate::controller::chats::take_written_error_log_lines(),
+        vec![format!(
+            "mark read of {ADA} failed: consumption horizon refused"
+        )]
+    );
+}
