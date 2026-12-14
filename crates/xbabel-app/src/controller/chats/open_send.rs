@@ -122,30 +122,18 @@ impl HubController {
                 self.settings_session_not_on_teams_client(),
             ));
         }
-        let sent = if account_id == &jitsi_hub_account_id() {
-            self.send_jitsi_meeting_chat(text)
-        } else {
-            if self.start_pending_send(account_id, target_id, text) {
-                self.chat_error = None;
-                return Ok(());
+        if account_id == &jitsi_hub_account_id() {
+            if let Err(err) = self.send_jitsi_meeting_chat(text) {
+                self.chat_error = Some(err.message.clone());
+                return Err(err);
             }
-            let Some(provider) = self
-                .chat_providers
-                .iter_mut()
-                .find(|provider| provider.account_id() == account_id)
-            else {
-                return Err(ProviderError::new("Kein Chat-Provider für dieses Konto"));
-            };
-            provider.send_text(target_id, text)
-        };
-        if let Err(err) = sent {
-            self.chat_error = Some(err.message.clone());
-            return Err(err);
+            let local_id = self.next_local_line_id();
+            self.show_local_line(target_id, &local_id, text);
+        } else if !self.has_chat_provider(account_id) {
+            return Err(ProviderError::new("Kein Chat-Provider für dieses Konto"));
+        } else {
+            self.start_pending_send(account_id, target_id, text);
         }
-        let local_id = self.next_local_line_id();
-        self.show_local_line(target_id, &local_id, text);
-        self.note_blocking_sent_line(target_id, &local_id);
-        self.note_read_receipts_stale(target_id);
         self.chat_error = None;
         Ok(())
     }

@@ -311,7 +311,6 @@ impl HubController {
             })
     }
 
-    #[cfg_attr(not(test), allow(dead_code))]
     pub fn has_chat_provider(&self, account_id: &AccountId) -> bool {
         self.chat_providers
             .iter()

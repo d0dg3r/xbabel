@@ -29,9 +29,6 @@ struct PendingSend {
 pub(crate) struct PendingSends {
     last_local: u64,
     sends: Vec<PendingSend>,
-    /// Lines a **Provider** without the action pair sent on the caller: `(conversation, local
-    /// id)`. Their live copy still takes their place until ticket 10 retires that send.
-    blocking_sent: Vec<(String, String)>,
 }
 
 impl HubController {
@@ -52,27 +49,9 @@ impl HubController {
 }
 
 impl HubController {
-    /// Start a send through the action pair and show it as a **PendingMessage**.
-    /// `false` when the **Provider** has no action pair: the caller sends on its own side.
-    pub(super) fn start_pending_send(
-        &mut self,
-        account_id: &AccountId,
-        target_id: &str,
-        text: &str,
-    ) -> bool {
-        let waits = self
-            .pending_sends
-            .sends
-            .iter()
-            .any(|send| send.conversation_id == target_id && send.mark == PendingMark::Sending);
-        let ticket = if waits {
-            None
-        } else {
-            let Some(ticket) = self.begin_send_action(account_id, target_id, text) else {
-                return false;
-            };
-            Some(ticket)
-        };
+    /// Start a send through the action pair and show it as a **PendingMessage**. A send the
+    /// **Provider** does not start shows as not sent; nothing is sent on the caller.
+    pub(super) fn start_pending_send(&mut self, account_id: &AccountId, target_id: &str, text: &str) {
         let local_id = self.next_local_line_id();
         self.show_local_line(target_id, &local_id, text);
         self.pending_sends.sends.push(PendingSend {
@@ -80,11 +59,11 @@ impl HubController {
             account_id: account_id.clone(),
             conversation_id: target_id.to_string(),
             text: text.to_string(),
-            ticket,
+            ticket: None,
             mark: PendingMark::Sending,
             echoed: false,
         });
-        true
+        self.start_next_send(target_id);
     }
 
     fn begin_send_action(
@@ -231,13 +210,6 @@ fn confirm_line(lines: &mut Vec<ChatLine>, local_id: &str, message_id: &str) {
 }
 
 impl HubController {
-    /// A line a **Provider** sent on the caller, kept for its live copy.
-    pub(super) fn note_blocking_sent_line(&mut self, conversation_id: &str, local_id: &str) {
-        self.pending_sends
-            .blocking_sent
-            .push((conversation_id.to_string(), local_id.to_string()));
-    }
-
     /// A delivered line from the live connection. The user's own line with an id the **Hub**
     /// does not know takes the place of the oldest sending **PendingMessage** with the same
     /// body, so a sent message shows once. `true` when the line is new.
@@ -282,23 +254,14 @@ impl HubController {
                 .iter()
                 .any(|line| line.id == local_id && line.body == body)
         };
-        let sends = &mut self.pending_sends;
-        if let Some(send) = sends.sends.iter_mut().find(|send| {
+        let send = self.pending_sends.sends.iter_mut().find(|send| {
             send.conversation_id == conversation_id
                 && send.mark == PendingMark::Sending
                 && !send.echoed
                 && same_body(&send.local_id)
-        }) {
-            send.echoed = true;
-            return Some(send.local_id.clone());
-        }
-        let at = sends
-            .blocking_sent
-            .iter()
-            .position(|(conversation, local_id)| {
-                conversation == conversation_id && same_body(local_id)
-            })?;
-        Some(sends.blocking_sent.remove(at).1)
+        })?;
+        send.echoed = true;
+        Some(send.local_id.clone())
     }
 }
 
