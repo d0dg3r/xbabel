@@ -102,6 +102,10 @@ pub enum LiveTeamsEvent {
         account_id: AccountId,
         event: xbabel_core::CallEvent,
     },
+    /// A chat **Provider** finished an action or a background load (ADR-0038).
+    ChatResultReady {
+        account_id: AccountId,
+    },
 }
 
 pub(crate) type LiveCallChannel = (
@@ -116,8 +120,8 @@ pub(crate) trait LiveTeamsBridge: Send {
     fn take_call_channel(&mut self, _account_id: &AccountId) -> Option<LiveCallChannel> {
         None
     }
-    /// The live event channel itself, for the dev fixtures' synthetic **Call** load.
-    #[cfg(feature = "screenshot-fixtures")]
+    /// The live event channel itself: chat **Provider**s wake the **Hub** through it, and the
+    /// dev fixtures send their synthetic **Call** load.
     fn live_event_sender(&self) -> Option<tokio::sync::mpsc::UnboundedSender<LiveTeamsEvent>> {
         None
     }
@@ -556,7 +560,6 @@ impl LiveTeamsBridge for TokioLiveTeamsBridge {
         });
     }
 
-    #[cfg(feature = "screenshot-fixtures")]
     fn live_event_sender(&self) -> Option<tokio::sync::mpsc::UnboundedSender<LiveTeamsEvent>> {
         Some(self.sender.clone())
     }
@@ -689,6 +692,7 @@ async fn run_org_chat_realtime(
 impl HubController {
     pub(crate) fn set_live_teams_bridge(&mut self, bridge: Box<dyn LiveTeamsBridge>) {
         self.live_teams_bridge = Some(bridge);
+        self.hand_chat_result_wakers();
     }
 
     #[cfg_attr(not(test), allow(dead_code))]
@@ -699,6 +703,7 @@ impl HubController {
     ) {
         self.live_teams_bridge = Some(bridge);
         self.live_teams_rx = Some(rx);
+        self.hand_chat_result_wakers();
     }
 
     #[cfg_attr(not(test), allow(dead_code))]
@@ -840,6 +845,9 @@ impl HubController {
                     let _ = provider.drain_call_events();
                 }
                 self.apply_call_event(account_id, event);
+            }
+            LiveTeamsEvent::ChatResultReady { account_id: _ } => {
+                self.take_chat_results();
             }
         }
     }

@@ -1,4 +1,6 @@
 use super::*;
+use crate::controller::LiveTeamsEvent;
+use xbabel_core::ResultWaker;
 
 impl HubController {
     pub fn account_display_name(&self, account_id: &AccountId) -> String {
@@ -225,12 +227,50 @@ impl HubController {
     }
 
     /// Attaches a **Provider** that answers on the UI side without blocking (Teams, fixtures).
-    pub fn attach_chat_provider(&mut self, provider: Box<dyn ChatProvider>) {
+    pub fn attach_chat_provider(&mut self, mut provider: Box<dyn ChatProvider>) {
         let account_id = provider.account_id().clone();
         self.chat_providers
             .retain(|existing| existing.account_id() != &account_id);
         self.blocking_chat_reads.remove(&account_id);
+        provider.set_result_waker(self.chat_result_waker(&account_id));
         self.chat_providers.push(provider);
+    }
+
+    /// Wakes the **Hub** window through the live event channel once a result of `account_id`
+    /// is ready; wakes nobody without a live bridge (the tick still takes results).
+    fn chat_result_waker(&self, account_id: &AccountId) -> ResultWaker {
+        let Some(sender) = self
+            .live_teams_bridge
+            .as_ref()
+            .and_then(|bridge| bridge.live_event_sender())
+        else {
+            return ResultWaker::default();
+        };
+        let account_id = account_id.clone();
+        ResultWaker::new(move || {
+            let _ = sender.send(LiveTeamsEvent::ChatResultReady {
+                account_id: account_id.clone(),
+            });
+        })
+    }
+
+    /// Hand every attached **Provider** a waker on the live bridge just set.
+    pub(in crate::controller) fn hand_chat_result_wakers(&mut self) {
+        let wakers: Vec<ResultWaker> = self
+            .chat_providers
+            .iter()
+            .map(|provider| self.chat_result_waker(provider.account_id()))
+            .collect();
+        for (provider, waker) in self.chat_providers.iter_mut().zip(wakers) {
+            provider.set_result_waker(waker);
+        }
+    }
+
+    /// A wake from a chat **Provider**: take every finished action and background load now,
+    /// without waiting for the tick. `true` when a line of the **Hub** changed.
+    pub(crate) fn take_chat_results(&mut self) -> bool {
+        let actions = self.poll_chat_actions();
+        self.poll_open_history() || actions
     }
 
     /// Attaches a blocking **Provider** (Slack, Matrix, Nextcloud Talk, IPC plugin) behind its
