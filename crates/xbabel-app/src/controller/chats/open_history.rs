@@ -20,6 +20,9 @@ pub(crate) struct OpenHistory {
     loaded: HashMap<(AccountId, String), Vec<ChatLine>>,
     /// Loads that failed and were not started again.
     failed: Vec<(AccountId, String)>,
+    /// Loads asked for while an earlier one of the same id still ran: each starts once that
+    /// one lands, so the later request wins.
+    again_after_load: Vec<(AccountId, String)>,
     /// Opens whose mark read waits for their load, so it reads up to the loaded messages.
     read_after_load: Vec<(AccountId, String)>,
     /// Started mark reads: **Account**, ticket and **Conversation**.
@@ -34,6 +37,13 @@ impl HubController {
         account_id: &AccountId,
         conversation_id: &str,
     ) -> bool {
+        let key = (account_id.clone(), conversation_id.to_string());
+        if self.open_history.loading.contains(&key) {
+            if !self.open_history.again_after_load.contains(&key) {
+                self.open_history.again_after_load.push(key);
+            }
+            return true;
+        }
         let Some(provider) = self
             .chat_providers
             .iter()
@@ -44,11 +54,8 @@ impl HubController {
         if !provider.begin_background_latest_messages(conversation_id) {
             return false;
         }
-        let key = (account_id.clone(), conversation_id.to_string());
         self.open_history.failed.retain(|failed| failed != &key);
-        if !self.open_history.loading.contains(&key) {
-            self.open_history.loading.push(key);
-        }
+        self.open_history.loading.push(key);
         true
     }
 
@@ -129,7 +136,12 @@ impl HubController {
                     }
                 }
             }
-            Err(_) => self.open_history.failed.push(key),
+            Err(_) => self.open_history.failed.push(key.clone()),
+        }
+        let again = &mut self.open_history.again_after_load;
+        if let Some(at) = again.iter().position(|asked| asked == &key) {
+            again.remove(at);
+            self.begin_open_history(&key.0, &key.1);
         }
         shown
     }

@@ -422,3 +422,30 @@ fn a_released_cancel_forgets_the_scheduled_message() {
 
     assert!(hub.scheduled_messages().is_empty());
 }
+
+#[test]
+fn an_edit_finished_while_the_open_load_runs_shows_the_lines_after_the_edit() {
+    let (mut hub, held) = hub_with_ada_open();
+    hub.retry_open_history();
+    hub.edit_open_message(ADA, "m-1", "hello").expect("edit");
+    held.release_last(Ok(ChatActionOutcome::Done));
+    hub.poll_chat_actions();
+
+    held.finished_loads
+        .borrow_mut()
+        .push_back((ADA.to_string(), Ok(vec![ChatLine::plain("m-1", "hi")])));
+    hub.poll_open_history();
+    held.finished_loads
+        .borrow_mut()
+        .push_back((ADA.to_string(), Ok(vec![ChatLine::plain("m-1", "hello")])));
+    hub.poll_open_history();
+
+    let bodies: Vec<String> = hub
+        .open_thread()
+        .expect("open")
+        .lines
+        .iter()
+        .map(|line| line.body.clone())
+        .collect();
+    assert_eq!(bodies, ["hello"]);
+}
