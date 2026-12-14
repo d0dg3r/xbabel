@@ -6,7 +6,7 @@
 
 **Touches:** `crates/xbabel-teams/src/personal_chat.rs`, `crates/xbabel-teams/src/personal_chat/actions.rs` (new), `crates/xbabel-teams/tests/`
 
-**Status:** ready-for-agent
+**Status:** claimed
 
 - [ ] **Teams Personal Provider** (`xbabel-teams`): against a recorded consumer post answer, a started send finishes with the server message id.
 - [ ] **Teams Personal Provider**: mark read and every other action Personal supports today start without blocking the caller; an action Personal does not support finishes at once with today's unsupported error.
