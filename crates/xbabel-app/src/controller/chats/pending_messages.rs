@@ -149,7 +149,8 @@ impl HubController {
                 self.note_read_receipts_stale(&conversation_id);
             }
             Ok(_) => {
-                self.pending_sends.sends.remove(at);
+                let send = self.pending_sends.sends.remove(at);
+                self.await_provider_copy(account_id, &conversation_id, send.local_id);
                 self.note_read_receipts_stale(&conversation_id);
             }
             Err(_) => {

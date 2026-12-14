@@ -27,6 +27,17 @@ pub(crate) struct OpenHistory {
     read_after_load: Vec<(AccountId, String)>,
     /// Started mark reads: **Account**, ticket and **Conversation**.
     mark_reads: Vec<(AccountId, ChatActionTicket, String)>,
+    /// Sent lines still under their local id, because the send answered no server id. The
+    /// next load started after the send replaces each with the **Provider**'s copy.
+    sent_without_id: Vec<SentWithoutId>,
+}
+
+#[derive(Debug)]
+struct SentWithoutId {
+    key: (AccountId, String),
+    local_id: String,
+    /// A load of the **Conversation** started after the send finished.
+    load_started: bool,
 }
 
 impl HubController {
@@ -54,6 +65,9 @@ impl HubController {
         let started = provider.begin_background_latest_messages(conversation_id);
         self.open_history.failed.retain(|failed| failed != &key);
         if started {
+            for sent in &mut self.open_history.sent_without_id {
+                sent.load_started |= sent.key == key;
+            }
             self.open_history.loading.push(key);
         } else {
             self.open_history.failed.push(key);
@@ -125,6 +139,7 @@ impl HubController {
         let shown = self.is_open_on(&key.0, &key.1);
         match result {
             Ok(lines) => {
+                self.drop_lines_the_load_replaced(&key);
                 self.open_history.loaded.insert(key.clone(), lines);
                 let reads = &mut self.open_history.read_after_load;
                 if let Some(at) = reads.iter().position(|read| read == &key) {
@@ -146,6 +161,37 @@ impl HubController {
             self.begin_open_history(&key.0, &key.1);
         }
         shown
+    }
+
+    /// A send finished without a server id: its line `local_id` stays until the next load of
+    /// the **Conversation** brings the **Provider**'s copy. That load starts now while it is open.
+    pub(super) fn await_provider_copy(
+        &mut self,
+        account_id: &AccountId,
+        conversation_id: &str,
+        local_id: String,
+    ) {
+        let key = (account_id.clone(), conversation_id.to_string());
+        self.open_history.sent_without_id.push(SentWithoutId {
+            key,
+            local_id,
+            load_started: false,
+        });
+        if self.is_open_on(account_id, conversation_id) {
+            self.begin_open_history(account_id, conversation_id);
+        }
+    }
+
+    /// The local lines of sends whose copy the landing load of `key` brought.
+    fn drop_lines_the_load_replaced(&mut self, key: &(AccountId, String)) {
+        let (replaced, waiting) = std::mem::take(&mut self.open_history.sent_without_id)
+            .into_iter()
+            .partition(|sent| &sent.key == key && sent.load_started);
+        self.open_history.sent_without_id = waiting;
+        let replaced: Vec<SentWithoutId> = replaced;
+        if let Some(lines) = self.live_conversation_lines.get_mut(&key.1) {
+            lines.retain(|line| !replaced.iter().any(|sent| sent.local_id == line.id));
+        }
     }
 
     pub(super) fn is_open_on(&self, account_id: &AccountId, conversation_id: &str) -> bool {
