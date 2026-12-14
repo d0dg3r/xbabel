@@ -273,6 +273,7 @@ impl Stream {
         }
     }
 
+    #[cfg(test)]
     fn open_slot_mut(&mut self) -> Option<&mut Option<RememberedOpen>> {
         match self.icon {
             HubSection::Chats => Some(&mut self.chats_open),

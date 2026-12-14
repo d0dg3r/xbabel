@@ -317,7 +317,8 @@ impl HubController {
         self.refresh_open_thread_lines(target_id)
     }
 
-    /// Publish or clear typing on the open Conversation or Channel.
+    /// Publish or clear typing on the open Conversation or Channel. The Hub sends no typing yet.
+    #[cfg(test)]
     /// A Personal account whose typing surface is still gated must not paint that gate over the chat list.
     pub fn set_open_typing(&mut self, target_id: &str, active: bool) -> Result<(), ProviderError> {
         let account_id = self.open_target_account_id(target_id)?;
