@@ -144,6 +144,7 @@ impl HubController {
                 let reads = &mut self.open_history.read_after_load;
                 if let Some(at) = reads.iter().position(|read| read == &key) {
                     reads.remove(at);
+                    self.clear_unread(&key.0, &key.1);
                     self.begin_open_mark_read(&key.0, &key.1);
                 }
                 if shown {
@@ -206,6 +207,26 @@ impl HubController {
         let key = (account_id.clone(), conversation_id.to_string());
         if !self.open_history.read_after_load.contains(&key) {
             self.open_history.read_after_load.push(key);
+        }
+    }
+
+    /// The **Conversation** or **Channel** `id` shows and stays read: only once its load landed.
+    fn clear_unread(&mut self, account_id: &AccountId, id: &str) {
+        if let Some(item) = self
+            .cached_conversations
+            .iter_mut()
+            .find(|item| item.id == id && &item.account_id == account_id)
+        {
+            item.unread_count = 0;
+            let _ = self.store.upsert_conversation(item);
+        }
+        if let Some(item) = self
+            .cached_channels
+            .iter_mut()
+            .find(|item| item.id == id && &item.account_id == account_id)
+        {
+            item.unread_count = 0;
+            let _ = self.store.upsert_channel(item);
         }
     }
 

@@ -306,3 +306,21 @@ fn the_loading_mark_could_not_load_and_retry_come_from_the_catalog() {
         )
     );
 }
+
+/// The unread count the list shows for `conversation_id`.
+fn unread_of(hub: &HubController, conversation_id: &str) -> Option<u32> {
+    hub.visible_conversations()
+        .iter()
+        .find(|row| row.id == conversation_id)
+        .map(|row| row.unread_count)
+}
+
+#[test]
+fn a_conversation_whose_load_failed_stays_unread() {
+    let (mut hub, held) = hub_with_holding_provider();
+    hub.open_account_conversation(&org(), ADA).expect("open");
+    held.release_load(ADA, Err(ProviderError::new("history failed")));
+    hub.poll_open_history();
+
+    assert_eq!(unread_of(&hub, ADA), Some(2));
+}

@@ -990,23 +990,13 @@ impl HubController {
         }
         self.mark_read_after_load(&chat.account_id, conversation_id);
         let lines = self.held_lines(&chat.account_id, conversation_id);
-        let mut stored = chat.clone();
-        stored.unread_count = 0;
-        let _ = self.store.upsert_conversation(&stored);
-        if let Some(item) = self
-            .cached_conversations
-            .iter_mut()
-            .find(|item| item.id == conversation_id && item.account_id == chat.account_id)
-        {
-            item.unread_count = 0;
-        }
         self.selected_conversation_account = Some(chat.account_id.clone());
         self.open_thread = Some(OpenThread {
             conversation_id: conversation_id.to_string(),
             lines,
         });
-        if stored.kind == ConversationKind::Direct
-            && let Some(participant_id) = stored.direct_participant_id.clone()
+        if chat.kind == ConversationKind::Direct
+            && let Some(participant_id) = chat.direct_participant_id.clone()
             && let Some(provider) = self
                 .chat_providers
                 .iter()

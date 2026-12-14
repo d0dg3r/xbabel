@@ -328,6 +328,7 @@ fn choosing_a_visible_channel_opens_it_on_channels_and_marks_it_read() {
         .expect("channel");
     hub.execute_palette_item(&item, 1_700_000_000)
         .expect("open");
+    hub.settle_open_history();
     let unread = hub
         .cached_channels
         .iter()

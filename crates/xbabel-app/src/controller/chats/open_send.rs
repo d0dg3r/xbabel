@@ -35,17 +35,7 @@ impl HubController {
         }
         self.mark_read_after_load(&channel.account_id, channel_id);
         let lines = self.held_lines(&channel.account_id, channel_id);
-        if let Some(item) = self
-            .cached_channels
-            .iter_mut()
-            .find(|item| item.id == channel_id)
-        {
-            item.unread_count = 0;
-        }
-        let mut stored = channel;
-        stored.unread_count = 0;
-        let _ = self.store.upsert_channel(&stored);
-        self.selected_conversation_account = Some(stored.account_id.clone());
+        self.selected_conversation_account = Some(channel.account_id.clone());
         self.selected_conversation_id = Some(channel_id.to_string());
         self.open_thread = Some(OpenThread {
             conversation_id: channel_id.to_string(),

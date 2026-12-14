@@ -451,7 +451,7 @@ fn slack_open_conversation_marks_read_when_session_up() {
             sender_name: None,
         }],
     );
-    hub.attach_chat_provider(Box::new(slack));
+    hub.attach_chat_provider(Box::new(super::instant_pair::InstantPair::new(slack)));
     hub.refresh_live_inbox();
     assert_eq!(
         hub.visible_conversations()
@@ -463,6 +463,7 @@ fn slack_open_conversation_marks_read_when_session_up() {
     );
 
     hub.open_conversation("D001").expect("open");
+    hub.settle_open_history();
     assert_eq!(
         hub.visible_conversations()
             .iter()

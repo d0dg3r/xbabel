@@ -419,7 +419,7 @@ fn talk_open_conversation_marks_read_when_session_up() {
             sender_name: None,
         }],
     );
-    hub.attach_chat_provider(Box::new(talk));
+    hub.attach_chat_provider(Box::new(super::instant_pair::InstantPair::new(talk)));
     hub.refresh_live_inbox();
     assert_eq!(
         hub.visible_conversations()
@@ -431,6 +431,7 @@ fn talk_open_conversation_marks_read_when_session_up() {
     );
 
     hub.open_conversation("room-token-ada").expect("open");
+    hub.settle_open_history();
     assert_eq!(
         hub.visible_conversations()
             .iter()
