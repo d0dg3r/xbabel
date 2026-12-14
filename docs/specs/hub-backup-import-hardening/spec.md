@@ -1,6 +1,6 @@
 # Feature Spec: HubBackup Import Hardening
 
-**Status:** ready-for-agent
+**Status:** done
 
 Wave 3 of the [audit 2026-12-13](../../audit/2026-12-13-fehler-luecken-plan.md), finding B5.
 
@@ -18,8 +18,8 @@ An import brings in no running code and no foreign keys. Imported plugin **Accou
 
 ## Tickets
 
-- [01: An import brings no running code and no foreign keys](issues/01-import-trusts-nothing.md) (`ready-for-agent`)
-- [02: Stronger sealing for new HubBackups](issues/02-stronger-sealing.md) (`ready-for-agent`)
+- [01: An import brings no running code and no foreign keys](issues/01-import-trusts-nothing.md) (`done`)
+- [02: Stronger sealing for new HubBackups](issues/02-stronger-sealing.md) (`done`)
 
 ## User Stories
 
