@@ -572,6 +572,7 @@ fn conversations_and_channels_stay_readable_beside_active_call() {
     hub.set_section(HubSection::Chats);
     hub.open_conversation("ada")
         .expect("Conversation stays readable beside the Call");
+    hub.settle_open_history();
     assert_eq!(
         hub.open_thread()
             .map(|thread| thread.lines[0].body.as_str()),

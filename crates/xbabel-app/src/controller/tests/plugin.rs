@@ -67,6 +67,7 @@ fn add_plugin_account_attaches_ipc_chat_provider_and_merges_inbox() {
     hub.refresh_live_inbox();
     assert_eq!(hub.visible_conversations()[0].title, "Plugin Ada");
     hub.open_conversation("plug-1").expect("open");
+    hub.settle_open_history();
     assert_eq!(hub.open_thread().unwrap().lines[0].body, "from plugin");
     assert_eq!(hub.visible_conversations()[0].unread_count, 0);
     hub.send_conversation_text("plug-1", "pong").expect("send");
@@ -192,6 +193,7 @@ fn plugin_send_failure_sets_chat_error_and_keeps_list() {
     .expect("add");
     hub.refresh_live_inbox();
     hub.open_conversation("c1").expect("open");
+    hub.settle_open_history();
     let err = hub
         .send_conversation_text("c1", "nope")
         .expect_err("send fails");

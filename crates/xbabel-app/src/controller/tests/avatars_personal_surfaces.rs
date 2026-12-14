@@ -76,6 +76,7 @@ fn hub_queues_consumer_stream_sender_against_personal_account_and_shows_his_phot
     hub.refresh_live_inbox();
     hub.set_section(HubSection::Channels);
     hub.open_channel(CHANNEL).expect("open channel");
+    hub.settle_open_history();
 
     let pending = hub.take_pending_avatar_fetches(now);
     assert_eq!(pending.len(), 1);
@@ -92,6 +93,7 @@ fn hub_queues_consumer_stream_sender_against_personal_account_and_shows_his_phot
 
     hub.set_section(HubSection::Groups);
     hub.open_conversation(GROUP).expect("open group");
+    hub.settle_open_history();
     let group = hub.prepared_stream().expect("group stream");
     assert_eq!(
         group.messages[0].sender_image.as_deref(),

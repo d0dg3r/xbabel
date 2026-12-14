@@ -31,7 +31,7 @@ impl HubController {
             ));
         }
         let lines = if self.begin_open_history(&channel.account_id, channel_id) {
-            self.begin_open_mark_read(&channel.account_id, channel_id);
+            self.mark_read_after_load(&channel.account_id, channel_id);
             self.held_lines(&channel.account_id, channel_id)
         } else {
             let missing_provider = self.settings_chat_provider_missing();

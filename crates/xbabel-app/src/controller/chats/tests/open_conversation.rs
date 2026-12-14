@@ -87,6 +87,7 @@ fn loading_older_lines_prepends_them() {
     hub.refresh_live_inbox();
     hub.open_conversation("19:ada_me@unq.gbl.spaces")
         .expect("open");
+    hub.settle_open_history();
     hub.load_older_open_lines().expect("older");
     let bodies: Vec<_> = hub
         .open_thread()
@@ -224,6 +225,7 @@ fn incoming_live_message_event_appends_to_matching_conversation() {
     let (mut hub, org) = hub_with_org_call_and_chats();
     hub.open_conversation("19:ada_me@unq.gbl.spaces")
         .expect("open");
+    hub.settle_open_history();
 
     let event = MessageEvent {
         resource_type: "NewMessage".into(),

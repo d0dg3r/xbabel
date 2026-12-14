@@ -1018,7 +1018,7 @@ impl HubController {
             ));
         }
         let lines = if self.begin_open_history(&chat.account_id, conversation_id) {
-            self.begin_open_mark_read(&chat.account_id, conversation_id);
+            self.mark_read_after_load(&chat.account_id, conversation_id);
             self.held_lines(&chat.account_id, conversation_id)
         } else {
             self.open_stream_waiting(&chat.account_id, conversation_id)?

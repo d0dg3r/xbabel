@@ -874,6 +874,7 @@ fn opening_and_sending_personal_conversation_uses_live_page_fetch() {
     hub.open_conversation("19:mia_me@unq.gbl.spaces").expect(
         "opening Personal Conversation must load history despite unresearched read_receipts",
     );
+    hub.settle_open_history();
     let thread = hub.open_thread().expect("open Personal thread");
     assert_eq!(thread.lines.len(), 1);
     assert_eq!(thread.lines[0].body, "Hoi Joe!");

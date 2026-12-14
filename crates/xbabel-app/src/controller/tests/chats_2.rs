@@ -112,6 +112,7 @@ fn hub_opens_org_channel_and_sends_text() {
 
     hub.open_channel("19:channel-general@thread.tacv2")
         .expect("Hub opens Channel posts");
+    hub.settle_open_history();
     assert_eq!(
         hub.open_thread()
             .map(|thread| thread.lines[0].body.as_str()),

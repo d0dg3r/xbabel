@@ -457,6 +457,7 @@ fn hub_exposes_a_code_block_without_a_language_on_an_open_channel() {
     );
     hub.refresh_live_inbox();
     hub.open_channel(channel).expect("Channel");
+    hub.settle_open_history();
 
     let blocks = hub.open_code_blocks();
     assert_eq!(blocks.len(), 1);

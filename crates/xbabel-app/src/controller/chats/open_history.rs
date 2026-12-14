@@ -20,6 +20,8 @@ pub(crate) struct OpenHistory {
     loaded: HashMap<(AccountId, String), Vec<ChatLine>>,
     /// Loads that failed and were not started again.
     failed: Vec<(AccountId, String)>,
+    /// Opens whose mark read waits for their load, so it reads up to the loaded messages.
+    read_after_load: Vec<(AccountId, String)>,
     /// Started mark reads: **Account**, ticket and **Conversation**.
     mark_reads: Vec<(AccountId, ChatActionTicket, String)>,
 }
@@ -115,6 +117,11 @@ impl HubController {
         match result {
             Ok(lines) => {
                 self.open_history.loaded.insert(key.clone(), lines);
+                let reads = &mut self.open_history.read_after_load;
+                if let Some(at) = reads.iter().position(|read| read == &key) {
+                    reads.remove(at);
+                    self.begin_open_mark_read(&key.0, &key.1);
+                }
                 if shown {
                     let lines = self.held_lines(&key.0, &key.1);
                     if let Some(thread) = self.open_thread.as_mut() {
@@ -134,9 +141,17 @@ impl HubController {
             && self.selected_conversation_account.as_ref() == Some(account_id)
     }
 
+    /// Mark `conversation_id` read once its started load lands, up to the messages it brought.
+    pub(super) fn mark_read_after_load(&mut self, account_id: &AccountId, conversation_id: &str) {
+        let key = (account_id.clone(), conversation_id.to_string());
+        if !self.open_history.read_after_load.contains(&key) {
+            self.open_history.read_after_load.push(key);
+        }
+    }
+
     /// Mark `conversation_id` read through the action pair; a **Provider** without the pair
     /// marks it on the caller (until ticket 10). A failure is logged only.
-    pub(super) fn begin_open_mark_read(&mut self, account_id: &AccountId, conversation_id: &str) {
+    fn begin_open_mark_read(&mut self, account_id: &AccountId, conversation_id: &str) {
         let Some(provider) = self
             .chat_providers
             .iter_mut()
@@ -207,6 +222,22 @@ impl HubController {
             log_failed_mark_read(&conversation_id, err);
         }
         true
+    }
+}
+
+#[cfg(test)]
+impl HubController {
+    /// Tests of the whole **Hub**: wait (at most about five seconds) until every started
+    /// history load and mark read of an open has been taken, as the tick would.
+    pub(crate) fn settle_open_history(&mut self) {
+        for _ in 0..2500 {
+            self.poll_open_history();
+            self.poll_chat_actions();
+            if self.open_history.loading.is_empty() && self.open_history.mark_reads.is_empty() {
+                return;
+            }
+            std::thread::sleep(std::time::Duration::from_millis(2));
+        }
     }
 }
 

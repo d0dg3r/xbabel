@@ -463,6 +463,7 @@ fn org_library_open_loads_latest_page_marks_read_and_quiet_hours_keep_badge() {
 
     hub.open_conversation("19:ada_me@unq.gbl.spaces")
         .expect("open Org library Conversation");
+    hub.settle_open_history();
     assert_eq!(hub.open_thread().unwrap().lines[0].body, "Ship the hub");
     assert_eq!(hub.visible_conversations()[0].unread_count, 0);
     assert!(hub.chat_error().is_none());
@@ -804,6 +805,7 @@ fn org_library_provider_error_leaves_cache_and_sets_hub_error() {
     hub.refresh_live_inbox();
     hub.open_conversation("19:ada_me@unq.gbl.spaces")
         .expect("open");
+    hub.settle_open_history();
 
     hub.attach_org_library_chat(
         TeamsOrgLibraryChat::connected(
@@ -870,11 +872,13 @@ fn org_library_provider_error_leaves_cache_and_sets_hub_error() {
         )
         .with_history_error("chatsvc history down"),
     );
-    let err = hub
-        .open_conversation("19:ada_me@unq.gbl.spaces")
-        .unwrap_err();
-    assert_eq!(err.message, "chatsvc history down");
-    assert_eq!(hub.chat_error(), Some("chatsvc history down"));
+    hub.open_conversation("19:ada_me@unq.gbl.spaces")
+        .expect("open returns before the history load");
+    hub.settle_open_history();
+    assert_eq!(
+        hub.open_history_mark(),
+        Some(crate::controller::HistoryMark::CouldNotLoad)
+    );
     assert_eq!(hub.visible_conversations()[0].title, "Ada Lovelace");
 }
 
