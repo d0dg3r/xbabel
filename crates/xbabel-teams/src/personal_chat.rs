@@ -13,13 +13,16 @@ use chatsvc::personal::{
 use serde_json::{Value, json};
 use session::{Method, Request};
 use xbabel_core::{
-    AccountId, ChannelSummary, ChatLine, ChatProvider, ContextKind, ConversationKind,
-    ConversationSummary, DirectoryPerson, Participant, PresenceStatus, ProviderError,
-    ProviderErrorKind, ReadReceipt, ScheduledMessage, SessionHealth, TypingHint,
+    AccountId, ChannelSummary, ChatAction, ChatActionTicket, ChatLine, ChatProvider, ContextKind,
+    ConversationKind, ConversationSummary, DirectoryPerson, FinishedChatAction, Participant,
+    PresenceStatus, ProviderError, ProviderErrorKind, ReadReceipt, ScheduledMessage, SessionHealth,
+    TypingHint,
 };
 
 use crate::org_chat::{chat_line_from_message, run_on_runtime};
 
+mod actions;
+mod history;
 mod listing;
 mod personal_message;
 mod presence;
@@ -586,6 +589,8 @@ pub struct TeamsPersonalLibraryChat {
     background_directory: Arc<PersonalBackgroundDirectory>,
     presence_book: Arc<PersonalPresenceBook>,
     background_media: Arc<PersonalBackgroundMedia>,
+    finished_actions: Arc<actions::PersonalFinishedActions>,
+    background_history: Arc<history::PersonalBackgroundHistory>,
 }
 
 #[derive(Debug)]
@@ -661,6 +666,8 @@ impl TeamsPersonalLibraryChat {
             background_directory: Arc::new(PersonalBackgroundDirectory::default()),
             presence_book: Arc::default(),
             background_media: Arc::new(PersonalBackgroundMedia::default()),
+            finished_actions: Arc::default(),
+            background_history: Arc::default(),
         }
     }
 
@@ -746,6 +753,12 @@ impl TeamsPersonalLibraryChat {
             .ok_or_else(|| ProviderError::new("keine Personal-Session für Presence"))?;
         self.presence_book
             .refresh(&live.runtime, live.transport.as_ref(), participant_ids)
+    }
+
+    /// Arrival (ms) of the newest loaded line of `conversation_id`, `0` before any load.
+    fn last_arrival_of(&self, conversation_id: &str) -> i64 {
+        let arrivals = self.last_arrival_ms.lock().expect("Personal-Gelesen");
+        arrivals.get(conversation_id).copied().unwrap_or(0)
     }
 
     /// The Personal Presence provider of this **Account**, reading the same answers.
@@ -907,17 +920,22 @@ impl ChatProvider for TeamsPersonalLibraryChat {
             .copied()
     }
 
+    fn begin_background_latest_messages(&self, conversation_id: &str) -> bool {
+        self.begin_history_load(conversation_id)
+    }
+
+    fn take_background_latest_messages(
+        &self,
+    ) -> Option<(String, Result<Vec<ChatLine>, ProviderError>)> {
+        self.take_history_load()
+    }
+
     fn latest_messages(&self, conversation_id: &str) -> Result<Vec<ChatLine>, ProviderError> {
         if let Some(live) = &self.live_page_fetch {
             let lines = live
                 .transport
                 .latest_messages(&live.runtime, conversation_id)?;
-            if let Some(arrival) = lines.last().and_then(|line| line.id.parse().ok()) {
-                self.last_arrival_ms
-                    .lock()
-                    .expect("Personal-Gelesen")
-                    .insert(conversation_id.to_owned(), arrival);
-            }
+            history::note_newest_arrival(&self.last_arrival_ms, conversation_id, &lines);
             return Ok(lines);
         }
         self.messages
@@ -953,18 +971,20 @@ impl ChatProvider for TeamsPersonalLibraryChat {
         Ok(())
     }
 
+    fn begin_chat_action(&mut self, action: ChatAction) -> Option<ChatActionTicket> {
+        self.begin_action(action)
+    }
+
+    fn take_finished_chat_actions(&mut self) -> Vec<FinishedChatAction> {
+        self.finished_actions.take()
+    }
+
     fn mark_read(&mut self, conversation_id: &str) -> Result<(), ProviderError> {
         // Without a live page there is nothing to write to; the Hub treats this as gated.
         let Some(live) = &self.live_page_fetch else {
             return Err(ProviderError::unsupported("mark_read"));
         };
-        let last_arrival_ms = self
-            .last_arrival_ms
-            .lock()
-            .expect("Personal-Gelesen")
-            .get(conversation_id)
-            .copied()
-            .unwrap_or(0);
+        let last_arrival_ms = self.last_arrival_of(conversation_id);
         live.transport
             .mark_read(&live.runtime, conversation_id, last_arrival_ms)
     }

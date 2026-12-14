@@ -6,10 +6,10 @@
 
 **Touches:** `crates/xbabel-teams/src/personal_chat.rs`, `crates/xbabel-teams/src/personal_chat/actions.rs` (new), `crates/xbabel-teams/tests/`
 
-**Status:** claimed
+**Status:** done
 
-- [ ] **Teams Personal Provider** (`xbabel-teams`): against a recorded consumer post answer, a started send finishes with the server message id.
-- [ ] **Teams Personal Provider**: mark read and every other action Personal supports today start without blocking the caller; an action Personal does not support finishes at once with today's unsupported error.
-- [ ] **Teams Personal Provider**: the background latest-messages load starts without blocking, then yields the same lines `latest_messages` returns today.
-- [ ] `personal_chat.rs` stays under the 1200-line ceiling; the new code lives in `personal_chat/actions.rs`.
-- [ ] `./scripts/check-agent-guardrails.sh` and `./scripts/quality-gate.sh` are green.
+- [x] **Teams Personal Provider** (`xbabel-teams`): against a recorded consumer post answer, a started send finishes with the server message id.
+- [x] **Teams Personal Provider**: mark read and every other action Personal supports today start without blocking the caller; an action Personal does not support finishes at once with today's unsupported error.
+- [x] **Teams Personal Provider**: the background latest-messages load starts without blocking, then yields the same lines `latest_messages` returns today.
+- [x] `personal_chat.rs` stays under the 1200-line ceiling; the new code lives in `personal_chat/actions.rs`.
+- [x] `./scripts/check-agent-guardrails.sh` and `./scripts/quality-gate.sh` are green.
