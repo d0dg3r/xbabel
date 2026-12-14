@@ -166,6 +166,7 @@ impl HubController {
             }
             Ok(_) => {
                 self.pending_sends.sends.remove(at);
+                self.note_read_receipts_stale(&conversation_id);
             }
             Err(_) => {
                 let send = &mut self.pending_sends.sends[at];

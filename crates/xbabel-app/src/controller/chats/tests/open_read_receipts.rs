@@ -107,6 +107,9 @@ struct BackgroundReceipts {
     counting: CountingReceipts,
     begins: Rc<Cell<u32>>,
     finished: RefCell<Vec<FinishedReceipts>>,
+    /// Every started action finishes at once without a server id, as a wrapped send does.
+    last_ticket: u64,
+    finished_actions: Vec<xbabel_core::FinishedChatAction>,
 }
 
 impl ChatProvider for BackgroundReceipts {
@@ -153,6 +156,23 @@ impl ChatProvider for BackgroundReceipts {
     fn mark_read(&mut self, _: &str) -> Result<(), ProviderError> {
         Ok(())
     }
+
+    fn begin_chat_action(
+        &mut self,
+        _: xbabel_core::ChatAction,
+    ) -> Option<xbabel_core::ChatActionTicket> {
+        self.last_ticket += 1;
+        let ticket = xbabel_core::ChatActionTicket(self.last_ticket);
+        self.finished_actions.push(xbabel_core::FinishedChatAction {
+            ticket,
+            result: Ok(xbabel_core::ChatActionOutcome::Done),
+        });
+        Some(ticket)
+    }
+
+    fn take_finished_chat_actions(&mut self) -> Vec<xbabel_core::FinishedChatAction> {
+        std::mem::take(&mut self.finished_actions)
+    }
 }
 
 /// A **Hub** with Ada's **Conversation** open on a background-loading provider, and its counters.
@@ -164,6 +184,8 @@ fn open_on_background_receipts() -> (HubController, Rc<Cell<u32>>, Rc<Cell<u32>>
             counting: counting_receipts(&org, &reads),
             begins: Rc::clone(&begins),
             finished: RefCell::new(Vec::new()),
+            last_ticket: 0,
+            finished_actions: Vec::new(),
         }));
     });
     hub.open_conversation(ADA).expect("open");
@@ -214,11 +236,12 @@ fn a_new_message_in_the_open_conversation_starts_one_new_receipt_load() {
 }
 
 #[test]
-fn a_send_in_the_open_conversation_starts_one_new_receipt_load() {
+fn a_send_confirmed_without_a_server_id_starts_one_new_receipt_load() {
     let (mut hub, _reads, begins) = open_on_background_receipts();
     hub.poll_open_read_receipts();
     hub.poll_open_read_receipts();
     hub.send_conversation_text(ADA, "seen?").expect("send");
+    hub.poll_chat_actions();
 
     for _ in 0..3 {
         hub.poll_open_read_receipts();
