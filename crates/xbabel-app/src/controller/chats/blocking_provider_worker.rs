@@ -8,7 +8,8 @@ use std::collections::{HashMap, VecDeque};
 use std::sync::mpsc;
 use std::sync::{Arc, Condvar, Mutex, MutexGuard};
 use xbabel_core::{
-    AccountId, ChatLine, ChatProvider, ConversationSummary, ProviderError, SessionHealth,
+    AccountId, ChatAction, ChatActionOutcome, ChatActionTicket, ChatLine, ChatProvider,
+    ConversationSummary, FinishedChatAction, ProviderError, SessionHealth,
 };
 
 /// A blocking **Provider** that may move to its own OS worker.
@@ -23,14 +24,18 @@ enum Job {
     RefreshInbox,
     /// The latest messages of one **Conversation**, asked by a background load.
     LatestMessages(String),
+    /// One started chat action of the action pair.
+    Action(ChatActionTicket, ChatAction),
     /// A call the UI side still waits for (send, mark read, stream open) until it moves to the
     /// action pair.
     Call(WaitedCall),
 }
 
-/// The jobs waiting for the worker. Reads run in the order they were asked.
+/// The jobs waiting for the worker. Actions go ahead of reads; each kind runs in the order it
+/// was asked, so sends to one **Conversation** keep their order.
 #[derive(Default)]
 struct Queue {
+    actions: VecDeque<Job>,
     reads: VecDeque<Job>,
     closed: bool,
 }
@@ -53,6 +58,7 @@ struct LastResults {
     /// Background loads of latest messages queued and not finished, per **Conversation**.
     latest_running: Vec<String>,
     latest_finished: VecDeque<(String, Result<Vec<ChatLine>, ProviderError>)>,
+    finished_actions: Vec<FinishedChatAction>,
 }
 
 struct Shared {
@@ -75,8 +81,18 @@ impl Shared {
     }
 
     fn push(&self, job: Job) {
-        self.queue().reads.push_back(job);
+        let mut queue = self.queue();
+        match job {
+            Job::Action(..) => queue.actions.push_back(job),
+            _ => queue.reads.push_back(job),
+        }
+        drop(queue);
         self.queued.notify_one();
+    }
+
+    /// The one place a finished chat action becomes visible to the **Hub**.
+    fn publish(&self, finished: FinishedChatAction) {
+        self.last().finished_actions.push(finished);
     }
 
     /// Blocks the worker until a job waits; `None` once the wrapper is gone.
@@ -85,6 +101,9 @@ impl Shared {
         loop {
             if queue.closed {
                 return None;
+            }
+            if let Some(job) = queue.actions.pop_front() {
+                return Some(job);
             }
             if let Some(job) = queue.reads.pop_front() {
                 return Some(job);
@@ -117,6 +136,7 @@ impl BlockingProviderReads {
 pub(crate) struct BlockingProviderWorker {
     account_id: AccountId,
     shared: Arc<Shared>,
+    last_ticket: u64,
 }
 
 impl BlockingProviderWorker {
@@ -138,7 +158,11 @@ impl BlockingProviderWorker {
                 account_id.0
             ));
         }
-        Self { account_id, shared }
+        Self {
+            account_id,
+            shared,
+            last_ticket: 0,
+        }
     }
 
     pub(crate) fn reads(&self) -> BlockingProviderReads {
@@ -181,9 +205,93 @@ fn run(mut provider: BlockingProvider, shared: &Shared) {
                 last.latest_running.retain(|id| id != &conversation_id);
                 last.latest_finished.push_back((conversation_id, loaded));
             }
+            Job::Action(ticket, action) => {
+                let result = run_action(provider.as_mut(), action);
+                shared.publish(FinishedChatAction { ticket, result });
+            }
             Job::Call(call) => call(provider.as_mut()),
         }
     }
+}
+
+/// The blocking method that answers `action`. A blocking send returns no server message id, so
+/// its send ends `Done`: the **Hub** keeps the confirmed line under its local id.
+fn run_action(
+    provider: &mut dyn ChatProvider,
+    action: ChatAction,
+) -> Result<ChatActionOutcome, ProviderError> {
+    use ChatAction as A;
+    match action {
+        A::SendText {
+            conversation_id,
+            text,
+        } => provider.send_text(&conversation_id, &text),
+        A::SendReply {
+            conversation_id,
+            text,
+            quoted_message_id,
+            quoted_preview,
+        } => provider.send_reply(&conversation_id, &text, &quoted_message_id, &quoted_preview),
+        A::SendMention {
+            conversation_id,
+            text,
+            mention_mri,
+            mention_name,
+        } => provider.send_mention(&conversation_id, &text, &mention_mri, &mention_name),
+        A::MarkRead { conversation_id } => provider.mark_read(&conversation_id),
+        A::EditMessage {
+            conversation_id,
+            message_id,
+            text,
+        } => provider.edit_message(&conversation_id, &message_id, &text),
+        A::DeleteMessage {
+            conversation_id,
+            message_id,
+        } => provider.soft_delete_message(&conversation_id, &message_id),
+        A::UndoDeleteMessage {
+            conversation_id,
+            message_id,
+        } => provider.undo_delete_message(&conversation_id, &message_id),
+        A::AddReaction {
+            conversation_id,
+            message_id,
+            reaction,
+        } => provider.add_reaction(&conversation_id, &message_id, &reaction),
+        A::RemoveReaction {
+            conversation_id,
+            message_id,
+            reaction,
+        } => provider.remove_reaction(&conversation_id, &message_id, &reaction),
+        A::SendGif {
+            conversation_id,
+            gif_url,
+            title,
+        } => provider.send_gif(&conversation_id, &gif_url, &title),
+        A::InvokeCardAction {
+            conversation_id,
+            message_id,
+            action_name,
+            action_value_json,
+        } => provider.invoke_card_action(
+            &conversation_id,
+            &message_id,
+            &action_name,
+            &action_value_json,
+        ),
+        A::CreateScheduledMessage {
+            conversation_or_channel_id,
+            text,
+            send_at_epoch_secs,
+        } => {
+            return provider
+                .create_scheduled_message(&conversation_or_channel_id, &text, send_at_epoch_secs)
+                .map(ChatActionOutcome::Scheduled);
+        }
+        A::CancelScheduledMessage {
+            scheduled_message_id,
+        } => provider.cancel_scheduled_message(&scheduled_message_id),
+    }
+    .map(|()| ChatActionOutcome::Done)
 }
 
 fn refresh_inbox(provider: &dyn ChatProvider, shared: &Shared) {
@@ -282,6 +390,17 @@ impl ChatProvider for BlockingProviderWorker {
         &self,
     ) -> Option<(String, Result<Vec<ChatLine>, ProviderError>)> {
         self.shared.last().latest_finished.pop_front()
+    }
+
+    fn begin_chat_action(&mut self, action: ChatAction) -> Option<ChatActionTicket> {
+        self.last_ticket += 1;
+        let ticket = ChatActionTicket(self.last_ticket);
+        self.shared.push(Job::Action(ticket, action));
+        Some(ticket)
+    }
+
+    fn take_finished_chat_actions(&mut self) -> Vec<FinishedChatAction> {
+        std::mem::take(&mut self.shared.last().finished_actions)
     }
 
     fn open_stream(&self, conversation_id: &str) -> Result<Vec<ChatLine>, ProviderError> {

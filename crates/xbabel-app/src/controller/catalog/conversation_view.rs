@@ -73,6 +73,22 @@ impl HubController {
         }
     }
 
+    /// Retry on a not-sent **PendingMessage**.
+    pub fn chats_pending_retry_label(&self) -> &'static str {
+        match self.interface_language {
+            InterfaceLanguage::German => "Erneut senden",
+            InterfaceLanguage::English => "Send again",
+        }
+    }
+
+    /// Discard on a not-sent **PendingMessage**.
+    pub fn chats_pending_discard_label(&self) -> &'static str {
+        match self.interface_language {
+            InterfaceLanguage::German => "Verwerfen",
+            InterfaceLanguage::English => "Discard",
+        }
+    }
+
     /// The mark in the open stream while its latest messages load or after they failed.
     pub fn chats_history_mark_label(&self, mark: chats::HistoryMark) -> &'static str {
         match (self.interface_language, mark) {

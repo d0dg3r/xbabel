@@ -231,6 +231,46 @@ impl XbabelHubView {
             ))
     }
 
+    /// Retry and Discard under a not-sent **PendingMessage** of the **Call** chat.
+    fn render_cockpit_pending_controls(
+        &self,
+        line_id: &str,
+        champagne: Rgba,
+        cx: &mut Context<Self>,
+    ) -> AnyElement {
+        let retry_id = line_id.to_string();
+        let discard_id = line_id.to_string();
+        h_flex()
+            .gap_2()
+            .text_xs()
+            .text_color(champagne)
+            .child(
+                div()
+                    .id(SharedString::from(format!(
+                        "cockpit-pending-retry-{line_id}"
+                    )))
+                    .cursor_pointer()
+                    .on_click(cx.listener(move |this, _, _, cx| {
+                        this.hub.retry_pending_message(&retry_id);
+                        cx.notify();
+                    }))
+                    .child(self.hub.chats_pending_retry_label()),
+            )
+            .child(
+                div()
+                    .id(SharedString::from(format!(
+                        "cockpit-pending-discard-{line_id}"
+                    )))
+                    .cursor_pointer()
+                    .on_click(cx.listener(move |this, _, _, cx| {
+                        this.hub.discard_pending_message(&discard_id);
+                        cx.notify();
+                    }))
+                    .child(self.hub.chats_pending_discard_label()),
+            )
+            .into_any_element()
+    }
+
     fn render_cockpit_chat_body(
         &mut self,
         meta: surface::TypeFace,
@@ -333,6 +373,14 @@ impl XbabelHubView {
                     &line.body,
                 )
                 .unwrap_or_default();
+                let pending_mark = self
+                    .hub
+                    .pending_mark(&line.id)
+                    .map(|mark| Self::shell_text(meta, self.hub.chats_pending_mark_label(mark)));
+                let pending_controls = self
+                    .hub
+                    .pending_message_offers_retry(&line.id)
+                    .then(|| self.render_cockpit_pending_controls(&line.id, champagne, cx));
 
                 div()
                     .px_2()
@@ -353,6 +401,8 @@ impl XbabelHubView {
                             .child(name)
                     }))
                     .child(body)
+                    .children(pending_mark)
+                    .children(pending_controls)
                     .into_any_element()
             })
             .collect();
