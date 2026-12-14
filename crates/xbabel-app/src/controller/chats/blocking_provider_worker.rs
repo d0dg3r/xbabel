@@ -37,9 +37,13 @@ struct Queue {
 struct LastResults {
     /// `None` (unknown) until the first health check answers.
     health: Option<SessionHealth>,
-    /// `None` (loading) until the first **Conversation** list arrives.
+    /// `None` until the first **Conversation** list arrives.
     list: Option<Vec<ConversationSummary>>,
+    /// `true` once a list refresh answered, with rows or an error.
+    listed_once: bool,
     list_error: Option<String>,
+    /// Latest activity per **Conversation**, read with the last list.
+    activity: HashMap<String, i64>,
     latest: HashMap<String, Vec<ChatLine>>,
     inbox_running: bool,
     inbox_finished: Option<Result<Vec<ConversationSummary>, ProviderError>>,
@@ -100,9 +104,9 @@ impl BlockingProviderReads {
         self.0.last().health
     }
 
-    /// `true` until the first **Conversation** list arrives.
+    /// `true` until the first list refresh answers, with rows or an error.
     pub(crate) fn list_loading(&self) -> bool {
-        self.0.last().list.is_none()
+        !self.0.last().listed_once
     }
 }
 
@@ -180,11 +184,22 @@ fn refresh_inbox(provider: &dyn ChatProvider, shared: &Shared) {
     let health = provider.session_health();
     let listed = provider.conversation_list();
     let list_error = provider.conversation_list_error();
+    let activity: HashMap<String, i64> = listed
+        .iter()
+        .flatten()
+        .filter_map(|chat| {
+            provider
+                .latest_message_epoch_secs(&chat.id)
+                .map(|secs| (chat.id.clone(), secs))
+        })
+        .collect();
     let mut last = shared.last();
     last.health = Some(health);
     if let Ok(list) = &listed {
         last.list = Some(list.clone());
+        last.activity = activity;
     }
+    last.listed_once = true;
     last.list_error = list_error;
     last.inbox_running = false;
     last.inbox_finished = Some(listed);
@@ -207,6 +222,10 @@ impl ChatProvider for BlockingProviderWorker {
 
     fn conversation_list_error(&self) -> Option<String> {
         self.shared.last().list_error.clone()
+    }
+
+    fn latest_message_epoch_secs(&self, conversation_id: &str) -> Option<i64> {
+        self.shared.last().activity.get(conversation_id).copied()
     }
 
     fn begin_background_inbox_refresh(&self) -> bool {

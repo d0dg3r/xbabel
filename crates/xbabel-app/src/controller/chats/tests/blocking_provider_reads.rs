@@ -1,6 +1,7 @@
 //! The **Hub** reads Slack, Matrix, Nextcloud Talk and plugin **Account**s from their wrapper
 //! (ADR-0038): the tick never reaches their servers.
 
+use super::blocking_fake::{BlockingFake, Calls, Gate, wait_for};
 use super::*;
 use xbabel_core::SessionHealth;
 use xbabel_store::InMemorySecretStore;
@@ -64,4 +65,68 @@ fn teams_accounts_answer_health_without_a_worker() {
     hub.attach_org_library_chat(TeamsOrgLibraryChat::awaiting_listings(org.clone()));
 
     assert!(hub.chat_provider_health(&org).is_some());
+}
+
+fn slack() -> AccountId {
+    AccountId("slack-1".into())
+}
+
+fn hub_with_slack_account() -> HubController {
+    let config = HubConfig {
+        accounts: vec![AccountConfig {
+            id: slack(),
+            display_name: "Slack".into(),
+            provider: ProviderKind::Slack,
+            context: ContextKind::Work,
+        }],
+        ..HubConfig::default()
+    };
+    let store = SqliteHubStore::open_in_memory().expect("store");
+    HubController::boot(config, Box::new(store)).expect("boot")
+}
+
+#[test]
+fn a_wrapped_accounts_health_is_unknown_until_the_first_check_answers() {
+    let mut hub = hub_with_slack_account();
+    let gate = Gate::closed();
+    hub.attach_blocking_chat_provider(Box::new(BlockingFake::new(
+        &slack(),
+        gate.clone(),
+        Calls::default(),
+    )));
+    hub.refresh_live_inbox_at(12);
+    gate.wait_for_held_call();
+    assert_eq!(hub.chat_provider_health(&slack()), None);
+
+    gate.release();
+    let health = wait_for(|| {
+        hub.refresh_stream(12);
+        hub.chat_provider_health(&slack())
+    });
+    assert_eq!(health, Some(SessionHealth::Connected));
+}
+
+#[test]
+fn ticks_read_a_wrapped_account_from_its_worker_and_show_loading_until_its_first_list() {
+    let mut hub = hub_with_slack_account();
+    let calls = Calls::default();
+    let mut fake = BlockingFake::new(&slack(), Gate::open(), calls.clone());
+    fake.rows = vec![direct_summary(&slack(), "D1", ContextKind::Work, 1)];
+    hub.attach_blocking_chat_provider(Box::new(fake));
+
+    for _ in 0..3 {
+        hub.refresh_stream(12);
+    }
+    assert!(hub.visible_conversations().is_empty());
+    assert_eq!(hub.older_chats_label(), Some("Chats werden geladen…"));
+
+    hub.refresh_live_inbox_at(12);
+    let rows = wait_for(|| {
+        hub.refresh_stream(12);
+        let rows = hub.visible_conversations();
+        (!rows.is_empty()).then_some(rows.len())
+    });
+    assert_eq!(rows, Some(1));
+    assert_eq!(hub.older_chats_label(), None);
+    assert!(calls.none_on(std::thread::current().id()));
 }

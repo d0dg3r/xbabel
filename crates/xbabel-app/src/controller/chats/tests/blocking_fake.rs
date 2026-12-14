@@ -114,6 +114,8 @@ pub(super) struct BlockingFake {
     pub(super) calls: Calls,
     pub(super) health: SessionHealth,
     pub(super) rows: Vec<ConversationSummary>,
+    /// When set, the list fails with this message.
+    pub(super) list_fails: Option<&'static str>,
     pub(super) lines: Vec<ChatLine>,
 }
 
@@ -125,6 +127,7 @@ impl BlockingFake {
             calls,
             health: SessionHealth::Connected,
             rows: Vec::new(),
+            list_fails: None,
             lines: Vec::new(),
         }
     }
@@ -150,7 +153,18 @@ impl ChatProvider for BlockingFake {
     fn list_conversations(&self) -> Result<Vec<ConversationSummary>, ProviderError> {
         self.gate.pass();
         self.calls.note(&self.calls.list);
-        Ok(self.rows.clone())
+        match self.list_fails {
+            Some(message) => Err(ProviderError::new(message)),
+            None => Ok(self.rows.clone()),
+        }
+    }
+
+    /// Slack keeps the activity of its last list in memory; so does the fake.
+    fn latest_message_epoch_secs(&self, conversation_id: &str) -> Option<i64> {
+        self.rows
+            .iter()
+            .position(|row| row.id == conversation_id)
+            .map(|index| 1_000 + index as i64)
     }
 
     fn latest_messages(&self, _conversation_id: &str) -> Result<Vec<ChatLine>, ProviderError> {

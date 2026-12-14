@@ -90,3 +90,32 @@ fn dropping_the_wrapper_ends_the_worker_without_waiting_for_the_held_call() {
     gate.release();
     assert!(calls.wait_for_drop(), "the worker must end and drop the Provider");
 }
+
+#[test]
+fn a_failed_first_list_ends_the_loading_state() {
+    let mut fake = BlockingFake::new(&slack(), Gate::open(), Calls::default());
+    fake.list_fails = Some("invalid_auth");
+    let worker = BlockingProviderWorker::start(Box::new(fake));
+
+    assert!(worker.begin_background_inbox_refresh());
+    let taken = wait_for(|| worker.take_background_inbox_refresh()).expect("refresh");
+
+    assert_eq!(taken.expect_err("fails").message, "invalid_auth");
+    assert!(!worker.reads().list_loading());
+}
+
+#[test]
+fn the_activity_of_the_last_list_answers_without_the_provider() {
+    let mut fake = BlockingFake::new(&slack(), Gate::open(), Calls::default());
+    fake.rows = vec![
+        direct_summary(&slack(), "D1", ContextKind::Work, 0),
+        direct_summary(&slack(), "D2", ContextKind::Work, 0),
+    ];
+    let worker = BlockingProviderWorker::start(Box::new(fake));
+    assert_eq!(worker.latest_message_epoch_secs("D2"), None);
+
+    assert!(worker.begin_background_inbox_refresh());
+    let _ = wait_for(|| worker.take_background_inbox_refresh());
+
+    assert_eq!(worker.latest_message_epoch_secs("D2"), Some(1_001));
+}

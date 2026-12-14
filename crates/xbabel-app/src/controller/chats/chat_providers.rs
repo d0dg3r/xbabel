@@ -243,6 +243,13 @@ impl HubController {
         self.blocking_chat_reads.insert(account_id, reads);
     }
 
+    /// A wrapped, enabled **Account** has not brought its first **Conversation** list yet.
+    pub(super) fn first_chat_list_loading(&self) -> bool {
+        self.blocking_chat_reads
+            .iter()
+            .any(|(account_id, reads)| !self.chat_account_disabled(account_id) && reads.list_loading())
+    }
+
     /// `None` without a chat **Provider**, and while a wrapped **Account**'s health is unknown.
     #[allow(dead_code)]
     pub fn chat_provider_health(&self, account_id: &AccountId) -> Option<SessionHealth> {
