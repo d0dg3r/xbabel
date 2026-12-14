@@ -181,7 +181,7 @@ fn muted_conversation_growth_raises_no_sound() {
 }
 
 #[test]
-fn rejected_send_sets_the_chat_error_and_keeps_the_line_unsent() {
+fn rejected_org_send_stays_in_the_conversation_marked_not_sent() {
     let (mut hub, org) = hub_with_org_call_and_chats();
     hub.attach_org_library_chat(
         TeamsOrgLibraryChat::connected(
@@ -200,20 +200,32 @@ fn rejected_send_sets_the_chat_error_and_keeps_the_line_unsent() {
                 direct_participant_id: None,
             }],
         )
+        .with_conversation_messages("19:ada_me@unq.gbl.spaces", Vec::new(), 0)
         .with_send_error("post failed"),
     );
     hub.refresh_live_inbox();
     hub.note_live_session(org, 9222);
+    hub.open_conversation("19:ada_me@unq.gbl.spaces")
+        .expect("open");
     let draft = "ping an gb";
-    let err = hub
-        .send_conversation_text("19:ada_me@unq.gbl.spaces", draft)
-        .expect_err("rejected send");
-    assert_eq!(err.message, "post failed");
-    assert_eq!(hub.chat_error(), Some("post failed"));
-    assert!(
-        hub.open_thread()
-            .is_none_or(|thread| thread.lines.iter().all(|line| line.body != draft)),
-        "a rejected send must leave {draft:?} out of the transcript"
+    hub.send_conversation_text("19:ada_me@unq.gbl.spaces", draft)
+        .expect("the send starts through the action pair");
+
+    hub.poll_chat_actions();
+
+    let shown: Vec<_> = hub
+        .prepared_stream()
+        .expect("open stream")
+        .messages
+        .into_iter()
+        .map(|message| (message.body, message.pending))
+        .collect();
+    assert_eq!(
+        shown,
+        vec![(
+            draft.to_string(),
+            Some(crate::controller::chats::PendingMark::NotSent)
+        )]
     );
 }
 

@@ -316,6 +316,7 @@ fn hub_remembers_scheduled_message_from_chatsvc_without_send_clock() {
     assert_eq!(hub.scheduled_messages(), &[message]);
     hub.cancel_scheduled_message(&AccountId("teams-org".into()), "d/1")
         .expect("cancel goes through ChatProvider after chatsvc remember");
+    hub.poll_chat_actions();
     assert!(hub.scheduled_messages().is_empty());
 }
 
@@ -762,7 +763,7 @@ fn mute_toggle_switches_both_directions_and_reflects_server_forced_mute() {
 }
 
 #[test]
-fn org_library_provider_error_leaves_cache_and_sets_hub_error() {
+fn org_library_send_failure_leaves_cache_and_marks_the_message_not_sent() {
     use xbabel_core::{ChatLine, ConversationKind, ConversationSummary};
     use xbabel_teams::org_chat::TeamsOrgLibraryChat;
 
@@ -848,11 +849,17 @@ fn org_library_provider_error_leaves_cache_and_sets_hub_error() {
         .with_send_error("chatsvc send down"),
     );
 
-    let err = hub
-        .send_conversation_text("19:ada_me@unq.gbl.spaces", "ping")
-        .unwrap_err();
-    assert_eq!(err.message, "chatsvc send down");
-    assert_eq!(hub.chat_error(), Some("chatsvc send down"));
+    hub.send_conversation_text("19:ada_me@unq.gbl.spaces", "ping")
+        .expect("the send starts through the action pair");
+    hub.poll_chat_actions();
+    assert_eq!(
+        hub.prepared_stream()
+            .expect("open stream")
+            .messages
+            .last()
+            .map(|message| (message.body.as_str(), message.pending)),
+        Some(("ping", Some(crate::controller::chats::PendingMark::NotSent)))
+    );
     assert_eq!(hub.visible_conversations()[0].title, "Ada Lovelace");
     assert_eq!(
         hub.open_thread().unwrap().lines[0].body,

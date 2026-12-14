@@ -271,11 +271,18 @@ fn library_chatsvc_and_calling_errors_surface_in_hub_without_page_bridge_fallbac
     hub.open_conversation("19:ada_me@unq.gbl.spaces")
         .expect("open");
 
-    let send_err = hub
-        .send_conversation_text("19:ada_me@unq.gbl.spaces", "ping")
-        .unwrap_err();
-    assert_eq!(send_err.message, "chatsvc send down");
-    assert_eq!(hub.chat_error(), Some("chatsvc send down"));
+    hub.send_conversation_text("19:ada_me@unq.gbl.spaces", "ping")
+        .expect("the send starts through the action pair");
+    hub.poll_chat_actions();
+    assert!(
+        hub.prepared_stream()
+            .expect("open stream")
+            .messages
+            .iter()
+            .any(|message| message.body == "ping"
+                && message.pending == Some(crate::controller::chats::PendingMark::NotSent)),
+        "a chatsvc send failure shows on its message"
+    );
 
     let call_err = hub
         .place_call("19:ada_me@unq.gbl.spaces")
