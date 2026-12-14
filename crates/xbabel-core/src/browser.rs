@@ -55,26 +55,36 @@ pub fn stage_talk_partition_from_base_url(base_url: &str) -> String {
     format!("talk-{}", sanitize_partition_token(&host))
 }
 
-/// Resolves the Chromium profile partition for an embedded `MeetingStage` join.
+/// Resolves the Chromium profile partition for an embedded `MeetingStage` join. A partition
+/// belongs to one site (audit B2): only a Teams meeting on a Teams host shares the
+/// **Account**'s partition, and a Talk link uses the Talk **Account**'s partition only on its
+/// own host. No site partition starts with `teams`.
 pub fn meeting_stage_partition(
     account_id: &AccountId,
     context: ContextKind,
     link: &MeetingLink,
     talk_base_url: Option<&str>,
 ) -> String {
+    let host = host_from_http_url(&link.url).unwrap_or_else(|| "unknown".into());
+    let site = |prefix: &str| format!("{prefix}-{}", sanitize_partition_token(&host));
     match link.platform {
-        MeetingPlatform::NextcloudTalk => {
-            if let Some(base) = talk_base_url.filter(|url| !url.trim().is_empty()) {
-                stage_talk_partition_from_base_url(base)
-            } else {
-                stage_talk_partition_from_base_url(&link.url)
-            }
+        MeetingPlatform::Teams
+            if crate::detect_meeting_platform(&link.url) == Some(MeetingPlatform::Teams) =>
+        {
+            stage_partition_name(account_id, context)
         }
-        MeetingPlatform::BigBlueButton => {
-            let host = host_from_http_url(&link.url).unwrap_or_else(|| "unknown".into());
-            format!("bbb-{}", sanitize_partition_token(&host))
-        }
-        _ => stage_partition_name(account_id, context),
+        MeetingPlatform::NextcloudTalk => match talk_base_url
+            .filter(|url| !url.trim().is_empty())
+            .filter(|url| host_from_http_url(url).as_deref() == Some(host.as_str()))
+        {
+            Some(base) => stage_talk_partition_from_base_url(base),
+            None => site("talk"),
+        },
+        MeetingPlatform::BigBlueButton => site("bbb"),
+        MeetingPlatform::Jitsi => site("jitsi"),
+        MeetingPlatform::GoogleMeet => site("meet"),
+        MeetingPlatform::Zoom => site("zoom"),
+        _ => site("web"),
     }
 }
 
@@ -98,7 +108,7 @@ mod tests {
     }
 
     #[test]
-    fn talk_meeting_partition_prefers_configured_base_url_over_join_host() {
+    fn talk_meeting_partition_keeps_a_foreign_join_host_out_of_the_talk_login() {
         let partition = meeting_stage_partition(
             &AccountId("talk-1".into()),
             ContextKind::Work,
@@ -108,7 +118,8 @@ mod tests {
             },
             Some("https://cloud.work.lan/nextcloud"),
         );
-        assert_eq!(partition, "talk-cloud-work-lan");
+        // Audit B2: another host never gets the configured Talk Account's login.
+        assert_eq!(partition, "talk-proxy-example-org");
     }
 
     #[test]

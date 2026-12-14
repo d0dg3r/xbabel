@@ -7,7 +7,7 @@ use std::time::Duration;
 
 use xbabel_core::{
     AccountId, ChromiumProfileLock, ContextKind, ManagedProcess, MeetingLink, MeetingPlatform,
-    OsProcessSpawner, ProcessCommand, ProcessSpawner, ProviderError,
+    OsProcessSpawner, ProcessCommand, ProcessSpawner, ProviderError, detect_meeting_platform,
 };
 
 use crate::cdp::{cdp_navigate, cdp_toggle_mute, wait_for_page_target};
@@ -18,6 +18,21 @@ pub use xbabel_core::{
     meeting_stage_partition, stage_partition_name, stage_profile_dir,
     stage_profile_dir_for_partition,
 };
+
+/// Message when a meeting link is not `https://` (audit B2).
+pub const NOT_HTTPS: &str = "Meeting-Links öffnen sich nur über https";
+
+/// Message when the running Teams page would be borrowed for a link that is no Teams meeting.
+pub const NOT_A_TEAMS_MEETING: &str = "Nur ein Teams-Meeting öffnet sich in der Teams-Session";
+
+/// Refuses a meeting link that is not `https://` before any lock or spawn.
+fn require_https(link: &MeetingLink) -> Result<(), ProviderError> {
+    if link.url.trim().to_ascii_lowercase().starts_with("https://") {
+        Ok(())
+    } else {
+        Err(ProviderError::new(NOT_HTTPS))
+    }
+}
 
 /// Chromium `--app` argv for a MeetingStage. Spawn goes through `ProcessSpawner`.
 pub fn stage_chromium_command(
@@ -201,6 +216,7 @@ impl MeetingStageController for ChromiumStageController {
         link: &MeetingLink,
         talk_base_url: Option<&str>,
     ) -> Result<(), ProviderError> {
+        require_https(link)?;
         let partition = meeting_stage_partition(account_id, context, link, talk_base_url);
         let profile_dir = stage_profile_dir_for_partition(&self.profiles_root, &partition);
         self.open_with_partition(partition, profile_dir, link)
@@ -217,6 +233,10 @@ impl MeetingStageController for ChromiumStageController {
             return Err(ProviderError::new(
                 "SIP-Anrufe öffnen sich noch nicht im Meeting-Fenster",
             ));
+        }
+        require_https(link)?;
+        if detect_meeting_platform(&link.url) != Some(MeetingPlatform::Teams) {
+            return Err(ProviderError::new(NOT_A_TEAMS_MEETING));
         }
         self.navigate_page(devtools, &link.url)?;
         self.kill_running();

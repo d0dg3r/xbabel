@@ -197,3 +197,40 @@ fn english_shell_shows_a_missing_teams_chat_history_in_plain_words() {
         "The chat history cannot load without a connection to Teams."
     );
 }
+
+#[test]
+fn english_shell_shows_the_stage_refusals_for_http_and_foreign_borrows() {
+    use xbabel_stage::MeetingStageController;
+    let dir = tempfile::tempdir().expect("tempdir");
+    let mut stage = xbabel_stage::chromium::ChromiumStageController::new(dir.path().to_path_buf());
+    let http = stage
+        .open_stage_in_context(
+            &AccountId("stage:work".into()),
+            ContextKind::Work,
+            &xbabel_core::MeetingLink {
+                platform: xbabel_core::MeetingPlatform::Jitsi,
+                url: "http://meet.jit.si/room".into(),
+            },
+            None,
+        )
+        .expect_err("http");
+    assert_eq!(
+        english_hub().settings_shown_message(&http.message),
+        "Meeting links open only over https"
+    );
+    let foreign = stage
+        .show_borrowed_session(
+            &AccountId("teams:org:1".into()),
+            ContextKind::Work,
+            &xbabel_core::MeetingLink {
+                platform: xbabel_core::MeetingPlatform::Jitsi,
+                url: "https://meet.jit.si/room".into(),
+            },
+            9222,
+        )
+        .expect_err("foreign");
+    assert_eq!(
+        english_hub().settings_shown_message(&foreign.message),
+        "Only a Teams meeting opens in the Teams session"
+    );
+}

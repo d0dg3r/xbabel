@@ -73,6 +73,7 @@ Current specs:
 - [Hub Store Resilience](hub-store-resilience/spec.md)
 - [Local Attack Surface](local-attack-surface/spec.md)
 - [CDP over a Pipe](cdp-pipe/spec.md)
+- [MeetingStage Isolation](meeting-stage-isolation/spec.md)
 - [Call End and Signaling](call-end-and-signaling/spec.md) (`ready-for-agent`)
 
 See [docs/agents/issue-tracker.md](../agents/issue-tracker.md) for status conventions.

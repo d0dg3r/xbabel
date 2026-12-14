@@ -890,6 +890,12 @@ impl HubController {
         {
             return Some(self.settings_stage_profile_dir_failed(name, error));
         }
+        if message == "Meeting-Links öffnen sich nur über https" {
+            return Some(self.settings_stage_link_not_https());
+        }
+        if message == "Nur ein Teams-Meeting öffnet sich in der Teams-Session" {
+            return Some(self.settings_stage_borrow_not_teams());
+        }
         if message == "SIP-Anrufe öffnen sich noch nicht im Meeting-Fenster" {
             return Some(self.settings_stage_native_call_unsupported());
         }

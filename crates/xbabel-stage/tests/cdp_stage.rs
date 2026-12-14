@@ -288,3 +288,151 @@ fn chromium_stage_spawn_failure_surfaces_error() {
         .expect_err("spawn must fail");
     assert!(err.to_string().contains("Stage spawn failed"));
 }
+
+fn link(platform: MeetingPlatform, url: &str) -> MeetingLink {
+    MeetingLink {
+        platform,
+        url: url.into(),
+    }
+}
+
+#[test]
+fn foreign_meeting_links_on_a_teams_account_get_their_own_site_partition() {
+    let teams = AccountId("teams:org:contoso".into());
+    for (platform, url, partition) in [
+        (
+            MeetingPlatform::Jitsi,
+            "https://meet.jit.si/room",
+            "jitsi-meet-jit-si",
+        ),
+        (
+            MeetingPlatform::GoogleMeet,
+            "https://meet.google.com/abc-defg-hij",
+            "meet-meet-google-com",
+        ),
+        (
+            MeetingPlatform::Zoom,
+            "https://us05web.zoom.us/j/123",
+            "zoom-us05web-zoom-us",
+        ),
+        (
+            MeetingPlatform::Teams,
+            "https://teams.evil.example/l/meetup-join/x",
+            "web-teams-evil-example",
+        ),
+        (
+            MeetingPlatform::Teams,
+            "https://teams.microsoft.com/l/meetup-join/19%3a",
+            "teams-org-contoso",
+        ),
+    ] {
+        assert_eq!(
+            meeting_stage_partition(&teams, ContextKind::Work, &link(platform, url), None),
+            partition,
+            "{url}"
+        );
+    }
+}
+
+#[test]
+fn a_talk_link_from_another_host_does_not_get_the_talk_accounts_partition() {
+    let talk = AccountId("talk-1".into());
+    let foreign = link(
+        MeetingPlatform::NextcloudTalk,
+        "https://evil.example/apps/spreed/?call=x",
+    );
+    assert_eq!(
+        meeting_stage_partition(
+            &talk,
+            ContextKind::Work,
+            &foreign,
+            Some("https://cloud.work.lan/nextcloud")
+        ),
+        "talk-evil-example"
+    );
+    let own = link(
+        MeetingPlatform::NextcloudTalk,
+        "https://cloud.work.lan/apps/spreed/?call=x",
+    );
+    assert_eq!(
+        meeting_stage_partition(
+            &talk,
+            ContextKind::Work,
+            &own,
+            Some("https://cloud.work.lan/nextcloud")
+        ),
+        "talk-cloud-work-lan"
+    );
+}
+
+fn recording_stage() -> (
+    tempfile::TempDir,
+    xbabel_core::RecordingProcessSpawner,
+    xbabel_stage::chromium::ChromiumStageController,
+) {
+    let dir = tempfile::tempdir().expect("profile dir");
+    let spawn = xbabel_core::RecordingProcessSpawner::with_binary("chromium-test");
+    let stage = xbabel_stage::chromium::ChromiumStageController::with_runtime(
+        dir.path().to_path_buf(),
+        std::sync::Arc::new(std::sync::Mutex::new(
+            xbabel_core::ChromiumProfileLock::default(),
+        )),
+        Box::new(spawn.clone()),
+    );
+    (dir, spawn, stage)
+}
+
+#[test]
+fn the_meeting_stage_refuses_a_plain_http_link_and_starts_no_browser() {
+    use xbabel_stage::MeetingStageController;
+    let (_dir, spawn, mut stage) = recording_stage();
+    let err = stage
+        .open_stage_in_context(
+            &AccountId("stage:work".into()),
+            ContextKind::Work,
+            &link(MeetingPlatform::Jitsi, "http://meet.jit.si/room"),
+            None,
+        )
+        .expect_err("http refused");
+    assert_eq!(err.message, xbabel_stage::chromium::NOT_HTTPS);
+    assert!(spawn.commands().is_empty());
+}
+
+#[test]
+fn the_meeting_stage_borrows_the_teams_page_only_for_a_teams_meeting_link() {
+    use xbabel_stage::MeetingStageController;
+    let (_dir, spawn, mut stage) = recording_stage();
+    let teams = AccountId("teams:org:contoso".into());
+    for url in [
+        "https://meet.jit.si/room",
+        "https://teams.evil.example/l/meetup-join/x",
+    ] {
+        let platform = if url.contains("jit.si") {
+            MeetingPlatform::Jitsi
+        } else {
+            MeetingPlatform::Teams
+        };
+        // DevtoolsId 0 is never reserved: a navigate attempt would fail with another message.
+        let err = stage
+            .show_borrowed_session(&teams, ContextKind::Work, &link(platform, url), 0)
+            .expect_err("foreign borrow refused");
+        assert_eq!(
+            err.message,
+            xbabel_stage::chromium::NOT_A_TEAMS_MEETING,
+            "{url}"
+        );
+    }
+    let err = stage
+        .show_borrowed_session(
+            &teams,
+            ContextKind::Work,
+            &link(
+                MeetingPlatform::Teams,
+                "http://teams.microsoft.com/l/meetup-join/x",
+            ),
+            0,
+        )
+        .expect_err("http borrow refused");
+    assert_eq!(err.message, xbabel_stage::chromium::NOT_HTTPS);
+    assert!(spawn.commands().is_empty());
+}
