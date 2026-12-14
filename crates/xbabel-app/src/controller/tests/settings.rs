@@ -37,16 +37,16 @@ fn set_babelfish_ollama_base_url_persists() {
         Box::new(InMemorySecretStore::default()),
     )
     .expect("boot");
-    hub.set_babelfish_ollama_base_url("http://ollama.lan:11434/")
+    hub.set_babelfish_ollama_base_url("https://ollama.example.org:11434/")
         .expect("set url");
     assert_eq!(
         hub.config().babelfish.ollama_base_url,
-        "http://ollama.lan:11434"
+        "https://ollama.example.org:11434"
     );
     let reloaded = xbabel_store::load_config(&cfg_path).expect("reload");
     assert_eq!(
         reloaded.babelfish.ollama_base_url,
-        "http://ollama.lan:11434"
+        "https://ollama.example.org:11434"
     );
 }
 
@@ -196,4 +196,24 @@ fn english_card_of_every_calendar_is_headed_all_calendars() {
         hub.settings_field_label(SettingsField::AccountRemove),
         "All calendars"
     );
+}
+
+#[test]
+fn the_ollama_url_takes_plain_http_only_on_this_machine() {
+    let store = SqliteHubStore::open_in_memory().expect("store");
+    let mut hub = HubController::boot(HubConfig::default(), Box::new(store)).expect("boot");
+    hub.resolve_interface_language("en");
+    let before = hub.config().babelfish.ollama_base_url.clone();
+    let err = hub
+        .set_babelfish_ollama_base_url("http://ollama.lan:11434")
+        .expect_err("plain http to another machine");
+    assert_eq!(
+        err.to_string(),
+        "The local LLM takes plain http only on this computer; use https for another host"
+    );
+    assert_eq!(hub.config().babelfish.ollama_base_url, before);
+    hub.set_babelfish_ollama_base_url("http://127.0.0.1:11434")
+        .expect("loopback");
+    hub.set_babelfish_ollama_base_url("https://llm.example.org")
+        .expect("https");
 }

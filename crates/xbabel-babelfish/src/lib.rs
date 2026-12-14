@@ -54,6 +54,10 @@ impl BabelfishLlm for FakeBabelfishLlm {
     }
 }
 
+/// Refusal for an Ollama URL that is plain http to another machine (audit B8): whole
+/// **Conversation**s go there, so plain http stays on this computer.
+pub const OLLAMA_NOT_LOCAL: &str = "ollama: plain http only to this machine, or https";
+
 /// Live Ollama HTTP client (`/api/chat`). `base_url` is injectable for mock HTTP in CI.
 pub struct OllamaHttpLlm {
     base_url: String,
@@ -75,6 +79,9 @@ impl OllamaHttpLlm {
     }
 
     fn chat(&self, system: &str, user: &str) -> Result<String, BabelfishError> {
+        if !xbabel_core::web_credentials::may_carry_credentials(&self.base_url) {
+            return Err(BabelfishError::new(OLLAMA_NOT_LOCAL));
+        }
         let url = format!("{}/api/chat", self.base_url);
         let payload = json!({
             "model": self.model,
