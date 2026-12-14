@@ -266,11 +266,16 @@ impl HubController {
         }
     }
 
-    /// A wake from a chat **Provider**: take every finished action and background load now,
-    /// without waiting for the tick. `true` when a line of the **Hub** changed.
+    /// A wake from a chat **Provider**: take every finished action, background load and inbox
+    /// refresh now, without waiting for the tick. An inbox refresh applies at the local hour of
+    /// the last tick; before the first tick it waits for it. `true` when the **Hub** changed.
     pub(crate) fn take_chat_results(&mut self) -> bool {
         let actions = self.poll_chat_actions();
-        self.poll_open_history() || actions
+        let history = self.poll_open_history();
+        let inbox = self
+            .last_tick_local_hour
+            .is_some_and(|hour| self.apply_background_inbox_refresh(hour));
+        actions || history || inbox
     }
 
     /// Attaches a blocking **Provider** (Slack, Matrix, Nextcloud Talk, IPC plugin) behind its

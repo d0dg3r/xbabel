@@ -347,6 +347,9 @@ pub struct HubController {
     presence_choice_round: chats::PresenceChoiceRound,
     /// Local hour captured when the current Call started ringing.
     ringing_local_hour: Option<u8>,
+    /// Local hour of the last tick: a wake applies a finished inbox refresh at it, since the
+    /// controller does not read the wall clock.
+    last_tick_local_hour: Option<u8>,
     incoming_offer: Option<(AccountId, xbabel_core::IncomingCallOffer)>,
     live_ports: HashMap<AccountId, u16>,
     observed_health: HashMap<AccountId, SessionHealth>,
@@ -743,6 +746,7 @@ impl HubController {
             presence_choice: None,
             presence_choice_round: chats::PresenceChoiceRound::default(),
             ringing_local_hour: None,
+            last_tick_local_hour: None,
             incoming_offer: None,
             live_ports: HashMap::new(),
             observed_health: HashMap::new(),

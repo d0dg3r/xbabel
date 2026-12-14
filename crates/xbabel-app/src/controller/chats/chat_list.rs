@@ -657,6 +657,7 @@ impl HubController {
 
     /// The one-second tick refreshes the stream. It does not see a page number.
     pub fn refresh_stream(&mut self, local_hour: u8) -> bool {
+        self.last_tick_local_hour = Some(local_hour);
         let changed = self.apply_background_inbox_refresh(local_hour);
         self.log_status_error_change();
         changed

@@ -130,3 +130,22 @@ fn ticks_read_a_wrapped_account_from_its_worker_and_show_loading_until_its_first
     assert_eq!(hub.older_chats_label(), None);
     assert!(calls.none_on(std::thread::current().id()));
 }
+
+#[test]
+fn a_wake_applies_a_finished_list_refresh_without_waiting_for_the_tick() {
+    let mut hub = hub_with_slack_account();
+    let mut fake = BlockingFake::new(&slack(), Gate::open(), Calls::default());
+    fake.rows = vec![direct_summary(&slack(), "D1", ContextKind::Work, 1)];
+    hub.attach_blocking_chat_provider(Box::new(fake));
+    hub.refresh_stream(12);
+
+    hub.refresh_live_inbox_at(12);
+    let rows = wait_for(|| {
+        hub.apply_live_teams_event(LiveTeamsEvent::ChatResultReady {
+            account_id: slack(),
+        });
+        let rows = hub.visible_conversations();
+        (!rows.is_empty()).then_some(rows.len())
+    });
+    assert_eq!(rows, Some(1));
+}
