@@ -396,11 +396,14 @@ fn hub_open_channel_shows_the_stream_without_a_page_number() {
         team_id: None,
         image: None,
     });
-    hub.attach_chat_provider(Box::new(ChannelChat {
-        account_id: account.clone(),
-    }));
+    hub.attach_chat_provider(Box::new(super::instant_pair::InstantPair::new(
+        ChannelChat {
+            account_id: account.clone(),
+        },
+    )));
     hub.mark_session_teams_client(&account);
     hub.open_channel("ops").expect("open Channel");
+    hub.settle_open_history();
 
     let lines = hub
         .open_thread()

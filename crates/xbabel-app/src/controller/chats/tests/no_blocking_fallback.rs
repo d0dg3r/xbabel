@@ -148,7 +148,10 @@ fn a_send_the_provider_does_not_start_shows_as_not_sent_without_a_blocking_send(
 
     assert_eq!(
         (shown(&hub).pop(), blocking.borrow().contains(&"send_text")),
-        (Some(("ping".to_string(), Some(PendingMark::NotSent))), false)
+        (
+            Some(("ping".to_string(), Some(PendingMark::NotSent))),
+            false
+        )
     );
 }
 

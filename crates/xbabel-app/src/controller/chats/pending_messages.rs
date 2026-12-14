@@ -51,7 +51,12 @@ impl HubController {
 impl HubController {
     /// Start a send through the action pair and show it as a **PendingMessage**. A send the
     /// **Provider** does not start shows as not sent; nothing is sent on the caller.
-    pub(super) fn start_pending_send(&mut self, account_id: &AccountId, target_id: &str, text: &str) {
+    pub(super) fn start_pending_send(
+        &mut self,
+        account_id: &AccountId,
+        target_id: &str,
+        text: &str,
+    ) {
         let local_id = self.next_local_line_id();
         self.show_local_line(target_id, &local_id, text);
         self.pending_sends.sends.push(PendingSend {

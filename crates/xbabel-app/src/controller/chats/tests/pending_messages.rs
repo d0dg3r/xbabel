@@ -69,6 +69,8 @@ struct HoldingSends {
     conversations: Vec<ConversationSummary>,
     lines: Vec<ChatLine>,
     held: Rc<Held>,
+    /// The started background load, answered with `lines` on the next take.
+    loading: RefCell<Option<String>>,
 }
 
 impl ChatProvider for HoldingSends {
@@ -90,6 +92,18 @@ impl ChatProvider for HoldingSends {
 
     fn latest_messages(&self, _: &str) -> Result<Vec<ChatLine>, ProviderError> {
         Ok(self.lines.clone())
+    }
+
+    fn begin_background_latest_messages(&self, conversation_id: &str) -> bool {
+        *self.loading.borrow_mut() = Some(conversation_id.to_string());
+        true
+    }
+
+    fn take_background_latest_messages(
+        &self,
+    ) -> Option<(String, Result<Vec<ChatLine>, ProviderError>)> {
+        let id = self.loading.borrow_mut().take()?;
+        Some((id, Ok(self.lines.clone())))
     }
 
     fn send_text(&mut self, _: &str, _: &str) -> Result<(), ProviderError> {
@@ -136,9 +150,11 @@ fn hub_with_open_ada(lines: Vec<ChatLine>) -> (HubController, Rc<Held>) {
         conversations: vec![direct_summary(&org, ADA, ContextKind::Work, 0)],
         lines,
         held: Rc::clone(&held),
+        loading: RefCell::default(),
     }));
     hub.refresh_live_inbox();
     hub.open_conversation(ADA).expect("open");
+    hub.poll_open_history();
     (hub, held)
 }
 
@@ -371,6 +387,7 @@ fn call_with_holding_chat() -> (InCall, Rc<Held>) {
         account_id,
         lines: Vec::new(),
         held: Rc::clone(&held),
+        loading: RefCell::default(),
     }));
     (call, held)
 }

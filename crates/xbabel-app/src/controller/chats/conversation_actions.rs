@@ -478,7 +478,12 @@ impl HubController {
             action_name: action_name.to_string(),
             action_value_json: action_value_json.to_string(),
         };
-        self.start_open_action(target_id, action, AfterOpenAction::Keep, "invoke_card_action")
+        self.start_open_action(
+            target_id,
+            action,
+            AfterOpenAction::Keep,
+            "invoke_card_action",
+        )
     }
 
     /// Remember a chatsvc **ScheduledMessage** (Hub does not invent the send clock).

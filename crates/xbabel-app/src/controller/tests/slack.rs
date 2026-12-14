@@ -410,10 +410,11 @@ fn slack_open_conversation_loads_latest_page() {
             sender_name: None,
         }],
     );
-    hub.attach_chat_provider(Box::new(slack));
+    hub.attach_chat_provider(Box::new(super::instant_pair::InstantPair::new(slack)));
     hub.refresh_live_inbox();
 
     hub.open_conversation("D001").expect("open");
+    hub.settle_open_history();
     assert_eq!(hub.open_thread().unwrap().lines[0].body, "hello from slack");
 }
 
@@ -516,7 +517,7 @@ fn slack_send_text_appends_to_open_conversation() {
 }
 
 #[test]
-fn slack_send_failure_sets_chat_error_and_keeps_list() {
+fn slack_send_failure_shows_not_sent_and_keeps_list() {
     use xbabel_core::{ChatLine, ConversationKind, ConversationSummary, ProviderError};
     use xbabel_slack::FakeSlackChatProvider;
 
@@ -548,7 +549,7 @@ fn slack_send_failure_sets_chat_error_and_keeps_list() {
             sender_name: None,
         }],
     );
-    hub.attach_chat_provider(Box::new(slack));
+    hub.attach_chat_provider(Box::new(super::instant_pair::InstantPair::new(slack)));
     hub.refresh_live_inbox();
     hub.open_conversation("D001").expect("open");
     assert_eq!(hub.visible_conversations().len(), 1);
@@ -568,12 +569,11 @@ fn slack_send_failure_sets_chat_error_and_keeps_list() {
         direct_participant_id: None,
     }];
     failing.send_error = Some(ProviderError::new("slack send down"));
-    hub.attach_chat_provider(Box::new(failing));
-    let err = hub
-        .send_conversation_text("D001", "again")
-        .expect_err("fail");
-    assert_eq!(err.message, "slack send down");
+    hub.attach_chat_provider(Box::new(super::instant_pair::InstantPair::new(failing)));
+    hub.send_conversation_text("D001", "again")
+        .expect("send starts");
+    hub.poll_chat_actions();
+    let refused = hub.open_thread().unwrap().lines.last().unwrap().id.clone();
+    assert!(hub.pending_message_offers_retry(&refused));
     assert_eq!(hub.visible_conversations().len(), 1);
-    assert_eq!(hub.chat_error(), Some("slack send down"));
-    assert_eq!(hub.open_thread().unwrap().lines.len(), 1);
 }

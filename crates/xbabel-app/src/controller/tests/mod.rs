@@ -837,6 +837,7 @@ mod hub_2;
 mod hub_3;
 mod hub_4;
 mod hub_sync;
+pub(crate) mod instant_pair;
 mod invitation_answer;
 mod invitation_reply;
 mod invitation_settings;

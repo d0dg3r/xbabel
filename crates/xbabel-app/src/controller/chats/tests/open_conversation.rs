@@ -824,20 +824,24 @@ fn opening_a_personal_chat_shows_its_messages_when_org_has_the_same_id() {
                 1,
             ),
     );
-    hub.attach_personal_library_chat(
-        TeamsPersonalLibraryChat::connected(
-            personal.clone(),
-            vec![notes(&personal, ContextKind::Personal)],
-        )
-        .with_messages(
-            "48:notes",
-            vec![ChatLine::plain("m-personal", "Privat-Notiz")],
+    // A Personal snapshot loads nothing in the background; the test gives it the pair.
+    hub.attach_chat_provider(Box::new(
+        crate::controller::tests::instant_pair::InstantPair::new(
+            TeamsPersonalLibraryChat::connected(
+                personal.clone(),
+                vec![notes(&personal, ContextKind::Personal)],
+            )
+            .with_messages(
+                "48:notes",
+                vec![ChatLine::plain("m-personal", "Privat-Notiz")],
+            ),
         ),
-    );
+    ));
     hub.refresh_live_inbox();
 
     hub.open_account_conversation(&personal, "48:notes")
         .expect("open personal notes");
+    hub.settle_open_history();
 
     let bodies: Vec<&str> = hub
         .open_thread()

@@ -209,7 +209,7 @@ fn run(mut provider: BlockingProvider, shared: &Shared) {
 
 /// The blocking method that answers `action`. A blocking send returns no server message id, so
 /// its send ends `Done`: the **Hub** keeps the confirmed line under its local id.
-fn run_action(
+pub(crate) fn run_action(
     provider: &mut dyn ChatProvider,
     action: ChatAction,
 ) -> Result<ChatActionOutcome, ProviderError> {

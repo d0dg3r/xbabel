@@ -315,17 +315,18 @@ fn a_later_inbox_page_failure_shows_the_english_inbox_sentence_without_the_raw_t
     );
 }
 
-const RAW_SEND: &str = "chatsvc HTTP 403 for https://teams.microsoft.com/api/chatsvc/emea/v1/users/ME/conversations/19:ada@unq.gbl.spaces/messages";
+const RAW_ACTION: &str = "chatsvc HTTP 403 for https://teams.microsoft.com/api/chatsvc/emea/v1/users/ME/conversations/19:ada@unq.gbl.spaces/messages";
 const RAW_CALL: &str = "calling agent: mixer refused the offer (code 487, subcode 540200)";
 const ACTION_FAILED_DE: &str = "Das hat gerade nicht geklappt. Versuche es gleich noch einmal.";
 const ACTION_FAILED_EN: &str = "That did not work just now. Try again in a moment.";
 
-/// Lists one direct **Conversation**; sending into it fails with a raw **Provider** text.
-struct SendFailsChat {
+/// Lists one direct **Conversation**; every action on it fails with a raw **Provider** text.
+struct ActionFailsChat {
     account_id: AccountId,
+    failed: Vec<xbabel_core::FinishedChatAction>,
 }
 
-impl ChatProvider for SendFailsChat {
+impl ChatProvider for ActionFailsChat {
     fn account_id(&self) -> &AccountId {
         &self.account_id
     }
@@ -345,10 +346,24 @@ impl ChatProvider for SendFailsChat {
         Ok(Vec::new())
     }
     fn send_text(&mut self, _: &str, _: &str) -> Result<(), ProviderError> {
-        Err(ProviderError::new(RAW_SEND))
+        Err(ProviderError::new(RAW_ACTION))
     }
     fn mark_read(&mut self, _: &str) -> Result<(), ProviderError> {
         Ok(())
+    }
+    fn begin_chat_action(
+        &mut self,
+        _: xbabel_core::ChatAction,
+    ) -> Option<xbabel_core::ChatActionTicket> {
+        let ticket = xbabel_core::ChatActionTicket(self.failed.len() as u64 + 1);
+        self.failed.push(xbabel_core::FinishedChatAction {
+            ticket,
+            result: Err(ProviderError::new(RAW_ACTION)),
+        });
+        Some(ticket)
+    }
+    fn take_finished_chat_actions(&mut self) -> Vec<xbabel_core::FinishedChatAction> {
+        std::mem::take(&mut self.failed)
     }
 }
 
@@ -395,8 +410,9 @@ fn teams_hub_with_one_listed_direct(language: InterfaceLanguage) -> HubControlle
     let store = SqliteHubStore::open_in_memory().expect("store");
     let mut hub = HubController::boot(dual_teams_hub_config(), Box::new(store)).expect("boot");
     hub.set_interface_language(language).expect("language");
-    hub.attach_chat_provider(Box::new(SendFailsChat {
+    hub.attach_chat_provider(Box::new(ActionFailsChat {
         account_id: AccountId("teams-org".into()),
+        failed: Vec::new(),
     }));
     hub.attach_call_provider(Box::new(DialFails {
         account_id: AccountId("teams-org".into()),
@@ -405,10 +421,12 @@ fn teams_hub_with_one_listed_direct(language: InterfaceLanguage) -> HubControlle
     hub
 }
 
-fn teams_hub_whose_send_failed(language: InterfaceLanguage) -> HubController {
+fn teams_hub_whose_edit_failed(language: InterfaceLanguage) -> HubController {
     let mut hub = teams_hub_with_one_listed_direct(language);
-    let sent = hub.send_conversation_text("19:ada@unq.gbl.spaces", "Hallo");
-    assert_eq!(sent.map_err(|err| err.message), Err(RAW_SEND.to_string()));
+    hub.edit_open_message("19:ada@unq.gbl.spaces", "m-1", "Hallo")
+        .expect("edit starts");
+    hub.poll_chat_actions();
+    assert_eq!(hub.chat_error(), Some(RAW_ACTION));
     hub
 }
 
@@ -420,15 +438,15 @@ fn teams_hub_whose_call_failed(language: InterfaceLanguage) -> HubController {
 }
 
 #[test]
-fn a_send_error_shows_a_german_sentence_without_the_raw_text() {
-    let hub = teams_hub_whose_send_failed(InterfaceLanguage::German);
+fn an_action_error_shows_a_german_sentence_without_the_raw_text() {
+    let hub = teams_hub_whose_edit_failed(InterfaceLanguage::German);
 
     assert_eq!(hub.shown_status_error().as_deref(), Some(ACTION_FAILED_DE));
 }
 
 #[test]
-fn a_send_error_shows_an_english_sentence_without_the_raw_text() {
-    let hub = teams_hub_whose_send_failed(InterfaceLanguage::English);
+fn an_action_error_shows_an_english_sentence_without_the_raw_text() {
+    let hub = teams_hub_whose_edit_failed(InterfaceLanguage::English);
 
     assert_eq!(hub.shown_status_error().as_deref(), Some(ACTION_FAILED_EN));
 }

@@ -494,6 +494,8 @@ mod open_send;
 mod pending_messages;
 mod status_error;
 
+#[cfg(test)]
+pub(crate) use blocking_provider_worker::run_action;
 pub(crate) use blocking_provider_worker::{BlockingProviderReads, BlockingProviderWorker};
 pub(crate) use call_chat_history::CallChatHistory;
 pub(crate) use conversation_actions::OpenActions;
