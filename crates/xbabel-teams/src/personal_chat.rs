@@ -979,6 +979,10 @@ impl ChatProvider for TeamsPersonalLibraryChat {
         self.finished_actions.take()
     }
 
+    fn set_result_waker(&mut self, waker: xbabel_core::ResultWaker) {
+        self.finished_actions.set_waker(waker);
+    }
+
     fn mark_read(&mut self, conversation_id: &str) -> Result<(), ProviderError> {
         // Without a live page there is nothing to write to; the Hub treats this as gated.
         let Some(live) = &self.live_page_fetch else {

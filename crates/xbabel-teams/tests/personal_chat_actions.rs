@@ -245,3 +245,27 @@ fn mark_read_after_a_background_load_writes_the_arrival_of_the_newest_loaded_lin
         "newest loaded arrival first, got {horizon}"
     );
 }
+
+#[test]
+fn a_finished_personal_send_wakes_the_hub_once_its_answer_is_ready() {
+    let runtime = runtime();
+    let page = HeldPage::default();
+    let mut chat = personal_chat(&runtime, &page);
+    let (woke, wakes) = std::sync::mpsc::channel();
+    chat.set_result_waker(xbabel_core::ResultWaker::new(move || {
+        let _ = woke.send(());
+    }));
+
+    chat.begin_chat_action(ChatAction::SendText {
+        conversation_id: MIA_CHAT.into(),
+        text: "Bis später!".into(),
+    })
+    .expect("a live Personal send starts");
+    assert!(wakes.try_recv().is_err());
+    page.release();
+
+    wakes
+        .recv_timeout(Duration::from_secs(10))
+        .expect("the finished send wakes the Hub");
+    assert_eq!(chat.take_finished_chat_actions().len(), 1);
+}

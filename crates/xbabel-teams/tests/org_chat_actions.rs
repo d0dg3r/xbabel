@@ -453,3 +453,31 @@ fn actions_without_a_chatsvc_call_finish_with_the_blocking_result() {
         );
     }
 }
+
+#[test]
+fn a_finished_send_wakes_the_hub_once_its_answer_is_ready_to_take() {
+    let chatsvc = GatedChatsvc::answering_posts(vec![(
+        201,
+        json!({ "OriginalArrivalTime": 1700000008000_i64 }),
+    )]);
+    let (_runtime, mut provider) = org_provider(&chatsvc);
+    let (woke, wakes) = std::sync::mpsc::channel();
+    provider.set_result_waker(xbabel_core::ResultWaker::new(move || {
+        let _ = woke.send(());
+    }));
+
+    provider
+        .begin_chat_action(ChatAction::SendText {
+            conversation_id: ADA.into(),
+            text: "hello".into(),
+        })
+        .expect("started");
+    chatsvc.wait_for_writes(1);
+    assert!(wakes.try_recv().is_err());
+    chatsvc.release_one();
+
+    wakes
+        .recv_timeout(Duration::from_secs(3))
+        .expect("the finished send wakes the Hub");
+    assert_eq!(provider.take_finished_chat_actions().len(), 1);
+}

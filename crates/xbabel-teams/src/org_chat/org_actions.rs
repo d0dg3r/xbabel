@@ -5,7 +5,9 @@
 //! load does) and `take_finished_chat_actions` settles what landed.
 
 use super::*;
-use xbabel_core::{ChatAction, ChatActionOutcome, ChatActionTicket, FinishedChatAction};
+use xbabel_core::{
+    ChatAction, ChatActionOutcome, ChatActionTicket, FinishedChatAction, ResultWaker,
+};
 
 /// What chatsvc answered for one action: the posted message id, if the call was a post.
 type ChatsvcAnswer = Result<Option<String>, ProviderError>;
@@ -46,11 +48,19 @@ enum Landed {
 pub(super) struct OrgBackgroundActions {
     next_ticket: AtomicU64,
     landed: Mutex<Vec<Landed>>,
+    waker: Mutex<ResultWaker>,
 }
 
 impl OrgBackgroundActions {
+    /// Puts `landed` in the slot, then wakes the **Hub** to take it.
     fn land(&self, landed: Landed) {
         self.landed.lock().expect("Org-Actions").push(landed);
+        let waker = self.waker.lock().expect("Org-Actions").clone();
+        waker.wake();
+    }
+
+    pub(super) fn set_waker(&self, waker: ResultWaker) {
+        *self.waker.lock().expect("Org-Actions") = waker;
     }
 }
 

@@ -701,6 +701,10 @@ impl ChatProvider for TeamsOrgLibraryChat {
         self.take_actions()
     }
 
+    fn set_result_waker(&mut self, waker: xbabel_core::ResultWaker) {
+        self.background_actions.set_waker(waker);
+    }
+
     fn send_text(&mut self, conversation_id: &str, text: &str) -> Result<(), ProviderError> {
         let (conversation_id, text) = (conversation_id.into(), text.into());
         self.run_action(ChatAction::SendText {

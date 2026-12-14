@@ -7,7 +7,7 @@ use std::sync::{Arc, Mutex};
 
 use xbabel_core::{
     ChatAction, ChatActionOutcome, ChatActionTicket, ChatProvider, FinishedChatAction,
-    ProviderError,
+    ProviderError, ResultWaker,
 };
 
 use super::TeamsPersonalLibraryChat;
@@ -17,6 +17,7 @@ use super::TeamsPersonalLibraryChat;
 pub(super) struct PersonalFinishedActions {
     last_ticket: AtomicU64,
     finished: Mutex<Vec<FinishedChatAction>>,
+    waker: Mutex<ResultWaker>,
 }
 
 impl PersonalFinishedActions {
@@ -24,11 +25,18 @@ impl PersonalFinishedActions {
         ChatActionTicket(self.last_ticket.fetch_add(1, Ordering::AcqRel) + 1)
     }
 
+    /// Puts `finished` in the slot, then wakes the **Hub** to take it.
     fn push(&self, finished: FinishedChatAction) {
         self.finished
             .lock()
             .expect("Personal-Aktionen")
             .push(finished);
+        let waker = self.waker.lock().expect("Personal-Aktionen").clone();
+        waker.wake();
+    }
+
+    pub(super) fn set_waker(&self, waker: ResultWaker) {
+        *self.waker.lock().expect("Personal-Aktionen") = waker;
     }
 
     pub(super) fn take(&self) -> Vec<FinishedChatAction> {
