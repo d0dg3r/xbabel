@@ -18,3 +18,8 @@ fn passes(script: &str) {
 fn teams_web_asking_to_sign_in_again_is_answered_as_a_sign_in_request() {
     passes("teams_asks_to_sign_in.mjs");
 }
+
+#[test]
+fn teams_web_interaction_required_is_answered_as_a_sign_in_request() {
+    passes("teams_interaction_required.mjs");
+}
