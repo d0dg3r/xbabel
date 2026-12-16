@@ -81,6 +81,8 @@ pub mod timeline;
 pub mod transcript_tap;
 pub mod transfer;
 pub mod trouter_events;
+#[cfg(target_os = "linux")]
+pub mod vaapi_probe;
 pub mod video_frame;
 pub mod video_layout;
 pub mod video_pattern;
