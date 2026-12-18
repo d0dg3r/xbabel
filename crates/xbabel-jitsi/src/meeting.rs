@@ -254,7 +254,7 @@ impl Meeting {
                     match cmd {
                         Some(CallCommand::SetMuted(muted)) => self.set_muted(muted),
                         Some(CallCommand::SelectInput(choice)) => {
-                            self.devices.select_input(&choice);
+                            off_worker(&self.devices, move |d| d.select_input(&choice)).await;
                         }
                         Some(CallCommand::SelectOutput(choice)) => {
                             self.devices.select_output(&choice);

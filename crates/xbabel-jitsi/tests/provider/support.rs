@@ -94,6 +94,7 @@ impl CallAudioDevices for RecordingDevices {
         platform_devices()
     }
     fn select_input(&self, choice: &DeviceChoice) -> bool {
+        self.where_ran("select_input");
         self.record("input", choice)
     }
     fn select_output(&self, choice: &DeviceChoice) -> bool {
