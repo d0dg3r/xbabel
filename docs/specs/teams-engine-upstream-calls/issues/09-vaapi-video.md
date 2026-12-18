@@ -6,7 +6,7 @@
 
 **Touches:** `vendor/teams-engine/vendor/webrtc-sys/src/vaapi/`, `vendor/teams-engine/vendor/webrtc-sys/src/vaapi_probe.*`, `vendor/teams-engine/vendor/webrtc-sys/include/livekit/vaapi_probe.h`, `vendor/teams-engine/vendor/webrtc-sys/src/video_encoder_factory.cpp`, `vendor/teams-engine/vendor/webrtc-sys/src/video_decoder_factory.cpp`, `vendor/teams-engine/vendor/webrtc-sys/include/livekit/video_encoder_factory.h`, `vendor/teams-engine/vendor/webrtc-sys/include/livekit/video_decoder_factory.h`, `vendor/teams-engine/vendor/webrtc-sys/src/video_frame_buffer.cpp`, `vendor/teams-engine/vendor/webrtc-sys/src/lib.rs`, `vendor/teams-engine/vendor/webrtc-sys/build.rs`, `vendor/teams-engine/vendor/libwebrtc/src/video_frame.rs`, `vendor/teams-engine/vendor/libwebrtc/src/native/video_frame.rs`, `vendor/teams-engine/crates/calling/src/vaapi_probe.rs`, `vendor/teams-engine/crates/calling/src/video_frame.rs`, `vendor/teams-engine/crates/calling/src/devices.rs`, `vendor/teams-engine/crates/calling/src/lib.rs`, `vendor/teams-engine/crates/calling/src/call/setup.rs`, `vendor/teams-engine/crates/calling/Cargo.toml`, `Cargo.lock`
 
-**Status:** ready-for-agent
+**Status:** claimed
 
 **Upstream commits:**
 
