@@ -70,16 +70,6 @@
       .filter(entry => entry.credentialType === 'RefreshToken' && ownAccount(entry))
       .sort((first, second) => Number(second.lastUpdatedAt || 0) - Number(first.lastUpdatedAt || 0));
     let refreshError = null;
-    // A browser app's refresh token lasts a day; Teams renews it in a hidden frame. When that
-    // renewal fails, Teams web records it in its own auth state and asks the user to sign
-    // in. Only a sign-in brings the session back then: say so as Microsoft would, so the app opens
-    // the sign-in instead of waiting for a token. The refresh tokens are still offered below (see
-    // above), and one that still renews wins. A guest org shares the home account's tokens, so its
-    // sessions leave this to the home one.
-    if (!token && !tenant && refreshTokens.length && teamsAsksForSignIn()) {
-      // Keep in step with TEAMS_ASKS_TO_SIGN_IN in src/error.rs.
-      refreshError = 'interaction_required: Teams web asks to sign in again';
-    }
     // An earlier refusal (e.g. MFA) is what the app acts on, so a later error does not replace it.
     const refused = () => /invalid_grant|interaction_required/.test(refreshError || '');
     for (const refreshToken of token ? [] : refreshTokens) {
@@ -105,6 +95,16 @@
       } catch (error) {
         if (!refused()) refreshError = String(error);
       }
+    }
+    // A browser app's refresh token lasts a day; Teams renews it in a hidden frame. When that
+    // renewal fails, Teams web records it in its own auth state and asks the user to sign
+    // in. Only a sign-in brings the session back then: say so as Microsoft would, so the app opens
+    // the sign-in instead of waiting for a token. The refresh tokens were still offered above, and
+    // one that still renews wins; Microsoft's own refusal (e.g. AADSTS700084) keeps its words. A
+    // guest org shares the home account's tokens, so its sessions leave this to the home one.
+    if (!token && !tenant && refreshTokens.length && !refused() && teamsAsksForSignIn()) {
+      // Keep in step with TEAMS_ASKS_TO_SIGN_IN in src/error.rs.
+      refreshError = 'interaction_required: Teams web asks to sign in again';
     }
     return {token, refreshError};
   };
