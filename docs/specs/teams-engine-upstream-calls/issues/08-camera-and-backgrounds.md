@@ -6,7 +6,7 @@
 
 **Touches:** `vendor/teams-engine/crates/calling/src/camera.rs`, `vendor/teams-engine/crates/calling/src/capture.rs`, `vendor/teams-engine/crates/calling/src/blur.rs`, `vendor/teams-engine/crates/calling/src/matte.rs`, `vendor/teams-engine/crates/calling/src/background.rs`, `vendor/teams-engine/crates/calling/src/effects.rs`, `vendor/teams-engine/crates/calling/src/composite.rs`, `vendor/teams-engine/crates/calling/src/awake.rs`, `vendor/teams-engine/crates/calling/src/gpu_effects/`, `vendor/teams-engine/crates/calling/src/segmentation/`, `vendor/teams-engine/crates/calling/src/video_send.rs`, `vendor/teams-engine/crates/calling/src/control.rs`, `vendor/teams-engine/crates/calling/src/engine.rs`, `vendor/teams-engine/crates/calling/src/notices.rs`, `vendor/teams-engine/crates/calling/src/lib.rs`, `vendor/teams-engine/crates/calling/src/call/commands.rs`, `vendor/teams-engine/crates/calling/src/call/mod.rs`, `vendor/teams-engine/crates/calling/src/call/escalation.rs`, `vendor/teams-engine/crates/calling/src/call/setup.rs`, `vendor/teams-engine/crates/calling/Cargo.toml`, `vendor/teams-engine/vendor/webrtc-sys/src/mf/mf_h264_encoder_impl.*`, `Cargo.lock`
 
-**Status:** ready-for-agent
+**Status:** claimed
 
 **Upstream commits:**
 
