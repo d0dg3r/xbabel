@@ -23,6 +23,8 @@ mod ui_palette;
 mod ui_people;
 mod ui_settings;
 mod ui_stage;
+#[cfg(target_os = "linux")]
+mod vaapi_start;
 
 use chrono::{DateTime, Datelike, Duration, Local, NaiveDate, NaiveTime, Timelike, Utc, Weekday};
 use controller::{
@@ -48,6 +50,7 @@ use raw_window_handle::{HasDisplayHandle, HasWindowHandle, RawDisplayHandle, Raw
 use shell_window::{apply_hub_window_on_shell, apply_status_notifier_clicks, withdraw_hub_window};
 use std::cell::Cell;
 use std::time::Duration as StdDuration;
+use surface::parse_hex_color;
 use xbabel_calendar::caldav::{CalDavPreset, discover_caldav_sources};
 use xbabel_calendar::google::{
     GOOGLE_CALENDAR_API_BASE, GOOGLE_TOKEN_URL, GoogleOAuthSecret, OAuthLoopbackListener,
@@ -1859,12 +1862,9 @@ impl Render for XbabelHubView {
     }
 }
 
-fn parse_hex_color(hex: &str) -> u32 {
-    let trimmed = hex.trim().trim_start_matches('#');
-    u32::from_str_radix(trimmed, 16).unwrap_or(0xD4_A8_4B)
-}
-
 fn main() {
+    #[cfg(target_os = "linux")]
+    vaapi_start::run_probe_child_or_install_probe(std::env::args());
     if std::env::args().any(|arg| arg == "--check") {
         exit_unless(run_process_command(
             XdgPaths::resolve(),

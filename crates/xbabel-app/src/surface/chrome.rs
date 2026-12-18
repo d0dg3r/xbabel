@@ -1,5 +1,11 @@
 use super::*;
 
+/// A `#RRGGBB` (or `RRGGBB`) color as `0xRRGGBB`; the brand gold when it does not parse.
+pub fn parse_hex_color(hex: &str) -> u32 {
+    let trimmed = hex.trim().trim_start_matches('#');
+    u32::from_str_radix(trimmed, 16).unwrap_or(0xD4_A8_4B)
+}
+
 /// Map a domain **PresenceStatus** to its canonical Obsidian Craft status color (ADR-0025).
 pub fn presence_status_color(status: xbabel_core::PresenceStatus) -> SurfaceColor {
     let role = match status {
