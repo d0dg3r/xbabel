@@ -29,6 +29,10 @@ pub trait XmppTransport: Send + Sync + 'static {
 /// Lists and switches the microphone and the speaker the **Call** uses, and the microphone's
 /// processing. A device switch returns `false` when it failed.
 pub trait CallAudioDevices: Send + Sync + 'static {
+    /// Make the devices ready before the **Call** answers its media. The meeting calls it off the
+    /// Tokio worker: the platform port builds the shared `libwebrtc` factory here, whose first
+    /// build probes VA-API in a child process.
+    fn open(&self);
     fn list(&self) -> DeviceLists;
     fn select_input(&self, choice: &DeviceChoice) -> bool;
     fn select_output(&self, choice: &DeviceChoice) -> bool;

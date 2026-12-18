@@ -544,6 +544,7 @@ impl Meeting {
 
     /// Answer the focus offer on `libwebrtc` and send `session-accept`.
     async fn accept(&mut self, from: &str, jingle: &Elem) -> Result<(), String> {
+        off_worker(&self.devices, |d| d.open()).await;
         let (session, local) =
             MediaSession::answer(jingle, self.audio_mode, self.muted, self.media_tx.clone())
                 .await?;

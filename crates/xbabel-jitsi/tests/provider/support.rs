@@ -89,6 +89,9 @@ pub fn platform_devices() -> DeviceLists {
 }
 
 impl CallAudioDevices for RecordingDevices {
+    fn open(&self) {
+        self.where_ran("open");
+    }
     fn list(&self) -> DeviceLists {
         self.where_ran("list");
         platform_devices()
@@ -214,9 +217,14 @@ impl Harness {
         false
     }
 
-    /// Where each device port call that may build the shared factory ran, in order.
-    pub fn device_places(&self) -> Vec<String> {
-        self.device_places.lock().unwrap().clone()
+    /// Where the last device port `call` that may build the shared factory ran:
+    /// `worker` or `off-worker`.
+    pub fn device_place(&self, call: &str) -> Option<String> {
+        let places = self.device_places.lock().unwrap();
+        places
+            .iter()
+            .rev()
+            .find_map(|entry| entry.strip_prefix(&format!("{call}:")).map(String::from))
     }
 
     pub fn xmpp_opens(&self) -> usize {

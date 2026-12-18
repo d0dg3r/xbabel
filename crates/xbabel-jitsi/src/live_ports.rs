@@ -112,6 +112,10 @@ fn core_device(device: calling::devices::AudioDevice) -> AudioDevice {
 }
 
 impl CallAudioDevices for PlatformAudioDevices {
+    fn open(&self) {
+        let _ = calling::devices::shared_factory();
+    }
+
     fn list(&self) -> DeviceLists {
         let lists = calling::devices::list_devices(&calling::devices::shared_factory());
         DeviceLists {
