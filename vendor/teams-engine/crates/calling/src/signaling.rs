@@ -59,9 +59,6 @@ const CALL_LINK_NAMES: [&str; 5] = [
     "redirection",
     "end",
 ];
-/// What the Teams web client puts in every media answer. Without `ScreenViewer`
-/// the mixer accepts a screen source request but forwards no screen video.
-const ANSWER_MODALITIES: [&str; 2] = ["Audio", "ScreenViewer"];
 pub(crate) const MEETING_MESSAGE_ID: &str = "0";
 const RAISE_HANDS: &str = "raiseHands";
 const CANCEL_CODE: i64 = 487;
@@ -1372,10 +1369,14 @@ pub fn escalation_answer_body(
     callbacks: &CallbackLinks,
     answer_sdp: &str,
     media_leg_id: &str,
+    sharing: bool,
 ) -> Value {
+    // Like the Teams web client, a media answer says we view screen shares, or that we
+    // share while our own share runs. Without `ScreenViewer` the mixer accepts a screen
+    // source request but forwards no screen video.
     json!({
         "mediaAnswer": {
-            "callModalities": ANSWER_MODALITIES,
+            "callModalities": crate::hold::offer_modalities(false, sharing),
             "sender": from.wire(),
             "links": {"mediaAcknowledgement": callbacks.call("mediaAcknowledgement")},
             "clientContentForMediaController": media_controller_links(callbacks),
@@ -2154,7 +2155,7 @@ mod tests {
                 .unwrap()
                 .ends_with("/call/rejection/")
         );
-        let answer = escalation_answer_body(&from, &callbacks, "v=0\r\n", "AB");
+        let answer = escalation_answer_body(&from, &callbacks, "v=0\r\n", "AB", false);
         assert!(
             answer["mediaAnswer"]["links"]["mediaAcknowledgement"]
                 .as_str()
@@ -2165,10 +2166,19 @@ mod tests {
 
     #[test]
     fn an_escalation_answer_says_it_views_screen_shares() {
-        let answer = escalation_answer_body(&from(), &callbacks(), "v=0\r\n", "AB");
+        let answer = escalation_answer_body(&from(), &callbacks(), "v=0\r\n", "AB", false);
         assert_eq!(
             answer["mediaAnswer"]["callModalities"],
             json!(["Audio", "ScreenViewer"])
+        );
+    }
+
+    #[test]
+    fn an_escalation_answer_while_we_share_says_it_shares() {
+        let answer = escalation_answer_body(&from(), &callbacks(), "v=0\r\n", "AB", true);
+        assert_eq!(
+            answer["mediaAnswer"]["callModalities"],
+            json!(["Audio", "ScreenSharer"])
         );
     }
 
