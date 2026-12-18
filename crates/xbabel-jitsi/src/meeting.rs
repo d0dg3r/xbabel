@@ -257,7 +257,7 @@ impl Meeting {
                             off_worker(&self.devices, move |d| d.select_input(&choice)).await;
                         }
                         Some(CallCommand::SelectOutput(choice)) => {
-                            self.devices.select_output(&choice);
+                            off_worker(&self.devices, move |d| d.select_output(&choice)).await;
                         }
                         Some(CallCommand::SetMicSettings(settings)) => {
                             self.devices.set_mic_settings(&settings);

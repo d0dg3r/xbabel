@@ -98,6 +98,7 @@ impl CallAudioDevices for RecordingDevices {
         self.record("input", choice)
     }
     fn select_output(&self, choice: &DeviceChoice) -> bool {
+        self.where_ran("select_output");
         self.record("output", choice)
     }
     fn set_mic_settings(&self, settings: &MicSettings) {

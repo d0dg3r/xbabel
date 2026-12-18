@@ -155,6 +155,18 @@ fn select_input_switches_the_microphone_off_the_tokio_worker() {
 }
 
 #[test]
+fn select_output_switches_the_speaker_off_the_tokio_worker() {
+    let (mut h, _link) = connected();
+
+    h.provider
+        .dispatch_call_command(CallCommand::SelectOutput(DeviceChoice::SystemDefault))
+        .unwrap();
+
+    assert!(h.devices_switched(&["output:default"]));
+    assert_eq!(h.device_places(), vec!["select_output:off-worker"]);
+}
+
+#[test]
 fn set_mic_settings_switches_the_microphone_processing() {
     let (mut h, _link) = connected();
 
