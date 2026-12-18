@@ -6,7 +6,7 @@
 
 **Touches:** `vendor/teams-engine/crates/session/src/session.rs`, `vendor/teams-engine/crates/session/src/transport.rs`, `vendor/teams-engine/crates/session/src/native.rs`, `vendor/teams-engine/crates/session/src/app.rs`, `vendor/teams-engine/crates/session/src/error.rs`, `vendor/teams-engine/crates/session/src/lib.rs`, `vendor/teams-engine/crates/session/src/personal_account.rs`, `vendor/teams-engine/crates/session/assets/fetch.js`, `vendor/teams-engine/crates/chatsvc/src/presence.rs`, `vendor/teams-engine/crates/chatsvc/src/presence/`, `vendor/teams-engine/crates/chatsvc/assets/presence_base.js`, `vendor/teams-engine/crates/chatsvc/src/realtime/native.rs`, `crates/xbabel-teams/src/`
 
-**Status:** ready-for-agent
+**Status:** claimed
 
 **Upstream commits:**
 
