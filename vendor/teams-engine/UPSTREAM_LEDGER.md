@@ -1,0 +1,78 @@
+# Teams Engine upstream ledger
+
+Every upstream library commit after the snapshot base that the sync spec
+[`teams-engine-upstream-calls`](../../docs/specs/teams-engine-upstream-calls/spec.md) names, with
+what happened to it in this tree. A ticket edits only its own rows.
+
+States: `pending` (not yet attempted), `taken` (applied as upstream wrote it), `adapted` (applied
+with changes, named in the note), `skipped` (not applied, reason in the note), `base` (the snapshot).
+Cherry-picked commits carry an `Upstream: <sha>` trailer.
+
+| SHA | Subject | Ticket | State | Note |
+|-----|---------|--------|-------|------|
+| `cbff89cc` | fix(webview): take the waker and sleep timer window from the configured apps | — | base | Snapshot base (`IMPORT_SHA`); everything after it is listed below. |
+| `112dac3a` | fix(calls): a call asks for a new sign-in instead of blaming the connection (#1160) | 05 | pending |  |
+| `f337c39a` | fix(cards): a bot's card can no longer receive your Teams token | 01 | taken | Applied clean on top of `cc4b3e57` and `6b4678a0`; its session, request, cards and Copilot tests were red against our tree first. |
+| `cc4b3e57` | fix(session): refuse an anonymous request that carries a body token (#853) | 01 | taken | Applied clean; its session test was red against our tree first. |
+| `6b4678a0` | fix(cards): buttons work on cards from a bot installed for you (#932) | 01 | taken | Engine part (`CardActions::user_apps`) applied clean. Upstream also wires it into its app crate, which is not vendored; no **Hub** caller reads card apps yet, so the button effect waits for a follow-up. |
+| `bf46995f` | fix(session): ask to sign in again when Teams can no longer renew the session (#355) | 02 | pending |  |
+| `63e8b10c` | fix(session): treat Teams web's InteractionRequired as a sign-in request (#655) | 02 | pending |  |
+| `97e1a70c` | fix(sign-in): the app recovers from a failed sign-in window and reconnects at once after sign-in (#369) | 02 | pending |  |
+| `e736ee6c` | perf(session): one held token lookup per scope, also for live updates (#661) | 02 | pending |  |
+| `2a2d1765` | fix(session): recover expired sessions without stalling on reconnecting (#832) | 02 | pending |  |
+| `117bd5e9` | fix(sign-in): retry without OS single sign-on before switching to personal (#374) | 02 | pending |  |
+| `4f3fab77` | fix(sign-in): open the sign-in window for the Microsoft passkey step (#949) | 02 | pending |  |
+| `ab41b13a` | fix(sign-in): a personal Windows account no longer blocks a work sign-in (#1057) | 02 | pending |  |
+| `6a1d0f7f` | fix(presence): presence works in tenants that use the regional presence proxy (#466) | 02 | pending |  |
+| `5520c23e` | fix(presence): register the presence endpoint as Web like every other request | 02 | pending |  |
+| `8966371f` | fix(calls): turning noise suppression off keeps mic gain and echo cancellation on (#232) | 03 | pending |  |
+| `31df024b` | fix(calling): reuse an idle presentation line in direct calls (#273) | 04 | pending |  |
+| `eef567d7` | fix(calling): share your screen in direct calls from Teams desktop without stopping their camera (#456) | 04 | pending |  |
+| `50d734f4` | fix(calling): sharing again after Teams refused a share works in direct calls (#458) | 04 | pending |  |
+| `8435748a` | fix(calling): keep one screen share and retry its settings in direct calls (#469) | 04 | pending |  |
+| `aac08478` | fix(calling): resume the other person's video after holding a direct call (#470) | 04 | pending |  |
+| `06c766d3` | fix(calling): stop requesting video when the other person stops sending on resume (#479) | 04 | pending |  |
+| `60906b50` | fix(calling): incoming group calls show the shared screen and cameras (#481) | 04 | pending |  |
+| `650c0754` | fix(calling): restore incoming video when hold overlaps a remote offer (#507) | 04 | pending |  |
+| `ee2d6e88` | fix(calling): stop a meeting screen share that cannot resume sending (#511) | 04 | pending |  |
+| `651cdfaf` | fix(calls): a held call drops a pending screen frame when the sharer changes (#610) | 04 | pending |  |
+| `08473cd8` | fix(calls): adding someone while you share no longer ends the call (#783) | 04 | pending |  |
+| `f119fa30` | fix(calling): recover an established call after ICE failure (#222) | 05 | pending |  |
+| `4f3d4027` | fix(calling): pick the fastest Teams media relay automatically instead of hardcoding Europe (#316) | 05 | pending |  |
+| `73a80c66` | fix(calls): ask the encoder for key frames instead of a resolution nudge (#505) | 05 | pending |  |
+| `c8cc7489` | fix(calls): joining a meeting no longer stays on Joining when the callback socket died (#364) | 05 | pending |  |
+| `ea9deb0b` | fix(calls): the call connection's drops and reconnects show in the diagnostics log (#453) | 05 | pending |  |
+| `0615e92f` | fix(calls): hanging up closes the call window at once (#551) | 05 | pending |  |
+| `c5f12565` | perf(calls): connect call audio without waiting for the microphone (#681) | 06 | pending |  |
+| `77edd2ec` | fix(calls): the microphone opens earlier when you join a meeting unmuted (#796) | 06 | pending |  |
+| `1aa5c65f` | fix(calls): a call recovers when the network changes under it, as on a VPN switch (#902) | 06 | pending |  |
+| `685af822` | fix(calling): let outgoing camera bitrate recover after a network hiccup (#915) | 06 | pending |  |
+| `b5bfca1b` | fix(calls): refresh meeting participants and restore media after a network change (#975) | 06 | pending |  |
+| `692e081a` | fix(calling): a channel meeting joins the chat message it is anchored to (#463) | 07 | pending |  |
+| `7c4278df` | fix(calls): presenters are asked to admit people waiting in the lobby (#455) | 07 | pending |  |
+| `fd828a3c` | fix(calls): a refused "Admit all" says so once, not "admit failed" per guest (#457) | 07 | pending |  |
+| `00a05690` | fix(calls): the recording consent prompt shows when you join a meeting that already requires it (#650) | 07 | pending |  |
+| `f402c369` | fix(calls): Teams accepts our audio RED, and Opus sends FEC against packet loss (#867) | 06 | pending |  |
+| `c729e88a` | feat(calls): call report shows the audio codec, bitrate, loss and dropouts (#907) | 07 | pending |  |
+| `86407aa5` | fix(calls): incoming voices keep their pitch on macOS when a Bluetooth headset switches profile (#747) | 06 | pending |  |
+| `b7ad265c` | fix(calls): a background picture saved with the wrong extension is applied (#279) | 08 | pending |  |
+| `ed399f37` | fix(calling): open BGRA cameras such as OBS on macOS and stop hung or silent cameras (#205) | 08 | pending |  |
+| `26849a7e` | fix(calling): macOS cameras run at the picked frame rate (#328) | 08 | pending |  |
+| `136d7b46` | fix(calls): on Linux the camera menu shows only usable cameras with whole names (#373) | 08 | pending |  |
+| `5605189c` | fix(calling): cameras on Windows open on the first try instead of after about 10 seconds (#671) | 08 | pending |  |
+| `5bd7df1e` | fix(calls): the yellow capture border on Windows no longer flashes during a call (#451) | 08 | pending |  |
+| `5aa00f8f` | fix(calls): background mask stops flickering where the picture holds still (#517) | 08 | pending |  |
+| `34be020b` | fix(calls): keep camera backgrounds covered at startup and reduce halos (#713) | 08 | pending |  |
+| `67e76e12` | perf(calling): camera backgrounds are composed on the GPU on Linux (#371) | 08 | pending |  |
+| `69e6530f` | feat(calling): accelerate camera background segmentation on Linux GPU and NPU (#903) | 08 | pending |  |
+| `1a7715eb` | fix(calling): camera video is encoded on the GPU through VA-API (#372) | 09 | pending |  |
+| `9cbca026` | fix(calling): VA-API hardware video encoding handles padded frames and fallback surface uploads (#702) | 09 | pending |  |
+| `c8d45759` | feat(calling): decode incoming call video on the GPU through VA-API on Linux (#692) | 09 | pending |  |
+| `1433dfaf` | perf(calling): convert incoming I420 and NV12 frames to BGRA without extra copies (#732) | 09 | pending |  |
+| `c6378470` | fix(calling): isolate Linux VA-API DRM probe so broken drivers fall back to software (#894) | 09 | pending |  |
+| `d61e5885` | fix(calling): avoid blocking Tokio workers during VA-API probing and log failure reasons (#909) | 09 | pending |  |
+| `59c06672` | fix(calls): the screen no longer dims or locks during a call on GNOME (#293) | 08 | pending |  |
+| `066eb328` | feat(calls): measure call voice quality against Teams web, headless (#839) | — | skipped | out of scope, own spec |
+| `fb790414` | refactor(workspace): remove unused helpers and constants (#577) | — | skipped | out of scope, own spec |
+| `dc8333b3` | chore(build): build without compiler warnings (#795) | — | skipped | out of scope, own spec |
+| `fbb5c721` | build: cargo test skips the empty doctest pass (#1154) | — | skipped | out of scope, own spec |
