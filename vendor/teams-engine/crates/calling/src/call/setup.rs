@@ -232,6 +232,14 @@ pub(super) async fn prepare(
     );
     local_video.attach_timeline(timeline.clone());
     local_video.attach_commands(control.command_sender());
+    if inner.config.wait_for_background
+        && (options.start_camera || accept_mode == AcceptMode::Video)
+    {
+        let background = control
+            .take_background()?
+            .unwrap_or(BackgroundChoice::Pending);
+        apply_background(background, &local_video, control, timeline);
+    }
     let mut camera_choice = options.camera.clone();
     if options.start_camera {
         match local_video.preview_camera(&camera_choice) {
@@ -459,13 +467,20 @@ pub(super) async fn prepare(
                         share: None,
                     })
                 }) {
-                    Some(Ok(())) => match local_video.start_camera(&camera_choice) {
-                        Ok(()) => sending_camera = true,
-                        Err(error) => control.send(CallUpdate::Notice(notice_with_detail(
-                            CAMERA_START_NOTICE,
-                            error,
-                        ))),
-                    },
+                    Some(Ok(())) => {
+                        // Acceptance can take seconds. Keep the preview choice unless
+                        // another one arrived while we were answering the offer.
+                        if let Some(background) = control.take_background()? {
+                            apply_background(background, &local_video, control, timeline);
+                        }
+                        match local_video.start_camera(&camera_choice) {
+                            Ok(()) => sending_camera = true,
+                            Err(error) => control.send(CallUpdate::Notice(notice_with_detail(
+                                CAMERA_START_NOTICE,
+                                error,
+                            ))),
+                        }
+                    }
                     Some(Err(error)) => {
                         timeline.record("video lines not attached", error.to_string())
                     }

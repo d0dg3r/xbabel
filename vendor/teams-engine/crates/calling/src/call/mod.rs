@@ -66,18 +66,18 @@ use crate::mic_processing::MicSettings;
 use crate::mute::{MuteCommand, MuteEffect, sync_server_mute};
 use crate::notices::{
     ADMIT_ALL_FAILED_NOTICE, ADMIT_FAILED_NOTICE, ATTENDEE_SETTINGS_FAILED_NOTICE,
-    BACKGROUND_IMAGE_FAILED_NOTICE, CALL_TRANSFERRED_NOTICE, CAMERA_RESTART_NOTICE,
-    CAMERA_SETTING_FAILED_NOTICE, CAMERA_START_NOTICE, CAPTION_LANGUAGE_FAILED_NOTICE,
-    CAPTIONS_JOIN_FAILED_NOTICE, CAPTIONS_START_FAILED_NOTICE, CHANGE_ROLE_FAILED_NOTICE,
-    CHANGE_RUNNING_NOTICE, CONFIRM_RECORDING_FAILED_NOTICE, CONSENT_FIRST_NOTICE,
-    DENY_FAILED_NOTICE, ECHO_TEST_FAILED_NOTICE, HOLD_CHANGE_FAILED_NOTICE, HOLD_FAILED_NOTICE,
-    INVITE_PERSON_FAILED_NOTICE, LOWER_ALL_HANDS_FAILED_NOTICE, LOWER_HAND_FAILED_NOTICE,
-    LOWER_THAT_HAND_FAILED_NOTICE, MEETING_LOCK_FAILED_NOTICE, MIC_SETTING_FAILED_NOTICE,
-    MUTE_ALL_FAILED_NOTICE, MUTE_PARTICIPANT_FAILED_NOTICE, NOT_CONNECTED_FOR_VIDEO,
-    ON_HOLD_NOTICE, RAISE_HAND_FAILED_NOTICE, REACTION_FAILED_NOTICE, RECORDING_JOIN_FAILED_NOTICE,
-    RECORDING_NOT_STARTED_NOTICE, RECORDING_START_FAILED_NOTICE, RECORDING_STOP_FAILED_NOTICE,
-    REMOVE_PARTICIPANT_FAILED_NOTICE, RESUME_FAILED_NOTICE, SHARE_QUEUED_NOTICE,
-    SHARE_REFUSED_NOTICE, SHARING_START_NOTICE, SPOTLIGHT_FAILED_NOTICE,
+    BACKGROUND_IMAGE_FAILED_NOTICE, CALL_TRANSFERRED_NOTICE, CAMERA_EFFECTS_FAILED_NOTICE,
+    CAMERA_RESTART_NOTICE, CAMERA_SETTING_FAILED_NOTICE, CAMERA_START_NOTICE,
+    CAPTION_LANGUAGE_FAILED_NOTICE, CAPTIONS_JOIN_FAILED_NOTICE, CAPTIONS_START_FAILED_NOTICE,
+    CHANGE_ROLE_FAILED_NOTICE, CHANGE_RUNNING_NOTICE, CONFIRM_RECORDING_FAILED_NOTICE,
+    CONSENT_FIRST_NOTICE, DENY_FAILED_NOTICE, ECHO_TEST_FAILED_NOTICE, HOLD_CHANGE_FAILED_NOTICE,
+    HOLD_FAILED_NOTICE, INVITE_PERSON_FAILED_NOTICE, LOWER_ALL_HANDS_FAILED_NOTICE,
+    LOWER_HAND_FAILED_NOTICE, LOWER_THAT_HAND_FAILED_NOTICE, MEETING_LOCK_FAILED_NOTICE,
+    MIC_SETTING_FAILED_NOTICE, MUTE_ALL_FAILED_NOTICE, MUTE_PARTICIPANT_FAILED_NOTICE,
+    NOT_CONNECTED_FOR_VIDEO, ON_HOLD_NOTICE, RAISE_HAND_FAILED_NOTICE, REACTION_FAILED_NOTICE,
+    RECORDING_JOIN_FAILED_NOTICE, RECORDING_NOT_STARTED_NOTICE, RECORDING_START_FAILED_NOTICE,
+    RECORDING_STOP_FAILED_NOTICE, REMOVE_PARTICIPANT_FAILED_NOTICE, RESUME_FAILED_NOTICE,
+    SHARE_QUEUED_NOTICE, SHARE_REFUSED_NOTICE, SHARING_START_NOTICE, SPOTLIGHT_FAILED_NOTICE,
     STOP_SPOTLIGHT_FAILED_NOTICE, TRANSFER_CALL_FAILED_NOTICE, TRANSFER_FAILED_NOTICE,
     TRANSFER_NOT_ALLOWED_NOTICE, TRANSFERRING_NOTICE, VIDEO_FAILED_NOTICE,
     WHITEBOARD_OPEN_FAILED_NOTICE, WHITEBOARDS_MEETINGS_ONLY_NOTICE, notice_with_detail,
@@ -130,8 +130,6 @@ const RECONNECT_WINDOW: Duration = Duration::from_secs(30);
 const OUTGOING_TIMEOUT: Duration = Duration::from_secs(90);
 const BROKER_IDLE_WAIT: Duration = Duration::from_millis(500);
 const BROKER_RETRY_WAIT: Duration = Duration::from_secs(3);
-const CAMERA_EFFECTS_FAILED_NOTICE: &str =
-    "Background effects could not start, your camera is sent without them";
 const SETUP_STEP_TIMEOUT: Duration = Duration::from_secs(30);
 const DIRECT_OUTGOING_TIMEOUT: Duration = Duration::from_secs(185);
 const FAR_FUTURE: Duration = Duration::from_secs(60 * 60 * 24 * 365);
@@ -367,6 +365,7 @@ pub async fn run_test_call(
 ) -> Result<CallReport> {
     let config = EngineConfig {
         ringable: false,
+        wait_for_background: false,
         routing: options.routing.clone(),
         relay_host: options.relay_host.clone(),
         trace: options.trace,
@@ -1428,5 +1427,241 @@ mod tests {
             meeting_data: None,
         });
         assert!(meeting.is_meeting() && !meeting.is_people());
+    }
+
+    #[tokio::test]
+    async fn a_camera_switch_that_fails_at_once_stops_the_camera_and_reports_it() {
+        let (mut handle, control) = crate::control::call_channel();
+        let factory = crate::devices::shared_factory();
+        let mut local_video = LocalVideo::new(
+            &factory,
+            VideoMode::Pattern,
+            control.video.clone(),
+            control.updates(),
+        );
+        let timeline = Timeline::new(false);
+        local_video.attach_timeline(timeline.clone());
+        local_video
+            .preview_camera(&DeviceChoice::SystemDefault)
+            .unwrap();
+        assert!(local_video.camera_previewing());
+
+        camera_switch_failed(&mut local_video, &control, "device busy", false);
+
+        assert!(!local_video.camera_previewing() && !local_video.camera_on());
+        assert_eq!(local_video.camera_capture_summary(), None);
+        let mut updates = Vec::new();
+        while let Ok(update) = handle.updates.try_recv() {
+            updates.push(update);
+        }
+        assert!(updates.iter().any(
+            |update| matches!(update, CallUpdate::Notice(text) if text.contains("device busy"))
+        ));
+        assert!(matches!(updates.last(), Some(CallUpdate::Camera(false))));
+        assert!(timeline.entries().iter().any(|entry| {
+            entry.label == crate::video_send::CAMERA_FAILED_EVENT && entry.detail == "device busy"
+        }));
+        let mut control = control;
+        assert!(
+            control.try_recv_command().is_none(),
+            "a preview was never announced, so nothing goes to the server"
+        );
+    }
+
+    #[tokio::test]
+    async fn a_sent_camera_that_fails_to_switch_goes_off_for_the_others_too() {
+        let (mut handle, mut control) = crate::control::call_channel();
+        let factory = crate::devices::shared_factory();
+        let mut local_video = LocalVideo::new(
+            &factory,
+            VideoMode::Pattern,
+            control.video.clone(),
+            control.updates(),
+        );
+
+        camera_switch_failed(&mut local_video, &control, "device busy", true);
+
+        assert!(!local_video.camera_previewing() && !local_video.camera_on());
+        let mut updates = Vec::new();
+        while let Ok(update) = handle.updates.try_recv() {
+            updates.push(update);
+        }
+        assert!(matches!(updates.last(), Some(CallUpdate::Camera(false))));
+        assert!(
+            matches!(
+                control.try_recv_command(),
+                Some(CallCommand::SetCamera(false))
+            ),
+            "the full off path tells the server the camera line is off"
+        );
+    }
+
+    #[tokio::test]
+    async fn a_camera_switch_without_video_lines_keeps_the_running_camera() {
+        use libwebrtc::MediaType;
+        use libwebrtc::peer_connection_factory::RtcConfiguration;
+        use libwebrtc::rtp_transceiver::RtpTransceiverInit;
+        let (mut handle, control) = crate::control::call_channel();
+        let factory = crate::devices::shared_factory();
+        let peer = factory
+            .create_peer_connection(RtcConfiguration::default())
+            .expect("peer");
+        let camera = peer
+            .add_transceiver_for_media(
+                MediaType::Video,
+                RtpTransceiverInit {
+                    direction: RtpTransceiverDirection::SendRecv,
+                    stream_ids: vec!["camera".into()],
+                    send_encodings: Vec::new(),
+                },
+            )
+            .expect("transceiver");
+        let mut local_video = LocalVideo::new(
+            &factory,
+            VideoMode::Pattern,
+            control.video.clone(),
+            control.updates(),
+        );
+        local_video
+            .set_lines(crate::video_layout::VideoLines {
+                camera,
+                share: None,
+            })
+            .expect("lines");
+        local_video
+            .start_camera(&DeviceChoice::SystemDefault)
+            .expect("camera");
+        // A peer escalation clears the lines for a moment.
+        local_video.clear_lines();
+
+        select_camera(
+            &mut local_video,
+            &DeviceChoice::Device("1".into()),
+            &control,
+        )
+        .await;
+
+        assert!(local_video.camera_on(), "the running camera stays");
+        let mut updates = Vec::new();
+        while let Ok(update) = handle.updates.try_recv() {
+            updates.push(update);
+        }
+        assert!(
+            !updates
+                .iter()
+                .any(|update| matches!(update, CallUpdate::Camera(false)))
+        );
+        assert!(
+            updates
+                .iter()
+                .any(|update| matches!(update, CallUpdate::Notice(_)))
+        );
+        peer.close();
+    }
+
+    #[tokio::test]
+    async fn selecting_a_camera_while_it_is_off_changes_nothing() {
+        let (mut handle, control) = crate::control::call_channel();
+        let factory = crate::devices::shared_factory();
+        let mut local_video = LocalVideo::new(
+            &factory,
+            VideoMode::Pattern,
+            control.video.clone(),
+            control.updates(),
+        );
+        select_camera(
+            &mut local_video,
+            &DeviceChoice::Device("1".into()),
+            &control,
+        )
+        .await;
+        assert!(!local_video.camera_previewing() && !local_video.camera_on());
+        assert!(handle.updates.try_recv().is_err());
+    }
+
+    fn platform_video_with_default_camera_running() -> LocalVideo {
+        let (sender, _receiver) = mpsc::unbounded_channel();
+        let factory = crate::devices::shared_factory();
+        let mut local_video = LocalVideo::new(
+            &factory,
+            VideoMode::Platform,
+            crate::video_frame::VideoHub::new(sender.clone()),
+            sender,
+        );
+        local_video.fake_running_camera(DeviceChoice::SystemDefault);
+        local_video
+    }
+
+    fn camera(key: &str) -> CameraDevice {
+        CameraDevice {
+            key: key.into(),
+            name: "Camera".into(),
+        }
+    }
+
+    #[tokio::test]
+    async fn a_camera_pick_restarts_the_capture_when_the_camera_list_hangs() {
+        let local_video = platform_video_with_default_camera_running();
+        let gone = DeviceChoice::Device("0x1100000046d0892".into());
+        let started = std::time::Instant::now();
+        let kept = camera_kept_for(
+            &local_video,
+            &gone,
+            || {
+                // Stands for a /dev/video* driver that hangs.
+                std::thread::sleep(Duration::from_millis(600));
+                vec![camera("0x8020000005ac8514")]
+            },
+            Duration::from_millis(50),
+        )
+        .await;
+        assert!(!kept, "without a list in time the capture restarts");
+        assert!(
+            started.elapsed() < Duration::from_millis(400),
+            "the call loop does not wait for the driver"
+        );
+    }
+
+    #[tokio::test]
+    async fn a_missing_camera_pick_keeps_the_default_camera_listed_off_the_loop_thread() {
+        let local_video = platform_video_with_default_camera_running();
+        let gone = DeviceChoice::Device("0x1100000046d0892".into());
+        let caller = std::thread::current().id();
+        let (listed_on, listed) = std::sync::mpsc::channel();
+        let kept = camera_kept_for(
+            &local_video,
+            &gone,
+            move || {
+                let _ = listed_on.send(std::thread::current().id());
+                vec![camera("0x8020000005ac8514")]
+            },
+            CAMERA_PICK_LIST_LIMIT,
+        )
+        .await;
+        assert!(kept, "a missing camera resolves to the default that runs");
+        assert_ne!(listed.recv().unwrap(), caller);
+        // A camera that is listed and does not run needs a restart.
+        let present = DeviceChoice::Device("0x8020000005ac8514".into());
+        let kept = camera_kept_for(
+            &local_video,
+            &present,
+            || vec![camera("0x8020000005ac8514")],
+            CAMERA_PICK_LIST_LIMIT,
+        )
+        .await;
+        assert!(!kept);
+    }
+
+    #[tokio::test]
+    async fn picking_the_default_camera_while_it_runs_lists_nothing() {
+        let local_video = platform_video_with_default_camera_running();
+        let kept = camera_kept_for(
+            &local_video,
+            &DeviceChoice::SystemDefault,
+            || panic!("the default camera needs no list"),
+            CAMERA_PICK_LIST_LIMIT,
+        )
+        .await;
+        assert!(kept);
     }
 }

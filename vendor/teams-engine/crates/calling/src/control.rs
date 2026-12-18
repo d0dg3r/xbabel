@@ -50,7 +50,10 @@ pub enum CallCommand {
     SetShareSound(bool),
     SetShareMotion(bool),
     SetShareStandout(bool),
+    /// Lists the screens and windows and takes a thumbnail of each.
     RefreshShareSources,
+    /// Lists the screens and windows without capturing them.
+    ListShareSources,
     SetHand(bool),
     LowerHand {
         mri: String,
@@ -258,6 +261,27 @@ impl CallControl {
         self.deferred.push(command);
     }
 
+    /// Capture can start before the command loop. Apply only the latest background
+    /// now, keeping the other setup commands in their original order.
+    pub(crate) fn take_background(&mut self) -> Result<Option<BackgroundChoice>> {
+        // Commands waiting in the channel join the deferred ones, so `recv` keeps their order.
+        while let Ok(command) = self.commands.try_recv() {
+            self.deferred.push(command);
+        }
+        if self.deferred.contains(&CallCommand::Hangup) {
+            return Err(Error::Cancelled);
+        }
+        let mut choice = None;
+        self.deferred.retain(|command| match command {
+            CallCommand::SetBackground(background) => {
+                choice = Some(background.clone());
+                false
+            }
+            _ => true,
+        });
+        Ok(choice)
+    }
+
     pub fn try_recv_command(&mut self) -> Option<CallCommand> {
         if !self.deferred.is_empty() {
             return Some(self.deferred.remove(0));
@@ -295,6 +319,84 @@ impl CallControl {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn setup_takes_the_latest_background_without_reordering_other_commands() {
+        let (handle, mut control) = call_channel();
+        assert_eq!(control.take_background().unwrap(), None);
+        control.defer(CallCommand::Mute(MuteCommand::Mute));
+        control.defer(CallCommand::SetBackground(BackgroundChoice::None));
+        handle.commands.send(CallCommand::SetCamera(true)).unwrap();
+        handle
+            .commands
+            .send(CallCommand::SetBackground(BackgroundChoice::Blur))
+            .unwrap();
+        assert_eq!(
+            control.take_background().unwrap(),
+            Some(BackgroundChoice::Blur)
+        );
+        assert_eq!(
+            control.try_recv_command(),
+            Some(CallCommand::Mute(MuteCommand::Mute))
+        );
+        assert_eq!(
+            control.try_recv_command(),
+            Some(CallCommand::SetCamera(true))
+        );
+        assert_eq!(control.try_recv_command(), None);
+    }
+
+    #[test]
+    fn accepting_video_picks_up_changes_since_preview_but_never_resets_the_choice() {
+        let (handle, mut control) = call_channel();
+        control.defer(CallCommand::SetBackground(BackgroundChoice::None));
+        assert_eq!(
+            control.take_background().unwrap(),
+            Some(BackgroundChoice::None)
+        );
+        assert_eq!(control.take_background().unwrap(), None);
+
+        control.defer(CallCommand::SetBackground(BackgroundChoice::Blur));
+        handle
+            .commands
+            .send(CallCommand::SetBackground(BackgroundChoice::Pending))
+            .unwrap();
+        assert_eq!(
+            control.take_background().unwrap(),
+            Some(BackgroundChoice::Pending)
+        );
+        assert_eq!(control.take_background().unwrap(), None);
+        handle.commands.send(CallCommand::Hangup).unwrap();
+        assert!(matches!(control.take_background(), Err(Error::Cancelled)));
+    }
+
+    #[test]
+    fn a_background_or_hangup_already_seen_still_counts_and_keeps_its_order() {
+        let (handle, mut control) = call_channel();
+        handle.commands.send(CallCommand::SetCamera(true)).unwrap();
+        handle
+            .commands
+            .send(CallCommand::SetBackground(BackgroundChoice::Blur))
+            .unwrap();
+        handle
+            .commands
+            .send(CallCommand::Mute(MuteCommand::Mute))
+            .unwrap();
+        assert_eq!(
+            control.take_background().unwrap(),
+            Some(BackgroundChoice::Blur)
+        );
+        assert_eq!(
+            control.try_recv_command(),
+            Some(CallCommand::SetCamera(true))
+        );
+        assert_eq!(
+            control.try_recv_command(),
+            Some(CallCommand::Mute(MuteCommand::Mute))
+        );
+        handle.commands.send(CallCommand::Hangup).unwrap();
+        assert!(matches!(control.take_background(), Err(Error::Cancelled)));
+    }
 
     #[tokio::test]
     async fn hangup_cancels_a_pending_step_and_keeps_other_commands() {
