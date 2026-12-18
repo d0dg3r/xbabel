@@ -19,7 +19,7 @@ use crate::deployment::Deployment;
 use crate::login::{Xmpp, login};
 use crate::media::{MediaCounters, MediaEvent, MediaSession, spawn_video_pump};
 use crate::ns;
-use crate::ports::{CallAudioDevices, JitsiPorts};
+use crate::ports::{CallAudioDevices, JitsiPorts, off_worker};
 use crate::provider::JitsiJoinOptions;
 use crate::reactions;
 use crate::refusal::{classify, classify_conference_reply};
@@ -264,7 +264,8 @@ impl Meeting {
                             let _ = self.events.send(CallEvent::MicSettings(settings));
                         }
                         Some(CallCommand::RefreshDevices) => {
-                            let _ = self.events.send(CallEvent::Devices(self.devices.list()));
+                            let lists = off_worker(&self.devices, |d| d.list()).await;
+                            let _ = self.events.send(CallEvent::Devices(lists));
                         }
                         Some(CallCommand::Hangup) | None => {
                             self.leave().await;

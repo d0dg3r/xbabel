@@ -42,3 +42,16 @@ pub struct JitsiPorts {
     pub transport: Arc<dyn XmppTransport>,
     pub devices: Arc<dyn CallAudioDevices>,
 }
+
+/// Run a device port call on a blocking thread: the platform port's first call builds the shared
+/// `libwebrtc` factory, which probes VA-API in a child process and must not stall a Tokio worker.
+pub(crate) async fn off_worker<T: Send + 'static>(
+    devices: &Arc<dyn CallAudioDevices>,
+    call: impl FnOnce(&dyn CallAudioDevices) -> T + Send + 'static,
+) -> T {
+    let devices = devices.clone();
+    match tokio::task::spawn_blocking(move || call(devices.as_ref())).await {
+        Ok(value) => value,
+        Err(error) => std::panic::resume_unwind(error.into_panic()),
+    }
+}

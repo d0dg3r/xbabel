@@ -131,6 +131,18 @@ fn refresh_devices_reports_the_platform_input_and_output_lists() {
 }
 
 #[test]
+fn refresh_devices_lists_the_platform_devices_off_the_tokio_worker() {
+    let (mut h, _link) = connected();
+
+    h.provider
+        .dispatch_call_command(CallCommand::RefreshDevices)
+        .unwrap();
+
+    h.events_until(|e| matches!(e, CallEvent::Devices(_)));
+    assert_eq!(h.device_places(), vec!["list:off-worker"]);
+}
+
+#[test]
 fn set_mic_settings_switches_the_microphone_processing() {
     let (mut h, _link) = connected();
 
