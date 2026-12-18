@@ -25,7 +25,7 @@ Cherry-picked commits carry an `Upstream: <sha>` trailer.
 | `ab41b13a` | fix(sign-in): a personal Windows account no longer blocks a work sign-in (#1057) | 02 | pending |  |
 | `6a1d0f7f` | fix(presence): presence works in tenants that use the regional presence proxy (#466) | 02 | pending |  |
 | `5520c23e` | fix(presence): register the presence endpoint as Web like every other request | 02 | pending |  |
-| `8966371f` | fix(calls): turning noise suppression off keeps mic gain and echo cancellation on (#232) | 03 | pending |  |
+| `8966371f` | fix(calls): turning noise suppression off keeps mic gain and echo cancellation on (#232) | 03 | adapted | `noise_stage.rs` and `software_audio.rs` merged by hand: our **Transcript** tap after the mic chain and the always-on capture hook stay; our tap tests build a pass-through `ApmConfig` by hand. Teams Org and Jitsi **Provider**s map Hub Auto/Low to noise suppression on and Off to off with gain and echo cancellation kept; Hub «Low» now acts like «Auto» (no WebRTC-only level upstream). |
 | `31df024b` | fix(calling): reuse an idle presentation line in direct calls (#273) | 04 | pending |  |
 | `eef567d7` | fix(calling): share your screen in direct calls from Teams desktop without stopping their camera (#456) | 04 | pending |  |
 | `50d734f4` | fix(calling): sharing again after Teams refused a share works in direct calls (#458) | 04 | pending |  |
