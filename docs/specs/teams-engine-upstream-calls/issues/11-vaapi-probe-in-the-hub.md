@@ -6,7 +6,7 @@
 
 **Touches:** `crates/xbabel-app/src/main.rs`, `crates/xbabel-jitsi/src/media.rs`, `crates/xbabel-jitsi/src/live_ports.rs`, `crates/xbabel-teams/src/org_call.rs`
 
-**Status:** ready-for-agent
+**Status:** claimed
 
 - [ ] **Hub** start (`xbabel-app` `main`): when the process is started with the engine's probe flag (`calling::vaapi_probe::PROBE_FLAG`), it runs only the probe and exits with its result, before any window, tray or **Provider** starts; otherwise `main` calls `calling::vaapi_probe::install_subprocess_probe()` before the first **Call** can build a peer connection factory. Headless test at the seam `main` calls (a function `main` delegates to), red first.
 - [ ] A probe child that crashes or hangs leaves the **Hub** running, and the engine uses software video: test with a probe command that aborts, at the same seam.
