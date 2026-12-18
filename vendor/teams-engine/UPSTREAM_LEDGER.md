@@ -55,23 +55,23 @@ Cherry-picked commits carry an `Upstream: <sha>` trailer.
 | `f402c369` | fix(calls): Teams accepts our audio RED, and Opus sends FEC against packet loss (#867) | 06 | pending |  |
 | `c729e88a` | feat(calls): call report shows the audio codec, bitrate, loss and dropouts (#907) | 07 | pending |  |
 | `86407aa5` | fix(calls): incoming voices keep their pitch on macOS when a Bluetooth headset switches profile (#747) | 06 | pending |  |
-| `b7ad265c` | fix(calls): a background picture saved with the wrong extension is applied (#279) | 08 | pending |  |
-| `ed399f37` | fix(calling): open BGRA cameras such as OBS on macOS and stop hung or silent cameras (#205) | 08 | pending |  |
-| `26849a7e` | fix(calling): macOS cameras run at the picked frame rate (#328) | 08 | pending |  |
-| `136d7b46` | fix(calls): on Linux the camera menu shows only usable cameras with whole names (#373) | 08 | pending |  |
-| `5605189c` | fix(calling): cameras on Windows open on the first try instead of after about 10 seconds (#671) | 08 | pending |  |
-| `5bd7df1e` | fix(calls): the yellow capture border on Windows no longer flashes during a call (#451) | 08 | pending |  |
-| `5aa00f8f` | fix(calls): background mask stops flickering where the picture holds still (#517) | 08 | pending |  |
-| `34be020b` | fix(calls): keep camera backgrounds covered at startup and reduce halos (#713) | 08 | pending |  |
-| `67e76e12` | perf(calling): camera backgrounds are composed on the GPU on Linux (#371) | 08 | pending |  |
-| `69e6530f` | feat(calling): accelerate camera background segmentation on Linux GPU and NPU (#903) | 08 | pending |  |
+| `b7ad265c` | fix(calls): a background picture saved with the wrong extension is applied (#279) | 08 | taken | Applied clean; its background test was red against our tree first. |
+| `ed399f37` | fix(calling): open BGRA cameras such as OBS on macOS and stop hung or silent cameras (#205) | 08 | taken | Applied clean; its camera tests were red (compile) first. The macOS BGRA part is taken but not built here. `CameraDevice` keeps `key` and `name`, so the Teams **Provider**'s camera list is unchanged. |
+| `26849a7e` | fix(calling): macOS cameras run at the picked frame rate (#328) | 08 | taken (not built here) | macOS-only behaviour; applied clean. Its platform-neutral format-pick tests were red (compile) first and pass here; the autorelease tests are macOS-only. |
+| `136d7b46` | fix(calls): on Linux the camera menu shows only usable cameras with whole names (#373) | 08 | taken | Applied clean; its Linux camera node tests were red (compile) first. |
+| `5605189c` | fix(calling): cameras on Windows open on the first try instead of after about 10 seconds (#671) | 08 | adapted | Windows Media Foundation part taken (not built here). `vendor/webrtc-sys/PATCH.md` merged by hand: the row of `9cbca026` (ticket 09) is not in this tree yet. Its camera stats tests were red (compile) first. |
+| `5bd7df1e` | fix(calls): the yellow capture border on Windows no longer flashes during a call (#451) | 08 | taken (not built here) | Windows-only behaviour (`ListShareSources` without capture); applied clean, no upstream test. |
+| `5aa00f8f` | fix(calls): background mask stops flickering where the picture holds still (#517) | 08 | taken | Applied clean; its still-picture mask tests were red (compile) first. |
+| `34be020b` | fix(calls): keep camera backgrounds covered at startup and reduce halos (#713) | 08 | adapted | `control.rs` and `call/setup.rs` were written on top of `c5f12565` (ticket 06): here `take_background` drains waiting commands into the deferred queue (no `seen` queue, no `silence_waits`), and its third test drops the two `silence_waits` asserts. Ticket 06 must merge `take_background` with `seen` when it takes `c5f12565`. Its effects tests were red (compile) first. |
+| `67e76e12` | perf(calling): camera backgrounds are composed on the GPU on Linux (#371) | 08 | taken | Applied clean; adds `wgpu` 29.0.4 and `pollster` 0.2, the same versions GPUI already pulls in (one `wgpu` in the lockfile). Its GPU-vs-CPU tests were red (compile) first and pass on a real GPU with `CALLING_GPU_REQUIRED=1`. |
+| `69e6530f` | feat(calling): accelerate camera background segmentation on Linux GPU and NPU (#903) | 08 | adapted | OpenVINO device override renamed to `XBABEL_OPENVINO_DEVICE` (ADR-0021). `Cargo.toml` edited by hand: upstream context has the `log` dependency of `d61e5885` (ticket 09). Its OpenVINO target test was red (compile) first. |
 | `1a7715eb` | fix(calling): camera video is encoded on the GPU through VA-API (#372) | 09 | pending |  |
 | `9cbca026` | fix(calling): VA-API hardware video encoding handles padded frames and fallback surface uploads (#702) | 09 | pending |  |
 | `c8d45759` | feat(calling): decode incoming call video on the GPU through VA-API on Linux (#692) | 09 | pending |  |
 | `1433dfaf` | perf(calling): convert incoming I420 and NV12 frames to BGRA without extra copies (#732) | 09 | pending |  |
 | `c6378470` | fix(calling): isolate Linux VA-API DRM probe so broken drivers fall back to software (#894) | 09 | pending |  |
 | `d61e5885` | fix(calling): avoid blocking Tokio workers during VA-API probing and log failure reasons (#909) | 09 | pending |  |
-| `59c06672` | fix(calls): the screen no longer dims or locks during a call on GNOME (#293) | 08 | pending |  |
+| `59c06672` | fix(calls): the screen no longer dims or locks during a call on GNOME (#293) | 08 | taken | Applied clean; adds `zbus` 5 (already in the lockfile through other crates, one copy). No upstream test; the GNOME inhibitor is Linux-only. |
 | `066eb328` | feat(calls): measure call voice quality against Teams web, headless (#839) | — | skipped | out of scope, own spec |
 | `fb790414` | refactor(workspace): remove unused helpers and constants (#577) | — | skipped | out of scope, own spec |
 | `dc8333b3` | chore(build): build without compiler warnings (#795) | — | skipped | out of scope, own spec |
