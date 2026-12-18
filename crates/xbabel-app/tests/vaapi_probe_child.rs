@@ -45,3 +45,47 @@ fn a_probe_child_for_a_path_that_is_no_render_node_exits_one_without_starting_th
 
     assert_eq!(status.code(), Some(1));
 }
+
+/// A probe command standing in for a child whose VA-API driver crashes or hangs.
+fn probe_command(dir: &std::path::Path, body: &str) -> std::path::PathBuf {
+    use std::os::unix::fs::PermissionsExt;
+    let script = dir.join("probe.sh");
+    std::fs::write(&script, format!("#!/bin/sh\n{body}\n")).expect("write probe command");
+    std::fs::set_permissions(&script, std::fs::Permissions::from_mode(0o755))
+        .expect("make probe command executable");
+    script
+}
+
+#[test]
+fn a_probe_child_that_aborts_leaves_the_hub_running_on_software_video() {
+    let dir = tempfile::tempdir().expect("tempdir");
+    let aborts = probe_command(dir.path(), "kill -ABRT $$");
+
+    let hardware = calling::vaapi_probe::probe_with_binary(
+        &aborts,
+        "/dev/dri/renderD128",
+        Duration::from_secs(2),
+    );
+
+    assert!(
+        !hardware,
+        "an aborted probe must leave the node to software video"
+    );
+}
+
+#[test]
+fn a_probe_child_that_hangs_leaves_the_hub_running_on_software_video() {
+    let dir = tempfile::tempdir().expect("tempdir");
+    let hangs = probe_command(dir.path(), "sleep 5");
+
+    let hardware = calling::vaapi_probe::probe_with_binary(
+        &hangs,
+        "/dev/dri/renderD128",
+        Duration::from_millis(200),
+    );
+
+    assert!(
+        !hardware,
+        "a hung probe must leave the node to software video"
+    );
+}
