@@ -6,7 +6,7 @@
 
 **Touches:** `vendor/teams-engine/crates/session/src/session.rs`, `vendor/teams-engine/crates/session/src/request.rs`, `vendor/teams-engine/crates/session/assets/fetch.js`, `vendor/teams-engine/crates/chatsvc/src/cards.rs`, `vendor/teams-engine/crates/chatsvc/src/compose_copilot.rs`, `vendor/teams-engine/README.md`
 
-**Status:** ready-for-agent
+**Status:** claimed
 
 **Upstream commits:**
 
