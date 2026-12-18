@@ -6,7 +6,7 @@
 
 **Touches:** `vendor/teams-engine/crates/calling/src/mic_processing.rs`, `vendor/teams-engine/crates/calling/src/mic_chain.rs`, `vendor/teams-engine/crates/calling/src/noise_stage.rs`, `vendor/teams-engine/crates/calling/src/software_audio.rs`, `vendor/teams-engine/crates/calling/src/sound_capture.rs`, `vendor/teams-engine/crates/calling/src/audio_io.rs`, `vendor/teams-engine/crates/calling/src/pcm.rs`, `vendor/teams-engine/crates/calling/src/lib.rs`, `vendor/teams-engine/crates/calling/src/call/commands.rs`, `vendor/teams-engine/vendor/webrtc-sys/src/peer_connection_factory.*`, `vendor/teams-engine/vendor/webrtc-sys/include/livekit/peer_connection_factory.h`, `vendor/teams-engine/vendor/libwebrtc/src/peer_connection_factory.rs`, `vendor/teams-engine/vendor/libwebrtc/src/native/peer_connection_factory.rs`, `crates/xbabel-teams/src/org_call/devices.rs`, `crates/xbabel-jitsi/src/live_ports.rs`
 
-**Status:** ready-for-agent
+**Status:** claimed
 
 **Upstream commits:**
 
