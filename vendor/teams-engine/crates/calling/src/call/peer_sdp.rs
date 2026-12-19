@@ -1602,13 +1602,9 @@ mod re_offer_tests {
     async fn a_mixer_parameter_failure_stops_an_inactive_share_and_notifies_once() {
         let mut call = restarted_share_with_locked_sender().await;
         let timeline = Timeline::new(false);
-        let notice = finish_share_answer(
-            &mut call.local_video,
-            &Change::IceRestart,
-            true,
-            &timeline,
-        )
-        .expect("a failed restart must not leave the presenter sharing");
+        let notice =
+            finish_share_answer(&mut call.local_video, &Change::IceRestart, true, &timeline)
+                .expect("a failed restart must not leave the presenter sharing");
         assert!(notice.starts_with(SHARING_START_NOTICE));
         assert!(!call.local_video.sharing());
         assert_eq!(
@@ -1616,13 +1612,8 @@ mod re_offer_tests {
             MediaDescription::share(false)
         );
         assert!(
-            finish_share_answer(
-                &mut call.local_video,
-                &Change::IceRestart,
-                true,
-                &timeline
-            )
-            .is_none()
+            finish_share_answer(&mut call.local_video, &Change::IceRestart, true, &timeline)
+                .is_none()
         );
         let (browser, signaled) = call.share().await;
         call.accept(&browser, &signaled).await;
