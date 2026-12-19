@@ -6,7 +6,7 @@
 
 **Touches:** `vendor/teams-engine/crates/calling/src/engine.rs`, `vendor/teams-engine/crates/calling/src/relay.rs`, `vendor/teams-engine/crates/calling/src/send_control.rs`, `vendor/teams-engine/crates/calling/src/video_send.rs`, `vendor/teams-engine/crates/calling/src/call/setup.rs`, `vendor/teams-engine/crates/calling/src/call/mod.rs`, `vendor/teams-engine/crates/calling/src/call/media_ticks.rs`, `vendor/teams-engine/crates/calling/src/call/signaling_loop.rs`, `vendor/teams-engine/crates/calling/src/call/peer_sdp.rs`, `vendor/teams-engine/crates/calling/src/call/escalation.rs`, `vendor/teams-engine/crates/calling/src/call/commands.rs`, `vendor/teams-engine/vendor/webrtc-sys/src/rtp_sender.*`, `vendor/teams-engine/vendor/webrtc-sys/include/livekit/rtp_sender.h`, `vendor/teams-engine/vendor/libwebrtc/src/rtp_sender.rs`, `vendor/teams-engine/vendor/libwebrtc/src/native/rtp_sender.rs`, `vendor/teams-engine/crates/chatsvc/src/realtime/`, `vendor/teams-engine/crates/chatsvc/src/lib.rs`, `vendor/teams-engine/crates/session/src/error.rs`
 
-**Status:** ready-for-agent
+**Status:** claimed
 
 **Upstream commits:**
 
