@@ -1,10 +1,8 @@
 //! Org Call from Conversation via the library CallProvider (fake calling transport in tests).
-
 use std::cell::RefCell;
 use std::future::Future;
 use std::pin::Pin;
 use std::rc::Rc;
-
 use tokio::sync::mpsc;
 use xbabel_core::{
     AccountId, AudioDevice, CallCommand, CallEndKind, CallEvent, CallHealth, CallHealthLimitation,
@@ -198,9 +196,11 @@ mod devices;
 mod engine_event;
 mod fake_transport;
 mod roster_tiles;
+mod start_error;
 
 pub use devices::*;
 pub use fake_transport::FakeOrgCallTransport;
+pub use start_error::org_call_start_error;
 
 /// Map `calling::CallState` into framework-free `CallState`.
 pub fn map_call_state(state: calling::CallState) -> Option<CallState> {
@@ -703,7 +703,7 @@ pub async fn start_live_org_call_bridge(
     let (engine, engine_events) =
         calling::CallEngine::start(session, poll_session, calling::EngineConfig::default())
             .await
-            .map_err(|err| ProviderError::new(err.to_string()))?;
+            .map_err(org_call_start_error)?;
     Ok(spawn_org_call_bridge(engine, engine_events, event_tx))
 }
 
