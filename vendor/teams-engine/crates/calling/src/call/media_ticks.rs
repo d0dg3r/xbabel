@@ -477,18 +477,16 @@ pub(super) async fn on_glare(
     state: &mut CallState,
     report: &mut CallReport,
 ) -> Result<DriveStep> {
-    let resend = s.glare_resend.take();
-    if let Some(resend) = resend
-        .as_ref()
-        .filter(|_| s.same_peer.is_some() || s.next.is_some())
-    {
+    let Some(resend) = s.glare_resend.take() else {
+        return Ok(DriveStep::Stay);
+    };
+    if s.same_peer.is_some() || s.next.is_some() {
         timeline.record("glare", "another change took over, ours is dropped");
         undo_change(resend.change, &mut s.local_video, control);
-    } else if let Some(resend) = resend.as_ref().filter(|resend| {
-        s.layout == Layout::OneToOne
-            && s.negotiator.path() == MediaPath::Mixer
-            && !matches!(resend.change, Change::Hold(_))
-    }) {
+    } else if s.layout == Layout::OneToOne
+        && s.negotiator.path() == MediaPath::Mixer
+        && matches!(resend.change, Change::Camera(_) | Change::Share(_))
+    {
         if s.negotiator.begin_conference_upgrade() {
             let pending = escalate(
                 &s.factory,
@@ -512,18 +510,11 @@ pub(super) async fn on_glare(
         } else {
             undo_change(resend.change, &mut s.local_video, control);
         }
-    } else if let Some(resend) = resend {
-        let (hold, camera, share) = match resend.change {
-            Change::Hold(hold) => (
-                hold,
-                !hold && s.local_video.camera_on(),
-                s.local_video.share_live(),
-            ),
-            _ => (
-                s.local_hold,
-                s.local_video.camera_on(),
-                s.local_video.share_live(),
-            ),
+    } else {
+        let (hold, camera) = match resend.change {
+            Change::Hold { .. } => (true, false),
+            Change::Resume => (false, s.local_video.camera_on()),
+            _ => (s.local_hold, s.local_video.camera_on()),
         };
         match offer_same_peer(
             &s.current,
@@ -533,7 +524,7 @@ pub(super) async fn on_glare(
             s.direct_video_mid.as_deref().unwrap_or(CAMERA_MID),
             hold,
             camera,
-            share,
+            s.local_video.share_live(),
             &s.remote,
             &s.links,
             &s.media_leg_id,
