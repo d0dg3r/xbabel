@@ -6,7 +6,7 @@
 
 **Touches:** `vendor/teams-engine/crates/calling/src/call/peer_sdp.rs`, `vendor/teams-engine/crates/calling/src/call/signaling_loop.rs`, `vendor/teams-engine/crates/calling/src/call/escalation.rs`, `vendor/teams-engine/crates/calling/src/call/share_carry.rs`, `vendor/teams-engine/crates/calling/src/call/setup.rs`, `vendor/teams-engine/crates/calling/src/call/mod.rs`, `vendor/teams-engine/crates/calling/src/call/commands.rs`, `vendor/teams-engine/crates/calling/src/call/media_ticks.rs`, `vendor/teams-engine/crates/calling/src/sdp.rs`, `vendor/teams-engine/crates/calling/src/video_send.rs`, `vendor/teams-engine/crates/calling/src/video_receive.rs`, `vendor/teams-engine/crates/calling/src/video_layout.rs`, `vendor/teams-engine/crates/calling/src/video_frame.rs`, `vendor/teams-engine/crates/calling/src/notices.rs`
 
-**Status:** claimed
+**Status:** done
 
 **Upstream commits:**
 
@@ -22,9 +22,26 @@
 - `651cdfaf` fix(calls): a held call drops a pending screen frame when the sharer changes (#610)
 - `08473cd8` fix(calls): adding someone while you share no longer ends the call (#783)
 
-- [ ] **Provider** `calling`: our tests for ScreenViewer and ScreenSharer modalities (answers, offers, new-peer offer) and for the screen line staying one line pass after every pick; where an upstream pick re-folds the screen line or sends Audio-only modalities, ours wins and the ledger row says `adapted`.
-- [ ] The idle-line reuse (`31df024b`) and the share retry (`08473cd8`) never pick the line that carries the remote share: a red test at the `calling` seam first if the unfolded screen line lets them.
-- [ ] Every upstream commit listed here is in the tree as one cherry-pick with paths under `vendor/teams-engine`, the upstream subject kept and an `Upstream: <sha>` trailer; its own tests run and pass in our tree (**Provider** seam: the `calling` / `session` / `chatsvc` crate tests).
-- [ ] Each listed commit's ledger row says `taken`, `adapted` (what changed) or `skipped` (why).
-- [ ] Our local engine behaviour stays green: ScreenViewer modalities, screen line stays one line, Personal signalling, ring and cancel, Transcript tap.
-- [ ] `./scripts/quality-gate.sh` and `./scripts/check-agent-guardrails.sh` green.
+- [x] **Provider** `calling`: our tests for ScreenViewer and ScreenSharer modalities (answers, offers, new-peer offer) and for the screen line staying one line pass after every pick; where an upstream pick re-folds the screen line or sends Audio-only modalities, ours wins and the ledger row says `adapted`.
+- [x] The idle-line reuse (`31df024b`) and the share retry (`08473cd8`) never pick the line that carries the remote share: a red test at the `calling` seam first if the unfolded screen line lets them.
+- [x] Every upstream commit listed here is in the tree as one cherry-pick with paths under `vendor/teams-engine`, the upstream subject kept and an `Upstream: <sha>` trailer; its own tests run and pass in our tree (**Provider** seam: the `calling` / `session` / `chatsvc` crate tests).
+- [x] Each listed commit's ledger row says `taken`, `adapted` (what changed) or `skipped` (why).
+- [x] Our local engine behaviour stays green: ScreenViewer modalities, screen line stays one line, Personal signalling, ring and cancel, Transcript tap.
+- [x] `./scripts/quality-gate.sh` and `./scripts/check-agent-guardrails.sh` green.
+
+## Comments
+
+- 11 upstream commits in ticket order, each one commit with its upstream subject, author and an `Upstream:` trailer. `IMPORT_SHA` stays `cbff89cc`.
+- `31df024b` `taken`: applied clean; reuse test red (compile) first. Reuse needs the remote presentation line inactive, so the unfolded screen line did not let it take a live remote share. No extra red lock test.
+- `eef567d7` `taken`: applied clean; Teams-codec offer test red first. A share offer keeps receiving the other camera.
+- `50d734f4` `taken`: applied clean; share-parameter helper missing first (compile red). Sharing again after Teams refused works.
+- `8435748a` `adapted`: hand-merged because `offer_same_peer` still took peer and gathered, and `Change` had no `IceRestart`; mixer retry test uses `Camera(true)`. ScreenViewer modalities and the unfolded screen line stayed.
+- `aac08478` `adapted`: hand-merged `offer_share_stop` onto the peer session; re-offer helper still remembers share mids and adopts the negotiated share; `restart_ice` is ticket 05. Resume-after-hold test red (compile) first.
+- `06c766d3` `taken`: applied clean; resume test missing first. Stops requesting video when the other person stops sending on resume.
+- `60906b50` `adapted`: incoming group calls keep gallery and screen lines; we still apply a pending camera background after acceptance. No upstream test.
+- `650c0754` `adapted`: hold glare keeps a previously sending camera; no `IceRestart` yet. Hold-glare tests missing first.
+- `ee2d6e88` `adapted`: a meeting share that cannot resume stops; mixer tests use `Camera(true)` because there is no `IceRestart`. Mixer share-stop test red (compile) first.
+- `651cdfaf` `adapted`: calling router, hub and receive drop a stale screen frame after a reroute; `app-state` held-call forget is not vendored. Calling tests missing first.
+- `08473cd8` `adapted`: adding someone while sharing carries the share onto our own mixer line; locales not vendored; drive loop has no `IceRestart`. Share-carry tests missing first. Carry does not pick the remote share line, so no extra red lock test.
+- After every pick the ScreenViewer / ScreenSharer modality tests and the screen-line-stays-one-line test stayed green. No pick re-folded the screen line or sent Audio-only modalities.
+- `./scripts/quality-gate.sh` and `./scripts/check-agent-guardrails.sh` green. Integration tip stayed `e2677e553`.
