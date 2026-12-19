@@ -6,7 +6,7 @@
 
 **Touches:** `vendor/teams-engine/crates/calling/src/call/peer_sdp.rs`, `vendor/teams-engine/crates/calling/src/call/signaling_loop.rs`, `vendor/teams-engine/crates/calling/src/call/escalation.rs`, `vendor/teams-engine/crates/calling/src/call/share_carry.rs`, `vendor/teams-engine/crates/calling/src/call/setup.rs`, `vendor/teams-engine/crates/calling/src/call/mod.rs`, `vendor/teams-engine/crates/calling/src/call/commands.rs`, `vendor/teams-engine/crates/calling/src/call/media_ticks.rs`, `vendor/teams-engine/crates/calling/src/sdp.rs`, `vendor/teams-engine/crates/calling/src/video_send.rs`, `vendor/teams-engine/crates/calling/src/video_receive.rs`, `vendor/teams-engine/crates/calling/src/video_layout.rs`, `vendor/teams-engine/crates/calling/src/video_frame.rs`, `vendor/teams-engine/crates/calling/src/notices.rs`
 
-**Status:** ready-for-agent
+**Status:** claimed
 
 **Upstream commits:**
 
