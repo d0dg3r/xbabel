@@ -249,6 +249,7 @@ pub(super) async fn send_media_answer(
     reply_links: &BTreeMap<String, String>,
     answered: &AnsweredMedia,
     media_leg_id: &str,
+    sharing: bool,
 ) -> Result<(BTreeMap<String, String>, String)> {
     let url = reply_links
         .get("mediaAnswer")
@@ -258,6 +259,7 @@ pub(super) async fn send_media_answer(
         links,
         &answered.answer_sdp,
         media_leg_id,
+        sharing,
     );
     let response = remote
         .signaling
