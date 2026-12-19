@@ -1336,6 +1336,7 @@ mod tests {
             true,
             true,
             &camera_mid,
+            None,
             Some(local_share_mid.clone()),
             None,
         )
