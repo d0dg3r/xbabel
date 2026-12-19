@@ -1860,11 +1860,14 @@ mod tests {
             .find(|line| line.role == LineRole::ScreenShare)
             .expect("screen line");
         assert_eq!(share.browser_mids, vec!["3".to_owned()]);
+        // Nothing to fold back, so the answer carries no `x-multi-stream` for it either.
+        assert!(remote.plan().fold_groups.is_empty());
     }
 
     #[test]
     fn a_folded_answer_keeps_one_teams_line_when_carrier_neighbors_are_taken() {
-        for label in ["main-video"] {
+        {
+            let label = "main-video";
             let offer = folded_carrier_neighbor_taken(label);
             let remote = from_teams_offer(&offer).unwrap();
             let folded = remote
