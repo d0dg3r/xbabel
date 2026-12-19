@@ -195,6 +195,7 @@ pub fn map_end_kind(kind: calling::EndKind) -> CallEndKind {
 
 mod call_end;
 mod devices;
+mod engine_event;
 mod fake_transport;
 mod roster_tiles;
 
@@ -213,32 +214,7 @@ pub fn map_call_state(state: calling::CallState) -> Option<CallState> {
     }
 }
 
-/// Map `calling::EngineEvent` into framework-free `CallEvent`.
-pub fn map_engine_event(event: calling::EngineEvent) -> CallEvent {
-    match event {
-        calling::EngineEvent::Incoming(ring) => CallEvent::IncomingRing(IncomingCallOffer {
-            ring_id: ring.ring_id,
-            caller: Participant {
-                id: ring.caller.mri,
-                display_name: ring.caller.display_name,
-                email: None,
-            },
-            conversation_id: ring.thread_id,
-            video: ring.video,
-            is_group: ring.is_group,
-            subject: ring.subject,
-        }),
-        calling::EngineEvent::RingEnded {
-            ring_id,
-            kind,
-            answered_by,
-        } => CallEvent::RingEnded {
-            ring_id,
-            kind: map_end_kind(kind),
-            answered_by,
-        },
-    }
-}
+pub use engine_event::{hub_call_event, map_engine_event};
 
 /// Map `calling::VideoKey` into framework-free `VideoKey`.
 pub fn map_video_key(key: calling::VideoKey) -> VideoKey {
@@ -573,7 +549,9 @@ pub fn spawn_org_call_bridge<E: OrgCallEnginePort>(
         loop {
             tokio::select! {
                 Some(engine_ev) = engine_events.recv() => {
-                    let _ = event_tx.send(map_engine_event(engine_ev));
+                    if let Some(event) = hub_call_event(engine_ev) {
+                        let _ = event_tx.send(event);
+                    }
                 }
                 Some(update) = async {
                     match active_call.as_mut() {
