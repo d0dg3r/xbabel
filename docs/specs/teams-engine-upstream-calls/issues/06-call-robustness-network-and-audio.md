@@ -6,7 +6,7 @@
 
 **Touches:** `vendor/teams-engine/crates/calling/src/call/recovery.rs`, `vendor/teams-engine/crates/calling/src/call/mic_start.rs`, `vendor/teams-engine/crates/calling/src/call/audio_switch.rs`, `vendor/teams-engine/crates/calling/src/call/setup.rs`, `vendor/teams-engine/crates/calling/src/call/media_ticks.rs`, `vendor/teams-engine/crates/calling/src/call/signaling_loop.rs`, `vendor/teams-engine/crates/calling/src/call/mod.rs`, `vendor/teams-engine/crates/calling/src/call/peer_sdp.rs`, `vendor/teams-engine/crates/calling/src/call/escalation.rs`, `vendor/teams-engine/crates/calling/src/call/commands.rs`, `vendor/teams-engine/crates/calling/src/engine.rs`, `vendor/teams-engine/crates/calling/src/control.rs`, `vendor/teams-engine/crates/calling/src/signaling.rs`, `vendor/teams-engine/crates/calling/src/sdp.rs`, `vendor/teams-engine/crates/calling/src/roster.rs`, `vendor/teams-engine/crates/calling/src/trouter_events.rs`, `vendor/teams-engine/crates/calling/src/send_control.rs`, `vendor/teams-engine/crates/calling/src/software_audio.rs`, `vendor/teams-engine/crates/calling/src/mic_warm.rs`, `vendor/teams-engine/crates/calling/src/mic_windows.rs`, `vendor/teams-engine/crates/calling/src/audio_io.rs`, `vendor/teams-engine/crates/calling/src/notices.rs`, `vendor/teams-engine/crates/calling/src/error.rs`, `vendor/teams-engine/crates/calling/src/lib.rs`, `vendor/teams-engine/vendor/webrtc-sys/src/adm_proxy.cpp`, `vendor/teams-engine/vendor/webrtc-sys/include/livekit/adm_proxy.h`, `vendor/teams-engine/vendor/webrtc-sys/src/mac_output_format_watcher.mm`, `vendor/teams-engine/vendor/webrtc-sys/build.rs`
 
-**Status:** ready-for-agent
+**Status:** claimed
 
 **Upstream commits:**
 
