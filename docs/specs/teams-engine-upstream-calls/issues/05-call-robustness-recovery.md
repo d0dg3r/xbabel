@@ -6,7 +6,7 @@
 
 **Touches:** `vendor/teams-engine/crates/calling/src/engine.rs`, `vendor/teams-engine/crates/calling/src/relay.rs`, `vendor/teams-engine/crates/calling/src/send_control.rs`, `vendor/teams-engine/crates/calling/src/video_send.rs`, `vendor/teams-engine/crates/calling/src/call/setup.rs`, `vendor/teams-engine/crates/calling/src/call/mod.rs`, `vendor/teams-engine/crates/calling/src/call/media_ticks.rs`, `vendor/teams-engine/crates/calling/src/call/signaling_loop.rs`, `vendor/teams-engine/crates/calling/src/call/peer_sdp.rs`, `vendor/teams-engine/crates/calling/src/call/escalation.rs`, `vendor/teams-engine/crates/calling/src/call/commands.rs`, `vendor/teams-engine/vendor/webrtc-sys/src/rtp_sender.*`, `vendor/teams-engine/vendor/webrtc-sys/include/livekit/rtp_sender.h`, `vendor/teams-engine/vendor/libwebrtc/src/rtp_sender.rs`, `vendor/teams-engine/vendor/libwebrtc/src/native/rtp_sender.rs`, `vendor/teams-engine/crates/chatsvc/src/realtime/`, `vendor/teams-engine/crates/chatsvc/src/lib.rs`, `vendor/teams-engine/crates/session/src/error.rs`
 
-**Status:** claimed
+**Status:** done
 
 **Upstream commits:**
 
@@ -23,7 +23,7 @@
 - [x] Every upstream commit listed here is in the tree as one cherry-pick with paths under `vendor/teams-engine`, the upstream subject kept and an `Upstream: <sha>` trailer; its own tests run and pass in our tree (**Provider** seam: the `calling` / `session` / `chatsvc` crate tests).
 - [x] Each listed commit's ledger row says `taken`, `adapted` (what changed) or `skipped` (why).
 - [x] Our local engine behaviour stays green: ScreenViewer modalities, screen line stays one line, Personal signalling, ring and cancel, Transcript tap.
-- [ ] `./scripts/quality-gate.sh` and `./scripts/check-agent-guardrails.sh` green.
+- [x] `./scripts/quality-gate.sh` and `./scripts/check-agent-guardrails.sh` green.
 
 ## Comments
 
@@ -36,3 +36,4 @@
 - `0615e92f` `adapted`: hang-up ends locally first, then cancels a pending invitation. Hang-up and cancel tests stayed green.
 - `112dac3a` `adapted`: session helper applied; app-state and locales are not vendored. Expired-**Session** engine error keeps the **Hub** sign-in text; red test first at the Teams **Provider** seam (`an_expired_session_from_the_call_engine_maps_to_the_hub_sign_in_request`).
 - After every pick the ScreenViewer / ScreenSharer modality tests, the screen-line-stays-one-line test, Personal signalling, ring and cancel, and the Transcript tap stayed green.
+- `./scripts/quality-gate.sh` and `./scripts/check-agent-guardrails.sh` green. Integration tip stayed `2e59cb5e5`.
