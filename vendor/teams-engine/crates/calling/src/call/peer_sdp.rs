@@ -30,6 +30,13 @@ pub(super) fn gathering_settled(complete: bool, since_udp_relay: Option<Duration
 }
 
 impl Gathered {
+    pub(super) fn restart(&self, peer: &PeerConnection) {
+        self.candidates.lock().expect("candidates lock").clear();
+        *self.relay_seen_at.lock().expect("relay time lock") = None;
+        self.complete.store(false, Ordering::SeqCst);
+        peer.restart_ice();
+    }
+
     pub(super) fn settled(&self) -> bool {
         let since_udp_relay = self
             .relay_seen_at
@@ -86,6 +93,7 @@ pub(super) enum AnswerVideo<'a> {
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub(super) enum Change {
+    IceRestart,
     Hold { sending_camera_mid: Option<String> },
     Resume,
     Camera(bool),
@@ -1596,7 +1604,7 @@ mod re_offer_tests {
         let timeline = Timeline::new(false);
         let notice = finish_share_answer(
             &mut call.local_video,
-            &Change::Camera(true),
+            &Change::IceRestart,
             true,
             &timeline,
         )
@@ -1610,7 +1618,7 @@ mod re_offer_tests {
         assert!(
             finish_share_answer(
                 &mut call.local_video,
-                &Change::Camera(true),
+                &Change::IceRestart,
                 true,
                 &timeline
             )
@@ -1646,7 +1654,7 @@ mod re_offer_tests {
         assert!(
             finish_share_answer(
                 &mut call.local_video,
-                &Change::Camera(true),
+                &Change::IceRestart,
                 true,
                 &Timeline::new(false)
             )
