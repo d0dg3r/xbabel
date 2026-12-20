@@ -184,7 +184,10 @@ pub enum CallEvent {
     ContentShareEnd(Value),
     Transfer(TransferEvent),
     End(CallEnd),
-    Other { scope: String, event: String },
+    Other {
+        scope: String,
+        event: String,
+    },
 }
 
 impl CallEvent {
