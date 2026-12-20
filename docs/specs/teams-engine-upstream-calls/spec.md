@@ -1,6 +1,6 @@
 # Feature Spec: Teams Engine Upstream Sync — Calls, Share and Session
 
-**Status:** ready-for-agent (`ready-for-agent`)
+**Status:** done
 
 ## Problem Statement
 
@@ -110,8 +110,9 @@ Bring the upstream Teams Engine fixes for **Call**s, screen share, call media an
 
 - Upstream is the library named in ADR-0021; its remotes live in the sister checkout, not in this tree.
 - A dry run on 2026-12-18 applied the in-scope and out-of-scope commits in order onto main: 73 of 103 applied without conflict; the workspace then failed to compile at about 25 sites, almost all from three engine API changes (`MicSettings` / `NoiseSuppression`, `MeetingTarget` message id, `chatsvc` signatures).
-- The ScreenViewer modalities fix (`fix/screen-share-modalities`) goes upstream as a PR after the owner's live test; once upstream merges it, the ledger records it as ours upstreamed.
+- The ScreenViewer modalities fix landed upstream as `#1226`. The owner closed this spec on 2026-12-20 without the live checklist in ticket 10.
 - Follow-up **Hub** work (this cut takes the engine ability only):
+  - Hold and resume: the engine has `CallCommand::Hold`; the **Hub** call dock and the Teams Org **Provider** do not expose it.
   - Presenter lobby prompt: `CallEvent::AdmitFailure` and `AdmitNotices` (a refused admit, including «Admit all», surfaces once as `ADMIT_FAILED_NOTICE` / `ADMIT_ALL_FAILED_NOTICE`). The engine already knows `MeetingRole::Presenter` on the roster.
   - Recording consent prompt: `Conversation.meeting_state` from the join answer, applied through `apply_conversation_update`, which sets `CallUpdate::ConsentRequired` when consent is already required at join.
   - Call report: `StatsSample.audio` (`AudioCounters`: codec, bytes, loss, concealed samples, FEC packets).

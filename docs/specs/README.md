@@ -81,6 +81,6 @@ Current specs:
 - [Claims Match the Code](claims-match-code/spec.md)
 - [Chat Actions in the Hub](chat-actions-in-the-hub/spec.md)
 - [More Chromium Browsers](more-chromium-browsers/spec.md)
-- [Teams Engine Upstream Sync — Calls, Share and Session](teams-engine-upstream-calls/spec.md) (`ready-for-agent`)
+- [Teams Engine Upstream Sync — Calls, Share and Session](teams-engine-upstream-calls/spec.md)
 
 See [docs/agents/issue-tracker.md](../agents/issue-tracker.md) for status conventions.
