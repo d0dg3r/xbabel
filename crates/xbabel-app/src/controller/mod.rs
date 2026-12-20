@@ -263,6 +263,10 @@ pub struct HubController {
     call_participant_marks: Option<(AccountId, xbabel_core::CallParticipantMarks)>,
     /// Who waits in the meeting lobby of the live **Call**, from the **Account** that reported it.
     call_lobby: Option<(AccountId, Vec<xbabel_core::Participant>)>,
+    /// This **Account** waiting in the meeting **Lobby** of the live **Call**.
+    call_lobby_wait: Option<AccountId>,
+    /// Admit failure line for the **Lobby** bar, shown until the next admit try.
+    call_lobby_failure: Option<&'static str>,
     /// **Hold** state of the live Teams Org 1:1 **Call**, from the **Account** that reported it.
     call_hold: Option<(AccountId, xbabel_core::CallHoldState)>,
     /// Hold or resume failure line for the cockpit, shown until the next **Hold** try.
@@ -706,6 +710,8 @@ impl HubController {
             store_failure: std::cell::Cell::new(None),
             call_participant_marks: None,
             call_lobby: None,
+            call_lobby_wait: None,
+            call_lobby_failure: None,
             call_hold: None,
             call_hold_failure: None,
             autostart_target: None,

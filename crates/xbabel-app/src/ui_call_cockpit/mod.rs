@@ -3,6 +3,7 @@ pub(crate) mod dial;
 mod hold;
 pub(crate) mod jitsi_wait;
 mod lobby_bar;
+mod lobby_wait;
 mod media;
 mod share_frame;
 mod tile_marks;

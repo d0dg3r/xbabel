@@ -35,7 +35,7 @@ pub fn map_engine_event(event: calling::EngineEvent) -> CallEvent {
     hub_call_event(event).expect("Incoming and RingEnded map to Hub events")
 }
 
-/// Engine **Hold** and other updates `map_call_update` does not already name.
+/// Engine **Hold**, self-**Lobby**, and other updates `map_call_update` does not already name.
 pub fn map_remaining_call_update(update: calling::CallUpdate) -> Vec<CallEvent> {
     match update {
         calling::CallUpdate::Hold(state) => vec![CallEvent::Hold(match state {
@@ -43,6 +43,7 @@ pub fn map_remaining_call_update(update: calling::CallUpdate) -> Vec<CallEvent> 
             calling::HoldState::Local => CallHoldState::Local,
             calling::HoldState::Remote => CallHoldState::Remote,
         })],
+        calling::CallUpdate::Lobby(waiting) => vec![CallEvent::LobbyWait(waiting)],
         _ => Vec::new(),
     }
 }

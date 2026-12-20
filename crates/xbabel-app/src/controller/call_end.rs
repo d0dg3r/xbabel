@@ -29,6 +29,7 @@ impl HubController {
         let hung_up = self
             .call_provider_mut(account_id)
             .and_then(|provider| provider.hangup());
+        self.forget_call_lobby(account_id);
         self.end_call(account_id);
         if let Err(err) = &hung_up {
             self.meeting_notice = Some(self.hangup_failed_notice(err));

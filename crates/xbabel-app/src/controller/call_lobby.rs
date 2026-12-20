@@ -21,6 +21,18 @@ pub struct CallLobbyViewModel {
     pub rows: Vec<CallLobbyRow>,
     /// «Alle zulassen» / «Admit all».
     pub admit_all_label: &'static str,
+    /// Admit failure line, shown once on the bar.
+    pub failure: Option<&'static str>,
+}
+
+/// This **Account** waiting in the meeting **Lobby**.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct CallLobbyWaitViewModel {
+    pub account_id: AccountId,
+    /// «Warten auf einen Moderator» / «Waiting for a moderator».
+    pub title: &'static str,
+    /// «Auflegen» / «Hang up».
+    pub hangup_label: &'static str,
 }
 
 impl HubController {
@@ -33,6 +45,37 @@ impl HubController {
     pub(crate) fn forget_call_lobby(&mut self, account_id: &AccountId) {
         self.call_lobby
             .take_if(|(waiting_in, _)| waiting_in == account_id);
+        self.call_lobby_wait
+            .take_if(|waiting_in| waiting_in == account_id);
+        self.call_lobby_failure = None;
+    }
+
+    /// Keep an admit failure for the **Lobby** bar; other notices stay silent.
+    pub(crate) fn note_call_lobby_notice(&mut self, notice: &str) {
+        let key = notice.split('\u{1f}').next().unwrap_or(notice);
+        self.call_lobby_failure = match key {
+            "calls.notice.admit_failed" => Some(self.call_lobby_admit_failed_line()),
+            "calls.notice.admit_all_failed" => Some(self.call_lobby_admit_all_failed_line()),
+            _ => self.call_lobby_failure,
+        };
+    }
+
+    /// Keep whether this **Account** waits in the **Lobby** of `account_id`'s **Call**.
+    pub(crate) fn note_call_lobby_wait(&mut self, account_id: AccountId, waiting: bool) {
+        self.call_lobby_wait = waiting.then_some(account_id);
+    }
+
+    /// The wait surface of the live **Call**, if this **Account** is in the **Lobby**.
+    pub fn call_lobby_wait_view(&self) -> Option<CallLobbyWaitViewModel> {
+        let account_id = self.call_lobby_wait.as_ref()?;
+        if self.active_call_account() != Some(account_id) {
+            return None;
+        }
+        Some(CallLobbyWaitViewModel {
+            account_id: account_id.clone(),
+            title: self.call_lobby_wait_title(),
+            hangup_label: self.calls_hangup_label(),
+        })
     }
 
     /// The waiting **Participant**s of the live **Call**, if any wait.
@@ -58,6 +101,7 @@ impl HubController {
                 })
                 .collect(),
             admit_all_label,
+            failure: self.call_lobby_failure,
         })
     }
 
@@ -80,6 +124,7 @@ impl HubController {
         let Some(account_id) = self.active_call_account().cloned() else {
             return Err(ProviderError::new(self.settings_call_provider_missing()));
         };
+        self.call_lobby_failure = None;
         let events = {
             let provider = self.call_provider_mut(&account_id)?;
             provider.dispatch_call_command(command)?;

@@ -205,6 +205,9 @@ impl XbabelHubView {
             .child(if let Some(prompt) = self.hub.jitsi_join_prompt() {
                 // A native Jitsi join waits for its password or its host.
                 self.render_jitsi_join_wait(prompt, cx).into_any_element()
+            } else if let Some(wait) = self.render_org_lobby_wait(cx) {
+                // This **Account** waits in a Teams Org **Lobby**.
+                wait.into_any_element()
             } else if let Some(account_id) = active_call {
                 self.render_call_cockpit(account_id, cx).into_any_element()
             } else {

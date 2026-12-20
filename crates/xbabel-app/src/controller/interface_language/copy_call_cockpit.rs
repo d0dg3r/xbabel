@@ -58,4 +58,28 @@ impl HubController {
             InterfaceLanguage::English => "Resume failed",
         }
     }
+
+    /// This **Account** waits in the meeting **Lobby**.
+    pub(crate) fn call_lobby_wait_title(&self) -> &'static str {
+        match self.interface_language {
+            InterfaceLanguage::German => "Warten auf einen Moderator",
+            InterfaceLanguage::English => "Waiting for a moderator",
+        }
+    }
+
+    /// The **Lobby** bar line when «Zulassen» did not take.
+    pub(crate) fn call_lobby_admit_failed_line(&self) -> &'static str {
+        match self.interface_language {
+            InterfaceLanguage::German => "Zulassen fehlgeschlagen",
+            InterfaceLanguage::English => "Admit failed",
+        }
+    }
+
+    /// The **Lobby** bar line when «Alle zulassen» did not take.
+    pub(crate) fn call_lobby_admit_all_failed_line(&self) -> &'static str {
+        match self.interface_language {
+            InterfaceLanguage::German => "Alle zulassen fehlgeschlagen",
+            InterfaceLanguage::English => "Admit all failed",
+        }
+    }
 }

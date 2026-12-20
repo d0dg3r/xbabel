@@ -48,6 +48,9 @@ impl XbabelHubView {
                 .border_1()
                 .border_color(surface_rgba(calls_surface.border_default))
                 .children(rows)
+                .when_some(lobby.failure, |bar, failure| {
+                    bar.child(Self::shell_text(meta, failure))
+                })
                 .child(Self::shell_action(
                     "call-lobby-admit-all",
                     lobby.admit_all_label,

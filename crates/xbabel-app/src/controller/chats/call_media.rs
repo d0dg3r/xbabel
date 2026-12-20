@@ -786,6 +786,9 @@ impl HubController {
                 self.call.call_media_override = Some(surface);
             }
             xbabel_core::CallEvent::Lobby(waiting) => self.note_call_lobby(account_id, waiting),
+            xbabel_core::CallEvent::LobbyWait(waiting) => {
+                self.note_call_lobby_wait(account_id, waiting)
+            }
             xbabel_core::CallEvent::ParticipantMarks(marks) => {
                 self.note_transcript_speaker(marks.dominant_speaker.as_deref());
                 self.call_participant_marks = Some((account_id, marks));
@@ -801,7 +804,10 @@ impl HubController {
             }
             xbabel_core::CallEvent::EndKind(kind) => self.note_call_end_kind(kind),
             xbabel_core::CallEvent::Hold(state) => self.note_call_hold(account_id, state),
-            xbabel_core::CallEvent::Notice(notice) => self.note_call_hold_notice(&notice),
+            xbabel_core::CallEvent::Notice(notice) => {
+                self.note_call_hold_notice(&notice);
+                self.note_call_lobby_notice(&notice);
+            }
             xbabel_core::CallEvent::Renegotiating { .. } => {}
         }
     }

@@ -772,6 +772,8 @@ pub enum CallEvent {
     Media(CallMediaSurface),
     /// The **Participant**s waiting in the meeting lobby of the live **Call** (empty: nobody waits).
     Lobby(Vec<Participant>),
+    /// This **Account** is waiting in the meeting **Lobby** (`true`) or has been admitted (`false`).
+    LobbyWait(bool),
     /// Engine **Hold** state of the live Teams Org 1:1 **Call**.
     Hold(CallHoldState),
     Notice(String),
