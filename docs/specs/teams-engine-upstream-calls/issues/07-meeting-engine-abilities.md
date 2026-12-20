@@ -6,7 +6,7 @@
 
 **Touches:** `vendor/teams-engine/crates/calling/src/meeting.rs`, `vendor/teams-engine/crates/calling/src/meeting_options.rs`, `vendor/teams-engine/crates/calling/src/join.rs`, `vendor/teams-engine/crates/calling/src/organizer.rs`, `vendor/teams-engine/crates/calling/src/roster.rs`, `vendor/teams-engine/crates/calling/src/diagnostics.rs`, `vendor/teams-engine/crates/calling/src/signaling.rs`, `vendor/teams-engine/crates/calling/src/trouter_events.rs`, `vendor/teams-engine/crates/calling/src/whiteboard.rs`, `vendor/teams-engine/crates/calling/src/breakout.rs`, `vendor/teams-engine/crates/calling/src/call/stats.rs`, `vendor/teams-engine/crates/calling/src/call/teardown.rs`, `vendor/teams-engine/crates/calling/src/call/bots.rs`, `vendor/teams-engine/crates/calling/src/call/audio_switch.rs`, `vendor/teams-engine/crates/calling/src/call/setup.rs`, `vendor/teams-engine/crates/calling/src/call/signaling_loop.rs`, `vendor/teams-engine/crates/calling/src/call/commands.rs`, `vendor/teams-engine/crates/calling/src/call/media_ticks.rs`, `vendor/teams-engine/crates/calling/src/call/mod.rs`, `crates/xbabel-teams/src/org_call.rs`
 
-**Status:** ready-for-agent
+**Status:** claimed
 
 **Upstream commits:**
 
