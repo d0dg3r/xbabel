@@ -654,6 +654,7 @@ impl CallProvider for TeamsOrgLiveCallProvider {
                 tenant_id: None,
                 organizer_id: None,
                 meeting_data_json: None,
+                message_id: None,
             },
             media: CallStartMedia::Audio,
         })?;

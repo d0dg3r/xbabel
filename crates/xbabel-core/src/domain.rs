@@ -516,6 +516,7 @@ pub enum CallTarget {
         tenant_id: Option<String>,
         organizer_id: Option<String>,
         meeting_data_json: Option<String>,
+        message_id: Option<String>,
     },
 }
 

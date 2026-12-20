@@ -6,7 +6,7 @@
 
 **Touches:** `crates/xbabel-core/src/domain.rs`, `crates/xbabel-teams/src/org_call/calling_spec.rs`, `vendor/teams-engine/crates/calling/src/breakout.rs`, `crates/xbabel-app/src/controller/stage.rs`
 
-**Status:** ready-for-agent
+**Status:** claimed
 
 - [ ] Join-URL parser: a meetup-join URL with a message id after the meeting conversation id yields that id; missing id or `0` yields none.
 - [ ] `xbabel-teams`: `CallTarget::Meeting` carries the optional message id; mapping prefers the target field, else the URL; missing and `0` stay empty so the engine keeps its default meeting message.
