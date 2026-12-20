@@ -206,6 +206,7 @@ async fn run_meeting(outcome: Outcome) {
     };
     let plan = Plan::Outgoing(CallSpec::Meeting(MeetingTarget {
         thread_id: "demo".into(),
+        message_id: None,
         tenant_id: "tenant".into(),
         organizer_id: "organizer".into(),
         meeting_data: None,

@@ -112,60 +112,6 @@ pub fn org_callee_mri(id_or_mri: &str) -> String {
     chatsvc::members::user_mri(id_or_mri)
 }
 
-/// Map a framework-free `CallTarget` into `calling::CallSpec`.
-pub fn to_calling_spec(target: &CallTarget) -> Result<calling::CallSpec, ProviderError> {
-    match target {
-        CallTarget::People {
-            conversation_id,
-            callees,
-        } => Ok(calling::CallSpec::People {
-            callees: callees
-                .iter()
-                .map(|callee| calling::Callee {
-                    mri: org_callee_mri(&callee.id),
-                    display_name: callee.display_name.clone(),
-                })
-                .collect(),
-            thread_id: conversation_id.clone(),
-        }),
-        CallTarget::Meeting {
-            url,
-            conversation_id,
-            tenant_id,
-            organizer_id,
-            meeting_data_json,
-        } => {
-            let parsed = calling::breakout::target_from_join_url(url);
-            let meeting_data = meeting_data_json
-                .as_deref()
-                .and_then(|raw| serde_json::from_str::<serde_json::Value>(raw).ok())
-                .or_else(|| {
-                    parsed
-                        .as_ref()
-                        .and_then(|target| target.meeting_data.clone())
-                });
-            let thread_id = conversation_id
-                .clone()
-                .or_else(|| parsed.as_ref().map(|target| target.thread_id.clone()))
-                .ok_or_else(|| ProviderError::new("Meeting-Link enthält keine Conversation-ID"))?;
-            let tenant_id = tenant_id
-                .clone()
-                .or_else(|| parsed.as_ref().map(|target| target.tenant_id.clone()))
-                .ok_or_else(|| ProviderError::new("Meeting-Link enthält keine Tenant-ID"))?;
-            let organizer_id = organizer_id
-                .clone()
-                .or_else(|| parsed.as_ref().map(|target| target.organizer_id.clone()))
-                .ok_or_else(|| ProviderError::new("Meeting-Link enthält keine Organizer-ID"))?;
-            Ok(calling::CallSpec::Meeting(calling::MeetingTarget {
-                thread_id,
-                tenant_id,
-                organizer_id,
-                meeting_data,
-            }))
-        }
-    }
-}
-
 /// Map `calling::AcceptMode` from framework-free `CallStartMedia`.
 pub fn to_accept_mode(media: CallStartMedia) -> calling::AcceptMode {
     match media {
@@ -192,12 +138,14 @@ pub fn map_end_kind(kind: calling::EndKind) -> CallEndKind {
 }
 
 mod call_end;
+mod calling_spec;
 mod devices;
 mod engine_event;
 mod fake_transport;
 mod roster_tiles;
 mod start_error;
 
+pub use calling_spec::to_calling_spec;
 pub use devices::*;
 pub use fake_transport::FakeOrgCallTransport;
 pub use start_error::org_call_start_error;
