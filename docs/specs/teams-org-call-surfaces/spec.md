@@ -28,7 +28,7 @@ Teams Personal, Jitsi, and SIP stay unchanged. The owner live-checks these surfa
 - [02: Lobby wait and refused admit](issues/02-lobby-wait-and-refused-admit.md) (`done`)
 - [03: RecordingConsent and recording hint](issues/03-recording-consent-and-recording-hint.md) (`done`)
 - [04: CallReport after hangup](issues/04-call-report-after-hangup.md) (`done`)
-- [05: Channel meeting message id from the join URL](issues/05-channel-meeting-message-id-from-the-join-url.md) (`ready-for-agent`)
+- [05: Channel meeting message id from the join URL](issues/05-channel-meeting-message-id-from-the-join-url.md) (`done`)
 - [06: Owner live check of the new surfaces](issues/06-owner-live-check-of-the-new-surfaces.md) (`ready-for-human`)
 
 ## User Stories
