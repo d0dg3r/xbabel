@@ -277,6 +277,10 @@ pub struct HubController {
     call_recording_consent_failure: Option<&'static str>,
     /// The live Teams Org **Call** whose cloud recording is running.
     call_recording_running: Option<AccountId>,
+    /// Latest audio sample of the live Teams Org **Call**.
+    call_audio_sample: Option<(AccountId, xbabel_core::CallAudioSample)>,
+    /// Session-only **CallReport** after a Teams Org **Call** that collected samples.
+    call_report: Option<xbabel_core::CallReport>,
     /// The desktop autostart folder and the executable its entry runs; `None` in tests.
     autostart_target: Option<(std::path::PathBuf, std::path::PathBuf)>,
     /// Selected message, edit or reply mode, and the last delete of the open stream.
@@ -526,6 +530,7 @@ mod call_hold;
 mod call_lobby;
 mod call_reactions;
 mod call_recording_consent;
+mod call_report;
 mod call_sounds;
 mod call_transcript;
 mod catalog;
@@ -597,6 +602,7 @@ pub use calendar::CalendarStage;
 pub use call_cockpit::{CockpitParticipantChip, CockpitWidgetPanel, CockpitWidgetPill};
 pub use call_history::CallHistoryFilter;
 pub use call_recording_consent::RecordingConsentView;
+pub use call_report::CallReportView;
 #[cfg(test)]
 pub use call_sounds::CallSound;
 pub use call_sounds::{CALL_SOUND_RATE, CallSoundPlayback};
@@ -725,6 +731,8 @@ impl HubController {
             call_recording_consent: None,
             call_recording_consent_failure: None,
             call_recording_running: None,
+            call_audio_sample: None,
+            call_report: None,
             autostart_target: None,
             message_actions: Default::default(),
             call_reactions: Default::default(),

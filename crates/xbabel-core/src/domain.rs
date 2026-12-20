@@ -737,6 +737,26 @@ pub enum CallHoldState {
     Remote,
 }
 
+/// Latest audio sample fields of a live Teams Org **Call**.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct CallAudioSample {
+    pub codec: String,
+    pub bytes: u64,
+    pub loss: u64,
+    pub concealed_samples: u64,
+    /// Engine time the counters were read at, in milliseconds.
+    pub collected_ms: u64,
+}
+
+/// Audio summary of one Teams Org **Call** after it ends. Session-only.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct CallReport {
+    pub codec: String,
+    pub bitrate_bps: u32,
+    pub loss: u64,
+    pub dropouts: u64,
+}
+
 /// Framework-free event emitted by a `CallProvider` or async calling runtime.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum CallEvent {
@@ -782,6 +802,8 @@ pub enum CallEvent {
     RecordingConsentRequired(bool),
     /// The Teams cloud recording of the live **Call** is running (`true`) or stopped (`false`).
     RecordingRunning(bool),
+    /// Latest audio sample of the live Teams Org **Call**.
+    AudioSample(CallAudioSample),
     Notice(String),
     Failed(String),
     /// The meeting cannot be joined natively; the **Call** ends with this reason.

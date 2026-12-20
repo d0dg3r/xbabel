@@ -28,11 +28,11 @@ pub use contracts::{
 };
 pub use domain::{
     AccountId, AddressBookSourceConfig, AddressBookSourceKind, AudioDevice, CalendarSourceConfig,
-    CalendarSourceKind, CallCockpitLayout, CallCommand, CallEndKind, CallEvent, CallHealth,
-    CallHealthLimitation, CallHoldState, CallMediaSurface, CallParticipantMarks,
-    CallParticipantState, CallProgress, CallReaction, CallRenegotiationKind, CallScreenShare,
-    CallStartMedia, CallState, CallTarget, CallTile, CameraDevice, ChannelSummary, ChatLine,
-    CockpitSlot, CompanionWidget, ContextFilter, ContextKind, ConversationKind,
+    CalendarSourceKind, CallAudioSample, CallCockpitLayout, CallCommand, CallEndKind, CallEvent,
+    CallHealth, CallHealthLimitation, CallHoldState, CallMediaSurface, CallParticipantMarks,
+    CallParticipantState, CallProgress, CallReaction, CallRenegotiationKind, CallReport,
+    CallScreenShare, CallStartMedia, CallState, CallTarget, CallTile, CameraDevice, ChannelSummary,
+    ChatLine, CockpitSlot, CompanionWidget, ContextFilter, ContextKind, ConversationKind,
     ConversationSummary, DeviceChoice, DeviceLists, DirectoryPerson, DraftProposal,
     DraftProposalKind, HubCallDevice, HubCallDevices, HubLaunchSection, HubTextSize,
     IncomingCallOffer, InterfaceLanguage, Invitation, InvitationAttendee, InvitationMethod,

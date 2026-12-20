@@ -5,11 +5,12 @@ use std::pin::Pin;
 use std::rc::Rc;
 use tokio::sync::mpsc;
 use xbabel_core::{
-    AccountId, AudioDevice, CallCommand, CallEndKind, CallEvent, CallHealth, CallHealthLimitation,
-    CallHoldState, CallMediaSurface, CallProgress, CallProvider, CallRenegotiationKind,
-    CallScreenShare, CallStartMedia, CallState, CallTarget, CallTile, CameraDevice, DeviceChoice,
-    DeviceLists, IncomingCallOffer, MicSettings, NetworkLevel, NoiseSuppression, Participant,
-    ProviderError, ShareKind, SharePicker, ShareSource, VideoKey, VideoPicture,
+    AccountId, AudioDevice, CallAudioSample, CallCommand, CallEndKind, CallEvent, CallHealth,
+    CallHealthLimitation, CallHoldState, CallMediaSurface, CallProgress, CallProvider,
+    CallRenegotiationKind, CallScreenShare, CallStartMedia, CallState, CallTarget, CallTile,
+    CameraDevice, DeviceChoice, DeviceLists, IncomingCallOffer, MicSettings, NetworkLevel,
+    NoiseSuppression, Participant, ProviderError, ShareKind, SharePicker, ShareSource, VideoKey,
+    VideoPicture,
 };
 
 /// Thin calling seam so Hub tests never open a browser or real media.

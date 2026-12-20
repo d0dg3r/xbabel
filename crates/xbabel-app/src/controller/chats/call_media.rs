@@ -669,7 +669,8 @@ impl HubController {
                     if account_id == jitsi_hub_account_id() {
                         self.end_jitsi_meeting_chat();
                     }
-                    self.end_call(&account_id)
+                    self.end_call(&account_id);
+                    self.publish_call_report_after_hangup(&account_id);
                 }
                 CallState::Connected if account_id == jitsi_hub_account_id() => {
                     self.apply_reported_call(account_id, Some(CallState::Connected));
@@ -818,6 +819,9 @@ impl HubController {
             xbabel_core::CallEvent::RecordingRunning(running) => {
                 self.note_recording_running(account_id, running)
             }
+            xbabel_core::CallEvent::AudioSample(sample) => {
+                self.note_call_audio_sample(account_id, sample)
+            }
             xbabel_core::CallEvent::Notice(notice) => {
                 self.note_call_hold_notice(&notice);
                 self.note_call_lobby_notice(&notice);
@@ -858,10 +862,12 @@ impl HubController {
     pub(crate) fn apply_reported_call(&mut self, account_id: AccountId, state: Option<CallState>) {
         match state {
             Some(CallState::Connected) => {
+                self.clear_call_report_for_next_call();
                 self.call.outgoing_call_progress = None;
                 self.finish_connected_call(account_id)
             }
             Some(CallState::Dialing) => {
+                self.clear_call_report_for_next_call();
                 self.call.call_video_account = None;
                 self.call.call_started_epoch_secs = None;
                 self.call_audio_refreshed = false;

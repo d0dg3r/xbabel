@@ -114,4 +114,52 @@ impl HubController {
             InterfaceLanguage::English => "Recording",
         }
     }
+
+    /// Title of the **CallReport** card on **Calls**.
+    pub(crate) fn call_report_title(&self) -> &'static str {
+        match self.interface_language {
+            InterfaceLanguage::German => "Anrufbericht",
+            InterfaceLanguage::English => "Call report",
+        }
+    }
+
+    /// Codec row of the **CallReport** card.
+    pub(crate) fn call_report_codec_label(&self) -> &'static str {
+        match self.interface_language {
+            InterfaceLanguage::German => "Codec",
+            InterfaceLanguage::English => "Codec",
+        }
+    }
+
+    /// Bitrate row of the **CallReport** card.
+    pub(crate) fn call_report_bitrate_label(&self) -> &'static str {
+        match self.interface_language {
+            InterfaceLanguage::German => "Bitrate",
+            InterfaceLanguage::English => "Bitrate",
+        }
+    }
+
+    /// Loss row of the **CallReport** card.
+    pub(crate) fn call_report_loss_label(&self) -> &'static str {
+        match self.interface_language {
+            InterfaceLanguage::German => "Verlust",
+            InterfaceLanguage::English => "Loss",
+        }
+    }
+
+    /// Dropouts row of the **CallReport** card.
+    pub(crate) fn call_report_dropouts_label(&self) -> &'static str {
+        match self.interface_language {
+            InterfaceLanguage::German => "Aussetzer",
+            InterfaceLanguage::English => "Dropouts",
+        }
+    }
+
+    /// Close the **CallReport** card.
+    pub(crate) fn call_report_close_label(&self) -> &'static str {
+        match self.interface_language {
+            InterfaceLanguage::German => "Schliessen",
+            InterfaceLanguage::English => "Close",
+        }
+    }
 }

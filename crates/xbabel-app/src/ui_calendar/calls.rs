@@ -312,6 +312,7 @@ impl XbabelHubView {
                             .border_l_1()
                             .border_color(border_subtle)
                             .child(self.render_session_starts("call-session", cx))
+                            .children(self.render_call_report_card(cx))
                             .child(self.render_call_card(meta, &paints, cx))
                             .child(self.render_join_meeting_card(cx))
                             .children(self.render_speed_dial_card(meta, &paints, cx))
@@ -319,6 +320,33 @@ impl XbabelHubView {
                     )
                     .into_any_element()
             })
+    }
+
+    /// Session-only **CallReport** after a Teams Org **Call** that collected samples.
+    fn render_call_report_card(&self, cx: &mut Context<Self>) -> Option<impl IntoElement> {
+        let view = self.hub.call_report_view()?;
+        let close_label = view.close_label;
+        Some(
+            self.calls_side_card(
+                "call-report-card",
+                view.title,
+                Some(
+                    div()
+                        .id("call-report-close")
+                        .cursor_pointer()
+                        .on_click(cx.listener(|this, _, _, cx| {
+                            this.hub.close_call_report();
+                            cx.notify();
+                        }))
+                        .child(close_label)
+                        .into_any_element(),
+                ),
+            )
+            .child(format!("{}: {}", view.codec_label, view.codec))
+            .child(format!("{}: {}", view.bitrate_label, view.bitrate))
+            .child(format!("{}: {}", view.loss_label, view.loss))
+            .child(format!("{}: {}", view.dropouts_label, view.dropouts)),
+        )
     }
 
     /// One side card of idle Calls: a title, an optional icon button, then the body.
