@@ -45,6 +45,7 @@ pub fn to_calling_command(command: &CallCommand) -> Option<calling::CallCommand>
         }),
         CallCommand::AdmitAll => Some(calling::CallCommand::AdmitAll),
         CallCommand::Hold(on) => Some(calling::CallCommand::Hold(*on)),
+        CallCommand::RecordingConsent => Some(calling::CallCommand::ConsentToRecording),
         CallCommand::Dial { .. }
         | CallCommand::Answer { .. }
         | CallCommand::Decline { .. }

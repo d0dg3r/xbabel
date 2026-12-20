@@ -220,4 +220,12 @@ impl OrgCallTransport for FakeOrgCallTransport {
         self.log.borrow_mut().push(format!("hold:{on}"));
         Ok(())
     }
+
+    fn consent_to_recording(&mut self) -> Result<(), ProviderError> {
+        if let Some(message) = &self.fail_with {
+            return Err(ProviderError::new(message.clone()));
+        }
+        self.log.borrow_mut().push("recording-consent".into());
+        Ok(())
+    }
 }

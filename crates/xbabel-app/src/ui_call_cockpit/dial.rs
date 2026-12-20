@@ -47,6 +47,14 @@ pub(crate) fn press_ask_consent_again(
     hub.transcript_consent_view()
 }
 
+/// The cockpit «Zustimmen» pressed: the user gives **RecordingConsent**.
+pub(crate) fn press_recording_consent(
+    hub: &mut HubController,
+) -> Option<controller::RecordingConsentView> {
+    let _ = hub.agree_recording_consent();
+    hub.recording_consent_view()
+}
+
 /// The cockpit «mündlich» pressed on a chip: the **Participant** agreed aloud, now.
 pub(crate) fn press_spoken_consent(
     hub: &mut HubController,
@@ -116,6 +124,9 @@ impl XbabelHubView {
             .min_h_0()
             .gap_2()
             .child(self.render_cockpit_toolbar(&account_id, &view.pills, view.reset_label, cx))
+            .when_some(self.hub.recording_consent_view(), |col, consent| {
+                col.child(self.render_recording_consent_strip(consent, cx))
+            })
             .when_some(self.hub.transcript_consent_view(), |col, consent| {
                 col.child(self.render_transcript_consent_strip(consent, cx))
             })
@@ -210,6 +221,61 @@ impl XbabelHubView {
                                 ),
                         )
                     }),
+            )
+    }
+
+    /// **RecordingConsent**: «Zustimmen» and a failure line, distinct from **TranscriptConsent**.
+    fn render_recording_consent_strip(
+        &self,
+        consent: controller::RecordingConsentView,
+        cx: &mut Context<Self>,
+    ) -> impl IntoElement {
+        let calls_surface = surface::calls_obsidian_surface();
+        let champagne = surface_rgba(surface::ObsidianAccent::Champagne.color());
+        let champagne_tint = surface_rgba(surface::ObsidianAccent::Tint.color());
+        let champagne_border = surface_rgba(surface::ObsidianAccent::Border.color());
+        h_flex()
+            .id("cockpit-recording-consent")
+            .flex_none()
+            .items_center()
+            .gap_2()
+            .px_3()
+            .py_2()
+            .rounded_md()
+            .bg(surface_rgba(calls_surface.side_panel_bg))
+            .border_1()
+            .border_color(surface_rgba(calls_surface.border_default))
+            .when_some(consent.failure, |row, failure| {
+                row.child(
+                    div()
+                        .id("cockpit-recording-consent-failure")
+                        .flex_1()
+                        .min_w_0()
+                        .text_size(px(12.))
+                        .text_color(champagne)
+                        .child(failure),
+                )
+            })
+            .child(
+                div()
+                    .id("cockpit-recording-consent-agree")
+                    .flex_none()
+                    .h(px(26.))
+                    .px(px(8.))
+                    .flex()
+                    .items_center()
+                    .rounded(px(6.))
+                    .cursor_pointer()
+                    .border_1()
+                    .bg(champagne_tint)
+                    .border_color(champagne_border)
+                    .text_size(px(12.))
+                    .text_color(champagne)
+                    .on_click(cx.listener(|this, _, _, cx| {
+                        press_recording_consent(&mut this.hub);
+                        cx.notify();
+                    }))
+                    .child(consent.agree_label),
             )
     }
 
@@ -370,6 +436,7 @@ impl XbabelHubView {
             .map(|banner| self.hub.call_banner_label(banner.state, &name))
             .unwrap_or_else(|| self.hub.calls_session_window_label(&name));
         let call_health = self.hub.call_health_indicator();
+        let recording_hint = self.hub.recording_hint();
         let people_tooltip = self.hub.directory_search_placeholder();
         let people_open = self.call_people_popover_open;
         let champagne = surface_rgba(surface::ObsidianAccent::Champagne.color());
@@ -409,6 +476,15 @@ impl XbabelHubView {
                             .truncate()
                             .child(title),
                     )
+                    .when_some(recording_hint, |row, hint| {
+                        row.child(
+                            div()
+                                .id("call-header-recording")
+                                .text_size(px(12.))
+                                .text_color(champagne)
+                                .child(hint),
+                        )
+                    })
                     .when_some(call_health, |row, health| {
                         let summary = health.summary;
                         let signal_color =

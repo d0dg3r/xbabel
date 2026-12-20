@@ -82,4 +82,36 @@ impl HubController {
             InterfaceLanguage::English => "Admit all failed",
         }
     }
+
+    /// Strip label that gives **RecordingConsent**.
+    pub(crate) fn recording_consent_agree_label(&self) -> &'static str {
+        match self.interface_language {
+            InterfaceLanguage::German => "Zustimmen",
+            InterfaceLanguage::English => "Agree",
+        }
+    }
+
+    /// The strip line when **RecordingConsent** did not take.
+    pub(crate) fn recording_consent_failed_line(&self) -> &'static str {
+        match self.interface_language {
+            InterfaceLanguage::German => "Zustimmen fehlgeschlagen",
+            InterfaceLanguage::English => "Agree failed",
+        }
+    }
+
+    /// The strip line when unmute or camera needs **RecordingConsent** first.
+    pub(crate) fn recording_consent_first_line(&self) -> &'static str {
+        match self.interface_language {
+            InterfaceLanguage::German => "Zuerst zustimmen",
+            InterfaceLanguage::English => "Consent first",
+        }
+    }
+
+    /// Hint while the Teams cloud recording of the live **Call** runs.
+    pub(crate) fn recording_running_hint(&self) -> &'static str {
+        match self.interface_language {
+            InterfaceLanguage::German => "Aufzeichnung",
+            InterfaceLanguage::English => "Recording",
+        }
+    }
 }

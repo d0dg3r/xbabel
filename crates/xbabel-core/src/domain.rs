@@ -702,6 +702,8 @@ pub enum CallCommand {
     AdmitAll,
     /// Put a connected Teams Org 1:1 **Call** on **Hold** (`true`) or resume it (`false`).
     Hold(bool),
+    /// Give **RecordingConsent** for the Teams cloud recording of the live meeting.
+    RecordingConsent,
     Hangup,
     EndMeeting,
 }
@@ -776,6 +778,10 @@ pub enum CallEvent {
     LobbyWait(bool),
     /// Engine **Hold** state of the live Teams Org 1:1 **Call**.
     Hold(CallHoldState),
+    /// The live Teams Org meeting requires **RecordingConsent** (`true`) or no longer does (`false`).
+    RecordingConsentRequired(bool),
+    /// The Teams cloud recording of the live **Call** is running (`true`) or stopped (`false`).
+    RecordingRunning(bool),
     Notice(String),
     Failed(String),
     /// The meeting cannot be joined natively; the **Call** ends with this reason.

@@ -67,6 +67,10 @@ pub trait OrgCallTransport {
     fn hold(&mut self, _on: bool) -> Result<(), ProviderError> {
         Err(ProviderError::unsupported("hold"))
     }
+    /// Give **RecordingConsent** for the Teams cloud recording of the live meeting.
+    fn consent_to_recording(&mut self) -> Result<(), ProviderError> {
+        Err(ProviderError::unsupported("consent_to_recording"))
+    }
 }
 
 /// Placeholder until a live `calling` transport is wired; Hub shows the error (no page bridge).
@@ -124,13 +128,13 @@ pub fn to_accept_mode(media: CallStartMedia) -> calling::AcceptMode {
     }
 }
 
-mod call_end;
+pub(super) mod call_end;
 mod calling_command;
 mod calling_spec;
 mod devices;
 mod engine_event;
 mod fake_transport;
-mod roster_tiles;
+pub(super) mod roster_tiles;
 mod start_error;
 
 pub use call_end::map_end_kind;
@@ -152,7 +156,7 @@ pub fn map_call_state(state: calling::CallState) -> Option<CallState> {
     }
 }
 
-pub use engine_event::{hub_call_event, map_engine_event};
+pub use engine_event::{hub_call_event, map_call_update, map_engine_event};
 
 /// Map `calling::VideoKey` into framework-free `VideoKey`.
 pub fn map_video_key(key: calling::VideoKey) -> VideoKey {
@@ -256,82 +260,6 @@ pub fn to_calling_share_source(source: &ShareSource) -> calling::ShareSource {
         id: source.id,
         kind: to_calling_share_kind(source.kind),
         title: source.title.clone(),
-    }
-}
-
-/// Map `calling::CallUpdate` into zero or more framework-free `CallEvent`s.
-pub fn map_call_update(update: calling::CallUpdate) -> Vec<CallEvent> {
-    match update {
-        calling::CallUpdate::Progress(calling::Progress::Calling) => {
-            vec![CallEvent::Progress(CallProgress::Calling)]
-        }
-        calling::CallUpdate::Progress(calling::Progress::Ringing) => {
-            vec![CallEvent::Progress(CallProgress::Ringing)]
-        }
-        calling::CallUpdate::State(state) => {
-            let mut out = call_end::end_events(&state);
-            if let Some(mapped) = map_call_state(state) {
-                out.push(CallEvent::State(mapped));
-            }
-            out
-        }
-        calling::CallUpdate::Muted(muted) => vec![CallEvent::Muted(muted)],
-        calling::CallUpdate::Devices(lists) => vec![CallEvent::Devices(map_device_lists(lists))],
-        calling::CallUpdate::Selected { input, output } => {
-            vec![CallEvent::SelectedAudioDevices {
-                input: map_device_choice(input),
-                output: map_device_choice(output),
-            }]
-        }
-        calling::CallUpdate::Health(health) => vec![CallEvent::Health(map_call_health(&health))],
-        calling::CallUpdate::Camera(active) => vec![
-            CallEvent::Camera(active),
-            CallEvent::Renegotiating {
-                kind: CallRenegotiationKind::Camera,
-                active,
-            },
-        ],
-        calling::CallUpdate::Cameras(devices) => {
-            vec![CallEvent::Cameras(
-                devices.into_iter().map(map_camera_device).collect(),
-            )]
-        }
-        calling::CallUpdate::VideoStopped(key) => {
-            vec![CallEvent::VideoStopped(map_video_key(key))]
-        }
-        calling::CallUpdate::SharePicker(picker) => {
-            vec![CallEvent::SharePicker(map_share_picker(picker))]
-        }
-        calling::CallUpdate::ShareSources(sources) => {
-            vec![CallEvent::ShareSources(
-                sources.into_iter().map(map_share_source).collect(),
-            )]
-        }
-        calling::CallUpdate::ScreenShare(peer) => vec![
-            CallEvent::ScreenShare(peer.clone()),
-            CallEvent::Renegotiating {
-                kind: CallRenegotiationKind::ScreenShare,
-                active: peer.is_some(),
-            },
-        ],
-        calling::CallUpdate::LocalShare(source) => {
-            let label = source.as_ref().map(|s| s.label());
-            vec![
-                CallEvent::LocalShare(label.clone()),
-                CallEvent::Renegotiating {
-                    kind: CallRenegotiationKind::ScreenShare,
-                    active: label.is_some(),
-                },
-            ]
-        }
-        calling::CallUpdate::Roster(entries) => {
-            vec![
-                CallEvent::Media(roster_tiles::media_surface(&entries)),
-                CallEvent::Lobby(roster_tiles::lobby(&entries)),
-            ]
-        }
-        calling::CallUpdate::Notice(notice) => vec![CallEvent::Notice(notice)],
-        other => engine_event::map_remaining_call_update(other),
     }
 }
 
@@ -836,7 +764,8 @@ impl CallProvider for TeamsOrgLiveCallProvider {
             | CallCommand::StopShare
             | CallCommand::Admit { .. }
             | CallCommand::AdmitAll
-            | CallCommand::Hold(_) => self.send_command(command),
+            | CallCommand::Hold(_)
+            | CallCommand::RecordingConsent => self.send_command(command),
             CallCommand::Hangup => self.hangup(),
             CallCommand::EndMeeting => {
                 self.send_command(command)?;
@@ -1192,6 +1121,7 @@ impl<T: OrgCallTransport> CallProvider for TeamsOrgLibraryCall<T> {
             CallCommand::Admit { participant_id } => self.transport.admit(Some(&participant_id)),
             CallCommand::AdmitAll => self.transport.admit(None),
             CallCommand::Hold(on) => self.transport.hold(on),
+            CallCommand::RecordingConsent => self.transport.consent_to_recording(),
         }
     }
 
