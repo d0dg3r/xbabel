@@ -6,10 +6,10 @@ use std::rc::Rc;
 use tokio::sync::mpsc;
 use xbabel_core::{
     AccountId, AudioDevice, CallCommand, CallEndKind, CallEvent, CallHealth, CallHealthLimitation,
-    CallMediaSurface, CallProgress, CallProvider, CallRenegotiationKind, CallScreenShare,
-    CallStartMedia, CallState, CallTarget, CallTile, CameraDevice, DeviceChoice, DeviceLists,
-    IncomingCallOffer, MicSettings, NetworkLevel, NoiseSuppression, Participant, ProviderError,
-    ShareKind, SharePicker, ShareSource, VideoKey, VideoPicture,
+    CallHoldState, CallMediaSurface, CallProgress, CallProvider, CallRenegotiationKind,
+    CallScreenShare, CallStartMedia, CallState, CallTarget, CallTile, CameraDevice, DeviceChoice,
+    DeviceLists, IncomingCallOffer, MicSettings, NetworkLevel, NoiseSuppression, Participant,
+    ProviderError, ShareKind, SharePicker, ShareSource, VideoKey, VideoPicture,
 };
 
 /// Thin calling seam so Hub tests never open a browser or real media.
@@ -62,6 +62,10 @@ pub trait OrgCallTransport {
     /// Let one **Participant** (`Some(id)`) or everyone (`None`) in from the lobby.
     fn admit(&mut self, _participant_id: Option<&str>) -> Result<(), ProviderError> {
         Err(ProviderError::unsupported("admit"))
+    }
+    /// Put the connected 1:1 **Call** on **Hold** (`true`) or resume it (`false`).
+    fn hold(&mut self, _on: bool) -> Result<(), ProviderError> {
+        Err(ProviderError::unsupported("hold"))
     }
 }
 
@@ -120,24 +124,8 @@ pub fn to_accept_mode(media: CallStartMedia) -> calling::AcceptMode {
     }
 }
 
-/// Map `calling::EndKind` into framework-free `CallEndKind`.
-pub fn map_end_kind(kind: calling::EndKind) -> CallEndKind {
-    match kind {
-        calling::EndKind::Normal => CallEndKind::Normal,
-        calling::EndKind::Cancelled => CallEndKind::Cancelled,
-        calling::EndKind::Declined => CallEndKind::Declined,
-        calling::EndKind::NoAnswer => CallEndKind::NoAnswer,
-        calling::EndKind::Unavailable => CallEndKind::Unavailable,
-        calling::EndKind::AnsweredElsewhere => CallEndKind::AnsweredElsewhere,
-        calling::EndKind::Forwarded => CallEndKind::Forwarded,
-        calling::EndKind::MediaError => CallEndKind::MediaError,
-        calling::EndKind::RoomClosed => CallEndKind::RoomClosed,
-        calling::EndKind::Removed => CallEndKind::Removed,
-        calling::EndKind::Other => CallEndKind::Other,
-    }
-}
-
 mod call_end;
+mod calling_command;
 mod calling_spec;
 mod devices;
 mod engine_event;
@@ -145,6 +133,8 @@ mod fake_transport;
 mod roster_tiles;
 mod start_error;
 
+pub use call_end::map_end_kind;
+pub use calling_command::to_calling_command;
 pub use calling_spec::to_calling_spec;
 pub use devices::*;
 pub use fake_transport::FakeOrgCallTransport;
@@ -341,57 +331,7 @@ pub fn map_call_update(update: calling::CallUpdate) -> Vec<CallEvent> {
             ]
         }
         calling::CallUpdate::Notice(notice) => vec![CallEvent::Notice(notice)],
-        _ => Vec::new(),
-    }
-}
-
-/// Map an in-call `xbabel_core::CallCommand` into `calling::CallCommand`.
-pub fn to_calling_command(command: &CallCommand) -> Option<calling::CallCommand> {
-    match command {
-        CallCommand::SetMuted(true) => Some(calling::CallCommand::Mute(calling::MuteCommand::Mute)),
-        CallCommand::SetMuted(false) => {
-            Some(calling::CallCommand::Mute(calling::MuteCommand::Unmute))
-        }
-        CallCommand::ToggleMute => Some(calling::CallCommand::Mute(calling::MuteCommand::Toggle)),
-        CallCommand::SetMicSettings(settings) => Some(calling::CallCommand::SetMicSettings(
-            to_calling_mic_settings(*settings),
-        )),
-        CallCommand::SelectInput(choice) => Some(calling::CallCommand::SelectInput(
-            to_calling_device_choice(choice),
-        )),
-        CallCommand::SelectOutput(choice) => Some(calling::CallCommand::SelectOutput(
-            to_calling_device_choice(choice),
-        )),
-        CallCommand::RefreshDevices => Some(calling::CallCommand::RefreshDevices),
-        CallCommand::SetCamera(on) => Some(calling::CallCommand::SetCamera(*on)),
-        CallCommand::SelectCamera(choice) => Some(calling::CallCommand::SelectCamera(
-            to_calling_device_choice(choice),
-        )),
-        CallCommand::StartPortalShare(kind) => Some(calling::CallCommand::StartPortalShare(
-            to_calling_share_kind(*kind),
-        )),
-        CallCommand::StartShare(source) => Some(calling::CallCommand::StartShare(
-            to_calling_share_source(source),
-        )),
-        CallCommand::StopShare => Some(calling::CallCommand::StopShare),
-        CallCommand::SetShareSound(enabled) => {
-            if cfg!(target_os = "linux") && *enabled {
-                None
-            } else {
-                Some(calling::CallCommand::SetShareSound(*enabled))
-            }
-        }
-        CallCommand::Hangup => Some(calling::CallCommand::Hangup),
-        CallCommand::EndMeeting => Some(calling::CallCommand::EndMeeting),
-        CallCommand::Admit { participant_id } => Some(calling::CallCommand::Admit {
-            mri: participant_id.clone(),
-        }),
-        CallCommand::AdmitAll => Some(calling::CallCommand::AdmitAll),
-        CallCommand::Dial { .. }
-        | CallCommand::Answer { .. }
-        | CallCommand::Decline { .. }
-        | CallCommand::ListCameras
-        | CallCommand::RefreshShareSources => None,
+        other => engine_event::map_remaining_call_update(other),
     }
 }
 
@@ -895,7 +835,8 @@ impl CallProvider for TeamsOrgLiveCallProvider {
             | CallCommand::StartShare(_)
             | CallCommand::StopShare
             | CallCommand::Admit { .. }
-            | CallCommand::AdmitAll => self.send_command(command),
+            | CallCommand::AdmitAll
+            | CallCommand::Hold(_) => self.send_command(command),
             CallCommand::Hangup => self.hangup(),
             CallCommand::EndMeeting => {
                 self.send_command(command)?;
@@ -1250,6 +1191,7 @@ impl<T: OrgCallTransport> CallProvider for TeamsOrgLibraryCall<T> {
             CallCommand::Hangup | CallCommand::EndMeeting => self.hangup(),
             CallCommand::Admit { participant_id } => self.transport.admit(Some(&participant_id)),
             CallCommand::AdmitAll => self.transport.admit(None),
+            CallCommand::Hold(on) => self.transport.hold(on),
         }
     }
 

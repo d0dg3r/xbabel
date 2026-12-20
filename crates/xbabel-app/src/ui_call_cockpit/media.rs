@@ -305,6 +305,7 @@ impl XbabelHubView {
                         )
                     }),
             )
+            .children(self.render_call_hold_button(account_id, cx))
             .child(
                 div()
                     .id("call-dock-divider")

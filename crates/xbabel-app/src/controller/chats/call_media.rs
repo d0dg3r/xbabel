@@ -800,7 +800,9 @@ impl HubController {
                 self.sync_call_sound();
             }
             xbabel_core::CallEvent::EndKind(kind) => self.note_call_end_kind(kind),
-            xbabel_core::CallEvent::Renegotiating { .. } | xbabel_core::CallEvent::Notice(_) => {}
+            xbabel_core::CallEvent::Hold(state) => self.note_call_hold(account_id, state),
+            xbabel_core::CallEvent::Notice(notice) => self.note_call_hold_notice(&notice),
+            xbabel_core::CallEvent::Renegotiating { .. } => {}
         }
     }
 

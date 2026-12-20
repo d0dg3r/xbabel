@@ -1,5 +1,6 @@
 mod chat_column;
 pub(crate) mod dial;
+mod hold;
 pub(crate) mod jitsi_wait;
 mod lobby_bar;
 mod media;
@@ -237,6 +238,7 @@ pub(crate) enum CallDockAction {
     ToggleCamera,
     ToggleCameraPicker,
     ToggleScreenShare,
+    ToggleHold,
     HangUp,
 }
 
@@ -290,6 +292,13 @@ pub(crate) fn dispatch_call_dock_action(
                 }
                 false
             }
+        }
+        CallDockAction::ToggleHold => {
+            let resume = hub
+                .call_hold_view()
+                .is_some_and(|view| view.button_label == hub.call_hold_resume_label());
+            let _ = hub.hold_call(!resume);
+            false
         }
         CallDockAction::HangUp => {
             let _ = hub.hangup_call(account_id);

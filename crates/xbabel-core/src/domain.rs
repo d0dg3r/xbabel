@@ -700,6 +700,8 @@ pub enum CallCommand {
     },
     /// Let every **Participant** in the meeting lobby in.
     AdmitAll,
+    /// Put a connected Teams Org 1:1 **Call** on **Hold** (`true`) or resume it (`false`).
+    Hold(bool),
     Hangup,
     EndMeeting,
 }
@@ -723,6 +725,14 @@ pub enum MeetingRefusal {
     E2ee,
     /// Not Jitsi, a transport failure, or the session ended before media.
     Unavailable,
+}
+
+/// **Hold** of a connected Teams Org 1:1 **Call**: neither side, this **Account**, or the other side.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum CallHoldState {
+    Active,
+    Local,
+    Remote,
 }
 
 /// Framework-free event emitted by a `CallProvider` or async calling runtime.
@@ -762,6 +772,8 @@ pub enum CallEvent {
     Media(CallMediaSurface),
     /// The **Participant**s waiting in the meeting lobby of the live **Call** (empty: nobody waits).
     Lobby(Vec<Participant>),
+    /// Engine **Hold** state of the live Teams Org 1:1 **Call**.
+    Hold(CallHoldState),
     Notice(String),
     Failed(String),
     /// The meeting cannot be joined natively; the **Call** ends with this reason.

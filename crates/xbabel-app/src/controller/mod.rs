@@ -263,6 +263,10 @@ pub struct HubController {
     call_participant_marks: Option<(AccountId, xbabel_core::CallParticipantMarks)>,
     /// Who waits in the meeting lobby of the live **Call**, from the **Account** that reported it.
     call_lobby: Option<(AccountId, Vec<xbabel_core::Participant>)>,
+    /// **Hold** state of the live Teams Org 1:1 **Call**, from the **Account** that reported it.
+    call_hold: Option<(AccountId, xbabel_core::CallHoldState)>,
+    /// Hold or resume failure line for the cockpit, shown until the next **Hold** try.
+    call_hold_failure: Option<&'static str>,
     /// The desktop autostart folder and the executable its entry runs; `None` in tests.
     autostart_target: Option<(std::path::PathBuf, std::path::PathBuf)>,
     /// Selected message, edit or reply mode, and the last delete of the open stream.
@@ -508,6 +512,7 @@ mod call;
 mod call_cockpit;
 mod call_end;
 mod call_history;
+mod call_hold;
 mod call_lobby;
 mod call_reactions;
 mod call_sounds;
@@ -701,6 +706,8 @@ impl HubController {
             store_failure: std::cell::Cell::new(None),
             call_participant_marks: None,
             call_lobby: None,
+            call_hold: None,
+            call_hold_failure: None,
             autostart_target: None,
             message_actions: Default::default(),
             call_reactions: Default::default(),
