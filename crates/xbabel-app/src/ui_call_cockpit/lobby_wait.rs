@@ -30,8 +30,9 @@ impl XbabelHubView {
                     wait.hangup_label,
                     surface::ShellAction::Hangup,
                     &paints,
-                    move |this, _, _cx| {
+                    move |this, _, cx| {
                         let _ = this.hub.hangup_call(&hangup_id);
+                        cx.notify();
                     },
                     cx,
                 )),

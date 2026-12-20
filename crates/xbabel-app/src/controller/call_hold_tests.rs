@@ -153,6 +153,21 @@ fn local_hold_offers_fortsetzen_in_german() {
 }
 
 #[test]
+fn local_hold_offers_resume_in_english() {
+    let (mut hub, org, _log) = hub_in_org_1_1();
+    hub.interface_language = InterfaceLanguage::English;
+    hub.apply_call_event(
+        org,
+        xbabel_core::CallEvent::Hold(xbabel_core::CallHoldState::Local),
+    );
+
+    assert_eq!(
+        hub.call_hold_view().map(|view| view.button_label),
+        Some("Resume")
+    );
+}
+
+#[test]
 fn remote_hold_reports_die_gegenseite_haelt_in_german() {
     let (mut hub, org, _log) = hub_in_org_1_1();
 
@@ -197,6 +212,21 @@ fn remote_hold_offers_no_resume() {
 }
 
 #[test]
+fn remote_hold_offers_hold_in_english() {
+    let (mut hub, org, _log) = hub_in_org_1_1();
+    hub.interface_language = InterfaceLanguage::English;
+    hub.apply_call_event(
+        org,
+        xbabel_core::CallEvent::Hold(xbabel_core::CallHoldState::Remote),
+    );
+
+    assert_eq!(
+        hub.call_hold_view().map(|view| view.button_label),
+        Some("Hold")
+    );
+}
+
+#[test]
 fn local_hold_still_sends_while_the_other_side_holds() {
     let (mut hub, org, log) = hub_in_org_1_1();
     hub.apply_call_event(
@@ -229,6 +259,22 @@ fn a_hold_failure_shows_once_in_the_cockpit() {
 }
 
 #[test]
+fn a_hold_failure_shows_hold_failed_in_english() {
+    let (mut hub, org, _log) = hub_in_org_1_1();
+    hub.interface_language = InterfaceLanguage::English;
+
+    hub.apply_call_event(
+        org,
+        xbabel_core::CallEvent::Notice("calls.notice.hold_failed".into()),
+    );
+
+    assert_eq!(
+        hub.call_hold_view().and_then(|view| view.failure),
+        Some("Hold failed")
+    );
+}
+
+#[test]
 fn a_resume_failure_shows_once_in_the_cockpit() {
     let (mut hub, org, _log) = hub_in_org_1_1();
 
@@ -240,6 +286,22 @@ fn a_resume_failure_shows_once_in_the_cockpit() {
     assert_eq!(
         hub.call_hold_view().and_then(|view| view.failure),
         Some("Fortsetzen fehlgeschlagen")
+    );
+}
+
+#[test]
+fn a_resume_failure_shows_resume_failed_in_english() {
+    let (mut hub, org, _log) = hub_in_org_1_1();
+    hub.interface_language = InterfaceLanguage::English;
+
+    hub.apply_call_event(
+        org,
+        xbabel_core::CallEvent::Notice("calls.notice.resume_failed".into()),
+    );
+
+    assert_eq!(
+        hub.call_hold_view().and_then(|view| view.failure),
+        Some("Resume failed")
     );
 }
 
@@ -324,6 +386,46 @@ fn resume_leaves_share_off_until_the_user_turns_it_on() {
     );
 
     assert!(!hub.call_share_toolbar_state().sharing);
+}
+
+#[test]
+fn a_later_1_1_does_not_keep_hold_after_hangup() {
+    let (mut hub, org, _log) = hub_in_org_1_1();
+    hub.apply_call_event(
+        org.clone(),
+        xbabel_core::CallEvent::Hold(xbabel_core::CallHoldState::Local),
+    );
+    assert_eq!(
+        hub.call_hold_view().and_then(|view| view.status),
+        Some("Gehalten")
+    );
+
+    hub.hangup_call(&org).expect("hangup");
+    hub.place_call("19:ada_me@unq.gbl.spaces").expect("call");
+
+    assert_eq!(hub.call_hold_view().and_then(|view| view.status), None);
+}
+
+#[test]
+fn a_later_1_1_does_not_keep_hold_after_the_call_ended() {
+    let (mut hub, org, _log) = hub_in_org_1_1();
+    hub.apply_call_event(
+        org.clone(),
+        xbabel_core::CallEvent::Hold(xbabel_core::CallHoldState::Local),
+    );
+    assert_eq!(
+        hub.call_hold_view().and_then(|view| view.status),
+        Some("Gehalten")
+    );
+
+    hub.apply_call_event(org.clone(), xbabel_core::CallEvent::State(CallState::Ended));
+    hub.call_provider_mut(&org)
+        .expect("provider")
+        .hangup()
+        .expect("provider hangup");
+    hub.place_call("19:ada_me@unq.gbl.spaces").expect("call");
+
+    assert_eq!(hub.call_hold_view().and_then(|view| view.status), None);
 }
 
 #[test]

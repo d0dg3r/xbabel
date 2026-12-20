@@ -20,6 +20,12 @@ impl HubController {
         self.call_hold = Some((account_id, state));
     }
 
+    /// Forget **Hold** of a **Call** that ended.
+    pub(crate) fn forget_call_hold(&mut self, account_id: &AccountId) {
+        self.call_hold.take_if(|(held_in, _)| held_in == account_id);
+        self.call_hold_failure = None;
+    }
+
     /// The **Hold** surface of the live **Call**, if this is a Teams Org 1:1.
     pub fn call_hold_view(&self) -> Option<CallHoldViewModel> {
         if !self.offers_org_hold() {

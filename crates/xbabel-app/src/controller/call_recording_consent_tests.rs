@@ -179,12 +179,52 @@ fn recording_hint_shows_while_the_cloud_recording_runs() {
 }
 
 #[test]
+fn recording_hint_shows_recording_in_english() {
+    let (mut hub, org, _log) = hub_in_org_meeting();
+    hub.interface_language = InterfaceLanguage::English;
+
+    hub.apply_call_event(org, CallEvent::RecordingRunning(true));
+
+    assert_eq!(hub.recording_hint(), Some("Recording"));
+}
+
+#[test]
 fn recording_hint_hides_when_the_cloud_recording_stops() {
     let (mut hub, org, _log) = hub_in_org_meeting();
     hub.apply_call_event(org.clone(), CallEvent::RecordingRunning(true));
     assert_eq!(hub.recording_hint(), Some("Aufzeichnung"));
 
     hub.apply_call_event(org, CallEvent::RecordingRunning(false));
+
+    assert_eq!(hub.recording_hint(), None);
+}
+
+#[test]
+fn a_later_meeting_does_not_keep_the_recording_hint_after_hangup() {
+    let (mut hub, org, _log) = hub_in_org_meeting();
+    hub.apply_call_event(org.clone(), CallEvent::RecordingRunning(true));
+    assert_eq!(hub.recording_hint(), Some("Aufzeichnung"));
+
+    hub.hangup_call(&org).expect("hangup");
+    hub.join_meeting_link("https://teams.microsoft.com/l/meetup-join/org-room", 11)
+        .expect("meeting");
+
+    assert_eq!(hub.recording_hint(), None);
+}
+
+#[test]
+fn a_later_meeting_does_not_keep_the_recording_hint_after_the_call_ended() {
+    let (mut hub, org, _log) = hub_in_org_meeting();
+    hub.apply_call_event(org.clone(), CallEvent::RecordingRunning(true));
+    assert_eq!(hub.recording_hint(), Some("Aufzeichnung"));
+
+    hub.apply_call_event(org.clone(), CallEvent::State(xbabel_core::CallState::Ended));
+    hub.call_provider_mut(&org)
+        .expect("provider")
+        .hangup()
+        .expect("provider hangup");
+    hub.join_meeting_link("https://teams.microsoft.com/l/meetup-join/org-room", 11)
+        .expect("meeting");
 
     assert_eq!(hub.recording_hint(), None);
 }
@@ -231,6 +271,36 @@ fn hangup_clears_the_recording_consent_strip() {
     assert!(hub.recording_consent_view().is_some());
 
     hub.hangup_call(&org).expect("hangup");
+
+    assert_eq!(hub.recording_consent_view(), None);
+}
+
+#[test]
+fn a_later_meeting_does_not_keep_recording_consent_after_hangup() {
+    let (mut hub, org, _log) = hub_in_org_meeting();
+    hub.apply_call_event(org.clone(), CallEvent::RecordingConsentRequired(true));
+    assert!(hub.recording_consent_view().is_some());
+
+    hub.hangup_call(&org).expect("hangup");
+    hub.join_meeting_link("https://teams.microsoft.com/l/meetup-join/org-room", 11)
+        .expect("meeting");
+
+    assert_eq!(hub.recording_consent_view(), None);
+}
+
+#[test]
+fn a_later_meeting_does_not_keep_recording_consent_after_the_call_ended() {
+    let (mut hub, org, _log) = hub_in_org_meeting();
+    hub.apply_call_event(org.clone(), CallEvent::RecordingConsentRequired(true));
+    assert!(hub.recording_consent_view().is_some());
+
+    hub.apply_call_event(org.clone(), CallEvent::State(xbabel_core::CallState::Ended));
+    hub.call_provider_mut(&org)
+        .expect("provider")
+        .hangup()
+        .expect("provider hangup");
+    hub.join_meeting_link("https://teams.microsoft.com/l/meetup-join/org-room", 11)
+        .expect("meeting");
 
     assert_eq!(hub.recording_consent_view(), None);
 }

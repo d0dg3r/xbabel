@@ -30,6 +30,9 @@ impl HubController {
             .call_provider_mut(account_id)
             .and_then(|provider| provider.hangup());
         self.forget_call_lobby(account_id);
+        self.forget_call_hold(account_id);
+        self.forget_recording_consent(account_id);
+        self.forget_recording_running(account_id);
         self.end_call(account_id);
         self.publish_call_report_after_hangup(account_id);
         if let Err(err) = &hung_up {

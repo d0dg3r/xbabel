@@ -24,6 +24,13 @@ impl HubController {
         }
     }
 
+    /// Forget **RecordingConsent** of a **Call** that ended.
+    pub(crate) fn forget_recording_consent(&mut self, account_id: &AccountId) {
+        self.call_recording_consent
+            .take_if(|required_in| required_in == account_id);
+        self.call_recording_consent_failure = None;
+    }
+
     /// Keep a consent failure for the strip; other notices stay silent.
     pub(crate) fn note_recording_consent_notice(&mut self, notice: &str) {
         let key = notice.split('\u{1f}').next().unwrap_or(notice);
@@ -54,6 +61,12 @@ impl HubController {
     /// Keep whether the cloud recording of `account_id`'s **Call** is running.
     pub(crate) fn note_recording_running(&mut self, account_id: AccountId, running: bool) {
         self.call_recording_running = running.then_some(account_id);
+    }
+
+    /// Forget the recording hint of a **Call** that ended.
+    pub(crate) fn forget_recording_running(&mut self, account_id: &AccountId) {
+        self.call_recording_running
+            .take_if(|running_in| running_in == account_id);
     }
 
     /// «Aufzeichnung» / «Recording» while the cloud recording of the live **Call** runs.

@@ -665,6 +665,9 @@ impl HubController {
                     self.call_participant_marks
                         .take_if(|(marked, _)| marked == &account_id);
                     self.forget_call_lobby(&account_id);
+                    self.forget_call_hold(&account_id);
+                    self.forget_recording_consent(&account_id);
+                    self.forget_recording_running(&account_id);
                     self.forget_call_reactions(&account_id);
                     if account_id == jitsi_hub_account_id() {
                         self.end_jitsi_meeting_chat();
