@@ -1,10 +1,8 @@
 //! Org Call from Conversation via the library CallProvider (fake calling transport in tests).
-
 use std::cell::RefCell;
 use std::future::Future;
 use std::pin::Pin;
 use std::rc::Rc;
-
 use tokio::sync::mpsc;
 use xbabel_core::{
     AccountId, AudioDevice, CallCommand, CallEndKind, CallEvent, CallHealth, CallHealthLimitation,
@@ -114,60 +112,6 @@ pub fn org_callee_mri(id_or_mri: &str) -> String {
     chatsvc::members::user_mri(id_or_mri)
 }
 
-/// Map a framework-free `CallTarget` into `calling::CallSpec`.
-pub fn to_calling_spec(target: &CallTarget) -> Result<calling::CallSpec, ProviderError> {
-    match target {
-        CallTarget::People {
-            conversation_id,
-            callees,
-        } => Ok(calling::CallSpec::People {
-            callees: callees
-                .iter()
-                .map(|callee| calling::Callee {
-                    mri: org_callee_mri(&callee.id),
-                    display_name: callee.display_name.clone(),
-                })
-                .collect(),
-            thread_id: conversation_id.clone(),
-        }),
-        CallTarget::Meeting {
-            url,
-            conversation_id,
-            tenant_id,
-            organizer_id,
-            meeting_data_json,
-        } => {
-            let parsed = calling::breakout::target_from_join_url(url);
-            let meeting_data = meeting_data_json
-                .as_deref()
-                .and_then(|raw| serde_json::from_str::<serde_json::Value>(raw).ok())
-                .or_else(|| {
-                    parsed
-                        .as_ref()
-                        .and_then(|target| target.meeting_data.clone())
-                });
-            let thread_id = conversation_id
-                .clone()
-                .or_else(|| parsed.as_ref().map(|target| target.thread_id.clone()))
-                .ok_or_else(|| ProviderError::new("Meeting-Link enthält keine Conversation-ID"))?;
-            let tenant_id = tenant_id
-                .clone()
-                .or_else(|| parsed.as_ref().map(|target| target.tenant_id.clone()))
-                .ok_or_else(|| ProviderError::new("Meeting-Link enthält keine Tenant-ID"))?;
-            let organizer_id = organizer_id
-                .clone()
-                .or_else(|| parsed.as_ref().map(|target| target.organizer_id.clone()))
-                .ok_or_else(|| ProviderError::new("Meeting-Link enthält keine Organizer-ID"))?;
-            Ok(calling::CallSpec::Meeting(calling::MeetingTarget {
-                thread_id,
-                tenant_id,
-                organizer_id,
-                meeting_data,
-            }))
-        }
-    }
-}
-
 /// Map `calling::AcceptMode` from framework-free `CallStartMedia`.
 pub fn to_accept_mode(media: CallStartMedia) -> calling::AcceptMode {
     match media {
@@ -194,12 +138,17 @@ pub fn map_end_kind(kind: calling::EndKind) -> CallEndKind {
 }
 
 mod call_end;
+mod calling_spec;
 mod devices;
+mod engine_event;
 mod fake_transport;
 mod roster_tiles;
+mod start_error;
 
+pub use calling_spec::to_calling_spec;
 pub use devices::*;
 pub use fake_transport::FakeOrgCallTransport;
+pub use start_error::org_call_start_error;
 
 /// Map `calling::CallState` into framework-free `CallState`.
 pub fn map_call_state(state: calling::CallState) -> Option<CallState> {
@@ -213,32 +162,7 @@ pub fn map_call_state(state: calling::CallState) -> Option<CallState> {
     }
 }
 
-/// Map `calling::EngineEvent` into framework-free `CallEvent`.
-pub fn map_engine_event(event: calling::EngineEvent) -> CallEvent {
-    match event {
-        calling::EngineEvent::Incoming(ring) => CallEvent::IncomingRing(IncomingCallOffer {
-            ring_id: ring.ring_id,
-            caller: Participant {
-                id: ring.caller.mri,
-                display_name: ring.caller.display_name,
-                email: None,
-            },
-            conversation_id: ring.thread_id,
-            video: ring.video,
-            is_group: ring.is_group,
-            subject: ring.subject,
-        }),
-        calling::EngineEvent::RingEnded {
-            ring_id,
-            kind,
-            answered_by,
-        } => CallEvent::RingEnded {
-            ring_id,
-            kind: map_end_kind(kind),
-            answered_by,
-        },
-    }
-}
+pub use engine_event::{hub_call_event, map_engine_event};
 
 /// Map `calling::VideoKey` into framework-free `VideoKey`.
 pub fn map_video_key(key: calling::VideoKey) -> VideoKey {
@@ -573,7 +497,9 @@ pub fn spawn_org_call_bridge<E: OrgCallEnginePort>(
         loop {
             tokio::select! {
                 Some(engine_ev) = engine_events.recv() => {
-                    let _ = event_tx.send(map_engine_event(engine_ev));
+                    if let Some(event) = hub_call_event(engine_ev) {
+                        let _ = event_tx.send(event);
+                    }
                 }
                 Some(update) = async {
                     match active_call.as_mut() {
@@ -725,7 +651,7 @@ pub async fn start_live_org_call_bridge(
     let (engine, engine_events) =
         calling::CallEngine::start(session, poll_session, calling::EngineConfig::default())
             .await
-            .map_err(|err| ProviderError::new(err.to_string()))?;
+            .map_err(org_call_start_error)?;
     Ok(spawn_org_call_bridge(engine, engine_events, event_tx))
 }
 

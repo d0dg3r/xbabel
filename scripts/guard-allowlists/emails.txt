@@ -26,3 +26,4 @@ dirkjan@ochtman.nl  # upstream author in vendor/imap-proto/Cargo.toml
 user@cc.skype.com  # URL userinfo case in vendored Teams engine signaling test
 user@a.asm.skype.com  # URL userinfo case in vendored Teams engine trusted-url test
 a@go-eu.trouter.teams.microsoft.com  # Trouter endpoint id in vendored Teams engine tests
+user@presence.teams.microsoft.com  # URL with userinfo that the presence endpoint check must refuse (Teams Engine test)

@@ -49,6 +49,7 @@ mod tests {
                 links: BTreeMap::from([("leave".to_owned(), format!("{CONTROLLER}/leave"))]),
                 chat_thread: None,
                 roster: None,
+                meeting_state: None,
             },
             participant: Participant {
                 mri: "8:orgid:00000000-0000-0000-0000-000000000001".into(),

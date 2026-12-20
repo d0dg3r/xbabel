@@ -2,36 +2,27 @@
 
 use super::*;
 
-/// Map framework-free `NoiseSuppression` into `calling::NoiseSuppression`.
-pub fn to_calling_noise_suppression(mode: NoiseSuppression) -> calling::NoiseSuppression {
-    match mode {
-        NoiseSuppression::Auto => calling::NoiseSuppression::Auto,
-        NoiseSuppression::Low => calling::NoiseSuppression::Low,
-        NoiseSuppression::Off => calling::NoiseSuppression::Off,
-    }
-}
-
-/// Map `calling::NoiseSuppression` into framework-free `NoiseSuppression`.
-pub fn map_noise_suppression(mode: calling::NoiseSuppression) -> NoiseSuppression {
-    match mode {
-        calling::NoiseSuppression::Auto => NoiseSuppression::Auto,
-        calling::NoiseSuppression::Low => NoiseSuppression::Low,
-        calling::NoiseSuppression::Off => NoiseSuppression::Off,
-    }
-}
-
-/// Map framework-free `MicSettings` into `calling::MicSettings`.
+/// Map the **Hub**'s noise suppression choice into `calling::MicSettings`. The engine no longer
+/// has a WebRTC-only level: Auto and Low both switch noise suppression on (DeepFilterNet, which
+/// falls back to WebRTC's by itself). Off only drops noise suppression; gain control and echo
+/// cancellation stay on.
 pub fn to_calling_mic_settings(settings: MicSettings) -> calling::MicSettings {
     calling::MicSettings {
-        noise_suppression: to_calling_noise_suppression(settings.noise_suppression),
+        auto_gain: true,
+        noise_suppression: settings.noise_suppression != NoiseSuppression::Off,
         music_mode: settings.music_mode,
+        ..calling::MicSettings::default()
     }
 }
 
 /// Map `calling::MicSettings` into framework-free `MicSettings`.
 pub fn map_mic_settings(settings: calling::MicSettings) -> MicSettings {
     MicSettings {
-        noise_suppression: map_noise_suppression(settings.noise_suppression),
+        noise_suppression: if settings.noise_suppression {
+            NoiseSuppression::Auto
+        } else {
+            NoiseSuppression::Off
+        },
         music_mode: settings.music_mode,
     }
 }
@@ -66,5 +57,23 @@ pub fn map_device_lists(lists: calling::DeviceLists) -> DeviceLists {
     DeviceLists {
         inputs: lists.inputs.into_iter().map(map_audio_device).collect(),
         outputs: lists.outputs.into_iter().map(map_audio_device).collect(),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn hub_noise_suppression_off_keeps_gain_and_echo_cancellation() {
+        let off = to_calling_mic_settings(MicSettings {
+            noise_suppression: NoiseSuppression::Off,
+            music_mode: false,
+        });
+        assert!(off.uses_device_track());
+        assert!(!off.ml_noise_suppression());
+        assert!(off.device_track_options().auto_gain_control);
+        let apm = off.apm_config();
+        assert!(apm.echo_canceller && apm.gain_controller);
     }
 }

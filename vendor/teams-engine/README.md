@@ -32,6 +32,9 @@ the snapshot.
 2. Cherry-pick or copy the minimal change into the matching path under this tree.
 3. Update `IMPORT_SHA` only when you deliberately re-snapshot the whole import (ticket
    workflow / ADR-0019), not for every small cherry-pick.
+4. Record the commit in [`UPSTREAM_LEDGER.md`](./UPSTREAM_LEDGER.md) as `taken`, `adapted` or
+   `skipped`, and add an `Upstream: <sha>` trailer to the cherry-pick. The ledger shows where
+   the next sync starts.
 
 Workspace wiring points Cargo at these paths from the xbabel root workspace (ADR-0019);
 a fresh clone needs no sibling checkout beside the **Hub**.

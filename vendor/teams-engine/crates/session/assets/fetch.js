@@ -6,6 +6,16 @@
   const sealed = [];
   let activeHome = null;
   let opened = 0;
+  // Teams web's own sign-in state, one record per signed-in user. A failed renewal records
+  // LoginError or InteractionRequired, and the page shows "We need you to sign in again".
+  const teamsAsksForSignIn = () => {
+    for (let index = 0; index < localStorage.length; index++) {
+      const key = localStorage.key(index) || '';
+      if (/^tmp\.auth\.v1\..+\.UserAuthState\.UserAuthState$/.test(key)
+        && /"(LoginError|InteractionRequired)"/.test(localStorage.getItem(key) || '')) return true;
+    }
+    return false;
+  };
   const take = (key, entry) => {
     if (key.endsWith('active-account-filters') && entry.homeAccountId) activeHome = entry.homeAccountId;
     if (typeof entry.secret === 'string') entries.push(entry);
@@ -86,6 +96,16 @@
         if (!refused()) refreshError = String(error);
       }
     }
+    // A browser app's refresh token lasts a day; Teams renews it in a hidden frame. When that
+    // renewal fails, Teams web records it in its own auth state and asks the user to sign
+    // in. Only a sign-in brings the session back then: say so as Microsoft would, so the app opens
+    // the sign-in instead of waiting for a token. The refresh tokens were still offered above, and
+    // one that still renews wins; Microsoft's own refusal (e.g. AADSTS700084) keeps its words. A
+    // guest org shares the home account's tokens, so its sessions leave this to the home one.
+    if (!token && !tenant && refreshTokens.length && !refused() && teamsAsksForSignIn()) {
+      // Keep in step with TEAMS_ASKS_TO_SIGN_IN in src/error.rs.
+      refreshError = 'interaction_required: Teams web asks to sign in again';
+    }
     return {token, refreshError};
   };
   const {token, refreshError} = await acquire(resource, scope);
@@ -131,8 +151,19 @@
     socket.onerror = () => finish(0);
     socket.onclose = () => finish(received.length ? 200 : 0);
   });
+  // Every copy of a token placeholder gets the token, so each must occur exactly once: a second
+  // copy came with data from elsewhere, such as a bot's card or a draft (the session checks this too).
+  // Keep in step with AMBIGUOUS_PLACEHOLDER in src/session.rs.
+  const ambiguousPlaceholder = 'refused: a token placeholder must occur exactly once';
+  const placeholderCount = (texts, placeholder) => placeholder
+    ? texts.reduce((total, text) => total + String(text).split(placeholder).length - 1, 0)
+    : 0;
   const converse = (request) => new Promise((resolve) => {
     const {stages, placeholder, doneMarker, timeoutMs, keepaliveMs} = request.augloop;
+    if (placeholderCount(stages.flatMap((each) => each.send), placeholder) !== 1) {
+      resolve({status: 0, body: ambiguousPlaceholder});
+      return;
+    }
     const received = [];
     let socket = null, settled = false, stage = 0, keepalive = null;
     const finish = (status) => {
@@ -183,6 +214,7 @@
     try {
       let requestBody = request.body;
       for (const extra of request.bodyTokens || []) {
+        if (placeholderCount([requestBody || ''], extra.placeholder) !== 1) return {status: 0, body: ambiguousPlaceholder};
         const granted = await acquire(extra.resource, extra.scope);
         if (!granted.token) return {status: 0, body: `no token for ${extra.resource}`};
         requestBody = requestBody.split(extra.placeholder).join(granted.token);

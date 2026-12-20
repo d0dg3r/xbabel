@@ -45,10 +45,26 @@ impl ConfigSource for StaticConfig {
     }
 }
 
-/// Records each device switch as `input:<key>` or `output:<key>`.
-struct RecordingDevices(Arc<Mutex<Vec<String>>>);
+/// Records each device switch as `input:<key>` or `output:<key>`, and where each call that may
+/// build the shared `libwebrtc` factory ran: `<call>:worker` or `<call>:off-worker`.
+struct RecordingDevices(Arc<Mutex<Vec<String>>>, Arc<Mutex<Vec<String>>>);
+
+/// `true` on a Tokio worker: `Handle::block_on` refuses to run inside an async context, while a
+/// `spawn_blocking` thread may block on the runtime.
+fn on_tokio_worker() -> bool {
+    std::panic::catch_unwind(|| tokio::runtime::Handle::current().block_on(async {})).is_err()
+}
 
 impl RecordingDevices {
+    fn where_ran(&self, call: &str) {
+        let place = if on_tokio_worker() {
+            "worker"
+        } else {
+            "off-worker"
+        };
+        self.1.lock().unwrap().push(format!("{call}:{place}"));
+    }
+
     fn record(&self, role: &str, choice: &DeviceChoice) -> bool {
         let key = match choice {
             DeviceChoice::SystemDefault => "default",
@@ -73,13 +89,19 @@ pub fn platform_devices() -> DeviceLists {
 }
 
 impl CallAudioDevices for RecordingDevices {
+    fn open(&self) {
+        self.where_ran("open");
+    }
     fn list(&self) -> DeviceLists {
+        self.where_ran("list");
         platform_devices()
     }
     fn select_input(&self, choice: &DeviceChoice) -> bool {
+        self.where_ran("select_input");
         self.record("input", choice)
     }
     fn select_output(&self, choice: &DeviceChoice) -> bool {
+        self.where_ran("select_output");
         self.record("output", choice)
     }
     fn set_mic_settings(&self, settings: &MicSettings) {
@@ -131,6 +153,7 @@ pub struct Harness {
     pub rt: Runtime,
     pub provider: JitsiCallProvider,
     devices: Arc<Mutex<Vec<String>>>,
+    device_places: Arc<Mutex<Vec<String>>>,
     opens: Arc<AtomicUsize>,
     links: mpsc::UnboundedReceiver<ServerLink>,
 }
@@ -154,8 +177,9 @@ impl Harness {
         let opens = Arc::new(AtomicUsize::new(0));
         let (links_tx, links) = mpsc::unbounded_channel();
         let devices = Arc::new(Mutex::new(Vec::new()));
+        let device_places = Arc::new(Mutex::new(Vec::new()));
         let ports = JitsiPorts {
-            devices: Arc::new(RecordingDevices(devices.clone())),
+            devices: Arc::new(RecordingDevices(devices.clone(), device_places.clone())),
             config: Arc::new(StaticConfig(config_js.map(String::from))),
             transport: Arc::new(ScriptedTransport {
                 opens: opens.clone(),
@@ -175,6 +199,7 @@ impl Harness {
             rt,
             provider,
             devices,
+            device_places,
             opens,
             links,
         }
@@ -190,6 +215,16 @@ impl Harness {
             std::thread::sleep(Duration::from_millis(5));
         }
         false
+    }
+
+    /// Where the last device port `call` that may build the shared factory ran:
+    /// `worker` or `off-worker`.
+    pub fn device_place(&self, call: &str) -> Option<String> {
+        let places = self.device_places.lock().unwrap();
+        places
+            .iter()
+            .rev()
+            .find_map(|entry| entry.strip_prefix(&format!("{call}:")).map(String::from))
     }
 
     pub fn xmpp_opens(&self) -> usize {

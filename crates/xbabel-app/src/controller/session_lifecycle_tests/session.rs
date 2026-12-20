@@ -583,6 +583,44 @@ fn an_expired_spa_refresh_token_keeps_the_sign_in_window_open() {
 }
 
 #[test]
+fn teams_web_asking_to_sign_in_again_keeps_the_sign_in_window_open() {
+    let spawn = RecordingProcessSpawner::with_binary("chromium-test");
+    let store = SqliteHubStore::open_in_memory().expect("store");
+    let mut hub = HubController::boot(HubConfig::default(), Box::new(store)).expect("boot");
+    hub.add_teams_account("Arbeit", TeamsAccountKind::Org, ContextKind::Work)
+        .expect("org");
+    let _profiles = attach_recording_runtime(&mut hub, spawn.clone());
+    hub.open_hub(HubOpenMode::Interactive);
+    hub.finish_teams_session_starts();
+    let status = Arc::new(Mutex::new(TeamsProbeStatus::Connected));
+    hub.set_teams_session_probe(Box::new(SettableSessionProbe {
+        status: Arc::clone(&status),
+    }));
+    let account_id = hub.teams_session_specs()[0].account_id.clone();
+
+    hub.note_teams_chat_token_failure(
+        &account_id,
+        "no fresh token for https://ic3.teams.office.com/Teams.AccessAsUser.All (token refresh failed in teams: interaction_required: Teams web asks to sign in again) [teams: page visible, 18 plain / 2 sealed cache entries (2 opened)]",
+    );
+    hub.apply_teams_session_probe(&account_id);
+
+    let commands = spawn.commands();
+    assert_eq!(
+        commands.len(),
+        2,
+        "a connected Teams page must not hide the sign-in window Teams web asks for"
+    );
+    assert!(
+        commands[1]
+            .args
+            .iter()
+            .any(|arg| arg.starts_with("--app=https://teams.cloud.microsoft/")),
+        "Teams web asking to sign in again opens the sign-in window"
+    );
+    assert!(commands[1].args.iter().all(|arg| arg != "--headless=new"));
+}
+
+#[test]
 fn session_failure_for_an_expired_spa_token_opens_the_sign_in_window() {
     let spawn = RecordingProcessSpawner::with_binary("chromium-test");
     let store = SqliteHubStore::open_in_memory().expect("store");
