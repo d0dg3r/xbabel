@@ -172,6 +172,8 @@ pub enum CallEvent {
     ControlVideoStreaming(Value),
     AddParticipantSuccess(Value),
     AddParticipantFailure(Value),
+    /// The server refused an admit from the lobby after first accepting the request.
+    AdmitFailure(Value),
     ConversationEnd(Value),
     Rejection(Value),
     RetargetCompletion(Value),
@@ -199,6 +201,7 @@ impl CallEvent {
             CallEvent::ControlVideoStreaming(_) => "call/controlVideoStreaming".into(),
             CallEvent::AddParticipantSuccess(_) => "conversation/addParticipantSuccess".into(),
             CallEvent::AddParticipantFailure(_) => "conversation/addParticipantFailure".into(),
+            CallEvent::AdmitFailure(_) => "conversation/admitParticipantFailure".into(),
             CallEvent::ConversationEnd(_) => "conversation/conversationEnd".into(),
             CallEvent::Rejection(_) => "call/rejection".into(),
             CallEvent::RetargetCompletion(_) => "call/retargetCompletion".into(),
@@ -223,6 +226,7 @@ pub fn classify(path: &str, body: Value) -> Result<(String, CallEvent)> {
         ("conversation", "addParticipantSuccess") => CallEvent::AddParticipantSuccess(body),
         ("conversation", "receiveMessage") => CallEvent::Reactions(parse_reactions(&body)),
         ("conversation", "addParticipantFailure") => CallEvent::AddParticipantFailure(body),
+        ("conversation", "admitParticipantFailure") => CallEvent::AdmitFailure(body),
         ("conversation", "conversationEnd") => CallEvent::ConversationEnd(body),
         ("call", "rejection") => CallEvent::Rejection(body),
         ("call", "retargetCompletion") => CallEvent::RetargetCompletion(body),
@@ -632,6 +636,13 @@ mod tests {
         )
         .unwrap();
         assert!(matches!(update, CallEvent::LocalParticipantUpdate(_)));
+        let (_, admit) = classify(
+            "callAgent/abc/1/conversation/admitParticipantFailure/",
+            json!({}),
+        )
+        .unwrap();
+        assert!(matches!(admit, CallEvent::AdmitFailure(_)));
+        assert_eq!(admit.name(), "conversation/admitParticipantFailure");
         let (_, replacement) = classify(
             "callAgent/abc/1/call/replacement/",
             json!({"callNotification": {}}),
