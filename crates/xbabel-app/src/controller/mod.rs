@@ -602,7 +602,6 @@ pub use calendar::CalendarStage;
 pub use call_cockpit::{CockpitParticipantChip, CockpitWidgetPanel, CockpitWidgetPill};
 pub use call_history::CallHistoryFilter;
 pub use call_recording_consent::RecordingConsentView;
-pub use call_report::CallReportView;
 #[cfg(test)]
 pub use call_sounds::CallSound;
 pub use call_sounds::{CALL_SOUND_RATE, CallSoundPlayback};

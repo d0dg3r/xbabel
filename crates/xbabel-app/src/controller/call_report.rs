@@ -53,7 +53,7 @@ impl HubController {
 
     /// The **CallReport** card on idle **Calls**, if a report is open.
     pub fn call_report_view(&self) -> Option<CallReportView> {
-        let report = self.call_report.as_ref()?;
+        let report = self.call_report()?;
         Some(CallReportView {
             title: self.call_report_title(),
             codec_label: self.call_report_codec_label(),
@@ -88,11 +88,12 @@ impl HubController {
 }
 
 fn call_report_from_sample(sample: &xbabel_core::CallAudioSample) -> xbabel_core::CallReport {
-    let bitrate_bps = if sample.collected_ms == 0 {
-        0
-    } else {
-        ((sample.bytes.saturating_mul(8).saturating_mul(1_000)) / sample.collected_ms) as u32
-    };
+    let bitrate_bps = sample
+        .bytes
+        .saturating_mul(8)
+        .saturating_mul(1_000)
+        .checked_div(sample.collected_ms)
+        .unwrap_or(0) as u32;
     xbabel_core::CallReport {
         codec: sample.codec.clone(),
         bitrate_bps,
