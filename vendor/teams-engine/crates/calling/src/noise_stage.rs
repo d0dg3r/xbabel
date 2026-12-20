@@ -315,7 +315,9 @@ mod tests {
 
     #[test]
     fn the_device_track_hook_feeds_the_started_microphone_tap() {
+        let _tap_lock = crate::transcript_tap::lock_microphone_tap_tests();
         let tap = crate::transcript_tap::microphone_tap();
+        tap.set_silenced(false);
         tap.start();
         capture_hook(0, &mut [1000.0; FRAME_SAMPLES]);
         tap.stop();

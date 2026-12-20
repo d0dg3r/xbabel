@@ -167,6 +167,7 @@ enum Outcome {
 }
 
 async fn run_meeting(outcome: Outcome) {
+    let _tap_lock = crate::transcript_tap::lock_microphone_tap_tests();
     let tab = Arc::new(MeetingTab {
         missed_mute: outcome == Outcome::MissedMute,
         ..Default::default()
@@ -537,6 +538,9 @@ async fn run_meeting(outcome: Outcome) {
     if let Some(broker) = live.broker {
         broker.abort();
     }
+    // This helper drives the loop without `tear_down`, so mute must not leave the
+    // **Transcript** tap silenced for the next capture.
+    crate::transcript_tap::microphone_tap().set_silenced(false);
     let recovery_events: Vec<_> = timeline
         .entries()
         .into_iter()
@@ -629,4 +633,14 @@ async fn drive_keeps_original_and_deadline_when_replacement_connected_then_faile
 #[tokio::test]
 async fn drive_retries_lost_answer_without_consuming_queued_sharing_or_failing_video() {
     run_meeting(Outcome::Timeout).await;
+}
+
+#[tokio::test]
+async fn a_finished_drive_leaves_the_microphone_tap_ready_for_the_next_capture() {
+    run_meeting(Outcome::MissedMute).await;
+    let tap = crate::transcript_tap::microphone_tap();
+    tap.start();
+    tap.push(&[1000; 480], 48_000);
+    tap.stop();
+    assert_eq!(tap.take(), vec![1000; 160]);
 }

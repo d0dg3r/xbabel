@@ -93,6 +93,8 @@ pub(super) async fn tear_down(
         timeline.record("noise suppression", "DeepFilterNet too slow, WebRTC only");
     }
     crate::noise_stage::clear();
+    // Mute silence belongs to this **Call**. The next capture must hear the microphone.
+    crate::transcript_tap::microphone_tap().set_silenced(false);
     // Stop keep-alive / broker first so Teams does not see us as still present.
     live.broker_running.store(false, Ordering::SeqCst);
     if let Some(broker) = live.broker.take() {
@@ -233,5 +235,48 @@ pub(super) async fn poll_broker(
             Ok(None) => tokio::time::sleep(BROKER_IDLE_WAIT).await,
             Err(_) => tokio::time::sleep(BROKER_RETRY_WAIT).await,
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use chatsvc::{Liveness, TrouterEndpoint};
+
+    use super::*;
+
+    #[tokio::test]
+    async fn tear_down_lets_the_next_capture_hear_the_microphone() {
+        let _tap_lock = crate::transcript_tap::lock_microphone_tap_tests();
+        let session = super::super::recording_tab::recording_session().await;
+        let (engine, _events, _stop) = CallEngine::with_endpoint(
+            session.clone(),
+            session,
+            EngineConfig::default(),
+            crate::signaling::SelfIdentity {
+                object_id: "local".into(),
+                display_name: "Demo".into(),
+            },
+            TrouterEndpoint {
+                endpoint_id: "demo".into(),
+                trouter_uri: "https://example.test/before/unifiedPresenceService".into(),
+            },
+            Liveness::default(),
+        );
+        let tap = crate::transcript_tap::microphone_tap();
+        tap.set_silenced(true);
+        let mut report = CallReport::default();
+        tear_down(
+            Live::default(),
+            &engine.inner,
+            &Timeline::new(false),
+            &mut report,
+            false,
+        )
+        .await;
+        tap.start();
+        tap.push(&[1000; 480], 48_000);
+        tap.stop();
+        assert_eq!(tap.take(), vec![1000; 160]);
+        tap.set_silenced(false);
     }
 }
