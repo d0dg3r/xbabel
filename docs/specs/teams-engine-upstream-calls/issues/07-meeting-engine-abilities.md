@@ -6,7 +6,7 @@
 
 **Touches:** `vendor/teams-engine/crates/calling/src/meeting.rs`, `vendor/teams-engine/crates/calling/src/meeting_options.rs`, `vendor/teams-engine/crates/calling/src/join.rs`, `vendor/teams-engine/crates/calling/src/organizer.rs`, `vendor/teams-engine/crates/calling/src/roster.rs`, `vendor/teams-engine/crates/calling/src/diagnostics.rs`, `vendor/teams-engine/crates/calling/src/signaling.rs`, `vendor/teams-engine/crates/calling/src/trouter_events.rs`, `vendor/teams-engine/crates/calling/src/whiteboard.rs`, `vendor/teams-engine/crates/calling/src/breakout.rs`, `vendor/teams-engine/crates/calling/src/call/stats.rs`, `vendor/teams-engine/crates/calling/src/call/teardown.rs`, `vendor/teams-engine/crates/calling/src/call/bots.rs`, `vendor/teams-engine/crates/calling/src/call/audio_switch.rs`, `vendor/teams-engine/crates/calling/src/call/setup.rs`, `vendor/teams-engine/crates/calling/src/call/signaling_loop.rs`, `vendor/teams-engine/crates/calling/src/call/commands.rs`, `vendor/teams-engine/crates/calling/src/call/media_ticks.rs`, `vendor/teams-engine/crates/calling/src/call/mod.rs`, `crates/xbabel-teams/src/org_call.rs`
 
-**Status:** claimed
+**Status:** done
 
 **Upstream commits:**
 
@@ -22,7 +22,7 @@
 - [x] Every upstream commit listed here is in the tree as one cherry-pick with paths under `vendor/teams-engine`, the upstream subject kept and an `Upstream: <sha>` trailer; its own tests run and pass in our tree (**Provider** seam: the `calling` / `session` / `chatsvc` crate tests).
 - [x] Each listed commit's ledger row says `taken`, `adapted` (what changed) or `skipped` (why).
 - [x] Our local engine behaviour stays green: ScreenViewer modalities, screen line stays one line, Personal signalling, ring and cancel, Transcript tap.
-- [ ] `./scripts/quality-gate.sh` and `./scripts/check-agent-guardrails.sh` green.
+- [x] `./scripts/quality-gate.sh` and `./scripts/check-agent-guardrails.sh` green.
 
 ## Comments
 
@@ -34,3 +34,4 @@
 - `c729e88a` `adapted`: calling part applied. app-call-model is not vendored. SDP golden wrap from ticket 06 stays.
 - After every pick the ScreenViewer / ScreenSharer modality tests, the screen-line-stays-one-line test, Personal signalling, ring and cancel, and the Transcript tap stayed green.
 - Follow-up **Hub** work is listed in the spec Further Notes with the engine ability each one uses. No new **Hub** UI.
+- `./scripts/quality-gate.sh` and `./scripts/check-agent-guardrails.sh` green. Integration tip stayed `8f9463a59`.
