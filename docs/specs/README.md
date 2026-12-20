@@ -82,5 +82,6 @@ Current specs:
 - [Chat Actions in the Hub](chat-actions-in-the-hub/spec.md)
 - [More Chromium Browsers](more-chromium-browsers/spec.md)
 - [Teams Engine Upstream Sync — Calls, Share and Session](teams-engine-upstream-calls/spec.md)
+- [Teams Org Call Surfaces](teams-org-call-surfaces/spec.md) (`ready-for-agent`)
 
 See [docs/agents/issue-tracker.md](../agents/issue-tracker.md) for status conventions.

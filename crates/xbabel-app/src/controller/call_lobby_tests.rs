@@ -80,6 +80,7 @@ fn a_waiting_participant_is_marked_and_offers_admit_in_german() {
                 admit_label: "Zulassen",
             }],
             admit_all_label: "Alle zulassen",
+            failure: None,
         })
     );
 }
@@ -152,4 +153,207 @@ fn the_cockpit_draws_the_lobby_and_sends_admit_through_the_hub() {
     assert!(bar.contains("admit_all_call_participants()"));
     let cockpit = include_str!("../ui_call_cockpit/media.rs");
     assert!(cockpit.contains("render_call_lobby_bar("));
+}
+
+#[test]
+fn self_lobby_wait_shows_the_waiting_line() {
+    let (mut hub, org, _log) = hub_in_org_meeting();
+    assert_eq!(hub.call_lobby_wait_view(), None);
+
+    hub.apply_call_event(org, CallEvent::LobbyWait(true));
+
+    assert_eq!(
+        hub.call_lobby_wait_view().map(|view| view.title),
+        Some("Warten auf einen Moderator")
+    );
+}
+
+#[test]
+fn hangup_ends_the_self_lobby_wait() {
+    let (mut hub, org, _log) = hub_in_org_meeting();
+    hub.apply_call_event(org.clone(), CallEvent::LobbyWait(true));
+    assert!(hub.call_lobby_wait_view().is_some());
+
+    hub.hangup_call(&org).expect("hangup");
+
+    assert_eq!(hub.call_lobby_wait_view(), None);
+    assert_eq!(hub.active_call_account(), None);
+}
+
+#[test]
+fn admit_from_the_lobby_returns_the_normal_call_surface() {
+    let (mut hub, org, _log) = hub_in_org_meeting();
+    hub.apply_call_event(org.clone(), CallEvent::LobbyWait(true));
+    assert!(hub.call_lobby_wait_view().is_some());
+
+    hub.apply_call_event(org.clone(), CallEvent::LobbyWait(false));
+
+    assert_eq!(hub.call_lobby_wait_view(), None);
+    assert_eq!(hub.active_call_account(), Some(&org));
+}
+
+#[test]
+fn a_later_call_does_not_keep_the_lobby_wait_after_hangup() {
+    let (mut hub, org, _log) = hub_in_org_meeting();
+    hub.apply_call_event(org.clone(), CallEvent::LobbyWait(true));
+    hub.hangup_call(&org).expect("hangup");
+
+    hub.place_call("19:ada_me@unq.gbl.spaces").expect("call");
+
+    assert_eq!(hub.call_lobby_wait_view(), None);
+}
+
+#[test]
+fn a_refused_admit_shows_once_on_the_lobby_bar() {
+    let (mut hub, org, _log) = hub_in_org_meeting();
+    hub.apply_call_event(
+        org.clone(),
+        CallEvent::Lobby(vec![waiting("8:orgid:bo", "Bo")]),
+    );
+
+    hub.apply_call_event(org, CallEvent::Notice("calls.notice.admit_failed".into()));
+
+    assert_eq!(
+        hub.call_lobby_view().and_then(|view| view.failure),
+        Some("Zulassen fehlgeschlagen")
+    );
+}
+
+#[test]
+fn a_refused_admit_shows_admit_failed_in_english() {
+    let (mut hub, org, _log) = hub_in_org_meeting();
+    hub.interface_language = InterfaceLanguage::English;
+    hub.apply_call_event(
+        org.clone(),
+        CallEvent::Lobby(vec![waiting("8:orgid:bo", "Bo")]),
+    );
+
+    hub.apply_call_event(org, CallEvent::Notice("calls.notice.admit_failed".into()));
+
+    assert_eq!(
+        hub.call_lobby_view().and_then(|view| view.failure),
+        Some("Admit failed")
+    );
+}
+
+#[test]
+fn a_refused_admit_all_shows_once_on_the_lobby_bar() {
+    let (mut hub, org, _log) = hub_in_org_meeting();
+    hub.apply_call_event(
+        org.clone(),
+        CallEvent::Lobby(vec![waiting("8:orgid:bo", "Bo")]),
+    );
+
+    hub.apply_call_event(
+        org,
+        CallEvent::Notice("calls.notice.admit_all_failed".into()),
+    );
+
+    assert_eq!(
+        hub.call_lobby_view().and_then(|view| view.failure),
+        Some("Alle zulassen fehlgeschlagen")
+    );
+}
+
+#[test]
+fn a_refused_admit_all_shows_admit_all_failed_in_english() {
+    let (mut hub, org, _log) = hub_in_org_meeting();
+    hub.interface_language = InterfaceLanguage::English;
+    hub.apply_call_event(
+        org.clone(),
+        CallEvent::Lobby(vec![waiting("8:orgid:bo", "Bo")]),
+    );
+
+    hub.apply_call_event(
+        org,
+        CallEvent::Notice("calls.notice.admit_all_failed".into()),
+    );
+
+    assert_eq!(
+        hub.call_lobby_view().and_then(|view| view.failure),
+        Some("Admit all failed")
+    );
+}
+
+#[test]
+fn a_refused_admit_keeps_admit_and_admit_all() {
+    let (mut hub, org, _log) = hub_in_org_meeting();
+    hub.apply_call_event(
+        org.clone(),
+        CallEvent::Lobby(vec![waiting("8:orgid:bo", "Bo")]),
+    );
+    hub.apply_call_event(org, CallEvent::Notice("calls.notice.admit_failed".into()));
+
+    let view = hub.call_lobby_view().expect("lobby");
+    assert_eq!(view.rows[0].admit_label, "Zulassen");
+    assert_eq!(view.admit_all_label, "Alle zulassen");
+}
+
+#[test]
+fn self_lobby_wait_speaks_english_when_the_interface_does() {
+    let (mut hub, org, _log) = hub_in_org_meeting();
+    hub.interface_language = InterfaceLanguage::English;
+    hub.apply_call_event(org, CallEvent::LobbyWait(true));
+
+    assert_eq!(
+        hub.call_lobby_wait_view().map(|view| view.title),
+        Some("Waiting for a moderator")
+    );
+}
+
+#[test]
+fn the_cockpit_draws_the_lobby_wait_and_hangup_from_the_hub() {
+    let wait = include_str!("../ui_call_cockpit/lobby_wait.rs");
+    assert!(wait.contains("call_lobby_wait_view()"));
+    assert!(wait.contains("hangup_call("));
+    let calls = include_str!("../ui_calendar/calls.rs");
+    assert!(calls.contains("render_org_lobby_wait("));
+}
+
+#[test]
+fn lobby_wait_hangup_notifies_the_calls_surface() {
+    let wait = include_str!("../ui_call_cockpit/lobby_wait.rs");
+    assert!(wait.contains("cx.notify()"));
+}
+
+#[test]
+fn the_lobby_bar_draws_the_admit_failure_from_the_controller() {
+    let bar = include_str!("../ui_call_cockpit/lobby_bar.rs");
+    assert!(bar.contains("lobby.failure"));
+}
+
+#[test]
+fn jitsi_wait_stays_the_jitsi_path() {
+    let calls = include_str!("../ui_calendar/calls.rs");
+    assert!(calls.contains("jitsi_join_prompt()"));
+    assert!(calls.contains("render_jitsi_join_wait("));
+    let jitsi = include_str!("../ui_call_cockpit/jitsi_wait.rs");
+    assert!(!jitsi.contains("call_lobby_wait_view()"));
+}
+
+#[test]
+fn the_lobby_bar_offers_admit_and_no_deny() {
+    let bar = include_str!("../ui_call_cockpit/lobby_bar.rs");
+    assert!(bar.contains("admit_call_participant("));
+    assert!(bar.contains("admit_all_call_participants()"));
+    assert!(!bar.contains("Ablehnen"));
+    assert!(!bar.contains("Deny"));
+}
+
+#[test]
+fn a_new_admit_try_clears_the_previous_lobby_failure() {
+    let (mut hub, org, _log) = hub_in_org_meeting();
+    hub.apply_call_event(
+        org.clone(),
+        CallEvent::Lobby(vec![waiting("8:orgid:bo", "Bo")]),
+    );
+    hub.apply_call_event(org, CallEvent::Notice("calls.notice.admit_failed".into()));
+    assert_eq!(
+        hub.call_lobby_view().and_then(|view| view.failure),
+        Some("Zulassen fehlgeschlagen")
+    );
+
+    hub.admit_call_participant("8:orgid:bo").expect("admit");
+
+    assert_eq!(hub.call_lobby_view().and_then(|view| view.failure), None);
 }

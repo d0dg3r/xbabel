@@ -241,7 +241,7 @@ fn command_dial_audio_and_video_emit_progress_and_calling_specs() {
         conversation_id: None,
         tenant_id: None,
         organizer_id: None,
-        meeting_data_json: None,
+        meeting_data_json: None, message_id: None,
     };
     match to_calling_spec(&meeting_target).expect("meeting spec") {
         CallSpec::Meeting(target) => {

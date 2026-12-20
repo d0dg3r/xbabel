@@ -60,6 +60,22 @@ _Avoid_: DraftProposal, draft, outbox
 A **Hub**-owned real-time audio, video, and screen-share session: a 1:1, a call started from a group **Conversation**, a scheduled Teams meeting, or a telephony session (SIP/VoIP). A Teams Org meeting is a **Call**. A Teams Personal 1:1 is a **Call** once that **Account**'s calling path is live; a Personal group **Call** and a Personal scheduled meeting are not. A Jitsi meeting is a **Call** when the **Hub** joins it natively.
 _Avoid_: Web meeting, conference tab, MeetingStage
 
+**Hold**:
+A pause of a connected Teams Org 1:1 **Call**, placed by this **Account** or by the other side. A meeting is not on **Hold**, and SIP hold is a separate later telephony feature.
+_Avoid_: Park, Halten (as a SIP name), mute
+
+**Lobby**:
+The waiting room of a meeting, before a moderator admits a **Participant**. It covers people waiting to enter and this **Account** waiting to enter.
+_Avoid_: Waiting room (as a code name), MeetingStage lobby fallback
+
+**RecordingConsent**:
+A **Participant**'s agreement to a Teams cloud recording of a **Call**. It is distinct from **TranscriptConsent**.
+_Avoid_: TranscriptConsent, opt-in, recording permission (as a code name)
+
+**CallReport**:
+The audio summary of one **Call** after it ends: codec, bitrate, loss, and dropouts. It lives only in the current **Hub** session.
+_Avoid_: CallHealth, diagnostics dump, call history
+
 **Ringtone**:
 The one sound the **Hub** plays on the saved speaker, or on the system default when none is saved, while an incoming **Call** rings. It stays silent when the **Hub** notification sound is off or **QuietHours** apply.
 _Avoid_: Klingelton picker, ring sound theme, CallTone

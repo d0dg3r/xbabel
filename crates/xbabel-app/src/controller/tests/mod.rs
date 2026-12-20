@@ -824,6 +824,7 @@ mod calendar_sync_batch;
 mod calendar_sync_removals;
 mod calls;
 mod calls_2;
+mod channel_meeting_message_id;
 mod chats;
 mod chats_2;
 mod conversation_shell;

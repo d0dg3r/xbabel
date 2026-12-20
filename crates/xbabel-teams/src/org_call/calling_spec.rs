@@ -4,8 +4,8 @@ use super::*;
 
 /// Map a framework-free `CallTarget` into `calling::CallSpec`.
 ///
-/// Joining a meeting from a **Conversation** still has no chat message id; the
-/// engine falls back to the default meeting message until the **Hub** has one.
+/// A join URL that carries a chat message id passes that id; missing and `0`
+/// stay empty so the engine keeps its default meeting message.
 pub fn to_calling_spec(target: &CallTarget) -> Result<calling::CallSpec, ProviderError> {
     match target {
         CallTarget::People {
@@ -27,6 +27,7 @@ pub fn to_calling_spec(target: &CallTarget) -> Result<calling::CallSpec, Provide
             tenant_id,
             organizer_id,
             meeting_data_json,
+            message_id,
         } => {
             let parsed = calling::breakout::target_from_join_url(url);
             let meeting_data = meeting_data_json
@@ -49,9 +50,13 @@ pub fn to_calling_spec(target: &CallTarget) -> Result<calling::CallSpec, Provide
                 .clone()
                 .or_else(|| parsed.as_ref().map(|target| target.organizer_id.clone()))
                 .ok_or_else(|| ProviderError::new("Meeting-Link enthält keine Organizer-ID"))?;
+            let message_id = message_id
+                .clone()
+                .filter(|id| !id.is_empty() && id != "0")
+                .or_else(|| parsed.as_ref().and_then(|target| target.message_id.clone()));
             Ok(calling::CallSpec::Meeting(calling::MeetingTarget {
                 thread_id,
-                message_id: None,
+                message_id,
                 tenant_id,
                 organizer_id,
                 meeting_data,

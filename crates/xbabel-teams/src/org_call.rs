@@ -5,11 +5,12 @@ use std::pin::Pin;
 use std::rc::Rc;
 use tokio::sync::mpsc;
 use xbabel_core::{
-    AccountId, AudioDevice, CallCommand, CallEndKind, CallEvent, CallHealth, CallHealthLimitation,
-    CallMediaSurface, CallProgress, CallProvider, CallRenegotiationKind, CallScreenShare,
-    CallStartMedia, CallState, CallTarget, CallTile, CameraDevice, DeviceChoice, DeviceLists,
-    IncomingCallOffer, MicSettings, NetworkLevel, NoiseSuppression, Participant, ProviderError,
-    ShareKind, SharePicker, ShareSource, VideoKey, VideoPicture,
+    AccountId, AudioDevice, CallAudioSample, CallCommand, CallEndKind, CallEvent, CallHealth,
+    CallHealthLimitation, CallHoldState, CallMediaSurface, CallProgress, CallProvider,
+    CallRenegotiationKind, CallScreenShare, CallStartMedia, CallState, CallTarget, CallTile,
+    CameraDevice, DeviceChoice, DeviceLists, IncomingCallOffer, MicSettings, NetworkLevel,
+    NoiseSuppression, Participant, ProviderError, ShareKind, SharePicker, ShareSource, VideoKey,
+    VideoPicture,
 };
 
 /// Thin calling seam so Hub tests never open a browser or real media.
@@ -62,6 +63,14 @@ pub trait OrgCallTransport {
     /// Let one **Participant** (`Some(id)`) or everyone (`None`) in from the lobby.
     fn admit(&mut self, _participant_id: Option<&str>) -> Result<(), ProviderError> {
         Err(ProviderError::unsupported("admit"))
+    }
+    /// Put the connected 1:1 **Call** on **Hold** (`true`) or resume it (`false`).
+    fn hold(&mut self, _on: bool) -> Result<(), ProviderError> {
+        Err(ProviderError::unsupported("hold"))
+    }
+    /// Give **RecordingConsent** for the Teams cloud recording of the live meeting.
+    fn consent_to_recording(&mut self) -> Result<(), ProviderError> {
+        Err(ProviderError::unsupported("consent_to_recording"))
     }
 }
 
@@ -120,31 +129,17 @@ pub fn to_accept_mode(media: CallStartMedia) -> calling::AcceptMode {
     }
 }
 
-/// Map `calling::EndKind` into framework-free `CallEndKind`.
-pub fn map_end_kind(kind: calling::EndKind) -> CallEndKind {
-    match kind {
-        calling::EndKind::Normal => CallEndKind::Normal,
-        calling::EndKind::Cancelled => CallEndKind::Cancelled,
-        calling::EndKind::Declined => CallEndKind::Declined,
-        calling::EndKind::NoAnswer => CallEndKind::NoAnswer,
-        calling::EndKind::Unavailable => CallEndKind::Unavailable,
-        calling::EndKind::AnsweredElsewhere => CallEndKind::AnsweredElsewhere,
-        calling::EndKind::Forwarded => CallEndKind::Forwarded,
-        calling::EndKind::MediaError => CallEndKind::MediaError,
-        calling::EndKind::RoomClosed => CallEndKind::RoomClosed,
-        calling::EndKind::Removed => CallEndKind::Removed,
-        calling::EndKind::Other => CallEndKind::Other,
-    }
-}
-
-mod call_end;
+pub(super) mod call_end;
+mod calling_command;
 mod calling_spec;
 mod devices;
 mod engine_event;
 mod fake_transport;
-mod roster_tiles;
+pub(super) mod roster_tiles;
 mod start_error;
 
+pub use call_end::map_end_kind;
+pub use calling_command::to_calling_command;
 pub use calling_spec::to_calling_spec;
 pub use devices::*;
 pub use fake_transport::FakeOrgCallTransport;
@@ -162,7 +157,7 @@ pub fn map_call_state(state: calling::CallState) -> Option<CallState> {
     }
 }
 
-pub use engine_event::{hub_call_event, map_engine_event};
+pub use engine_event::{hub_call_event, map_call_update, map_engine_event};
 
 /// Map `calling::VideoKey` into framework-free `VideoKey`.
 pub fn map_video_key(key: calling::VideoKey) -> VideoKey {
@@ -266,132 +261,6 @@ pub fn to_calling_share_source(source: &ShareSource) -> calling::ShareSource {
         id: source.id,
         kind: to_calling_share_kind(source.kind),
         title: source.title.clone(),
-    }
-}
-
-/// Map `calling::CallUpdate` into zero or more framework-free `CallEvent`s.
-pub fn map_call_update(update: calling::CallUpdate) -> Vec<CallEvent> {
-    match update {
-        calling::CallUpdate::Progress(calling::Progress::Calling) => {
-            vec![CallEvent::Progress(CallProgress::Calling)]
-        }
-        calling::CallUpdate::Progress(calling::Progress::Ringing) => {
-            vec![CallEvent::Progress(CallProgress::Ringing)]
-        }
-        calling::CallUpdate::State(state) => {
-            let mut out = call_end::end_events(&state);
-            if let Some(mapped) = map_call_state(state) {
-                out.push(CallEvent::State(mapped));
-            }
-            out
-        }
-        calling::CallUpdate::Muted(muted) => vec![CallEvent::Muted(muted)],
-        calling::CallUpdate::Devices(lists) => vec![CallEvent::Devices(map_device_lists(lists))],
-        calling::CallUpdate::Selected { input, output } => {
-            vec![CallEvent::SelectedAudioDevices {
-                input: map_device_choice(input),
-                output: map_device_choice(output),
-            }]
-        }
-        calling::CallUpdate::Health(health) => vec![CallEvent::Health(map_call_health(&health))],
-        calling::CallUpdate::Camera(active) => vec![
-            CallEvent::Camera(active),
-            CallEvent::Renegotiating {
-                kind: CallRenegotiationKind::Camera,
-                active,
-            },
-        ],
-        calling::CallUpdate::Cameras(devices) => {
-            vec![CallEvent::Cameras(
-                devices.into_iter().map(map_camera_device).collect(),
-            )]
-        }
-        calling::CallUpdate::VideoStopped(key) => {
-            vec![CallEvent::VideoStopped(map_video_key(key))]
-        }
-        calling::CallUpdate::SharePicker(picker) => {
-            vec![CallEvent::SharePicker(map_share_picker(picker))]
-        }
-        calling::CallUpdate::ShareSources(sources) => {
-            vec![CallEvent::ShareSources(
-                sources.into_iter().map(map_share_source).collect(),
-            )]
-        }
-        calling::CallUpdate::ScreenShare(peer) => vec![
-            CallEvent::ScreenShare(peer.clone()),
-            CallEvent::Renegotiating {
-                kind: CallRenegotiationKind::ScreenShare,
-                active: peer.is_some(),
-            },
-        ],
-        calling::CallUpdate::LocalShare(source) => {
-            let label = source.as_ref().map(|s| s.label());
-            vec![
-                CallEvent::LocalShare(label.clone()),
-                CallEvent::Renegotiating {
-                    kind: CallRenegotiationKind::ScreenShare,
-                    active: label.is_some(),
-                },
-            ]
-        }
-        calling::CallUpdate::Roster(entries) => {
-            vec![
-                CallEvent::Media(roster_tiles::media_surface(&entries)),
-                CallEvent::Lobby(roster_tiles::lobby(&entries)),
-            ]
-        }
-        calling::CallUpdate::Notice(notice) => vec![CallEvent::Notice(notice)],
-        _ => Vec::new(),
-    }
-}
-
-/// Map an in-call `xbabel_core::CallCommand` into `calling::CallCommand`.
-pub fn to_calling_command(command: &CallCommand) -> Option<calling::CallCommand> {
-    match command {
-        CallCommand::SetMuted(true) => Some(calling::CallCommand::Mute(calling::MuteCommand::Mute)),
-        CallCommand::SetMuted(false) => {
-            Some(calling::CallCommand::Mute(calling::MuteCommand::Unmute))
-        }
-        CallCommand::ToggleMute => Some(calling::CallCommand::Mute(calling::MuteCommand::Toggle)),
-        CallCommand::SetMicSettings(settings) => Some(calling::CallCommand::SetMicSettings(
-            to_calling_mic_settings(*settings),
-        )),
-        CallCommand::SelectInput(choice) => Some(calling::CallCommand::SelectInput(
-            to_calling_device_choice(choice),
-        )),
-        CallCommand::SelectOutput(choice) => Some(calling::CallCommand::SelectOutput(
-            to_calling_device_choice(choice),
-        )),
-        CallCommand::RefreshDevices => Some(calling::CallCommand::RefreshDevices),
-        CallCommand::SetCamera(on) => Some(calling::CallCommand::SetCamera(*on)),
-        CallCommand::SelectCamera(choice) => Some(calling::CallCommand::SelectCamera(
-            to_calling_device_choice(choice),
-        )),
-        CallCommand::StartPortalShare(kind) => Some(calling::CallCommand::StartPortalShare(
-            to_calling_share_kind(*kind),
-        )),
-        CallCommand::StartShare(source) => Some(calling::CallCommand::StartShare(
-            to_calling_share_source(source),
-        )),
-        CallCommand::StopShare => Some(calling::CallCommand::StopShare),
-        CallCommand::SetShareSound(enabled) => {
-            if cfg!(target_os = "linux") && *enabled {
-                None
-            } else {
-                Some(calling::CallCommand::SetShareSound(*enabled))
-            }
-        }
-        CallCommand::Hangup => Some(calling::CallCommand::Hangup),
-        CallCommand::EndMeeting => Some(calling::CallCommand::EndMeeting),
-        CallCommand::Admit { participant_id } => Some(calling::CallCommand::Admit {
-            mri: participant_id.clone(),
-        }),
-        CallCommand::AdmitAll => Some(calling::CallCommand::AdmitAll),
-        CallCommand::Dial { .. }
-        | CallCommand::Answer { .. }
-        | CallCommand::Decline { .. }
-        | CallCommand::ListCameras
-        | CallCommand::RefreshShareSources => None,
     }
 }
 
@@ -785,6 +654,7 @@ impl CallProvider for TeamsOrgLiveCallProvider {
                 tenant_id: None,
                 organizer_id: None,
                 meeting_data_json: None,
+                message_id: None,
             },
             media: CallStartMedia::Audio,
         })?;
@@ -895,7 +765,9 @@ impl CallProvider for TeamsOrgLiveCallProvider {
             | CallCommand::StartShare(_)
             | CallCommand::StopShare
             | CallCommand::Admit { .. }
-            | CallCommand::AdmitAll => self.send_command(command),
+            | CallCommand::AdmitAll
+            | CallCommand::Hold(_)
+            | CallCommand::RecordingConsent => self.send_command(command),
             CallCommand::Hangup => self.hangup(),
             CallCommand::EndMeeting => {
                 self.send_command(command)?;
@@ -1250,6 +1122,8 @@ impl<T: OrgCallTransport> CallProvider for TeamsOrgLibraryCall<T> {
             CallCommand::Hangup | CallCommand::EndMeeting => self.hangup(),
             CallCommand::Admit { participant_id } => self.transport.admit(Some(&participant_id)),
             CallCommand::AdmitAll => self.transport.admit(None),
+            CallCommand::Hold(on) => self.transport.hold(on),
+            CallCommand::RecordingConsent => self.transport.consent_to_recording(),
         }
     }
 

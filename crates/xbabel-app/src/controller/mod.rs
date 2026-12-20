@@ -263,6 +263,24 @@ pub struct HubController {
     call_participant_marks: Option<(AccountId, xbabel_core::CallParticipantMarks)>,
     /// Who waits in the meeting lobby of the live **Call**, from the **Account** that reported it.
     call_lobby: Option<(AccountId, Vec<xbabel_core::Participant>)>,
+    /// This **Account** waiting in the meeting **Lobby** of the live **Call**.
+    call_lobby_wait: Option<AccountId>,
+    /// Admit failure line for the **Lobby** bar, shown until the next admit try.
+    call_lobby_failure: Option<&'static str>,
+    /// **Hold** state of the live Teams Org 1:1 **Call**, from the **Account** that reported it.
+    call_hold: Option<(AccountId, xbabel_core::CallHoldState)>,
+    /// Hold or resume failure line for the cockpit, shown until the next **Hold** try.
+    call_hold_failure: Option<&'static str>,
+    /// The live Teams Org meeting **Call** that requires **RecordingConsent**.
+    call_recording_consent: Option<AccountId>,
+    /// Consent failure or «consent first» line for the **RecordingConsent** strip.
+    call_recording_consent_failure: Option<&'static str>,
+    /// The live Teams Org **Call** whose cloud recording is running.
+    call_recording_running: Option<AccountId>,
+    /// Latest audio sample of the live Teams Org **Call**.
+    call_audio_sample: Option<(AccountId, xbabel_core::CallAudioSample)>,
+    /// Session-only **CallReport** after a Teams Org **Call** that collected samples.
+    call_report: Option<xbabel_core::CallReport>,
     /// The desktop autostart folder and the executable its entry runs; `None` in tests.
     autostart_target: Option<(std::path::PathBuf, std::path::PathBuf)>,
     /// Selected message, edit or reply mode, and the last delete of the open stream.
@@ -508,8 +526,11 @@ mod call;
 mod call_cockpit;
 mod call_end;
 mod call_history;
+mod call_hold;
 mod call_lobby;
 mod call_reactions;
+mod call_recording_consent;
+mod call_report;
 mod call_sounds;
 mod call_transcript;
 mod catalog;
@@ -580,6 +601,7 @@ pub use avatars::{AvatarFetchSource, FetchedAvatarBytes, PendingAvatarFetch};
 pub use calendar::CalendarStage;
 pub use call_cockpit::{CockpitParticipantChip, CockpitWidgetPanel, CockpitWidgetPill};
 pub use call_history::CallHistoryFilter;
+pub use call_recording_consent::RecordingConsentView;
 #[cfg(test)]
 pub use call_sounds::CallSound;
 pub use call_sounds::{CALL_SOUND_RATE, CallSoundPlayback};
@@ -701,6 +723,15 @@ impl HubController {
             store_failure: std::cell::Cell::new(None),
             call_participant_marks: None,
             call_lobby: None,
+            call_lobby_wait: None,
+            call_lobby_failure: None,
+            call_hold: None,
+            call_hold_failure: None,
+            call_recording_consent: None,
+            call_recording_consent_failure: None,
+            call_recording_running: None,
+            call_audio_sample: None,
+            call_report: None,
             autostart_target: None,
             message_actions: Default::default(),
             call_reactions: Default::default(),

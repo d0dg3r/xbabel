@@ -17,6 +17,23 @@ pub(super) fn end_events(state: &calling::CallState) -> Vec<CallEvent> {
     out
 }
 
+/// Map `calling::EndKind` into framework-free `CallEndKind`.
+pub fn map_end_kind(kind: calling::EndKind) -> CallEndKind {
+    match kind {
+        calling::EndKind::Normal => CallEndKind::Normal,
+        calling::EndKind::Cancelled => CallEndKind::Cancelled,
+        calling::EndKind::Declined => CallEndKind::Declined,
+        calling::EndKind::NoAnswer => CallEndKind::NoAnswer,
+        calling::EndKind::Unavailable => CallEndKind::Unavailable,
+        calling::EndKind::AnsweredElsewhere => CallEndKind::AnsweredElsewhere,
+        calling::EndKind::Forwarded => CallEndKind::Forwarded,
+        calling::EndKind::MediaError => CallEndKind::MediaError,
+        calling::EndKind::RoomClosed => CallEndKind::RoomClosed,
+        calling::EndKind::Removed => CallEndKind::Removed,
+        calling::EndKind::Other => CallEndKind::Other,
+    }
+}
+
 /// The `CallEndKind` of an engine end reason.
 fn end_kind(reason: &calling::EndReason) -> CallEndKind {
     match reason {
