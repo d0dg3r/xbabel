@@ -944,6 +944,10 @@ pub(super) async fn on_command(
                     &s.links,
                 )
                 .await;
+            s.admit_notices.clicked(AdmitAsk::One);
+            if result.is_err() {
+                s.admit_notices.shown(Instant::now());
+            }
             report_organizer_result(result, "admit", ADMIT_FAILED_NOTICE, control, timeline);
         }
         Some(CallCommand::AdmitAll) => {
@@ -962,6 +966,10 @@ pub(super) async fn on_command(
                 if result.is_err() {
                     break;
                 }
+            }
+            s.admit_notices.clicked(AdmitAsk::All);
+            if result.is_err() {
+                s.admit_notices.shown(Instant::now());
             }
             report_organizer_result(
                 result,
