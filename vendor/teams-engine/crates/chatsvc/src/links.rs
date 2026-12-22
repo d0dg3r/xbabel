@@ -103,6 +103,11 @@ pub fn org_emoji_arrival_url(source: &str) -> Option<String> {
     media_object_view(decoded.as_deref().unwrap_or(source.as_str())).map(String::from)
 }
 
+/// What Teams makes of a card's picture on another host, so the host never sees the reader.
+pub fn card_image_proxy_url(url: &str) -> String {
+    format!("{URLP_BASE}/content?url={}&v=1", encode(url))
+}
+
 /// A Graph `.../hostedContents/{id}/$value` link, nothing after it.
 fn is_graph_hosted_content_value(url: &str) -> bool {
     Url::parse(url).is_ok_and(|parsed| {
@@ -284,6 +289,14 @@ pub(crate) fn decoded_image(body: &Value) -> Result<LinkImage> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_card_picture_on_another_host_goes_through_the_teams_content_proxy() {
+        assert_eq!(
+            card_image_proxy_url("https://cdn.example/card.png"),
+            "https://de-prod.asyncgw.teams.microsoft.com/urlp/v1/url/content?url=https%3A%2F%2Fcdn.example%2Fcard.png&v=1"
+        );
+    }
 
     #[test]
     fn org_emoji_images_come_from_teams_storage_only() {
