@@ -55,7 +55,7 @@ Tests target public module seams without reaching into private internals or requ
 - Native SIP/VoIP calling, system tray, and global OS-wide hotkeys (Milestone 2).
 - Slack, Matrix, and out-of-process JSON-RPC/IPC plugins (Milestone 3).
 - Local MCP server and opt-in Babelfish translation/LLM summaries (Milestone 4).
-- Email clients, consumer messengers (WhatsApp, Telegram, Signal, iMessage), and Discord (ADR-0001).
+- Email clients (ADR-0039). Further messengers are admitted only under ADR-0039.
 
 ## Further Notes
 

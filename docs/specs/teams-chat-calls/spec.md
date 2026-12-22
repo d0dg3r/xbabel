@@ -69,7 +69,7 @@ Tests hit public behavior through fakes. They do not open a browser, parse Teams
 - Group calls, PSTN, a dial pad, camera toggle, and setting presence.
 - Command-palette search over **Conversation**s.
 - Agent drafts and sending without a person (Milestone 4).
-- Email and consumer messengers (ADR-0001).
+- Email clients (ADR-0039). Consumer messengers are not banned by brand; admission follows ADR-0039.
 
 ## Further Notes
 
