@@ -6,7 +6,7 @@
 
 **Touches:** `crates/xbabel-app/src/controller/settings.rs`, `crates/xbabel-app/src/controller/settings_accounts/reauthentication.rs`, `crates/xbabel-app/src/controller/chats/status_error.rs`, `crates/xbabel-app/src/controller/interface_language/copy_chat_accounts.rs`, `crates/xbabel-app/src/ui_calendar/chat_list_column.rs`
 
-**Status:** ready-for-agent
+**Status:** claimed
 
 - [ ] **Hub**: boot restore of a Slack **Account** with an `xapp-` secret, or with `auth.test` lacking a user id, keeps the **Account**, does not treat the **Session** as Connected, and surfaces the reconnect sentence. The **Account** is not deleted.
 - [ ] **Hub**: Slack reauth with a classic user token replaces the keyring secret, writes team id, team name, and user id from `auth.test`, attaches a fresh live Slack **Provider** (`add`/`attach` path named in the test), and starts background list refresh. The previous in-memory token is not left attached.
