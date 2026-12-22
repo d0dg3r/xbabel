@@ -6,7 +6,7 @@
 
 **Touches:** `crates/xbabel-slack/src/lib.rs`, `crates/xbabel-app/src/controller/chats/open_conversation.rs`, `crates/xbabel-app/src/controller/chats/open_send.rs`
 
-**Status:** ready-for-agent
+**Status:** claimed
 
 - [ ] Slack **Provider**: mock history maps `user` to the cached display name, sets `from_self` when `user` equals the stored Slack user id, uses message `username` or «Bot» when there is no user, and uses «Datei» / «File» when there is a file and no text. Fenced code still becomes a **CodeBlock**. The test names `xbabel-slack`.
 - [ ] Slack **Provider**: mark-read posts `conversations.mark`. The test names `xbabel-slack`.
