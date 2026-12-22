@@ -10,7 +10,6 @@ mod base;
 mod lookup;
 
 pub use base::{PresenceEndpoint, endpoint_from_answer};
-pub(crate) use lookup::non_empty_str;
 pub use lookup::{MAX_PRESENCE_IDS, PresenceLookup, UserPresence};
 
 const PRESENCE_SCOPE: &str = "user_impersonation";
