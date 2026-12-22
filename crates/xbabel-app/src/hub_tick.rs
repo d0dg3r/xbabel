@@ -17,6 +17,8 @@ impl XbabelHubView {
         if self.hub.ask_conversation_list() {
             repaint_hub_window = true;
         }
+        // Applies a finished background inbox refresh and, for an open Slack Conversation,
+        // a finished latest-page load. Does not call Slack history on the caller.
         let inbox_changed = self.hub.refresh_stream(now.hour() as u8);
         let directory_changed = self.hub.refresh_search();
         if HubController::personal_listing_poll_due(ticks) {

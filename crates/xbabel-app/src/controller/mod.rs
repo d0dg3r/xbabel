@@ -349,6 +349,8 @@ pub struct HubController {
     live_conversation_lines: HashMap<String, Vec<ChatLine>>,
     /// The first load of the latest messages of the **Call**'s **Conversation**.
     call_chat_history: chats::CallChatHistory,
+    /// Minute refresh of the latest fifty lines of the open Slack **Conversation**.
+    open_slack_refresh: chats::OpenSlackRefresh,
     /// Last known read receipts per **Conversation**, loaded off the UI side.
     open_read_receipts: chats::OpenReadReceipts,
     /// The **MeetingChat** of the live Jitsi **Call**; in memory only, never stored.
@@ -780,6 +782,7 @@ impl HubController {
             open_thread: None,
             live_conversation_lines: HashMap::new(),
             call_chat_history: chats::CallChatHistory::default(),
+            open_slack_refresh: chats::OpenSlackRefresh::default(),
             open_read_receipts: chats::OpenReadReceipts::default(),
             jitsi_meeting_chat: None,
             jitsi_chat_seq: 0,

@@ -1,6 +1,7 @@
 //! Slack chat **Provider** (ADR-0011): fake for Hub tests + live Web API over `reqwest`.
 
 mod inbox_enrichment;
+mod latest_page;
 
 use base64::Engine as _;
 use base64::engine::general_purpose::URL_SAFE_NO_PAD;
@@ -301,6 +302,7 @@ pub struct SlackHttpChatProvider {
     background_inbox: Arc<BackgroundInbox>,
     inbox_enrichment: Arc<Mutex<inbox_enrichment::InboxEnrichment>>,
     now_epoch_secs: Arc<Mutex<Option<i64>>>,
+    background_latest: Arc<latest_page::BackgroundLatest>,
 }
 
 struct BackgroundInbox {
@@ -386,6 +388,7 @@ impl SlackHttpChatProvider {
             background_inbox: Arc::new(BackgroundInbox::new()),
             inbox_enrichment: Arc::new(Mutex::new(inbox_enrichment::InboxEnrichment::default())),
             now_epoch_secs: Arc::new(Mutex::new(None)),
+            background_latest: Arc::new(latest_page::BackgroundLatest::new()),
         }
     }
 
@@ -973,6 +976,7 @@ impl ChatProvider for SlackHttpChatProvider {
             background_inbox: Arc::clone(&self.background_inbox),
             inbox_enrichment: Arc::clone(&self.inbox_enrichment),
             now_epoch_secs: Arc::clone(&self.now_epoch_secs),
+            background_latest: Arc::clone(&self.background_latest),
         };
         let background = Arc::clone(&self.background_inbox);
         std::thread::spawn(move || {
@@ -1025,5 +1029,15 @@ impl ChatProvider for SlackHttpChatProvider {
             .expect("Slack-Inbox")
             .pop_front()
             .map(|result| result.map_err(ProviderError::new))
+    }
+
+    fn begin_background_latest_messages(&self, conversation_id: &str) -> bool {
+        self.begin_latest_page_refresh(conversation_id)
+    }
+
+    fn take_background_latest_messages(
+        &self,
+    ) -> Option<(String, Result<Vec<ChatLine>, ProviderError>)> {
+        self.take_latest_page_refresh()
     }
 }

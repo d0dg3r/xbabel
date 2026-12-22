@@ -663,8 +663,9 @@ impl HubController {
     /// The one-second tick refreshes the stream. It does not see a page number.
     pub fn refresh_stream(&mut self, local_hour: u8) -> bool {
         let changed = self.apply_background_inbox_refresh(local_hour);
+        let open_changed = self.apply_open_slack_latest_page();
         self.log_status_error_change();
-        changed
+        changed || open_changed
     }
 
     /// The one-second tick refreshes the active search the shared field reads.
