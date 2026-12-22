@@ -6,7 +6,7 @@
 
 **Touches:** `crates/xbabel-app/src/controller/settings_catalog.rs`, `crates/xbabel-app/src/controller/connect_copy.rs`, `crates/xbabel-app/src/ui_settings/studio_cards.rs`, `crates/xbabel-app/src/ui_settings/onboarding.rs`
 
-**Status:** ready-for-agent
+**Status:** claimed
 
 - [ ] **Hub**: `settings_onboarding_catalog` still lists all 14 **Provider**s. Each entry carries a group: Chat (Slack, Matrix, Nextcloud Talk, Teams Org, Teams Personal, IPC plugin), Calendar (Apple iCloud, Google, Nextcloud, Custom CalDAV, ICS), Mail (IMAP), Contacts (CardDAV), Calls (SIP / VoIP). Order inside a group stays the current catalog order filtered by that group.
 - [ ] **Hub**: `settings_onboarding_form` for the selected **Provider** returns a named field list, not only the four flags name/url/username/secret. Each field has a label, optional placeholder, and whether it is secret.
