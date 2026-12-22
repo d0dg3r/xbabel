@@ -6,7 +6,7 @@
 
 **Touches:** `scripts/dev/public-release/social-preview.sh`, `assets/social-preview.png`
 
-**Status:** ready-for-agent
+**Status:** claimed
 
 - [ ] The preview script's tagline carries the locked pitch (shortened only to fit the card, meaning unchanged) and no longer draws «One native desktop hub / for calendars, meetings, / and work chat.»
 - [ ] The rebuilt `assets/social-preview.png` is 1280×640, under 1 MB, and still shows the lockup and the **Today** picture.
