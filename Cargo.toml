@@ -5,6 +5,7 @@ members = [
     "vendor/teams-engine/crates/session",
     "vendor/teams-engine/crates/chatsvc",
     "vendor/teams-engine/crates/calling",
+    "vendor/teams-engine/vendor/webrtc-sys-build",
 ]
 exclude = ["spikes/*"]
 resolver = "2"
@@ -12,6 +13,7 @@ resolver = "2"
 # In-tree Teams Engine: `calling` needs vendored WebRTC (see vendor/teams-engine/IMPORT_SHA).
 [patch.crates-io]
 webrtc-sys = { path = "vendor/teams-engine/vendor/webrtc-sys" }
+webrtc-sys-build = { path = "vendor/teams-engine/vendor/webrtc-sys-build" }
 libwebrtc = { path = "vendor/teams-engine/vendor/libwebrtc" }
 # imap 2.4.1 pulls imap-proto 0.10.2, whose nom macros trip
 # semicolon_in_expressions_from_macros. The vendored copy only drops those semicolons.
