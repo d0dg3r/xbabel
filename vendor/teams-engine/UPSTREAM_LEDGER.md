@@ -76,3 +76,4 @@ Cherry-picked commits carry an `Upstream: <sha>` trailer.
 | `fb790414` | refactor(workspace): remove unused helpers and constants (#577) | — | skipped | out of scope, own spec |
 | `dc8333b3` | chore(build): build without compiler warnings (#795) | — | skipped | out of scope, own spec |
 | `fbb5c721` | build: cargo test skips the empty doctest pass (#1154) | — | skipped | out of scope, own spec |
+| `4e31a9d6` | fix(calls): clearer and more even voice for the people in a call (#856) | — | adapted | Calling and webrtc-sys applied. The capture hook still feeds the **Transcript** tap after gain and noise, including when both stages are off. Mute, server mute and hang-up still silence or reopen that tap. Red tests first: the quiet-microphone gain test, the device-track tap test, mute silencing the tap, and hang-up letting the next capture hear the microphone. |

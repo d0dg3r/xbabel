@@ -141,7 +141,7 @@ pub(super) fn apply_mute(
     control: &CallControl,
 ) -> bool {
     let effect = MuteEffect::for_muted(command.target(currently_muted));
-    audio.set_device_tracks_enabled(effect.track_enabled);
+    audio.set_track_enabled(effect.track_enabled);
     // The device track keeps recording while muted; the **Transcript** tap hears silence.
     crate::transcript_tap::microphone_tap().set_silenced(effect.muted);
     if let Some(software_audio) = software_audio {
@@ -168,7 +168,7 @@ pub(super) fn silence_for_server_mute(
     control: &CallControl,
 ) {
     let effect = MuteEffect::for_muted(true);
-    audio.set_device_tracks_enabled(effect.track_enabled);
+    audio.set_track_enabled(effect.track_enabled);
     crate::transcript_tap::microphone_tap().set_silenced(true);
     if let Some(software_audio) = software_audio {
         software_audio.set_microphone_muted(true);
@@ -185,7 +185,7 @@ pub(super) fn silence_for_hold(
     let silent = on_hold || muted;
     crate::transcript_tap::microphone_tap().set_silenced(silent);
     if let Some(audio) = audio {
-        audio.set_device_tracks_enabled(MuteEffect::for_muted(silent).track_enabled);
+        audio.set_track_enabled(MuteEffect::for_muted(silent).track_enabled);
     }
     if let Some(software_audio) = software_audio {
         software_audio.set_microphone_muted(silent);
@@ -261,13 +261,11 @@ pub(super) fn sync_software_audio(
     wanted: Option<SoftwareAudioPlan>,
     restart: bool,
     software_audio: &mut Option<SoftwareAudio>,
-    mic_settings: MicSettings,
     control: &CallControl,
     timeline: &Timeline,
 ) {
     let running = software_audio.as_ref().map(|audio| audio.plan);
     if running == wanted && !restart {
-        crate::noise_stage::apply_for_outgoing(mic_settings, software_audio.is_none());
         return;
     }
     if running.is_some() {
@@ -278,7 +276,6 @@ pub(super) fn sync_software_audio(
     let Some(plan) = wanted else {
         restore_device_track(factory, input, peer, device_track, timeline);
         control.send(CallUpdate::ShareSound(false));
-        crate::noise_stage::apply_for_outgoing(mic_settings, true);
         return;
     };
     let started = SoftwareAudio::start(
@@ -327,7 +324,6 @@ pub(super) fn sync_software_audio(
             control.send(CallUpdate::Notice(notice.into()));
         }
     }
-    crate::noise_stage::apply_for_outgoing(mic_settings, software_audio.is_none());
 }
 
 pub(super) async fn record_track(
@@ -345,5 +341,63 @@ pub(super) async fn record_track(
             let summary = (rms(&second), tone_ratio(&second, tone_hz));
             recording.per_second.push(summary);
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use libwebrtc::peer_connection_factory::PeerConnectionFactory;
+
+    const CONTROLLER: &str = "https://api.flightproxy.teams.microsoft.com/api/v2/ep/conv-test";
+
+    fn remote(signaling: Signaling) -> RemoteCall {
+        RemoteCall {
+            signaling: Arc::new(signaling),
+            conversation: Conversation {
+                controller: CONTROLLER.into(),
+                links: BTreeMap::new(),
+                chat_thread: None,
+                roster: None,
+                meeting_state: None,
+            },
+            participant: Participant {
+                mri: "8:orgid:00000000-0000-0000-0000-000000000001".into(),
+                display_name: "Caller".into(),
+                endpoint_id: "e".into(),
+                participant_id: "p".into(),
+                language_id: "de-de".into(),
+            },
+            threadless: false,
+        }
+    }
+
+    #[tokio::test]
+    async fn muting_the_microphone_makes_the_transcript_tap_hear_silence() {
+        let _tap_lock = crate::transcript_tap::lock_microphone_tap_tests();
+        let tap = crate::transcript_tap::microphone_tap();
+        tap.set_silenced(false);
+        tap.start();
+        let factory = PeerConnectionFactory::default();
+        let audio = AudioSetup::start(
+            &factory,
+            AudioMode::Tone,
+            440.0,
+            &DeviceChoice::SystemDefault,
+            &DeviceChoice::SystemDefault,
+            MicSettings::default(),
+        );
+        let (signaling, _requests) = super::super::recording_tab::recording_signaling().await;
+        let remote = remote(signaling);
+        let (_handle, control) = crate::control::call_channel();
+        apply_mute(MuteCommand::Mute, false, &audio, None, &remote, &control);
+        tap.push(&[1000; 480], 48_000);
+        tap.stop();
+        let samples = tap.take();
+        tap.set_silenced(false);
+        assert!(
+            !samples.is_empty() && samples.iter().all(|sample| *sample == 0),
+            "muted capture reached the tap as {samples:?}"
+        );
     }
 }

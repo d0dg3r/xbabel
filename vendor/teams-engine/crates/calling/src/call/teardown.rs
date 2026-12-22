@@ -92,7 +92,6 @@ pub(super) async fn tear_down(
     if crate::noise_stage::overloaded() {
         timeline.record("noise suppression", "DeepFilterNet too slow, WebRTC only");
     }
-    crate::noise_stage::clear();
     // Mute silence belongs to this **Call**. The next capture must hear the microphone.
     crate::transcript_tap::microphone_tap().set_silenced(false);
     // Stop keep-alive / broker first so Teams does not see us as still present.
