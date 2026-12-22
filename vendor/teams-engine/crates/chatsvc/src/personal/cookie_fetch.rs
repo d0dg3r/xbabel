@@ -11,7 +11,7 @@ use crate::error::{Error, Result};
 use crate::messages::MessageTransport;
 use crate::pins::transport::{skype_fetch_answer, skype_fetch_args};
 
-const PERSONAL_COOKIE_FETCH: &str = include_str!("../../assets/personal_cookie_fetch.js");
+pub(crate) const PERSONAL_COOKIE_FETCH: &str = include_str!("../../assets/personal_cookie_fetch.js");
 
 /// Chat stays on `teams.live.com`. Signalling is Skype flightproxy `conv` and `cc`; the page
 /// places a **Call** itself, so Rust posts no `cpconv`.

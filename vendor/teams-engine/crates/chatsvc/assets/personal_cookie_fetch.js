@@ -3,6 +3,8 @@
 // then calls chatsvc/CSA with X-Skypetoken. Cookies alone are not enough.
 // args.binary (profile photos) answers {base64, contentType} instead of JSON.
 try {
+  // Both attempts share the download deadline. The authz request has its own timeout.
+  const signal = args.timeoutMs ? AbortSignal.timeout(args.timeoutMs) : undefined;
   const cache = (window.__rustyTeamsPersonalSkype = window.__rustyTeamsPersonalSkype || {});
   const now = Date.now();
   if (!cache.token || !cache.expires || cache.expires <= now + 60000) {
@@ -69,8 +71,15 @@ try {
 
   const headers = {
     ...(args.headers || {}),
-    "X-Skypetoken": cache.token,
   };
+  if (args.authMode === "skype_token") {
+    headers.Authorization = "skype_token " + cache.token;
+    if (!Object.keys(headers).some((name) => /^x-ms-client-version$/i.test(name))) {
+      headers["x-ms-client-version"] = "1415/1.0.0.2018090100";
+    }
+  } else {
+    headers["X-Skypetoken"] = cache.token;
+  }
   // JSON posts need Content-Type; skype_fetch_args does not always set it, and
   // middle-tier searchUsers answers 415 without it.
   if (
@@ -111,11 +120,15 @@ try {
     }
     headers.Authorization = "Bearer " + mtBearer;
   }
+  const sameOrigin = /^https:\/\/teams\.live\.com\//i.test(args.url || "");
   const init = {
     method: args.method,
-    credentials: "include",
+    credentials: sameOrigin ? "include" : "omit",
     headers,
   };
+  if (signal) {
+    init.signal = signal;
+  }
   if (args.body !== null && args.body !== undefined) {
     init.body = typeof args.body === "string" ? args.body : JSON.stringify(args.body);
   }
@@ -139,8 +152,36 @@ try {
   // Binary answers (profile photos) come back as {base64, contentType}, the shape the
   // session transport uses for binary_get. Only success bodies are read as bytes.
   if (args.binary && response.ok) {
-    const maxBytes = 5 * 1024 * 1024;
-    const bytes = new Uint8Array(await response.arrayBuffer());
+    const maxBytes = args.maxBytes || 5 * 1024 * 1024;
+    let bytes;
+    if (args.maxBytes && response.body && typeof response.body.getReader === "function") {
+      const length = Number(response.headers.get("Content-Length"));
+      if (Number.isFinite(length) && length > maxBytes) {
+        await response.body.cancel();
+        return { status: 413, body: "file exceeds " + maxBytes + " byte limit" };
+      }
+      const reader = response.body.getReader();
+      const chunks = [];
+      let total = 0;
+      while (true) {
+        const { done, value } = await reader.read();
+        if (done) break;
+        total += value.byteLength;
+        if (total > maxBytes) {
+          await reader.cancel();
+          return { status: 413, body: "file exceeds " + maxBytes + " byte limit" };
+        }
+        chunks.push(value);
+      }
+      bytes = new Uint8Array(total);
+      let offset = 0;
+      for (const chunk of chunks) {
+        bytes.set(chunk, offset);
+        offset += chunk.byteLength;
+      }
+    } else {
+      bytes = new Uint8Array(await response.arrayBuffer());
+    }
     if (bytes.length > maxBytes) {
       return { status: 413, body: "download is " + bytes.length + " bytes, over the limit" };
     }
