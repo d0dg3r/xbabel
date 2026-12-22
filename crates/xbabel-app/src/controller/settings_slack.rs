@@ -1,7 +1,9 @@
 //! Slack **Account** paste in **Settings**: identity from `auth.test`, token in `SecretStore`.
 
 use super::*;
-use xbabel_slack::{SlackHttpChatProvider, SlackOauthPkce};
+#[cfg(test)]
+use xbabel_slack::SlackHttpChatProvider;
+use xbabel_slack::SlackOauthPkce;
 
 impl HubController {
     /// URL `oauth` starts Slack loopback PKCE; any other Settings URL uses token paste.
