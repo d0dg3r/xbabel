@@ -111,3 +111,4 @@ Cherry-picked commits carry an `Upstream: <sha>` trailer.
 | `e773f5d6` | test(calling): add clip replay metrics and GPU parity baseline to effect_frames (#1335) | — | taken | Applied as upstream wrote it. `lib.rs` merged by hand because this tree already has extra modules. Red compile first: `soft_iou_handles_identical_partial_and_empty_masks`. |
 | `8017c9ea` | fix(calling): keep one edge refinement method per segmentation model (#1350) | — | taken | Applied as upstream wrote it. Red test first: `a_matting_mask_keeps_its_edge_method_when_the_person_moves`. |
 | `e2031669` | test(calling): initialize U and V planes in effect_metrics GPU parity test (#1351) | — | taken | Applied as upstream wrote it. Test: `gpu_parity_matches_assert_close_threshold`. |
+| `ff66416f` | fix(calling): skip tighten_edges for mattes and pad bottom and side edges (#1352) | — | taken | Applied as upstream wrote it. Red test first: `tighten_edges_leaves_matting_masks_untouched`. |
