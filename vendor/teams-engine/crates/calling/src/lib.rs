@@ -92,6 +92,8 @@ pub mod video_receive;
 pub mod video_send;
 pub mod voice_high_pass;
 pub mod wav_dump;
+#[cfg(target_os = "linux")]
+pub mod wayland_dmabuf;
 pub mod whiteboard;
 pub(crate) mod win_timer;
 
