@@ -72,6 +72,14 @@ impl HubController {
                 self.settings_reauthentication_unavailable(),
             ));
         }
+        if self
+            .config
+            .accounts
+            .iter()
+            .any(|account| &account.id == account_id && account.provider == ProviderKind::Slack)
+        {
+            return self.reauthenticate_slack_account(account_id, secret);
+        }
         for key in self.credential_secret_keys(account_id) {
             let Some(existing) = self
                 .secrets

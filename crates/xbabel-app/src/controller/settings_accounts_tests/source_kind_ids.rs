@@ -108,21 +108,34 @@ fn a_matrix_account_added_after_a_removal_gets_ids_nobody_holds() {
 #[test]
 fn a_slack_account_added_after_a_removal_gets_ids_nobody_holds() {
     let mut hub = hub();
-    let add = |hub: &mut HubController| {
-        hub.add_slack_account(
-            "Slack",
-            "T01234567",
-            "example-team",
-            "U0ABCDEF",
-            "xoxp-token",
-            ContextKind::Work,
-        )
-        .expect("slack account");
-    };
-    add(&mut hub);
-    add(&mut hub);
+    hub.add_slack_account(
+        "Slack",
+        "T01234567",
+        "example-team",
+        "U0ABCDEF",
+        "xoxp-token",
+        ContextKind::Work,
+    )
+    .expect("slack account");
+    hub.add_slack_account(
+        "Slack two",
+        "T01234567",
+        "example-team",
+        "U0OTHER",
+        "xoxp-token-two",
+        ContextKind::Work,
+    )
+    .expect("second slack account");
     hub.remove_account(&first_account(&hub)).expect("remove");
-    add(&mut hub);
+    hub.add_slack_account(
+        "Slack three",
+        "T09999999",
+        "other-team",
+        "U0ABCDEF",
+        "xoxp-token-three",
+        ContextKind::Work,
+    )
+    .expect("slack account after removal");
 
     let mut ids = account_ids(&hub);
     ids.extend(hub.config().slack_accounts.iter().map(|a| a.id.clone()));

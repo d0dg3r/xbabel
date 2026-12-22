@@ -510,7 +510,7 @@ impl XbabelHubView {
             if self.hub.slack_user_token_refused(&password) {
                 self.onboarding_status = Some(onboarding_notice(
                     self.hub
-                        .visible_failure(self.hub.settings_slack_credentials_required()),
+                        .visible_failure("Slack Session needs a classic user token"),
                     true,
                 ));
                 return;
