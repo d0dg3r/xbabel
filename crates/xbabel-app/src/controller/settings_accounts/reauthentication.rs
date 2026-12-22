@@ -74,9 +74,9 @@ impl HubController {
         }
         if self
             .config
-            .slack_accounts
+            .accounts
             .iter()
-            .any(|account| &account.account_id == account_id)
+            .any(|account| &account.id == account_id && account.provider == ProviderKind::Slack)
         {
             return self.reauthenticate_slack_account(account_id, secret);
         }
