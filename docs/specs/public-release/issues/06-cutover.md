@@ -2,13 +2,13 @@
 
 **What to build:** The public release itself, following the checklist of ticket 05. Every running branch is merged or dropped, nothing is merged after the freeze, the history of `main` is rewritten and checked, the old repository becomes `xbabel-private` and is archived, the rewritten `main` goes to a new private `d0dg3r/xbabel`, the mirror and release token follow it, `v0.1.0` is released, GitHub is set up, and the owner switches the repository to public. See [spec](../spec.md) and [ADR-0037](../../../adr/0037-public-release-with-rewritten-history.md).
 
-**Blocked by:** 01, 02, 03, 04, 05, and every ticket of [readme-screenshots](../../readme-screenshots/spec.md)
+**Blocked by:** 01, 02, 03, 04, 05, every ticket of [readme-screenshots](../../readme-screenshots/spec.md), and [public-readme](../../public-readme/spec.md) (freeze waits until the new README is on `main`)
 
 **Touches:** none (operations only)
 
 **Status:** ready-for-human
 
-- [ ] **Manual:** freeze declared; `feat/obsidian-craft-pass-2`, `feat/teams-personal-presence-read`, `feat/readme-screenshots` and `feat/public-release` merged into `main` or dropped, each noted.
+- [ ] **Manual:** freeze declared; `feat/obsidian-craft-pass-2`, `feat/teams-personal-presence-read`, `feat/readme-screenshots`, `feat/public-release`, and `feat/public-readme` merged into `main` or dropped, each noted. Freeze waits until the new README is on `main`.
 - [ ] **Manual:** the rewrite script ran on `main` and its final check is clean.
 - [ ] **Manual:** the old repository is `xbabel-private` and archived; a new private `d0dg3r/xbabel` exists.
 - [ ] **Manual:** the agent stopped and the owner gave the OK in the session before the push; `main` is pushed.
