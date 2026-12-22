@@ -6,7 +6,7 @@
 
 **Touches:** `crates/xbabel-slack/src/lib.rs`, `crates/xbabel-app/src/controller/chats/chat_list.rs`, `crates/xbabel-app/src/controller/chats/open_conversation.rs`
 
-**Status:** ready-for-agent
+**Status:** claimed
 
 - [ ] Slack **Provider**: Direct unread and latest line come from mock `conversations.info` (`unread_count_display`, `latest`). Group unread counts history newer than `last_read`, skips the signed-in user, stops at 99; all-zero `last_read` counts up to 99. The test names `xbabel-slack`.
 - [ ] Slack **Provider**: latest line is the last real chat text; a file without text is «Datei» / «File» for the active language input the **Provider** is given, or the stable placeholder the **Hub** localises; join and leave subtypes are skipped. The test names `xbabel-slack`.
