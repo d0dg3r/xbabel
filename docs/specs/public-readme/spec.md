@@ -1,6 +1,6 @@
 # Feature Spec: Public README
 
-**Status:** ready-for-agent (tickets 01–03 agent; 04 owner read)
+**Status:** done
 
 Goes with [ADR-0037](../../adr/0037-public-release-with-rewritten-history.md) (the public release), [ADR-0039](../../adr/0039-provider-admission-by-daily-driver-and-feasibility.md) (provider admission), and [ADR-0040](../../adr/0040-rudimentary-mail-client-in-the-hub.md) (rudimentary mail). Builds on the pictures of [readme-screenshots](../readme-screenshots/spec.md). The public cutover in [public-release](../public-release/spec.md) waits for this spec, so the first public page shows the new thesis.
 
