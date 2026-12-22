@@ -100,4 +100,118 @@ if ! public_readme_relative_links "$ROOT"; then
   fail "relative links in README, CONTRIBUTING, and the code of conduct must resolve"
 fi
 
+# --- 9) Hub glossary that claims the rudimentary mail list as current fails ---
+if ! declare -F public_readme_glossary_hub_mail >/dev/null; then
+  fail "public_readme_glossary_hub_mail is missing"
+fi
+hubmail="$tmpdir/hub-mail-current"
+mkdir -p "$hubmail"
+cat >"$hubmail/GLOSSARY.md" <<'EOF'
+**Hub**:
+The unified desktop application surface combining calendar schedules, a rudimentary mail list of MailMessages, and Person-linked mail history.
+_Avoid_: Super-app
+EOF
+if public_readme_glossary_hub_mail "$hubmail" >/dev/null; then
+  fail "Hub glossary that claims the rudimentary mail list as current must fail"
+fi
+
+# --- 10) Hub glossary that keeps person-linked mail as current passes ---
+hubok="$tmpdir/hub-mail-honest"
+mkdir -p "$hubok"
+cat >"$hubok/GLOSSARY.md" <<'EOF'
+**Hub**:
+The unified desktop application surface combining calendar schedules and Person-linked MailMessage history. A rudimentary mail list of MailMessages is planned.
+_Avoid_: Super-app
+EOF
+if ! public_readme_glossary_hub_mail "$hubok"; then
+  fail "Hub glossary that names the rudimentary mail list as planned must pass"
+fi
+if ! public_readme_glossary_hub_mail "$ROOT"; then
+  fail "the Hub glossary must not claim the unshipped rudimentary mail list as current"
+fi
+
+# --- 11) Today glossary that claims the unread-mail line as current fails ---
+if ! declare -F public_readme_glossary_today_mail >/dev/null; then
+  fail "public_readme_glossary_today_mail is missing"
+fi
+todaymail="$tmpdir/today-mail-current"
+mkdir -p "$todaymail"
+cat >"$todaymail/GLOSSARY.md" <<'EOF'
+**Today**:
+The Hub landing section combining the day's events, unread Conversations, a short unread-mail line, and NewsItems.
+_Avoid_: dashboard
+EOF
+if public_readme_glossary_today_mail "$todaymail" >/dev/null; then
+  fail "Today glossary that claims the unread-mail line as current must fail"
+fi
+todayok="$tmpdir/today-mail-honest"
+mkdir -p "$todayok"
+cat >"$todayok/GLOSSARY.md" <<'EOF'
+**Today**:
+The Hub landing section combining the day's events, unread Conversations, and NewsItems. A short unread-mail line is planned.
+_Avoid_: dashboard
+EOF
+if ! public_readme_glossary_today_mail "$todayok"; then
+  fail "Today glossary that names the unread-mail line as planned must pass"
+fi
+if ! public_readme_glossary_today_mail "$ROOT"; then
+  fail "the Today glossary must not claim the unshipped unread-mail line as current"
+fi
+
+# --- 12) MailSource glossary that claims the rudimentary mail list as current fails ---
+if ! declare -F public_readme_glossary_mailsource_mail >/dev/null; then
+  fail "public_readme_glossary_mailsource_mail is missing"
+fi
+srcmail="$tmpdir/mailsource-current"
+mkdir -p "$srcmail"
+cat >"$srcmail/GLOSSARY.md" <<'EOF'
+**MailSource**:
+A mailbox from which the Hub syncs MailMessages for the rudimentary mail list, search, and Person-linked history.
+_Avoid_: Inbox
+EOF
+if public_readme_glossary_mailsource_mail "$srcmail" >/dev/null; then
+  fail "MailSource glossary that claims the rudimentary mail list as current must fail"
+fi
+srcok="$tmpdir/mailsource-honest"
+mkdir -p "$srcok"
+cat >"$srcok/GLOSSARY.md" <<'EOF'
+**MailSource**:
+A mailbox from which the Hub syncs MailMessages for Person-linked history. A rudimentary mail list and search are planned.
+_Avoid_: Inbox
+EOF
+if ! public_readme_glossary_mailsource_mail "$srcok"; then
+  fail "MailSource glossary that names the rudimentary mail list as planned must pass"
+fi
+if ! public_readme_glossary_mailsource_mail "$ROOT"; then
+  fail "the MailSource glossary must not claim the unshipped rudimentary mail list as current"
+fi
+
+# --- 13) MailMessage glossary that claims the Hub mail list as current fails ---
+if ! declare -F public_readme_glossary_mailmessage_mail >/dev/null; then
+  fail "public_readme_glossary_mailmessage_mail is missing"
+fi
+msgmail="$tmpdir/mailmessage-current"
+mkdir -p "$msgmail"
+cat >"$msgmail/GLOSSARY.md" <<'EOF'
+**MailMessage**:
+A single email shown on that Person's sheet and in the Hub's mail list.
+_Avoid_: Email
+EOF
+if public_readme_glossary_mailmessage_mail "$msgmail" >/dev/null; then
+  fail "MailMessage glossary that claims the Hub mail list as current must fail"
+fi
+msgok="$tmpdir/mailmessage-honest"
+mkdir -p "$msgok"
+cat >"$msgok/GLOSSARY.md" <<'EOF'
+**MailMessage**:
+A single email shown on that Person's sheet. A rudimentary mail list is planned.
+_Avoid_: Email
+EOF
+if ! public_readme_glossary_mailmessage_mail "$msgok"; then
+  fail "MailMessage glossary that names the rudimentary mail list as planned must pass"
+fi
+if ! public_readme_glossary_mailmessage_mail "$ROOT"; then
+  fail "the MailMessage glossary must not claim the unshipped Hub mail list as current"
+fi
+
 echo "[test-guardrail-public-readme] OK"

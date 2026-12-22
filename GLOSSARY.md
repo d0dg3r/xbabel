@@ -7,7 +7,7 @@ xbabel is a focused desktop communication and calendar hub that unites work and 
 ### Core Identity & Multi-Account Model
 
 **Hub**:
-The unified desktop application surface combining **CalendarSource** schedules, **Conversation** threads, native **Call** sessions, **MeetingStage** rooms, a rudimentary mail list of **MailMessage**s, and **Person**-linked mail history.
+The unified desktop application surface combining **CalendarSource** schedules, **Conversation**s, native **Call** sessions, **MeetingStage** rooms, and **Person**-linked **MailMessage** history. A rudimentary mail list of **MailMessage**s is planned.
 _Avoid_: Super-app, universal messenger, workspace
 
 **Command Palette**:
@@ -15,7 +15,7 @@ The **Hub**'s one keyboard surface, opened with Ctrl+K from any section, for qui
 _Avoid_: globale Suche, omnibox, spotlight
 
 **Today**:
-The **Hub**'s landing section for the current local day, combining that day's **UnifiedEvent**s with the next joinable **UnifiedEvent** (or the active **Call** / **MeetingStage**), unread **Conversation**s, a short unread-mail line, and **NewsItem**s from subscribed **NewsFeed**s.
+The **Hub**'s landing section for the current local day, combining that day's **UnifiedEvent**s with the next joinable **UnifiedEvent** (or the active **Call** / **MeetingStage**), unread **Conversation**s, and **NewsItem**s from subscribed **NewsFeed**s. A short unread-mail line is planned.
 _Avoid_: Alltag, dashboard, home, overview
 
 **Provider**:
@@ -135,11 +135,11 @@ A toggleable external contacts directory exposed by an **Account** (Microsoft Gr
 _Avoid_: Contact provider, directory feed, Rolodex
 
 **MailSource**:
-A mailbox exposed by an **Account** (Microsoft Graph mail, Gmail, or IMAP) from which the **Hub** syncs **MailMessage**s for the rudimentary mail list, search, and **Person**-linked history. Folders, labels, rules, and signatures stay on the original mail client.
+A mailbox exposed by an **Account** (Microsoft Graph mail, Gmail, or IMAP) from which the **Hub** syncs **MailMessage**s for **Person**-linked history. A rudimentary mail list and search are planned. Folders, labels, rules, and signatures stay on the original mail client.
 _Avoid_: Inbox, email account, mail provider (when meaning the syncable mailbox handle)
 
 **MailMessage**:
-A single email synced from a **MailSource**, linked to the **Person**(s) addressed on it, and shown on that **Person**'s sheet and in the **Hub**'s mail list. The **Hub** has no folder tree for these messages.
+A single email synced from a **MailSource**, linked to the **Person**(s) addressed on it, and shown on that **Person**'s sheet. The **Hub** has no folder tree for these messages. A rudimentary mail list is planned.
 _Avoid_: Email, mail item, thread (when meaning one message)
 
 ### Calendar & Scheduling
