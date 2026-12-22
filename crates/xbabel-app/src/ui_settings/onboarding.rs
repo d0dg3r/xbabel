@@ -60,34 +60,50 @@ impl XbabelHubView {
             .hub
             .settings_onboarding_connect_field_value(OnboardingConnectFieldId::Secret)
             .to_string();
-        self.name_input
+        self.onboarding_inputs
+            .name
             .update(cx, |input, cx| input.set_value(name, window, cx));
-        self.url_input
+        self.onboarding_inputs
+            .url
             .update(cx, |input, cx| input.set_value(url, window, cx));
-        self.username_input
+        self.onboarding_inputs
+            .username
             .update(cx, |input, cx| input.set_value(username, window, cx));
-        self.password_input
+        self.onboarding_inputs
+            .password
             .update(cx, |input, cx| input.set_value(secret, window, cx));
+        let device_id = self
+            .hub
+            .settings_onboarding_connect_field_value(OnboardingConnectFieldId::DeviceId)
+            .to_string();
+        self.onboarding_inputs
+            .device_id
+            .update(cx, |input, cx| input.set_value(device_id, window, cx));
         for field in self.hub.settings_onboarding_form().fields {
             let placeholder = field.placeholder.unwrap_or_default();
             match field.id {
                 OnboardingConnectFieldId::Name => {
-                    self.name_input.update(cx, |input, cx| {
+                    self.onboarding_inputs.name.update(cx, |input, cx| {
                         input.set_placeholder(placeholder.clone(), window, cx)
                     });
                 }
                 OnboardingConnectFieldId::Url => {
-                    self.url_input.update(cx, |input, cx| {
+                    self.onboarding_inputs.url.update(cx, |input, cx| {
                         input.set_placeholder(placeholder.clone(), window, cx)
                     });
                 }
                 OnboardingConnectFieldId::Username => {
-                    self.username_input.update(cx, |input, cx| {
+                    self.onboarding_inputs.username.update(cx, |input, cx| {
                         input.set_placeholder(placeholder.clone(), window, cx)
                     });
                 }
                 OnboardingConnectFieldId::Secret => {
-                    self.password_input.update(cx, |input, cx| {
+                    self.onboarding_inputs.password.update(cx, |input, cx| {
+                        input.set_placeholder(placeholder.clone(), window, cx)
+                    });
+                }
+                OnboardingConnectFieldId::DeviceId => {
+                    self.onboarding_inputs.device_id.update(cx, |input, cx| {
                         input.set_placeholder(placeholder.clone(), window, cx)
                     });
                 }
@@ -96,9 +112,11 @@ impl XbabelHubView {
         if mode == OnboardingMode::GoogleCalendar {
             let env_id = std::env::var("XBABEL_GOOGLE_CLIENT_ID").unwrap_or_default();
             let env_secret = std::env::var("XBABEL_GOOGLE_CLIENT_SECRET").unwrap_or_default();
-            self.username_input
+            self.onboarding_inputs
+                .username
                 .update(cx, |input, cx| input.set_value(env_id, window, cx));
-            self.password_input
+            self.onboarding_inputs
+                .password
                 .update(cx, |input, cx| input.set_value(env_secret, window, cx));
         } else if mode == OnboardingMode::TeamsOrg {
             self.onboarding_context = ContextKind::Work;
@@ -114,7 +132,7 @@ impl XbabelHubView {
     ) {
         let name = self.hub.settings_onboarding_submitted_field_value(
             OnboardingConnectFieldId::Name,
-            &self.name_input.read(cx).value(),
+            &self.onboarding_inputs.name.read(cx).value(),
         );
         let mut listener = match OAuthLoopbackListener::bind() {
             Ok(listener) => listener,
@@ -218,19 +236,23 @@ impl XbabelHubView {
     pub(crate) fn submit_onboarding(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         let name = self.hub.settings_onboarding_submitted_field_value(
             OnboardingConnectFieldId::Name,
-            &self.name_input.read(cx).value(),
+            &self.onboarding_inputs.name.read(cx).value(),
         );
         let raw_url = self.hub.settings_onboarding_submitted_field_value(
             OnboardingConnectFieldId::Url,
-            &self.url_input.read(cx).value(),
+            &self.onboarding_inputs.url.read(cx).value(),
         );
         let username = self.hub.settings_onboarding_submitted_field_value(
             OnboardingConnectFieldId::Username,
-            &self.username_input.read(cx).value(),
+            &self.onboarding_inputs.username.read(cx).value(),
         );
         let password = self.hub.settings_onboarding_submitted_field_value(
             OnboardingConnectFieldId::Secret,
-            &self.password_input.read(cx).value(),
+            &self.onboarding_inputs.password.read(cx).value(),
+        );
+        let device_id = self.hub.settings_onboarding_submitted_field_value(
+            OnboardingConnectFieldId::DeviceId,
+            &self.onboarding_inputs.device_id.read(cx).value(),
         );
         self.hub
             .set_onboarding_connect_field(OnboardingConnectFieldId::Name, name.clone());
@@ -240,6 +262,8 @@ impl XbabelHubView {
             .set_onboarding_connect_field(OnboardingConnectFieldId::Username, username.clone());
         self.hub
             .set_onboarding_connect_field(OnboardingConnectFieldId::Secret, password.clone());
+        self.hub
+            .set_onboarding_connect_field(OnboardingConnectFieldId::DeviceId, device_id);
 
         if matches!(
             self.onboarding_mode,
@@ -367,7 +391,10 @@ impl XbabelHubView {
             return;
         }
 
-        if raw_url.is_empty() && self.onboarding_mode != OnboardingMode::SlackChat {
+        if raw_url.is_empty()
+            && self.onboarding_mode != OnboardingMode::SlackChat
+            && self.onboarding_mode != OnboardingMode::MatrixChat
+        {
             self.onboarding_status = Some(onboarding_notice(self.hub.settings_need_url(), false));
             return;
         }
@@ -390,7 +417,8 @@ impl XbabelHubView {
                         self.hub.settings_ics_added(&display),
                         false,
                     ));
-                    self.name_input
+                    self.onboarding_inputs
+                        .name
                         .update(cx, |input, cx| input.set_value("", window, cx));
                     self.trigger_sync(cx);
                 }
@@ -436,9 +464,11 @@ impl XbabelHubView {
                         self.hub.settings_imap_connected(&label),
                         false,
                     ));
-                    self.name_input
+                    self.onboarding_inputs
+                        .name
                         .update(cx, |input, cx| input.set_value("", window, cx));
-                    self.password_input
+                    self.onboarding_inputs
+                        .password
                         .update(cx, |input, cx| input.set_value("", window, cx));
                     self.trigger_sync(cx);
                 }
@@ -484,9 +514,11 @@ impl XbabelHubView {
                         self.hub.settings_carddav_connected(&label),
                         false,
                     ));
-                    self.name_input
+                    self.onboarding_inputs
+                        .name
                         .update(cx, |input, cx| input.set_value("", window, cx));
-                    self.password_input
+                    self.onboarding_inputs
+                        .password
                         .update(cx, |input, cx| input.set_value("", window, cx));
                     self.trigger_sync(cx);
                 }
@@ -501,49 +533,44 @@ impl XbabelHubView {
         }
 
         if self.onboarding_mode == OnboardingMode::MatrixChat {
-            if raw_url.is_empty() {
-                self.onboarding_status = Some(onboarding_notice(
-                    self.hub.settings_need_matrix_url(),
-                    false,
-                ));
-                return;
-            }
-            if username.is_empty() || password.is_empty() {
-                self.onboarding_status = Some(onboarding_notice(
-                    self.hub.settings_need_matrix_secret(),
-                    false,
-                ));
-                return;
-            }
-            let device_id = if name.is_empty() {
-                "XBABEL"
-            } else {
-                name.as_str()
-            };
-            match self.hub.add_matrix_account(
-                &format!("Matrix · {username}"),
-                &raw_url,
-                &username,
-                device_id,
-                &password,
-                self.onboarding_context,
-            ) {
-                Ok(_) => {
-                    self.onboarding_status = Some(onboarding_notice(
-                        self.hub.settings_matrix_connected(&username, device_id),
-                        false,
-                    ));
-                    self.name_input
+            match self
+                .hub
+                .connect_matrix_from_onboarding(self.onboarding_context)
+            {
+                Ok(matrix_id) => {
+                    let connected = self
+                        .hub
+                        .config()
+                        .matrix_accounts
+                        .iter()
+                        .find(|account| account.id == matrix_id)
+                        .map(|account| {
+                            (
+                                account.account_id.clone(),
+                                account.user_id.clone(),
+                                account.device_id.clone(),
+                            )
+                        });
+                    if let Some((account_id, user_id, device_id)) = connected {
+                        self.hub.select_settings_account(account_id);
+                        self.onboarding_status = Some(onboarding_notice(
+                            self.hub.settings_matrix_connected(&user_id, &device_id),
+                            false,
+                        ));
+                    }
+                    self.onboarding_inputs
+                        .name
                         .update(cx, |input, cx| input.set_value("", window, cx));
-                    self.password_input
+                    self.onboarding_inputs
+                        .password
                         .update(cx, |input, cx| input.set_value("", window, cx));
                     self.trigger_sync(cx);
                 }
                 Err(err) => {
                     self.onboarding_status = Some(onboarding_notice(
-                        self.hub.visible_failure(&err.to_string()),
-                        true,
-                    ))
+                        self.hub.settings_shown_message(&err),
+                        false,
+                    ));
                 }
             }
             return;
@@ -618,9 +645,11 @@ impl XbabelHubView {
                         self.hub.settings_talk_connected(&label),
                         false,
                     ));
-                    self.name_input
+                    self.onboarding_inputs
+                        .name
                         .update(cx, |input, cx| input.set_value("", window, cx));
-                    self.password_input
+                    self.onboarding_inputs
+                        .password
                         .update(cx, |input, cx| input.set_value("", window, cx));
                     self.trigger_sync(cx);
                 }
@@ -661,7 +690,8 @@ impl XbabelHubView {
                         self.hub.settings_plugin_started(&label),
                         false,
                     ));
-                    self.name_input
+                    self.onboarding_inputs
+                        .name
                         .update(cx, |input, cx| input.set_value("", window, cx));
                     self.trigger_sync(cx);
                 }
@@ -708,9 +738,11 @@ impl XbabelHubView {
                         self.hub.settings_sip_connected(&label),
                         false,
                     ));
-                    self.name_input
+                    self.onboarding_inputs
+                        .name
                         .update(cx, |input, cx| input.set_value("", window, cx));
-                    self.password_input
+                    self.onboarding_inputs
+                        .password
                         .update(cx, |input, cx| input.set_value("", window, cx));
                 }
                 Err(err) => {

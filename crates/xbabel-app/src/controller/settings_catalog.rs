@@ -46,6 +46,7 @@ pub enum OnboardingConnectFieldId {
     Url,
     Username,
     Secret,
+    DeviceId,
 }
 
 /// One named connect input: label, optional placeholder, and whether it is secret.
@@ -70,6 +71,7 @@ pub struct OnboardingProviderCatalogEntry {
     pub required_fields: OnboardingFieldFlags,
     pub fields: Vec<OnboardingConnectField>,
     pub primary_commit_label: String,
+    pub show_connect_color: bool,
 }
 
 /// Stored connect values for the selected **Provider** form.
@@ -79,6 +81,7 @@ pub struct OnboardingConnectFieldValues {
     pub url: String,
     pub username: String,
     pub secret: String,
+    pub device_id: String,
 }
 
 /// One catalog group heading for the connect form.
@@ -186,6 +189,7 @@ impl HubController {
             OnboardingConnectFieldId::Url => self.onboarding_connect_values.url = value,
             OnboardingConnectFieldId::Username => self.onboarding_connect_values.username = value,
             OnboardingConnectFieldId::Secret => self.onboarding_connect_values.secret = value,
+            OnboardingConnectFieldId::DeviceId => self.onboarding_connect_values.device_id = value,
         }
     }
 
@@ -224,6 +228,7 @@ impl HubController {
             OnboardingConnectFieldId::Url => &self.onboarding_connect_values.url,
             OnboardingConnectFieldId::Username => &self.onboarding_connect_values.username,
             OnboardingConnectFieldId::Secret => &self.onboarding_connect_values.secret,
+            OnboardingConnectFieldId::DeviceId => &self.onboarding_connect_values.device_id,
         }
     }
 
@@ -296,6 +301,7 @@ impl HubController {
             required_fields: kind.required_fields(),
             fields: self.onboarding_connect_fields(kind),
             primary_commit_label: self.onboarding_commit_label(kind).into(),
+            show_connect_color: kind != OnboardingProviderKind::Matrix,
         }
     }
 
@@ -303,6 +309,40 @@ impl HubController {
         &self,
         kind: OnboardingProviderKind,
     ) -> Vec<OnboardingConnectField> {
+        if kind == OnboardingProviderKind::Matrix {
+            return vec![
+                OnboardingConnectField {
+                    id: OnboardingConnectFieldId::Name,
+                    label: self.settings_display_name_label().into(),
+                    placeholder: Some(self.settings_name_placeholder().into()),
+                    secret: false,
+                },
+                OnboardingConnectField {
+                    id: OnboardingConnectFieldId::Url,
+                    label: self.settings_matrix_url_label().into(),
+                    placeholder: Some("https://matrix.example.com".into()),
+                    secret: false,
+                },
+                OnboardingConnectField {
+                    id: OnboardingConnectFieldId::Username,
+                    label: self.settings_matrix_user_label().into(),
+                    placeholder: Some(self.settings_username_placeholder().into()),
+                    secret: false,
+                },
+                OnboardingConnectField {
+                    id: OnboardingConnectFieldId::Secret,
+                    label: self.settings_matrix_password_label().into(),
+                    placeholder: Some(self.settings_password_placeholder().into()),
+                    secret: true,
+                },
+                OnboardingConnectField {
+                    id: OnboardingConnectFieldId::DeviceId,
+                    label: self.settings_matrix_device_label().into(),
+                    placeholder: Some("XBABEL".into()),
+                    secret: false,
+                },
+            ];
+        }
         let flags = kind.required_fields();
         let mut fields = Vec::new();
         if flags.name {
@@ -342,7 +382,6 @@ impl HubController {
 
     fn onboarding_name_field_label(&self, kind: OnboardingProviderKind) -> &'static str {
         match kind {
-            OnboardingProviderKind::Matrix => self.settings_matrix_device_label(),
             OnboardingProviderKind::Slack
             | OnboardingProviderKind::NextcloudTalk
             | OnboardingProviderKind::IpcPlugin => self.settings_display_name_label(),
@@ -447,11 +486,12 @@ impl HubController {
             }
             OnboardingProviderKind::GoogleWorkspace => self.settings_start_google_oauth(),
             OnboardingProviderKind::Ics => self.settings_add_ics(),
-            OnboardingProviderKind::Slack => self.settings_connect_account(),
+            OnboardingProviderKind::Slack | OnboardingProviderKind::Matrix => {
+                self.settings_connect_account()
+            }
             OnboardingProviderKind::AppleIcloud
             | OnboardingProviderKind::Nextcloud
             | OnboardingProviderKind::CustomCaldav
-            | OnboardingProviderKind::Matrix
             | OnboardingProviderKind::NextcloudTalk
             | OnboardingProviderKind::SipVoip
             | OnboardingProviderKind::Imap

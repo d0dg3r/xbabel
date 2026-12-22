@@ -851,6 +851,7 @@ mod jitsi_participants;
 mod jitsi_pasted_link;
 mod jitsi_reactions;
 mod matrix;
+mod matrix_connect_form;
 mod outlook_token_renewal;
 mod palette;
 mod palette_channels;

@@ -127,10 +127,7 @@ struct XbabelHubView {
     onboarding_context: ContextKind,
     onboarding_color: &'static str,
     onboarding_status: Option<OnboardingNotice>,
-    name_input: Entity<InputState>,
-    url_input: Entity<InputState>,
-    username_input: Entity<InputState>,
-    password_input: Entity<InputState>,
+    onboarding_inputs: ui_settings::OnboardingConnectInputs,
     jitsi_base_input: Entity<InputState>,
     babelfish_ollama_input: Entity<InputState>,
     babelfish_model_input: Entity<InputState>,
@@ -218,15 +215,7 @@ impl XbabelHubView {
     ) -> Self {
         let focus_handle = cx.focus_handle();
         window.focus(&focus_handle, cx);
-        let name_input =
-            cx.new(|cx| InputState::new(window, cx).placeholder(hub.settings_name_placeholder()));
-        let url_input =
-            cx.new(|cx| InputState::new(window, cx).placeholder(hub.settings_server_url_label()));
-        let username_input = cx
-            .new(|cx| InputState::new(window, cx).placeholder(hub.settings_username_placeholder()));
-        let password_input = cx
-            .new(|cx| InputState::new(window, cx).placeholder(hub.settings_password_placeholder()));
-        password_input.update(cx, |input, cx| input.toggle_masked(window, cx));
+        let onboarding_inputs = ui_settings::OnboardingConnectInputs::new(window, cx, &hub);
         let ed_title_input =
             cx.new(|cx| InputState::new(window, cx).placeholder(hub.calendar_title_placeholder()));
         let ed_start_input = cx.new(|cx| InputState::new(window, cx).default_value("10:00"));
@@ -474,10 +463,7 @@ impl XbabelHubView {
             onboarding_context: ContextKind::Personal,
             onboarding_color: COLOR_SWATCHES[0],
             onboarding_status: None,
-            name_input,
-            url_input,
-            username_input,
-            password_input,
+            onboarding_inputs,
             jitsi_base_input,
             babelfish_ollama_input,
             babelfish_model_input,
@@ -1107,10 +1093,11 @@ impl XbabelHubView {
 
     fn any_text_input_focused(&self, window: &Window, cx: &App) -> bool {
         [
-            &self.name_input,
-            &self.url_input,
-            &self.username_input,
-            &self.password_input,
+            &self.onboarding_inputs.name,
+            &self.onboarding_inputs.url,
+            &self.onboarding_inputs.username,
+            &self.onboarding_inputs.password,
+            &self.onboarding_inputs.device_id,
             &self.jitsi_base_input,
             &self.babelfish_ollama_input,
             &self.babelfish_model_input,

@@ -234,6 +234,10 @@ impl HubController {
         self.connect_phrase("Matrix-Zugangs-Geheimnis", "Matrix access secret")
     }
 
+    pub fn settings_matrix_password_label(&self) -> &'static str {
+        self.connect_phrase("Matrix-Passwort", "Matrix password")
+    }
+
     pub fn settings_slack_secret_label(&self) -> &'static str {
         self.connect_phrase("Slack-Benutzer-OAuth-Token", "Slack user OAuth token")
     }
@@ -405,6 +409,14 @@ impl HubController {
             "Bitte eine Matrix-Homeserver-Adresse eingeben.",
             "Enter a Matrix homeserver address.",
         )
+    }
+
+    pub fn settings_need_matrix_mxid(&self) -> &'static str {
+        self.connect_phrase("Die MXID fehlt.", "MXID is missing.")
+    }
+
+    pub fn settings_need_matrix_password(&self) -> &'static str {
+        self.connect_phrase("Das Matrix-Passwort fehlt.", "Matrix password is missing.")
     }
 
     pub fn settings_need_matrix_secret(&self) -> &'static str {

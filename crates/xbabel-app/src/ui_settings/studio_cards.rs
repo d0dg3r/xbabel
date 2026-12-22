@@ -18,10 +18,13 @@ impl XbabelHubView {
         let mut field_rows = Vec::new();
         for field in onboarding_form.fields.iter() {
             let input = match field.id {
-                OnboardingConnectFieldId::Name => Input::new(&self.name_input),
-                OnboardingConnectFieldId::Url => Input::new(&self.url_input),
-                OnboardingConnectFieldId::Username => Input::new(&self.username_input),
-                OnboardingConnectFieldId::Secret => Input::new(&self.password_input).mask_toggle(),
+                OnboardingConnectFieldId::Name => Input::new(&self.onboarding_inputs.name),
+                OnboardingConnectFieldId::Url => Input::new(&self.onboarding_inputs.url),
+                OnboardingConnectFieldId::Username => Input::new(&self.onboarding_inputs.username),
+                OnboardingConnectFieldId::Secret => {
+                    Input::new(&self.onboarding_inputs.password).mask_toggle()
+                }
+                OnboardingConnectFieldId::DeviceId => Input::new(&self.onboarding_inputs.device_id),
             };
             field_rows.push(
                 v_flex()
@@ -38,176 +41,177 @@ impl XbabelHubView {
                     .into_any_element(),
             );
         }
-        let card = v_flex()
-            .p_4()
-            .rounded_lg()
-            .bg(Self::settings_rgba(surface::settings_card()))
-            .border_1()
-            .border_color(Self::settings_rgba(
-                surface::settings_obsidian_surface().border_default,
-            ))
-            .gap_3()
-            .child(
-                div()
-                    .when(
-                        identified == Some(SettingsField::AccountConnect),
-                        Self::tint_identified,
-                    )
-                    .id("settings-field-account-connect")
-                    .font_family(surface::settings_body().family)
-                    .font_weight(FontWeight(f32::from(surface::settings_body().weight)))
-                    .text_size(px(f32::from(self.step_size(surface::ShellStep::Body))))
-                    .text_color(Self::settings_rgba(surface::settings_body().color))
-                    .child(self.hub.settings_field_label(SettingsField::AccountConnect)),
-            )
-            .when_some(back_label, |el, label| {
-                el.child(self.settings_choice_button(
-                    "settings-back-to-account",
-                    label,
-                    false,
-                    |this, _, cx| {
-                        this.hub.back_to_settings_account();
-                        cx.notify();
-                    },
-                    cx,
+        let card =
+            v_flex()
+                .p_4()
+                .rounded_lg()
+                .bg(Self::settings_rgba(surface::settings_card()))
+                .border_1()
+                .border_color(Self::settings_rgba(
+                    surface::settings_obsidian_surface().border_default,
                 ))
-            })
-            .child(h_flex().gap_2().flex_wrap().children(
-                catalog_groups.into_iter().enumerate().map(|(idx, group)| {
-                    let selected = selected_group == group.group;
-                    let kind = group.group;
-                    let id = SharedString::from(format!("preset-group-{idx}"));
-                    self.settings_choice_button(
-                        id,
-                        group.label,
-                        selected,
-                        move |this, window, cx| {
-                            this.hub.select_onboarding_group(kind);
-                            let selected_kind = match this.hub.settings_studio_pane_mode() {
-                                SettingsStudioPaneMode::AddProviderCatalog(kind) => kind,
-                                SettingsStudioPaneMode::AccountDetail(_) => {
-                                    OnboardingProviderKind::TeamsOrg
-                                }
-                            };
-                            this.select_onboarding_mode(
-                                onboarding_mode_from_kind(selected_kind),
-                                window,
-                                cx,
-                            );
+                .gap_3()
+                .child(
+                    div()
+                        .when(
+                            identified == Some(SettingsField::AccountConnect),
+                            Self::tint_identified,
+                        )
+                        .id("settings-field-account-connect")
+                        .font_family(surface::settings_body().family)
+                        .font_weight(FontWeight(f32::from(surface::settings_body().weight)))
+                        .text_size(px(f32::from(self.step_size(surface::ShellStep::Body))))
+                        .text_color(Self::settings_rgba(surface::settings_body().color))
+                        .child(self.hub.settings_field_label(SettingsField::AccountConnect)),
+                )
+                .when_some(back_label, |el, label| {
+                    el.child(self.settings_choice_button(
+                        "settings-back-to-account",
+                        label,
+                        false,
+                        |this, _, cx| {
+                            this.hub.back_to_settings_account();
+                            cx.notify();
                         },
                         cx,
-                    )
-                }),
-            ))
-            .child(
-                h_flex()
-                    .gap_2()
-                    .flex_wrap()
-                    .children(catalog.into_iter().enumerate().map(|(idx, entry)| {
-                        let kind = entry.kind;
-                        let selected = onboarding_kind_from_mode(mode) == kind;
-                        let title = entry.title.clone();
-                        let id = SharedString::from(format!("preset-catalog-{idx}"));
+                    ))
+                })
+                .child(h_flex().gap_2().flex_wrap().children(
+                    catalog_groups.into_iter().enumerate().map(|(idx, group)| {
+                        let selected = selected_group == group.group;
+                        let kind = group.group;
+                        let id = SharedString::from(format!("preset-group-{idx}"));
                         self.settings_choice_button(
                             id,
-                            title,
+                            group.label,
                             selected,
                             move |this, window, cx| {
+                                this.hub.select_onboarding_group(kind);
+                                let selected_kind = match this.hub.settings_studio_pane_mode() {
+                                    SettingsStudioPaneMode::AddProviderCatalog(kind) => kind,
+                                    SettingsStudioPaneMode::AccountDetail(_) => {
+                                        OnboardingProviderKind::TeamsOrg
+                                    }
+                                };
                                 this.select_onboarding_mode(
-                                    onboarding_mode_from_kind(kind),
+                                    onboarding_mode_from_kind(selected_kind),
                                     window,
                                     cx,
-                                )
+                                );
                             },
                             cx,
                         )
-                    })),
-            )
-            .child(
-                div()
-                    .font_family(surface::settings_meta().family)
-                    .font_weight(FontWeight(f32::from(surface::settings_meta().weight)))
-                    .text_size(px(f32::from(self.step_size(surface::ShellStep::Meta))))
-                    .text_color(Self::settings_rgba(surface::settings_meta().color))
-                    .child(hint),
-            )
-            .children(field_rows)
-            .child(
-                h_flex()
-                    .items_center()
-                    .justify_between()
-                    .child(
-                        h_flex()
-                            .gap_2()
-                            .child(self.settings_choice_button(
-                                "onb-ctx-work",
-                                self.hub.context_choice_label(ContextKind::Work),
-                                self.onboarding_context == ContextKind::Work,
-                                |this, _, _| this.onboarding_context = ContextKind::Work,
-                                cx,
-                            ))
-                            .child(self.settings_choice_button(
-                                "onb-ctx-pers",
-                                self.hub.context_choice_label(ContextKind::Personal),
-                                self.onboarding_context == ContextKind::Personal,
-                                |this, _, _| this.onboarding_context = ContextKind::Personal,
-                                cx,
-                            )),
-                    )
-                    .child(
-                        h_flex()
-                            .gap_2()
-                            .children(COLOR_SWATCHES.iter().enumerate().map(|(idx, hex)| {
-                                let selected = self.onboarding_color == *hex;
-                                let color_u32 = parse_hex_color(hex);
-                                div()
-                                    .id(("swatch", idx))
-                                    .w(px(22.))
-                                    .h(px(22.))
-                                    .rounded_full()
-                                    .bg(rgb(color_u32))
-                                    .border_2()
-                                    .border_color(Self::settings_rgba(if selected {
-                                        surface::settings_body().color
-                                    } else {
-                                        surface::settings_obsidian_surface().border_default
-                                    }))
-                                    .cursor_pointer()
-                                    .on_click(cx.listener(move |this, _, _, cx| {
-                                        this.onboarding_color = hex;
-                                        cx.notify();
-                                    }))
-                            })),
-                    ),
-            )
-            .when(
-                self.hub.settings_onboarding_slack_browser_sign_in_offered(),
-                |card| {
-                    card.child(self.settings_choice_button(
-                        "onb-slack-browser",
-                        self.hub.settings_start_slack_sign_in(),
-                        false,
-                        |this, window, cx| this.start_slack_browser_sign_in(window, cx),
-                        cx,
-                    ))
-                },
-            )
-            .child(
-                h_flex()
-                    .items_center()
-                    .gap_3()
-                    .child(self.settings_action_button(
-                        "onb-submit",
-                        commit_label.clone(),
-                        true,
-                        filled_gold,
-                        |this, window, cx| this.submit_onboarding(window, cx),
-                        cx,
-                    ))
-                    .when_some(self.onboarding_status.clone(), |el, status| {
-                        el.child(self.settings_notice(status))
                     }),
-            );
+                ))
+                .child(
+                    h_flex()
+                        .gap_2()
+                        .flex_wrap()
+                        .children(catalog.into_iter().enumerate().map(|(idx, entry)| {
+                            let kind = entry.kind;
+                            let selected = onboarding_kind_from_mode(mode) == kind;
+                            let title = entry.title.clone();
+                            let id = SharedString::from(format!("preset-catalog-{idx}"));
+                            self.settings_choice_button(
+                                id,
+                                title,
+                                selected,
+                                move |this, window, cx| {
+                                    this.select_onboarding_mode(
+                                        onboarding_mode_from_kind(kind),
+                                        window,
+                                        cx,
+                                    )
+                                },
+                                cx,
+                            )
+                        })),
+                )
+                .child(
+                    div()
+                        .font_family(surface::settings_meta().family)
+                        .font_weight(FontWeight(f32::from(surface::settings_meta().weight)))
+                        .text_size(px(f32::from(self.step_size(surface::ShellStep::Meta))))
+                        .text_color(Self::settings_rgba(surface::settings_meta().color))
+                        .child(hint),
+                )
+                .children(field_rows)
+                .child(
+                    h_flex()
+                        .items_center()
+                        .justify_between()
+                        .child(
+                            h_flex()
+                                .gap_2()
+                                .child(self.settings_choice_button(
+                                    "onb-ctx-work",
+                                    self.hub.context_choice_label(ContextKind::Work),
+                                    self.onboarding_context == ContextKind::Work,
+                                    |this, _, _| this.onboarding_context = ContextKind::Work,
+                                    cx,
+                                ))
+                                .child(self.settings_choice_button(
+                                    "onb-ctx-pers",
+                                    self.hub.context_choice_label(ContextKind::Personal),
+                                    self.onboarding_context == ContextKind::Personal,
+                                    |this, _, _| this.onboarding_context = ContextKind::Personal,
+                                    cx,
+                                )),
+                        )
+                        .when(onboarding_form.show_connect_color, |row| {
+                            row.child(h_flex().gap_2().children(
+                                COLOR_SWATCHES.iter().enumerate().map(|(idx, hex)| {
+                                    let selected = self.onboarding_color == *hex;
+                                    let color_u32 = parse_hex_color(hex);
+                                    div()
+                                        .id(("swatch", idx))
+                                        .w(px(22.))
+                                        .h(px(22.))
+                                        .rounded_full()
+                                        .bg(rgb(color_u32))
+                                        .border_2()
+                                        .border_color(Self::settings_rgba(if selected {
+                                            surface::settings_body().color
+                                        } else {
+                                            surface::settings_obsidian_surface().border_default
+                                        }))
+                                        .cursor_pointer()
+                                        .on_click(cx.listener(move |this, _, _, cx| {
+                                            this.onboarding_color = hex;
+                                            cx.notify();
+                                        }))
+                                }),
+                            ))
+                        }),
+                )
+                .when(
+                    self.hub.settings_onboarding_slack_browser_sign_in_offered(),
+                    |card| {
+                        card.child(self.settings_choice_button(
+                            "onb-slack-browser",
+                            self.hub.settings_start_slack_sign_in(),
+                            false,
+                            |this, window, cx| this.start_slack_browser_sign_in(window, cx),
+                            cx,
+                        ))
+                    },
+                )
+                .child(
+                    h_flex()
+                        .items_center()
+                        .gap_3()
+                        .child(self.settings_action_button(
+                            "onb-submit",
+                            commit_label.clone(),
+                            true,
+                            filled_gold,
+                            |this, window, cx| this.submit_onboarding(window, cx),
+                            cx,
+                        ))
+                        .when_some(self.onboarding_status.clone(), |el, status| {
+                            el.child(self.settings_notice(status))
+                        }),
+                );
         card.into_any_element()
     }
 

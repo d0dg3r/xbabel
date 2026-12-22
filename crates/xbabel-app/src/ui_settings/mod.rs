@@ -1,5 +1,6 @@
 mod accounts;
 mod backup;
+mod connect_inputs;
 mod google_sign_in;
 mod invitation_calendar;
 mod news_feeds;
@@ -9,6 +10,7 @@ mod source_connect;
 mod studio;
 mod studio_cards;
 
+pub(crate) use connect_inputs::OnboardingConnectInputs;
 pub(crate) use invitation_calendar::SmtpHostField;
 pub(crate) use news_feeds::NewsFeedsUiState;
 

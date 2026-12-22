@@ -6,7 +6,7 @@
 
 **Touches:** `crates/xbabel-app/src/controller/settings_catalog.rs`, `crates/xbabel-app/src/controller/connect_copy.rs`, `crates/xbabel-app/src/ui_settings/studio_cards.rs`, `crates/xbabel-app/src/ui_settings/onboarding.rs`
 
-**Status:** ready-for-agent
+**Status:** claimed
 
 - [ ] **Hub**: Matrix `settings_onboarding_form` lists optional **Hub** name, homeserver, MXID, password, and optional device id. The first field is the **Hub** name, not the device id.
 - [ ] **Hub**: Matrix connect with a typed **Hub** name stores that name on the **Account**. An empty name still falls back to `Matrix · {MXID}`.

@@ -602,6 +602,7 @@ mod settings;
 mod settings_accounts;
 mod settings_areas;
 mod settings_catalog;
+mod settings_matrix;
 mod settings_news_feeds;
 mod settings_slack;
 mod settings_studio;

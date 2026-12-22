@@ -399,7 +399,7 @@ fn slack_settings_shell_paints_no_url_input() {
     ));
     assert!(calls(
         STUDIO_CARDS,
-        "OnboardingConnectFieldId::Url => Input::new(&self.url_input)"
+        "OnboardingConnectFieldId::Url => Input::new(&self.onboarding_inputs.url)"
     ));
     let compact: String = STUDIO_CARDS.split_whitespace().collect();
     assert!(!compact.contains("settings_slack_oauth_url_label"));
@@ -626,5 +626,52 @@ fn teams_session_notices_on_the_accounts_page_come_from_the_hub_catalog() {
     assert!(calls(
         STUDIO,
         "Some(onboarding_notice(this.hub.settings_teams_session_stopped(), false));"
+    ));
+}
+
+#[test]
+fn matrix_settings_shell_paints_five_fields_and_no_color_dots() {
+    use super::*;
+    use xbabel_store::{HubConfig, SqliteHubStore};
+
+    let store = SqliteHubStore::open_in_memory().expect("store");
+    let mut hub = HubController::boot(HubConfig::default(), Box::new(store)).expect("boot");
+    hub.select_onboarding_provider(OnboardingProviderKind::Matrix);
+    let form = hub.settings_onboarding_form();
+    let ids: Vec<_> = form.fields.iter().map(|field| field.id).collect();
+    assert_eq!(
+        ids,
+        vec![
+            OnboardingConnectFieldId::Name,
+            OnboardingConnectFieldId::Url,
+            OnboardingConnectFieldId::Username,
+            OnboardingConnectFieldId::Secret,
+            OnboardingConnectFieldId::DeviceId,
+        ]
+    );
+    assert!(!form.show_connect_color);
+    assert!(calls(
+        STUDIO_CARDS,
+        "for field in onboarding_form.fields.iter()"
+    ));
+    assert!(calls(
+        STUDIO_CARDS,
+        "OnboardingConnectFieldId::DeviceId => Input::new(&self.onboarding_inputs.device_id)"
+    ));
+    assert!(calls(
+        STUDIO_CARDS,
+        ".when(onboarding_form.show_connect_color, |row|"
+    ));
+}
+
+#[test]
+fn successful_matrix_connect_returns_to_that_account_card() {
+    assert!(calls(
+        ONBOARDING,
+        "self.hub.connect_matrix_from_onboarding(self.onboarding_context)"
+    ));
+    assert!(calls(
+        ONBOARDING,
+        "self.hub.select_settings_account(account_id)"
     ));
 }

@@ -578,7 +578,7 @@ fn choosing_catalog_tile_adapts_onboarding_form_for_that_provider() {
     let form = hub.settings_onboarding_form();
     assert_eq!(form.kind, OnboardingProviderKind::Matrix);
     assert!(form.required_fields.secret);
-    assert_eq!(form.primary_commit_label, hub.settings_discover_calendars());
+    assert_eq!(form.primary_commit_label, hub.settings_connect_account());
 }
 
 #[test]
