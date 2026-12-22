@@ -134,8 +134,10 @@ mod tests {
     #[test]
     fn decode_file_bytes_requires_base64_and_allows_empty_files() {
         assert_eq!(
-            decode_file_bytes(&serde_json::json!({"base64": "aGVsbG8=", "contentType": "text/plain"}))
-                .unwrap(),
+            decode_file_bytes(
+                &serde_json::json!({"base64": "aGVsbG8=", "contentType": "text/plain"})
+            )
+            .unwrap(),
             b"hello"
         );
         assert_eq!(
