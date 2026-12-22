@@ -44,24 +44,55 @@ impl XbabelHubView {
         self.hub
             .select_onboarding_provider(onboarding_kind_from_mode(mode));
         self.onboarding_status = None;
-        let default_url = match mode {
-            OnboardingMode::AppleIcloud => CalDavPreset::AppleIcloud.default_url(),
-            OnboardingMode::Nextcloud => CalDavPreset::Nextcloud.default_url(),
-            OnboardingMode::CustomCaldav => CalDavPreset::Custom.default_url(),
-            OnboardingMode::GoogleCalendar => GOOGLE_CALENDAR_API_BASE,
-            OnboardingMode::TeamsOrg => "https://teams.cloud.microsoft/",
-            OnboardingMode::TeamsPersonal => "https://teams.live.com/v2/",
-            OnboardingMode::IcsFeed => "https://example.com/calendar.ics",
-            OnboardingMode::ImapMail => "imap.example.com",
-            OnboardingMode::CardDavContacts => "https://example.com/addressbooks/user/default/",
-            OnboardingMode::MatrixChat => "https://matrix.example.com",
-            OnboardingMode::SlackChat => "",
-            OnboardingMode::TalkChat => "https://cloud.example.lan",
-            OnboardingMode::ChatPlugin => "/usr/local/bin/xbabel-chat-plugin",
-            OnboardingMode::SipAccount => "sip:pbx.example.com",
-        };
+        let name = self
+            .hub
+            .settings_onboarding_connect_field_value(OnboardingConnectFieldId::Name)
+            .to_string();
+        let url = self
+            .hub
+            .settings_onboarding_connect_field_value(OnboardingConnectFieldId::Url)
+            .to_string();
+        let username = self
+            .hub
+            .settings_onboarding_connect_field_value(OnboardingConnectFieldId::Username)
+            .to_string();
+        let secret = self
+            .hub
+            .settings_onboarding_connect_field_value(OnboardingConnectFieldId::Secret)
+            .to_string();
+        self.name_input
+            .update(cx, |input, cx| input.set_value(name, window, cx));
         self.url_input
-            .update(cx, |input, cx| input.set_value(default_url, window, cx));
+            .update(cx, |input, cx| input.set_value(url, window, cx));
+        self.username_input
+            .update(cx, |input, cx| input.set_value(username, window, cx));
+        self.password_input
+            .update(cx, |input, cx| input.set_value(secret, window, cx));
+        for field in self.hub.settings_onboarding_form().fields {
+            let placeholder = field.placeholder.unwrap_or_default();
+            match field.id {
+                OnboardingConnectFieldId::Name => {
+                    self.name_input.update(cx, |input, cx| {
+                        input.set_placeholder(placeholder.clone(), window, cx)
+                    });
+                }
+                OnboardingConnectFieldId::Url => {
+                    self.url_input.update(cx, |input, cx| {
+                        input.set_placeholder(placeholder.clone(), window, cx)
+                    });
+                }
+                OnboardingConnectFieldId::Username => {
+                    self.username_input.update(cx, |input, cx| {
+                        input.set_placeholder(placeholder.clone(), window, cx)
+                    });
+                }
+                OnboardingConnectFieldId::Secret => {
+                    self.password_input.update(cx, |input, cx| {
+                        input.set_placeholder(placeholder.clone(), window, cx)
+                    });
+                }
+            }
+        }
         if mode == OnboardingMode::GoogleCalendar {
             let env_id = std::env::var("XBABEL_GOOGLE_CLIENT_ID").unwrap_or_default();
             let env_secret = std::env::var("XBABEL_GOOGLE_CLIENT_SECRET").unwrap_or_default();
@@ -88,10 +119,30 @@ impl XbabelHubView {
     }
 
     pub(crate) fn submit_onboarding(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        let name = self.name_input.read(cx).value().trim().to_string();
-        let raw_url = self.url_input.read(cx).value().trim().to_string();
-        let username = self.username_input.read(cx).value().trim().to_string();
-        let password = self.password_input.read(cx).value().trim().to_string();
+        let name = self.hub.settings_onboarding_submitted_field_value(
+            OnboardingConnectFieldId::Name,
+            &self.name_input.read(cx).value(),
+        );
+        let raw_url = self.hub.settings_onboarding_submitted_field_value(
+            OnboardingConnectFieldId::Url,
+            &self.url_input.read(cx).value(),
+        );
+        let username = self.hub.settings_onboarding_submitted_field_value(
+            OnboardingConnectFieldId::Username,
+            &self.username_input.read(cx).value(),
+        );
+        let password = self.hub.settings_onboarding_submitted_field_value(
+            OnboardingConnectFieldId::Secret,
+            &self.password_input.read(cx).value(),
+        );
+        self.hub
+            .set_onboarding_connect_field(OnboardingConnectFieldId::Name, name.clone());
+        self.hub
+            .set_onboarding_connect_field(OnboardingConnectFieldId::Url, raw_url.clone());
+        self.hub
+            .set_onboarding_connect_field(OnboardingConnectFieldId::Username, username.clone());
+        self.hub
+            .set_onboarding_connect_field(OnboardingConnectFieldId::Secret, password.clone());
 
         if matches!(
             self.onboarding_mode,

@@ -110,6 +110,26 @@ impl HubController {
         )
     }
 
+    pub fn settings_onboarding_group_chat(&self) -> &'static str {
+        self.connect_phrase("Chat", "Chat")
+    }
+
+    pub fn settings_onboarding_group_calendar(&self) -> &'static str {
+        self.connect_phrase("Kalender", "Calendar")
+    }
+
+    pub fn settings_onboarding_group_mail(&self) -> &'static str {
+        self.connect_phrase("Mail", "Mail")
+    }
+
+    pub fn settings_onboarding_group_contacts(&self) -> &'static str {
+        self.connect_phrase("Kontakte", "Contacts")
+    }
+
+    pub fn settings_onboarding_group_calls(&self) -> &'static str {
+        self.connect_phrase("Anrufe", "Calls")
+    }
+
     pub fn settings_name_label(&self) -> &'static str {
         self.connect_phrase("Name", "Name")
     }

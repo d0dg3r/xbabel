@@ -29,11 +29,11 @@ mod vaapi_start;
 use chrono::{DateTime, Datelike, Duration, Local, NaiveDate, NaiveTime, Timelike, Utc, Weekday};
 use controller::{
     CalendarView, HubController, HubOpenMode, HubSection, HubTextSize, InterfaceLanguage,
-    MeetingLinkChoice, OnboardingProviderKind, PaletteItem, PaletteOutcome, SettingsAccountAction,
-    SettingsAccountStatus, SettingsArea, SettingsAreaEntry, SettingsField, SettingsPageShape,
-    SettingsStudioCard, SettingsStudioPaneMode, TopbarLivePill, composer_text_on_enter,
-    format_reaction_emoji, insert_code_fence, is_image_filename, local_day_changed,
-    meeting_platform_label as platform_label, summarize_adaptive_card,
+    MeetingLinkChoice, OnboardingConnectFieldId, OnboardingProviderKind, PaletteItem,
+    PaletteOutcome, SettingsAccountAction, SettingsAccountStatus, SettingsArea, SettingsAreaEntry,
+    SettingsField, SettingsPageShape, SettingsStudioCard, SettingsStudioPaneMode, TopbarLivePill,
+    composer_text_on_enter, format_reaction_emoji, insert_code_fence, is_image_filename,
+    local_day_changed, meeting_platform_label as platform_label, summarize_adaptive_card,
 };
 use gpui_kit::component::{
     StyledExt as _, h_flex,
@@ -220,11 +220,8 @@ impl XbabelHubView {
         window.focus(&focus_handle, cx);
         let name_input =
             cx.new(|cx| InputState::new(window, cx).placeholder(hub.settings_name_placeholder()));
-        let url_input = cx.new(|cx| {
-            InputState::new(window, cx)
-                .default_value(CalDavPreset::AppleIcloud.default_url())
-                .placeholder("https://caldav.icloud.com")
-        });
+        let url_input =
+            cx.new(|cx| InputState::new(window, cx).placeholder(hub.settings_server_url_label()));
         let username_input = cx
             .new(|cx| InputState::new(window, cx).placeholder(hub.settings_username_placeholder()));
         let password_input = cx

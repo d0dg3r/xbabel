@@ -8,20 +8,36 @@ impl XbabelHubView {
     ) -> AnyElement {
         let mode = self.onboarding_mode;
         let onboarding_form = self.hub.settings_onboarding_form();
-        let required = onboarding_form.required_fields;
-        let is_imap = mode == OnboardingMode::ImapMail;
-        let is_carddav = mode == OnboardingMode::CardDavContacts;
-        let is_matrix = mode == OnboardingMode::MatrixChat;
-        let is_slack = mode == OnboardingMode::SlackChat;
-        let is_talk = mode == OnboardingMode::TalkChat;
-        let is_plugin = mode == OnboardingMode::ChatPlugin;
-        let is_sip = mode == OnboardingMode::SipAccount;
-        let is_google = mode == OnboardingMode::GoogleCalendar;
         let hint = onboarding_form.security_hint.clone();
         let commit_label = onboarding_form.primary_commit_label.clone();
-        let catalog = self.hub.settings_onboarding_catalog();
+        let catalog_groups = self.hub.settings_onboarding_catalog_groups();
+        let catalog = self.hub.settings_onboarding_catalog_tiles();
+        let selected_group = onboarding_form.group;
         let back_label = self.hub.settings_back_to_account_label();
         let identified = self.hub.selected_settings_field();
+        let mut field_rows = Vec::new();
+        for field in onboarding_form.fields.iter() {
+            let input = match field.id {
+                OnboardingConnectFieldId::Name => Input::new(&self.name_input),
+                OnboardingConnectFieldId::Url => Input::new(&self.url_input),
+                OnboardingConnectFieldId::Username => Input::new(&self.username_input),
+                OnboardingConnectFieldId::Secret => Input::new(&self.password_input).mask_toggle(),
+            };
+            field_rows.push(
+                v_flex()
+                    .gap_1()
+                    .child(
+                        div()
+                            .font_family(surface::settings_meta().family)
+                            .font_weight(FontWeight(f32::from(surface::settings_meta().weight)))
+                            .text_size(px(f32::from(self.step_size(surface::ShellStep::Meta))))
+                            .text_color(Self::settings_rgba(surface::settings_meta().color))
+                            .child(field.label.clone()),
+                    )
+                    .child(input)
+                    .into_any_element(),
+            );
+        }
         let card = v_flex()
             .p_4()
             .rounded_lg()
@@ -56,6 +72,33 @@ impl XbabelHubView {
                     cx,
                 ))
             })
+            .child(h_flex().gap_2().flex_wrap().children(
+                catalog_groups.into_iter().enumerate().map(|(idx, group)| {
+                    let selected = selected_group == group.group;
+                    let kind = group.group;
+                    let id = SharedString::from(format!("preset-group-{idx}"));
+                    self.settings_choice_button(
+                        id,
+                        group.label,
+                        selected,
+                        move |this, window, cx| {
+                            this.hub.select_onboarding_group(kind);
+                            let selected_kind = match this.hub.settings_studio_pane_mode() {
+                                SettingsStudioPaneMode::AddProviderCatalog(kind) => kind,
+                                SettingsStudioPaneMode::AccountDetail(_) => {
+                                    OnboardingProviderKind::TeamsOrg
+                                }
+                            };
+                            this.select_onboarding_mode(
+                                onboarding_mode_from_kind(selected_kind),
+                                window,
+                                cx,
+                            );
+                        },
+                        cx,
+                    )
+                }),
+            ))
             .child(
                 h_flex()
                     .gap_2()
@@ -88,120 +131,7 @@ impl XbabelHubView {
                     .text_color(Self::settings_rgba(surface::settings_meta().color))
                     .child(hint),
             )
-            .when(required.name, |el| {
-                el.child(
-                    v_flex()
-                        .gap_1()
-                        .child(
-                            div()
-                                .font_family(surface::settings_meta().family)
-                                .font_weight(FontWeight(f32::from(surface::settings_meta().weight)))
-                                .text_size(px(f32::from(self.step_size(surface::ShellStep::Meta))))
-                                .text_color(Self::settings_rgba(surface::settings_meta().color))
-                                .child(if is_matrix {
-                                    self.hub.settings_matrix_device_label()
-                                } else if is_slack || is_talk || is_plugin {
-                                    self.hub.settings_display_name_label()
-                                } else {
-                                    self.hub.settings_name_label()
-                                }),
-                        )
-                        .child(Input::new(&self.name_input)),
-                )
-            })
-            .when(required.url, |el| {
-                el.child(
-                    v_flex()
-                        .gap_1()
-                        .child(
-                            div()
-                                .font_family(surface::settings_meta().family)
-                                .font_weight(FontWeight(f32::from(surface::settings_meta().weight)))
-                                .text_size(px(f32::from(self.step_size(surface::ShellStep::Meta))))
-                                .text_color(Self::settings_rgba(surface::settings_meta().color))
-                                .child(if is_imap {
-                                    self.hub.settings_imap_host_label()
-                                } else if is_carddav {
-                                    self.hub.settings_carddav_url_label()
-                                } else if is_matrix {
-                                    self.hub.settings_matrix_url_label()
-                                } else if is_slack {
-                                    self.hub.settings_slack_oauth_url_label()
-                                } else if is_talk {
-                                    self.hub.settings_talk_url_label()
-                                } else if is_plugin {
-                                    self.hub.settings_plugin_command_label()
-                                } else if is_sip {
-                                    self.hub.settings_sip_registrar_label()
-                                } else {
-                                    self.hub.settings_server_url_label()
-                                }),
-                        )
-                        .child(Input::new(&self.url_input)),
-                )
-            })
-            .when(required.username, |el| {
-                el.child(
-                    v_flex()
-                        .gap_1()
-                        .child(
-                            div()
-                                .font_family(surface::settings_meta().family)
-                                .font_weight(FontWeight(f32::from(surface::settings_meta().weight)))
-                                .text_size(px(f32::from(self.step_size(surface::ShellStep::Meta))))
-                                .text_color(Self::settings_rgba(surface::settings_meta().color))
-                                .child(if is_google {
-                                    self.hub.settings_google_client_label()
-                                } else if is_imap {
-                                    self.hub.settings_imap_user_label()
-                                } else if is_carddav {
-                                    self.hub.settings_carddav_user_label()
-                                } else if is_matrix {
-                                    self.hub.settings_matrix_user_label()
-                                } else if is_talk {
-                                    self.hub.settings_talk_user_label()
-                                } else if is_plugin {
-                                    self.hub.settings_plugin_args_label()
-                                } else if is_sip {
-                                    self.hub.settings_sip_user_label()
-                                } else {
-                                    self.hub.settings_username_label()
-                                }),
-                        )
-                        .child(Input::new(&self.username_input)),
-                )
-            })
-            .when(required.secret, |el| {
-                el.child(
-                    v_flex()
-                        .gap_1()
-                        .child(
-                            div()
-                                .font_family(surface::settings_meta().family)
-                                .font_weight(FontWeight(f32::from(surface::settings_meta().weight)))
-                                .text_size(px(f32::from(self.step_size(surface::ShellStep::Meta))))
-                                .text_color(Self::settings_rgba(surface::settings_meta().color))
-                                .child(if is_google {
-                                    self.hub.settings_google_secret_label()
-                                } else if is_imap {
-                                    self.hub.settings_imap_secret_label()
-                                } else if is_carddav {
-                                    self.hub.settings_carddav_secret_label()
-                                } else if is_matrix {
-                                    self.hub.settings_matrix_secret_label()
-                                } else if is_slack {
-                                    self.hub.settings_slack_secret_label()
-                                } else if is_talk {
-                                    self.hub.settings_talk_secret_label()
-                                } else if is_sip {
-                                    self.hub.settings_sip_secret_label()
-                                } else {
-                                    self.hub.settings_secret_label()
-                                }),
-                        )
-                        .child(Input::new(&self.password_input).mask_toggle()),
-                )
-            })
+            .children(field_rows)
             .child(
                 h_flex()
                     .items_center()

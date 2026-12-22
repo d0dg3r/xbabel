@@ -222,9 +222,19 @@ impl XbabelHubView {
                                 self.hub.settings_studio_pane_mode(),
                                 SettingsStudioPaneMode::AddProviderCatalog(_)
                             ),
-                            |this, _, cx| {
+                            |this, window, cx| {
                                 this.hub.open_settings_provider_catalog();
-                                cx.notify();
+                                let kind = match this.hub.settings_studio_pane_mode() {
+                                    SettingsStudioPaneMode::AddProviderCatalog(kind) => kind,
+                                    SettingsStudioPaneMode::AccountDetail(_) => {
+                                        OnboardingProviderKind::TeamsOrg
+                                    }
+                                };
+                                this.select_onboarding_mode(
+                                    onboarding_mode_from_kind(kind),
+                                    window,
+                                    cx,
+                                );
                             },
                             cx,
                         ))

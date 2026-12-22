@@ -287,6 +287,99 @@ fn teams_sessions_row_wraps_its_actions_below_the_label() {
 }
 
 #[test]
+fn settings_connect_form_paints_the_catalog_field_list() {
+    assert!(calls(
+        STUDIO_CARDS,
+        "for field in onboarding_form.fields.iter()"
+    ));
+    assert!(calls(STUDIO_CARDS, ".child(field.label.clone())"));
+}
+
+#[test]
+fn settings_connect_catalog_paints_the_five_groups_and_selected_group_tiles() {
+    assert!(calls(
+        STUDIO_CARDS,
+        "self.hub.settings_onboarding_catalog_groups()"
+    ));
+    assert!(calls(
+        STUDIO_CARDS,
+        "self.hub.settings_onboarding_catalog_tiles()"
+    ));
+    assert!(calls(STUDIO_CARDS, "this.hub.select_onboarding_group("));
+}
+
+#[test]
+fn settings_account_list_stays_grouped_by_work_and_personal() {
+    assert!(calls(ACCOUNTS, "self.hub.settings_account_groups()"));
+    assert!(calls(
+        ACCOUNTS,
+        "self.hub.settings_account_group_heading(group.context)"
+    ));
+}
+
+#[test]
+fn other_settings_areas_keep_todays_studio_pages() {
+    assert!(calls(
+        STUDIO,
+        "self.hub.settings_page_shape(SettingsArea::Devices)"
+    ));
+    assert!(calls(
+        STUDIO,
+        "self.hub.settings_page_shape(SettingsArea::Notifications)"
+    ));
+    assert!(calls(
+        STUDIO,
+        "self.hub.settings_page_shape(SettingsArea::Startup)"
+    ));
+    assert!(calls(
+        STUDIO,
+        "self.hub.settings_page_shape(SettingsArea::Sync)"
+    ));
+    assert!(calls(
+        STUDIO,
+        "self.hub.settings_page_shape(SettingsArea::NewsFeeds)"
+    ));
+    assert!(calls(
+        STUDIO,
+        "self.render_settings_hub_cards(&filled_gold, cx)"
+    ));
+    assert!(calls(
+        STUDIO,
+        "self.render_settings_babelfish_card(&filled_gold, cx)"
+    ));
+    assert!(calls(STUDIO, "self.news_feeds_page(identified, cx)"));
+    assert!(calls(STUDIO, "self.transcription_page(identified, cx)"));
+    assert!(calls(
+        STUDIO,
+        "self.hub_backup_page(identified, &filled_gold, cx)"
+    ));
+}
+
+#[test]
+fn choosing_another_provider_tile_clears_the_painted_connect_inputs() {
+    assert!(calls(
+        ONBOARDING,
+        "self.hub.select_onboarding_provider(onboarding_kind_from_mode(mode))"
+    ));
+    assert!(calls(
+        ONBOARDING,
+        "self.hub.settings_onboarding_connect_field_value(OnboardingConnectFieldId::Name)"
+    ));
+    assert!(calls(
+        ONBOARDING,
+        "self.hub.settings_onboarding_connect_field_value(OnboardingConnectFieldId::Url)"
+    ));
+}
+
+#[test]
+fn settings_connect_submit_treats_placeholder_values_as_empty() {
+    assert!(calls(
+        ONBOARDING,
+        "self.hub.settings_onboarding_submitted_field_value( OnboardingConnectFieldId::Url,"
+    ));
+}
+
+#[test]
 fn slack_settings_shell_requires_optional_label_and_secret() {
     use super::*;
     use xbabel_store::{HubConfig, SqliteHubStore};
@@ -295,16 +388,26 @@ fn slack_settings_shell_requires_optional_label_and_secret() {
     let mut hub = HubController::boot(HubConfig::default(), Box::new(store)).expect("boot");
     hub.select_onboarding_provider(OnboardingProviderKind::Slack);
     let form = hub.settings_onboarding_form();
-    assert!(form.required_fields.name);
-    assert!(form.required_fields.secret);
-    assert!(!form.required_fields.username);
+    assert!(
+        form.fields
+            .iter()
+            .any(|field| field.id == OnboardingConnectFieldId::Name)
+    );
+    assert!(
+        form.fields
+            .iter()
+            .any(|field| field.id == OnboardingConnectFieldId::Secret)
+    );
+    assert!(
+        !form
+            .fields
+            .iter()
+            .any(|field| field.id == OnboardingConnectFieldId::Username)
+    );
     assert!(calls(
         STUDIO_CARDS,
-        "let required = onboarding_form.required_fields"
+        "for field in onboarding_form.fields.iter()"
     ));
-    assert!(calls(STUDIO_CARDS, ".when(required.name, |el|"));
-    assert!(calls(STUDIO_CARDS, ".when(required.username, |el|"));
-    assert!(calls(STUDIO_CARDS, ".when(required.secret, |el|"));
 }
 
 #[test]

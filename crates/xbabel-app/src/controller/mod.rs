@@ -507,6 +507,7 @@ pub struct HubController {
     selected_settings_account_id: Option<AccountId>,
     settings_search_query: String,
     settings_studio_pane: settings_catalog::SettingsStudioPaneMode,
+    onboarding_connect_values: settings_catalog::OnboardingConnectFieldValues,
     /// Slack Web API base. Production stays `https://slack.com/api`; tests point at mock HTTP.
     slack_api_base: String,
     /// Slack paste whose `auth.test` runs off the caller; take applies identity and add.
@@ -652,8 +653,9 @@ pub use settings_accounts::{
 pub use settings_areas::{SettingsArea, SettingsAreaEntry, SettingsField, SettingsPageShape};
 #[allow(unused_imports)]
 pub use settings_catalog::{
-    OnboardingFieldFlags, OnboardingProviderCatalogEntry, OnboardingProviderKind,
-    SettingsStudioPaneMode,
+    OnboardingCatalogGroup, OnboardingConnectField, OnboardingConnectFieldId,
+    OnboardingConnectFieldValues, OnboardingFieldFlags, OnboardingProviderCatalogEntry,
+    OnboardingProviderGroup, OnboardingProviderKind, SettingsStudioPaneMode,
 };
 pub use settings_news_feeds::SettingsNewsFeedRow;
 pub use settings_studio::SettingsStudioCard;
@@ -896,6 +898,7 @@ impl HubController {
             settings_studio_pane: settings_catalog::SettingsStudioPaneMode::AddProviderCatalog(
                 settings_catalog::OnboardingProviderKind::TeamsOrg,
             ),
+            onboarding_connect_values: settings_catalog::OnboardingConnectFieldValues::default(),
             slack_api_base: "https://slack.com/api".into(),
             slack_user_token_paste: None,
             slack_reauthentication: None,
