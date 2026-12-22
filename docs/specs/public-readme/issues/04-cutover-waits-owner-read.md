@@ -8,9 +8,11 @@
 
 **Status:** ready-for-human
 
-- [ ] The cutover checklist and public-release ticket 06 name this spec as a blocker: freeze waits until the new README is on `main`.
+- [x] The cutover checklist and public-release ticket 06 name this spec as a blocker: freeze waits until the new README is on `main`.
 - [ ] **Manual:** the owner reads the README rendered on GitHub (private repository or a preview) and the rebuilt social preview, and notes approval under `## Comments` with date.
 
 ## Comments
 
 - 2026-12-22 (agent): Status `ready-for-human`. Both boxes are owner steps or a docs change that only matters at cutover; the owner read cannot be done by an agent.
+- 2026-12-22 (agent): Work started on the freeze-blocker docs slice. Status stays `ready-for-human`. The owner read is still open.
+- 2026-12-22 (agent): The freeze blocker is named. `docs/setup/release.md` and public-release ticket 06 now say freeze waits until the new README is on `main`, and that `feat/public-readme` is merged or dropped. The owner read is still open. Status stays `ready-for-human`.
