@@ -419,13 +419,6 @@ impl HubController {
         self.connect_phrase("Das Matrix-Passwort fehlt.", "Matrix password is missing.")
     }
 
-    pub fn settings_need_matrix_secret(&self) -> &'static str {
-        self.connect_phrase(
-            "Für Matrix bitte MXID und Zugangs-Geheimnis eingeben.",
-            "Enter the Matrix MXID and access secret.",
-        )
-    }
-
     pub fn settings_matrix_connected(&self, name: &str, device: &str) -> String {
         match self.interface_language {
             InterfaceLanguage::German => format!(
