@@ -395,7 +395,10 @@ impl HubController {
         if message == "missing_scope" {
             return Some(self.settings_slack_missing_scope());
         }
-        if message == "conversations.list failed" || message == "slack list down" {
+        if message == "conversations.list failed"
+            || message == "users.conversations failed"
+            || message == "slack list down"
+        {
             return Some(self.settings_slack_list_unavailable());
         }
         None

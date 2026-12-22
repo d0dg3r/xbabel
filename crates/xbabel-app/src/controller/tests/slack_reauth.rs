@@ -34,9 +34,13 @@ fn serve_slack_reauth_fixture() -> SlackReauthFixture {
             let payload = if request.contains("/auth.test") {
                 r#"{"ok":true,"team":"Reauth Team","team_id":"T0REAUTH","user_id":"U0REAUTH"}"#
                     .to_string()
-            } else if request.contains("/conversations.list") {
+            } else if request.contains("/users.conversations")
+                || request.contains("/conversations.list")
+            {
                 *list_slot.lock().expect("list") += 1;
                 r#"{"ok":true,"channels":[]}"#.to_string()
+            } else if request.contains("/users.list") {
+                r#"{"ok":true,"members":[]}"#.to_string()
             } else {
                 r#"{"ok":false,"error":"unknown_method"}"#.to_string()
             };
@@ -99,6 +103,11 @@ fn slack_reauth_with_classic_user_token_replaces_secret_identity_and_provider() 
         hub.has_chat_provider(&account_id),
         "attach_chat_provider must attach a fresh live Slack Provider"
     );
+    let deadline = std::time::Instant::now() + std::time::Duration::from_secs(5);
+    while *fixture.list_requests.lock().expect("list") == 0 && std::time::Instant::now() < deadline
+    {
+        std::thread::sleep(std::time::Duration::from_millis(10));
+    }
     assert!(
         *fixture.list_requests.lock().expect("list") > 0,
         "reauth must start background list refresh"

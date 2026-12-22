@@ -41,6 +41,14 @@ fn slack_list_failure_shows_the_german_list_sentence() {
 }
 
 #[test]
+fn slack_users_conversations_failure_shows_the_german_list_sentence() {
+    let hub = slack_hub_with_list_error("users.conversations failed");
+    let shown = hub.shown_status_error().expect("status");
+    assert_eq!(shown, "Die Slack-Chats lassen sich gerade nicht laden.");
+    assert!(!shown.contains("users.conversations failed"));
+}
+
+#[test]
 fn slack_not_allowed_token_type_shows_the_english_token_type_sentence() {
     let mut hub = slack_hub_with_list_error("not_allowed_token_type");
     hub.set_interface_language(InterfaceLanguage::English)
