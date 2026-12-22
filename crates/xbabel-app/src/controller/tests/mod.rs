@@ -878,6 +878,7 @@ mod stage;
 mod status_error;
 mod status_error_shell;
 mod talk;
+mod talk_teams_plugin_connect_form;
 mod teams_graph_tokens;
 mod teams_session_health;
 mod teams_session_page;

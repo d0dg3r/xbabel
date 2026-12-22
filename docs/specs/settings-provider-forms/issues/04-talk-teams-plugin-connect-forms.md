@@ -6,7 +6,7 @@
 
 **Touches:** `crates/xbabel-app/src/controller/settings_catalog.rs`, `crates/xbabel-app/src/controller/connect_copy.rs`, `crates/xbabel-app/src/ui_settings/studio_cards.rs`, `crates/xbabel-app/src/ui_settings/onboarding.rs`
 
-**Status:** ready-for-agent
+**Status:** claimed
 
 - [ ] **Hub**: Talk `settings_onboarding_form` lists optional **Hub** name, Talk address, username, and app password. The gold button is «Verbinden» / «Connect». The hint names the Nextcloud app password.
 - [ ] **Hub**: Teams Org and Teams Personal `settings_onboarding_form` list only the optional **Hub** name. The gold button is «Teams-Anmeldung öffnen» / «Open Teams sign-in». Teams Org connect starts in **Work**. Teams Personal connect starts in **Personal**.
