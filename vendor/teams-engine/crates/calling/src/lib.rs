@@ -8,6 +8,7 @@ pub mod awake;
 pub mod background;
 pub mod band_meter;
 pub mod blur;
+pub(crate) mod blur_pool;
 pub mod breakout;
 pub mod call;
 pub mod callee_gate;
