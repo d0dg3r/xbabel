@@ -44,7 +44,7 @@ fn http_provider_auth_test_ok_without_user_id_is_offline() {
 #[test]
 fn http_provider_list_keeps_im_and_private_drops_public() {
     use xbabel_core::ConversationKind;
-    let base = serve_once(
+    let base = serve_list_then_users(
         r#"{"ok":true,"channels":[
           {"id":"D1","name":"ada","is_im":true,"is_mpim":false,"is_private":true,"user":"UADA","unread_count_display":1},
           {"id":"G1","name":"ops","is_im":false,"is_mpim":false,"is_private":true,"unread_count_display":0},
@@ -90,6 +90,32 @@ fn plain_body_on_slack_conversation_gains_no_code_block() {
 
     assert_eq!(lines[0].body, "use `let` here");
     assert!(lines[0].parts.is_empty());
+}
+
+fn serve_list_then_users(list_body: &str) -> String {
+    let listener = TcpListener::bind("127.0.0.1:0").expect("bind");
+    let port = listener.local_addr().unwrap().port();
+    let list_body = list_body.to_string();
+    thread::spawn(move || {
+        for stream in listener.incoming() {
+            let Ok(mut stream) = stream else { continue };
+            let mut buf = [0u8; 8192];
+            let read = stream.read(&mut buf).unwrap_or(0);
+            let request = String::from_utf8_lossy(&buf[..read]);
+            let payload = if request.contains("/users.list") {
+                r#"{"ok":true,"members":[],"response_metadata":{"next_cursor":""}}"#.to_string()
+            } else {
+                list_body.clone()
+            };
+            let resp = format!(
+                "HTTP/1.1 200 OK\r\nContent-Type: application/json\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{payload}",
+                payload.len()
+            );
+            let _ = stream.write_all(resp.as_bytes());
+        }
+    });
+    thread::sleep(Duration::from_millis(20));
+    format!("http://127.0.0.1:{port}")
 }
 
 fn serve_counting(body: &str) -> (String, std::sync::Arc<std::sync::atomic::AtomicUsize>) {

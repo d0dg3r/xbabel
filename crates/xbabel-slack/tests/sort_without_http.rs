@@ -8,7 +8,7 @@ use std::thread;
 use xbabel_core::{AccountId, ChatProvider};
 use xbabel_slack::SlackHttpChatProvider;
 
-/// Fixture Slack Web API: answers `conversations.list` with `list_body` and counts
+/// Fixture Slack Web API: answers `users.conversations` with `list_body` and counts
 /// `conversations.history` requests.
 struct FixtureServer {
     base: String,
@@ -30,8 +30,10 @@ fn fixture_server(list_body: &str) -> FixtureServer {
             let payload = if request.contains("/conversations.history") {
                 counter.fetch_add(1, Ordering::SeqCst);
                 r#"{"ok":true,"messages":[{"ts":"1700000000.000100","text":"hi"}]}"#.to_string()
-            } else if request.contains("/conversations.list") {
+            } else if request.contains("/users.conversations") {
                 list_body.clone()
+            } else if request.contains("/users.list") {
+                r#"{"ok":true,"members":[],"response_metadata":{"next_cursor":""}}"#.into()
             } else {
                 r#"{"ok":false,"error":"unknown_method"}"#.to_string()
             };
