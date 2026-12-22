@@ -6,7 +6,7 @@
 
 **Touches:** `README.md`, `scripts/check-agent-guardrails.sh`, `scripts/test-guardrail-public-readme.sh`
 
-**Status:** ready-for-agent
+**Status:** claimed
 
 - [ ] The README hero is `assets/social-preview.png`, not the lockup.
 - [ ] The locked pitch stands under the hero, verbatim: «xbabel is a native Linux desktop hub. Calendars, meetings, calls, chat, and mail sit on one screen, so you can see your day at a glance. It takes the useful slice of each original client. Everything else stays in that client, or becomes a feature request.»
