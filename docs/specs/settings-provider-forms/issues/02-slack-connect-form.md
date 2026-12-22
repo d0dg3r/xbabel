@@ -6,7 +6,7 @@
 
 **Touches:** `crates/xbabel-app/src/controller/settings_catalog.rs`, `crates/xbabel-app/src/controller/connect_copy.rs`, `crates/xbabel-app/src/controller/settings_slack.rs`, `crates/xbabel-app/src/ui_settings/studio_cards.rs`, `crates/xbabel-app/src/ui_settings/onboarding.rs`
 
-**Status:** ready-for-agent
+**Status:** claimed
 
 - [ ] **Hub**: Slack `settings_onboarding_form` lists only the optional **Hub** name and the secret field labelled as the Slack user OAuth token. The URL field is absent. Google client id stays absent on the Slack form.
 - [ ] **Hub**: Slack connect with a classic `xoxp-` token and empty URL still stores team id, team name, and user id from `auth.test`, keeps the token only in `SecretStore`, and attaches the live Slack **Provider**.

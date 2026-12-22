@@ -141,6 +141,41 @@ fn matrix_onboarding_form_url_field_carries_homeserver_placeholder() {
 }
 
 #[test]
+fn slack_onboarding_form_lists_only_optional_hub_name_and_user_oauth_token() {
+    let store = SqliteHubStore::open_in_memory().expect("store");
+    let mut hub = HubController::boot(HubConfig::default(), Box::new(store)).expect("boot");
+    hub.resolve_interface_language("en");
+    hub.select_onboarding_provider(OnboardingProviderKind::Slack);
+
+    let form = hub.settings_onboarding_form();
+    let ids: Vec<OnboardingConnectFieldId> = form.fields.iter().map(|field| field.id).collect();
+    assert_eq!(
+        ids,
+        vec![
+            OnboardingConnectFieldId::Name,
+            OnboardingConnectFieldId::Secret,
+        ]
+    );
+    let name = form
+        .fields
+        .iter()
+        .find(|field| field.id == OnboardingConnectFieldId::Name)
+        .expect("optional Hub name");
+    assert_eq!(name.label, hub.settings_display_name_label());
+    let secret = form
+        .fields
+        .iter()
+        .find(|field| field.id == OnboardingConnectFieldId::Secret)
+        .expect("Slack user OAuth token");
+    assert_eq!(secret.label, "Slack user OAuth token");
+    assert!(
+        form.fields
+            .iter()
+            .all(|field| field.label != hub.settings_google_client_label())
+    );
+}
+
+#[test]
 fn slack_onboarding_form_secret_field_is_marked_secret() {
     let store = SqliteHubStore::open_in_memory().expect("store");
     let mut hub = HubController::boot(HubConfig::default(), Box::new(store)).expect("boot");

@@ -100,22 +100,119 @@ impl XbabelHubView {
                 .update(cx, |input, cx| input.set_value(env_id, window, cx));
             self.password_input
                 .update(cx, |input, cx| input.set_value(env_secret, window, cx));
-        } else if mode == OnboardingMode::SlackChat {
-            let env_id = std::env::var("XBABEL_SLACK_CLIENT_ID").unwrap_or_default();
-            let env_secret = std::env::var("XBABEL_SLACK_CLIENT_SECRET").unwrap_or_default();
-            if !env_id.is_empty() {
-                self.username_input
-                    .update(cx, |input, cx| input.set_value(env_id, window, cx));
-            }
-            if !env_secret.is_empty() {
-                self.password_input
-                    .update(cx, |input, cx| input.set_value(env_secret, window, cx));
-            }
         } else if mode == OnboardingMode::TeamsOrg {
             self.onboarding_context = ContextKind::Work;
         } else if mode == OnboardingMode::TeamsPersonal {
             self.onboarding_context = ContextKind::Personal;
         }
+    }
+
+    pub(crate) fn start_slack_browser_sign_in(
+        &mut self,
+        _window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        let name = self.hub.settings_onboarding_submitted_field_value(
+            OnboardingConnectFieldId::Name,
+            &self.name_input.read(cx).value(),
+        );
+        let mut listener = match OAuthLoopbackListener::bind() {
+            Ok(listener) => listener,
+            Err(err) => {
+                self.onboarding_status = Some(onboarding_notice(
+                    self.hub.settings_shown_message(&err),
+                    false,
+                ));
+                return;
+            }
+        };
+        listener.set_connected_page(self.hub.settings_slack_oauth_connected_page());
+        listener.set_failed_page(self.hub.settings_slack_oauth_failed_page());
+        let redirect_uri = listener.redirect_uri();
+        let pkce = match self.hub.begin_slack_browser_sign_in(&redirect_uri) {
+            Ok(pkce) => pkce,
+            Err(err) => {
+                self.onboarding_status = Some(onboarding_notice(
+                    self.hub.settings_shown_message(&err.to_string()),
+                    false,
+                ));
+                return;
+            }
+        };
+        let client_id = self.hub.slack_oauth_client_id().to_string();
+        let client_secret = self.hub.slack_oauth_client_secret().to_string();
+        let auth_url = pkce.authorize_url();
+        let _ = XdgUrlOpener.open_url(&auth_url);
+        let display = name;
+        let context = self.onboarding_context;
+        self.onboarding_status = Some(onboarding_notice(self.hub.settings_browser_slack(), false));
+        cx.spawn(async move |this, cx| {
+            let result = cx
+                .background_executor()
+                .spawn(async move {
+                    let code = listener.wait_for_code(&pkce.state, StdDuration::from_secs(120))?;
+                    let tokens = exchange_slack_oauth_code(
+                        "https://slack.com/api/oauth.v2.access",
+                        &client_id,
+                        &client_secret,
+                        &code,
+                        &redirect_uri,
+                        &pkce.verifier,
+                    )
+                    .map_err(|err| err.message)?;
+                    Ok::<_, String>((display, tokens, context))
+                })
+                .await;
+            this.update(cx, |this, cx| match result {
+                Ok((display, tokens, context)) => {
+                    let label = if display.is_empty() {
+                        tokens.team_name.clone()
+                    } else {
+                        display
+                    };
+                    match this.hub.add_slack_account(
+                        &label,
+                        &tokens.team_id,
+                        &tokens.team_name,
+                        &tokens.user_id,
+                        &tokens.access_token,
+                        context,
+                    ) {
+                        Ok(slack_id) => {
+                            if let Some(account_id) = this
+                                .hub
+                                .config()
+                                .slack_accounts
+                                .iter()
+                                .find(|account| account.id == slack_id)
+                                .map(|account| account.account_id.clone())
+                            {
+                                this.hub.select_settings_account(account_id);
+                            }
+                            this.onboarding_status = Some(onboarding_notice(
+                                this.hub.settings_slack_connected(&label),
+                                false,
+                            ));
+                            this.trigger_sync(cx);
+                        }
+                        Err(err) => {
+                            this.onboarding_status = Some(onboarding_notice(
+                                this.hub.visible_failure(&err.to_string()),
+                                true,
+                            ))
+                        }
+                    }
+                }
+                Err(err) => {
+                    this.onboarding_status = Some(onboarding_notice(
+                        this.hub.visible_failure(&err.to_string()),
+                        true,
+                    ))
+                }
+            })
+            .ok();
+        })
+        .detach();
     }
 
     pub(crate) fn submit_onboarding(&mut self, window: &mut Window, cx: &mut Context<Self>) {
@@ -453,104 +550,6 @@ impl XbabelHubView {
         }
 
         if self.onboarding_mode == OnboardingMode::SlackChat {
-            if self.hub.slack_settings_url_starts_oauth(&raw_url) {
-                let client_id = if username.is_empty() {
-                    std::env::var("XBABEL_SLACK_CLIENT_ID").unwrap_or_default()
-                } else {
-                    username.clone()
-                };
-                let client_secret = if password.is_empty() {
-                    std::env::var("XBABEL_SLACK_CLIENT_SECRET").unwrap_or_default()
-                } else {
-                    password.clone()
-                };
-                if client_id.is_empty() || client_secret.is_empty() {
-                    self.onboarding_status = Some(onboarding_notice(
-                        self.hub.settings_slack_need_client(),
-                        false,
-                    ));
-                    return;
-                }
-                let mut listener = match OAuthLoopbackListener::bind() {
-                    Ok(l) => l,
-                    Err(err) => {
-                        self.onboarding_status = Some(onboarding_notice(
-                            self.hub.settings_shown_message(&err),
-                            false,
-                        ));
-                        return;
-                    }
-                };
-                listener.set_connected_page(self.hub.settings_slack_oauth_connected_page());
-                listener.set_failed_page(self.hub.settings_slack_oauth_failed_page());
-                let redirect_uri = listener.redirect_uri();
-                let pkce = self.hub.begin_slack_oauth_pkce(&client_id, &redirect_uri);
-                let auth_url = pkce.authorize_url();
-                let _ = XdgUrlOpener.open_url(&auth_url);
-                let display = name.clone();
-                let context = self.onboarding_context;
-                self.onboarding_status =
-                    Some(onboarding_notice(self.hub.settings_browser_slack(), false));
-                cx.spawn(async move |this, cx| {
-                    let result = cx
-                        .background_executor()
-                        .spawn(async move {
-                            let code =
-                                listener.wait_for_code(&pkce.state, StdDuration::from_secs(120))?;
-                            let tokens = exchange_slack_oauth_code(
-                                "https://slack.com/api/oauth.v2.access",
-                                &client_id,
-                                &client_secret,
-                                &code,
-                                &redirect_uri,
-                                &pkce.verifier,
-                            )
-                            .map_err(|err| err.message)?;
-                            Ok::<_, String>((display, tokens, context))
-                        })
-                        .await;
-                    this.update(cx, |this, cx| match result {
-                        Ok((display, tokens, context)) => {
-                            let label = if display.is_empty() {
-                                tokens.team_name.clone()
-                            } else {
-                                display
-                            };
-                            match this.hub.add_slack_account(
-                                &label,
-                                &tokens.team_id,
-                                &tokens.team_name,
-                                &tokens.user_id,
-                                &tokens.access_token,
-                                context,
-                            ) {
-                                Ok(_) => {
-                                    this.onboarding_status = Some(onboarding_notice(
-                                        this.hub.settings_slack_connected(&label),
-                                        false,
-                                    ));
-                                    this.trigger_sync(cx);
-                                }
-                                Err(err) => {
-                                    this.onboarding_status = Some(onboarding_notice(
-                                        this.hub.visible_failure(&err.to_string()),
-                                        true,
-                                    ))
-                                }
-                            }
-                        }
-                        Err(err) => {
-                            this.onboarding_status = Some(onboarding_notice(
-                                this.hub.visible_failure(&err.to_string()),
-                                true,
-                            ))
-                        }
-                    })
-                    .ok();
-                })
-                .detach();
-                return;
-            }
             if password.is_empty() {
                 self.onboarding_status = Some(onboarding_notice(
                     self.hub.settings_slack_need_secret(),

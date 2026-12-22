@@ -510,6 +510,10 @@ pub struct HubController {
     onboarding_connect_values: settings_catalog::OnboardingConnectFieldValues,
     /// Slack Web API base. Production stays `https://slack.com/api`; tests point at mock HTTP.
     slack_api_base: String,
+    /// Slack OAuth client id already available to the **Hub** (env or test). Never persisted here.
+    slack_oauth_client_id: String,
+    /// Slack OAuth client secret already available to the **Hub**. Never written to plain disk.
+    slack_oauth_client_secret: String,
     /// Slack paste whose `auth.test` runs off the caller; take applies identity and add.
     slack_user_token_paste: Option<settings_slack::SlackUserTokenPaste>,
     /// Slack reauth whose `auth.test` runs off the caller; take replaces the secret.
@@ -900,6 +904,9 @@ impl HubController {
             ),
             onboarding_connect_values: settings_catalog::OnboardingConnectFieldValues::default(),
             slack_api_base: "https://slack.com/api".into(),
+            slack_oauth_client_id: std::env::var("XBABEL_SLACK_CLIENT_ID").unwrap_or_default(),
+            slack_oauth_client_secret: std::env::var("XBABEL_SLACK_CLIENT_SECRET")
+                .unwrap_or_default(),
             slack_user_token_paste: None,
             slack_reauthentication: None,
             slack_boot_probes: Vec::new(),

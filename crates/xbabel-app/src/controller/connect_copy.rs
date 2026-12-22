@@ -80,8 +80,8 @@ impl HubController {
 
     pub fn settings_slack_hint(&self) -> &'static str {
         self.connect_phrase(
-            "Slack-Benutzer-Token. Nötige Scopes: groups:read, groups:history, groups:write, im:read, im:history, im:write, mpim:read, mpim:history, mpim:write, chat:write, users:read. Das Geheimnis bleibt im OS-Schlüsselbund. «oauth» startet die Browser-Anmeldung.",
-            "Slack user token. Required scopes: groups:read, groups:history, groups:write, im:read, im:history, im:write, mpim:read, mpim:history, mpim:write, chat:write, users:read. The secret stays in the OS keyring. «oauth» starts browser sign-in.",
+            "Das Slack-Benutzer-OAuth-Token kommt aus der Slack-App unter OAuth & Permissions, beginnt mit xoxp-, Token-Rotation bleibt aus, und xoxe. wird abgelehnt. Nötige Scopes: groups:read, groups:history, groups:write, im:read, im:history, im:write, mpim:read, mpim:history, mpim:write, chat:write, users:read. Das Geheimnis bleibt im OS-Schlüsselbund.",
+            "The Slack user OAuth token comes from the Slack app under OAuth & Permissions, starts with xoxp-, token rotation stays off, and xoxe. is refused. Required scopes: groups:read, groups:history, groups:write, im:read, im:history, im:write, mpim:read, mpim:history, mpim:write, chat:write, users:read. The secret stays in the OS keyring.",
         )
     }
 
@@ -242,7 +242,7 @@ impl HubController {
     }
 
     pub fn settings_slack_secret_label(&self) -> &'static str {
-        self.connect_phrase("Slack-Benutzer-Geheimnis", "Slack user secret")
+        self.connect_phrase("Slack-Benutzer-OAuth-Token", "Slack user OAuth token")
     }
 
     pub fn settings_talk_secret_label(&self) -> &'static str {
@@ -446,6 +446,10 @@ impl HubController {
         )
     }
 
+    pub fn settings_start_slack_sign_in(&self) -> &'static str {
+        self.connect_phrase("Slack-Anmeldung starten", "Start Slack sign-in")
+    }
+
     pub fn settings_slack_connected(&self, name: &str) -> String {
         match self.interface_language {
             InterfaceLanguage::German => format!(
@@ -459,8 +463,8 @@ impl HubController {
 
     pub fn settings_slack_need_secret(&self) -> &'static str {
         self.connect_phrase(
-            "Für Slack bitte das Benutzer-Token eingeben.",
-            "Enter the Slack user token.",
+            "Das Slack-Benutzer-OAuth-Token fehlt.",
+            "Slack user OAuth token is missing.",
         )
     }
 

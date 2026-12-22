@@ -355,7 +355,6 @@ impl HubController {
             OnboardingProviderKind::Imap => self.settings_imap_host_label(),
             OnboardingProviderKind::CardDav => self.settings_carddav_url_label(),
             OnboardingProviderKind::Matrix => self.settings_matrix_url_label(),
-            OnboardingProviderKind::Slack => self.settings_slack_oauth_url_label(),
             OnboardingProviderKind::NextcloudTalk => self.settings_talk_url_label(),
             OnboardingProviderKind::IpcPlugin => self.settings_plugin_command_label(),
             OnboardingProviderKind::SipVoip => self.settings_sip_registrar_label(),
@@ -585,7 +584,7 @@ impl OnboardingProviderKind {
             },
             Self::Slack => OnboardingFieldFlags {
                 name: true,
-                url: true,
+                url: false,
                 username: false,
                 secret: true,
             },

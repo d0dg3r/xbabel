@@ -76,14 +76,20 @@ impl XbabelHubView {
         if let Some(result) = self.hub.take_slack_user_token_paste() {
             match result {
                 Ok(slack_id) => {
-                    let label = self
+                    let connected = self
                         .hub
                         .config()
                         .slack_accounts
                         .iter()
                         .find(|account| account.id == slack_id)
-                        .map(|account| account.name.clone())
+                        .map(|account| (account.account_id.clone(), account.name.clone()));
+                    let label = connected
+                        .as_ref()
+                        .map(|(_, name)| name.clone())
                         .unwrap_or(slack_id);
+                    if let Some((account_id, _)) = connected {
+                        self.hub.select_settings_account(account_id);
+                    }
                     self.onboarding_status = Some(onboarding_notice(
                         self.hub.settings_slack_connected(&label),
                         false,

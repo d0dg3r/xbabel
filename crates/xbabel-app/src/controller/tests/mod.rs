@@ -865,6 +865,7 @@ mod settings;
 mod settings_shell;
 mod slack;
 mod slack_boot;
+mod slack_connect_form;
 mod slack_duplicate;
 mod slack_membership;
 mod slack_minute;

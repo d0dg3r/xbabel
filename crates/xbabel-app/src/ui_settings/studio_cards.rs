@@ -180,6 +180,18 @@ impl XbabelHubView {
                             })),
                     ),
             )
+            .when(
+                self.hub.settings_onboarding_slack_browser_sign_in_offered(),
+                |card| {
+                    card.child(self.settings_choice_button(
+                        "onb-slack-browser",
+                        self.hub.settings_start_slack_sign_in(),
+                        false,
+                        |this, window, cx| this.start_slack_browser_sign_in(window, cx),
+                        cx,
+                    ))
+                },
+            )
             .child(
                 h_flex()
                     .items_center()

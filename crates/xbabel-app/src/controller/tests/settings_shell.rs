@@ -380,6 +380,70 @@ fn settings_connect_submit_treats_placeholder_values_as_empty() {
 }
 
 #[test]
+fn slack_settings_shell_paints_no_url_input() {
+    use super::*;
+    use xbabel_store::{HubConfig, SqliteHubStore};
+
+    let store = SqliteHubStore::open_in_memory().expect("store");
+    let mut hub = HubController::boot(HubConfig::default(), Box::new(store)).expect("boot");
+    hub.select_onboarding_provider(OnboardingProviderKind::Slack);
+    assert!(
+        !hub.settings_onboarding_form()
+            .fields
+            .iter()
+            .any(|field| field.id == OnboardingConnectFieldId::Url)
+    );
+    assert!(calls(
+        STUDIO_CARDS,
+        "for field in onboarding_form.fields.iter()"
+    ));
+    assert!(calls(
+        STUDIO_CARDS,
+        "OnboardingConnectFieldId::Url => Input::new(&self.url_input)"
+    ));
+    let compact: String = STUDIO_CARDS.split_whitespace().collect();
+    assert!(!compact.contains("settings_slack_oauth_url_label"));
+}
+
+#[test]
+fn leftover_apple_icloud_address_is_absent_after_switching_to_slack() {
+    use super::*;
+    use xbabel_store::{HubConfig, SqliteHubStore};
+
+    let store = SqliteHubStore::open_in_memory().expect("store");
+    let mut hub = HubController::boot(HubConfig::default(), Box::new(store)).expect("boot");
+    hub.select_onboarding_provider(OnboardingProviderKind::AppleIcloud);
+    hub.select_onboarding_provider(OnboardingProviderKind::Slack);
+
+    assert_eq!(
+        hub.settings_onboarding_connect_field_value(OnboardingConnectFieldId::Url),
+        ""
+    );
+    assert!(
+        !hub.settings_onboarding_form()
+            .fields
+            .iter()
+            .any(|field| field.id == OnboardingConnectFieldId::Url)
+    );
+    assert!(calls(
+        ONBOARDING,
+        "self.hub.select_onboarding_provider(onboarding_kind_from_mode(mode))"
+    ));
+}
+
+#[test]
+fn successful_slack_paste_returns_to_that_account_card() {
+    assert!(calls(
+        include_str!("../../hub_tick.rs"),
+        "self.hub.take_slack_user_token_paste()"
+    ));
+    assert!(calls(
+        include_str!("../../hub_tick.rs"),
+        "self.hub.select_settings_account("
+    ));
+}
+
+#[test]
 fn slack_settings_shell_requires_optional_label_and_secret() {
     use super::*;
     use xbabel_store::{HubConfig, SqliteHubStore};
@@ -471,13 +535,21 @@ fn slack_settings_shell_hint_names_required_user_scopes() {
 }
 
 #[test]
-fn slack_onboarding_shell_uses_hub_oauth_and_token_paste_paths() {
+fn slack_settings_shell_paints_browser_sign_in_only_when_hub_offers_it() {
     assert!(calls(
+        STUDIO_CARDS,
+        "self.hub.settings_onboarding_slack_browser_sign_in_offered()"
+    ));
+    assert!(calls(ONBOARDING, "self.hub.begin_slack_browser_sign_in("));
+}
+
+#[test]
+fn slack_onboarding_shell_does_not_start_oauth_from_a_typed_url() {
+    assert!(!calls(
         ONBOARDING,
         "self.hub.slack_settings_url_starts_oauth(&raw_url)"
     ));
-    assert!(calls(ONBOARDING, "self.hub.begin_slack_oauth_pkce("));
-    assert!(calls(ONBOARDING, "this.hub.add_slack_account("));
+    assert!(calls(ONBOARDING, "self.hub.begin_slack_user_token_paste("));
 }
 
 #[test]
