@@ -26,10 +26,19 @@ pub struct AmsImage {
 }
 
 pub fn full_size_url(object_id: &str) -> String {
-    format!("{AMS_BASE}v1/objects/{object_id}{FULL_SIZE_VIEW}")
+    full_size_url_on(AMS_BASE, object_id)
 }
 
+fn full_size_url_on(base: &str, object_id: &str) -> String {
+    format!("{base}v1/objects/{object_id}{FULL_SIZE_VIEW}")
+}
+
+#[cfg(test)]
 fn uploaded_image(body: &Value) -> Result<AmsImage> {
+    uploaded_image_on(AMS_BASE, body)
+}
+
+fn uploaded_image_on(base: &str, body: &Value) -> Result<AmsImage> {
     let object_id = body
         .get("id")
         .and_then(Value::as_str)
@@ -42,7 +51,7 @@ fn uploaded_image(body: &Value) -> Result<AmsImage> {
         .ok_or_else(|| Error::UnexpectedAnswer("ams upload has no object id".into()))?;
     Ok(AmsImage {
         object_id: object_id.to_owned(),
-        url: full_size_url(object_id),
+        url: full_size_url_on(base, object_id),
     })
 }
 
@@ -64,8 +73,9 @@ impl Ams {
         bytes: &[u8],
         filename: &str,
     ) -> Result<AmsImage> {
+        let base = crate::endpoints::resolve(&self.session).await.ams_base();
         let arguments = json!({
-            "base": AMS_BASE,
+            "base": base,
             "conversationId": conversation_id,
             "filename": filename,
             "base64": STANDARD.encode(bytes),
@@ -82,7 +92,7 @@ impl Ams {
             .await?;
         let answer = skype_fetch_answer(answer);
         ensure_success(&answer)?;
-        uploaded_image(&answer.body)
+        uploaded_image_on(&base, &answer.body)
     }
 
     /// Reads an AMS image view such as `.../v1/objects/{id}/views/imgo` with the Skype token.

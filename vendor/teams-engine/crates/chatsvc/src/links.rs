@@ -13,9 +13,30 @@ pub const LINK_PROXY_HOST_SUFFIX: &str = ".asyncgw.teams.microsoft.com";
 const LIST_VIEW: &str = "msnp24Equivalent";
 const HOSTED_CONTENTS_SEGMENT: &str = "/hostedContents/";
 const HOSTED_URL_KEY: &str = ",url=";
-const LINK_PROXY_HOSTS: [HostRule; 1] = [HostRule::Domain("asyncgw.teams.microsoft.com")];
-const AMS_HOSTS: [HostRule; 1] = [HostRule::Domain("asm.skype.com")];
-const AMS_OBJECT_HOSTS: [HostRule; 2] = [AMS_HOSTS[0], LINK_PROXY_HOSTS[0]];
+pub(crate) const LINK_PROXY_HOSTS: [HostRule; 2] = [
+    HostRule::Domain("asyncgw.teams.microsoft.com"),
+    HostRule::Domain("asyncgw.teams.microsoft.us"),
+];
+const AMS_HOSTS: [HostRule; 7] = [
+    HostRule::Domain("asm.skype.com"),
+    HostRule::Domain("asm.skype.us"),
+    HostRule::Domain("ams.gcc.teams.microsoft.com"),
+    HostRule::Domain("ams.teams.microsoft.com"),
+    HostRule::Domain("ams.teams.microsoft.us"),
+    HostRule::Domain("ams.gov.teams.microsoft.us"),
+    HostRule::Domain("ams.dod.teams.microsoft.us"),
+];
+pub(crate) const AMS_OBJECT_HOSTS: [HostRule; 9] = [
+    AMS_HOSTS[0],
+    AMS_HOSTS[1],
+    AMS_HOSTS[2],
+    AMS_HOSTS[3],
+    AMS_HOSTS[4],
+    AMS_HOSTS[5],
+    AMS_HOSTS[6],
+    LINK_PROXY_HOSTS[0],
+    LINK_PROXY_HOSTS[1],
+];
 const OBJECTS_PATH: &str = "/v1/objects/";
 const VIEWS_SEGMENT: &str = "/views/";
 const FULL_SIZE_VIEW_PREFIX: &str = "imgpsh_fullsize";

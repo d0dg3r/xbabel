@@ -10,8 +10,19 @@ use url::Url;
 pub const DEFAULT_RESOURCE: &str = "https://presence.teams.microsoft.com";
 const DISCOVER_BODY: &str = include_str!("../../assets/presence_base.js");
 const RETRY_AFTER_FAILURE: Duration = Duration::from_secs(5 * 60);
-const PROXY_HOSTS: [&str; 2] = ["teams.cloud.microsoft", "teams.cloud.microsoft.mcas.ms"];
+const PROXY_HOSTS: [&str; 6] = [
+    "teams.cloud.microsoft",
+    "teams.cloud.microsoft.mcas.ms",
+    "teams.microsoft.com",
+    "teams.microsoft.com.mcas.ms",
+    "gov.teams.microsoft.us",
+    "dod.teams.microsoft.us",
+];
 const DIRECT_DOMAIN: &str = "presence.teams.microsoft.com";
+const GCC_DIRECT_DOMAIN: &str = "presence.gcc.teams.microsoft.com";
+const US_GOV_DIRECT_DOMAIN: &str = "presence.teams.microsoft.us";
+const GOV_DIRECT_DOMAIN: &str = "presence.gov.teams.microsoft.us";
+const DOD_DIRECT_DOMAIN: &str = "presence.dod.teams.microsoft.us";
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct PresenceEndpoint {
@@ -46,7 +57,14 @@ pub async fn resolve(session: &Session) -> PresenceEndpoint {
     {
         return known.endpoint.clone();
     }
-    let discovered = discover(session).await;
+    let discovered = {
+        let endpoints = crate::endpoints::resolve(session).await;
+        if endpoints.presence != PresenceEndpoint::default() {
+            Some(endpoints.presence)
+        } else {
+            discover(session).await
+        }
+    };
     let known = Known {
         retry_at: discovered
             .is_none()
@@ -103,7 +121,16 @@ fn parse(gtm: &str) -> Option<Gtm> {
     let path = url.path().trim_end_matches('/');
     if PROXY_HOSTS.contains(&host) && is_proxy_path(path) {
         Some(Gtm::Proxy(format!("https://{host}{path}")))
-    } else if (host == DIRECT_DOMAIN || is_region_host(host)) && path.is_empty() {
+    } else if (host == DIRECT_DOMAIN
+        || host == GCC_DIRECT_DOMAIN
+        || host == US_GOV_DIRECT_DOMAIN
+        || host == GOV_DIRECT_DOMAIN
+        || host == DOD_DIRECT_DOMAIN
+        || is_region_host(host)
+        || is_gcc_region_host(host)
+        || is_us_gov_region_host(host))
+        && path.is_empty()
+    {
         Some(Gtm::Direct(format!("https://{host}")))
     } else {
         None
@@ -116,6 +143,18 @@ fn is_proxy_path(path: &str) -> bool {
 
 fn is_region_host(host: &str) -> bool {
     host.strip_suffix(DIRECT_DOMAIN)
+        .and_then(|prefix| prefix.strip_suffix('.'))
+        .is_some_and(is_label)
+}
+
+fn is_gcc_region_host(host: &str) -> bool {
+    host.strip_suffix(GCC_DIRECT_DOMAIN)
+        .and_then(|prefix| prefix.strip_suffix('.'))
+        .is_some_and(is_label)
+}
+
+fn is_us_gov_region_host(host: &str) -> bool {
+    host.strip_suffix(US_GOV_DIRECT_DOMAIN)
         .and_then(|prefix| prefix.strip_suffix('.'))
         .is_some_and(is_label)
 }

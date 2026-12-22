@@ -358,9 +358,13 @@ impl NativeHttp {
             builder = builder.header(name, value);
         }
         if let Some((app, token)) = credential.filter(|_| !request.anonymous) {
-            builder = builder
-                .bearer_auth(token)
-                .header("Origin", app.origins()[0]);
+            let origin = app
+                .origins()
+                .iter()
+                .copied()
+                .find(|origin| is_on_origin(&request.url, origin))
+                .unwrap_or(app.origins()[0]);
+            builder = builder.bearer_auth(token).header("Origin", origin);
         }
         if let Some(encoded) = &request.body_base64 {
             builder = builder.body(STANDARD.decode(encoded).unwrap_or_default());

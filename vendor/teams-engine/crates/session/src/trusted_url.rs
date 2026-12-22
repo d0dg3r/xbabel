@@ -20,16 +20,21 @@ impl HostRule {
     }
 }
 
-pub const MICROSOFT_HOSTS: [HostRule; 12] = [
+pub const MICROSOFT_HOSTS: [HostRule; 17] = [
     HostRule::Domain("microsoft.com"),
+    HostRule::Domain("microsoft.us"),
     HostRule::Domain("cloud.microsoft"),
     HostRule::Domain("microsoft365.com"),
     HostRule::Domain("microsoftonline.com"),
+    HostRule::Domain("microsoftonline.us"),
     HostRule::Domain("office.com"),
     HostRule::Domain("office.net"),
     HostRule::Domain("office365.com"),
+    HostRule::Domain("office365.us"),
     HostRule::Domain("skype.com"),
+    HostRule::Domain("skype.us"),
     HostRule::Domain("sharepoint.com"),
+    HostRule::Domain("sharepoint.us"),
     HostRule::Domain("onedrive.com"),
     HostRule::Domain("live.com"),
     HostRule::Domain("mcas.ms"),
@@ -141,5 +146,12 @@ mod tests {
         assert!(!may_carry_credentials("https://evil.com/"));
         assert!(!may_carry_credentials("http://graph.microsoft.com/v1.0/me"));
         assert!(!may_carry_credentials("wss://evil.com/"));
+    }
+
+    #[test]
+    fn credentials_go_to_a_gcc_teams_host() {
+        assert!(may_carry_credentials(
+            "https://gov.teams.microsoft.us/api/mt/usgov/beta/users"
+        ));
     }
 }

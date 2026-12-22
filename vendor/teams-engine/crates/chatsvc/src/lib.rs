@@ -19,6 +19,7 @@ pub mod conversations;
 pub mod copilot;
 pub mod drafts;
 pub mod emotions;
+pub mod endpoints;
 mod error;
 pub mod forward;
 pub mod gifs;
