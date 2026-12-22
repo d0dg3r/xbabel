@@ -259,6 +259,17 @@ fn slack_conversation_older_than_183_days_before_newest_hub_activity_is_hidden()
     attach_live_slack(&mut hub, &slack_account, &api_base);
     hub.refresh_live_inbox();
 
+    let provider = hub
+        .chat_providers
+        .iter()
+        .find(|provider| provider.account_id() == &slack_account)
+        .expect("slack provider");
+    assert_eq!(provider.latest_message_epoch_secs("DNEW"), Some(NEWEST));
+    assert_eq!(
+        provider.latest_message_epoch_secs("DSTALE"),
+        Some(NEWEST - 184 * DAY)
+    );
+
     let ids: Vec<_> = hub
         .chat_list_rows()
         .into_iter()
@@ -274,6 +285,13 @@ fn slack_conversation_without_activity_timestamp_stays_listed() {
     let api_base = serve_slack_activity_window();
     attach_live_slack(&mut hub, &slack_account, &api_base);
     hub.refresh_live_inbox();
+
+    let provider = hub
+        .chat_providers
+        .iter()
+        .find(|provider| provider.account_id() == &slack_account)
+        .expect("slack provider");
+    assert_eq!(provider.latest_message_epoch_secs("DNOTS"), None);
 
     let ids: Vec<_> = hub
         .chat_list_rows()
