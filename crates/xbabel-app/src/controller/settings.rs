@@ -278,7 +278,7 @@ impl HubController {
         self.attach_chat_provider(Box::new(SlackHttpChatProvider::with_context(
             account_id.clone(),
             token.to_string(),
-            "https://slack.com/api",
+            self.slack_api_base.clone(),
             context,
         )));
         self.call
@@ -384,7 +384,7 @@ impl HubController {
             self.attach_chat_provider(Box::new(SlackHttpChatProvider::with_context(
                 account.account_id.clone(),
                 token,
-                "https://slack.com/api",
+                self.slack_api_base.clone(),
                 account.context,
             )));
             self.call

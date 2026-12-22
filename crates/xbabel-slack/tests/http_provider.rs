@@ -34,6 +34,14 @@ fn http_provider_session_health_uses_auth_test() {
 }
 
 #[test]
+fn http_provider_auth_test_ok_without_user_id_is_offline() {
+    let base = serve_once(r#"{"ok":true,"team":"Example","user":"joe","team_id":"T1"}"#);
+    let provider =
+        SlackHttpChatProvider::new(AccountId("slack-1".into()), "xoxp-test".into(), base);
+    assert_eq!(provider.session_health(), SessionHealth::Offline);
+}
+
+#[test]
 fn http_provider_list_keeps_im_and_private_drops_public() {
     use xbabel_core::ConversationKind;
     let base = serve_once(
@@ -82,6 +90,75 @@ fn plain_body_on_slack_conversation_gains_no_code_block() {
 
     assert_eq!(lines[0].body, "use `let` here");
     assert!(lines[0].parts.is_empty());
+}
+
+fn serve_counting(body: &str) -> (String, std::sync::Arc<std::sync::atomic::AtomicUsize>) {
+    let hits = std::sync::Arc::new(std::sync::atomic::AtomicUsize::new(0));
+    let listener = TcpListener::bind("127.0.0.1:0").expect("bind");
+    let port = listener.local_addr().unwrap().port();
+    let payload = body.to_string();
+    let hits_thread = hits.clone();
+    thread::spawn(move || {
+        if let Ok((mut stream, _)) = listener.accept() {
+            hits_thread.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
+            let mut buf = [0u8; 8192];
+            let _ = stream.read(&mut buf);
+            let resp = format!(
+                "HTTP/1.1 200 OK\r\nContent-Type: application/json\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{payload}",
+                payload.len()
+            );
+            let _ = stream.write_all(resp.as_bytes());
+        }
+    });
+    thread::sleep(Duration::from_millis(20));
+    (format!("http://127.0.0.1:{port}"), hits)
+}
+
+#[test]
+fn http_provider_refuses_app_level_token_before_list_call() {
+    let (base, hits) = serve_counting(
+        r#"{"ok":true,"channels":[{"id":"D1","name":"ada","is_im":true,"is_mpim":false,"is_private":true,"user":"UADA","unread_count_display":0}]}"#,
+    );
+    let provider =
+        SlackHttpChatProvider::new(AccountId("slack-1".into()), "xapp-level".into(), base);
+    let err = provider
+        .list_conversations()
+        .expect_err("app-level token must be refused");
+    assert!(!err.message.is_empty());
+    thread::sleep(Duration::from_millis(40));
+    assert_eq!(hits.load(std::sync::atomic::Ordering::SeqCst), 0);
+}
+
+#[test]
+fn http_provider_refuses_bot_token_before_list_call() {
+    let (base, hits) = serve_counting(
+        r#"{"ok":true,"channels":[{"id":"D1","name":"ada","is_im":true,"is_mpim":false,"is_private":true,"user":"UADA","unread_count_display":0}]}"#,
+    );
+    let provider = SlackHttpChatProvider::new(AccountId("slack-1".into()), "xoxb-bot".into(), base);
+    let err = provider
+        .list_conversations()
+        .expect_err("bot token must be refused");
+    assert!(!err.message.is_empty());
+    thread::sleep(Duration::from_millis(40));
+    assert_eq!(hits.load(std::sync::atomic::Ordering::SeqCst), 0);
+}
+
+#[test]
+fn http_provider_refuses_rotated_token_before_list_call() {
+    let (base, hits) = serve_counting(
+        r#"{"ok":true,"channels":[{"id":"D1","name":"ada","is_im":true,"is_mpim":false,"is_private":true,"user":"UADA","unread_count_display":0}]}"#,
+    );
+    let provider = SlackHttpChatProvider::new(
+        AccountId("slack-1".into()),
+        "xoxe.xoxp-rotated".into(),
+        base,
+    );
+    let err = provider
+        .list_conversations()
+        .expect_err("rotated token must be refused");
+    assert!(!err.message.is_empty());
+    thread::sleep(Duration::from_millis(40));
+    assert_eq!(hits.load(std::sync::atomic::Ordering::SeqCst), 0);
 }
 
 #[test]

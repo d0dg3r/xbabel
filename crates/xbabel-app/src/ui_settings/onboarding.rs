@@ -55,7 +55,7 @@ impl XbabelHubView {
             OnboardingMode::ImapMail => "imap.example.com",
             OnboardingMode::CardDavContacts => "https://example.com/addressbooks/user/default/",
             OnboardingMode::MatrixChat => "https://matrix.example.com",
-            OnboardingMode::SlackChat => "T01234567",
+            OnboardingMode::SlackChat => "",
             OnboardingMode::TalkChat => "https://cloud.example.lan",
             OnboardingMode::ChatPlugin => "/usr/local/bin/xbabel-chat-plugin",
             OnboardingMode::SipAccount => "sip:pbx.example.com",
@@ -219,7 +219,7 @@ impl XbabelHubView {
             return;
         }
 
-        if raw_url.is_empty() {
+        if raw_url.is_empty() && self.onboarding_mode != OnboardingMode::SlackChat {
             self.onboarding_status = Some(onboarding_notice(self.hub.settings_need_url(), false));
             return;
         }
@@ -402,7 +402,7 @@ impl XbabelHubView {
         }
 
         if self.onboarding_mode == OnboardingMode::SlackChat {
-            if raw_url.eq_ignore_ascii_case("oauth") {
+            if self.hub.slack_settings_url_starts_oauth(&raw_url) {
                 let client_id = if username.is_empty() {
                     std::env::var("XBABEL_SLACK_CLIENT_ID").unwrap_or_default()
                 } else {
@@ -433,7 +433,7 @@ impl XbabelHubView {
                 listener.set_connected_page(self.hub.settings_slack_oauth_connected_page());
                 listener.set_failed_page(self.hub.settings_slack_oauth_failed_page());
                 let redirect_uri = listener.redirect_uri();
-                let pkce = SlackOauthPkce::generate(&client_id, &redirect_uri);
+                let pkce = self.hub.begin_slack_oauth_pkce(&client_id, &redirect_uri);
                 let auth_url = pkce.authorize_url();
                 let _ = XdgUrlOpener.open_url(&auth_url);
                 let display = name.clone();
@@ -500,57 +500,75 @@ impl XbabelHubView {
                 .detach();
                 return;
             }
-            if raw_url.is_empty() {
-                self.onboarding_status = Some(onboarding_notice(
-                    self.hub.settings_slack_need_team(),
-                    false,
-                ));
-                return;
-            }
-            if username.is_empty() || password.is_empty() {
+            if password.is_empty() {
                 self.onboarding_status = Some(onboarding_notice(
                     self.hub.settings_slack_need_secret(),
                     false,
                 ));
                 return;
             }
-            let team_name = name.as_str();
-            let display = if name.is_empty() {
-                String::new()
-            } else {
-                format!("Slack · {name}")
-            };
-            match self.hub.add_slack_account(
-                &display,
-                &raw_url,
-                team_name,
-                &username,
-                &password,
-                self.onboarding_context,
-            ) {
-                Ok(_) => {
-                    let label = if name.is_empty() {
-                        raw_url.clone()
-                    } else {
-                        name.clone()
-                    };
-                    self.onboarding_status = Some(onboarding_notice(
-                        self.hub.settings_slack_connected(&label),
-                        false,
-                    ));
-                    self.name_input
-                        .update(cx, |input, cx| input.set_value("", window, cx));
-                    self.password_input
-                        .update(cx, |input, cx| input.set_value("", window, cx));
-                    self.trigger_sync(cx);
-                }
-                Err(err) => {
-                    self.onboarding_status = Some(onboarding_notice(
-                        self.hub.visible_failure(&err.to_string()),
-                        true,
-                    ))
-                }
+            if self.hub.slack_user_token_refused(&password) {
+                self.onboarding_status = Some(onboarding_notice(
+                    self.hub
+                        .visible_failure(self.hub.settings_slack_credentials_required()),
+                    true,
+                ));
+                return;
             }
+            let token = password.clone();
+            let display = name.clone();
+            let context = self.onboarding_context;
+            let hub_probe = SlackHttpChatProvider::with_context(
+                AccountId("slack-probe".into()),
+                token.clone(),
+                self.hub.slack_api_base().to_string(),
+                context,
+            );
+            cx.spawn(async move |this, cx| {
+                let result = cx
+                    .background_executor()
+                    .spawn(async move { hub_probe.auth_identity().map_err(|err| err.message) })
+                    .await;
+                let _ = this.update(cx, |this, cx| {
+                    match result {
+                        Ok(identity) => {
+                            match this.hub.add_slack_account(
+                                &display,
+                                &identity.team_id,
+                                &identity.team_name,
+                                &identity.user_id,
+                                &token,
+                                context,
+                            ) {
+                                Ok(_) => {
+                                    let label = if display.is_empty() {
+                                        identity.team_name.clone()
+                                    } else {
+                                        display.clone()
+                                    };
+                                    this.onboarding_status = Some(onboarding_notice(
+                                        this.hub.settings_slack_connected(&label),
+                                        false,
+                                    ));
+                                    this.trigger_sync(cx);
+                                }
+                                Err(err) => {
+                                    this.onboarding_status = Some(onboarding_notice(
+                                        this.hub.visible_failure(&err.to_string()),
+                                        true,
+                                    ))
+                                }
+                            }
+                        }
+                        Err(err) => {
+                            this.onboarding_status =
+                                Some(onboarding_notice(this.hub.visible_failure(&err), true))
+                        }
+                    }
+                    cx.notify();
+                });
+            })
+            .detach();
             return;
         }
 

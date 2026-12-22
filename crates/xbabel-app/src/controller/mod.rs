@@ -499,6 +499,8 @@ pub struct HubController {
     selected_settings_account_id: Option<AccountId>,
     settings_search_query: String,
     settings_studio_pane: settings_catalog::SettingsStudioPaneMode,
+    /// Slack Web API base. Production stays `https://slack.com/api`; tests point at mock HTTP.
+    slack_api_base: String,
     pending_hub_backup_import: Option<Vec<u8>>,
     /// **Account** whose removal question is armed. Absent means nothing is armed.
     armed_account_removal: Option<AccountId>,
@@ -582,6 +584,7 @@ mod settings_accounts;
 mod settings_areas;
 mod settings_catalog;
 mod settings_news_feeds;
+mod settings_slack;
 mod settings_studio;
 mod settings_sync;
 mod settings_transcript;
@@ -875,6 +878,7 @@ impl HubController {
             settings_studio_pane: settings_catalog::SettingsStudioPaneMode::AddProviderCatalog(
                 settings_catalog::OnboardingProviderKind::TeamsOrg,
             ),
+            slack_api_base: "https://slack.com/api".into(),
             pending_hub_backup_import: None,
             armed_account_removal: None,
             armed_source_removal: None,

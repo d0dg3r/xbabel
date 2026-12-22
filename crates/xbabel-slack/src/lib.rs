@@ -16,9 +16,9 @@ use xbabel_core::{
 
 /// User scopes for Hub chat (Spike F / grill) — no public channel flood.
 pub const SLACK_USER_SCOPES: &str = concat!(
-    "groups:read,groups:history,",
-    "im:read,im:history,",
-    "mpim:read,mpim:history,",
+    "groups:read,groups:history,groups:write,",
+    "im:read,im:history,im:write,",
+    "mpim:read,mpim:history,mpim:write,",
     "chat:write,users:read"
 );
 
@@ -302,6 +302,16 @@ impl ConversationActivity {
     }
 }
 
+/// App-Level, bot, and rotated Slack tokens are not a classic user **Session**.
+pub fn slack_token_refused_at_connect(token: &str) -> bool {
+    let token = token.trim();
+    token.starts_with("xapp-") || token.starts_with("xoxb-") || token.starts_with("xoxe.")
+}
+
+fn slack_token_is_refused_before_list(token: &str) -> bool {
+    slack_token_refused_at_connect(token)
+}
+
 /// Slack message `ts` (`"1700000000.000100"`) as whole epoch seconds.
 fn slack_ts_epoch_secs(ts: &str) -> Option<i64> {
     let ts = ts.parse::<f64>().ok()?;
@@ -334,6 +344,40 @@ impl SlackHttpChatProvider {
             client,
             activity: Mutex::new(ConversationActivity::default()),
         }
+    }
+
+    /// Team and user ids from `auth.test`. Missing user id is an error, not a **Session**.
+    pub fn auth_identity(&self) -> Result<SlackAuthIdentity, ProviderError> {
+        let body: AuthTest = self.get_json("auth.test", &[])?;
+        if !body.ok {
+            return Err(ProviderError::new("auth.test failed"));
+        }
+        let user_id = body
+            .user_id
+            .as_deref()
+            .map(str::trim)
+            .filter(|id| !id.is_empty())
+            .ok_or_else(|| ProviderError::new("auth.test missing user id"))?
+            .to_string();
+        let team_id = body
+            .team_id
+            .as_deref()
+            .map(str::trim)
+            .filter(|id| !id.is_empty())
+            .ok_or_else(|| ProviderError::new("auth.test missing team id"))?
+            .to_string();
+        let team_name = body
+            .team
+            .as_deref()
+            .map(str::trim)
+            .filter(|name| !name.is_empty())
+            .unwrap_or(team_id.as_str())
+            .to_string();
+        Ok(SlackAuthIdentity {
+            team_id,
+            team_name,
+            user_id,
+        })
     }
 
     fn get_json<T: for<'de> Deserialize<'de>>(
@@ -417,9 +461,23 @@ struct SlackOk {
     error: Option<String>,
 }
 
+/// Non-secret identity from Slack `auth.test`.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct SlackAuthIdentity {
+    pub team_id: String,
+    pub team_name: String,
+    pub user_id: String,
+}
+
 #[derive(Debug, Deserialize)]
 struct AuthTest {
     ok: bool,
+    #[serde(default)]
+    user_id: Option<String>,
+    #[serde(default)]
+    team_id: Option<String>,
+    #[serde(default)]
+    team: Option<String>,
 }
 
 impl ChatProvider for SlackHttpChatProvider {
@@ -429,12 +487,25 @@ impl ChatProvider for SlackHttpChatProvider {
 
     fn session_health(&self) -> SessionHealth {
         match self.get_json::<AuthTest>("auth.test", &[]) {
-            Ok(body) if body.ok => SessionHealth::Connected,
+            Ok(body)
+                if body.ok
+                    && body
+                        .user_id
+                        .as_deref()
+                        .is_some_and(|id| !id.trim().is_empty()) =>
+            {
+                SessionHealth::Connected
+            }
             _ => SessionHealth::Offline,
         }
     }
 
     fn list_conversations(&self) -> Result<Vec<ConversationSummary>, ProviderError> {
+        if slack_token_is_refused_before_list(&self.token) {
+            return Err(ProviderError::new(
+                "Slack Session needs a classic user token",
+            ));
+        }
         #[derive(Debug, Deserialize)]
         struct ListResp {
             ok: bool,

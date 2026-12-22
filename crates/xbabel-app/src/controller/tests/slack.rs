@@ -577,3 +577,217 @@ fn slack_send_failure_sets_chat_error_and_keeps_list() {
     assert_eq!(hub.chat_error(), Some("slack send down"));
     assert_eq!(hub.open_thread().unwrap().lines.len(), 1);
 }
+
+fn serve_slack_auth_test(body: &str) -> String {
+    use std::io::{Read, Write};
+    use std::net::TcpListener;
+    use std::thread;
+    use std::time::Duration;
+
+    let listener = TcpListener::bind("127.0.0.1:0").expect("bind");
+    let port = listener.local_addr().unwrap().port();
+    let payload = body.to_string();
+    thread::spawn(move || {
+        if let Ok((mut stream, _)) = listener.accept() {
+            let mut buf = [0u8; 8192];
+            let _ = stream.read(&mut buf);
+            let resp = format!(
+                "HTTP/1.1 200 OK\r\nContent-Type: application/json\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{payload}",
+                payload.len()
+            );
+            let _ = stream.write_all(resp.as_bytes());
+        }
+    });
+    thread::sleep(Duration::from_millis(20));
+    format!("http://127.0.0.1:{port}")
+}
+
+#[test]
+fn paste_slack_user_token_stores_identity_from_auth_test() {
+    use xbabel_slack::slack_secret_key;
+    use xbabel_store::{InMemorySecretStore, load_config};
+
+    let dir = tempfile::tempdir().expect("dir");
+    let cfg_path = dir.path().join("config.toml");
+    let store = SqliteHubStore::open_in_memory().expect("store");
+    let mut hub = HubController::boot_with_secrets(
+        HubConfig::default(),
+        Some(cfg_path.clone()),
+        Box::new(store),
+        Box::new(InMemorySecretStore::default()),
+    )
+    .expect("boot");
+    let api_base = serve_slack_auth_test(
+        r#"{"ok":true,"url":"https://example.slack.com/","team":"Example Team","user":"joe","team_id":"T0AUTHTEST","user_id":"U0AUTHUSER"}"#,
+    );
+    hub.set_slack_api_base(&api_base);
+
+    let slack_id = hub
+        .paste_slack_user_token(
+            "Homelab Slack",
+            "xoxp-paste-user-token-secret",
+            ContextKind::Work,
+        )
+        .expect("paste");
+
+    let saved = std::fs::read_to_string(&cfg_path).expect("read config");
+    assert!(!saved.contains("xoxp-paste-user-token-secret"));
+    let reloaded = load_config(&cfg_path).expect("reload");
+    assert_eq!(reloaded.slack_accounts.len(), 1);
+    assert_eq!(reloaded.slack_accounts[0].id, slack_id);
+    assert_eq!(reloaded.slack_accounts[0].team_id, "T0AUTHTEST");
+    assert_eq!(reloaded.slack_accounts[0].team_name, "Example Team");
+    assert_eq!(reloaded.slack_accounts[0].user_id, "U0AUTHUSER");
+    let account_id = reloaded.slack_accounts[0].account_id.clone();
+    let key = slack_secret_key(&account_id, &slack_id);
+    assert_eq!(
+        hub.secrets().get_secret(&key).expect("get").as_deref(),
+        Some("xoxp-paste-user-token-secret")
+    );
+    assert!(
+        hub.has_chat_provider(&account_id),
+        "live Slack Provider must attach after paste"
+    );
+}
+
+#[test]
+fn paste_slack_app_level_token_does_not_create_account() {
+    use xbabel_slack::slack_secret_key;
+    use xbabel_store::InMemorySecretStore;
+
+    let dir = tempfile::tempdir().expect("dir");
+    let cfg_path = dir.path().join("config.toml");
+    let store = SqliteHubStore::open_in_memory().expect("store");
+    let mut hub = HubController::boot_with_secrets(
+        HubConfig::default(),
+        Some(cfg_path),
+        Box::new(store),
+        Box::new(InMemorySecretStore::default()),
+    )
+    .expect("boot");
+    let api_base = serve_slack_auth_test(
+        r#"{"ok":true,"team":"Example Team","team_id":"T0AUTHTEST","user_id":"U0AUTHUSER"}"#,
+    );
+    hub.set_slack_api_base(&api_base);
+
+    let err = hub
+        .paste_slack_user_token("Homelab Slack", "xapp-level-token", ContextKind::Work)
+        .expect_err("app-level token must be refused");
+    assert!(!err.message.is_empty());
+    assert!(hub.config().slack_accounts.is_empty());
+    let key = slack_secret_key(&AccountId("slack-1".into()), "src-slack-1");
+    assert_eq!(hub.secrets().get_secret(&key).expect("get"), None);
+}
+
+#[test]
+fn paste_slack_bot_token_does_not_create_account() {
+    use xbabel_slack::slack_secret_key;
+    use xbabel_store::InMemorySecretStore;
+
+    let dir = tempfile::tempdir().expect("dir");
+    let cfg_path = dir.path().join("config.toml");
+    let store = SqliteHubStore::open_in_memory().expect("store");
+    let mut hub = HubController::boot_with_secrets(
+        HubConfig::default(),
+        Some(cfg_path),
+        Box::new(store),
+        Box::new(InMemorySecretStore::default()),
+    )
+    .expect("boot");
+    let api_base = serve_slack_auth_test(
+        r#"{"ok":true,"team":"Example Team","team_id":"T0AUTHTEST","user_id":"U0AUTHUSER"}"#,
+    );
+    hub.set_slack_api_base(&api_base);
+
+    let err = hub
+        .paste_slack_user_token("Homelab Slack", "xoxb-bot-token", ContextKind::Work)
+        .expect_err("bot token must be refused");
+    assert!(!err.message.is_empty());
+    assert!(hub.config().slack_accounts.is_empty());
+    let key = slack_secret_key(&AccountId("slack-1".into()), "src-slack-1");
+    assert_eq!(hub.secrets().get_secret(&key).expect("get"), None);
+}
+
+#[test]
+fn paste_slack_rotated_token_does_not_create_account() {
+    use xbabel_slack::slack_secret_key;
+    use xbabel_store::InMemorySecretStore;
+
+    let dir = tempfile::tempdir().expect("dir");
+    let cfg_path = dir.path().join("config.toml");
+    let store = SqliteHubStore::open_in_memory().expect("store");
+    let mut hub = HubController::boot_with_secrets(
+        HubConfig::default(),
+        Some(cfg_path),
+        Box::new(store),
+        Box::new(InMemorySecretStore::default()),
+    )
+    .expect("boot");
+    let api_base = serve_slack_auth_test(
+        r#"{"ok":true,"team":"Example Team","team_id":"T0AUTHTEST","user_id":"U0AUTHUSER"}"#,
+    );
+    hub.set_slack_api_base(&api_base);
+
+    let err = hub
+        .paste_slack_user_token(
+            "Homelab Slack",
+            "xoxe.xoxp-rotated-token",
+            ContextKind::Work,
+        )
+        .expect_err("rotated token must be refused");
+    assert!(!err.message.is_empty());
+    assert!(hub.config().slack_accounts.is_empty());
+    let key = slack_secret_key(&AccountId("slack-1".into()), "src-slack-1");
+    assert_eq!(hub.secrets().get_secret(&key).expect("get"), None);
+}
+
+#[test]
+fn slack_settings_oauth_url_starts_loopback_pkce() {
+    use xbabel_store::InMemorySecretStore;
+
+    let store = SqliteHubStore::open_in_memory().expect("store");
+    let hub = HubController::boot_with_secrets(
+        HubConfig::default(),
+        None,
+        Box::new(store),
+        Box::new(InMemorySecretStore::default()),
+    )
+    .expect("boot");
+
+    assert!(hub.slack_settings_url_starts_oauth("oauth"));
+    let pkce = hub.begin_slack_oauth_pkce("client-abc", "http://127.0.0.1:9/callback");
+    let url = pkce.authorize_url();
+    assert!(url.contains("code_challenge="));
+    assert!(url.contains("code_challenge_method=S256"));
+    assert!(url.contains("client_id=client-abc"));
+}
+
+#[test]
+fn slack_settings_paste_without_oauth_uses_token_path() {
+    use xbabel_store::{InMemorySecretStore, load_config};
+
+    let dir = tempfile::tempdir().expect("dir");
+    let cfg_path = dir.path().join("config.toml");
+    let store = SqliteHubStore::open_in_memory().expect("store");
+    let mut hub = HubController::boot_with_secrets(
+        HubConfig::default(),
+        Some(cfg_path.clone()),
+        Box::new(store),
+        Box::new(InMemorySecretStore::default()),
+    )
+    .expect("boot");
+    assert!(!hub.slack_settings_url_starts_oauth(""));
+    assert!(!hub.slack_settings_url_starts_oauth("T01234567"));
+
+    let api_base = serve_slack_auth_test(
+        r#"{"ok":true,"team":"Example Team","team_id":"T0AUTHTEST","user_id":"U0AUTHUSER"}"#,
+    );
+    hub.set_slack_api_base(&api_base);
+    hub.paste_slack_user_token("", "xoxp-paste-without-oauth", ContextKind::Personal)
+        .expect("paste");
+
+    let reloaded = load_config(&cfg_path).expect("reload");
+    assert_eq!(reloaded.slack_accounts.len(), 1);
+    assert_eq!(reloaded.slack_accounts[0].team_id, "T0AUTHTEST");
+    assert_eq!(reloaded.slack_accounts[0].user_id, "U0AUTHUSER");
+}
