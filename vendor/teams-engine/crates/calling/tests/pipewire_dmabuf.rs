@@ -157,6 +157,10 @@ struct PwLoader {
     pw_stream_trigger_process: unsafe extern "C" fn(*mut c_void) -> c_int,
 }
 
+// The handle is an immutable `dlopen` result; PipeWire callbacks share the loader across threads.
+unsafe impl Send for PwLoader {}
+unsafe impl Sync for PwLoader {}
+
 unsafe fn load_sym<T>(handle: *mut c_void, name: &[u8]) -> Option<T> {
     let sym = unsafe { libc::dlsym(handle, name.as_ptr() as *const c_char) };
     if sym.is_null() {
@@ -170,7 +174,7 @@ impl PwLoader {
     fn open() -> Option<Self> {
         unsafe {
             let handle = libc::dlopen(
-                b"libpipewire-0.3.so.0\0".as_ptr() as *const c_char,
+                c"libpipewire-0.3.so.0".as_ptr(),
                 libc::RTLD_LAZY | libc::RTLD_LOCAL,
             );
             if handle.is_null() {
@@ -233,7 +237,7 @@ impl PodBuf {
     }
 
     fn align8(&mut self) {
-        while self.data.len() % 8 != 0 {
+        while !self.data.len().is_multiple_of(8) {
             self.data.push(0);
         }
     }
@@ -535,7 +539,7 @@ impl Drop for PrivatePipeWire {
 fn create_bgrx_memfd(width: u32, height: u32, b: u8, g: u8, r: u8) -> i32 {
     let stride = width * 4;
     let mut raw = vec![0u8; (stride * height) as usize];
-    for px in raw.chunks_exact_mut(4) {
+    for px in raw.as_chunks_mut::<4>().0 {
         px[0] = b;
         px[1] = g;
         px[2] = r;
@@ -1024,11 +1028,11 @@ fn pipewire_dmabuf_stream_live_negotiation_and_fallback() {
             if producer.state.streaming.load(Ordering::SeqCst) {
                 producer.trigger_frame();
             }
-            if let Ok(buf) = frame_rx.recv_timeout(Duration::from_millis(40)) {
-                if buf.buffer_type() == VideoFrameBufferType::I420 {
-                    received_i420 = Some(buf);
-                    break;
-                }
+            if let Ok(buf) = frame_rx.recv_timeout(Duration::from_millis(40))
+                && buf.buffer_type() == VideoFrameBufferType::I420
+            {
+                received_i420 = Some(buf);
+                break;
             }
         }
         consumer.pin_mut().stop();

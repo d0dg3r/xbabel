@@ -179,6 +179,13 @@ impl session::Transport for ScriptedOrgTab {
                         .lock()
                         .expect("expressions")
                         .push(expression.to_owned());
+                    if expression.contains("regionGtms") {
+                        command.respond(Ok(json!({"result": {"value": {
+                            "status": 0,
+                            "commercialOrigin": false
+                        }}})));
+                        continue;
+                    }
                     match answers.lock().expect("answers").pop_front() {
                         Some(value) => command.respond(Ok(json!({"result": {"value": value}}))),
                         None => command.respond(Ok(json!({}))),

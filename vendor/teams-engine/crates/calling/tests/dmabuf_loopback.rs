@@ -94,10 +94,7 @@ unsafe fn load_sym<T>(handle: *mut c_void, name: &[u8]) -> Option<T> {
 impl GbmLoader {
     fn open() -> Option<Self> {
         unsafe {
-            let handle = libc::dlopen(
-                b"libgbm.so.1\0".as_ptr() as *const c_char,
-                libc::RTLD_LAZY | libc::RTLD_LOCAL,
-            );
+            let handle = libc::dlopen(c"libgbm.so.1".as_ptr(), libc::RTLD_LAZY | libc::RTLD_LOCAL);
             if handle.is_null() {
                 return None;
             }

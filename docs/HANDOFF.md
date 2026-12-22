@@ -82,7 +82,7 @@ Status of findings from the two-axis review (`Standards` + `Spec`):
 
 ## Daily upstream wave paused (22.12.2026)
 
-Take branch `feat/teams-engine-daily-sync-take` from `origin/main` `30a4643e4`. Engine takes and adapts landed through `6e67cdb0`. **Hub** and Jitsi mic APIs follow `4e31a9d6`. Cursor stays at the previous value until remaining decided coverage allows. The upstream application shell stays out of tree.
+Take branch `feat/teams-engine-daily-sync-take` from `origin/main` `30a4643e4`. Engine takes and adapts landed through `6e67cdb0`. **Hub** and Jitsi mic APIs follow `4e31a9d6`. Live Org attach fakes answer `regionGtms` discovery without consuming the canned conversation page. Cursor stays at the previous value until remaining decided coverage allows. The upstream application shell stays out of tree. The primary checkout stays dirty and is not the merge target. `origin/main` moved on with `public-readme`; a local merge needs that tip. Workspace version stays `0.1.0` (`v0.1.0` is already tagged). A new GitHub Arch package needs a version bump, tag, and push.
 
 Resume in inventory order after `6e67cdb0`:
 
@@ -116,5 +116,8 @@ Lockfile: `72974cdc`
 Also still open:
 - Daily-sync scripts, ADR-0038, skill, timer, and `UPSTREAM_CURSOR` live uncommitted on the primary checkout, not on this take branch
 - Spec and tickets for the **Hub** ports, then TDD
-- Quality gate, review, draft PR; merge of the remaining wave stays a separate step
+- Review and draft PR of this take wave
+- Push of a merged `main` and a tagged GitHub release
+- Public cutover stays owner-gated
 - Do not advance `UPSTREAM_CURSOR` to tip until decided coverage allows
+- Follow-up **Hub** work named in the ledger: live-meeting banner, meeting-switch chrome, Graph team-list fallback, Presence In a call, last-active / OffWork, personal Favorites paint, card images, task dialogs, document shares, personal sign-in chrome, org-list drop of a removed guest, regional presence host
