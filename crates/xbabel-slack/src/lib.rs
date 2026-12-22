@@ -215,6 +215,7 @@ pub struct FakeSlackChatProvider {
     pub sent: Vec<(String, String)>,
     pub send_error: Option<ProviderError>,
     pub list_error: Option<ProviderError>,
+    pub mark_read_error: Option<ProviderError>,
 }
 
 impl FakeSlackChatProvider {
@@ -227,6 +228,7 @@ impl FakeSlackChatProvider {
             sent: Vec::new(),
             send_error: None,
             list_error: None,
+            mark_read_error: None,
         }
     }
 }
@@ -268,6 +270,9 @@ impl ChatProvider for FakeSlackChatProvider {
     }
 
     fn mark_read(&mut self, conversation_id: &str) -> Result<(), ProviderError> {
+        if let Some(err) = &self.mark_read_error {
+            return Err(ProviderError::new(err.message.clone()));
+        }
         if let Some(conv) = self
             .conversations
             .iter_mut()
@@ -844,6 +849,12 @@ impl ChatProvider for SlackHttpChatProvider {
             ts: String,
             #[serde(default)]
             text: String,
+            #[serde(default)]
+            user: Option<String>,
+            #[serde(default)]
+            username: Option<String>,
+            #[serde(default)]
+            files: Vec<serde_json::Value>,
         }
         let hist: HistResp = self.get_json(
             "conversations.history",
@@ -865,21 +876,52 @@ impl ChatProvider for SlackHttpChatProvider {
                 .newest_read
                 .insert(conversation_id.to_string(), secs);
         }
+        let signed_in = if hist
+            .messages
+            .iter()
+            .any(|message| message.user.as_deref().is_some_and(|id| !id.is_empty()))
+        {
+            self.signed_in_user().ok()
+        } else {
+            None
+        };
         Ok(hist
             .messages
             .into_iter()
             .rev()
             .map(|m| {
-                let split = split_message_code_blocks(&m.text);
+                let text = if m.text.is_empty() && !m.files.is_empty() {
+                    SLACK_FILE_LATEST_LINE.to_string()
+                } else {
+                    m.text
+                };
+                let split = split_message_code_blocks(&text);
+                let sender_name = if let Some(user) = m.user.as_deref().filter(|id| !id.is_empty())
+                {
+                    Some(self.participant_name(user))
+                } else {
+                    Some(
+                        m.username
+                            .as_deref()
+                            .map(str::trim)
+                            .filter(|name| !name.is_empty())
+                            .unwrap_or("Bot")
+                            .to_string(),
+                    )
+                };
+                let from_self = m
+                    .user
+                    .as_deref()
+                    .is_some_and(|user| signed_in.as_deref() == Some(user));
                 ChatLine {
                     id: m.ts,
                     body: split.text,
                     parts: split.code_blocks,
                     edited: false,
                     deleted: false,
-                    from_self: false,
-                    sender_id: None,
-                    sender_name: None,
+                    from_self,
+                    sender_id: m.user,
+                    sender_name,
                 }
             })
             .collect())

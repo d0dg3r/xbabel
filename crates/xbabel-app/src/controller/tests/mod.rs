@@ -867,6 +867,7 @@ mod slack;
 mod slack_boot;
 mod slack_duplicate;
 mod slack_membership;
+mod slack_open;
 mod slack_reauth;
 mod slack_sentences;
 mod slack_unread;

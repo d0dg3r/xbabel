@@ -255,10 +255,22 @@ impl HubController {
         let is_direct = self
             .conversation_for(&open.conversation_id)
             .is_some_and(|chat| chat.kind == ConversationKind::Direct);
+        let file_label = self.chats_file_label();
+        let lines: Vec<ChatLine> = open
+            .lines
+            .iter()
+            .map(|line| {
+                let mut shown = line.clone();
+                if shown.body == xbabel_slack::SLACK_FILE_LATEST_LINE {
+                    shown.body = file_label.to_string();
+                }
+                shown
+            })
+            .collect();
         Some(stream::Stream::assemble(
             &open.conversation_id,
             &title,
-            &open.lines,
+            &lines,
             &peer,
             (self.chats_own_sender_label(), &own),
             self.resolve_open_stream_header_image(&open.conversation_id),
@@ -968,8 +980,8 @@ impl HubController {
         self.selected_conversation_account = account_id;
         self.selected_conversation_id = Some(conversation_id.to_string());
         match self.open_conversation_unread(conversation_id) {
-            Ok(()) => {
-                self.chat_error = None;
+            Ok(mark_error) => {
+                self.chat_error = mark_error;
                 Ok(())
             }
             Err(err) => {
@@ -998,13 +1010,16 @@ impl HubController {
             })
     }
 
-    fn open_conversation_unread(&mut self, conversation_id: &str) -> Result<(), ProviderError> {
+    fn open_conversation_unread(
+        &mut self,
+        conversation_id: &str,
+    ) -> Result<Option<String>, ProviderError> {
         let Some(chat) = self.conversation_for(conversation_id).cloned() else {
             return Err(ProviderError::new(self.settings_conversation_missing()));
         };
         if chat.account_id == jitsi_hub_account_id() {
             self.open_jitsi_meeting_chat(&chat.id);
-            return Ok(());
+            return Ok(None);
         }
         // Conversations stay readable beside an active Call (ADR-0018).
         if !matches!(
@@ -1016,6 +1031,7 @@ impl HubController {
             ));
         }
         let missing_provider = self.settings_chat_provider_missing();
+        let slack = self.provider_of_account(&chat.account_id) == ProviderKind::Slack;
         let Some(provider) = self
             .chat_providers
             .iter_mut()
@@ -1029,19 +1045,25 @@ impl HubController {
                 upsert_chat_line(&mut lines, line.clone());
             }
         }
-        if let Err(err) = provider.mark_read(conversation_id)
+        let mark = provider.mark_read(conversation_id);
+        if let Err(err) = &mark
             && !err.is_gated()
+            && !slack
         {
-            return Err(err);
+            return Err(err.clone());
         }
+        let mark_failed = mark.as_ref().err().is_some_and(|err| !err.is_gated());
         let mut stored = chat.clone();
-        stored.unread_count = 0;
+        if !mark_failed {
+            stored.unread_count = 0;
+        }
         // Noted once `provider` is no longer borrowed, below.
         let written = self.store.upsert_conversation(&stored);
-        if let Some(item) = self
-            .cached_conversations
-            .iter_mut()
-            .find(|item| item.id == conversation_id && item.account_id == chat.account_id)
+        if !mark_failed
+            && let Some(item) = self
+                .cached_conversations
+                .iter_mut()
+                .find(|item| item.id == conversation_id && item.account_id == chat.account_id)
         {
             item.unread_count = 0;
         }
@@ -1058,6 +1080,9 @@ impl HubController {
         self.note_store_write("upsert_conversation", written);
         self.remember_open_row();
         self.request_open_thread_media();
-        Ok(())
+        Ok(mark
+            .err()
+            .filter(|err| !err.is_gated())
+            .map(|err| err.message))
     }
 }
