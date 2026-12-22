@@ -50,6 +50,22 @@ fn boot_restored_slack_hub(token: &str) -> (HubController, AccountId) {
     (hub, account_id)
 }
 
+fn finish_slack_boot_probes(hub: &mut HubController) {
+    let deadline = std::time::Instant::now() + std::time::Duration::from_secs(5);
+    loop {
+        hub.take_slack_boot_probes();
+        if hub.shown_status_error().as_deref()
+            == Some("Slack-Session ist offline. Melde dich in den Einstellungen neu an.")
+        {
+            return;
+        }
+        if std::time::Instant::now() > deadline {
+            panic!("Slack boot probe did not finish");
+        }
+        std::thread::sleep(std::time::Duration::from_millis(10));
+    }
+}
+
 fn serve_slack_auth_test_loop(body: &str) -> String {
     use std::io::{Read, Write};
     use std::net::TcpListener;
@@ -99,6 +115,7 @@ fn boot_restore_of_slack_auth_test_without_user_id_keeps_account_offline_with_re
     .expect("add");
     hub.restore_persisted_slack_accounts()
         .expect("boot restore");
+    finish_slack_boot_probes(&mut hub);
     let account_id = hub.config().slack_accounts[0].account_id.clone();
 
     assert_eq!(hub.config().slack_accounts.len(), 1);
@@ -138,6 +155,7 @@ fn boot_restore_of_slack_auth_test_without_user_id_keeps_reconnect_sentence_afte
     .expect("add");
     hub.restore_persisted_slack_accounts()
         .expect("boot restore");
+    finish_slack_boot_probes(&mut hub);
     hub.refresh_live_inbox();
     let account_id = hub.config().slack_accounts[0].account_id.clone();
 
@@ -183,4 +201,58 @@ fn boot_restore_of_slack_xapp_secret_keeps_reconnect_sentence_after_inbox_refres
         hub.shown_status_error().as_deref(),
         Some("Slack-Session ist offline. Melde dich in den Einstellungen neu an.")
     );
+}
+
+#[test]
+fn boot_restore_of_slack_returns_before_auth_test_finishes() {
+    use std::io::{Read, Write};
+    use std::net::TcpListener;
+    use std::thread;
+    use std::time::{Duration, Instant};
+    use xbabel_store::InMemorySecretStore;
+
+    let listener = TcpListener::bind("127.0.0.1:0").expect("bind");
+    let port = listener.local_addr().unwrap().port();
+    thread::spawn(move || {
+        for stream in listener.incoming() {
+            let Ok(mut stream) = stream else { continue };
+            let mut buf = [0u8; 8192];
+            let _ = stream.read(&mut buf);
+            thread::sleep(Duration::from_millis(1500));
+            let payload = r#"{"ok":true,"team":"Example Team","team_id":"T0AUTHTEST"}"#;
+            let resp = format!(
+                "HTTP/1.1 200 OK\r\nContent-Type: application/json\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{payload}",
+                payload.len()
+            );
+            let _ = stream.write_all(resp.as_bytes());
+        }
+    });
+
+    let store = SqliteHubStore::open_in_memory().expect("store");
+    let mut hub = HubController::boot_with_secrets(
+        HubConfig::default(),
+        None,
+        Box::new(store),
+        Box::new(InMemorySecretStore::default()),
+    )
+    .expect("boot");
+    hub.set_slack_api_base(&format!("http://127.0.0.1:{port}"));
+    hub.add_slack_account(
+        "Homelab Slack",
+        "T0AUTHTEST",
+        "Example Team",
+        "U0ABCDEF",
+        "xoxp-classic-user",
+        ContextKind::Work,
+    )
+    .expect("add");
+
+    let started = Instant::now();
+    hub.restore_persisted_slack_accounts()
+        .expect("boot restore");
+    assert!(
+        started.elapsed() < Duration::from_millis(800),
+        "boot restore must not wait on auth.test"
+    );
+    assert_eq!(hub.config().slack_accounts.len(), 1);
 }

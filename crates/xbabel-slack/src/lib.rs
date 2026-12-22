@@ -2,6 +2,7 @@
 
 mod inbox_enrichment;
 mod latest_page;
+mod open_mark;
 
 use base64::Engine as _;
 use base64::engine::general_purpose::URL_SAFE_NO_PAD;
@@ -217,6 +218,8 @@ pub struct FakeSlackChatProvider {
     pub send_error: Option<ProviderError>,
     pub list_error: Option<ProviderError>,
     pub mark_read_error: Option<ProviderError>,
+    background_open: Mutex<Option<xbabel_core::BackgroundConversationOpen>>,
+    background_send: Mutex<Option<Result<(), ProviderError>>>,
 }
 
 impl FakeSlackChatProvider {
@@ -230,6 +233,8 @@ impl FakeSlackChatProvider {
             send_error: None,
             list_error: None,
             mark_read_error: None,
+            background_open: Mutex::new(None),
+            background_send: Mutex::new(None),
         }
     }
 }
@@ -283,6 +288,46 @@ impl ChatProvider for FakeSlackChatProvider {
         }
         Ok(())
     }
+
+    fn begin_background_open(&self, conversation_id: &str) -> bool {
+        let lines = Ok(self
+            .messages
+            .get(conversation_id)
+            .cloned()
+            .unwrap_or_default());
+        let marked = if let Some(err) = &self.mark_read_error {
+            Err(ProviderError::new(err.message.clone()))
+        } else {
+            Ok(())
+        };
+        if let Ok(mut slot) = self.background_open.lock() {
+            *slot = Some((conversation_id.to_string(), lines, marked));
+        }
+        true
+    }
+
+    fn take_background_open(&self) -> Option<xbabel_core::BackgroundConversationOpen> {
+        self.background_open.lock().ok()?.take()
+    }
+
+    fn begin_background_send(&self, conversation_id: &str, text: &str) -> bool {
+        let sent = if let Some(err) = &self.send_error {
+            Err(ProviderError::new(err.message.clone()))
+        } else if self.health != SessionHealth::Connected {
+            Err(ProviderError::new("Slack Session offline"))
+        } else {
+            let _ = (conversation_id, text);
+            Ok(())
+        };
+        if let Ok(mut slot) = self.background_send.lock() {
+            *slot = Some(sent);
+        }
+        true
+    }
+
+    fn take_background_send(&self) -> Option<Result<(), ProviderError>> {
+        self.background_send.lock().ok()?.take()
+    }
 }
 
 /// Live Slack Web API `ChatProvider` (Spike F). `api_base` is injectable for mock HTTP in CI.
@@ -303,6 +348,8 @@ pub struct SlackHttpChatProvider {
     inbox_enrichment: Arc<Mutex<inbox_enrichment::InboxEnrichment>>,
     now_epoch_secs: Arc<Mutex<Option<i64>>>,
     background_latest: Arc<latest_page::BackgroundLatest>,
+    background_open: Arc<open_mark::BackgroundOpen>,
+    background_send: Arc<open_mark::BackgroundSend>,
 }
 
 struct BackgroundInbox {
@@ -389,6 +436,8 @@ impl SlackHttpChatProvider {
             inbox_enrichment: Arc::new(Mutex::new(inbox_enrichment::InboxEnrichment::default())),
             now_epoch_secs: Arc::new(Mutex::new(None)),
             background_latest: Arc::new(latest_page::BackgroundLatest::new()),
+            background_open: Arc::new(open_mark::BackgroundOpen::new()),
+            background_send: Arc::new(open_mark::BackgroundSend::new()),
         }
     }
 
@@ -403,21 +452,25 @@ impl SlackHttpChatProvider {
     pub fn auth_identity(&self) -> Result<SlackAuthIdentity, ProviderError> {
         let body: AuthTest = self.get_json("auth.test", &[])?;
         if !body.ok {
-            return Err(ProviderError::new("auth.test failed"));
+            return Err(ProviderError::new(
+                body.error
+                    .filter(|code| !code.is_empty())
+                    .unwrap_or_else(|| "not_allowed_token_type".into()),
+            ));
         }
         let user_id = body
             .user_id
             .as_deref()
             .map(str::trim)
             .filter(|id| !id.is_empty())
-            .ok_or_else(|| ProviderError::new("auth.test missing user id"))?
+            .ok_or_else(|| ProviderError::new("Slack Session needs reconnect"))?
             .to_string();
         let team_id = body
             .team_id
             .as_deref()
             .map(str::trim)
             .filter(|id| !id.is_empty())
-            .ok_or_else(|| ProviderError::new("auth.test missing team id"))?
+            .ok_or_else(|| ProviderError::new("Slack Session needs reconnect"))?
             .to_string();
         let team_name = body
             .team
@@ -696,6 +749,8 @@ pub struct SlackAuthIdentity {
 struct AuthTest {
     ok: bool,
     #[serde(default)]
+    error: Option<String>,
+    #[serde(default)]
     user_id: Option<String>,
     #[serde(default)]
     team_id: Option<String>,
@@ -964,20 +1019,7 @@ impl ChatProvider for SlackHttpChatProvider {
         if self.background_inbox.running.swap(true, Ordering::AcqRel) {
             return true;
         }
-        let worker = SlackHttpChatProvider {
-            account_id: self.account_id.clone(),
-            token: self.token.clone(),
-            api_base: self.api_base.clone(),
-            context: self.context,
-            client: self.client.clone(),
-            activity: Arc::clone(&self.activity),
-            user_names: Arc::clone(&self.user_names),
-            signed_in_user_id: Arc::clone(&self.signed_in_user_id),
-            background_inbox: Arc::clone(&self.background_inbox),
-            inbox_enrichment: Arc::clone(&self.inbox_enrichment),
-            now_epoch_secs: Arc::clone(&self.now_epoch_secs),
-            background_latest: Arc::clone(&self.background_latest),
-        };
+        let worker = self.worker_clone();
         let background = Arc::clone(&self.background_inbox);
         std::thread::spawn(move || {
             match worker.list_conversations() {
@@ -1039,5 +1081,21 @@ impl ChatProvider for SlackHttpChatProvider {
         &self,
     ) -> Option<(String, Result<Vec<ChatLine>, ProviderError>)> {
         self.take_latest_page_refresh()
+    }
+
+    fn begin_background_open(&self, conversation_id: &str) -> bool {
+        self.begin_open_mark(conversation_id)
+    }
+
+    fn take_background_open(&self) -> Option<xbabel_core::BackgroundConversationOpen> {
+        self.take_open_mark()
+    }
+
+    fn begin_background_send(&self, conversation_id: &str, text: &str) -> bool {
+        self.begin_send_text(conversation_id, text)
+    }
+
+    fn take_background_send(&self) -> Option<Result<(), ProviderError>> {
+        self.take_send_text()
     }
 }

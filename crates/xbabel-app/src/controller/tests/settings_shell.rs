@@ -379,9 +379,10 @@ fn slack_onboarding_shell_uses_hub_oauth_and_token_paste_paths() {
 
 #[test]
 fn slack_onboarding_paste_probes_auth_test_in_the_background() {
+    assert!(calls(ONBOARDING, "self.hub.begin_slack_user_token_paste("));
     assert!(calls(
-        ONBOARDING,
-        "background_executor() .spawn(async move { hub_probe.auth_identity()"
+        include_str!("../../hub_tick.rs"),
+        "self.hub.take_slack_user_token_paste()"
     ));
 }
 

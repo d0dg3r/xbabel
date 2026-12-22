@@ -766,6 +766,7 @@ impl HubController {
     }
 
     fn refresh_inbox(&mut self, local_hour: u8, start_background: bool) -> bool {
+        self.last_stream_local_hour = Some(local_hour);
         let presence_rejection = self
             .chat_error
             .clone()
@@ -789,7 +790,18 @@ impl HubController {
                     .observed_health
                     .get(&account_id)
                     .copied()
-                    .unwrap_or_else(|| provider.session_health());
+                    .unwrap_or_else(|| {
+                        if self
+                            .config
+                            .slack_accounts
+                            .iter()
+                            .any(|account| account.account_id == account_id)
+                        {
+                            SessionHealth::Connected
+                        } else {
+                            provider.session_health()
+                        }
+                    });
                 let from_page_one =
                     health == SessionHealth::Connected && provider.has_conversation_list();
                 let finished = provider.take_background_inbox_refresh();
@@ -1032,6 +1044,15 @@ impl HubController {
         }
         let missing_provider = self.settings_chat_provider_missing();
         let slack = self.provider_of_account(&chat.account_id) == ProviderKind::Slack;
+        if slack
+            && self
+                .chat_providers
+                .iter()
+                .find(|provider| provider.account_id() == &chat.account_id)
+                .is_some_and(|provider| provider.begin_background_open(conversation_id))
+        {
+            return self.begin_slack_conversation_open(chat);
+        }
         let Some(provider) = self
             .chat_providers
             .iter_mut()

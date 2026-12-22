@@ -22,9 +22,9 @@ pub use browser::{
 };
 pub use contracts::{
     AddressBookProvider, AddressBookWrite, ArchiveWalk, ArchiveWalkReach,
-    CONVERSATION_ARCHIVE_PAGE_CAP, CalendarProvider, CallAudioTap, CallProvider, ChatProvider,
-    EventCache, MailProvider, PersonMailCache, PresenceProvider, ProviderError, ProviderErrorKind,
-    ProviderPhotoFetcher, ProviderPhotoKind,
+    BackgroundConversationOpen, CONVERSATION_ARCHIVE_PAGE_CAP, CalendarProvider, CallAudioTap,
+    CallProvider, ChatProvider, EventCache, MailProvider, PersonMailCache, PresenceProvider,
+    ProviderError, ProviderErrorKind, ProviderPhotoFetcher, ProviderPhotoKind,
 };
 pub use domain::{
     AccountId, AddressBookSourceConfig, AddressBookSourceKind, AudioDevice, CalendarSourceConfig,

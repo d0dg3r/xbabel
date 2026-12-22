@@ -87,6 +87,20 @@ fn open_slack_hub_with_history(history: Arc<Mutex<String>>) -> HubController {
     hub.refresh_live_inbox();
     hub.set_section(HubSection::Chats);
     hub.open_conversation("D1").expect("open");
+    let deadline = Instant::now() + Duration::from_secs(5);
+    loop {
+        hub.refresh_stream(12);
+        if hub
+            .open_thread()
+            .is_some_and(|thread| !thread.lines.is_empty())
+        {
+            break;
+        }
+        if Instant::now() > deadline {
+            panic!("Slack open did not apply on a later tick");
+        }
+        std::thread::sleep(Duration::from_millis(10));
+    }
     hub
 }
 
@@ -176,6 +190,20 @@ fn the_one_second_tick_does_not_call_slack_history_on_the_caller() {
     hub.refresh_live_inbox();
     hub.set_section(HubSection::Chats);
     hub.open_conversation("D1").expect("open");
+    let deadline = Instant::now() + Duration::from_secs(5);
+    loop {
+        hub.refresh_stream(12);
+        if hub
+            .open_thread()
+            .is_some_and(|thread| !thread.lines.is_empty())
+        {
+            break;
+        }
+        if Instant::now() > deadline {
+            panic!("Slack open did not apply on a later tick");
+        }
+        std::thread::sleep(Duration::from_millis(10));
+    }
     let after_open = state.history_requests.load(Ordering::SeqCst);
     state.delay.store(true, Ordering::SeqCst);
 
@@ -236,6 +264,7 @@ fn an_open_slack_conversation_does_not_offer_load_older_messages() {
     hub.attach_chat_provider(Box::new(slack));
     hub.refresh_live_inbox();
     hub.open_conversation("D001").expect("open");
+    hub.refresh_stream(12);
 
     assert_eq!(hub.older_messages_label(), None);
 }

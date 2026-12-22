@@ -535,3 +535,47 @@ fn leftover_conversation_keeps_cached_preview_when_slack_rate_limits() {
     assert_eq!(old.latest_line, "cached line");
     assert_eq!(old.unread_count, 2);
 }
+
+#[test]
+fn enrichment_remainder_waits_until_the_next_minute() {
+    let server = mock_slack(|request| {
+        if request.contains("/auth.test") {
+            auth_ok()
+        } else if request.contains("/users.conversations") {
+            r#"{"ok":true,"channels":[
+              {"id":"DOLD","name":"old","is_im":true,"is_mpim":false,"is_private":true,"user":"UOLD","updated":1500000000000},
+              {"id":"DMID","name":"mid","is_im":true,"is_mpim":false,"is_private":true,"user":"UMID","updated":1600000000000},
+              {"id":"DNEW","name":"new","is_im":true,"is_mpim":false,"is_private":true,"user":"UNEW","updated":1700000000000}
+            ],"response_metadata":{"next_cursor":""}}"#
+                .into()
+        } else if request.contains("/users.list") {
+            users_list_empty()
+        } else if request.contains("/conversations.info") && request.contains("channel=DNEW") {
+            r#"{"ok":true,"channel":{"id":"DNEW","unread_count_display":1,"latest":{"ts":"1700000001.000100","text":"new line","user":"UNEW"}}}"#
+                .into()
+        } else if request.contains("/conversations.info") && request.contains("channel=DMID") {
+            r#"{"ok":true,"channel":{"id":"DMID","unread_count_display":1,"latest":{"ts":"1600000001.000100","text":"mid line","user":"UMID"}}}"#
+                .into()
+        } else if request.contains("/conversations.info") && request.contains("channel=DOLD") {
+            r#"{"ok":true,"channel":{"id":"DOLD","unread_count_display":2,"latest":{"ts":"1500000001.000100","text":"old line","user":"UOLD"}}}"#
+                .into()
+        } else {
+            r#"{"ok":false,"error":"unknown_method"}"#.into()
+        }
+    });
+    let provider = provider(&server);
+    provider.set_now_epoch_secs(1_700_000_000);
+
+    let first = last_background_list(&provider);
+    let newest = first.iter().find(|chat| chat.id == "DNEW").expect("new");
+    let oldest = first.iter().find(|chat| chat.id == "DOLD").expect("old");
+    assert_eq!(newest.latest_line, "new line");
+    assert_eq!(oldest.latest_line, "");
+    assert_eq!(oldest.unread_count, 0);
+
+    provider.set_now_epoch_secs(1_700_000_061);
+    let later = last_background_list(&provider);
+    let oldest = later.iter().find(|chat| chat.id == "DOLD").expect("old");
+    assert_eq!(oldest.latest_line, "old line");
+    assert_eq!(oldest.unread_count, 2);
+}

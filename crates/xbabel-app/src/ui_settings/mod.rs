@@ -13,7 +13,6 @@ pub(crate) use invitation_calendar::SmtpHostField;
 pub(crate) use news_feeds::NewsFeedsUiState;
 
 use super::*;
-use xbabel_slack::SlackHttpChatProvider;
 use xbabel_store::CalendarSourceConfig;
 
 fn onboarding_kind_from_mode(mode: OnboardingMode) -> OnboardingProviderKind {

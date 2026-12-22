@@ -515,60 +515,21 @@ impl XbabelHubView {
                 ));
                 return;
             }
-            let token = password.clone();
-            let display = name.clone();
-            let context = self.onboarding_context;
-            let hub_probe = SlackHttpChatProvider::with_context(
-                AccountId("slack-probe".into()),
-                token.clone(),
-                self.hub.slack_api_base().to_string(),
-                context,
-            );
-            cx.spawn(async move |this, cx| {
-                let result = cx
-                    .background_executor()
-                    .spawn(async move { hub_probe.auth_identity().map_err(|err| err.message) })
-                    .await;
-                let _ = this.update(cx, |this, cx| {
-                    match result {
-                        Ok(identity) => {
-                            match this.hub.add_slack_account(
-                                &display,
-                                &identity.team_id,
-                                &identity.team_name,
-                                &identity.user_id,
-                                &token,
-                                context,
-                            ) {
-                                Ok(_) => {
-                                    let label = if display.is_empty() {
-                                        identity.team_name.clone()
-                                    } else {
-                                        display.clone()
-                                    };
-                                    this.onboarding_status = Some(onboarding_notice(
-                                        this.hub.settings_slack_connected(&label),
-                                        false,
-                                    ));
-                                    this.trigger_sync(cx);
-                                }
-                                Err(err) => {
-                                    this.onboarding_status = Some(onboarding_notice(
-                                        this.hub.visible_failure(&err.to_string()),
-                                        true,
-                                    ))
-                                }
-                            }
-                        }
-                        Err(err) => {
-                            this.onboarding_status =
-                                Some(onboarding_notice(this.hub.visible_failure(&err), true))
-                        }
-                    }
-                    cx.notify();
-                });
-            })
-            .detach();
+            match self
+                .hub
+                .begin_slack_user_token_paste(&name, &password, self.onboarding_context)
+            {
+                Ok(()) => {
+                    self.onboarding_status =
+                        Some(onboarding_notice(self.hub.settings_browser_slack(), false));
+                }
+                Err(err) => {
+                    self.onboarding_status = Some(onboarding_notice(
+                        self.hub.visible_failure(&err.to_string()),
+                        true,
+                    ));
+                }
+            }
             return;
         }
 

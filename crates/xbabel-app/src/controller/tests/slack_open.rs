@@ -63,6 +63,26 @@ fn attach_live_slack(hub: &mut HubController, account_id: &AccountId, api_base: 
     )));
 }
 
+fn wait_for_slack_open(hub: &mut HubController) {
+    use std::thread;
+    use std::time::{Duration, Instant};
+
+    let deadline = Instant::now() + Duration::from_secs(5);
+    loop {
+        hub.refresh_stream(12);
+        if hub
+            .open_thread()
+            .is_some_and(|thread| !thread.lines.is_empty())
+        {
+            return;
+        }
+        if Instant::now() >= deadline {
+            panic!("Slack open did not apply on a later tick");
+        }
+        thread::sleep(Duration::from_millis(10));
+    }
+}
+
 fn fifty_newest_first() -> String {
     let mut messages = Vec::new();
     for n in (1..=50).rev() {
@@ -71,6 +91,48 @@ fn fifty_newest_first() -> String {
         ));
     }
     format!(r#"{{"ok":true,"messages":[{}]}}"#, messages.join(","))
+}
+
+#[test]
+fn opening_a_slack_conversation_returns_before_history_finishes() {
+    use std::io::{Read, Write};
+    use std::net::TcpListener;
+    use std::thread;
+    use std::time::{Duration, Instant};
+
+    let listener = TcpListener::bind("127.0.0.1:0").expect("bind");
+    let api_base = format!("http://{}", listener.local_addr().expect("addr"));
+    let history = fifty_newest_first();
+    thread::spawn(move || {
+        for stream in listener.incoming() {
+            let Ok(mut stream) = stream else { continue };
+            let mut buf = [0u8; 16384];
+            let read = stream.read(&mut buf).unwrap_or(0);
+            let request = String::from_utf8_lossy(&buf[..read]);
+            if request.contains("/conversations.history") || request.contains("/conversations.mark")
+            {
+                thread::sleep(Duration::from_millis(1500));
+            }
+            let payload = slack_open_payload(&request, &history);
+            let resp = format!(
+                "HTTP/1.1 200 OK\r\nContent-Type: application/json\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{payload}",
+                payload.len()
+            );
+            let _ = stream.write_all(resp.as_bytes());
+        }
+    });
+
+    let (mut hub, slack_account) = boot_slack_hub(ContextKind::Work);
+    attach_live_slack(&mut hub, &slack_account, &api_base);
+    hub.refresh_live_inbox();
+    hub.set_section(HubSection::Chats);
+
+    let started = Instant::now();
+    hub.open_conversation("D1").expect("open begin");
+    assert!(
+        started.elapsed() < Duration::from_millis(800),
+        "opening a Slack Conversation must not wait on history or mark-read"
+    );
 }
 
 #[test]
@@ -83,6 +145,7 @@ fn opening_a_slack_conversation_shows_fifty_lines_oldest_first() {
     hub.set_section(HubSection::Chats);
 
     hub.open_conversation("D1").expect("open");
+    wait_for_slack_open(&mut hub);
 
     let lines = &hub.open_thread().expect("open stream").lines;
     assert_eq!(lines.len(), 50);
@@ -106,6 +169,7 @@ fn opening_a_slack_conversation_shows_the_sender_display_name() {
     hub.set_section(HubSection::Chats);
 
     hub.open_conversation("D1").expect("open");
+    wait_for_slack_open(&mut hub);
 
     let stream = hub.prepared_stream().expect("prepared stream");
     assert_eq!(stream.messages[0].author_label, "Ada");
@@ -127,6 +191,7 @@ fn opening_a_slack_conversation_marks_own_lines_as_du_on_a_german_hub() {
     hub.set_section(HubSection::Chats);
 
     hub.open_conversation("D1").expect("open");
+    wait_for_slack_open(&mut hub);
 
     let stream = hub.prepared_stream().expect("prepared stream");
     assert_eq!(stream.messages[0].author_label, "Du");
@@ -176,6 +241,7 @@ fn slack_mark_read_failure_still_opens_the_stream() {
 
     hub.open_conversation("D001")
         .expect("open despite mark-read failure");
+    wait_for_slack_open(&mut hub);
 
     assert_eq!(
         hub.open_thread().expect("stream").lines[0].body,
@@ -188,6 +254,7 @@ fn slack_mark_read_failure_leaves_unread_unchanged() {
     let (mut hub, _) = slack_hub_whose_mark_read_fails();
 
     let _ = hub.open_conversation("D001");
+    wait_for_slack_open(&mut hub);
 
     assert_eq!(
         hub.visible_conversations()
@@ -204,6 +271,7 @@ fn slack_mark_read_failure_shows_the_slack_sentence() {
     let (mut hub, _) = slack_hub_whose_mark_read_fails();
 
     let _ = hub.open_conversation("D001");
+    wait_for_slack_open(&mut hub);
 
     let shown = hub.shown_status_error().expect("status");
     assert_eq!(
@@ -296,6 +364,7 @@ fn opening_a_slack_conversation_shows_datei_for_a_file_without_text() {
     hub.set_section(HubSection::Chats);
 
     hub.open_conversation("D1").expect("open");
+    wait_for_slack_open(&mut hub);
 
     let stream = hub.prepared_stream().expect("prepared stream");
     assert_eq!(stream.messages[0].body, "Datei");

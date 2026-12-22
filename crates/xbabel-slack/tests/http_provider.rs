@@ -42,6 +42,18 @@ fn http_provider_auth_test_ok_without_user_id_is_offline() {
 }
 
 #[test]
+fn http_provider_auth_identity_keeps_slack_missing_scope_code() {
+    let base = serve_once(r#"{"ok":false,"error":"missing_scope"}"#);
+    let provider =
+        SlackHttpChatProvider::new(AccountId("slack-1".into()), "xoxp-test".into(), base);
+    let err = provider
+        .auth_identity()
+        .expect_err("missing_scope must fail identity");
+    assert_eq!(err.message, "missing_scope");
+    assert_ne!(err.message, "auth.test failed");
+}
+
+#[test]
 fn http_provider_list_keeps_im_and_private_drops_public() {
     use xbabel_core::ConversationKind;
     let base = serve_list_then_users(

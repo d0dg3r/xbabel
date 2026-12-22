@@ -7,6 +7,8 @@ use std::time::{SystemTime, UNIX_EPOCH};
 use xbabel_core::{ConversationKind, ConversationSummary, ProviderError};
 
 const ENRICHMENT_INTERVAL_SECS: i64 = 60;
+/// Conversations enriched in one minute. Remainder waits until the next minute.
+const ENRICHMENT_BUDGET: usize = 2;
 
 #[derive(Debug, Default)]
 pub(super) struct InboxEnrichment {
@@ -14,6 +16,7 @@ pub(super) struct InboxEnrichment {
     preview: HashMap<String, CachedPreview>,
     dropped: std::collections::HashSet<String>,
     enriched_ok: std::collections::HashSet<String>,
+    remainder: Vec<String>,
 }
 
 #[derive(Debug, Clone)]
@@ -209,8 +212,25 @@ impl SlackHttpChatProvider {
             self.listed_updated_secs(&right.id)
                 .cmp(&self.listed_updated_secs(&left.id))
         });
+        let remainder = self
+            .inbox_enrichment
+            .lock()
+            .ok()
+            .map(|state| state.remainder.clone())
+            .unwrap_or_default();
+        let remainder_only = !remainder.is_empty();
         let mut succeeded = std::collections::HashSet::new();
+        let mut leftover = Vec::new();
+        let mut budget = ENRICHMENT_BUDGET;
         for chat in &mut listed {
+            let due = !remainder_only || remainder.iter().any(|id| id == &chat.id);
+            if !due || budget == 0 {
+                self.restore_cached_preview(chat);
+                if due {
+                    leftover.push(chat.id.clone());
+                }
+                continue;
+            }
             let enriched = if chat.kind == ConversationKind::Direct {
                 self.enrich_direct(chat)
             } else if chat.kind == ConversationKind::Group {
@@ -218,14 +238,17 @@ impl SlackHttpChatProvider {
             } else {
                 true
             };
+            budget = budget.saturating_sub(1);
             if enriched {
                 succeeded.insert(chat.id.clone());
             } else {
                 self.restore_cached_preview(chat);
+                leftover.push(chat.id.clone());
             }
         }
         if let Ok(mut state) = self.inbox_enrichment.lock() {
             state.enriched_ok = succeeded;
+            state.remainder = leftover;
         }
         listed
     }

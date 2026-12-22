@@ -351,6 +351,10 @@ pub struct HubController {
     call_chat_history: chats::CallChatHistory,
     /// Minute refresh of the latest fifty lines of the open Slack **Conversation**.
     open_slack_refresh: chats::OpenSlackRefresh,
+    /// Slack open whose history and mark-read run off the caller.
+    slack_conversation_open: chats::SlackConversationOpen,
+    /// Slack send whose `chat.postMessage` runs off the caller.
+    slack_conversation_send: Option<(AccountId, String, String)>,
     /// Last known read receipts per **Conversation**, loaded off the UI side.
     open_read_receipts: chats::OpenReadReceipts,
     /// The **MeetingChat** of the live Jitsi **Call**; in memory only, never stored.
@@ -372,6 +376,8 @@ pub struct HubController {
     presence_choice_round: chats::PresenceChoiceRound,
     /// Local hour captured when the current Call started ringing.
     ringing_local_hour: Option<u8>,
+    /// Local hour of the last stream refresh, reused by Slack paste and reauth.
+    last_stream_local_hour: Option<u8>,
     incoming_offer: Option<(AccountId, xbabel_core::IncomingCallOffer)>,
     live_ports: HashMap<AccountId, u16>,
     observed_health: HashMap<AccountId, SessionHealth>,
@@ -503,6 +509,12 @@ pub struct HubController {
     settings_studio_pane: settings_catalog::SettingsStudioPaneMode,
     /// Slack Web API base. Production stays `https://slack.com/api`; tests point at mock HTTP.
     slack_api_base: String,
+    /// Slack paste whose `auth.test` runs off the caller; take applies identity and add.
+    slack_user_token_paste: Option<settings_slack::SlackUserTokenPaste>,
+    /// Slack reauth whose `auth.test` runs off the caller; take replaces the secret.
+    slack_reauthentication: Option<settings_slack::SlackReauthentication>,
+    /// Boot probes of stored Slack secrets; take applies Offline or Connected.
+    slack_boot_probes: Vec<settings_slack::SlackBootProbe>,
     pending_hub_backup_import: Option<Vec<u8>>,
     /// **Account** whose removal question is armed. Absent means nothing is armed.
     armed_account_removal: Option<AccountId>,
@@ -783,6 +795,8 @@ impl HubController {
             live_conversation_lines: HashMap::new(),
             call_chat_history: chats::CallChatHistory::default(),
             open_slack_refresh: chats::OpenSlackRefresh::default(),
+            slack_conversation_open: chats::SlackConversationOpen::default(),
+            slack_conversation_send: None,
             open_read_receipts: chats::OpenReadReceipts::default(),
             jitsi_meeting_chat: None,
             jitsi_chat_seq: 0,
@@ -794,6 +808,7 @@ impl HubController {
             presence_choice: None,
             presence_choice_round: chats::PresenceChoiceRound::default(),
             ringing_local_hour: None,
+            last_stream_local_hour: None,
             incoming_offer: None,
             live_ports: HashMap::new(),
             observed_health: HashMap::new(),
@@ -882,6 +897,9 @@ impl HubController {
                 settings_catalog::OnboardingProviderKind::TeamsOrg,
             ),
             slack_api_base: "https://slack.com/api".into(),
+            slack_user_token_paste: None,
+            slack_reauthentication: None,
+            slack_boot_probes: Vec::new(),
             pending_hub_backup_import: None,
             armed_account_removal: None,
             armed_source_removal: None,

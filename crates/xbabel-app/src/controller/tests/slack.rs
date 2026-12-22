@@ -414,6 +414,7 @@ fn slack_open_conversation_loads_latest_page() {
     hub.refresh_live_inbox();
 
     hub.open_conversation("D001").expect("open");
+    hub.refresh_stream(12);
     assert_eq!(hub.open_thread().unwrap().lines[0].body, "hello from slack");
 }
 
@@ -462,6 +463,7 @@ fn slack_open_conversation_marks_read_when_session_up() {
     );
 
     hub.open_conversation("D001").expect("open");
+    hub.refresh_stream(12);
     assert_eq!(
         hub.visible_conversations()
             .iter()
@@ -469,6 +471,135 @@ fn slack_open_conversation_marks_read_when_session_up() {
             .unwrap()
             .unread_count,
         0
+    );
+}
+
+#[test]
+fn slack_refresh_stream_returns_before_auth_test_finishes() {
+    use std::io::{Read, Write};
+    use std::net::TcpListener;
+    use std::thread;
+    use std::time::{Duration, Instant};
+
+    let listener = TcpListener::bind("127.0.0.1:0").expect("bind");
+    let api_base = format!("http://{}", listener.local_addr().expect("addr"));
+    thread::spawn(move || {
+        for stream in listener.incoming() {
+            let Ok(mut stream) = stream else { continue };
+            let mut buf = [0u8; 8192];
+            let read = stream.read(&mut buf).unwrap_or(0);
+            let request = String::from_utf8_lossy(&buf[..read]);
+            if request.contains("/auth.test") {
+                thread::sleep(Duration::from_millis(1500));
+            }
+            let payload = if request.contains("/auth.test") {
+                r#"{"ok":true,"team":"Example","team_id":"T1","user_id":"USELF"}"#
+            } else if request.contains("/users.conversations") {
+                r#"{"ok":true,"channels":[],"response_metadata":{"next_cursor":""}}"#
+            } else if request.contains("/users.list") {
+                r#"{"ok":true,"members":[],"response_metadata":{"next_cursor":""}}"#
+            } else {
+                r#"{"ok":false,"error":"unknown_method"}"#
+            };
+            let resp = format!(
+                "HTTP/1.1 200 OK\r\nContent-Type: application/json\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{payload}",
+                payload.len()
+            );
+            let _ = stream.write_all(resp.as_bytes());
+        }
+    });
+
+    let (mut hub, slack_account) = boot_slack_hub(ContextKind::Work);
+    hub.set_slack_api_base(&api_base);
+    hub.attach_chat_provider(Box::new(xbabel_slack::SlackHttpChatProvider::with_context(
+        slack_account,
+        "xoxp-token".into(),
+        api_base,
+        ContextKind::Work,
+    )));
+
+    let started = Instant::now();
+    let _ = hub.refresh_stream(12);
+    assert!(
+        started.elapsed() < Duration::from_millis(800),
+        "the Slack list tick must not wait on auth.test"
+    );
+}
+
+#[test]
+fn sending_slack_text_returns_before_post_message_finishes() {
+    use std::io::{Read, Write};
+    use std::net::TcpListener;
+    use std::thread;
+    use std::time::{Duration, Instant};
+
+    let listener = TcpListener::bind("127.0.0.1:0").expect("bind");
+    let api_base = format!("http://{}", listener.local_addr().expect("addr"));
+    thread::spawn(move || {
+        for stream in listener.incoming() {
+            let Ok(mut stream) = stream else { continue };
+            let mut buf = [0u8; 16384];
+            let read = stream.read(&mut buf).unwrap_or(0);
+            let request = String::from_utf8_lossy(&buf[..read]);
+            if request.contains("/chat.postMessage") {
+                thread::sleep(Duration::from_millis(1500));
+            }
+            let payload = if request.contains("/auth.test") {
+                r#"{"ok":true,"team":"Example","team_id":"T1","user_id":"USELF"}"#
+            } else if request.contains("/users.conversations") {
+                r#"{"ok":true,"channels":[{"id":"D1","name":"ada","is_im":true,"is_mpim":false,"is_private":true,"user":"UADA","updated":1700000001000}],"response_metadata":{"next_cursor":""}}"#
+            } else if request.contains("/users.list") {
+                r#"{"ok":true,"members":[{"id":"UADA","profile":{"display_name":"Ada"}}],"response_metadata":{"next_cursor":""}}"#
+            } else if request.contains("/conversations.info") {
+                r#"{"ok":true,"channel":{"id":"D1","unread_count_display":0,"latest":{"ts":"1700000002.000100","text":"hi","user":"UADA"}}}"#
+            } else if request.contains("/conversations.history") {
+                r#"{"ok":true,"messages":[{"ts":"1700000002.000100","user":"UADA","text":"hi"}]}"#
+            } else if request.contains("/conversations.mark")
+                || request.contains("/chat.postMessage")
+            {
+                r#"{"ok":true}"#
+            } else {
+                r#"{"ok":false,"error":"unknown_method"}"#
+            };
+            let resp = format!(
+                "HTTP/1.1 200 OK\r\nContent-Type: application/json\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{payload}",
+                payload.len()
+            );
+            let _ = stream.write_all(resp.as_bytes());
+        }
+    });
+
+    let (mut hub, slack_account) = boot_slack_hub(ContextKind::Work);
+    hub.set_slack_api_base(&api_base);
+    hub.attach_chat_provider(Box::new(xbabel_slack::SlackHttpChatProvider::with_context(
+        slack_account,
+        "xoxp-token".into(),
+        api_base,
+        ContextKind::Work,
+    )));
+    hub.refresh_live_inbox();
+    hub.open_conversation("D1").expect("open");
+    let deadline = Instant::now() + Duration::from_secs(5);
+    loop {
+        hub.refresh_stream(12);
+        if hub
+            .open_thread()
+            .is_some_and(|thread| !thread.lines.is_empty())
+        {
+            break;
+        }
+        if Instant::now() > deadline {
+            panic!("Slack open did not apply");
+        }
+        thread::sleep(Duration::from_millis(10));
+    }
+
+    let started = Instant::now();
+    hub.send_conversation_text("D1", "pong")
+        .expect("send begin");
+    assert!(
+        started.elapsed() < Duration::from_millis(800),
+        "sending Slack text must not wait on chat.postMessage"
     );
 }
 
@@ -508,7 +639,9 @@ fn slack_send_text_appends_to_open_conversation() {
     hub.attach_chat_provider(Box::new(slack));
     hub.refresh_live_inbox();
     hub.open_conversation("D001").expect("open");
+    hub.refresh_stream(12);
     hub.send_conversation_text("D001", "pong").expect("send");
+    hub.refresh_stream(12);
     assert_eq!(
         hub.open_thread().unwrap().lines.last().unwrap().body,
         "pong"
@@ -551,6 +684,7 @@ fn slack_send_failure_sets_chat_error_and_keeps_list() {
     hub.attach_chat_provider(Box::new(slack));
     hub.refresh_live_inbox();
     hub.open_conversation("D001").expect("open");
+    hub.refresh_stream(12);
     assert_eq!(hub.visible_conversations().len(), 1);
 
     let mut failing = FakeSlackChatProvider::new(slack_account);
@@ -569,10 +703,9 @@ fn slack_send_failure_sets_chat_error_and_keeps_list() {
     }];
     failing.send_error = Some(ProviderError::new("slack send down"));
     hub.attach_chat_provider(Box::new(failing));
-    let err = hub
-        .send_conversation_text("D001", "again")
-        .expect_err("fail");
-    assert_eq!(err.message, "slack send down");
+    hub.send_conversation_text("D001", "again")
+        .expect("send begins");
+    hub.refresh_stream(12);
     assert_eq!(hub.visible_conversations().len(), 1);
     assert_eq!(hub.chat_error(), Some("slack send down"));
     assert_eq!(hub.open_thread().unwrap().lines.len(), 1);
@@ -622,13 +755,24 @@ fn paste_slack_user_token_stores_identity_from_auth_test() {
     );
     hub.set_slack_api_base(&api_base);
 
-    let slack_id = hub
-        .paste_slack_user_token(
-            "Homelab Slack",
-            "xoxp-paste-user-token-secret",
-            ContextKind::Work,
-        )
-        .expect("paste");
+    hub.begin_slack_user_token_paste(
+        "Homelab Slack",
+        "xoxp-paste-user-token-secret",
+        ContextKind::Work,
+    )
+    .expect("begin paste");
+    let slack_id = {
+        let deadline = std::time::Instant::now() + std::time::Duration::from_secs(5);
+        loop {
+            if let Some(result) = hub.take_slack_user_token_paste() {
+                break result.expect("paste");
+            }
+            if std::time::Instant::now() > deadline {
+                panic!("paste identity did not finish");
+            }
+            std::thread::sleep(std::time::Duration::from_millis(10));
+        }
+    };
 
     let saved = std::fs::read_to_string(&cfg_path).expect("read config");
     assert!(!saved.contains("xoxp-paste-user-token-secret"));
@@ -648,6 +792,124 @@ fn paste_slack_user_token_stores_identity_from_auth_test() {
         hub.has_chat_provider(&account_id),
         "live Slack Provider must attach after paste"
     );
+}
+
+#[test]
+fn successful_slack_paste_starts_background_list_refresh() {
+    use std::io::{Read, Write};
+    use std::net::TcpListener;
+    use std::sync::{Arc, Mutex};
+    use std::thread;
+    use xbabel_store::InMemorySecretStore;
+
+    let listener = TcpListener::bind("127.0.0.1:0").expect("bind");
+    let port = listener.local_addr().unwrap().port();
+    let list_requests = Arc::new(Mutex::new(0u32));
+    let list_slot = Arc::clone(&list_requests);
+    thread::spawn(move || {
+        for stream in listener.incoming() {
+            let Ok(mut stream) = stream else { continue };
+            let mut buf = [0u8; 8192];
+            let read = stream.read(&mut buf).unwrap_or(0);
+            let request = String::from_utf8_lossy(&buf[..read]);
+            let payload = if request.contains("/auth.test") {
+                r#"{"ok":true,"team":"Example Team","team_id":"T0AUTHTEST","user_id":"U0AUTHUSER"}"#
+                    .to_string()
+            } else if request.contains("/users.conversations")
+                || request.contains("/conversations.list")
+            {
+                *list_slot.lock().expect("list") += 1;
+                r#"{"ok":true,"channels":[]}"#.to_string()
+            } else if request.contains("/users.list") {
+                r#"{"ok":true,"members":[]}"#.to_string()
+            } else {
+                r#"{"ok":false,"error":"unknown_method"}"#.to_string()
+            };
+            let resp = format!(
+                "HTTP/1.1 200 OK\r\nContent-Type: application/json\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{payload}",
+                payload.len()
+            );
+            let _ = stream.write_all(resp.as_bytes());
+        }
+    });
+
+    let store = SqliteHubStore::open_in_memory().expect("store");
+    let mut hub = HubController::boot_with_secrets(
+        HubConfig::default(),
+        None,
+        Box::new(store),
+        Box::new(InMemorySecretStore::default()),
+    )
+    .expect("boot");
+    hub.set_slack_api_base(&format!("http://127.0.0.1:{port}"));
+    hub.begin_slack_user_token_paste(
+        "Homelab Slack",
+        "xoxp-paste-user-token-secret",
+        ContextKind::Work,
+    )
+    .expect("begin paste");
+    let deadline = std::time::Instant::now() + std::time::Duration::from_secs(5);
+    loop {
+        if let Some(result) = hub.take_slack_user_token_paste() {
+            result.expect("paste");
+            break;
+        }
+        if std::time::Instant::now() > deadline {
+            panic!("paste identity did not finish");
+        }
+        std::thread::sleep(std::time::Duration::from_millis(10));
+    }
+
+    let deadline = std::time::Instant::now() + std::time::Duration::from_secs(5);
+    while *list_requests.lock().expect("list") == 0 && std::time::Instant::now() < deadline {
+        std::thread::sleep(std::time::Duration::from_millis(10));
+    }
+    assert!(
+        *list_requests.lock().expect("list") > 0,
+        "successful paste must start background Slack list refresh"
+    );
+}
+
+#[test]
+fn slack_paste_missing_scope_shows_the_catalog_sentence() {
+    use xbabel_store::InMemorySecretStore;
+
+    let store = SqliteHubStore::open_in_memory().expect("store");
+    let mut hub = HubController::boot_with_secrets(
+        HubConfig::default(),
+        None,
+        Box::new(store),
+        Box::new(InMemorySecretStore::default()),
+    )
+    .expect("boot");
+    let api_base = serve_slack_auth_test(r#"{"ok":false,"error":"missing_scope"}"#);
+    hub.set_slack_api_base(&api_base);
+    hub.begin_slack_user_token_paste(
+        "Homelab Slack",
+        "xoxp-paste-user-token-secret",
+        ContextKind::Work,
+    )
+    .expect("begin paste");
+    let err = {
+        let deadline = std::time::Instant::now() + std::time::Duration::from_secs(5);
+        loop {
+            if let Some(result) = hub.take_slack_user_token_paste() {
+                break result.expect_err("missing_scope must refuse paste");
+            }
+            if std::time::Instant::now() > deadline {
+                panic!("paste identity did not finish");
+            }
+            std::thread::sleep(std::time::Duration::from_millis(10));
+        }
+    };
+    let shown = hub.visible_failure(&err.message);
+    assert_eq!(
+        shown,
+        "Fehler: Slack fehlen Berechtigungen. Ergänze die Benutzerrechte und melde dich neu an."
+    );
+    assert!(!shown.contains("missing_scope"));
+    assert!(!shown.contains("auth.test failed"));
+    assert!(hub.config().slack_accounts.is_empty());
 }
 
 #[test]
@@ -671,9 +933,10 @@ fn paste_slack_app_level_token_does_not_create_account() {
     hub.set_slack_api_base(&api_base);
 
     let err = hub
-        .paste_slack_user_token("Homelab Slack", "xapp-level-token", ContextKind::Work)
+        .begin_slack_user_token_paste("Homelab Slack", "xapp-level-token", ContextKind::Work)
         .expect_err("app-level token must be refused");
-    assert!(!err.message.is_empty());
+    assert_eq!(err.message, "Slack braucht ein klassisches Benutzer-Token.");
+    assert_ne!(err.message, hub.settings_slack_credentials_required());
     assert!(hub.config().slack_accounts.is_empty());
     let key = slack_secret_key(&AccountId("slack-1".into()), "src-slack-1");
     assert_eq!(hub.secrets().get_secret(&key).expect("get"), None);
@@ -700,9 +963,9 @@ fn paste_slack_bot_token_does_not_create_account() {
     hub.set_slack_api_base(&api_base);
 
     let err = hub
-        .paste_slack_user_token("Homelab Slack", "xoxb-bot-token", ContextKind::Work)
+        .begin_slack_user_token_paste("Homelab Slack", "xoxb-bot-token", ContextKind::Work)
         .expect_err("bot token must be refused");
-    assert!(!err.message.is_empty());
+    assert_eq!(err.message, "Slack braucht ein klassisches Benutzer-Token.");
     assert!(hub.config().slack_accounts.is_empty());
     let key = slack_secret_key(&AccountId("slack-1".into()), "src-slack-1");
     assert_eq!(hub.secrets().get_secret(&key).expect("get"), None);
@@ -729,13 +992,13 @@ fn paste_slack_rotated_token_does_not_create_account() {
     hub.set_slack_api_base(&api_base);
 
     let err = hub
-        .paste_slack_user_token(
+        .begin_slack_user_token_paste(
             "Homelab Slack",
             "xoxe.xoxp-rotated-token",
             ContextKind::Work,
         )
         .expect_err("rotated token must be refused");
-    assert!(!err.message.is_empty());
+    assert_eq!(err.message, "Slack braucht ein klassisches Benutzer-Token.");
     assert!(hub.config().slack_accounts.is_empty());
     let key = slack_secret_key(&AccountId("slack-1".into()), "src-slack-1");
     assert_eq!(hub.secrets().get_secret(&key).expect("get"), None);
@@ -783,8 +1046,19 @@ fn slack_settings_paste_without_oauth_uses_token_path() {
         r#"{"ok":true,"team":"Example Team","team_id":"T0AUTHTEST","user_id":"U0AUTHUSER"}"#,
     );
     hub.set_slack_api_base(&api_base);
-    hub.paste_slack_user_token("", "xoxp-paste-without-oauth", ContextKind::Personal)
-        .expect("paste");
+    hub.begin_slack_user_token_paste("", "xoxp-paste-without-oauth", ContextKind::Personal)
+        .expect("begin paste");
+    let deadline = std::time::Instant::now() + std::time::Duration::from_secs(5);
+    loop {
+        if let Some(result) = hub.take_slack_user_token_paste() {
+            result.expect("paste");
+            break;
+        }
+        if std::time::Instant::now() > deadline {
+            panic!("paste identity did not finish");
+        }
+        std::thread::sleep(std::time::Duration::from_millis(10));
+    }
 
     let reloaded = load_config(&cfg_path).expect("reload");
     assert_eq!(reloaded.slack_accounts.len(), 1);

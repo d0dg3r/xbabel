@@ -78,7 +78,7 @@ impl HubController {
             .iter()
             .any(|account| &account.id == account_id && account.provider == ProviderKind::Slack)
         {
-            return self.reauthenticate_slack_account(account_id, secret);
+            return self.begin_slack_reauthentication(account_id, secret);
         }
         for key in self.credential_secret_keys(account_id) {
             let Some(existing) = self

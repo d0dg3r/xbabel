@@ -55,7 +55,7 @@ impl SlackHttpChatProvider {
             .map(|(conversation_id, loaded)| (conversation_id, loaded.map_err(ProviderError::new)))
     }
 
-    fn worker_clone(&self) -> SlackHttpChatProvider {
+    pub(super) fn worker_clone(&self) -> SlackHttpChatProvider {
         SlackHttpChatProvider {
             account_id: self.account_id.clone(),
             token: self.token.clone(),
@@ -69,6 +69,8 @@ impl SlackHttpChatProvider {
             inbox_enrichment: Arc::clone(&self.inbox_enrichment),
             now_epoch_secs: Arc::clone(&self.now_epoch_secs),
             background_latest: Arc::clone(&self.background_latest),
+            background_open: Arc::clone(&self.background_open),
+            background_send: Arc::clone(&self.background_send),
         }
     }
 }
