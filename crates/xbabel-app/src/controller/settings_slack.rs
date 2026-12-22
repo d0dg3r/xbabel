@@ -31,12 +31,8 @@ pub(crate) struct SlackBootProbe {
 }
 
 impl HubController {
-    /// URL `oauth` starts Slack loopback PKCE; any other Settings URL uses token paste.
-    pub fn slack_settings_url_starts_oauth(&self, url: &str) -> bool {
-        url.trim().eq_ignore_ascii_case("oauth")
-    }
-
     /// Slack client id and secret already available to start browser sign-in.
+    #[cfg(test)]
     pub fn set_slack_oauth_client_credentials(
         &mut self,
         client_id: impl Into<String>,

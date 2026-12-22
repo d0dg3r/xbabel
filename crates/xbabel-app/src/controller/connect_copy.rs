@@ -161,13 +161,6 @@ impl HubController {
         self.connect_phrase("Matrix-Homeserver-Adresse", "Matrix homeserver address")
     }
 
-    pub fn settings_slack_oauth_url_label(&self) -> &'static str {
-        self.connect_phrase(
-            "«oauth» für Browser-Anmeldung, sonst leer lassen",
-            "«oauth» for browser sign-in, otherwise leave empty",
-        )
-    }
-
     pub fn settings_talk_url_label(&self) -> &'static str {
         self.connect_phrase("Talk-Basis-Adresse", "Talk base address")
     }

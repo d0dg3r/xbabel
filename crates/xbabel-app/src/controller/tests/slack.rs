@@ -1005,20 +1005,22 @@ fn paste_slack_rotated_token_does_not_create_account() {
 }
 
 #[test]
-fn slack_settings_oauth_url_starts_loopback_pkce() {
+fn slack_browser_sign_in_starts_loopback_pkce_when_client_credentials_are_available() {
     use xbabel_store::InMemorySecretStore;
 
     let store = SqliteHubStore::open_in_memory().expect("store");
-    let hub = HubController::boot_with_secrets(
+    let mut hub = HubController::boot_with_secrets(
         HubConfig::default(),
         None,
         Box::new(store),
         Box::new(InMemorySecretStore::default()),
     )
     .expect("boot");
+    hub.set_slack_oauth_client_credentials("client-abc", "client-secret");
 
-    assert!(hub.slack_settings_url_starts_oauth("oauth"));
-    let pkce = hub.begin_slack_oauth_pkce("client-abc", "http://127.0.0.1:9/callback");
+    let pkce = hub
+        .begin_slack_browser_sign_in("http://127.0.0.1:9/callback")
+        .expect("credentials available");
     let url = pkce.authorize_url();
     assert!(url.contains("code_challenge="));
     assert!(url.contains("code_challenge_method=S256"));
@@ -1039,8 +1041,6 @@ fn slack_settings_paste_without_oauth_uses_token_path() {
         Box::new(InMemorySecretStore::default()),
     )
     .expect("boot");
-    assert!(!hub.slack_settings_url_starts_oauth(""));
-    assert!(!hub.slack_settings_url_starts_oauth("T01234567"));
 
     let api_base = serve_slack_auth_test(
         r#"{"ok":true,"team":"Example Team","team_id":"T0AUTHTEST","user_id":"U0AUTHUSER"}"#,
