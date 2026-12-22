@@ -6,12 +6,12 @@
 
 **Touches:** `crates/xbabel-slack/src/lib.rs`, `crates/xbabel-app/src/controller/settings.rs`, `crates/xbabel-app/src/ui_settings/onboarding.rs`, `crates/xbabel-app/src/ui_settings/studio_cards.rs`, `crates/xbabel-app/src/controller/settings_catalog.rs`, `crates/xbabel-app/src/controller/connect_copy.rs`
 
-**Status:** claimed
+**Status:** done
 
-- [ ] Slack **Provider**: mock HTTP `auth.test` with `ok` and a user id is Connected; `ok` without a user id is Offline. The test names `xbabel-slack`.
-- [ ] Slack **Provider**: a token starting with `xapp-`, `xoxb-`, or `xoxe.` is refused before any list call. A classic `xoxp-` is accepted. The test names `xbabel-slack`.
-- [ ] **Hub**: paste with only the user token (optional label) stores team id, team name, and user id from `auth.test` in config, the token only in `SecretStore`, and attaches the live Slack **Provider**. `config.toml` does not contain the token.
-- [ ] **Hub**: paste of `xapp-`, `xoxb-`, or `xoxe.` does not create a Slack **Account** and does not write a keyring secret.
-- [ ] **Hub**: URL `oauth` still starts Slack loopback PKCE; paste without `oauth` still uses the token path.
-- [ ] **Settings** shell: Slack required fields are the optional label and the secret; team id and user id are not required. The connect control reads «Verbinden» / «Connect». The hint names `groups:read`, `groups:history`, `groups:write`, `im:read`, `im:history`, `im:write`, `mpim:read`, `mpim:history`, `mpim:write`, `chat:write`, and `users:read`. The test drives the shell path that paints those strings, not only the catalog helper.
-- [ ] Headless test at the seam each checkbox names.
+- [x] Slack **Provider**: mock HTTP `auth.test` with `ok` and a user id is Connected; `ok` without a user id is Offline. The test names `xbabel-slack`.
+- [x] Slack **Provider**: a token starting with `xapp-`, `xoxb-`, or `xoxe.` is refused before any list call. A classic `xoxp-` is accepted. The test names `xbabel-slack`.
+- [x] **Hub**: paste with only the user token (optional label) stores team id, team name, and user id from `auth.test` in config, the token only in `SecretStore`, and attaches the live Slack **Provider**. `config.toml` does not contain the token.
+- [x] **Hub**: paste of `xapp-`, `xoxb-`, or `xoxe.` does not create a Slack **Account** and does not write a keyring secret.
+- [x] **Hub**: URL `oauth` still starts Slack loopback PKCE; paste without `oauth` still uses the token path.
+- [x] **Settings** shell: Slack required fields are the optional label and the secret; team id and user id are not required. The connect control reads «Verbinden» / «Connect». The hint names `groups:read`, `groups:history`, `groups:write`, `im:read`, `im:history`, `im:write`, `mpim:read`, `mpim:history`, `mpim:write`, `chat:write`, and `users:read`. The test drives the shell path that paints those strings, not only the catalog helper.
+- [x] Headless test at the seam each checkbox names.
