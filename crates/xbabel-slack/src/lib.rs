@@ -6,7 +6,8 @@ use rand::RngCore;
 use serde::Deserialize;
 use sha2::{Digest, Sha256};
 use std::collections::HashMap;
-use std::sync::Mutex;
+use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::{Arc, Mutex};
 use std::time::Duration;
 use url::Url;
 use xbabel_core::{
@@ -282,12 +283,37 @@ pub struct SlackHttpChatProvider {
     client: reqwest::blocking::Client,
     /// Activity time per Conversation (epoch seconds) from data already fetched. Sorting reads
     /// only this, so the Chats list never asks Slack once per Conversation.
-    activity: Mutex<ConversationActivity>,
+    activity: Arc<Mutex<ConversationActivity>>,
+    /// Display names from the last paged `users.list`.
+    user_names: Arc<Mutex<HashMap<String, String>>>,
+    /// Signed-in Slack user id from `auth.test`.
+    signed_in_user_id: Arc<Mutex<Option<String>>>,
+    background_inbox: Arc<BackgroundInbox>,
+}
+
+struct BackgroundInbox {
+    running: AtomicBool,
+    result: Mutex<Option<Result<Vec<ConversationSummary>, String>>>,
+}
+
+impl BackgroundInbox {
+    fn new() -> Self {
+        Self {
+            running: AtomicBool::new(false),
+            result: Mutex::new(None),
+        }
+    }
+}
+
+#[derive(Debug, Deserialize)]
+struct SlackPageMeta {
+    #[serde(default)]
+    next_cursor: Option<String>,
 }
 
 #[derive(Debug, Default)]
 struct ConversationActivity {
-    /// `updated` from the `conversations.list` row, when Slack sent one.
+    /// `updated` from the `users.conversations` row, when Slack sent one.
     listed: HashMap<String, i64>,
     /// Newest message `conversations.history` already returned.
     newest_read: HashMap<String, i64>,
@@ -342,7 +368,10 @@ impl SlackHttpChatProvider {
             api_base: api_base.into().trim_end_matches('/').to_string(),
             context,
             client,
-            activity: Mutex::new(ConversationActivity::default()),
+            activity: Arc::new(Mutex::new(ConversationActivity::default())),
+            user_names: Arc::new(Mutex::new(HashMap::new())),
+            signed_in_user_id: Arc::new(Mutex::new(None)),
+            background_inbox: Arc::new(BackgroundInbox::new()),
         }
     }
 
@@ -439,6 +468,176 @@ impl SlackHttpChatProvider {
         serde_json::from_str(&text)
             .map_err(|err| ProviderError::new(format!("slack {method} json: {err}")))
     }
+
+    fn page_users_list(&self) -> Result<(), ProviderError> {
+        #[derive(Debug, Deserialize)]
+        struct UsersResp {
+            ok: bool,
+            #[serde(default)]
+            error: Option<String>,
+            #[serde(default)]
+            members: Vec<WireUserMember>,
+            #[serde(default)]
+            response_metadata: Option<SlackPageMeta>,
+        }
+        #[derive(Debug, Deserialize)]
+        struct WireUserMember {
+            id: String,
+            #[serde(default)]
+            name: String,
+            #[serde(default)]
+            real_name: Option<String>,
+            #[serde(default)]
+            profile: Option<WireUserProfile>,
+        }
+        #[derive(Debug, Deserialize)]
+        struct WireUserProfile {
+            #[serde(default)]
+            display_name: Option<String>,
+            #[serde(default)]
+            real_name: Option<String>,
+        }
+
+        let mut names = HashMap::new();
+        let mut cursor = String::new();
+        loop {
+            let mut params = vec![("limit", "200")];
+            if !cursor.is_empty() {
+                params.push(("cursor", cursor.as_str()));
+            }
+            let listed: UsersResp = self.get_json("users.list", &params)?;
+            if !listed.ok {
+                return Err(ProviderError::new(
+                    listed.error.unwrap_or_else(|| "users.list failed".into()),
+                ));
+            }
+            for member in listed.members {
+                let title = member
+                    .profile
+                    .as_ref()
+                    .and_then(|profile| {
+                        profile
+                            .display_name
+                            .as_deref()
+                            .map(str::trim)
+                            .filter(|name| !name.is_empty())
+                            .or_else(|| {
+                                profile
+                                    .real_name
+                                    .as_deref()
+                                    .map(str::trim)
+                                    .filter(|name| !name.is_empty())
+                            })
+                    })
+                    .or_else(|| {
+                        member
+                            .real_name
+                            .as_deref()
+                            .map(str::trim)
+                            .filter(|name| !name.is_empty())
+                    })
+                    .unwrap_or(member.name.as_str())
+                    .to_string();
+                if !title.is_empty() {
+                    names.insert(member.id, title);
+                }
+            }
+            cursor = listed
+                .response_metadata
+                .and_then(|meta| meta.next_cursor)
+                .unwrap_or_default();
+            if cursor.is_empty() {
+                break;
+            }
+        }
+        if let Ok(mut cached) = self.user_names.lock() {
+            *cached = names;
+        }
+        Ok(())
+    }
+
+    fn participant_name(&self, user_id: &str) -> String {
+        self.user_names
+            .lock()
+            .ok()
+            .and_then(|names| names.get(user_id).cloned())
+            .filter(|name| !name.is_empty())
+            .unwrap_or_else(|| user_id.to_string())
+    }
+
+    fn signed_in_user(&self) -> Result<String, ProviderError> {
+        if let Ok(stored) = self.signed_in_user_id.lock()
+            && let Some(user_id) = stored.as_ref().filter(|id| !id.is_empty())
+        {
+            return Ok(user_id.clone());
+        }
+        let identity = self.auth_identity()?;
+        if let Ok(mut stored) = self.signed_in_user_id.lock() {
+            *stored = Some(identity.user_id.clone());
+        }
+        Ok(identity.user_id)
+    }
+
+    fn conversation_member_ids(&self, conversation_id: &str) -> Result<Vec<String>, ProviderError> {
+        #[derive(Debug, Deserialize)]
+        struct MembersResp {
+            ok: bool,
+            #[serde(default)]
+            error: Option<String>,
+            #[serde(default)]
+            members: Vec<String>,
+            #[serde(default)]
+            response_metadata: Option<SlackPageMeta>,
+        }
+        let mut members = Vec::new();
+        let mut cursor = String::new();
+        loop {
+            let mut params = vec![("channel", conversation_id), ("limit", "200")];
+            if !cursor.is_empty() {
+                params.push(("cursor", cursor.as_str()));
+            }
+            let listed: MembersResp = self.get_json("conversations.members", &params)?;
+            if !listed.ok {
+                return Err(ProviderError::new(
+                    listed
+                        .error
+                        .unwrap_or_else(|| "conversations.members failed".into()),
+                ));
+            }
+            members.extend(listed.members);
+            cursor = listed
+                .response_metadata
+                .and_then(|meta| meta.next_cursor)
+                .unwrap_or_default();
+            if cursor.is_empty() {
+                break;
+            }
+        }
+        Ok(members)
+    }
+
+    fn mpim_title(
+        &self,
+        conversation_id: &str,
+        fallback_name: &str,
+    ) -> Result<String, ProviderError> {
+        let signed_in = self.signed_in_user()?;
+        let names: Vec<String> = self
+            .conversation_member_ids(conversation_id)?
+            .into_iter()
+            .filter(|id| id != &signed_in)
+            .map(|id| self.participant_name(&id))
+            .collect();
+        if names.is_empty() {
+            if fallback_name.is_empty() {
+                Ok(conversation_id.to_string())
+            } else {
+                Ok(fallback_name.to_string())
+            }
+        } else {
+            Ok(names.join(", "))
+        }
+    }
 }
 
 fn urlencoding_lite(raw: &str) -> String {
@@ -494,6 +693,11 @@ impl ChatProvider for SlackHttpChatProvider {
                         .as_deref()
                         .is_some_and(|id| !id.trim().is_empty()) =>
             {
+                if let (Some(user_id), Ok(mut stored)) =
+                    (body.user_id, self.signed_in_user_id.lock())
+                {
+                    *stored = Some(user_id);
+                }
                 SessionHealth::Connected
             }
             _ => SessionHealth::Offline,
@@ -513,6 +717,8 @@ impl ChatProvider for SlackHttpChatProvider {
             error: Option<String>,
             #[serde(default)]
             channels: Vec<WireChannel>,
+            #[serde(default)]
+            response_metadata: Option<SlackPageMeta>,
         }
         #[derive(Debug, Deserialize)]
         struct WireChannel {
@@ -534,24 +740,38 @@ impl ChatProvider for SlackHttpChatProvider {
             updated: Option<i64>,
         }
 
-        let listed: ListResp = self.get_json(
-            "conversations.list",
-            &[
+        let mut channels = Vec::new();
+        let mut cursor = String::new();
+        loop {
+            let mut params = vec![
                 ("types", "im,mpim,private_channel"),
                 ("exclude_archived", "true"),
                 ("limit", "200"),
-            ],
-        )?;
-        if !listed.ok {
-            return Err(ProviderError::new(
-                listed
-                    .error
-                    .unwrap_or_else(|| "conversations.list failed".into()),
-            ));
+            ];
+            if !cursor.is_empty() {
+                params.push(("cursor", cursor.as_str()));
+            }
+            let listed: ListResp = self.get_json("users.conversations", &params)?;
+            if !listed.ok {
+                return Err(ProviderError::new(
+                    listed
+                        .error
+                        .unwrap_or_else(|| "users.conversations failed".into()),
+                ));
+            }
+            channels.extend(listed.channels);
+            cursor = listed
+                .response_metadata
+                .and_then(|meta| meta.next_cursor)
+                .unwrap_or_default();
+            if cursor.is_empty() {
+                break;
+            }
         }
+        self.page_users_list()?;
         let mut out = Vec::new();
         let mut listed_activity = HashMap::new();
-        for ch in listed.channels {
+        for ch in channels {
             if let Some(ms) = ch.updated.filter(|ms| *ms > 0) {
                 listed_activity.insert(ch.id.clone(), ms / 1000);
             }
@@ -560,11 +780,14 @@ impl ChatProvider for SlackHttpChatProvider {
                 continue;
             };
             let title = if ch.is_im {
-                ch.user.unwrap_or(ch.name)
+                let other = ch.user.unwrap_or_else(|| ch.name.clone());
+                self.participant_name(&other)
+            } else if ch.is_mpim {
+                self.mpim_title(&ch.id, &ch.name)?
             } else if ch.name.is_empty() {
                 ch.id.clone()
             } else {
-                format!("#{}", ch.name)
+                ch.name
             };
             out.push(ConversationSummary {
                 id: ch.id,
@@ -674,5 +897,50 @@ impl ChatProvider for SlackHttpChatProvider {
             ));
         }
         Ok(())
+    }
+
+    fn begin_background_inbox_refresh(&self) -> bool {
+        if self.background_inbox.running.swap(true, Ordering::AcqRel) {
+            return true;
+        }
+        let worker = SlackHttpChatProvider {
+            account_id: self.account_id.clone(),
+            token: self.token.clone(),
+            api_base: self.api_base.clone(),
+            context: self.context,
+            client: self.client.clone(),
+            activity: Arc::clone(&self.activity),
+            user_names: Arc::clone(&self.user_names),
+            signed_in_user_id: Arc::clone(&self.signed_in_user_id),
+            background_inbox: Arc::clone(&self.background_inbox),
+        };
+        let background = Arc::clone(&self.background_inbox);
+        std::thread::spawn(move || {
+            let listed = worker.list_conversations().map_err(|err| err.message);
+            *background.result.lock().expect("Slack-Inbox") = Some(listed);
+            background.running.store(false, Ordering::Release);
+        });
+        true
+    }
+
+    fn background_inbox_refresh_pending(&self) -> bool {
+        self.background_inbox.running.load(Ordering::Acquire)
+            || self
+                .background_inbox
+                .result
+                .lock()
+                .expect("Slack-Inbox")
+                .is_some()
+    }
+
+    fn take_background_inbox_refresh(
+        &self,
+    ) -> Option<Result<Vec<ConversationSummary>, ProviderError>> {
+        self.background_inbox
+            .result
+            .lock()
+            .expect("Slack-Inbox")
+            .take()
+            .map(|result| result.map_err(ProviderError::new))
     }
 }
