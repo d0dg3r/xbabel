@@ -6,7 +6,7 @@
 
 **Touches:** `crates/xbabel-slack/src/lib.rs`, `crates/xbabel-app/src/controller/settings.rs`, `crates/xbabel-app/src/ui_settings/onboarding.rs`, `crates/xbabel-app/src/ui_settings/studio_cards.rs`, `crates/xbabel-app/src/controller/settings_catalog.rs`, `crates/xbabel-app/src/controller/connect_copy.rs`
 
-**Status:** ready-for-agent
+**Status:** claimed
 
 - [ ] Slack **Provider**: mock HTTP `auth.test` with `ok` and a user id is Connected; `ok` without a user id is Offline. The test names `xbabel-slack`.
 - [ ] Slack **Provider**: a token starting with `xapp-`, `xoxb-`, or `xoxe.` is refused before any list call. A classic `xoxp-` is accepted. The test names `xbabel-slack`.
