@@ -693,6 +693,9 @@ impl HubController {
         if message == "Slack Session offline" {
             return Some(self.settings_slack_session_offline());
         }
+        if let Some(sentence) = self.slack_catalog_shown_message(message) {
+            return Some(sentence);
+        }
         if let Some(rest) = message.strip_prefix("slack oauth HTTP ")
             && let Some((status, body)) = rest.split_once(": ")
         {

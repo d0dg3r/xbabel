@@ -1,6 +1,8 @@
 //! The **Settings** page shell files draw the controls and view data the Hub hands them.
 //! Source scans: whitespace is dropped first, so rustfmt line breaks do not matter.
 
+use super::*;
+
 const PAGES: &str = include_str!("../../ui_settings/pages.rs");
 const SWITCH: &str = include_str!("../../ui_calendar/switch.rs");
 const BACKUP: &str = include_str!("../../ui_settings/backup.rs");
@@ -381,6 +383,58 @@ fn slack_onboarding_paste_probes_auth_test_in_the_background() {
         ONBOARDING,
         "background_executor() .spawn(async move { hub_probe.auth_identity()"
     ));
+}
+
+#[test]
+fn slack_settings_shell_shows_the_token_type_sentence_when_connect_fails() {
+    assert!(calls(
+        ONBOARDING,
+        "self.hub.visible_failure(\"Slack Session needs a classic user token\")"
+    ));
+    assert!(calls(
+        ACCOUNTS,
+        "self.hub.settings_shown_message(&err.to_string())"
+    ));
+}
+
+#[test]
+fn slack_settings_connect_failure_display_shows_the_english_token_type_sentence() {
+    use xbabel_store::InMemorySecretStore;
+
+    let store = SqliteHubStore::open_in_memory().expect("store");
+    let mut hub = HubController::boot_with_secrets(
+        HubConfig::default(),
+        None,
+        Box::new(store),
+        Box::new(InMemorySecretStore::default()),
+    )
+    .expect("boot");
+    hub.set_interface_language(InterfaceLanguage::English)
+        .expect("language");
+    assert_eq!(
+        hub.visible_failure("Slack Session needs a classic user token"),
+        "Error: Slack needs a classic user token."
+    );
+}
+
+#[test]
+fn slack_settings_reauth_failure_display_shows_the_english_token_type_sentence() {
+    use xbabel_store::InMemorySecretStore;
+
+    let store = SqliteHubStore::open_in_memory().expect("store");
+    let mut hub = HubController::boot_with_secrets(
+        HubConfig::default(),
+        None,
+        Box::new(store),
+        Box::new(InMemorySecretStore::default()),
+    )
+    .expect("boot");
+    hub.set_interface_language(InterfaceLanguage::English)
+        .expect("language");
+    assert_eq!(
+        hub.settings_shown_message("Slack Session needs a classic user token"),
+        "Slack needs a classic user token."
+    );
 }
 
 #[test]
