@@ -72,7 +72,7 @@ mod tests {
         });
         assert!(off.uses_device_track());
         assert!(!off.ml_noise_suppression());
-        assert!(off.device_track_options().auto_gain_control);
+        assert!(off.auto_gain);
         let apm = off.apm_config();
         assert!(apm.echo_canceller && apm.gain_controller);
     }

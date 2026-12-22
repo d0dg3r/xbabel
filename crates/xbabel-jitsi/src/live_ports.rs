@@ -134,16 +134,14 @@ impl CallAudioDevices for PlatformAudioDevices {
         calling::devices::select_output(&factory, &calling_choice(choice))
     }
 
-    /// The capture hook Teams arms for the device track; the meeting keeps one outgoing track.
-    fn set_mic_settings(&self, settings: &MicSettings) {
-        calling::noise_stage::apply_for_outgoing(calling_mic_settings(settings), true);
-    }
+    /// The meeting applies these settings on the live `AudioSetup` hook.
+    fn set_mic_settings(&self, _settings: &MicSettings) {}
 }
 
 /// The **Hub**'s noise suppression choice as engine mic settings. Auto and Low both switch noise
 /// suppression on (the engine has no WebRTC-only level any more); Off keeps gain control and
 /// echo cancellation.
-fn calling_mic_settings(settings: &MicSettings) -> calling::MicSettings {
+pub(crate) fn calling_mic_settings(settings: &MicSettings) -> calling::MicSettings {
     calling::MicSettings {
         auto_gain: true,
         noise_suppression: settings.noise_suppression != NoiseSuppression::Off,
@@ -164,7 +162,7 @@ mod tests {
         });
         assert!(off.uses_device_track());
         assert!(!off.ml_noise_suppression());
-        assert!(off.device_track_options().auto_gain_control);
+        assert!(off.auto_gain);
         let apm = off.apm_config();
         assert!(apm.echo_canceller && apm.gain_controller);
     }
