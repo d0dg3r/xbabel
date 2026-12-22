@@ -487,13 +487,6 @@ impl HubController {
         )
     }
 
-    pub fn settings_need_talk_secret(&self) -> &'static str {
-        self.connect_phrase(
-            "Für Talk bitte Benutzername und App-Passwort eingeben.",
-            "Enter the Talk username and app password.",
-        )
-    }
-
     pub fn settings_talk_connected(&self, name: &str) -> String {
         match self.interface_language {
             InterfaceLanguage::German => format!(

@@ -308,7 +308,7 @@ fn missing_talk_username_names_the_talk_username() {
 
     assert_eq!(sentence, hub.settings_need_talk_username());
     assert!(sentence.to_lowercase().contains("username"), "{sentence}");
-    assert_ne!(sentence, hub.settings_need_talk_secret());
+    assert_ne!(sentence, "Enter the Talk username and app password.");
 }
 
 #[test]
@@ -329,7 +329,7 @@ fn missing_talk_app_password_names_the_app_password() {
         sentence.to_lowercase().contains("app password"),
         "{sentence}"
     );
-    assert_ne!(sentence, hub.settings_need_talk_secret());
+    assert_ne!(sentence, "Enter the Talk username and app password.");
 }
 
 #[test]
