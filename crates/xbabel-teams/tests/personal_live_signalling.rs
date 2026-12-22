@@ -707,7 +707,7 @@ impl Transport for ProgressFramePage {
         Box::pin(async { Ok(()) })
     }
 
-    fn diagnose(&self) -> BoxFuture<'_, session::Result<Diagnosis>> {
+    fn diagnose(&self, _: &'static [App]) -> BoxFuture<'_, session::Result<Diagnosis>> {
         Box::pin(async { Ok(Diagnosis::default()) })
     }
 }
@@ -795,7 +795,7 @@ impl Transport for PageRingWithoutSideSocket {
         Box::pin(async { Ok(()) })
     }
 
-    fn diagnose(&self) -> BoxFuture<'_, session::Result<Diagnosis>> {
+    fn diagnose(&self, _: &'static [App]) -> BoxFuture<'_, session::Result<Diagnosis>> {
         Box::pin(async { Ok(Diagnosis::default()) })
     }
 }
@@ -861,7 +861,7 @@ impl Transport for RecordingPersonalPage {
         Box::pin(async { Ok(()) })
     }
 
-    fn diagnose(&self) -> BoxFuture<'_, session::Result<Diagnosis>> {
+    fn diagnose(&self, _: &'static [App]) -> BoxFuture<'_, session::Result<Diagnosis>> {
         Box::pin(async { Ok(Diagnosis::default()) })
     }
 }

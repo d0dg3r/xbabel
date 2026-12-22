@@ -193,7 +193,10 @@ impl session::Transport for ScriptedOrgTab {
         Box::pin(async { Ok(()) })
     }
 
-    fn diagnose(&self) -> session::BoxFuture<'_, session::Result<session::Diagnosis>> {
+    fn diagnose(
+        &self,
+        _: &'static [session::App],
+    ) -> session::BoxFuture<'_, session::Result<session::Diagnosis>> {
         Box::pin(async { Ok(session::Diagnosis::default()) })
     }
 }

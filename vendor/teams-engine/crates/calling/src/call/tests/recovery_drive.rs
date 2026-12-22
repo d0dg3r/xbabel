@@ -96,7 +96,7 @@ impl Transport for MeetingTab {
         unreachable!()
     }
 
-    fn diagnose(&self) -> BoxFuture<'_, session::Result<Diagnosis>> {
+    fn diagnose(&self, _: &'static [App]) -> BoxFuture<'_, session::Result<Diagnosis>> {
         unreachable!()
     }
 }
