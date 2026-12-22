@@ -15,6 +15,8 @@ const OFFER: &str = "https://teams.microsoft.com/offer";
 struct MeetingTab {
     requests: Arc<std::sync::Mutex<Vec<String>>>,
     missed_mute: bool,
+    stall_offers: bool,
+    fail_hold_offers: bool,
 }
 
 impl Transport for MeetingTab {
@@ -25,6 +27,8 @@ impl Transport for MeetingTab {
     fn open(&self, _: App, _: bool) -> BoxFuture<'_, session::Result<Option<OpenedTab>>> {
         let requests = self.requests.clone();
         let missed_mute = self.missed_mute;
+        let stall_offers = self.stall_offers;
+        let fail_hold_offers = self.fail_hold_offers;
         Box::pin(async move {
             let TabChannel {
                 control,
@@ -35,6 +39,24 @@ impl Transport for MeetingTab {
                 let mut snapshots = 0;
                 while let Some(command) = commands.recv().await {
                     let script = command.params["expression"].as_str().unwrap_or_default();
+                    let hold_offer = script.contains(OFFER)
+                        && (script.contains("\"callModalities\":[]")
+                            || script.contains("\\\"callModalities\\\":[]"));
+                    if fail_hold_offers && hold_offer {
+                        requests.lock().unwrap().push(script.to_owned());
+                        command.respond(Ok(
+                            json!({"result":{"value":{"results":[{"status":403,"body":{}}]}}}),
+                        ));
+                        continue;
+                    }
+                    if stall_offers
+                        && script.contains(OFFER)
+                        && (script.contains("\"callModalities\":[]")
+                            || script.contains("\\\"callModalities\\\":[]"))
+                    {
+                        requests.lock().unwrap().push(script.to_owned());
+                        std::future::pending::<()>().await;
+                    }
                     let body = if script.contains("/trap/tokens") {
                         json!({"tokens":[{"username":"demo","password":"demo"}],"expires":3600})
                     } else if script.contains("/epconv") {
@@ -156,6 +178,7 @@ fn queue_answer(
 
 #[derive(Clone, Copy, PartialEq)]
 enum Outcome {
+    ParkedShareSound,
     Escalate,
     MissedMute,
     Promote,
@@ -232,6 +255,26 @@ async fn run_meeting(outcome: Outcome) {
                 outcome != Outcome::LateReplacement,
                 "expired recovery continued"
             );
+            return;
+        }
+        if outcome == Outcome::ParkedShareSound {
+            if !started {
+                started = true;
+                s.local_hold = true;
+                s.share_sound_wanted = false;
+                handle
+                    .commands
+                    .send(CallCommand::SetShareSound(true))
+                    .unwrap();
+            }
+            assert!(!s.share_sound_wanted);
+            while let Ok(update) = handle.updates.try_recv() {
+                if matches!(update, CallUpdate::Notice(text) if text == ON_HOLD_NOTICE) {
+                    finished = true;
+                    handle.commands.send(CallCommand::Hangup).unwrap();
+                    break;
+                }
+            }
             return;
         }
         if !started {
@@ -519,7 +562,7 @@ async fn run_meeting(outcome: Outcome) {
                 .iter()
                 .any(|r| r.contains("newOffer"))
         );
-    } else if outcome == Outcome::MissedMute {
+    } else if matches!(outcome, Outcome::MissedMute | Outcome::ParkedShareSound) {
         assert_eq!(live.peers.len(), 1);
     } else if finished {
         assert_eq!(live.peers.len(), if retrying { 3 } else { 2 });
@@ -597,6 +640,11 @@ async fn run_meeting(outcome: Outcome) {
 }
 
 #[tokio::test]
+async fn a_parked_meeting_rejects_queued_share_sound_changes() {
+    run_meeting(Outcome::ParkedShareSound).await;
+}
+
+#[tokio::test]
 async fn drive_uses_mixer_acceptance_leg_when_escalation_answer_omits_it() {
     run_meeting(Outcome::Escalate).await;
 }
@@ -644,4 +692,1553 @@ async fn a_finished_drive_leaves_the_microphone_tap_ready_for_the_next_capture()
     tap.push(&[1000; 480], 48_000);
     tap.stop();
     assert_eq!(tap.take(), vec![1000; 160]);
+}
+
+#[tokio::test]
+async fn meeting_hold_parks_the_call_before_the_mixer_answers() {
+    let _tap_lock = crate::transcript_tap::lock_microphone_tap_tests();
+    let tab = Arc::new(MeetingTab::default());
+    let session = Session::with_transport(
+        tab,
+        SessionConfig {
+            native_http: false,
+            ..Default::default()
+        },
+    )
+    .await
+    .unwrap();
+    let (engine, _events, _stop) = CallEngine::with_endpoint(
+        session.clone(),
+        session,
+        EngineConfig::default(),
+        crate::signaling::SelfIdentity {
+            object_id: "local".into(),
+            display_name: "Demo".into(),
+        },
+        endpoint("before"),
+        Liveness::default(),
+    );
+    let options = CallOptions {
+        audio: AudioMode::Silence,
+        video: VideoMode::Off,
+        relay_host: "127.0.0.1".into(),
+        reconnect_window: Duration::from_secs(120),
+        data_channel: false,
+        trace: false,
+        ..Default::default()
+    };
+    let plan = Plan::Outgoing(CallSpec::Meeting(MeetingTarget {
+        thread_id: "demo".into(),
+        message_id: None,
+        tenant_id: "tenant".into(),
+        organizer_id: "organizer".into(),
+        meeting_data: None,
+    }));
+    let (handle, mut control) = crate::control::call_channel();
+    let mut live = Live::default();
+    let mut state = CallState::Connecting;
+    let mut report = CallReport::default();
+    let timeline = Timeline::new(false);
+    let mut started = false;
+    let mut asked = false;
+    let mut parked = false;
+    let before_tick = |s: &mut setup::DriveState, _: &CallState| {
+        if !started {
+            started = true;
+            s.remote_set = true;
+            s.negotiator.answered_incoming(true);
+            s.keep_alive_link = Some(LEG.into());
+            s.media_links.insert("callLeg".into(), LEG.into());
+            s.media_links
+                .insert("mediaRenegotiation".into(), OFFER.into());
+            queue_connections(&mut s.current, &[PeerConnectionState::Connected]);
+            return;
+        }
+        if !asked {
+            asked = true;
+            handle.commands.send(CallCommand::Hold(true)).unwrap();
+            return;
+        }
+        if s.local_hold {
+            parked = true;
+            handle.commands.send(CallCommand::Hangup).unwrap();
+        }
+    };
+    let result = timeout(
+        Duration::from_secs(20),
+        drive(
+            &engine.inner,
+            &options,
+            &timeline,
+            &Arc::default(),
+            plan,
+            &mut live,
+            &mut control,
+            &mut state,
+            &mut report,
+            before_tick,
+        ),
+    )
+    .await;
+    for peer in &live.peers {
+        peer.close();
+    }
+    crate::transcript_tap::microphone_tap().set_silenced(false);
+    assert!(
+        matches!(result, Ok(Ok(()))) && parked,
+        "meeting Hold must park locally before the mixer answers: {result:?}"
+    );
+}
+
+#[tokio::test]
+async fn meeting_hold_asks_the_mixer_to_park_the_same_peer() {
+    let _tap_lock = crate::transcript_tap::lock_microphone_tap_tests();
+    let tab = Arc::new(MeetingTab::default());
+    let session = Session::with_transport(
+        tab.clone(),
+        SessionConfig {
+            native_http: false,
+            ..Default::default()
+        },
+    )
+    .await
+    .unwrap();
+    let (engine, _events, _stop) = CallEngine::with_endpoint(
+        session.clone(),
+        session,
+        EngineConfig::default(),
+        crate::signaling::SelfIdentity {
+            object_id: "local".into(),
+            display_name: "Demo".into(),
+        },
+        endpoint("before"),
+        Liveness::default(),
+    );
+    let options = CallOptions {
+        audio: AudioMode::Silence,
+        video: VideoMode::Off,
+        relay_host: "127.0.0.1".into(),
+        reconnect_window: Duration::from_secs(120),
+        data_channel: false,
+        trace: false,
+        ..Default::default()
+    };
+    let plan = Plan::Outgoing(CallSpec::Meeting(MeetingTarget {
+        thread_id: "demo".into(),
+        message_id: None,
+        tenant_id: "tenant".into(),
+        organizer_id: "organizer".into(),
+        meeting_data: None,
+    }));
+    let (handle, mut control) = crate::control::call_channel();
+    let mut live = Live::default();
+    let mut state = CallState::Connecting;
+    let mut report = CallReport::default();
+    let timeline = Timeline::new(false);
+    let mut started = false;
+    let mut asked = false;
+    let mut offered = false;
+    let before_tick = |s: &mut setup::DriveState, _: &CallState| {
+        if !started {
+            started = true;
+            s.remote_set = true;
+            s.negotiator.answered_incoming(true);
+            s.keep_alive_link = Some(LEG.into());
+            s.media_links.insert("callLeg".into(), LEG.into());
+            s.media_links
+                .insert("mediaRenegotiation".into(), OFFER.into());
+            queue_connections(&mut s.current, &[PeerConnectionState::Connected]);
+            return;
+        }
+        if !asked {
+            asked = true;
+            handle.commands.send(CallCommand::Hold(true)).unwrap();
+            return;
+        }
+        if tab.requests.lock().unwrap().iter().any(|request| {
+            request.contains(OFFER)
+                && (request.contains("\"callModalities\":[]")
+                    || request.contains("\\\"callModalities\\\":[]"))
+        }) {
+            offered = true;
+            handle.commands.send(CallCommand::Hangup).unwrap();
+        }
+        let _ = s;
+    };
+    let result = timeout(
+        Duration::from_secs(20),
+        drive(
+            &engine.inner,
+            &options,
+            &timeline,
+            &Arc::default(),
+            plan,
+            &mut live,
+            &mut control,
+            &mut state,
+            &mut report,
+            before_tick,
+        ),
+    )
+    .await;
+    for peer in &live.peers {
+        peer.close();
+    }
+    crate::transcript_tap::microphone_tap().set_silenced(false);
+    assert!(
+        matches!(result, Ok(Ok(()))) && offered,
+        "meeting Hold must offer every stream inactive: {result:?}"
+    );
+}
+
+#[tokio::test]
+async fn meeting_hold_for_switch_parks_before_the_mixer_answers() {
+    let _tap_lock = crate::transcript_tap::lock_microphone_tap_tests();
+    let tab = Arc::new(MeetingTab::default());
+    let session = Session::with_transport(
+        tab,
+        SessionConfig {
+            native_http: false,
+            ..Default::default()
+        },
+    )
+    .await
+    .unwrap();
+    let (engine, _events, _stop) = CallEngine::with_endpoint(
+        session.clone(),
+        session,
+        EngineConfig::default(),
+        crate::signaling::SelfIdentity {
+            object_id: "local".into(),
+            display_name: "Demo".into(),
+        },
+        endpoint("before"),
+        Liveness::default(),
+    );
+    let options = CallOptions {
+        audio: AudioMode::Silence,
+        video: VideoMode::Off,
+        relay_host: "127.0.0.1".into(),
+        reconnect_window: Duration::from_secs(120),
+        data_channel: false,
+        trace: false,
+        ..Default::default()
+    };
+    let plan = Plan::Outgoing(CallSpec::Meeting(MeetingTarget {
+        thread_id: "demo".into(),
+        message_id: None,
+        tenant_id: "tenant".into(),
+        organizer_id: "organizer".into(),
+        meeting_data: None,
+    }));
+    let (handle, mut control) = crate::control::call_channel();
+    let mut live = Live::default();
+    let mut state = CallState::Connecting;
+    let mut report = CallReport::default();
+    let timeline = Timeline::new(false);
+    let mut started = false;
+    let mut asked = false;
+    let mut parked = false;
+    let before_tick = |s: &mut setup::DriveState, _: &CallState| {
+        if !started {
+            started = true;
+            s.remote_set = true;
+            s.negotiator.answered_incoming(true);
+            s.keep_alive_link = Some(LEG.into());
+            s.media_links.insert("callLeg".into(), LEG.into());
+            s.media_links
+                .insert("mediaRenegotiation".into(), OFFER.into());
+            queue_connections(&mut s.current, &[PeerConnectionState::Connected]);
+            return;
+        }
+        if !asked {
+            asked = true;
+            handle.commands.send(CallCommand::HoldForSwitch).unwrap();
+            return;
+        }
+        if s.local_hold {
+            parked = true;
+            handle.commands.send(CallCommand::Hangup).unwrap();
+        }
+    };
+    let result = timeout(
+        Duration::from_secs(20),
+        drive(
+            &engine.inner,
+            &options,
+            &timeline,
+            &Arc::default(),
+            plan,
+            &mut live,
+            &mut control,
+            &mut state,
+            &mut report,
+            before_tick,
+        ),
+    )
+    .await;
+    for peer in &live.peers {
+        peer.close();
+    }
+    crate::transcript_tap::microphone_tap().set_silenced(false);
+    assert!(
+        matches!(result, Ok(Ok(()))) && parked,
+        "HoldForSwitch must park the meeting: {result:?}"
+    );
+}
+
+fn answer_same_peer(s: &mut setup::DriveState) {
+    let pending = s.same_peer.as_ref().expect("hold offer pending");
+    let hold = matches!(pending.change, Change::Hold { .. });
+    let answer = pending
+        .signaled
+        .sdp
+        .lines()
+        .filter(|line| {
+            !line.starts_with("a=msid:")
+                && !line.starts_with("a=ssrc")
+                && !line.starts_with("a=x-ssrc-range:")
+        })
+        .map(|line| format!("{line}\r\n"))
+        .collect::<String>()
+        .replace("setup:actpass", "setup:active");
+    let answer = if hold {
+        answer.replace("a=recvonly", "a=inactive")
+    } else {
+        answer
+    };
+    let tag = pending.reply_tags[0].clone();
+    let (tx, rx) = mpsc::unbounded_channel();
+    s.callbacks = rx;
+    tx.send(TrouterCallback {
+        request_id: 9,
+        content_encoding: None,
+        path: format!("callAgent/{}/{}/call/mediaAnswer/", s.links.call_id(), tag),
+        body: json!({"mediaAnswer":{"mediaContent":{"blob":answer,"fromMixer":true},"links":{}}})
+            .to_string(),
+    })
+    .unwrap();
+}
+
+#[tokio::test]
+async fn meeting_resume_unparks_after_the_mixer_answers() {
+    let _tap_lock = crate::transcript_tap::lock_microphone_tap_tests();
+    let tab = Arc::new(MeetingTab::default());
+    let session = Session::with_transport(
+        tab,
+        SessionConfig {
+            native_http: false,
+            ..Default::default()
+        },
+    )
+    .await
+    .unwrap();
+    let (engine, _events, _stop) = CallEngine::with_endpoint(
+        session.clone(),
+        session,
+        EngineConfig::default(),
+        crate::signaling::SelfIdentity {
+            object_id: "local".into(),
+            display_name: "Demo".into(),
+        },
+        endpoint("before"),
+        Liveness::default(),
+    );
+    let options = CallOptions {
+        audio: AudioMode::Silence,
+        video: VideoMode::Off,
+        relay_host: "127.0.0.1".into(),
+        reconnect_window: Duration::from_secs(120),
+        data_channel: false,
+        trace: false,
+        ..Default::default()
+    };
+    let plan = Plan::Outgoing(CallSpec::Meeting(MeetingTarget {
+        thread_id: "demo".into(),
+        message_id: None,
+        tenant_id: "tenant".into(),
+        organizer_id: "organizer".into(),
+        meeting_data: None,
+    }));
+    let (handle, mut control) = crate::control::call_channel();
+    let mut live = Live::default();
+    let mut state = CallState::Connecting;
+    let mut report = CallReport::default();
+    let timeline = Timeline::new(false);
+    let mut started = false;
+    let mut asked_hold = false;
+    let mut answered_hold = false;
+    let mut asked_resume = false;
+    let mut answered_resume = false;
+    let mut resumed = false;
+    let before_tick = |s: &mut setup::DriveState, _: &CallState| {
+        if !started {
+            started = true;
+            s.remote_set = true;
+            s.negotiator.answered_incoming(true);
+            s.keep_alive_link = Some(LEG.into());
+            s.media_links.insert("callLeg".into(), LEG.into());
+            s.media_links
+                .insert("mediaRenegotiation".into(), OFFER.into());
+            queue_connections(&mut s.current, &[PeerConnectionState::Connected]);
+            return;
+        }
+        if !asked_hold {
+            asked_hold = true;
+            handle.commands.send(CallCommand::Hold(true)).unwrap();
+            return;
+        }
+        if !answered_hold {
+            if s.same_peer
+                .as_ref()
+                .is_some_and(|pending| matches!(pending.change, Change::Hold { .. }))
+            {
+                answer_same_peer(s);
+                answered_hold = true;
+            }
+            return;
+        }
+        if !asked_resume {
+            if s.same_peer.is_none() && s.local_hold {
+                asked_resume = true;
+                handle.commands.send(CallCommand::Hold(false)).unwrap();
+            }
+            return;
+        }
+        if !answered_resume {
+            if s.same_peer
+                .as_ref()
+                .is_some_and(|pending| pending.change == Change::Resume)
+            {
+                answer_same_peer(s);
+                answered_resume = true;
+            }
+            return;
+        }
+        if !s.local_hold {
+            resumed = true;
+            handle.commands.send(CallCommand::Hangup).unwrap();
+        }
+    };
+    let result = timeout(
+        Duration::from_secs(20),
+        drive(
+            &engine.inner,
+            &options,
+            &timeline,
+            &Arc::default(),
+            plan,
+            &mut live,
+            &mut control,
+            &mut state,
+            &mut report,
+            before_tick,
+        ),
+    )
+    .await;
+    for peer in &live.peers {
+        peer.close();
+    }
+    crate::transcript_tap::microphone_tap().set_silenced(false);
+    assert!(
+        matches!(result, Ok(Ok(()))) && resumed,
+        "meeting Resume must unpark after the mixer answers: {result:?}"
+    );
+}
+
+#[tokio::test]
+async fn a_parked_meeting_rejects_a_queued_camera_start() {
+    let _tap_lock = crate::transcript_tap::lock_microphone_tap_tests();
+    let tab = Arc::new(MeetingTab::default());
+    let session = Session::with_transport(
+        tab,
+        SessionConfig {
+            native_http: false,
+            ..Default::default()
+        },
+    )
+    .await
+    .unwrap();
+    let (engine, _events, _stop) = CallEngine::with_endpoint(
+        session.clone(),
+        session,
+        EngineConfig::default(),
+        crate::signaling::SelfIdentity {
+            object_id: "local".into(),
+            display_name: "Demo".into(),
+        },
+        endpoint("before"),
+        Liveness::default(),
+    );
+    let options = CallOptions {
+        audio: AudioMode::Silence,
+        video: VideoMode::Pattern,
+        relay_host: "127.0.0.1".into(),
+        reconnect_window: Duration::from_secs(120),
+        data_channel: false,
+        trace: false,
+        ..Default::default()
+    };
+    let plan = Plan::Outgoing(CallSpec::Meeting(MeetingTarget {
+        thread_id: "demo".into(),
+        message_id: None,
+        tenant_id: "tenant".into(),
+        organizer_id: "organizer".into(),
+        meeting_data: None,
+    }));
+    let (mut handle, mut control) = crate::control::call_channel();
+    let mut live = Live::default();
+    let mut state = CallState::Connecting;
+    let mut report = CallReport::default();
+    let timeline = Timeline::new(false);
+    let mut started = false;
+    let mut asked = false;
+    let mut rejected = false;
+    let before_tick = |s: &mut setup::DriveState, _: &CallState| {
+        if !started {
+            started = true;
+            s.local_hold = true;
+            handle.commands.send(CallCommand::SetCamera(true)).unwrap();
+            return;
+        }
+        if !asked {
+            asked = true;
+        }
+        while let Ok(update) = handle.updates.try_recv() {
+            if matches!(update, CallUpdate::Notice(text) if text == ON_HOLD_NOTICE) {
+                rejected = true;
+                handle.commands.send(CallCommand::Hangup).unwrap();
+                break;
+            }
+        }
+        let _ = s;
+    };
+    let result = timeout(
+        Duration::from_secs(20),
+        drive(
+            &engine.inner,
+            &options,
+            &timeline,
+            &Arc::default(),
+            plan,
+            &mut live,
+            &mut control,
+            &mut state,
+            &mut report,
+            before_tick,
+        ),
+    )
+    .await;
+    for peer in &live.peers {
+        peer.close();
+    }
+    crate::transcript_tap::microphone_tap().set_silenced(false);
+    assert!(
+        matches!(result, Ok(Ok(()))) && rejected,
+        "a parked meeting must reject a camera start: {result:?}"
+    );
+}
+
+#[tokio::test]
+async fn disable_audio_silences_this_meetings_remote_tracks() {
+    let _tap_lock = crate::transcript_tap::lock_microphone_tap_tests();
+    let tab = Arc::new(MeetingTab::default());
+    let session = Session::with_transport(
+        tab,
+        SessionConfig {
+            native_http: false,
+            ..Default::default()
+        },
+    )
+    .await
+    .unwrap();
+    let (engine, _events, _stop) = CallEngine::with_endpoint(
+        session.clone(),
+        session,
+        EngineConfig::default(),
+        crate::signaling::SelfIdentity {
+            object_id: "local".into(),
+            display_name: "Demo".into(),
+        },
+        endpoint("before"),
+        Liveness::default(),
+    );
+    let options = CallOptions {
+        audio: AudioMode::Silence,
+        video: VideoMode::Off,
+        relay_host: "127.0.0.1".into(),
+        reconnect_window: Duration::from_secs(120),
+        data_channel: false,
+        trace: false,
+        ..Default::default()
+    };
+    let plan = Plan::Outgoing(CallSpec::Meeting(MeetingTarget {
+        thread_id: "demo".into(),
+        message_id: None,
+        tenant_id: "tenant".into(),
+        organizer_id: "organizer".into(),
+        meeting_data: None,
+    }));
+    let (handle, mut control) = crate::control::call_channel();
+    let mut live = Live::default();
+    let mut state = CallState::Connecting;
+    let mut report = CallReport::default();
+    let timeline = Timeline::new(false);
+    let mut started = false;
+    let mut asked = false;
+    let mut silenced = false;
+    let mut ticks = 0u8;
+    let before_tick = |s: &mut setup::DriveState, _: &CallState| {
+        if s.remote_audio.is_none() {
+            use libwebrtc::audio_source::native::NativeAudioSource;
+            use libwebrtc::peer_connection_factory::native::PeerConnectionFactoryExt;
+            let factory = devices::shared_factory();
+            let source = NativeAudioSource::new(
+                AudioSourceOptions::default(),
+                crate::audio::SAMPLE_RATE,
+                1,
+                100,
+            );
+            let track = factory.create_audio_track("remote", source);
+            track.set_enabled(true);
+            s.remote_audio = Some(track);
+        }
+        if !started {
+            started = true;
+            s.remote_set = true;
+            s.negotiator.answered_incoming(true);
+            s.keep_alive_link = Some(LEG.into());
+            s.media_links.insert("callLeg".into(), LEG.into());
+            queue_connections(&mut s.current, &[PeerConnectionState::Connected]);
+            return;
+        }
+        if !asked {
+            asked = true;
+            handle.commands.send(CallCommand::DisableAudio).unwrap();
+            return;
+        }
+        ticks = ticks.saturating_add(1);
+        if s.audio_disabled {
+            silenced = s.audio_receivers().all(|track| !track.enabled());
+            handle.commands.send(CallCommand::Hangup).unwrap();
+        } else if ticks > 20 {
+            handle.commands.send(CallCommand::Hangup).unwrap();
+        }
+    };
+    let result = timeout(
+        Duration::from_secs(20),
+        drive(
+            &engine.inner,
+            &options,
+            &timeline,
+            &Arc::default(),
+            plan,
+            &mut live,
+            &mut control,
+            &mut state,
+            &mut report,
+            before_tick,
+        ),
+    )
+    .await;
+    for peer in &live.peers {
+        peer.close();
+    }
+    crate::transcript_tap::microphone_tap().set_silenced(false);
+    assert!(
+        matches!(result, Ok(Ok(()))) && silenced,
+        "DisableAudio must silence this meeting's remote tracks: {result:?}"
+    );
+}
+
+#[tokio::test]
+async fn a_camera_pick_stays_pending_until_the_call_loop_handles_it() {
+    let _tap_lock = crate::transcript_tap::lock_microphone_tap_tests();
+    let tab = Arc::new(MeetingTab::default());
+    let session = Session::with_transport(
+        tab,
+        SessionConfig {
+            native_http: false,
+            ..Default::default()
+        },
+    )
+    .await
+    .unwrap();
+    let (engine, _events, _stop) = CallEngine::with_endpoint(
+        session.clone(),
+        session,
+        EngineConfig::default(),
+        crate::signaling::SelfIdentity {
+            object_id: "local".into(),
+            display_name: "Demo".into(),
+        },
+        endpoint("before"),
+        Liveness::default(),
+    );
+    let options = CallOptions {
+        audio: AudioMode::Silence,
+        video: VideoMode::Off,
+        relay_host: "127.0.0.1".into(),
+        reconnect_window: Duration::from_secs(120),
+        data_channel: false,
+        trace: false,
+        ..Default::default()
+    };
+    let plan = Plan::Outgoing(CallSpec::Meeting(MeetingTarget {
+        thread_id: "demo".into(),
+        message_id: None,
+        tenant_id: "tenant".into(),
+        organizer_id: "organizer".into(),
+        meeting_data: None,
+    }));
+    let (handle, mut control) = crate::control::call_channel();
+    let mut live = Live::default();
+    let mut state = CallState::Connecting;
+    let mut report = CallReport::default();
+    let timeline = Timeline::new(false);
+    let mut started = false;
+    let mut asked = false;
+    let mut finished = false;
+    let mut ticks = 0u8;
+    let before_tick = |s: &mut setup::DriveState, _: &CallState| {
+        if !started {
+            started = true;
+            s.remote_set = true;
+            s.negotiator.answered_incoming(true);
+            s.keep_alive_link = Some(LEG.into());
+            s.media_links.insert("callLeg".into(), LEG.into());
+            queue_connections(&mut s.current, &[PeerConnectionState::Connected]);
+            return;
+        }
+        if !asked {
+            asked = true;
+            handle.video.queue_camera_pick();
+            handle
+                .commands
+                .send(CallCommand::SelectCamera(DeviceChoice::SystemDefault))
+                .unwrap();
+            return;
+        }
+        ticks = ticks.saturating_add(1);
+        if !handle.video.camera_pick_pending() {
+            finished = true;
+            handle.commands.send(CallCommand::Hangup).unwrap();
+        } else if ticks > 20 {
+            handle.commands.send(CallCommand::Hangup).unwrap();
+        }
+    };
+    let result = timeout(
+        Duration::from_secs(20),
+        drive(
+            &engine.inner,
+            &options,
+            &timeline,
+            &Arc::default(),
+            plan,
+            &mut live,
+            &mut control,
+            &mut state,
+            &mut report,
+            before_tick,
+        ),
+    )
+    .await;
+    for peer in &live.peers {
+        peer.close();
+    }
+    crate::transcript_tap::microphone_tap().set_silenced(false);
+    assert!(
+        matches!(result, Ok(Ok(()))) && finished,
+        "the call loop must finish a queued camera pick: {result:?}"
+    );
+}
+
+#[tokio::test]
+async fn an_explicit_camera_pick_releases_the_join_preview_binding() {
+    let _tap_lock = crate::transcript_tap::lock_microphone_tap_tests();
+    let tab = Arc::new(MeetingTab::default());
+    let session = Session::with_transport(
+        tab,
+        SessionConfig {
+            native_http: false,
+            ..Default::default()
+        },
+    )
+    .await
+    .unwrap();
+    let (engine, _events, _stop) = CallEngine::with_endpoint(
+        session.clone(),
+        session,
+        EngineConfig::default(),
+        crate::signaling::SelfIdentity {
+            object_id: "local".into(),
+            display_name: "Demo".into(),
+        },
+        endpoint("before"),
+        Liveness::default(),
+    );
+    let options = CallOptions {
+        audio: AudioMode::Silence,
+        video: VideoMode::Off,
+        relay_host: "127.0.0.1".into(),
+        reconnect_window: Duration::from_secs(120),
+        data_channel: false,
+        trace: false,
+        ..Default::default()
+    };
+    let plan = Plan::Outgoing(CallSpec::Meeting(MeetingTarget {
+        thread_id: "demo".into(),
+        message_id: None,
+        tenant_id: "tenant".into(),
+        organizer_id: "organizer".into(),
+        meeting_data: None,
+    }));
+    let (handle, mut control) = crate::control::call_channel();
+    let mut live = Live::default();
+    let mut state = CallState::Connecting;
+    let mut report = CallReport::default();
+    let timeline = Timeline::new(false);
+    let mut started = false;
+    let mut asked = false;
+    let mut released = false;
+    let mut ticks = 0u8;
+    let choice = DeviceChoice::SystemDefault;
+    let before_tick = |s: &mut setup::DriveState, _: &CallState| {
+        if !started {
+            started = true;
+            s.remote_set = true;
+            s.negotiator.answered_incoming(true);
+            s.keep_alive_link = Some(LEG.into());
+            s.media_links.insert("callLeg".into(), LEG.into());
+            queue_connections(&mut s.current, &[PeerConnectionState::Connected]);
+            let binding = crate::camera::CameraBinding::for_capture("join-preview".into()).unwrap();
+            s.local_video.bind_preview_camera(binding);
+            return;
+        }
+        if !asked {
+            asked = true;
+            handle
+                .commands
+                .send(CallCommand::SelectCamera(choice.clone()))
+                .unwrap();
+            return;
+        }
+        ticks = ticks.saturating_add(1);
+        if s.local_video.camera_selection(&choice)
+            == crate::camera::CameraSelection::Saved(choice.clone())
+        {
+            released = true;
+            handle.commands.send(CallCommand::Hangup).unwrap();
+        } else if ticks > 20 {
+            handle.commands.send(CallCommand::Hangup).unwrap();
+        }
+    };
+    let result = timeout(
+        Duration::from_secs(20),
+        drive(
+            &engine.inner,
+            &options,
+            &timeline,
+            &Arc::default(),
+            plan,
+            &mut live,
+            &mut control,
+            &mut state,
+            &mut report,
+            before_tick,
+        ),
+    )
+    .await;
+    for peer in &live.peers {
+        peer.close();
+    }
+    crate::transcript_tap::microphone_tap().set_silenced(false);
+    assert!(
+        matches!(result, Ok(Ok(()))) && released,
+        "an explicit camera pick must drop the join preview binding: {result:?}"
+    );
+}
+
+#[tokio::test]
+async fn a_missed_meeting_hold_answer_does_not_undo_the_parked_hold() {
+    let _tap_lock = crate::transcript_tap::lock_microphone_tap_tests();
+    let tab = Arc::new(MeetingTab::default());
+    let session = Session::with_transport(
+        tab,
+        SessionConfig {
+            native_http: false,
+            ..Default::default()
+        },
+    )
+    .await
+    .unwrap();
+    let (engine, _events, _stop) = CallEngine::with_endpoint(
+        session.clone(),
+        session,
+        EngineConfig::default(),
+        crate::signaling::SelfIdentity {
+            object_id: "local".into(),
+            display_name: "Demo".into(),
+        },
+        endpoint("before"),
+        Liveness::default(),
+    );
+    let options = CallOptions {
+        audio: AudioMode::Silence,
+        video: VideoMode::Off,
+        relay_host: "127.0.0.1".into(),
+        reconnect_window: Duration::from_secs(120),
+        data_channel: false,
+        trace: false,
+        ..Default::default()
+    };
+    let plan = Plan::Outgoing(CallSpec::Meeting(MeetingTarget {
+        thread_id: "demo".into(),
+        message_id: None,
+        tenant_id: "tenant".into(),
+        organizer_id: "organizer".into(),
+        meeting_data: None,
+    }));
+    let (mut handle, mut control) = crate::control::call_channel();
+    let mut live = Live::default();
+    let mut state = CallState::Connecting;
+    let mut report = CallReport::default();
+    let timeline = Timeline::new(false);
+    let mut started = false;
+    let mut asked = false;
+    let mut expired = false;
+    let mut kept = false;
+    let mut ticks = 0u8;
+    let before_tick = |s: &mut setup::DriveState, _: &CallState| {
+        if !started {
+            started = true;
+            s.remote_set = true;
+            s.negotiator.answered_incoming(true);
+            s.keep_alive_link = Some(LEG.into());
+            s.media_links.insert("callLeg".into(), LEG.into());
+            s.media_links
+                .insert("mediaRenegotiation".into(), OFFER.into());
+            queue_connections(&mut s.current, &[PeerConnectionState::Connected]);
+            return;
+        }
+        if !asked {
+            asked = true;
+            handle.commands.send(CallCommand::Hold(true)).unwrap();
+            return;
+        }
+        if !expired
+            && s.same_peer
+                .as_ref()
+                .is_some_and(|pending| matches!(pending.change, Change::Hold { .. }))
+        {
+            expired = true;
+            s.same_peer_deadline = Some(Instant::now());
+            return;
+        }
+        if expired && s.same_peer_grace_until.is_some() {
+            s.same_peer_grace_until = Some(Instant::now());
+            return;
+        }
+        ticks = ticks.saturating_add(1);
+        while let Ok(update) = handle.updates.try_recv() {
+            if matches!(update, CallUpdate::Notice(text) if text == HOLD_CHANGE_FAILED_NOTICE) {
+                handle.commands.send(CallCommand::Hangup).unwrap();
+                return;
+            }
+        }
+        if expired && s.same_peer_grace_until.is_none() && s.local_hold && ticks > 2 {
+            kept = true;
+            handle.commands.send(CallCommand::Hangup).unwrap();
+        } else if ticks > 40 {
+            handle.commands.send(CallCommand::Hangup).unwrap();
+        }
+    };
+    let result = timeout(
+        Duration::from_secs(20),
+        drive(
+            &engine.inner,
+            &options,
+            &timeline,
+            &Arc::default(),
+            plan,
+            &mut live,
+            &mut control,
+            &mut state,
+            &mut report,
+            before_tick,
+        ),
+    )
+    .await;
+    for peer in &live.peers {
+        peer.close();
+    }
+    crate::transcript_tap::microphone_tap().set_silenced(false);
+    assert!(
+        matches!(result, Ok(Ok(()))) && kept,
+        "a missed meeting Hold answer must keep the parked hold: {result:?}"
+    );
+}
+
+#[tokio::test]
+async fn an_ice_restart_before_the_mixer_holds_does_not_signal_hold() {
+    let _tap_lock = crate::transcript_tap::lock_microphone_tap_tests();
+    let tab = Arc::new(MeetingTab::default());
+    let session = Session::with_transport(
+        tab,
+        SessionConfig {
+            native_http: false,
+            ..Default::default()
+        },
+    )
+    .await
+    .unwrap();
+    let (engine, _events, _stop) = CallEngine::with_endpoint(
+        session.clone(),
+        session,
+        EngineConfig::default(),
+        crate::signaling::SelfIdentity {
+            object_id: "local".into(),
+            display_name: "Demo".into(),
+        },
+        endpoint("before"),
+        Liveness::default(),
+    );
+    let options = CallOptions {
+        audio: AudioMode::Silence,
+        video: VideoMode::Off,
+        relay_host: "127.0.0.1".into(),
+        reconnect_window: Duration::from_secs(120),
+        data_channel: false,
+        trace: false,
+        ..Default::default()
+    };
+    let plan = Plan::Outgoing(CallSpec::Meeting(MeetingTarget {
+        thread_id: "demo".into(),
+        message_id: None,
+        tenant_id: "tenant".into(),
+        organizer_id: "organizer".into(),
+        meeting_data: None,
+    }));
+    let (handle, mut control) = crate::control::call_channel();
+    let mut live = Live::default();
+    let mut state = CallState::Connecting;
+    let mut report = CallReport::default();
+    let timeline = Timeline::new(false);
+    let mut started = false;
+    let mut asked = false;
+    let mut failed = false;
+    let mut active_restart = false;
+    let mut ticks = 0u8;
+    let before_tick = |s: &mut setup::DriveState, _: &CallState| {
+        if !started {
+            started = true;
+            s.remote_set = true;
+            s.negotiator.answered_incoming(true);
+            s.keep_alive_link = Some(LEG.into());
+            s.media_links.insert("callLeg".into(), LEG.into());
+            s.media_links
+                .insert("mediaRenegotiation".into(), OFFER.into());
+            queue_connections(&mut s.current, &[PeerConnectionState::Connected]);
+            return;
+        }
+        if !asked {
+            asked = true;
+            handle.commands.send(CallCommand::Hold(true)).unwrap();
+            return;
+        }
+        if s.local_hold && !failed {
+            failed = true;
+            s.same_peer = None;
+            s.same_peer_deadline = None;
+            s.same_peer_grace_until = None;
+            s.meeting_hold.requested = None;
+            queue_connections(&mut s.current, &[PeerConnectionState::Failed]);
+            return;
+        }
+        ticks = ticks.saturating_add(1);
+        let restart_sdp = s
+            .same_peer
+            .as_ref()
+            .filter(|pending| pending.change == Change::IceRestart)
+            .map(|pending| pending.signaled.sdp.clone())
+            .or_else(|| {
+                s.next
+                    .as_ref()
+                    .and_then(|next| next.offered.as_ref())
+                    .map(|offer| offer.signaled.sdp.clone())
+            });
+        if let Some(sdp) = restart_sdp {
+            active_restart = !crate::hold::is_hold(&sdp).unwrap_or(true);
+            handle.commands.send(CallCommand::Hangup).unwrap();
+        } else if ticks > 40 {
+            handle.commands.send(CallCommand::Hangup).unwrap();
+        }
+    };
+    let result = timeout(
+        Duration::from_secs(20),
+        drive(
+            &engine.inner,
+            &options,
+            &timeline,
+            &Arc::default(),
+            plan,
+            &mut live,
+            &mut control,
+            &mut state,
+            &mut report,
+            before_tick,
+        ),
+    )
+    .await;
+    for peer in &live.peers {
+        peer.close();
+    }
+    crate::transcript_tap::microphone_tap().set_silenced(false);
+    assert!(
+        matches!(result, Ok(Ok(()))) && active_restart,
+        "an ICE restart before the mixer holds must keep active directions: {result:?}"
+    );
+}
+
+#[tokio::test]
+async fn hangup_during_a_stalled_meeting_hold_post_leaves_the_call() {
+    let _tap_lock = crate::transcript_tap::lock_microphone_tap_tests();
+    let tab = Arc::new(MeetingTab {
+        stall_offers: true,
+        ..Default::default()
+    });
+    let session = Session::with_transport(
+        tab.clone(),
+        SessionConfig {
+            native_http: false,
+            ..Default::default()
+        },
+    )
+    .await
+    .unwrap();
+    let (engine, _events, _stop) = CallEngine::with_endpoint(
+        session.clone(),
+        session,
+        EngineConfig::default(),
+        crate::signaling::SelfIdentity {
+            object_id: "local".into(),
+            display_name: "Demo".into(),
+        },
+        endpoint("before"),
+        Liveness::default(),
+    );
+    let options = CallOptions {
+        audio: AudioMode::Silence,
+        video: VideoMode::Off,
+        relay_host: "127.0.0.1".into(),
+        reconnect_window: Duration::from_secs(120),
+        data_channel: false,
+        trace: false,
+        ..Default::default()
+    };
+    let plan = Plan::Outgoing(CallSpec::Meeting(MeetingTarget {
+        thread_id: "demo".into(),
+        message_id: None,
+        tenant_id: "tenant".into(),
+        organizer_id: "organizer".into(),
+        meeting_data: None,
+    }));
+    let (handle, mut control) = crate::control::call_channel();
+    let mut live = Live::default();
+    let mut state = CallState::Connecting;
+    let mut report = CallReport::default();
+    let timeline = Timeline::new(false);
+    let mut started = false;
+    let mut asked = false;
+    let hung = Arc::new(std::sync::atomic::AtomicBool::new(false));
+    let hangup_commands = handle.commands.clone();
+    let hangup_requests = tab.requests.clone();
+    let hung_flag = hung.clone();
+    tokio::spawn(async move {
+        loop {
+            let stalled = hangup_requests.lock().unwrap().iter().any(|request| {
+                request.contains(OFFER)
+                    && (request.contains("\"callModalities\":[]")
+                        || request.contains("\\\"callModalities\\\":[]"))
+            });
+            if stalled {
+                hung_flag.store(true, std::sync::atomic::Ordering::SeqCst);
+                let _ = hangup_commands.send(CallCommand::Hangup);
+                break;
+            }
+            tokio::time::sleep(Duration::from_millis(10)).await;
+        }
+    });
+    let before_tick = |s: &mut setup::DriveState, _: &CallState| {
+        if !started {
+            started = true;
+            s.remote_set = true;
+            s.negotiator.answered_incoming(true);
+            s.keep_alive_link = Some(LEG.into());
+            s.media_links.insert("callLeg".into(), LEG.into());
+            s.media_links
+                .insert("mediaRenegotiation".into(), OFFER.into());
+            queue_connections(&mut s.current, &[PeerConnectionState::Connected]);
+            return;
+        }
+        if !asked {
+            asked = true;
+            handle.commands.send(CallCommand::Hold(true)).unwrap();
+        }
+    };
+    let result = timeout(
+        Duration::from_secs(8),
+        drive(
+            &engine.inner,
+            &options,
+            &timeline,
+            &Arc::default(),
+            plan,
+            &mut live,
+            &mut control,
+            &mut state,
+            &mut report,
+            before_tick,
+        ),
+    )
+    .await;
+    for peer in &live.peers {
+        peer.close();
+    }
+    crate::transcript_tap::microphone_tap().set_silenced(false);
+    assert!(
+        matches!(result, Ok(Ok(()))) && hung.load(std::sync::atomic::Ordering::SeqCst),
+        "Hangup during a stalled meeting Hold POST must leave the call: {result:?} hung={}",
+        hung.load(std::sync::atomic::Ordering::SeqCst)
+    );
+}
+
+#[tokio::test]
+async fn hangup_during_a_stalled_meeting_hold_glare_retry_leaves_the_call() {
+    let _tap_lock = crate::transcript_tap::lock_microphone_tap_tests();
+    let tab = Arc::new(MeetingTab {
+        stall_offers: true,
+        ..Default::default()
+    });
+    let session = Session::with_transport(
+        tab.clone(),
+        SessionConfig {
+            native_http: false,
+            ..Default::default()
+        },
+    )
+    .await
+    .unwrap();
+    let (engine, _events, _stop) = CallEngine::with_endpoint(
+        session.clone(),
+        session,
+        EngineConfig::default(),
+        crate::signaling::SelfIdentity {
+            object_id: "local".into(),
+            display_name: "Demo".into(),
+        },
+        endpoint("before"),
+        Liveness::default(),
+    );
+    let options = CallOptions {
+        audio: AudioMode::Silence,
+        video: VideoMode::Off,
+        relay_host: "127.0.0.1".into(),
+        reconnect_window: Duration::from_secs(120),
+        data_channel: false,
+        trace: false,
+        ..Default::default()
+    };
+    let plan = Plan::Outgoing(CallSpec::Meeting(MeetingTarget {
+        thread_id: "demo".into(),
+        message_id: None,
+        tenant_id: "tenant".into(),
+        organizer_id: "organizer".into(),
+        meeting_data: None,
+    }));
+    let (handle, mut control) = crate::control::call_channel();
+    let mut live = Live::default();
+    let mut state = CallState::Connecting;
+    let mut report = CallReport::default();
+    let timeline = Timeline::new(false);
+    let mut started = false;
+    let mut queued = false;
+    let hung = Arc::new(std::sync::atomic::AtomicBool::new(false));
+    let hangup_commands = handle.commands.clone();
+    let hangup_requests = tab.requests.clone();
+    let hung_flag = hung.clone();
+    tokio::spawn(async move {
+        loop {
+            let stalled = hangup_requests.lock().unwrap().iter().any(|request| {
+                request.contains(OFFER)
+                    && (request.contains("\"callModalities\":[]")
+                        || request.contains("\\\"callModalities\\\":[]"))
+            });
+            if stalled {
+                hung_flag.store(true, std::sync::atomic::Ordering::SeqCst);
+                let _ = hangup_commands.send(CallCommand::Hangup);
+                break;
+            }
+            tokio::time::sleep(Duration::from_millis(10)).await;
+        }
+    });
+    let before_tick = |s: &mut setup::DriveState, _: &CallState| {
+        if !started {
+            started = true;
+            s.remote_set = true;
+            s.negotiator.answered_incoming(true);
+            s.keep_alive_link = Some(LEG.into());
+            s.media_links.insert("callLeg".into(), LEG.into());
+            s.media_links
+                .insert("mediaRenegotiation".into(), OFFER.into());
+            queue_connections(&mut s.current, &[PeerConnectionState::Connected]);
+            return;
+        }
+        if !queued {
+            queued = true;
+            s.glare_resend = Some(GlareResend {
+                change: Change::hold(),
+                reply_tags: Vec::new(),
+                at: Instant::now(),
+            });
+        }
+    };
+    let result = timeout(
+        Duration::from_secs(8),
+        drive(
+            &engine.inner,
+            &options,
+            &timeline,
+            &Arc::default(),
+            plan,
+            &mut live,
+            &mut control,
+            &mut state,
+            &mut report,
+            before_tick,
+        ),
+    )
+    .await;
+    for peer in &live.peers {
+        peer.close();
+    }
+    crate::transcript_tap::microphone_tap().set_silenced(false);
+    assert!(
+        matches!(result, Ok(Ok(()))) && hung.load(std::sync::atomic::Ordering::SeqCst),
+        "Hangup during a stalled meeting Hold glare retry must leave the call: {result:?} hung={}",
+        hung.load(std::sync::atomic::Ordering::SeqCst)
+    );
+}
+
+#[tokio::test]
+async fn a_failed_meeting_hold_offer_tells_the_cockpit() {
+    let _tap_lock = crate::transcript_tap::lock_microphone_tap_tests();
+    let tab = Arc::new(MeetingTab {
+        fail_hold_offers: true,
+        ..Default::default()
+    });
+    let session = Session::with_transport(
+        tab.clone(),
+        SessionConfig {
+            native_http: false,
+            ..Default::default()
+        },
+    )
+    .await
+    .unwrap();
+    let (engine, _events, _stop) = CallEngine::with_endpoint(
+        session.clone(),
+        session,
+        EngineConfig::default(),
+        crate::signaling::SelfIdentity {
+            object_id: "local".into(),
+            display_name: "Demo".into(),
+        },
+        endpoint("before"),
+        Liveness::default(),
+    );
+    let options = CallOptions {
+        audio: AudioMode::Silence,
+        video: VideoMode::Off,
+        relay_host: "127.0.0.1".into(),
+        reconnect_window: Duration::from_secs(120),
+        data_channel: false,
+        trace: false,
+        ..Default::default()
+    };
+    let plan = Plan::Outgoing(CallSpec::Meeting(MeetingTarget {
+        thread_id: "demo".into(),
+        message_id: None,
+        tenant_id: "tenant".into(),
+        organizer_id: "organizer".into(),
+        meeting_data: None,
+    }));
+    let (mut handle, mut control) = crate::control::call_channel();
+    let mut live = Live::default();
+    let mut state = CallState::Connecting;
+    let mut report = CallReport::default();
+    let timeline = Timeline::new(false);
+    let mut started = false;
+    let mut asked = false;
+    let mut noticed = false;
+    let before_tick = |s: &mut setup::DriveState, _: &CallState| {
+        if !started {
+            started = true;
+            s.remote_set = true;
+            s.negotiator.answered_incoming(true);
+            s.keep_alive_link = Some(LEG.into());
+            s.media_links.insert("callLeg".into(), LEG.into());
+            s.media_links
+                .insert("mediaRenegotiation".into(), OFFER.into());
+            queue_connections(&mut s.current, &[PeerConnectionState::Connected]);
+            return;
+        }
+        if !asked {
+            asked = true;
+            handle.commands.send(CallCommand::Hold(true)).unwrap();
+            return;
+        }
+        while let Ok(update) = handle.updates.try_recv() {
+            if matches!(update, CallUpdate::Notice(text) if text == HOLD_FAILED_NOTICE) {
+                noticed = true;
+                handle.commands.send(CallCommand::Hangup).unwrap();
+                return;
+            }
+        }
+    };
+    let result = timeout(
+        Duration::from_secs(8),
+        drive(
+            &engine.inner,
+            &options,
+            &timeline,
+            &Arc::default(),
+            plan,
+            &mut live,
+            &mut control,
+            &mut state,
+            &mut report,
+            before_tick,
+        ),
+    )
+    .await;
+    for peer in &live.peers {
+        peer.close();
+    }
+    crate::transcript_tap::microphone_tap().set_silenced(false);
+    let posted = tab
+        .requests
+        .lock()
+        .unwrap()
+        .iter()
+        .filter(|request| request.contains(OFFER))
+        .count();
+    assert!(
+        matches!(result, Ok(Ok(()))) && noticed,
+        "a failed meeting Hold offer must tell the cockpit: {result:?} noticed={noticed} offers={posted}"
+    );
+}
+
+#[tokio::test]
+async fn disable_audio_keeps_the_shared_device_when_another_call_holds_it() {
+    let _tap_lock = crate::transcript_tap::lock_microphone_tap_tests();
+    let tab = Arc::new(MeetingTab::default());
+    let session = Session::with_transport(
+        tab,
+        SessionConfig {
+            native_http: false,
+            ..Default::default()
+        },
+    )
+    .await
+    .unwrap();
+    let (engine, _events, _stop) = CallEngine::with_endpoint(
+        session.clone(),
+        session,
+        EngineConfig::default(),
+        crate::signaling::SelfIdentity {
+            object_id: "local".into(),
+            display_name: "Demo".into(),
+        },
+        endpoint("before"),
+        Liveness::default(),
+    );
+    let options = CallOptions {
+        audio: AudioMode::Platform,
+        video: VideoMode::Off,
+        relay_host: "127.0.0.1".into(),
+        reconnect_window: Duration::from_secs(120),
+        data_channel: false,
+        trace: false,
+        ..Default::default()
+    };
+    let plan = Plan::Outgoing(CallSpec::Meeting(MeetingTarget {
+        thread_id: "demo".into(),
+        message_id: None,
+        tenant_id: "tenant".into(),
+        organizer_id: "organizer".into(),
+        meeting_data: None,
+    }));
+    let (handle, mut control) = crate::control::call_channel();
+    let mut live = Live::default();
+    let mut state = CallState::Connecting;
+    let mut report = CallReport::default();
+    let timeline = Timeline::new(false);
+    let mut started = false;
+    let mut asked = false;
+    let mut kept = false;
+    let mut extra_hold = false;
+    let before_tick = |s: &mut setup::DriveState, _: &CallState| {
+        use libwebrtc::peer_connection_factory::native::PeerConnectionFactoryExt;
+        if !started {
+            started = true;
+            s.remote_set = true;
+            s.negotiator.answered_incoming(true);
+            s.keep_alive_link = Some(LEG.into());
+            s.media_links.insert("callLeg".into(), LEG.into());
+            queue_connections(&mut s.current, &[PeerConnectionState::Connected]);
+            extra_hold = s.factory.acquire_platform_adm();
+            s.factory.set_adm_playout_enabled(true);
+            return;
+        }
+        if !asked {
+            asked = true;
+            handle.commands.send(CallCommand::DisableAudio).unwrap();
+            return;
+        }
+        if s.audio_disabled {
+            kept = extra_hold
+                && s.factory.platform_adm_ref_count() > 1
+                && s.factory.adm_playout_enabled();
+            handle.commands.send(CallCommand::Hangup).unwrap();
+        }
+    };
+    let result = timeout(
+        Duration::from_secs(8),
+        drive(
+            &engine.inner,
+            &options,
+            &timeline,
+            &Arc::default(),
+            plan,
+            &mut live,
+            &mut control,
+            &mut state,
+            &mut report,
+            before_tick,
+        ),
+    )
+    .await;
+    for peer in &live.peers {
+        peer.close();
+    }
+    if extra_hold {
+        use libwebrtc::peer_connection_factory::native::PeerConnectionFactoryExt;
+        devices::shared_factory().release_platform_adm();
+    }
+    crate::transcript_tap::microphone_tap().set_silenced(false);
+    assert!(
+        matches!(result, Ok(Ok(()))) && kept,
+        "DisableAudio must leave the shared device running for the other call: {result:?} kept={kept}"
+    );
 }

@@ -107,7 +107,10 @@ impl AudioSetup {
                     factory.set_adm_recording_enabled(false);
                 }
             }
-            if has_output && *output != DeviceChoice::SystemDefault {
+            // A shared ADM can still point at the parked meeting's explicit speaker.
+            if has_output
+                && (*output != DeviceChoice::SystemDefault || factory.platform_adm_ref_count() > 1)
+            {
                 devices::select_output(factory, output);
             }
         }
@@ -192,6 +195,10 @@ impl AudioSetup {
         self.platform_acquired && self.feeder.is_none()
     }
 
+    pub(crate) fn uses_platform_playout(&self) -> bool {
+        self.platform_acquired
+    }
+
     pub async fn stop(self) {
         // Another call may keep the shared device recording, and this call's connection stays open
         // until the leave is through. Nothing more may go out on it.
@@ -256,5 +263,19 @@ mod tests {
         assert_eq!(AudioMode::parse(Some("SILENCE")), AudioMode::Silence);
         assert_eq!(AudioMode::parse(Some("file")), AudioMode::File);
         assert_eq!(AudioMode::parse(Some("whatever")), AudioMode::Platform);
+    }
+
+    #[tokio::test]
+    async fn a_silence_setup_does_not_use_platform_playout() {
+        let factory = devices::shared_factory();
+        let setup = AudioSetup::start(
+            &factory,
+            AudioMode::Silence,
+            440.0,
+            &DeviceChoice::SystemDefault,
+            &DeviceChoice::SystemDefault,
+            MicSettings::default(),
+        );
+        assert!(!setup.uses_platform_playout());
     }
 }
