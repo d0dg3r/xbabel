@@ -117,8 +117,38 @@ impl HubController {
                 self.settings_session_not_on_teams_client(),
             ));
         }
+        let slack = self.provider_of_account(account_id) == ProviderKind::Slack;
         let sent = if account_id == &jitsi_hub_account_id() {
             self.send_jitsi_meeting_chat(text)
+        } else if slack {
+            let Some(provider) = self
+                .chat_providers
+                .iter()
+                .find(|provider| provider.account_id() == account_id)
+            else {
+                return Err(ProviderError::new(
+                    crate::controller::interface_language::chat_provider_missing(
+                        self.interface_language,
+                    ),
+                ));
+            };
+            if provider.begin_background_send(target_id, text) {
+                self.slack_conversation_send =
+                    Some((account_id.clone(), target_id.to_string(), text.to_string()));
+                return Ok(());
+            }
+            let Some(provider) = self
+                .chat_providers
+                .iter_mut()
+                .find(|provider| provider.account_id() == account_id)
+            else {
+                return Err(ProviderError::new(
+                    crate::controller::interface_language::chat_provider_missing(
+                        self.interface_language,
+                    ),
+                ));
+            };
+            provider.send_text(target_id, text)
         } else {
             let Some(provider) = self
                 .chat_providers
@@ -173,5 +203,63 @@ impl HubController {
         self.note_read_receipts_stale(target_id);
         self.chat_error = None;
         Ok(())
+    }
+
+    /// Take a finished Slack send. The one-second tick calls this; it does not post to Slack.
+    pub(crate) fn take_slack_conversation_send(&mut self) -> bool {
+        let Some((account_id, target_id, text)) = self.slack_conversation_send.clone() else {
+            return false;
+        };
+        let Some(provider) = self
+            .chat_providers
+            .iter()
+            .find(|provider| provider.account_id() == &account_id)
+        else {
+            return false;
+        };
+        let Some(sent) = provider.take_background_send() else {
+            return false;
+        };
+        self.slack_conversation_send = None;
+        if let Err(err) = sent {
+            self.chat_error = Some(err.message.clone());
+            return true;
+        }
+        let split = xbabel_core::split_message_code_blocks(&text);
+        let sent_line = ChatLine {
+            id: format!(
+                "local-{}",
+                self.open_thread
+                    .as_ref()
+                    .filter(|thread| thread.conversation_id == target_id)
+                    .map(|thread| thread.lines.len())
+                    .unwrap_or_else(|| {
+                        self.live_conversation_lines
+                            .get(&target_id)
+                            .map_or(0, Vec::len)
+                    })
+            ),
+            body: split.text.trim().to_string(),
+            parts: split.code_blocks,
+            edited: false,
+            deleted: false,
+            from_self: true,
+            sender_id: None,
+            sender_name: None,
+        };
+        if let Some(thread) = self.open_thread.as_mut()
+            && thread.conversation_id == target_id
+        {
+            thread.lines.push(sent_line.clone());
+        }
+        upsert_chat_line(
+            self.live_conversation_lines
+                .entry(target_id.clone())
+                .or_default(),
+            sent_line,
+        );
+        self.note_read_receipts_stale(&target_id);
+        self.chat_error = None;
+        true
     }
 }

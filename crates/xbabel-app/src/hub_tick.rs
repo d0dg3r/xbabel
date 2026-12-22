@@ -17,6 +17,8 @@ impl XbabelHubView {
         if self.hub.ask_conversation_list() {
             repaint_hub_window = true;
         }
+        // Applies a finished background inbox refresh and, for an open Slack Conversation,
+        // a finished latest-page load. Does not call Slack history on the caller.
         let inbox_changed = self.hub.refresh_stream(now.hour() as u8);
         let directory_changed = self.hub.refresh_search();
         if HubController::personal_listing_poll_due(ticks) {
@@ -59,6 +61,44 @@ impl XbabelHubView {
             repaint_hub_window = true;
         }
         self.hub.take_teams_graph_tokens();
+        if self.hub.take_slack_boot_probes() {
+            repaint_hub_window = true;
+        }
+        if let Some(result) = self.hub.take_slack_reauthentication() {
+            if let Err(err) = result {
+                self.onboarding_status = Some(onboarding_notice(
+                    self.hub.settings_shown_message(&err.to_string()),
+                    true,
+                ));
+            }
+            repaint_hub_window = true;
+        }
+        if let Some(result) = self.hub.take_slack_user_token_paste() {
+            match result {
+                Ok(slack_id) => {
+                    let label = self
+                        .hub
+                        .config()
+                        .slack_accounts
+                        .iter()
+                        .find(|account| account.id == slack_id)
+                        .map(|account| account.name.clone())
+                        .unwrap_or(slack_id);
+                    self.onboarding_status = Some(onboarding_notice(
+                        self.hub.settings_slack_connected(&label),
+                        false,
+                    ));
+                    self.trigger_sync(cx);
+                }
+                Err(err) => {
+                    self.onboarding_status = Some(onboarding_notice(
+                        self.hub.visible_failure(&err.to_string()),
+                        true,
+                    ));
+                }
+            }
+            repaint_hub_window = true;
+        }
         self.start_google_grant_read(cx);
         self.start_calendar_refetch(cx);
         repaint_hub_window |= self.hub.take_own_presence_reads();

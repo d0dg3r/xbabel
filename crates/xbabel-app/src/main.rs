@@ -62,7 +62,7 @@ use xbabel_core::{
     AccountId, ChromiumProfileLock, ContextFilter, ContextKind, MeetingPlatform, UnifiedEvent,
     UrlOpener, XdgUrlOpener,
 };
-use xbabel_slack::{SlackOauthPkce, exchange_slack_oauth_code};
+use xbabel_slack::exchange_slack_oauth_code;
 use xbabel_stage::chromium::ChromiumStageController;
 use xbabel_store::{OsKeyringSecretStore, SqliteHubStore, XdgPaths, load_config};
 use xbabel_teams::session::{TeamsLaunchMode, TeamsSessionManager};

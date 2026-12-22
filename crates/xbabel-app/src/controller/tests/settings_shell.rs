@@ -1,11 +1,14 @@
 //! The **Settings** page shell files draw the controls and view data the Hub hands them.
 //! Source scans: whitespace is dropped first, so rustfmt line breaks do not matter.
 
+use super::*;
+
 const PAGES: &str = include_str!("../../ui_settings/pages.rs");
 const SWITCH: &str = include_str!("../../ui_calendar/switch.rs");
 const BACKUP: &str = include_str!("../../ui_settings/backup.rs");
 const STUDIO: &str = include_str!("../../ui_settings/studio.rs");
 const STUDIO_CARDS: &str = include_str!("../../ui_settings/studio_cards.rs");
+const ONBOARDING: &str = include_str!("../../ui_settings/onboarding.rs");
 const ACCOUNTS: &str = include_str!("../../ui_settings/accounts.rs");
 const LEFT_COLUMN: &str = include_str!("../../ui_calendar/left_column.rs");
 
@@ -281,6 +284,158 @@ fn teams_sessions_row_wraps_its_actions_below_the_label() {
         STUDIO,
         ".child( h_flex() .flex_wrap() .gap_2() .items_center() .child(self.settings_action_button( (\"teams-vis\", idx),"
     ));
+}
+
+#[test]
+fn slack_settings_shell_requires_optional_label_and_secret() {
+    use super::*;
+    use xbabel_store::{HubConfig, SqliteHubStore};
+
+    let store = SqliteHubStore::open_in_memory().expect("store");
+    let mut hub = HubController::boot(HubConfig::default(), Box::new(store)).expect("boot");
+    hub.select_onboarding_provider(OnboardingProviderKind::Slack);
+    let form = hub.settings_onboarding_form();
+    assert!(form.required_fields.name);
+    assert!(form.required_fields.secret);
+    assert!(!form.required_fields.username);
+    assert!(calls(
+        STUDIO_CARDS,
+        "let required = onboarding_form.required_fields"
+    ));
+    assert!(calls(STUDIO_CARDS, ".when(required.name, |el|"));
+    assert!(calls(STUDIO_CARDS, ".when(required.username, |el|"));
+    assert!(calls(STUDIO_CARDS, ".when(required.secret, |el|"));
+}
+
+#[test]
+fn slack_settings_shell_connect_control_reads_connect() {
+    use super::*;
+    use xbabel_store::{HubConfig, SqliteHubStore};
+
+    let store = SqliteHubStore::open_in_memory().expect("store");
+    let mut hub = HubController::boot(HubConfig::default(), Box::new(store)).expect("boot");
+    hub.resolve_interface_language("de");
+    hub.select_onboarding_provider(OnboardingProviderKind::Slack);
+    assert_eq!(
+        hub.settings_onboarding_form().primary_commit_label,
+        "Verbinden"
+    );
+    hub.resolve_interface_language("en");
+    hub.select_onboarding_provider(OnboardingProviderKind::Slack);
+    assert_eq!(
+        hub.settings_onboarding_form().primary_commit_label,
+        "Connect"
+    );
+    assert!(calls(
+        STUDIO_CARDS,
+        "let commit_label = onboarding_form.primary_commit_label.clone()"
+    ));
+    assert!(calls(
+        STUDIO_CARDS,
+        "self.settings_action_button( \"onb-submit\", commit_label.clone(),"
+    ));
+}
+
+#[test]
+fn slack_settings_shell_hint_names_required_user_scopes() {
+    use super::*;
+    use xbabel_store::{HubConfig, SqliteHubStore};
+
+    let store = SqliteHubStore::open_in_memory().expect("store");
+    let mut hub = HubController::boot(HubConfig::default(), Box::new(store)).expect("boot");
+    hub.select_onboarding_provider(OnboardingProviderKind::Slack);
+    let hint = hub.settings_onboarding_form().security_hint;
+    for scope in [
+        "groups:read",
+        "groups:history",
+        "groups:write",
+        "im:read",
+        "im:history",
+        "im:write",
+        "mpim:read",
+        "mpim:history",
+        "mpim:write",
+        "chat:write",
+        "users:read",
+    ] {
+        assert!(hint.contains(scope), "hint missing {scope}: {hint}");
+    }
+    assert!(calls(
+        STUDIO_CARDS,
+        "let hint = onboarding_form.security_hint.clone()"
+    ));
+    assert!(calls(STUDIO_CARDS, ".child(hint)"));
+}
+
+#[test]
+fn slack_onboarding_shell_uses_hub_oauth_and_token_paste_paths() {
+    assert!(calls(
+        ONBOARDING,
+        "self.hub.slack_settings_url_starts_oauth(&raw_url)"
+    ));
+    assert!(calls(ONBOARDING, "self.hub.begin_slack_oauth_pkce("));
+    assert!(calls(ONBOARDING, "this.hub.add_slack_account("));
+}
+
+#[test]
+fn slack_onboarding_paste_probes_auth_test_in_the_background() {
+    assert!(calls(ONBOARDING, "self.hub.begin_slack_user_token_paste("));
+    assert!(calls(
+        include_str!("../../hub_tick.rs"),
+        "self.hub.take_slack_user_token_paste()"
+    ));
+}
+
+#[test]
+fn slack_settings_shell_shows_the_token_type_sentence_when_connect_fails() {
+    assert!(calls(
+        ONBOARDING,
+        "self.hub.visible_failure(\"Slack Session needs a classic user token\")"
+    ));
+    assert!(calls(
+        ACCOUNTS,
+        "self.hub.settings_shown_message(&err.to_string())"
+    ));
+}
+
+#[test]
+fn slack_settings_connect_failure_display_shows_the_english_token_type_sentence() {
+    use xbabel_store::InMemorySecretStore;
+
+    let store = SqliteHubStore::open_in_memory().expect("store");
+    let mut hub = HubController::boot_with_secrets(
+        HubConfig::default(),
+        None,
+        Box::new(store),
+        Box::new(InMemorySecretStore::default()),
+    )
+    .expect("boot");
+    hub.set_interface_language(InterfaceLanguage::English)
+        .expect("language");
+    assert_eq!(
+        hub.visible_failure("Slack Session needs a classic user token"),
+        "Error: Slack needs a classic user token."
+    );
+}
+
+#[test]
+fn slack_settings_reauth_failure_display_shows_the_english_token_type_sentence() {
+    use xbabel_store::InMemorySecretStore;
+
+    let store = SqliteHubStore::open_in_memory().expect("store");
+    let mut hub = HubController::boot_with_secrets(
+        HubConfig::default(),
+        None,
+        Box::new(store),
+        Box::new(InMemorySecretStore::default()),
+    )
+    .expect("boot");
+    hub.set_interface_language(InterfaceLanguage::English)
+        .expect("language");
+    assert_eq!(
+        hub.settings_shown_message("Slack Session needs a classic user token"),
+        "Slack needs a classic user token."
+    );
 }
 
 #[test]

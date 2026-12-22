@@ -318,6 +318,92 @@ impl HubController {
         }
     }
 
+    /// Slack **Account** whose team id and user id already exist.
+    pub fn settings_slack_duplicate_account(&self) -> String {
+        match self.interface_language {
+            InterfaceLanguage::German => {
+                "Dieser Slack-Account ist schon verbunden. Melde ihn unter «Erneut anmelden» neu an."
+                    .to_string()
+            }
+            InterfaceLanguage::English => {
+                "This Slack Account is already connected. Sign it in again with «Sign in again»."
+                    .to_string()
+            }
+        }
+    }
+
+    /// Slack conversation list the Hub could not load.
+    pub fn settings_slack_list_unavailable(&self) -> String {
+        match self.interface_language {
+            InterfaceLanguage::German => {
+                "Die Slack-Chats lassen sich gerade nicht laden.".to_string()
+            }
+            InterfaceLanguage::English => "Slack chats cannot load right now.".to_string(),
+        }
+    }
+
+    /// Slack **Session** whose user scopes are missing.
+    pub fn settings_slack_missing_scope(&self) -> String {
+        match self.interface_language {
+            InterfaceLanguage::German => {
+                "Slack fehlen Berechtigungen. Ergänze die Benutzerrechte und melde dich neu an."
+                    .to_string()
+            }
+            InterfaceLanguage::English => {
+                "Slack is missing permissions. Add the user scopes and sign in again.".to_string()
+            }
+        }
+    }
+
+    /// Slack token that is not a classic user **Session**.
+    pub fn settings_slack_token_type_refused(&self) -> String {
+        match self.interface_language {
+            InterfaceLanguage::German => {
+                "Slack braucht ein klassisches Benutzer-Token.".to_string()
+            }
+            InterfaceLanguage::English => "Slack needs a classic user token.".to_string(),
+        }
+    }
+
+    /// Slack **Account** whose stored secret is not a usable user **Session**.
+    pub fn settings_slack_reconnect(&self) -> String {
+        match self.interface_language {
+            InterfaceLanguage::German => {
+                "Slack-Session ist offline. Melde dich in den Einstellungen neu an.".to_string()
+            }
+            InterfaceLanguage::English => {
+                "Slack Session is offline. Sign in again in Settings.".to_string()
+            }
+        }
+    }
+
+    /// Slack catalog sentences for known **Provider** texts.
+    pub(crate) fn slack_catalog_shown_message(&self, message: &str) -> Option<String> {
+        if message == "Slack Session needs reconnect" {
+            return Some(self.settings_slack_reconnect());
+        }
+        if message == "Slack Account already connected; reauth" {
+            return Some(self.settings_slack_duplicate_account());
+        }
+        if message == "Slack Session needs a classic user token"
+            || message == "not_allowed_token_type"
+            || message == "Slack braucht ein klassisches Benutzer-Token."
+            || message == "Slack needs a classic user token."
+        {
+            return Some(self.settings_slack_token_type_refused());
+        }
+        if message == "missing_scope" {
+            return Some(self.settings_slack_missing_scope());
+        }
+        if message == "conversations.list failed"
+            || message == "users.conversations failed"
+            || message == "slack list down"
+        {
+            return Some(self.settings_slack_list_unavailable());
+        }
+        None
+    }
+
     /// Slack OAuth HTTP status the chat received.
     pub fn settings_slack_oauth_http_status(&self, status: &str, body: &str) -> String {
         match self.interface_language {
