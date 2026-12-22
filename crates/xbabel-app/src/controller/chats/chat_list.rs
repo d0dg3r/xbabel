@@ -237,7 +237,12 @@ impl HubController {
     }
 
     fn chat_preview(&self, chat: &xbabel_core::ConversationSummary) -> String {
-        let body = chat_list_preview(&chat.latest_line, self.chats_code_block_label());
+        let latest = if chat.latest_line == xbabel_slack::SLACK_FILE_LATEST_LINE {
+            self.chats_file_label()
+        } else {
+            chat.latest_line.as_str()
+        };
+        let body = chat_list_preview(latest, self.chats_code_block_label());
         if !chat.latest_from_self || body.is_empty() {
             return body;
         }

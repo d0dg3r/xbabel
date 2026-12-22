@@ -1,11 +1,13 @@
 //! Slack chat **Provider** (ADR-0011): fake for Hub tests + live Web API over `reqwest`.
 
+mod inbox_enrichment;
+
 use base64::Engine as _;
 use base64::engine::general_purpose::URL_SAFE_NO_PAD;
 use rand::RngCore;
 use serde::Deserialize;
 use sha2::{Digest, Sha256};
-use std::collections::HashMap;
+use std::collections::{HashMap, VecDeque};
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
@@ -14,6 +16,9 @@ use xbabel_core::{
     AccountId, ChatLine, ChatProvider, ContextKind, ConversationKind, ConversationSummary,
     ProviderError, SessionHealth, split_message_code_blocks,
 };
+
+/// Stable latest-line placeholder for a Slack file without text. The Hub localises it.
+pub const SLACK_FILE_LATEST_LINE: &str = "slack:file";
 
 /// User scopes for Hub chat (Spike F / grill) — no public channel flood.
 pub const SLACK_USER_SCOPES: &str = concat!(
@@ -289,18 +294,20 @@ pub struct SlackHttpChatProvider {
     /// Signed-in Slack user id from `auth.test`.
     signed_in_user_id: Arc<Mutex<Option<String>>>,
     background_inbox: Arc<BackgroundInbox>,
+    inbox_enrichment: Arc<Mutex<inbox_enrichment::InboxEnrichment>>,
+    now_epoch_secs: Arc<Mutex<Option<i64>>>,
 }
 
 struct BackgroundInbox {
     running: AtomicBool,
-    result: Mutex<Option<Result<Vec<ConversationSummary>, String>>>,
+    results: Mutex<VecDeque<Result<Vec<ConversationSummary>, String>>>,
 }
 
 impl BackgroundInbox {
     fn new() -> Self {
         Self {
             running: AtomicBool::new(false),
-            result: Mutex::new(None),
+            results: Mutex::new(VecDeque::new()),
         }
     }
 }
@@ -372,6 +379,15 @@ impl SlackHttpChatProvider {
             user_names: Arc::new(Mutex::new(HashMap::new())),
             signed_in_user_id: Arc::new(Mutex::new(None)),
             background_inbox: Arc::new(BackgroundInbox::new()),
+            inbox_enrichment: Arc::new(Mutex::new(inbox_enrichment::InboxEnrichment::default())),
+            now_epoch_secs: Arc::new(Mutex::new(None)),
+        }
+    }
+
+    /// Test clock for the once-a-minute inbox enrichment. Production uses the wall clock.
+    pub fn set_now_epoch_secs(&self, now: i64) {
+        if let Ok(mut stored) = self.now_epoch_secs.lock() {
+            *stored = Some(now);
         }
     }
 
@@ -913,11 +929,36 @@ impl ChatProvider for SlackHttpChatProvider {
             user_names: Arc::clone(&self.user_names),
             signed_in_user_id: Arc::clone(&self.signed_in_user_id),
             background_inbox: Arc::clone(&self.background_inbox),
+            inbox_enrichment: Arc::clone(&self.inbox_enrichment),
+            now_epoch_secs: Arc::clone(&self.now_epoch_secs),
         };
         let background = Arc::clone(&self.background_inbox);
         std::thread::spawn(move || {
-            let listed = worker.list_conversations().map_err(|err| err.message);
-            *background.result.lock().expect("Slack-Inbox") = Some(listed);
+            match worker.list_conversations() {
+                Ok(listed) => {
+                    let previewed = worker.preview_listed_inbox(listed);
+                    background
+                        .results
+                        .lock()
+                        .expect("Slack-Inbox")
+                        .push_back(Ok(previewed.clone()));
+                    if worker.enrichment_is_due() {
+                        let enriched = worker.enrich_or_reuse_inbox(previewed);
+                        background
+                            .results
+                            .lock()
+                            .expect("Slack-Inbox")
+                            .push_back(Ok(enriched));
+                    }
+                }
+                Err(err) => {
+                    background
+                        .results
+                        .lock()
+                        .expect("Slack-Inbox")
+                        .push_back(Err(err.message));
+                }
+            }
             background.running.store(false, Ordering::Release);
         });
         true
@@ -925,22 +966,22 @@ impl ChatProvider for SlackHttpChatProvider {
 
     fn background_inbox_refresh_pending(&self) -> bool {
         self.background_inbox.running.load(Ordering::Acquire)
-            || self
+            || !self
                 .background_inbox
-                .result
+                .results
                 .lock()
                 .expect("Slack-Inbox")
-                .is_some()
+                .is_empty()
     }
 
     fn take_background_inbox_refresh(
         &self,
     ) -> Option<Result<Vec<ConversationSummary>, ProviderError>> {
         self.background_inbox
-            .result
+            .results
             .lock()
             .expect("Slack-Inbox")
-            .take()
+            .pop_front()
             .map(|result| result.map_err(ProviderError::new))
     }
 }

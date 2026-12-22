@@ -865,6 +865,7 @@ mod settings;
 mod settings_shell;
 mod slack;
 mod slack_membership;
+mod slack_unread;
 mod stage;
 mod status_error;
 mod status_error_shell;
