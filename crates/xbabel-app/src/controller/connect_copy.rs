@@ -118,10 +118,6 @@ impl HubController {
         self.connect_phrase("Anzeigename (optional)", "Display name (optional)")
     }
 
-    pub fn settings_team_name_label(&self) -> &'static str {
-        self.connect_phrase("Team-Name (optional)", "Team name (optional)")
-    }
-
     pub fn settings_matrix_device_label(&self) -> &'static str {
         self.connect_phrase(
             "Geräte-ID (leer lässt XBABEL)",
@@ -143,10 +139,6 @@ impl HubController {
 
     pub fn settings_matrix_url_label(&self) -> &'static str {
         self.connect_phrase("Matrix-Homeserver-Adresse", "Matrix homeserver address")
-    }
-
-    pub fn settings_slack_team_label(&self) -> &'static str {
-        self.connect_phrase("Slack-Team-ID", "Slack team ID")
     }
 
     pub fn settings_slack_oauth_url_label(&self) -> &'static str {
@@ -186,10 +178,6 @@ impl HubController {
 
     pub fn settings_matrix_user_label(&self) -> &'static str {
         self.connect_phrase("MXID (@user:server)", "MXID (@user:server)")
-    }
-
-    pub fn settings_slack_user_label(&self) -> &'static str {
-        self.connect_phrase("Slack-Benutzer-ID", "Slack user ID")
     }
 
     pub fn settings_talk_user_label(&self) -> &'static str {
@@ -447,13 +435,6 @@ impl HubController {
                 format!("Slack Account «{name}» connected. The secret stays in the OS keyring.")
             }
         }
-    }
-
-    pub fn settings_slack_need_team(&self) -> &'static str {
-        self.connect_phrase(
-            "Slack-Team-ID eingeben, oder «oauth» für die Browser-Anmeldung.",
-            "Enter a Slack team ID, or «oauth» for browser sign-in.",
-        )
     }
 
     pub fn settings_slack_need_secret(&self) -> &'static str {

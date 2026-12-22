@@ -285,7 +285,6 @@ fn teams_sessions_row_wraps_its_actions_below_the_label() {
 }
 
 #[test]
-#[test]
 fn slack_settings_shell_requires_optional_label_and_secret() {
     use super::*;
     use xbabel_store::{HubConfig, SqliteHubStore};

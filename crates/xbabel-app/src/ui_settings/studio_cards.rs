@@ -158,8 +158,6 @@ impl XbabelHubView {
                                     self.hub.settings_carddav_user_label()
                                 } else if is_matrix {
                                     self.hub.settings_matrix_user_label()
-                                } else if is_slack {
-                                    self.hub.settings_slack_user_label()
                                 } else if is_talk {
                                     self.hub.settings_talk_user_label()
                                 } else if is_plugin {

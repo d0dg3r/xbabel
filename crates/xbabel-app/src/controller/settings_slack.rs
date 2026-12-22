@@ -19,6 +19,7 @@ impl HubController {
     }
 
     /// Points Slack Web API calls at mock HTTP in tests. Production keeps the Slack host.
+    #[cfg(test)]
     pub fn set_slack_api_base(&mut self, api_base: &str) {
         self.slack_api_base = api_base.trim().trim_end_matches('/').to_string();
     }
@@ -33,6 +34,7 @@ impl HubController {
     }
 
     /// Paste a classic Slack user token. Team id, team name, and user id come from `auth.test`.
+    #[cfg(test)]
     pub fn paste_slack_user_token(
         &mut self,
         name: &str,
