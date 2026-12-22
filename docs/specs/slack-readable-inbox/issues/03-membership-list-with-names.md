@@ -6,7 +6,7 @@
 
 **Touches:** `crates/xbabel-slack/src/lib.rs`, `crates/xbabel-app/src/controller/chats/open_conversation.rs`, `crates/xbabel-app/src/controller/chats/chat_list.rs`
 
-**Status:** ready-for-agent
+**Status:** claimed
 
 - [ ] Slack **Provider**: mock HTTP lists via `users.conversations` with `im,mpim,private_channel`, follows `next_cursor` until Slack returns no further page, and pages `users.list` the same way. The test names `xbabel-slack`.
 - [ ] Slack **Provider**: IM maps to Direct with the other **Participant** display name (user id if the name is missing); MPIM maps to Group with the other **Participant** names, without the signed-in user; private channel maps to Group with the channel name; a public channel is dropped. The test names `xbabel-slack`.
