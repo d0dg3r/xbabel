@@ -172,7 +172,7 @@ impl Transport for PipeTransport {
         })
     }
 
-    fn diagnose(&self) -> BoxFuture<'_, Result<Diagnosis>> {
+    fn diagnose(&self, apps: &'static [App]) -> BoxFuture<'_, Result<Diagnosis>> {
         Box::pin(async move {
             let targets: Vec<Target> = self
                 .targets()
@@ -182,7 +182,7 @@ impl Transport for PipeTransport {
                 .collect();
             Ok(Diagnosis {
                 login_pending: has_login_tab(&targets),
-                app_tab_open: App::ALL
+                app_tab_open: apps
                     .iter()
                     .any(|&app| find_app_tab(&targets, app).is_some()),
             })
