@@ -306,6 +306,8 @@ pub struct HubController {
     stream: stream::Stream,
     selected_conversation_id: Option<String>,
     selected_conversation_account: Option<AccountId>,
+    /// The row `J`/`K` stepped on that did not open, until a row opens.
+    unopened_step: Option<(AccountId, String)>,
     context_inspector_open: bool,
     /// A companion widget a screen state docked for the shown layout only. The stored
     /// layout keeps it as it was until the next widget click adopts what the user sees.
@@ -799,6 +801,7 @@ impl HubController {
             stream: stream::Stream::new(),
             selected_conversation_id: None,
             selected_conversation_account: None,
+            unopened_step: None,
             context_inspector_open: true,
             screen_state_docked: None,
             screen_state_applying: false,

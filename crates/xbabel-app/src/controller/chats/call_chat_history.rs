@@ -6,8 +6,9 @@ use super::*;
 /// The latest messages of the **Call**'s **Conversation**, as far as the **Hub** has them.
 #[derive(Debug, Default)]
 pub(crate) struct CallChatHistory {
-    /// The **Conversation** whose first load was asked for. Another id starts a new load.
-    requested: Option<String>,
+    /// The **Account** and **Conversation** whose first load was asked for. Another one starts
+    /// a new load.
+    requested: Option<(AccountId, String)>,
     /// The background load has started and was not taken yet.
     pending: bool,
     /// The latest messages the first load brought.
@@ -22,14 +23,19 @@ impl HubController {
             self.call_chat_history = CallChatHistory::default();
             return false;
         };
-        if self.call_chat_history.requested.as_deref() != Some(conversation_id.as_str()) {
+        let wanted = self
+            .call_chat_account(&conversation_id)
+            .map(|account_id| (account_id, conversation_id));
+        if wanted.is_none() || self.call_chat_history.requested != wanted {
             // Not listed yet: ask again on a later tick.
-            let listed = self.call_chat_provider(&conversation_id).is_some();
+            let listed = wanted.filter(|key| self.call_chat_provider(key).is_some());
             self.call_chat_history = CallChatHistory {
-                requested: listed.then(|| conversation_id.clone()),
+                pending: listed
+                    .as_ref()
+                    .is_some_and(|key| self.begin_call_chat_history(key)),
+                requested: listed,
                 ..CallChatHistory::default()
             };
-            self.begin_call_chat_history(&conversation_id);
             return false;
         }
         self.call_chat_history.pending && self.take_latest_message_loads()
@@ -39,11 +45,11 @@ impl HubController {
     /// was the first load of the **Call**'s **Conversation**.
     pub(super) fn accept_call_chat_history(
         &mut self,
-        loaded_id: &str,
+        loaded_key: &(AccountId, String),
         loaded: &Result<Vec<ChatLine>, ProviderError>,
     ) -> bool {
         if !self.call_chat_history.pending
-            || self.call_chat_history.requested.as_deref() != Some(loaded_id)
+            || self.call_chat_history.requested.as_ref() != Some(loaded_key)
         {
             return false;
         }
@@ -60,14 +66,16 @@ impl HubController {
     /// Ask the **ChatProvider** of the **Conversation** for its latest messages in the
     /// background. A **Provider** that does not start the load leaves the in-call chat to its
     /// live lines; nothing loads on the tick.
-    fn begin_call_chat_history(&mut self, conversation_id: &str) {
-        self.call_chat_history.pending = self
-            .call_chat_provider(conversation_id)
-            .is_some_and(|provider| provider.begin_background_latest_messages(conversation_id));
+    fn begin_call_chat_history(&self, key: &(AccountId, String)) -> bool {
+        self.call_chat_provider(key)
+            .is_some_and(|provider| provider.begin_background_latest_messages(&key.1))
     }
 
-    fn call_chat_provider(&self, conversation_id: &str) -> Option<&dyn ChatProvider> {
-        let account_id = &self.conversation_for(conversation_id)?.account_id;
+    fn call_chat_provider(
+        &self,
+        (account_id, conversation_id): &(AccountId, String),
+    ) -> Option<&dyn ChatProvider> {
+        self.conversation_for(conversation_id)?;
         self.chat_providers
             .iter()
             .find(|provider| provider.account_id() == account_id)

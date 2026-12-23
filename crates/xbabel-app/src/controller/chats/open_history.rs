@@ -56,6 +56,7 @@ impl HubController {
     /// A click, a key or a link opens a row.
     pub(super) fn note_opening(&mut self) {
         self.open_history.openings += 1;
+        self.unopened_step = None;
         self.open_history.linked_message = None;
     }
 
@@ -128,7 +129,7 @@ impl HubController {
             .removed_while_loading
             .retain(|(key, _)| !gone(key));
         for key in lost {
-            self.accept_call_chat_history(&key.1, &Err(ProviderError::new(String::new())));
+            self.accept_call_chat_history(&key, &Err(ProviderError::new(String::new())));
             // A quiet refresh stays quiet.
             if !self.open_history.quiet.contains(&key) {
                 self.open_history.failed.insert(key, None);
@@ -272,8 +273,9 @@ impl HubController {
         let mut changed = false;
         for (account_id, conversation_id, mut result) in finished {
             self.filter_removed_lines(&account_id, &conversation_id, &mut result);
-            changed |= self.accept_call_chat_history(&conversation_id, &result);
-            changed |= self.apply_open_history(account_id, conversation_id, result);
+            let key = (account_id, conversation_id);
+            changed |= self.accept_call_chat_history(&key, &result);
+            changed |= self.apply_open_history(key.0, key.1, result);
         }
         if changed {
             self.report_linked_message_not_loaded();

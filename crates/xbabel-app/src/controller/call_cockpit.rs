@@ -337,7 +337,10 @@ impl HubController {
             .active_call_conversation_id
             .clone()
             .ok_or_else(|| ProviderError::new(self.settings_conversation_missing()))?;
-        self.send_conversation_text(&conversation_id, text)
+        let account_id = self
+            .call_chat_account(&conversation_id)
+            .ok_or_else(|| ProviderError::new(self.settings_conversation_missing()))?;
+        self.send_text_on_account(&account_id, &conversation_id, text)
     }
 
     pub fn active_call_participants(&self) -> Vec<Participant> {

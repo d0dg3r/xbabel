@@ -171,10 +171,7 @@ impl HubController {
                         self.note_store_write("upsert_conversation", written);
                     }
                 }
-            } else if self
-                .open_thread
-                .as_ref()
-                .is_none_or(|thread| thread.conversation_id != conversation_id)
+            } else if !self.is_open_on(account_id, conversation_id)
                 && let Some(chat) = self
                     .cached_conversations
                     .iter_mut()
@@ -323,10 +320,11 @@ impl HubController {
     pub(crate) fn clear_active_call_chat_unread(&mut self) {
         self.call.call_chat_unread_count = 0;
         if let Some(conversation_id) = self.call.active_call_conversation_id.as_deref()
+            && let Some(account_id) = self.call_chat_account(conversation_id)
             && let Some(chat) = self
                 .cached_conversations
                 .iter_mut()
-                .find(|chat| chat.id == conversation_id)
+                .find(|chat| chat.id == conversation_id && chat.account_id == account_id)
         {
             chat.unread_count = 0;
             let stored = chat.clone();
@@ -336,8 +334,11 @@ impl HubController {
     }
 
     /// The **Account** of the in-call chat: the one the **Call** runs on when it lists the
-    /// **Conversation**.
-    fn call_chat_account(&self, conversation_id: &str) -> Option<AccountId> {
+    /// **Conversation** or no **Account** does.
+    pub(in crate::controller) fn call_chat_account(
+        &self,
+        conversation_id: &str,
+    ) -> Option<AccountId> {
         self.active_call_account()
             .filter(|account| {
                 self.cached_conversations
@@ -348,6 +349,7 @@ impl HubController {
                 self.conversation_for(conversation_id)
                     .map(|chat| &chat.account_id)
             })
+            .or_else(|| self.active_call_account())
             .cloned()
     }
 
