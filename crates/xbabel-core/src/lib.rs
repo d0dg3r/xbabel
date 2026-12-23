@@ -1,6 +1,7 @@
 //! Core domain model, provider capability contracts, and Smart-Join URL detection for xbabel.
 
 pub mod autostart;
+pub mod bare_links;
 pub mod browser;
 pub mod call_messages;
 pub mod cdp;
@@ -17,6 +18,7 @@ pub mod profile_lock;
 pub mod secrets;
 pub mod web_credentials;
 
+pub use bare_links::bare_web_links;
 pub use browser::{
     meeting_stage_partition, stage_partition_name, stage_profile_dir,
     stage_profile_dir_for_partition, stage_talk_partition_from_base_url,

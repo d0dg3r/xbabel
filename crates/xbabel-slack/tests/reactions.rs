@@ -1,39 +1,9 @@
 //! Reactions on Slack messages: read from history, set with `reactions.add`.
 
-use std::io::{Read, Write};
-use std::net::TcpListener;
-use std::sync::{Arc, Mutex};
-use std::thread;
-use xbabel_core::{AccountId, ChatProvider, MessagePart};
-use xbabel_slack::SlackHttpChatProvider;
+mod common;
 
-/// A Slack Web API that answers each request from `answer` and keeps what it was asked.
-fn serve(answer: impl Fn(&str) -> String + Send + 'static) -> (String, Arc<Mutex<Vec<String>>>) {
-    let listener = TcpListener::bind("127.0.0.1:0").expect("bind");
-    let base = format!("http://{}", listener.local_addr().expect("addr"));
-    let requests = Arc::new(Mutex::new(Vec::new()));
-    let seen = Arc::clone(&requests);
-    thread::spawn(move || {
-        for stream in listener.incoming() {
-            let Ok(mut stream) = stream else { continue };
-            let mut buf = [0u8; 16384];
-            let read = stream.read(&mut buf).unwrap_or(0);
-            let request = String::from_utf8_lossy(&buf[..read]).into_owned();
-            let payload = answer(&request);
-            seen.lock().expect("requests").push(request);
-            let resp = format!(
-                "HTTP/1.1 200 OK\r\nContent-Type: application/json\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{payload}",
-                payload.len()
-            );
-            let _ = stream.write_all(resp.as_bytes());
-        }
-    });
-    (base, requests)
-}
-
-fn provider(base: String) -> SlackHttpChatProvider {
-    SlackHttpChatProvider::new(AccountId("slack-1".into()), "xoxp-test".into(), base)
-}
+use common::{provider, serve};
+use xbabel_core::{ChatProvider, MessagePart};
 
 /// The reaction keys of the one history message that carries `reactions`, in order.
 fn reaction_keys(reactions: &str) -> Vec<String> {
@@ -69,6 +39,25 @@ fn history_shows_a_standard_emoji_as_its_glyph_and_a_custom_one_by_name() {
         r#"[{"name":"tada","users":["U1"],"count":1},{"name":"party-parrot","users":["U2"],"count":1}]"#,
     );
     assert_eq!(keys, ["🎉", ":party-parrot:"]);
+}
+
+#[test]
+fn history_shows_slacks_emoji_names_as_their_glyphs() {
+    for (name, glyph) in [
+        ("thinking_face", "🤔"),
+        ("hugging_face", "🤗"),
+        ("face_with_rolling_eyes", "🙄"),
+        ("rolling_on_the_floor_laughing", "🤣"),
+        ("man-shrugging", "🤷\u{200d}♂\u{fe0f}"),
+        ("flag-de", "🇩🇪"),
+        ("face_palm", "🤦"),
+        ("large_green_circle", "🟢"),
+        ("smiling_face_with_3_hearts", "🥰"),
+        ("woman-gesturing-ok", "🙆\u{200d}♀\u{fe0f}"),
+    ] {
+        let keys = reaction_keys(&format!(r#"[{{"name":"{name}","count":1}}]"#));
+        assert_eq!(keys, [glyph], "{name}");
+    }
 }
 
 fn request_to<'a>(requests: &'a [String], method: &str) -> &'a str {

@@ -31,6 +31,8 @@ pub enum MessageActionKind {
 pub struct MessageAction {
     pub kind: MessageActionKind,
     pub label: String,
+    /// The first click only asks: the second click of a double click must not answer.
+    pub asks_first: bool,
 }
 
 /// What the next Enter in the composer does.
@@ -199,6 +201,7 @@ impl HubController {
                 actions.push(MessageAction {
                     kind,
                     label: label.into(),
+                    asks_first: false,
                 });
             }
         };
@@ -216,7 +219,7 @@ impl HubController {
         );
         let asking = self.asks_before_deleting(&conversation_id, message_id);
         offer(
-            support.delete && line.from_self,
+            support.delete && line.from_self && !line.delete_locked,
             MessageActionKind::Delete,
             if asking { "Really delete?" } else { "Delete" },
             if asking {
@@ -227,6 +230,10 @@ impl HubController {
         );
         for (key, glyph) in OFFERED_REACTIONS {
             offer(support.react, MessageActionKind::React(key), glyph, glyph);
+        }
+        // A delete that cannot be taken back asks first.
+        for action in &mut actions {
+            action.asks_first = action.kind == MessageActionKind::Delete && !support.undo_delete;
         }
         actions
     }
@@ -529,7 +536,7 @@ impl HubController {
 
     /// Show a failed stream action on the chat status line.
     pub fn note_chat_action_error(&mut self, err: &ProviderError) {
-        self.chat_error = Some(self.settings_shown_message(&err.message));
+        self.chat_error = Some(err.message.clone());
     }
 
     /// «Ältere Nachrichten laden» where the **Provider** offers it; `None` elsewhere.

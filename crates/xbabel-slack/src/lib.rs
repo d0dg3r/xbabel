@@ -878,6 +878,8 @@ impl ChatProvider for SlackHttpChatProvider {
             edited: Option<serde::de::IgnoredAny>,
             #[serde(default)]
             blocks: Vec<edit::WireBlock>,
+            #[serde(default)]
+            subtype: Option<String>,
         }
         let hist: HistResp = self.get_json(
             "conversations.history",
@@ -912,9 +914,19 @@ impl ChatProvider for SlackHttpChatProvider {
             .messages
             .into_iter()
             .rev()
+            // What is left of a deleted message that has replies.
+            .filter(|m| m.subtype.as_deref() != Some("tombstone"))
             .map(|m| {
+                // Words a user typed or sent with a file, not a notice Slack wrote for them.
+                let delete_locked = !matches!(
+                    m.subtype.as_deref(),
+                    None | Some("file_share" | "thread_broadcast" | "me_message")
+                );
                 // A message without words (a file alone) has nothing an edit could start from.
+                // With a file or any subtype, Slack's rules are unclear: no edit.
                 let edit_locked = m.text.is_empty()
+                    || !m.files.is_empty()
+                    || m.subtype.is_some()
                     || edit::loses_as_plain_text(&m.text)
                     || edit::loses_blocks(&m.blocks);
                 let text = if m.text.is_empty() && !m.files.is_empty() {
@@ -952,6 +964,7 @@ impl ChatProvider for SlackHttpChatProvider {
                     },
                     edited: m.edited.is_some(),
                     edit_locked,
+                    delete_locked,
                     deleted: false,
                     from_self,
                     sender_id: m.user,

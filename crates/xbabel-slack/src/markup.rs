@@ -75,7 +75,7 @@ fn readable_text(
 
 /// The three characters Slack escapes, read in one pass: `&amp;lt;` ends as `&lt;`.
 /// Runs after the bracket forms, so a typed `<` never turns into markup.
-fn unescape(text: &str) -> String {
+pub(super) fn unescape(text: &str) -> String {
     let mut out = String::with_capacity(text.len());
     let mut rest = text;
     while let Some(at) = rest.find('&') {

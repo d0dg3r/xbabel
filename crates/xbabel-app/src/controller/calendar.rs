@@ -942,6 +942,7 @@ mod tests {
                     }],
                     edited: false,
                     edit_locked: false,
+                    delete_locked: false,
                     deleted: false,
                     from_self: true,
                     sender_id: None,

@@ -62,7 +62,7 @@ The full list, with a link to every spec, is [docs/FEATURES.md](docs/FEATURES.md
 - **Today** — the day's agenda, the next meeting with a join button, unread **Conversation**s, **DraftProposal**s, Quick Links and RSS/Atom **NewsFeed**s.
 - **Calendar** — Outlook (Microsoft Graph), Google Calendar, CalDAV (Nextcloud, Radicale, iCloud) and read-only ICS, merged into **UnifiedEvent**s. Day, week, month and agenda views: a scrollable 24-hour time grid for day and week with an all-day row, and a month grid of equal week rows with multi-day bars, week numbers and «+N more». Conflicts, RSVP, and creating and editing events on writable **CalendarSource**s.
 - **Smart-Join and MeetingStage** — recognizes Google Meet, Zoom, Jitsi, Nextcloud Talk, BigBlueButton and Teams links. The meeting opens in an isolated Chromium window, the **MeetingStage**; reminders respect your **QuietHours**. Jitsi meetings join natively as a guest **Call** and fall back to the **MeetingStage** for a lobby, E2EE or a refusal.
-- **Chats, Groups and Channels** — one list per kind across all chat **Provider**s, keyboard triage, an explicit «Reply as» bar and **CodeBlock**s. Matrix, Slack and Nextcloud Talk list **Conversation**s, mark them read and send plain text. Out-of-process chat plugins talk to the **Hub** over JSON-RPC.
+- **Chats, Groups and Channels** — one list per kind across all chat **Provider**s, keyboard triage, an explicit «Reply as» bar and **CodeBlock**s. Matrix, Slack and Nextcloud Talk list **Conversation**s, mark them read and send plain text. On Slack you can also react to a message and edit or delete your own. Out-of-process chat plugins talk to the **Hub** over JSON-RPC.
 - **Call Cockpit** — microphone, camera, screen share and hang up in one dock, with in-call chat, calendar and mail beside the **Call**. **HubCallDevices** and a **DeviceCheck** live in **Settings**.
 - **People and mail** — **Person**s merged from Google and CardDAV address books, a live **DirectoryPerson** search, and explicit writes back to an address book. A **Person**'s **MailMessage**s from Gmail, Outlook and IMAP open from that **Person** or beside a **Call**. That person-centric mail history is what ships today.
 - **Command Palette** — `Ctrl+K` finds **UnifiedEvent**s, **Conversation**s, **Channel**s and **Person**s in the local SQLite cache, also offline.
@@ -86,7 +86,7 @@ Teams Org and Teams Personal run side by side, each in its own **Session** witho
 ### Planned
 
 - Smooth drawing during a native **Call**.
-- More depth for Matrix, Slack and Nextcloud Talk (reactions, edits, replies, files) and their **Avatar**s.
+- More depth for Matrix and Nextcloud Talk (reactions, edits), replies and files for them and Slack, and their **Avatar**s.
 - **Presence** publishing for more **Provider**s, and **Presence** control in the window when no tray runs.
 - A real SIP stack, then SIP over TLS with TURN, hold and transfer.
 - Screen share with system sound, background blur, and reconnecting long Teams **Call**s.
@@ -161,3 +161,4 @@ Words in **bold** are defined in the [glossary](GLOSSARY.md). The design documen
 - [CODE_OF_CONDUCT.md](CODE_OF_CONDUCT.md) — house rules for anyone who joins
 - [SECURITY.md](SECURITY.md) — how to report a vulnerability
 - [LICENSE](LICENSE) — MIT
+- Slack emoji names come from [iamcal/emoji-data](https://github.com/iamcal/emoji-data), [MIT](crates/xbabel-slack/src/emoji_names.LICENSE)

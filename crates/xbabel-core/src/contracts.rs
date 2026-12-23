@@ -444,7 +444,8 @@ pub trait ChatProvider {
         Err(ProviderError::unsupported("edit_message"))
     }
 
-    /// Soft-delete a message. Defaults to Unsupported.
+    /// Delete a message. Whether it can be restored is `MessageActionSupport::undo_delete`.
+    /// Defaults to Unsupported.
     fn soft_delete_message(
         &mut self,
         _conversation_id: &str,

@@ -3,6 +3,8 @@
 
 use super::{SlackHttpChatProvider, SlackOk};
 use serde::Deserialize;
+use std::collections::HashMap;
+use std::sync::LazyLock;
 use xbabel_core::{MessagePart, ProviderError};
 
 /// One `reactions` entry of a Slack message.
@@ -28,11 +30,21 @@ pub(super) fn reaction_parts(reactions: Vec<WireReaction>) -> impl Iterator<Item
     })
 }
 
+/// Glyph per Slack emoji name, from the data set Slack follows (see the file's header).
+static GLYPHS: LazyLock<HashMap<&str, &str>> = LazyLock::new(|| {
+    include_str!("emoji_names.tsv")
+        .lines()
+        .filter(|line| !line.starts_with('#'))
+        .filter_map(|line| line.split_once('\t'))
+        .collect()
+});
+
 /// A skin tone (`+1::skin-tone-3`) reads as its base emoji.
 fn shown_key(name: &str) -> String {
     let name = name.split("::").next().unwrap_or(name);
-    emojis::get_by_shortcode(name)
-        .map(|emoji| emoji.as_str().to_string())
+    GLYPHS
+        .get(name)
+        .map(|glyph| glyph.to_string())
         .unwrap_or_else(|| format!(":{name}:"))
 }
 

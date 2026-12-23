@@ -1,6 +1,6 @@
 # Feature Spec: Slack Message Actions
 
-**Status:** ready-for-agent
+**Status:** ready-for-human (01–03 done, owner check 04)
 
 Brings part of [chat-actions-in-the-hub](../chat-actions-in-the-hub/spec.md) to Slack. The Slack **Provider** stays [ADR-0011](../../adr/0011-slack-chat-provider.md).
 
@@ -47,7 +47,8 @@ Selecting a Slack message offers 👍 ❤️ 😂, and on the user's own message
 - The three offered reactions map to the Slack names `+1`, `heart`, and `joy`. A skin tone shows as the base emoji.
 - Counts come from the count Slack sends, not from its list of users, which can be cut short.
 - User scopes gain `reactions:write`, in sign-in and in the **Settings** hint. An existing token is not refused; `missing_scope` maps to the catalog sentence that exists.
-- An edit starts from the shown text and escapes `&`, `<`, and `>` when saved.
+- An edit starts from the shown text and escapes `&`, `<`, and `>` when saved. A bare web address is saved as `<address>`, so it stays a link.
+- Where Slack's rules are unclear the **Hub** offers less: no edit for a message with a file or a `subtype`, no edit or delete for a system notice, and no line for a deleted message that left a `tombstone`.
 - «Löschen» on a **Provider** that cannot restore asks first. The first click changes the label to «Wirklich löschen?»; the second deletes. Selecting another message, clearing the selection, or leaving the **Conversation** resets it. After success the line leaves the stream.
 - After a successful action the open **Conversation** refreshes in the background.
 - No glossary change. No new ADR.

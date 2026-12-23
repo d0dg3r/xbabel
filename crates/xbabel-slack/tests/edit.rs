@@ -1,39 +1,10 @@
 //! Editing and sending Slack text: what goes over the wire, and what an edit may replace.
 
-use std::io::{Read, Write};
-use std::net::TcpListener;
-use std::sync::{Arc, Mutex};
-use std::thread;
-use xbabel_core::{AccountId, ChatProvider};
-use xbabel_slack::SlackHttpChatProvider;
+mod common;
 
-/// A Slack Web API that answers each request from `answer` and keeps what it was asked.
-fn serve(answer: impl Fn(&str) -> String + Send + 'static) -> (String, Arc<Mutex<Vec<String>>>) {
-    let listener = TcpListener::bind("127.0.0.1:0").expect("bind");
-    let base = format!("http://{}", listener.local_addr().expect("addr"));
-    let requests = Arc::new(Mutex::new(Vec::new()));
-    let seen = Arc::clone(&requests);
-    thread::spawn(move || {
-        for stream in listener.incoming() {
-            let Ok(mut stream) = stream else { continue };
-            let mut buf = [0u8; 16384];
-            let read = stream.read(&mut buf).unwrap_or(0);
-            let request = String::from_utf8_lossy(&buf[..read]).into_owned();
-            let payload = answer(&request);
-            seen.lock().expect("requests").push(request);
-            let resp = format!(
-                "HTTP/1.1 200 OK\r\nContent-Type: application/json\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{payload}",
-                payload.len()
-            );
-            let _ = stream.write_all(resp.as_bytes());
-        }
-    });
-    (base, requests)
-}
-
-fn provider(base: String) -> SlackHttpChatProvider {
-    SlackHttpChatProvider::new(AccountId("slack-1".into()), "xoxp-test".into(), base)
-}
+use common::{provider, serve};
+use std::sync::Mutex;
+use xbabel_core::ChatProvider;
 
 /// The decoded form fields of the one request to `method`.
 fn form_of(requests: &Mutex<Vec<String>>, method: &str) -> Vec<(String, String)> {
@@ -154,4 +125,86 @@ fn a_delete_sends_chat_delete_with_channel_and_ts() {
         form_of(&requests, "chat.delete"),
         fields(&[("channel", "D1"), ("ts", "1700000000.000100")])
     );
+}
+
+/// The `text` field `chat.update` carries for an edit to `typed`.
+fn edit_text_sent(typed: &str) -> String {
+    let (base, requests) = serve(|_| r#"{"ok":true}"#.into());
+    provider(base)
+        .edit_message("D1", "1700000000.000100", typed)
+        .expect("edit");
+    form_of(&requests, "chat.update")
+        .into_iter()
+        .find_map(|(name, value)| (name == "text").then_some(value))
+        .expect("text")
+}
+
+#[test]
+fn an_edit_keeps_a_bare_address_a_link() {
+    assert_eq!(
+        edit_text_sent("see https://example.com/a?x=1&y=2"),
+        "see <https://example.com/a?x=1&amp;y=2>"
+    );
+}
+
+#[test]
+fn an_edit_leaves_the_sentence_around_an_address_outside_the_link() {
+    assert_eq!(
+        edit_text_sent("(http://example.com/a). <!channel>"),
+        "(<http://example.com/a>). &lt;!channel&gt;"
+    );
+}
+
+#[test]
+fn an_edit_wraps_no_address_that_holds_the_label_separator() {
+    assert_eq!(
+        edit_text_sent("https://example.com/a|b"),
+        "https://example.com/a|b"
+    );
+}
+
+#[test]
+fn a_mail_link_locks_the_edit() {
+    assert!(locked(r#""text":"write <mailto:ada@example.com>""#));
+}
+
+#[test]
+fn a_link_the_edit_could_not_wrap_again_locks_the_edit() {
+    assert!(locked(r#""text":"see <https://example.com/a.>""#));
+}
+
+#[test]
+fn a_message_with_a_file_locks_the_edit() {
+    assert!(locked(r#""text":"the plan","files":[{"id":"F1"}]"#));
+}
+
+#[test]
+fn a_reply_also_sent_to_the_conversation_locks_the_edit_and_may_be_deleted() {
+    let line = &history(r#"{"ts":"1.0","text":"yes","subtype":"thread_broadcast"}"#)[0];
+    assert!(line.edit_locked);
+    assert!(!line.delete_locked);
+}
+
+#[test]
+fn a_system_notice_locks_edit_and_delete() {
+    for subtype in [
+        "group_join",
+        "channel_join",
+        "channel_name",
+        "channel_archive",
+    ] {
+        let line = &history(&format!(
+            r#"{{"ts":"1.0","text":"joined","subtype":"{subtype}"}}"#
+        ))[0];
+        assert!(line.edit_locked && line.delete_locked, "{subtype}");
+    }
+}
+
+#[test]
+fn a_tombstone_is_not_shown() {
+    let lines = history(
+        r#"{"ts":"2.0","subtype":"tombstone","text":"This message was deleted."},{"ts":"1.0","text":"old"}"#,
+    );
+    let bodies: Vec<_> = lines.iter().map(|line| line.body.as_str()).collect();
+    assert_eq!(bodies, ["old"]);
 }

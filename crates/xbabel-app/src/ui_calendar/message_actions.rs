@@ -21,6 +21,8 @@ fn stream_link(id: SharedString, label: impl Into<SharedString>) -> Stateful<Div
 
 /// One action of the bar under a message, with the **Hub**'s label. A click on «Löschen» stays
 /// here: the message row around the bar would drop the selection, and the question with it.
+/// An action that asks first ignores the later clicks of a double click: they would answer a
+/// question nobody has read.
 fn action_link(
     id: SharedString,
     action: MessageAction,
@@ -28,11 +30,15 @@ fn action_link(
 ) -> Stateful<Div> {
     let painted = format!("chat-action {}", action.label);
     let stays = action.kind == MessageActionKind::Delete;
+    let asks_first = action.asks_first;
     stream_link(id, action.label)
         .debug_selector(move || painted)
         .on_click(move |click, window, cx| {
             if stays {
                 cx.stop_propagation();
+            }
+            if asks_first && click.click_count() > 1 {
+                return;
             }
             on_click(click, window, cx);
         })
@@ -200,9 +206,9 @@ mod tests {
     use super::action_link;
     use crate::controller::{MessageAction, MessageActionKind};
     use gpui::{
-        Context, InteractiveElement, IntoElement, Modifiers, ParentElement, Render,
-        StatefulInteractiveElement, Styled, TestAppContext, VisualTestContext, Window, div, point,
-        px,
+        Context, InteractiveElement, IntoElement, MouseButton, MouseDownEvent, MouseUpEvent,
+        ParentElement, Render, StatefulInteractiveElement, Styled, TestAppContext,
+        VisualTestContext, Window, div, point, px,
     };
 
     /// A selectable message row holding one action of the bar.
@@ -232,6 +238,17 @@ mod tests {
     /// Click the one action of kind `kind` and label `label`: how often it ran and how often
     /// the row around it was selected.
     fn click(kind: MessageActionKind, label: &str) -> (usize, usize) {
+        clicks_on(kind, label, false, 1)
+    }
+
+    /// The same with `clicks` mouse-ups, counted up as a double click is, on an action that
+    /// asks first or not.
+    fn clicks_on(
+        kind: MessageActionKind,
+        label: &str,
+        asks_first: bool,
+        clicks: usize,
+    ) -> (usize, usize) {
         let mut app = TestAppContext::single();
         app.update(gpui_kit::component::init);
         let ran = Rc::new(Cell::new(0));
@@ -240,6 +257,7 @@ mod tests {
             action: MessageAction {
                 kind,
                 label: label.into(),
+                asks_first,
             },
             ran: Rc::clone(&ran),
             selected: Rc::clone(&selected),
@@ -248,7 +266,21 @@ mod tests {
         window.run_until_parked();
         let painted: &'static str = Box::leak(format!("chat-action {label}").into_boxed_str());
         assert!(window.debug_bounds(painted).is_some(), "label painted");
-        window.simulate_click(point(px(8.), px(8.)), Modifiers::default());
+        let position = point(px(8.), px(8.));
+        for click_count in 1..=clicks {
+            window.simulate_event(MouseDownEvent {
+                position,
+                button: MouseButton::Left,
+                click_count,
+                ..Default::default()
+            });
+            window.simulate_event(MouseUpEvent {
+                position,
+                button: MouseButton::Left,
+                click_count,
+                ..Default::default()
+            });
+        }
         (ran.get(), selected.get())
     }
 
@@ -257,6 +289,22 @@ mod tests {
         assert_eq!(
             click(MessageActionKind::Delete, "Wirklich löschen?"),
             (1, 0)
+        );
+    }
+
+    #[test]
+    fn a_double_click_on_a_delete_that_asks_only_asks() {
+        assert_eq!(
+            clicks_on(MessageActionKind::Delete, "Löschen", true, 2),
+            (1, 0)
+        );
+    }
+
+    #[test]
+    fn a_delete_that_does_not_ask_runs_on_each_click_as_before() {
+        assert_eq!(
+            clicks_on(MessageActionKind::Delete, "Delete", false, 2),
+            (2, 0)
         );
     }
 

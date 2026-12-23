@@ -377,6 +377,28 @@ impl HubController {
         }
     }
 
+    /// Slack refused an edit because its time limit for edits is over.
+    pub fn settings_slack_edit_window_closed(&self) -> String {
+        match self.interface_language {
+            InterfaceLanguage::German => {
+                "Slack erlaubt das Bearbeiten dieser Nachricht nicht mehr.".to_string()
+            }
+            InterfaceLanguage::English => {
+                "Slack no longer allows editing this message.".to_string()
+            }
+        }
+    }
+
+    /// Slack does not let the user delete this message.
+    pub fn settings_slack_cant_delete_message(&self) -> String {
+        match self.interface_language {
+            InterfaceLanguage::German => {
+                "Slack lässt dich diese Nachricht nicht löschen.".to_string()
+            }
+            InterfaceLanguage::English => "Slack does not let you delete this message.".to_string(),
+        }
+    }
+
     /// Slack catalog sentences for known **Provider** texts.
     pub(crate) fn slack_catalog_shown_message(&self, message: &str) -> Option<String> {
         if message == "Slack Session needs reconnect" {
@@ -391,6 +413,12 @@ impl HubController {
             || message == "Slack needs a classic user token."
         {
             return Some(self.settings_slack_token_type_refused());
+        }
+        if message == "edit_window_closed" {
+            return Some(self.settings_slack_edit_window_closed());
+        }
+        if message == "cant_delete_message" {
+            return Some(self.settings_slack_cant_delete_message());
         }
         if message == "missing_scope" {
             return Some(self.settings_slack_missing_scope());

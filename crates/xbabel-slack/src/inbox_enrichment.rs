@@ -67,16 +67,17 @@ struct HistMsg {
     files: Vec<serde_json::Value>,
 }
 
-fn membership_notice(subtype: Option<&str>) -> bool {
+/// Membership notices, and what is left of a deleted message: no line of the list.
+fn no_latest_line(subtype: Option<&str>) -> bool {
     matches!(
         subtype,
-        Some("channel_join" | "channel_leave" | "group_join" | "group_leave")
+        Some("channel_join" | "channel_leave" | "group_join" | "group_leave" | "tombstone")
     )
 }
 
 fn latest_line_from_info(latest: Option<&InfoLatest>) -> Option<String> {
     let latest = latest?;
-    if membership_notice(latest.subtype.as_deref()) {
+    if no_latest_line(latest.subtype.as_deref()) {
         return None;
     }
     if !latest.text.is_empty() {
@@ -348,7 +349,7 @@ impl SlackHttpChatProvider {
             ));
         }
         for message in hist.messages {
-            if membership_notice(message.subtype.as_deref()) {
+            if no_latest_line(message.subtype.as_deref()) {
                 continue;
             }
             if !message.text.is_empty() {
