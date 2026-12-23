@@ -118,6 +118,7 @@ fn line(id: &str, body: &str, from_self: bool) -> ChatLine {
         from_self,
         sender_id: (!from_self).then(|| ANNA_ID.into()),
         sender_name: (!from_self).then(|| ANNA_NAME.into()),
+        sent_epoch_secs: None,
     }
 }
 
