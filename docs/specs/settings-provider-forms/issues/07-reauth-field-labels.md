@@ -8,7 +8,7 @@
 
 **Status:** done
 
-- [x] **Hub**: `settings_account_reauthentication_form` for a secret **Account** returns the fixed identity and a secret label: Apple «App-spezifisches Passwort» / «App-specific password»; Nextcloud calendar and Talk «App-Passwort» / «App password»; Custom CalDAV, IMAP, and CardDAV «Passwort» / «Password»; SIP the SIP password label; Matrix «Matrix-Passwort» / «Matrix password»; Slack «Slack User OAuth Token».
+- [x] **Hub**: `settings_account_reauthentication_form` for a secret **Account** returns the fixed identity and a secret label: Apple «App-spezifisches Passwort» / «App-specific password»; Nextcloud calendar and Talk «App-Passwort» / «App password»; Custom CalDAV, IMAP, and CardDAV «Passwort» / «Password»; SIP the SIP password label; Matrix «Matrix-Zugriffstoken» / «Matrix access token»; Slack «Slack User OAuth Token».
 - [x] **Hub**: Teams Org, Teams Personal, ICS, and the plugin still offer no reauth form. Google reauth stays browser sign-in with the stored client and grows no paste field.
 - [x] **Hub**: Slack reauth of `xoxe.`, `xapp-`, or `xoxb-` leaves the stored classic token unchanged. A classic `xoxp-` still replaces the keyring secret.
 - [x] **Hub**: a failed reauth yields one catalog sentence in the active **InterfaceLanguage**, with no `Error:` prefix and no raw **Provider** payload. The **Account** id stays the same.
