@@ -397,3 +397,10 @@ async fn an_equal_word_with_other_neighbours_gets_no_link() {
         "Neu: hier. Archiv: hier."
     );
 }
+
+#[tokio::test]
+async fn headings_and_table_rows_each_start_a_new_line() {
+    let content = "<h1>Plan</h1><h6>Week</h6>Intro<table><tr><td>Mon</td><td>Ada</td></tr><tr><td>Tue</td></tr></table>";
+
+    assert_eq!(org_body(content).await, "Plan\nWeek\nIntro\nMon Ada\nTue");
+}

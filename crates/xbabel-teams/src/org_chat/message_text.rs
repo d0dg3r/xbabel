@@ -291,7 +291,9 @@ impl Lines {
 
     fn tag(&mut self, tag: &str) {
         match tag_name(tag).as_str() {
-            "p" | "li" | "div" | "blockquote" => self.line_start(),
+            "p" | "li" | "div" | "blockquote" | "tr" | "h1" | "h2" | "h3" | "h4" | "h5" | "h6" => {
+                self.line_start()
+            }
             "br" => self.out.push('\n'),
             _ => self.space(),
         }
