@@ -55,7 +55,7 @@ Under **Settings → Accounts**, connecting and «Erneut anmelden» become one f
 27. As a user, I want Slack connect to show no URL field and no typed `oauth`, so that a leftover address cannot start OAuth.
 28. As a user, I want the Slack browser sign-in control hidden unless a Slack client id and client secret are already available, so that Connect does not demand credentials the form does not collect.
 29. As a user, I want Slack connect to keep refusing `xapp-`, `xoxb-`, and any `xoxe.` token, so that only a classic `xoxp-` user token becomes a **Session**.
-30. As a user, I want Matrix connect to ask for optional **Hub** name, homeserver, MXID, password, and optional device id, so that the first field is no longer the device id.
+30. As a user, I want Matrix connect to ask for optional **Hub** name, homeserver, MXID, access token, and optional device id, so that the first field is no longer the device id.
 31. As a user, I want an empty Matrix device id to keep `XBABEL`, so that a blank optional field still creates a named device.
 32. As a user, I want a Matrix **Account** to use my optional **Hub** name when I typed one, so that the list is not forced to `Matrix · {MXID}`.
 33. As a user, I want Nextcloud Talk connect to ask for optional **Hub** name, Talk address, username, and app password, so that Talk is not asked for the account password.
@@ -85,7 +85,7 @@ Under **Settings → Accounts**, connecting and «Erneut anmelden» become one f
 57. As a user, I want Apple reauth to label the secret «App-spezifisches Passwort» / «App-specific password», so that the replacement matches iCloud connect.
 58. As a user, I want Nextcloud calendar and Talk reauth to label the secret «App-Passwort» / «App password», so that I replace the app password and not the login password.
 59. As a user, I want Custom CalDAV, IMAP, CardDAV, and SIP reauth to label the secret «Passwort» / «Password», or the SIP password label, so that the box is no longer nameless.
-60. As a user, I want Matrix reauth to label the secret «Matrix-Passwort» / «Matrix password», so that the replacement is clearly the Matrix secret.
+60. As a user, I want Matrix reauth to label the secret «Matrix-Zugriffstoken» / «Matrix access token», so that the replacement is clearly the Matrix secret.
 61. As a user, I want Slack reauth to label the secret «Slack User OAuth Token», so that I paste the same kind of token as connect.
 62. As a user, I want reauth to keep the current identity as fixed text, so that replacing a secret does not edit the Apple ID, MXID, host, or Slack team.
 63. As a user, I want Slack reauth to keep the same token-type rule as connect, so that a rotated or bot token cannot replace a classic user token.
@@ -99,9 +99,10 @@ Under **Settings → Accounts**, connecting and «Erneut anmelden» become one f
 - Stay on the existing Settings studio, **Account** lifecycle, and per-**Provider** `add_*` paths. No new crate. No config schema change.
 - The **Hub** catalog is the source of the connect form: group, field list, labels, placeholders, hint, gold button, **Context** default, ICS color visibility, and missing-field sentences. The shell draws that catalog and does not keep a second field map.
 - Catalog groups: Chat (Slack, Matrix, Nextcloud Talk, Teams Org, Teams Personal, IPC plugin), Calendar (Apple iCloud, Google, Nextcloud, Custom CalDAV, ICS), Mail (IMAP), Contacts (CardDAV), Calls (SIP / VoIP). The 14 types and their order inside a group stay the current catalog order filtered by group.
-- Field catalog is the table agreed in grilling: Teams name only; Google name, client id, optional secret; Apple name, CalDAV address, Apple ID, app-specific password; Nextcloud and CalDAV name, address, username, password or app password; ICS name, address, color; Slack optional name and user OAuth token; Matrix optional name, homeserver, MXID, password, optional device id; Talk optional name, address, username, app password; SIP optional name, registrar, username, password; IMAP and CardDAV name, address or host, username, password or app password; plugin name, command path, optional arguments.
+- Field catalog is the table agreed in grilling: Teams name only; Google name, client id, optional secret; Apple name, CalDAV address, Apple ID, app-specific password; Nextcloud and CalDAV name, address, username, password or app password; ICS name, address, color; Slack optional name and user OAuth token; Matrix optional name, homeserver, MXID, access token, optional device id; Talk optional name, address, username, app password; SIP optional name, registrar, username, password; IMAP and CardDAV name, address or host, username, password or app password; plugin name, command path, optional arguments.
 - Switching **Provider** clears every connect field, then applies only Apple iCloud's real default URL. Placeholders are display-only.
 - Slack paste stays the connect path. The URL/`oauth` field is removed. Browser Slack OAuth remains available only when client id and client secret are already present; this spec does not add Slack client fields. Classic `xoxp-` only; `xoxe.` stays refused (ADR-0011 paste fallback; rotation remains out).
+- Matrix takes an access token from a Matrix client, not the account password: password login is not implemented.
 - Matrix connect gains an optional **Hub** name. Device id is its own optional field; empty means `XBABEL`. The **Account** label is the typed name, otherwise the existing `Matrix · {MXID}` fallback.
 - ICS is the only connect form that stores a chosen color. Other **CalendarSource** colors stay on the **Account** card.
 - Connect commit labels are per **Provider** as in the user stories. At most one filled gold button on the front surface.
