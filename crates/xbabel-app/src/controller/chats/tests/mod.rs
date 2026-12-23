@@ -765,6 +765,7 @@ mod conversation_actions;
 mod conversation_lists;
 mod conversation_view;
 mod directory;
+mod edit_across_conversations;
 mod hub_tray;
 mod hub_tray_2;
 mod message_actions_background;

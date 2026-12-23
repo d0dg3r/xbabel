@@ -41,6 +41,14 @@ pub(crate) enum ComposerMode {
     },
 }
 
+/// The edit whose text the composer holds.
+#[derive(Debug, Clone)]
+struct EditText {
+    conversation_id: String,
+    message_id: String,
+    text: String,
+}
+
 /// Selection, composer mode and the last delete of the open stream.
 #[derive(Debug, Clone, Default)]
 pub(crate) struct MessageActionsState {
@@ -48,6 +56,10 @@ pub(crate) struct MessageActionsState {
     mode: Option<ComposerMode>,
     /// The edit on its way: **Conversation**, message and text.
     saving: Option<(String, String, String)>,
+    /// The submitted edit, saving or failed, whose text the shared composer holds.
+    in_composer: Option<EditText>,
+    /// Such edits of a **Conversation** left since: message and text, to give back there.
+    parked: HashMap<String, (String, String)>,
     /// The text of the edit that just saved, for the composer to clear.
     saved: Option<String>,
     deleted: Option<(String, String)>,
@@ -58,6 +70,15 @@ pub(crate) struct MessageActionsState {
 pub struct StreamBar {
     pub text: String,
     pub button: &'static str,
+}
+
+impl MessageActionsState {
+    /// Whether `edit` is the save on its way.
+    fn saves(&self, edit: &EditText) -> bool {
+        self.saving.as_ref().is_some_and(|(conversation_id, message_id, _)| {
+            *conversation_id == edit.conversation_id && *message_id == edit.message_id
+        })
+    }
 }
 
 impl HubController {
@@ -182,6 +203,8 @@ impl HubController {
                 Ok(None)
             }
             MessageActionKind::Edit => {
+                // The composer gets this message's text: nothing submitted is in it.
+                self.message_actions.in_composer = None;
                 self.message_actions.mode = Some(ComposerMode::Edit {
                     conversation_id,
                     message_id: message_id.to_owned(),
@@ -238,6 +261,7 @@ impl HubController {
     pub fn cancel_composer_mode(&mut self) {
         self.message_actions.mode = None;
         self.message_actions.saving = None;
+        self.message_actions.in_composer = None;
     }
 
     /// Enter in the composer: save an edit, send a reply, or send a plain message.
@@ -267,6 +291,11 @@ impl HubController {
                 }
                 let (conversation_id, message_id, text) = save.clone();
                 self.message_actions.saving = Some(save);
+                self.message_actions.in_composer = Some(EditText {
+                    conversation_id: conversation_id.clone(),
+                    message_id: message_id.clone(),
+                    text: text.clone(),
+                });
                 let started = self.edit_open_message(&conversation_id, &message_id, &text);
                 // Refused before it started: no result will come to end the save.
                 if started.is_err() {
@@ -286,14 +315,54 @@ impl HubController {
         }
     }
 
-    /// `true` while an edit of the open stream is on its way: the composer keeps its text, so
-    /// a failed save loses nothing.
+    /// `true` while the composer holds an edit of the open stream that is on its way: it keeps
+    /// its text, so a failed save loses nothing.
     pub fn composer_keeps_text(&self) -> bool {
         let open = self.open_conversation_id();
-        self.message_actions
-            .saving
-            .as_ref()
-            .is_some_and(|(conversation_id, ..)| Some(conversation_id) == open.as_ref())
+        self.message_actions.in_composer.as_ref().is_some_and(|edit| {
+            Some(&edit.conversation_id) == open.as_ref() && self.message_actions.saves(edit)
+        })
+    }
+
+    /// What the shared composer shows after the open **Conversation** changed, given what it
+    /// holds; `None` leaves it alone.
+    pub fn composer_text_after_switch(&mut self, composer: &str) -> Option<String> {
+        let open = self.open_conversation_id();
+        let state = &mut self.message_actions;
+        if let Some(edit) = &state.in_composer {
+            if Some(&edit.conversation_id) == open.as_ref() {
+                return None;
+            }
+            let edit = state.in_composer.take()?;
+            state.mode = None;
+            // A save still running comes back as sent; a failed one as the composer has it.
+            let text = if state.saves(&edit) {
+                edit.text
+            } else {
+                composer.to_string()
+            };
+            if !text.trim().is_empty() {
+                state
+                    .parked
+                    .insert(edit.conversation_id, (edit.message_id, text));
+            }
+            return Some(String::new());
+        }
+        let conversation_id = open?;
+        if !composer.trim().is_empty() {
+            return None;
+        }
+        let (message_id, text) = state.parked.remove(&conversation_id)?;
+        state.mode = Some(ComposerMode::Edit {
+            conversation_id: conversation_id.clone(),
+            message_id: message_id.clone(),
+        });
+        state.in_composer = Some(EditText {
+            conversation_id,
+            message_id,
+            text: text.clone(),
+        });
+        Some(text)
     }
 
     /// The text of an edit that saved since the last take.
@@ -319,8 +388,13 @@ impl HubController {
             return;
         }
         state.saving = None;
-        if saved {
-            state.mode = None;
+        if !saved {
+            return;
+        }
+        state.parked.remove(&this.0);
+        state.mode = None;
+        // Cleared only while the composer holds it: left behind, it is nobody's text.
+        if state.in_composer.take().is_some() {
             state.saved = Some(this.2);
         }
     }
