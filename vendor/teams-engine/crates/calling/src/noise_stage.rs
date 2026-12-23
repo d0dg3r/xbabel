@@ -207,8 +207,6 @@ fn with_pcm(pcm: &mut Vec<i16>, samples: &mut [f32], stage: impl FnOnce(&mut [i1
     }
 }
 
-/// Denoises the device track when armed, then hands channel 0 to the **Transcript** tap.
-/// WebRTC hands over 10 ms, so the frame length names the rate.
 /// Processes the device track when a stage is armed, then hands channel 0 to the **Transcript** tap.
 /// WebRTC hands over 10 ms, so the frame length names the rate. The tap still hears the track when
 /// gain and noise suppression are both off.

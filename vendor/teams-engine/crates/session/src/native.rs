@@ -882,6 +882,34 @@ mod tests {
     }
 
     #[test]
+    fn only_the_same_origin_or_a_trusted_redirect_keeps_credentials() {
+        assert!(same_origin(
+            "https://teams.cloud.microsoft/api/chatsvc/emea/v1/x",
+            "https://teams.cloud.microsoft/api/chatsvc/amer/v1/x"
+        ));
+        assert!(!same_origin(
+            "https://teams.cloud.microsoft/api/x",
+            "http://teams.cloud.microsoft/api/x"
+        ));
+        assert!(!same_origin(
+            "https://teams.cloud.microsoft/api/x",
+            "https://evil.example/api/x"
+        ));
+        assert!(redirect_carries_credentials(
+            "https://teams.cloud.microsoft/api/chatsvc/emea/v1/x",
+            "https://emea.ng.msg.teams.microsoft.com/v1/x"
+        ));
+        assert!(!redirect_carries_credentials(
+            "https://teams.cloud.microsoft/api/chatsvc/emea/v1/x",
+            "https://contoso.sharepoint.com/api/x"
+        ));
+        assert!(!redirect_carries_credentials(
+            "https://teams.cloud.microsoft/api/x",
+            "https://evil.example/api/x"
+        ));
+    }
+
+    #[test]
     fn a_redirect_to_the_presence_region_is_followed_with_the_token() {
         let from = "https://presence.teams.microsoft.com/v1/presence/getpresence/";
         assert!(redirect_carries_credentials(

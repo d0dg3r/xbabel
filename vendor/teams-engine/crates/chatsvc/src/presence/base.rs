@@ -1,15 +1,8 @@
-use std::collections::HashMap;
-use std::sync::LazyLock;
-use std::time::{Duration, Instant};
-
-use serde_json::{Value, json};
-use session::{App, Scope, Session};
-use tokio::sync::Mutex;
+use serde_json::Value;
+use session::Session;
 use url::Url;
 
 pub const DEFAULT_RESOURCE: &str = "https://presence.teams.microsoft.com";
-const DISCOVER_BODY: &str = include_str!("../../assets/presence_base.js");
-const RETRY_AFTER_FAILURE: Duration = Duration::from_secs(5 * 60);
 const PROXY_HOSTS: [&str; 6] = [
     "teams.cloud.microsoft",
     "teams.cloud.microsoft.mcas.ms",
@@ -39,50 +32,10 @@ impl Default for PresenceEndpoint {
     }
 }
 
-struct Known {
-    endpoint: PresenceEndpoint,
-    retry_at: Option<Instant>,
-}
-
-static ENDPOINTS: LazyLock<Mutex<HashMap<Option<String>, Known>>> = LazyLock::new(Mutex::default);
-
 /// As Teams with `enableAfdPresenceEndpoint`: requests go to `regionGtms.presenceUPS` (the
 /// `/ups/<region>/` proxy) with a token for `regionGtms.unifiedPresence`.
 pub async fn resolve(session: &Session) -> PresenceEndpoint {
-    let tenant = session.tenant().map(str::to_owned);
-    if let Some(known) = ENDPOINTS.lock().await.get(&tenant)
-        && known
-            .retry_at
-            .is_none_or(|retry_at| Instant::now() < retry_at)
-    {
-        return known.endpoint.clone();
-    }
-    let discovered = {
-        let endpoints = crate::endpoints::resolve(session).await;
-        if endpoints.presence != PresenceEndpoint::default() {
-            Some(endpoints.presence)
-        } else {
-            discover(session).await
-        }
-    };
-    let known = Known {
-        retry_at: discovered
-            .is_none()
-            .then(|| Instant::now() + RETRY_AFTER_FAILURE),
-        endpoint: discovered.unwrap_or_default(),
-    };
-    let endpoint = known.endpoint.clone();
-    ENDPOINTS.lock().await.insert(tenant, known);
-    endpoint
-}
-
-async fn discover(session: &Session) -> Option<PresenceEndpoint> {
-    let scope = Scope::new("https://api.spaces.skype.com", "authorization.readwrite");
-    let answer = session
-        .run_with_token(App::Teams, &scope, DISCOVER_BODY, &json!({}), false, false)
-        .await
-        .ok()?;
-    endpoint_from_answer(&answer)
+    crate::endpoints::resolve(session).await.presence
 }
 
 /// The ups proxy can answer 401 (40102) on reads where the presence host itself takes the
@@ -195,6 +148,7 @@ fn is_label(text: &str) -> bool {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use serde_json::json;
 
     fn endpoint(base: &str, resource: &str) -> Option<PresenceEndpoint> {
         Some(PresenceEndpoint {
@@ -284,5 +238,48 @@ mod tests {
         ] {
             assert!(parse(gtm).is_none(), "{gtm}");
         }
+    }
+
+    /// A signed-in user whose browser answers nothing, so discovery finds no endpoint.
+    struct NoBrowser;
+
+    impl session::Transport for NoBrowser {
+        fn check(&self) -> session::BoxFuture<'_, session::Result<()>> {
+            Box::pin(async { Ok(()) })
+        }
+        fn open(
+            &self,
+            _: session::App,
+            _: bool,
+        ) -> session::BoxFuture<'_, session::Result<Option<session::OpenedTab>>> {
+            Box::pin(async { Ok(None) })
+        }
+        fn wake(&self, _: session::App) -> session::BoxFuture<'_, session::Result<()>> {
+            Box::pin(async { Ok(()) })
+        }
+        fn diagnose(
+            &self,
+            _: &'static [session::App],
+        ) -> session::BoxFuture<'_, session::Result<session::Diagnosis>> {
+            Box::pin(async { Ok(session::Diagnosis::default()) })
+        }
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn the_direct_route_holds_for_the_next_lookup() {
+        let session = Session::with_transport(
+            std::sync::Arc::new(NoBrowser),
+            session::SessionConfig::default(),
+        )
+        .await
+        .unwrap();
+        let refused = resolve(&session).await;
+        let direct = endpoint(
+            "https://emea.presence.teams.microsoft.com/v1",
+            "https://emea.presence.teams.microsoft.com",
+        )
+        .unwrap();
+        keep_direct(&session, &refused, direct.clone()).await;
+        assert_eq!(resolve(&session).await, direct);
     }
 }
