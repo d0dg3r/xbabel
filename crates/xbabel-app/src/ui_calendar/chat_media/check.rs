@@ -66,7 +66,7 @@ pub(super) fn prepare(bytes: &[u8], display_scale: f32) -> Result<StreamPicture,
     if shown != size {
         pixels = scaled_down(pixels, shown);
     }
-    for pixel in pixels.chunks_exact_mut(4) {
+    for pixel in pixels.as_chunks_mut::<4>().0 {
         pixel.swap(0, 2);
     }
     Ok(StreamPicture {
@@ -106,9 +106,13 @@ fn shown_pixels(size: (u32, u32), display_scale: f32) -> (u32, u32) {
 /// Colours are weighted by their opacity while scaling: the unseen colour of a transparent pixel
 /// would otherwise show as a dark edge.
 fn scaled_down(mut pixels: RgbaImage, (width, height): (u32, u32)) -> RgbaImage {
-    let transparent = pixels.chunks_exact(4).any(|pixel| pixel[3] < u8::MAX);
+    let transparent = pixels
+        .as_chunks::<4>()
+        .0
+        .iter()
+        .any(|pixel| pixel[3] < u8::MAX);
     if transparent {
-        for pixel in pixels.chunks_exact_mut(4) {
+        for pixel in pixels.as_chunks_mut::<4>().0 {
             let alpha = u16::from(pixel[3]);
             for colour in &mut pixel[..3] {
                 *colour = ((u16::from(*colour) * alpha + 127) / 255) as u8;
@@ -117,7 +121,7 @@ fn scaled_down(mut pixels: RgbaImage, (width, height): (u32, u32)) -> RgbaImage 
     }
     let mut scaled = resize(&pixels, width, height, FilterType::Triangle);
     if transparent {
-        for pixel in scaled.chunks_exact_mut(4) {
+        for pixel in scaled.as_chunks_mut::<4>().0 {
             let alpha = u16::from(pixel[3]).max(1);
             for colour in &mut pixel[..3] {
                 *colour = ((u16::from(*colour) * 255 + alpha / 2) / alpha).min(255) as u8;

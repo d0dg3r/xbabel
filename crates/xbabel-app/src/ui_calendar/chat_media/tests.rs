@@ -202,7 +202,7 @@ fn scaling_down_brings_no_dark_edge_around_a_transparent_part() {
     });
     let picture = prepare(&encoded(half, ImageFormat::Png), 1.0).expect("accepted");
     let bytes = picture.image.as_bytes(0).expect("frame");
-    for pixel in bytes.chunks_exact(4).filter(|pixel| pixel[3] > 8) {
+    for pixel in bytes.as_chunks::<4>().0.iter().filter(|pixel| pixel[3] > 8) {
         assert!(pixel[0] > 230, "{pixel:?}");
     }
 }

@@ -16,13 +16,16 @@ const OTHER: &str = "https://pictures.example/other.png";
 const CRAFTED: &str = "https://pictures.example/crafted.png";
 const LOST: &str = "https://pictures.example/lost.png";
 
+/// An address and what its download gave.
+type Fetched = (String, Result<Vec<u8>, String>);
+
 /// Fetches an address once until it is told to forget it, as the Teams **Provider**s do.
 struct PictureChat {
     account_id: AccountId,
     ada_shows: &'static str,
     started: Mutex<HashSet<String>>,
     asked: Arc<Mutex<Vec<String>>>,
-    fetched: Mutex<Vec<(String, Result<Vec<u8>, String>)>>,
+    fetched: Mutex<Vec<Fetched>>,
 }
 
 fn png() -> Vec<u8> {
@@ -84,7 +87,7 @@ impl ChatProvider for PictureChat {
     fn forget_media(&self, url: &str) {
         self.started.lock().unwrap().remove(url);
     }
-    fn take_fetched_media(&self) -> Vec<(String, Result<Vec<u8>, String>)> {
+    fn take_fetched_media(&self) -> Vec<Fetched> {
         std::mem::take(&mut self.fetched.lock().unwrap())
     }
 }
