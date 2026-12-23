@@ -56,7 +56,7 @@ impl RenderOnce for DockStack {
             below_dock,
             max_height_px,
         } = surface::call_menu_placement(measured, window_height);
-        let mut menus: Vec<_> = self
+        let menus: Vec<_> = self
             .menus
             .into_iter()
             .map(|menu| {
@@ -65,10 +65,10 @@ impl RenderOnce for DockStack {
                     .overflow_y_scroll()
             })
             .collect();
-        let below: Vec<_> = if below_dock {
-            menus.drain(..).collect()
+        let (above, below) = if below_dock {
+            (Vec::new(), menus)
         } else {
-            Vec::new()
+            (menus, Vec::new())
         };
         let below_top =
             measured.stage_height_px - surface::CALL_DOCK_INSET_PX + surface::CALL_DOCK_MENU_GAP_PX;
@@ -92,7 +92,7 @@ impl RenderOnce for DockStack {
                     .flex_col()
                     .items_center()
                     .gap(px(surface::CALL_DOCK_MENU_GAP_PX))
-                    .children(menus)
+                    .children(above)
                     .child(
                         div()
                             .relative()
