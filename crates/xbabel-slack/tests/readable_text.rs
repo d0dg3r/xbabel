@@ -211,3 +211,36 @@ fn a_fenced_code_block_reads_as_written() {
         }]
     );
 }
+
+#[test]
+fn an_empty_label_counts_as_no_label() {
+    assert_eq!(
+        body("<#C123|> <@UZED|> <!subteam^S123|>"),
+        "#C123 @UZED @S123"
+    );
+}
+
+#[test]
+fn a_labelled_link_of_any_scheme_shows_label_and_address() {
+    assert_eq!(
+        body("<tel:+41790000000|call me> or <slack://x|open>"),
+        "call me (+41790000000) or open (slack://x)"
+    );
+}
+
+#[test]
+fn an_unknown_command_shows_the_label_slack_sends() {
+    assert_eq!(body("<!foo|the label> <!foo>"), "the label <!foo>");
+}
+
+#[test]
+fn a_code_block_shows_the_label_of_a_link_only() {
+    let line = line("```curl <http://example.com|example.com>```");
+    assert_eq!(
+        line.parts,
+        vec![MessagePart::CodeBlock {
+            source: "curl example.com".into(),
+            language: None,
+        }]
+    );
+}

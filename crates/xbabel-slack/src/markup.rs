@@ -7,7 +7,7 @@ use xbabel_core::{MessagePart, SplitMessage, split_message_fenced_blocks};
 enum LinkStyle {
     /// In the stream: «label (address)», so that no address is lost.
     LabelAndAddress,
-    /// In the latest line of the list: the label.
+    /// In the latest line of the list, and in code, which reads as written: the label.
     LabelOnly,
 }
 
@@ -16,17 +16,16 @@ pub(super) fn readable_latest_line(raw: &str, name_of: impl Fn(&str) -> Option<S
     readable_text(raw, &name_of, LinkStyle::LabelOnly)
 }
 
-/// One history message: fenced blocks lifted out first, then text and sources read alike.
+/// One history message: fenced blocks lifted out first, then text and sources are read.
 pub(super) fn readable_message(
     raw: &str,
     name_of: impl Fn(&str) -> Option<String>,
 ) -> SplitMessage {
     let mut split = split_message_fenced_blocks(raw);
-    let read = |text: &str| readable_text(text, &name_of, LinkStyle::LabelAndAddress);
-    split.text = read(&split.text);
+    split.text = readable_text(&split.text, &name_of, LinkStyle::LabelAndAddress);
     for part in &mut split.code_blocks {
         if let MessagePart::CodeBlock { source, .. } = part {
-            *source = read(source);
+            *source = readable_text(source, &name_of, LinkStyle::LabelOnly);
         }
     }
     split
@@ -85,7 +84,10 @@ fn readable_token(
     links: LinkStyle,
 ) -> Option<String> {
     let (target, label) = match token.split_once('|') {
-        Some((target, label)) => (target, Some(unescape(label))),
+        Some((target, label)) => (
+            target,
+            Some(unescape(label)).filter(|label| !label.is_empty()),
+        ),
         None => (token, None),
     };
     let label = label.as_deref();
@@ -108,23 +110,32 @@ fn readable_token(
     if let Some(keyword @ ("here" | "channel" | "everyone")) = target.strip_prefix('!') {
         return Some(format!("@{keyword}"));
     }
-    if target.starts_with("!date^") {
+    // A date and any command unknown here: the fallback words Slack sends.
+    if target.starts_with('!') {
         return label.map(str::to_string);
     }
-    if let Some(mail) = target.strip_prefix("mailto:") {
-        return Some(link_words(label, &unescape(mail), links));
-    }
-    if ["http://", "https://"]
-        .iter()
-        .any(|scheme| target.starts_with(scheme))
-    {
-        return Some(link_words(label, &unescape(target), links));
-    }
-    None
+    let (scheme, rest) = split_scheme(target)?;
+    // A mail address and a phone number read without their scheme.
+    let address = match scheme {
+        "mailto" | "tel" => rest,
+        _ => target,
+    };
+    Some(link_words(label, &unescape(address), links))
+}
+
+/// «scheme:rest» of a link target. `None` for a target that is no URI.
+fn split_scheme(target: &str) -> Option<(&str, &str)> {
+    let (scheme, rest) = target.split_once(':')?;
+    let is_scheme = scheme.starts_with(|first: char| first.is_ascii_alphabetic())
+        && scheme
+            .chars()
+            .all(|c| c.is_ascii_alphanumeric() || matches!(c, '+' | '-' | '.'));
+    (is_scheme && !rest.is_empty() && !target.contains(char::is_whitespace))
+        .then_some((scheme, rest))
 }
 
 fn link_words(label: Option<&str>, address: &str, links: LinkStyle) -> String {
-    match (label.filter(|label| !label.is_empty()), links) {
+    match (label, links) {
         (Some(label), LinkStyle::LabelOnly) => label.to_string(),
         (Some(label), LinkStyle::LabelAndAddress) if label != address => {
             format!("{label} ({address})")

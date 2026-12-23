@@ -133,3 +133,60 @@ fn opening_a_slack_conversation_shows_the_text_read() {
         "@Ada: the notes (https://example.com/a) & more"
     );
 }
+
+#[test]
+fn a_sent_code_tag_shows_as_text_in_the_slack_stream_at_once() {
+    let mut hub = slack_hub_serving(SENT);
+    hub.set_section(HubSection::Chats);
+    hub.open_conversation("D1").expect("open");
+    wait_until(&mut hub, |hub| {
+        hub.refresh_stream(12);
+        hub.open_thread().is_some_and(|open| !open.lines.is_empty())
+    });
+
+    hub.send_open_text("D1", "<code>x</code>").expect("send");
+    wait_until(&mut hub, |hub| hub.take_slack_conversation_send());
+
+    let sent = hub
+        .open_thread()
+        .and_then(|open| open.lines.last())
+        .expect("sent line");
+    assert_eq!(sent.body, "<code>x</code>");
+    assert!(sent.parts.is_empty());
+}
+
+#[test]
+fn a_sent_code_tag_stays_text_when_the_slack_provider_sends_at_once() {
+    let (mut hub, account_id) = boot_slack_hub(ContextKind::Work);
+    hub.attach_chat_provider(Box::new(FakeChat {
+        account_id: account_id.clone(),
+        health: SessionHealth::Connected,
+        conversations: Ok(vec![ConversationSummary {
+            id: "D1".into(),
+            account_id,
+            context: ContextKind::Work,
+            kind: xbabel_core::ConversationKind::Direct,
+            title: "Ada".into(),
+            unread_count: 0,
+            latest_line: String::new(),
+            latest_from_self: false,
+            presence: None,
+            direct_participant_email: None,
+            direct_participant_id: None,
+        }]),
+        messages: Ok(Vec::new()),
+        send_error: None,
+    }));
+    hub.refresh_live_inbox();
+    hub.set_section(HubSection::Chats);
+    hub.open_conversation("D1").expect("open");
+
+    hub.send_open_text("D1", "<code>x</code>").expect("send");
+
+    let sent = hub
+        .open_thread()
+        .and_then(|open| open.lines.last())
+        .expect("sent line");
+    assert_eq!(sent.body, "<code>x</code>");
+    assert!(sent.parts.is_empty());
+}

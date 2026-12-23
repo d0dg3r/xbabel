@@ -1087,14 +1087,17 @@ fn take_fenced_block(input: &str, syntax: CodeSyntax) -> Option<(usize, MessageP
     }
     let info_end = next_nl?;
     let info = rest[..info_end].trim();
-    if info.contains('`') {
+    // Without HTML around it, a person typed the first line: only a single word names a language.
+    let info_is_code = syntax == CodeSyntax::Fences && !info.chars().all(is_language_char);
+    if !info_is_code && info.contains('`') {
         return None;
     }
     let language = info
         .split_whitespace()
         .next()
-        .filter(|token| !token.is_empty())
+        .filter(|token| !token.is_empty() && !info_is_code)
         .map(str::to_string);
+    let source_start = if info_is_code { 0 } else { info_end + 1 };
     let source_and_close = &rest[info_end + 1..];
     let mut offset = 0;
     let close = loop {
@@ -1113,7 +1116,7 @@ fn take_fenced_block(input: &str, syntax: CodeSyntax) -> Option<(usize, MessageP
             return None;
         }
     };
-    let source = source_and_close[..close]
+    let source = rest[source_start..info_end + 1 + close]
         .trim_end_matches(['\r', '\n'])
         .to_string();
     let mut consumed_in_source = close + 3;
@@ -1127,6 +1130,10 @@ fn take_fenced_block(input: &str, syntax: CodeSyntax) -> Option<(usize, MessageP
         3 + info_end + 1 + consumed_in_source,
         MessagePart::CodeBlock { source, language },
     ))
+}
+
+fn is_language_char(c: char) -> bool {
+    c.is_ascii_alphanumeric() || matches!(c, '+' | '#' | '-' | '_')
 }
 
 fn split_inline_fence_language(inner: &str) -> (Option<String>, &str) {
@@ -1713,5 +1720,63 @@ mod tests {
                 language: Some("python".into()),
             }]
         );
+    }
+
+    #[test]
+    fn a_first_code_line_stays_in_the_source_of_a_fence() {
+        let split = split_message_fenced_blocks("```let a = 1;\nlet b = 2;\n```");
+        assert_eq!(
+            split.code_blocks,
+            vec![MessagePart::CodeBlock {
+                source: "let a = 1;\nlet b = 2;".into(),
+                language: None,
+            }]
+        );
+    }
+
+    #[test]
+    fn a_single_word_on_the_first_line_of_a_fence_names_the_language() {
+        for language in ["rust", "c++", "c#", "objective-c", "shell_session"] {
+            let split = split_message_fenced_blocks(&format!("```{language}\nx\n```"));
+            assert_eq!(
+                split.code_blocks,
+                vec![MessagePart::CodeBlock {
+                    source: "x".into(),
+                    language: Some(language.into()),
+                }]
+            );
+        }
+    }
+
+    #[test]
+    fn a_first_code_line_with_a_backtick_stays_code() {
+        let split = split_message_fenced_blocks("```echo `date`\nls\n```");
+        assert_eq!(
+            split.code_blocks,
+            vec![MessagePart::CodeBlock {
+                source: "echo `date`\nls".into(),
+                language: None,
+            }]
+        );
+    }
+
+    #[test]
+    fn tags_stay_words_without_html_syntax() {
+        let split = split_message_fenced_blocks("<pre>a</pre> <code>b</code>\n```\nc\n```");
+        assert_eq!(split.text, "<pre>a</pre> <code>b</code>\n");
+        assert_eq!(split.code_blocks.len(), 1);
+    }
+
+    #[test]
+    fn a_fenced_source_is_not_decoded() {
+        for body in ["```\na &amp; b\n```", "```a &amp; b```"] {
+            assert_eq!(
+                split_message_fenced_blocks(body).code_blocks,
+                vec![MessagePart::CodeBlock {
+                    source: "a &amp; b".into(),
+                    language: None,
+                }]
+            );
+        }
     }
 }

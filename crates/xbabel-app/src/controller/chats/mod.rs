@@ -522,9 +522,9 @@ fn chat_list_time(epoch_secs: Option<i64>) -> String {
 fn chat_list_preview(
     latest_line: &str,
     unlabeled_code: &str,
-    split: fn(&str) -> xbabel_core::SplitMessage,
+    split_blocks: fn(&str) -> xbabel_core::SplitMessage,
 ) -> String {
-    let split = split(latest_line);
+    let split = split_blocks(latest_line);
     if !split.text.trim().is_empty() {
         return split.text;
     }
