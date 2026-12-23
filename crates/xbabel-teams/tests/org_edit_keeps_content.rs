@@ -8,7 +8,7 @@ use chatsvc::Result as ChatResult;
 use chatsvc::messages::MessageTransport;
 use serde_json::{Value, json};
 use session::{ApiResponse, Request};
-use xbabel_core::{AccountId, ChatLine, ChatProvider};
+use xbabel_core::{AccountId, ChatLine, ChatProvider, MessagePart};
 use xbabel_teams::org_chat::{
     EDIT_WOULD_LOSE_CONTENT, TeamsOrgLibraryChat, edit_org_message, latest_org_messages,
 };
@@ -280,4 +280,41 @@ async fn an_empty_property_leaves_the_edit_open() {
 
         assert!(!read(message).await.edit_locked, "{value}");
     }
+}
+
+#[tokio::test]
+async fn a_mention_behind_a_quoted_angle_bracket_locks_the_edit() {
+    let content = concat!(
+        "<p><span title=\"a > b\" itemtype=\"http://schema.skype.com/Mention\" ",
+        "itemid=\"0\">Bea</span> hi</p>",
+    );
+
+    assert!(read(html(content)).await.edit_locked);
+}
+
+#[tokio::test]
+async fn a_single_quoted_itemtype_is_recognised() {
+    let mention = "<p><span itemtype='http://schema.skype.com/Mention' itemid='0'>Bea</span></p>";
+    assert!(read(html(mention)).await.edit_locked);
+
+    let emoji = "<p>hi <img alt='🙂' itemtype='http://schema.skype.com/Emoji'></p>";
+    let line = read(html(emoji)).await;
+    assert!(!line.edit_locked);
+    assert_eq!(line.body, "hi 🙂");
+
+    let gif = "<p><img alt='a > b' itemtype='http://schema.skype.com/Giphy' src='https://example.com/a.gif'></p>";
+    assert_eq!(
+        read(html(gif)).await.parts,
+        vec![MessagePart::Gif {
+            url: "https://example.com/a.gif".into(),
+            title: "a > b".into(),
+        }]
+    );
+}
+
+#[tokio::test]
+async fn a_tag_that_never_ends_locks_the_edit() {
+    let content = "<p>see <span title=\"open>the rest</span></p>";
+
+    assert!(read(html(content)).await.edit_locked);
 }

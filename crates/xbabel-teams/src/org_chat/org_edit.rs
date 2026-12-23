@@ -54,19 +54,22 @@ pub(super) fn own_range(content: &str, message_type: &str) -> Range<usize> {
 
 /// The length of the reply quote `html` starts with.
 fn reply_quote(html: &str) -> Option<usize> {
-    let opening = &html[..html.find('>')?];
-    let kind = html_attr(opening, "itemtype")?;
-    if !opening.starts_with("<blockquote") || kind != "http://schema.skype.com/Reply" {
+    let opening = tags(html).next()?;
+    let kind = html_attr(opening.inner, "itemtype")?;
+    if opening.at != 0
+        || tag_name(opening.inner) != "blockquote"
+        || kind != "http://schema.skype.com/Reply"
+    {
         return None;
     }
     let mut depth = 0_usize;
-    for (at, _) in html.match_indices('<') {
-        if html[at..].starts_with("<blockquote") {
+    for tag in tags(html).filter(|tag| tag_name(tag.inner) == "blockquote") {
+        if !tag.inner.starts_with('/') {
             depth += 1;
-        } else if html[at..].starts_with("</blockquote>") {
-            depth -= 1;
+        } else {
+            depth = depth.checked_sub(1)?;
             if depth == 0 {
-                return Some(at + "</blockquote>".len());
+                return Some(tag.end);
             }
         }
     }
@@ -152,8 +155,11 @@ const WORD_ELEMENTS: [&str; 32] = [
 /// Whether `html` holds an element that its words cannot be written back as. Anything unknown
 /// counts.
 fn has_unwritable_element(html: &str) -> bool {
-    html.split('<').skip(1).any(|after| {
-        let tag = after.split('>').next().unwrap_or("");
+    tags(html).any(|tag| {
+        if !tag.closed {
+            return true;
+        }
+        let tag = tag.inner;
         if tag.starts_with('/') || tag.starts_with("!--") {
             return false;
         }
@@ -168,8 +174,7 @@ fn has_unwritable_element(html: &str) -> bool {
 /// Teams stores an emoji as an image whose `alt` is the character, which the composer shows
 /// and the edit writes back. An emoji that is only a picture has none.
 fn is_emoji_character(kind: &str, tag: &str) -> bool {
-    kind == "http://schema.skype.com/Emoji"
-        && html_attr(tag, "alt").is_some_and(|alt| !alt.is_ascii())
+    kind == EMOJI_ITEM_TYPE && html_attr(tag, "alt").is_some_and(|alt| !alt.is_ascii())
 }
 
 /// Reads through a transport that the write after it still needs.

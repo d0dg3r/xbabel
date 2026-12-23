@@ -8,6 +8,8 @@ use xbabel_core::{MessageLink, is_web_link};
 /// The `messagetype` of a message that is plain text. Any other content is HTML, tags or none.
 pub(super) const PLAIN_TEXT: &str = "Text";
 
+pub(super) const EMOJI_ITEM_TYPE: &str = "http://schema.skype.com/Emoji";
+
 /// The text of one message with its line breaks, and the links beside it. A web link reads as
 /// its label; any other address cannot be opened and stays in brackets.
 pub(super) fn readable_body(content: &str, message_type: &str) -> (String, Vec<MessageLink>) {
@@ -245,18 +247,28 @@ fn readable(content: &str, message_type: &str, links: LinkStyle) -> (String, Vec
         link: None,
         targets: Vec::new(),
     };
-    let html = inline_emoji_img_alts(content);
-    let mut rest = html.as_str();
-    while let Some(open) = rest.find('<') {
-        lines.text(&rest[..open]);
-        let after = &rest[open + 1..];
-        let close = after.find('>').unwrap_or(after.len());
-        lines.tag(&after[..close]);
-        lines.link(&after[..close]);
-        rest = after.get(close + 1..).unwrap_or("");
+    let mut read = 0;
+    for tag in tags(content) {
+        lines.text(&content[read..tag.at]);
+        match emoji_character(tag.inner) {
+            Some(character) => lines.text(&character),
+            None => {
+                lines.tag(tag.inner);
+                lines.link(tag.inner);
+            }
+        }
+        read = tag.end;
     }
-    lines.text(rest);
+    lines.text(&content[read..]);
     lines.finish()
+}
+
+/// What an emoji image stands for. An emoji is no picture in the words.
+fn emoji_character(tag: &str) -> Option<String> {
+    if tag_name(tag) != "img" || html_attr(tag, "itemtype")? != EMOJI_ITEM_TYPE {
+        return None;
+    }
+    html_attr(tag, "alt")
 }
 
 /// Elements that stand inside a word: they add no space. Any other element, a table cell or an
@@ -400,15 +412,6 @@ impl Lines {
     }
 }
 
-/// The element name of `a href="…"`, `/p` or `br/`, lower case.
-pub(super) fn tag_name(tag: &str) -> String {
-    tag.trim_start_matches('/')
-        .split(|c: char| c.is_ascii_whitespace() || c == '/')
-        .next()
-        .unwrap_or("")
-        .to_ascii_lowercase()
-}
-
 /// The entities the calendar helper knows, read in one pass: `&amp;lt;` ends as `&lt;`.
 fn decode_entities(text: &str) -> String {
     const ENTITIES: [(&str, char); 6] = [
@@ -430,35 +433,6 @@ fn decode_entities(text: &str) -> String {
             .map_or(('&', 1), |(entity, shown)| (shown, entity.len()));
         out.push(shown);
         rest = &rest[length..];
-    }
-    out.push_str(rest);
-    out
-}
-
-fn inline_emoji_img_alts(html: &str) -> String {
-    const EMOJI_MARKER: &str = "http://schema.skype.com/Emoji";
-    if !html.contains(EMOJI_MARKER) {
-        return html.to_owned();
-    }
-    let mut out = String::with_capacity(html.len());
-    let mut rest = html;
-    while let Some(at) = rest.find("<img") {
-        out.push_str(&rest[..at]);
-        let after = &rest[at..];
-        let Some(end) = after.find('>') else {
-            out.push_str(after);
-            rest = "";
-            break;
-        };
-        let tag = &after[..=end];
-        rest = &after[end + 1..];
-        if tag.contains(EMOJI_MARKER) {
-            if let Some(alt) = html_attr(tag, "alt") {
-                out.push_str(&alt);
-            }
-        } else {
-            out.push_str(tag);
-        }
     }
     out.push_str(rest);
     out

@@ -506,3 +506,16 @@ async fn the_latest_line_adds_no_space_beside_a_formatted_word() {
 
     assert_eq!(rows[0].latest_line, "Neu, bitte");
 }
+
+#[tokio::test]
+async fn a_closing_angle_bracket_inside_a_quoted_attribute_does_not_end_the_tag() {
+    for content in [
+        "<p><a title=\"a > b\" href=\"https://a.example.org\">hier</a> x</p>",
+        "<p><a title='a > \"b' href='https://a.example.org'>hier</a> x</p>",
+    ] {
+        let line = org_line(content).await;
+
+        assert_eq!(line.body, "hier x", "{content}");
+        assert_eq!(linked(&line), vec![("hier", "https://a.example.org")]);
+    }
+}
