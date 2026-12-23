@@ -144,7 +144,7 @@ fn attaching_live_org_and_personal_sessions_brings_both_online_concurrently() {
             Box::pin(async { Ok(()) })
         }
 
-        fn diagnose(&self) -> BoxFuture<'_, SessionResult<Diagnosis>> {
+        fn diagnose(&self, _: &'static [App]) -> BoxFuture<'_, SessionResult<Diagnosis>> {
             Box::pin(async { Ok(Diagnosis::default()) })
         }
     }
@@ -350,7 +350,7 @@ fn live_session_failure_surfaces_in_hub_without_wiping_cached_conversations_or_p
         fn wake(&self, _app: App) -> BoxFuture<'_, SessionResult<()>> {
             Box::pin(async { Ok(()) })
         }
-        fn diagnose(&self) -> BoxFuture<'_, SessionResult<Diagnosis>> {
+        fn diagnose(&self, _: &'static [App]) -> BoxFuture<'_, SessionResult<Diagnosis>> {
             Box::pin(async { Ok(Diagnosis::default()) })
         }
     }
@@ -370,7 +370,7 @@ fn live_session_failure_surfaces_in_hub_without_wiping_cached_conversations_or_p
         fn wake(&self, _app: App) -> BoxFuture<'_, SessionResult<()>> {
             Box::pin(async { Ok(()) })
         }
-        fn diagnose(&self) -> BoxFuture<'_, SessionResult<Diagnosis>> {
+        fn diagnose(&self, _: &'static [App]) -> BoxFuture<'_, SessionResult<Diagnosis>> {
             Box::pin(async { Ok(Diagnosis::default()) })
         }
     }
@@ -501,7 +501,7 @@ fn live_teams_bridge_attaches_org_call_engine_and_pumps_call_events() {
         fn wake(&self, _app: App) -> BoxFuture<'_, SessionResult<()>> {
             Box::pin(async { Ok(()) })
         }
-        fn diagnose(&self) -> BoxFuture<'_, SessionResult<Diagnosis>> {
+        fn diagnose(&self, _: &'static [App]) -> BoxFuture<'_, SessionResult<Diagnosis>> {
             Box::pin(async { Ok(Diagnosis::default()) })
         }
     }

@@ -503,7 +503,7 @@ fn tokio_live_teams_bridge_forwards_org_realtime_events_to_hub_controller() {
             Box::pin(async { Ok(()) })
         }
 
-        fn diagnose(&self) -> BoxFuture<'_, SessionResult<Diagnosis>> {
+        fn diagnose(&self, _: &'static [App]) -> BoxFuture<'_, SessionResult<Diagnosis>> {
             Box::pin(async { Ok(Diagnosis::default()) })
         }
     }

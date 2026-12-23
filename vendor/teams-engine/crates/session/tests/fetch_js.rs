@@ -28,3 +28,13 @@ fn teams_web_interaction_required_is_answered_as_a_sign_in_request() {
 fn microsofts_refusal_keeps_its_reason_when_teams_web_also_asks_to_sign_in() {
     passes("refusal_keeps_its_words.mjs");
 }
+
+#[test]
+fn a_refresh_token_teams_web_dropped_still_ends_in_a_sign_in_request() {
+    passes("teams_dropped_its_refresh_token.mjs");
+}
+
+#[test]
+fn a_signed_in_user_without_a_refresh_token_waits_for_teams_web() {
+    passes("teams_renews_its_tokens_itself.mjs");
+}

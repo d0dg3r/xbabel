@@ -8,10 +8,10 @@ import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 const root = dirname(fileURLToPath(import.meta.url));
-const source = readFileSync(join(root, '../assets/fetch.js'), 'utf8').replace(
-  '__UNSEAL__',
-  'async () => []',
-);
+const asks = readFileSync(join(root, '../assets/asks_for_sign_in.js'), 'utf8');
+const source = readFileSync(join(root, '../assets/fetch.js'), 'utf8')
+  .replace('__UNSEAL__', 'async () => []')
+  .replace('__ASKS_FOR_SIGN_IN__', asks);
 const acquire = eval(source);
 
 const past = String(Math.floor(Date.now() / 1000) - 42_000);

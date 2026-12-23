@@ -40,7 +40,8 @@ fn steady_window(window: TeamsWindow) -> SteadyTeamsWindow {
 
 /// A missing token needs the sign-in window. A refused refresh stays put, except an expired
 /// SPA refresh token (`AADSTS700084`) or Teams web asking to sign in again (the Teams Engine's
-/// `TEAMS_ASKS_TO_SIGN_IN`): only a new sign-in from the page helps.
+/// `TEAMS_ASKS_TO_SIGN_IN`): only a new sign-in from the page helps. A signed-in page that renews
+/// its tokens itself (`TEAMS_RENEWS_ITSELF`) needs no window.
 pub(crate) fn teams_no_fresh_token_needs_sign_in(message: &str) -> bool {
     if !message.contains("no fresh token") {
         return false;
@@ -48,7 +49,9 @@ pub(crate) fn teams_no_fresh_token_needs_sign_in(message: &str) -> bool {
     if teams_page_must_sign_in_again(message) {
         return true;
     }
-    !message.contains("invalid_grant") && !message.contains("interaction_required")
+    !message.contains("invalid_grant")
+        && !message.contains("interaction_required")
+        && !message.contains("Teams web renews its tokens itself")
 }
 
 /// The page itself has to sign in again; the sign-in window stays up until a chat list works.
@@ -56,9 +59,17 @@ fn teams_page_must_sign_in_again(message: &str) -> bool {
     message.contains("AADSTS700084") || message.contains("Teams web asks to sign in again")
 }
 
-/// The Teams page is gone, so the sign-in window has to come back.
+/// The Teams page is gone or stands on the Microsoft sign-in (the Teams Engine's
+/// `SIGN_IN_PENDING`), so the sign-in window has to come back.
 pub(crate) fn teams_browser_gap_needs_sign_in(message: &str) -> bool {
-    message.contains("no open Teams or Outlook tab") || message.contains("no browser on ")
+    message.contains("no open Teams or Outlook tab")
+        || message.contains("no browser on ")
+        || teams_page_waits_for_sign_in(message)
+}
+
+/// The page is there and waits for the user; once they signed in the window can close.
+fn teams_page_waits_for_sign_in(message: &str) -> bool {
+    message.contains("sign in in the browser window")
 }
 
 /// A test's stand-in for a finished background probe: it hands the window rules a status.
@@ -993,7 +1004,7 @@ impl HubController {
         {
             return;
         }
-        if teams_browser_gap_needs_sign_in(message) {
+        if teams_browser_gap_needs_sign_in(message) && !teams_page_waits_for_sign_in(message) {
             self.teams_browser_hold.insert(account_id.clone());
         }
         self.open_sign_in_window(account_id);

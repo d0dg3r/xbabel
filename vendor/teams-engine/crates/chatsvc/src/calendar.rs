@@ -13,7 +13,7 @@ mod reminders;
 mod schedule;
 
 pub use availability::{BusyTime, PersonSchedule, parse_schedules};
-pub use merge::{HomeCalendar, merge_calendar_events, normalize_join_url};
+pub use merge::{HomeCalendar, merge_calendar_events, normalize_join_url, same_meeting};
 pub use reminders::{Reminder, parse_reminders};
 pub use schedule::{
     Attendee, CreatedEvent, NewEvent, Repeat, Reply, new_event_body, new_event_body_with_join,

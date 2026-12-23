@@ -54,7 +54,7 @@ impl Transport for RecordingPage {
         Box::pin(async { Ok(()) })
     }
 
-    fn diagnose(&self) -> BoxFuture<'_, SessionResult<Diagnosis>> {
+    fn diagnose(&self, _: &'static [App]) -> BoxFuture<'_, SessionResult<Diagnosis>> {
         Box::pin(async { Ok(Diagnosis::default()) })
     }
 }
@@ -84,7 +84,7 @@ async fn a_personal_session_silences_the_page_end_sound_for_every_document() {
 
     library
         .session()
-        .run_page_script(App::Personal, "return 1;", &json!({}))
+        .run_page_script(App::Personal, "return 1;", &json!({}), false)
         .await
         .expect("page script");
 
@@ -117,7 +117,7 @@ async fn an_org_session_leaves_its_page_sounds_alone() {
 
     library
         .session()
-        .run_page_script(App::Teams, "return 1;", &json!({}))
+        .run_page_script(App::Teams, "return 1;", &json!({}), false)
         .await
         .expect("page script");
 

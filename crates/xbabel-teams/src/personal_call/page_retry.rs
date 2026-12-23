@@ -21,6 +21,7 @@ pub(super) async fn dismiss_retry_screen(session: &session::Session) -> Result<(
             session::App::Personal,
             PERSONAL_DISMISS_RETRY_JS,
             &serde_json::json!({}),
+            true,
         )
         .await
         .map_err(|error| ProviderError::new(error.to_string()))?;

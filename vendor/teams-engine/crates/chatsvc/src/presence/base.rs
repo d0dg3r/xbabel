@@ -1,17 +1,21 @@
-use std::collections::HashMap;
-use std::sync::LazyLock;
-use std::time::{Duration, Instant};
-
-use serde_json::{Value, json};
-use session::{App, Scope, Session};
-use tokio::sync::Mutex;
+use serde_json::Value;
+use session::Session;
 use url::Url;
 
 pub const DEFAULT_RESOURCE: &str = "https://presence.teams.microsoft.com";
-const DISCOVER_BODY: &str = include_str!("../../assets/presence_base.js");
-const RETRY_AFTER_FAILURE: Duration = Duration::from_secs(5 * 60);
-const PROXY_HOSTS: [&str; 2] = ["teams.cloud.microsoft", "teams.cloud.microsoft.mcas.ms"];
+const PROXY_HOSTS: [&str; 6] = [
+    "teams.cloud.microsoft",
+    "teams.cloud.microsoft.mcas.ms",
+    "teams.microsoft.com",
+    "teams.microsoft.com.mcas.ms",
+    "gov.teams.microsoft.us",
+    "dod.teams.microsoft.us",
+];
 const DIRECT_DOMAIN: &str = "presence.teams.microsoft.com";
+const GCC_DIRECT_DOMAIN: &str = "presence.gcc.teams.microsoft.com";
+const US_GOV_DIRECT_DOMAIN: &str = "presence.teams.microsoft.us";
+const GOV_DIRECT_DOMAIN: &str = "presence.gov.teams.microsoft.us";
+const DOD_DIRECT_DOMAIN: &str = "presence.dod.teams.microsoft.us";
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct PresenceEndpoint {
@@ -28,43 +32,36 @@ impl Default for PresenceEndpoint {
     }
 }
 
-struct Known {
-    endpoint: PresenceEndpoint,
-    retry_at: Option<Instant>,
-}
-
-static ENDPOINTS: LazyLock<Mutex<HashMap<Option<String>, Known>>> = LazyLock::new(Mutex::default);
-
 /// As Teams with `enableAfdPresenceEndpoint`: requests go to `regionGtms.presenceUPS` (the
 /// `/ups/<region>/` proxy) with a token for `regionGtms.unifiedPresence`.
 pub async fn resolve(session: &Session) -> PresenceEndpoint {
-    let tenant = session.tenant().map(str::to_owned);
-    if let Some(known) = ENDPOINTS.lock().await.get(&tenant)
-        && known
-            .retry_at
-            .is_none_or(|retry_at| Instant::now() < retry_at)
-    {
-        return known.endpoint.clone();
-    }
-    let discovered = discover(session).await;
-    let known = Known {
-        retry_at: discovered
-            .is_none()
-            .then(|| Instant::now() + RETRY_AFTER_FAILURE),
-        endpoint: discovered.unwrap_or_default(),
-    };
-    let endpoint = known.endpoint.clone();
-    ENDPOINTS.lock().await.insert(tenant, known);
-    endpoint
+    crate::endpoints::resolve(session).await.presence
 }
 
-async fn discover(session: &Session) -> Option<PresenceEndpoint> {
-    let scope = Scope::new("https://api.spaces.skype.com", "authorization.readwrite");
-    let answer = session
-        .run_with_token(App::Teams, &scope, DISCOVER_BODY, &json!({}), false)
-        .await
-        .ok()?;
-    endpoint_from_answer(&answer)
+/// The ups proxy can answer 401 (40102) on reads where the presence host itself takes the
+/// same token, seen on ups/emea even with teams own token. The host to try then, `None` when it
+/// already went direct.
+pub fn direct_after_refusal(refused: &PresenceEndpoint) -> Option<PresenceEndpoint> {
+    direct(refused)
+}
+
+/// The host answered where the proxy refused: this tenant goes straight to the host, as before
+/// the proxy, until the app restarts. Only after a answer, a dead login must not move the route
+pub async fn keep_direct(session: &Session, refused: &PresenceEndpoint, direct: PresenceEndpoint) {
+    log::warn!(
+        "presence: proxy {} answers 401, going to {} directly",
+        refused.base,
+        direct.base
+    );
+    crate::endpoints::pin_presence(session, direct).await;
+}
+
+fn direct(endpoint: &PresenceEndpoint) -> Option<PresenceEndpoint> {
+    let base = format!("{}/v1", endpoint.resource);
+    (endpoint.base != base).then(|| PresenceEndpoint {
+        base,
+        resource: endpoint.resource.clone(),
+    })
 }
 
 pub fn endpoint_from_answer(answer: &Value) -> Option<PresenceEndpoint> {
@@ -103,7 +100,16 @@ fn parse(gtm: &str) -> Option<Gtm> {
     let path = url.path().trim_end_matches('/');
     if PROXY_HOSTS.contains(&host) && is_proxy_path(path) {
         Some(Gtm::Proxy(format!("https://{host}{path}")))
-    } else if (host == DIRECT_DOMAIN || is_region_host(host)) && path.is_empty() {
+    } else if (host == DIRECT_DOMAIN
+        || host == GCC_DIRECT_DOMAIN
+        || host == US_GOV_DIRECT_DOMAIN
+        || host == GOV_DIRECT_DOMAIN
+        || host == DOD_DIRECT_DOMAIN
+        || is_region_host(host)
+        || is_gcc_region_host(host)
+        || is_us_gov_region_host(host))
+        && path.is_empty()
+    {
         Some(Gtm::Direct(format!("https://{host}")))
     } else {
         None
@@ -120,6 +126,18 @@ fn is_region_host(host: &str) -> bool {
         .is_some_and(is_label)
 }
 
+fn is_gcc_region_host(host: &str) -> bool {
+    host.strip_suffix(GCC_DIRECT_DOMAIN)
+        .and_then(|prefix| prefix.strip_suffix('.'))
+        .is_some_and(is_label)
+}
+
+fn is_us_gov_region_host(host: &str) -> bool {
+    host.strip_suffix(US_GOV_DIRECT_DOMAIN)
+        .and_then(|prefix| prefix.strip_suffix('.'))
+        .is_some_and(is_label)
+}
+
 fn is_label(text: &str) -> bool {
     !text.is_empty()
         && text
@@ -130,6 +148,7 @@ fn is_label(text: &str) -> bool {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use serde_json::json;
 
     fn endpoint(base: &str, resource: &str) -> Option<PresenceEndpoint> {
         Some(PresenceEndpoint {
@@ -151,6 +170,34 @@ mod tests {
                 "https://noam.presence.teams.microsoft.com"
             )
         );
+    }
+
+    #[test]
+    fn a_refused_proxy_falls_back_to_the_token_host() {
+        let proxy = endpoint(
+            "https://teams.cloud.microsoft/ups/emea/v1",
+            "https://presence.teams.microsoft.com",
+        )
+        .unwrap();
+        assert_eq!(
+            direct(&proxy),
+            endpoint(
+                "https://presence.teams.microsoft.com/v1",
+                "https://presence.teams.microsoft.com"
+            )
+        );
+        let regional = endpoint(
+            "https://teams.cloud.microsoft/ups/noam/v1",
+            "https://noam.presence.teams.microsoft.com",
+        )
+        .unwrap();
+        assert_eq!(
+            direct(&regional).unwrap().base,
+            "https://noam.presence.teams.microsoft.com/v1"
+        );
+        // already direct: nothing to fall back to, so no loop
+        assert_eq!(direct(&direct(&proxy).unwrap()), None);
+        assert_eq!(direct(&PresenceEndpoint::default()), None);
     }
 
     #[test]
@@ -191,5 +238,48 @@ mod tests {
         ] {
             assert!(parse(gtm).is_none(), "{gtm}");
         }
+    }
+
+    /// A signed-in user whose browser answers nothing, so discovery finds no endpoint.
+    struct NoBrowser;
+
+    impl session::Transport for NoBrowser {
+        fn check(&self) -> session::BoxFuture<'_, session::Result<()>> {
+            Box::pin(async { Ok(()) })
+        }
+        fn open(
+            &self,
+            _: session::App,
+            _: bool,
+        ) -> session::BoxFuture<'_, session::Result<Option<session::OpenedTab>>> {
+            Box::pin(async { Ok(None) })
+        }
+        fn wake(&self, _: session::App) -> session::BoxFuture<'_, session::Result<()>> {
+            Box::pin(async { Ok(()) })
+        }
+        fn diagnose(
+            &self,
+            _: &'static [session::App],
+        ) -> session::BoxFuture<'_, session::Result<session::Diagnosis>> {
+            Box::pin(async { Ok(session::Diagnosis::default()) })
+        }
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn the_direct_route_holds_for_the_next_lookup() {
+        let session = Session::with_transport(
+            std::sync::Arc::new(NoBrowser),
+            session::SessionConfig::default(),
+        )
+        .await
+        .unwrap();
+        let refused = resolve(&session).await;
+        let direct = endpoint(
+            "https://emea.presence.teams.microsoft.com/v1",
+            "https://emea.presence.teams.microsoft.com",
+        )
+        .unwrap();
+        keep_direct(&session, &refused, direct.clone()).await;
+        assert_eq!(resolve(&session).await, direct);
     }
 }

@@ -179,6 +179,13 @@ impl session::Transport for ScriptedOrgTab {
                         .lock()
                         .expect("expressions")
                         .push(expression.to_owned());
+                    if expression.contains("regionGtms") {
+                        command.respond(Ok(json!({"result": {"value": {
+                            "status": 0,
+                            "commercialOrigin": false
+                        }}})));
+                        continue;
+                    }
                     match answers.lock().expect("answers").pop_front() {
                         Some(value) => command.respond(Ok(json!({"result": {"value": value}}))),
                         None => command.respond(Ok(json!({}))),
@@ -193,7 +200,10 @@ impl session::Transport for ScriptedOrgTab {
         Box::pin(async { Ok(()) })
     }
 
-    fn diagnose(&self) -> session::BoxFuture<'_, session::Result<session::Diagnosis>> {
+    fn diagnose(
+        &self,
+        _: &'static [session::App],
+    ) -> session::BoxFuture<'_, session::Result<session::Diagnosis>> {
         Box::pin(async { Ok(session::Diagnosis::default()) })
     }
 }

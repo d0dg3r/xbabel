@@ -180,14 +180,21 @@ pub fn classify_teams_session_state(url: &str) -> TeamsSessionState {
 
     if matches!(
         host,
-        "login.microsoftonline.com" | "login.live.com" | "account.live.com"
+        "login.microsoftonline.com"
+            | "login.microsoftonline.us"
+            | "login.live.com"
+            | "account.live.com"
     ) {
         return TeamsSessionState::SignInRequired;
     }
 
     if matches!(
         host,
-        "teams.cloud.microsoft" | "teams.microsoft.com" | "teams.live.com"
+        "teams.cloud.microsoft"
+            | "teams.microsoft.com"
+            | "teams.live.com"
+            | "gov.teams.microsoft.us"
+            | "dod.teams.microsoft.us"
     ) {
         if path.starts_with("/login") || path.starts_with("/oauth") {
             return TeamsSessionState::SignInRequired;

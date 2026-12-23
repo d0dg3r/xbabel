@@ -11,7 +11,7 @@ use calling::camera::i420_from_rgba;
 use calling::composite::{Backdrop, PicturePlanes, composite};
 use calling::mask::Mask;
 use calling::matte::{Matte, Planes, RefineSettings, refine_with, tighten_edges};
-use calling::motion::{LumaGrid, propagate_for_display};
+use calling::motion::{LumaGrid, propagate};
 use calling::segmentation::FixedSegmenter;
 use calling::segmentation::model::{MEDIAPIPE, MODNET_LARGE, MODNET_SMALL, ModelSpec};
 use calling::segmentation::runtime::Device;
@@ -181,6 +181,7 @@ fn matte_of(segmenter: &mut FixedSegmenter, rgba: &[u8]) -> (Matte, f64, f64) {
         .expect("mask");
     let infer_ms = started.elapsed().as_secs_f64() * 1000.;
     let started = Instant::now();
+    mask.clean_shape();
     tighten_edges(&mut mask);
     let matte = refine_with(&mask, Planes::of(&camera), settings());
     (matte, infer_ms, started.elapsed().as_secs_f64() * 1000.)
@@ -405,14 +406,10 @@ fn motion_eval(segmenter: &mut FixedSegmenter, spec: ModelSpec, all: &[Sample]) 
                     .map(|(now, before)| *now || *before)
                     .collect();
                 let started = Instant::now();
-                let (propagated, moved) =
-                    propagate_for_display(&mask, &reference, &LumaGrid::of(&current));
+                let propagated = propagate(&mask, &reference, &LumaGrid::of(&current));
                 propagate_ms += started.elapsed().as_secs_f64() * 1000.;
                 propagations += 1;
-                let mut shipped = Mask {
-                    matte: propagated.matte && !moved,
-                    ..propagated.clone()
-                };
+                let mut shipped = propagated.clone();
                 tighten_edges(&mut shipped);
                 let candidates = [
                     mask.clone(),
