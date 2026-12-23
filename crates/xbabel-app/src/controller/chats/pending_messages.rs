@@ -158,6 +158,7 @@ impl HubController {
     ) {
         let split = self.message_splitter(account_id)(text);
         let line = ChatLine {
+            links: Vec::new(),
             id: local_id.to_string(),
             body: split.text.trim().to_string(),
             parts: split.code_blocks,
@@ -166,6 +167,7 @@ impl HubController {
             from_self: true,
             sender_id: None,
             sender_name: None,
+            sent_epoch_secs: None,
         };
         if let Some(thread) = self.open_thread.as_mut()
             && thread.conversation_id == target_id

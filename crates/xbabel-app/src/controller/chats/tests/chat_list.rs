@@ -441,6 +441,7 @@ fn hub_exposes_a_code_block_without_a_language_on_an_open_channel() {
         .with_conversation_messages(
             channel,
             vec![ChatLine {
+                links: Vec::new(),
                 id: "9".into(),
                 body: "notes".into(),
                 parts: vec![MessagePart::CodeBlock {
@@ -452,6 +453,7 @@ fn hub_exposes_a_code_block_without_a_language_on_an_open_channel() {
                 from_self: true,
                 sender_id: None,
                 sender_name: None,
+                sent_epoch_secs: None,
             }],
             9,
         ),

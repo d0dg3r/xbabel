@@ -4,6 +4,7 @@ use xbabel_core::{
 };
 
 use super::HubSection;
+use super::stream_links::FoundLinks;
 
 struct RememberedOpen {
     id: String,
@@ -26,9 +27,15 @@ pub(crate) struct PreparedMessage {
     /// The **Provider**'s message id; the stream's actions name the message by it.
     pub id: String,
     pub body: String,
+    /// The words of `body` a click opens.
+    pub links: std::sync::Arc<[xbabel_core::MessageLink]>,
     pub from_self: bool,
     pub grouped: bool,
+    /// The day that starts with this message, painted above it.
+    pub divider: Option<String>,
     pub author_label: String,
+    /// The sent time of day in the local zone. `None` when the **Provider** gave none.
+    pub time_label: Option<String>,
     pub initials: String,
     pub sender_image: Option<String>,
     pub edited: bool,
@@ -38,11 +45,48 @@ pub(crate) struct PreparedMessage {
     pub pending: Option<crate::controller::chats::PendingMark>,
 }
 
+/// The current time and local zone, as the shell last passed them in.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) struct StreamClock {
+    pub now_epoch_secs: i64,
+    pub zone: chrono_tz::Tz,
+}
+
+impl StreamClock {
+    fn local_day(&self, epoch_secs: i64) -> Option<chrono::NaiveDate> {
+        let instant = chrono::DateTime::from_timestamp(epoch_secs, 0)?;
+        Some(instant.with_timezone(&self.zone).date_naive())
+    }
+
+    fn time_of_day(&self, epoch_secs: i64) -> Option<String> {
+        let instant = chrono::DateTime::from_timestamp(epoch_secs, 0)?;
+        Some(
+            instant
+                .with_timezone(&self.zone)
+                .format("%H:%M")
+                .to_string(),
+        )
+    }
+}
+
+/// The longest pause within one group.
+const GROUP_PAUSE_SECS: i64 = 5 * 60;
+
+/// True when `line` follows `previous` after a longer pause. A line without a time never does.
+fn paused_between(previous: &ChatLine, line: &ChatLine) -> bool {
+    match (previous.sent_epoch_secs, line.sent_epoch_secs) {
+        (Some(before), Some(after)) => after.saturating_sub(before) > GROUP_PAUSE_SECS,
+        _ => false,
+    }
+}
+
 /// The three remembered opens and the three filters.
 /// The Hub passes the active rail icon and the active **Context**.
 pub(crate) struct Stream {
     icon: HubSection,
     context: ContextFilter,
+    clock: Option<StreamClock>,
+    links: FoundLinks,
     chats_filter: String,
     groups_filter: String,
     channels_filter: String,
@@ -56,6 +100,8 @@ impl Stream {
         Self {
             icon: HubSection::Chats,
             context: ContextFilter::All,
+            clock: None,
+            links: FoundLinks::default(),
             chats_filter: String::new(),
             groups_filter: String::new(),
             channels_filter: String::new(),
@@ -67,6 +113,18 @@ impl Stream {
 
     pub(crate) fn set_icon(&mut self, icon: HubSection) {
         self.icon = icon;
+    }
+
+    pub(crate) fn set_clock(&mut self, clock: StreamClock) {
+        self.clock = Some(clock);
+    }
+
+    pub(crate) fn links(&self) -> &FoundLinks {
+        &self.links
+    }
+
+    pub(crate) fn clock(&self) -> Option<StreamClock> {
+        self.clock
     }
 
     pub(crate) fn set_context(&mut self, context: ContextFilter) {
@@ -82,21 +140,45 @@ impl Stream {
         (own_label, own_name): (&str, &str),
         header_image: Option<String>,
         is_direct: bool,
+        clock: Option<StreamClock>,
         resolve_sender_image: impl Fn(&ChatLine) -> Option<String>,
+        links_of: impl Fn(&ChatLine) -> std::sync::Arc<[xbabel_core::MessageLink]>,
+        day_label: impl Fn(chrono::NaiveDate, chrono::NaiveDate) -> String,
     ) -> PreparedStream {
         let peer_initials = crate::surface::monogram(peer);
         let own_initials = crate::surface::monogram(own_name);
+        let today = clock.and_then(|clock| clock.local_day(clock.now_epoch_secs));
+        // One divider per day: only a day later than every day above gets one.
+        let mut latest_day = None;
+        // A deleted line is not painted: the next one is grouped with what stands above it.
+        let mut previous: Option<(&ChatLine, Option<chrono::NaiveDate>)> = None;
         PreparedStream {
             id: id.to_string(),
             title: title.to_string(),
             header_image: header_image.clone(),
             messages: lines
                 .iter()
-                .enumerate()
-                .map(|(idx, line)| {
-                    let grouped = idx > 0
-                        && lines[idx - 1].from_self == line.from_self
-                        && (is_direct || lines[idx - 1].sender_id == line.sender_id);
+                .map(|line| {
+                    let day = line
+                        .sent_epoch_secs
+                        // The shell skips a deleted message, and its divider with it.
+                        .filter(|_| !line.deleted)
+                        .and_then(|sent| clock?.local_day(sent));
+                    let divider = day
+                        .filter(|day| latest_day.is_none_or(|latest| *day > latest))
+                        .and_then(|day| {
+                            latest_day = Some(day);
+                            Some(day_label(day, today?))
+                        });
+                    let grouped = previous.is_some_and(|(above, above_day)| {
+                        above.from_self == line.from_self
+                            && (is_direct || above.sender_id == line.sender_id)
+                            && !paused_between(above, line)
+                            && (day.is_none() || above_day.is_none() || above_day == day)
+                    });
+                    if !line.deleted {
+                        previous = Some((line, day));
+                    }
                     let (author_label, initials, sender_image) = if line.from_self {
                         (
                             own_label.to_string(),
@@ -126,9 +208,14 @@ impl Stream {
                     PreparedMessage {
                         id: line.id.clone(),
                         body: line.body.clone(),
+                        links: links_of(line),
                         from_self: line.from_self,
                         grouped,
+                        divider,
                         author_label,
+                        time_label: line
+                            .sent_epoch_secs
+                            .and_then(|sent| clock?.time_of_day(sent)),
                         initials,
                         sender_image,
                         edited: line.edited,
@@ -333,7 +420,10 @@ impl Stream {
             (&open.title, &open.title),
             None,
             true,
+            self.clock,
             |_| None,
+            |line| self.links.of(&open.id, line),
+            |_, _| String::new(),
         ))
     }
 

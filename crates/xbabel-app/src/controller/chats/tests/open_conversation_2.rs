@@ -410,6 +410,7 @@ fn hub_exposes_code_block_source_language_and_copy_on_an_open_conversation() {
         .with_conversation_messages(
             direct,
             vec![ChatLine {
+                links: Vec::new(),
                 id: "1".into(),
                 body: "See this".into(),
                 parts: vec![MessagePart::CodeBlock {
@@ -421,6 +422,7 @@ fn hub_exposes_code_block_source_language_and_copy_on_an_open_conversation() {
                 from_self: false,
                 sender_id: None,
                 sender_name: None,
+                sent_epoch_secs: None,
             }],
             1,
         ),
@@ -445,6 +447,7 @@ fn copying_an_open_code_block_uses_its_copy_source() {
     hub.open_thread = Some(OpenThread {
         conversation_id: "19:ada".into(),
         lines: vec![ChatLine {
+            links: Vec::new(),
             id: "1".into(),
             body: String::new(),
             parts: vec![MessagePart::CodeBlock {
@@ -456,6 +459,7 @@ fn copying_an_open_code_block_uses_its_copy_source() {
             from_self: false,
             sender_id: None,
             sender_name: None,
+            sent_epoch_secs: None,
         }],
     });
 

@@ -222,6 +222,7 @@ fn slack_hub_whose_mark_read_fails() -> (HubController, AccountId) {
     slack.messages.insert(
         "D001".into(),
         vec![ChatLine {
+            links: Vec::new(),
             id: "1710000000.000100".into(),
             body: "hello from slack".into(),
             parts: Vec::new(),
@@ -230,6 +231,7 @@ fn slack_hub_whose_mark_read_fails() -> (HubController, AccountId) {
             from_self: false,
             sender_id: None,
             sender_name: Some("Ada".into()),
+            sent_epoch_secs: None,
         }],
     );
     slack.mark_read_error = Some(ProviderError::new("missing_scope"));
@@ -315,6 +317,7 @@ impl ChatProvider for TeamsMarkReadFails {
 
     fn latest_messages(&self, _: &str) -> Result<Vec<ChatLine>, ProviderError> {
         Ok(vec![ChatLine {
+            links: Vec::new(),
             id: "1000".into(),
             body: "Ship the hub".into(),
             parts: Vec::new(),
@@ -323,6 +326,7 @@ impl ChatProvider for TeamsMarkReadFails {
             from_self: false,
             sender_id: None,
             sender_name: None,
+            sent_epoch_secs: None,
         }])
     }
 

@@ -61,11 +61,8 @@ impl HubController {
         }
     }
 
-    /// The Hub clock as a zone; an unknown name falls back to UTC. Only the dev fixtures read
-    /// it so far, hence the feature gate: the calendar views (`calendar.rs` `hub_zone`,
-    /// `ui_calendar/mod.rs` `hub_zone`) still parse `hub_time_zone` themselves. The first
-    /// release caller drops the gate.
-    #[cfg(feature = "screenshot-fixtures")]
+    /// The Hub clock as a zone; an unknown name falls back to UTC. Calendar views and the
+    /// open stream show times in it.
     pub fn hub_tz(&self) -> chrono_tz::Tz {
         self.hub_time_zone().parse().unwrap_or(chrono_tz::UTC)
     }

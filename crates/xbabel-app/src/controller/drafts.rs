@@ -673,6 +673,7 @@ mod tests {
                     direct_participant_id: None,
                 }],
                 messages: vec![ChatLine {
+                    links: Vec::new(),
                     id: "m1".into(),
                     body: body.into(),
                     parts: Vec::new(),
@@ -681,6 +682,7 @@ mod tests {
                     from_self: false,
                     sender_id: None,
                     sender_name: None,
+                    sent_epoch_secs: None,
                 }],
             }),
         ));
@@ -801,6 +803,7 @@ mod tests {
                 direct_participant_id: None,
             }],
             messages: vec![ChatLine {
+                links: Vec::new(),
                 id: "m1".into(),
                 body: "hi".into(),
                 parts: Vec::new(),
@@ -809,6 +812,7 @@ mod tests {
                 from_self: false,
                 sender_id: None,
                 sender_name: None,
+                sent_epoch_secs: None,
             }],
         }));
         hub.refresh_live_inbox();
@@ -1018,6 +1022,7 @@ mod tests {
                 direct_participant_id: None,
             }],
             messages: vec![ChatLine {
+                links: Vec::new(),
                 id: "m1".into(),
                 body: "agenda".into(),
                 parts: Vec::new(),
@@ -1026,6 +1031,7 @@ mod tests {
                 from_self: false,
                 sender_id: None,
                 sender_name: None,
+                sent_epoch_secs: None,
             }],
         }));
         hub.refresh_live_inbox();
@@ -1078,6 +1084,7 @@ mod tests {
                 direct_participant_id: None,
             }],
             messages: vec![ChatLine {
+                links: Vec::new(),
                 id: "m1".into(),
                 body: "hi".into(),
                 parts: Vec::new(),
@@ -1086,6 +1093,7 @@ mod tests {
                 from_self: false,
                 sender_id: None,
                 sender_name: None,
+                sent_epoch_secs: None,
             }],
         }));
         hub.refresh_live_inbox();

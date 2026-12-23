@@ -251,6 +251,7 @@ fn an_open_slack_conversation_does_not_offer_load_older_messages() {
     slack.messages.insert(
         "D001".into(),
         vec![ChatLine {
+            links: Vec::new(),
             id: "1710000000.000100".into(),
             body: "hello from slack".into(),
             parts: Vec::new(),
@@ -259,6 +260,7 @@ fn an_open_slack_conversation_does_not_offer_load_older_messages() {
             from_self: false,
             sender_id: None,
             sender_name: None,
+            sent_epoch_secs: None,
         }],
     );
     hub.attach_chat_provider(Box::new(slack));
@@ -300,6 +302,7 @@ impl ChatProvider for TeamsOpenChat {
 
     fn latest_messages(&self, _: &str) -> Result<Vec<ChatLine>, ProviderError> {
         Ok(vec![ChatLine {
+            links: Vec::new(),
             id: "1000".into(),
             body: "Ship the hub".into(),
             parts: Vec::new(),
@@ -308,6 +311,7 @@ impl ChatProvider for TeamsOpenChat {
             from_self: false,
             sender_id: None,
             sender_name: None,
+            sent_epoch_secs: None,
         }])
     }
 

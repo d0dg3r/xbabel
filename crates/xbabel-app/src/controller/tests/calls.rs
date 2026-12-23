@@ -764,6 +764,7 @@ fn org_call_leaves_other_account_untouched() {
             "hi",
         )]),
         messages: Ok(vec![xbabel_core::ChatLine {
+            links: Vec::new(),
             id: "1".into(),
             body: "personal still here".into(),
             parts: Vec::new(),
@@ -772,6 +773,7 @@ fn org_call_leaves_other_account_untouched() {
             from_self: false,
             sender_id: None,
             sender_name: None,
+            sent_epoch_secs: None,
         }]),
         send_error: None,
     })));
@@ -830,6 +832,7 @@ fn teams_meeting_borrows_the_session_and_a_connected_call_blocks_join() {
             "hi",
         )]),
         messages: Ok(vec![ChatLine {
+            links: Vec::new(),
             id: "m".into(),
             body: "page".into(),
             parts: Vec::new(),
@@ -838,6 +841,7 @@ fn teams_meeting_borrows_the_session_and_a_connected_call_blocks_join() {
             from_self: false,
             sender_id: None,
             sender_name: None,
+            sent_epoch_secs: None,
         }]),
         send_error: None,
     }));
@@ -854,6 +858,7 @@ fn teams_meeting_borrows_the_session_and_a_connected_call_blocks_join() {
             "yo",
         )]),
         messages: Ok(vec![ChatLine {
+            links: Vec::new(),
             id: "p".into(),
             body: "personal page".into(),
             parts: Vec::new(),
@@ -862,6 +867,7 @@ fn teams_meeting_borrows_the_session_and_a_connected_call_blocks_join() {
             from_self: false,
             sender_id: None,
             sender_name: None,
+            sent_epoch_secs: None,
         }]),
         send_error: None,
     }));

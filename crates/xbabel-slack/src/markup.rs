@@ -1,11 +1,13 @@
 //! Slack message markup read as plain text: angle-bracket forms become names and link words.
 
-use xbabel_core::{MessagePart, SplitMessage, split_message_fenced_blocks};
+use xbabel_core::{
+    MessageLink, MessagePart, SplitMessage, is_web_link, split_message_fenced_blocks,
+};
 
 /// How a labelled link reads.
-#[derive(Clone, Copy)]
+#[derive(Clone, Copy, PartialEq, Eq)]
 enum LinkStyle {
-    /// In the stream: «label (address)», so that no address is lost.
+    /// In the stream: «label (address)» for an address that cannot be opened.
     LabelAndAddress,
     /// In the latest line of the list, and in code, which reads as written: the label.
     LabelOnly,
@@ -13,26 +15,33 @@ enum LinkStyle {
 
 /// The latest line of a **Conversation** in the list.
 pub(super) fn readable_latest_line(raw: &str, name_of: impl Fn(&str) -> Option<String>) -> String {
-    readable_text(raw, &name_of, LinkStyle::LabelOnly)
+    readable_text(raw, &name_of, LinkStyle::LabelOnly).0
 }
 
 /// One history message: fenced blocks lifted out first, then text and sources are read.
+/// The links belong to the text that is left.
 pub(super) fn readable_message(
     raw: &str,
     name_of: impl Fn(&str) -> Option<String>,
-) -> SplitMessage {
+) -> (SplitMessage, Vec<MessageLink>) {
     let mut split = split_message_fenced_blocks(raw);
-    split.text = readable_text(&split.text, &name_of, LinkStyle::LabelAndAddress);
+    let (text, links) = readable_text(&split.text, &name_of, LinkStyle::LabelAndAddress);
+    split.text = text;
     for part in &mut split.code_blocks {
         if let MessagePart::CodeBlock { source, .. } = part {
-            *source = readable_text(source, &name_of, LinkStyle::LabelOnly);
+            *source = readable_text(source, &name_of, LinkStyle::LabelOnly).0;
         }
     }
-    split
+    (split, links)
 }
 
 /// Replace each `<…>` form Slack sent. `name_of` reads the name cache; it asks Slack nothing.
-fn readable_text(raw: &str, name_of: &impl Fn(&str) -> Option<String>, links: LinkStyle) -> String {
+fn readable_text(
+    raw: &str,
+    name_of: &impl Fn(&str) -> Option<String>,
+    style: LinkStyle,
+) -> (String, Vec<MessageLink>) {
+    let mut links = Vec::new();
     let mut out = String::with_capacity(raw.len());
     let mut rest = raw;
     while let Some(open) = rest.find('<') {
@@ -43,9 +52,15 @@ fn readable_text(raw: &str, name_of: &impl Fn(&str) -> Option<String>, links: Li
             .find(['<', '>'])
             .filter(|&at| after[at..].starts_with('>'))
             .map(|at| &after[..at]);
-        match token.and_then(|token| Some((token.len(), readable_token(token, name_of, links)?))) {
+        match token.and_then(|token| Some((token.len(), readable_token(token, name_of, style)?))) {
             Some((length, shown)) => {
-                out.push_str(&shown);
+                if let Some((words, target)) = shown.link {
+                    links.push(MessageLink {
+                        range: out.len()..out.len() + words,
+                        target,
+                    });
+                }
+                out.push_str(&shown.text);
                 rest = &after[length + 1..];
             }
             None => {
@@ -55,7 +70,7 @@ fn readable_text(raw: &str, name_of: &impl Fn(&str) -> Option<String>, links: Li
         }
     }
     out.push_str(&unescape(rest));
-    out
+    (out, links)
 }
 
 /// The three characters Slack escapes, read in one pass: `&amp;lt;` ends as `&lt;`.
@@ -77,12 +92,25 @@ fn unescape(text: &str) -> String {
     out
 }
 
-/// What one bracketed form shows. `None` keeps the text as Slack sent it.
+/// What one bracketed form shows.
+struct Shown {
+    text: String,
+    /// For a link: how many bytes of `text` are its words, and its target.
+    link: Option<(usize, String)>,
+}
+
+impl From<String> for Shown {
+    fn from(text: String) -> Self {
+        Self { text, link: None }
+    }
+}
+
+/// `None` keeps the text as Slack sent it.
 fn readable_token(
     token: &str,
     name_of: &impl Fn(&str) -> Option<String>,
-    links: LinkStyle,
-) -> Option<String> {
+    style: LinkStyle,
+) -> Option<Shown> {
     let (target, label) = match token.split_once('|') {
         Some((target, label)) => (
             target,
@@ -98,48 +126,57 @@ fn readable_token(
         let name = name_of(user_id)
             .or_else(|| label.map(str::to_string))
             .unwrap_or_else(|| user_id.to_string());
-        return Some(format!("@{name}"));
+        return Some(format!("@{name}").into());
     }
     if let Some(channel_id) = target.strip_prefix('#') {
-        return Some(format!("#{}", label.unwrap_or(channel_id)));
+        return Some(format!("#{}", label.unwrap_or(channel_id)).into());
     }
     if let Some(group_id) = target.strip_prefix("!subteam^") {
         let handle = label.unwrap_or(group_id);
-        return Some(format!("@{}", handle.trim_start_matches('@')));
+        return Some(format!("@{}", handle.trim_start_matches('@')).into());
     }
     if let Some(keyword @ ("here" | "channel" | "everyone")) = target.strip_prefix('!') {
-        return Some(format!("@{keyword}"));
+        return Some(format!("@{keyword}").into());
     }
     // A date and any command unknown here: the fallback words Slack sends.
     if target.starts_with('!') {
-        return label.map(str::to_string);
+        return label.map(|label| label.to_string().into());
     }
-    let (scheme, rest) = split_scheme(target)?;
-    // A mail address and a phone number read without their scheme.
-    let address = match scheme {
-        "mailto" | "tel" => rest,
-        _ => target,
-    };
-    Some(link_words(label, &unescape(address), links))
+    if !is_uri(target) {
+        return None;
+    }
+    Some(link_words(label, unescape(target), style))
 }
 
-/// «scheme:rest» of a link target. `None` for a target that is no URI.
-fn split_scheme(target: &str) -> Option<(&str, &str)> {
-    let (scheme, rest) = target.split_once(':')?;
+/// Whether a link target reads «scheme:rest».
+fn is_uri(target: &str) -> bool {
+    let Some((scheme, rest)) = target.split_once(':') else {
+        return false;
+    };
     let is_scheme = scheme.starts_with(|first: char| first.is_ascii_alphabetic())
         && scheme
             .chars()
             .all(|c| c.is_ascii_alphanumeric() || matches!(c, '+' | '-' | '.'));
-    (is_scheme && !rest.is_empty() && !target.contains(char::is_whitespace))
-        .then_some((scheme, rest))
+    is_scheme && !rest.is_empty() && !target.contains(char::is_whitespace)
 }
 
-fn link_words(label: Option<&str>, address: &str, links: LinkStyle) -> String {
-    match (label, links) {
-        (Some(label), LinkStyle::LabelOnly) => label.to_string(),
-        (Some(label), LinkStyle::LabelAndAddress) if label != address => {
-            format!("{label} ({address})")
-        }
-        _ => address.to_string(),
+/// A web link reads as its label: its target goes beside the text. Any other address cannot be
+/// opened, so the stream keeps it in brackets.
+fn link_words(label: Option<&str>, target: String, style: LinkStyle) -> Shown {
+    let link = MessageLink {
+        range: 0..0,
+        target,
+    };
+    let words = label.unwrap_or(link.shown_address());
+    let length = words.len();
+    let as_address = words == link.shown_address();
+    let text = if as_address || style == LinkStyle::LabelOnly || is_web_link(&link.target) {
+        words.to_string()
+    } else {
+        format!("{words}{}", link.address_in_brackets())
+    };
+    Shown {
+        link: Some((length, link.target)),
+        text,
     }
 }

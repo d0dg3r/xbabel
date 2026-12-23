@@ -6,15 +6,13 @@ Follows [slack-readable-inbox](../slack-readable-inbox/spec.md). The Slack **Pro
 
 ## Tickets
 
-- [01: Slack text reads as text](issues/01-slack-text-reads-as-text.md) (`ready-for-agent`)
-- [02: Time and five-minute groups for Teams and Slack](issues/02-time-and-groups-teams-slack.md) (`ready-for-agent`)
-- [03: Day dividers](issues/03-day-dividers.md) (`ready-for-agent`)
-- [04: Matrix and Talk senders, own lines, and time](issues/04-matrix-talk-senders-and-time.md) (`ready-for-agent`)
-- [05: Teams line breaks and link addresses](issues/05-teams-line-breaks-and-link-addresses.md) (`ready-for-agent`)
-- [06: Clickable links on every Provider](issues/06-clickable-links.md) (`ready-for-agent`)
+- [01: Slack text reads as text](issues/01-slack-text-reads-as-text.md) (`done`)
+- [02: Time and five-minute groups for Teams and Slack](issues/02-time-and-groups-teams-slack.md) (`done`)
+- [03: Day dividers](issues/03-day-dividers.md) (`done`)
+- [04: Matrix and Talk senders, own lines, and time](issues/04-matrix-talk-senders-and-time.md) (`done`)
+- [05: Teams line breaks and link addresses](issues/05-teams-line-breaks-and-link-addresses.md) (`done`)
+- [06: Clickable links on every Provider](issues/06-clickable-links.md) (`done`)
 - [07: Owner visual check](issues/07-owner-visual-check.md) (`ready-for-human`)
-
-Ticket 01 can start now. Every other ticket waits for PR #87 ([network-off-the-chat-mutations](https://github.com/d0dg3r/xbabel/pull/87)) merged into `main`.
 
 ## Problem Statement
 

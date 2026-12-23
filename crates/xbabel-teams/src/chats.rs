@@ -162,6 +162,7 @@ pub fn parse_messages(value: &serde_json::Value) -> Vec<ChatLine> {
         .unwrap_or_default()
         .into_iter()
         .map(|row| ChatLine {
+            links: Vec::new(),
             id: row["id"].as_str().unwrap_or_default().to_string(),
             body: row["body"].as_str().unwrap_or_default().to_string(),
             parts: Vec::new(),
@@ -170,6 +171,7 @@ pub fn parse_messages(value: &serde_json::Value) -> Vec<ChatLine> {
             from_self: false,
             sender_id: None,
             sender_name: None,
+            sent_epoch_secs: None,
         })
         .collect()
 }

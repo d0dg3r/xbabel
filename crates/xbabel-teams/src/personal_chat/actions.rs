@@ -6,7 +6,7 @@ use std::sync::{Arc, Mutex};
 
 use xbabel_core::{
     ChatAction, ChatActionOutcome, ChatActionTicket, ChatProvider, FinishedChatAction,
-    ProviderError, ResultWaker,
+    ProviderError, ResultWaker, catch_action_panic,
 };
 
 use super::TeamsPersonalLibraryChat;
@@ -154,7 +154,7 @@ impl TeamsPersonalLibraryChat {
         let ticket = ChatActionTicket::next();
         let finished = Arc::clone(&self.finished_actions);
         std::thread::spawn(move || {
-            let result = call();
+            let result = catch_action_panic(call);
             finished.push(FinishedChatAction { ticket, result });
         });
         ticket

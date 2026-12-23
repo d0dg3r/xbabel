@@ -30,7 +30,7 @@ impl XbabelHubView {
         let stage = self.hub.calendar_stage();
         let visible = self.hub.visible_events();
         let today = hub_civil_today(&self.hub);
-        let zone = hub_zone(&self.hub);
+        let zone = self.hub.hub_tz();
         let cal = surface::calendar_obsidian_surface();
         let no_events = Vec::new();
         let events_of = |date: NaiveDate| {

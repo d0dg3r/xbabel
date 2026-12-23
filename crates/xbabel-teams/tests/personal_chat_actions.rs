@@ -42,6 +42,12 @@ impl MessageTransport for HeldPage {
         let _open = wake
             .wait_while(open.lock().unwrap(), |open| !*open)
             .unwrap();
+        let text = request
+            .body
+            .as_ref()
+            .and_then(|body| body["content"].as_str());
+        let broken = text.is_some_and(|text| text.contains("panic"));
+        assert!(!broken, "a recorded panic inside the transport");
         let body = match request.method {
             Method::Post => json!({"OriginalArrivalTime": 1765360000300_i64}),
             Method::Put => Value::Null,
@@ -288,4 +294,24 @@ fn a_finished_personal_history_load_wakes_the_hub_once_its_lines_are_ready() {
         .recv_timeout(Duration::from_secs(10))
         .expect("the finished load wakes the Hub");
     assert!(chat.take_background_latest_messages().is_some());
+}
+
+#[test]
+fn a_panic_inside_a_started_action_finishes_it_as_an_error() {
+    let runtime = runtime();
+    let page = HeldPage::default();
+    page.release();
+    let mut chat = personal_chat(&runtime, &page);
+
+    let ticket = chat
+        .begin_chat_action(ChatAction::SendText {
+            conversation_id: MIA_CHAT.into(),
+            text: "panic".into(),
+        })
+        .expect("a live Personal send starts");
+
+    let finished = wait_for_finished(&mut chat);
+    assert_eq!(finished.len(), 1, "the action never landed");
+    assert_eq!(finished[0].ticket, ticket);
+    assert!(finished[0].result.is_err());
 }

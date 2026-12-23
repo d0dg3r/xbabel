@@ -91,7 +91,7 @@ async fn soft_deleted_org_conversation_message_shows_deleted_state() {
 #[tokio::test]
 async fn edits_own_org_conversation_message_via_chatsvc() {
     let transport = Canned {
-        answers: Mutex::new(vec![json!({})].into()),
+        answers: Mutex::new(vec![json!({ "content": "fixd typo" }), json!({})].into()),
         requests: Mutex::new(Vec::new()),
     };
 
@@ -106,16 +106,17 @@ async fn edits_own_org_conversation_message_via_chatsvc() {
     .expect("edit should succeed on a fake MessageTransport");
 
     let requests = transport.requests.lock().unwrap().clone();
-    assert_eq!(requests.len(), 1);
-    assert_eq!(requests[0].method, Method::Put);
+    assert_eq!(requests.len(), 2);
+    assert_eq!(requests[0].method, Method::Get);
+    assert_eq!(requests[1].method, Method::Put);
     assert!(
-        requests[0]
+        requests[1]
             .url
             .ends_with("/conversations/19%3Aada_me%40unq.gbl.spaces/messages/1000"),
         "unexpected url {}",
-        requests[0].url
+        requests[1].url
     );
-    let body = requests[0].body.as_ref().expect("edit body");
+    let body = requests[1].body.as_ref().expect("edit body");
     assert_eq!(body["content"], "fixed typo");
     assert!(
         body["properties"]["edittime"].as_str().is_some(),
@@ -323,7 +324,7 @@ async fn edits_own_org_channel_message_via_chatsvc() {
 
     let channel = "19:channel-general@thread.tacv2";
     let transport = Canned {
-        answers: Mutex::new(vec![json!({})].into()),
+        answers: Mutex::new(vec![json!({ "content": "channel nte" }), json!({})].into()),
         requests: Mutex::new(Vec::new()),
     };
 
@@ -333,7 +334,7 @@ async fn edits_own_org_channel_message_via_chatsvc() {
 
     let requests = transport.requests.lock().unwrap().clone();
     assert!(
-        requests[0].url.contains("channel-general"),
+        requests[1].method == Method::Put && requests[1].url.contains("channel-general"),
         "Channel edit must target the Channel id"
     );
 }

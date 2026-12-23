@@ -62,6 +62,7 @@ fn matrix_send_text_reaches_provider_and_failed_send_keeps_list() {
     matrix.messages.insert(
         "!dm:example.test".into(),
         vec![ChatLine {
+            links: Vec::new(),
             id: "m1".into(),
             body: "hi".into(),
             parts: Vec::new(),
@@ -70,6 +71,7 @@ fn matrix_send_text_reaches_provider_and_failed_send_keeps_list() {
             from_self: false,
             sender_id: None,
             sender_name: None,
+            sent_epoch_secs: None,
         }],
     );
     hub.attach_chat_provider(Box::new(super::instant_pair::InstantPair::new(matrix)));
@@ -133,6 +135,7 @@ fn matrix_open_conversation_loads_latest_page_and_marks_read() {
     matrix.messages.insert(
         "!plain:example.test".into(),
         vec![ChatLine {
+            links: Vec::new(),
             id: "m1".into(),
             body: "hello from matrix".into(),
             parts: Vec::new(),
@@ -141,6 +144,7 @@ fn matrix_open_conversation_loads_latest_page_and_marks_read() {
             from_self: false,
             sender_id: None,
             sender_name: None,
+            sent_epoch_secs: None,
         }],
     );
     hub.attach_chat_provider(Box::new(super::instant_pair::InstantPair::new(matrix)));

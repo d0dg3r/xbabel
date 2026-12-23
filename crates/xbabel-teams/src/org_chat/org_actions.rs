@@ -7,6 +7,7 @@
 use super::*;
 use xbabel_core::{
     ChatAction, ChatActionOutcome, ChatActionTicket, FinishedChatAction, ResultWaker,
+    catch_action_panic,
 };
 
 /// What chatsvc answered for one action: the posted message id, if the call was a post.
@@ -89,7 +90,7 @@ impl TeamsOrgLibraryChat {
             return ticket;
         };
         std::thread::spawn(move || {
-            let answer = runtime.block_on(call());
+            let answer = catch_action_panic(|| runtime.block_on(call()));
             background.land(Landed::Answered {
                 ticket,
                 action,
@@ -105,7 +106,7 @@ impl TeamsOrgLibraryChat {
         match self.older_lines_call(conversation_id) {
             Ok(read) => {
                 std::thread::spawn(move || {
-                    let result = read().map(ChatActionOutcome::Older);
+                    let result = catch_action_panic(read).map(ChatActionOutcome::Older);
                     background.land(Landed::Settled(FinishedChatAction { ticket, result }));
                 });
             }
@@ -411,6 +412,7 @@ impl TeamsOrgLibraryChat {
                 text,
             } => {
                 if let Some(line) = self.cached_line(conversation_id, message_id) {
+                    line.links = carried_links(&line.body, &line.links, text);
                     line.body = text.clone();
                     line.edited = true;
                     line.deleted = false;

@@ -909,7 +909,7 @@ impl ChatProvider for SlackHttpChatProvider {
                 } else {
                     m.text
                 };
-                let split = markup::readable_message(&text, |user| self.cached_name(user));
+                let (split, links) = markup::readable_message(&text, |user| self.cached_name(user));
                 let sender_name = if let Some(user) = m.user.as_deref().filter(|id| !id.is_empty())
                 {
                     Some(self.participant_name(user))
@@ -927,15 +927,18 @@ impl ChatProvider for SlackHttpChatProvider {
                     .user
                     .as_deref()
                     .is_some_and(|user| signed_in.as_deref() == Some(user));
+                let sent_epoch_secs = slack_ts_epoch_secs(&m.ts);
                 ChatLine {
                     id: m.ts,
                     body: split.text,
+                    links,
                     parts: split.code_blocks,
                     edited: false,
                     deleted: false,
                     from_self,
                     sender_id: m.user,
                     sender_name,
+                    sent_epoch_secs,
                 }
             })
             .collect())

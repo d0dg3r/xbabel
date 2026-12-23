@@ -343,8 +343,14 @@ pub(crate) fn chat_line_from_message(message: &Value, my_user_id: &str) -> Optio
         .filter(|value| !value.is_empty())
         .map(str::to_owned);
     let raw = message.get("content").and_then(Value::as_str).unwrap_or("");
+    let sent_epoch_secs = ["originalarrivaltime", "composetime"]
+        .into_iter()
+        .filter_map(|field| message.get(field).and_then(Value::as_str))
+        .find_map(|time| chrono::DateTime::parse_from_rfc3339(time).ok())
+        .map(|time| time.timestamp());
     if message_type == "Event/Call" {
         return Some(ChatLine {
+            links: Vec::new(),
             id,
             body: summarize_call_event_xml(raw),
             parts: Vec::new(),
@@ -353,6 +359,7 @@ pub(crate) fn chat_line_from_message(message: &Value, my_user_id: &str) -> Optio
             from_self: message_from_self(message, my_user_id),
             sender_id,
             sender_name,
+            sent_epoch_secs,
         });
     }
     if message_type.starts_with("Event/") {
@@ -378,20 +385,22 @@ pub(crate) fn chat_line_from_message(message: &Value, my_user_id: &str) -> Optio
     parts.extend(split.code_blocks);
     let edited = property_timestamp_set(message, "edittime");
     let deleted = property_timestamp_set(message, "deletetime");
-    let body = if has_swift_card && raw.contains("cards.unsupported") {
-        String::new()
+    let (body, links) = if has_swift_card && raw.contains("cards.unsupported") {
+        Default::default()
     } else {
-        plain_chat_body(&split.text)
+        readable_body(&split.text, message_type)
     };
     Some(ChatLine {
         id,
         body,
+        links,
         parts,
         edited,
         deleted,
         from_self: message_from_self(message, my_user_id),
         sender_id,
         sender_name,
+        sent_epoch_secs,
     })
 }
 
@@ -439,44 +448,6 @@ pub(super) fn xml_tag_values<'a>(xml: &'a str, tag: &str) -> Vec<&'a str> {
         out.push(&after[..end]);
         rest = &after[end + close.len()..];
     }
-    out
-}
-
-pub(super) fn plain_chat_body(text: &str) -> String {
-    if text.contains('<') {
-        let with_emojis = inline_emoji_img_alts(text);
-        chatsvc::strip_html(&with_emojis)
-    } else {
-        text.to_owned()
-    }
-}
-
-pub(super) fn inline_emoji_img_alts(html: &str) -> String {
-    const EMOJI_MARKER: &str = "http://schema.skype.com/Emoji";
-    if !html.contains(EMOJI_MARKER) {
-        return html.to_owned();
-    }
-    let mut out = String::with_capacity(html.len());
-    let mut rest = html;
-    while let Some(at) = rest.find("<img") {
-        out.push_str(&rest[..at]);
-        let after = &rest[at..];
-        let Some(end) = after.find('>') else {
-            out.push_str(after);
-            rest = "";
-            break;
-        };
-        let tag = &after[..=end];
-        rest = &after[end + 1..];
-        if tag.contains(EMOJI_MARKER) {
-            if let Some(alt) = html_attr(tag, "alt") {
-                out.push_str(&alt);
-            }
-        } else {
-            out.push_str(tag);
-        }
-    }
-    out.push_str(rest);
     out
 }
 

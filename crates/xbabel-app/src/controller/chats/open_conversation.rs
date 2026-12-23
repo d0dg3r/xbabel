@@ -240,6 +240,14 @@ impl HubController {
         self.open_thread.as_ref()
     }
 
+    /// What the stream labels times with. The shell passes both in before it paints.
+    pub fn set_stream_clock(&mut self, now_epoch_secs: i64, zone: chrono_tz::Tz) {
+        self.stream.set_clock(stream::StreamClock {
+            now_epoch_secs,
+            zone,
+        });
+    }
+
     /// One stream for paint: title, messages, and each **CodeBlock** already on its message.
     pub fn prepared_stream(&self) -> Option<stream::PreparedStream> {
         let open = self.open_thread.as_ref()?;
@@ -275,7 +283,10 @@ impl HubController {
             (self.chats_own_sender_label(), &own),
             self.resolve_open_stream_header_image(&open.conversation_id),
             is_direct,
+            self.stream.clock(),
             |line| self.resolve_chat_line_sender_image(line),
+            |line| self.stream.links().of(&open.conversation_id, line),
+            |day, today| self.chats_day_divider_label(day, today),
         );
         for (message, line) in prepared.messages.iter_mut().zip(&open.lines) {
             message.pending = self.pending_mark(&line.id);

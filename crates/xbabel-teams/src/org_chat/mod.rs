@@ -24,6 +24,7 @@ use xbabel_core::{
     SessionHealth, TypingHint, split_message_code_blocks,
 };
 
+mod message_text;
 mod org_actions;
 pub(crate) mod org_directory;
 mod org_history;
@@ -34,6 +35,7 @@ mod org_message_io;
 mod org_photos;
 mod org_presence_publish;
 
+use message_text::*;
 use org_directory::*;
 use org_message::*;
 use org_message_io::*;
@@ -284,7 +286,7 @@ impl TeamsOrgLibraryChat {
                 .iter_mut()
                 .find(|row| row.id == conversation_id)
         {
-            summary.latest_line = line.body.clone();
+            summary.latest_line = line.list_line();
         }
         if !line.body.is_empty()
             && let Some(paging) = &self.paging
@@ -295,7 +297,7 @@ impl TeamsOrgLibraryChat {
                 .iter_mut()
                 .find(|row| row.id == conversation_id)
             {
-                summary.latest_line = line.body;
+                summary.latest_line = line.list_line();
             }
         }
     }

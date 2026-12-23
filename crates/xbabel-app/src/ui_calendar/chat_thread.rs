@@ -21,6 +21,8 @@ impl XbabelHubView {
             .is_some()
             .then(|| self.render_person_sheet(cx).into_any_element());
         let left_pane = self.render_chat_list_column(cx);
+        self.hub
+            .set_stream_clock(hub_clock_now(&self.hub).timestamp(), self.hub.hub_tz());
 
         let stage_pane = v_flex()
             .id("chat-stage-pane")
@@ -273,12 +275,28 @@ impl XbabelHubView {
                     else {
                         continue;
                     };
+                    if let Some(day) = item.divider.clone() {
+                        let rule = || div().flex_1().h(px(1.)).bg(border_subtle);
+                        stream_rows.push(
+                            h_flex()
+                                .w_full()
+                                .items_center()
+                                .gap(px(10.))
+                                .px(px(12.))
+                                .py(px(6.))
+                                .child(rule())
+                                .child(div().text_size(px(11.)).text_color(text_muted).child(day))
+                                .child(rule())
+                                .into_any_element(),
+                        );
+                    }
                     let side = if item.from_self {
                         surface::MessageSide::Own
                     } else {
                         surface::MessageSide::Other
                     };
                     let row_paint = surface::pro_stream_message(side);
+                    let row_group = SharedString::from(format!("chat-message-{}", item.id));
                     let gutter = div()
                         .w(px(f32::from(pro_stream.gutter_width_px)))
                         .flex_shrink_0()
@@ -304,20 +322,52 @@ impl XbabelHubView {
                                 }),
                                 text_color_override: Some(surface_rgba(row_paint.author_color)),
                             }))
-                        });
+                        })
+                        .when_some(
+                            item.time_label.clone().filter(|_| item.grouped),
+                            |el, time| {
+                                el.child(
+                                    div()
+                                        .text_size(px(10.))
+                                        .text_color(text_muted)
+                                        .invisible()
+                                        .group_hover(row_group.clone(), |s| s.visible())
+                                        .child(time),
+                                )
+                            },
+                        );
                     let mut body_col = v_flex().flex_1().min_w_0().gap(px(4.));
                     if !item.grouped {
                         body_col = body_col.child(
-                            h_flex().items_baseline().gap(px(8.)).child(
-                                div()
-                                    .text_size(px(13.))
-                                    .font_weight(FontWeight::SEMIBOLD)
-                                    .text_color(surface_rgba(row_paint.author_color))
-                                    .child(item.author_label.clone()),
-                            ),
+                            h_flex()
+                                .items_baseline()
+                                .gap(px(8.))
+                                .child(
+                                    div()
+                                        .text_size(px(13.))
+                                        .font_weight(FontWeight::SEMIBOLD)
+                                        .text_color(surface_rgba(row_paint.author_color))
+                                        .child(item.author_label.clone()),
+                                )
+                                .children(item.time_label.clone().map(|time| {
+                                    div().text_size(px(11.)).text_color(text_muted).child(time)
+                                })),
                         );
                     }
                     if !body_text.is_empty() {
+                        let view = cx.entity().downgrade();
+                        let words = super::stream_link_text::linked_text(
+                            SharedString::from(format!("chat-body-{conversation_id}#{message_at}")),
+                            body_text.clone().into(),
+                            item.links.clone(),
+                            surface_rgba(surface::ObsidianAccent::Champagne.color()).into(),
+                            move |target, _, cx| {
+                                let _ = view.update(cx, |this, cx| {
+                                    this.hub.open_stream_link(target, &XdgUrlOpener);
+                                    cx.notify();
+                                });
+                            },
+                        );
                         let fold_key = format!("{conversation_id}#{message_at}");
                         let folded = surface::stream_message_folds(&body_text)
                             && !self.expanded_stream_messages.contains(&fold_key);
@@ -326,7 +376,7 @@ impl XbabelHubView {
                                 .text_size(px(13.5))
                                 .text_color(surface_rgba(row_paint.body_color))
                                 .when(folded, |el| el.line_clamp(fold.max_lines))
-                                .child(body_text),
+                                .child(words),
                         );
                         if folded {
                             body_col = body_col.child(
@@ -538,6 +588,7 @@ impl XbabelHubView {
                     let message_id = item.id.clone();
                     let mut row = h_flex()
                         .id(SharedString::from(format!("chat-message-{message_id}")))
+                        .group(row_group)
                         .on_click(cx.listener(move |this, _, _, cx| {
                             this.select_stream_message(&message_id, cx);
                         }))

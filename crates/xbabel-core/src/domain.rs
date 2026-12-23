@@ -1100,17 +1100,23 @@ fn take_fenced_block(input: &str, syntax: CodeSyntax) -> Option<(usize, MessageP
     let source_start = if info_is_code { 0 } else { info_end + 1 };
     let source_and_close = &rest[info_end + 1..];
     let mut offset = 0;
+    // The first fence of a line may close right behind the last code line.
+    let mut line_has_fence = false;
     let close = loop {
         let found = source_and_close[offset..].find("```")?;
         let at = offset + found;
-        let at_line_start = at == 0 || source_and_close.as_bytes()[at - 1] == b'\n';
-        if at_line_start {
+        line_has_fence &= !source_and_close[offset..at].contains('\n');
+        let before = source_and_close[..at].chars().next_back();
+        let at_line_start = before.is_none_or(|c| c == '\n');
+        let behind_code = !line_has_fence && before.is_some_and(|c| !c.is_whitespace());
+        if at_line_start || behind_code {
             let tail = &source_and_close[at + 3..];
             let line_rest = tail.split('\n').next().unwrap_or("");
             if line_rest.trim().is_empty() {
                 break at;
             }
         }
+        line_has_fence = true;
         offset = at + 3;
         if offset >= source_and_close.len() {
             return None;
@@ -1276,11 +1282,35 @@ fn html_attr(tag: &str, name: &str) -> Option<String> {
     Some(tag[start..end].to_string())
 }
 
+/// A link of a message: which bytes of the plain body are its words, and where it leads.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct MessageLink {
+    pub range: std::ops::Range<usize>,
+    pub target: String,
+}
+
+impl MessageLink {
+    /// The address as a reader sees it: a mail address and a phone number without their scheme.
+    pub fn shown_address(&self) -> &str {
+        self.target
+            .strip_prefix("mailto:")
+            .or_else(|| self.target.strip_prefix("tel:"))
+            .unwrap_or(&self.target)
+    }
+
+    /// « (address)», as it stands behind the words of a link.
+    pub fn address_in_brackets(&self) -> String {
+        format!(" ({})", self.shown_address())
+    }
+}
+
 /// One line on the latest page of a `Conversation` or **Channel**.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct ChatLine {
     pub id: String,
     pub body: String,
+    /// The links the **Provider** read beside the body. A bare address is not listed here.
+    pub links: Vec<MessageLink>,
     pub parts: Vec<MessagePart>,
     /// True when Teams recorded an edit (`edittime`).
     pub edited: bool,
@@ -1292,6 +1322,8 @@ pub struct ChatLine {
     pub sender_id: Option<String>,
     /// Optional sender display name for multi-party streams.
     pub sender_name: Option<String>,
+    /// When the service says the message was sent, in Unix seconds. `None` when it says nothing.
+    pub sent_epoch_secs: Option<i64>,
 }
 
 impl ChatLine {
@@ -1300,13 +1332,45 @@ impl ChatLine {
         Self {
             id: id.into(),
             body: body.into(),
+            links: Vec::new(),
             parts: Vec::new(),
             edited: false,
             deleted: false,
             from_self: false,
             sender_id: None,
             sender_name: None,
+            sent_epoch_secs: None,
         }
+    }
+
+    /// The body with the address of each web link behind its words, where no click opens it.
+    pub fn body_with_addresses(&self) -> String {
+        let mut text = self.body.clone();
+        for link in self.links.iter().rev() {
+            let words = self.body.get(link.range.clone());
+            if crate::is_web_link(&link.target) && words.is_some_and(|words| words != link.target) {
+                text.insert_str(link.range.end, &link.address_in_brackets());
+            }
+        }
+        text
+    }
+
+    /// The body as the latest line of a list shows it: one line, and each link as its label,
+    /// without the address a link that cannot be opened keeps in brackets.
+    pub fn list_line(&self) -> String {
+        let mut text = self.body.clone();
+        for link in self.links.iter().rev() {
+            let brackets = link.address_in_brackets();
+            let end = link.range.end;
+            if text
+                .get(end..)
+                .is_some_and(|rest| rest.starts_with(&brackets))
+            {
+                text.replace_range(end..end + brackets.len(), "");
+            }
+        }
+        let lines = text.lines().map(str::trim).filter(|line| !line.is_empty());
+        lines.collect::<Vec<_>>().join(" ")
     }
 
     /// Marks whether the signed-in user wrote this line.
@@ -1719,6 +1783,39 @@ mod tests {
                 source: "print(1)".into(),
                 language: Some("python".into()),
             }]
+        );
+    }
+
+    #[test]
+    fn a_web_link_is_written_with_its_address_behind_its_words() {
+        let mut line = ChatLine::plain("1", "die Übersicht und https://example.org/b");
+        line.links = vec![
+            MessageLink {
+                range: 0..14,
+                target: "https://example.org/a".into(),
+            },
+            MessageLink {
+                range: 19..40,
+                target: "https://example.org/b".into(),
+            },
+        ];
+
+        assert_eq!(
+            line.body_with_addresses(),
+            "die Übersicht (https://example.org/a) und https://example.org/b"
+        );
+    }
+
+    #[test]
+    fn a_fence_that_closes_right_behind_the_last_code_line_is_a_code_block() {
+        let split = split_message_fenced_blocks("```let a = 1;\nlet b = 2;```\nthen\n```\nc\n```");
+        let block = |source: &str| MessagePart::CodeBlock {
+            source: source.into(),
+            language: None,
+        };
+        assert_eq!(
+            split.code_blocks,
+            [block("let a = 1;\nlet b = 2;"), block("c")]
         );
     }
 

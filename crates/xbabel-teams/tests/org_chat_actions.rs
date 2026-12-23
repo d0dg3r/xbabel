@@ -78,6 +78,9 @@ impl MessageTransport for GatedChatsvc {
                         "lastMessage": { "content": "hi", "imdisplayname": "Ada" }
                     }]
                 })
+            } else if request.url.contains("/messages/") {
+                // An edit reads the message it replaces.
+                json!({ "content": "hi" })
             } else {
                 json!({ "value": [] })
             };
@@ -95,6 +98,7 @@ impl MessageTransport for GatedChatsvc {
             .unwrap()
             .pop_front()
             .unwrap_or((200, json!({})));
+        assert_ne!(status, 0, "a recorded panic inside the transport");
         Ok(ApiResponse {
             status,
             body,
@@ -534,4 +538,23 @@ fn a_snapshot_gif_finishes_done_without_a_made_up_server_id() {
             result: Ok(ChatActionOutcome::Done),
         }]
     );
+}
+
+#[test]
+fn a_panic_inside_a_started_action_finishes_it_as_an_error() {
+    let chatsvc = GatedChatsvc::answering_posts(vec![(0, json!({}))]);
+    let (_runtime, mut provider) = org_provider(&chatsvc);
+
+    let ticket = provider
+        .begin_chat_action(ChatAction::SendText {
+            conversation_id: ADA.into(),
+            text: "hello".into(),
+        })
+        .expect("started");
+    chatsvc.release_one();
+
+    let finished = take_within(&mut provider, 1);
+    assert_eq!(finished.len(), 1, "the action never landed");
+    assert_eq!(finished[0].ticket, ticket);
+    assert!(finished[0].result.is_err());
 }
