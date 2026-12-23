@@ -60,7 +60,7 @@ cargo run -p xbabel-app                        # start the Hub from the checkout
 cargo run -p xbabel-app -- --check             # startup probe without a window
 ```
 
-- `quality-gate.sh` must be green before a Rust change is done; CI runs the same script.
+- `quality-gate.sh` must be green before a Rust change is done. CI runs only the guardrails and `quality-gate.sh --fast` (rustfmt and clippy, no tests) on pull requests and `main`; the full gate runs on demand (`gh workflow run quality.yml`) or before a release build (`docs/setup/release.md`).
 - `cargo-test-one.sh` builds only the target that holds the test and fails when the filter matches no test.
 - At most two xbabel cargo runs share one machine (`XBABEL_CARGO_LANES`, `scripts/lib/cargo-lock.sh`).
 - Optional local hooks: `git config core.hooksPath .githooks`.

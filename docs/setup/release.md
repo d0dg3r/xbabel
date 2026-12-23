@@ -23,6 +23,14 @@ Gebaut wird auf GitHub, weil der Forgejo-Spiegel ein Pull-Mirror ohne Actions is
 
 3. Den Lauf unter GitHub → Actions → **release** verfolgen.
 
+Ein Tag-Push baut sofort und ohne Tests. Mit Tests baust du so; das Paket entsteht dann erst, wenn das volle Gate grün ist:
+
+```bash
+gh workflow run release.yml -f tag=v0.2.0 -f tests=true
+```
+
+Nur die Tests, ohne Paket: `gh workflow run quality.yml --ref main`. Pull Requests und Merges auf `main` prüfen nur Guardrails, rustfmt und Clippy.
+
 Einen bestehenden Tag baust du nach mit `gh workflow run release.yml -f tag=v0.1.0`. Ein Paket, das schon im Release liegt, wird dabei ersetzt.
 
 ## Installieren
