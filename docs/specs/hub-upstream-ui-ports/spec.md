@@ -17,7 +17,7 @@ The engine part of the wave is merged (PR #94, [ledger](../../../vendor/teams-en
 - [09: No Offline mark for a person without a device](issues/09-no-offline-without-a-device.md) (`done`)
 - [10: One character for Chinese and Japanese names](issues/10-one-character-for-cjk-names.md) (`done`)
 - [11: The Conversation title keeps its space](issues/11-title-keeps-its-space.md) (`done`)
-- [12: Select to copy and middle-click paste in the composer](issues/12-primary-selection-in-the-composer.md) (`ready-for-agent`)
+- [12: Select to copy and middle-click paste in the composer](issues/12-primary-selection-in-the-composer.md) (`done`)
 - [13: A Teams message link opens in the Hub](issues/13-teams-message-link-opens-in-the-hub.md) (`ready-for-agent`)
 - [14: Dependency updates from upstream](issues/14-dependency-updates.md) (`done`)
 - [15: Owner live check](issues/15-owner-live-check.md) (`ready-for-human`)

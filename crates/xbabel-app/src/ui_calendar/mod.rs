@@ -7,6 +7,7 @@ mod chat_list_column;
 mod chat_media;
 mod chat_thread;
 mod chats;
+pub(crate) mod composer_primary_selection;
 mod editor;
 mod empty_state;
 mod grids;

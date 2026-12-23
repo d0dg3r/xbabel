@@ -1,6 +1,7 @@
 use std::rc::Rc;
 
 use super::chat_header::{ChatHeader, ChatHeaderAction};
+use super::composer_primary_selection::ComposerTextarea;
 use super::*;
 use crate::surface::ConversationHeaderAction;
 
@@ -727,14 +728,11 @@ impl XbabelHubView {
                                 ),
                         )
                     })
-                    .child(
-                        div()
-                            .w_full()
-                            .px(px(12.))
-                            .pt(px(8.))
-                            .pb(px(4.))
-                            .child(Textarea::new(&self.chat_draft).appearance(false)),
-                    )
+                    .child(div().w_full().px(px(12.)).pt(px(8.)).pb(px(4.)).child(
+                        ComposerTextarea {
+                            draft: self.chat_draft.clone(),
+                        },
+                    ))
                     .child(
                         h_flex()
                             .w_full()
