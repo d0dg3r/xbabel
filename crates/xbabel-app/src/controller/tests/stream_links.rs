@@ -190,3 +190,26 @@ fn the_stream_paints_each_body_with_its_links_and_opens_them_through_the_web_ope
     assert!(body.contains("item.links"));
     assert!(body.contains("hub.open_stream_link(target, &XdgUrlOpener)"));
 }
+
+#[test]
+fn an_address_ends_at_a_backtick() {
+    assert_eq!(
+        found("Try `https://example.org/x` now"),
+        ["https://example.org/x"]
+    );
+}
+
+#[test]
+fn a_markdown_link_typed_as_text_is_two_addresses() {
+    assert_eq!(
+        found("[https://example.org](https://example.org)"),
+        ["https://example.org", "https://example.org"]
+    );
+}
+
+#[test]
+fn a_very_long_run_of_closing_brackets_is_read_at_once() {
+    let body = format!("https://a{}", ")".repeat(400_000));
+
+    assert_eq!(found(&body), ["https://a"]);
+}

@@ -88,13 +88,7 @@ fn bare_links(body: &str) -> Vec<Range<usize>> {
             continue;
         }
         let rest = &body[start..];
-        let end = rest
-            .find(|c: char| {
-                c.is_whitespace()
-                    || c.is_control()
-                    || matches!(c, '<' | '>' | '"' | '«' | '»' | '“' | '”' | '„')
-            })
-            .unwrap_or(rest.len());
+        let end = address_end(rest);
         taken = start + end;
         let address = without_trailing_punctuation(&rest[..end]);
         if is_web_link(address) {
@@ -104,15 +98,45 @@ fn bare_links(body: &str) -> Vec<Range<usize>> {
     found
 }
 
+/// How far the address that starts `rest` runs: up to a space, a quote, a backtick or a `]`
+/// that the address never opened.
+fn address_end(rest: &str) -> usize {
+    let mut open = 0_usize;
+    rest.find(|c: char| {
+        match c {
+            '[' => open += 1,
+            ']' if open == 0 => return true,
+            ']' => open -= 1,
+            _ => {}
+        }
+        c.is_whitespace()
+            || c.is_control()
+            || matches!(c, '<' | '>' | '"' | '`' | '«' | '»' | '“' | '”' | '„')
+    })
+    .unwrap_or(rest.len())
+}
+
 /// `address` without the sentence around it. A closing bracket stays when the address opens it.
 fn without_trailing_punctuation(mut address: &str) -> &str {
+    // How many closing brackets of each kind the address never opens, counted once.
+    let unopened = |open: char, close: char| {
+        let count = |wanted: char| address.matches(wanted).count();
+        count(close).saturating_sub(count(open))
+    };
+    let mut round = unopened('(', ')');
+    let mut square = unopened('[', ']');
+    let mut curly = unopened('{', '}');
+    let take = |left: &mut usize| {
+        let takes = *left > 0;
+        *left = left.saturating_sub(1);
+        takes
+    };
     while let Some(last) = address.chars().next_back() {
-        let unopened = |open: char| address.matches(open).count() < address.matches(last).count();
         let trailing = match last {
             '.' | ',' | ';' | ':' | '!' | '?' | '\'' | '*' | '~' => true,
-            ')' => unopened('('),
-            ']' => unopened('['),
-            '}' => unopened('{'),
+            ')' => take(&mut round),
+            ']' => take(&mut square),
+            '}' => take(&mut curly),
             _ => !last.is_ascii() && !last.is_alphanumeric(),
         };
         if !trailing {
