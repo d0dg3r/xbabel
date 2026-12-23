@@ -68,6 +68,12 @@ impl HubController {
         if let Some(disabled) = GoogleApiDisabled::from_message(raw) {
             return Some(self.settings_google_api_disabled(&disabled));
         }
+        // Neither the field nor the environment named a client id.
+        if raw.starts_with("Google OAuth Client-ID fehlt") {
+            let kind = OnboardingProviderKind::GoogleWorkspace;
+            let field = OnboardingConnectFieldId::Username;
+            return Some(self.settings_missing_connect_field(kind, field).into());
+        }
         if raw.contains(PLAIN_HTTP_REFUSED) {
             return Some(self.settings_https_required().into());
         }

@@ -32,6 +32,9 @@ impl HubController {
     /// The missing value that stops a submit before any connect. Google has none here:
     /// an empty client id may come from `XBABEL_GOOGLE_CLIENT_ID`, which the resolver reads.
     pub fn settings_onboarding_submit_block(&self) -> Option<String> {
+        if self.settings_onboarding_form().kind == OnboardingProviderKind::GoogleWorkspace {
+            return None;
+        }
         self.settings_onboarding_missing_field()
     }
 

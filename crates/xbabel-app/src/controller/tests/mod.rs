@@ -867,6 +867,7 @@ mod people;
 mod plugin;
 mod screen_state_shell;
 mod settings;
+mod settings_connect_errors;
 mod settings_connect_search;
 mod settings_shell;
 mod slack;
