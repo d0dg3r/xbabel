@@ -25,7 +25,8 @@
 - `main.rs` is frozen and may only shrink. The cache is a type of its own.
 - GIFs show their first frame today. That stays; moving pictures would need the limit from this ticket first.
 - Budget: 64 MiB, about 90 pictures at display scale 1 and 23 at scale 2. The pictures of the open **Conversation** stay even when they alone exceed it.
-- Only one picture decodes at a time, so the limit of 256 MiB is not multiplied by the pictures of a **Conversation**.
+- Only one picture decodes at a time, so its peak is not multiplied by the pictures of a **Conversation**. The decoder may hold copies, so the peak of one picture at the limit is above 256 MiB.
 - A display with a larger scale fetches scaled-down pictures again; the old version stays until the new one is there.
 - A GIF or WebP over the limit is refused as a whole, although only its first frame would show.
 - A photo with a rotation mark now also gets an upright frame; before, only its pixels were turned.
+- If that second fetch fails, the picture stays less sharp until it is released.

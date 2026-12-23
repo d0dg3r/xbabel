@@ -107,6 +107,40 @@ fn a_gif_and_a_webp_count_every_frame() {
 }
 
 #[test]
+fn a_gif_frame_larger_than_its_canvas_counts_with_its_own_size() {
+    let mut gif = gif_claiming(1, 1);
+    // Width and height of the frame, after the header, the colour table and the extension.
+    let frame = 13 + 6 + 8 + 5;
+    gif[frame..frame + 4].copy_from_slice(&[0x40, 0x2D, 0x40, 0x2D]);
+    assert_eq!(check(&gif), Err(Refused::TooLarge), "11584 × 11584");
+}
+
+#[test]
+fn a_strip_that_scaling_would_blow_up_is_refused() {
+    // 160 MiB decoded, but scaling a strip this long takes 16 bytes for each of its pixels.
+    let strip = DynamicImage::new_luma8(40 * 1024 * 1024, 1);
+    let mut bytes = Cursor::new(Vec::new());
+    strip
+        .write_to(&mut bytes, ImageFormat::Png)
+        .expect("encode");
+    let bytes = bytes.into_inner();
+    assert_eq!(check(&bytes), Ok(()));
+    assert_eq!(prepare(&bytes, 1.0).err(), Some(Refused::TooLarge));
+}
+
+/// Both executors of a test run on its thread, so only the source shows which one decodes.
+#[test]
+fn pictures_are_prepared_on_the_background_executor_only() {
+    let source: String = include_str!("../chat_media.rs")
+        .split_whitespace()
+        .collect();
+    let spawned = ".background_executor().spawn(asyncmove{prepared(&bytes,scale)}).await";
+    assert_eq!(source.matches(spawned).count(), 1);
+    assert_eq!(source.matches("prepared(&").count(), 1);
+    assert_eq!(source.matches("check::prepare(").count(), 1);
+}
+
+#[test]
 fn a_broken_or_missing_header_is_refused() {
     let gif_without_a_frame = gif_claiming(8, 0);
     let broken: [&[u8]; 9] = [

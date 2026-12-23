@@ -50,7 +50,7 @@ impl XbabelHubView {
         }
         self.release_unused_chat_media(cx);
         if self.chat_media.start_preparing() {
-            // One after the other: a single picture may need `MAX_DECODED_BYTES` while it decodes.
+            // One after the other: a picture at the limit takes its decoded size more than once.
             cx.spawn(async move |this, cx| {
                 while let Ok(Some((url, bytes, scale))) =
                     this.update(cx, |view, _| view.chat_media.next_waiting())

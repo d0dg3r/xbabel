@@ -34,8 +34,14 @@ pub(super) fn check(bytes: &[u8]) -> Result<(), Refused> {
     let format = stream_format(bytes)?;
     let decoder = decoder(bytes, format)?;
     let (width, height) = decoder.dimensions();
+    let mut area = u64::from(width) * u64::from(height);
     let frames = match format {
-        ImageFormat::Gif => gif_frames(bytes),
+        ImageFormat::Gif => {
+            let (frames, largest) = gif_frames(bytes);
+            // The decoder makes room for a frame larger than the canvas.
+            area = area.max(largest);
+            frames
+        }
         ImageFormat::WebP => webp_frames(bytes),
         _ => 1,
     };
@@ -44,9 +50,7 @@ pub(super) fn check(bytes: &[u8]) -> Result<(), Refused> {
     }
     // The renderer takes four bytes for each pixel; a picture with 16-bit colours decodes to more.
     let pixel_bytes = u64::from(decoder.color_type().bytes_per_pixel()).max(4);
-    let decoded = (u64::from(width) * u64::from(height))
-        .saturating_mul(frames)
-        .saturating_mul(pixel_bytes);
+    let decoded = area.saturating_mul(frames).saturating_mul(pixel_bytes);
     if decoded > MAX_DECODED_BYTES {
         return Err(Refused::TooLarge);
     }
@@ -64,6 +68,10 @@ pub(super) fn prepare(bytes: &[u8], display_scale: f32) -> Result<StreamPicture,
     let shown = shown_pixels(size, display_scale);
     let mut pixels = image.into_rgba8();
     if shown != size {
+        // Scaling first makes rows of the full width, with four floats for each pixel.
+        if u64::from(size.0) * u64::from(shown.1) * 16 > MAX_DECODED_BYTES {
+            return Err(Refused::TooLarge);
+        }
         pixels = scaled_down(pixels, shown);
     }
     for pixel in pixels.as_chunks_mut::<4>().0 {
@@ -131,8 +139,9 @@ fn scaled_down(mut pixels: RgbaImage, (width, height): (u32, u32)) -> RgbaImage 
     scaled
 }
 
-/// Frames of a GIF, counted by walking its blocks. A file that ends early counts what it has.
-fn gif_frames(bytes: &[u8]) -> u64 {
+/// Frames of a GIF and the pixels of its largest one, read by walking its blocks. A file that ends
+/// early counts what it has.
+fn gif_frames(bytes: &[u8]) -> (u64, u64) {
     /// Length of the colour table the flags announce.
     fn colour_table(flags: u8) -> usize {
         if flags & 0x80 == 0 {
@@ -141,22 +150,25 @@ fn gif_frames(bytes: &[u8]) -> u64 {
             3 << ((flags & 7) + 1)
         }
     }
-    let flags_at = |at: usize| bytes.get(at).copied().unwrap_or(0);
+    let byte_at = |at: usize| bytes.get(at).copied().unwrap_or(0);
+    let side_at = |at: usize| u64::from(u16::from_le_bytes([byte_at(at), byte_at(at + 1)]));
     let mut frames = 0;
-    let mut at = 13 + colour_table(flags_at(10));
+    let mut largest = 0;
+    let mut at = 13 + colour_table(byte_at(10));
     loop {
         match bytes.get(at) {
             Some(0x2C) => {
                 frames += 1;
+                largest = side_at(at + 5).saturating_mul(side_at(at + 7)).max(largest);
                 // Descriptor, colour table, and the byte before the data blocks.
-                at += 11 + colour_table(flags_at(at + 9));
+                at += 11 + colour_table(byte_at(at + 9));
             }
             Some(0x21) => at += 2,
-            _ => return frames,
+            _ => return (frames, largest),
         }
         // Data blocks, each with its length in front, up to an empty one.
         loop {
-            let length = flags_at(at);
+            let length = byte_at(at);
             at += 1 + usize::from(length);
             if length == 0 {
                 break;
