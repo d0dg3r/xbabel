@@ -88,5 +88,6 @@ Current specs:
 - [Chat Actions Leave the UI Side](network-off-the-chat-mutations/spec.md) (`ready-for-agent`)
 - [Readable Message Stream](readable-message-stream/spec.md) (`ready-for-agent`)
 - [Slack Message Actions](slack-message-actions/spec.md) (`ready-for-human`: 01–03 done, owner check 04)
+- [A Teams Edit Keeps the Content](teams-edit-keeps-content/spec.md) (`ready-for-agent`)
 
 See [docs/agents/issue-tracker.md](../agents/issue-tracker.md) for status conventions.
