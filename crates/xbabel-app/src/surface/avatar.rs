@@ -27,7 +27,8 @@ pub fn resolve_avatar_source(image: Option<&str>) -> AvatarSource {
 
 /// The one monogram rule for every avatar: initials from the first two words, and dashes,
 /// digits, and symbols never count as a word. A name with digits but no letter (a phone
-/// number) shows «#»; a name with neither shows «?».
+/// number) shows «#»; a name with neither shows «?». A name that starts with a Chinese or
+/// Japanese ideograph shows that one: it stands for a whole word.
 pub fn monogram(name: &str) -> String {
     let words: Vec<Vec<char>> = name
         .split_whitespace()
@@ -41,10 +42,22 @@ pub fn monogram(name: &str) -> String {
     let initials: String = match words.as_slice() {
         [] if name.chars().any(|c| c.is_ascii_digit()) => return "#".to_string(),
         [] => return "?".to_string(),
+        [first, ..] if is_ideograph(first[0]) => return first[0].to_string(),
         [only] => only.iter().take(2).collect(),
         [first, second, ..] => [first[0], second[0]].iter().collect(),
     };
     initials.to_uppercase()
+}
+
+/// The unified and compatibility CJK ideographs, with their extension planes. Kana and Hangul
+/// spell sounds and are none.
+fn is_ideograph(c: char) -> bool {
+    matches!(c,
+        '\u{3400}'..='\u{4DBF}'
+        | '\u{4E00}'..='\u{9FFF}'
+        | '\u{F900}'..='\u{FAFF}'
+        | '\u{20000}'..='\u{2FA1F}'
+        | '\u{30000}'..='\u{323AF}')
 }
 
 /// Shape of an Obsidian Craft avatar or team/channel logo.

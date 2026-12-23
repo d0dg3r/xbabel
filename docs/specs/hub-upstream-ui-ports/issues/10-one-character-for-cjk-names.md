@@ -6,7 +6,7 @@
 
 **Touches:** `crates/xbabel-app/src/surface/avatar.rs`, `crates/xbabel-app/src/surface/tests/avatar.rs`
 
-**Status:** ready-for-agent
+**Status:** claimed
 
 **Upstream:** `ed62562d`
 

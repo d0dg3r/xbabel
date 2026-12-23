@@ -69,3 +69,19 @@ fn shell_monogram_skips_dashes_and_marks_a_number_only_name() {
     assert_eq!(monogram("TH - Ich"), "TI");
     assert_eq!(monogram("+7 900 1234567"), "#");
 }
+
+#[test]
+fn a_name_that_starts_with_an_ideograph_shows_that_one_character() {
+    assert_eq!(monogram("王小明"), "王");
+    assert_eq!(monogram("王小明 (David)"), "王");
+    assert_eq!(monogram("山田 太郎"), "山");
+    // The extension planes hold rare family names.
+    assert_eq!(monogram("𠮷野家"), "𠮷");
+}
+
+#[test]
+fn a_name_in_another_script_keeps_its_two_initials() {
+    assert_eq!(monogram("David 王"), "D王");
+    assert_eq!(monogram("Анна Каренина"), "АК");
+    assert_eq!(monogram("김민수"), "김민");
+}
