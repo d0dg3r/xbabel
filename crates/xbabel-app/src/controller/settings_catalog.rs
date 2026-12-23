@@ -302,14 +302,7 @@ impl HubController {
             required_fields: kind.required_fields(),
             fields: self.onboarding_connect_fields(kind),
             primary_commit_label: self.onboarding_commit_label(kind).into(),
-            show_connect_color: !matches!(
-                kind,
-                OnboardingProviderKind::Matrix
-                    | OnboardingProviderKind::NextcloudTalk
-                    | OnboardingProviderKind::TeamsOrg
-                    | OnboardingProviderKind::TeamsPersonal
-                    | OnboardingProviderKind::IpcPlugin
-            ),
+            show_connect_color: kind == OnboardingProviderKind::Ics,
             connect_context: match kind {
                 OnboardingProviderKind::TeamsOrg => Some(ContextKind::Work),
                 OnboardingProviderKind::TeamsPersonal => Some(ContextKind::Personal),
@@ -410,6 +403,11 @@ impl HubController {
             OnboardingProviderKind::NextcloudTalk => self.settings_talk_url_label(),
             OnboardingProviderKind::IpcPlugin => self.settings_plugin_command_label(),
             OnboardingProviderKind::SipVoip => self.settings_sip_registrar_label(),
+            OnboardingProviderKind::AppleIcloud | OnboardingProviderKind::CustomCaldav => {
+                self.settings_caldav_url_label()
+            }
+            OnboardingProviderKind::Nextcloud => self.settings_nextcloud_url_label(),
+            OnboardingProviderKind::Ics => self.settings_ics_url_label(),
             _ => self.settings_server_url_label(),
         }
     }
@@ -423,7 +421,8 @@ impl HubController {
             OnboardingProviderKind::NextcloudTalk => self.settings_talk_user_label(),
             OnboardingProviderKind::IpcPlugin => self.settings_plugin_args_label(),
             OnboardingProviderKind::SipVoip => self.settings_sip_user_label(),
-            _ => self.settings_username_label(),
+            OnboardingProviderKind::AppleIcloud => self.settings_apple_id_label(),
+            _ => self.settings_plain_username_label(),
         }
     }
 
@@ -436,7 +435,9 @@ impl HubController {
             OnboardingProviderKind::Slack => self.settings_slack_secret_label(),
             OnboardingProviderKind::NextcloudTalk => self.settings_talk_secret_label(),
             OnboardingProviderKind::SipVoip => self.settings_sip_secret_label(),
-            _ => self.settings_secret_label(),
+            OnboardingProviderKind::AppleIcloud => self.settings_apple_secret_label(),
+            OnboardingProviderKind::Nextcloud => self.settings_app_password_label(),
+            _ => self.settings_password_label(),
         }
     }
 

@@ -232,6 +232,20 @@ impl XbabelHubView {
         .detach();
     }
 
+    /// Shows what the **Hub** made of a background calendar connect.
+    fn show_calendar_connect(&mut self, connected: Result<String, String>, cx: &mut Context<Self>) {
+        match connected {
+            Ok(shown) => {
+                self.onboarding_status = Some(onboarding_notice(shown, false));
+                self.trigger_sync(cx);
+            }
+            Err(sentence) => {
+                self.onboarding_status = Some(onboarding_notice(sentence, false));
+            }
+        }
+        cx.notify();
+    }
+
     pub(crate) fn submit_onboarding(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         let name = self.hub.settings_onboarding_submitted_field_value(
             OnboardingConnectFieldId::Name,
@@ -283,7 +297,7 @@ impl XbabelHubView {
                 .add_teams_account(&display, kind, self.onboarding_context)
             {
                 Ok(spec) => {
-                    self.hub.back_to_settings_account();
+                    self.hub.select_settings_account(spec.account_id.clone());
                     self.launch_teams_session(&spec, TeamsLaunchMode::Visible);
                 }
                 Err(err) => {
@@ -293,6 +307,11 @@ impl XbabelHubView {
                     ));
                 }
             }
+            return;
+        }
+
+        if let Some(sentence) = self.hub.settings_onboarding_missing_field() {
+            self.onboarding_status = Some(onboarding_notice(sentence, false));
             return;
         }
 
@@ -348,86 +367,28 @@ impl XbabelHubView {
                     .await;
 
                 let _ = this.update(cx, |view, cx| {
-                    match result {
-                        Ok((oauth_secret, calendars)) => {
-                            let count = calendars.len();
-                            match view.hub.add_google_calendar_sources(
-                                display.clone(),
-                                None,
-                                context,
-                                &oauth_secret,
-                                GOOGLE_CALENDAR_API_BASE,
-                                calendars,
-                            ) {
-                                Ok(_) => {
-                                    view.onboarding_status = Some(onboarding_notice(
-                                        view.hub.settings_google_connected(count, &display),
-                                        false,
-                                    ));
-                                    view.trigger_sync(cx);
-                                }
-                                Err(err) => {
-                                    view.onboarding_status = Some(onboarding_notice(
-                                        view.hub.settings_google_save_failed(&err.to_string()),
-                                        false,
-                                    ));
-                                }
-                            }
-                        }
-                        Err(err) => {
-                            view.onboarding_status = Some(onboarding_notice(
-                                view.hub.settings_google_oauth_failed(
-                                    &view.hub.settings_shown_message(&err),
-                                ),
-                                false,
-                            ));
-                        }
-                    }
-                    cx.notify();
+                    let connected = view.hub.finish_google_connect(result, &display, context);
+                    view.show_calendar_connect(connected, cx);
                 });
             })
             .detach();
             return;
         }
 
-        if raw_url.is_empty()
-            && self.onboarding_mode != OnboardingMode::SlackChat
-            && self.onboarding_mode != OnboardingMode::MatrixChat
-            && self.onboarding_mode != OnboardingMode::TalkChat
-            && self.onboarding_mode != OnboardingMode::ChatPlugin
-        {
-            self.onboarding_status = Some(onboarding_notice(self.hub.settings_need_url(), false));
-            return;
-        }
-
         if self.onboarding_mode == OnboardingMode::IcsFeed {
-            let display = if name.is_empty() {
-                self.hub.settings_ics_default_name().to_string()
-            } else {
-                name
-            };
-            match self.hub.add_ics_source(
-                &display,
-                &raw_url,
-                self.onboarding_context,
-                self.onboarding_color,
-            ) {
-                Ok(_) => {
-                    self.hub.back_to_settings_account();
-                    self.onboarding_status = Some(onboarding_notice(
-                        self.hub.settings_ics_added(&display),
-                        false,
-                    ));
+            match self
+                .hub
+                .connect_ics_from_onboarding(self.onboarding_context, self.onboarding_color)
+            {
+                Ok(shown) => {
+                    self.onboarding_status = Some(onboarding_notice(shown, false));
                     self.onboarding_inputs
                         .name
                         .update(cx, |input, cx| input.set_value("", window, cx));
                     self.trigger_sync(cx);
                 }
-                Err(err) => {
-                    self.onboarding_status = Some(onboarding_notice(
-                        self.hub.visible_failure(&err.to_string()),
-                        true,
-                    ))
+                Err(sentence) => {
+                    self.onboarding_status = Some(onboarding_notice(sentence, false));
                 }
             }
             return;
@@ -734,14 +695,6 @@ impl XbabelHubView {
             return;
         }
 
-        if username.is_empty() || password.is_empty() {
-            self.onboarding_status = Some(onboarding_notice(
-                self.hub.settings_need_caldav_secret(),
-                false,
-            ));
-            return;
-        }
-
         let preset = match self.onboarding_mode {
             OnboardingMode::AppleIcloud => CalDavPreset::AppleIcloud,
             OnboardingMode::Nextcloud => CalDavPreset::Nextcloud,
@@ -781,43 +734,10 @@ impl XbabelHubView {
                 .await;
 
             let _ = this.update(cx, |view, cx| {
-                match result {
-                    Ok(calendars) if calendars.is_empty() => {
-                        view.onboarding_status =
-                            Some(onboarding_notice(view.hub.settings_caldav_empty(), false));
-                    }
-                    Ok(calendars) => {
-                        let count = calendars.len();
-                        match view
-                            .hub
-                            .add_caldav_sources(&display, &username, &password, context, calendars)
-                        {
-                            Ok(_) => {
-                                view.onboarding_status = Some(onboarding_notice(
-                                    view.hub.settings_caldav_connected(count, &display),
-                                    false,
-                                ));
-                                view.trigger_sync(cx);
-                            }
-                            Err(err) => {
-                                view.onboarding_status = Some(onboarding_notice(
-                                    view.hub.calendar_save_failed(
-                                        &view.hub.settings_shown_message(&err.to_string()),
-                                    ),
-                                    false,
-                                ));
-                            }
-                        }
-                    }
-                    Err(err) => {
-                        view.onboarding_status = Some(onboarding_notice(
-                            view.hub
-                                .settings_caldav_failed(&view.hub.settings_shown_message(&err)),
-                            false,
-                        ));
-                    }
-                }
-                cx.notify();
+                let connected = view
+                    .hub
+                    .finish_caldav_connect(result, &display, &username, &password, context);
+                view.show_calendar_connect(connected, cx);
             });
         })
         .detach();

@@ -31,8 +31,8 @@ impl HubController {
 
     pub fn settings_google_hint(&self) -> &'static str {
         self.connect_phrase(
-            "Google Kalender über OAuth. Client-ID und optionales Geheimnis bleiben im OS-Schlüsselbund.",
-            "Google Calendar via OAuth. The client ID and optional secret stay in the OS keyring.",
+            "Google Kalender über OAuth. Die OAuth-Client-ID und das optionale Geheimnis bleiben im OS-Schlüsselbund.",
+            "Google Calendar via OAuth. The OAuth client ID and optional secret stay in the OS keyring.",
         )
     }
 
@@ -173,8 +173,36 @@ impl HubController {
         self.connect_phrase("SIP-Registrar", "SIP registrar")
     }
 
-    pub fn settings_username_label(&self) -> &'static str {
-        self.connect_phrase("Benutzername oder Apple-ID", "Username or Apple ID")
+    pub fn settings_caldav_url_label(&self) -> &'static str {
+        self.connect_phrase("CalDAV-Adresse", "CalDAV address")
+    }
+
+    pub fn settings_nextcloud_url_label(&self) -> &'static str {
+        self.connect_phrase("Nextcloud-Adresse", "Nextcloud address")
+    }
+
+    pub fn settings_ics_url_label(&self) -> &'static str {
+        self.connect_phrase("ICS-Adresse", "ICS address")
+    }
+
+    pub fn settings_apple_id_label(&self) -> &'static str {
+        self.connect_phrase("Apple-ID", "Apple ID")
+    }
+
+    pub fn settings_plain_username_label(&self) -> &'static str {
+        self.connect_phrase("Benutzername", "Username")
+    }
+
+    pub fn settings_apple_secret_label(&self) -> &'static str {
+        self.connect_phrase("App-spezifisches Passwort", "App-specific password")
+    }
+
+    pub fn settings_app_password_label(&self) -> &'static str {
+        self.connect_phrase("App-Passwort", "App password")
+    }
+
+    pub fn settings_password_label(&self) -> &'static str {
+        self.connect_phrase("Passwort", "Password")
     }
 
     pub fn settings_google_client_label(&self) -> &'static str {
@@ -203,10 +231,6 @@ impl HubController {
 
     pub fn settings_sip_user_label(&self) -> &'static str {
         self.connect_phrase("SIP-Benutzername", "SIP username")
-    }
-
-    pub fn settings_secret_label(&self) -> &'static str {
-        self.connect_phrase("Passwort oder App-Passwort", "Password or app password")
     }
 
     pub fn settings_google_secret_label(&self) -> &'static str {
@@ -342,8 +366,46 @@ impl HubController {
         }
     }
 
-    pub fn settings_need_url(&self) -> &'static str {
-        self.connect_phrase("Bitte eine Adresse eingeben.", "Enter an address.")
+    /// «… is missing» for one required field of a calendar form.
+    pub(super) fn settings_missing_connect_field(
+        &self,
+        kind: OnboardingProviderKind,
+        id: OnboardingConnectFieldId,
+    ) -> &'static str {
+        use OnboardingConnectFieldId as Field;
+        use OnboardingProviderKind as Kind;
+        match (kind, id) {
+            (Kind::GoogleWorkspace, _) => self.settings_google_client_id_missing(),
+            (Kind::Ics, _) => {
+                self.connect_phrase("Die ICS-Adresse fehlt.", "ICS address is missing.")
+            }
+            (Kind::Nextcloud, Field::Url) => self.connect_phrase(
+                "Die Nextcloud-Adresse fehlt.",
+                "Nextcloud address is missing.",
+            ),
+            (Kind::Nextcloud, Field::Username) => self.connect_phrase(
+                "Der Nextcloud-Benutzername fehlt.",
+                "Nextcloud username is missing.",
+            ),
+            (Kind::Nextcloud, _) => {
+                self.connect_phrase("Das App-Passwort fehlt.", "App password is missing.")
+            }
+            (Kind::AppleIcloud, Field::Username) => {
+                self.connect_phrase("Die Apple-ID fehlt.", "Apple ID is missing.")
+            }
+            (Kind::AppleIcloud, Field::Secret) => self.connect_phrase(
+                "Das App-spezifische Passwort fehlt.",
+                "App-specific password is missing.",
+            ),
+            (_, Field::Url) => {
+                self.connect_phrase("Die CalDAV-Adresse fehlt.", "CalDAV address is missing.")
+            }
+            (_, Field::Username) => self.connect_phrase(
+                "Der CalDAV-Benutzername fehlt.",
+                "CalDAV username is missing.",
+            ),
+            _ => self.connect_phrase("Das CalDAV-Passwort fehlt.", "CalDAV password is missing."),
+        }
     }
 
     pub fn settings_ics_default_name(&self) -> &'static str {
@@ -535,13 +597,6 @@ impl HubController {
                 format!("SIP Account «{name}» connected. The password stays in the OS keyring.")
             }
         }
-    }
-
-    pub fn settings_need_caldav_secret(&self) -> &'static str {
-        self.connect_phrase(
-            "Für CalDAV bitte Benutzername und Passwort eingeben.",
-            "Enter the CalDAV username and password.",
-        )
     }
 
     pub fn settings_caldav_empty(&self) -> &'static str {

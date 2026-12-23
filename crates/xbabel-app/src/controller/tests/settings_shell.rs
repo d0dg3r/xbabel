@@ -807,7 +807,10 @@ fn successful_teams_connect_still_opens_teams_sign_in() {
 
 #[test]
 fn successful_teams_connect_returns_to_that_account_card() {
-    assert!(calls(ONBOARDING, "self.hub.back_to_settings_account()"));
+    assert!(calls(
+        ONBOARDING,
+        "self.hub.select_settings_account(spec.account_id.clone())"
+    ));
 }
 
 #[test]

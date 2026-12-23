@@ -818,6 +818,7 @@ mod avatars_personal_in_org;
 mod avatars_personal_surfaces;
 mod boot;
 mod calendar;
+mod calendar_connect_form;
 mod calendar_month_shell;
 mod calendar_shell;
 mod calendar_sync_batch;

@@ -513,22 +513,19 @@ fn english_teams_calendar_name_uses_calendar() {
 }
 
 #[test]
-fn english_ics_submit_says_add_ics_subscription() {
+fn english_ics_submit_says_add_ics() {
     let store = SqliteHubStore::open_in_memory().expect("store");
     let mut hub = HubController::boot(HubConfig::default(), Box::new(store)).expect("boot");
     hub.resolve_interface_language("en");
-    assert_eq!(hub.settings_add_ics(), "Add ICS subscription");
+    assert_eq!(hub.settings_add_ics(), "Add ICS");
 }
 
 #[test]
-fn english_caldav_discover_button_says_connect_and_discover() {
+fn english_caldav_discover_button_says_load_calendars() {
     let store = SqliteHubStore::open_in_memory().expect("store");
     let mut hub = HubController::boot(HubConfig::default(), Box::new(store)).expect("boot");
     hub.resolve_interface_language("en");
-    assert_eq!(
-        hub.settings_discover_calendars(),
-        "Connect & discover calendars"
-    );
+    assert_eq!(hub.settings_discover_calendars(), "Load calendars");
 }
 
 #[test]

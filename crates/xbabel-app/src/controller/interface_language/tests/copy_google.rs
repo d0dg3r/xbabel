@@ -632,5 +632,5 @@ fn english_google_submit_says_start_google_oauth() {
     let store = SqliteHubStore::open_in_memory().expect("store");
     let mut hub = HubController::boot(HubConfig::default(), Box::new(store)).expect("boot");
     hub.resolve_interface_language("en");
-    assert_eq!(hub.settings_start_google_oauth(), "Start Google OAuth");
+    assert_eq!(hub.settings_start_google_oauth(), "Start Google sign-in");
 }
