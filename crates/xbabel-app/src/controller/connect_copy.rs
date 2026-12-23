@@ -473,10 +473,17 @@ impl HubController {
         )
     }
 
-    pub fn settings_need_talk_secret(&self) -> &'static str {
+    pub fn settings_need_talk_username(&self) -> &'static str {
         self.connect_phrase(
-            "Für Talk bitte Benutzername und App-Passwort eingeben.",
-            "Enter the Talk username and app password.",
+            "Der Nextcloud-Benutzername fehlt.",
+            "Nextcloud username is missing.",
+        )
+    }
+
+    pub fn settings_need_talk_app_password(&self) -> &'static str {
+        self.connect_phrase(
+            "Das Nextcloud-App-Passwort fehlt.",
+            "Nextcloud app password is missing.",
         )
     }
 

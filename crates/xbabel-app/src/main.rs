@@ -459,7 +459,7 @@ impl XbabelHubView {
             paths,
             focus_handle,
             onboarding_mode: OnboardingMode::TeamsOrg,
-            onboarding_context: ContextKind::Personal,
+            onboarding_context: ContextKind::Work,
             onboarding_color: COLOR_SWATCHES[0],
             onboarding_status: None,
             onboarding_inputs,

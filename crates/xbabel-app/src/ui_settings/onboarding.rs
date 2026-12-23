@@ -118,10 +118,9 @@ impl XbabelHubView {
             self.onboarding_inputs
                 .password
                 .update(cx, |input, cx| input.set_value(env_secret, window, cx));
-        } else if mode == OnboardingMode::TeamsOrg {
-            self.onboarding_context = ContextKind::Work;
-        } else if mode == OnboardingMode::TeamsPersonal {
-            self.onboarding_context = ContextKind::Personal;
+        }
+        if let Some(context) = self.hub.settings_onboarding_form().connect_context {
+            self.onboarding_context = context;
         }
     }
 
@@ -394,6 +393,8 @@ impl XbabelHubView {
         if raw_url.is_empty()
             && self.onboarding_mode != OnboardingMode::SlackChat
             && self.onboarding_mode != OnboardingMode::MatrixChat
+            && self.onboarding_mode != OnboardingMode::TalkChat
+            && self.onboarding_mode != OnboardingMode::ChatPlugin
         {
             self.onboarding_status = Some(onboarding_notice(self.hub.settings_need_url(), false));
             return;
@@ -611,40 +612,25 @@ impl XbabelHubView {
         }
 
         if self.onboarding_mode == OnboardingMode::TalkChat {
-            if raw_url.is_empty() {
-                self.onboarding_status =
-                    Some(onboarding_notice(self.hub.settings_need_talk_url(), false));
-                return;
-            }
-            if username.is_empty() || password.is_empty() {
-                self.onboarding_status = Some(onboarding_notice(
-                    self.hub.settings_need_talk_secret(),
-                    false,
-                ));
-                return;
-            }
-            let display = if name.is_empty() {
-                String::new()
-            } else {
-                name.clone()
-            };
-            match self.hub.add_talk_account(
-                &display,
-                &raw_url,
-                &username,
-                &password,
-                self.onboarding_context,
-            ) {
-                Ok(_) => {
-                    let label = if name.is_empty() {
-                        format!("Talk · {username}")
-                    } else {
-                        name.clone()
-                    };
-                    self.onboarding_status = Some(onboarding_notice(
-                        self.hub.settings_talk_connected(&label),
-                        false,
-                    ));
+            match self
+                .hub
+                .connect_talk_from_onboarding(self.onboarding_context)
+            {
+                Ok(talk_id) => {
+                    let connected = self
+                        .hub
+                        .config()
+                        .talk_accounts
+                        .iter()
+                        .find(|account| account.id == talk_id)
+                        .map(|account| (account.account_id.clone(), account.name.clone()));
+                    if let Some((account_id, name)) = connected {
+                        self.hub.select_settings_account(account_id);
+                        self.onboarding_status = Some(onboarding_notice(
+                            self.hub.settings_talk_connected(&name),
+                            false,
+                        ));
+                    }
                     self.onboarding_inputs
                         .name
                         .update(cx, |input, cx| input.set_value("", window, cx));
@@ -655,41 +641,34 @@ impl XbabelHubView {
                 }
                 Err(err) => {
                     self.onboarding_status = Some(onboarding_notice(
-                        self.hub.visible_failure(&err.to_string()),
-                        true,
-                    ))
+                        self.hub.settings_shown_message(&err),
+                        false,
+                    ));
                 }
             }
             return;
         }
 
         if self.onboarding_mode == OnboardingMode::ChatPlugin {
-            if raw_url.is_empty() {
-                self.onboarding_status = Some(onboarding_notice(
-                    self.hub.settings_need_plugin_path(),
-                    false,
-                ));
-                return;
-            }
-            let args: Vec<String> = if username.is_empty() {
-                Vec::new()
-            } else {
-                username.split_whitespace().map(str::to_string).collect()
-            };
             match self
                 .hub
-                .add_plugin_account(&name, &raw_url, &args, self.onboarding_context, None)
+                .connect_plugin_from_onboarding(self.onboarding_context)
             {
-                Ok(_) => {
-                    let label = if name.is_empty() {
-                        raw_url.clone()
-                    } else {
-                        name
-                    };
-                    self.onboarding_status = Some(onboarding_notice(
-                        self.hub.settings_plugin_started(&label),
-                        false,
-                    ));
+                Ok(plugin_id) => {
+                    let connected = self
+                        .hub
+                        .config()
+                        .plugin_accounts
+                        .iter()
+                        .find(|account| account.id == plugin_id)
+                        .map(|account| (account.account_id.clone(), account.name.clone()));
+                    if let Some((account_id, name)) = connected {
+                        self.hub.select_settings_account(account_id);
+                        self.onboarding_status = Some(onboarding_notice(
+                            self.hub.settings_plugin_started(&name),
+                            false,
+                        ));
+                    }
                     self.onboarding_inputs
                         .name
                         .update(cx, |input, cx| input.set_value("", window, cx));
@@ -697,9 +676,9 @@ impl XbabelHubView {
                 }
                 Err(err) => {
                     self.onboarding_status = Some(onboarding_notice(
-                        self.hub.visible_failure(&err.to_string()),
-                        true,
-                    ))
+                        self.hub.settings_shown_message(&err),
+                        false,
+                    ));
                 }
             }
             return;

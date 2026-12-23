@@ -72,6 +72,7 @@ pub struct OnboardingProviderCatalogEntry {
     pub fields: Vec<OnboardingConnectField>,
     pub primary_commit_label: String,
     pub show_connect_color: bool,
+    pub connect_context: Option<ContextKind>,
 }
 
 /// Stored connect values for the selected **Provider** form.
@@ -301,7 +302,19 @@ impl HubController {
             required_fields: kind.required_fields(),
             fields: self.onboarding_connect_fields(kind),
             primary_commit_label: self.onboarding_commit_label(kind).into(),
-            show_connect_color: kind != OnboardingProviderKind::Matrix,
+            show_connect_color: !matches!(
+                kind,
+                OnboardingProviderKind::Matrix
+                    | OnboardingProviderKind::NextcloudTalk
+                    | OnboardingProviderKind::TeamsOrg
+                    | OnboardingProviderKind::TeamsPersonal
+                    | OnboardingProviderKind::IpcPlugin
+            ),
+            connect_context: match kind {
+                OnboardingProviderKind::TeamsOrg => Some(ContextKind::Work),
+                OnboardingProviderKind::TeamsPersonal => Some(ContextKind::Personal),
+                _ => None,
+            },
         }
     }
 
@@ -486,17 +499,16 @@ impl HubController {
             }
             OnboardingProviderKind::GoogleWorkspace => self.settings_start_google_oauth(),
             OnboardingProviderKind::Ics => self.settings_add_ics(),
-            OnboardingProviderKind::Slack | OnboardingProviderKind::Matrix => {
-                self.settings_connect_account()
-            }
+            OnboardingProviderKind::Slack
+            | OnboardingProviderKind::Matrix
+            | OnboardingProviderKind::NextcloudTalk
+            | OnboardingProviderKind::IpcPlugin => self.settings_connect_account(),
             OnboardingProviderKind::AppleIcloud
             | OnboardingProviderKind::Nextcloud
             | OnboardingProviderKind::CustomCaldav
-            | OnboardingProviderKind::NextcloudTalk
             | OnboardingProviderKind::SipVoip
             | OnboardingProviderKind::Imap
-            | OnboardingProviderKind::CardDav
-            | OnboardingProviderKind::IpcPlugin => self.settings_discover_calendars(),
+            | OnboardingProviderKind::CardDav => self.settings_discover_calendars(),
         }
     }
 }
