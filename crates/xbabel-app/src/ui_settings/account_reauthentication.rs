@@ -24,24 +24,27 @@ impl XbabelHubView {
                 .gap_1()
                 .child(line().child(form.identity))
                 .when_some(form.secret_label, |column, label| {
-                    column.child(line().child(label)).child(
-                        div()
-                            .px(px(9.))
-                            .py(px(5.))
-                            .rounded(px(6.))
-                            .bg(Self::settings_rgba(
-                                surface::ObsidianElevation::Input.color(),
-                            ))
-                            .border_1()
-                            .border_color(Self::settings_rgba(
-                                surface::ObsidianBorder::Default.color(),
-                            ))
-                            .child(
-                                Input::new(&self.reauth_secret_input)
-                                    .appearance(false)
-                                    .mask_toggle(),
-                            ),
-                    )
+                    let painted = format!("reauth-label {label}");
+                    column
+                        .child(line().child(label).debug_selector(move || painted))
+                        .child(
+                            div()
+                                .px(px(9.))
+                                .py(px(5.))
+                                .rounded(px(6.))
+                                .bg(Self::settings_rgba(
+                                    surface::ObsidianElevation::Input.color(),
+                                ))
+                                .border_1()
+                                .border_color(Self::settings_rgba(
+                                    surface::ObsidianBorder::Default.color(),
+                                ))
+                                .child(
+                                    Input::new(&self.reauth_secret_input)
+                                        .appearance(false)
+                                        .mask_toggle(),
+                                ),
+                        )
                 }),
         )
     }

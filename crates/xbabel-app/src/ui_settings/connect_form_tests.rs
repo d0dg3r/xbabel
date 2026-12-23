@@ -496,3 +496,82 @@ fn a_late_calendar_failure_says_nothing_on_another_form() {
 
     view.update(window, |view, _| assert_eq!(view.onboarding_status, None));
 }
+
+/// The five input rows a form can paint.
+const FIELD_ROWS: [(&str, &str); 5] = [
+    ("Name", "onb-field-Name"),
+    ("Url", "onb-field-Url"),
+    ("Username", "onb-field-Username"),
+    ("Secret", "onb-field-Secret"),
+    ("DeviceId", "onb-field-DeviceId"),
+];
+
+#[test]
+fn every_connect_form_paints_exactly_its_own_fields_and_colors_only_on_ics() {
+    use OnboardingProviderKind as Kind;
+    let all = ["Name", "Url", "Username", "Secret"];
+    let cases: [(Kind, &[&str]); 14] = [
+        (Kind::TeamsOrg, &["Name"]),
+        (Kind::TeamsPersonal, &["Name"]),
+        (Kind::GoogleWorkspace, &["Name", "Username", "Secret"]),
+        (Kind::AppleIcloud, &all),
+        (Kind::Nextcloud, &all),
+        (Kind::CustomCaldav, &all),
+        (Kind::Ics, &["Name", "Url"]),
+        (Kind::Slack, &["Name", "Secret"]),
+        (
+            Kind::Matrix,
+            &["Name", "Url", "Username", "Secret", "DeviceId"],
+        ),
+        (Kind::NextcloudTalk, &all),
+        (Kind::SipVoip, &all),
+        (Kind::Imap, &all),
+        (Kind::CardDav, &all),
+        (Kind::IpcPlugin, &["Name", "Url", "Username"]),
+    ];
+    let mut app = TestAppContext::single();
+    let (view, window) = shell(&mut app, hub());
+
+    for (kind, expected) in cases {
+        choose(&view, window, kind);
+
+        let painted: Vec<&str> = FIELD_ROWS
+            .into_iter()
+            .filter(|(_, selector)| drawn(window, selector))
+            .map(|(id, _)| id)
+            .collect();
+        assert_eq!(painted, expected, "{kind:?}");
+        assert_eq!(drawn(window, "onb-color"), kind == Kind::Ics, "{kind:?}");
+    }
+}
+
+#[test]
+fn the_slack_form_paints_the_token_label() {
+    let mut app = TestAppContext::single();
+    let (view, window) = shell(&mut app, hub());
+
+    choose(&view, window, OnboardingProviderKind::Slack);
+
+    assert!(drawn(window, "onb-label Slack user OAuth token"));
+}
+
+#[test]
+fn the_account_card_paints_the_reauthentication_label_of_its_provider() {
+    let mut app = TestAppContext::single();
+    let mut hub = hub();
+    hub.add_slack_account(
+        "Work Slack",
+        "T0EXAMPLE",
+        "Example",
+        "U0EXAMPLE",
+        "xoxp-example",
+        ContextKind::Work,
+    )
+    .expect("add");
+    let account_id = hub.config().accounts[0].id.clone();
+    hub.select_settings_account(account_id);
+
+    let (_view, window) = shell(&mut app, hub);
+
+    assert!(drawn(window, "reauth-label Slack User OAuth Token"));
+}

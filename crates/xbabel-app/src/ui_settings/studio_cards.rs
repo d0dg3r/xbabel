@@ -27,8 +27,11 @@ impl XbabelHubView {
                 }
                 OnboardingConnectFieldId::DeviceId => Input::new(&self.onboarding_inputs.device_id),
             };
+            let row = format!("onb-field-{:?}", field.id);
+            let label = format!("onb-label {}", field.label);
             field_rows.push(
                 v_flex()
+                    .debug_selector(move || row)
                     .gap_1()
                     .child(
                         div()
@@ -36,7 +39,8 @@ impl XbabelHubView {
                             .font_weight(FontWeight(f32::from(surface::settings_meta().weight)))
                             .text_size(px(f32::from(self.step_size(surface::ShellStep::Meta))))
                             .text_color(Self::settings_rgba(surface::settings_meta().color))
-                            .child(field.label.clone()),
+                            .child(field.label.clone())
+                            .debug_selector(move || label),
                     )
                     .child(input)
                     .into_any_element(),
@@ -142,13 +146,19 @@ impl XbabelHubView {
                             )),
                     )
                     .when(onboarding_form.show_connect_color, |row| {
-                        let swatches = h_flex().gap_2().items_center().child(
-                            div()
-                                .font_family(surface::settings_meta().family)
-                                .text_size(px(f32::from(self.step_size(surface::ShellStep::Meta))))
-                                .text_color(Self::settings_rgba(surface::settings_meta().color))
-                                .child(self.hub.settings_connect_color_label()),
-                        );
+                        let swatches = h_flex()
+                            .debug_selector(|| "onb-color".into())
+                            .gap_2()
+                            .items_center()
+                            .child(
+                                div()
+                                    .font_family(surface::settings_meta().family)
+                                    .text_size(px(f32::from(
+                                        self.step_size(surface::ShellStep::Meta),
+                                    )))
+                                    .text_color(Self::settings_rgba(surface::settings_meta().color))
+                                    .child(self.hub.settings_connect_color_label()),
+                            );
                         row.child(swatches.children(COLOR_SWATCHES.iter().enumerate().map(
                             |(idx, hex)| {
                                 let selected = self.onboarding_color == *hex;
