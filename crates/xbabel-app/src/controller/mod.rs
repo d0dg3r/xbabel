@@ -648,8 +648,6 @@ pub(crate) use call_transcript::fixture as call_transcript_fixture;
 pub use call_transcript::{CallTranscriptControl, TranscriptConsentView};
 pub use catalog_calendar::{AgendaRow, CalendarRightColumn, EditorForm, EventInspector};
 #[cfg(test)]
-pub use chats::CallNoiseOption;
-#[cfg(test)]
 pub use chats::CallSharedScreenStage;
 #[cfg_attr(not(test), allow(unused_imports))]
 pub use chats::MessagePlacement;
@@ -658,6 +656,8 @@ pub use chats::{
     ChatTriageTab, HistoryMark, InspectorQuickAction, composer_text_on_enter,
     format_reaction_emoji, insert_code_fence, is_image_filename, summarize_adaptive_card,
 };
+#[cfg(test)]
+pub use chats::{CallAudioDeviceOption, CallNoiseOption};
 pub use chats::{CallCameraOption, CallShareToolbarState};
 #[allow(unused_imports)]
 pub use chats::{MessageAction, MessageActionKind, StreamBar};

@@ -279,3 +279,35 @@ fn call_cockpit_slot_icon_maps_each_slot_to_schematic_dock_icon() {
         LucideIcon::DockRightBottom
     );
 }
+
+/// Where the dock of a stage begins, as the stage lays it out.
+fn dock_top(stage_top: f32, stage_height: f32) -> f32 {
+    stage_top + stage_height - 16. - 46.
+}
+
+#[test]
+fn a_call_menu_grows_with_the_stage_and_stays_inside_a_tall_one() {
+    let small = call_menu_max_height_px(140., 480., 46.);
+    let large = call_menu_max_height_px(140., 900., 46.);
+
+    assert_eq!(large - small, 420.);
+    assert!(dock_top(140., 480.) - small > 140., "{small}");
+}
+
+#[test]
+fn a_call_menu_in_a_compact_stage_ends_under_the_title_bar() {
+    let title_bar = f32::from(inset_workspace_geometry().topbar_height_px);
+    for stage_height in [0., 120., 202., 300.] {
+        let menu = call_menu_max_height_px(140., stage_height, 46.);
+        let space = dock_top(140., stage_height) - title_bar;
+        assert!(
+            menu >= 0. && menu <= space.max(0.),
+            "{stage_height}: {menu}"
+        );
+    }
+    let menu = call_menu_max_height_px(140., 202., 46.);
+    assert!(
+        menu > 202. - 16. - 46.,
+        "it borrows the space over the strip: {menu}"
+    );
+}

@@ -85,3 +85,32 @@ pub fn call_control_dock_surface() -> CallControlDockSurface {
         idle_opacity: 0.85,
     }
 }
+
+/// Between the lower edge of the stage and the control dock of the **Call**.
+pub const CALL_DOCK_INSET_PX: f32 = 16.;
+/// Between the control dock and an open menu.
+pub const CALL_DOCK_MENU_GAP_PX: f32 = 8.;
+/// What stays free above the tallest menu.
+const CALL_MENU_MARGIN_PX: f32 = 8.;
+/// A stage too short for a menu this tall lends it the space above the stage.
+const CALL_MENU_SHORT_STAGE_PX: f32 = 320.;
+
+/// The greatest height of a menu over the control dock of the **Call**. It stays inside the stage.
+/// Over a compact stage it may rise further, but never into the title bar: the workspace below
+/// that bar cuts off what stands out.
+pub fn call_menu_max_height_px(
+    stage_top_px: f32,
+    stage_height_px: f32,
+    dock_height_px: f32,
+) -> f32 {
+    let in_stage = stage_height_px
+        - CALL_DOCK_INSET_PX
+        - dock_height_px
+        - CALL_DOCK_MENU_GAP_PX
+        - CALL_MENU_MARGIN_PX;
+    let title_bar = f32::from(inset_workspace_geometry().topbar_height_px);
+    let under_title_bar = stage_top_px + in_stage - title_bar;
+    in_stage
+        .max(under_title_bar.min(CALL_MENU_SHORT_STAGE_PX))
+        .max(0.)
+}

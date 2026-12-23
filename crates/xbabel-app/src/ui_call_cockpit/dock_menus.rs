@@ -1,8 +1,9 @@
-//! The menus over the control dock of the **Call**: camera, microphone and speaker, share.
+//! The menus over the control dock of the **Call**: camera, microphone and speaker, share. A menu
+//! with more entries than fit scrolls (hub-upstream-ui-ports ticket 02).
 
 use std::rc::Rc;
 
-use gpui_kit::gpui::{App, RenderOnce};
+use gpui_kit::gpui::{App, Bounds, Pixels, RenderOnce};
 use xbabel_core::{DeviceChoice, ShareKind, SharePicker, ShareSource};
 
 use super::*;
@@ -15,20 +16,88 @@ pub(super) struct DockStack {
     pub(super) dock: AnyElement,
 }
 
+/// Where the last paint put the stage and how tall the dock was. All zero before the first paint.
+#[derive(Clone, Copy, Default, PartialEq)]
+struct DockRoom {
+    stage_top_px: f32,
+    stage_height_px: f32,
+    dock_height_px: f32,
+}
+
+/// An invisible child that notes the bounds of its parent.
+fn bounds_probe(
+    room: &Entity<DockRoom>,
+    note: impl Fn(&mut DockRoom, Bounds<Pixels>) + 'static,
+) -> impl IntoElement {
+    let room = room.clone();
+    canvas(
+        move |bounds, window, cx| {
+            let mut noted = *room.read(cx);
+            note(&mut noted, bounds);
+            if noted == *room.read(cx) {
+                return;
+            }
+            // A notify while the window draws is dropped, so it waits for the end.
+            window.defer(cx, move |_, cx| {
+                room.update(cx, |room, cx| {
+                    note(room, bounds);
+                    cx.notify();
+                });
+            });
+        },
+        |_, _, _, _| {},
+    )
+    .absolute()
+    .top_0()
+    .left_0()
+    .size_full()
+}
+
 impl RenderOnce for DockStack {
-    fn render(self, _: &mut Window, _: &mut App) -> impl IntoElement {
+    fn render(self, window: &mut Window, cx: &mut App) -> impl IntoElement {
+        let room = window.use_keyed_state("call-dock-room", cx, |_, _| DockRoom::default());
+        let DockRoom {
+            stage_top_px,
+            stage_height_px,
+            dock_height_px,
+        } = *room.read(cx);
+        let max_height =
+            surface::call_menu_max_height_px(stage_top_px, stage_height_px, dock_height_px);
         div()
-            .id("call-floating-control-dock-anchor")
             .absolute()
-            .bottom_4()
+            .top_0()
             .left_0()
-            .right_0()
-            .flex()
-            .flex_col()
-            .items_center()
-            .gap_2()
-            .children(self.menus)
-            .child(self.dock)
+            .size_full()
+            .child(bounds_probe(&room, |room, stage| {
+                room.stage_top_px = f32::from(stage.top());
+                room.stage_height_px = f32::from(stage.size.height);
+            }))
+            .child(
+                div()
+                    .id("call-floating-control-dock-anchor")
+                    .absolute()
+                    .bottom(px(surface::CALL_DOCK_INSET_PX))
+                    .left_0()
+                    .right_0()
+                    .flex()
+                    .flex_col()
+                    .items_center()
+                    .gap(px(surface::CALL_DOCK_MENU_GAP_PX))
+                    .children(
+                        self.menus
+                            .into_iter()
+                            .map(|menu| menu.flex_none().max_h(px(max_height)).overflow_y_scroll()),
+                    )
+                    .child(
+                        div()
+                            .relative()
+                            .flex_none()
+                            .child(bounds_probe(&room, |room, dock| {
+                                room.dock_height_px = f32::from(dock.size.height);
+                            }))
+                            .child(self.dock),
+                    ),
+            )
     }
 }
 
@@ -37,6 +106,7 @@ fn menu_frame(id: &'static str) -> Stateful<Div> {
     let calls_surface = surface::calls_obsidian_surface();
     v_flex()
         .id(id)
+        .debug_selector(move || id.into())
         .occlude()
         .rounded_md()
         .bg(surface_rgba(calls_surface.floating_dock_bg))
@@ -50,8 +120,11 @@ fn menu_row(
     label: impl Into<SharedString>,
     on_click: impl Fn(&mut Window, &mut App) + 'static,
 ) -> Stateful<Div> {
+    let id = id.into();
+    let selector = id.to_string();
     div()
         .id(id)
+        .debug_selector(move || selector)
         .px_2()
         .py_1()
         .rounded_sm()
@@ -318,5 +391,339 @@ impl XbabelHubView {
                 cx.notify();
             }),
         )
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use std::cell::RefCell;
+    use std::rc::Rc;
+
+    use gpui::{
+        AnyElement, Bounds, Context, InteractiveElement, IntoElement, Modifiers, ParentElement,
+        Pixels, Render, ScrollDelta, ScrollWheelEvent, Styled, TestAppContext, VisualTestContext,
+        Window, div, point, px, size,
+    };
+    use xbabel_core::{DeviceChoice, NoiseSuppression, ShareKind, SharePicker, ShareSource};
+
+    use super::{AudioMenu, DockStack, audio_menu, camera_menu, share_menu};
+    use crate::controller::{
+        CallAudioDeviceOption, CallAudioPopoverState, CallCameraOption, CallNoiseOption,
+        CallShareToolbarState,
+    };
+    use crate::surface;
+
+    const DOCK: &str = "test-dock";
+    const NOISE: &str = "test-noise";
+    const REFRESH: &str = "test-refresh";
+    const CAMERA_MENU: &str = "call-camera-picker-menu";
+    const AUDIO_MENU: &str = "call-audio-popover-menu";
+    const SHARE_MENU: &str = "call-share-picker-menu";
+
+    #[derive(Clone, Copy)]
+    enum Menu {
+        Cameras(usize),
+        Audio(usize),
+        Windows(usize),
+        Portal,
+    }
+
+    /// The media stage in the smallest **Hub** window: under the title bar, the header of the
+    /// **Call** and the cockpit toolbar.
+    struct Stage {
+        height: f32,
+        menu: Menu,
+        picked: Rc<RefCell<Vec<String>>>,
+    }
+
+    const STAGE_TOP: f32 = 140.;
+    /// The stage takes the height left.
+    const TALL: f32 = 480.;
+    /// Camera strip and room for the dock.
+    const COMPACT: f32 = 202.;
+
+    fn face() -> surface::TypeFace {
+        surface::shell_type_px(surface::ShellStep::Meta, 13)
+    }
+
+    fn marker(selector: &'static str, height: f32) -> AnyElement {
+        div()
+            .debug_selector(move || selector.into())
+            .w(px(60.))
+            .h(px(height))
+            .flex_none()
+            .into_any_element()
+    }
+
+    fn devices(kind: &str, count: usize) -> Vec<CallAudioDeviceOption> {
+        (0..count)
+            .map(|index| CallAudioDeviceOption {
+                choice: DeviceChoice::Device(format!("{kind}-{index}")),
+                label: format!("{kind} {index}"),
+                selected: index == 0,
+            })
+            .collect()
+    }
+
+    fn share_state(picker: SharePicker, windows: usize) -> CallShareToolbarState {
+        CallShareToolbarState {
+            sharing: false,
+            picker,
+            toggle_label: "share",
+            portal_screen_label: "screen",
+            portal_window_label: "window",
+            sources: (0..windows)
+                .map(|index| ShareSource {
+                    id: index as u64,
+                    kind: ShareKind::Window,
+                    title: format!("Window {index}"),
+                })
+                .collect(),
+            local_share_label: None,
+            computer_audio_disabled: true,
+        }
+    }
+
+    impl Render for Stage {
+        fn render(&mut self, _: &mut Window, _: &mut Context<Self>) -> impl IntoElement {
+            let pick = || {
+                let picked = Rc::clone(&self.picked);
+                move |choice: &DeviceChoice, _: &mut Window, _: &mut gpui::App| {
+                    picked.borrow_mut().push(format!("{choice:?}"));
+                }
+            };
+            let menu = match self.menu {
+                Menu::Cameras(count) => camera_menu(
+                    (0..count)
+                        .map(|index| CallCameraOption {
+                            choice: DeviceChoice::Device(format!("camera-{index}")),
+                            label: format!("Camera {index}"),
+                            selected: index == 0,
+                        })
+                        .collect(),
+                    face(),
+                    pick(),
+                ),
+                Menu::Audio(count) => audio_menu(
+                    AudioMenu {
+                        state: CallAudioPopoverState {
+                            button_label: "audio",
+                            noise_heading: "Noise",
+                            noise_options: [
+                                NoiseSuppression::default(),
+                                NoiseSuppression::default(),
+                                NoiseSuppression::default(),
+                            ]
+                            .map(|mode| CallNoiseOption {
+                                mode,
+                                label: "mode",
+                                selected: false,
+                            }),
+                            microphone_heading: "Microphone",
+                            inputs: devices("mic", count),
+                            speaker_heading: "Speaker",
+                            outputs: devices("speaker", count),
+                            refresh_label: "refresh",
+                        },
+                        heading_face: face(),
+                        row_face: face(),
+                        noise_pills: vec![marker(NOISE, 34.)],
+                        refresh: marker(REFRESH, 30.),
+                    },
+                    pick(),
+                    pick(),
+                ),
+                Menu::Windows(count) => share_menu(
+                    share_state(SharePicker::List, count),
+                    face(),
+                    |_, _, _| {},
+                    {
+                        let picked = Rc::clone(&self.picked);
+                        move |source, _, _| picked.borrow_mut().push(source.title.clone())
+                    },
+                ),
+                Menu::Portal => share_menu(
+                    share_state(SharePicker::Portal, 30),
+                    face(),
+                    {
+                        let picked = Rc::clone(&self.picked);
+                        move |kind, _, _| picked.borrow_mut().push(format!("{kind:?}"))
+                    },
+                    |_, _, _| {},
+                ),
+            };
+            div().size_full().child(
+                div()
+                    .absolute()
+                    .top(px(STAGE_TOP))
+                    .left_0()
+                    .w_full()
+                    .h(px(self.height))
+                    .child(DockStack {
+                        menus: vec![menu],
+                        dock: marker(DOCK, 46.),
+                    }),
+            )
+        }
+    }
+
+    type Picked = Rc<RefCell<Vec<String>>>;
+
+    fn on_stage(height: f32, menu: Menu, check: impl FnOnce(Picked, &mut VisualTestContext)) {
+        let mut app = TestAppContext::single();
+        app.update(gpui_kit::component::init);
+        let picked = Picked::default();
+        let noted = Rc::clone(&picked);
+        let (_, window) = app.add_window_view(|_, _| Stage {
+            height,
+            menu,
+            picked: noted,
+        });
+        let smallest = surface::min_window_size();
+        window.simulate_resize(size(
+            px(f32::from(smallest.width_px)),
+            px(f32::from(smallest.height_px)),
+        ));
+        window.run_until_parked();
+        check(picked, window);
+    }
+
+    fn bounds(window: &mut VisualTestContext, selector: &'static str) -> Bounds<Pixels> {
+        window.debug_bounds(selector).expect(selector)
+    }
+
+    /// The menu ends above the dock and starts under the title bar.
+    fn assert_inside(window: &mut VisualTestContext, menu: &'static str) {
+        let title_bar = px(f32::from(
+            surface::inset_workspace_geometry().topbar_height_px,
+        ));
+        let (menu, dock) = (bounds(window, menu), bounds(window, DOCK));
+        assert!(menu.top() >= title_bar, "{menu:?} covers the title bar");
+        assert!(menu.bottom() <= dock.top(), "{menu:?} covers {dock:?}");
+    }
+
+    fn shows(window: &mut VisualTestContext, menu: &'static str, row: &'static str) -> bool {
+        let (menu, row) = (bounds(window, menu), bounds(window, row));
+        menu.top() <= row.top() && row.bottom() <= menu.bottom()
+    }
+
+    fn scroll(window: &mut VisualTestContext, menu: &'static str, by: f32) {
+        let position = bounds(window, menu).center();
+        window.simulate_event(ScrollWheelEvent {
+            position,
+            delta: ScrollDelta::Pixels(point(px(0.), px(by))),
+            ..Default::default()
+        });
+        window.run_until_parked();
+    }
+
+    fn click(window: &mut VisualTestContext, row: &'static str) {
+        let at = bounds(window, row).center();
+        window.simulate_click(at, Modifiers::default());
+        window.run_until_parked();
+    }
+
+    #[test]
+    fn thirty_cameras_stay_inside_the_window_and_scroll_to_the_last_one() {
+        for height in [TALL, COMPACT] {
+            on_stage(height, Menu::Cameras(30), |picked, window| {
+                assert_inside(window, CAMERA_MENU);
+                assert!(shows(window, CAMERA_MENU, "call-camera-option-0"));
+                assert!(!shows(window, CAMERA_MENU, "call-camera-option-29"));
+
+                scroll(window, CAMERA_MENU, -5000.);
+                assert!(shows(window, CAMERA_MENU, "call-camera-option-29"));
+                click(window, "call-camera-option-29");
+                assert_eq!(*picked.borrow(), [r#"Device("camera-29")"#]);
+            });
+        }
+    }
+
+    #[test]
+    fn thirty_microphones_and_speakers_scroll_and_the_noise_options_stay_reachable() {
+        for height in [TALL, COMPACT] {
+            on_stage(height, Menu::Audio(30), |picked, window| {
+                assert_inside(window, AUDIO_MENU);
+                assert!(shows(window, AUDIO_MENU, NOISE));
+
+                scroll(window, AUDIO_MENU, -5000.);
+                assert!(shows(window, AUDIO_MENU, "call-audio-output-option-29"));
+                assert!(shows(window, AUDIO_MENU, REFRESH));
+                click(window, "call-audio-output-option-29");
+                assert_eq!(*picked.borrow(), [r#"Device("speaker-29")"#]);
+
+                scroll(window, AUDIO_MENU, 5000.);
+                assert!(shows(window, AUDIO_MENU, NOISE));
+            });
+        }
+    }
+
+    #[test]
+    fn thirty_windows_scroll_in_the_share_menu() {
+        for height in [TALL, COMPACT] {
+            on_stage(height, Menu::Windows(30), |picked, window| {
+                assert_inside(window, SHARE_MENU);
+                scroll(window, SHARE_MENU, -5000.);
+                assert!(shows(window, SHARE_MENU, "call-share-source-29"));
+                click(window, "call-share-source-29");
+                assert_eq!(*picked.borrow(), ["Window 29"]);
+            });
+        }
+    }
+
+    #[test]
+    fn the_portal_menu_keeps_its_two_rows() {
+        for height in [TALL, COMPACT] {
+            on_stage(height, Menu::Portal, |picked, window| {
+                assert_inside(window, SHARE_MENU);
+                assert!(window.debug_bounds("call-share-source-0").is_none());
+                for row in ["call-share-portal-screen", "call-share-portal-window"] {
+                    assert!(shows(window, SHARE_MENU, row));
+                    click(window, row);
+                }
+                assert_eq!(*picked.borrow(), ["Screen", "Window"]);
+            });
+        }
+    }
+
+    /// Nothing below the last entry but the padding and the border: the menu is as tall as its
+    /// entries, and the wheel does not move them.
+    #[test]
+    fn a_menu_with_few_entries_is_as_tall_as_its_entries() {
+        for (height, menu, frame, first, last, pad) in [
+            (
+                TALL,
+                Menu::Cameras(2),
+                CAMERA_MENU,
+                "call-camera-option-0",
+                "call-camera-option-1",
+                9.,
+            ),
+            (
+                COMPACT,
+                Menu::Cameras(2),
+                CAMERA_MENU,
+                "call-camera-option-0",
+                "call-camera-option-1",
+                9.,
+            ),
+            (
+                TALL,
+                Menu::Windows(2),
+                SHARE_MENU,
+                "call-share-source-0",
+                "call-share-source-1",
+                9.,
+            ),
+            (TALL, Menu::Audio(1), AUDIO_MENU, NOISE, REFRESH, 13.),
+        ] {
+            on_stage(height, menu, |_, window| {
+                let end = bounds(window, last).bottom() + px(pad);
+                assert_eq!(bounds(window, frame).bottom(), end, "{frame}");
+                let before = bounds(window, first);
+                scroll(window, frame, -5000.);
+                assert_eq!(bounds(window, first), before, "{frame}");
+            });
+        }
     }
 }
