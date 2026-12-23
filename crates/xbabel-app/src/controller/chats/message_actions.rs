@@ -2,8 +2,9 @@
 //! reply, edit, delete with undo, reactions, and older messages (chat-actions-in-the-hub).
 
 use super::*;
+use xbabel_core::MessageActionSupport;
 
-/// The Teams reaction keys the **Hub** offers, with the glyph it draws.
+/// The reaction keys the **Hub** offers, with the glyph it draws.
 pub const OFFERED_REACTIONS: [(&str, &str); 3] = [("like", "👍"), ("heart", "❤️"), ("laugh", "😂")];
 
 /// How many characters of a message a reply quotes.
@@ -21,7 +22,7 @@ pub enum MessageActionKind {
     Reply,
     Edit,
     Delete,
-    /// A Teams reaction key from `OFFERED_REACTIONS`.
+    /// A reaction key from `OFFERED_REACTIONS`.
     React(&'static str),
 }
 
@@ -30,6 +31,8 @@ pub enum MessageActionKind {
 pub struct MessageAction {
     pub kind: MessageActionKind,
     pub label: String,
+    /// The first click only asks: the second click of a double click must not answer.
+    pub asks_first: bool,
 }
 
 /// What the next Enter in the composer does.
@@ -69,6 +72,8 @@ pub(crate) struct MessageActionsState {
     /// The text of the edit that just saved, for the composer to clear.
     saved: Option<String>,
     deleted: Option<(String, String)>,
+    /// The delete that waits for its second click: **Conversation** and message.
+    asking_delete: Option<(String, String)>,
 }
 
 /// A bar above the composer or the stream: its line and its button.
@@ -104,18 +109,20 @@ impl HubController {
             .find(|line| line.id == message_id)
     }
 
-    /// Whether the open target's **Account** is a Teams one, whose **Provider** has these actions.
-    fn open_target_is_teams(&self, target_id: &str) -> bool {
+    /// What the **Provider** of the open target offers on a message.
+    fn open_message_action_support(&self, target_id: &str) -> MessageActionSupport {
         let Ok(account_id) = self.open_target_account_id(target_id) else {
-            return false;
+            return MessageActionSupport::default();
         };
-        self.config.accounts.iter().any(|account| {
-            account.id == account_id
-                && matches!(
-                    account.provider,
-                    ProviderKind::TeamsOrg | ProviderKind::TeamsPersonal
-                )
-        })
+        self.message_action_support_of(&account_id)
+    }
+
+    fn message_action_support_of(&self, account_id: &AccountId) -> MessageActionSupport {
+        self.chat_providers
+            .iter()
+            .find(|provider| provider.account_id() == account_id)
+            .map(|provider| provider.message_action_support())
+            .unwrap_or_default()
     }
 
     fn english(&self) -> bool {
@@ -129,6 +136,7 @@ impl HubController {
         };
         let pick = (conversation_id, message_id.to_owned());
         let state = &mut self.message_actions;
+        state.asking_delete = None;
         state.selected = if state.selected.as_ref() == Some(&pick) {
             None
         } else {
@@ -143,6 +151,34 @@ impl HubController {
             .then_some(message_id.as_str())
     }
 
+    /// Whether `message_id` of `conversation_id` waits for the second «Löschen».
+    fn asks_before_deleting(&self, conversation_id: &str, message_id: &str) -> bool {
+        self.message_actions
+            .asking_delete
+            .as_ref()
+            .is_some_and(|(c, m)| c == conversation_id && m == message_id)
+    }
+
+    /// Drop the delete question.
+    pub(in crate::controller) fn drop_delete_question(&mut self) {
+        self.message_actions.asking_delete = None;
+    }
+
+    /// Drop the delete question once its message is not on the open stream any more: the
+    /// **Conversation** was left, or a refresh took the line or gave it another id.
+    pub(in crate::controller) fn drop_stale_delete_question(&mut self) {
+        let Some((conversation_id, message_id)) = &self.message_actions.asking_delete else {
+            return;
+        };
+        let shown = self.open_thread.as_ref().is_some_and(|open| {
+            &open.conversation_id == conversation_id
+                && open.lines.iter().any(|line| &line.id == message_id)
+        });
+        if !shown {
+            self.drop_delete_question();
+        }
+    }
+
     /// The actions on one message of the open stream, in the **InterfaceLanguage**.
     pub fn open_message_actions(&self, message_id: &str) -> Vec<MessageAction> {
         let Some(conversation_id) = self.open_conversation_id() else {
@@ -151,28 +187,54 @@ impl HubController {
         let Some(line) = self.open_line(message_id) else {
             return Vec::new();
         };
-        if line.deleted || !self.open_target_is_teams(&conversation_id) {
+        // Every action names the message to the service, which does not know a local id.
+        if line.deleted || pending_messages::has_local_line_id(message_id) {
             return Vec::new();
         }
+        let support = self.open_message_action_support(&conversation_id);
         let english = self.english();
-        let mut actions = vec![MessageAction {
-            kind: MessageActionKind::Reply,
-            label: if english { "Reply" } else { "Antworten" }.into(),
-        }];
-        if line.from_self {
-            actions.push(MessageAction {
-                kind: MessageActionKind::Edit,
-                label: if english { "Edit" } else { "Bearbeiten" }.into(),
-            });
-            actions.push(MessageAction {
-                kind: MessageActionKind::Delete,
-                label: if english { "Delete" } else { "Löschen" }.into(),
-            });
+        // The one place that decides what a message offers.
+        let mut actions = Vec::new();
+        let mut offer = |offered: bool, kind, english_label: &str, german_label: &str| {
+            if offered {
+                let label = if english { english_label } else { german_label };
+                actions.push(MessageAction {
+                    kind,
+                    label: label.into(),
+                    asks_first: false,
+                });
+            }
+        };
+        offer(
+            support.reply,
+            MessageActionKind::Reply,
+            "Reply",
+            "Antworten",
+        );
+        offer(
+            support.edit && line.from_self && !line.edit_locked,
+            MessageActionKind::Edit,
+            "Edit",
+            "Bearbeiten",
+        );
+        let asking = self.asks_before_deleting(&conversation_id, message_id);
+        offer(
+            support.delete && line.from_self && !line.delete_locked,
+            MessageActionKind::Delete,
+            if asking { "Really delete?" } else { "Delete" },
+            if asking {
+                "Wirklich löschen?"
+            } else {
+                "Löschen"
+            },
+        );
+        for (key, glyph) in OFFERED_REACTIONS {
+            offer(support.react, MessageActionKind::React(key), glyph, glyph);
         }
-        actions.extend(OFFERED_REACTIONS.iter().map(|(key, glyph)| MessageAction {
-            kind: MessageActionKind::React(key),
-            label: (*glyph).into(),
-        }));
+        // A delete that cannot be taken back asks first.
+        for action in &mut actions {
+            action.asks_first = action.kind == MessageActionKind::Delete && !support.undo_delete;
+        }
         actions
     }
 
@@ -195,6 +257,8 @@ impl HubController {
         {
             return Ok(None);
         }
+        // Every action answers an open delete question: only the second «Löschen» confirms.
+        let asked = self.message_actions.asking_delete.take();
         match kind {
             MessageActionKind::Reply => {
                 let author = if line.from_self {
@@ -220,6 +284,14 @@ impl HubController {
                 Ok(Some(line.body))
             }
             MessageActionKind::Delete => {
+                let pick = (conversation_id.clone(), message_id.to_owned());
+                let restores = self
+                    .open_message_action_support(&conversation_id)
+                    .undo_delete;
+                if !restores && asked.as_ref() != Some(&pick) {
+                    self.message_actions.asking_delete = Some(pick);
+                    return Ok(None);
+                }
                 self.soft_delete_open_message(&conversation_id, message_id)?;
                 self.message_actions.selected = None;
                 Ok(None)
@@ -436,8 +508,18 @@ impl HubController {
         self.undo_delete_open_message(&conversation_id, &message_id)
     }
 
-    /// A delete went through: offer to take it back.
-    pub(super) fn note_deleted(&mut self, conversation_id: &str, message_id: &str) {
+    /// A delete went through. Where the **Provider** can take it back, offer that; where it
+    /// cannot, the message is gone and its line leaves at once.
+    pub(super) fn note_deleted(
+        &mut self,
+        account_id: &AccountId,
+        conversation_id: &str,
+        message_id: &str,
+    ) {
+        if !self.message_action_support_of(account_id).undo_delete {
+            self.drop_held_line(account_id, conversation_id, message_id);
+            return;
+        }
         self.message_actions.deleted = Some((conversation_id.to_string(), message_id.to_string()));
     }
 
@@ -454,13 +536,14 @@ impl HubController {
 
     /// Show a failed stream action on the chat status line.
     pub fn note_chat_action_error(&mut self, err: &ProviderError) {
-        self.chat_error = Some(self.settings_shown_message(&err.message));
+        self.chat_error = Some(err.message.clone());
     }
 
-    /// «Ältere Nachrichten laden» on a Teams stream; `None` elsewhere.
+    /// «Ältere Nachrichten laden» where the **Provider** offers it; `None` elsewhere.
     pub fn older_messages_label(&self) -> Option<&'static str> {
         let conversation_id = self.open_conversation_id()?;
-        self.open_target_is_teams(&conversation_id).then(|| {
+        let support = self.open_message_action_support(&conversation_id);
+        support.older_messages.then(|| {
             if self.english() {
                 "Load older messages"
             } else {

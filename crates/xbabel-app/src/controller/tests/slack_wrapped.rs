@@ -1,6 +1,7 @@
 //! A live Slack **Account** runs behind the blocking-Provider worker on every attach path
 //! (ADR-0038).
 
+use super::slack_ticks::tick_until;
 use super::*;
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
@@ -60,21 +61,6 @@ fn mock_payload(path: &str) -> &'static str {
         r#"{"ok":true}"#
     } else {
         r#"{"ok":false,"error":"unknown_method"}"#
-    }
-}
-
-fn tick_until(hub: &mut HubController, what: &str, done: impl Fn(&HubController) -> bool) {
-    let deadline = Instant::now() + Duration::from_secs(8);
-    loop {
-        hub.take_slack_boot_probes();
-        hub.refresh_stream(12);
-        hub.poll_chat_actions();
-        hub.poll_open_history();
-        if done(hub) {
-            return;
-        }
-        assert!(Instant::now() < deadline, "{what}");
-        std::thread::sleep(Duration::from_millis(10));
     }
 }
 

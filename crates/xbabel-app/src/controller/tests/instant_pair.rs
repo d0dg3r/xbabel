@@ -6,9 +6,9 @@ use std::cell::RefCell;
 use std::collections::VecDeque;
 use xbabel_core::{
     AccountId, ArchiveWalk, ArchiveWalkReach, ChannelSummary, ChatAction, ChatActionTicket,
-    ChatLine, ChatProvider, ConversationSummary, DirectoryPerson, FinishedChatAction, Participant,
-    PresenceStatus, ProviderError, ProviderPhotoFetcher, ProviderPhotoKind, ReadReceipt,
-    SessionHealth, TypingHint,
+    ChatLine, ChatProvider, ConversationSummary, DirectoryPerson, FinishedChatAction,
+    MessageActionSupport, Participant, PresenceStatus, ProviderError, ProviderPhotoFetcher,
+    ProviderPhotoKind, ReadReceipt, SessionHealth, TypingHint,
 };
 
 type Load = (String, Result<Vec<ChatLine>, ProviderError>);
@@ -144,6 +144,10 @@ impl ChatProvider for InstantPair {
 
     fn send_text(&mut self, conversation_id: &str, text: &str) -> Result<(), ProviderError> {
         self.inner.send_text(conversation_id, text)
+    }
+
+    fn message_action_support(&self) -> MessageActionSupport {
+        self.inner.message_action_support()
     }
 
     fn begin_chat_action(&mut self, action: ChatAction) -> Option<ChatActionTicket> {

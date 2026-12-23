@@ -3,6 +3,7 @@
 //! labels and the work come from the **Hub** (chat-actions-in-the-hub).
 
 use super::*;
+use crate::controller::{MessageAction, MessageActionKind};
 
 /// A small text button of the stream.
 fn stream_link(id: SharedString, label: impl Into<SharedString>) -> Stateful<Div> {
@@ -16,6 +17,31 @@ fn stream_link(id: SharedString, label: impl Into<SharedString>) -> Stateful<Div
         .cursor_pointer()
         .hover(|style| style.bg(surface_rgba(surface::ObsidianElevation::Hover.color())))
         .child(label.into())
+}
+
+/// One action of the bar under a message, with the **Hub**'s label. A click on «Löschen» stays
+/// here: the message row around the bar would drop the selection, and the question with it.
+/// An action that asks first ignores the later clicks of a double click: they would answer a
+/// question nobody has read.
+fn action_link(
+    id: SharedString,
+    action: MessageAction,
+    on_click: impl Fn(&ClickEvent, &mut Window, &mut App) + 'static,
+) -> Stateful<Div> {
+    let painted = format!("chat-action {}", action.label);
+    let stays = action.kind == MessageActionKind::Delete;
+    let asks_first = action.asks_first;
+    stream_link(id, action.label)
+        .debug_selector(move || painted)
+        .on_click(move |click, window, cx| {
+            if stays {
+                cx.stop_propagation();
+            }
+            if asks_first && click.click_count() > 1 {
+                return;
+            }
+            on_click(click, window, cx);
+        })
 }
 
 /// A bar with one line and one button.
@@ -61,20 +87,20 @@ impl XbabelHubView {
         let links = actions.into_iter().enumerate().map(|(index, action)| {
             let message_id = message_id.to_owned();
             let kind = action.kind;
-            stream_link(
+            action_link(
                 SharedString::from(format!("chat-action-{message_id}-{index}")),
-                action.label,
+                action,
+                cx.listener(move |this, _, window, cx| {
+                    match this.hub.run_open_message_action(&message_id, kind) {
+                        Ok(Some(text)) => this
+                            .chat_draft
+                            .update(cx, |input, cx| input.set_value(text, window, cx)),
+                        Ok(None) => {}
+                        Err(err) => this.hub.note_chat_action_error(&err),
+                    }
+                    cx.notify();
+                }),
             )
-            .on_click(cx.listener(move |this, _, window, cx| {
-                match this.hub.run_open_message_action(&message_id, kind) {
-                    Ok(Some(text)) => this
-                        .chat_draft
-                        .update(cx, |input, cx| input.set_value(text, window, cx)),
-                    Ok(None) => {}
-                    Err(err) => this.hub.note_chat_action_error(&err),
-                }
-                cx.notify();
-            }))
         });
         Some(
             h_flex()
@@ -169,5 +195,121 @@ impl XbabelHubView {
     pub(super) fn select_stream_message(&mut self, message_id: &str, cx: &mut Context<Self>) {
         self.hub.select_open_message(message_id);
         cx.notify();
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use std::cell::Cell;
+    use std::rc::Rc;
+
+    use super::action_link;
+    use crate::controller::{MessageAction, MessageActionKind};
+    use gpui::{
+        Context, InteractiveElement, IntoElement, MouseButton, MouseDownEvent, MouseUpEvent,
+        ParentElement, Render, StatefulInteractiveElement, Styled, TestAppContext,
+        VisualTestContext, Window, div, point, px,
+    };
+
+    /// A selectable message row holding one action of the bar.
+    struct Row {
+        action: MessageAction,
+        ran: Rc<Cell<usize>>,
+        selected: Rc<Cell<usize>>,
+    }
+
+    impl Render for Row {
+        fn render(&mut self, _: &mut Window, _: &mut Context<Self>) -> impl IntoElement {
+            let ran = Rc::clone(&self.ran);
+            let selected = Rc::clone(&self.selected);
+            div()
+                .id("row")
+                .w(px(600.))
+                .h(px(100.))
+                .on_click(move |_, _, _| selected.set(selected.get() + 1))
+                .child(action_link(
+                    "action".into(),
+                    self.action.clone(),
+                    move |_, _, _| ran.set(ran.get() + 1),
+                ))
+        }
+    }
+
+    /// Click the one action of kind `kind` and label `label`: how often it ran and how often
+    /// the row around it was selected.
+    fn click(kind: MessageActionKind, label: &str) -> (usize, usize) {
+        clicks_on(kind, label, false, 1)
+    }
+
+    /// The same with `clicks` mouse-ups, counted up as a double click is, on an action that
+    /// asks first or not.
+    fn clicks_on(
+        kind: MessageActionKind,
+        label: &str,
+        asks_first: bool,
+        clicks: usize,
+    ) -> (usize, usize) {
+        let mut app = TestAppContext::single();
+        app.update(gpui_kit::component::init);
+        let ran = Rc::new(Cell::new(0));
+        let selected = Rc::new(Cell::new(0));
+        let view = Row {
+            action: MessageAction {
+                kind,
+                label: label.into(),
+                asks_first,
+            },
+            ran: Rc::clone(&ran),
+            selected: Rc::clone(&selected),
+        };
+        let (_, window): (_, &mut VisualTestContext) = app.add_window_view(|_, _| view);
+        window.run_until_parked();
+        let painted: &'static str = Box::leak(format!("chat-action {label}").into_boxed_str());
+        assert!(window.debug_bounds(painted).is_some(), "label painted");
+        let position = point(px(8.), px(8.));
+        for click_count in 1..=clicks {
+            window.simulate_event(MouseDownEvent {
+                position,
+                button: MouseButton::Left,
+                click_count,
+                ..Default::default()
+            });
+            window.simulate_event(MouseUpEvent {
+                position,
+                button: MouseButton::Left,
+                click_count,
+                ..Default::default()
+            });
+        }
+        (ran.get(), selected.get())
+    }
+
+    #[test]
+    fn the_delete_question_is_painted_and_its_click_leaves_the_selection_alone() {
+        assert_eq!(
+            click(MessageActionKind::Delete, "Wirklich löschen?"),
+            (1, 0)
+        );
+    }
+
+    #[test]
+    fn a_double_click_on_a_delete_that_asks_only_asks() {
+        assert_eq!(
+            clicks_on(MessageActionKind::Delete, "Löschen", true, 2),
+            (1, 0)
+        );
+    }
+
+    #[test]
+    fn a_delete_that_does_not_ask_runs_on_each_click_as_before() {
+        assert_eq!(
+            clicks_on(MessageActionKind::Delete, "Delete", false, 2),
+            (2, 0)
+        );
+    }
+
+    #[test]
+    fn another_action_still_reaches_the_message_row_as_before() {
+        assert_eq!(click(MessageActionKind::React("like"), "👍"), (1, 1));
     }
 }

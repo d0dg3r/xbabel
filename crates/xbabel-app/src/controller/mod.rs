@@ -967,6 +967,9 @@ impl HubController {
         if section != HubSection::Settings {
             self.stop_device_check();
         }
+        if self.section != section {
+            self.drop_delete_question();
+        }
         self.section = section;
         self.stream.set_icon(section);
         self.publish_active_icon_open();

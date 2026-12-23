@@ -167,6 +167,8 @@ pub fn parse_messages(value: &serde_json::Value) -> Vec<ChatLine> {
             body: row["body"].as_str().unwrap_or_default().to_string(),
             parts: Vec::new(),
             edited: false,
+            edit_locked: false,
+            delete_locked: false,
             deleted: false,
             from_self: false,
             sender_id: None,

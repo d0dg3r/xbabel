@@ -1312,8 +1312,14 @@ pub struct ChatLine {
     /// The links the **Provider** read beside the body. A bare address is not listed here.
     pub links: Vec<MessageLink>,
     pub parts: Vec<MessagePart>,
-    /// True when Teams recorded an edit (`edittime`).
+    /// True when the service says the message was edited.
     pub edited: bool,
+    /// True when saving `body` as plain text would lose something the message holds, such as a
+    /// mention: the **Hub** then offers no edit. Set by the **Provider**.
+    pub edit_locked: bool,
+    /// True for an entry the service wrote in the user's name, such as a join notice: the
+    /// **Hub** then offers no delete. Set by the **Provider**.
+    pub delete_locked: bool,
     /// True when the message is soft-deleted (`deletetime`).
     pub deleted: bool,
     /// True when the signed-in user wrote the message.
@@ -1335,6 +1341,8 @@ impl ChatLine {
             links: Vec::new(),
             parts: Vec::new(),
             edited: false,
+            edit_locked: false,
+            delete_locked: false,
             deleted: false,
             from_self: false,
             sender_id: None,

@@ -1,6 +1,8 @@
 //! Capability contracts implemented by built-in providers and IPC plugin bridges.
 
-use crate::chat_action::{ChatAction, ChatActionTicket, FinishedChatAction, ResultWaker};
+use crate::chat_action::{
+    ChatAction, ChatActionTicket, FinishedChatAction, MessageActionSupport, ResultWaker,
+};
 use crate::domain::{
     AccountId, CallCommand, CallEvent, CallMediaSurface, CallStartMedia, CallState, ChannelSummary,
     ChatLine, ConversationSummary, DirectoryPerson, IncomingCallOffer, Participant, PresenceStatus,
@@ -280,6 +282,12 @@ pub trait ChatProvider {
         None
     }
 
+    /// The message actions the **Hub** may offer on this **Provider**'s messages. The same for
+    /// its whole life; which of them one message gets is the **Hub**'s decision.
+    fn message_action_support(&self) -> MessageActionSupport {
+        MessageActionSupport::default()
+    }
+
     /// Every chat action that finished since the last take, each with its ticket. Never waits.
     fn take_finished_chat_actions(&mut self) -> Vec<FinishedChatAction> {
         Vec::new()
@@ -436,7 +444,8 @@ pub trait ChatProvider {
         Err(ProviderError::unsupported("edit_message"))
     }
 
-    /// Soft-delete a message. Defaults to Unsupported.
+    /// Delete a message. Whether it can be restored is `MessageActionSupport::undo_delete`.
+    /// Defaults to Unsupported.
     fn soft_delete_message(
         &mut self,
         _conversation_id: &str,

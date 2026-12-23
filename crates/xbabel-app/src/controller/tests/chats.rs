@@ -619,6 +619,8 @@ fn choosing_an_unread_row_opens_chats_on_that_conversation() {
             body: "latest page".into(),
             parts: Vec::new(),
             edited: false,
+            edit_locked: false,
+            delete_locked: false,
             deleted: false,
             from_self: false,
             sender_id: None,

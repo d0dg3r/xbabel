@@ -328,6 +328,8 @@ fn matrix_list_refresh_does_not_start_slack_style_conversation_enrichment() {
             body: "history line".into(),
             parts: Vec::new(),
             edited: false,
+            edit_locked: false,
+            delete_locked: false,
             deleted: false,
             from_self: false,
             sender_id: None,

@@ -449,6 +449,8 @@ fn hub_exposes_a_code_block_without_a_language_on_an_open_channel() {
                     language: None,
                 }],
                 edited: false,
+                edit_locked: false,
+                delete_locked: false,
                 deleted: false,
                 from_self: true,
                 sender_id: None,

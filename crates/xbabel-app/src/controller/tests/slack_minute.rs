@@ -256,6 +256,8 @@ fn an_open_slack_conversation_does_not_offer_load_older_messages() {
             body: "hello from slack".into(),
             parts: Vec::new(),
             edited: false,
+            edit_locked: false,
+            delete_locked: false,
             deleted: false,
             from_self: false,
             sender_id: None,
@@ -276,6 +278,10 @@ struct TeamsOpenChat {
 }
 
 impl ChatProvider for TeamsOpenChat {
+    fn message_action_support(&self) -> xbabel_core::MessageActionSupport {
+        xbabel_core::MessageActionSupport::ALL
+    }
+
     fn account_id(&self) -> &AccountId {
         &self.account_id
     }
@@ -307,6 +313,8 @@ impl ChatProvider for TeamsOpenChat {
             body: "Ship the hub".into(),
             parts: Vec::new(),
             edited: false,
+            edit_locked: false,
+            delete_locked: false,
             deleted: false,
             from_self: false,
             sender_id: None,

@@ -387,7 +387,7 @@ impl HubController {
             {
                 self.finish_edit(&target_id, &message_id, &text, false);
             }
-            self.chat_error = Some(self.settings_shown_message(&err.message));
+            self.chat_error = Some(err.message.clone());
             return Err(err);
         }
         self.chat_error = None;
@@ -402,7 +402,9 @@ impl HubController {
                     MessageChange::Edited(text) => {
                         self.finish_edit(&target_id, &message_id, &text, true);
                     }
-                    MessageChange::Deleted => self.note_deleted(&target_id, &message_id),
+                    MessageChange::Deleted => {
+                        self.note_deleted(&account_id, &target_id, &message_id);
+                    }
                     MessageChange::Restored => self.note_restored(&target_id, &message_id),
                     MessageChange::Reacted => {}
                 }

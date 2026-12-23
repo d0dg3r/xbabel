@@ -1,8 +1,10 @@
 //! Slack chat **Provider** (ADR-0011): fake for Hub tests + live Web API over `reqwest`.
 
+mod edit;
 mod inbox_enrichment;
 mod latest_page;
 mod markup;
+mod reactions;
 
 use base64::Engine as _;
 use base64::engine::general_purpose::URL_SAFE_NO_PAD;
@@ -16,7 +18,7 @@ use std::time::Duration;
 use url::Url;
 use xbabel_core::{
     AccountId, ChatLine, ChatProvider, ContextKind, ConversationKind, ConversationSummary,
-    ProviderError, SessionHealth,
+    MessageActionSupport, ProviderError, SessionHealth,
 };
 
 /// Stable latest-line placeholder for a Slack file without text. The Hub localises it.
@@ -27,7 +29,7 @@ pub const SLACK_USER_SCOPES: &str = concat!(
     "groups:read,groups:history,groups:write,",
     "im:read,im:history,im:write,",
     "mpim:read,mpim:history,mpim:write,",
-    "chat:write,users:read"
+    "chat:write,users:read,reactions:write"
 );
 
 /// OAuth v2 PKCE session for Slack Desktop loopback (ADR-0011).
@@ -869,6 +871,15 @@ impl ChatProvider for SlackHttpChatProvider {
             username: Option<String>,
             #[serde(default)]
             files: Vec<serde_json::Value>,
+            #[serde(default)]
+            reactions: Vec<reactions::WireReaction>,
+            /// Who edited it and when; only an edited message has one.
+            #[serde(default)]
+            edited: Option<serde::de::IgnoredAny>,
+            #[serde(default)]
+            blocks: Vec<edit::WireBlock>,
+            #[serde(default)]
+            subtype: Option<String>,
         }
         let hist: HistResp = self.get_json(
             "conversations.history",
@@ -903,7 +914,21 @@ impl ChatProvider for SlackHttpChatProvider {
             .messages
             .into_iter()
             .rev()
+            // What is left of a deleted message that has replies.
+            .filter(|m| m.subtype.as_deref() != Some("tombstone"))
             .map(|m| {
+                // Words a user typed or sent with a file, not a notice Slack wrote for them.
+                let delete_locked = !matches!(
+                    m.subtype.as_deref(),
+                    None | Some("file_share" | "thread_broadcast" | "me_message")
+                );
+                // A message without words (a file alone) has nothing an edit could start from.
+                // With a file or any subtype, Slack's rules are unclear: no edit.
+                let edit_locked = m.text.is_empty()
+                    || !m.files.is_empty()
+                    || m.subtype.is_some()
+                    || edit::loses_as_plain_text(&m.text)
+                    || edit::loses_blocks(&m.blocks);
                 let text = if m.text.is_empty() && !m.files.is_empty() {
                     SLACK_FILE_LATEST_LINE.to_string()
                 } else {
@@ -932,8 +957,14 @@ impl ChatProvider for SlackHttpChatProvider {
                     id: m.ts,
                     body: split.text,
                     links,
-                    parts: split.code_blocks,
-                    edited: false,
+                    parts: {
+                        let mut parts = split.code_blocks;
+                        parts.extend(reactions::reaction_parts(m.reactions));
+                        parts
+                    },
+                    edited: m.edited.is_some(),
+                    edit_locked,
+                    delete_locked,
                     deleted: false,
                     from_self,
                     sender_id: m.user,
@@ -947,7 +978,7 @@ impl ChatProvider for SlackHttpChatProvider {
     fn send_text(&mut self, conversation_id: &str, text: &str) -> Result<(), ProviderError> {
         let posted: SlackOk = self.post_form(
             "chat.postMessage",
-            &[("channel", conversation_id), ("text", text)],
+            &[("channel", conversation_id), ("text", &edit::escape(text))],
         )?;
         if !posted.ok {
             return Err(ProviderError::new(
@@ -972,6 +1003,41 @@ impl ChatProvider for SlackHttpChatProvider {
             ));
         }
         Ok(())
+    }
+
+    fn message_action_support(&self) -> MessageActionSupport {
+        MessageActionSupport {
+            edit: true,
+            delete: true,
+            react: true,
+            ..MessageActionSupport::default()
+        }
+    }
+
+    fn edit_message(
+        &mut self,
+        conversation_id: &str,
+        message_id: &str,
+        text: &str,
+    ) -> Result<(), ProviderError> {
+        self.post_update(conversation_id, message_id, text)
+    }
+
+    fn soft_delete_message(
+        &mut self,
+        conversation_id: &str,
+        message_id: &str,
+    ) -> Result<(), ProviderError> {
+        self.post_delete(conversation_id, message_id)
+    }
+
+    fn add_reaction(
+        &mut self,
+        conversation_id: &str,
+        message_id: &str,
+        reaction: &str,
+    ) -> Result<(), ProviderError> {
+        self.post_reaction(conversation_id, message_id, reaction)
     }
 
     fn begin_background_inbox_refresh(&self) -> bool {

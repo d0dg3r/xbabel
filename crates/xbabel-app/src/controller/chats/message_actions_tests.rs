@@ -3,7 +3,9 @@ use std::rc::Rc;
 
 use super::*;
 use crate::controller::tests::instant_pair::InstantPair;
-use xbabel_core::{ChatProvider, ContextKind, ConversationKind, ConversationSummary};
+use xbabel_core::{
+    ChatProvider, ContextKind, ConversationKind, ConversationSummary, MessageActionSupport,
+};
 use xbabel_store::{AccountConfig, HubConfig, SqliteHubStore};
 
 const ADA: &str = "19:ada_me@unq.gbl.spaces";
@@ -16,11 +18,16 @@ struct ActingChat {
     log: Log,
     /// The first page (read on open) has nothing older; a later page does.
     older_asked: std::cell::Cell<bool>,
+    /// What the real **Provider** of the **Account**'s kind declares.
+    support: MessageActionSupport,
 }
 
 impl ChatProvider for ActingChat {
     fn account_id(&self) -> &AccountId {
         &self.account_id
+    }
+    fn message_action_support(&self) -> MessageActionSupport {
+        self.support
     }
     fn session_health(&self) -> xbabel_core::SessionHealth {
         xbabel_core::SessionHealth::Connected
@@ -93,6 +100,33 @@ impl ChatProvider for ActingChat {
     }
 }
 
+/// The declaration of the real chat **Provider** behind each kind of **Account**.
+fn declared_support(provider: &ProviderKind) -> MessageActionSupport {
+    let id = AccountId("declared".into());
+    match provider {
+        ProviderKind::TeamsOrg => {
+            xbabel_teams::org_chat::TeamsOrgLibraryChat::connected(id, Vec::new())
+                .message_action_support()
+        }
+        ProviderKind::TeamsPersonal => {
+            xbabel_teams::personal_chat::TeamsPersonalLibraryChat::connected(id, Vec::new())
+                .message_action_support()
+        }
+        ProviderKind::Slack => {
+            xbabel_slack::SlackHttpChatProvider::new(id, "xoxp-test".into(), "http://127.0.0.1:9")
+                .message_action_support()
+        }
+        ProviderKind::Matrix => {
+            xbabel_matrix::FakeMatrixChatProvider::new(id).message_action_support()
+        }
+        ProviderKind::NextcloudTalk => {
+            xbabel_talk::FakeTalkChatProvider::new(id).message_action_support()
+        }
+        // An IPC plugin does not override the default.
+        _ => MessageActionSupport::default(),
+    }
+}
+
 fn own(id: &str, body: &str) -> ChatLine {
     ChatLine {
         from_self: true,
@@ -109,6 +143,7 @@ fn theirs(id: &str, body: &str) -> ChatLine {
 
 fn hub_on(provider: ProviderKind, lines: Vec<ChatLine>) -> (HubController, Log) {
     let org = AccountId("teams-org".into());
+    let support = declared_support(&provider);
     let config = HubConfig {
         accounts: vec![AccountConfig {
             id: org.clone(),
@@ -126,6 +161,7 @@ fn hub_on(provider: ProviderKind, lines: Vec<ChatLine>) -> (HubController, Log) 
         lines: Rc::new(RefCell::new(lines)),
         log: Rc::clone(&log),
         older_asked: std::cell::Cell::new(false),
+        support,
     };
     hub.attach_chat_provider(Box::new(InstantPair::new(fake)));
     hub.refresh_live_inbox();
@@ -173,16 +209,49 @@ fn own_messages_offer_edit_and_delete_others_only_reply_and_reactions() {
 }
 
 #[test]
-fn a_deleted_message_and_a_slack_conversation_offer_nothing() {
+fn a_deleted_message_offers_nothing() {
     let deleted = ChatLine {
         deleted: true,
         ..own("1001", "gone")
     };
     let (hub, _) = hub_on(ProviderKind::TeamsOrg, vec![deleted]);
     assert!(hub.open_message_actions("1001").is_empty());
+}
 
+#[test]
+fn teams_personal_offers_the_same_actions_as_teams_org() {
+    let lines = || vec![theirs("1000", "hi"), own("1001", "hello")];
+    let (org, _) = hub_on(ProviderKind::TeamsOrg, lines());
+    let (personal, _) = hub_on(ProviderKind::TeamsPersonal, lines());
+    for id in ["1000", "1001"] {
+        assert!(!personal.open_message_actions(id).is_empty());
+        assert_eq!(
+            personal.open_message_actions(id),
+            org.open_message_actions(id)
+        );
+    }
+    assert_eq!(
+        personal.older_messages_label(),
+        Some("Ältere Nachrichten laden")
+    );
+}
+
+#[test]
+fn matrix_talk_and_plugin_messages_offer_nothing() {
+    for provider in [
+        ProviderKind::Matrix,
+        ProviderKind::NextcloudTalk,
+        ProviderKind::ExternalPlugin("notes".into()),
+    ] {
+        let (hub, _) = hub_on(provider, vec![own("1001", "hello")]);
+        assert!(hub.open_message_actions("1001").is_empty());
+        assert_eq!(hub.older_messages_label(), None);
+    }
+}
+
+#[test]
+fn slack_offers_no_older_messages() {
     let (slack, _) = hub_on(ProviderKind::Slack, vec![own("1001", "hello")]);
-    assert!(slack.open_message_actions("1001").is_empty());
     assert_eq!(slack.older_messages_label(), None);
 }
 
@@ -330,5 +399,29 @@ fn the_stream_draws_the_actions_and_both_send_paths_use_the_composer_mode() {
         "load_older_open_lines()",
     ] {
         assert!(bars.contains(call), "{call}");
+    }
+}
+
+#[test]
+fn a_sent_line_the_provider_has_not_confirmed_offers_nothing() {
+    for provider in [ProviderKind::TeamsOrg, ProviderKind::Slack] {
+        let (mut hub, _) = hub_on(provider, vec![theirs("1000", "hi")]);
+        hub.send_conversation_text(ADA, "pong").expect("send");
+        let local = hub.open_thread().expect("open").lines.last().expect("line");
+        let local = local.id.clone();
+        assert_eq!(hub.pending_mark(&local), Some(PendingMark::Sending));
+        assert!(hub.open_message_actions(&local).is_empty());
+
+        // Delivered, but the **Provider** named no id: the line still carries the local one.
+        hub.poll_chat_actions();
+        assert_eq!(hub.pending_mark(&local), None);
+        assert!(
+            hub.open_thread()
+                .expect("open")
+                .lines
+                .iter()
+                .any(|l| l.id == local)
+        );
+        assert!(hub.open_message_actions(&local).is_empty());
     }
 }

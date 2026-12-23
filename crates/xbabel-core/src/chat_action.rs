@@ -139,3 +139,29 @@ impl std::fmt::Debug for ResultWaker {
         })
     }
 }
+
+/// The message actions a chat **Provider** offers. The **Hub** draws only these, and narrows
+/// them per message (an own message alone is edited or deleted). The default is none.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub struct MessageActionSupport {
+    pub reply: bool,
+    pub edit: bool,
+    pub delete: bool,
+    /// A delete can be taken back. Without it the **Hub** asks before it deletes.
+    pub undo_delete: bool,
+    pub react: bool,
+    /// «Ältere Nachrichten laden» at the top of the stream.
+    pub older_messages: bool,
+}
+
+impl MessageActionSupport {
+    /// Every action the **Hub** knows.
+    pub const ALL: Self = Self {
+        reply: true,
+        edit: true,
+        delete: true,
+        undo_delete: true,
+        react: true,
+        older_messages: true,
+    };
+}

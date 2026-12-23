@@ -68,6 +68,11 @@ impl ChatProvider for HoldingActions {
         true
     }
 
+    /// Stands for Teams Org, which offers everything and can restore a delete.
+    fn message_action_support(&self) -> xbabel_core::MessageActionSupport {
+        xbabel_core::MessageActionSupport::ALL
+    }
+
     fn latest_messages(&self, _: &str) -> Result<Vec<ChatLine>, ProviderError> {
         self.held.blocking.borrow_mut().push("latest_messages");
         Ok(Vec::new())
