@@ -219,7 +219,7 @@ impl HubController {
         );
         let asking = self.asks_before_deleting(&conversation_id, message_id);
         offer(
-            support.delete && line.from_self,
+            support.delete && line.from_self && !line.delete_locked,
             MessageActionKind::Delete,
             if asking { "Really delete?" } else { "Delete" },
             if asking {

@@ -20,6 +20,8 @@ struct Slack {
     seeded: &'static str,
     /// The text of an own message as Slack sends it, still escaped.
     own: Option<String>,
+    /// The `subtype` of that message.
+    own_subtype: Option<&'static str>,
     /// `chat.update` went through: the own message now carries the edited mark.
     updated: bool,
     /// The error `chat.update` answers instead of storing the text.
@@ -143,7 +145,10 @@ fn history(slack: &Slack) -> String {
         } else {
             ""
         };
-        format!(r#"{{"ts":"{OWN}","user":"USELF","text":{text}{edited}}},"#)
+        let subtype = slack
+            .own_subtype
+            .map_or_else(String::new, |kind| format!(r#","subtype":"{kind}""#));
+        format!(r#"{{"ts":"{OWN}","user":"USELF","text":{text}{edited}{subtype}}},"#)
     });
     format!(
         r#"{{"ok":true,"messages":[{own}{{"ts":"{MESSAGE}","user":"UADA","text":"hi"{reactions}}}]}}"#
@@ -342,6 +347,19 @@ fn an_own_slack_message_with_a_labelled_link_offers_no_edit_and_keeps_its_reacti
     let mut left = vec![MessageActionKind::Delete];
     left.extend(REACTIONS);
     assert_eq!(offered(&hub, OWN), left);
+}
+
+#[test]
+fn an_own_slack_system_notice_offers_neither_edit_nor_delete() {
+    let (base, slack) = mock_slack(r#"{"ok":true}"#, Duration::ZERO);
+    {
+        let mut slack = slack.lock().expect("slack");
+        slack.own = Some("<@USELF> has joined the channel".to_string());
+        slack.own_subtype = Some("channel_join");
+    }
+    let hub = open_slack(&base);
+
+    assert_eq!(offered(&hub, OWN), REACTIONS);
 }
 
 /// The body and edited mark of the own message in the open stream.
