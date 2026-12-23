@@ -5,15 +5,18 @@ use super::*;
 use std::ops::Range;
 use xbabel_core::{MessageLink, is_web_link};
 
+/// The `messagetype` of a message that is plain text. Any other content is HTML, tags or none.
+const PLAIN_TEXT: &str = "Text";
+
 /// The text of one message with its line breaks, and the links beside it. A web link reads as
 /// its label; any other address cannot be opened and stays in brackets.
-pub(super) fn readable_body(content: &str) -> (String, Vec<MessageLink>) {
-    readable(content, LinkStyle::LabelAndAddress)
+pub(super) fn readable_body(content: &str, message_type: &str) -> (String, Vec<MessageLink>) {
+    readable(content, message_type, LinkStyle::LabelAndAddress)
 }
 
 /// The same message as the latest line of the list: one line, and a link reads as its label.
-pub(super) fn readable_latest_line(content: &str) -> String {
-    one_line(&readable(content, LinkStyle::LabelOnly).0)
+pub(super) fn readable_latest_line(content: &str, message_type: &str) -> String {
+    one_line(&readable(content, message_type, LinkStyle::LabelOnly).0)
 }
 
 /// Line breaks become single spaces.
@@ -27,10 +30,11 @@ fn one_line(text: &str) -> String {
 
 /// The HTML of an edited text. A link of `original` whose label was left alone is written as
 /// that link again, so an edit loses no link.
-pub(super) fn edited_html(text: &str, original: &str) -> String {
+pub(super) fn edited_html(text: &str, original: &str, message_type: &str) -> String {
     let text = text.replace("\r\n", "\n");
     // The words the composer was given: the message without its code blocks.
-    let (body, links) = readable_body(&split_message_code_blocks(original).text);
+    let words = split_message_code_blocks(original).text;
+    let (body, links) = readable_body(&words, message_type);
     let mut html = String::new();
     let mut written = 0;
     for link in carried_links(&body, &links, &text) {
@@ -226,10 +230,13 @@ enum LinkStyle {
     LabelOnly,
 }
 
-fn readable(content: &str, links: LinkStyle) -> (String, Vec<MessageLink>) {
-    // A `Text` message is not HTML: it reads as written.
-    if !content.contains('<') {
+fn readable(content: &str, message_type: &str, links: LinkStyle) -> (String, Vec<MessageLink>) {
+    if message_type == PLAIN_TEXT {
         return (content.to_owned(), Vec::new());
+    }
+    // Without tags the line breaks are the ones in the content.
+    if !content.contains('<') {
+        return (decode_entities(content), Vec::new());
     }
     let mut lines = Lines {
         style: links,

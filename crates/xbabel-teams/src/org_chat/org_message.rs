@@ -388,7 +388,7 @@ pub(crate) fn chat_line_from_message(message: &Value, my_user_id: &str) -> Optio
     let (body, links) = if has_swift_card && raw.contains("cards.unsupported") {
         Default::default()
     } else {
-        readable_body(&split.text)
+        readable_body(&split.text, message_type)
     };
     Some(ChatLine {
         id,

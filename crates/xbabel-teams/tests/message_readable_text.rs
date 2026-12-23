@@ -404,3 +404,55 @@ async fn headings_and_table_rows_each_start_a_new_line() {
 
     assert_eq!(org_body(content).await, "Plan\nWeek\nIntro\nMon Ada\nTue");
 }
+
+#[tokio::test]
+async fn a_message_without_tags_is_decoded_and_keeps_its_line_breaks() {
+    let content = "https://example.org/?a=1&amp;b=2\nx &lt; y";
+
+    let shown = "https://example.org/?a=1&b=2\nx < y";
+    assert_eq!(org_body(content).await, shown);
+    assert_eq!(personal_body(content).await, shown);
+}
+
+#[tokio::test]
+async fn an_edit_of_a_message_without_tags_escapes_it_once() {
+    let original = "https://example.org/?a=1&amp;b=2";
+
+    assert_eq!(
+        written_after(original, "https://example.org/?a=1&b=2 now").await,
+        "https://example.org/?a=1&amp;b=2 now"
+    );
+}
+
+#[tokio::test]
+async fn a_plain_text_message_reads_as_written() {
+    let written = "<b> stays &amp; so does this";
+    let transport = OneAnswer(json!({
+        "messages": [{ "id": "1", "content": written, "messagetype": "Text" }],
+        "_metadata": {}
+    }));
+
+    let lines = latest_org_messages(&transport, "19:ada_me@unq.gbl.spaces", "emea")
+        .await
+        .expect("Org history");
+
+    assert_eq!(lines[0].body, written);
+}
+
+#[tokio::test]
+async fn the_latest_line_of_a_message_without_tags_is_decoded() {
+    let transport = OneAnswer(json!({
+        "conversations": [{
+            "id": "19:ada_me@unq.gbl.spaces",
+            "threadProperties": { "topic": "Plan", "threadType": "chat" },
+            "lastMessage": { "messagetype": "RichText/Html", "content": "a &amp; b" }
+        }],
+        "_metadata": {}
+    }));
+
+    let rows = list_org_conversations(&transport, &AccountId("work".into()), "emea")
+        .await
+        .expect("Org list");
+
+    assert_eq!(rows[0].latest_line, "a & b");
+}
