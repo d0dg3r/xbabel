@@ -97,9 +97,20 @@ pub(super) fn holds_unwritable(message: &Value) -> bool {
     let own = &content[own_range(content, message_type)];
     ["mentions", "files", "cards"]
         .iter()
-        .any(|name| !property_json_array(message, name).is_empty())
+        .any(|name| holds_property(message, name))
         || !split_message_code_blocks(own).code_blocks.is_empty()
         || (message_type != PLAIN_TEXT && has_unwritable_element(own))
+}
+
+/// Whether the property `name` can name anything. Only a missing or empty one is known not to;
+/// a form this reader does not know counts.
+fn holds_property(message: &Value, name: &str) -> bool {
+    match message.pointer(&format!("/properties/{name}")) {
+        None | Some(Value::Null) => false,
+        Some(Value::Array(items)) => !items.is_empty(),
+        Some(Value::String(text)) => !matches!(text.as_str(), "" | "[]"),
+        Some(_) => true,
+    }
 }
 
 /// Paragraphs, links and formatting: their words say what they hold.

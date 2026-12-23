@@ -252,3 +252,32 @@ async fn a_message_of_another_type_than_text_or_html_locks_the_edit() {
         assert!(read(message).await.edit_locked, "{kind:?}");
     }
 }
+
+#[tokio::test]
+async fn a_property_that_is_not_an_empty_list_locks_the_edit() {
+    for name in ["files", "cards", "mentions"] {
+        for value in [
+            json!({ "a": 1 }),
+            json!("{\"a\":1}"),
+            json!("\"[{\\\"a\\\":1}]\""),
+            json!([1]),
+            json!("[1]"),
+        ] {
+            let mut message = html("<p>words</p>");
+            message["properties"] = json!({ name: value.clone() });
+
+            assert!(read(message).await.edit_locked, "{name} {value}");
+        }
+    }
+}
+
+#[tokio::test]
+async fn an_empty_property_leaves_the_edit_open() {
+    for value in [json!(null), json!(""), json!([]), json!("[]")] {
+        let mut message = html("<p>words</p>");
+        message["properties"] =
+            json!({ "files": value.clone(), "cards": value.clone(), "mentions": value.clone() });
+
+        assert!(!read(message).await.edit_locked, "{value}");
+    }
+}
