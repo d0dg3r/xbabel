@@ -116,6 +116,7 @@ impl SqliteHubStore {
         self.key_event_search_to_search_key()?;
         self.ensure_conversation_columns()?;
         self.ensure_channel_columns()?;
+        self.clean_old_latest_lines()?;
         self.init_news_schema()?;
         self.init_transcript_schema()?;
         self.conn
@@ -193,6 +194,30 @@ impl SqliteHubStore {
                     StoreError::new(format!("migrate column {col} failed: {err}"))
                 })?;
             }
+        }
+        Ok(())
+    }
+
+    /// Latest lines that older versions cached and this one no longer writes: the Slack file
+    /// marker, and Teams attachment marks. The next list fills an emptied line again.
+    fn clean_old_latest_lines(&self) -> Result<(), StoreError> {
+        let failed = |err| StoreError::new(format!("migrate latest lines failed: {err}"));
+        self.conn
+            .execute(
+                "UPDATE conversations SET latest_line = ?1 WHERE latest_line = 'slack:file'",
+                [xbabel_core::LatestContent::File.latest_line()],
+            )
+            .map_err(failed)?;
+        for table in ["conversations", "channels"] {
+            self.conn
+                .execute(
+                    &format!(
+                        "UPDATE {table} SET latest_line = ''
+                         WHERE latest_line LIKE '%<attachment id=\"%\"></attachment>%'"
+                    ),
+                    [],
+                )
+                .map_err(failed)?;
         }
         Ok(())
     }

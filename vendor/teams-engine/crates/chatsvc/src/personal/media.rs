@@ -36,7 +36,7 @@ fn is_safe_ams_segment(segment: &str) -> bool {
 /// Resolves a personal file attachment URL to a canonical, trusted AMS object URL that accepts
 /// `Authorization: skype_token …` in the personal tab. A bare `/v1/objects/{id}` URL is
 /// normalized to its `/views/original` view; otherwise only `/v1/objects/{id}/{views,content}/{name}`
-/// paths are accepted.
+/// paths are accepted. Query and fragment are dropped: the sender of a message writes them.
 pub fn personal_file_url(url: &str) -> Option<String> {
     if !is_ams_object_url(url) {
         return None;
@@ -46,6 +46,8 @@ pub fn personal_file_url(url: &str) -> Option<String> {
         return None;
     }
     let mut parsed = url::Url::parse(url).ok()?;
+    parsed.set_query(None);
+    parsed.set_fragment(None);
     let rest = parsed.path().strip_prefix("/v1/objects/")?;
     let segments: Vec<&str> = rest.split('/').collect();
     match segments.as_slice() {
@@ -63,6 +65,16 @@ pub fn personal_file_url(url: &str) -> Option<String> {
 /// Downloads a personal AMS file attachment inside the personal tab using the page's consumer
 /// SkypeToken (never returned to Rust).
 pub async fn download_file(session: &Session, url: &str) -> Result<Vec<u8>> {
+    download_file_up_to(session, url, FILE_DOWNLOAD_MAX_BYTES).await
+}
+
+/// [`download_file`] for a caller with its own size limit. The page stops reading at `max_bytes`
+/// and answers 413.
+pub async fn download_file_up_to(
+    session: &Session,
+    url: &str,
+    max_bytes: usize,
+) -> Result<Vec<u8>> {
     let Some(target) = personal_file_url(url) else {
         return Err(Error::UnexpectedAnswer(
             "personal account file download is only supported for Teams/AMS file links".into(),
@@ -74,7 +86,7 @@ pub async fn download_file(session: &Session, url: &str) -> Result<Vec<u8>> {
         "headers": {},
         "binary": true,
         "authMode": "skype_token",
-        "maxBytes": FILE_DOWNLOAD_MAX_BYTES,
+        "maxBytes": max_bytes,
         "timeoutMs": FILE_DOWNLOAD_ALLOWANCE.as_millis().saturating_sub(5_000),
     });
     let answer = session

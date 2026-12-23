@@ -14,6 +14,11 @@ pub enum HistoryMark {
 /// Background loads of latest messages the **Hub** started on an open, and their lines.
 #[derive(Debug, Default)]
 pub(crate) struct OpenHistory {
+    /// How often a row was opened. Each opening shows the newest message, also of the row that
+    /// is already open.
+    openings: u64,
+    /// The message a clicked link names, until the stream shows it. The next opening drops it.
+    pub(in crate::controller) linked_message: Option<xbabel_core::TeamsMessageLink>,
     /// Loads started and not taken yet.
     loading: Vec<(AccountId, String)>,
     /// The latest messages each finished load brought, per **Account** and id.
@@ -48,6 +53,17 @@ struct SentWithoutId {
 }
 
 impl HubController {
+    /// A click, a key or a link opens a row.
+    pub(super) fn note_opening(&mut self) {
+        self.open_history.openings += 1;
+        self.open_history.linked_message = None;
+    }
+
+    /// How often a row was opened so far.
+    pub(crate) fn openings(&self) -> u64 {
+        self.open_history.openings
+    }
+
     /// Start the background load of `conversation_id`. A load the **Provider** does not start
     /// shows as could not load; nothing loads on the caller. `false` without a **Provider**.
     pub(super) fn begin_open_history(
@@ -232,6 +248,7 @@ impl HubController {
             changed |= self.apply_open_history(account_id, conversation_id, result);
         }
         if changed {
+            self.report_linked_message_not_loaded();
             self.remember_open_row_slot();
         }
         changed
@@ -291,6 +308,14 @@ impl HubController {
                     if let Some(thread) = self.open_thread.as_mut() {
                         thread.lines = lines;
                     }
+                } else if self
+                    .open_history
+                    .linked_message
+                    .as_ref()
+                    .is_some_and(|linked| linked.conversation_id == key.1)
+                {
+                    // The user went elsewhere meanwhile: no later load may move the stream.
+                    self.open_history.linked_message = None;
                 }
             }
             Err(err) => {
@@ -367,7 +392,11 @@ impl HubController {
         }
     }
 
-    pub(super) fn is_open_on(&self, account_id: &AccountId, conversation_id: &str) -> bool {
+    pub(in crate::controller) fn is_open_on(
+        &self,
+        account_id: &AccountId,
+        conversation_id: &str,
+    ) -> bool {
         self.open_thread
             .as_ref()
             .is_some_and(|open| open.conversation_id == conversation_id)

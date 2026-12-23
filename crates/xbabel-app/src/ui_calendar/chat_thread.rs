@@ -1,8 +1,14 @@
 use std::rc::Rc;
+use std::sync::Arc;
 
 use super::chat_header::{ChatHeader, ChatHeaderAction};
+use super::composer_primary_selection::ComposerTextarea;
 use super::*;
+use crate::controller::stream_parts::PreparedPart;
 use crate::surface::ConversationHeaderAction;
+
+/// Line height of a message body: what the toolkit gives its text size of 13.5.
+const BODY_LINE_PX: f32 = 22.;
 
 impl XbabelHubView {
     pub(crate) fn render_chats(&mut self, cx: &mut Context<Self>) -> impl IntoElement {
@@ -27,6 +33,13 @@ impl XbabelHubView {
         let left_pane = self.render_chat_list_column(cx);
         self.hub
             .set_stream_clock(hub_clock_now(&self.hub).timestamp(), self.hub.hub_tz());
+
+        if self.hub.open_thread().is_none() {
+            self.stream_ui.scroll.close();
+        }
+        if let Some(message_id) = self.hub.linked_message_to_show() {
+            self.stream_ui.scroll.show(message_id);
+        }
 
         let stage_pane = v_flex()
             .id("chat-stage-pane")
@@ -57,7 +70,7 @@ impl XbabelHubView {
                 let code_fallback_lang = self.hub.chats_code_block_label();
                 let code_copy_label = self.hub.code_block_copy_label();
                 let code_copied_label = self.hub.code_block_copied_label();
-                let copied_block_id = self.copied_code_block_id.clone();
+                let copied_block_id = self.stream_ui.copied_code_block_id.clone();
                 let draft_badge_label = self.hub.chats_inline_draft_badge();
                 let draft_apply_label = self.hub.chats_inline_draft_apply_label();
                 let draft_dismiss_label = self.hub.chats_inline_draft_dismiss_label();
@@ -106,6 +119,7 @@ impl XbabelHubView {
                             icon,
                             label: label.into(),
                             switched_on: None,
+                            busy: false,
                             on_click: Rc::new(cx.listener(move |this, _, _, cx| {
                                 let _ = this.hub.place_call_with_media(&target, media);
                                 cx.notify();
@@ -118,11 +132,14 @@ impl XbabelHubView {
                         action: ConversationHeaderAction::Summary,
                         id: "chat-babelfish-summary",
                         icon: surface::LucideIcon::Sparkles,
-                        label: self.hub.chats_summarize_label().into(),
+                        label: self
+                            .hub
+                            .babelfish_control_label(self.hub.chats_summarize_label())
+                            .into(),
                         switched_on: None,
+                        busy: self.hub.babelfish_busy(),
                         on_click: Rc::new(cx.listener(|this, _, _, cx| {
-                            let outcome = this.hub.summarize_open_thread();
-                            this.apply_babelfish_outcome(outcome);
+                            this.start_babelfish(|hub| hub.start_open_conversation_summary());
                             cx.notify();
                         })),
                     });
@@ -130,11 +147,16 @@ impl XbabelHubView {
                         action: ConversationHeaderAction::Translate,
                         id: "chat-babelfish-translate",
                         icon: surface::LucideIcon::Languages,
-                        label: self.hub.chats_translate_label().into(),
+                        label: self
+                            .hub
+                            .babelfish_control_label(self.hub.chats_translate_label())
+                            .into(),
                         switched_on: None,
+                        busy: self.hub.babelfish_busy(),
                         on_click: Rc::new(cx.listener(|this, _, _, cx| {
-                            let outcome = this.hub.translate_open_thread(None);
-                            this.apply_babelfish_outcome(outcome);
+                            this.start_babelfish(|hub| {
+                                hub.start_open_conversation_translation(None)
+                            });
                             cx.notify();
                         })),
                     });
@@ -145,6 +167,7 @@ impl XbabelHubView {
                     icon: surface::LucideIcon::Mail,
                     label: self.hub.chats_mails_label().into(),
                     switched_on: None,
+                    busy: false,
                     on_click: Rc::new(cx.listener(|this, _, _, cx| {
                         this.hub
                             .open_person_sheet_for_open_conversation(Utc::now().timestamp());
@@ -157,6 +180,7 @@ impl XbabelHubView {
                     icon: surface::LucideIcon::PanelRight,
                     label: self.hub.chats_inspector_heading().into(),
                     switched_on: Some(inspector_open),
+                    busy: false,
                     on_click: Rc::new(cx.listener(|this, _, _, cx| {
                         this.hub.toggle_context_inspector();
                         cx.notify();
@@ -310,27 +334,37 @@ impl XbabelHubView {
                                 });
                             },
                         );
-                        let fold_key = format!("{conversation_id}#{message_at}");
+                        let fold_key = format!("{conversation_id}#{}", item.id);
                         let folded = surface::stream_message_folds(&body_text)
-                            && !self.expanded_stream_messages.contains(&fold_key);
+                            && !self.stream_ui.expanded_messages.contains(&fold_key);
                         body_col = body_col.child(
                             div()
                                 .text_size(px(13.5))
                                 .text_color(surface_rgba(row_paint.body_color))
-                                .when(folded, |el| el.line_clamp(fold.max_lines))
+                                // The clamp counts wrapped lines only; the height also ends a body with
+                                // many line breaks.
+                                .when(folded, |el| {
+                                    let line = px(BODY_LINE_PX);
+                                    el.line_height(line)
+                                        .line_clamp(fold.max_lines)
+                                        .max_h(line * fold.max_lines)
+                                        .overflow_hidden()
+                                })
                                 .child(words),
                         );
                         if folded {
                             body_col = body_col.child(
                                 div()
                                     .id(SharedString::from(format!("chat-show-more-{fold_key}")))
+                                    .debug_selector(|| format!("stream-show-more-{}", item.id))
                                     .text_size(px(12.))
                                     .text_color(surface_rgba(
                                         surface::ObsidianAccent::Champagne.color(),
                                     ))
                                     .cursor_pointer()
                                     .on_click(cx.listener(move |this, _, _, cx| {
-                                        this.expanded_stream_messages.insert(fold_key.clone());
+                                        this.stream_ui.expanded_messages.insert(fold_key.clone());
+                                        this.stream_ui.scroll.hold();
                                         cx.notify();
                                     }))
                                     .child(show_more_label),
@@ -347,9 +381,16 @@ impl XbabelHubView {
                         body_col = body_col.child(self.render_pending_controls(&item.id, cx));
                     }
                     let mut reactions: Vec<(String, usize)> = Vec::new();
-                    for part in &item.parts {
+                    for (part, prepared_part) in item.parts.iter().zip(item.prepared.iter()) {
                         match part {
                             xbabel_core::MessagePart::CodeBlock { source, language } => {
+                                let PreparedPart::Code {
+                                    source: shown,
+                                    colours,
+                                } = prepared_part
+                                else {
+                                    continue;
+                                };
                                 block_at += 1;
                                 let language = language.as_deref();
                                 let clipboard_text = source.clone();
@@ -359,7 +400,7 @@ impl XbabelHubView {
                                     copied_block_id.as_deref() == Some(copy_key.as_str());
                                 body_col = body_col.child(code_block_card_el(
                                     CodeBlockCardProps {
-                                        source,
+                                        source: super::code_text::code_text(shown, colours),
                                         language,
                                         fallback_language: code_fallback_lang,
                                         copy_label: code_copy_label,
@@ -373,9 +414,9 @@ impl XbabelHubView {
                             }
                             xbabel_core::MessagePart::Image { url, alt } => {
                                 match self.chat_media.get(url) {
-                                    Some(ChatMediaItem::Ready(image, size)) => {
+                                    Some(ChatMediaItem::Ready(picture)) => {
                                         body_col = body_col
-                                            .child(super::chat_media::stream_image(image, *size));
+                                            .child(super::chat_media::stream_image(picture));
                                     }
                                     Some(ChatMediaItem::Failed) => {
                                         let fallback = if alt.is_empty() {
@@ -383,7 +424,11 @@ impl XbabelHubView {
                                         } else {
                                             format!("🖼 {alt}")
                                         };
-                                        body_col = body_col.child(Self::shell_text(meta, fallback));
+                                        body_col = body_col.child(
+                                            div()
+                                                .debug_selector(|| "stream-picture-failed".into())
+                                                .child(Self::shell_text(meta, fallback)),
+                                        );
                                     }
                                     None => {
                                         let loading = if alt.is_empty() {
@@ -406,9 +451,9 @@ impl XbabelHubView {
                             }
                             xbabel_core::MessagePart::Gif { url, title } => {
                                 match self.chat_media.get(url) {
-                                    Some(ChatMediaItem::Ready(image, size)) => {
+                                    Some(ChatMediaItem::Ready(picture)) => {
                                         body_col = body_col
-                                            .child(super::chat_media::stream_image(image, *size));
+                                            .child(super::chat_media::stream_image(picture));
                                     }
                                     Some(ChatMediaItem::Failed) | None => {
                                         let label = if title.is_empty() {
@@ -431,11 +476,11 @@ impl XbabelHubView {
                             }
                             xbabel_core::MessagePart::File { name, url } => {
                                 if is_image_filename(name)
-                                    && let Some(ChatMediaItem::Ready(image, size)) =
+                                    && let Some(ChatMediaItem::Ready(picture)) =
                                         self.chat_media.get(url)
                                 {
-                                    body_col = body_col
-                                        .child(super::chat_media::stream_image(image, *size));
+                                    body_col =
+                                        body_col.child(super::chat_media::stream_image(picture));
                                 }
                                 let chip_label = format!("📎 {name}");
                                 body_col = body_col.child(
@@ -451,8 +496,7 @@ impl XbabelHubView {
                                         .child(Self::shell_text(meta, chip_label)),
                                 );
                             }
-                            xbabel_core::MessagePart::AdaptiveCard { content_json, .. } => {
-                                let lines = summarize_adaptive_card(content_json);
+                            xbabel_core::MessagePart::AdaptiveCard { .. } => {
                                 let mut card_box = v_flex()
                                     .gap(px(4.))
                                     .px(px(12.))
@@ -462,13 +506,11 @@ impl XbabelHubView {
                                     .bg(elevated_bg)
                                     .border_1()
                                     .border_color(border_default);
-                                if lines.is_empty() {
-                                    card_box = card_box.child(Self::shell_text(
-                                        meta,
-                                        self.hub.chats_adaptive_card_fallback(),
-                                    ));
-                                } else {
-                                    for (idx, text) in lines.into_iter().enumerate() {
+                                if let PreparedPart::CardWithoutText(word) = prepared_part {
+                                    card_box =
+                                        card_box.child(Self::shell_text(meta, word.to_string()));
+                                } else if let PreparedPart::Card(lines) = prepared_part {
+                                    for (idx, text) in lines.iter().enumerate() {
                                         card_box = card_box.child(
                                             div()
                                                 .text_size(px(if idx == 0 { 13. } else { 12.5 }))
@@ -482,7 +524,7 @@ impl XbabelHubView {
                                                 } else {
                                                     text_secondary
                                                 })
-                                                .child(text),
+                                                .child(SharedString::from(Arc::clone(text))),
                                         );
                                     }
                                 }
@@ -530,6 +572,7 @@ impl XbabelHubView {
                     let message_id = item.id.clone();
                     let mut row = h_flex()
                         .id(SharedString::from(format!("chat-message-{message_id}")))
+                        .debug_selector(|| format!("stream-message-{}", item.id))
                         .group(row_group)
                         .on_click(cx.listener(move |this, _, _, cx| {
                             this.select_stream_message(&message_id, cx);
@@ -554,7 +597,8 @@ impl XbabelHubView {
                     } else {
                         row = row.py(px(7.));
                     }
-                    stream_rows.push(row.child(gutter).child(body_col).into_any_element());
+                    let row = row.child(gutter).child(body_col);
+                    stream_rows.push(self.stream_ui.scroll.row(&item.id, row));
                 }
 
                 if let (Some(mark), Some(text)) = (
@@ -565,10 +609,10 @@ impl XbabelHubView {
                 }
                 let stream_scroll = div()
                     .id("chat-pro-stream-scroll")
+                    .debug_selector(|| "stream-scroll".into())
                     .flex_1()
                     .min_h_0()
                     .w_full()
-                    .overflow_y_scroll()
                     .px(px(24.))
                     .pt(px(18.))
                     .pb(px(12.))
@@ -582,6 +626,18 @@ impl XbabelHubView {
                                 .children(stream_rows),
                         ),
                     );
+
+                let sending = prepared
+                    .messages
+                    .iter()
+                    .filter(|item| crate::controller::has_local_line_id(&item.id))
+                    .map(|item| item.id.clone())
+                    .collect();
+                let opening = format!("{conversation_id}#{}", self.hub.openings());
+                let stream_scroll = self
+                    .stream_ui
+                    .scroll
+                    .stream(&opening, sending, stream_scroll);
 
                 let inline_draft_banner = inline_draft.map(|draft| {
                     let apply_id = draft.draft_id.clone();
@@ -727,14 +783,11 @@ impl XbabelHubView {
                                 ),
                         )
                     })
-                    .child(
-                        div()
-                            .w_full()
-                            .px(px(12.))
-                            .pt(px(8.))
-                            .pb(px(4.))
-                            .child(Textarea::new(&self.chat_draft).appearance(false)),
-                    )
+                    .child(div().w_full().px(px(12.)).pt(px(8.)).pb(px(4.)).child(
+                        ComposerTextarea {
+                            draft: self.chat_draft.clone(),
+                        },
+                    ))
                     .child(
                         h_flex()
                             .w_full()

@@ -62,6 +62,11 @@ pub(super) fn icon_button(
         })
 }
 
+/// The look of a control whose action is at work already: it stands back and offers no click.
+pub(super) fn standing_back(control: Stateful<Div>) -> Stateful<Div> {
+    control.opacity(0.45).cursor_default()
+}
+
 impl XbabelHubView {
     /// A 26px hairline icon button; `label` is the tooltip and keeps the action named.
     pub(crate) fn obsidian_icon_button<V>(

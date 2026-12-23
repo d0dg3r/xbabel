@@ -25,15 +25,17 @@ pub(super) fn words_beside_a_quote(
 /// Where the user's own part of `content` stands. A reply quote before it, and a reference to
 /// the quoted message before or after it, are not the user's words and are kept as they are.
 pub(super) fn own_range(content: &str, message_type: &str) -> Range<usize> {
-    if message_type == PLAIN_TEXT {
-        return 0..content.len();
-    }
+    // In plain text a quote would be typed words; only the reference is a mark of Teams.
+    let quote = |html: &str| {
+        (message_type != PLAIN_TEXT)
+            .then(|| reply_quote(html))
+            .flatten()
+    };
     let mut start = 0;
     loop {
         let rest = &content[start..];
         let at = rest.len() - rest.trim_start().len();
-        let Some(length) = reply_quote(&rest[at..]).or_else(|| message_reference(&rest[at..]))
-        else {
+        let Some(length) = quote(&rest[at..]).or_else(|| message_reference(&rest[at..])) else {
             break;
         };
         start += at + length;
@@ -79,11 +81,10 @@ fn reply_quote(html: &str) -> Option<usize> {
 /// The length of the element `html` starts with, if it names a message by its id. Any other
 /// `attachment` is content.
 fn message_reference(html: &str) -> Option<usize> {
-    let rest = html.strip_prefix("<attachment id=\"")?;
-    let (id, rest) = rest.split_once('"')?;
-    let rest = rest.strip_prefix("></attachment>")?;
-    let is_message = !id.is_empty() && id.bytes().all(|byte| byte.is_ascii_digit());
-    is_message.then_some(html.len() - rest.len())
+    let (length, id) = attachment_mark(html)?;
+    id.bytes()
+        .all(|byte| byte.is_ascii_digit())
+        .then_some(length)
 }
 
 /// The `messagetype` of an HTML message, beside `PLAIN_TEXT` the only one with words to edit.
@@ -102,6 +103,10 @@ pub(super) fn holds_unwritable(message: &Value) -> bool {
         .iter()
         .any(|name| holds_property(message, name))
         || !split_message_code_blocks(own).code_blocks.is_empty()
+        || (message_type == PLAIN_TEXT
+            && own
+                .match_indices("<attachment ")
+                .any(|(at, _)| attachment_mark(&own[at..]).is_some()))
         || (message_type != PLAIN_TEXT
             && (has_unwritable_element(own)
                 || holds_unknown_entity(own)

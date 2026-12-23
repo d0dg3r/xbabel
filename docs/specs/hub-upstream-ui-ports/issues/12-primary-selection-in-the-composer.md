@@ -6,17 +6,17 @@
 
 **Touches:** `crates/xbabel-app/src/ui_calendar/composer_primary_selection.rs` (new), `crates/xbabel-app/src/ui_calendar/chat_thread.rs`, `crates/xbabel-app/src/ui_call_cockpit/widgets.rs`
 
-**Status:** ready-for-agent
+**Status:** done
 
 **Upstream:** `de579985`
 
-- [ ] **Hub** UI: selecting text in the composer with the mouse writes it to the primary selection. The normal clipboard stays unchanged (view test).
-- [ ] **Hub** UI: a click without a selection leaves the primary selection unchanged.
-- [ ] **Hub** UI: a middle-click pastes the primary selection at the cursor and sends nothing, also when the text has line breaks.
-- [ ] **Hub** UI: a middle-click with an empty primary selection changes nothing.
-- [ ] **Hub** UI: both composers do this, in Chats and in the **Call** chat.
-- [ ] No patched toolkit crate.
-- [ ] Headless test at the seam each checkbox names.
+- [x] **Hub** UI: selecting text in the composer with the mouse writes it to the primary selection. The normal clipboard stays unchanged (view test).
+- [x] **Hub** UI: a click without a selection leaves the primary selection unchanged.
+- [x] **Hub** UI: a middle-click pastes the primary selection at the cursor and sends nothing, also when the text has line breaks.
+- [x] **Hub** UI: a middle-click with an empty primary selection changes nothing.
+- [x] **Hub** UI: both composers do this, in Chats and in the **Call** chat.
+- [x] No patched toolkit crate.
+- [x] Headless test at the seam each checkbox names.
 
 ## Comments
 

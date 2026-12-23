@@ -1,15 +1,18 @@
 use xbabel_core::{
-    ChannelSummary, ChatLine, ContextFilter, ContextKind, ConversationKind, ConversationSummary,
-    MessagePart,
+    AccountId, ChannelSummary, ChatLine, ContextFilter, ContextKind, ConversationKind,
+    ConversationSummary, MessagePart,
 };
 
 use super::HubSection;
 use super::stream_links::FoundLinks;
+use super::stream_parts::{PreparedPart, PreparedParts};
 
 struct RememberedOpen {
     id: String,
     title: String,
     context: ContextKind,
+    /// The **Account** the row was opened on; ids can repeat across **Account**s.
+    account_id: Option<AccountId>,
     lines: Vec<ChatLine>,
 }
 
@@ -41,6 +44,8 @@ pub(crate) struct PreparedMessage {
     pub edited: bool,
     pub deleted: bool,
     pub parts: Vec<MessagePart>,
+    /// For each of `parts`, what the shell paints of a card or a **CodeBlock**.
+    pub prepared: std::sync::Arc<[PreparedPart]>,
     /// The mark of a **PendingMessage**; `None` for a line the **Provider** holds.
     pub pending: Option<crate::controller::chats::PendingMark>,
 }
@@ -87,6 +92,7 @@ pub(crate) struct Stream {
     context: ContextFilter,
     clock: Option<StreamClock>,
     links: FoundLinks,
+    parts: PreparedParts,
     chats_filter: String,
     groups_filter: String,
     channels_filter: String,
@@ -102,6 +108,7 @@ impl Stream {
             context: ContextFilter::All,
             clock: None,
             links: FoundLinks::default(),
+            parts: PreparedParts::default(),
             chats_filter: String::new(),
             groups_filter: String::new(),
             channels_filter: String::new(),
@@ -121,6 +128,10 @@ impl Stream {
 
     pub(crate) fn links(&self) -> &FoundLinks {
         &self.links
+    }
+
+    pub(crate) fn parts(&self) -> &PreparedParts {
+        &self.parts
     }
 
     pub(crate) fn clock(&self) -> Option<StreamClock> {
@@ -143,6 +154,7 @@ impl Stream {
         clock: Option<StreamClock>,
         resolve_sender_image: impl Fn(&ChatLine) -> Option<String>,
         links_of: impl Fn(&ChatLine) -> std::sync::Arc<[xbabel_core::MessageLink]>,
+        parts_of: impl Fn(&ChatLine) -> std::sync::Arc<[PreparedPart]>,
         day_label: impl Fn(chrono::NaiveDate, chrono::NaiveDate) -> String,
     ) -> PreparedStream {
         let peer_initials = crate::surface::monogram(peer);
@@ -221,6 +233,7 @@ impl Stream {
                         edited: line.edited,
                         deleted: line.deleted,
                         parts: line.parts.clone(),
+                        prepared: parts_of(line),
                         pending: None,
                     }
                 })
@@ -301,12 +314,14 @@ impl Stream {
         id: &str,
         title: &str,
         context: ContextKind,
+        account_id: Option<AccountId>,
         lines: Vec<ChatLine>,
     ) {
         let stored = RememberedOpen {
             id: id.to_string(),
             title: title.to_string(),
             context,
+            account_id,
             lines,
         };
         match icon {
@@ -326,6 +341,16 @@ impl Stream {
         };
         slot.as_ref()
             .map(|open| (open.id.clone(), open.lines.clone()))
+    }
+
+    pub(crate) fn remembered_account(&self, icon: HubSection) -> Option<&AccountId> {
+        let slot = match icon {
+            HubSection::Chats => &self.chats_open,
+            HubSection::Groups => &self.groups_open,
+            HubSection::Channels => &self.channels_open,
+            _ => return None,
+        };
+        slot.as_ref()?.account_id.as_ref()
     }
 
     pub(crate) fn remembered_title(&self, icon: HubSection, id: &str) -> Option<String> {
@@ -388,6 +413,7 @@ impl Stream {
             id: id.to_string(),
             title: String::new(),
             context,
+            account_id: None,
             lines: Vec::new(),
         });
     }
@@ -406,6 +432,7 @@ impl Stream {
             id: id.to_string(),
             title: title.to_string(),
             context,
+            account_id: None,
             lines,
         });
     }
@@ -423,6 +450,7 @@ impl Stream {
             self.clock,
             |_| None,
             |line| self.links.of(&open.id, line),
+            |line| self.parts.of(&open.id, line, ""),
             |_, _| String::new(),
         ))
     }

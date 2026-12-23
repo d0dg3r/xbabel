@@ -24,6 +24,7 @@ use xbabel_core::{
     ScheduledMessage, SessionHealth, TypingHint, split_message_code_blocks,
 };
 
+mod latest_content;
 mod message_html;
 mod message_text;
 mod org_actions;
@@ -37,6 +38,7 @@ mod org_message_io;
 mod org_photos;
 mod org_presence_publish;
 
+pub(crate) use latest_content::latest_line_of;
 use message_html::*;
 use message_text::*;
 use org_directory::*;
@@ -566,6 +568,11 @@ impl ChatProvider for TeamsOrgLibraryChat {
                 .push((url, fetched));
         });
         true
+    }
+
+    fn forget_media(&self, url: &str) {
+        let mut started = self.background_media.started.lock().expect("Org-Media");
+        started.remove(url);
     }
 
     fn take_fetched_media(&self) -> Vec<(String, Result<Vec<u8>, String>)> {

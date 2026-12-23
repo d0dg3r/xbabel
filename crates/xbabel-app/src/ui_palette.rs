@@ -1,5 +1,11 @@
 use super::*;
 
+/// The palette over everything else in the window. An open menu or popover is `deferred` too,
+/// so the palette needs the higher priority to paint after it and to take its clicks.
+pub(crate) fn palette_layer(palette: impl IntoElement) -> impl IntoElement {
+    deferred(div().absolute().inset_0().occlude().child(palette)).with_priority(1)
+}
+
 pub(crate) fn palette_row_copy(
     item: &PaletteItem,
     command_badge: &'static str,
@@ -404,5 +410,43 @@ mod tests {
                 "Person"
             )
         );
+    }
+
+    /// A menu of the **Call** dock is still open when Ctrl+K opens the palette.
+    #[test]
+    fn a_click_on_the_palette_does_not_reach_an_open_menu() {
+        use gpui::{
+            Context, InteractiveElement, IntoElement, Modifiers, MouseButton, ParentElement,
+            Render, Styled, TestAppContext, VisualTestContext, Window, deferred, div, point, px,
+        };
+        use std::{cell::RefCell, rc::Rc};
+
+        struct Root(Rc<RefCell<Vec<&'static str>>>);
+        impl Render for Root {
+            fn render(&mut self, _: &mut Window, _: &mut Context<Self>) -> impl IntoElement {
+                let surface = |name: &'static str| {
+                    let hits = Rc::clone(&self.0);
+                    div()
+                        .size_full()
+                        .occlude()
+                        .on_mouse_down(MouseButton::Left, move |_, _, _| {
+                            hits.borrow_mut().push(name)
+                        })
+                };
+                div()
+                    .size_full()
+                    .relative()
+                    .child(super::palette_layer(surface("palette")))
+                    .child(deferred(div().absolute().inset_0().child(surface("menu"))))
+            }
+        }
+
+        let hits = Rc::new(RefCell::new(Vec::new()));
+        let mut cx = TestAppContext::single();
+        let window = cx.add_window(|_, _| Root(Rc::clone(&hits)));
+        let mut window = VisualTestContext::from_window(window.into(), &cx);
+        window.run_until_parked();
+        window.simulate_click(point(px(20.), px(20.)), Modifiers::default());
+        assert_eq!(*hits.borrow(), ["palette"]);
     }
 }

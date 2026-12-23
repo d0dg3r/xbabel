@@ -7,23 +7,25 @@ The engine part of the wave is merged (PR #94, [ledger](../../../vendor/teams-en
 ## Tickets
 
 - [01: A second sign-in click keeps the sign-in window](issues/01-sign-in-click-keeps-the-window.md) (`done`)
-- [02: Call menus stay inside the window](issues/02-call-menus-stay-inside-the-window.md) (`ready-for-agent`)
-- [03: Babelfish works without freezing the Hub](issues/03-babelfish-off-the-ui.md) (`ready-for-agent`)
+- [02: Call menus stay inside the window](issues/02-call-menus-stay-inside-the-window.md) (`done`)
+- [03: Babelfish works without freezing the Hub](issues/03-babelfish-off-the-ui.md) (`done`)
 - [04: Crafted code marks cannot stall the Hub](issues/04-crafted-code-marks.md) (`done`)
-- [05: Stream pictures use bounded memory](issues/05-bounded-stream-pictures.md) (`ready-for-agent`)
-- [06: Cards and code are prepared once per message](issues/06-cards-read-once.md) (`ready-for-agent`)
-- [07: Attachment marks and empty previews](issues/07-attachment-marks-and-empty-previews.md) (`ready-for-agent`)
-- [08: Personal image attachments show inline](issues/08-personal-image-attachments.md) (`ready-for-agent`)
+- [05: Stream pictures use bounded memory](issues/05-bounded-stream-pictures.md) (`done`)
+- [06: Cards and code are prepared once per message](issues/06-cards-read-once.md) (`done`)
+- [07: Attachment marks and empty previews](issues/07-attachment-marks-and-empty-previews.md) (`done`)
+- [08: Personal image attachments show inline](issues/08-personal-image-attachments.md) (`done`)
 - [09: No Offline mark for a person without a device](issues/09-no-offline-without-a-device.md) (`done`)
 - [10: One character for Chinese and Japanese names](issues/10-one-character-for-cjk-names.md) (`done`)
 - [11: The Conversation title keeps its space](issues/11-title-keeps-its-space.md) (`done`)
-- [12: Select to copy and middle-click paste in the composer](issues/12-primary-selection-in-the-composer.md) (`ready-for-agent`)
-- [13: A Teams message link opens in the Hub](issues/13-teams-message-link-opens-in-the-hub.md) (`ready-for-agent`)
+- [12: Select to copy and middle-click paste in the composer](issues/12-primary-selection-in-the-composer.md) (`done`)
+- [13: A Teams message link opens in the Hub](issues/13-teams-message-link-opens-in-the-hub.md) (`done`)
 - [14: Dependency updates from upstream](issues/14-dependency-updates.md) (`done`)
 - [15: Owner live check](issues/15-owner-live-check.md) (`ready-for-human`)
 - [16: Owner decisions on new surfaces](issues/16-owner-decisions.md) (`ready-for-human`)
 - [17: Line breaks survive sending to Teams](issues/17-line-breaks-in-sent-teams-messages.md) (`done`)
-- [18: A Conversation opens at the newest message](issues/18-conversation-opens-at-the-newest-message.md) (`ready-for-agent`)
+- [18: A Conversation opens at the newest message](issues/18-conversation-opens-at-the-newest-message.md) (`done`)
+- [19: Loaded older messages survive a reload](issues/19-loaded-older-messages-survive-a-reload.md) (`ready-for-agent`)
+- [20: The open row carries its Account](issues/20-the-open-row-carries-its-account.md) (`ready-for-agent`)
 
 ## Problem Statement
 
@@ -39,7 +41,7 @@ Reading our code also showed two defects of our own that weigh as much: a Teams 
 
 ## Solution
 
-Port what applies, as thirteen small slices of our own code plus one dependency update. Repair the two defects of our own in the same cut (17, 18). Record a verdict with a reason for every commit, so that the next wave does not judge them again. Put the questions that need a new surface to the owner instead of building them on the side.
+Port what applies, as thirteen small slices of our own code plus one dependency update. Repair the defects of our own found on the way in the same cut (17, 18, 19, 20). Record a verdict with a reason for every commit, so that the next wave does not judge them again. Put the questions that need a new surface to the owner instead of building them on the side.
 
 ## User Stories
 

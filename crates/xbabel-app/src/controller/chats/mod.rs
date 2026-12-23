@@ -362,6 +362,7 @@ pub struct ChatListRow {
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct ChannelListRow {
     pub channel_id: String,
+    pub account_id: AccountId,
     pub title: String,
     pub provider_micro_icon: crate::surface::ProviderMicroIcon,
     /// Time of the latest message; empty when the **Provider** has none.
@@ -509,6 +510,7 @@ pub(crate) use open_history::OpenHistory;
 pub(crate) use open_read_receipts::OpenReadReceipts;
 pub use pending_messages::PendingMark;
 pub(crate) use pending_messages::PendingSends;
+pub(crate) use pending_messages::has_local_line_id;
 pub use status_error::StatusErrorKind;
 pub(super) use status_error::StatusErrorOrigin;
 pub(in crate::controller) use status_error::provider_plain_name;

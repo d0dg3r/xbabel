@@ -869,6 +869,15 @@ impl HubController {
         if message == "plugin spawn missing stdout" {
             return Some(self.settings_plugin_spawn_stdout_missing());
         }
+        if message == xbabel_babelfish::OLLAMA_TIMED_OUT {
+            return Some(self.babelfish_timed_out().to_string());
+        }
+        if message == xbabel_babelfish::OLLAMA_NOT_LOCAL {
+            return Some(self.settings_ollama_url_not_local().to_string());
+        }
+        if message == crate::controller::drafts_background::BABELFISH_NO_ANSWER {
+            return Some(self.babelfish_no_answer().to_string());
+        }
         if let Some(error) = message.strip_prefix("ollama chat body: ") {
             return Some(self.settings_ollama_chat_body_failed(error));
         }

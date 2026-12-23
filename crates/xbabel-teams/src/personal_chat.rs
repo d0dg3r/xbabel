@@ -24,6 +24,7 @@ use crate::org_chat::{chat_line_from_message, run_on_runtime};
 mod actions;
 mod history;
 mod listing;
+mod media;
 mod personal_message;
 mod presence;
 mod profiles;
@@ -316,10 +317,9 @@ impl PersonalLivePageFetchTransport for PersonalSessionPageFetchTransport {
         runtime: &tokio::runtime::Handle,
         url: &str,
     ) -> Result<Vec<u8>, ProviderError> {
-        let session = self.session.clone();
-        let url = url.to_owned();
+        let (session, url) = (self.session.clone(), url.to_owned());
         run_on_runtime(runtime, move || async move {
-            crate::org_chat::fetch_session_media_bytes(&session, session::App::Personal, &url).await
+            media::fetch_media(&session, &url).await
         })
     }
 
@@ -815,6 +815,15 @@ impl ChatProvider for TeamsPersonalLibraryChat {
                 .push((url, fetched));
         });
         true
+    }
+
+    fn forget_media(&self, url: &str) {
+        let mut started = self
+            .background_media
+            .started
+            .lock()
+            .expect("Personal-Media");
+        started.remove(url);
     }
 
     fn take_fetched_media(&self) -> Vec<(String, Result<Vec<u8>, String>)> {

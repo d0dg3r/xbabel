@@ -341,4 +341,4 @@ fn next_swatch(current: &str) -> &'static str {
 }
 
 #[cfg(test)]
-mod connect_form_tests;
+pub(crate) mod connect_form_tests;

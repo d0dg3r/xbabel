@@ -897,6 +897,7 @@ impl HubController {
         self.cached_channels
             .retain(|channel| &channel.account_id != account_id);
         self.purge_chat_work(account_id);
+        self.drop_babelfish_request_of(account_id);
         self.call_providers
             .retain(|provider| provider.account_id() != account_id);
         self.presence_providers

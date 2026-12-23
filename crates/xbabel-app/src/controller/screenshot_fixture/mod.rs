@@ -20,6 +20,8 @@ use chat::{ANNA_CONVERSATION_ID, FixtureChat};
 pub enum FixtureScreen {
     /// Chats with the fixture Direct **Conversation** open.
     ChatOpen,
+    /// The same **Conversation**, with many cards and **CodeBlock**s, for the frame probe.
+    ChatCards,
     /// A connected 1:1 **Call** with the fixture **Call** **Provider**.
     CallCockpit,
     /// A connected **Call** with the synthetic picture load of `frame-budget.sh --call`.
@@ -31,8 +33,9 @@ pub enum FixtureScreen {
 }
 
 /// Screen states only a build with the dev fixtures knows, with their `XBABEL_SCREEN` names.
-pub(super) const FIXTURE_SCREEN_STATE_NAMES: [(ScreenState, &str); 5] = [
+pub(super) const FIXTURE_SCREEN_STATE_NAMES: [(ScreenState, &str); 6] = [
     (ScreenState::Fixture(FixtureScreen::ChatOpen), "chat-open"),
+    (ScreenState::Fixture(FixtureScreen::ChatCards), "chat-cards"),
     (
         ScreenState::Fixture(FixtureScreen::CallCockpit),
         "call-cockpit",
@@ -60,6 +63,7 @@ impl HubController {
             .and_then(|state| match state {
                 ScreenState::Fixture(
                     screen @ (FixtureScreen::ChatOpen
+                    | FixtureScreen::ChatCards
                     | FixtureScreen::CallCockpit
                     | FixtureScreen::CallLoad),
                 ) => Some(screen),
@@ -96,6 +100,7 @@ impl HubController {
             account.context,
             self.interface_language,
             latest,
+            state == FixtureScreen::ChatCards,
         );
         self.attach_chat_provider(Box::new(fixture));
         self.attach_call_provider(Box::new(call));
@@ -105,7 +110,7 @@ impl HubController {
     /// Opens a fixture screen state; `apply_screen_state` holds the saves off around it.
     pub(super) fn open_fixture_screen(&mut self, screen: FixtureScreen) {
         match screen {
-            FixtureScreen::ChatOpen => self.open_fixture_chat(),
+            FixtureScreen::ChatOpen | FixtureScreen::ChatCards => self.open_fixture_chat(),
             FixtureScreen::CallCockpit => self.open_fixture_call(false),
             FixtureScreen::CallLoad => self.open_fixture_call(true),
             FixtureScreen::CalendarWeek => {

@@ -34,7 +34,7 @@ use controller::{
     PaletteOutcome, SettingsAccountAction, SettingsAccountStatus, SettingsArea, SettingsAreaEntry,
     SettingsField, SettingsPageShape, SettingsStudioCard, SettingsStudioPaneMode, TopbarLivePill,
     composer_text_on_enter, format_reaction_emoji, insert_code_fence, is_image_filename,
-    local_day_changed, meeting_platform_label as platform_label, summarize_adaptive_card,
+    local_day_changed, meeting_platform_label as platform_label,
 };
 use gpui_kit::component::{
     StyledExt as _, h_flex,
@@ -179,9 +179,8 @@ struct XbabelHubView {
     audio_popover_open: bool,
     call_people_popover_open: bool,
     cockpit_ui: ui_call_cockpit::CockpitUiState,
-    copied_code_block_id: Option<String>,
-    chat_media: std::collections::HashMap<String, ui_calendar::ChatMediaItem>,
-    expanded_stream_messages: std::collections::HashSet<String>,
+    stream_ui: ui_calendar::StreamUiState,
+    chat_media: ui_calendar::StreamPictures,
     quick_link_form_open: bool,
     quick_link_label_input: Entity<InputState>,
     quick_link_url_input: Entity<InputState>,
@@ -491,9 +490,8 @@ impl XbabelHubView {
             audio_popover_open: false,
             call_people_popover_open: false,
             cockpit_ui: Default::default(),
-            copied_code_block_id: None,
-            chat_media: std::collections::HashMap::new(),
-            expanded_stream_messages: std::collections::HashSet::new(),
+            stream_ui: Default::default(),
+            chat_media: ui_calendar::StreamPictures::default(),
             quick_link_form_open: false,
             quick_link_label_input,
             quick_link_url_input,
@@ -1815,7 +1813,7 @@ impl Render for XbabelHubView {
                     )
             })
             .when(self.palette_open, |el| {
-                el.child(self.render_command_palette(cx))
+                el.child(ui_palette::palette_layer(self.render_command_palette(cx)))
             })
     }
 }

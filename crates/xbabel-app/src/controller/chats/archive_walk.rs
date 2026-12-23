@@ -436,16 +436,26 @@ impl HubController {
             if &chat.account_id != account_id || !chat.kind.is_stored() {
                 continue;
             }
-            if self
+            let known = self
                 .cached_conversations
-                .iter()
-                .any(|existing| existing.id == chat.id && existing.account_id == chat.account_id)
-            {
-                continue;
-            }
-            let written = self.store.upsert_conversation(&chat);
+                .iter_mut()
+                .find(|existing| existing.id == chat.id && existing.account_id == chat.account_id);
+            let stored = match known {
+                // A row of an older version can have no line where this one names a picture.
+                // A line that is there may be newer than the walk.
+                Some(known) if known.latest_line.is_empty() && !chat.latest_line.is_empty() => {
+                    known.latest_line = chat.latest_line;
+                    known.latest_from_self = chat.latest_from_self;
+                    known.clone()
+                }
+                Some(_) => continue,
+                None => {
+                    self.cached_conversations.push(chat.clone());
+                    chat
+                }
+            };
+            let written = self.store.upsert_conversation(&stored);
             self.note_store_write("upsert_conversation", written);
-            self.cached_conversations.push(chat);
         }
     }
 }

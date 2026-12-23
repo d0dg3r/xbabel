@@ -1,4 +1,5 @@
 use super::*;
+use crate::ui_calendar::composer_primary_selection::ComposerTextarea;
 
 impl XbabelHubView {
     pub(super) fn render_cockpit_widget_panel(
@@ -417,12 +418,9 @@ impl XbabelHubView {
                 .bg(input_bg)
                 .border_1()
                 .border_color(border_default)
-                .child(
-                    div()
-                        .flex_1()
-                        .min_w_0()
-                        .child(Textarea::new(&self.call_chat_draft).appearance(false)),
-                )
+                .child(div().flex_1().min_w_0().child(ComposerTextarea {
+                    draft: self.call_chat_draft.clone(),
+                }))
                 .child(
                     div()
                         .id("cockpit-chat-send")

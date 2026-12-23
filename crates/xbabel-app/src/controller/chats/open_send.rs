@@ -13,15 +13,44 @@ impl HubController {
     }
 
     /// Open a **Channel** posts/replies page in the Hub (beside Conversations).
+    #[cfg(test)]
     pub fn open_channel(&mut self, channel_id: &str) -> Result<(), ProviderError> {
-        let Some(channel) = self
+        let channel = self.channel_for(channel_id).cloned();
+        self.open_found_channel(channel)
+    }
+
+    /// The cached **Channel** `channel_id`, from the selected **Account** when ids repeat.
+    pub(in crate::controller) fn channel_for(&self, channel_id: &str) -> Option<&ChannelSummary> {
+        let account = self.selected_conversation_account.as_ref();
+        let listed = || {
+            self.cached_channels
+                .iter()
+                .filter(|channel| channel.id == channel_id)
+        };
+        listed()
+            .find(|channel| Some(&channel.account_id) == account)
+            .or_else(|| listed().next())
+    }
+
+    /// Open the **Channel** `channel_id` of `account_id` (ids can repeat across Accounts).
+    pub fn open_account_channel(
+        &mut self,
+        account_id: &AccountId,
+        channel_id: &str,
+    ) -> Result<(), ProviderError> {
+        let channel = self
             .cached_channels
             .iter()
-            .find(|channel| channel.id == channel_id)
-            .cloned()
-        else {
+            .find(|channel| channel.id == channel_id && &channel.account_id == account_id)
+            .cloned();
+        self.open_found_channel(channel)
+    }
+
+    fn open_found_channel(&mut self, channel: Option<ChannelSummary>) -> Result<(), ProviderError> {
+        let Some(channel) = channel else {
             return Err(ProviderError::new("Channel nicht gefunden"));
         };
+        let channel_id = channel.id.as_str();
         if !matches!(
             self.session_use(&channel.account_id),
             SessionUse::TeamsClient | SessionUse::InCall
@@ -37,6 +66,7 @@ impl HubController {
         let lines = self.held_lines(&channel.account_id, channel_id);
         self.selected_conversation_account = Some(channel.account_id.clone());
         self.selected_conversation_id = Some(channel_id.to_string());
+        self.note_opening();
         self.open_thread = Some(OpenThread {
             conversation_id: channel_id.to_string(),
             lines,
@@ -75,12 +105,10 @@ impl HubController {
         sent
     }
 
-    fn account_on_open_icon(&self, id: &str) -> Option<AccountId> {
+    pub(in crate::controller) fn account_on_open_icon(&self, id: &str) -> Option<AccountId> {
         if self.section == HubSection::Channels {
             return self
-                .cached_channels
-                .iter()
-                .find(|channel| channel.id == id)
+                .channel_for(id)
                 .map(|channel| channel.account_id.clone());
         }
         self.conversation_for(id)

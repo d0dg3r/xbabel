@@ -1,13 +1,19 @@
 //! Sentences of the open **Conversation** / **Channel** view.
 
 use super::*;
+use xbabel_core::LatestContent;
 
 impl HubController {
-    /// Preview for a Slack file without text.
-    pub fn chats_file_label(&self) -> &'static str {
-        match self.interface_language {
-            InterfaceLanguage::German => "Datei",
-            InterfaceLanguage::English => "File",
+    /// A latest line as a row shows it: its words, or the word for what it is without any.
+    pub(in crate::controller) fn latest_line_shown<'a>(&self, latest_line: &'a str) -> &'a str {
+        if self.interface_language == InterfaceLanguage::English {
+            return LatestContent::in_words(latest_line);
+        }
+        match LatestContent::of_latest_line(latest_line) {
+            None => latest_line,
+            Some(LatestContent::Picture) => "Bild",
+            Some(LatestContent::File) => "Datei",
+            Some(LatestContent::Deleted) => "Gelöschte Nachricht",
         }
     }
 

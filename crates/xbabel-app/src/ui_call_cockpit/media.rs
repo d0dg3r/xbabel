@@ -1,3 +1,4 @@
+use super::dock_menus::DockStack;
 use super::tile_marks::{mic_off_icon, reaction_badge, remote_tile_frame};
 use super::*;
 
@@ -14,17 +15,9 @@ impl XbabelHubView {
         let mute_id = account_id.clone();
         let toggle_cam_id = account_id.clone();
         let picker_id = account_id.clone();
-        let select_cam_id = account_id.clone();
         let share_toggle_id = account_id.clone();
         let share_pill_stop_id = account_id.clone();
-        let share_portal_screen_id = account_id.clone();
-        let share_portal_window_id = account_id.clone();
-        let share_source_account_id = account_id.clone();
         let audio_menu_id = account_id.clone();
-        let audio_noise_id = account_id.clone();
-        let audio_input_id = account_id.clone();
-        let audio_output_id = account_id.clone();
-        let audio_refresh_id = account_id.clone();
         let hangup_id = account_id.clone();
         let body = self.shell_face(surface::ShellPage::Calls, surface::ShellStep::Body);
         let meta = self.shell_face(surface::ShellPage::Calls, surface::ShellStep::Meta);
@@ -340,236 +333,14 @@ impl XbabelHubView {
                     ),
             );
 
-        let audio_popover_menu = self.audio_popover_open.then(|| {
-            let noise_row = h_flex().items_center().flex_wrap().gap_1().children(
-                audio_popover_state
-                    .noise_options
-                    .into_iter()
-                    .enumerate()
-                    .map(|(idx, opt)| {
-                        let account = audio_noise_id.clone();
-                        let mode = opt.mode;
-                        Self::pill_button(
-                            format!("call-audio-noise-{idx}"),
-                            opt.label,
-                            opt.selected,
-                            move |this, _, cx| {
-                                let written = this.hub.set_call_noise_suppression(&account, mode);
-                                this.show_write(written);
-                                cx.notify();
-                            },
-                            cx,
-                        )
-                    }),
-            );
-            let mic_list =
-                v_flex()
-                    .gap_1()
-                    .children(audio_popover_state.inputs.into_iter().enumerate().map(
-                        |(idx, opt)| {
-                            let account = audio_input_id.clone();
-                            let choice = opt.choice.clone();
-                            let label = if opt.selected {
-                                format!("• {}", opt.label)
-                            } else {
-                                opt.label
-                            };
-                            div()
-                                .id(("call-audio-input-option", idx))
-                                .px_2()
-                                .py_1()
-                                .rounded_sm()
-                                .cursor_pointer()
-                                .when(opt.selected, |row| {
-                                    row.bg(surface_rgba(calls_surface.selected_row_bg))
-                                })
-                                .on_click(cx.listener(move |this, _, _, cx| {
-                                    let _ =
-                                        this.hub.select_call_audio_input(&account, choice.clone());
-                                    cx.notify();
-                                }))
-                                .child(Self::shell_text(meta, label))
-                        },
-                    ));
-            let speaker_list =
-                v_flex()
-                    .gap_1()
-                    .children(audio_popover_state.outputs.into_iter().enumerate().map(
-                        |(idx, opt)| {
-                            let account = audio_output_id.clone();
-                            let choice = opt.choice.clone();
-                            let label = if opt.selected {
-                                format!("• {}", opt.label)
-                            } else {
-                                opt.label
-                            };
-                            div()
-                                .id(("call-audio-output-option", idx))
-                                .px_2()
-                                .py_1()
-                                .rounded_sm()
-                                .cursor_pointer()
-                                .when(opt.selected, |row| {
-                                    row.bg(surface_rgba(calls_surface.selected_row_bg))
-                                })
-                                .on_click(cx.listener(move |this, _, _, cx| {
-                                    let _ =
-                                        this.hub.select_call_audio_output(&account, choice.clone());
-                                    cx.notify();
-                                }))
-                                .child(Self::shell_text(meta, label))
-                        },
-                    ));
-            v_flex()
-                .id("call-audio-popover-menu")
-                .occlude()
-                .min_w(px(280.))
-                .max_w(px(360.))
-                .gap_2()
-                .p_3()
-                .rounded_md()
-                .bg(surface_rgba(calls_surface.floating_dock_bg))
-                .border_1()
-                .border_color(surface_rgba(calls_surface.border_default))
-                .child(Self::shell_text(body, audio_popover_state.noise_heading))
-                .child(noise_row)
-                .child(Self::shell_text(
-                    body,
-                    audio_popover_state.microphone_heading,
-                ))
-                .child(mic_list)
-                .child(Self::shell_text(body, audio_popover_state.speaker_heading))
-                .child(speaker_list)
-                .child(h_flex().justify_end().child(Self::shell_action(
-                    "call-audio-refresh-devices",
-                    audio_popover_state.refresh_label,
-                    surface::ShellAction::Refresh,
-                    paints,
-                    move |this, _, cx| {
-                        let _ = this.hub.refresh_call_audio_devices(&audio_refresh_id);
-                        cx.notify();
-                    },
-                    cx,
-                )))
-        });
-
-        let picker_menu = self.camera_picker_open.then(|| {
-            v_flex()
-                .id("call-camera-picker-menu")
-                .occlude()
-                .min_w(px(220.))
-                .gap_1()
-                .p_2()
-                .rounded_md()
-                .bg(surface_rgba(calls_surface.floating_dock_bg))
-                .border_1()
-                .border_color(surface_rgba(calls_surface.border_default))
-                .children(camera_options.into_iter().enumerate().map(|(idx, opt)| {
-                    let account = select_cam_id.clone();
-                    let choice = opt.choice.clone();
-                    let label = if opt.selected {
-                        format!("• {}", opt.label)
-                    } else {
-                        opt.label
-                    };
-                    div()
-                        .id(("call-camera-option", idx))
-                        .px_2()
-                        .py_1()
-                        .rounded_sm()
-                        .cursor_pointer()
-                        .when(opt.selected, |row| {
-                            row.bg(surface_rgba(calls_surface.selected_row_bg))
-                        })
-                        .on_click(cx.listener(move |this, _, _, cx| {
-                            let _ = this.hub.select_call_camera(&account, choice.clone());
-                            this.camera_picker_open = false;
-                            cx.notify();
-                        }))
-                        .child(Self::shell_text(meta, label))
-                }))
-        });
-
-        let share_picker_menu = (self.share_picker_open && !is_sharing).then(|| {
-            let mut menu = v_flex()
-                .id("call-share-picker-menu")
-                .occlude()
-                .min_w(px(220.))
-                .gap_1()
-                .p_2()
-                .rounded_md()
-                .bg(surface_rgba(calls_surface.floating_dock_bg))
-                .border_1()
-                .border_color(surface_rgba(calls_surface.border_default));
-            match share_state.picker {
-                xbabel_core::SharePicker::Portal => {
-                    menu = menu
-                        .child(
-                            div()
-                                .id("call-share-portal-screen")
-                                .px_2()
-                                .py_1()
-                                .rounded_sm()
-                                .cursor_pointer()
-                                .on_click(cx.listener(move |this, _, _, cx| {
-                                    let _ = this.hub.start_portal_screen_share(
-                                        &share_portal_screen_id,
-                                        xbabel_core::ShareKind::Screen,
-                                    );
-                                    this.share_picker_open = false;
-                                    this.sync_call_pictures(cx);
-                                    cx.notify();
-                                }))
-                                .child(Self::shell_text(meta, share_state.portal_screen_label)),
-                        )
-                        .child(
-                            div()
-                                .id("call-share-portal-window")
-                                .px_2()
-                                .py_1()
-                                .rounded_sm()
-                                .cursor_pointer()
-                                .on_click(cx.listener(move |this, _, _, cx| {
-                                    let _ = this.hub.start_portal_screen_share(
-                                        &share_portal_window_id,
-                                        xbabel_core::ShareKind::Window,
-                                    );
-                                    this.share_picker_open = false;
-                                    this.sync_call_pictures(cx);
-                                    cx.notify();
-                                }))
-                                .child(Self::shell_text(meta, share_state.portal_window_label)),
-                        );
-                }
-                xbabel_core::SharePicker::List => {
-                    menu = menu.children(share_state.sources.into_iter().enumerate().map(
-                        |(idx, source)| {
-                            let account = share_source_account_id.clone();
-                            let title = source.title.clone();
-                            div()
-                                .id(("call-share-source", idx))
-                                .px_2()
-                                .py_1()
-                                .rounded_sm()
-                                .cursor_pointer()
-                                .on_click(cx.listener(move |this, _, _, cx| {
-                                    let _ = this
-                                        .hub
-                                        .start_screen_share_source(&account, source.clone());
-                                    this.share_picker_open = false;
-                                    this.sync_call_pictures(cx);
-                                    cx.notify();
-                                }))
-                                .child(Self::shell_text(meta, title))
-                        },
-                    ));
-                }
-            }
-            if share_state.computer_audio_disabled {
-                // Computer-audio capture (`SetShareSound`) stays disabled on Linux in V1.
-            }
-            menu
-        });
+        let audio_popover_menu = self
+            .audio_popover_open
+            .then(|| self.render_call_audio_menu(account_id, paints, cx));
+        let picker_menu = self
+            .camera_picker_open
+            .then(|| self.render_call_camera_menu(account_id, cx));
+        let share_picker_menu = (self.share_picker_open && !is_sharing)
+            .then(|| self.render_call_share_menu(account_id, cx));
 
         let has_shared_screen = stage_vm
             .as_ref()
@@ -1109,21 +880,12 @@ impl XbabelHubView {
             }
         }
 
-        stage.child(
-            div()
-                .id("call-floating-control-dock-anchor")
-                .absolute()
-                .bottom_4()
-                .left_0()
-                .right_0()
-                .flex()
-                .flex_col()
-                .items_center()
-                .gap_2()
-                .when_some(audio_popover_menu, |col, menu| col.child(menu))
-                .when_some(picker_menu, |col, menu| col.child(menu))
-                .when_some(share_picker_menu, |col, menu| col.child(menu))
-                .child(floating_dock),
-        )
+        stage.child(DockStack {
+            menus: [audio_popover_menu, picker_menu, share_picker_menu]
+                .into_iter()
+                .flatten()
+                .collect(),
+            dock: floating_dock.into_any_element(),
+        })
     }
 }

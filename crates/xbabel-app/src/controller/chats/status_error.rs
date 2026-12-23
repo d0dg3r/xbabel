@@ -17,9 +17,14 @@ pub enum StatusErrorKind {
     SessionFailed,
     /// A link of the stream did not open in the browser.
     LinkNotOpened,
+    /// A link names a message the loaded history does not hold.
+    LinkedMessageNotLoaded,
     /// A send, a **Call** or another action failed with a text the catalog does not know.
     ActionFailed,
 }
+
+/// What the log reads when a link names a message outside the loaded history.
+const LINKED_MESSAGE_NOT_LOADED: &str = "linked message is not in the loaded history";
 
 /// Which **Account** each status error came from.
 #[derive(Debug, Default)]
@@ -68,6 +73,11 @@ impl HubController {
             let provider = self.status_error_provider(None);
             return Some(self.status_error_sentence(StatusErrorKind::LinkNotOpened, &provider));
         }
+        if message == LINKED_MESSAGE_NOT_LOADED {
+            let provider = self.status_error_provider(None);
+            let kind = StatusErrorKind::LinkedMessageNotLoaded;
+            return Some(self.status_error_sentence(kind, &provider));
+        }
         if let Some(sentence) = self.catalog_shown_message(message) {
             return Some(sentence);
         }
@@ -79,6 +89,18 @@ impl HubController {
     pub(in crate::controller) fn note_link_not_opened(&mut self, raw: String) {
         self.status_error_origin.link = Some(raw.clone());
         self.chat_error = Some(raw);
+    }
+
+    /// Puts a linked message the loaded history does not hold on the status line.
+    pub(in crate::controller) fn note_linked_message_not_loaded(&mut self) {
+        self.chat_error = Some(LINKED_MESSAGE_NOT_LOADED.to_string());
+    }
+
+    /// Another link was clicked: the word about the last one goes.
+    pub(in crate::controller) fn clear_linked_message_not_loaded(&mut self) {
+        if self.chat_error.as_deref() == Some(LINKED_MESSAGE_NOT_LOADED) {
+            self.chat_error = None;
+        }
     }
 
     /// The one-second tick writes the raw text to the log when it changes; the screen never shows it.

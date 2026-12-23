@@ -58,6 +58,9 @@ impl BabelfishLlm for FakeBabelfishLlm {
 /// **Conversation**s go there, so plain http stays on this computer.
 pub const OLLAMA_NOT_LOCAL: &str = "ollama: plain http only to this machine, or https";
 
+/// The model gave no answer within the time limit.
+pub const OLLAMA_TIMED_OUT: &str = "ollama: no answer in time";
+
 /// Live Ollama HTTP client (`/api/chat`). `base_url` is injectable for mock HTTP in CI.
 pub struct OllamaHttpLlm {
     base_url: String,
@@ -67,8 +70,18 @@ pub struct OllamaHttpLlm {
 
 impl OllamaHttpLlm {
     pub fn new(base_url: impl Into<String>, model: impl Into<String>) -> Self {
+        Self::with_time_limit(base_url, model, Duration::from_secs(60))
+    }
+
+    /// [`Self::new`] with another limit: once until the answer starts, and once for reading it.
+    /// Ollama starts it when it is complete, so that is one limit in practice.
+    pub fn with_time_limit(
+        base_url: impl Into<String>,
+        model: impl Into<String>,
+        limit: Duration,
+    ) -> Self {
         let client = reqwest::blocking::Client::builder()
-            .timeout(Duration::from_secs(60))
+            .timeout(limit)
             .build()
             .expect("reqwest client");
         Self {
@@ -97,11 +110,11 @@ impl OllamaHttpLlm {
             .header("Content-Type", "application/json")
             .body(payload.to_string())
             .send()
-            .map_err(|err| BabelfishError::new(format!("ollama chat: {err}")))?;
+            .map_err(|err| http_failure("ollama chat", &err))?;
         let status = resp.status();
         let text = resp
             .text()
-            .map_err(|err| BabelfishError::new(format!("ollama chat body: {err}")))?;
+            .map_err(|err| http_failure("ollama chat body", &err))?;
         if !status.is_success() {
             return Err(BabelfishError::new(format!(
                 "ollama chat HTTP {status}: {text}"
@@ -115,6 +128,14 @@ impl OllamaHttpLlm {
             .filter(|c| !c.is_empty())
             .ok_or_else(|| BabelfishError::new("ollama chat: empty message content"))?;
         Ok(content)
+    }
+}
+
+fn http_failure(step: &str, err: &reqwest::Error) -> BabelfishError {
+    if err.is_timeout() {
+        BabelfishError::new(OLLAMA_TIMED_OUT)
+    } else {
+        BabelfishError::new(format!("{step}: {err}"))
     }
 }
 
@@ -161,6 +182,18 @@ pub struct DraftTarget {
     pub conversation_id: Option<String>,
 }
 
+/// Persist an answer of the model as a **ChatReply** [`DraftProposal`]. The model may have
+/// answered on another thread; the store stays with its owner.
+pub fn store_answer_draft<S: DraftStore + ?Sized>(
+    store: &mut S,
+    target: &DraftTarget,
+    body: String,
+) -> Result<DraftProposal, BabelfishError> {
+    let draft = chat_reply_draft(target, body);
+    store.create_draft(&draft)?;
+    Ok(draft)
+}
+
 fn chat_reply_draft(target: &DraftTarget, body: String) -> DraftProposal {
     DraftProposal {
         id: target.id.clone(),
@@ -176,31 +209,4 @@ fn chat_reply_draft(target: &DraftTarget, body: String) -> DraftProposal {
         description: None,
         location: None,
     }
-}
-
-/// Summarise whitelist thread/event text and persist a **ChatReply** [`DraftProposal`].
-pub fn create_summary_draft<L: BabelfishLlm + ?Sized, S: DraftStore + ?Sized>(
-    llm: &L,
-    store: &mut S,
-    target: &DraftTarget,
-    whitelist_text: &str,
-) -> Result<DraftProposal, BabelfishError> {
-    let body = llm.summarize(whitelist_text)?;
-    let draft = chat_reply_draft(target, body);
-    store.create_draft(&draft)?;
-    Ok(draft)
-}
-
-/// Translate whitelist thread/event text and persist a **ChatReply** [`DraftProposal`].
-pub fn create_translate_draft<L: BabelfishLlm + ?Sized, S: DraftStore + ?Sized>(
-    llm: &L,
-    store: &mut S,
-    target: &DraftTarget,
-    whitelist_text: &str,
-    target_lang: &str,
-) -> Result<DraftProposal, BabelfishError> {
-    let body = llm.translate(whitelist_text, target_lang)?;
-    let draft = chat_reply_draft(target, body);
-    store.create_draft(&draft)?;
-    Ok(draft)
 }

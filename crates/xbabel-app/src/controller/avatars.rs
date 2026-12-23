@@ -209,7 +209,7 @@ impl HubController {
         if let Some(chat) = self.conversation_for(id) {
             return self.resolve_conversation_image(chat);
         }
-        if let Some(channel) = self.cached_channels.iter().find(|c| c.id == id) {
+        if let Some(channel) = self.channel_for(id) {
             return self.resolve_channel_image(channel);
         }
         None
@@ -463,10 +463,7 @@ impl HubController {
         if let Some(chat) = self.conversation_for(id) {
             return Some(&chat.account_id);
         }
-        self.cached_channels
-            .iter()
-            .find(|channel| channel.id == id)
-            .map(|channel| &channel.account_id)
+        self.channel_for(id).map(|channel| &channel.account_id)
     }
 
     /// Fetch request for a **Participant**'s **Avatar**, queued against the **Account** that

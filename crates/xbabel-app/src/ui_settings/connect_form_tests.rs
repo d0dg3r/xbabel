@@ -35,7 +35,7 @@ fn hub() -> HubController {
 }
 
 /// The Hub view on **Settings → Accounts** in a tall window, without any desktop service.
-fn shell(
+pub(crate) fn shell(
     app: &mut TestAppContext,
     mut hub: HubController,
 ) -> (Entity<XbabelHubView>, &mut VisualTestContext) {

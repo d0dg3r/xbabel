@@ -6,7 +6,12 @@ impl XbabelHubView {
             .hub
             .list_drafts_for_active_context()
             .unwrap_or_default();
-        let selected_id = self.hub.selected_draft_id().map(str::to_string);
+        // Accept and Discard act on a draft the list shows, not on one of another **Context**.
+        let selected_id = self
+            .hub
+            .selected_draft_id()
+            .filter(|id| drafts.iter().any(|draft| draft.id == *id))
+            .map(str::to_string);
         let preview_body = self
             .hub
             .selected_draft_preview()
@@ -204,16 +209,15 @@ impl XbabelHubView {
     }
 }
 
-fn drafts_action<T, U, V>(
-    id: T,
+fn drafts_action<U, V>(
+    id: &'static str,
     label: U,
     action: surface::ActionRole,
     on_click: V,
     body_px: u16,
     cx: &mut Context<XbabelHubView>,
-) -> impl IntoElement + use<T, U, V>
+) -> impl IntoElement + use<U, V>
 where
-    T: Into<ElementId>,
     U: Into<SharedString>,
     V: Fn(&mut XbabelHubView, &mut Window, &mut Context<XbabelHubView>) + 'static,
 {
@@ -221,6 +225,7 @@ where
     copy.size_px = body_px;
     div()
         .id(id)
+        .debug_selector(move || id.into())
         .px_3()
         .py_2()
         .rounded_md()

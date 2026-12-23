@@ -506,7 +506,7 @@ impl HubController {
                 if !eligible {
                     return Err(ProviderError::new(self.palette_entry_not_visible()));
                 }
-                self.open_channel(channel_id)?;
+                self.open_account_channel(account_id, channel_id)?;
                 self.set_section(HubSection::Channels);
                 self.set_chat_filter_query("");
                 Ok(PaletteOutcome::OpenedChannel)

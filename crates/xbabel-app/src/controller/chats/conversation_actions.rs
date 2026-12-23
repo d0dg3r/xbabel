@@ -73,6 +73,34 @@ fn reload(target_id: &str) -> AfterOpenAction {
 }
 
 impl HubController {
+    /// Whether no later message than `line` is known. Without a time to compare, a message with
+    /// words counts as the newest and one without does not.
+    fn is_newest_message(
+        &self,
+        account_id: &AccountId,
+        conversation_id: &str,
+        line: &ChatLine,
+    ) -> bool {
+        let held = self.live_conversation_lines.get(conversation_id);
+        let open = self
+            .open_thread
+            .as_ref()
+            .filter(|thread| thread.conversation_id == conversation_id)
+            .map(|thread| &thread.lines);
+        let known = held
+            .into_iter()
+            .chain(open)
+            .flatten()
+            .filter(|other| other.id != line.id)
+            .filter_map(|other| other.sent_epoch_secs)
+            .chain(self.conversation_activity_on(account_id, conversation_id))
+            .max();
+        match (line.sent_epoch_secs, known) {
+            (Some(sent), Some(known)) => sent >= known,
+            _ => !line.body.is_empty(),
+        }
+    }
+
     pub(crate) fn apply_org_realtime_message(
         &mut self,
         account_id: &AccountId,
@@ -90,14 +118,19 @@ impl HubController {
         let reply = line.clone();
         if let Some(line) = line {
             is_new_message = self.deliver_chat_line(conversation_id, line.clone());
-            if !line.body.is_empty()
+            // An update also comes for an old message: a reaction, an edit, a deletion.
+            let arrived = event.kind == EventKind::NewMessage;
+            let latest_line = line.list_line();
+            if !latest_line.is_empty()
+                && (arrived || self.is_newest_message(account_id, conversation_id, &line))
                 && let Some(chat) = self
                     .cached_conversations
                     .iter_mut()
                     .find(|chat| chat.id == conversation_id && &chat.account_id == account_id)
             {
                 // The list shows one line.
-                chat.latest_line = line.list_line();
+                chat.latest_line = latest_line;
+                chat.latest_from_self = line.from_self;
                 let stored = chat.clone();
                 let written = self.store.upsert_conversation(&stored);
                 self.note_store_write("upsert_conversation", written);
@@ -324,18 +357,14 @@ impl HubController {
         lines
     }
 
-    pub(super) fn open_target_account_id(
+    pub(in crate::controller) fn open_target_account_id(
         &self,
         target_id: &str,
     ) -> Result<AccountId, ProviderError> {
         if let Some(chat) = self.conversation_for(target_id) {
             return Ok(chat.account_id.clone());
         }
-        if let Some(channel) = self
-            .cached_channels
-            .iter()
-            .find(|channel| channel.id == target_id)
-        {
+        if let Some(channel) = self.channel_for(target_id) {
             return Ok(channel.account_id.clone());
         }
         Err(ProviderError::new(self.settings_conversation_missing()))

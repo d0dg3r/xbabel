@@ -3,9 +3,7 @@ use std::net::TcpListener;
 use std::sync::{Arc, Mutex};
 use std::thread;
 use std::time::Duration;
-use xbabel_babelfish::{BabelfishLlm, DraftTarget, OllamaHttpLlm, create_summary_draft};
-use xbabel_core::{AccountId, ContextKind};
-use xbabel_store::{DraftStore, SqliteHubStore};
+use xbabel_babelfish::{BabelfishLlm, OllamaHttpLlm};
 
 fn serve_once_capture(response_body: &str) -> (String, Arc<Mutex<String>>) {
     let listener = TcpListener::bind("127.0.0.1:0").expect("bind");
@@ -81,27 +79,6 @@ fn ollama_http_llm_unreachable_returns_error() {
 }
 
 #[test]
-fn ollama_unreachable_create_summary_draft_writes_nothing() {
-    let mut store = SqliteHubStore::open_in_memory().expect("open in-memory store");
-    let llm = OllamaHttpLlm::new("http://127.0.0.1:9", "llama3.2");
-    let target = DraftTarget {
-        id: "draft-ollama-fail".into(),
-        context_id: ContextKind::Work,
-        account_id: AccountId("acc-1".into()),
-        conversation_id: Some("conv-1".into()),
-    };
-
-    let err = create_summary_draft(&llm, &mut store, &target, "Alice: hi")
-        .expect_err("must not fake-succeed when ollama is down");
-    assert!(err.message.contains("ollama"), "{}", err.message);
-
-    let listed = store
-        .list_drafts_by_context(ContextKind::Work)
-        .expect("list drafts");
-    assert!(listed.is_empty(), "no draft on ollama failure: {listed:?}");
-}
-
-#[test]
 fn ollama_http_llm_translate_returns_message_content() {
     let (base, captured) =
         serve_once_capture(r#"{"message":{"role":"assistant","content":"Schiff am Freitag"}}"#);
@@ -123,4 +100,33 @@ fn the_ollama_client_refuses_plain_http_to_another_machine_before_any_request() 
     let llm = OllamaHttpLlm::new("http://ollama.lan:11434", "llama3");
     let err = llm.summarize("Geheimer Verlauf").expect_err("refused");
     assert_eq!(err.to_string(), xbabel_babelfish::OLLAMA_NOT_LOCAL);
+}
+
+#[test]
+fn an_ollama_that_does_not_answer_in_time_is_a_timeout() {
+    // Accepts the connection in its backlog and never answers.
+    let silent = std::net::TcpListener::bind("127.0.0.1:0").expect("bind");
+    let base = format!("http://{}", silent.local_addr().expect("address"));
+    let llm = OllamaHttpLlm::with_time_limit(base, "llama3", std::time::Duration::from_millis(200));
+    let err = llm.summarize("Alice: hi").expect_err("no answer");
+    assert_eq!(err.message, xbabel_babelfish::OLLAMA_TIMED_OUT);
+}
+
+#[test]
+fn an_ollama_that_stops_in_the_middle_of_its_answer_is_a_timeout() {
+    use std::io::{Read, Write};
+    let half = std::net::TcpListener::bind("127.0.0.1:0").expect("bind");
+    let base = format!("http://{}", half.local_addr().expect("address"));
+    let server = std::thread::spawn(move || {
+        let (mut stream, _) = half.accept().expect("accept");
+        let _ = stream.read(&mut [0; 4096]);
+        let _ = stream.write_all(b"HTTP/1.1 200 OK\r\nContent-Length: 900\r\n\r\n{");
+        // Holds the connection until the client gives up.
+        let _ = stream.read_to_end(&mut Vec::new());
+    });
+    let llm = OllamaHttpLlm::with_time_limit(base, "llama3", std::time::Duration::from_millis(200));
+    let err = llm.summarize("Alice: hi").expect_err("half an answer");
+    assert_eq!(err.message, xbabel_babelfish::OLLAMA_TIMED_OUT);
+    drop(llm);
+    server.join().expect("server");
 }

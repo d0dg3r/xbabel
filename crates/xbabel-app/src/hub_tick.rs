@@ -29,7 +29,7 @@ impl XbabelHubView {
         let presence_changed = self.hub.apply_background_direct_presence();
         self.hub.request_open_thread_media();
         self.poll_manual_news_feed_refresh(cx);
-        let media_changed = self.apply_background_chat_media();
+        self.poll_chat_media(cx);
         repaint_hub_window |= self.poll_jitsi_call();
         repaint_hub_window |= self.poll_call_rings(now.hour() as u8);
         repaint_hub_window |= self.hub.poll_call_chat_history();
@@ -46,8 +46,12 @@ impl XbabelHubView {
                 .show();
         }
         repaint_hub_window |= self.hub.poll_transcript_models();
+        if let Some(outcome) = self.hub.poll_babelfish() {
+            self.apply_babelfish_outcome(outcome);
+            repaint_hub_window = true;
+        }
         self.poll_background_avatars(cx);
-        if inbox_changed || directory_changed || presence_changed || media_changed {
+        if inbox_changed || directory_changed || presence_changed {
             cx.notify();
         }
         if self.hub.active_stage().is_some()

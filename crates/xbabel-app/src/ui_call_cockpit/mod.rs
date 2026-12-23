@@ -1,5 +1,6 @@
 mod chat_column;
 pub(crate) mod dial;
+mod dock_menus;
 mod hold;
 pub(crate) mod jitsi_wait;
 mod lobby_bar;

@@ -63,11 +63,7 @@ impl HubController {
                 self.account_display_name(&chat.account_id),
             );
         }
-        if let Some(channel) = self
-            .cached_channels
-            .iter()
-            .find(|c| c.id == conversation_id)
-        {
+        if let Some(channel) = self.channel_for(conversation_id) {
             return (
                 channel.title.clone(),
                 self.account_display_name(&channel.account_id),
@@ -83,9 +79,7 @@ impl HubController {
             .conversation_for(&open.conversation_id)
             .map(|c| c.account_id.clone())
             .or_else(|| {
-                self.cached_channels
-                    .iter()
-                    .find(|c| c.id == open.conversation_id)
+                self.channel_for(&open.conversation_id)
                     .map(|c| c.account_id.clone())
             })?;
         let account_name = self.account_display_name(&account_id);
@@ -195,9 +189,7 @@ impl HubController {
             .conversation_for(&thread.conversation_id)
             .map(|c| &c.account_id)
             .or_else(|| {
-                self.cached_channels
-                    .iter()
-                    .find(|c| c.id == thread.conversation_id)
+                self.channel_for(&thread.conversation_id)
                     .map(|c| &c.account_id)
             })
             .or(self.selected_conversation_account.as_ref());
@@ -211,18 +203,32 @@ impl HubController {
         else {
             return;
         };
-        for line in &thread.lines {
-            for part in &line.parts {
-                match part {
-                    xbabel_core::MessagePart::Image { url, .. }
-                    | xbabel_core::MessagePart::Gif { url, .. } => {
-                        let _ = provider.begin_media_fetch(url);
-                    }
-                    xbabel_core::MessagePart::File { name, url } if is_image_filename(name) => {
-                        let _ = provider.begin_media_fetch(url);
-                    }
-                    _ => {}
+        for url in self.open_thread_picture_urls() {
+            let _ = provider.begin_media_fetch(url);
+        }
+    }
+
+    /// Address of every picture in the open stream.
+    pub fn open_thread_picture_urls(&self) -> impl Iterator<Item = &str> {
+        self.open_thread
+            .iter()
+            .flat_map(|thread| &thread.lines)
+            .flat_map(|line| &line.parts)
+            .filter_map(|part| match part {
+                xbabel_core::MessagePart::Image { url, .. }
+                | xbabel_core::MessagePart::Gif { url, .. } => Some(url.as_str()),
+                xbabel_core::MessagePart::File { name, url } if is_image_filename(name) => {
+                    Some(url.as_str())
                 }
+                _ => None,
+            })
+    }
+
+    /// Pictures the shell released: the next open stream that shows one fetches it again.
+    pub fn forget_chat_media(&self, urls: &[String]) {
+        for provider in &self.chat_providers {
+            for url in urls {
+                provider.forget_media(url);
             }
         }
     }
@@ -263,15 +269,12 @@ impl HubController {
         let is_direct = self
             .conversation_for(&open.conversation_id)
             .is_some_and(|chat| chat.kind == ConversationKind::Direct);
-        let file_label = self.chats_file_label();
         let lines: Vec<ChatLine> = open
             .lines
             .iter()
             .map(|line| {
                 let mut shown = line.clone();
-                if shown.body == xbabel_slack::SLACK_FILE_LATEST_LINE {
-                    shown.body = file_label.to_string();
-                }
+                shown.body = self.latest_line_shown(&line.body).to_owned();
                 shown
             })
             .collect();
@@ -286,6 +289,12 @@ impl HubController {
             self.stream.clock(),
             |line| self.resolve_chat_line_sender_image(line),
             |line| self.stream.links().of(&open.conversation_id, line),
+            |line| {
+                let stand_in = self.chats_adaptive_card_fallback();
+                self.stream
+                    .parts()
+                    .of(&open.conversation_id, line, stand_in)
+            },
             |day, today| self.chats_day_divider_label(day, today),
         );
         for (message, line) in prepared.messages.iter_mut().zip(&open.lines) {
@@ -324,7 +333,7 @@ impl HubController {
         if let Some(chat) = self.conversation_for(id) {
             return (chat.title.clone(), chat.context);
         }
-        if let Some(channel) = self.cached_channels.iter().find(|channel| channel.id == id) {
+        if let Some(channel) = self.channel_for(id) {
             return (
                 channel.title.clone(),
                 self.context_of_account(&channel.account_id),
@@ -335,11 +344,13 @@ impl HubController {
 
     fn note_open_on(&mut self, icon: HubSection, open: &OpenThread) {
         let (title, context) = self.row_title_and_context(&open.conversation_id);
+        let account_id = self.open_target_account_id(&open.conversation_id).ok();
         self.stream.remember_on(
             icon,
             &open.conversation_id,
             &title,
             context,
+            account_id,
             open.lines.clone(),
         );
     }
@@ -357,14 +368,21 @@ impl HubController {
         }
     }
 
-    fn remembered_row_in_context(&self, section: HubSection, id: &str) -> bool {
+    fn remembered_row_in_context(
+        &self,
+        section: HubSection,
+        account_id: Option<&AccountId>,
+        id: &str,
+    ) -> bool {
+        let on_account = |row: &AccountId| account_id.is_none_or(|account| account == row);
         match section {
             HubSection::Channels => self
                 .visible_channels()
                 .iter()
-                .any(|channel| channel.id == id),
+                .any(|channel| channel.id == id && on_account(&channel.account_id)),
             HubSection::Groups => self.visible_conversations().iter().any(|chat| {
                 chat.id == id
+                    && on_account(&chat.account_id)
                     && matches!(
                         chat.kind,
                         ConversationKind::Group | ConversationKind::MeetingChat
@@ -372,6 +390,7 @@ impl HubController {
             }),
             _ => self.visible_conversations().iter().any(|chat| {
                 chat.id == id
+                    && on_account(&chat.account_id)
                     && matches!(chat.kind, ConversationKind::Direct | ConversationKind::Bot)
             }),
         }
@@ -384,12 +403,16 @@ impl HubController {
             return;
         };
         if let Some((id, lines)) = self.stream.remembered_on(section) {
-            self.open_thread = self
-                .remembered_row_in_context(section, &id)
-                .then_some(OpenThread {
-                    conversation_id: id,
-                    lines,
-                });
+            let account_id = self.stream.remembered_account(section).cloned();
+            let shown = self.remembered_row_in_context(section, account_id.as_ref(), &id);
+            // The row comes back on its own Account: ids can repeat across Accounts.
+            if shown && account_id.is_some() {
+                self.selected_conversation_account = account_id;
+            }
+            self.open_thread = shown.then_some(OpenThread {
+                conversation_id: id,
+                lines,
+            });
             return;
         }
         let foreign = self.open_thread.as_ref().is_some_and(|open| {
@@ -459,10 +482,7 @@ impl HubController {
                     live_presence,
                 )
             } else {
-                let channel = self
-                    .cached_channels
-                    .iter()
-                    .find(|c| c.id == open.conversation_id)?;
+                let channel = self.channel_for(&open.conversation_id)?;
                 (
                     channel.account_id.clone(),
                     channel.title.clone(),
@@ -1017,6 +1037,7 @@ impl HubController {
         self.mark_read_after_load(&chat.account_id, conversation_id);
         let lines = self.held_lines(&chat.account_id, conversation_id);
         self.selected_conversation_account = Some(chat.account_id.clone());
+        self.note_opening();
         self.open_thread = Some(OpenThread {
             conversation_id: conversation_id.to_string(),
             lines,

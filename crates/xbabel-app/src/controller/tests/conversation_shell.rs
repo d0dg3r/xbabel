@@ -13,6 +13,7 @@ fn calls(source: &str, call: &str) -> bool {
 fn stream_shell_draws_the_hub_fallback_for_an_adaptive_card_without_summary() {
     assert!(calls(
         CHAT_THREAD,
-        ".child(Self::shell_text(meta, self.hub.chats_adaptive_card_fallback()"
+        "let PreparedPart::CardWithoutText(word) = prepared_part {
+            card_box = card_box.child(Self::shell_text(meta, word"
     ));
 }

@@ -798,16 +798,29 @@ impl XbabelHubView {
             .into_any_element()
     }
 
+    /// A Summarize or Translate click: the old message goes, or the reason why nothing started
+    /// shows. While a request runs the click does nothing. The result comes with
+    /// [`Self::apply_babelfish_outcome`] on the tick.
+    pub(super) fn start_babelfish(
+        &mut self,
+        start: impl FnOnce(&mut HubController) -> Result<(), xbabel_babelfish::BabelfishError>,
+    ) {
+        if self.hub.babelfish_busy() {
+            return;
+        }
+        self.stage_status = start(&mut self.hub)
+            .err()
+            .map(|err| self.hub.settings_shown_message(&err.message));
+    }
+
     /// A Summarize or Translate result: open the new draft, or show why it failed.
-    pub(super) fn apply_babelfish_outcome(
+    pub(crate) fn apply_babelfish_outcome(
         &mut self,
         result: Result<xbabel_core::DraftProposal, xbabel_babelfish::BabelfishError>,
     ) {
         match crate::babelfish::babelfish_ui_outcome(result) {
             crate::babelfish::BabelfishUiOutcome::DraftCreated { draft_id } => {
-                self.stage_status = None;
-                self.hub.select_draft(Some(&draft_id));
-                self.hub.set_section(HubSection::Drafts);
+                self.stage_status = self.hub.show_finished_draft(&draft_id);
             }
             crate::babelfish::BabelfishUiOutcome::Failed { message } => {
                 self.stage_status = Some(self.hub.settings_shown_message(&message));

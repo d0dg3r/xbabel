@@ -991,4 +991,14 @@ fn org_provider_fetches_inline_media_bytes_in_background() {
         got,
         vec![(url.to_string(), Ok(vec![0x89, b'P', b'N', b'G']))]
     );
+
+    assert!(
+        !provider.begin_media_fetch(url),
+        "the caller still holds it"
+    );
+    provider.forget_media(url);
+    assert!(
+        provider.begin_media_fetch(url),
+        "a released picture loads again"
+    );
 }

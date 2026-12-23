@@ -6,19 +6,19 @@
 
 **Touches:** `crates/xbabel-teams/src/personal_chat.rs`, `crates/xbabel-teams/src/personal_chat/media.rs` (new)
 
-**Status:** ready-for-agent
+**Status:** done
 
 **Upstream:** `2a92ca37`
 
 A Teams media object needs the token of the page. The Personal **Provider** asks with cookies only and at the bare object address, which is not the picture itself.
 
-- [ ] Teams **Provider** (`xbabel-teams`, Personal): a media object address takes the engine's authenticated download inside the page, a bare object as its original view.
-- [ ] Teams **Provider**: every other address takes the path of today and carries no token.
-- [ ] Teams **Provider**: an address that only looks like a media object (other host, encoded slashes or dots) gets no token.
-- [ ] Teams **Provider**: the 8 MiB limit for stream pictures holds on the new path too.
-- [ ] Teams **Provider**: no token reaches Rust, the log, or an error text.
-- [ ] **Hub**: a Personal **Conversation** with a picture attachment asks for it once and shows it under the address the message carries.
-- [ ] Headless test at the seam each checkbox names.
+- [x] Teams **Provider** (`xbabel-teams`, Personal): a media object address takes the engine's authenticated download inside the page, a bare object as its original view.
+- [x] Teams **Provider**: every other address takes the path of today and carries no token.
+- [x] Teams **Provider**: an address that only looks like a media object (other host, encoded slashes or dots) gets no token.
+- [x] Teams **Provider**: the 8 MiB limit for stream pictures holds on the new path too.
+- [x] Teams **Provider**: no token reaches Rust, the log, or an error text.
+- [x] **Hub**: a Personal **Conversation** with a picture attachment asks for it once and shows it under the address the message carries.
+- [x] Headless test at the seam each checkbox names.
 
 ## Comments
 

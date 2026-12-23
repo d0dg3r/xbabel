@@ -349,6 +349,7 @@ pub struct HubController {
     chat_error: Option<String>,
     directory_search_error: Option<String>,
     status_error_origin: chats::StatusErrorOrigin,
+    babelfish: drafts_background::BabelfishDesk,
     open_thread: Option<OpenThread>,
     live_conversation_lines: HashMap<String, Vec<ChatLine>>,
     /// The first load of the latest messages of the **Call**'s **Conversation**.
@@ -565,11 +566,13 @@ mod call_transcript;
 mod catalog;
 mod catalog_calendar;
 mod chats;
+pub(crate) use chats::has_local_line_id;
 #[cfg(test)]
 mod claims_match_tests;
 mod connect_copy;
 mod dial;
 mod drafts;
+mod drafts_background;
 mod drafts_view;
 mod event_answer;
 pub use drafts_view::DraftsListHeader;
@@ -629,6 +632,7 @@ mod startup;
 mod store_failure;
 mod stream;
 mod stream_links;
+pub(crate) mod stream_parts;
 mod teams_graph_tokens;
 mod teams_session_health;
 mod teams_session_start;
@@ -648,8 +652,6 @@ pub(crate) use call_transcript::fixture as call_transcript_fixture;
 pub use call_transcript::{CallTranscriptControl, TranscriptConsentView};
 pub use catalog_calendar::{AgendaRow, CalendarRightColumn, EditorForm, EventInspector};
 #[cfg(test)]
-pub use chats::CallNoiseOption;
-#[cfg(test)]
 pub use chats::CallSharedScreenStage;
 #[cfg_attr(not(test), allow(unused_imports))]
 pub use chats::MessagePlacement;
@@ -658,6 +660,9 @@ pub use chats::{
     ChatTriageTab, HistoryMark, InspectorQuickAction, composer_text_on_enter,
     format_reaction_emoji, insert_code_fence, is_image_filename, summarize_adaptive_card,
 };
+#[cfg(test)]
+pub use chats::{CallAudioDeviceOption, CallNoiseOption};
+pub use chats::{CallCameraOption, CallShareToolbarState};
 #[allow(unused_imports)]
 pub use chats::{MessageAction, MessageActionKind, StreamBar};
 pub use google_grants::read_google_grants;
@@ -818,6 +823,7 @@ impl HubController {
             chat_error: None,
             directory_search_error: None,
             status_error_origin: chats::StatusErrorOrigin::default(),
+            babelfish: Default::default(),
             open_thread: None,
             live_conversation_lines: HashMap::new(),
             call_chat_history: chats::CallChatHistory::default(),

@@ -61,6 +61,12 @@ impl HubController {
             (StatusErrorKind::LinkNotOpened, InterfaceLanguage::English) => {
                 "The link could not be opened in the browser.".to_string()
             }
+            (StatusErrorKind::LinkedMessageNotLoaded, InterfaceLanguage::German) => {
+                "Die verlinkte Nachricht ist nicht im geladenen Verlauf.".to_string()
+            }
+            (StatusErrorKind::LinkedMessageNotLoaded, InterfaceLanguage::English) => {
+                "The linked message is not in the loaded history.".to_string()
+            }
             // No origin names the **Provider**; the sentence stays honest without one.
             (StatusErrorKind::ActionFailed, InterfaceLanguage::German) => {
                 "Das hat gerade nicht geklappt. Versuche es gleich noch einmal.".to_string()
