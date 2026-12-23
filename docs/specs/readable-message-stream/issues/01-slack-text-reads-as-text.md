@@ -6,7 +6,7 @@
 
 **Touches:** `crates/xbabel-slack/src/lib.rs`, `crates/xbabel-slack/src/inbox_enrichment.rs`
 
-**Status:** ready-for-agent
+**Status:** claimed
 
 - [ ] Slack **Provider** (`xbabel-slack`): a user mention becomes `@` plus the cached display name; an unknown user falls back to the label Slack sends, then to the user id.
 - [ ] Slack **Provider**: channel, user-group, and broadcast mentions become `#name`, `@group`, `@here`, `@channel`, and `@everyone`.
