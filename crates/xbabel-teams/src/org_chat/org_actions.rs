@@ -412,8 +412,15 @@ impl TeamsOrgLibraryChat {
                 text,
             } => {
                 if let Some(line) = self.cached_line(conversation_id, message_id) {
-                    line.links = carried_links(&line.body, &line.links, text);
-                    line.body = text.clone();
+                    // A quote stands before the user's own words and stays. A body that does
+                    // not end with them cannot be put together here: the reload brings it.
+                    let own = line.own_text.as_deref().unwrap_or(&line.body);
+                    if let Some(quoted) = line.body.strip_suffix(own) {
+                        let body = format!("{quoted}{text}");
+                        line.links = carried_links(&line.body, &line.links, &body);
+                        line.body = body;
+                    }
+                    line.own_text = line.own_text.is_some().then(|| text.clone());
                     line.edited = true;
                     line.deleted = false;
                 }

@@ -329,6 +329,7 @@ fn matrix_list_refresh_does_not_start_slack_style_conversation_enrichment() {
             parts: Vec::new(),
             edited: false,
             edit_locked: false,
+            own_text: None,
             delete_locked: false,
             deleted: false,
             from_self: false,

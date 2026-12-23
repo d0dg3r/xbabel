@@ -80,7 +80,7 @@ impl MessageTransport for GatedChatsvc {
                 })
             } else if request.url.contains("/messages/") {
                 // An edit reads the message it replaces.
-                json!({ "content": "hi" })
+                json!({ "content": "hi", "messagetype": "Text" })
             } else {
                 json!({ "value": [] })
             };

@@ -44,6 +44,9 @@ impl HubController {
         if message == xbabel_teams::session::TEAMS_START_CANCELLED {
             return Some(self.settings_teams_start_cancelled().to_string());
         }
+        if message == xbabel_teams::org_chat::EDIT_WOULD_LOSE_CONTENT {
+            return Some(self.settings_teams_edit_would_lose_content().to_string());
+        }
         if message == TEAMS_PAGE_NOT_READY_DE {
             return Some(self.settings_teams_page_not_ready().to_string());
         }

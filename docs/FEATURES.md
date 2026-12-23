@@ -9,8 +9,8 @@
 
 | Kennzahl | Stand | Quelle |
 | :--- | :--- | :--- |
-| **Spezifikationen (`docs/specs/*/spec.md`)** | **72 / 84 fertig (`done`)**; offen: calendar-grid, readme-screenshots, public-release (je nur Owner-Schritte, `ready-for-human`), call-end-and-signaling, call-frame-budget, network-off-the-chat-mutations (1 Ticket offen: Owner-Abnahme), slack-readable-inbox, teams-org-call-surfaces | [docs/specs/README.md](specs/README.md) |
-| **Umsetzungs-Tickets (`docs/specs/*/issues/*.md`)** | **508 / 547 abgeschlossen (`done`)** | Alle Ticket-Dateien unter `docs/specs/` |
+| **Spezifikationen (`docs/specs/*/spec.md`)** | **72 / 85 fertig (`done`)**; offen: calendar-grid, readme-screenshots, public-release (je nur Owner-Schritte, `ready-for-human`), call-end-and-signaling, call-frame-budget, hub-upstream-ui-ports, readable-message-stream, slack-message-actions, network-off-the-chat-mutations (1 Ticket offen: Owner-Abnahme), settings-provider-forms (Owner-Abnahme), slack-readable-inbox, teams-edit-keeps-content, teams-org-call-surfaces | [docs/specs/README.md](specs/README.md) |
+| **Umsetzungs-Tickets (`docs/specs/*/issues/*.md`)** | **509 / 549 abgeschlossen (`done`)** | Alle Ticket-Dateien unter `docs/specs/` |
 | **Aktive Feature-Branches / Worktrees** | **1 offen:** `feat/public-launch` (bis zum Cutover-Freeze nach `main`) | `git branch --list 'feat/*'`, `git worktree list` |
 | **Architekturentscheidungen (ADRs)** | **42 ADRs** (`0002`–`0041`, inkl. Doppelnummern `0019`/`0021`/`0029`; `0001` und `0007` ersetzt) | [docs/adr/](adr/) |
 | **Workspace-Crates** | **13 Crates** (`xbabel-app` bindet alle 12 Bibliotheks-Crates ein) + **3 In-Tree Teams-Engine-Crates** | [Cargo.toml](../Cargo.toml) |
@@ -154,6 +154,7 @@ Die folgenden Bereiche sind im **Hub** bereits mit Fundament/Regelwerk umgesetzt
 - [ ] `[P3]` **Erweiterte Telefonie-Funktionen** — Halten (Hold), Makeln/Transfer, Call Park, Klingelton-Auswahl und optionale PBX-/BLF-Funktionen ([telephony-focus](specs/telephony-focus/spec.md), [telephony-live](specs/telephony-live/spec.md))
 
 ### Chat-Provider-Parität & Suche
+- [ ] `[P1]` **Teams-Bearbeiten verliert keinen Inhalt** — «Bearbeiten» behält ein Antwortzitat und wird bei Erwähnung, Bild, **CodeBlock**, Datei, Karte oder Tabelle nicht angeboten; die **Provider**-Seite schreibt sonst nichts ([teams-edit-keeps-content](specs/teams-edit-keeps-content/spec.md))
 - [x] `[P1]` **Befehlspalette: Chats, Kanäle und Personen** — `Ctrl+K` findet gecachte **Conversation**s, Teams-Org-**Channel**s und **Person**s und öffnet die bestehende Zeile ([command-palette-search](specs/command-palette-search/spec.md))
 - [ ] `[P2]` **Matrix-Tiefe** — Reaktionen, Bearbeiten, Antworten, Datei-Uploads, Spaces-Navigation, Passwort-/OIDC-Login (**Settings** verlangt bis dahin ein Matrix-Zugriffstoken) und Element Call ([work-chats-matrix](specs/work-chats-matrix/spec.md))
 - [ ] `[P1]` **Slack lesbare Inbox** — Klassisches User-Token, IDs aus `auth.test`, Mitgliedschaftsliste, **Participant**-Namen, Ungelesen und letzte Zeile, lesbarer Stream ([slack-readable-inbox](specs/slack-readable-inbox/spec.md), [ADR-0011](adr/0011-slack-chat-provider.md))
