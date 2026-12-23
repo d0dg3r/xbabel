@@ -263,15 +263,12 @@ impl HubController {
         let is_direct = self
             .conversation_for(&open.conversation_id)
             .is_some_and(|chat| chat.kind == ConversationKind::Direct);
-        let file_label = self.chats_file_label();
         let lines: Vec<ChatLine> = open
             .lines
             .iter()
             .map(|line| {
                 let mut shown = line.clone();
-                if shown.body == xbabel_slack::SLACK_FILE_LATEST_LINE {
-                    shown.body = file_label.to_string();
-                }
+                shown.body = self.latest_line_shown(&line.body).to_owned();
                 shown
             })
             .collect();

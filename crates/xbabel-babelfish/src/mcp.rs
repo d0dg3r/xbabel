@@ -4,7 +4,7 @@ use serde_json::{Value, json};
 use std::fmt;
 use std::io::{self, BufRead, Read, Write};
 use uuid::Uuid;
-use xbabel_core::{AccountId, ContextKind, DraftProposal, DraftProposalKind};
+use xbabel_core::{AccountId, ContextKind, DraftProposal, DraftProposalKind, LatestContent};
 use xbabel_store::{DraftStore, HubConfig, HubStore, SqliteHubStore};
 
 /// Ordered whitelist of MCP tool names (Spike H). Never includes send/call tools.
@@ -255,7 +255,7 @@ impl McpServer {
         }
         Ok(json!([{
             "id": format!("{}:latest", conversation.id),
-            "body": conversation.latest_line,
+            "body": LatestContent::in_words(&conversation.latest_line),
         }]))
     }
 
@@ -344,7 +344,7 @@ impl McpServer {
                     "account_id": conversation.account_id.0,
                     "context_id": context_kind_label(conversation.context),
                     "title": conversation.title,
-                    "latest_line": conversation.latest_line,
+                    "latest_line": LatestContent::in_words(&conversation.latest_line),
                     "unread_count": conversation.unread_count,
                 })
             })

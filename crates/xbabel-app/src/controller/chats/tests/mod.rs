@@ -768,6 +768,7 @@ mod directory;
 mod edit_across_conversations;
 mod hub_tray;
 mod hub_tray_2;
+mod latest_content;
 mod message_actions_background;
 mod no_blocking_fallback;
 mod open_actions_background;

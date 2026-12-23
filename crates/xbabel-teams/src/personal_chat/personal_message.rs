@@ -65,11 +65,7 @@ fn summary_from_csa_chat(
                 .map(str::to_owned)
         })
         .unwrap_or_default();
-    let latest_line = chatsvc::strip_html(
-        row.pointer("/lastMessage/content")
-            .and_then(Value::as_str)
-            .unwrap_or(""),
-    );
+    let latest_line = crate::org_chat::latest_line_of(&row["lastMessage"]);
     let unread_count = row["unreadCount"]
         .as_u64()
         .or_else(|| row["unread"].as_bool().map(u64::from))

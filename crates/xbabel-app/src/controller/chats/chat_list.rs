@@ -237,11 +237,7 @@ impl HubController {
     }
 
     fn chat_preview(&self, chat: &xbabel_core::ConversationSummary) -> String {
-        let latest = if chat.latest_line == xbabel_slack::SLACK_FILE_LATEST_LINE {
-            self.chats_file_label()
-        } else {
-            chat.latest_line.as_str()
-        };
+        let latest = self.latest_line_shown(&chat.latest_line);
         let split = self.message_splitter(&chat.account_id);
         let body = chat_list_preview(latest, self.chats_code_block_label(), split);
         if !chat.latest_from_self || body.is_empty() {
@@ -328,7 +324,7 @@ impl HubController {
                     self.conversation_activity_on(&channel.account_id, &channel.id),
                 ),
                 image: self.resolve_channel_image(channel),
-                latest_line: channel.latest_line.clone(),
+                latest_line: self.latest_line_shown(&channel.latest_line).to_owned(),
                 unread_count: channel.unread_count,
                 selected: self.selected_conversation_id() == Some(channel.id.as_str()),
             })
@@ -347,7 +343,10 @@ impl HubController {
             .filter(|channel| {
                 needle.is_empty()
                     || channel.title.to_lowercase().contains(&needle)
-                    || channel.latest_line.to_lowercase().contains(&needle)
+                    || self
+                        .latest_line_shown(&channel.latest_line)
+                        .to_lowercase()
+                        .contains(&needle)
                     || self
                         .account_display_name(&channel.account_id)
                         .to_lowercase()
@@ -373,7 +372,10 @@ impl HubController {
                 }
                 needle.is_empty()
                     || chat.title.to_lowercase().contains(&needle)
-                    || chat.latest_line.to_lowercase().contains(&needle)
+                    || self
+                        .latest_line_shown(&chat.latest_line)
+                        .to_lowercase()
+                        .contains(&needle)
                     || chat
                         .direct_participant_email
                         .as_deref()

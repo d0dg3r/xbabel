@@ -998,7 +998,7 @@ pub(super) fn summary_from_conversation(
         return None;
     }
     let title = topic_title(row);
-    let latest_line = latest_line(row);
+    let latest_line = latest_line_of(&row["lastMessage"]);
     let unread_count = unread_count(row, my_user_id);
     Some(ConversationSummary {
         id,
@@ -1038,7 +1038,7 @@ pub(super) fn channel_summary_from_conversation(
         account_id: account_id.clone(),
         title: topic_title(row),
         unread_count: unread_count(row, ""),
-        latest_line: latest_line(row),
+        latest_line: latest_line_of(&row["lastMessage"]),
         team_id: org_photos::row_channel_team_id(row),
         image: None,
     })
@@ -1068,15 +1068,6 @@ pub(super) fn topic_title(row: &Value) -> String {
         .as_str()
         .unwrap_or("")
         .to_string()
-}
-
-pub(super) fn latest_line(row: &Value) -> String {
-    let message_type = row["lastMessage"]["messagetype"].as_str().unwrap_or("");
-    if message_type.starts_with("ThreadActivity/") || message_type.starts_with("Control/") {
-        return String::new();
-    }
-    let content = row["lastMessage"]["content"].as_str().unwrap_or("");
-    readable_latest_line(content, message_type)
 }
 
 pub(super) fn unread_count(row: &Value, my_user_id: &str) -> u32 {

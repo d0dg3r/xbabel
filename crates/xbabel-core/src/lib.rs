@@ -10,6 +10,7 @@ pub mod chat_action;
 pub mod contracts;
 pub mod diagnostics;
 pub mod domain;
+pub mod latest_content;
 pub mod meeting_link;
 pub mod news;
 pub mod person_mail;
@@ -52,6 +53,7 @@ pub use domain::{
     TranscriptSegment, TranscriptSide, TypingHint, UnifiedEvent, VideoKey, VideoPicture,
     WidgetPlacement, split_message_code_blocks, split_message_fenced_blocks,
 };
+pub use latest_content::LatestContent;
 pub use meeting_link::{detect_meeting_platform, host_from_http_url, normalize_join_url};
 pub use news::{NewsFeedConfig, NewsFeedState, NewsItem, normalize_news_feed_url};
 pub use person_mail::{

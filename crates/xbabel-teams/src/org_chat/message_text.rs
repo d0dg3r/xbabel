@@ -223,6 +223,39 @@ fn glued(text: &str, range: &Range<usize>) -> (bool, bool) {
     )
 }
 
+/// The length of the attachment mark `text` starts with, and the id in it. In a plain-text
+/// message Teams writes this mark between the words; anything else in brackets was typed.
+pub(super) fn attachment_mark(text: &str) -> Option<(usize, &str)> {
+    let rest = text.strip_prefix("<attachment id=\"")?;
+    let (id, rest) = rest.split_once('"')?;
+    let rest = rest.strip_prefix("></attachment>")?;
+    (!id.is_empty() && !id.contains(['<', '>'])).then_some((text.len() - rest.len(), id))
+}
+
+/// Plain text without its attachment marks. The space around a mark at the start or the end
+/// goes with it.
+fn without_attachment_marks(content: &str) -> String {
+    let mut out = String::with_capacity(content.len());
+    let mut rest = content;
+    let mut marked = false;
+    while let Some(at) = rest.find("<attachment ") {
+        out.push_str(&rest[..at]);
+        let length = match attachment_mark(&rest[at..]) {
+            Some((length, _)) => {
+                marked = true;
+                length
+            }
+            None => {
+                out.push('<');
+                1
+            }
+        };
+        rest = &rest[at + length..];
+    }
+    out.push_str(rest);
+    if marked { out.trim().to_owned() } else { out }
+}
+
 /// Stand around the label of a link while the text is put together. No message keeps them.
 const LINK_OPEN: char = '\u{FDD0}';
 const LINK_CLOSE: char = '\u{FDD1}';
@@ -235,7 +268,7 @@ enum LinkStyle {
 
 fn readable(content: &str, message_type: &str, links: LinkStyle) -> (String, Vec<MessageLink>) {
     if message_type == PLAIN_TEXT {
-        return (content.to_owned(), Vec::new());
+        return (without_attachment_marks(content), Vec::new());
     }
     // Without tags the line breaks are the ones in the content.
     if !content.contains('<') {

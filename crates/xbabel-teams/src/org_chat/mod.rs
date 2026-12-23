@@ -24,6 +24,7 @@ use xbabel_core::{
     ScheduledMessage, SessionHealth, TypingHint, split_message_code_blocks,
 };
 
+mod latest_content;
 mod message_html;
 mod message_text;
 mod org_actions;
@@ -37,6 +38,7 @@ mod org_message_io;
 mod org_photos;
 mod org_presence_publish;
 
+pub(crate) use latest_content::latest_line_of;
 use message_html::*;
 use message_text::*;
 use org_directory::*;
@@ -281,20 +283,27 @@ impl TeamsOrgLibraryChat {
             .histories
             .entry(conversation_id.to_string())
             .or_default();
-        if let Some(existing) = lines.iter_mut().find(|existing| existing.id == line.id) {
+        let known = lines.iter_mut().find(|existing| existing.id == line.id);
+        // Only a new message can be the latest one without having words.
+        let shown = if line.body.is_empty() && (known.is_some() || line.deleted) {
+            String::new()
+        } else {
+            line.list_line()
+        };
+        if let Some(existing) = known {
             *existing = line.clone();
         } else {
             lines.push(line.clone());
         }
-        if !line.body.is_empty()
+        if !shown.is_empty()
             && let Some(summary) = self
                 .conversations
                 .iter_mut()
                 .find(|row| row.id == conversation_id)
         {
-            summary.latest_line = line.list_line();
+            summary.latest_line = shown.clone();
         }
-        if !line.body.is_empty()
+        if !shown.is_empty()
             && let Some(paging) = &self.paging
         {
             let mut state = paging.state.lock().expect("Org-Paging");
@@ -303,7 +312,7 @@ impl TeamsOrgLibraryChat {
                 .iter_mut()
                 .find(|row| row.id == conversation_id)
             {
-                summary.latest_line = line.list_line();
+                summary.latest_line = shown;
             }
         }
     }

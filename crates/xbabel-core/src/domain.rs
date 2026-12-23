@@ -1428,8 +1428,12 @@ impl ChatLine {
     }
 
     /// The body as the latest line of a list shows it: one line, and each link as its label,
-    /// without the address a link that cannot be opened keeps in brackets.
+    /// without the address a link that cannot be opened keeps in brackets. A message without
+    /// words gives the marker of its [`crate::LatestContent`].
     pub fn list_line(&self) -> String {
+        if self.deleted {
+            return crate::LatestContent::Deleted.latest_line().to_owned();
+        }
         let mut text = self.body.clone();
         for link in self.links.iter().rev() {
             let brackets = link.address_in_brackets();
@@ -1442,7 +1446,13 @@ impl ChatLine {
             }
         }
         let lines = text.lines().map(str::trim).filter(|line| !line.is_empty());
-        lines.collect::<Vec<_>>().join(" ")
+        let words = lines.collect::<Vec<_>>().join(" ");
+        if !words.is_empty() {
+            return words;
+        }
+        crate::LatestContent::of_parts(&self.parts)
+            .map(|kind| kind.latest_line().to_owned())
+            .unwrap_or_default()
     }
 
     /// Marks whether the signed-in user wrote this line.

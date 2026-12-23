@@ -90,14 +90,25 @@ impl HubController {
         let reply = line.clone();
         if let Some(line) = line {
             is_new_message = self.deliver_chat_line(conversation_id, line.clone());
-            if !line.body.is_empty()
+            // Only a new message can be the latest one without having words: an update also
+            // comes for an old picture that got a reaction, or for an old message that went.
+            let arrived = event.kind == EventKind::NewMessage;
+            let latest_line = if arrived || !line.body.is_empty() {
+                line.list_line()
+            } else {
+                String::new()
+            };
+            if !latest_line.is_empty()
                 && let Some(chat) = self
                     .cached_conversations
                     .iter_mut()
                     .find(|chat| chat.id == conversation_id && &chat.account_id == account_id)
             {
                 // The list shows one line.
-                chat.latest_line = line.list_line();
+                chat.latest_line = latest_line;
+                if arrived {
+                    chat.latest_from_self = line.from_self;
+                }
                 let stored = chat.clone();
                 let written = self.store.upsert_conversation(&stored);
                 self.note_store_write("upsert_conversation", written);

@@ -21,8 +21,8 @@ use xbabel_core::{
     MessageActionSupport, ProviderError, SessionHealth,
 };
 
-/// Stable latest-line placeholder for a Slack file without text. The Hub localises it.
-pub const SLACK_FILE_LATEST_LINE: &str = "slack:file";
+/// The latest line of a Slack file without text. The Hub shows it as a word.
+pub const SLACK_FILE_LATEST_LINE: &str = xbabel_core::LatestContent::File.latest_line();
 
 /// User scopes for Hub chat (Spike F / grill) — no public channel flood.
 pub const SLACK_USER_SCOPES: &str = concat!(

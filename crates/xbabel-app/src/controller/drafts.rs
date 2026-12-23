@@ -21,6 +21,8 @@ impl HubController {
             .lines
             .iter()
             .map(|line| line.body.as_str())
+            // A Slack file without text has only a marker of the Hub.
+            .filter(|body| xbabel_core::LatestContent::of_latest_line(body).is_none())
             .collect::<Vec<_>>()
             .join("\n");
         let (context_id, account_id) = if let Some(chat) = self
