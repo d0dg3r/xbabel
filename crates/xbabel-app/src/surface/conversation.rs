@@ -281,3 +281,102 @@ pub fn stream_image_size(width: u32, height: u32) -> (f32, f32) {
         .min(1.0);
     (w * scale, h * scale)
 }
+
+/// A button of the open **Conversation**'s header, in the order they stand.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum ConversationHeaderAction {
+    Call,
+    Video,
+    Summary,
+    Translate,
+    Mails,
+    Inspector,
+}
+
+/// Measures of the header; the view paints with the same numbers the layout counts with.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct ConversationHeaderGeometry {
+    pub height_px: f32,
+    pub pad_px: f32,
+    /// Side padding once every action that may move has moved and the title still lacks room.
+    pub tight_pad_px: f32,
+    pub button_px: f32,
+    pub button_gap_px: f32,
+    pub avatar_px: f32,
+    /// Between back, avatar and title.
+    pub lead_gap_px: f32,
+    /// Between the title and the buttons.
+    pub side_gap_px: f32,
+    pub title_min_px: f32,
+}
+
+pub fn conversation_header_geometry() -> ConversationHeaderGeometry {
+    ConversationHeaderGeometry {
+        height_px: 52.,
+        pad_px: 20.,
+        tight_pad_px: 12.,
+        button_px: 26.,
+        button_gap_px: 6.,
+        avatar_px: 30.,
+        lead_gap_px: 10.,
+        side_gap_px: 12.,
+        title_min_px: 160.,
+    }
+}
+
+/// Which header actions show as buttons and which stand in the overflow menu.
+#[derive(Clone, Debug, PartialEq)]
+pub struct ConversationHeaderLayout {
+    pub direct: Vec<ConversationHeaderAction>,
+    pub menu: Vec<ConversationHeaderAction>,
+    pub pad_px: f32,
+}
+
+/// The header at `header_width_px` with a title that is `title_width_px` long. The title keeps
+/// `title_min_px`, or its own width if that is shorter. **Babelfish** gives way first, then the
+/// mails of the person, then the inspector switch; back, call and video always stay.
+pub fn conversation_header_layout(
+    header_width_px: f32,
+    title_width_px: f32,
+    actions: &[ConversationHeaderAction],
+) -> ConversationHeaderLayout {
+    use ConversationHeaderAction::{Inspector, Mails, Summary, Translate};
+    let geometry = conversation_header_geometry();
+    let wanted = title_width_px.min(geometry.title_min_px);
+    let with_moved = |moved: &[ConversationHeaderAction]| {
+        let (menu, direct) = actions
+            .iter()
+            .copied()
+            .partition(|action| moved.contains(action));
+        ConversationHeaderLayout {
+            direct,
+            menu,
+            pad_px: geometry.pad_px,
+        }
+    };
+    let steps: [&[ConversationHeaderAction]; 4] = [
+        &[],
+        &[Summary, Translate],
+        &[Summary, Translate, Mails],
+        &[Summary, Translate, Mails, Inspector],
+    ];
+    steps
+        .into_iter()
+        .map(with_moved)
+        .find(|layout| geometry.title_room_px(header_width_px, layout) >= wanted)
+        .unwrap_or_else(|| ConversationHeaderLayout {
+            pad_px: geometry.tight_pad_px,
+            ..with_moved(steps[3])
+        })
+}
+
+impl ConversationHeaderGeometry {
+    /// What padding, back, avatar, gaps and buttons leave for the title.
+    fn title_room_px(&self, header_width_px: f32, layout: &ConversationHeaderLayout) -> f32 {
+        let buttons = layout.direct.len() + usize::from(!layout.menu.is_empty());
+        let buttons_px =
+            buttons as f32 * (self.button_px + self.button_gap_px) - self.button_gap_px;
+        let lead_px = self.button_px + self.avatar_px + 2. * self.lead_gap_px;
+        header_width_px - 2. * layout.pad_px - lead_px - self.side_gap_px - buttons_px
+    }
+}

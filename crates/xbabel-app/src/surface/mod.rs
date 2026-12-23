@@ -303,11 +303,12 @@ pub enum LucideIcon {
     LogIn,
     MessagesSquare,
     AudioLines,
+    Ellipsis,
 }
 
 #[allow(dead_code)]
 impl LucideIcon {
-    pub fn all() -> [Self; 50] {
+    pub fn all() -> [Self; 51] {
         [
             Self::Sun,
             Self::Calendar,
@@ -359,6 +360,7 @@ impl LucideIcon {
             Self::LogIn,
             Self::MessagesSquare,
             Self::AudioLines,
+            Self::Ellipsis,
         ]
     }
 
@@ -414,6 +416,7 @@ impl LucideIcon {
             Self::LogIn => "icons/lucide/log-in.svg",
             Self::MessagesSquare => "icons/lucide/messages-square.svg",
             Self::AudioLines => "icons/lucide/audio-lines.svg",
+            Self::Ellipsis => "icons/lucide/ellipsis.svg",
         }
     }
 
@@ -481,6 +484,7 @@ impl LucideIcon {
                 include_str!("../../../../assets/icons/lucide/messages-square.svg")
             }
             Self::AudioLines => include_str!("../../../../assets/icons/lucide/audio-lines.svg"),
+            Self::Ellipsis => include_str!("../../../../assets/icons/lucide/ellipsis.svg"),
         }
     }
 
