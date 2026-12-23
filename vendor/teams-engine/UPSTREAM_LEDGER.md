@@ -134,3 +134,4 @@ Cherry-picked commits carry an `Upstream: <sha>` trailer.
 | `3fa11900` | fix(calling): use an asymmetric time-based temporal mask filter (#1387) | — | taken | calling only. The background mask now follows time, not the frame count: gaining the person takes 20 ms, losing them 250 ms, with a hard cut after one second. |
 | `340ca817` | fix(calls): background effect no longer leaves half-visible pieces of the room | — | taken | calling only. Builds on `3fa11900`; tests kept. |
 | `015d88b7` | test(session): the refused write test waits long enough on Windows | — | taken | session test only: ten seconds instead of two. |
+| `f49f4473` | fix(calling): people on Teams desktop see your camera move instead of a still every 5 s | — | taken (not built here) | Windows Media Foundation encoder source in the vendored tree; only the Windows build compiles it. |
