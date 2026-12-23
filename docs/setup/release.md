@@ -79,6 +79,7 @@ Nur `main` kommt ins neue Repository. Vorher wird jeder laufende Branch gemergt 
 
 - `feat/teams-personal-presence-read`: seit PR #72 in `main`.
 - `feat/obsidian-craft-pass-2`, `feat/readme-screenshots`, `feat/public-release` (mit der Integration `feat/public-launch`): gemergt oder verworfen.
+- Spec [public-readme](../specs/public-readme/spec.md) ist ein Blocker: der Freeze wartet, bis die neue README auf `main` liegt. `feat/public-readme` wird gemergt oder verworfen.
 - Die README-Badge für den Quality-Workflow (Schritt 10) muss vor dem Freeze auf `main` liegen, damit nach dem Umschreiben kein Commit mehr nötig ist. Erledigt am 2026-12-11 auf `feat/public-launch` (erste Zeile der Badge-Reihe in der README); sie kommt mit dem Merge von `feat/public-launch` nach `main`.
 
 ```bash

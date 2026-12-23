@@ -118,7 +118,7 @@ Prior art: existing headless `HubController` tests in `xbabel-app` and `FakeOrgC
 
 ## Further Notes
 
-- Grounded in [ADR-0003](../../adr/0003-hybrid-calling-and-meeting-stage.md), [ADR-0004](../../adr/0004-multi-account-contexts-and-auth.md), [ADR-0007](../../adr/0007-person-centric-mail-history.md), [ADR-0015](../../adr/0015-teams-session-without-a-window.md), ADR-0018 (product record under `docs/adr/`), [ADR-0021 in-tree Teams Engine](../../adr/0021-in-tree-teams-engine.md), and [ADR-0019 live calling runtime](../../adr/0019-live-teams-calling-runtime-and-media-seam.md).
+- Grounded in [ADR-0003](../../adr/0003-hybrid-calling-and-meeting-stage.md), [ADR-0004](../../adr/0004-multi-account-contexts-and-auth.md), [ADR-0040](../../adr/0040-rudimentary-mail-client-in-the-hub.md), [ADR-0015](../../adr/0015-teams-session-without-a-window.md), ADR-0018 (product record under `docs/adr/`), [ADR-0021 in-tree Teams Engine](../../adr/0021-in-tree-teams-engine.md), and [ADR-0019 live calling runtime](../../adr/0019-live-teams-calling-runtime-and-media-seam.md).
 - Primary-source API audit: [teams-live-1to1-calling-and-chat.md](../../research/teams-live-1to1-calling-and-chat.md).
 - Validated UI prototype (Variant B chosen): [call-stage-variants](../../../spikes/call-stage-variants/README.md).
 - Wave 2 follow-up: run the two-account Personal `teams.live.com` capture spike and publish Spec 2 to bring Personal calling and realtime onto the same native pipeline.

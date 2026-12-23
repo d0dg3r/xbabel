@@ -4,9 +4,11 @@ Thanks for your interest. Bold words such as **Hub**, **Provider** or **Conversa
 
 ## Issues and pull requests
 
-- **Issues are welcome**: bugs, crashes, missing features, unclear docs. Please say which **Provider** and which Linux desktop you use, and attach the relevant lines of the local **DiagnosticEvent** log if you can. Never paste secrets, sign-in data or other people's messages.
-- **Pull requests: please discuss first.** Open an issue that describes the change before you write code. xbabel follows a spec and ticket workflow (below), and an unannounced pull request may not fit the next ticket.
+- **Issues and feature requests are welcome** without a precondition: bugs, crashes, missing features, unclear docs. Please say which **Provider** and which Linux desktop you use, and attach the relevant lines of the local **DiagnosticEvent** log if you can. Never paste secrets, sign-in data or other people's messages.
+- **Small pull requests** (docs, copy, obvious fixes) may land without a prior spec.
+- **Larger features** start as an issue. xbabel follows a spec and ticket workflow (below).
 - Security problems go through [SECURITY.md](SECURITY.md), not a public issue.
+- Please follow the [code of conduct](CODE_OF_CONDUCT.md).
 
 ## How work is planned
 

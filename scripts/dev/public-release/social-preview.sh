@@ -40,12 +40,16 @@ magick "$tmp/shot-r.png" \( +clone -background black -shadow 60x18+0+12 \) +swap
 # --- Zusammensetzen auf Navy (#0B132B wie das Lockup) ---
 magick -size 1280x640 xc:'#0B132B' \
   "$tmp/lockup.png" -geometry +20+170 -composite \
-  -font Inter-Medium -pointsize 26 -fill '#CBD5E1' \
-  -annotate +66+410 'One native desktop hub' \
-  -annotate +66+446 'for calendars, meetings,' \
-  -annotate +66+482 'and work chat.' \
-  -font Inter-Regular -pointsize 20 -fill '#94A3B8' \
-  -annotate +66+540 'Rust · GPUI · Linux' \
+  -font Inter-Medium -pointsize 20 -fill '#CBD5E1' \
+  -annotate +66+378 'xbabel is a native Linux desktop hub.' \
+  -annotate +66+406 'Calendars, meetings, calls, chat, and mail' \
+  -annotate +66+434 'sit on one screen, so you can see' \
+  -annotate +66+462 'your day at a glance.' \
+  -annotate +66+490 'It takes the useful slice of each original client.' \
+  -annotate +66+518 'Everything else stays in that client,' \
+  -annotate +66+546 'or becomes a feature request.' \
+  -font Inter-Regular -pointsize 18 -fill '#94A3B8' \
+  -annotate +66+582 'Linux today · macOS next' \
   "$tmp/shot-s.png" -geometry +560+30 -composite \
   -alpha off -depth 8 "$out"
 

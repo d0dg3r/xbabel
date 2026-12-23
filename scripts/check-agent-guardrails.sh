@@ -30,6 +30,8 @@ source "$ROOT/scripts/lib/catalog-copy.sh"
 source "$ROOT/scripts/lib/dev-fixtures-off.sh"
 # shellcheck source=scripts/lib/email-guard.sh
 source "$ROOT/scripts/lib/email-guard.sh"
+# shellcheck source=scripts/lib/public-readme.sh
+source "$ROOT/scripts/lib/public-readme.sh"
 
 # Eigenes Temp-Verzeichnis pro Lauf: parallele Läufe (zwei Worktrees) teilen keine Dateien.
 GUARD_TMP="$(mktemp -d "${TMPDIR:-/tmp}/xbabel-guard.XXXXXX")"
@@ -394,6 +396,30 @@ else
       fi
     done <"$GUARD_TMP"/ceilings-now.txt
   fi
+fi
+
+echo "[guardrails] public README keeps the locked pitch, no brand ban, contribute, no Windows"
+if ! public_readme_violations "$ROOT"; then
+  fail=1
+fi
+
+echo "[guardrails] glossary Hub/Today/mail entries keep unshipped mail as planned"
+if ! public_readme_glossary_hub_mail "$ROOT"; then
+  fail=1
+fi
+if ! public_readme_glossary_today_mail "$ROOT"; then
+  fail=1
+fi
+if ! public_readme_glossary_mailsource_mail "$ROOT"; then
+  fail=1
+fi
+if ! public_readme_glossary_mailmessage_mail "$ROOT"; then
+  fail=1
+fi
+
+echo "[guardrails] relative links in README, CONTRIBUTING, and the code of conduct resolve"
+if ! public_readme_relative_links "$ROOT"; then
+  fail=1
 fi
 
 echo "[guardrails] docs/FEATURES.md covers every spec in docs/specs/README.md"
