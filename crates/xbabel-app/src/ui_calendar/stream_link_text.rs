@@ -105,14 +105,11 @@ mod tests {
         }
     }
 
+    /// What the links of the row opened.
+    type Opened = Rc<RefCell<Vec<String>>>;
+
     /// The row on screen, what its links opened and how often it was selected.
-    fn row(
-        app: &mut TestAppContext,
-    ) -> (
-        Rc<RefCell<Vec<String>>>,
-        Rc<Cell<usize>>,
-        &mut VisualTestContext,
-    ) {
+    fn row(app: &mut TestAppContext) -> (Opened, Rc<Cell<usize>>, &mut VisualTestContext) {
         app.update(gpui_kit::component::init);
         let opened = Rc::new(RefCell::new(Vec::new()));
         let selected = Rc::new(Cell::new(0));
