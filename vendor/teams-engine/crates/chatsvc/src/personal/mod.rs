@@ -23,6 +23,6 @@ pub use hosts::{
     PEOPLE_SEARCH_USERS, PERSONAL_ORIGIN, PRESENCE_GET, conversation_properties_url, messages_url,
     notes_messages_url,
 };
-pub use media::{download_file, personal_file_url};
+pub use media::{download_file, download_file_up_to, personal_file_url};
 pub use people::{PersonalPerson, search_people};
 pub use protocol::{PersonalError, PersonalOperation, PersonalProtocol, Result};

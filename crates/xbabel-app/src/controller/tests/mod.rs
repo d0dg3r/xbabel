@@ -864,6 +864,7 @@ mod palette_conversations;
 mod palette_people;
 mod palette_shell;
 mod people;
+mod personal_media;
 mod plugin;
 mod screen_state_shell;
 mod settings;

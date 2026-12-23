@@ -63,6 +63,16 @@ pub fn personal_file_url(url: &str) -> Option<String> {
 /// Downloads a personal AMS file attachment inside the personal tab using the page's consumer
 /// SkypeToken (never returned to Rust).
 pub async fn download_file(session: &Session, url: &str) -> Result<Vec<u8>> {
+    download_file_up_to(session, url, FILE_DOWNLOAD_MAX_BYTES).await
+}
+
+/// [`download_file`] for a caller with its own size limit. The page stops reading at `max_bytes`
+/// and answers 413.
+pub async fn download_file_up_to(
+    session: &Session,
+    url: &str,
+    max_bytes: usize,
+) -> Result<Vec<u8>> {
     let Some(target) = personal_file_url(url) else {
         return Err(Error::UnexpectedAnswer(
             "personal account file download is only supported for Teams/AMS file links".into(),
@@ -74,7 +84,7 @@ pub async fn download_file(session: &Session, url: &str) -> Result<Vec<u8>> {
         "headers": {},
         "binary": true,
         "authMode": "skype_token",
-        "maxBytes": FILE_DOWNLOAD_MAX_BYTES,
+        "maxBytes": max_bytes,
         "timeoutMs": FILE_DOWNLOAD_ALLOWANCE.as_millis().saturating_sub(5_000),
     });
     let answer = session
