@@ -208,6 +208,7 @@ impl ChatProvider for BlockingFake {
         if self.refused_send == Some(text) {
             return Err(ProviderError::new("channel_not_found"));
         }
+        assert_ne!(text, "panic", "a recorded panic inside the Provider");
         self.calls.log(format!("send {conversation_id} {text}"));
         // The server keeps its own copy, under an id the blocking send does not answer.
         let id = format!("srv-{}", self.lines.len() + 1);
