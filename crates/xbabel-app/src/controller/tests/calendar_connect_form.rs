@@ -153,14 +153,17 @@ fn discovered_calendar() -> DiscoveredCalendar {
     }
 }
 
+/// Form, the values typed into it, and the sentence that names the missing one.
+type MissingValueCase = (
+    OnboardingProviderKind,
+    &'static [(OnboardingConnectFieldId, &'static str)],
+    &'static str,
+);
+
 #[test]
 fn missing_calendar_values_name_their_field() {
     use OnboardingConnectFieldId::{Secret, Url, Username};
-    let cases: [(
-        OnboardingProviderKind,
-        &[(OnboardingConnectFieldId, &str)],
-        &str,
-    ); 9] = [
+    let cases: [MissingValueCase; 9] = [
         (
             OnboardingProviderKind::AppleIcloud,
             &[(Secret, "x")],
