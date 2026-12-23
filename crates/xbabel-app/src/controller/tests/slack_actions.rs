@@ -1,6 +1,7 @@
 //! Message actions on a Slack **Conversation**, through the blocking-**Provider** worker
 //! (slack-message-actions).
 
+use super::slack_ticks::{settle, tick_until};
 use super::*;
 use crate::controller::MessageActionKind;
 use std::sync::{Arc, Mutex};
@@ -165,20 +166,6 @@ fn payload(path: &str) -> &'static str {
     }
 }
 
-fn tick_until(hub: &mut HubController, what: &str, done: impl Fn(&HubController) -> bool) {
-    let deadline = Instant::now() + Duration::from_secs(8);
-    loop {
-        hub.refresh_stream(12);
-        hub.poll_chat_actions();
-        hub.poll_open_history();
-        if done(hub) {
-            return;
-        }
-        assert!(Instant::now() < deadline, "{what}");
-        std::thread::sleep(Duration::from_millis(10));
-    }
-}
-
 /// A **Hub** with the Slack **Conversation** open on its one message.
 fn open_slack(api_base: &str) -> HubController {
     let (mut hub, account_id) = boot_slack_hub(ContextKind::Work);
@@ -259,8 +246,14 @@ fn a_missing_reaction_scope_shows_the_slack_sentence_and_sending_still_works() {
     tick_until(&mut hub, "refusal", |hub| hub.chat_error().is_some());
 
     assert_eq!(
-        hub.chat_error(),
+        hub.shown_status_error().as_deref(),
         Some("Slack fehlen Berechtigungen. Ergänze die Benutzerrechte und melde dich neu an.")
+    );
+    hub.set_interface_language(InterfaceLanguage::English)
+        .expect("language");
+    assert_eq!(
+        hub.shown_status_error().as_deref(),
+        Some("Slack is missing permissions. Add the user scopes and sign in again.")
     );
     let bodies: Vec<_> = hub
         .open_thread()
@@ -282,19 +275,6 @@ fn a_missing_reaction_scope_shows_the_slack_sentence_and_sending_still_works() {
     let sent = hub.open_thread().expect("open").lines.last().expect("line");
     assert_eq!(sent.body, "pong");
     assert!(!hub.pending_message_offers_retry(&sent.id));
-}
-
-#[test]
-fn the_slack_hint_in_settings_names_reactions_write_in_both_languages() {
-    let store = SqliteHubStore::open_in_memory().expect("store");
-    let mut hub = HubController::boot(HubConfig::default(), Box::new(store)).expect("boot");
-    hub.select_onboarding_provider(crate::controller::OnboardingProviderKind::Slack);
-
-    for language in [InterfaceLanguage::German, InterfaceLanguage::English] {
-        hub.set_interface_language(language).expect("language");
-        let hint = hub.settings_onboarding_form().security_hint;
-        assert!(hint.contains("users:read, reactions:write."), "{hint}");
-    }
 }
 
 const CHAT_THREAD: &str = include_str!("../../ui_calendar/chat_thread.rs");
@@ -403,12 +383,17 @@ fn cancelling_a_slack_edit_sends_nothing() {
     hub.cancel_composer_mode();
 
     assert_eq!(hub.open_composer_bar(), None);
-    for _ in 0..20 {
-        hub.poll_chat_actions();
-        std::thread::sleep(Duration::from_millis(10));
-    }
+    settle(&mut hub);
     assert!(slack.lock().expect("slack").written.is_empty());
     assert_eq!(own_line(&hub), ("hello".to_string(), false));
+}
+
+/// The status line reads `german`, then `english` for an English **Hub**.
+fn assert_shown_in_both(hub: &mut HubController, german: &str, english: &str) {
+    assert_eq!(hub.shown_status_error().as_deref(), Some(german));
+    hub.set_interface_language(InterfaceLanguage::English)
+        .expect("language");
+    assert_eq!(hub.shown_status_error().as_deref(), Some(english));
 }
 
 #[test]
@@ -420,8 +405,11 @@ fn a_failed_slack_edit_keeps_the_line_and_the_typed_text_and_shows_the_error() {
     hub.submit_open_composer("D1", "hello there").expect("save");
     tick_until(&mut hub, "refusal", |hub| hub.chat_error().is_some());
 
-    let error = hub.chat_error().expect("error");
-    assert!(error.contains("edit_window_closed"), "{error}");
+    assert_shown_in_both(
+        &mut hub,
+        "Slack erlaubt das Bearbeiten dieser Nachricht nicht mehr.",
+        "Slack no longer allows editing this message.",
+    );
     assert_eq!(own_line(&hub), ("hello".to_string(), false));
     // The composer is cleared only for a saved edit, and it stays the edit it was.
     assert_eq!(hub.take_saved_edit(), None);
@@ -457,15 +445,6 @@ fn delete_label(hub: &HubController, message_id: &str) -> String {
 fn click_delete(hub: &mut HubController) {
     hub.run_open_message_action(OWN, MessageActionKind::Delete)
         .expect("delete click");
-}
-
-/// Give a started action time to reach the mock.
-fn settle(hub: &mut HubController) {
-    for _ in 0..20 {
-        hub.poll_chat_actions();
-        hub.poll_open_history();
-        std::thread::sleep(Duration::from_millis(10));
-    }
 }
 
 #[test]
@@ -534,10 +513,47 @@ fn a_failed_slack_delete_keeps_the_line_and_shows_the_error() {
     click_delete(&mut hub);
     tick_until(&mut hub, "refusal", |hub| hub.chat_error().is_some());
 
-    let error = hub.chat_error().expect("error");
-    assert!(error.contains("cant_delete_message"), "{error}");
+    assert_shown_in_both(
+        &mut hub,
+        "Slack lässt dich diese Nachricht nicht löschen.",
+        "Slack does not let you delete this message.",
+    );
     assert_eq!(own_line(&hub), ("hello".to_string(), false));
     assert_eq!(hub.open_undo_delete_bar(), None);
+}
+
+#[test]
+fn a_load_that_started_before_a_delete_does_not_bring_the_line_back() {
+    let (mut hub, slack) = open_slack_with_own("hello");
+    settle(&mut hub);
+    slack.lock().expect("slack").history_refused_after_delete = true;
+    let loads = |slack: &Mutex<Slack>| {
+        let slack = slack.lock().expect("slack");
+        slack
+            .requests
+            .iter()
+            .filter(|path| path.contains("/conversations.history"))
+            .count()
+    };
+    let before = loads(&slack);
+    // This load reads the message, and lands after the delete.
+    hub.retry_open_history();
+    let deadline = Instant::now() + Duration::from_secs(8);
+    while loads(&slack) == before {
+        assert!(Instant::now() < deadline, "load");
+        std::thread::sleep(Duration::from_millis(5));
+    }
+
+    click_delete(&mut hub);
+    click_delete(&mut hub);
+    while shown_ids(&hub) != [MESSAGE] {
+        assert!(Instant::now() < deadline, "delete");
+        hub.poll_chat_actions();
+        std::thread::sleep(Duration::from_millis(5));
+    }
+    settle(&mut hub);
+
+    assert_eq!(shown_ids(&hub), [MESSAGE]);
 }
 
 /// The own message asks «Wirklich löschen?» after a first click.

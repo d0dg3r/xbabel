@@ -387,7 +387,7 @@ impl HubController {
             {
                 self.finish_edit(&target_id, &message_id, &text, false);
             }
-            self.chat_error = Some(self.settings_shown_message(&err.message));
+            self.chat_error = Some(err.message.clone());
             return Err(err);
         }
         self.chat_error = None;

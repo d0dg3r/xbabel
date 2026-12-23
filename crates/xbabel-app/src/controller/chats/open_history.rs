@@ -27,6 +27,9 @@ pub(crate) struct OpenHistory {
     again_after_load: Vec<(AccountId, String)>,
     /// Opens whose mark read waits for their load, so it reads up to the loaded messages.
     read_after_load: Vec<(AccountId, String)>,
+    /// Messages deleted for good while a load of their **Conversation** ran: that load still
+    /// holds them. Gone once it lands, so never more than the running loads saw.
+    removed_while_loading: Vec<((AccountId, String), String)>,
     /// Started mark reads: **Account**, ticket and **Conversation**.
     mark_reads: Vec<(AccountId, ChatActionTicket, String)>,
     /// Sent lines still under their local id, because the send answered no server id. The
@@ -105,6 +108,9 @@ impl HubController {
         let gone = |key: &(AccountId, String)| &key.0 == account_id;
         self.open_history.again_after_load.retain(|key| !gone(key));
         self.open_history.read_after_load.retain(|key| !gone(key));
+        self.open_history
+            .removed_while_loading
+            .retain(|(key, _)| !gone(key));
         for key in lost {
             self.accept_call_chat_history(&key.1, &Err(ProviderError::new(String::new())));
             // A quiet refresh stays quiet.
@@ -129,6 +135,7 @@ impl HubController {
             .mark_reads
             .retain(|(account, _, _)| account != account_id);
         history.sent_without_id.retain(|sent| kept(&sent.key));
+        history.removed_while_loading.retain(|(key, _)| kept(key));
     }
 
     pub(super) fn has_started_mark_reads_of(&self, account_id: &AccountId) -> bool {
@@ -186,6 +193,10 @@ impl HubController {
     ) {
         let kept = |line: &ChatLine| line.id != message_id;
         let key = (account_id.clone(), conversation_id.to_string());
+        if self.open_history.loading.contains(&key) {
+            let removed = (key.clone(), message_id.to_string());
+            self.open_history.removed_while_loading.push(removed);
+        }
         if let Some(lines) = self.open_history.loaded.get_mut(&key) {
             lines.retain(kept);
         }
@@ -215,7 +226,8 @@ impl HubController {
             }
         }
         let mut changed = false;
-        for (account_id, conversation_id, result) in finished {
+        for (account_id, conversation_id, mut result) in finished {
+            self.filter_removed_lines(&account_id, &conversation_id, &mut result);
             changed |= self.accept_call_chat_history(&conversation_id, &result);
             changed |= self.apply_open_history(account_id, conversation_id, result);
         }
@@ -223,6 +235,24 @@ impl HubController {
             self.remember_open_row_slot();
         }
         changed
+    }
+
+    /// Take from a landed load the messages deleted while it ran.
+    fn filter_removed_lines(
+        &mut self,
+        account_id: &AccountId,
+        conversation_id: &str,
+        result: &mut Result<Vec<ChatLine>, ProviderError>,
+    ) {
+        self.open_history
+            .removed_while_loading
+            .retain(|((account, conversation), message_id)| {
+                let of_this = account == account_id && conversation == conversation_id;
+                if of_this && let Ok(lines) = result {
+                    lines.retain(|line| &line.id != message_id);
+                }
+                !of_this
+            });
     }
 
     fn apply_open_history(
