@@ -1,0 +1,335 @@
+<!DOCTYPE html>
+<!--
+  PROTOTYPE. Not production. Throw away after a variant wins.
+  Question: three structural layouts of the public GitHub README, same copy
+  and screenshots, switchable via ?variant=A|B|C.
+  Open: xdg-open spikes/readme-public-variants/index.html
+-->
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>PROTOTYPE · xbabel public README</title>
+<style>
+  :root {
+    --gh-bg: #ffffff;
+    --gh-canvas: #f6f8fa;
+    --gh-border: #d0d7de;
+    --gh-text: #1f2328;
+    --gh-muted: #656d76;
+    --gh-link: #0969da;
+    --gh-header: #24292f;
+    --gold: #d4a84b;
+    --navy: #0b132b;
+    --obsidian: #0a0c0f;
+  }
+  html[data-theme="dark"] {
+    --gh-bg: #0d1117;
+    --gh-canvas: #010409;
+    --gh-border: #30363d;
+    --gh-text: #e6edf3;
+    --gh-muted: #8b949e;
+    --gh-link: #2f81f7;
+    --gh-header: #010409;
+  }
+  * { box-sizing: border-box; }
+  html, body { margin: 0; background: var(--gh-canvas); color: var(--gh-text);
+    font: 16px/1.5 -apple-system, BlinkMacSystemFont, "Segoe UI", Helvetica, Arial, sans-serif; }
+  a { color: var(--gh-link); text-decoration: none; }
+  a:hover { text-decoration: underline; }
+  img { max-width: 100%; height: auto; display: block; }
+  code { font: 85% ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+    background: color-mix(in srgb, var(--gh-muted) 18%, transparent); padding: .15em .35em; border-radius: 6px; }
+  pre { background: var(--gh-canvas); border: 1px solid var(--gh-border); border-radius: 6px;
+    padding: 12px; overflow: auto; font: 13px/1.45 ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; }
+  .gh-top { background: var(--gh-header); color: #fff; padding: 12px 24px; display: flex; gap: 16px; align-items: center; }
+  .gh-top .logo { font-weight: 700; letter-spacing: -.02em; }
+  .gh-repo { background: var(--gh-bg); border-bottom: 1px solid var(--gh-border); padding: 16px 24px 0; }
+  .gh-repo h1 { margin: 0; font-size: 20px; font-weight: 600; }
+  .gh-repo h1 span { color: var(--gh-muted); font-weight: 400; }
+  .tabs { display: flex; gap: 8px; margin-top: 12px; }
+  .tabs span { padding: 8px 12px; border-bottom: 2px solid transparent; color: var(--gh-muted); font-size: 14px; }
+  .tabs .on { color: var(--gh-text); border-bottom-color: #fd8c73; font-weight: 600; }
+  .wrap { max-width: 1280px; margin: 0 auto; padding: 16px 24px 120px; display: grid;
+    grid-template-columns: minmax(0, 1fr) 296px; gap: 24px; }
+  .readme { background: var(--gh-bg); border: 1px solid var(--gh-border); border-radius: 6px; overflow: hidden; }
+  .filebar { padding: 8px 16px; border-bottom: 1px solid var(--gh-border); font-size: 13px; color: var(--gh-muted);
+    background: var(--gh-canvas); }
+  .body { padding: 32px; }
+  .about { background: var(--gh-bg); border: 1px solid var(--gh-border); border-radius: 6px; padding: 16px; height: fit-content; }
+  .about h2 { margin: 0 0 8px; font-size: 14px; }
+  .about p { margin: 0 0 12px; color: var(--gh-muted); font-size: 14px; }
+  .topic { display: inline-block; background: color-mix(in srgb, var(--gh-link) 12%, transparent);
+    color: var(--gh-link); border-radius: 99px; padding: 2px 8px; font-size: 12px; margin: 0 4px 4px 0; }
+  .banner { background: #9a6700; color: #fff; text-align: center; font-size: 12px; font-weight: 700;
+    letter-spacing: .08em; padding: 6px; }
+  .muted { color: var(--gh-muted); }
+  .badges { display: flex; gap: 6px; flex-wrap: wrap; justify-content: center; margin: 12px 0; }
+  .badge { font-size: 12px; border-radius: 4px; padding: 2px 8px; background: var(--navy); color: #f8fafc; }
+  .badge.gold { background: var(--gold); color: var(--navy); }
+  h2 { font-size: 22px; border-bottom: 1px solid var(--gh-border); padding-bottom: 6px; margin: 28px 0 12px; }
+  h3 { font-size: 16px; margin: 20px 0 8px; }
+  ul { padding-left: 1.2em; }
+  .shot { border: 1px solid var(--gh-border); border-radius: 8px; overflow: hidden; margin: 12px 0 6px; }
+  .caption { font-size: 13px; color: var(--gh-muted); margin: 0 0 18px; }
+  .warn { border-left: 3px solid var(--gold); padding: 8px 12px; background: color-mix(in srgb, var(--gold) 12%, transparent); }
+  .cta { display: flex; gap: 8px; flex-wrap: wrap; margin: 16px 0; }
+  .btn { display: inline-block; border: 1px solid var(--gh-border); border-radius: 6px; padding: 6px 12px;
+    background: var(--gh-canvas); color: var(--gh-text); font-weight: 600; font-size: 14px; }
+  .btn.primary { background: #1f883d; border-color: #1f883d; color: #fff; }
+
+  /* A — poster */
+  .a .hero { margin: -32px -32px 24px; background: var(--navy); }
+  .a .hero img { width: 100%; }
+  .a .pitch { font-size: 20px; line-height: 1.45; max-width: 42em; margin: 0 auto 8px; text-align: center; }
+  .a .center { text-align: center; }
+  .a .cinema .shot { border-radius: 10px; }
+
+  /* B — story chapters */
+  .b .hero { margin: -32px -32px 24px; background: var(--navy); }
+  .b .hero img { width: 100%; }
+  .b .lock { display: flex; justify-content: center; margin-bottom: 16px; }
+  .b .chapter { display: grid; grid-template-columns: 1fr 1.2fr; gap: 20px; align-items: start;
+    padding: 20px 0; border-bottom: 1px solid var(--gh-border); }
+  .b .chapter:nth-child(even) { grid-template-columns: 1.2fr 1fr; }
+  .b .chapter:nth-child(even) .copy { order: 2; }
+  .b .kicker { color: var(--gold); font-size: 12px; font-weight: 700; letter-spacing: .12em; text-transform: uppercase; }
+  .b .chapter h2 { border: 0; margin: 4px 0 8px; padding: 0; }
+
+  /* C — sheet with sticky rail */
+  .c .sheet { display: grid; grid-template-columns: 220px minmax(0, 1fr); gap: 24px; }
+  .c .rail { position: sticky; top: 12px; align-self: start; border: 1px solid var(--gh-border);
+    border-radius: 8px; padding: 14px; background: var(--gh-canvas); font-size: 13px; }
+  .c .rail h2 { font-size: 12px; letter-spacing: .08em; text-transform: uppercase; border: 0; margin: 12px 0 6px; padding: 0; color: var(--gh-muted); }
+  .c .rail h2:first-child { margin-top: 0; }
+  .c .rail a { display: block; padding: 3px 0; }
+  .c .pitch { font-size: 18px; }
+
+  #state { margin: 16px 32px 24px; padding: 10px 12px; background: #111; color: #d4a84b;
+    font: 12px/1.4 ui-monospace, Menlo, Consolas, monospace; white-space: pre-wrap; border-radius: 6px; }
+  #switcher { position: fixed; left: 50%; bottom: 18px; transform: translateX(-50%);
+    display: flex; align-items: center; gap: 10px; background: #111; color: #fff;
+    border: 2px solid var(--gold); border-radius: 999px; padding: 8px 12px; z-index: 20;
+    box-shadow: 0 8px 24px rgba(0,0,0,.35); }
+  #switcher button { background: var(--gold); color: #111; border: 0; border-radius: 999px;
+    width: 32px; height: 32px; font-size: 18px; cursor: pointer; }
+  #switcher .label { min-width: 220px; text-align: center; font-weight: 700; font-size: 13px; }
+  #chrome { position: fixed; top: 10px; right: 10px; z-index: 21; display: flex; gap: 6px; }
+  #chrome button { border: 1px solid var(--gold); background: #111; color: #fff; border-radius: 6px;
+    padding: 4px 8px; cursor: pointer; font-size: 12px; }
+  @media (max-width: 980px) {
+    .wrap { grid-template-columns: 1fr; }
+    .b .chapter, .b .chapter:nth-child(even) { grid-template-columns: 1fr; }
+    .b .chapter:nth-child(even) .copy { order: 0; }
+    .c .sheet { grid-template-columns: 1fr; }
+    .c .rail { position: static; }
+  }
+</style>
+</head>
+<body>
+<div class="banner">PROTOTYPE · not the real README · throwaway</div>
+<div id="chrome">
+  <button type="button" data-theme="light">GitHub light</button>
+  <button type="button" data-theme="dark">GitHub dark</button>
+</div>
+<div class="gh-top"><div class="logo">GitHub</div><div>d0dg3r / xbabel</div></div>
+<div class="gh-repo">
+  <h1><span>d0dg3r /</span> xbabel</h1>
+  <div class="tabs"><span class="on">Code</span><span>Issues</span><span>Pull requests</span><span>Actions</span></div>
+</div>
+<div class="wrap">
+  <article class="readme">
+    <div class="filebar">README.md</div>
+    <div class="body" id="variant-root"></div>
+    <pre id="state"></pre>
+  </article>
+  <aside class="about">
+    <h2>About</h2>
+    <p id="about-pitch">Native Linux desktop hub for calendars, meetings, calls, chat, and mail.</p>
+    <div>
+      <span class="topic">rust</span><span class="topic">gpui</span><span class="topic">linux</span>
+      <span class="topic">calendar</span><span class="topic">desktop-app</span>
+    </div>
+  </aside>
+</div>
+<div id="switcher">
+  <button type="button" id="prev" aria-label="Previous variant">←</button>
+  <div class="label" id="vlabel">A</div>
+  <button type="button" id="next" aria-label="Next variant">→</button>
+</div>
+<script>
+const PITCH = "xbabel is a native Linux desktop hub. Calendars, meetings, calls, chat, and mail sit on one screen, so you can see your day at a glance. It takes the useful slice of each original client. Everything else stays in that client, or becomes a feature request.";
+const TEAMS = "Teams runs through your own signed-in session, the same way the Teams web client does. It can break when Microsoft changes that app.";
+const SHOT = {
+  today: ["../../docs/screenshots/today.png", "Today: next meeting, agenda, unread chats"],
+  calendar: ["../../docs/screenshots/calendar-week.png", "Calendar: every source in one week"],
+  chat: ["../../docs/screenshots/chat-open.png", "Chats: a conversation with a quote, a code block, and a reaction"],
+  call: ["../../docs/screenshots/call-cockpit.png", "Call cockpit: a running call with chat, mail, and calendar beside it"],
+  palette: ["../../docs/screenshots/palette.png", "Command palette: Ctrl+K searches the local cache"],
+  people: ["../../docs/screenshots/people.png", "People: persons merged from your address books"],
+  drafts: ["../../docs/screenshots/drafts.png", "Drafts: Babelfish only proposes; you accept or discard"]
+};
+const NAMES = { A: "A (Poster)", B: "B (Story + preview hero)", C: "C (Sheet)" };
+
+function img(key) {
+  const [src, alt] = SHOT[key];
+  return `<figure class="shot"><img src="${src}" alt="${alt}"></figure><p class="caption">${alt}</p>`;
+}
+function badges() {
+  return `<div class="badges"><span class="badge">quality</span><span class="badge">Rust 2024</span><span class="badge gold">gpui-kit 0.7.1</span><span class="badge">MIT</span><span class="badge">Linux · macOS next</span></div>`;
+}
+function install() {
+  return `<h2>Install</h2>
+    <p>Linux today. macOS follows. Other distributions build from source until packages exist.</p>
+    <h3>Arch Linux</h3>
+    <pre>gh release download v0.1.0 --repo d0dg3r/xbabel --pattern '*.pkg.tar.zst' --pattern SHA256SUMS
+sha256sum -c SHA256SUMS
+sudo pacman -U xbabel-0.1.0-1-x86_64.pkg.tar.zst</pre>
+    <h3>Build from source</h3>
+    <pre>cargo run --release -p xbabel-app</pre>`;
+}
+function contribute() {
+  return `<h2>Contribute</h2>
+    <p>Anyone can join. Issues and feature requests are welcome. Small pull requests can land directly. Larger features start as an issue.</p>
+    <div class="cta"><a class="btn primary" href="#">Open an issue</a><a class="btn" href="#">CONTRIBUTING.md</a><a class="btn" href="#">Code of Conduct</a></div>`;
+}
+function status() {
+  return `<h2>Where it stands</h2>
+    <p>Works: Today, unified calendar, smart-join, chats, call cockpit, people, command palette, local transcripts.</p>
+    <p>Experimental: the Teams engine. Preview: SIP. Planned: a rudimentary mail client, more chat depth, macOS.</p>
+    <p class="muted">Further chat providers can land when they pass the daily-driver and feasibility tests. Folders, labels, mail rules, and signatures stay in the original mail client.</p>`;
+}
+
+function variantA() {
+  return `<div class="a">
+    <div class="hero"><img src="../../assets/social-preview.png" alt="xbabel social preview"></div>
+    <div class="center"><img src="../../assets/icons/xbabel-lockup.svg" alt="xBabel" width="280" style="margin:0 auto 12px"></div>
+    ${badges()}
+    <p class="pitch">${PITCH}</p>
+    <p class="center muted">Linux today · macOS next · Rust · GPUI</p>
+    <p class="warn">${TEAMS}</p>
+    <div class="cta" style="justify-content:center"><a class="btn primary" href="#install">Install</a><a class="btn" href="#contribute">Contribute</a></div>
+    <div class="cinema">
+      <h2>See the day</h2>
+      ${img("today")}
+      ${img("calendar")}
+      <h2>Talk and call</h2>
+      ${img("chat")}
+      ${img("call")}
+      ${img("palette")}
+      ${img("people")}
+      ${img("drafts")}
+    </div>
+    ${status()}${install()}${contribute()}
+  </div>`;
+}
+
+function variantB() {
+  return `<div class="b">
+    <div class="hero"><img src="../../assets/social-preview.png" alt="xbabel social preview"></div>
+    ${badges()}
+    <p>${PITCH}</p>
+    <p class="warn">${TEAMS}</p>
+    <div class="chapter">
+      <div class="copy"><div class="kicker">01 · Glance</div><h2>See the day</h2>
+        <p>Today opens on the next meeting, the agenda, and unread conversations. The calendar merges Outlook, Google, CalDAV, and ICS into one week.</p></div>
+      <div>${img("today")}${img("calendar")}</div>
+    </div>
+    <div class="chapter">
+      <div class="copy"><div class="kicker">02 · Slice</div><h2>Only what you need</h2>
+        <p>Chat, calls, people, and drafts stay in the hub. The original client keeps the rest. A missing daily action is a feature request, not a second full app.</p></div>
+      <div>${img("chat")}${img("drafts")}</div>
+    </div>
+    <div class="chapter">
+      <div class="copy"><div class="kicker">03 · Join</div><h2>Meet, call, contribute</h2>
+        <p>Join from the event. Keep chat, mail history, and free slots beside a running call. Anyone can file an issue or send a small fix.</p></div>
+      <div>${img("call")}${img("palette")}</div>
+    </div>
+    ${img("people")}
+    ${status()}${install()}${contribute()}
+  </div>`;
+}
+
+function variantC() {
+  return `<div class="c">
+    <div class="sheet">
+      <nav class="rail">
+        <h2>Start</h2>
+        <a href="#pitch">Pitch</a>
+        <a href="#see">See the day</a>
+        <a href="#talk">Talk and call</a>
+        <h2>Run</h2>
+        <a href="#install">Install on Linux</a>
+        <a href="#install">macOS next</a>
+        <h2>Join</h2>
+        <a href="#contribute">Open an issue</a>
+        <a href="#contribute">Small pull request</a>
+        <a href="#contribute">Code of Conduct</a>
+        <h2>Honest</h2>
+        <a href="#teams">Teams can break</a>
+        <a href="#status">Mail client planned</a>
+      </nav>
+      <div>
+        <img src="../../assets/icons/xbabel-lockup.svg" alt="xBabel" width="260">
+        ${badges()}
+        <p class="pitch" id="pitch">${PITCH}</p>
+        <p class="warn" id="teams">${TEAMS}</p>
+        <h2 id="see">See the day</h2>
+        ${img("today")}${img("calendar")}
+        <h2 id="talk">Talk and call</h2>
+        ${img("chat")}${img("call")}${img("palette")}${img("people")}${img("drafts")}
+        <div id="status">${status()}</div>
+        <div id="install">${install()}</div>
+        <div id="contribute">${contribute()}</div>
+      </div>
+    </div>
+  </div>`;
+}
+
+const RENDER = { A: variantA, B: variantB, C: variantC };
+let variant = "A";
+let theme = "light";
+
+function paint() {
+  document.documentElement.dataset.theme = theme;
+  document.getElementById("variant-root").innerHTML = RENDER[variant]();
+  document.getElementById("vlabel").textContent = NAMES[variant];
+  document.getElementById("state").textContent =
+    "prototype state\nvariant=" + variant + " (" + NAMES[variant] + ")\ntheme=" + theme +
+    "\npitch locked from grill\nlinux now, macos next\nmail client = planned\nteams = experimental one-liner";
+  const url = new URL(location.href);
+  url.searchParams.set("variant", variant);
+  url.searchParams.set("theme", theme);
+  history.replaceState(null, "", url);
+}
+
+function cycle(dir) {
+  const keys = ["A", "B", "C"];
+  variant = keys[(keys.indexOf(variant) + dir + keys.length) % keys.length];
+  paint();
+}
+
+document.getElementById("prev").onclick = () => cycle(-1);
+document.getElementById("next").onclick = () => cycle(1);
+document.getElementById("chrome").addEventListener("click", (event) => {
+  const b = event.target.closest("[data-theme]");
+  if (!b) return;
+  theme = b.dataset.theme;
+  paint();
+});
+document.addEventListener("keydown", (event) => {
+  const tag = document.activeElement?.tagName;
+  if (tag === "INPUT" || tag === "TEXTAREA") return;
+  if (event.key === "ArrowLeft" || event.key === "ArrowRight") {
+    event.preventDefault();
+    cycle(event.key === "ArrowLeft" ? -1 : 1);
+  }
+});
+
+const params = new URLSearchParams(location.search);
+variant = ["A", "B", "C"].includes(params.get("variant")) ? params.get("variant") : "B";
+theme = params.get("theme") === "dark" ? "dark" : "light";
+paint();
+</script>
+</body>
+</html>
