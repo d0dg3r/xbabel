@@ -80,28 +80,13 @@ Status of findings from the two-axis review (`Standards` + `Spec`):
 11. **Hub Settings:** [ADR-0016](adr/0016-passphrase-sealed-hub-backup.md) + spec [`hub-settings`](specs/hub-settings/spec.md) **done** on `main`. Tickets `01`–`09` are done. Four Settings areas, one **InterfaceLanguage**, and a passphrase-sealed **HubBackup**.
 12. **Hub surface:** [ADR-0017](adr/0017-hub-surface-system.md) + spec [`hub-surface-system`](specs/hub-surface-system/spec.md) **done** on `main`. Tickets `01`–`07` are done. Shared shell only. Calendar grid, chat thread, and Settings forms stay a later pass.
 
-## Daily upstream wave paused (22.12.2026)
+## Daily upstream wave: engine part done (23.12.2026)
 
-Take branch `feat/teams-engine-daily-sync-take` from `origin/main` `30a4643e4`. Engine takes and adapts landed through `6e67cdb0`. **Hub** and Jitsi mic APIs follow `4e31a9d6`. Live Org attach fakes answer `regionGtms` discovery without consuming the canned conversation page. Cursor stays at the previous value until remaining decided coverage allows. The upstream application shell stays out of tree. The primary checkout stays dirty and is not the merge target. `origin/main` moved on with `public-readme`; a local merge needs that tip. Workspace version stays `0.1.0` (`v0.1.0` is already tagged). A new GitHub Arch package needs a version bump, tag, and push.
+Take branch `feat/teams-engine-daily-sync-take` from `origin/main` `30a4643e4`. Every engine commit of the wave up to `340ca817` is taken, adapted, or skipped with a reason in [the ledger](../vendor/teams-engine/UPSTREAM_LEDGER.md). **Hub** and Jitsi mic APIs follow `4e31a9d6`. The upstream application shell stays out of tree. `origin/main` moved on with `public-readme`. Workspace version stays `0.1.0` (`v0.1.0` is already tagged). A new GitHub Arch package needs a version bump, tag, and push.
 
-Resume in inventory order after `6e67cdb0`:
+Not checked live: a **Call** on the regional hosts that `ec74d3f6` discovers, a **Session** on a partly blocked network (`d41ef1c7`), the background effect with a real camera (`3fa11900`, `340ca817`), and a **Personal** **Call**, whose cross-origin fetches no longer send cookies (`35c35abf`). A Jitsi microphone deserves a live check too: the engine can start with recording switched off (`microphone_pending`), and only the Teams call code switches it on. That code is older than this wave. See [live-call-test](./agents/live-call-test.md). The Windows parts of `d0f22633` and `f49f4473` are not built here.
 
-Engine take or adapt:
-- `6d6e0e60` adapt — chatsvc mentions of bots; **Hub** @ picker stays a port
-- `ec74d3f6` adapt — calling/chatsvc authz regional hosts
-- `e44855ff` adapt or skip after reading — idle hidden browser only if the **Hub** Session still holds one
-- `19e5990e` adapt — chatsvc channel members and tags
-- `3fa11900` take — temporal mask filter
-- `d0f22633` take — Windows DirectShow virtual cameras (not built here)
-- `8b00fdb7` adapt — chatsvc 1:1 send LocationLookupFailed
-- `d41ef1c7` adapt — Session and chatsvc on a blocked network
-- `015d88b7` take — Windows session test timing (not built here)
-- `f49f4473` take — Windows camera motion (not built here)
-- `340ca817` take — background effect leftover room pieces
-
-Engine skip, still to ledger if missing:
-- `11a3edc3`, `2b50c814`, `3e8efc07`
-- earlier: `53bebb90`, `3e714261`, `96e0d8b6`, `112cde9d`, `5693026a`, `d3229686`
+Upstream has one newer commit, `0e56d07a` (Windows version resource of the upstream app); it touches nothing in this tree.
 
 **Hub** ports (69), after a spec and tickets. Ports stay **Hub** GPUI work. Skip and already stay as judged in the briefing.
 
@@ -116,8 +101,7 @@ Lockfile: `72974cdc`
 Also still open:
 - Daily-sync scripts, ADR-0038, skill, timer, and `UPSTREAM_CURSOR` live uncommitted on the primary checkout, not on this take branch
 - Spec and tickets for the **Hub** ports, then TDD
-- Review and draft PR of this take wave
 - Push of a merged `main` and a tagged GitHub release
 - Public cutover stays owner-gated
 - Do not advance `UPSTREAM_CURSOR` to tip until decided coverage allows
-- Follow-up **Hub** work named in the ledger: live-meeting banner, meeting-switch chrome, Graph team-list fallback, Presence In a call, last-active / OffWork, personal Favorites paint, card images, task dialogs, document shares, personal sign-in chrome, org-list drop of a removed guest, regional presence host
+- Follow-up **Hub** work named in the ledger: live-meeting banner, meeting-switch chrome, Graph team-list fallback, Presence In a call, last-active / OffWork, personal Favorites paint, card images, task dialogs, document shares, personal sign-in chrome, org-list drop of a removed guest, regional presence host, direct presence when its proxy answers 401, callers for `forget_dead_sign_in`, `forget_skype_tokens` and `StatusEvent::needs_sign_in`, a bot description and channel **Participants** in the @ picker, the 60 s limit on **Personal** downloads
