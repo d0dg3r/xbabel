@@ -156,7 +156,9 @@ Die folgenden Bereiche sind im **Hub** bereits mit Fundament/Regelwerk umgesetzt
 - [x] `[P1]` **Befehlspalette: Chats, Kanäle und Personen** — `Ctrl+K` findet gecachte **Conversation**s, Teams-Org-**Channel**s und **Person**s und öffnet die bestehende Zeile ([command-palette-search](specs/command-palette-search/spec.md))
 - [ ] `[P2]` **Matrix-Tiefe** — Reaktionen, Bearbeiten, Antworten, Datei-Uploads, Spaces-Navigation, Passwort-/OIDC-Login und Element Call ([work-chats-matrix](specs/work-chats-matrix/spec.md))
 - [ ] `[P1]` **Slack lesbare Inbox** — Klassisches User-Token, IDs aus `auth.test`, Mitgliedschaftsliste, **Participant**-Namen, Ungelesen und letzte Zeile, lesbarer Stream ([slack-readable-inbox](specs/slack-readable-inbox/spec.md), [ADR-0011](adr/0011-slack-chat-provider.md))
-- [ ] `[P2]` **Slack-Tiefe** — Öffentliche Channels, Socket Mode (Echtzeit-Push), Antworten, Dateien, Reaktionen und Huddles ([work-chats-slack](specs/work-chats-slack/spec.md))
+- [ ] `[P1]` **Lesbarer Nachrichtenverlauf** — Slack-Text ohne Rohmarkup, Uhrzeit, Gruppen nach fünf Minuten Pause, Tagestrenner, Absender und «Du» für Matrix und Nextcloud Talk, Teams-Umbrüche, klickbare Links ([readable-message-stream](specs/readable-message-stream/spec.md))
+- [ ] `[P2]` **Slack-Nachrichtenaktionen** — Reaktionen zeigen und setzen, eigene Nachrichten bearbeiten und nach Rückfrage löschen ([slack-message-actions](specs/slack-message-actions/spec.md), [ADR-0011](adr/0011-slack-chat-provider.md))
+- [ ] `[P2]` **Slack-Tiefe** — Öffentliche Channels, Socket Mode (Echtzeit-Push), Antworten, Dateien und Huddles ([work-chats-slack](specs/work-chats-slack/spec.md))
 - [ ] `[P2]` **Nextcloud-Talk-Tiefe** — Dateien, Reaktionen, Bearbeiten, OIDC-/Loopback-Login und natives Talk-VoIP ([work-chats-nextcloud-talk](specs/work-chats-nextcloud-talk/spec.md))
 
 ### UI, Themes, Layout & Settings
