@@ -185,6 +185,10 @@ impl HubController {
         self.connect_phrase("ICS-Adresse", "ICS address")
     }
 
+    pub fn settings_connect_color_label(&self) -> &'static str {
+        self.connect_phrase("ICS-Farbe", "ICS color")
+    }
+
     pub fn settings_apple_id_label(&self) -> &'static str {
         self.connect_phrase("Apple-ID", "Apple ID")
     }

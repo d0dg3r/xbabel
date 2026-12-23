@@ -1,19 +1,19 @@
 # Feature Spec: Settings Provider Forms
 
-**Status:** ready-for-agent
+**Status:** ready-for-human («01–08 done, owner check 09»)
 
 Follows [settings-studio](../settings-studio/spec.md), [settings-account-lifecycle](../settings-account-lifecycle/spec.md), [slack-readable-inbox](../slack-readable-inbox/spec.md), [ADR-0011](../../adr/0011-slack-chat-provider.md), and [ADR-0016](../../adr/0016-passphrase-sealed-hub-backup.md).
 
 ## Tickets
 
-- [01: Catalog-driven connect form](issues/01-catalog-driven-connect-form.md) (`ready-for-agent`)
-- [02: Slack connect form](issues/02-slack-connect-form.md) (`ready-for-agent`)
-- [03: Matrix connect form](issues/03-matrix-connect-form.md) (`ready-for-agent`)
-- [04: Talk, Teams, and plugin connect forms](issues/04-talk-teams-plugin-connect-forms.md) (`ready-for-agent`)
-- [05: Calendar connect forms](issues/05-calendar-connect-forms.md) (`ready-for-agent`)
-- [06: IMAP, CardDAV, and SIP connect forms](issues/06-imap-carddav-sip-connect-forms.md) (`ready-for-agent`)
-- [07: Reauth field labels](issues/07-reauth-field-labels.md) (`ready-for-agent`)
-- [08: Settings search for new labels](issues/08-settings-search-new-labels.md) (`ready-for-agent`)
+- [01: Catalog-driven connect form](issues/01-catalog-driven-connect-form.md) (`done`)
+- [02: Slack connect form](issues/02-slack-connect-form.md) (`done`)
+- [03: Matrix connect form](issues/03-matrix-connect-form.md) (`done`)
+- [04: Talk, Teams, and plugin connect forms](issues/04-talk-teams-plugin-connect-forms.md) (`done`)
+- [05: Calendar connect forms](issues/05-calendar-connect-forms.md) (`done`)
+- [06: IMAP, CardDAV, and SIP connect forms](issues/06-imap-carddav-sip-connect-forms.md) (`done`)
+- [07: Reauth field labels](issues/07-reauth-field-labels.md) (`done`)
+- [08: Settings search for new labels](issues/08-settings-search-new-labels.md) (`done`)
 - [09: Owner live check](issues/09-owner-live-check.md) (`ready-for-human`)
 
 ## Problem Statement

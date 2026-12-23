@@ -609,6 +609,7 @@ mod settings_accounts;
 mod settings_areas;
 mod settings_catalog;
 mod settings_connect;
+mod settings_connect_search;
 mod settings_matrix;
 mod settings_news_feeds;
 mod settings_plugin;
@@ -665,7 +666,9 @@ pub(crate) use session_lifecycle::{LiveTeamsEvent, TokioLiveTeamsBridge};
 pub use settings_accounts::{
     SettingsAccountAction, SettingsAccountReauthenticationKind, SettingsAccountStatus,
 };
-pub use settings_areas::{SettingsArea, SettingsAreaEntry, SettingsField, SettingsPageShape};
+pub use settings_areas::{
+    SettingsArea, SettingsAreaEntry, SettingsField, SettingsPageShape, SettingsSearchHit,
+};
 #[allow(unused_imports)]
 pub use settings_catalog::{
     OnboardingCatalogGroup, OnboardingConnectField, OnboardingConnectFieldId,

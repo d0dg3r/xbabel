@@ -49,6 +49,8 @@ pub enum SettingsPageShape {
 pub enum SettingsField {
     AccountConnect,
     AccountRemove,
+    /// The connect form of one **Provider**; search finds it by its labels and hint.
+    ConnectForm(OnboardingProviderKind),
     WorkDefaultCalendar,
     PersonalDefaultCalendar,
     WorkQuietHours,
@@ -383,6 +385,9 @@ impl HubController {
                     });
                 }
             }
+            if area.area == SettingsArea::Accounts {
+                hits.extend(self.settings_connect_search_hits(&query));
+            }
         }
         hits
     }
@@ -412,6 +417,11 @@ impl HubController {
                 self.stop_device_check();
             }
             self.selected_settings_area = area;
+            if let Some(SettingsField::ConnectForm(kind)) = field {
+                self.selected_settings_field = Some(SettingsField::AccountConnect);
+                self.select_onboarding_provider(kind);
+                return;
+            }
             self.selected_settings_field = field;
             // Hits that belong to existing **Account**s leave catalog-add mode.
             let exits_catalog = match (area, field) {
@@ -435,6 +445,7 @@ impl HubController {
         let (german, english) = match field {
             SettingsField::AccountConnect => ("Account verbinden", "Connect account"),
             SettingsField::AccountRemove => ("Alle Kalender", "All calendars"),
+            SettingsField::ConnectForm(kind) => return self.settings_connect_form_title(kind),
             SettingsField::WorkDefaultCalendar => {
                 ("Standardkalender Arbeit", "Work default calendar")
             }

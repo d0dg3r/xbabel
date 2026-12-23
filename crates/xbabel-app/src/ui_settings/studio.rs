@@ -153,8 +153,11 @@ impl XbabelHubView {
                 hit.label,
                 false,
                 &filled_gold,
-                move |this, _, _| {
+                move |this, window, cx| {
                     this.hub.choose_settings_search_hit(area, field);
+                    if let Some(SettingsField::ConnectForm(kind)) = field {
+                        this.select_onboarding_mode(onboarding_mode_from_kind(kind), window, cx);
+                    }
                     if area == SettingsArea::Devices {
                         let _ = this.hub.open_devices_page();
                     }
