@@ -461,7 +461,7 @@ async fn org_live_edit_posts_the_change() {
                     .lock()
                     .unwrap()
                     .pop_front()
-                    .unwrap_or(json!({ "content": "hi" })), // also the message the edit reads
+                    .unwrap_or(json!({ "content": "hi", "messagetype": "Text" })), // also the message the edit reads
                 retry_after: None,
             })
         }

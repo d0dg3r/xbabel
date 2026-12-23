@@ -355,7 +355,7 @@ pub(crate) fn chat_line_from_message(message: &Value, my_user_id: &str) -> Optio
             body: summarize_call_event_xml(raw),
             parts: Vec::new(),
             edited: false,
-            edit_locked: false,
+            edit_locked: true,
             own_text: None,
             delete_locked: false,
             deleted: false,

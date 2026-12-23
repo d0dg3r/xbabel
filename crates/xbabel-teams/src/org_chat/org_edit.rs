@@ -83,10 +83,17 @@ fn message_reference(html: &str) -> Option<usize> {
     is_message.then_some(html.len() - rest.len())
 }
 
+/// The `messagetype` of an HTML message, beside `PLAIN_TEXT` the only one with words to edit.
+const HTML_TEXT: &str = "RichText/Html";
+
 /// Whether writing the words of `message` back would take something out of it.
 pub(super) fn holds_unwritable(message: &Value) -> bool {
     let content = message["content"].as_str().unwrap_or("");
     let message_type = message["messagetype"].as_str().unwrap_or("");
+    // A call event, a card or a recording has no words of the user's.
+    if ![PLAIN_TEXT, HTML_TEXT].contains(&message_type) {
+        return true;
+    }
     let own = &content[own_range(content, message_type)];
     ["mentions", "files", "cards"]
         .iter()

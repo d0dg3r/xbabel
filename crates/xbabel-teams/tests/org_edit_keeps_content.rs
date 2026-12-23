@@ -227,3 +227,28 @@ fn an_edited_reply_on_the_snapshot_provider_keeps_the_quoted_words() {
     assert_eq!(lines[0].body, "Bea Example\nlunch?\nyes, at one");
     assert_eq!(lines[0].own_text.as_deref(), Some("yes, at one"));
 }
+
+#[tokio::test]
+async fn a_call_event_line_is_edit_locked() {
+    let ended = json!({
+        "id": "1000",
+        "messagetype": "Event/Call",
+        "content": "<ended/><partlist><part><duration>42</duration></part></partlist>"
+    });
+
+    assert!(read(ended).await.edit_locked);
+}
+
+#[tokio::test]
+async fn a_message_of_another_type_than_text_or_html_locks_the_edit() {
+    for kind in [
+        "RichText/Media_Card",
+        "RichText/Media_CallRecording",
+        "RichText",
+        "",
+    ] {
+        let message = json!({ "id": "1000", "messagetype": kind, "content": "<p>words</p>" });
+
+        assert!(read(message).await.edit_locked, "{kind:?}");
+    }
+}
