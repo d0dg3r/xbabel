@@ -169,6 +169,10 @@ impl ChatProvider for InstantPair {
         self.inner.begin_media_fetch(url)
     }
 
+    fn forget_media(&self, url: &str) {
+        self.inner.forget_media(url);
+    }
+
     fn take_fetched_media(&self) -> Vec<(String, Result<Vec<u8>, String>)> {
         self.inner.take_fetched_media()
     }

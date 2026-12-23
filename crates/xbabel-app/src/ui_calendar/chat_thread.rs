@@ -385,9 +385,9 @@ impl XbabelHubView {
                             }
                             xbabel_core::MessagePart::Image { url, alt } => {
                                 match self.chat_media.get(url) {
-                                    Some(ChatMediaItem::Ready(image, size)) => {
+                                    Some(ChatMediaItem::Ready(picture)) => {
                                         body_col = body_col
-                                            .child(super::chat_media::stream_image(image, *size));
+                                            .child(super::chat_media::stream_image(picture));
                                     }
                                     Some(ChatMediaItem::Failed) => {
                                         let fallback = if alt.is_empty() {
@@ -395,7 +395,11 @@ impl XbabelHubView {
                                         } else {
                                             format!("🖼 {alt}")
                                         };
-                                        body_col = body_col.child(Self::shell_text(meta, fallback));
+                                        body_col = body_col.child(
+                                            div()
+                                                .debug_selector(|| "stream-picture-failed".into())
+                                                .child(Self::shell_text(meta, fallback)),
+                                        );
                                     }
                                     None => {
                                         let loading = if alt.is_empty() {
@@ -418,9 +422,9 @@ impl XbabelHubView {
                             }
                             xbabel_core::MessagePart::Gif { url, title } => {
                                 match self.chat_media.get(url) {
-                                    Some(ChatMediaItem::Ready(image, size)) => {
+                                    Some(ChatMediaItem::Ready(picture)) => {
                                         body_col = body_col
-                                            .child(super::chat_media::stream_image(image, *size));
+                                            .child(super::chat_media::stream_image(picture));
                                     }
                                     Some(ChatMediaItem::Failed) | None => {
                                         let label = if title.is_empty() {
@@ -443,11 +447,11 @@ impl XbabelHubView {
                             }
                             xbabel_core::MessagePart::File { name, url } => {
                                 if is_image_filename(name)
-                                    && let Some(ChatMediaItem::Ready(image, size)) =
+                                    && let Some(ChatMediaItem::Ready(picture)) =
                                         self.chat_media.get(url)
                                 {
-                                    body_col = body_col
-                                        .child(super::chat_media::stream_image(image, *size));
+                                    body_col =
+                                        body_col.child(super::chat_media::stream_image(picture));
                                 }
                                 let chip_label = format!("📎 {name}");
                                 body_col = body_col.child(

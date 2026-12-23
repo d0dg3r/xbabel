@@ -93,6 +93,15 @@ fn fetch(url: &str, answer: Value) -> (Result<Vec<u8>, String>, Vec<String>) {
     let (address, bytes) = fetched.pop().expect("the fetch ends");
     assert_eq!(address, url, "the picture keeps the address of the message");
     let scripts = scripts.lock().unwrap().clone();
+    assert!(
+        !provider.begin_media_fetch(url),
+        "the caller still holds it"
+    );
+    provider.forget_media(url);
+    assert!(
+        provider.begin_media_fetch(url),
+        "a released picture loads again"
+    );
     (bytes, scripts)
 }
 

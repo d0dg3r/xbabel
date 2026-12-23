@@ -817,6 +817,15 @@ impl ChatProvider for TeamsPersonalLibraryChat {
         true
     }
 
+    fn forget_media(&self, url: &str) {
+        let mut started = self
+            .background_media
+            .started
+            .lock()
+            .expect("Personal-Media");
+        started.remove(url);
+    }
+
     fn take_fetched_media(&self) -> Vec<(String, Result<Vec<u8>, String>)> {
         std::mem::take(&mut *self.background_media.result.lock().expect("Personal-Media"))
     }

@@ -211,18 +211,32 @@ impl HubController {
         else {
             return;
         };
-        for line in &thread.lines {
-            for part in &line.parts {
-                match part {
-                    xbabel_core::MessagePart::Image { url, .. }
-                    | xbabel_core::MessagePart::Gif { url, .. } => {
-                        let _ = provider.begin_media_fetch(url);
-                    }
-                    xbabel_core::MessagePart::File { name, url } if is_image_filename(name) => {
-                        let _ = provider.begin_media_fetch(url);
-                    }
-                    _ => {}
+        for url in self.open_thread_picture_urls() {
+            let _ = provider.begin_media_fetch(url);
+        }
+    }
+
+    /// Address of every picture in the open stream.
+    pub fn open_thread_picture_urls(&self) -> impl Iterator<Item = &str> {
+        self.open_thread
+            .iter()
+            .flat_map(|thread| &thread.lines)
+            .flat_map(|line| &line.parts)
+            .filter_map(|part| match part {
+                xbabel_core::MessagePart::Image { url, .. }
+                | xbabel_core::MessagePart::Gif { url, .. } => Some(url.as_str()),
+                xbabel_core::MessagePart::File { name, url } if is_image_filename(name) => {
+                    Some(url.as_str())
                 }
+                _ => None,
+            })
+    }
+
+    /// Pictures the shell released: the next open stream that shows one fetches it again.
+    pub fn forget_chat_media(&self, urls: &[String]) {
+        for provider in &self.chat_providers {
+            for url in urls {
+                provider.forget_media(url);
             }
         }
     }

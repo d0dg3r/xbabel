@@ -27,7 +27,7 @@ pub(crate) mod transcript;
 mod week;
 
 pub(crate) use avatar::{ObsidianAvatarProps, obsidian_avatar};
-pub(crate) use chat_media::ChatMediaItem;
+pub(crate) use chat_media::{ChatMediaItem, StreamPictures};
 pub(crate) use row_card::{RowCard, RowCardMarks, row_card_element};
 pub(crate) use segmented::Segment;
 pub(crate) use time_grid_scroll::TimeGridScrolls;

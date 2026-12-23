@@ -1,55 +1,24 @@
-//! Background inline chat media application for the GPUI shell, and the bounded stream image.
+//! Pictures of the stream: fetched bytes are checked and scaled off the UI side, then held in a
+//! cache with a fixed byte budget.
 
-use std::sync::Arc;
-
-use gpui_kit::{Image, ImageFormat};
+mod cache;
+mod check;
+#[cfg(test)]
+mod tests;
 
 use super::*;
+use crate::call_pictures::GpuiAppImageDrop;
+pub(crate) use cache::{ChatMediaItem, StreamPictures};
+use check::StreamPicture;
 
-/// A fetched stream image with its pixel size, when the header could be read.
-#[derive(Clone)]
-pub(crate) enum ChatMediaItem {
-    Ready(Arc<Image>, Option<(u32, u32)>),
-    Failed,
-}
-
-fn detect_image_format(bytes: &[u8]) -> Option<ImageFormat> {
-    if bytes.starts_with(b"\x89PNG\r\n\x1a\n") {
-        Some(ImageFormat::Png)
-    } else if bytes.starts_with(&[0xFF, 0xD8, 0xFF]) {
-        Some(ImageFormat::Jpeg)
-    } else if bytes.starts_with(b"GIF87a") || bytes.starts_with(b"GIF89a") {
-        Some(ImageFormat::Gif)
-    } else if bytes.len() >= 12 && &bytes[0..4] == b"RIFF" && &bytes[8..12] == b"WEBP" {
-        Some(ImageFormat::Webp)
-    } else if bytes.starts_with(b"BM") {
-        Some(ImageFormat::Bmp)
-    } else {
-        None
-    }
-}
-
-/// Pixel size from the image header, without decoding the picture.
-fn image_dimensions(bytes: &[u8]) -> Option<(u32, u32)> {
-    image::ImageReader::new(std::io::Cursor::new(bytes))
-        .with_guessed_format()
-        .ok()?
-        .into_dimensions()
-        .ok()
-}
-
-/// The whole image at its own aspect ratio inside the stream bounds (`surface::stream_image_size`).
-pub(super) fn stream_image(image: &Arc<Image>, size: Option<(u32, u32)>) -> AnyElement {
-    let (width, height) = size
-        .map(|(w, h)| surface::stream_image_size(w, h))
-        .unwrap_or((
-            surface::STREAM_IMAGE_MAX_WIDTH_PX,
-            surface::STREAM_IMAGE_MAX_HEIGHT_PX,
-        ));
+/// The whole picture at its own aspect ratio inside the stream bounds (`surface::stream_image_size`).
+pub(super) fn stream_image(picture: &StreamPicture) -> AnyElement {
+    let (width, height) = surface::stream_image_size(picture.size.0, picture.size.1);
     div()
         .pt(px(2.))
+        .debug_selector(|| "stream-picture".into())
         .child(
-            img(ImageSource::Image(image.clone()))
+            img(ImageSource::Render(picture.image.clone()))
                 .w(px(width))
                 .h(px(height))
                 .object_fit(ObjectFit::Contain)
@@ -58,27 +27,70 @@ pub(super) fn stream_image(image: &Arc<Image>, size: Option<(u32, u32)>) -> AnyE
         .into_any_element()
 }
 
-impl XbabelHubView {
-    pub(crate) fn apply_background_chat_media(&mut self) -> bool {
-        let fetched = self.hub.take_loaded_chat_media();
-        if fetched.is_empty() {
-            return false;
-        }
-        let mut changed = false;
-        for (url, result) in fetched {
-            let item = match result {
-                Ok(bytes) => match detect_image_format(&bytes) {
-                    Some(format) => {
-                        let size = image_dimensions(&bytes);
-                        ChatMediaItem::Ready(Arc::new(Image::from_bytes(format, bytes)), size)
-                    }
-                    None => ChatMediaItem::Failed,
-                },
-                Err(_) => ChatMediaItem::Failed,
-            };
-            self.chat_media.insert(url, item);
-            changed = true;
-        }
-        changed
+/// Runs off the UI side. A decoder that panics on a crafted picture refuses it.
+fn prepared(bytes: &[u8], display_scale: f32) -> ChatMediaItem {
+    match std::panic::catch_unwind(|| check::prepare(bytes, display_scale)) {
+        Ok(Ok(picture)) => ChatMediaItem::Ready(picture),
+        Ok(Err(_)) | Err(_) => ChatMediaItem::Failed,
     }
+}
+
+impl XbabelHubView {
+    /// Takes fetched pictures, prepares them off the UI side, and releases the ones over budget.
+    pub(crate) fn poll_chat_media(&mut self, cx: &mut Context<Self>) {
+        if let Some(scale) = largest_display_scale(cx) {
+            let outgrown = self.chat_media.set_display_scale(scale);
+            self.hub.forget_chat_media(&outgrown);
+        }
+        for (url, fetched) in self.hub.take_loaded_chat_media() {
+            match fetched {
+                Ok(bytes) => self.chat_media.wait(url, bytes),
+                Err(_) => self.show_chat_media(url, ChatMediaItem::Failed, cx),
+            }
+        }
+        self.release_unused_chat_media(cx);
+        if self.chat_media.start_preparing() {
+            // One after the other: a single picture may need `MAX_DECODED_BYTES` while it decodes.
+            cx.spawn(async move |this, cx| {
+                while let Ok(Some((url, bytes, scale))) =
+                    this.update(cx, |view, _| view.chat_media.next_waiting())
+                {
+                    let item = cx
+                        .background_executor()
+                        .spawn(async move { prepared(&bytes, scale) })
+                        .await;
+                    let shown = this.update(cx, |view, cx| {
+                        view.show_chat_media(url, item, cx);
+                        view.release_unused_chat_media(cx);
+                    });
+                    if shown.is_err() {
+                        break;
+                    }
+                }
+            })
+            .detach();
+        }
+    }
+
+    fn show_chat_media(&mut self, url: String, item: ChatMediaItem, cx: &mut Context<Self>) {
+        let mut drop_hook = GpuiAppImageDrop(cx);
+        self.chat_media.insert(url, item, &mut drop_hook);
+        cx.notify();
+    }
+
+    fn release_unused_chat_media(&mut self, cx: &mut Context<Self>) {
+        let open = self.hub.open_thread_picture_urls().collect();
+        let mut drop_hook = GpuiAppImageDrop(cx);
+        let released = self.chat_media.release_unused(&open, &mut drop_hook);
+        self.hub.forget_chat_media(&released);
+    }
+}
+
+/// The Hub may stand on any display; the largest scale among its windows is sharp on each.
+fn largest_display_scale(cx: &mut App) -> Option<f32> {
+    let windows = cx.windows();
+    windows
+        .into_iter()
+        .filter_map(|window| window.update(cx, |_, window, _| window.scale_factor()).ok())
+        .reduce(f32::max)
 }

@@ -329,6 +329,9 @@ pub trait ChatProvider {
         false
     }
 
+    /// The caller no longer holds the picture of `url`: the next `begin_media_fetch` loads it again.
+    fn forget_media(&self, _url: &str) {}
+
     /// Drain finished background media fetches `(url, Ok(bytes) | Err(reason))`.
     fn take_fetched_media(&self) -> Vec<(String, Result<Vec<u8>, String>)> {
         Vec::new()
