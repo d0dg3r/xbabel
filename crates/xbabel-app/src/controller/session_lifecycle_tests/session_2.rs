@@ -705,6 +705,41 @@ fn hub_owned_call_media_keeps_the_session_windowless() {
 }
 
 #[test]
+fn joining_an_org_meeting_keeps_the_session_windowless_before_media() {
+    use std::cell::RefCell;
+    use std::rc::Rc;
+    use xbabel_teams::org_call::{FakeOrgCallTransport, TeamsOrgLibraryCall};
+
+    let spawn = RecordingProcessSpawner::with_binary("chromium-test");
+    let mut hub = hub_with_org_and_personal();
+    let _profiles = attach_recording_runtime(&mut hub, spawn.clone());
+    hub.open_hub(HubOpenMode::Interactive);
+    hub.finish_teams_session_starts();
+    let org = org_account_id(&hub);
+    let before = spawn.commands().len();
+    hub.attach_org_library_call(TeamsOrgLibraryCall::connected(
+        org.clone(),
+        FakeOrgCallTransport::recording(Rc::new(RefCell::new(Vec::new()))),
+    ));
+    hub.cached_events.push(teams_meeting(org.clone()));
+
+    hub.join_event_meeting("meet", 11)
+        .expect("Org Teams meeting joins as Call");
+
+    assert_eq!(hub.session_use(&org), SessionUse::InCall);
+    assert!(
+        hub.call_media_surface().is_none(),
+        "join reports Connected before the first media surface"
+    );
+    assert_eq!(
+        spawn.commands().len(),
+        before,
+        "an Org meeting join must not open a second Teams window"
+    );
+    assert!(!matches!(hub.teams_window_mode(&org), TeamsWindow::Call(_)));
+}
+
+#[test]
 fn a_call_restores_the_windowless_session_when_it_ends() {
     let spawn = RecordingProcessSpawner::with_binary("chromium-test");
     let mut hub = hub_with_org_and_personal();

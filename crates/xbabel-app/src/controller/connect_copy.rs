@@ -31,8 +31,8 @@ impl HubController {
 
     pub fn settings_google_hint(&self) -> &'static str {
         self.connect_phrase(
-            "Google Kalender über OAuth. Client-ID und optionales Geheimnis bleiben im OS-Schlüsselbund.",
-            "Google Calendar via OAuth. The client ID and optional secret stay in the OS keyring.",
+            "Google Kalender über OAuth. Die OAuth-Client-ID und das optionale Geheimnis bleiben im OS-Schlüsselbund.",
+            "Google Calendar via OAuth. The OAuth client ID and optional secret stay in the OS keyring.",
         )
     }
 
@@ -73,15 +73,15 @@ impl HubController {
 
     pub fn settings_matrix_hint(&self) -> &'static str {
         self.connect_phrase(
-            "Matrix. Homeserver, MXID und das Zugangs-Geheimnis bleiben im OS-Schlüsselbund.",
-            "Matrix. The homeserver, MXID, and access secret stay in the OS keyring.",
+            "Matrix. Homeserver, MXID und ein Zugriffstoken aus deinem Matrix-Client; die Anmeldung mit Passwort ist nicht umgesetzt. Das Token bleibt im OS-Schlüsselbund.",
+            "Matrix. Homeserver, MXID, and an access token from your Matrix client; password login is not implemented. The token stays in the OS keyring.",
         )
     }
 
     pub fn settings_slack_hint(&self) -> &'static str {
         self.connect_phrase(
-            "Slack-Benutzer-Token. Nötige Scopes: groups:read, groups:history, groups:write, im:read, im:history, im:write, mpim:read, mpim:history, mpim:write, chat:write, users:read, reactions:write. Das Geheimnis bleibt im OS-Schlüsselbund. «oauth» startet die Browser-Anmeldung.",
-            "Slack user token. Required scopes: groups:read, groups:history, groups:write, im:read, im:history, im:write, mpim:read, mpim:history, mpim:write, chat:write, users:read, reactions:write. The secret stays in the OS keyring. «oauth» starts browser sign-in.",
+            "Das Slack-Benutzer-OAuth-Token kommt aus der Slack-App unter OAuth & Permissions, beginnt mit xoxp-, Token-Rotation bleibt aus, und xoxe. wird abgelehnt. Nötige Scopes: groups:read, groups:history, groups:write, im:read, im:history, im:write, mpim:read, mpim:history, mpim:write, chat:write, users:read, reactions:write. Das Geheimnis bleibt im OS-Schlüsselbund.",
+            "The Slack user OAuth token comes from the Slack app under OAuth & Permissions, starts with xoxp-, token rotation stays off, and xoxe. is refused. Required scopes: groups:read, groups:history, groups:write, im:read, im:history, im:write, mpim:read, mpim:history, mpim:write, chat:write, users:read, reactions:write. The secret stays in the OS keyring.",
         )
     }
 
@@ -108,6 +108,26 @@ impl HubController {
             "SIP-Telefon. Das Passwort bleibt im OS-Schlüsselbund.",
             "SIP phone. The password stays in the OS keyring.",
         )
+    }
+
+    pub fn settings_onboarding_group_chat(&self) -> &'static str {
+        self.connect_phrase("Chat", "Chat")
+    }
+
+    pub fn settings_onboarding_group_calendar(&self) -> &'static str {
+        self.connect_phrase("Kalender", "Calendar")
+    }
+
+    pub fn settings_onboarding_group_mail(&self) -> &'static str {
+        self.connect_phrase("Mail", "Mail")
+    }
+
+    pub fn settings_onboarding_group_contacts(&self) -> &'static str {
+        self.connect_phrase("Kontakte", "Contacts")
+    }
+
+    pub fn settings_onboarding_group_calls(&self) -> &'static str {
+        self.connect_phrase("Anrufe", "Calls")
     }
 
     pub fn settings_name_label(&self) -> &'static str {
@@ -141,13 +161,6 @@ impl HubController {
         self.connect_phrase("Matrix-Homeserver-Adresse", "Matrix homeserver address")
     }
 
-    pub fn settings_slack_oauth_url_label(&self) -> &'static str {
-        self.connect_phrase(
-            "«oauth» für Browser-Anmeldung, sonst leer lassen",
-            "«oauth» for browser sign-in, otherwise leave empty",
-        )
-    }
-
     pub fn settings_talk_url_label(&self) -> &'static str {
         self.connect_phrase("Talk-Basis-Adresse", "Talk base address")
     }
@@ -160,8 +173,40 @@ impl HubController {
         self.connect_phrase("SIP-Registrar", "SIP registrar")
     }
 
-    pub fn settings_username_label(&self) -> &'static str {
-        self.connect_phrase("Benutzername oder Apple-ID", "Username or Apple ID")
+    pub fn settings_caldav_url_label(&self) -> &'static str {
+        self.connect_phrase("CalDAV-Adresse", "CalDAV address")
+    }
+
+    pub fn settings_nextcloud_url_label(&self) -> &'static str {
+        self.connect_phrase("Nextcloud-Adresse", "Nextcloud address")
+    }
+
+    pub fn settings_ics_url_label(&self) -> &'static str {
+        self.connect_phrase("ICS-Adresse", "ICS address")
+    }
+
+    pub fn settings_connect_color_label(&self) -> &'static str {
+        self.connect_phrase("ICS-Farbe", "ICS color")
+    }
+
+    pub fn settings_apple_id_label(&self) -> &'static str {
+        self.connect_phrase("Apple-ID", "Apple ID")
+    }
+
+    pub fn settings_plain_username_label(&self) -> &'static str {
+        self.connect_phrase("Benutzername", "Username")
+    }
+
+    pub fn settings_apple_secret_label(&self) -> &'static str {
+        self.connect_phrase("App-spezifisches Passwort", "App-specific password")
+    }
+
+    pub fn settings_app_password_label(&self) -> &'static str {
+        self.connect_phrase("App-Passwort", "App password")
+    }
+
+    pub fn settings_password_label(&self) -> &'static str {
+        self.connect_phrase("Passwort", "Password")
     }
 
     pub fn settings_google_client_label(&self) -> &'static str {
@@ -192,10 +237,6 @@ impl HubController {
         self.connect_phrase("SIP-Benutzername", "SIP username")
     }
 
-    pub fn settings_secret_label(&self) -> &'static str {
-        self.connect_phrase("Passwort oder App-Passwort", "Password or app password")
-    }
-
     pub fn settings_google_secret_label(&self) -> &'static str {
         self.connect_phrase(
             "Google-Client-Geheimnis (optional)",
@@ -217,12 +258,24 @@ impl HubController {
         )
     }
 
-    pub fn settings_matrix_secret_label(&self) -> &'static str {
-        self.connect_phrase("Matrix-Zugangs-Geheimnis", "Matrix access secret")
+    /// The Matrix secret is an access token; password login is not implemented.
+    pub fn settings_matrix_token_label(&self) -> &'static str {
+        self.connect_phrase("Matrix-Zugriffstoken", "Matrix access token")
     }
 
     pub fn settings_slack_secret_label(&self) -> &'static str {
-        self.connect_phrase("Slack-Benutzer-Geheimnis", "Slack user secret")
+        self.connect_phrase("Slack-Benutzer-OAuth-Token", "Slack user OAuth token")
+    }
+
+    pub fn settings_slack_reauthentication_label(&self) -> &'static str {
+        self.connect_phrase("Slack User OAuth Token", "Slack User OAuth Token")
+    }
+
+    pub fn settings_reauthentication_failed(&self) -> &'static str {
+        self.connect_phrase(
+            "Erneut anmelden ist fehlgeschlagen. Das gespeicherte Geheimnis bleibt unverändert.",
+            "Signing in again failed. The stored secret is unchanged.",
+        )
     }
 
     pub fn settings_talk_secret_label(&self) -> &'static str {
@@ -317,16 +370,75 @@ impl HubController {
         }
     }
 
-    pub fn settings_save_teams_failed(&self, error: &str) -> String {
-        let error = self.settings_shown_message(error);
-        match self.interface_language {
-            InterfaceLanguage::German => format!("Teams-Konto speichern fehlgeschlagen: {error}"),
-            InterfaceLanguage::English => format!("Could not save the Teams Account: {error}"),
+    /// «… is missing» for one required field of a connect form.
+    pub(super) fn settings_missing_connect_field(
+        &self,
+        kind: OnboardingProviderKind,
+        id: OnboardingConnectFieldId,
+    ) -> &'static str {
+        use OnboardingConnectFieldId as Field;
+        use OnboardingProviderKind as Kind;
+        match (kind, id) {
+            (Kind::GoogleWorkspace, _) => self.settings_google_client_id_missing(),
+            (Kind::Ics, _) => {
+                self.connect_phrase("Die ICS-Adresse fehlt.", "ICS address is missing.")
+            }
+            (Kind::Nextcloud, Field::Url) => self.connect_phrase(
+                "Die Nextcloud-Adresse fehlt.",
+                "Nextcloud address is missing.",
+            ),
+            (Kind::Nextcloud, Field::Username) => self.connect_phrase(
+                "Der Nextcloud-Benutzername fehlt.",
+                "Nextcloud username is missing.",
+            ),
+            (Kind::Nextcloud, _) => {
+                self.connect_phrase("Das App-Passwort fehlt.", "App password is missing.")
+            }
+            (Kind::AppleIcloud, Field::Username) => {
+                self.connect_phrase("Die Apple-ID fehlt.", "Apple ID is missing.")
+            }
+            (Kind::AppleIcloud, Field::Secret) => self.connect_phrase(
+                "Das App-spezifische Passwort fehlt.",
+                "App-specific password is missing.",
+            ),
+            (Kind::Imap, Field::Url) => {
+                self.connect_phrase("Der IMAP-Host fehlt.", "IMAP host is missing.")
+            }
+            (Kind::Imap, Field::Username) => {
+                self.connect_phrase("Der IMAP-Benutzername fehlt.", "IMAP username is missing.")
+            }
+            (Kind::Imap, _) => {
+                self.connect_phrase("Das IMAP-Passwort fehlt.", "IMAP password is missing.")
+            }
+            (Kind::CardDav, Field::Url) => {
+                self.connect_phrase("Die CardDAV-Adresse fehlt.", "CardDAV address is missing.")
+            }
+            (Kind::CardDav, Field::Username) => self.connect_phrase(
+                "Der CardDAV-Benutzername fehlt.",
+                "CardDAV username is missing.",
+            ),
+            (Kind::CardDav, _) => self.connect_phrase(
+                "Das CardDAV-Passwort fehlt.",
+                "CardDAV password is missing.",
+            ),
+            (Kind::SipVoip, Field::Url) => {
+                self.connect_phrase("Der SIP-Registrar fehlt.", "SIP registrar is missing.")
+            }
+            (Kind::SipVoip, Field::Username) => {
+                self.connect_phrase("Der SIP-Benutzername fehlt.", "SIP username is missing.")
+            }
+            (Kind::SipVoip, _) => {
+                self.connect_phrase("Das SIP-Passwort fehlt.", "SIP password is missing.")
+            }
+            (_, Field::Url) => {
+                self.connect_phrase("Die CalDAV-Adresse fehlt.", "CalDAV address is missing.")
+            }
+            (_, Field::Username) => self.connect_phrase(
+                "Der CalDAV-Benutzername fehlt.",
+                "CalDAV username is missing.",
+            ),
+            _ => self.connect_phrase("Das CalDAV-Passwort fehlt.", "CalDAV password is missing."),
         }
-    }
-
-    pub fn settings_need_url(&self) -> &'static str {
-        self.connect_phrase("Bitte eine Adresse eingeben.", "Enter an address.")
     }
 
     pub fn settings_ics_default_name(&self) -> &'static str {
@@ -340,17 +452,6 @@ impl HubController {
         }
     }
 
-    pub fn settings_need_imap_host(&self) -> &'static str {
-        self.connect_phrase("Bitte einen IMAP-Host eingeben.", "Enter an IMAP host.")
-    }
-
-    pub fn settings_need_imap_secret(&self) -> &'static str {
-        self.connect_phrase(
-            "Für IMAP bitte Benutzername und Passwort eingeben.",
-            "Enter the IMAP username and password.",
-        )
-    }
-
     pub fn settings_imap_connected(&self, name: &str) -> String {
         match self.interface_language {
             InterfaceLanguage::German => {
@@ -360,20 +461,6 @@ impl HubController {
                 format!("IMAP account «{name}» connected. The password stays in the OS keyring.")
             }
         }
-    }
-
-    pub fn settings_need_carddav_url(&self) -> &'static str {
-        self.connect_phrase(
-            "Bitte eine CardDAV-Adresse eingeben.",
-            "Enter a CardDAV address.",
-        )
-    }
-
-    pub fn settings_need_carddav_secret(&self) -> &'static str {
-        self.connect_phrase(
-            "Für CardDAV bitte Benutzername und Passwort eingeben.",
-            "Enter the CardDAV username and password.",
-        )
     }
 
     pub fn settings_carddav_connected(&self, name: &str) -> String {
@@ -394,10 +481,14 @@ impl HubController {
         )
     }
 
-    pub fn settings_need_matrix_secret(&self) -> &'static str {
+    pub fn settings_need_matrix_mxid(&self) -> &'static str {
+        self.connect_phrase("Die MXID fehlt.", "MXID is missing.")
+    }
+
+    pub fn settings_need_matrix_token(&self) -> &'static str {
         self.connect_phrase(
-            "Für Matrix bitte MXID und Zugangs-Geheimnis eingeben.",
-            "Enter the Matrix MXID and access secret.",
+            "Das Matrix-Zugriffstoken fehlt.",
+            "Matrix access token is missing.",
         )
     }
 
@@ -419,11 +510,120 @@ impl HubController {
         )
     }
 
+    pub fn settings_checking_slack_token(&self) -> &'static str {
+        self.connect_phrase("Token wird geprüft…", "Checking the token…")
+    }
+
+    pub(crate) fn settings_reauthentication_secret_missing(&self) -> &'static str {
+        self.connect_phrase(
+            "Bitte zuerst das neue Geheimnis eingeben.",
+            "Enter the new secret first.",
+        )
+    }
+
+    pub(super) fn settings_sign_in_rejected(&self) -> &'static str {
+        self.connect_phrase(
+            "Der Server hat die Anmeldung abgelehnt. Bitte die Angaben im Formular prüfen und erneut versuchen.",
+            "The server rejected the sign-in. Check the values in the form and try again.",
+        )
+    }
+
+    pub(super) fn settings_address_incomplete(&self) -> &'static str {
+        self.connect_phrase(
+            "Die Adresse ist unvollständig. Bitte mit https:// davor eingeben.",
+            "The address is not complete. Enter it with https:// in front.",
+        )
+    }
+
+    pub(super) fn settings_https_required(&self) -> &'static str {
+        self.connect_phrase(
+            "Zugangsdaten gehen nur über https. Bitte eine https://-Adresse eingeben.",
+            "Credentials go only over https. Enter an https:// address.",
+        )
+    }
+
+    pub(super) fn settings_other_host_refused(&self) -> &'static str {
+        self.connect_phrase(
+            "Der Server verweist auf einen anderen Host. Bitte die Adresse prüfen.",
+            "The server pointed to another host. Check the address.",
+        )
+    }
+
+    pub(super) fn settings_mxid_invalid(&self) -> &'static str {
+        self.connect_phrase(
+            "Die MXID muss die Form @user:example.org haben.",
+            "The MXID must look like @user:example.org.",
+        )
+    }
+
+    pub(super) fn settings_browser_sign_in_not_finished(&self) -> &'static str {
+        self.connect_phrase(
+            "Die Anmeldung im Browser wurde nicht abgeschlossen. Bitte erneut starten.",
+            "The browser sign-in was not completed. Start it again.",
+        )
+    }
+
+    /// The fallback sentence of a failed connect: what to check for this **Provider**.
+    pub(super) fn settings_connect_failed_for(&self, kind: OnboardingProviderKind) -> &'static str {
+        use OnboardingProviderKind as Kind;
+        let (german, english) = match kind {
+            Kind::TeamsOrg | Kind::TeamsPersonal => (
+                "Der Teams-Account wurde nicht gespeichert. Bitte erneut versuchen.",
+                "The Teams Account was not saved. Try again.",
+            ),
+            Kind::GoogleWorkspace => (
+                "Google-Anmeldung fehlgeschlagen. Bitte OAuth-Client-ID und Geheimnis prüfen und erneut starten.",
+                "Google sign-in failed. Check the OAuth client id and secret, then start it again.",
+            ),
+            Kind::AppleIcloud | Kind::Nextcloud | Kind::CustomCaldav => (
+                "Kalender nicht geladen. Bitte Adresse, Benutzername und Passwort prüfen und erneut versuchen.",
+                "Calendars were not loaded. Check the address, username and password, then try again.",
+            ),
+            Kind::Ics => (
+                "Der ICS-Feed wurde nicht hinzugefügt. Bitte die Adresse prüfen und erneut versuchen.",
+                "The ICS feed was not added. Check the address, then try again.",
+            ),
+            Kind::Slack => (
+                "Slack wurde nicht verbunden. Bitte Token und Netzwerk prüfen und erneut versuchen.",
+                "Slack was not connected. Check the token and the network, then try again.",
+            ),
+            Kind::Matrix => (
+                "Matrix wurde nicht verbunden. Bitte Homeserver, MXID und Zugriffstoken prüfen.",
+                "Matrix was not connected. Check the homeserver, MXID and access token.",
+            ),
+            Kind::NextcloudTalk => (
+                "Talk wurde nicht verbunden. Bitte Adresse, Benutzername und App-Passwort prüfen.",
+                "Talk was not connected. Check the address, username and app password.",
+            ),
+            Kind::SipVoip => (
+                "SIP wurde nicht verbunden. Bitte Registrar, Benutzername und Passwort prüfen.",
+                "SIP was not connected. Check the registrar, username and password.",
+            ),
+            Kind::Imap => (
+                "IMAP wurde nicht verbunden. Bitte Host, Benutzername und Passwort prüfen.",
+                "IMAP was not connected. Check the host, username and password.",
+            ),
+            Kind::CardDav => (
+                "CardDAV wurde nicht verbunden. Bitte Adresse, Benutzername und Passwort prüfen.",
+                "CardDAV was not connected. Check the address, username and password.",
+            ),
+            Kind::IpcPlugin => (
+                "Das Plugin wurde nicht gestartet. Bitte den Befehlspfad prüfen.",
+                "The plugin was not started. Check the command path.",
+            ),
+        };
+        self.connect_phrase(german, english)
+    }
+
     pub fn settings_browser_slack(&self) -> &'static str {
         self.connect_phrase(
             "Browser geöffnet. Bitte Slack bestätigen.",
             "Browser opened. Confirm Slack there.",
         )
+    }
+
+    pub fn settings_start_slack_sign_in(&self) -> &'static str {
+        self.connect_phrase("Slack-Anmeldung starten", "Start Slack sign-in")
     }
 
     pub fn settings_slack_connected(&self, name: &str) -> String {
@@ -439,8 +639,8 @@ impl HubController {
 
     pub fn settings_slack_need_secret(&self) -> &'static str {
         self.connect_phrase(
-            "Für Slack bitte das Benutzer-Token eingeben.",
-            "Enter the Slack user token.",
+            "Das Slack-Benutzer-OAuth-Token fehlt.",
+            "Slack user OAuth token is missing.",
         )
     }
 
@@ -451,10 +651,17 @@ impl HubController {
         )
     }
 
-    pub fn settings_need_talk_secret(&self) -> &'static str {
+    pub fn settings_need_talk_username(&self) -> &'static str {
         self.connect_phrase(
-            "Für Talk bitte Benutzername und App-Passwort eingeben.",
-            "Enter the Talk username and app password.",
+            "Der Nextcloud-Benutzername fehlt.",
+            "Nextcloud username is missing.",
+        )
+    }
+
+    pub fn settings_need_talk_app_password(&self) -> &'static str {
+        self.connect_phrase(
+            "Das Nextcloud-App-Passwort fehlt.",
+            "Nextcloud app password is missing.",
         )
     }
 
@@ -483,20 +690,6 @@ impl HubController {
         }
     }
 
-    pub fn settings_need_sip_registrar(&self) -> &'static str {
-        self.connect_phrase(
-            "Bitte einen SIP-Registrar eingeben.",
-            "Enter a SIP registrar.",
-        )
-    }
-
-    pub fn settings_need_sip_secret(&self) -> &'static str {
-        self.connect_phrase(
-            "Für SIP bitte Benutzername und Passwort eingeben.",
-            "Enter the SIP username and password.",
-        )
-    }
-
     pub fn settings_sip_connected(&self, name: &str) -> String {
         match self.interface_language {
             InterfaceLanguage::German => {
@@ -506,13 +699,6 @@ impl HubController {
                 format!("SIP Account «{name}» connected. The password stays in the OS keyring.")
             }
         }
-    }
-
-    pub fn settings_need_caldav_secret(&self) -> &'static str {
-        self.connect_phrase(
-            "Für CalDAV bitte Benutzername und Passwort eingeben.",
-            "Enter the CalDAV username and password.",
-        )
     }
 
     pub fn settings_caldav_empty(&self) -> &'static str {
@@ -530,13 +716,6 @@ impl HubController {
             InterfaceLanguage::English => format!(
                 "{count} calendars for «{name}» connected. The password stays in the OS keyring."
             ),
-        }
-    }
-
-    pub fn settings_caldav_failed(&self, error: &str) -> String {
-        match self.interface_language {
-            InterfaceLanguage::German => format!("CalDAV-Verbindung fehlgeschlagen: {error}"),
-            InterfaceLanguage::English => format!("CalDAV connection failed: {error}"),
         }
     }
 
@@ -562,21 +741,6 @@ impl HubController {
             InterfaceLanguage::English => format!(
                 "{count} Google calendars for «{name}» connected. The secret stays in the OS keyring."
             ),
-        }
-    }
-
-    pub fn settings_google_save_failed(&self, error: &str) -> String {
-        let error = self.settings_shown_message(error);
-        match self.interface_language {
-            InterfaceLanguage::German => format!("Google-Speichern fehlgeschlagen: {error}"),
-            InterfaceLanguage::English => format!("Could not save Google: {error}"),
-        }
-    }
-
-    pub fn settings_google_oauth_failed(&self, error: &str) -> String {
-        match self.interface_language {
-            InterfaceLanguage::German => format!("Google-Anmeldung fehlgeschlagen: {error}"),
-            InterfaceLanguage::English => format!("Google sign-in failed: {error}"),
         }
     }
 

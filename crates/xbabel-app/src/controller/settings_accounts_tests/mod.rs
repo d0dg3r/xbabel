@@ -9,6 +9,7 @@ mod context_2;
 mod error_sentence;
 mod identity_line;
 mod reauth;
+mod reauth_labels;
 mod removal;
 mod removal_2;
 mod removal_3;

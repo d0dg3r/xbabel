@@ -408,6 +408,9 @@ impl XbabelHubView {
                             ),
                     ),
             )
+            .when_some(self.onboarding_status.clone(), |card, status| {
+                card.child(self.settings_notice(status))
+            })
             .child(
                 h_flex()
                     .id("settings-account-actions-row")
@@ -415,47 +418,8 @@ impl XbabelHubView {
                     .items_center()
                     .gap_3()
                     .when_some(
-                        self.hub.settings_account_reauthentication_form(&account_id),
-                        |card, form| {
-                            let asks_secret =
-                                form.kind == SettingsAccountReauthenticationKind::Secret;
-                            card.child(
-                                v_flex()
-                                    .id("settings-account-reauthentication")
-                                    .gap_1()
-                                    .child(
-                                        div()
-                                            .id("settings-account-reauthentication-identity")
-                                            .min_w_0()
-                                            .truncate()
-                                            .font_family(meta.family)
-                                            .font_weight(FontWeight(f32::from(meta.weight)))
-                                            .text_size(px(f32::from(meta.size_px)))
-                                            .text_color(Self::settings_rgba(meta.color))
-                                            .child(form.identity),
-                                    )
-                                    .when(asks_secret, |form_col| {
-                                        form_col.child(
-                                            div()
-                                                .px(px(9.))
-                                                .py(px(5.))
-                                                .rounded(px(6.))
-                                                .bg(Self::settings_rgba(
-                                                    surface::ObsidianElevation::Input.color(),
-                                                ))
-                                                .border_1()
-                                                .border_color(Self::settings_rgba(
-                                                    surface::ObsidianBorder::Default.color(),
-                                                ))
-                                                .child(
-                                                    Input::new(&self.reauth_secret_input)
-                                                        .appearance(false)
-                                                        .mask_toggle(),
-                                                ),
-                                        )
-                                    }),
-                            )
-                        },
+                        self.account_reauthentication_block(&account_id),
+                        |card, block| card.child(block),
                     )
                     .when_some(
                         self.hub.settings_account_removal_question(),
@@ -1096,7 +1060,7 @@ impl XbabelHubView {
             }
             Err(err) => {
                 self.onboarding_status = Some(onboarding_notice(
-                    self.hub.settings_shown_message(&err.to_string()),
+                    self.hub.settings_reauthentication_failure(&err.to_string()),
                     false,
                 ));
             }
@@ -1126,8 +1090,9 @@ impl XbabelHubView {
         let scopes: Vec<&str> = scopes.iter().map(String::as_str).collect();
         let sign_in = match self.start_google_browser_consent(client_id, client_secret, &scopes) {
             Ok(sign_in) => sign_in,
-            Err(shown) => {
-                self.onboarding_status = Some(onboarding_notice(shown, false));
+            Err(raw) => {
+                let sentence = self.hub.settings_reauthentication_failure(&raw);
+                self.onboarding_status = Some(onboarding_notice(sentence, false));
                 return true;
             }
         };
@@ -1158,11 +1123,9 @@ impl XbabelHubView {
                             false,
                         )
                     }
-                    Err(err) => onboarding_notice(
-                        view.hub
-                            .settings_google_oauth_failed(&view.hub.settings_shown_message(&err)),
-                        false,
-                    ),
+                    Err(err) => {
+                        onboarding_notice(view.hub.settings_reauthentication_failure(&err), false)
+                    }
                 });
                 cx.notify();
             });

@@ -173,6 +173,7 @@ impl HubController {
             parts: split.code_blocks,
             edited: false,
             edit_locked: false,
+            own_text: None,
             delete_locked: false,
             deleted: false,
             from_self: true,

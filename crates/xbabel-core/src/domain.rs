@@ -1317,6 +1317,9 @@ pub struct ChatLine {
     /// True when saving `body` as plain text would lose something the message holds, such as a
     /// mention: the **Hub** then offers no edit. Set by the **Provider**.
     pub edit_locked: bool,
+    /// What the composer holds for an edit, where `body` also shows words the user did not
+    /// write, such as a reply quote. `None` when `body` is what gets edited.
+    pub own_text: Option<String>,
     /// True for an entry the service wrote in the user's name, such as a join notice: the
     /// **Hub** then offers no delete. Set by the **Provider**.
     pub delete_locked: bool,
@@ -1342,6 +1345,7 @@ impl ChatLine {
             parts: Vec::new(),
             edited: false,
             edit_locked: false,
+            own_text: None,
             delete_locked: false,
             deleted: false,
             from_self: false,

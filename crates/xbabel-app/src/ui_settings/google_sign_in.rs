@@ -30,7 +30,7 @@ pub(super) struct GoogleSignInTokens {
 
 impl XbabelHubView {
     /// Binds the loopback listener and opens Google's calendar consent page for this OAuth
-    /// client. The error is the shown line of a listener that could not bind.
+    /// client. The error is the raw text of a listener that could not bind.
     pub(super) fn start_google_browser_sign_in(
         &self,
         client_id: String,
@@ -48,8 +48,7 @@ impl XbabelHubView {
         client_secret: Option<String>,
         scopes: &[&str],
     ) -> Result<GoogleBrowserSignIn, String> {
-        let mut listener =
-            OAuthLoopbackListener::bind().map_err(|err| self.hub.settings_shown_message(&err))?;
+        let mut listener = OAuthLoopbackListener::bind()?;
         listener.set_connected_page(self.hub.settings_google_oauth_connected_page());
         listener.set_failed_page(self.hub.settings_google_oauth_failed_page());
         let redirect_uri = listener.redirect_uri();

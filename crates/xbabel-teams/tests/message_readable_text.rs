@@ -456,3 +456,66 @@ async fn the_latest_line_of_a_message_without_tags_is_decoded() {
 
     assert_eq!(rows[0].latest_line, "a & b");
 }
+
+#[tokio::test]
+async fn inline_word_elements_add_no_space() {
+    for (content, shown) in [
+        ("<p><strong>Achtung</strong>: um 9</p>", "Achtung: um 9"),
+        ("<p>un<em>glaub</em>lich</p>", "unglaublich"),
+        ("<p>H<sub>2</sub>O, m<sup>2</sup></p>", "H2O, m2"),
+        (
+            "Hi<span><img itemtype=\"http://schema.skype.com/Emoji\" alt=\"🙂\"></span>!",
+            "Hi🙂!",
+        ),
+    ] {
+        assert_eq!(org_body(content).await, shown, "{content}");
+    }
+}
+
+#[tokio::test]
+async fn table_cells_and_unknown_elements_still_separate_words() {
+    let content = "<table><tr><th>Day</th><td>Mon</td></tr></table><p>a<custom></custom>b</p>";
+
+    assert_eq!(org_body(content).await, "Day Mon\na b");
+}
+
+#[tokio::test]
+async fn an_edit_of_a_formatted_word_writes_the_words_as_they_were() {
+    let original = "<p><strong>Achtung</strong>: um 9</p>";
+
+    assert_eq!(
+        written_after(original, &org_body(original).await).await,
+        "Achtung: um 9"
+    );
+}
+
+#[tokio::test]
+async fn the_latest_line_adds_no_space_beside_a_formatted_word() {
+    let transport = OneAnswer(json!({
+        "conversations": [{
+            "id": "19:ada_me@unq.gbl.spaces",
+            "threadProperties": { "topic": "Plan", "threadType": "chat" },
+            "lastMessage": { "messagetype": "RichText/Html", "content": "<p><b>Neu</b>, bitte</p>" }
+        }],
+        "_metadata": {}
+    }));
+
+    let rows = list_org_conversations(&transport, &AccountId("work".into()), "emea")
+        .await
+        .expect("Org list");
+
+    assert_eq!(rows[0].latest_line, "Neu, bitte");
+}
+
+#[tokio::test]
+async fn a_closing_angle_bracket_inside_a_quoted_attribute_does_not_end_the_tag() {
+    for content in [
+        "<p><a title=\"a > b\" href=\"https://a.example.org\">hier</a> x</p>",
+        "<p><a title='a > \"b' href='https://a.example.org'>hier</a> x</p>",
+    ] {
+        let line = org_line(content).await;
+
+        assert_eq!(line.body, "hier x", "{content}");
+        assert_eq!(linked(&line), vec![("hier", "https://a.example.org")]);
+    }
+}

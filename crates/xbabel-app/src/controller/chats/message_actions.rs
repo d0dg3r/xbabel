@@ -281,7 +281,7 @@ impl HubController {
                     conversation_id,
                     message_id: message_id.to_owned(),
                 });
-                Ok(Some(line.body))
+                Ok(Some(line.own_text.unwrap_or(line.body)))
             }
             MessageActionKind::Delete => {
                 let pick = (conversation_id.clone(), message_id.to_owned());

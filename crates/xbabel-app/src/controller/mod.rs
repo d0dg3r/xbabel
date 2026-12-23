@@ -513,8 +513,14 @@ pub struct HubController {
     selected_settings_account_id: Option<AccountId>,
     settings_search_query: String,
     settings_studio_pane: settings_catalog::SettingsStudioPaneMode,
+    onboarding_connect_values: settings_catalog::OnboardingConnectFieldValues,
+    connect_forms: settings_connect_attempt::ConnectForms,
     /// Slack Web API base. Production stays `https://slack.com/api`; tests point at mock HTTP.
     slack_api_base: String,
+    /// Slack OAuth client id already available to the **Hub** (env or test). Never persisted here.
+    slack_oauth_client_id: String,
+    /// Slack OAuth client secret already available to the **Hub**. Never written to plain disk.
+    slack_oauth_client_secret: String,
     /// Slack paste whose `auth.test` runs off the caller; take applies identity and add.
     slack_user_token_paste: Option<settings_slack::SlackUserTokenPaste>,
     /// Slack reauth whose `auth.test` runs off the caller; take replaces the secret.
@@ -603,10 +609,17 @@ mod settings;
 mod settings_accounts;
 mod settings_areas;
 mod settings_catalog;
+mod settings_connect;
+mod settings_connect_attempt;
+mod settings_connect_failure;
+mod settings_connect_search;
+mod settings_matrix;
 mod settings_news_feeds;
+mod settings_plugin;
 mod settings_slack;
 mod settings_studio;
 mod settings_sync;
+mod settings_talk;
 mod settings_transcript;
 mod source_connect;
 mod stage;
@@ -656,12 +669,16 @@ pub(crate) use session_lifecycle::{LiveTeamsEvent, TokioLiveTeamsBridge};
 pub use settings_accounts::{
     SettingsAccountAction, SettingsAccountReauthenticationKind, SettingsAccountStatus,
 };
-pub use settings_areas::{SettingsArea, SettingsAreaEntry, SettingsField, SettingsPageShape};
+pub use settings_areas::{
+    SettingsArea, SettingsAreaEntry, SettingsField, SettingsPageShape, SettingsSearchHit,
+};
 #[allow(unused_imports)]
 pub use settings_catalog::{
-    OnboardingFieldFlags, OnboardingProviderCatalogEntry, OnboardingProviderKind,
-    SettingsStudioPaneMode,
+    OnboardingCatalogGroup, OnboardingConnectField, OnboardingConnectFieldId,
+    OnboardingConnectFieldValues, OnboardingFieldFlags, OnboardingProviderCatalogEntry,
+    OnboardingProviderGroup, OnboardingProviderKind, SettingsStudioPaneMode,
 };
+pub(crate) use settings_connect_attempt::ConnectAttempt;
 pub use settings_news_feeds::SettingsNewsFeedRow;
 pub use settings_studio::SettingsStudioCard;
 pub use settings_transcript::{
@@ -907,7 +924,12 @@ impl HubController {
             settings_studio_pane: settings_catalog::SettingsStudioPaneMode::AddProviderCatalog(
                 settings_catalog::OnboardingProviderKind::TeamsOrg,
             ),
+            onboarding_connect_values: settings_catalog::OnboardingConnectFieldValues::default(),
+            connect_forms: Default::default(),
             slack_api_base: "https://slack.com/api".into(),
+            slack_oauth_client_id: std::env::var("XBABEL_SLACK_CLIENT_ID").unwrap_or_default(),
+            slack_oauth_client_secret: std::env::var("XBABEL_SLACK_CLIENT_SECRET")
+                .unwrap_or_default(),
             slack_user_token_paste: None,
             slack_reauthentication: None,
             slack_boot_probes: Vec::new(),

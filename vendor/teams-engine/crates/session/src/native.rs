@@ -857,13 +857,19 @@ mod tests {
         assert!(again, "{:?}", answer.body);
     }
 
+    /// Holds a port that refuses every connection. A freed port could go to a parallel test.
+    fn refusing_socket() -> tokio::net::TcpSocket {
+        let socket = tokio::net::TcpSocket::new_v4().unwrap();
+        socket.bind("127.0.0.1:0".parse().unwrap()).unwrap();
+        socket
+    }
+
     #[tokio::test]
     async fn a_write_that_was_answered_with_a_redirect_is_not_sent_again() {
         let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
         let address = listener.local_addr().unwrap();
-        let closed = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let closed = refusing_socket();
         let gone = closed.local_addr().unwrap();
-        drop(closed);
         let server = tokio::spawn(async move {
             let (mut socket, _) = listener.accept().await.unwrap();
             let mut bytes = [0u8; 1024];
@@ -1075,9 +1081,8 @@ mod tests {
     #[tokio::test]
     async fn a_write_that_got_a_redirect_is_not_sent_again_when_the_next_hop_fails() {
         use tokio::io::AsyncWriteExt;
-        let closed = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let closed = refusing_socket();
         let nowhere = closed.local_addr().unwrap();
-        drop(closed);
         let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
         let url = format!(
             "http://{}/api/chatsvc/emea/v1/messages",
@@ -1103,9 +1108,8 @@ mod tests {
 
     #[tokio::test]
     async fn a_host_that_can_not_be_reached_leaves_the_other_hosts_direct() {
-        let closed = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let closed = refusing_socket();
         let blocked = format!("http://{}/presence", closed.local_addr().unwrap());
-        drop(closed);
         let http = NativeHttp::new(Duration::from_secs(5), 1024).unwrap();
         let request = Request::get(&blocked);
         let answer = http
