@@ -1,0 +1,5 @@
+# Files that may call a blocking chat method of a Provider directly (ADR-0038).
+# One path or directory prefix per line, from the repo root, with a one-line reason.
+# Checked by scripts/check-agent-guardrails.sh; test scripts/test-guardrail-chat-blocking-calls.sh.
+crates/xbabel-app/src/controller/chats/blocking_provider_worker.rs  # the wrapper and its action dispatcher run them on the Provider's own worker
+crates/xbabel-app/src/controller/screenshot_fixture/  # dev fixtures (screenshot-fixtures feature) read made-up lines, no network

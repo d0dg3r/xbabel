@@ -72,11 +72,13 @@ fn matrix_send_text_reaches_provider_and_failed_send_keeps_list() {
             sender_name: None,
         }],
     );
-    hub.attach_chat_provider(Box::new(matrix));
+    hub.attach_chat_provider(Box::new(super::instant_pair::InstantPair::new(matrix)));
     hub.refresh_live_inbox();
     hub.open_conversation("!dm:example.test").expect("open");
+    hub.settle_open_history();
     hub.send_conversation_text("!dm:example.test", "pong")
         .expect("send");
+    hub.poll_chat_actions();
     assert_eq!(
         hub.open_thread().unwrap().lines.last().unwrap().body,
         "pong"
@@ -99,13 +101,13 @@ fn matrix_send_text_reaches_provider_and_failed_send_keeps_list() {
         direct_participant_id: None,
     }];
     failing.send_error = Some(ProviderError::new("homeserver down"));
-    hub.attach_chat_provider(Box::new(failing));
-    let err = hub
-        .send_conversation_text("!dm:example.test", "again")
-        .expect_err("fail");
-    assert_eq!(err.message, "homeserver down");
+    hub.attach_chat_provider(Box::new(super::instant_pair::InstantPair::new(failing)));
+    hub.send_conversation_text("!dm:example.test", "again")
+        .expect("send starts");
+    hub.poll_chat_actions();
+    let refused = hub.open_thread().unwrap().lines.last().unwrap().id.clone();
+    assert!(hub.pending_message_offers_retry(&refused));
     assert_eq!(hub.visible_conversations().len(), 1);
-    assert_eq!(hub.chat_error(), Some("homeserver down"));
 }
 
 #[test]
@@ -141,10 +143,11 @@ fn matrix_open_conversation_loads_latest_page_and_marks_read() {
             sender_name: None,
         }],
     );
-    hub.attach_chat_provider(Box::new(matrix));
+    hub.attach_chat_provider(Box::new(super::instant_pair::InstantPair::new(matrix)));
     hub.refresh_live_inbox();
 
     hub.open_conversation("!plain:example.test").expect("open");
+    hub.settle_open_history();
     assert_eq!(
         hub.open_thread().unwrap().lines[0].body,
         "hello from matrix"
@@ -226,17 +229,13 @@ fn matrix_undecryptable_room_surfaces_element_fallback_without_dropping_list() {
         direct_participant_id: None,
     }];
     matrix.undecryptable.insert("!e2ee:example.test".into());
-    hub.attach_chat_provider(Box::new(matrix));
+    hub.attach_chat_provider(Box::new(super::instant_pair::InstantPair::new(matrix)));
     hub.refresh_live_inbox();
 
-    let err = hub
-        .open_conversation("!e2ee:example.test")
-        .expect_err("e2ee");
-    assert!(
-        err.message.contains(MATRIX_ELEMENT_FALLBACK),
-        "{}",
-        err.message
-    );
+    hub.open_conversation("!e2ee:example.test").expect("open");
+    hub.settle_open_history();
+    let mark = hub.open_history_mark_text().expect("could-not-load mark");
+    assert!(mark.contains(MATRIX_ELEMENT_FALLBACK), "{mark}");
     assert!(
         hub.visible_conversations()
             .iter()

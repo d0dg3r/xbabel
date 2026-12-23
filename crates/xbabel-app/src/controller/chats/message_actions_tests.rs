@@ -2,6 +2,7 @@ use std::cell::RefCell;
 use std::rc::Rc;
 
 use super::*;
+use crate::controller::tests::instant_pair::InstantPair;
 use xbabel_core::{ChatProvider, ContextKind, ConversationKind, ConversationSummary};
 use xbabel_store::{AccountConfig, HubConfig, SqliteHubStore};
 
@@ -120,14 +121,16 @@ fn hub_on(provider: ProviderKind, lines: Vec<ChatLine>) -> (HubController, Log) 
     let store = SqliteHubStore::open_in_memory().expect("store");
     let mut hub = HubController::boot(config, Box::new(store)).expect("boot");
     let log = Log::default();
-    hub.attach_chat_provider(Box::new(ActingChat {
+    let fake = ActingChat {
         account_id: org,
         lines: Rc::new(RefCell::new(lines)),
         log: Rc::clone(&log),
         older_asked: std::cell::Cell::new(false),
-    }));
+    };
+    hub.attach_chat_provider(Box::new(InstantPair::new(fake)));
     hub.refresh_live_inbox();
     hub.open_conversation(ADA).expect("open");
+    hub.settle_open_history();
     log.borrow_mut().clear();
     (hub, log)
 }
@@ -197,6 +200,7 @@ fn a_reaction_reaches_the_provider_with_its_teams_key() {
     let (mut hub, log) = hub_on(ProviderKind::TeamsOrg, vec![theirs("1000", "hi")]);
     hub.run_open_message_action("1000", MessageActionKind::React("heart"))
         .expect("react");
+    hub.settle_open_history();
     assert_eq!(*log.borrow(), ["react:1000:heart"]);
 }
 
@@ -217,10 +221,12 @@ fn edit_fills_the_composer_and_enter_saves_the_edit() {
     );
 
     hub.submit_open_composer(ADA, "hello").expect("save");
+    hub.settle_open_history();
     assert_eq!(*log.borrow(), ["edit:1001:hello"]);
     assert_eq!(hub.open_composer_bar(), None, "the edit mode ends");
 
     hub.submit_open_composer(ADA, "next").expect("plain send");
+    hub.settle_open_history();
     assert_eq!(log.borrow().last().map(String::as_str), Some("send:next"));
 }
 
@@ -231,6 +237,7 @@ fn cancel_leaves_edit_mode_without_touching_the_message() {
         .expect("edit");
     hub.cancel_composer_mode();
     hub.submit_open_composer(ADA, "new").expect("send");
+    hub.settle_open_history();
     assert_eq!(*log.borrow(), ["send:new"]);
 }
 
@@ -239,6 +246,7 @@ fn delete_shows_undo_and_undo_restores() {
     let (mut hub, log) = hub_on(ProviderKind::TeamsOrg, vec![own("1001", "oops")]);
     hub.run_open_message_action("1001", MessageActionKind::Delete)
         .expect("delete");
+    hub.settle_open_history();
     assert_eq!(
         hub.open_undo_delete_bar(),
         Some(StreamBar {
@@ -248,6 +256,7 @@ fn delete_shows_undo_and_undo_restores() {
     );
 
     hub.undo_open_delete().expect("undo");
+    hub.settle_open_history();
     assert_eq!(*log.borrow(), ["delete:1001", "undo:1001"]);
     assert_eq!(hub.open_undo_delete_bar(), None);
 }
@@ -265,6 +274,7 @@ fn reply_quotes_the_message_and_enter_sends_a_reply() {
     assert_eq!(bar.button, "Cancel");
 
     hub.submit_open_composer(ADA, "agreed").expect("send reply");
+    hub.settle_open_history();
     assert_eq!(
         *log.borrow(),
         [format!("reply:1000:{}:agreed", "x".repeat(80))]
@@ -279,6 +289,7 @@ fn older_messages_come_before_the_shown_ones() {
 
     let shown = hub.open_thread().expect("open").lines.len();
     hub.load_older_open_lines().expect("older");
+    hub.settle_open_history();
     assert!(log.borrow().is_empty(), "loading sends nothing");
     let ids: Vec<&str> = hub
         .open_thread()

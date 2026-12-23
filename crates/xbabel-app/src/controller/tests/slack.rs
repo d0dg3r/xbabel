@@ -410,11 +410,12 @@ fn slack_open_conversation_loads_latest_page() {
             sender_name: None,
         }],
     );
-    hub.attach_chat_provider(Box::new(slack));
+    hub.attach_chat_provider(Box::new(super::instant_pair::InstantPair::new(slack)));
     hub.refresh_live_inbox();
 
     hub.open_conversation("D001").expect("open");
     hub.refresh_stream(12);
+    hub.settle_open_history();
     assert_eq!(hub.open_thread().unwrap().lines[0].body, "hello from slack");
 }
 
@@ -451,7 +452,7 @@ fn slack_open_conversation_marks_read_when_session_up() {
             sender_name: None,
         }],
     );
-    hub.attach_chat_provider(Box::new(slack));
+    hub.attach_chat_provider(Box::new(super::instant_pair::InstantPair::new(slack)));
     hub.refresh_live_inbox();
     assert_eq!(
         hub.visible_conversations()
@@ -464,6 +465,7 @@ fn slack_open_conversation_marks_read_when_session_up() {
 
     hub.open_conversation("D001").expect("open");
     hub.refresh_stream(12);
+    hub.settle_open_history();
     assert_eq!(
         hub.visible_conversations()
             .iter()
@@ -511,7 +513,7 @@ fn slack_refresh_stream_returns_before_auth_test_finishes() {
 
     let (mut hub, slack_account) = boot_slack_hub(ContextKind::Work);
     hub.set_slack_api_base(&api_base);
-    hub.attach_chat_provider(Box::new(xbabel_slack::SlackHttpChatProvider::with_context(
+    hub.attach_blocking_chat_provider(Box::new(xbabel_slack::SlackHttpChatProvider::with_context(
         slack_account,
         "xoxp-token".into(),
         api_base,
@@ -571,7 +573,7 @@ fn sending_slack_text_returns_before_post_message_finishes() {
 
     let (mut hub, slack_account) = boot_slack_hub(ContextKind::Work);
     hub.set_slack_api_base(&api_base);
-    hub.attach_chat_provider(Box::new(xbabel_slack::SlackHttpChatProvider::with_context(
+    hub.attach_blocking_chat_provider(Box::new(xbabel_slack::SlackHttpChatProvider::with_context(
         slack_account,
         "xoxp-token".into(),
         api_base,
@@ -649,7 +651,7 @@ fn slack_send_text_appends_to_open_conversation() {
 }
 
 #[test]
-fn slack_send_failure_sets_chat_error_and_keeps_list() {
+fn slack_send_failure_shows_not_sent_and_keeps_list() {
     use xbabel_core::{ChatLine, ConversationKind, ConversationSummary, ProviderError};
     use xbabel_slack::FakeSlackChatProvider;
 
@@ -681,7 +683,7 @@ fn slack_send_failure_sets_chat_error_and_keeps_list() {
             sender_name: None,
         }],
     );
-    hub.attach_chat_provider(Box::new(slack));
+    hub.attach_chat_provider(Box::new(super::instant_pair::InstantPair::new(slack)));
     hub.refresh_live_inbox();
     hub.open_conversation("D001").expect("open");
     hub.refresh_stream(12);
@@ -702,13 +704,13 @@ fn slack_send_failure_sets_chat_error_and_keeps_list() {
         direct_participant_id: None,
     }];
     failing.send_error = Some(ProviderError::new("slack send down"));
-    hub.attach_chat_provider(Box::new(failing));
+    hub.attach_chat_provider(Box::new(super::instant_pair::InstantPair::new(failing)));
     hub.send_conversation_text("D001", "again")
-        .expect("send begins");
-    hub.refresh_stream(12);
+        .expect("send starts");
+    hub.poll_chat_actions();
+    let refused = hub.open_thread().unwrap().lines.last().unwrap().id.clone();
+    assert!(hub.pending_message_offers_retry(&refused));
     assert_eq!(hub.visible_conversations().len(), 1);
-    assert_eq!(hub.chat_error(), Some("slack send down"));
-    assert_eq!(hub.open_thread().unwrap().lines.len(), 1);
 }
 
 fn serve_slack_auth_test(body: &str) -> String {

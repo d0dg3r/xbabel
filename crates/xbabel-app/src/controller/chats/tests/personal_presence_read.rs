@@ -274,6 +274,7 @@ fn opening_a_personal_conversation_marks_it_read_and_the_row_stays_read_after_a_
 
     hub.open_conversation(ADA_CHAT)
         .expect("open the Personal 1:1");
+    hub.settle_open_history();
     hub.refresh_live_inbox();
 
     assert_eq!(

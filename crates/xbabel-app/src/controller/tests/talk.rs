@@ -378,10 +378,11 @@ fn talk_open_conversation_loads_latest_page() {
             sender_name: None,
         }],
     );
-    hub.attach_chat_provider(Box::new(talk));
+    hub.attach_chat_provider(Box::new(super::instant_pair::InstantPair::new(talk)));
     hub.refresh_live_inbox();
 
     hub.open_conversation("room-token-ada").expect("open");
+    hub.settle_open_history();
     assert_eq!(hub.open_thread().unwrap().lines[0].body, "hello from talk");
 }
 
@@ -418,7 +419,7 @@ fn talk_open_conversation_marks_read_when_session_up() {
             sender_name: None,
         }],
     );
-    hub.attach_chat_provider(Box::new(talk));
+    hub.attach_chat_provider(Box::new(super::instant_pair::InstantPair::new(talk)));
     hub.refresh_live_inbox();
     assert_eq!(
         hub.visible_conversations()
@@ -430,6 +431,7 @@ fn talk_open_conversation_marks_read_when_session_up() {
     );
 
     hub.open_conversation("room-token-ada").expect("open");
+    hub.settle_open_history();
     assert_eq!(
         hub.visible_conversations()
             .iter()
@@ -485,7 +487,7 @@ fn talk_send_text_appends_to_open_conversation() {
 }
 
 #[test]
-fn talk_send_failure_sets_chat_error_and_keeps_list() {
+fn talk_send_failure_shows_not_sent_and_keeps_list() {
     use xbabel_core::{ChatLine, ConversationKind, ConversationSummary, ProviderError};
     use xbabel_talk::FakeTalkChatProvider;
 
@@ -517,7 +519,7 @@ fn talk_send_failure_sets_chat_error_and_keeps_list() {
             sender_name: None,
         }],
     );
-    hub.attach_chat_provider(Box::new(talk));
+    hub.attach_chat_provider(Box::new(super::instant_pair::InstantPair::new(talk)));
     hub.refresh_live_inbox();
     hub.open_conversation("room-token-ada").expect("open");
     assert_eq!(hub.visible_conversations().len(), 1);
@@ -537,14 +539,13 @@ fn talk_send_failure_sets_chat_error_and_keeps_list() {
         direct_participant_id: None,
     }];
     failing.send_error = Some(ProviderError::new("talk send down"));
-    hub.attach_chat_provider(Box::new(failing));
-    let err = hub
-        .send_conversation_text("room-token-ada", "again")
-        .expect_err("fail");
-    assert_eq!(err.message, "talk send down");
+    hub.attach_chat_provider(Box::new(super::instant_pair::InstantPair::new(failing)));
+    hub.send_conversation_text("room-token-ada", "again")
+        .expect("send starts");
+    hub.poll_chat_actions();
+    let refused = hub.open_thread().unwrap().lines.last().unwrap().id.clone();
+    assert!(hub.pending_message_offers_retry(&refused));
     assert_eq!(hub.visible_conversations().len(), 1);
-    assert_eq!(hub.chat_error(), Some("talk send down"));
-    assert_eq!(hub.open_thread().unwrap().lines.len(), 1);
 }
 
 #[test]
@@ -575,7 +576,7 @@ fn talk_offline_session_keeps_list_and_blocks_history() {
 }
 
 #[test]
-fn talk_open_history_error_sets_chat_error_and_keeps_list() {
+fn talk_open_history_error_shows_could_not_load_and_keeps_list() {
     use xbabel_core::{ConversationKind, ConversationSummary, ProviderError};
     use xbabel_talk::FakeTalkChatProvider;
 
@@ -595,24 +596,17 @@ fn talk_open_history_error_sets_chat_error_and_keeps_list() {
         direct_participant_id: None,
     }];
     talk.history_error = Some(ProviderError::new("talk history down"));
-    hub.attach_chat_provider(Box::new(talk));
+    hub.attach_chat_provider(Box::new(super::instant_pair::InstantPair::new(talk)));
     hub.refresh_live_inbox();
     assert_eq!(hub.visible_conversations().len(), 1);
 
-    let err = hub
-        .open_conversation("room-token-ada")
-        .expect_err("history down");
-    assert_eq!(err.message, "talk history down");
-    assert_eq!(hub.chat_error(), Some("talk history down"));
+    hub.open_conversation("room-token-ada").expect("open");
+    hub.settle_open_history();
     assert_eq!(
-        hub.visible_conversations()
-            .iter()
-            .find(|c| c.id == "room-token-ada")
-            .unwrap()
-            .unread_count,
-        3
+        hub.open_history_mark(),
+        Some(crate::controller::chats::HistoryMark::CouldNotLoad)
     );
-    assert!(hub.open_thread().is_none());
+    assert_eq!(hub.visible_conversations().len(), 1);
 }
 
 #[test]

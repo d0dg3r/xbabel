@@ -5,6 +5,7 @@ pub mod browser;
 pub mod call_messages;
 pub mod cdp;
 pub mod cdp_pipe;
+pub mod chat_action;
 pub mod contracts;
 pub mod diagnostics;
 pub mod domain;
@@ -20,11 +21,14 @@ pub use browser::{
     meeting_stage_partition, stage_partition_name, stage_profile_dir,
     stage_profile_dir_for_partition, stage_talk_partition_from_base_url,
 };
+pub use chat_action::{
+    ChatAction, ChatActionOutcome, ChatActionTicket, FinishedChatAction, ResultWaker,
+};
 pub use contracts::{
     AddressBookProvider, AddressBookWrite, ArchiveWalk, ArchiveWalkReach,
-    BackgroundConversationOpen, CONVERSATION_ARCHIVE_PAGE_CAP, CalendarProvider, CallAudioTap,
-    CallProvider, ChatProvider, EventCache, MailProvider, PersonMailCache, PresenceProvider,
-    ProviderError, ProviderErrorKind, ProviderPhotoFetcher, ProviderPhotoKind,
+    CONVERSATION_ARCHIVE_PAGE_CAP, CalendarProvider, CallAudioTap, CallProvider, ChatProvider,
+    EventCache, MailProvider, PersonMailCache, PresenceProvider, ProviderError, ProviderErrorKind,
+    ProviderPhotoFetcher, ProviderPhotoKind,
 };
 pub use domain::{
     AccountId, AddressBookSourceConfig, AddressBookSourceKind, AudioDevice, CalendarSourceConfig,

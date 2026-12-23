@@ -61,7 +61,7 @@ fn live_refresh_replaces_the_inbox_and_keeps_presence_when_the_session_is_down()
         Some(PresenceStatus::Away)
     );
 
-    hub.attach_chat_provider(Box::new(FakeChat {
+    hub.attach_chat_provider(Box::new(super::instant_pair::InstantPair::new(FakeChat {
         account_id: AccountId("teams:org:1".into()),
         health: SessionHealth::Connected,
         conversations: Ok(vec![
@@ -95,7 +95,7 @@ fn live_refresh_replaces_the_inbox_and_keeps_presence_when_the_session_is_down()
             sender_name: None,
         }]),
         send_error: None,
-    }));
+    })));
     hub.attach_presence_provider(Box::new(FakePresence {
         account_id: AccountId("teams:org:1".into()),
         status: PresenceStatus::Available,
@@ -114,6 +114,7 @@ fn live_refresh_replaces_the_inbox_and_keeps_presence_when_the_session_is_down()
     assert!(hub.chat_error().is_none());
 
     hub.open_conversation("ada").expect("open");
+    hub.settle_open_history();
     assert_eq!(hub.open_thread().unwrap().lines[0].body, "latest page");
     assert_eq!(hub.visible_conversations()[0].unread_count, 0);
 
@@ -123,17 +124,19 @@ fn live_refresh_replaces_the_inbox_and_keeps_presence_when_the_session_is_down()
     assert!(!alert.desktop);
     assert_eq!(hub.visible_conversations()[0].unread_count, 1);
 
-    hub.attach_chat_provider(Box::new(FakeChat {
+    hub.attach_chat_provider(Box::new(super::instant_pair::InstantPair::new(FakeChat {
         account_id: AccountId("teams:org:1".into()),
         health: SessionHealth::Connected,
         conversations: Ok(Vec::new()),
         messages: Ok(Vec::new()),
         send_error: Some("send failed".into()),
-    }));
-    let err = hub.send_conversation_text("ada", "hello").unwrap_err();
-    assert_eq!(err.message, "send failed");
+    })));
+    hub.send_conversation_text("ada", "hello")
+        .expect("send starts");
+    hub.poll_chat_actions();
+    let refused = hub.open_thread().unwrap().lines.last().unwrap().id.clone();
+    assert!(hub.pending_message_offers_retry(&refused));
     assert_eq!(hub.visible_conversations()[0].title, "Ada");
-    assert_eq!(hub.chat_error(), Some("send failed"));
 }
 
 #[test]
@@ -150,7 +153,7 @@ fn an_empty_page_keeps_the_open_inbox_and_a_sent_line() {
         messages: Ok(Vec::new()),
         send_error: None,
     }));
-    hub.attach_chat_provider(Box::new(FakeChat {
+    hub.attach_chat_provider(Box::new(super::instant_pair::InstantPair::new(FakeChat {
         account_id: AccountId("teams:org:1".into()),
         health: SessionHealth::Connected,
         conversations: Ok(vec![chat_summary(
@@ -173,7 +176,7 @@ fn an_empty_page_keeps_the_open_inbox_and_a_sent_line() {
             sender_name: None,
         }]),
         send_error: None,
-    }));
+    })));
     hub.refresh_live_inbox();
     assert_eq!(
         hub.visible_conversations()
@@ -185,17 +188,19 @@ fn an_empty_page_keeps_the_open_inbox_and_a_sent_line() {
     assert!(hub.chat_error().is_none());
 
     hub.open_conversation("ada").expect("open");
-    hub.attach_chat_provider(Box::new(FakeChat {
+    hub.settle_open_history();
+    hub.attach_chat_provider(Box::new(super::instant_pair::InstantPair::new(FakeChat {
         account_id: AccountId("teams:org:1".into()),
         health: SessionHealth::Connected,
         conversations: Ok(Vec::new()),
         messages: Ok(Vec::new()),
         send_error: None,
-    }));
+    })));
     hub.refresh_live_inbox();
     assert_eq!(hub.visible_conversations()[0].title, "Ada");
     assert_eq!(hub.open_thread().unwrap().lines[0].body, "latest page");
     hub.send_conversation_text("ada", "ping").expect("send");
+    hub.poll_chat_actions();
     assert_eq!(
         hub.open_thread().unwrap().lines.last().unwrap().body,
         "ping"
@@ -545,13 +550,13 @@ fn provider_errors_stay_visible_and_a_down_session_keeps_each_presence() {
         .unwrap();
     let mut hub = HubController::boot(config, Box::new(store)).expect("boot");
     hub.note_live_session(AccountId("teams:org:1".into()), 9333);
-    hub.attach_chat_provider(Box::new(FakeChat {
+    hub.attach_chat_provider(Box::new(super::instant_pair::InstantPair::new(FakeChat {
         account_id: AccountId("teams:org:1".into()),
         health: SessionHealth::Connected,
         conversations: Err("cdp down".into()),
         messages: Err("thread down".into()),
         send_error: None,
-    }));
+    })));
     hub.attach_chat_provider(Box::new(FakeChat {
         account_id: AccountId("teams:personal:2".into()),
         health: SessionHealth::Connected,
@@ -571,7 +576,11 @@ fn provider_errors_stay_visible_and_a_down_session_keeps_each_presence() {
     assert_eq!(hub.chat_error(), Some("cdp down"));
     assert_eq!(hub.visible_conversations()[0].title, "Ada");
     let _ = hub.open_conversation("ada");
-    assert_eq!(hub.chat_error(), Some("thread down"));
+    hub.settle_open_history();
+    assert_eq!(
+        hub.open_history_mark(),
+        Some(crate::controller::chats::HistoryMark::CouldNotLoad)
+    );
 
     hub.attach_chat_provider(Box::new(FakeChat {
         account_id: AccountId("teams:org:1".into()),

@@ -746,6 +746,11 @@ fn channel_summary(account_id: &AccountId, id: &str, unread_count: u32) -> Chann
 }
 
 mod archive_walk;
+mod blocking_fake;
+mod blocking_provider_reads;
+mod blocking_provider_sends;
+mod blocking_provider_wake;
+mod blocking_provider_worker;
 mod call_chat_history;
 mod call_media;
 mod call_media_2;
@@ -760,15 +765,25 @@ mod conversation_actions;
 mod conversation_lists;
 mod conversation_view;
 mod directory;
+mod edit_across_conversations;
 mod hub_tray;
 mod hub_tray_2;
+mod message_actions_background;
+mod no_blocking_fallback;
+mod open_actions_background;
 mod open_conversation;
 mod open_conversation_2;
 mod open_conversation_3;
 mod open_read_receipts;
+mod open_without_waiting;
 mod own_org_presence;
+mod pending_messages;
 mod personal_call_rings;
 mod personal_presence_read;
 mod presence_choice_background;
 mod presence_choice_round;
 mod presence_publication;
+mod provider_loss;
+mod provider_replacement;
+mod quiet_refresh;
+mod wake_on_result;

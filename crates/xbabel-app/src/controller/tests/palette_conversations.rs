@@ -724,6 +724,7 @@ fn choosing_a_visible_direct_opens_it_on_chats_and_marks_it_read() {
         .expect("direct hit");
     hub.execute_palette_item(&item, 1_700_000_000)
         .expect("open");
+    hub.settle_open_history();
     let unread = hub
         .cached_conversations
         .iter()

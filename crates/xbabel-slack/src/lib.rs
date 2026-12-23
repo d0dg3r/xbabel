@@ -3,7 +3,6 @@
 mod inbox_enrichment;
 mod latest_page;
 mod markup;
-mod open_mark;
 
 use base64::Engine as _;
 use base64::engine::general_purpose::URL_SAFE_NO_PAD;
@@ -219,8 +218,6 @@ pub struct FakeSlackChatProvider {
     pub send_error: Option<ProviderError>,
     pub list_error: Option<ProviderError>,
     pub mark_read_error: Option<ProviderError>,
-    background_open: Mutex<Option<xbabel_core::BackgroundConversationOpen>>,
-    background_send: Mutex<Option<Result<(), ProviderError>>>,
 }
 
 impl FakeSlackChatProvider {
@@ -234,8 +231,6 @@ impl FakeSlackChatProvider {
             send_error: None,
             list_error: None,
             mark_read_error: None,
-            background_open: Mutex::new(None),
-            background_send: Mutex::new(None),
         }
     }
 }
@@ -289,46 +284,6 @@ impl ChatProvider for FakeSlackChatProvider {
         }
         Ok(())
     }
-
-    fn begin_background_open(&self, conversation_id: &str) -> bool {
-        let lines = Ok(self
-            .messages
-            .get(conversation_id)
-            .cloned()
-            .unwrap_or_default());
-        let marked = if let Some(err) = &self.mark_read_error {
-            Err(ProviderError::new(err.message.clone()))
-        } else {
-            Ok(())
-        };
-        if let Ok(mut slot) = self.background_open.lock() {
-            *slot = Some((conversation_id.to_string(), lines, marked));
-        }
-        true
-    }
-
-    fn take_background_open(&self) -> Option<xbabel_core::BackgroundConversationOpen> {
-        self.background_open.lock().ok()?.take()
-    }
-
-    fn begin_background_send(&self, conversation_id: &str, text: &str) -> bool {
-        let sent = if let Some(err) = &self.send_error {
-            Err(ProviderError::new(err.message.clone()))
-        } else if self.health != SessionHealth::Connected {
-            Err(ProviderError::new("Slack Session offline"))
-        } else {
-            let _ = (conversation_id, text);
-            Ok(())
-        };
-        if let Ok(mut slot) = self.background_send.lock() {
-            *slot = Some(sent);
-        }
-        true
-    }
-
-    fn take_background_send(&self) -> Option<Result<(), ProviderError>> {
-        self.background_send.lock().ok()?.take()
-    }
 }
 
 /// Live Slack Web API `ChatProvider` (Spike F). `api_base` is injectable for mock HTTP in CI.
@@ -349,8 +304,6 @@ pub struct SlackHttpChatProvider {
     inbox_enrichment: Arc<Mutex<inbox_enrichment::InboxEnrichment>>,
     now_epoch_secs: Arc<Mutex<Option<i64>>>,
     background_latest: Arc<latest_page::BackgroundLatest>,
-    background_open: Arc<open_mark::BackgroundOpen>,
-    background_send: Arc<open_mark::BackgroundSend>,
 }
 
 struct BackgroundInbox {
@@ -437,8 +390,6 @@ impl SlackHttpChatProvider {
             inbox_enrichment: Arc::new(Mutex::new(inbox_enrichment::InboxEnrichment::default())),
             now_epoch_secs: Arc::new(Mutex::new(None)),
             background_latest: Arc::new(latest_page::BackgroundLatest::new()),
-            background_open: Arc::new(open_mark::BackgroundOpen::new()),
-            background_send: Arc::new(open_mark::BackgroundSend::new()),
         }
     }
 
@@ -1088,19 +1039,7 @@ impl ChatProvider for SlackHttpChatProvider {
         self.take_latest_page_refresh()
     }
 
-    fn begin_background_open(&self, conversation_id: &str) -> bool {
-        self.begin_open_mark(conversation_id)
-    }
-
-    fn take_background_open(&self) -> Option<xbabel_core::BackgroundConversationOpen> {
-        self.take_open_mark()
-    }
-
-    fn begin_background_send(&self, conversation_id: &str, text: &str) -> bool {
-        self.begin_send_text(conversation_id, text)
-    }
-
-    fn take_background_send(&self) -> Option<Result<(), ProviderError>> {
-        self.take_send_text()
+    fn detached_inbox(&self) -> Option<Box<dyn ChatProvider + Send>> {
+        Some(Box::new(self.worker_clone()))
     }
 }

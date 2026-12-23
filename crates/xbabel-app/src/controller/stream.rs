@@ -34,6 +34,8 @@ pub(crate) struct PreparedMessage {
     pub edited: bool,
     pub deleted: bool,
     pub parts: Vec<MessagePart>,
+    /// The mark of a **PendingMessage**; `None` for a line the **Provider** holds.
+    pub pending: Option<crate::controller::chats::PendingMark>,
 }
 
 /// The three remembered opens and the three filters.
@@ -132,6 +134,7 @@ impl Stream {
                         edited: line.edited,
                         deleted: line.deleted,
                         parts: line.parts.clone(),
+                        pending: None,
                     }
                 })
                 .collect(),
@@ -252,22 +255,10 @@ impl Stream {
             .map(|open| open.title.clone())
     }
 
-    /// One send on the open **Conversation** or **Channel**. Absent when that row is hidden.
-    pub(crate) fn send(&mut self, text: &str) -> Option<String> {
-        let open = self.visible_mut()?;
-        let split = xbabel_core::split_message_code_blocks(text);
-        let id = open.id.clone();
-        open.lines.push(ChatLine {
-            id: format!("local-{}", open.lines.len()),
-            body: split.text.trim().to_string(),
-            parts: split.code_blocks,
-            edited: false,
-            deleted: false,
-            from_self: true,
-            sender_id: None,
-            sender_name: None,
-        });
-        Some(id)
+    /// The open **Conversation** or **Channel** a send goes to. Absent when that row is hidden.
+    pub(crate) fn send_target(&self) -> Option<String> {
+        let open = self.open_slot()?.as_ref()?;
+        self.context.matches(open.context).then(|| open.id.clone())
     }
 
     #[cfg(test)]
@@ -276,13 +267,6 @@ impl Stream {
         self.context.matches(open.context).then_some(open)
     }
 
-    fn visible_mut(&mut self) -> Option<&mut RememberedOpen> {
-        let context = self.context;
-        let open = self.open_slot_mut()?.as_mut()?;
-        context.matches(open.context).then_some(open)
-    }
-
-    #[cfg(test)]
     fn open_slot(&self) -> Option<&Option<RememberedOpen>> {
         match self.icon {
             HubSection::Chats => Some(&self.chats_open),
@@ -292,6 +276,7 @@ impl Stream {
         }
     }
 
+    #[cfg(test)]
     fn open_slot_mut(&mut self) -> Option<&mut Option<RememberedOpen>> {
         match self.icon {
             HubSection::Chats => Some(&mut self.chats_open),
@@ -445,18 +430,14 @@ mod tests {
     }
 
     #[test]
-    fn one_send_reaches_the_open_channel() {
+    fn a_send_goes_to_the_open_channel() {
         use xbabel_core::ContextKind;
 
         let mut stream = Stream::new();
         stream.set_icon(HubSection::Channels);
         stream.remember_lines("ops", "Ops", ContextKind::Work, Vec::new());
 
-        assert_eq!(stream.send("hello"), Some("ops".to_string()));
-        let prepared = stream.prepared().expect("channel stays open");
-        assert_eq!(prepared.title, "Ops");
-        assert_eq!(prepared.messages.len(), 1);
-        assert_eq!(prepared.messages[0].body, "hello");
+        assert_eq!(stream.send_target(), Some("ops".to_string()));
     }
 
     #[test]

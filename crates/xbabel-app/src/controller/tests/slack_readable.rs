@@ -58,7 +58,7 @@ fn slack_hub_serving(text: &'static str) -> HubController {
     let (mut hub, account_id) = boot_slack_hub(ContextKind::Work);
     let api_base = serve_slack(text);
     hub.set_slack_api_base(&api_base);
-    hub.attach_chat_provider(Box::new(xbabel_slack::SlackHttpChatProvider::with_context(
+    hub.attach_blocking_chat_provider(Box::new(xbabel_slack::SlackHttpChatProvider::with_context(
         account_id,
         "xoxp-token".into(),
         api_base,
@@ -124,6 +124,7 @@ fn opening_a_slack_conversation_shows_the_text_read() {
     hub.open_conversation("D1").expect("open");
     wait_until(&mut hub, |hub| {
         hub.refresh_stream(12);
+        hub.poll_open_history();
         hub.open_thread().is_some_and(|open| !open.lines.is_empty())
     });
 
@@ -141,11 +142,11 @@ fn a_sent_code_tag_shows_as_text_in_the_slack_stream_at_once() {
     hub.open_conversation("D1").expect("open");
     wait_until(&mut hub, |hub| {
         hub.refresh_stream(12);
+        hub.poll_open_history();
         hub.open_thread().is_some_and(|open| !open.lines.is_empty())
     });
 
     hub.send_open_text("D1", "<code>x</code>").expect("send");
-    wait_until(&mut hub, |hub| hub.take_slack_conversation_send());
 
     let sent = hub
         .open_thread()

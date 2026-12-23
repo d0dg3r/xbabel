@@ -1,4 +1,5 @@
 use super::*;
+use crate::controller::tests::instant_pair::InstantPair;
 use crate::controller::tests::{WalkAtOnce, walks_at_once};
 
 #[test]
@@ -26,7 +27,7 @@ fn the_open_channel_send_stays_on_that_channel() {
     let mut hub = HubController::boot(config, Box::new(store)).expect("boot");
     let channel_sent = Rc::new(RefCell::new(Vec::new()));
     let conversation_sent = Rc::new(RefCell::new(Vec::new()));
-    hub.attach_chat_provider(Box::new(RecordingChat {
+    hub.attach_chat_provider(Box::new(InstantPair::new(RecordingChat {
         account_id: conversation_account.clone(),
         conversations: vec![ConversationSummary {
             id: "ops".into(),
@@ -43,8 +44,8 @@ fn the_open_channel_send_stays_on_that_channel() {
         }],
         channels: Vec::new(),
         sent: Rc::clone(&conversation_sent),
-    }));
-    hub.attach_chat_provider(Box::new(RecordingChat {
+    })));
+    hub.attach_chat_provider(Box::new(InstantPair::new(RecordingChat {
         account_id: channel_account.clone(),
         conversations: Vec::new(),
         channels: vec![ChannelSummary {
@@ -57,7 +58,7 @@ fn the_open_channel_send_stays_on_that_channel() {
             image: None,
         }],
         sent: Rc::clone(&channel_sent),
-    }));
+    })));
     hub.refresh_live_inbox();
     hub.set_section(HubSection::Channels);
     hub.open_channel("ops").expect("open channel");
@@ -457,6 +458,7 @@ fn hub_exposes_a_code_block_without_a_language_on_an_open_channel() {
     );
     hub.refresh_live_inbox();
     hub.open_channel(channel).expect("Channel");
+    hub.settle_open_history();
 
     let blocks = hub.open_code_blocks();
     assert_eq!(blocks.len(), 1);

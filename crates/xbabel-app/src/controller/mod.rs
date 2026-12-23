@@ -340,6 +340,10 @@ pub struct HubController {
     archive_walks: HashMap<AccountId, chats::ArchiveWalkPurpose>,
     cached_channels: Vec<ChannelSummary>,
     chat_providers: Vec<Box<dyn ChatProvider>>,
+    /// Replaced **Provider**s kept until their started actions finished.
+    retired_chat_providers: Vec<Box<dyn ChatProvider>>,
+    /// What the worker of each wrapped blocking **Provider** knows (ADR-0038).
+    blocking_chat_reads: HashMap<AccountId, chats::BlockingProviderReads>,
     call_providers: Vec<Box<dyn CallProvider>>,
     presence_providers: Vec<Box<dyn PresenceProvider>>,
     chat_error: Option<String>,
@@ -351,12 +355,11 @@ pub struct HubController {
     call_chat_history: chats::CallChatHistory,
     /// Minute refresh of the latest fifty lines of the open Slack **Conversation**.
     open_slack_refresh: chats::OpenSlackRefresh,
-    /// Slack open whose history and mark-read run off the caller.
-    slack_conversation_open: chats::SlackConversationOpen,
-    /// Slack send whose `chat.postMessage` runs off the caller.
-    slack_conversation_send: Option<(AccountId, String, String)>,
     /// Last known read receipts per **Conversation**, loaded off the UI side.
     open_read_receipts: chats::OpenReadReceipts,
+    pending_sends: chats::PendingSends,
+    open_history: chats::OpenHistory,
+    open_actions: chats::OpenActions,
     /// The **MeetingChat** of the live Jitsi **Call**; in memory only, never stored.
     jitsi_meeting_chat: Option<ConversationSummary>,
     /// Numbers each Jitsi **Call**'s **MeetingChat**, so a new **Call** never shows old lines.
@@ -376,6 +379,9 @@ pub struct HubController {
     presence_choice_round: chats::PresenceChoiceRound,
     /// Local hour captured when the current Call started ringing.
     ringing_local_hour: Option<u8>,
+    /// Local hour of the last tick: a wake applies a finished inbox refresh at it, since the
+    /// controller does not read the wall clock.
+    last_tick_local_hour: Option<u8>,
     /// Local hour of the last stream refresh, reused by Slack paste and reauth.
     last_stream_local_hour: Option<u8>,
     incoming_offer: Option<(AccountId, xbabel_core::IncomingCallOffer)>,
@@ -634,8 +640,8 @@ pub use chats::CallSharedScreenStage;
 pub use chats::MessagePlacement;
 pub use chats::{
     CallActions, CallAudioPopoverState, CallRemoteTile, CallStageLayout, CallStageViewModel,
-    ChatTriageTab, InspectorQuickAction, composer_text_on_enter, format_reaction_emoji,
-    insert_code_fence, is_image_filename, summarize_adaptive_card,
+    ChatTriageTab, HistoryMark, InspectorQuickAction, composer_text_on_enter,
+    format_reaction_emoji, insert_code_fence, is_image_filename, summarize_adaptive_card,
 };
 #[allow(unused_imports)]
 pub use chats::{MessageAction, MessageActionKind, StreamBar};
@@ -786,6 +792,8 @@ impl HubController {
             archive_walks: HashMap::new(),
             cached_channels,
             chat_providers: Vec::new(),
+            retired_chat_providers: Vec::new(),
+            blocking_chat_reads: HashMap::new(),
             call_providers: Vec::new(),
             presence_providers: Vec::new(),
             chat_error: None,
@@ -795,9 +803,10 @@ impl HubController {
             live_conversation_lines: HashMap::new(),
             call_chat_history: chats::CallChatHistory::default(),
             open_slack_refresh: chats::OpenSlackRefresh::default(),
-            slack_conversation_open: chats::SlackConversationOpen::default(),
-            slack_conversation_send: None,
             open_read_receipts: chats::OpenReadReceipts::default(),
+            pending_sends: chats::PendingSends::default(),
+            open_history: chats::OpenHistory::default(),
+            open_actions: chats::OpenActions::default(),
             jitsi_meeting_chat: None,
             jitsi_chat_seq: 0,
             live_typing_hints: HashMap::new(),
@@ -808,6 +817,7 @@ impl HubController {
             presence_choice: None,
             presence_choice_round: chats::PresenceChoiceRound::default(),
             ringing_local_hour: None,
+            last_tick_local_hour: None,
             last_stream_local_hour: None,
             incoming_offer: None,
             live_ports: HashMap::new(),

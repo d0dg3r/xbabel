@@ -1,5 +1,6 @@
 //! Capability contracts implemented by built-in providers and IPC plugin bridges.
 
+use crate::chat_action::{ChatAction, ChatActionTicket, FinishedChatAction, ResultWaker};
 use crate::domain::{
     AccountId, CallCommand, CallEvent, CallMediaSurface, CallStartMedia, CallState, ChannelSummary,
     ChatLine, ConversationSummary, DirectoryPerson, IncomingCallOffer, Participant, PresenceStatus,
@@ -110,13 +111,6 @@ pub type ProviderPhotoFetcher =
     Box<dyn FnOnce() -> Result<Option<(Vec<u8>, String)>, String> + Send>;
 
 /// Contract for reading and replying to `Conversation`s.
-/// Finished background open: Conversation id, lines, and mark-read.
-pub type BackgroundConversationOpen = (
-    String,
-    Result<Vec<ChatLine>, ProviderError>,
-    Result<(), ProviderError>,
-);
-
 pub trait ChatProvider {
     fn account_id(&self) -> &AccountId;
     fn session_health(&self) -> SessionHealth;
@@ -180,6 +174,13 @@ pub trait ChatProvider {
         false
     }
 
+    /// A second handle on this **Provider** whose background inbox refresh runs on workers of
+    /// its own and never waits on the caller. The **Hub**'s blocking-Provider wrapper (ADR-0038)
+    /// asks it, so a long refresh never holds up a send. The default has none.
+    fn detached_inbox(&self) -> Option<Box<dyn ChatProvider + Send>> {
+        None
+    }
+
     /// A background inbox refresh has been started and not applied yet.
     fn background_inbox_refresh_pending(&self) -> bool {
         false
@@ -233,7 +234,8 @@ pub trait ChatProvider {
     }
 
     /// Start loading the latest messages of `conversation_id` off the caller.
-    /// `false` means no background load: the Hub reads them once on the caller.
+    /// `false` means no background load: the Hub shows the load as failed and never reads on
+    /// the caller.
     fn begin_background_latest_messages(&self, _conversation_id: &str) -> bool {
         false
     }
@@ -261,6 +263,22 @@ pub trait ChatProvider {
         }
     }
     fn send_text(&mut self, conversation_id: &str, text: &str) -> Result<(), ProviderError>;
+
+    /// Start one chat action off the caller (ADR-0038). The ticket names it in
+    /// `take_finished_chat_actions`. `None` means not started: the Hub never runs it on the
+    /// caller; a send shows as not sent, another action fails as unsupported.
+    fn begin_chat_action(&mut self, _action: ChatAction) -> Option<ChatActionTicket> {
+        None
+    }
+
+    /// Every chat action that finished since the last take, each with its ticket. Never waits.
+    fn take_finished_chat_actions(&mut self) -> Vec<FinishedChatAction> {
+        Vec::new()
+    }
+
+    /// The **Hub** hands its waker when it attaches this **Provider**: call it once a finished
+    /// action or background load is ready to take. The default ignores it.
+    fn set_result_waker(&mut self, _waker: ResultWaker) {}
 
     /// Post text that names one person. Defaults to unsupported.
     fn send_mention(
@@ -300,27 +318,6 @@ pub trait ChatProvider {
     }
 
     fn mark_read(&mut self, conversation_id: &str) -> Result<(), ProviderError>;
-
-    /// Start opening a Conversation off the caller: latest lines, then mark-read.
-    /// `false` means the Hub reads and marks on the caller.
-    fn begin_background_open(&self, _conversation_id: &str) -> bool {
-        false
-    }
-
-    /// One finished background open: Conversation id, lines, and mark-read.
-    fn take_background_open(&self) -> Option<BackgroundConversationOpen> {
-        None
-    }
-
-    /// Start sending plain text off the caller. `false` means the Hub sends on the caller.
-    fn begin_background_send(&self, _conversation_id: &str, _text: &str) -> bool {
-        false
-    }
-
-    /// One finished background send, if it is ready.
-    fn take_background_send(&self) -> Option<Result<(), ProviderError>> {
-        None
-    }
 
     /// Org **Channel** list beside **Conversation**s. Defaults to Unsupported.
     fn list_channels(&self) -> Result<Vec<ChannelSummary>, ProviderError> {
@@ -467,7 +464,8 @@ pub trait ChatProvider {
     }
 
     /// Start loading the read receipts of `conversation_id` off the caller.
-    /// `false` means no background load: the Hub reads them once on the caller.
+    /// `false` means no background load: the Hub shows the load as failed and never reads on
+    /// the caller.
     fn begin_background_read_receipts(&self, _conversation_id: &str) -> bool {
         false
     }

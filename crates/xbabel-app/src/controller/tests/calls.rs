@@ -572,6 +572,7 @@ fn conversations_and_channels_stay_readable_beside_active_call() {
     hub.set_section(HubSection::Chats);
     hub.open_conversation("ada")
         .expect("Conversation stays readable beside the Call");
+    hub.settle_open_history();
     assert_eq!(
         hub.open_thread()
             .map(|thread| thread.lines[0].body.as_str()),
@@ -750,7 +751,7 @@ fn org_call_leaves_other_account_untouched() {
         messages: Ok(Vec::new()),
         send_error: None,
     }));
-    hub.attach_chat_provider(Box::new(FakeChat {
+    hub.attach_chat_provider(Box::new(super::instant_pair::InstantPair::new(FakeChat {
         account_id: AccountId("teams:personal:2".into()),
         health: SessionHealth::Connected,
         conversations: Ok(vec![chat_summary(
@@ -773,7 +774,7 @@ fn org_call_leaves_other_account_untouched() {
             sender_name: None,
         }]),
         send_error: None,
-    }));
+    })));
     hub.attach_call_provider(Box::new(FakeCall {
         account_id: AccountId("teams:org:1".into()),
         state: None,
@@ -783,6 +784,7 @@ fn org_call_leaves_other_account_untouched() {
 
     hub.open_conversation("home")
         .expect("Personal Conversation stays openable during Org Call");
+    hub.settle_open_history();
     assert_eq!(
         hub.open_thread().unwrap().lines[0].body,
         "personal still here"

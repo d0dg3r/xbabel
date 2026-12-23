@@ -72,7 +72,7 @@ The Slack **Provider** accepts only a classic user token and proves it with `aut
 46. As a user, I want fenced code on a Slack line to stay a **CodeBlock**, so that existing code display still works.
 47. As a user, I want opening to mark the Slack **Conversation** read when mark succeeds, so that the badge clears in the **Hub** and in Slack.
 48. As a user, I want a Slack mark-read failure to leave the **Conversation** open, keep the unread badge, and show the Slack sentence, so that a missing write scope does not block reading.
-49. As a user, I want other chat **Provider**s to keep today's open-and-mark behaviour, so that this change stays on Slack.
+49. As a user, I want the unread badge of other chat **Provider**s to clear with the open, so that keeping the count after a failed mark stays on Slack. A failed mark there no longer fails the open: mark read runs in the background, and a failure is logged and shows nothing ([ADR-0038](../../adr/0038-chat-actions-through-one-background-pair.md)).
 50. As a user, I want to send plain text in an open Slack **Conversation**, so that I can reply without the Slack app.
 51. As a user, I want a failed send to keep the list and show the error, so that Slack being down does not wipe other **Hub** state.
 52. As a user, I want an open Slack **Conversation** to refresh its latest fifty lines in the background on the same one-minute cadence, so that new lines appear without Socket Mode.
@@ -96,7 +96,7 @@ The Slack **Provider** accepts only a classic user token and proves it with `aut
 - After enrichment, drop a Slack **Conversation** with no chat line and unread zero; persist that drop in the existing **Conversation** cache.
 - Activity for the 183-day window: Slack `updated` as epoch seconds, same window as other **Conversation**s (ADR-0033). Missing timestamp keeps the row.
 - Open stream: latest fifty `conversations.history` lines, reversed to oldest first. Map `user` through the name cache; `from_self` against the stored Slack user id; bot line without user uses message `username` or «Bot» / «Bot». File without text → «Datei» / «File». Keep fenced-code splitting.
-- Slack mark-read: on failure, still open the stream, leave unread unchanged, show the Slack sentence. Other **Provider**s keep failing the open when mark fails. Successful Slack mark still zeros unread.
+- Slack mark-read: on failure, still open the stream, leave unread unchanged, show the Slack sentence. Other **Provider**s open the stream too: their mark read runs in the background, and a failure is logged and shows nothing ([ADR-0038](../../adr/0038-chat-actions-through-one-background-pair.md)). Successful Slack mark still zeros unread.
 - Open Slack **Conversation**: background refresh of the latest fifty lines on the one-minute cadence. No older-page control in this spec.
 - Background inbox refresh in this spec is Slack only. Matrix, Talk, and IPC plugins stay on the current path.
 - List, open, send, mark-read, `auth.test`, and enrichment must not run on the **Hub** UI tick or a click callback; the **Hub** starts background work and applies the finished result later.

@@ -144,7 +144,7 @@ impl HubController {
                     .insert(account.account_id.clone(), SessionHealth::Offline);
                 self.chat_error = Some("Slack Session needs reconnect".into());
             } else {
-                self.attach_chat_provider(Box::new(provider));
+                self.attach_blocking_chat_provider(Box::new(provider));
                 self.observed_health
                     .insert(account.account_id.clone(), SessionHealth::Offline);
                 let probe = SlackHttpChatProvider::with_context(
@@ -274,7 +274,7 @@ impl HubController {
             stored.user_id = identity.user_id;
         }
         self.persist_config()?;
-        self.attach_chat_provider(Box::new(SlackHttpChatProvider::with_context(
+        self.attach_blocking_chat_provider(Box::new(SlackHttpChatProvider::with_context(
             pending.account_id.clone(),
             pending.token,
             self.slack_api_base.clone(),
@@ -302,7 +302,7 @@ impl HubController {
             };
             changed = true;
             if health == SessionHealth::Connected {
-                self.attach_chat_provider(Box::new(SlackHttpChatProvider::with_context(
+                self.attach_blocking_chat_provider(Box::new(SlackHttpChatProvider::with_context(
                     probe.account_id.clone(),
                     probe.token,
                     self.slack_api_base.clone(),

@@ -85,6 +85,7 @@ Current specs:
 - [Teams Engine Upstream Sync — Calls, Share and Session](teams-engine-upstream-calls/spec.md)
 - [Teams Org Call Surfaces](teams-org-call-surfaces/spec.md) (`ready-for-agent`)
 - [Slack Readable Inbox](slack-readable-inbox/spec.md) (`ready-for-agent`)
+- [Chat Actions Leave the UI Side](network-off-the-chat-mutations/spec.md) (`ready-for-agent`)
 - [Readable Message Stream](readable-message-stream/spec.md) (`ready-for-agent`)
 - [Slack Message Actions](slack-message-actions/spec.md) (`ready-for-agent`)
 
