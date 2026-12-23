@@ -355,6 +355,19 @@ impl XbabelHubView {
                         );
                     }
                     if !body_text.is_empty() {
+                        let view = cx.entity().downgrade();
+                        let words = super::stream_link_text::linked_text(
+                            SharedString::from(format!("chat-body-{conversation_id}#{message_at}")),
+                            body_text.clone().into(),
+                            item.links.clone(),
+                            surface_rgba(surface::ObsidianAccent::Champagne.color()).into(),
+                            move |target, _, cx| {
+                                let _ = view.update(cx, |this, cx| {
+                                    this.hub.open_stream_link(target, &XdgUrlOpener);
+                                    cx.notify();
+                                });
+                            },
+                        );
                         let fold_key = format!("{conversation_id}#{message_at}");
                         let folded = surface::stream_message_folds(&body_text)
                             && !self.expanded_stream_messages.contains(&fold_key);
@@ -363,7 +376,7 @@ impl XbabelHubView {
                                 .text_size(px(13.5))
                                 .text_color(surface_rgba(row_paint.body_color))
                                 .when(folded, |el| el.line_clamp(fold.max_lines))
-                                .child(body_text),
+                                .child(words),
                         );
                         if folded {
                             body_col = body_col.child(

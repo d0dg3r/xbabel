@@ -115,3 +115,29 @@ fn a_live_message_of_two_lines_stays_one_line_in_the_list() {
         .expect("row");
     assert_eq!(row.latest_line, "First point Second point");
 }
+
+#[test]
+fn a_live_message_with_links_shows_their_labels_only_in_the_list() {
+    let mut hub = hub_with_message("<p>hi</p>");
+    let event = chatsvc::MessageEvent {
+        resource_type: "NewMessage".into(),
+        kind: chatsvc::EventKind::NewMessage,
+        conversation_id: Some(ADA.into()),
+        message_id: Some("1001".into()),
+        received_at: chrono::DateTime::UNIX_EPOCH,
+    };
+    let line = teams_lines(
+        "<p><a href=\"https://example.org/plan\">the plan</a> by \
+         <a href=\"mailto:ada@example.org\">Ada</a></p>",
+    )
+    .remove(0);
+
+    hub.apply_org_realtime_message(&AccountId("teams-org".into()), &event, Some(line));
+
+    let row = hub
+        .cached_conversations
+        .iter()
+        .find(|row| row.id == ADA)
+        .expect("row");
+    assert_eq!(row.latest_line, "the plan by Ada");
+}

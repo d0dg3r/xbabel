@@ -85,6 +85,7 @@ fn live_refresh_replaces_the_inbox_and_keeps_presence_when_the_session_is_down()
             ),
         ]),
         messages: Ok(vec![ChatLine {
+            links: Vec::new(),
             id: "m1".into(),
             body: "latest page".into(),
             parts: Vec::new(),
@@ -167,6 +168,7 @@ fn an_empty_page_keeps_the_open_inbox_and_a_sent_line() {
             "hi",
         )]),
         messages: Ok(vec![ChatLine {
+            links: Vec::new(),
             id: "m1".into(),
             body: "latest page".into(),
             parts: Vec::new(),
@@ -473,6 +475,7 @@ fn teams_join_reuses_the_live_session_and_leave_returns_the_client() {
             "hi",
         )]),
         messages: Ok(vec![ChatLine {
+            links: Vec::new(),
             id: "m".into(),
             body: "page".into(),
             parts: Vec::new(),

@@ -323,6 +323,7 @@ fn matrix_list_refresh_does_not_start_slack_style_conversation_enrichment() {
     matrix.messages.insert(
         "!dm:example.test".into(),
         vec![ChatLine {
+            links: Vec::new(),
             id: "m1".into(),
             body: "history line".into(),
             parts: Vec::new(),

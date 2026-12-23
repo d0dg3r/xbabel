@@ -286,7 +286,7 @@ impl TeamsOrgLibraryChat {
                 .iter_mut()
                 .find(|row| row.id == conversation_id)
         {
-            summary.latest_line = one_line(&line.body);
+            summary.latest_line = line.list_line();
         }
         if !line.body.is_empty()
             && let Some(paging) = &self.paging
@@ -297,7 +297,7 @@ impl TeamsOrgLibraryChat {
                 .iter_mut()
                 .find(|row| row.id == conversation_id)
             {
-                summary.latest_line = one_line(&line.body);
+                summary.latest_line = line.list_line();
             }
         }
     }

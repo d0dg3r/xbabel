@@ -15,6 +15,8 @@ pub enum StatusErrorKind {
     SignInNeeded,
     /// The Teams page or **Session** failed for another reason: open the window or sign in again.
     SessionFailed,
+    /// A link of the stream did not open in the browser.
+    LinkNotOpened,
     /// A send, a **Call** or another action failed with a text the catalog does not know.
     ActionFailed,
 }
@@ -27,6 +29,8 @@ pub(in crate::controller) struct StatusErrorOrigin {
     pub(super) inbox: Option<(AccountId, String)>,
     /// The raw text of the last failed Teams session, and its **Account**.
     pub(in crate::controller) session: Option<(AccountId, String)>,
+    /// The raw text of the last link that did not open.
+    link: Option<String>,
     /// The raw text the log saw last, so a steady error is written once, not every tick.
     logged: Option<String>,
     /// The raw **Account** card errors the log saw last, sorted by **Account**.
@@ -60,11 +64,21 @@ impl HubController {
             let provider = self.status_error_provider(Some(account_id));
             return Some(self.status_error_sentence(StatusErrorKind::InboxFailed, &provider));
         }
+        if origin.link.as_deref() == Some(message) {
+            let provider = self.status_error_provider(None);
+            return Some(self.status_error_sentence(StatusErrorKind::LinkNotOpened, &provider));
+        }
         if let Some(sentence) = self.catalog_shown_message(message) {
             return Some(sentence);
         }
         let provider = self.status_error_provider(None);
         Some(self.status_error_sentence(StatusErrorKind::ActionFailed, &provider))
+    }
+
+    /// Puts a link that did not open on the status line.
+    pub(in crate::controller) fn note_link_not_opened(&mut self, raw: String) {
+        self.status_error_origin.link = Some(raw.clone());
+        self.chat_error = Some(raw);
     }
 
     /// The one-second tick writes the raw text to the log when it changes; the screen never shows it.

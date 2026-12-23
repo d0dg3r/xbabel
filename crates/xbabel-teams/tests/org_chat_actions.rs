@@ -78,6 +78,9 @@ impl MessageTransport for GatedChatsvc {
                         "lastMessage": { "content": "hi", "imdisplayname": "Ada" }
                     }]
                 })
+            } else if request.url.contains("/messages/") {
+                // An edit reads the message it replaces.
+                json!({ "content": "hi" })
             } else {
                 json!({ "value": [] })
             };

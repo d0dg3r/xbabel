@@ -368,6 +368,7 @@ fn talk_open_conversation_loads_latest_page() {
     talk.messages.insert(
         "room-token-ada".into(),
         vec![ChatLine {
+            links: Vec::new(),
             id: "msg-42".into(),
             body: "hello from talk".into(),
             parts: Vec::new(),
@@ -410,6 +411,7 @@ fn talk_open_conversation_marks_read_when_session_up() {
     talk.messages.insert(
         "room-token-ada".into(),
         vec![ChatLine {
+            links: Vec::new(),
             id: "msg-42".into(),
             body: "hello from talk".into(),
             parts: Vec::new(),
@@ -467,6 +469,7 @@ fn talk_send_text_appends_to_open_conversation() {
     talk.messages.insert(
         "room-token-ada".into(),
         vec![ChatLine {
+            links: Vec::new(),
             id: "msg-1".into(),
             body: "hi".into(),
             parts: Vec::new(),
@@ -512,6 +515,7 @@ fn talk_send_failure_shows_not_sent_and_keeps_list() {
     talk.messages.insert(
         "room-token-ada".into(),
         vec![ChatLine {
+            links: Vec::new(),
             id: "msg-1".into(),
             body: "hi".into(),
             parts: Vec::new(),

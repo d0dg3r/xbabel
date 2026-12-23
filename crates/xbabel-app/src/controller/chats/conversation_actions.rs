@@ -97,7 +97,7 @@ impl HubController {
                     .find(|chat| chat.id == conversation_id && &chat.account_id == account_id)
             {
                 // The list shows one line.
-                chat.latest_line = line.body.lines().collect::<Vec<_>>().join(" ");
+                chat.latest_line = line.list_line();
                 let stored = chat.clone();
                 let written = self.store.upsert_conversation(&stored);
                 self.note_store_write("upsert_conversation", written);

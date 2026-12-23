@@ -411,6 +411,7 @@ impl TeamsOrgLibraryChat {
                 text,
             } => {
                 if let Some(line) = self.cached_line(conversation_id, message_id) {
+                    line.links = carried_links(&line.body, &line.links, text);
                     line.body = text.clone();
                     line.edited = true;
                     line.deleted = false;

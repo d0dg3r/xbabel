@@ -9,7 +9,8 @@ use chatsvc::messages::MessageTransport;
 use serde_json::{Value, json};
 use session::{ApiResponse, Request};
 use xbabel_core::{
-    AccountId, ChatLine, ChatProvider, ContextKind, ConversationKind, ConversationSummary,
+    AccountId, ChatAction, ChatLine, ChatProvider, ContextKind, ConversationKind,
+    ConversationSummary, MessageLink,
 };
 use xbabel_teams::org_chat::{
     TeamsOrgLibraryChat, edit_org_message, latest_org_messages, list_org_conversations,
@@ -35,20 +36,36 @@ fn history(content: &str) -> OneAnswer {
     }))
 }
 
-async fn org_body(content: &str) -> String {
+async fn org_line(content: &str) -> ChatLine {
     let transport = history(content);
-    let lines = latest_org_messages(&transport, "19:ada_me@unq.gbl.spaces", "emea")
+    latest_org_messages(&transport, "19:ada_me@unq.gbl.spaces", "emea")
         .await
-        .expect("Org history");
-    lines[0].body.clone()
+        .expect("Org history")
+        .remove(0)
+}
+
+async fn personal_line(content: &str) -> ChatLine {
+    let transport = history(content);
+    latest_personal_messages(&transport, "19:joe_me@unq.gbl.spaces")
+        .await
+        .expect("Personal history")
+        .remove(0)
+}
+
+async fn org_body(content: &str) -> String {
+    org_line(content).await.body
 }
 
 async fn personal_body(content: &str) -> String {
-    let transport = history(content);
-    let lines = latest_personal_messages(&transport, "19:joe_me@unq.gbl.spaces")
-        .await
-        .expect("Personal history");
-    lines[0].body.clone()
+    personal_line(content).await.body
+}
+
+/// Each link of `line`: the words it covers and where it leads.
+fn linked(line: &ChatLine) -> Vec<(&str, &str)> {
+    line.links
+        .iter()
+        .map(|link| (&line.body[link.range.clone()], link.target.as_str()))
+        .collect()
 }
 
 #[tokio::test]
@@ -92,13 +109,16 @@ async fn blank_lines_do_not_pile_up() {
 }
 
 #[tokio::test]
-async fn a_labelled_link_keeps_its_address() {
-    let content =
-        "<p>See <a href=\"https://example.org/plan?a=1&amp;b=2\" title=\"plan\">the plan</a>.</p>";
+async fn a_labelled_web_link_shows_its_label_and_carries_the_target() {
+    let content = "<p>Grüße 👋</p>\n<p>See  <a href=\"https://example.org/plan?a=1&amp;b=2\" title=\"plan\"> die &nbsp;Übersicht </a>.</p>";
 
-    let shown = "See the plan (https://example.org/plan?a=1&b=2).";
-    assert_eq!(org_body(content).await, shown);
-    assert_eq!(personal_body(content).await, shown);
+    for line in [org_line(content).await, personal_line(content).await] {
+        assert_eq!(line.body, "Grüße 👋\nSee die Übersicht .");
+        assert_eq!(
+            linked(&line),
+            vec![("die Übersicht", "https://example.org/plan?a=1&b=2")]
+        );
+    }
 }
 
 #[tokio::test]
@@ -210,7 +230,7 @@ impl MessageTransport for &Recorded {
 
 #[tokio::test]
 async fn an_edited_message_keeps_its_line_breaks() {
-    let transport = Recorded::answering(vec![json!({})]);
+    let transport = Recorded::answering(vec![read_answer("<p>One</p>"), json!({})]);
 
     edit_org_message(
         &transport,
@@ -228,19 +248,132 @@ async fn an_edited_message_keeps_its_line_breaks() {
 #[tokio::test]
 async fn an_edited_message_keeps_its_labelled_link_as_a_link() {
     let original = "<p>See <a href=\"https://example.org/plan?a=1&amp;b=2\">the plan</a></p>";
-    let transport = Recorded::answering(vec![
-        json!({ "id": "1", "content": original, "messagetype": "RichText/Html" }),
-        json!({}),
-    ]);
+    let transport = Recorded::answering(vec![read_answer(original), json!({})]);
 
     // What the composer was given, with a word added.
-    let text = "See the plan (https://example.org/plan?a=1&b=2) today";
-    edit_org_message(&transport, "19:ada_me@unq.gbl.spaces", "1", text, "emea")
-        .await
-        .expect("edit");
+    edit(&transport, "See the plan today").await.expect("edit");
 
     assert_eq!(
         transport.written(),
         "See <a href=\"https://example.org/plan?a=1&amp;b=2\">the plan</a> today"
+    );
+}
+
+fn read_answer(content: &str) -> Value {
+    json!({ "id": "1", "content": content, "messagetype": "RichText/Html" })
+}
+
+async fn edit(transport: &Recorded, text: &str) -> Result<(), xbabel_core::ProviderError> {
+    edit_org_message(transport, "19:ada_me@unq.gbl.spaces", "1", text, "emea").await
+}
+
+/// What an edit of `original` to `text` writes.
+async fn written_after(original: &str, text: &str) -> Value {
+    let transport = Recorded::answering(vec![read_answer(original), json!({})]);
+    edit(&transport, text).await.expect("edit");
+    transport.written()
+}
+
+#[tokio::test]
+async fn a_label_left_alone_between_two_changes_stays_its_own_link() {
+    let original = "<p>Plan 👋: <a href=\"https://example.org/ü\">Übersicht</a> ist da</p>";
+
+    assert_eq!(
+        written_after(original, "Neu! Plan 👋: Übersicht ist fertig").await,
+        "Neu! Plan 👋: <a href=\"https://example.org/ü\">Übersicht</a> ist fertig"
+    );
+}
+
+#[tokio::test]
+async fn the_link_stays_on_the_one_of_two_equal_words_that_had_it() {
+    let original = "<p>plan or <a href=\"https://example.org/plan\">plan</a></p>";
+
+    assert_eq!(
+        written_after(original, "A plan or plan!").await,
+        "A plan or <a href=\"https://example.org/plan\">plan</a>!"
+    );
+}
+
+#[tokio::test]
+async fn a_changed_or_removed_label_leaves_no_link_behind() {
+    let original = "<p>here: <a href=\"https://example.org/a\">plan</a></p>";
+
+    assert_eq!(written_after(original, "here: plans").await, "here: plans");
+    let original = "<p>plan, see <a href=\"https://example.org/a\">plan</a></p>";
+    assert_eq!(written_after(original, "plan, see").await, "plan, see");
+}
+
+#[tokio::test]
+async fn a_labelled_mail_link_stays_a_link_and_keeps_no_brackets() {
+    let original = "<p><a href=\"mailto:ada@example.org\">Ada</a></p>";
+
+    assert_eq!(
+        written_after(original, "Ada (ada@example.org)").await,
+        "<a href=\"mailto:ada@example.org\">Ada</a>"
+    );
+}
+
+#[tokio::test]
+async fn an_edit_writes_nothing_when_the_message_cannot_be_read() {
+    let transport = Recorded::answering(vec![json!({ "errorCode": 500 })]);
+
+    let error = edit(&transport, "changed").await.expect_err("unread");
+
+    assert_eq!(
+        error.to_string(),
+        "Nachricht nicht gelesen, nichts geschrieben"
+    );
+    let requests = transport.requests.lock().expect("requests");
+    assert_eq!(requests.len(), 1);
+    assert_eq!(requests[0].body, None);
+}
+
+#[test]
+fn an_edit_shown_before_the_reload_keeps_each_link_on_its_words() {
+    let chat_id = "19:ada_me@unq.gbl.spaces";
+    let mut line = ChatLine::plain("1", "See the plan");
+    line.links.push(MessageLink {
+        range: 4..12,
+        target: "https://example.org/plan".into(),
+    });
+    let lines = vec![line];
+    let mut chat = TeamsOrgLibraryChat::connected(AccountId("work".into()), Vec::new())
+        .with_conversation_messages(chat_id, lines, 1);
+
+    chat.begin_chat_action(ChatAction::EditMessage {
+        conversation_id: chat_id.into(),
+        message_id: "1".into(),
+        text: "Übrigens 👋 See the plan".into(),
+    })
+    .expect("started");
+    chat.take_finished_chat_actions();
+
+    let shown = chat.latest_messages(chat_id).expect("lines");
+    assert_eq!(
+        linked(&shown[0]),
+        vec![("the plan", "https://example.org/plan")]
+    );
+}
+
+#[tokio::test]
+async fn links_stay_on_their_words_when_a_code_block_is_lifted_out() {
+    let content = "<pre><code>ä👋</code></pre><p>siehe <a href=\"https://example.org/a\">Übersicht</a> 👋</p>";
+
+    let line = org_line(content).await;
+
+    assert_eq!(line.parts.len(), 1);
+    assert_eq!(linked(&line), vec![("Übersicht", "https://example.org/a")]);
+}
+
+#[tokio::test]
+async fn a_labelled_link_that_is_no_web_address_keeps_it_in_brackets_and_names_it() {
+    let content = "<p><a href=\"file:///tmp/a\">https://good.example.org</a></p>";
+
+    let line = org_line(content).await;
+
+    assert_eq!(line.body, "https://good.example.org (file:///tmp/a)");
+    assert_eq!(
+        linked(&line),
+        vec![("https://good.example.org", "file:///tmp/a")]
     );
 }

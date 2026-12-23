@@ -157,16 +157,14 @@ pub async fn edit_org_message<T: MessageTransport>(
     region: &str,
 ) -> Result<(), ProviderError> {
     // The links of the message live in its HTML only. Unread, nothing is written.
-    let original = if may_hold_a_link(text) {
-        let message = ChatListing::with_transport(Borrowed(&transport), region)
-            .message(conversation_id, message_id)
-            .await
-            .map_err(|err| ProviderError::new(err.to_string()))?;
-        message["content"].as_str().unwrap_or("").to_owned()
-    } else {
-        String::new()
-    };
-    let html = edited_html(text, &original);
+    let message = ChatListing::with_transport(Borrowed(&transport), region)
+        .message(conversation_id, message_id)
+        .await
+        .map_err(|err| ProviderError::new(err.to_string()))?;
+    let original = message["content"]
+        .as_str()
+        .ok_or_else(|| ProviderError::new("Nachricht nicht gelesen, nichts geschrieben"))?;
+    let html = edited_html(text, original);
     let messages = Messages::with_transport(transport, region);
     messages
         .edit_message(&ConversationRef::chat(conversation_id), message_id, &html)

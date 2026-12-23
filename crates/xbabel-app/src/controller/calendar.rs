@@ -937,6 +937,7 @@ mod tests {
             lines: vec![
                 ChatLine::plain("1", "See this"),
                 ChatLine {
+                    links: Vec::new(),
                     id: "2".into(),
                     body: "fn main() {}".into(),
                     parts: vec![xbabel_core::MessagePart::CodeBlock {

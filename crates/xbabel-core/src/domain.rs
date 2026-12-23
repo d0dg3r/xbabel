@@ -1276,11 +1276,20 @@ fn html_attr(tag: &str, name: &str) -> Option<String> {
     Some(tag[start..end].to_string())
 }
 
+/// A link of a message: which bytes of the plain body are its words, and where it leads.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct MessageLink {
+    pub range: std::ops::Range<usize>,
+    pub target: String,
+}
+
 /// One line on the latest page of a `Conversation` or **Channel**.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct ChatLine {
     pub id: String,
     pub body: String,
+    /// The links the **Provider** read beside the body. A bare address is not listed here.
+    pub links: Vec<MessageLink>,
     pub parts: Vec<MessagePart>,
     /// True when Teams recorded an edit (`edittime`).
     pub edited: bool,
@@ -1302,6 +1311,7 @@ impl ChatLine {
         Self {
             id: id.into(),
             body: body.into(),
+            links: Vec::new(),
             parts: Vec::new(),
             edited: false,
             deleted: false,
@@ -1310,6 +1320,29 @@ impl ChatLine {
             sender_name: None,
             sent_epoch_secs: None,
         }
+    }
+
+    /// The body as the latest line of a list shows it: one line, and each link as its label,
+    /// without the address a link that cannot be opened keeps in brackets.
+    pub fn list_line(&self) -> String {
+        let mut text = self.body.clone();
+        for link in self.links.iter().rev() {
+            let shown = link
+                .target
+                .strip_prefix("mailto:")
+                .or_else(|| link.target.strip_prefix("tel:"))
+                .unwrap_or(&link.target);
+            let brackets = format!(" ({shown})");
+            let end = link.range.end;
+            if text
+                .get(end..)
+                .is_some_and(|rest| rest.starts_with(&brackets))
+            {
+                text.replace_range(end..end + brackets.len(), "");
+            }
+        }
+        let lines = text.lines().map(str::trim).filter(|line| !line.is_empty());
+        lines.collect::<Vec<_>>().join(" ")
     }
 
     /// Marks whether the signed-in user wrote this line.

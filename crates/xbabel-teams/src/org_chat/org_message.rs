@@ -350,6 +350,7 @@ pub(crate) fn chat_line_from_message(message: &Value, my_user_id: &str) -> Optio
         .map(|time| time.timestamp());
     if message_type == "Event/Call" {
         return Some(ChatLine {
+            links: Vec::new(),
             id,
             body: summarize_call_event_xml(raw),
             parts: Vec::new(),
@@ -384,14 +385,15 @@ pub(crate) fn chat_line_from_message(message: &Value, my_user_id: &str) -> Optio
     parts.extend(split.code_blocks);
     let edited = property_timestamp_set(message, "edittime");
     let deleted = property_timestamp_set(message, "deletetime");
-    let body = if has_swift_card && raw.contains("cards.unsupported") {
-        String::new()
+    let (body, links) = if has_swift_card && raw.contains("cards.unsupported") {
+        Default::default()
     } else {
         readable_body(&split.text)
     };
     Some(ChatLine {
         id,
         body,
+        links,
         parts,
         edited,
         deleted,

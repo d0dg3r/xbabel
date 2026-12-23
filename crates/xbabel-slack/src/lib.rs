@@ -909,7 +909,7 @@ impl ChatProvider for SlackHttpChatProvider {
                 } else {
                     m.text
                 };
-                let split = markup::readable_message(&text, |user| self.cached_name(user));
+                let (split, links) = markup::readable_message(&text, |user| self.cached_name(user));
                 let sender_name = if let Some(user) = m.user.as_deref().filter(|id| !id.is_empty())
                 {
                     Some(self.participant_name(user))
@@ -931,6 +931,7 @@ impl ChatProvider for SlackHttpChatProvider {
                 ChatLine {
                     id: m.ts,
                     body: split.text,
+                    links,
                     parts: split.code_blocks,
                     edited: false,
                     deleted: false,

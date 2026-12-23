@@ -68,6 +68,14 @@ fn body(text: &str) -> String {
     line(text).body
 }
 
+/// Each link of `line`: the words it covers and where it leads.
+fn linked(line: &ChatLine) -> Vec<(&str, &str)> {
+    line.links
+        .iter()
+        .map(|link| (&line.body[link.range.clone()], link.target.as_str()))
+        .collect()
+}
+
 #[test]
 fn a_user_mention_shows_the_cached_display_name() {
     assert_eq!(body("hi <@UADA>!"), "hi @Ada!");
@@ -110,10 +118,12 @@ fn a_date_form_shows_the_fallback_slack_sends() {
 }
 
 #[test]
-fn a_labelled_link_shows_label_and_address() {
+fn a_labelled_web_link_shows_its_label_and_carries_the_target() {
+    let line = line("Grüße 👋 <https://example.com/a?x=1&amp;y=2|die Übersicht>.");
+    assert_eq!(line.body, "Grüße 👋 die Übersicht.");
     assert_eq!(
-        body("read <https://example.com/a|the notes>."),
-        "read the notes (https://example.com/a)."
+        linked(&line),
+        vec![("die Übersicht", "https://example.com/a?x=1&y=2")]
     );
 }
 
@@ -135,10 +145,9 @@ fn a_mail_link_shows_the_mail_address() {
 
 #[test]
 fn escaped_characters_read_as_typed() {
-    assert_eq!(
-        body("a &amp; b &lt;c&gt; <https://example.com/?x=1&amp;y=2|Q&amp;A>"),
-        "a & b <c> Q&A (https://example.com/?x=1&y=2)"
-    );
+    let line = line("a &amp; b &lt;c&gt; <https://example.com/?x=1&amp;y=2|Q&amp;A>");
+    assert_eq!(line.body, "a & b <c> Q&A");
+    assert_eq!(linked(&line), vec![("Q&A", "https://example.com/?x=1&y=2")]);
 }
 
 #[test]
@@ -243,4 +252,30 @@ fn a_code_block_shows_the_label_of_a_link_only() {
             language: None,
         }]
     );
+}
+
+#[test]
+fn a_link_label_that_is_another_address_leads_to_the_real_target() {
+    let line = line("<https://evil.example.net/x|https://good.example.org>");
+    assert_eq!(line.body, "https://good.example.org");
+    assert_eq!(
+        linked(&line),
+        vec![("https://good.example.org", "https://evil.example.net/x")]
+    );
+}
+
+#[test]
+fn a_link_that_is_no_web_address_keeps_it_in_brackets_and_names_it_beside_the_text() {
+    let line = line("open <file:///tmp/a|https://good.example.org> ```x```");
+    assert_eq!(line.body, "open https://good.example.org (file:///tmp/a) ");
+    assert_eq!(
+        linked(&line),
+        vec![("https://good.example.org", "file:///tmp/a")]
+    );
+}
+
+#[test]
+fn links_stay_on_their_words_when_a_code_block_is_lifted_out() {
+    let line = line("```ä👋```\nsiehe <https://example.com/a|Übersicht> 👋");
+    assert_eq!(linked(&line), vec![("Übersicht", "https://example.com/a")]);
 }

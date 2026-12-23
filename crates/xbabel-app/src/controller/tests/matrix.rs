@@ -62,6 +62,7 @@ fn matrix_send_text_reaches_provider_and_failed_send_keeps_list() {
     matrix.messages.insert(
         "!dm:example.test".into(),
         vec![ChatLine {
+            links: Vec::new(),
             id: "m1".into(),
             body: "hi".into(),
             parts: Vec::new(),
@@ -134,6 +135,7 @@ fn matrix_open_conversation_loads_latest_page_and_marks_read() {
     matrix.messages.insert(
         "!plain:example.test".into(),
         vec![ChatLine {
+            links: Vec::new(),
             id: "m1".into(),
             body: "hello from matrix".into(),
             parts: Vec::new(),

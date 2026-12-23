@@ -4,6 +4,7 @@ use xbabel_core::{
 };
 
 use super::HubSection;
+use super::stream_links::FoundLinks;
 
 struct RememberedOpen {
     id: String,
@@ -26,6 +27,8 @@ pub(crate) struct PreparedMessage {
     /// The **Provider**'s message id; the stream's actions name the message by it.
     pub id: String,
     pub body: String,
+    /// The words of `body` a click opens.
+    pub links: std::sync::Arc<[xbabel_core::MessageLink]>,
     pub from_self: bool,
     pub grouped: bool,
     /// The day that starts with this message, painted above it.
@@ -83,6 +86,7 @@ pub(crate) struct Stream {
     icon: HubSection,
     context: ContextFilter,
     clock: Option<StreamClock>,
+    links: FoundLinks,
     chats_filter: String,
     groups_filter: String,
     channels_filter: String,
@@ -97,6 +101,7 @@ impl Stream {
             icon: HubSection::Chats,
             context: ContextFilter::All,
             clock: None,
+            links: FoundLinks::default(),
             chats_filter: String::new(),
             groups_filter: String::new(),
             channels_filter: String::new(),
@@ -112,6 +117,10 @@ impl Stream {
 
     pub(crate) fn set_clock(&mut self, clock: StreamClock) {
         self.clock = Some(clock);
+    }
+
+    pub(crate) fn links(&self) -> &FoundLinks {
+        &self.links
     }
 
     pub(crate) fn clock(&self) -> Option<StreamClock> {
@@ -133,6 +142,7 @@ impl Stream {
         is_direct: bool,
         clock: Option<StreamClock>,
         resolve_sender_image: impl Fn(&ChatLine) -> Option<String>,
+        links_of: impl Fn(&ChatLine) -> std::sync::Arc<[xbabel_core::MessageLink]>,
         day_label: impl Fn(chrono::NaiveDate, chrono::NaiveDate) -> String,
     ) -> PreparedStream {
         let peer_initials = crate::surface::monogram(peer);
@@ -189,6 +199,7 @@ impl Stream {
                     PreparedMessage {
                         id: line.id.clone(),
                         body: line.body.clone(),
+                        links: links_of(line),
                         from_self: line.from_self,
                         grouped,
                         divider,
@@ -402,6 +413,7 @@ impl Stream {
             true,
             self.clock,
             |_| None,
+            |line| self.links.of(&open.id, line),
             |_, _| String::new(),
         ))
     }

@@ -41,13 +41,13 @@ pub use domain::{
     DraftProposalKind, HubCallDevice, HubCallDevices, HubLaunchSection, HubTextSize,
     IncomingCallOffer, InterfaceLanguage, Invitation, InvitationAttendee, InvitationMethod,
     InvitationScanMark, MailSourceConfig, MailSourceKind, MatrixAccountConfig, MeetingLink,
-    MeetingPlatform, MeetingRefusal, MessagePart, MicSettings, NetworkLevel, NoiseSuppression,
-    Participant, PluginAccountConfig, PresenceStatus, ProviderKind, ReadReceipt, RsvpStatus,
-    ScheduledMessage, SessionHealth, ShareKind, SharePicker, ShareSource, SipEndpointConfig,
-    SipTransport, SlackAccountConfig, SplitMessage, TalkAccountConfig, Transcript,
-    TranscriptConsent, TranscriptConsentAnswer, TranscriptConsentWay, TranscriptSegment,
-    TranscriptSide, TypingHint, UnifiedEvent, VideoKey, VideoPicture, WidgetPlacement,
-    split_message_code_blocks, split_message_fenced_blocks,
+    MeetingPlatform, MeetingRefusal, MessageLink, MessagePart, MicSettings, NetworkLevel,
+    NoiseSuppression, Participant, PluginAccountConfig, PresenceStatus, ProviderKind, ReadReceipt,
+    RsvpStatus, ScheduledMessage, SessionHealth, ShareKind, SharePicker, ShareSource,
+    SipEndpointConfig, SipTransport, SlackAccountConfig, SplitMessage, TalkAccountConfig,
+    Transcript, TranscriptConsent, TranscriptConsentAnswer, TranscriptConsentWay,
+    TranscriptSegment, TranscriptSide, TypingHint, UnifiedEvent, VideoKey, VideoPicture,
+    WidgetPlacement, split_message_code_blocks, split_message_fenced_blocks,
 };
 pub use meeting_link::{detect_meeting_platform, host_from_http_url, normalize_join_url};
 pub use news::{NewsFeedConfig, NewsFeedState, NewsItem, normalize_news_feed_url};
@@ -56,10 +56,11 @@ pub use person_mail::{
     PersonMailIndex, normalize_email, normalize_phone,
 };
 pub use platform::{
-    HotkeyBinding, HotkeyId, Hotkeys, ManagedProcess, OsProcessSpawner, ProcessCommand,
-    ProcessSpawner, RecordingHotkeys, RecordingProcessSpawner, RecordingTray, RecordingUrlOpener,
-    Tray, TrayAction, TrayMenuRow, TrayPointer, TrayPointerDecision, TrayPresenceChoice,
-    TrayShellRequest, TraySnapshot, TrayState, UrlOpener, XdgUrlOpener, tray_pointer_decision,
+    HotkeyBinding, HotkeyId, Hotkeys, ManagedProcess, NOT_A_WEB_LINK, OsProcessSpawner,
+    ProcessCommand, ProcessSpawner, RecordingHotkeys, RecordingProcessSpawner, RecordingTray,
+    RecordingUrlOpener, Tray, TrayAction, TrayMenuRow, TrayPointer, TrayPointerDecision,
+    TrayPresenceChoice, TrayShellRequest, TraySnapshot, TrayState, UrlOpener, XdgUrlOpener,
+    is_web_link, tray_pointer_decision,
 };
 pub use profile_lock::ChromiumProfileLock;
 pub use secrets::{InMemorySecretStore, SecretStore};

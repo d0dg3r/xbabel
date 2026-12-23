@@ -15,6 +15,7 @@ mod left_column;
 mod message_actions;
 mod row_card;
 mod segmented;
+mod stream_link_text;
 mod switch;
 mod time_grid_scroll;
 mod today;

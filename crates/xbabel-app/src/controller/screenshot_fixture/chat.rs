@@ -110,6 +110,7 @@ const IMPORT_FIX: &str =
 
 fn line(id: &str, body: &str, from_self: bool) -> ChatLine {
     ChatLine {
+        links: Vec::new(),
         id: id.into(),
         body: body.into(),
         parts: Vec::new(),

@@ -614,6 +614,7 @@ fn choosing_an_unread_row_opens_chats_on_that_conversation() {
             ),
         ]),
         messages: Ok(vec![ChatLine {
+            links: Vec::new(),
             id: "m1".into(),
             body: "latest page".into(),
             parts: Vec::new(),

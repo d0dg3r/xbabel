@@ -468,6 +468,7 @@ fn opening_a_today_group_row_activates_groups_on_that_conversation() {
             "standup",
         )]),
         messages: Ok(vec![ChatLine {
+            links: Vec::new(),
             id: "m1".into(),
             body: "latest page".into(),
             parts: Vec::new(),
@@ -515,6 +516,7 @@ fn opening_a_today_meeting_chat_row_activates_groups_on_that_conversation() {
             "notes",
         )]),
         messages: Ok(vec![ChatLine {
+            links: Vec::new(),
             id: "m1".into(),
             body: "latest page".into(),
             parts: Vec::new(),
@@ -562,6 +564,7 @@ fn opening_a_today_bot_row_activates_chats_on_that_conversation() {
             "built",
         )]),
         messages: Ok(vec![ChatLine {
+            links: Vec::new(),
             id: "m1".into(),
             body: "latest page".into(),
             parts: Vec::new(),

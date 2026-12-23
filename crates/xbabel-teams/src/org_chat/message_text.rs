@@ -2,15 +2,18 @@
 //! The calendar's `chatsvc::strip_html` makes one line and stays as it is.
 
 use super::*;
+use std::ops::Range;
+use xbabel_core::{MessageLink, is_web_link};
 
-/// The text of one message, with its line breaks and «label (address)» for a link.
-pub(super) fn readable_body(content: &str) -> String {
+/// The text of one message with its line breaks, and the links beside it. A web link reads as
+/// its label; any other address cannot be opened and stays in brackets.
+pub(super) fn readable_body(content: &str) -> (String, Vec<MessageLink>) {
     readable(content, LinkStyle::LabelAndAddress)
 }
 
 /// The same message as the latest line of the list: one line, and a link reads as its label.
 pub(super) fn readable_latest_line(content: &str) -> String {
-    one_line(&readable(content, LinkStyle::LabelOnly))
+    one_line(&readable(content, LinkStyle::LabelOnly).0)
 }
 
 /// Line breaks become single spaces.
@@ -22,40 +25,122 @@ pub(super) fn one_line(text: &str) -> String {
         .join(" ")
 }
 
-/// One link of a message whose words are not its address.
-struct LabelledLink {
-    /// «label (address)», as the message reads.
-    words: String,
-    label: String,
-    address: String,
-}
-
-/// Whether `text` may still hold «label (address)», so an edit needs the message it replaces.
-pub(super) fn may_hold_a_link(text: &str) -> bool {
-    text.split(" (").skip(1).any(|after| {
-        after.split_once(')').is_some_and(|(address, _)| {
-            !address.contains(char::is_whitespace)
-                && (address.contains([':', '@']) || address.starts_with('+'))
-        })
-    })
-}
-
-/// The HTML of an edited text. A link of `original` whose «label (address)» still stands in
-/// `text` is written as that link again, so an edit adds no address and loses no link.
+/// The HTML of an edited text. A link of `original` whose label was left alone is written as
+/// that link again, so an edit loses no link.
 pub(super) fn edited_html(text: &str, original: &str) -> String {
-    let mut html = escape_plain_text(&text.replace("\r\n", "\n"));
-    let mut lines = Lines::default();
-    read_into(&mut lines, original, LinkStyle::LabelAndAddress);
-    for link in lines.labelled {
-        let anchor = format!(
+    let text = text.replace("\r\n", "\n");
+    // The words the composer was given: the message without its code blocks.
+    let (body, links) = readable_body(&split_message_code_blocks(original).text);
+    let mut html = String::new();
+    let mut written = 0;
+    for link in carried_links(&body, &links, &text) {
+        let mut end = link.range.end;
+        // An address that cannot be opened stands in brackets behind its label.
+        if !is_web_link(&link.target) {
+            let shown = link
+                .target
+                .strip_prefix("mailto:")
+                .or_else(|| link.target.strip_prefix("tel:"))
+                .unwrap_or(&link.target);
+            let brackets = format!(" ({shown})");
+            if text[end..].starts_with(&brackets) {
+                end += brackets.len();
+            } else if text[link.range.clone()] != *shown {
+                continue;
+            }
+        }
+        html.push_str(&escape_plain_text(&text[written..link.range.start]));
+        html.push_str(&format!(
             "<a href=\"{}\">{}</a>",
-            escape_plain_text(&link.address).replace('"', "&quot;"),
-            escape_plain_text(&link.label)
-        );
-        html = html.replace(&escape_plain_text(&link.words), &anchor);
+            escape_plain_text(&link.target).replace('"', "&quot;"),
+            escape_plain_text(&text[link.range.clone()])
+        ));
+        written = end;
     }
+    html.push_str(&escape_plain_text(&text[written..]));
     html.replace('\n', "<br>")
 }
+
+/// Where the links of `body` stand in `text`, an edit of it. A link whose label was changed or
+/// taken out is left behind.
+pub(super) fn carried_links(body: &str, links: &[MessageLink], text: &str) -> Vec<MessageLink> {
+    let same_start: usize = body
+        .chars()
+        .zip(text.chars())
+        .take_while(|(was, is)| was == is)
+        .map(|(c, _)| c.len_utf8())
+        .sum();
+    let same_end: usize = body
+        .chars()
+        .rev()
+        .zip(text.chars().rev())
+        .take_while(|(was, is)| was == is)
+        .map(|(c, _)| c.len_utf8())
+        .sum();
+    let mut carried: Vec<MessageLink> = Vec::new();
+    for link in links {
+        let Some(label) = body.get(link.range.clone()) else {
+            continue;
+        };
+        let glued_before = glued(body, &link.range);
+        let free = |range: &Range<usize>, carried: &[MessageLink]| {
+            let glued_now = glued(text, range);
+            text.get(range.clone()) == Some(label)
+                && (glued_before.0 || !glued_now.0)
+                && (glued_before.1 || !glued_now.1)
+                && carried
+                    .iter()
+                    .all(|other| range.end <= other.range.start || range.start >= other.range.end)
+        };
+        // In the unchanged start or end of the text the label is where it was.
+        let unmoved = if link.range.end <= same_start {
+            Some(link.range.clone())
+        } else if link.range.start >= body.len() - same_end {
+            let from_end = body.len() - link.range.start;
+            text.len()
+                .checked_sub(from_end)
+                .map(|start| start..start + label.len())
+        } else {
+            None
+        };
+        let range = unmoved.filter(|range| free(range, &carried)).or_else(|| {
+            // Between two changes: the same one of the equal words, unless one is gone.
+            let before = body.match_indices(label).count();
+            let now: Vec<Range<usize>> = text
+                .match_indices(label)
+                .map(|(start, _)| start..start + label.len())
+                .collect();
+            if now.len() < before {
+                return None;
+            }
+            let nth = body
+                .match_indices(label)
+                .position(|(start, _)| start == link.range.start)?;
+            now.get(nth).filter(|range| free(range, &carried)).cloned()
+        });
+        if let Some(range) = range {
+            carried.push(MessageLink {
+                range,
+                target: link.target.clone(),
+            });
+        }
+    }
+    carried.sort_by_key(|link| link.range.start);
+    carried
+}
+
+/// Whether a letter or digit stands right before and right after `range`.
+fn glued(text: &str, range: &Range<usize>) -> (bool, bool) {
+    let letter = |c: Option<char>| c.is_some_and(char::is_alphanumeric);
+    (
+        letter(text.get(..range.start).and_then(|s| s.chars().next_back())),
+        letter(text.get(range.end..).and_then(|s| s.chars().next())),
+    )
+}
+
+/// Stand around the label of a link while the text is put together. No message keeps them.
+const LINK_OPEN: char = '\u{FDD0}';
+const LINK_CLOSE: char = '\u{FDD1}';
 
 #[derive(Clone, Copy, PartialEq, Eq)]
 enum LinkStyle {
@@ -63,17 +148,17 @@ enum LinkStyle {
     LabelOnly,
 }
 
-fn readable(content: &str, links: LinkStyle) -> String {
+fn readable(content: &str, links: LinkStyle) -> (String, Vec<MessageLink>) {
     // A `Text` message is not HTML: it reads as written.
     if !content.contains('<') {
-        return content.to_owned();
+        return (content.to_owned(), Vec::new());
     }
-    let mut lines = Lines::default();
-    read_into(&mut lines, content, links);
-    lines.finish()
-}
-
-fn read_into(lines: &mut Lines, content: &str, links: LinkStyle) {
+    let mut lines = Lines {
+        style: links,
+        out: String::new(),
+        link: None,
+        targets: Vec::new(),
+    };
     let html = inline_emoji_img_alts(content);
     let mut rest = html.as_str();
     while let Some(open) = rest.find('<') {
@@ -81,28 +166,30 @@ fn read_into(lines: &mut Lines, content: &str, links: LinkStyle) {
         let after = &rest[open + 1..];
         let close = after.find('>').unwrap_or(after.len());
         lines.tag(&after[..close]);
-        if links == LinkStyle::LabelAndAddress {
-            lines.link(&after[..close]);
-        }
+        lines.link(&after[..close]);
         rest = after.get(close + 1..).unwrap_or("");
     }
     lines.text(rest);
+    lines.finish()
 }
 
 /// The text as it grows, tag by tag.
-#[derive(Default)]
 struct Lines {
+    style: LinkStyle,
     out: String,
     /// The open link: where its label starts, and its address as written.
     link: Option<(usize, String)>,
-    /// The links that read as «label (address)».
-    labelled: Vec<LabelledLink>,
+    /// Where each marked label leads, in the order of the text.
+    targets: Vec<String>,
 }
 
 impl Lines {
     fn text(&mut self, text: &str) {
         // Whitespace in the markup is one space; a non-breaking space is decoded later.
-        for c in text.chars() {
+        for c in text
+            .chars()
+            .filter(|c| !matches!(*c, LINK_OPEN | LINK_CLOSE))
+        {
             if c.is_ascii_whitespace() {
                 self.space();
             } else {
@@ -131,7 +218,7 @@ impl Lines {
         }
     }
 
-    /// Links are read here only: «label (address)», so that no address is lost.
+    /// Links are read here only: the label is marked, and the address goes beside the text.
     fn link(&mut self, tag: &str) {
         match tag_name(tag).as_str() {
             "a" if !tag.starts_with('/') => {
@@ -139,43 +226,79 @@ impl Lines {
             }
             "a" => {
                 if let Some((start, address)) = self.link.take() {
-                    // A mail address and a phone number read without their scheme.
-                    let shown = address
-                        .strip_prefix("mailto:")
-                        .or_else(|| address.strip_prefix("tel:"))
-                        .unwrap_or(&address);
-                    let label = decode_entities(self.out[start..].trim());
-                    // An anchor inside the page has no scheme: nothing to follow by hand.
-                    if address.contains(':') && !label.is_empty() && label != decode_entities(shown)
-                    {
-                        self.labelled.push(LabelledLink {
-                            words: format!("{label} ({})", decode_entities(shown)),
-                            label,
-                            address: decode_entities(&address),
-                        });
-                        let added = format!(" ({shown})");
-                        self.out.push_str(&added);
-                    }
+                    self.close_link(start, &address);
                 }
             }
             _ => {}
         }
     }
 
-    fn finish(self) -> String {
-        let mut lines: Vec<String> = self
-            .out
-            .split('\n')
-            .map(|line| {
-                decode_entities(line)
-                    .split_whitespace()
-                    .collect::<Vec<_>>()
-                    .join(" ")
-            })
-            .collect();
-        // One blank line stays; more say nothing more.
-        lines.dedup_by(|next, kept| next.is_empty() && kept.is_empty());
-        lines.join("\n").trim().to_owned()
+    fn close_link(&mut self, start: usize, address: &str) {
+        // A mail address and a phone number read without their scheme.
+        let shown = address
+            .strip_prefix("mailto:")
+            .or_else(|| address.strip_prefix("tel:"))
+            .unwrap_or(address);
+        let written = &self.out[start..];
+        let label = decode_entities(written.trim());
+        // An anchor inside the page has no scheme: nothing to follow.
+        if !address.contains(':') || label.trim().is_empty() {
+            return;
+        }
+        let from = start + written.len() - written.trim_start().len();
+        let to = start + written.trim_end().len();
+        self.out.insert(to, LINK_CLOSE);
+        self.out.insert(from, LINK_OPEN);
+        let target = decode_entities(address);
+        // Only a web address can be opened, so any other stays in the text.
+        if self.style == LinkStyle::LabelAndAddress
+            && !is_web_link(&target)
+            && label != decode_entities(shown)
+        {
+            let added = format!(" ({shown})");
+            self.out.push_str(&added);
+        }
+        self.targets.push(target);
+    }
+
+    /// The text without doubled spaces and blank lines, and each marked label as a link on it.
+    fn finish(self) -> (String, Vec<MessageLink>) {
+        let decoded = decode_entities(&self.out);
+        let mut body = String::new();
+        let mut links = Vec::new();
+        let mut targets = self.targets.into_iter();
+        let (mut breaks, mut space, mut opening, mut start) = (0_usize, false, false, None);
+        for c in decoded.chars() {
+            match c {
+                LINK_OPEN => opening = true,
+                LINK_CLOSE => {
+                    if let (Some(start), Some(target)) = (start.take(), targets.next()) {
+                        links.push(MessageLink {
+                            range: start..body.len(),
+                            target,
+                        });
+                    }
+                }
+                '\n' => (breaks, space) = (breaks + 1, false),
+                c if c.is_whitespace() => space = true,
+                c => {
+                    if !body.is_empty() {
+                        match breaks {
+                            0 if space => body.push(' '),
+                            0 => {}
+                            // One blank line stays; more say nothing more.
+                            _ => body.push_str(&"\n\n"[..breaks.min(2)]),
+                        }
+                    }
+                    (breaks, space) = (0, false);
+                    if std::mem::take(&mut opening) {
+                        start = Some(body.len());
+                    }
+                    body.push(c);
+                }
+            }
+        }
+        (body, links)
     }
 }
 
