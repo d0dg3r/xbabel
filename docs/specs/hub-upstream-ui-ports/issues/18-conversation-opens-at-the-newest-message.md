@@ -30,5 +30,7 @@ The stream scrolls, but nothing in the **Hub** holds or sets its position. The *
 - The place is set between layout and paint of one frame (`stream_scroll.rs`), so nothing jumps a frame later.
 - «Load older messages» can give the first message a smaller row, because it joins the group above. Then the message below it is the one that stays in place.
 - Unfolding a message at the end keeps its start in place instead of following the end.
-- Coming back from another rail icon keeps the place; closing the **Conversation** and opening it again shows the newest message.
+- Every opening shows the newest message, also of the row that is already open and of the same id on another **Account** (found in review). Coming back from Today or the calendar without opening anything keeps the place.
+- An unfolded message stays unfolded when older messages load; the state was kept by position before (found in review).
+- Found in review, older than this ticket: a reload drops the older messages the user loaded. That is ticket 19.
 - Found on the way and fixed: a long message made of many short lines showed «Show more» but was not folded, because the toolkit counts wrapped lines only.

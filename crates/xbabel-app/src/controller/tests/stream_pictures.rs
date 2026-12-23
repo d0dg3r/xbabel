@@ -194,3 +194,19 @@ fn a_failed_picture_is_not_fetched_again_on_every_tick() {
         assert_eq!(*asked.lock().unwrap(), [url]);
     }
 }
+
+#[test]
+fn a_picture_that_finishes_loading_keeps_the_newest_message_in_view() {
+    use super::stream_scroll::{Stream, messages};
+    let mut app = TestAppContext::single();
+    let mut stream = Stream::on(&mut app, hub(GOOD).0);
+    stream.lines(|lines| {
+        lines.splice(0..0, messages(0, 60));
+        lines.extend(messages(60, 61));
+    });
+    let before = stream.message(59);
+    tick(&stream.view, stream.window);
+    assert!(stream.window.debug_bounds("stream-picture").is_some());
+    assert_ne!(stream.message(59), before, "the picture took its place");
+    assert!(stream.shows(60));
+}

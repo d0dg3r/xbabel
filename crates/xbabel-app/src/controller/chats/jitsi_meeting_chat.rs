@@ -96,6 +96,7 @@ impl HubController {
             .cloned()
             .unwrap_or_default();
         self.selected_conversation_account = Some(jitsi_hub_account_id());
+        self.note_opening();
         self.open_thread = Some(OpenThread {
             conversation_id: conversation_id.to_string(),
             lines,

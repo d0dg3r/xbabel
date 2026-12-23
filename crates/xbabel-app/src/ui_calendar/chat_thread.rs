@@ -37,6 +37,9 @@ impl XbabelHubView {
         if self.hub.open_thread().is_none() {
             self.stream_ui.scroll.close();
         }
+        if let Some(message_id) = self.hub.linked_message_to_show() {
+            self.stream_ui.scroll.show(message_id);
+        }
 
         let stage_pane = v_flex()
             .id("chat-stage-pane")
@@ -331,7 +334,7 @@ impl XbabelHubView {
                                 });
                             },
                         );
-                        let fold_key = format!("{conversation_id}#{message_at}");
+                        let fold_key = format!("{conversation_id}#{}", item.id);
                         let folded = surface::stream_message_folds(&body_text)
                             && !self.stream_ui.expanded_messages.contains(&fold_key);
                         body_col = body_col.child(
@@ -630,10 +633,11 @@ impl XbabelHubView {
                     .filter(|item| crate::controller::has_local_line_id(&item.id))
                     .map(|item| item.id.clone())
                     .collect();
-                let stream_scroll =
-                    self.stream_ui
-                        .scroll
-                        .stream(&conversation_id, sending, stream_scroll);
+                let opening = format!("{conversation_id}#{}", self.hub.openings());
+                let stream_scroll = self
+                    .stream_ui
+                    .scroll
+                    .stream(&opening, sending, stream_scroll);
 
                 let inline_draft_banner = inline_draft.map(|draft| {
                     let apply_id = draft.draft_id.clone();

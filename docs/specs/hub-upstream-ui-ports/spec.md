@@ -18,12 +18,13 @@ The engine part of the wave is merged (PR #94, [ledger](../../../vendor/teams-en
 - [10: One character for Chinese and Japanese names](issues/10-one-character-for-cjk-names.md) (`done`)
 - [11: The Conversation title keeps its space](issues/11-title-keeps-its-space.md) (`done`)
 - [12: Select to copy and middle-click paste in the composer](issues/12-primary-selection-in-the-composer.md) (`done`)
-- [13: A Teams message link opens in the Hub](issues/13-teams-message-link-opens-in-the-hub.md) (`ready-for-agent`)
+- [13: A Teams message link opens in the Hub](issues/13-teams-message-link-opens-in-the-hub.md) (`done`)
 - [14: Dependency updates from upstream](issues/14-dependency-updates.md) (`done`)
 - [15: Owner live check](issues/15-owner-live-check.md) (`ready-for-human`)
 - [16: Owner decisions on new surfaces](issues/16-owner-decisions.md) (`ready-for-human`)
 - [17: Line breaks survive sending to Teams](issues/17-line-breaks-in-sent-teams-messages.md) (`done`)
 - [18: A Conversation opens at the newest message](issues/18-conversation-opens-at-the-newest-message.md) (`done`)
+- [19: Loaded older messages survive a reload](issues/19-loaded-older-messages-survive-a-reload.md) (`ready-for-agent`)
 
 ## Problem Statement
 
@@ -39,7 +40,7 @@ Reading our code also showed two defects of our own that weigh as much: a Teams 
 
 ## Solution
 
-Port what applies, as thirteen small slices of our own code plus one dependency update. Repair the two defects of our own in the same cut (17, 18). Record a verdict with a reason for every commit, so that the next wave does not judge them again. Put the questions that need a new surface to the owner instead of building them on the side.
+Port what applies, as thirteen small slices of our own code plus one dependency update. Repair the defects of our own found on the way in the same cut (17, 18, 19). Record a verdict with a reason for every commit, so that the next wave does not judge them again. Put the questions that need a new surface to the owner instead of building them on the side.
 
 ## User Stories
 

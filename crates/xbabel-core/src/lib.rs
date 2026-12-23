@@ -16,6 +16,7 @@ pub mod person_mail;
 pub mod platform;
 pub mod profile_lock;
 pub mod secrets;
+pub mod teams_message_link;
 pub mod web_credentials;
 
 pub use bare_links::bare_web_links;
@@ -67,6 +68,7 @@ pub use platform::{
 };
 pub use profile_lock::ChromiumProfileLock;
 pub use secrets::{InMemorySecretStore, SecretStore};
+pub use teams_message_link::{TeamsMessageLink, teams_message_link};
 
 /// The `--password-store` a Hub-started Chromium uses (audit B12). Pinned, so a windowless
 /// start never falls back to `basic` and keeps the Teams cookies under the same key as a

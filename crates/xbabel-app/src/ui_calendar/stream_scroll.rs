@@ -17,6 +17,9 @@ use crate::gpui::{
 /// How near to its end the stream counts as standing at the newest message.
 const AT_NEWEST: Pixels = px(1.);
 
+/// How much of the stream shows above a linked message.
+const ABOVE_LINKED: Pixels = px(48.);
+
 /// What the stream view keeps between frames.
 #[derive(Default)]
 pub(crate) struct StreamUiState {
@@ -41,10 +44,13 @@ struct Kept {
 /// What the last frame showed.
 #[derive(Default)]
 struct LastFrame {
-    conversation_id: Option<String>,
+    /// Which opening of which row it was.
+    opening: Option<String>,
     rows: Vec<Row>,
     /// The next frame keeps its place even at the newest message.
     hold: bool,
+    /// The message the next frame that has it scrolls to.
+    show: Option<String>,
 }
 
 /// A message row; `top` and `bottom` count from the top of the content.
@@ -96,6 +102,11 @@ impl StreamScroll {
         self.0.last.borrow_mut().hold = true;
     }
 
+    /// The next frame shows the message `message_id`, wherever the reader stands.
+    pub(super) fn show(&self, message_id: String) {
+        self.0.last.borrow_mut().show = Some(message_id);
+    }
+
     /// `row` shows the message `message_id`.
     pub(super) fn row(&self, message_id: &str, row: impl IntoElement) -> AnyElement {
         StreamRow {
@@ -106,16 +117,16 @@ impl StreamScroll {
         .into_any_element()
     }
 
-    /// `frame` scrolls the rows of `conversation_id`. `sending` are the messages the user sends
+    /// `frame` scrolls the rows of `opening`, a new name for each time a row is opened. `sending` are the messages the user sends
     /// right now: a new one of them comes into view from any place.
     pub(super) fn stream(
         &self,
-        conversation_id: &str,
+        opening: &str,
         sending: Vec<String>,
         frame: Stateful<Div>,
     ) -> AnyElement {
         StreamFrame {
-            conversation_id: conversation_id.to_owned(),
+            opening: opening.to_owned(),
             sending,
             frame: frame
                 .overflow_y_scroll()
@@ -127,11 +138,11 @@ impl StreamScroll {
     }
 
     /// Whether this frame shows the newest message, whatever the reader saw before.
-    fn shows_newest(&self, conversation_id: &str, sending: &[String]) -> bool {
+    fn shows_newest(&self, opening: &str, sending: &[String]) -> bool {
         let last = self.0.last.borrow();
         let new = |id: &String| last.rows.iter().all(|row| row.message_id != *id);
         let at_newest = self.0.handle.max_offset().y + self.0.handle.offset().y <= AT_NEWEST;
-        last.conversation_id.as_deref() != Some(conversation_id)
+        last.opening.as_deref() != Some(opening)
             || sending.iter().any(new)
             || (at_newest && !last.hold)
     }
@@ -139,7 +150,7 @@ impl StreamScroll {
     /// This frame is laid out and not yet placed: scrolls it to where the reader stands.
     fn settle(
         &self,
-        conversation_id: &str,
+        opening: &str,
         sending: &[String],
         frame: Bounds<Pixels>,
         window: &mut Window,
@@ -159,7 +170,11 @@ impl StreamScroll {
             })
             .collect();
         let handle = &self.0.handle;
-        if self.shows_newest(conversation_id, sending) {
+        let show = self.0.last.borrow_mut().show.take();
+        let linked = show.and_then(|id| rows.iter().find(|row| row.message_id == id));
+        if let Some(linked) = linked {
+            handle.set_offset(point(handle.offset().x, ABOVE_LINKED - linked.top));
+        } else if self.shows_newest(opening, sending) {
             handle.scroll_to_bottom();
         } else {
             let offset = handle.offset();
@@ -167,9 +182,10 @@ impl StreamScroll {
             handle.set_offset(point(offset.x, kept.unwrap_or(offset.y)));
         }
         self.0.last.replace(LastFrame {
-            conversation_id: Some(conversation_id.to_owned()),
+            opening: Some(opening.to_owned()),
             rows,
             hold: false,
+            show: None,
         });
     }
 }
@@ -183,7 +199,7 @@ struct StreamRow {
 
 /// The scrolling frame around the rows.
 struct StreamFrame {
-    conversation_id: String,
+    opening: String,
     sending: Vec<String>,
     frame: AnyElement,
     scroll: StreamScroll,
@@ -289,7 +305,7 @@ impl Element for StreamFrame {
         cx: &mut App,
     ) {
         self.scroll
-            .settle(&self.conversation_id, &self.sending, bounds, window);
+            .settle(&self.opening, &self.sending, bounds, window);
         self.frame.prepaint(window, cx);
     }
 

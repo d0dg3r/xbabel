@@ -409,6 +409,7 @@ impl HubController {
                 }
                 self.conversation_participants
                     .insert(conversation.id.clone(), vec![participant.clone()]);
+                self.note_opening();
                 self.open_thread = Some(OpenThread {
                     conversation_id: conversation.id.clone(),
                     lines: Vec::new(),

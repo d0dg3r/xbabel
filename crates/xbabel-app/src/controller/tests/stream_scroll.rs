@@ -8,7 +8,7 @@ use gpui::{ScrollDelta, ScrollWheelEvent, TestAppContext, VisualTestContext, poi
 use gpui_kit::{Bounds, Entity, Pixels};
 
 /// Messages `from..to`, each with a height of its own; far more than fit the window.
-fn messages(from: usize, to: usize) -> Vec<ChatLine> {
+pub(super) fn messages(from: usize, to: usize) -> Vec<ChatLine> {
     (from..to)
         .map(|at| {
             ChatLine::plain(
@@ -19,21 +19,26 @@ fn messages(from: usize, to: usize) -> Vec<ChatLine> {
         .collect()
 }
 
-struct Stream<'a> {
-    view: Entity<XbabelHubView>,
-    window: &'a mut VisualTestContext,
+pub(super) struct Stream<'a> {
+    pub(super) view: Entity<XbabelHubView>,
+    pub(super) window: &'a mut VisualTestContext,
 }
 
 impl<'a> Stream<'a> {
     fn open(app: &'a mut TestAppContext, lines: Vec<ChatLine>) -> Self {
-        let (view, window) = shell(app, open_group(lines));
+        Self::on(app, open_group(lines))
+    }
+
+    /// The view on what `hub` has open.
+    pub(super) fn on(app: &'a mut TestAppContext, hub: HubController) -> Self {
+        let (view, window) = shell(app, hub);
         window.simulate_resize(size(px(1200.), px(700.)));
         window.run_until_parked();
         Self { view, window }
     }
 
     /// Changes the **Hub** as a finished load or a click does, and draws.
-    fn change(&mut self, change: impl FnOnce(&mut HubController)) {
+    pub(super) fn change(&mut self, change: impl FnOnce(&mut HubController)) {
         self.view.update(self.window, |view, cx| {
             change(&mut view.hub);
             cx.notify();
@@ -41,7 +46,7 @@ impl<'a> Stream<'a> {
         self.window.run_until_parked();
     }
 
-    fn lines(&mut self, change: impl FnOnce(&mut Vec<ChatLine>)) {
+    pub(super) fn lines(&mut self, change: impl FnOnce(&mut Vec<ChatLine>)) {
         self.change(|hub| change(&mut hub.open_thread.as_mut().expect("open").lines));
     }
 
@@ -49,17 +54,17 @@ impl<'a> Stream<'a> {
         self.window.debug_bounds(selector).expect(selector)
     }
 
-    fn message(&mut self, id: usize) -> Bounds<Pixels> {
+    pub(super) fn message(&mut self, id: usize) -> Bounds<Pixels> {
         self.bounds(Box::leak(format!("stream-message-{id}").into_boxed_str()))
     }
 
-    fn shows(&mut self, id: usize) -> bool {
+    pub(super) fn shows(&mut self, id: usize) -> bool {
         let (scroll, message) = (self.bounds("stream-scroll"), self.message(id));
         message.top() >= scroll.top() && message.bottom() <= scroll.bottom()
     }
 
     /// Turns the wheel over the stream; a positive `up` shows older messages.
-    fn wheel(&mut self, up: f32) {
+    pub(super) fn wheel(&mut self, up: f32) {
         let position = self.bounds("stream-scroll").center();
         self.window.simulate_event(ScrollWheelEvent {
             position,
@@ -193,4 +198,22 @@ fn unfolding_a_message_at_the_end_keeps_its_start_where_it_was() {
     assert_eq!(stream.message(60).top(), before);
     assert!(stream.message(60).size.height > folded * 2., "it unfolded");
     assert!(stream.window.debug_bounds("stream-show-more-60").is_none());
+}
+
+#[test]
+fn an_unfolded_message_stays_unfolded_when_older_messages_load() {
+    let mut app = TestAppContext::single();
+    let mut lines = messages(30, 60);
+    lines.push(ChatLine::plain("60", "long\n".repeat(80)));
+    let mut stream = Stream::open(&mut app, lines);
+    let more = stream.bounds("stream-show-more-60").center();
+    stream
+        .window
+        .simulate_click(more, gpui::Modifiers::default());
+    stream.window.run_until_parked();
+    let unfolded = stream.message(60);
+    stream.lines(|lines| {
+        lines.splice(0..0, messages(0, 30));
+    });
+    assert_eq!(stream.message(60), unfolded);
 }

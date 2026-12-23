@@ -83,9 +83,7 @@ impl HubController {
             .conversation_for(&open.conversation_id)
             .map(|c| c.account_id.clone())
             .or_else(|| {
-                self.cached_channels
-                    .iter()
-                    .find(|c| c.id == open.conversation_id)
+                self.channel_for(&open.conversation_id)
                     .map(|c| c.account_id.clone())
             })?;
         let account_name = self.account_display_name(&account_id);
@@ -1034,6 +1032,7 @@ impl HubController {
         self.mark_read_after_load(&chat.account_id, conversation_id);
         let lines = self.held_lines(&chat.account_id, conversation_id);
         self.selected_conversation_account = Some(chat.account_id.clone());
+        self.note_opening();
         self.open_thread = Some(OpenThread {
             conversation_id: conversation_id.to_string(),
             lines,
