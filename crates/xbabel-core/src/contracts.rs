@@ -1,6 +1,8 @@
 //! Capability contracts implemented by built-in providers and IPC plugin bridges.
 
-use crate::chat_action::{ChatAction, ChatActionTicket, FinishedChatAction, ResultWaker};
+use crate::chat_action::{
+    ChatAction, ChatActionTicket, FinishedChatAction, MessageActionSupport, ResultWaker,
+};
 use crate::domain::{
     AccountId, CallCommand, CallEvent, CallMediaSurface, CallStartMedia, CallState, ChannelSummary,
     ChatLine, ConversationSummary, DirectoryPerson, IncomingCallOffer, Participant, PresenceStatus,
@@ -269,6 +271,12 @@ pub trait ChatProvider {
     /// caller; a send shows as not sent, another action fails as unsupported.
     fn begin_chat_action(&mut self, _action: ChatAction) -> Option<ChatActionTicket> {
         None
+    }
+
+    /// The message actions the **Hub** may offer on this **Provider**'s messages. The same for
+    /// its whole life; which of them one message gets is the **Hub**'s decision.
+    fn message_action_support(&self) -> MessageActionSupport {
+        MessageActionSupport::default()
     }
 
     /// Every chat action that finished since the last take, each with its ticket. Never waits.

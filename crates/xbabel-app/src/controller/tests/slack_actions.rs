@@ -1,0 +1,243 @@
+//! Message actions on a Slack **Conversation**, through the blocking-**Provider** worker
+//! (slack-message-actions).
+
+use super::*;
+use crate::controller::MessageActionKind;
+use std::sync::{Arc, Mutex};
+use std::time::{Duration, Instant};
+
+const MESSAGE: &str = "1700000002.000100";
+
+/// What the mock Slack Web API has been asked, and whether `reactions.add` went through.
+#[derive(Default)]
+struct Slack {
+    requests: Vec<String>,
+    reacted: bool,
+    /// Reactions the message already carries, as Slack's JSON array.
+    seeded: &'static str,
+}
+
+/// A mock Slack Web API: one direct **Conversation** with one message from Ada.
+/// `reactions.add` answers `reaction_answer` after `reaction_delay`.
+fn mock_slack(
+    reaction_answer: &'static str,
+    reaction_delay: Duration,
+) -> (String, Arc<Mutex<Slack>>) {
+    use std::io::{Read, Write};
+    use std::net::TcpListener;
+    use std::thread;
+
+    let listener = TcpListener::bind("127.0.0.1:0").expect("bind");
+    let base = format!("http://{}", listener.local_addr().expect("addr"));
+    let slack = Arc::new(Mutex::new(Slack::default()));
+    let seen = Arc::clone(&slack);
+    thread::spawn(move || {
+        for stream in listener.incoming() {
+            let Ok(mut stream) = stream else { continue };
+            let seen = Arc::clone(&seen);
+            thread::spawn(move || {
+                let mut buf = [0u8; 16384];
+                let read = stream.read(&mut buf).unwrap_or(0);
+                let request = String::from_utf8_lossy(&buf[..read]).into_owned();
+                let path = request.split_whitespace().nth(1).unwrap_or("").to_string();
+                seen.lock().expect("slack").requests.push(path.clone());
+                let payload = if path.contains("/reactions.add") {
+                    thread::sleep(reaction_delay);
+                    if reaction_answer.contains(r#""ok":true"#) {
+                        seen.lock().expect("slack").reacted = true;
+                    }
+                    reaction_answer.to_string()
+                } else if path.contains("/conversations.history") {
+                    history(&seen.lock().expect("slack"))
+                } else {
+                    payload(&path).to_string()
+                };
+                let resp = format!(
+                    "HTTP/1.1 200 OK\r\nContent-Type: application/json\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{payload}",
+                    payload.len()
+                );
+                let _ = stream.write_all(resp.as_bytes());
+            });
+        }
+    });
+    (base, slack)
+}
+
+fn history(slack: &Slack) -> String {
+    let reactions = if slack.reacted {
+        r#","reactions":[{"name":"+1","users":["USELF"],"count":1}]"#.to_string()
+    } else if !slack.seeded.is_empty() {
+        format!(r#","reactions":{}"#, slack.seeded)
+    } else {
+        String::new()
+    };
+    format!(
+        r#"{{"ok":true,"messages":[{{"ts":"{MESSAGE}","user":"UADA","text":"hi"{reactions}}}]}}"#
+    )
+}
+
+fn payload(path: &str) -> &'static str {
+    if path.contains("/auth.test") {
+        r#"{"ok":true,"team":"Example","team_id":"T1","user_id":"USELF"}"#
+    } else if path.contains("/users.conversations") {
+        r#"{"ok":true,"channels":[{"id":"D1","name":"ada","is_im":true,"is_mpim":false,"is_private":true,"user":"UADA","updated":1700000001000}],"response_metadata":{"next_cursor":""}}"#
+    } else if path.contains("/users.list") {
+        r#"{"ok":true,"members":[{"id":"UADA","profile":{"display_name":"Ada"}}],"response_metadata":{"next_cursor":""}}"#
+    } else if path.contains("/conversations.info") {
+        r#"{"ok":true,"channel":{"id":"D1","unread_count_display":0}}"#
+    } else if path.contains("/conversations.mark") || path.contains("/chat.postMessage") {
+        r#"{"ok":true}"#
+    } else {
+        r#"{"ok":false,"error":"unknown_method"}"#
+    }
+}
+
+fn tick_until(hub: &mut HubController, what: &str, done: impl Fn(&HubController) -> bool) {
+    let deadline = Instant::now() + Duration::from_secs(8);
+    loop {
+        hub.refresh_stream(12);
+        hub.poll_chat_actions();
+        hub.poll_open_history();
+        if done(hub) {
+            return;
+        }
+        assert!(Instant::now() < deadline, "{what}");
+        std::thread::sleep(Duration::from_millis(10));
+    }
+}
+
+/// A **Hub** with the Slack **Conversation** open on its one message.
+fn open_slack(api_base: &str) -> HubController {
+    let (mut hub, account_id) = boot_slack_hub(ContextKind::Work);
+    hub.set_slack_api_base(api_base);
+    hub.attach_blocking_chat_provider(Box::new(xbabel_slack::SlackHttpChatProvider::with_context(
+        account_id,
+        "xoxp-token".into(),
+        api_base.to_string(),
+        ContextKind::Work,
+    )));
+    hub.refresh_live_inbox();
+    hub.set_section(HubSection::Chats);
+    tick_until(&mut hub, "list", |hub| {
+        !hub.visible_conversations().is_empty()
+    });
+    hub.open_conversation("D1").expect("open");
+    tick_until(&mut hub, "history", |hub| {
+        hub.open_thread().is_some_and(|open| !open.lines.is_empty())
+    });
+    hub
+}
+
+#[test]
+fn a_selected_slack_message_offers_exactly_the_three_reactions() {
+    let (base, _) = mock_slack(r#"{"ok":true}"#, Duration::ZERO);
+    let mut hub = open_slack(&base);
+
+    hub.select_open_message(MESSAGE);
+
+    let offered: Vec<_> = hub
+        .open_message_actions(MESSAGE)
+        .into_iter()
+        .map(|action| (action.kind, action.label))
+        .collect();
+    assert_eq!(
+        offered,
+        [
+            (MessageActionKind::React("like"), "👍".to_string()),
+            (MessageActionKind::React("heart"), "❤️".to_string()),
+            (MessageActionKind::React("laugh"), "😂".to_string()),
+        ]
+    );
+}
+
+fn reaction_keys(hub: &HubController) -> Vec<String> {
+    hub.open_thread()
+        .into_iter()
+        .flat_map(|open| &open.lines)
+        .flat_map(|line| &line.parts)
+        .filter_map(|part| match part {
+            xbabel_core::MessagePart::Reaction { key, .. } => Some(key.clone()),
+            _ => None,
+        })
+        .collect()
+}
+
+#[test]
+fn a_set_reaction_appears_after_the_background_refresh_and_the_click_does_not_wait() {
+    let (base, _) = mock_slack(r#"{"ok":true}"#, Duration::from_millis(1500));
+    let mut hub = open_slack(&base);
+
+    let clicked_at = Instant::now();
+    hub.run_open_message_action(MESSAGE, MessageActionKind::React("like"))
+        .expect("react");
+
+    assert!(clicked_at.elapsed() < Duration::from_millis(700));
+    assert!(reaction_keys(&hub).is_empty());
+    tick_until(&mut hub, "reaction", |hub| reaction_keys(hub) == ["👍"]);
+}
+
+#[test]
+fn a_missing_reaction_scope_shows_the_slack_sentence_and_sending_still_works() {
+    let (base, slack) = mock_slack(r#"{"ok":false,"error":"missing_scope"}"#, Duration::ZERO);
+    let mut hub = open_slack(&base);
+
+    hub.run_open_message_action(MESSAGE, MessageActionKind::React("like"))
+        .expect("react starts");
+    tick_until(&mut hub, "refusal", |hub| hub.chat_error().is_some());
+
+    assert_eq!(
+        hub.chat_error(),
+        Some("Slack fehlen Berechtigungen. Ergänze die Benutzerrechte und melde dich neu an.")
+    );
+    let bodies: Vec<_> = hub
+        .open_thread()
+        .expect("open")
+        .lines
+        .iter()
+        .map(|line| line.body.as_str())
+        .collect();
+    assert_eq!(bodies, ["hi"]);
+
+    hub.send_conversation_text("D1", "pong").expect("send");
+    tick_until(&mut hub, "post", |_| {
+        let slack = slack.lock().expect("slack");
+        slack
+            .requests
+            .iter()
+            .any(|path| path.contains("/chat.postMessage"))
+    });
+    let sent = hub.open_thread().expect("open").lines.last().expect("line");
+    assert_eq!(sent.body, "pong");
+    assert!(!hub.pending_message_offers_retry(&sent.id));
+}
+
+#[test]
+fn the_slack_hint_in_settings_names_reactions_write_in_both_languages() {
+    let store = SqliteHubStore::open_in_memory().expect("store");
+    let mut hub = HubController::boot(HubConfig::default(), Box::new(store)).expect("boot");
+    hub.select_onboarding_provider(crate::controller::OnboardingProviderKind::Slack);
+
+    for language in [InterfaceLanguage::German, InterfaceLanguage::English] {
+        hub.set_interface_language(language).expect("language");
+        let hint = hub.settings_onboarding_form().security_hint;
+        assert!(hint.contains("users:read, reactions:write."), "{hint}");
+    }
+}
+
+const CHAT_THREAD: &str = include_str!("../../ui_calendar/chat_thread.rs");
+
+#[test]
+fn the_stream_shows_a_known_emoji_as_its_glyph_and_a_custom_one_by_name() {
+    let (base, slack) = mock_slack(r#"{"ok":true}"#, Duration::ZERO);
+    slack.lock().expect("slack").seeded = r#"[{"name":"tada","users":["UADA"],"count":1},{"name":"party-parrot","users":["UADA"],"count":1}]"#;
+    let hub = open_slack(&base);
+
+    let shown: Vec<String> = reaction_keys(&hub)
+        .iter()
+        .map(|key| crate::controller::format_reaction_emoji(key))
+        .collect();
+
+    assert_eq!(shown, ["🎉", ":party-parrot:"]);
+    let stream: String = CHAT_THREAD.split_whitespace().collect();
+    assert!(stream.contains("letemoji=format_reaction_emoji(key);"));
+}

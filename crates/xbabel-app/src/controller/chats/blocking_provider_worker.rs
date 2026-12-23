@@ -8,7 +8,8 @@ use std::collections::{HashMap, VecDeque};
 use std::sync::{Arc, Condvar, Mutex, MutexGuard};
 use xbabel_core::{
     AccountId, ChatAction, ChatActionOutcome, ChatActionTicket, ChatLine, ChatProvider,
-    ConversationSummary, FinishedChatAction, ProviderError, ResultWaker, SessionHealth,
+    ConversationSummary, FinishedChatAction, MessageActionSupport, ProviderError, ResultWaker,
+    SessionHealth,
 };
 
 /// A blocking **Provider** that may move to its own OS worker.
@@ -143,6 +144,8 @@ impl BlockingProviderReads {
 /// The wrapper the **Hub** holds in place of a blocking **Provider**.
 pub(crate) struct BlockingProviderWorker {
     account_id: AccountId,
+    /// Asked before the **Provider** moves to its worker.
+    message_actions: MessageActionSupport,
     shared: Arc<Shared>,
     /// Refreshes the list on workers of its own, so the list never holds up this queue.
     inbox: Option<BlockingProvider>,
@@ -152,6 +155,7 @@ impl BlockingProviderWorker {
     /// Moves `provider` onto its own OS worker.
     pub(crate) fn start(provider: BlockingProvider) -> Self {
         let account_id = provider.account_id().clone();
+        let message_actions = provider.message_action_support();
         let inbox = provider.detached_inbox();
         let shared = Arc::new(Shared {
             queue: Mutex::new(Queue::default()),
@@ -171,6 +175,7 @@ impl BlockingProviderWorker {
         }
         Self {
             account_id,
+            message_actions,
             shared,
             inbox,
         }
@@ -426,6 +431,10 @@ impl ChatProvider for BlockingProviderWorker {
         &self,
     ) -> Option<(String, Result<Vec<ChatLine>, ProviderError>)> {
         self.shared.last().latest_finished.pop_front()
+    }
+
+    fn message_action_support(&self) -> MessageActionSupport {
+        self.message_actions
     }
 
     fn begin_chat_action(&mut self, action: ChatAction) -> Option<ChatActionTicket> {

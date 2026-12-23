@@ -3,6 +3,7 @@
 mod inbox_enrichment;
 mod latest_page;
 mod markup;
+mod reactions;
 
 use base64::Engine as _;
 use base64::engine::general_purpose::URL_SAFE_NO_PAD;
@@ -16,7 +17,7 @@ use std::time::Duration;
 use url::Url;
 use xbabel_core::{
     AccountId, ChatLine, ChatProvider, ContextKind, ConversationKind, ConversationSummary,
-    ProviderError, SessionHealth,
+    MessageActionSupport, ProviderError, SessionHealth,
 };
 
 /// Stable latest-line placeholder for a Slack file without text. The Hub localises it.
@@ -27,7 +28,7 @@ pub const SLACK_USER_SCOPES: &str = concat!(
     "groups:read,groups:history,groups:write,",
     "im:read,im:history,im:write,",
     "mpim:read,mpim:history,mpim:write,",
-    "chat:write,users:read"
+    "chat:write,users:read,reactions:write"
 );
 
 /// OAuth v2 PKCE session for Slack Desktop loopback (ADR-0011).
@@ -869,6 +870,8 @@ impl ChatProvider for SlackHttpChatProvider {
             username: Option<String>,
             #[serde(default)]
             files: Vec<serde_json::Value>,
+            #[serde(default)]
+            reactions: Vec<reactions::WireReaction>,
         }
         let hist: HistResp = self.get_json(
             "conversations.history",
@@ -932,7 +935,11 @@ impl ChatProvider for SlackHttpChatProvider {
                     id: m.ts,
                     body: split.text,
                     links,
-                    parts: split.code_blocks,
+                    parts: {
+                        let mut parts = split.code_blocks;
+                        parts.extend(reactions::reaction_parts(m.reactions));
+                        parts
+                    },
                     edited: false,
                     deleted: false,
                     from_self,
@@ -972,6 +979,22 @@ impl ChatProvider for SlackHttpChatProvider {
             ));
         }
         Ok(())
+    }
+
+    fn message_action_support(&self) -> MessageActionSupport {
+        MessageActionSupport {
+            react: true,
+            ..MessageActionSupport::default()
+        }
+    }
+
+    fn add_reaction(
+        &mut self,
+        conversation_id: &str,
+        message_id: &str,
+        reaction: &str,
+    ) -> Result<(), ProviderError> {
+        self.post_reaction(conversation_id, message_id, reaction)
     }
 
     fn begin_background_inbox_refresh(&self) -> bool {

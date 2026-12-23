@@ -22,7 +22,8 @@ pub use browser::{
     stage_profile_dir_for_partition, stage_talk_partition_from_base_url,
 };
 pub use chat_action::{
-    ChatAction, ChatActionOutcome, ChatActionTicket, FinishedChatAction, ResultWaker,
+    ChatAction, ChatActionOutcome, ChatActionTicket, FinishedChatAction, MessageActionSupport,
+    ResultWaker,
 };
 pub use contracts::{
     AddressBookProvider, AddressBookWrite, ArchiveWalk, ArchiveWalkReach,

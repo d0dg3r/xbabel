@@ -14,9 +14,9 @@ use serde_json::{Value, json};
 use session::{Method, Request};
 use xbabel_core::{
     AccountId, ChannelSummary, ChatAction, ChatActionTicket, ChatLine, ChatProvider, ContextKind,
-    ConversationKind, ConversationSummary, DirectoryPerson, FinishedChatAction, Participant,
-    PresenceStatus, ProviderError, ProviderErrorKind, ReadReceipt, ScheduledMessage, SessionHealth,
-    TypingHint,
+    ConversationKind, ConversationSummary, DirectoryPerson, FinishedChatAction,
+    MessageActionSupport, Participant, PresenceStatus, ProviderError, ProviderErrorKind,
+    ReadReceipt, ScheduledMessage, SessionHealth, TypingHint,
 };
 
 use crate::org_chat::{chat_line_from_message, run_on_runtime};
@@ -969,6 +969,10 @@ impl ChatProvider for TeamsPersonalLibraryChat {
             ));
         }
         Ok(())
+    }
+
+    fn message_action_support(&self) -> MessageActionSupport {
+        MessageActionSupport::ALL
     }
 
     fn begin_chat_action(&mut self, action: ChatAction) -> Option<ChatActionTicket> {

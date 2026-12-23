@@ -20,8 +20,8 @@ use session::{ApiResponse, Method, Request, SPACES, Scope};
 use xbabel_core::{
     AccountId, ChannelSummary, ChatAction, ChatActionOutcome, ChatActionTicket, ChatLine,
     ChatProvider, ContextKind, ConversationKind, ConversationSummary, DirectoryPerson,
-    FinishedChatAction, MessagePart, Participant, ProviderError, ReadReceipt, ScheduledMessage,
-    SessionHealth, TypingHint, split_message_code_blocks,
+    FinishedChatAction, MessageActionSupport, MessagePart, Participant, ProviderError, ReadReceipt,
+    ScheduledMessage, SessionHealth, TypingHint, split_message_code_blocks,
 };
 
 mod message_text;
@@ -687,6 +687,10 @@ impl ChatProvider for TeamsOrgLibraryChat {
         let mut lines = older.clone();
         lines.extend(latest);
         Ok(lines)
+    }
+
+    fn message_action_support(&self) -> MessageActionSupport {
+        MessageActionSupport::ALL
     }
 
     fn begin_chat_action(&mut self, action: ChatAction) -> Option<ChatActionTicket> {

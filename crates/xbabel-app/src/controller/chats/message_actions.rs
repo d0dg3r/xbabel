@@ -2,8 +2,9 @@
 //! reply, edit, delete with undo, reactions, and older messages (chat-actions-in-the-hub).
 
 use super::*;
+use xbabel_core::MessageActionSupport;
 
-/// The Teams reaction keys the **Hub** offers, with the glyph it draws.
+/// The reaction keys the **Hub** offers, with the glyph it draws.
 pub const OFFERED_REACTIONS: [(&str, &str); 3] = [("like", "👍"), ("heart", "❤️"), ("laugh", "😂")];
 
 /// How many characters of a message a reply quotes.
@@ -21,7 +22,7 @@ pub enum MessageActionKind {
     Reply,
     Edit,
     Delete,
-    /// A Teams reaction key from `OFFERED_REACTIONS`.
+    /// A reaction key from `OFFERED_REACTIONS`.
     React(&'static str),
 }
 
@@ -104,18 +105,16 @@ impl HubController {
             .find(|line| line.id == message_id)
     }
 
-    /// Whether the open target's **Account** is a Teams one, whose **Provider** has these actions.
-    fn open_target_is_teams(&self, target_id: &str) -> bool {
+    /// What the **Provider** of the open target offers on a message.
+    fn open_message_action_support(&self, target_id: &str) -> MessageActionSupport {
         let Ok(account_id) = self.open_target_account_id(target_id) else {
-            return false;
+            return MessageActionSupport::default();
         };
-        self.config.accounts.iter().any(|account| {
-            account.id == account_id
-                && matches!(
-                    account.provider,
-                    ProviderKind::TeamsOrg | ProviderKind::TeamsPersonal
-                )
-        })
+        self.chat_providers
+            .iter()
+            .find(|provider| provider.account_id() == &account_id)
+            .map(|provider| provider.message_action_support())
+            .unwrap_or_default()
     }
 
     fn english(&self) -> bool {
@@ -151,28 +150,43 @@ impl HubController {
         let Some(line) = self.open_line(message_id) else {
             return Vec::new();
         };
-        if line.deleted || !self.open_target_is_teams(&conversation_id) {
+        if line.deleted {
             return Vec::new();
         }
+        let support = self.open_message_action_support(&conversation_id);
         let english = self.english();
-        let mut actions = vec![MessageAction {
-            kind: MessageActionKind::Reply,
-            label: if english { "Reply" } else { "Antworten" }.into(),
-        }];
-        if line.from_self {
-            actions.push(MessageAction {
-                kind: MessageActionKind::Edit,
-                label: if english { "Edit" } else { "Bearbeiten" }.into(),
-            });
-            actions.push(MessageAction {
-                kind: MessageActionKind::Delete,
-                label: if english { "Delete" } else { "Löschen" }.into(),
-            });
+        // The one place that decides what a message offers.
+        let mut actions = Vec::new();
+        let mut offer = |offered: bool, kind, english_label: &str, german_label: &str| {
+            if offered {
+                let label = if english { english_label } else { german_label };
+                actions.push(MessageAction {
+                    kind,
+                    label: label.into(),
+                });
+            }
+        };
+        offer(
+            support.reply,
+            MessageActionKind::Reply,
+            "Reply",
+            "Antworten",
+        );
+        offer(
+            support.edit && line.from_self,
+            MessageActionKind::Edit,
+            "Edit",
+            "Bearbeiten",
+        );
+        offer(
+            support.delete && line.from_self,
+            MessageActionKind::Delete,
+            "Delete",
+            "Löschen",
+        );
+        for (key, glyph) in OFFERED_REACTIONS {
+            offer(support.react, MessageActionKind::React(key), glyph, glyph);
         }
-        actions.extend(OFFERED_REACTIONS.iter().map(|(key, glyph)| MessageAction {
-            kind: MessageActionKind::React(key),
-            label: (*glyph).into(),
-        }));
         actions
     }
 
@@ -457,10 +471,11 @@ impl HubController {
         self.chat_error = Some(self.settings_shown_message(&err.message));
     }
 
-    /// «Ältere Nachrichten laden» on a Teams stream; `None` elsewhere.
+    /// «Ältere Nachrichten laden» where the **Provider** offers it; `None` elsewhere.
     pub fn older_messages_label(&self) -> Option<&'static str> {
         let conversation_id = self.open_conversation_id()?;
-        self.open_target_is_teams(&conversation_id).then(|| {
+        let support = self.open_message_action_support(&conversation_id);
+        support.older_messages.then(|| {
             if self.english() {
                 "Load older messages"
             } else {
