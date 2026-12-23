@@ -266,6 +266,17 @@ impl HubController {
         self.connect_phrase("Slack-Benutzer-OAuth-Token", "Slack user OAuth token")
     }
 
+    pub fn settings_slack_reauthentication_label(&self) -> &'static str {
+        self.connect_phrase("Slack User OAuth Token", "Slack User OAuth Token")
+    }
+
+    pub fn settings_reauthentication_failed(&self) -> &'static str {
+        self.connect_phrase(
+            "Erneut anmelden ist fehlgeschlagen. Das gespeicherte Geheimnis bleibt unverändert.",
+            "Signing in again failed. The stored secret is unchanged.",
+        )
+    }
+
     pub fn settings_talk_secret_label(&self) -> &'static str {
         self.connect_phrase("Nextcloud-App-Passwort", "Nextcloud app password")
     }

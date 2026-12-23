@@ -563,7 +563,7 @@ fn slack_settings_shell_shows_the_token_type_sentence_when_connect_fails() {
     ));
     assert!(calls(
         ACCOUNTS,
-        "self.hub.settings_shown_message(&err.to_string())"
+        "self.hub.settings_reauthentication_failure(&err.to_string())"
     ));
 }
 

@@ -7,6 +7,8 @@ use crate::controller::google_grants::GrantedScopes;
 pub struct SettingsAccountReauthenticationForm {
     pub identity: String,
     pub kind: SettingsAccountReauthenticationKind,
+    /// Name of the secret the shell asks for; `None` when no field is pasted.
+    pub secret_label: Option<String>,
 }
 
 /// How the shell signs an **Account** in again. `Debug` prints the client secret redacted.
@@ -57,7 +59,49 @@ impl HubController {
             },
             None => SettingsAccountReauthenticationKind::Secret,
         };
-        Some(SettingsAccountReauthenticationForm { identity, kind })
+        let secret_label = (kind == SettingsAccountReauthenticationKind::Secret)
+            .then(|| self.reauthentication_secret_label(account_id))
+            .flatten()
+            .map(str::to_string);
+        Some(SettingsAccountReauthenticationForm {
+            identity,
+            kind,
+            secret_label,
+        })
+    }
+
+    /// The secret under the same **Provider** name the connect form uses.
+    fn reauthentication_secret_label(&self, account_id: &AccountId) -> Option<&'static str> {
+        let summary = self
+            .collect_settings_account_summaries()
+            .into_iter()
+            .find(|summary| &summary.account_id == account_id)?;
+        match self.studio_provider_for_summary(&summary) {
+            StudioProvider::AppleIcloud => Some(self.settings_apple_secret_label()),
+            StudioProvider::Nextcloud | StudioProvider::Talk => {
+                Some(self.settings_app_password_label())
+            }
+            StudioProvider::CustomCaldav | StudioProvider::Imap | StudioProvider::CardDav => {
+                Some(self.settings_password_label())
+            }
+            StudioProvider::Sip => Some(self.settings_sip_secret_label()),
+            StudioProvider::Matrix => Some(self.settings_matrix_password_label()),
+            StudioProvider::Slack => Some(self.settings_slack_reauthentication_label()),
+            StudioProvider::Google
+            | StudioProvider::TeamsOrg
+            | StudioProvider::TeamsPersonal
+            | StudioProvider::Ics
+            | StudioProvider::Plugin => None,
+        }
+    }
+
+    /// One catalog sentence for a failed «Erneut anmelden». The raw text goes to the log.
+    pub(crate) fn settings_reauthentication_failure(&self, raw: &str) -> String {
+        if let Some(sentence) = self.catalog_shown_message(raw) {
+            return sentence;
+        }
+        crate::controller::chats::write_error_log_line(format!("xbabel-reauth-error {raw}"));
+        self.settings_reauthentication_failed().to_string()
     }
 
     /// Replace the keyring secret or OAuth grant for an existing **Account** id.

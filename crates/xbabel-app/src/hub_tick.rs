@@ -70,7 +70,7 @@ impl XbabelHubView {
         if let Some(result) = self.hub.take_slack_reauthentication() {
             if let Err(err) = result {
                 self.onboarding_status = Some(onboarding_notice(
-                    self.hub.settings_shown_message(&err.to_string()),
+                    self.hub.settings_reauthentication_failure(&err.to_string()),
                     true,
                 ));
             }

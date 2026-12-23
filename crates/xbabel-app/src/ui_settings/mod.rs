@@ -1,3 +1,4 @@
+mod account_reauthentication;
 mod accounts;
 mod backup;
 mod connect_inputs;
