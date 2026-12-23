@@ -79,7 +79,7 @@ pub async fn resolve(session: &Session) -> PresenceEndpoint {
 async fn discover(session: &Session) -> Option<PresenceEndpoint> {
     let scope = Scope::new("https://api.spaces.skype.com", "authorization.readwrite");
     let answer = session
-        .run_with_token(App::Teams, &scope, DISCOVER_BODY, &json!({}), false)
+        .run_with_token(App::Teams, &scope, DISCOVER_BODY, &json!({}), false, false)
         .await
         .ok()?;
     endpoint_from_answer(&answer)

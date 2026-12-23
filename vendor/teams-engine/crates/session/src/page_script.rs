@@ -12,7 +12,6 @@ use crate::request::Outcome;
 use crate::scope::Scope;
 use crate::session::{FETCH_SCRIPT, NOT_GRANTED_PREFIX, Session};
 
-const LOADING_DOCUMENT_DENIAL: &str = "Access is denied for this document";
 const LOADING_DOCUMENT_WAIT: Duration = Duration::from_secs(1);
 const TOKEN_MARKER: &str = "if (!token) return {noToken: true, refreshError, page};";
 const ACQUIRE_CALL: &str = "const {token, refreshError} = await acquire(resource, scope);";
@@ -31,7 +30,7 @@ impl Session {
         self.ensure_live()?;
         let body = format!("return await {PERSONAL_SIGN_IN_EXPRESSION};");
         let value = self
-            .run_page_script(App::Personal, &body, &json!({}))
+            .run_page_script(App::Personal, &body, &json!({}), false)
             .await?;
         Ok(parse_personal_sign_in(&value))
     }
@@ -55,6 +54,7 @@ impl Session {
         body: &str,
         args: &Value,
         force_refresh: bool,
+        has_write: bool,
     ) -> Result<Value> {
         let marker_at = FETCH_SCRIPT
             .find(TOKEN_MARKER)
@@ -76,10 +76,14 @@ impl Session {
         );
         let expression = format!("({script})({payload})");
         // Right after launch the app tab can still hold a document without storage access; it settles within a second.
-        let outcome = match self.evaluate_in(app, &expression).await {
-            Err(Error::Cdp(text)) if text.contains(LOADING_DOCUMENT_DENIAL) => {
+        let outcome = match self
+            .evaluate_in_allowing(app, &expression, Duration::ZERO, has_write)
+            .await
+        {
+            Err(error) if error.is_loading_document_denial() => {
                 tokio::time::sleep(LOADING_DOCUMENT_WAIT).await;
-                self.evaluate_in(app, &expression).await
+                self.evaluate_in_allowing(app, &expression, Duration::ZERO, has_write)
+                    .await
             }
             outcome => outcome,
         }?
@@ -112,23 +116,44 @@ impl Session {
     /// Runs `body` inside the app tab directly on `args`, with no acquire-token gate first.
     /// For the personal path, where chatsvc/CSA calls carry only page cookies (ADR 0027): no
     /// Graph scope, no consumer bearer, nothing held in Rust.
-    pub async fn run_page_script(&self, app: App, body: &str, args: &Value) -> Result<Value> {
+    pub async fn run_page_script(
+        &self,
+        app: App,
+        body: &str,
+        args: &Value,
+        has_write: bool,
+    ) -> Result<Value> {
         self.ensure_live()?;
         let script = format!("(async () => {{\nconst args = {args};\n{body}\n}})");
         let expression = format!("({script})()");
-        self.evaluate_in(app, &expression)
-            .await?
-            .ok_or(Error::NoAppTab)
+        // Same cold-start race as `run_with_token`: the app tab can still hold a document
+        // without storage access for about a second after launch.
+        let outcome = match self
+            .evaluate_in_allowing(app, &expression, Duration::ZERO, has_write)
+            .await
+        {
+            Err(error) if error.is_loading_document_denial() => {
+                tokio::time::sleep(LOADING_DOCUMENT_WAIT).await;
+                self.evaluate_in_allowing(app, &expression, Duration::ZERO, has_write)
+                    .await
+            }
+            outcome => outcome,
+        }?;
+        outcome.ok_or(Error::NoAppTab)
     }
 }
 
 #[cfg(test)]
 mod tests {
     use std::sync::Arc;
+    use std::sync::atomic::{AtomicUsize, Ordering};
 
     use super::*;
+    use crate::error::LOADING_DOCUMENT_DENIAL;
+    use crate::events::TabChannel;
     use crate::session::SessionConfig;
     use crate::test_tab::ScriptedTab;
+    use crate::transport::{BoxFuture, Diagnosis, OpenedTab, Transport};
 
     struct MissingAfterRevoke {
         entered: Arc<tokio::sync::Notify>,
@@ -185,7 +210,11 @@ mod tests {
         .unwrap();
         let pending = {
             let session = session.clone();
-            tokio::spawn(async move { session.run_page_script(App::Teams, "", &json!({})).await })
+            tokio::spawn(async move {
+                session
+                    .run_page_script(App::Teams, "", &json!({}), false)
+                    .await
+            })
         };
         entered.notified().await;
         session.revoke();
@@ -205,7 +234,11 @@ mod tests {
             .unwrap();
         let first = {
             let session = session.clone();
-            tokio::spawn(async move { session.run_page_script(App::Teams, "", &json!({})).await })
+            tokio::spawn(async move {
+                session
+                    .run_page_script(App::Teams, "", &json!({}), false)
+                    .await
+            })
         };
         let started = tokio::time::Instant::now();
         while tab.expressions().is_empty() {
@@ -217,7 +250,11 @@ mod tests {
         }
         let second = {
             let session = session.clone();
-            tokio::spawn(async move { session.run_page_script(App::Teams, "", &json!({})).await })
+            tokio::spawn(async move {
+                session
+                    .run_page_script(App::Teams, "", &json!({}), false)
+                    .await
+            })
         };
         tokio::time::sleep(Duration::from_millis(20)).await;
         session.revoke();
@@ -238,5 +275,123 @@ mod tests {
         assert!(script.starts_with("(async ({"));
         assert!(script.ends_with("return acquire;})"));
         assert!(!script.contains("const run = "));
+    }
+
+    struct FailFirstEvaluate {
+        calls: Arc<AtomicUsize>,
+        first: String,
+    }
+
+    impl Transport for FailFirstEvaluate {
+        fn check(&self) -> BoxFuture<'_, Result<()>> {
+            Box::pin(async { Ok(()) })
+        }
+
+        fn open(&self, app: App, _with_events: bool) -> BoxFuture<'_, Result<Option<OpenedTab>>> {
+            let calls = self.calls.clone();
+            let first = self.first.clone();
+            Box::pin(async move {
+                if app != App::Teams {
+                    return Ok(None);
+                }
+                let TabChannel {
+                    control,
+                    mut commands,
+                    ..
+                } = TabChannel::new(false);
+                tokio::spawn(async move {
+                    while let Some(mut command) = commands.recv().await {
+                        if !command.begin_dispatch() {
+                            continue;
+                        }
+                        if command.method != "Runtime.evaluate" {
+                            command.respond(Ok(json!({})));
+                            continue;
+                        }
+                        if calls.fetch_add(1, Ordering::SeqCst) == 0 {
+                            command.respond(Err(Error::Cdp(first.clone())));
+                            continue;
+                        }
+                        command.respond(Ok(json!({"result": {"value": {"ok": true}}})));
+                    }
+                });
+                Ok(Some((control, None)))
+            })
+        }
+
+        fn wake(&self, _app: App) -> BoxFuture<'_, Result<()>> {
+            Box::pin(async { Ok(()) })
+        }
+
+        fn diagnose(&self, _apps: &'static [App]) -> BoxFuture<'_, Result<Diagnosis>> {
+            Box::pin(async { Ok(Diagnosis::default()) })
+        }
+    }
+
+    #[tokio::test]
+    async fn a_write_retries_a_cold_document_denial() {
+        let calls = Arc::new(AtomicUsize::new(0));
+        let session = Session::with_transport(
+            Arc::new(FailFirstEvaluate {
+                calls: calls.clone(),
+                first: LOADING_DOCUMENT_DENIAL.to_owned(),
+            }),
+            SessionConfig::default(),
+        )
+        .await
+        .unwrap();
+        let outcome = session
+            .run_page_script(App::Teams, "", &json!({}), true)
+            .await;
+        assert!(outcome.is_ok(), "{outcome:?}");
+        assert_eq!(calls.load(Ordering::SeqCst), 2);
+    }
+
+    #[tokio::test]
+    async fn a_token_write_retries_a_cold_document_denial() {
+        let calls = Arc::new(AtomicUsize::new(0));
+        let session = Session::with_transport(
+            Arc::new(FailFirstEvaluate {
+                calls: calls.clone(),
+                first: LOADING_DOCUMENT_DENIAL.to_owned(),
+            }),
+            SessionConfig::default(),
+        )
+        .await
+        .unwrap();
+        let outcome = session
+            .run_with_token(
+                App::Teams,
+                &Scope::graph("User.Read"),
+                "",
+                &json!({}),
+                false,
+                true,
+            )
+            .await;
+        assert!(outcome.is_ok(), "{outcome:?}");
+        assert_eq!(calls.load(Ordering::SeqCst), 2);
+    }
+
+    #[tokio::test]
+    async fn a_write_does_not_retry_an_ambiguous_page_error() {
+        let calls = Arc::new(AtomicUsize::new(0));
+        let session = Session::with_transport(
+            Arc::new(FailFirstEvaluate {
+                calls: calls.clone(),
+                first: "websocket closed".into(),
+            }),
+            SessionConfig::default(),
+        )
+        .await
+        .unwrap();
+        let outcome = session
+            .run_page_script(App::Teams, "", &json!({}), true)
+            .await;
+        assert!(
+            matches!(outcome, Err(Error::WriteInterrupted(_))),
+            "{outcome:?}"
+        );
+        assert_eq!(calls.load(Ordering::SeqCst), 1);
     }
 }

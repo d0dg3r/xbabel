@@ -106,6 +106,7 @@ impl PersonalPageReads for SessionPageReads {
                     session::App::Personal,
                     PERSONAL_CALLING_TROUTER_JS,
                     &serde_json::json!({}),
+                    true,
                 )
                 .await;
             let value = session
@@ -113,6 +114,7 @@ impl PersonalPageReads for SessionPageReads {
                     session::App::Personal,
                     PERSONAL_CALLING_PROGRESS_JS,
                     &serde_json::json!({}),
+                    false,
                 )
                 .await
                 .map_err(|error| ProviderError::new(error.to_string()))?;
@@ -132,6 +134,7 @@ impl PersonalPageReads for SessionPageReads {
                     session::App::Personal,
                     PERSONAL_CALL_CONTROLS_JS,
                     &serde_json::json!({}),
+                    false,
                 )
                 .await
                 .map_err(|error| ProviderError::new(error.to_string()))?;

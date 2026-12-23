@@ -66,7 +66,14 @@ pub(super) async fn resolve(session: &Session, config: &RealtimeConfig) -> (Stri
 
 async fn discover(session: &Session) -> Option<String> {
     let answer = session
-        .run_with_token(App::Teams, &authz_scope(), DISCOVER_BODY, &json!({}), false)
+        .run_with_token(
+            App::Teams,
+            &authz_scope(),
+            DISCOVER_BODY,
+            &json!({}),
+            false,
+            false,
+        )
         .await
         .ok()?;
     host_from_answer(&answer)

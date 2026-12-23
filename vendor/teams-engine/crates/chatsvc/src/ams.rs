@@ -113,6 +113,7 @@ impl Ams {
                 UPLOAD_BODY,
                 &arguments,
                 false,
+                true,
             )
             .await?;
         let answer = skype_fetch_answer(answer);
@@ -144,6 +145,7 @@ impl Ams {
                 &scope,
                 DOWNLOAD_BODY,
                 &json!({ "url": url.as_str() }),
+                false,
                 false,
             )
             .await?;

@@ -783,6 +783,7 @@ impl PersonalPageExchange for SessionPageExchange {
                     session::App::Personal,
                     PERSONAL_ACCEPT_RINGING_JS,
                     &serde_json::json!({ "label": label }),
+                    true,
                 )
                 .await
                 .map_err(|error| ProviderError::new(error.to_string()))?;
@@ -811,7 +812,7 @@ impl PersonalPageExchange for SessionPageExchange {
         });
         crate::org_chat::run_on_runtime(&self.runtime, move || async move {
             let value = session
-                .run_page_script(session::App::Personal, PERSONAL_PLACE_CALL_JS, &args)
+                .run_page_script(session::App::Personal, PERSONAL_PLACE_CALL_JS, &args, true)
                 .await
                 .map_err(|error| ProviderError::new(error.to_string()))?;
             if value.get("placed").and_then(serde_json::Value::as_bool) == Some(true) {
@@ -862,6 +863,7 @@ impl PersonalPageExchange for SessionPageExchange {
                     session::App::Personal,
                     PERSONAL_PRESS_CALL_CONTROL_JS,
                     &serde_json::json!({ "label": label }),
+                    true,
                 )
                 .await
                 .map_err(|error| ProviderError::new(error.to_string()))?;
@@ -1086,6 +1088,7 @@ pub async fn start_personal_calling_trouter(
             session::App::Personal,
             PERSONAL_CALLING_TROUTER_JS,
             &serde_json::json!({}),
+            true,
         )
         .await
         .map(|_| ())
@@ -1133,6 +1136,7 @@ async fn park_once(session: &session::Session) -> Result<bool, ProviderError> {
             session::App::Personal,
             PERSONAL_PARK_PAGE_JS,
             &serde_json::json!({}),
+            true,
         )
         .await
         .map_err(|error| ProviderError::new(error.to_string()))?;

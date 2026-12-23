@@ -40,6 +40,7 @@ pub(super) async fn press_page_mic(
             session::App::Personal,
             PERSONAL_PRESS_MIC_JS,
             &serde_json::json!({ "press": press, "shown": shown }),
+            true,
         )
         .await
         .map_err(|error| ProviderError::new(error.to_string()))?;

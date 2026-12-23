@@ -185,6 +185,7 @@ impl Runner {
                 &self.script.ensure_body(),
                 &args,
                 self.force_refresh,
+                true,
             )
             .await;
         if outcome.is_ok() {
