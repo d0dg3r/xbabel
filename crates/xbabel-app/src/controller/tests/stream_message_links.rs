@@ -5,14 +5,14 @@ use super::*;
 use gpui::TestAppContext;
 use xbabel_core::{InterfaceLanguage, RecordingUrlOpener};
 
-const DIRECT: &str = "19:ada@unq.gbl.spaces";
-const GROUP: &str = "19:ops@thread.v2";
-const CHANNEL: &str = "19:eng@thread.tacv2";
+pub(super) const DIRECT: &str = "19:ada@unq.gbl.spaces";
+pub(super) const GROUP: &str = "19:ops@thread.v2";
+pub(super) const CHANNEL: &str = "19:eng@thread.tacv2";
 
 /// Both Teams **Account**s list the same three rows, each with messages 0 to 59, of
 /// which 5 is deleted; the Direct of
 /// `open_on` is open.
-fn hub_on(open_on: &str, health: SessionHealth) -> HubController {
+pub(super) fn hub_on(open_on: &str, health: SessionHealth) -> HubController {
     let store = SqliteHubStore::open_in_memory().expect("store");
     let mut hub = HubController::boot(dual_teams_hub_config(), Box::new(store)).expect("boot");
     hub.set_interface_language(InterfaceLanguage::English)

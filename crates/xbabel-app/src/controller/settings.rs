@@ -922,11 +922,9 @@ impl HubController {
         {
             self.call.call_video_account = None;
         }
-        if self.open_thread.as_ref().is_some_and(|thread| {
-            self.cached_conversations
-                .iter()
-                .all(|chat| chat.id != thread.conversation_id)
-        }) {
+        if self.selected_conversation_account.as_ref() == Some(account_id) {
+            self.selected_conversation_account = None;
+            self.selected_conversation_id = None;
             self.open_thread = None;
         }
         self.refresh_from_store()?;

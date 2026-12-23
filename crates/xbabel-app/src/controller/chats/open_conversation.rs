@@ -111,6 +111,7 @@ impl HubController {
         let drafts = self.list_drafts_for_active_context().ok()?;
         drafts.into_iter().find_map(|draft| {
             if draft.kind == xbabel_core::DraftProposalKind::ChatReply
+                && self.is_open_on(&draft.account_id, &open.conversation_id)
                 && draft.conversation_id.as_deref() == Some(open.conversation_id.as_str())
             {
                 Some(InlineConversationDraft {
@@ -978,14 +979,17 @@ impl HubController {
         account_id: Option<AccountId>,
         conversation_id: &str,
     ) -> Result<(), ProviderError> {
-        self.selected_conversation_account = account_id;
+        let named = account_id.clone();
+        let open_account = std::mem::replace(&mut self.selected_conversation_account, account_id);
         self.selected_conversation_id = Some(conversation_id.to_string());
-        match self.open_conversation_unread(conversation_id) {
+        match self.open_conversation_unread(named.as_ref(), conversation_id) {
             Ok(mark_error) => {
                 self.chat_error = mark_error;
                 Ok(())
             }
             Err(err) => {
+                // The row that is still open keeps its own Account.
+                self.selected_conversation_account = open_account;
                 self.chat_error = Some(err.message.clone());
                 Err(err)
             }
@@ -1013,9 +1017,13 @@ impl HubController {
 
     fn open_conversation_unread(
         &mut self,
+        named: Option<&AccountId>,
         conversation_id: &str,
     ) -> Result<Option<String>, ProviderError> {
-        let Some(chat) = self.conversation_for(conversation_id).cloned() else {
+        let listed = self
+            .conversation_for(conversation_id)
+            .filter(|chat| named.is_none_or(|account| account == &chat.account_id));
+        let Some(chat) = listed.cloned() else {
             return Err(ProviderError::new(self.settings_conversation_missing()));
         };
         if chat.account_id == jitsi_hub_account_id() {

@@ -35,6 +35,12 @@ struct PendingSend {
     echoed: bool,
 }
 
+impl PendingSend {
+    fn goes_to(&self, account_id: &AccountId, conversation_id: &str) -> bool {
+        &self.account_id == account_id && self.conversation_id == conversation_id
+    }
+}
+
 /// The message a reply quotes.
 #[derive(Debug, Clone)]
 struct QuotedMessage {
@@ -127,7 +133,7 @@ impl HubController {
             mark: PendingMark::Sending,
             echoed: false,
         });
-        self.start_next_send(target_id);
+        self.start_next_send(account_id, target_id);
     }
 
     fn begin_send_action(
@@ -181,17 +187,10 @@ impl HubController {
             sender_name: None,
             sent_epoch_secs: None,
         };
-        if let Some(thread) = self.open_thread.as_mut()
-            && thread.conversation_id == target_id
-        {
-            thread.lines.push(line.clone());
+        if let Some(lines) = self.open_lines_on(account_id, target_id) {
+            lines.push(line.clone());
         }
-        upsert_chat_line(
-            self.live_conversation_lines
-                .entry(target_id.to_string())
-                .or_default(),
-            line,
-        );
+        upsert_chat_line(self.live_lines_mut(account_id, target_id), line);
     }
 
     /// Every tick: apply each finished send. `true` when a line of the **Hub** changed.
@@ -249,7 +248,7 @@ impl HubController {
         match action.result {
             Ok(ChatActionOutcome::Sent { message_id }) => {
                 let send = self.pending_sends.sends.remove(at);
-                self.confirm_local_line(&conversation_id, &send.local_id, &message_id);
+                self.confirm_local_line(account_id, &conversation_id, &send.local_id, &message_id);
                 // The **Provider**'s copy of a reply carries the quote; load it.
                 if send.reply_to.is_some() {
                     self.await_provider_change(account_id, &conversation_id, message_id);
@@ -267,7 +266,7 @@ impl HubController {
                 send.mark = PendingMark::NotSent;
             }
         }
-        self.start_next_send(&conversation_id);
+        self.start_next_send(account_id, &conversation_id);
         true
     }
 
@@ -288,29 +287,29 @@ impl HubController {
             .retain(|send| &send.account_id != account_id);
     }
 
-    /// Start the oldest waiting send of `conversation_id` once none of it runs.
-    fn start_next_send(&mut self, conversation_id: &str) {
+    /// Start the oldest waiting send of `account_id` to `conversation_id` once none of it runs.
+    fn start_next_send(&mut self, account_id: &AccountId, conversation_id: &str) {
         loop {
             let sends = &self.pending_sends.sends;
             let Some(at) = sends.iter().position(|send| {
-                send.conversation_id == conversation_id
+                send.goes_to(account_id, conversation_id)
                     && send.ticket.is_none()
                     && send.mark == PendingMark::Sending
             }) else {
                 return;
             };
             let next = &sends[at];
-            let (account_id, text) = (next.account_id.clone(), next.text.clone());
+            let text = next.text.clone();
             // Without a **Provider** nothing waits its turn: no send of the **Account** starts.
-            if !self.has_chat_provider(&account_id) {
-                self.fail_waiting_sends(&account_id);
+            if !self.has_chat_provider(account_id) {
+                self.fail_waiting_sends(account_id);
                 continue;
             }
-            if sends_in_flight(&self.pending_sends.sends, conversation_id) {
+            if sends_in_flight(&self.pending_sends.sends, account_id, conversation_id) {
                 return;
             }
             let reply_to = next.reply_to.clone();
-            let ticket = self.begin_send_action(&account_id, conversation_id, &text, reply_to);
+            let ticket = self.begin_send_action(account_id, conversation_id, &text, reply_to);
             let next = &mut self.pending_sends.sends[at];
             match ticket {
                 Some(ticket) => next.ticket = Some(ticket),
@@ -321,24 +320,25 @@ impl HubController {
 
     /// The line `local_id` now carries the server id. Where the live copy already holds that
     /// id, the local line goes, so the message shows once.
-    fn confirm_local_line(&mut self, conversation_id: &str, local_id: &str, message_id: &str) {
-        let live = self
-            .live_conversation_lines
-            .entry(conversation_id.to_string())
-            .or_default();
+    fn confirm_local_line(
+        &mut self,
+        account_id: &AccountId,
+        conversation_id: &str,
+        local_id: &str,
+        message_id: &str,
+    ) {
+        let live = self.live_lines_mut(account_id, conversation_id);
         confirm_line(live, local_id, message_id);
-        if let Some(thread) = self.open_thread.as_mut()
-            && thread.conversation_id == conversation_id
-        {
-            confirm_line(&mut thread.lines, local_id, message_id);
+        if let Some(lines) = self.open_lines_on(account_id, conversation_id) {
+            confirm_line(lines, local_id, message_id);
         }
     }
 }
 
-fn sends_in_flight(sends: &[PendingSend], conversation_id: &str) -> bool {
+fn sends_in_flight(sends: &[PendingSend], account_id: &AccountId, conversation_id: &str) -> bool {
     sends
         .iter()
-        .any(|send| send.conversation_id == conversation_id && send.ticket.is_some())
+        .any(|send| send.goes_to(account_id, conversation_id) && send.ticket.is_some())
 }
 
 fn confirm_line(lines: &mut Vec<ChatLine>, local_id: &str, message_id: &str) {
@@ -353,49 +353,54 @@ impl HubController {
     /// A delivered line from the live connection. The user's own line with an id the **Hub**
     /// does not know takes the place of the oldest sending **PendingMessage** with the same
     /// words, so a sent message shows once. `true` when the line is new.
-    pub(super) fn deliver_chat_line(&mut self, conversation_id: &str, line: ChatLine) -> bool {
+    pub(in crate::controller) fn deliver_chat_line(
+        &mut self,
+        account_id: &AccountId,
+        conversation_id: &str,
+        line: ChatLine,
+    ) -> bool {
         let known = self
-            .live_conversation_lines
-            .get(conversation_id)
-            .is_some_and(|lines| lines.iter().any(|existing| existing.id == line.id));
+            .live_lines(account_id, conversation_id)
+            .iter()
+            .any(|existing| existing.id == line.id);
         let local_id = (!known && line.from_self)
-            .then(|| self.take_local_line_for_copy(conversation_id, &line.body))
+            .then(|| self.take_local_line_for_copy(account_id, conversation_id, &line.body))
             .flatten();
-        let live = self
-            .live_conversation_lines
-            .entry(conversation_id.to_string())
-            .or_default();
-        let thread = self
-            .open_thread
-            .as_mut()
-            .filter(|thread| thread.conversation_id == conversation_id);
+        let live = self.live_lines_mut(account_id, conversation_id);
         match local_id {
             Some(local_id) => {
                 replace_line(live, &local_id, line.clone());
-                if let Some(thread) = thread {
-                    replace_line(&mut thread.lines, &local_id, line);
+                if let Some(open) = self.open_lines_on(account_id, conversation_id) {
+                    replace_line(open, &local_id, line);
                 }
                 false
             }
             None => {
                 let is_new = upsert_chat_line(live, line.clone());
-                if let Some(thread) = thread {
-                    upsert_chat_line(&mut thread.lines, line);
+                if let Some(open) = self.open_lines_on(account_id, conversation_id) {
+                    upsert_chat_line(open, line);
                 }
                 is_new
             }
         }
     }
 
-    fn take_local_line_for_copy(&mut self, conversation_id: &str, body: &str) -> Option<String> {
-        let lines = self.live_conversation_lines.get(conversation_id)?;
+    fn take_local_line_for_copy(
+        &mut self,
+        account_id: &AccountId,
+        conversation_id: &str,
+        body: &str,
+    ) -> Option<String> {
+        let lines = self
+            .live_conversation_lines
+            .get(&(account_id.clone(), conversation_id.to_string()))?;
         let same_body = |local_id: &str| {
             lines
                 .iter()
                 .any(|line| line.id == local_id && same_words(&line.body, body))
         };
         let send = self.pending_sends.sends.iter_mut().find(|send| {
-            send.conversation_id == conversation_id
+            send.goes_to(account_id, conversation_id)
                 && send.mark == PendingMark::Sending
                 && !send.echoed
                 && same_body(&send.local_id)
@@ -429,10 +434,10 @@ impl HubController {
         };
         let mut send = self.pending_sends.sends.remove(at);
         send.mark = PendingMark::Sending;
-        let conversation_id = send.conversation_id.clone();
+        let (account_id, conversation_id) = (send.account_id.clone(), send.conversation_id.clone());
         self.pending_sends.sends.push(send);
-        self.move_line_to_end(&conversation_id, line_id);
-        self.start_next_send(&conversation_id);
+        self.move_line_to_end(&account_id, &conversation_id, line_id);
+        self.start_next_send(&account_id, &conversation_id);
         self.remember_open_row_slot();
     }
 
@@ -442,13 +447,10 @@ impl HubController {
             return;
         };
         let send = self.pending_sends.sends.remove(at);
-        if let Some(lines) = self.live_conversation_lines.get_mut(&send.conversation_id) {
+        self.live_lines_mut(&send.account_id, &send.conversation_id)
+            .retain(|line| line.id != line_id);
+        if let Some(lines) = self.open_lines_on(&send.account_id, &send.conversation_id) {
             lines.retain(|line| line.id != line_id);
-        }
-        if let Some(thread) = self.open_thread.as_mut()
-            && thread.conversation_id == send.conversation_id
-        {
-            thread.lines.retain(|line| line.id != line_id);
         }
         self.remember_open_row_slot();
     }
@@ -458,6 +460,14 @@ impl HubController {
         self.not_sent_at(line_id).is_some()
     }
 
+    #[cfg(test)]
+    pub(in crate::controller) fn send_has_started(&self, line_id: &str) -> bool {
+        self.pending_sends
+            .sends
+            .iter()
+            .any(|send| send.local_id == line_id && send.ticket.is_some())
+    }
+
     fn not_sent_at(&self, line_id: &str) -> Option<usize> {
         self.pending_sends
             .sends
@@ -465,18 +475,16 @@ impl HubController {
             .position(|send| send.local_id == line_id && send.mark == PendingMark::NotSent)
     }
 
-    fn move_line_to_end(&mut self, conversation_id: &str, line_id: &str) {
-        let thread = self
-            .open_thread
-            .as_mut()
-            .filter(|thread| thread.conversation_id == conversation_id)
-            .map(|thread| &mut thread.lines);
-        let live = self.live_conversation_lines.get_mut(conversation_id);
-        for lines in thread.into_iter().chain(live) {
+    fn move_line_to_end(&mut self, account_id: &AccountId, conversation_id: &str, line_id: &str) {
+        let to_end = |lines: &mut Vec<ChatLine>| {
             if let Some(at) = lines.iter().position(|line| line.id == line_id) {
                 let line = lines.remove(at);
                 lines.push(line);
             }
+        };
+        to_end(self.live_lines_mut(account_id, conversation_id));
+        if let Some(lines) = self.open_lines_on(account_id, conversation_id) {
+            to_end(lines);
         }
     }
 }

@@ -197,9 +197,7 @@ impl XbabelHubView {
         cx: &mut Context<Self>,
     ) {
         if let Some(prefill) = self.hub.take_composer_prefill() {
-            if let Some(conversation_id) = prefill.conversation_id.as_deref() {
-                let _ = self.hub.open_conversation(conversation_id);
-            }
+            // The Hub has opened the draft's Conversation already, on the draft's Account.
             self.chat_draft
                 .update(cx, |input, cx| input.set_value(prefill.body, window, cx));
         }

@@ -81,16 +81,15 @@ impl HubController {
         conversation_id: &str,
         line: &ChatLine,
     ) -> bool {
-        let held = self.live_conversation_lines.get(conversation_id);
         let open = self
             .open_thread
             .as_ref()
-            .filter(|thread| thread.conversation_id == conversation_id)
+            .filter(|_| self.is_open_on(account_id, conversation_id))
             .map(|thread| &thread.lines);
-        let known = held
-            .into_iter()
-            .chain(open)
-            .flatten()
+        let known = self
+            .live_lines(account_id, conversation_id)
+            .iter()
+            .chain(open.into_iter().flatten())
             .filter(|other| other.id != line.id)
             .filter_map(|other| other.sent_epoch_secs)
             .chain(self.conversation_activity_on(account_id, conversation_id))
@@ -117,7 +116,7 @@ impl HubController {
         let mut is_new_message = true;
         let reply = line.clone();
         if let Some(line) = line {
-            is_new_message = self.deliver_chat_line(conversation_id, line.clone());
+            is_new_message = self.deliver_chat_line(account_id, conversation_id, line.clone());
             // An update also comes for an old message: a reaction, an edit, a deletion.
             let arrived = event.kind == EventKind::NewMessage;
             let latest_line = line.list_line();
@@ -336,19 +335,36 @@ impl HubController {
         }
     }
 
+    /// The **Account** of the in-call chat: the one the **Call** runs on when it lists the
+    /// **Conversation**.
+    fn call_chat_account(&self, conversation_id: &str) -> Option<AccountId> {
+        self.active_call_account()
+            .filter(|account| {
+                self.cached_conversations
+                    .iter()
+                    .any(|chat| chat.id == conversation_id && &chat.account_id == *account)
+            })
+            .or_else(|| {
+                self.conversation_for(conversation_id)
+                    .map(|chat| &chat.account_id)
+            })
+            .cloned()
+    }
+
     #[cfg_attr(not(test), allow(dead_code))]
     pub fn call_chat_lines(&self) -> Vec<ChatLine> {
         let Some(conversation_id) = self.call.active_call_conversation_id.as_deref() else {
             return Vec::new();
         };
         let mut lines = self.call_chat_history.lines.clone();
-        if let Some(extra) = self.live_conversation_lines.get(conversation_id) {
-            for line in extra {
-                upsert_chat_line(&mut lines, line.clone());
-            }
+        let Some(account_id) = self.call_chat_account(conversation_id) else {
+            return lines;
+        };
+        for line in self.live_lines(&account_id, conversation_id) {
+            upsert_chat_line(&mut lines, line.clone());
         }
         if let Some(thread) = self.open_thread.as_ref()
-            && thread.conversation_id == conversation_id
+            && self.is_open_on(&account_id, conversation_id)
         {
             for line in &thread.lines {
                 upsert_chat_line(&mut lines, line.clone());

@@ -153,7 +153,7 @@ impl HubController {
                 let missing = || StoreError::new(self.drafts_conversation_missing());
                 let conversation_id = draft.conversation_id.as_deref().ok_or_else(missing)?;
                 let owner = self.open_row_owner(conversation_id).ok_or_else(missing)?;
-                self.open_conversation(conversation_id)
+                self.open_account_conversation(&draft.account_id, conversation_id)
                     .map_err(|_| StoreError::new(self.drafts_conversation_missing()))?;
                 self.composer_prefill = Some(ComposerPrefill {
                     conversation_id: draft.conversation_id.clone(),

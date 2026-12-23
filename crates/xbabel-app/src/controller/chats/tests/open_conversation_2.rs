@@ -908,6 +908,7 @@ fn open_conversation_inline_draft_surfaces_and_applies_without_sending() {
         })
         .expect("create draft");
     let mut hub = HubController::boot(HubConfig::default(), Box::new(store)).expect("boot");
+    hub.selected_conversation_account = Some(AccountId("teams:org:1".into()));
     hub.open_thread = Some(OpenThread {
         conversation_id: "19:mara".into(),
         lines: Vec::new(),
@@ -958,6 +959,7 @@ fn dismissing_inline_conversation_draft_removes_it_without_prefill() {
         })
         .expect("create draft");
     let mut hub = HubController::boot(HubConfig::default(), Box::new(store)).expect("boot");
+    hub.selected_conversation_account = Some(AccountId("teams:org:1".into()));
     hub.open_thread = Some(OpenThread {
         conversation_id: "19:mara".into(),
         lines: Vec::new(),

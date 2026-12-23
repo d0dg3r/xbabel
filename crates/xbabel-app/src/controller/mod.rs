@@ -351,7 +351,8 @@ pub struct HubController {
     status_error_origin: chats::StatusErrorOrigin,
     babelfish: drafts_background::BabelfishDesk,
     open_thread: Option<OpenThread>,
-    live_conversation_lines: HashMap<String, Vec<ChatLine>>,
+    /// Live lines by **Account** and row id: ids can repeat across Accounts.
+    live_conversation_lines: HashMap<(AccountId, String), Vec<ChatLine>>,
     /// The first load of the latest messages of the **Call**'s **Conversation**.
     call_chat_history: chats::CallChatHistory,
     /// Minute refresh of the latest fifty lines of the open Slack **Conversation**.
