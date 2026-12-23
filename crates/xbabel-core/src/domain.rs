@@ -1100,17 +1100,23 @@ fn take_fenced_block(input: &str, syntax: CodeSyntax) -> Option<(usize, MessageP
     let source_start = if info_is_code { 0 } else { info_end + 1 };
     let source_and_close = &rest[info_end + 1..];
     let mut offset = 0;
+    // The first fence of a line may close right behind the last code line.
+    let mut line_has_fence = false;
     let close = loop {
         let found = source_and_close[offset..].find("```")?;
         let at = offset + found;
-        let at_line_start = at == 0 || source_and_close.as_bytes()[at - 1] == b'\n';
-        if at_line_start {
+        line_has_fence &= !source_and_close[offset..at].contains('\n');
+        let before = source_and_close[..at].chars().next_back();
+        let at_line_start = before.is_none_or(|c| c == '\n');
+        let behind_code = !line_has_fence && before.is_some_and(|c| !c.is_whitespace());
+        if at_line_start || behind_code {
             let tail = &source_and_close[at + 3..];
             let line_rest = tail.split('\n').next().unwrap_or("");
             if line_rest.trim().is_empty() {
                 break at;
             }
         }
+        line_has_fence = true;
         offset = at + 3;
         if offset >= source_and_close.len() {
             return None;
@@ -1797,6 +1803,19 @@ mod tests {
         assert_eq!(
             line.body_with_addresses(),
             "die Übersicht (https://example.org/a) und https://example.org/b"
+        );
+    }
+
+    #[test]
+    fn a_fence_that_closes_right_behind_the_last_code_line_is_a_code_block() {
+        let split = split_message_fenced_blocks("```let a = 1;\nlet b = 2;```\nthen\n```\nc\n```");
+        let block = |source: &str| MessagePart::CodeBlock {
+            source: source.into(),
+            language: None,
+        };
+        assert_eq!(
+            split.code_blocks,
+            [block("let a = 1;\nlet b = 2;"), block("c")]
         );
     }
 
