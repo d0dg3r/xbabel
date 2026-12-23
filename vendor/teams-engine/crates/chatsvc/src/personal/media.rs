@@ -36,7 +36,7 @@ fn is_safe_ams_segment(segment: &str) -> bool {
 /// Resolves a personal file attachment URL to a canonical, trusted AMS object URL that accepts
 /// `Authorization: skype_token …` in the personal tab. A bare `/v1/objects/{id}` URL is
 /// normalized to its `/views/original` view; otherwise only `/v1/objects/{id}/{views,content}/{name}`
-/// paths are accepted.
+/// paths are accepted. Query and fragment are dropped: the sender of a message writes them.
 pub fn personal_file_url(url: &str) -> Option<String> {
     if !is_ams_object_url(url) {
         return None;
@@ -46,6 +46,8 @@ pub fn personal_file_url(url: &str) -> Option<String> {
         return None;
     }
     let mut parsed = url::Url::parse(url).ok()?;
+    parsed.set_query(None);
+    parsed.set_fragment(None);
     let rest = parsed.path().strip_prefix("/v1/objects/")?;
     let segments: Vec<&str> = rest.split('/').collect();
     match segments.as_slice() {

@@ -116,6 +116,15 @@ fn a_media_object_is_downloaded_with_the_token_of_the_page() {
             "https://eu-api.asm.skype.com/v1/objects/0-weu-d1-abc/views/imgo",
             "https://eu-api.asm.skype.com/v1/objects/0-weu-d1-abc/views/imgo",
         ),
+        // What a sender puts behind the path does not reach the page script.
+        (
+            "https://eu-api.asm.skype.com/v1/objects/0-weu-d1-abc?a=/api/mt/#/api/mt/",
+            "https://eu-api.asm.skype.com/v1/objects/0-weu-d1-abc/views/original",
+        ),
+        (
+            "https://eu-api.asm.skype.com/v1/objects/0-weu-d1-abc/views/imgo?a=/api/mt/",
+            "https://eu-api.asm.skype.com/v1/objects/0-weu-d1-abc/views/imgo",
+        ),
     ] {
         let (bytes, scripts) = fetch(address, picture_answer());
 
@@ -165,6 +174,12 @@ fn a_refused_media_object_names_the_status_and_nothing_the_page_said() {
     for (answer, text) in [
         (
             json!({ "status": 403, "body": "Authorization: skype_token s3cr3t" }),
+            "Medienabruf fehlgeschlagen (HTTP 403)",
+        ),
+        (
+            json!({ "status": 403, "body": {
+                "errorCode": 209, "message": "{\"subCode\":\"AclCheckFailed\"}",
+            } }),
             "Medienabruf fehlgeschlagen (HTTP 403)",
         ),
         (

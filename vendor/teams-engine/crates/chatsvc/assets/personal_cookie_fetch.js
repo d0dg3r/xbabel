@@ -90,7 +90,8 @@ try {
     headers["Content-Type"] = "application/json";
   }
   // Middle-tier (/api/mt/…) needs the mtsvc MSAL access token from page storage.
-  if (/\/api\/mt\//i.test(args.url || "")) {
+  // Host and path only: a media address from a message may carry the words in its query.
+  if (/^https:\/\/teams\.live\.com\/api\/mt\//i.test(args.url || "")) {
     let mtBearer = null;
     for (let i = 0; i < localStorage.length; i++) {
       const key = localStorage.key(i);

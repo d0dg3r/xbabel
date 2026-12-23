@@ -11,8 +11,8 @@
 After the tickets:
 
 - [ ] Sign-in open behind another window, click the start control: the window comes to the front and the typed text is still there (01). If the sign-in opened a popup, the popup is in front.
-- [ ] **Call** with several cameras and audio devices in a small window: every entry can be reached (02).
-- [ ] Teams Personal **Conversation** with an attached picture: it shows (08).
+- [ ] **Call** with several cameras and audio devices in a small window: every entry can be reached (02). In an audio-only **Call** with the chat below, the menu opens downward over the chat.
+- [ ] Teams Personal **Conversation** with an attached picture and one pasted into the text: both show, also right after a start of the **Hub** (08).
 - [ ] Smallest window with list and inspector open: the title is readable, and the «…» menu of the header looks right and runs its actions (11).
 - [ ] An external person who never signed in shows no «Offline»; a colleague who closed Teams does (09).
 - [ ] Select in the composer, middle-click in a terminal, and the other way round (12).

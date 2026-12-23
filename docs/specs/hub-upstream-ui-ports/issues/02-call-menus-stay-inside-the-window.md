@@ -20,4 +20,5 @@
 
 ## Comments
 
-- The menu stays inside the stage. A compact stage is too short for that, so there the menu may rise above it, up to 320 px and never into the title bar. The audio menu needs more than that space in the smallest window with a compact stage and scrolls there even with few devices.
+- In a tall stage the menu stays inside the stage. The compact stage of an audio-only **Call** leaves about 94 px between the title bar and the dock, in every window size. There a menu opens below the dock, over the widget under the stage, down to the lower edge of the workspace. So the second checkbox holds for the side the menu opens on: it never exceeds the space there.
+- The view tests use the measures of that stage, but not the whole **Hub** view. Ticket 15 looks at it in a real **Call**.

@@ -280,34 +280,59 @@ fn call_cockpit_slot_icon_maps_each_slot_to_schematic_dock_icon() {
     );
 }
 
-/// Where the dock of a stage begins, as the stage lays it out.
-fn dock_top(stage_top: f32, stage_height: f32) -> f32 {
-    stage_top + stage_height - 16. - 46.
+/// The smallest window. The stage of an audio-only **Call** is one row of chips and the dock.
+const WINDOW: f32 = 640.;
+const COMPACT_STAGE: CallDockRoom = CallDockRoom {
+    stage_top_px: 90.,
+    stage_height_px: 128.,
+    dock_height_px: 46.,
+};
+
+#[test]
+fn a_call_menu_grows_with_a_tall_stage_and_stays_inside_it() {
+    let stage = |stage_height_px| CallDockRoom {
+        stage_height_px,
+        ..COMPACT_STAGE
+    };
+    let small = call_menu_placement(stage(480.), WINDOW);
+    let large = call_menu_placement(stage(900.), 1060.);
+
+    assert!(!small.below_dock && !large.below_dock);
+    assert_eq!(large.max_height_px - small.max_height_px, 420.);
+    let above_dock = 480. - CALL_DOCK_INSET_PX - 46. - CALL_DOCK_MENU_GAP_PX;
+    assert!(small.max_height_px <= above_dock, "{small:?}");
 }
 
 #[test]
-fn a_call_menu_grows_with_the_stage_and_stays_inside_a_tall_one() {
-    let small = call_menu_max_height_px(140., 480., 46.);
-    let large = call_menu_max_height_px(140., 900., 46.);
+fn a_call_menu_of_a_compact_stage_opens_below_the_dock_inside_the_workspace() {
+    let menu = call_menu_placement(COMPACT_STAGE, WINDOW);
 
-    assert_eq!(large - small, 420.);
-    assert!(dock_top(140., 480.) - small > 140., "{small}");
+    assert!(menu.below_dock);
+    let dock_bottom = 90. + 128. - CALL_DOCK_INSET_PX;
+    let workspace_bottom = WINDOW - f32::from(inset_workspace_geometry().workspace_inset_bottom_px);
+    let end = dock_bottom + CALL_DOCK_MENU_GAP_PX + menu.max_height_px;
+    assert!(end <= workspace_bottom, "{menu:?}");
+    assert!(menu.max_height_px > 320., "{menu:?}");
 }
 
 #[test]
-fn a_call_menu_in_a_compact_stage_ends_under_the_title_bar() {
-    let title_bar = f32::from(inset_workspace_geometry().topbar_height_px);
-    for stage_height in [0., 120., 202., 300.] {
-        let menu = call_menu_max_height_px(140., stage_height, 46.);
-        let space = dock_top(140., stage_height) - title_bar;
-        assert!(
-            menu >= 0. && menu <= space.max(0.),
-            "{stage_height}: {menu}"
-        );
-    }
-    let menu = call_menu_max_height_px(140., 202., 46.);
-    assert!(
-        menu > 202. - 16. - 46.,
-        "it borrows the space over the strip: {menu}"
-    );
+fn a_call_menu_over_a_low_dock_ends_under_the_title_bar() {
+    let low = CallDockRoom {
+        stage_top_px: 330.,
+        stage_height_px: 292.,
+        dock_height_px: 46.,
+    };
+    let menu = call_menu_placement(low, WINDOW);
+
+    assert!(!menu.below_dock);
+    let dock_top = 330. + 292. - CALL_DOCK_INSET_PX - 46.;
+    let top = dock_top - CALL_DOCK_MENU_GAP_PX - menu.max_height_px;
+    assert!(top >= f32::from(inset_workspace_geometry().topbar_height_px));
+    assert!(menu.max_height_px > 292. - CALL_DOCK_INSET_PX - 46.);
+}
+
+#[test]
+fn a_call_menu_without_a_measured_stage_has_no_negative_height() {
+    let menu = call_menu_placement(CallDockRoom::default(), 0.);
+    assert_eq!(menu.max_height_px, 0.);
 }

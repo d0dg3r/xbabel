@@ -8,6 +8,7 @@ use xbabel_core::{DeviceChoice, ShareKind, SharePicker, ShareSource};
 
 use super::*;
 use crate::controller::{CallAudioPopoverState, CallCameraOption, CallShareToolbarState};
+use crate::surface::{CallDockRoom, CallMenuPlacement};
 
 /// The control dock at the bottom of the stage, and the open menus above it.
 #[derive(IntoElement)]
@@ -16,18 +17,10 @@ pub(super) struct DockStack {
     pub(super) dock: AnyElement,
 }
 
-/// Where the last paint put the stage and how tall the dock was. All zero before the first paint.
-#[derive(Clone, Copy, Default, PartialEq)]
-struct DockRoom {
-    stage_top_px: f32,
-    stage_height_px: f32,
-    dock_height_px: f32,
-}
-
 /// An invisible child that notes the bounds of its parent.
 fn bounds_probe(
-    room: &Entity<DockRoom>,
-    note: impl Fn(&mut DockRoom, Bounds<Pixels>) + 'static,
+    room: &Entity<CallDockRoom>,
+    note: impl Fn(&mut CallDockRoom, Bounds<Pixels>) + 'static,
 ) -> impl IntoElement {
     let room = room.clone();
     canvas(
@@ -55,14 +48,30 @@ fn bounds_probe(
 
 impl RenderOnce for DockStack {
     fn render(self, window: &mut Window, cx: &mut App) -> impl IntoElement {
-        let room = window.use_keyed_state("call-dock-room", cx, |_, _| DockRoom::default());
-        let DockRoom {
-            stage_top_px,
-            stage_height_px,
-            dock_height_px,
-        } = *room.read(cx);
-        let max_height =
-            surface::call_menu_max_height_px(stage_top_px, stage_height_px, dock_height_px);
+        let room = window.use_keyed_state("call-dock-room", cx, |_, _| CallDockRoom::default());
+        let measured = *room.read(cx);
+        let window_height = f32::from(window.viewport_size().height);
+        // All zero before the first paint: a menu then has no height for one frame.
+        let CallMenuPlacement {
+            below_dock,
+            max_height_px,
+        } = surface::call_menu_placement(measured, window_height);
+        let mut menus: Vec<_> = self
+            .menus
+            .into_iter()
+            .map(|menu| {
+                menu.flex_none()
+                    .max_h(px(max_height_px))
+                    .overflow_y_scroll()
+            })
+            .collect();
+        let below: Vec<_> = if below_dock {
+            menus.drain(..).collect()
+        } else {
+            Vec::new()
+        };
+        let below_top =
+            measured.stage_height_px - surface::CALL_DOCK_INSET_PX + surface::CALL_DOCK_MENU_GAP_PX;
         div()
             .absolute()
             .top_0()
@@ -83,11 +92,7 @@ impl RenderOnce for DockStack {
                     .flex_col()
                     .items_center()
                     .gap(px(surface::CALL_DOCK_MENU_GAP_PX))
-                    .children(
-                        self.menus
-                            .into_iter()
-                            .map(|menu| menu.flex_none().max_h(px(max_height)).overflow_y_scroll()),
-                    )
+                    .children(menus)
                     .child(
                         div()
                             .relative()
@@ -98,6 +103,21 @@ impl RenderOnce for DockStack {
                             .child(self.dock),
                     ),
             )
+            .when(!below.is_empty(), |layer| {
+                // The widget below the stage paints later, so the menu waits for it.
+                layer.child(deferred(
+                    div()
+                        .absolute()
+                        .top(px(below_top))
+                        .left_0()
+                        .right_0()
+                        .flex()
+                        .flex_col()
+                        .items_center()
+                        .gap(px(surface::CALL_DOCK_MENU_GAP_PX))
+                        .children(below),
+                ))
+            })
     }
 }
 
@@ -401,8 +421,8 @@ mod tests {
 
     use gpui::{
         AnyElement, Bounds, Context, InteractiveElement, IntoElement, Modifiers, ParentElement,
-        Pixels, Render, ScrollDelta, ScrollWheelEvent, Styled, TestAppContext, VisualTestContext,
-        Window, div, point, px, size,
+        Pixels, Render, ScrollDelta, ScrollWheelEvent, StatefulInteractiveElement, Styled,
+        TestAppContext, VisualTestContext, Window, div, point, px, size,
     };
     use xbabel_core::{DeviceChoice, NoiseSuppression, ShareKind, SharePicker, ShareSource};
 
@@ -436,11 +456,11 @@ mod tests {
         picked: Rc<RefCell<Vec<String>>>,
     }
 
-    const STAGE_TOP: f32 = 140.;
+    const STAGE_TOP: f32 = 90.;
     /// The stage takes the height left.
     const TALL: f32 = 480.;
-    /// Camera strip and room for the dock.
-    const COMPACT: f32 = 202.;
+    /// An audio-only **Call** with the chat below: one row of chips and room for the dock.
+    const COMPACT: f32 = 128.;
 
     fn face() -> surface::TypeFace {
         surface::shell_type_px(surface::ShellStep::Meta, 13)
@@ -552,19 +572,45 @@ mod tests {
                     |_, _, _| {},
                 ),
             };
-            div().size_full().child(
+            // As in the **Hub**: the workspace cuts off, and a widget that takes clicks stands
+            // under the stage.
+            let title_bar = title_bar();
+            let clicked = Rc::clone(&self.picked);
+            div().size_full().pt(title_bar).pb(px(8.)).child(
                 div()
-                    .absolute()
-                    .top(px(STAGE_TOP))
-                    .left_0()
-                    .w_full()
-                    .h(px(self.height))
-                    .child(DockStack {
-                        menus: vec![menu],
-                        dock: marker(DOCK, 46.),
-                    }),
+                    .relative()
+                    .size_full()
+                    .overflow_hidden()
+                    .child(
+                        div()
+                            .absolute()
+                            .top(px(STAGE_TOP) - title_bar)
+                            .left_0()
+                            .w_full()
+                            .h(px(self.height))
+                            .child(DockStack {
+                                menus: vec![menu],
+                                dock: marker(DOCK, 46.),
+                            }),
+                    )
+                    .child(
+                        div()
+                            .id("widget")
+                            .absolute()
+                            .top(px(STAGE_TOP + self.height + 8.) - title_bar)
+                            .left_0()
+                            .w_full()
+                            .bottom_0()
+                            .on_click(move |_, _, _| clicked.borrow_mut().push("widget".into())),
+                    ),
             )
         }
+    }
+
+    fn title_bar() -> Pixels {
+        px(f32::from(
+            surface::inset_workspace_geometry().topbar_height_px,
+        ))
     }
 
     type Picked = Rc<RefCell<Vec<String>>>;
@@ -592,14 +638,15 @@ mod tests {
         window.debug_bounds(selector).expect(selector)
     }
 
-    /// The menu ends above the dock and starts under the title bar.
+    /// The menu stands clear of the dock, inside the workspace.
     fn assert_inside(window: &mut VisualTestContext, menu: &'static str) {
-        let title_bar = px(f32::from(
-            surface::inset_workspace_geometry().topbar_height_px,
-        ));
         let (menu, dock) = (bounds(window, menu), bounds(window, DOCK));
-        assert!(menu.top() >= title_bar, "{menu:?} covers the title bar");
-        assert!(menu.bottom() <= dock.top(), "{menu:?} covers {dock:?}");
+        assert!(menu.top() >= title_bar(), "{menu:?} covers the title bar");
+        assert!(menu.bottom() <= px(632.), "{menu:?} leaves the workspace");
+        assert!(
+            menu.bottom() <= dock.top() || menu.top() >= dock.bottom(),
+            "{menu:?} covers {dock:?}"
+        );
     }
 
     fn shows(window: &mut VisualTestContext, menu: &'static str, row: &'static str) -> bool {
@@ -692,31 +739,25 @@ mod tests {
     fn a_menu_with_few_entries_is_as_tall_as_its_entries() {
         for (height, menu, frame, first, last, pad) in [
             (
-                TALL,
-                Menu::Cameras(2),
+                Menu::Cameras(3),
                 CAMERA_MENU,
                 "call-camera-option-0",
-                "call-camera-option-1",
+                "call-camera-option-2",
                 9.,
             ),
             (
-                COMPACT,
-                Menu::Cameras(2),
-                CAMERA_MENU,
-                "call-camera-option-0",
-                "call-camera-option-1",
-                9.,
-            ),
-            (
-                TALL,
-                Menu::Windows(2),
+                Menu::Windows(3),
                 SHARE_MENU,
                 "call-share-source-0",
-                "call-share-source-1",
+                "call-share-source-2",
                 9.,
             ),
-            (TALL, Menu::Audio(1), AUDIO_MENU, NOISE, REFRESH, 13.),
-        ] {
+            (Menu::Audio(2), AUDIO_MENU, NOISE, REFRESH, 13.),
+        ]
+        .into_iter()
+        .flat_map(|(menu, frame, first, last, pad)| {
+            [TALL, COMPACT].map(|height| (height, menu, frame, first, last, pad))
+        }) {
             on_stage(height, menu, |_, window| {
                 let end = bounds(window, last).bottom() + px(pad);
                 assert_eq!(bounds(window, frame).bottom(), end, "{frame}");
@@ -724,6 +765,20 @@ mod tests {
                 scroll(window, frame, -5000.);
                 assert_eq!(bounds(window, first), before, "{frame}");
             });
+        }
+    }
+
+    /// The stage paints through this stack and opens the three menus of the **Hub**.
+    #[test]
+    fn the_stage_hands_its_dock_and_menus_to_this_stack() {
+        let stage = include_str!("media.rs");
+        assert!(stage.contains("stage.child(DockStack {"));
+        for (open, menu) in [
+            ("audio_popover_open", "render_call_audio_menu"),
+            ("camera_picker_open", "render_call_camera_menu"),
+            ("share_picker_open", "render_call_share_menu"),
+        ] {
+            assert!(stage.contains(open) && stage.contains(menu), "{menu}");
         }
     }
 }

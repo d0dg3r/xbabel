@@ -27,6 +27,7 @@ fn refusal(err: &chatsvc::Error) -> ProviderError {
         chatsvc::Error::Session(session::Error::Api { status, .. }) => {
             format!("Medienabruf fehlgeschlagen (HTTP {status})")
         }
+        chatsvc::Error::AccessDenied => "Medienabruf fehlgeschlagen (HTTP 403)".to_owned(),
         _ => "Medienabruf fehlgeschlagen".to_owned(),
     })
 }
