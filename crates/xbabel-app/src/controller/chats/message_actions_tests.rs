@@ -9,6 +9,7 @@ use xbabel_core::{
 use xbabel_store::{AccountConfig, HubConfig, SqliteHubStore};
 
 const ADA: &str = "19:ada_me@unq.gbl.spaces";
+const BOB: &str = "19:bob_me@unq.gbl.spaces";
 
 type Log = Rc<RefCell<Vec<String>>>;
 
@@ -36,19 +37,21 @@ impl ChatProvider for ActingChat {
         xbabel_core::SessionHealth::Connected
     }
     fn list_conversations(&self) -> Result<Vec<ConversationSummary>, ProviderError> {
-        Ok(vec![ConversationSummary {
-            id: ADA.into(),
-            account_id: self.account_id.clone(),
-            context: ContextKind::Work,
-            kind: ConversationKind::Direct,
-            title: "Ada".into(),
-            unread_count: 0,
-            latest_line: "hi".into(),
-            latest_from_self: false,
-            presence: None,
-            direct_participant_email: None,
-            direct_participant_id: None,
-        }])
+        Ok([(ADA, "Ada"), (BOB, "Bob")]
+            .map(|(id, title)| ConversationSummary {
+                id: id.into(),
+                account_id: self.account_id.clone(),
+                context: ContextKind::Work,
+                kind: ConversationKind::Direct,
+                title: title.into(),
+                unread_count: 0,
+                latest_line: "hi".into(),
+                latest_from_self: false,
+                presence: None,
+                direct_participant_email: None,
+                direct_participant_id: None,
+            })
+            .to_vec())
     }
     fn has_conversation_list(&self) -> bool {
         true
@@ -476,7 +479,7 @@ fn hub_whose_edit_was_refused(language: InterfaceLanguage) -> HubController {
 
 #[test]
 fn a_refused_edit_says_why_in_german_and_stays_in_edit_mode() {
-    let hub = hub_whose_edit_was_refused(InterfaceLanguage::German);
+    let mut hub = hub_whose_edit_was_refused(InterfaceLanguage::German);
 
     assert_eq!(
         hub.shown_status_error().as_deref(),
@@ -484,7 +487,25 @@ fn a_refused_edit_says_why_in_german_and_stays_in_edit_mode() {
             "Nicht gespeichert: Die Nachricht enthält Inhalte, die beim Bearbeiten verloren gingen. Bitte in Teams bearbeiten."
         )
     );
-    assert!(hub.open_composer_bar().is_some(), "the typed text stays");
+    assert_eq!(
+        hub.take_saved_edit(),
+        None,
+        "nothing tells the composer to clear"
+    );
+
+    let account = AccountId("teams-org".into());
+    hub.open_account_conversation(&account, BOB)
+        .expect("switch away");
+    assert_eq!(hub.composer_text_after_switch(REFUSED), Some(String::new()));
+    hub.open_account_conversation(&account, ADA)
+        .expect("switch back");
+
+    assert_eq!(
+        hub.composer_text_after_switch("").as_deref(),
+        Some(REFUSED),
+        "the typed text stays"
+    );
+    assert!(hub.open_composer_bar().is_some());
 }
 
 #[test]
