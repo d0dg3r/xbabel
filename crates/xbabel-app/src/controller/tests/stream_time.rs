@@ -21,6 +21,13 @@ fn prepared(lines: Vec<ChatLine>) -> Vec<PreparedMessage> {
 }
 
 fn prepared_in(lines: Vec<ChatLine>, zone: chrono_tz::Tz) -> Vec<PreparedMessage> {
+    let mut hub = open_group(lines);
+    hub.set_stream_clock(SENT + 3600, zone);
+    hub.prepared_stream().expect("prepared stream").messages
+}
+
+/// A Hub with that Group open and its history landed.
+pub(super) fn open_group(lines: Vec<ChatLine>) -> HubController {
     let (mut hub, account_id) = boot_slack_hub(ContextKind::Work);
     hub.attach_blocking_chat_provider(Box::new(FakeChat {
         account_id: account_id.clone(),
@@ -51,8 +58,7 @@ fn prepared_in(lines: Vec<ChatLine>, zone: chrono_tz::Tz) -> Vec<PreparedMessage
         hub.poll_open_history();
         std::thread::sleep(std::time::Duration::from_millis(10));
     }
-    hub.set_stream_clock(SENT + 3600, zone);
-    hub.prepared_stream().expect("prepared stream").messages
+    hub
 }
 
 #[test]
