@@ -624,17 +624,23 @@ fn live_call_provider_dispatches_commands_and_tracks_state() {
     );
 }
 
+fn engine_camera(key: &str, name: &str) -> xbabel_teams::teams_engine::calling::CameraDevice {
+    xbabel_teams::teams_engine::calling::CameraDevice {
+        key: key.into(),
+        name: name.into(),
+        dshow_alias: None,
+    }
+}
+
 #[test]
 fn maps_camera_devices_and_video_stopped_across_core_seam() {
     use xbabel_core::{CallCommand, CallEvent, CameraDevice, DeviceChoice, VideoKey};
     use xbabel_teams::org_call::{map_call_update, to_calling_command};
     use xbabel_teams::teams_engine::calling::{self, CallUpdate};
 
+    let webcam = engine_camera("0", "Integrated Webcam");
     assert_eq!(
-        map_call_update(CallUpdate::Cameras(vec![calling::CameraDevice {
-            key: "0".into(),
-            name: "Integrated Webcam".into(),
-        }])),
+        map_call_update(CallUpdate::Cameras(vec![webcam])),
         vec![CallEvent::Cameras(vec![CameraDevice {
             key: "0".into(),
             name: "Integrated Webcam".into(),
@@ -859,14 +865,8 @@ async fn calling_engine_bridge_lists_and_selects_cameras_and_renegotiates() {
         > {
             Box::pin(async {
                 vec![
-                    calling::CameraDevice {
-                        key: "cam-1".into(),
-                        name: "Built-in Camera".into(),
-                    },
-                    calling::CameraDevice {
-                        key: "cam-2".into(),
-                        name: "Logitech Brio".into(),
-                    },
+                    engine_camera("cam-1", "Built-in Camera"),
+                    engine_camera("cam-2", "Logitech Brio"),
                 ]
             })
         }
