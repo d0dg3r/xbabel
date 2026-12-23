@@ -92,7 +92,7 @@ impl ChatProvider for HoldingOpens {
 
     fn begin_chat_action(&mut self, action: ChatAction) -> Option<ChatActionTicket> {
         let mut actions = self.held.actions.borrow_mut();
-        let ticket = ChatActionTicket(actions.len() as u64 + 1);
+        let ticket = ChatActionTicket::next();
         actions.push((ticket, action));
         Some(ticket)
     }

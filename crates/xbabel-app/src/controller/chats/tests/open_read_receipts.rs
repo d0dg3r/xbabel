@@ -108,7 +108,6 @@ struct BackgroundReceipts {
     begins: Rc<Cell<u32>>,
     finished: RefCell<Vec<FinishedReceipts>>,
     /// Every started action finishes at once without a server id, as a wrapped send does.
-    last_ticket: u64,
     finished_actions: Vec<xbabel_core::FinishedChatAction>,
 }
 
@@ -161,8 +160,7 @@ impl ChatProvider for BackgroundReceipts {
         &mut self,
         _: xbabel_core::ChatAction,
     ) -> Option<xbabel_core::ChatActionTicket> {
-        self.last_ticket += 1;
-        let ticket = xbabel_core::ChatActionTicket(self.last_ticket);
+        let ticket = xbabel_core::ChatActionTicket::next();
         self.finished_actions.push(xbabel_core::FinishedChatAction {
             ticket,
             result: Ok(xbabel_core::ChatActionOutcome::Done),
@@ -184,7 +182,6 @@ fn open_on_background_receipts() -> (HubController, Rc<Cell<u32>>, Rc<Cell<u32>>
             counting: counting_receipts(&org, &reads),
             begins: Rc::clone(&begins),
             finished: RefCell::new(Vec::new()),
-            last_ticket: 0,
             finished_actions: Vec::new(),
         }));
     });

@@ -17,7 +17,6 @@ type Load = (String, Result<Vec<ChatLine>, ProviderError>);
 pub(crate) struct InstantPair {
     inner: Box<dyn ChatProvider>,
     loads: RefCell<VecDeque<Load>>,
-    last_ticket: u64,
     finished: Vec<FinishedChatAction>,
 }
 
@@ -26,7 +25,6 @@ impl InstantPair {
         Self {
             inner: Box::new(inner),
             loads: RefCell::default(),
-            last_ticket: 0,
             finished: Vec::new(),
         }
     }
@@ -149,8 +147,7 @@ impl ChatProvider for InstantPair {
     }
 
     fn begin_chat_action(&mut self, action: ChatAction) -> Option<ChatActionTicket> {
-        self.last_ticket += 1;
-        let ticket = ChatActionTicket(self.last_ticket);
+        let ticket = ChatActionTicket::next();
         let result = crate::controller::chats::run_action(self.inner.as_mut(), action);
         self.finished.push(FinishedChatAction { ticket, result });
         Some(ticket)

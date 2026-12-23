@@ -5,7 +5,6 @@
 //! tokio task: blocking HTTP clients and Matrix's own runtime break inside one.
 
 use std::collections::{HashMap, VecDeque};
-use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Arc, Condvar, Mutex, MutexGuard};
 use xbabel_core::{
     AccountId, ChatAction, ChatActionOutcome, ChatActionTicket, ChatLine, ChatProvider,
@@ -148,9 +147,6 @@ pub(crate) struct BlockingProviderWorker {
     /// Refreshes the list on workers of its own, so the list never holds up this queue.
     inbox: Option<BlockingProvider>,
 }
-
-/// Tickets are unique across workers: a replaced **Provider** may still be finishing actions.
-static LAST_TICKET: AtomicU64 = AtomicU64::new(0);
 
 impl BlockingProviderWorker {
     /// Moves `provider` onto its own OS worker.
@@ -433,7 +429,7 @@ impl ChatProvider for BlockingProviderWorker {
     }
 
     fn begin_chat_action(&mut self, action: ChatAction) -> Option<ChatActionTicket> {
-        let ticket = ChatActionTicket(LAST_TICKET.fetch_add(1, Ordering::Relaxed) + 1);
+        let ticket = ChatActionTicket::next();
         self.shared.push(Job::Action(ticket, action));
         Some(ticket)
     }

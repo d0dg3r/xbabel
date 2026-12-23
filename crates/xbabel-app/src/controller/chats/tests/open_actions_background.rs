@@ -19,7 +19,6 @@ pub(super) struct Held {
     pub(super) loads: RefCell<Vec<String>>,
     pub(super) finished_loads: RefCell<VecDeque<Load>>,
     pub(super) actions: RefCell<Vec<(ChatActionTicket, ChatAction)>>,
-    last_ticket: std::cell::Cell<u64>,
     finished_actions: RefCell<Vec<FinishedChatAction>>,
 }
 
@@ -134,8 +133,7 @@ impl ChatProvider for HoldingActions {
     }
 
     fn begin_chat_action(&mut self, action: ChatAction) -> Option<ChatActionTicket> {
-        self.held.last_ticket.set(self.held.last_ticket.get() + 1);
-        let ticket = ChatActionTicket(self.held.last_ticket.get());
+        let ticket = ChatActionTicket::next();
         self.held.actions.borrow_mut().push((ticket, action));
         Some(ticket)
     }

@@ -46,7 +46,6 @@ enum Landed {
 /// The finished-actions slot the worker threads write and the **Hub** drains.
 #[derive(Debug, Default)]
 pub(super) struct OrgBackgroundActions {
-    next_ticket: AtomicU64,
     landed: Mutex<Vec<Landed>>,
     waker: Mutex<ResultWaker>,
 }
@@ -72,7 +71,7 @@ impl TeamsOrgLibraryChat {
     /// Start `action`; its chatsvc call runs on a worker thread, never on the caller.
     pub(super) fn begin_action(&mut self, action: ChatAction) -> ChatActionTicket {
         let background = Arc::clone(&self.background_actions);
-        let ticket = ChatActionTicket(background.next_ticket.fetch_add(1, Ordering::Relaxed) + 1);
+        let ticket = ChatActionTicket::next();
         if let Err(err) = self.check_action(&action) {
             background.land(Landed::Settled(FinishedChatAction {
                 ticket,

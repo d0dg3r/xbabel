@@ -117,7 +117,7 @@ impl ChatProvider for HoldingProvider {
 
     fn begin_chat_action(&mut self, action: ChatAction) -> Option<ChatActionTicket> {
         let mut sends = self.held.sends.borrow_mut();
-        let ticket = ChatActionTicket(sends.len() as u64 + 1);
+        let ticket = ChatActionTicket::next();
         if let ChatAction::SendText { text, .. } = action {
             sends.push((ticket, text));
         }

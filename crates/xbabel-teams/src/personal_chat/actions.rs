@@ -2,7 +2,6 @@
 //! worker thread against the tokio runtime the **Provider** holds and lands in a slot shared
 //! across clones; the caller never waits for teams.live.com.
 
-use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Arc, Mutex};
 
 use xbabel_core::{
@@ -15,16 +14,11 @@ use super::TeamsPersonalLibraryChat;
 /// Finished chat actions of one Personal **Provider**, shared with its worker threads.
 #[derive(Debug, Default)]
 pub(super) struct PersonalFinishedActions {
-    last_ticket: AtomicU64,
     finished: Mutex<Vec<FinishedChatAction>>,
     waker: Mutex<ResultWaker>,
 }
 
 impl PersonalFinishedActions {
-    fn next_ticket(&self) -> ChatActionTicket {
-        ChatActionTicket(self.last_ticket.fetch_add(1, Ordering::AcqRel) + 1)
-    }
-
     /// Puts `finished` in the slot, then wakes the **Hub** to take it.
     fn push(&self, finished: FinishedChatAction) {
         self.finished
@@ -146,7 +140,7 @@ impl TeamsPersonalLibraryChat {
                 scheduled_message_id,
             } => done(self.cancel_scheduled_message(&scheduled_message_id)),
         };
-        let ticket = self.finished_actions.next_ticket();
+        let ticket = ChatActionTicket::next();
         self.finished_actions
             .push(FinishedChatAction { ticket, result });
         Some(ticket)
@@ -157,7 +151,7 @@ impl TeamsPersonalLibraryChat {
     where
         Call: FnOnce() -> Result<ChatActionOutcome, ProviderError> + Send + 'static,
     {
-        let ticket = self.finished_actions.next_ticket();
+        let ticket = ChatActionTicket::next();
         let finished = Arc::clone(&self.finished_actions);
         std::thread::spawn(move || {
             let result = call();

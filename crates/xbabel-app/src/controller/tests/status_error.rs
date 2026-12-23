@@ -355,7 +355,7 @@ impl ChatProvider for ActionFailsChat {
         &mut self,
         _: xbabel_core::ChatAction,
     ) -> Option<xbabel_core::ChatActionTicket> {
-        let ticket = xbabel_core::ChatActionTicket(self.failed.len() as u64 + 1);
+        let ticket = xbabel_core::ChatActionTicket::next();
         self.failed.push(xbabel_core::FinishedChatAction {
             ticket,
             result: Err(ProviderError::new(RAW_ACTION)),

@@ -3,6 +3,7 @@
 
 use crate::contracts::ProviderError;
 use crate::domain::{ChatLine, ScheduledMessage};
+use std::sync::atomic::{AtomicU64, Ordering};
 
 /// Every chat action the **Hub** asks a **Provider** for. The list is closed: a new action is a
 /// new variant, never a new method pair on `ChatProvider`.
@@ -78,9 +79,18 @@ pub enum ChatAction {
     },
 }
 
-/// Names one started [`ChatAction`] of one **Provider**. Unique per **Provider** for the run.
+/// Names one started [`ChatAction`]. Unique across every **Provider** for the run: a replaced
+/// **Provider** may still be finishing actions while its successor starts new ones.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub struct ChatActionTicket(pub u64);
+
+impl ChatActionTicket {
+    /// A ticket no other call of this run returned. Every **Provider** takes its tickets here.
+    pub fn next() -> Self {
+        static LAST: AtomicU64 = AtomicU64::new(0);
+        Self(LAST.fetch_add(1, Ordering::Relaxed) + 1)
+    }
+}
 
 /// What a finished [`ChatAction`] answered when it went through.
 #[derive(Debug, Clone, PartialEq, Eq)]
