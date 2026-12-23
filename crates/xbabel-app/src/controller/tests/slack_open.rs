@@ -353,9 +353,13 @@ fn teams_mark_read_failure_opens_the_stream_and_shows_nothing() {
     assert_eq!(
         (
             hub.open_thread().map(|thread| thread.lines.len()),
-            hub.chat_error()
+            hub.chat_error(),
+            hub.visible_conversations()
+                .first()
+                .map(|row| row.unread_count)
         ),
-        (Some(1), None)
+        // Teams clears the count with the open; the failed mark read does not bring it back.
+        (Some(1), None, Some(0))
     );
 }
 
