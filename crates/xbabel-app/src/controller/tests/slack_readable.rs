@@ -129,10 +129,10 @@ fn opening_a_slack_conversation_shows_the_text_read() {
     });
 
     let stream = hub.prepared_stream().expect("prepared stream");
-    assert_eq!(
-        stream.messages[0].body,
-        "@Ada: the notes (https://example.com/a) & more"
-    );
+    let message = &stream.messages[0];
+    assert_eq!(message.body, "@Ada: the notes & more");
+    assert_eq!(&message.body[message.links[0].range.clone()], "the notes");
+    assert_eq!(message.links[0].target, "https://example.com/a");
 }
 
 #[test]
