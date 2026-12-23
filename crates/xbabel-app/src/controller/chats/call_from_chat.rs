@@ -119,15 +119,7 @@ impl HubController {
         ) {
             return None;
         }
-        let presence = chat
-            .direct_participant_id
-            .as_ref()
-            .and_then(|id| {
-                self.live_participant_presence
-                    .get(&(chat.account_id.clone(), id.clone()))
-                    .copied()
-            })
-            .or(chat.presence);
+        let presence = self.direct_presence(chat);
         Some(OpenChatPeer {
             email: chat.direct_participant_email.clone(),
             presence,

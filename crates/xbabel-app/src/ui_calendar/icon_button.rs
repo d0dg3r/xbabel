@@ -3,6 +3,65 @@
 
 use super::*;
 
+/// The 26px hairline icon button without its view; `label` is the tooltip.
+pub(super) fn icon_button(
+    id: impl Into<ElementId>,
+    icon: surface::LucideIcon,
+    provider: Option<surface::ProviderMicroIcon>,
+    label: impl Into<SharedString>,
+    on_click: impl Fn(&ClickEvent, &mut Window, &mut App) + 'static,
+) -> Stateful<Div> {
+    let row_bg = surface_rgba(surface::ObsidianElevation::Elevated.color());
+    let hover_bg = surface_rgba(surface::ObsidianElevation::Hover.color());
+    let border = surface_rgba(surface::ObsidianBorder::Subtle.color());
+    let icon_color = surface_rgba(surface::ObsidianText::Secondary.color());
+    let tooltip: SharedString = label.into();
+    div()
+        .id(id.into())
+        .relative()
+        .size(px(26.))
+        .flex_none()
+        .rounded(px(6.))
+        .flex()
+        .items_center()
+        .justify_center()
+        .bg(row_bg)
+        .border_1()
+        .border_color(border)
+        .cursor_pointer()
+        .hover(move |s| s.bg(hover_bg))
+        .tooltip(move |window, cx| {
+            gpui_kit::component::tooltip::Tooltip::new(tooltip.clone()).build(window, cx)
+        })
+        .on_click(on_click)
+        .child(
+            svg()
+                .path(icon.asset_path())
+                .size(px(14.))
+                .text_color(icon_color),
+        )
+        .when_some(provider, |button, micro| {
+            button.child(
+                div()
+                    .absolute()
+                    .bottom(px(-4.))
+                    .right(px(-4.))
+                    .size(px(12.))
+                    .rounded(px(3.))
+                    .bg(row_bg)
+                    .border_1()
+                    .border_color(border)
+                    .flex()
+                    .items_center()
+                    .justify_center()
+                    .text_size(px(7.5))
+                    .font_weight(FontWeight::BOLD)
+                    .text_color(surface_rgba(micro.accent))
+                    .child(micro.code),
+            )
+        })
+}
+
 impl XbabelHubView {
     /// A 26px hairline icon button; `label` is the tooltip and keeps the action named.
     pub(crate) fn obsidian_icon_button<V>(
@@ -33,59 +92,17 @@ impl XbabelHubView {
     where
         V: Fn(&mut Self, &mut Window, &mut Context<Self>) + 'static,
     {
-        let row_bg = surface_rgba(surface::ObsidianElevation::Elevated.color());
-        let hover_bg = surface_rgba(surface::ObsidianElevation::Hover.color());
-        let border = surface_rgba(surface::ObsidianBorder::Subtle.color());
-        let icon_color = surface_rgba(surface::ObsidianText::Secondary.color());
-        let tooltip: SharedString = label.into();
-        div()
-            .id(id.into())
-            .relative()
-            .size(px(26.))
-            .flex_none()
-            .rounded(px(6.))
-            .flex()
-            .items_center()
-            .justify_center()
-            .bg(row_bg)
-            .border_1()
-            .border_color(border)
-            .cursor_pointer()
-            .hover(move |s| s.bg(hover_bg))
-            .tooltip(move |window, cx| {
-                gpui_kit::component::tooltip::Tooltip::new(tooltip.clone()).build(window, cx)
-            })
-            .on_click(cx.listener(move |this, _, window, cx| {
+        icon_button(
+            id,
+            icon,
+            provider,
+            label,
+            cx.listener(move |this, _, window, cx| {
                 on_click(this, window, cx);
                 cx.notify();
-            }))
-            .child(
-                svg()
-                    .path(icon.asset_path())
-                    .size(px(14.))
-                    .text_color(icon_color),
-            )
-            .when_some(provider, |button, micro| {
-                button.child(
-                    div()
-                        .absolute()
-                        .bottom(px(-4.))
-                        .right(px(-4.))
-                        .size(px(12.))
-                        .rounded(px(3.))
-                        .bg(row_bg)
-                        .border_1()
-                        .border_color(border)
-                        .flex()
-                        .items_center()
-                        .justify_center()
-                        .text_size(px(7.5))
-                        .font_weight(FontWeight::BOLD)
-                        .text_color(surface_rgba(micro.accent))
-                        .child(micro.code),
-                )
-            })
-            .into_any_element()
+            }),
+        )
+        .into_any_element()
     }
 
     /// A 26px hairline text button with an optional leading icon, for secondary actions

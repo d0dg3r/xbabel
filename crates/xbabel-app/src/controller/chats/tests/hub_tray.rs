@@ -46,7 +46,8 @@ fn incoming_live_presence_update_updates_participant_presence() {
         account_id: org.clone(),
         updates: vec![OrgPresenceUpdate {
             participant_id: "ada-guid".into(),
-            status: PresenceStatus::InCall,
+            status: Some(PresenceStatus::InCall),
+            device_unstated: false,
         }],
     });
 
@@ -71,7 +72,8 @@ fn chat_row_and_inspector_show_presence_for_the_participant_id() {
         account_id: org,
         updates: vec![OrgPresenceUpdate {
             participant_id: "ada-guid".into(),
-            status: PresenceStatus::InCall,
+            status: Some(PresenceStatus::InCall),
+            device_unstated: false,
         }],
     });
     hub.open_thread = Some(OpenThread {

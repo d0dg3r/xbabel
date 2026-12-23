@@ -149,7 +149,7 @@ fn participant_presence_maps_available_and_busy_from_the_getpresence_answer() {
 }
 
 #[test]
-fn an_availability_the_hub_does_not_know_maps_to_offline() {
+fn an_availability_the_hub_does_not_know_is_unknown() {
     let runtime = runtime();
     let page = PresencePage::answering(200, json!([entry(ADA, "Wandering")]));
     let chat = personal_chat(&runtime, &page);
@@ -157,10 +157,59 @@ fn an_availability_the_hub_does_not_know_maps_to_offline() {
     chat.refresh_presence(&[ADA.to_owned()])
         .expect("presence refresh");
 
-    assert_eq!(
-        chat.presence().presence_for_participant(ADA),
-        Ok(PresenceStatus::Offline)
-    );
+    assert_eq!(chat.take_direct_presence(), Some((ADA.to_owned(), None)));
+    chat.presence()
+        .presence_for_participant(ADA)
+        .expect_err("an unknown reading is no Presence");
+}
+
+/// An entry without a device type.
+fn entry_without_device(mri: &str, availability: &str) -> Value {
+    json!({"mri": mri, "presence": {"availability": availability, "activity": availability}})
+}
+
+#[test]
+fn a_personal_offline_without_a_device_is_unknown_and_with_one_stays_offline() {
+    let runtime = runtime();
+    for (answer, expected) in [
+        (entry_without_device(ADA, "Offline"), None),
+        (entry(ADA, "Offline"), Some(PresenceStatus::Offline)),
+        (
+            entry_without_device(ADA, "Away"),
+            Some(PresenceStatus::Away),
+        ),
+    ] {
+        let page = PresencePage::answering(200, json!([answer]));
+        let chat = personal_chat(&runtime, &page);
+
+        chat.refresh_presence(&[ADA.to_owned()])
+            .expect("presence refresh");
+
+        assert_eq!(
+            chat.take_direct_presence(),
+            Some((ADA.to_owned(), expected)),
+            "{answer}"
+        );
+    }
+}
+
+/// The own **Account** keeps the older rule: whatever is not known is Offline.
+#[test]
+fn the_own_personal_presence_stays_offline_without_a_device() {
+    let runtime = runtime();
+    for availability in ["Offline", "Wandering"] {
+        let page = PresencePage::answering(200, json!([entry_without_device(ME, availability)]));
+        let chat = personal_chat(&runtime, &page);
+
+        chat.refresh_presence(&[ADA.to_owned()])
+            .expect("presence refresh");
+
+        assert_eq!(
+            chat.presence().current_presence(),
+            Ok(PresenceStatus::Offline),
+            "{availability}"
+        );
+    }
 }
 
 #[test]
@@ -307,7 +356,7 @@ fn an_org_peer_answer_is_filed_under_the_objectid_the_hub_asked_with() {
 
     assert_eq!(
         chat.take_direct_presence(),
-        Some((ORG_PEER.to_owned(), PresenceStatus::Available))
+        Some((ORG_PEER.to_owned(), Some(PresenceStatus::Available)))
     );
 }
 

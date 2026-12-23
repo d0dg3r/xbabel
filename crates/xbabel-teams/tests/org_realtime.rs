@@ -251,7 +251,8 @@ async fn org_realtime_forwards_presence_update_into_library_presence() {
         updates,
         vec![OrgPresenceUpdate {
             participant_id: "ada-guid".into(),
-            status: PresenceStatus::InCall,
+            status: Some(PresenceStatus::InCall),
+            device_unstated: false,
         }]
     );
 
@@ -362,4 +363,58 @@ async fn a_live_message_from_the_signed_in_user_is_their_own_line() {
     .expect("ChatLine");
 
     assert!(line.from_self);
+}
+
+/// One Org **Presence** push with `entries`, as the Provider hands it on.
+async fn pushed_presence(entries: Value) -> Vec<OrgPresenceUpdate> {
+    let (transport, _bindings) = RealtimeFakeTransport::with_payloads(vec![
+        json!({"channel": "presence", "entries": entries}),
+    ]);
+    let session = Session::with_transport(Arc::new(transport), SessionConfig::for_app())
+        .await
+        .expect("session");
+    let mut realtime = OrgChatRealtime::start_with_config(&session, page_realtime_config())
+        .await
+        .expect("org chat realtime");
+    let event = realtime.recv().await.expect("presence event");
+    realtime.stop().await;
+    let OrgRealtimeEvent::Presence(updates) = event else {
+        panic!("expected Presence event, got {event:?}");
+    };
+    updates
+}
+
+/// Nobody has seen a push with a device type yet, so an Offline without one only says that the
+/// device is not stated. The Hub asks the lookup before it takes a mark away.
+#[tokio::test]
+async fn an_org_push_offline_without_a_device_leaves_the_device_open() {
+    let updates = pushed_presence(json!([
+        {"mri": "8:orgid:ada", "availability": "Offline", "activity": "Offline"},
+        {"mri": "8:orgid:ben", "availability": "Offline", "activity": "Offline", "deviceType": "Mobile"},
+        {"mri": "8:orgid:cleo", "availability": "Away", "activity": "Away"},
+        {"mri": "8:orgid:dan", "availability": "Offline", "outOfOffice": true},
+        {"mri": "8:orgid:eva", "availability": "PresenceUnknown"},
+    ]))
+    .await;
+
+    let read: Vec<_> = updates
+        .iter()
+        .map(|update| {
+            (
+                update.participant_id.as_str(),
+                update.status,
+                update.device_unstated,
+            )
+        })
+        .collect();
+    assert_eq!(
+        read,
+        vec![
+            ("ada", Some(PresenceStatus::Offline), true),
+            ("ben", Some(PresenceStatus::Offline), false),
+            ("cleo", Some(PresenceStatus::Away), false),
+            ("dan", Some(PresenceStatus::Away), false),
+            ("eva", None, false),
+        ]
+    );
 }

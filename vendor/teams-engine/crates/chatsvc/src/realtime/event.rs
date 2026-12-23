@@ -72,6 +72,8 @@ pub struct PresenceUpdate {
     pub user_id: String,
     pub availability: String,
     pub activity: Option<String>,
+    /// The device the status comes from, when the push names one.
+    pub device_type: Option<String>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -97,6 +99,8 @@ struct WirePresence {
     availability: String,
     #[serde(default)]
     activity: Option<String>,
+    #[serde(default, rename = "deviceType")]
+    device_type: Option<String>,
     #[serde(default, rename = "outOfOffice")]
     out_of_office: bool,
 }
@@ -197,6 +201,10 @@ pub fn decode_payload(payload: &str) -> Result<RealtimeEvent> {
                                 .map(bounded)
                                 .filter(|value| !value.is_empty())
                         },
+                        device_type: entry
+                            .device_type
+                            .map(bounded)
+                            .filter(|value| !value.trim().is_empty()),
                     })
                 })
                 .collect(),
@@ -458,7 +466,7 @@ mod tests {
     fn decodes_presence_and_skips_foreign_mris() {
         let payload = r#"{"channel":"presence","entries":[
             {"mri":"8:orgid:abc","availability":"Busy","activity":"InACall"},
-            {"mri":"8:orgid:def","availability":"Away","activity":""},
+            {"mri":"8:orgid:def","availability":"Away","activity":"","deviceType":"Mobile"},
             {"mri":"8:orgid:ooo","availability":"Offline","activity":"OffWork","outOfOffice":true},
             {"mri":"4:+4912345","availability":"Offline"}]}"#;
         let RealtimeEvent::Presence(updates) = decode_payload(payload).unwrap() else {
@@ -471,16 +479,19 @@ mod tests {
                     user_id: "abc".into(),
                     availability: "Busy".into(),
                     activity: Some("InACall".into()),
+                    device_type: None,
                 },
                 PresenceUpdate {
                     user_id: "def".into(),
                     availability: "Away".into(),
                     activity: None,
+                    device_type: Some("Mobile".into()),
                 },
                 PresenceUpdate {
                     user_id: "ooo".into(),
                     availability: "Offline".into(),
                     activity: Some("OutOfOffice".into()),
+                    device_type: None,
                 },
             ]
         );

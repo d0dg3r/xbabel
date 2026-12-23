@@ -175,9 +175,19 @@ impl HubController {
         for update in updates {
             let participant_id = Self::presence_participant_key(&update.participant_id);
             let key = (account_id.clone(), participant_id);
-            self.live_participant_presence
-                .insert(key.clone(), update.status);
-            self.presence_seen.insert(key, (self.presence_clock, true));
+            if update.device_unstated {
+                // A lookup that already found no device keeps its answer. Otherwise Offline
+                // shows, and the next tick asks the lookup whether Teams knows a device.
+                let from_lookup = matches!(self.presence_seen.get(&key), Some((_, false)));
+                if from_lookup && self.live_participant_presence.get(&key) == Some(&None) {
+                    continue;
+                }
+                self.presence_seen.remove(&key);
+            } else {
+                self.presence_seen
+                    .insert(key.clone(), (self.presence_clock, true));
+            }
+            self.live_participant_presence.insert(key, update.status);
         }
     }
 
@@ -198,17 +208,38 @@ impl HubController {
         self.presence_clock = now_epoch_secs;
     }
 
+    /// The last reading for a **Participant**. The outer `None` means nobody asked or answered
+    /// yet, the inner `None` that Teams knows no **Presence** for the person.
+    pub(super) fn live_presence_reading(
+        &self,
+        account_id: &AccountId,
+        participant_id: &str,
+    ) -> Option<Option<PresenceStatus>> {
+        self.live_participant_presence
+            .get(&(
+                account_id.clone(),
+                Self::presence_participant_key(participant_id),
+            ))
+            .copied()
+    }
+
+    /// **Presence** of the other person of a direct **Conversation** for list, header and
+    /// inspector: the last reading, or what the listing said when there is none.
+    pub(super) fn direct_presence(&self, chat: &ConversationSummary) -> Option<PresenceStatus> {
+        chat.direct_participant_id
+            .as_deref()
+            .and_then(|id| self.live_presence_reading(&chat.account_id, id))
+            .unwrap_or(chat.presence)
+    }
+
     #[cfg_attr(not(test), allow(dead_code))]
     pub fn participant_presence(
         &self,
         account_id: &AccountId,
         participant_id: &str,
     ) -> Option<PresenceStatus> {
-        if let Some(status) = self.live_participant_presence.get(&(
-            account_id.clone(),
-            Self::presence_participant_key(participant_id),
-        )) {
-            return Some(*status);
+        if let Some(reading) = self.live_presence_reading(account_id, participant_id) {
+            return reading;
         }
         self.presence_providers
             .iter()

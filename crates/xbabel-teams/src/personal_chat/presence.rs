@@ -17,11 +17,11 @@ use xbabel_core::{AccountId, PresenceProvider, PresenceStatus, ProviderError};
 use super::PersonalLivePageFetchTransport;
 
 /// Post one `getpresence` for `mris` and map each answered entry to a **Presence**.
-/// An `availability` the Hub does not know maps to Offline.
+/// `None` is a person Teams knows no **Presence** for (`participant_presence_reading`).
 pub(super) async fn fetch_personal_presence<T: MessageTransport>(
     transport: &T,
     mris: &[String],
-) -> Result<Vec<(String, PresenceStatus)>, ProviderError> {
+) -> Result<Vec<(String, Option<PresenceStatus>)>, ProviderError> {
     PersonalProtocol::new()
         .ensure_researched(PersonalOperation::Presence)
         .map_err(|err| ProviderError::new(err.to_string()))?;
@@ -55,14 +55,15 @@ pub(super) async fn fetch_personal_presence<T: MessageTransport>(
         .collect())
 }
 
-fn presence_entry(entry: &Value) -> Option<(String, PresenceStatus)> {
+fn presence_entry(entry: &Value) -> Option<(String, Option<PresenceStatus>)> {
     let mri = entry.get("mri")?.as_str()?;
     let presence = entry.get("presence")?;
     let availability = presence.get("availability")?.as_str()?;
     let activity = presence.get("activity").and_then(Value::as_str);
-    let status = crate::org_presence::map_service_presence(availability, activity)
-        .unwrap_or(PresenceStatus::Offline);
-    Some((mri.to_owned(), status))
+    let device_type = presence.get("deviceType").and_then(Value::as_str);
+    let reading =
+        crate::org_presence::participant_presence_reading(availability, activity, device_type);
+    Some((mri.to_owned(), reading))
 }
 
 /// The MRI `getpresence` takes for a **Participant** id. An Org peer of a Personal 1:1 arrives
@@ -90,8 +91,8 @@ fn is_object_id(id: &str) -> bool {
 #[derive(Debug, Default)]
 pub(super) struct PersonalPresenceBook {
     own_mri: Mutex<Option<String>>,
-    known: Mutex<HashMap<String, PresenceStatus>>,
-    fresh: Mutex<Vec<(String, PresenceStatus)>>,
+    known: Mutex<HashMap<String, Option<PresenceStatus>>>,
+    fresh: Mutex<Vec<(String, Option<PresenceStatus>)>>,
     running: AtomicBool,
 }
 
@@ -166,7 +167,7 @@ impl PersonalPresenceBook {
         true
     }
 
-    pub(super) fn take_fresh(&self) -> Option<(String, PresenceStatus)> {
+    pub(super) fn take_fresh(&self) -> Option<(String, Option<PresenceStatus>)> {
         self.fresh.lock().expect("Personal-Presence").pop()
     }
 
@@ -176,11 +177,16 @@ impl PersonalPresenceBook {
             .expect("Personal-Presence")
             .get(participant_id)
             .copied()
+            .flatten()
     }
 
+    /// The own **Presence**. Unlike another person, an unknown own reading is Offline.
     fn own(&self) -> Option<PresenceStatus> {
         let own = self.own_mri.lock().expect("Personal-Presence").clone()?;
-        self.participant(&own)
+        let known = self.known.lock().expect("Personal-Presence");
+        known
+            .get(&own)
+            .map(|reading| reading.unwrap_or(PresenceStatus::Offline))
     }
 }
 

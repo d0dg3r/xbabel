@@ -246,5 +246,96 @@ async fn out_of_office_activity_is_away() {
         .fetch_participant_with_transport(&transport, "ada-guid")
         .await
         .expect("ooo");
-    assert_eq!(status, PresenceStatus::Away);
+    assert_eq!(status, Some(PresenceStatus::Away));
+}
+
+/// One Org lookup of Ada, answered with `presence`.
+async fn looked_up(presence: Value) -> Option<PresenceStatus> {
+    let transport = Canned {
+        body: json!([{"mri": "8:orgid:ada-guid", "presence": presence}]),
+    };
+    TeamsOrgLibraryPresence::connected(AccountId("teams-org".into()), PresenceStatus::Available)
+        .lookup_open_direct(&transport, "ada-guid")
+        .await
+        .expect("Teams answered")
+}
+
+#[tokio::test]
+async fn an_org_offline_without_a_device_is_unknown_and_with_one_stays_offline() {
+    let offline = |device: Value| json!({"availability": "Offline", "activity": "Offline", "deviceType": device});
+
+    assert_eq!(looked_up(offline(Value::Null)).await, None);
+    assert_eq!(looked_up(offline(json!(""))).await, None);
+    assert_eq!(
+        looked_up(offline(json!("Mobile"))).await,
+        Some(PresenceStatus::Offline)
+    );
+}
+
+#[tokio::test]
+async fn an_org_lookup_reads_every_other_presence_without_asking_for_a_device() {
+    for (availability, activity, expected) in [
+        ("Available", "Available", PresenceStatus::Available),
+        ("DoNotDisturb", "Presenting", PresenceStatus::Busy),
+        ("BeRightBack", "BeRightBack", PresenceStatus::Away),
+        ("Busy", "InACall", PresenceStatus::InCall),
+        ("Offline", "OutOfOffice", PresenceStatus::Away),
+    ] {
+        assert_eq!(
+            looked_up(json!({"availability": availability, "activity": activity})).await,
+            Some(expected),
+            "{availability}/{activity}"
+        );
+    }
+    assert_eq!(
+        looked_up(json!({"availability": "PresenceUnknown"})).await,
+        None
+    );
+}
+
+/// The lookup names «out of office» in the calendar, not in the activity.
+#[tokio::test]
+async fn an_out_of_office_calendar_is_away_even_offline_without_a_device() {
+    assert_eq!(
+        looked_up(json!({
+            "availability": "Offline",
+            "activity": "Offline",
+            "calendarData": {"isOutOfOffice": true}
+        }))
+        .await,
+        Some(PresenceStatus::Away)
+    );
+}
+
+/// Automatic replies do not hide what the person does right now.
+#[tokio::test]
+async fn an_out_of_office_calendar_leaves_every_presence_but_offline_alone() {
+    for (availability, activity, expected) in [
+        ("Busy", "InACall", PresenceStatus::InCall),
+        ("Busy", "Busy", PresenceStatus::Busy),
+        ("Available", "Available", PresenceStatus::Available),
+    ] {
+        assert_eq!(
+            looked_up(json!({
+                "availability": availability,
+                "activity": activity,
+                "calendarData": {"isOutOfOffice": true}
+            }))
+            .await,
+            Some(expected),
+            "{availability}/{activity}"
+        );
+    }
+}
+
+/// An answer that says nothing about the person is a failed lookup, not «unknown».
+#[tokio::test]
+async fn an_org_answer_without_an_availability_is_an_error() {
+    let transport = Canned {
+        body: json!([{"mri": "8:orgid:ada-guid", "presence": {}}]),
+    };
+    TeamsOrgLibraryPresence::connected(AccountId("teams-org".into()), PresenceStatus::Available)
+        .lookup_open_direct(&transport, "ada-guid")
+        .await
+        .expect_err("no availability, no reading");
 }

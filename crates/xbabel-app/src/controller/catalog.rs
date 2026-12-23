@@ -217,6 +217,14 @@ impl HubController {
         "Mails"
     }
 
+    /// The «…» button of a narrow **Conversation** header.
+    pub fn chats_more_actions_label(&self) -> &'static str {
+        match self.interface_language {
+            InterfaceLanguage::German => "Weitere Aktionen",
+            InterfaceLanguage::English => "More actions",
+        }
+    }
+
     pub fn session_kind_label(&self, kind: TeamsAccountKind) -> &'static str {
         let _ = self;
         match kind {
@@ -816,6 +824,18 @@ mod tests {
         hub.set_interface_language(InterfaceLanguage::English)
             .expect("save language");
         assert_eq!(hub.chats_mails_label(), "Mails");
+    }
+
+    #[test]
+    fn the_header_menu_button_is_named_in_both_languages() {
+        assert_eq!(
+            hub_with_language("de").chats_more_actions_label(),
+            "Weitere Aktionen"
+        );
+        assert_eq!(
+            hub_with_language("en").chats_more_actions_label(),
+            "More actions"
+        );
     }
 
     #[test]

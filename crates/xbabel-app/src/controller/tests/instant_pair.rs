@@ -207,7 +207,7 @@ impl ChatProvider for InstantPair {
         self.inner.begin_direct_presences(participant_ids)
     }
 
-    fn take_direct_presence(&self) -> Option<(String, PresenceStatus)> {
+    fn take_direct_presence(&self) -> Option<(String, Option<PresenceStatus>)> {
         self.inner.take_direct_presence()
     }
 

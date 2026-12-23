@@ -451,22 +451,7 @@ impl HubController {
         let (account_id, display_name, email, presence) =
             if let Some(chat) = self.conversation_for(&open.conversation_id) {
                 let email = Self::direct_participant_email_line(chat);
-                let live_presence = chat
-                    .direct_participant_id
-                    .as_ref()
-                    .and_then(|id| {
-                        self.live_participant_presence
-                            .get(&(chat.account_id.clone(), Self::presence_participant_key(id)))
-                            .copied()
-                    })
-                    .or_else(|| {
-                        email.as_ref().and_then(|addr| {
-                            self.live_participant_presence
-                                .get(&(chat.account_id.clone(), addr.clone()))
-                                .copied()
-                        })
-                    })
-                    .or(chat.presence);
+                let live_presence = self.direct_presence(chat);
                 (
                     chat.account_id.clone(),
                     chat.title.clone(),

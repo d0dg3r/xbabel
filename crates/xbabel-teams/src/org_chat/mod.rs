@@ -102,7 +102,7 @@ pub struct TeamsOrgLibraryChat {
     background_media: Arc<OrgBackgroundMedia>,
     background_history: Arc<org_history::OrgBackgroundHistory>,
     background_actions: Arc<org_actions::OrgBackgroundActions>,
-    canned_direct_presence: Arc<Mutex<HashMap<String, xbabel_core::PresenceStatus>>>,
+    canned_direct_presence: Arc<Mutex<HashMap<String, Option<xbabel_core::PresenceStatus>>>>,
     conversation_images: HashMap<String, (String, SystemTime)>,
     channel_team_ids: HashMap<String, String>,
     list_flags_override: HashMap<String, ConversationListFlags>,
@@ -169,16 +169,17 @@ impl TeamsOrgLibraryChat {
         }
     }
 
-    /// Seed one direct counterpart status for Hub tests (no network).
+    /// Seed one direct counterpart status for Hub tests (no network). `None` is a person Teams
+    /// knows no **Presence** for.
     pub fn with_canned_direct_presence(
         self,
         participant_id: impl Into<String>,
-        status: xbabel_core::PresenceStatus,
+        status: impl Into<Option<xbabel_core::PresenceStatus>>,
     ) -> Self {
         self.canned_direct_presence
             .lock()
             .expect("canned presence")
-            .insert(participant_id.into(), status);
+            .insert(participant_id.into(), status.into());
         self
     }
 
@@ -959,7 +960,7 @@ impl ChatProvider for TeamsOrgLibraryChat {
         true
     }
 
-    fn take_direct_presence(&self) -> Option<(String, xbabel_core::PresenceStatus)> {
+    fn take_direct_presence(&self) -> Option<(String, Option<xbabel_core::PresenceStatus>)> {
         self.background_presence
             .result
             .lock()

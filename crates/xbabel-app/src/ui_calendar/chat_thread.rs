@@ -1,4 +1,8 @@
+use std::rc::Rc;
+
+use super::chat_header::{ChatHeader, ChatHeaderAction};
 use super::*;
+use crate::surface::ConversationHeaderAction;
 
 impl XbabelHubView {
     pub(crate) fn render_chats(&mut self, cx: &mut Context<Self>) -> impl IntoElement {
@@ -75,18 +79,20 @@ impl XbabelHubView {
                     border_override: Some(border_default),
                     text_color_override: Some(text_primary),
                 });
-                let mut header_buttons: Vec<AnyElement> = Vec::new();
+                let mut header_actions: Vec<ChatHeaderAction> = Vec::new();
                 if let Some(actions) = header_call_actions
                     .filter(|actions| actions.can_dial || actions.wave2_unavailable)
                 {
-                    for (id, icon, label, media) in [
+                    for (action, id, icon, label, media) in [
                         (
+                            ConversationHeaderAction::Call,
                             "chat-header-call-audio",
                             surface::LucideIcon::Phone,
                             actions.audio_label,
                             xbabel_core::CallStartMedia::Audio,
                         ),
                         (
+                            ConversationHeaderAction::Video,
                             "chat-header-call-video",
                             surface::LucideIcon::Video,
                             actions.video_label,
@@ -94,147 +100,83 @@ impl XbabelHubView {
                         ),
                     ] {
                         let target = conversation_id.clone();
-                        header_buttons.push(self.obsidian_icon_button(
+                        header_actions.push(ChatHeaderAction {
+                            action,
                             id,
                             icon,
-                            label,
-                            move |this, _, _| {
+                            label: label.into(),
+                            switched_on: None,
+                            on_click: Rc::new(cx.listener(move |this, _, _, cx| {
                                 let _ = this.hub.place_call_with_media(&target, media);
-                            },
-                            cx,
-                        ));
+                                cx.notify();
+                            })),
+                        });
                     }
                 }
                 if show_babelfish {
-                    header_buttons.push(self.obsidian_icon_button(
-                        "chat-babelfish-summary",
-                        surface::LucideIcon::Sparkles,
-                        self.hub.chats_summarize_label(),
-                        |this, _, _| {
+                    header_actions.push(ChatHeaderAction {
+                        action: ConversationHeaderAction::Summary,
+                        id: "chat-babelfish-summary",
+                        icon: surface::LucideIcon::Sparkles,
+                        label: self.hub.chats_summarize_label().into(),
+                        switched_on: None,
+                        on_click: Rc::new(cx.listener(|this, _, _, cx| {
                             let outcome = this.hub.summarize_open_thread();
                             this.apply_babelfish_outcome(outcome);
-                        },
-                        cx,
-                    ));
-                    header_buttons.push(self.obsidian_icon_button(
-                        "chat-babelfish-translate",
-                        surface::LucideIcon::Languages,
-                        self.hub.chats_translate_label(),
-                        |this, _, _| {
+                            cx.notify();
+                        })),
+                    });
+                    header_actions.push(ChatHeaderAction {
+                        action: ConversationHeaderAction::Translate,
+                        id: "chat-babelfish-translate",
+                        icon: surface::LucideIcon::Languages,
+                        label: self.hub.chats_translate_label().into(),
+                        switched_on: None,
+                        on_click: Rc::new(cx.listener(|this, _, _, cx| {
                             let outcome = this.hub.translate_open_thread(None);
                             this.apply_babelfish_outcome(outcome);
-                        },
-                        cx,
-                    ));
+                            cx.notify();
+                        })),
+                    });
                 }
-                header_buttons.push(self.obsidian_icon_button(
-                    "chat-mails",
-                    surface::LucideIcon::Mail,
-                    self.hub.chats_mails_label(),
-                    |this, _, _| {
+                header_actions.push(ChatHeaderAction {
+                    action: ConversationHeaderAction::Mails,
+                    id: "chat-mails",
+                    icon: surface::LucideIcon::Mail,
+                    label: self.hub.chats_mails_label().into(),
+                    switched_on: None,
+                    on_click: Rc::new(cx.listener(|this, _, _, cx| {
                         this.hub
                             .open_person_sheet_for_open_conversation(Utc::now().timestamp());
-                    },
-                    cx,
-                ));
-                let inspector_label: SharedString = self.hub.chats_inspector_heading().into();
-                let stage_header = h_flex()
-                    .h(px(52.))
-                    .w_full()
-                    .min_w_0()
-                    .flex_shrink_0()
-                    .px(px(20.))
-                    .gap(px(12.))
-                    .items_center()
-                    .justify_between()
-                    .border_b_1()
-                    .border_color(border_subtle)
-                    .child(
-                        h_flex()
-                            .flex_1()
-                            .min_w_0()
-                            .items_center()
-                            .gap(px(10.))
-                            .child(self.obsidian_icon_button(
-                                "chat-back",
-                                surface::LucideIcon::ArrowLeft,
-                                self.hub.chats_back_label(),
-                                |this, _, _| this.hub.close_thread(),
-                                cx,
-                            ))
-                            .child(header_avatar)
-                            .child(
-                                v_flex()
-                                    .flex_1()
-                                    .min_w_0()
-                                    .justify_center()
-                                    .gap(px(1.))
-                                    .child(
-                                        div()
-                                            .min_w_0()
-                                            .truncate()
-                                            .text_size(px(14.))
-                                            .font_weight(FontWeight::SEMIBOLD)
-                                            .text_color(text_primary)
-                                            .child(title),
-                                    )
-                                    .when_some(peer_line, |col, line| {
-                                        col.child(
-                                            div()
-                                                .min_w_0()
-                                                .truncate()
-                                                .text_size(px(11.))
-                                                .text_color(text_muted)
-                                                .child(line),
-                                        )
-                                    }),
-                            ),
-                    )
-                    .child(
-                        h_flex()
-                            .flex_shrink_0()
-                            .items_center()
-                            .gap(px(6.))
-                            .children(header_buttons)
-                            .child(
-                                div()
-                                    .id("chat-toggle-inspector")
-                                    .tooltip(move |window, cx| {
-                                        gpui_kit::component::tooltip::Tooltip::new(
-                                            inspector_label.clone(),
-                                        )
-                                        .build(window, cx)
-                                    })
-                                    .size(px(26.))
-                                    .rounded(px(6.))
-                                    .flex()
-                                    .items_center()
-                                    .justify_center()
-                                    .cursor_pointer()
-                                    .when(inspector_open, |el| {
-                                        el.bg(active_bg).text_color(text_primary)
-                                    })
-                                    .when(!inspector_open, |el| {
-                                        el.text_color(text_secondary).hover(move |style| {
-                                            style.bg(hover_bg).text_color(text_primary)
-                                        })
-                                    })
-                                    .on_click(cx.listener(|this, _, _, cx| {
-                                        this.hub.toggle_context_inspector();
-                                        cx.notify();
-                                    }))
-                                    .child(
-                                        svg()
-                                            .path(surface::LucideIcon::PanelRight.asset_path())
-                                            .size(px(16.))
-                                            .text_color(if inspector_open {
-                                                text_primary
-                                            } else {
-                                                text_secondary
-                                            }),
-                                    ),
-                            ),
-                    );
+                        cx.notify();
+                    })),
+                });
+                header_actions.push(ChatHeaderAction {
+                    action: ConversationHeaderAction::Inspector,
+                    id: "chat-toggle-inspector",
+                    icon: surface::LucideIcon::PanelRight,
+                    label: self.hub.chats_inspector_heading().into(),
+                    switched_on: Some(inspector_open),
+                    on_click: Rc::new(cx.listener(|this, _, _, cx| {
+                        this.hub.toggle_context_inspector();
+                        cx.notify();
+                    })),
+                });
+                let stage_header = ChatHeader {
+                    conversation_id: conversation_id.clone(),
+                    back: self.obsidian_icon_button(
+                        "chat-back",
+                        surface::LucideIcon::ArrowLeft,
+                        self.hub.chats_back_label(),
+                        |this, _, _| this.hub.close_thread(),
+                        cx,
+                    ),
+                    avatar: header_avatar.into_any_element(),
+                    title: title.into(),
+                    peer_line: peer_line.map(SharedString::from),
+                    actions: header_actions,
+                    more_label: self.hub.chats_more_actions_label().into(),
+                };
 
                 let typing = self
                     .hub
