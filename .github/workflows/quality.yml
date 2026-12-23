@@ -1,6 +1,8 @@
-# Zweck: CI-Qualitätsgate für xbabel auf GitHub (Guardrails + rustfmt/test/clippy/--check).
-# Auslöser: Pull Request, Push auf main, manuell.
-# Kontext: Spiegel von .forgejo/workflows/quality.yml. GitHub-Runner sind nackt, darum
+# Zweck: CI-Qualitätsgate für xbabel auf GitHub.
+#   Pull Request und Push auf main: Guardrails + rustfmt + Clippy, ohne Tests (Mergen wartet nicht).
+#   Manuell und aus release.yml: volles Gate mit Tests, abschaltbar über «full».
+# Auslöser: Pull Request, Push auf main, manuell, release.yml (workflow_call).
+# Kontext: .forgejo/workflows/quality.yml fährt weiter das volle Gate. GitHub-Runner sind nackt, darum
 # installiert der Rust-Job die nativen Bibliotheken (GPUI, WebRTC-Header) und schafft Platz.
 name: quality
 
@@ -9,9 +11,24 @@ on:
   push:
     branches: [main]
   workflow_dispatch:
+    inputs:
+      full:
+        description: "Volles Gate mit Tests"
+        type: boolean
+        default: true
+  workflow_call:
+    inputs:
+      full:
+        type: boolean
+        default: true
+      ref:
+        description: "Tag oder Branch, der geprüft wird"
+        type: string
+        default: ""
 
 concurrency:
-  group: quality-${{ github.ref }}
+  # «full» in der Gruppe: ein Push auf main bricht einen laufenden vollen Lauf nicht ab.
+  group: quality-${{ inputs.ref || github.ref }}-${{ inputs.full && 'full' || 'fast' }}
   cancel-in-progress: true
 
 jobs:
@@ -19,6 +36,8 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
+        with:
+          ref: ${{ inputs.ref }}
       # Die Guardrails brauchen rg; das Runner-Image bringt es nicht mit.
       - name: Install ripgrep
         run: command -v rg >/dev/null || { sudo apt-get update && sudo apt-get install -y --no-install-recommends ripgrep; }
@@ -43,6 +62,8 @@ jobs:
           df -h /
 
       - uses: actions/checkout@v4
+        with:
+          ref: ${{ inputs.ref }}
 
       # --- Zeitzone wie die Entwickler-Rechner: ein Kalender-Test liest /etc/localtime
       #     und kennt nur Europe/Zurich (Runner-Default ist Etc/UTC) ---
@@ -72,9 +93,14 @@ jobs:
 
       - name: Cache cargo
         uses: Swatinem/rust-cache@v2
+        with:
+          # Schnelles und volles Gate bauen Verschiedenes; ein gemeinsamer Cache wäre für eines kalt.
+          shared-key: ${{ inputs.full && 'full' || 'fast' }}
+          # PRs lesen den Cache von main. Eigene PR-Caches verdrängen ihn aus dem 10-GB-Limit.
+          save-if: ${{ github.event_name != 'pull_request' }}
 
       - name: Quality gate
-        run: ./scripts/quality-gate.sh
+        run: ./scripts/quality-gate.sh ${{ !inputs.full && '--fast' || '' }}
 
       - name: Disk usage after build
         if: always()

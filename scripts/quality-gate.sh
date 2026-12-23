@@ -1,10 +1,18 @@
 #!/usr/bin/env bash
 # Zweck: Einheitliches xbabel-Qualitätsgate (rustfmt, Tests, Clippy, --check).
-# Aufruf: ./scripts/quality-gate.sh
+# Aufruf: ./scripts/quality-gate.sh          volles Gate
+#         ./scripts/quality-gate.sh --fast   nur rustfmt + Clippy, ohne Tests (CI bei PR und Merge)
 # Kontext: AGENTS.md / CI / optionales Pre-Commit; Agenten und Menschen nutzen denselben Pfad.
 set -euo pipefail
 
 export PATH="/usr/bin:/bin:/usr/local/bin:/usr/sbin:/sbin:${PATH:-}"
+
+FAST=0
+case "${1:-}" in
+  "") ;;
+  --fast) FAST=1 ;;
+  *) echo "Aufruf: $0 [--fast]" >&2; exit 2 ;;
+esac
 
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 cd "$ROOT"
@@ -23,21 +31,31 @@ done
 echo "[quality-gate] cargo fmt --check (eigene Pakete, ohne vendor/teams-engine/vendor)"
 cargo fmt --check "${FMT_ARGS[@]}"
 
+if [[ "$FAST" -eq 1 ]]; then
+  echo "[quality-gate] cargo clippy --workspace --all-targets --locked -- -D warnings"
+  cargo clippy --workspace --all-targets --locked -- -D warnings
+  echo "[quality-gate] OK (fast: ohne Tests)"
+  exit 0
+fi
+
+# Alle Schritte wählen --workspace, auch wenn nur die App gemeint ist: Mit `-p xbabel-app`
+# löst Cargo andere Features der Abhängigkeiten auf und baut GPUI und matrix-sdk noch einmal.
 echo "[quality-gate] cargo test --workspace --locked"
 cargo test --workspace --locked
+
+# Das Binary liegt schon da: Die Integrationstests der App-Crate bauen es mit.
+echo "[quality-gate] xbabel-app --check"
+"${CARGO_TARGET_DIR:-$ROOT/target}/debug/xbabel-app" --check
 
 echo "[quality-gate] cargo clippy --workspace --all-targets --locked -- -D warnings"
 cargo clippy --workspace --all-targets --locked -- -D warnings
 
 # Die Dev-Fixtures (Feature `screenshot-fixtures`) sind nicht im Workspace-Lauf; ihre
-# Tests und Lints laufen hier einmal mit dem Feature, nur für die App-Crate.
-echo "[quality-gate] cargo test -p xbabel-app --features screenshot-fixtures (dev fixtures)"
-cargo test -p xbabel-app --locked --bins --features screenshot-fixtures -- screenshot_fixture screen_state
+# Tests und Lints laufen hier einmal mit dem Feature; nur die App-Crate kennt es.
+echo "[quality-gate] cargo test --workspace --features xbabel-app/screenshot-fixtures (dev fixtures)"
+cargo test --workspace --locked --bins --features xbabel-app/screenshot-fixtures -- screenshot_fixture screen_state
 
-echo "[quality-gate] cargo clippy -p xbabel-app --features screenshot-fixtures -- -D warnings"
-cargo clippy -p xbabel-app --all-targets --locked --features screenshot-fixtures -- -D warnings
-
-echo "[quality-gate] cargo run -p xbabel-app --locked -- --check"
-cargo run -p xbabel-app --locked -- --check
+echo "[quality-gate] cargo clippy --workspace --features xbabel-app/screenshot-fixtures -- -D warnings"
+cargo clippy --workspace --all-targets --locked --features xbabel-app/screenshot-fixtures -- -D warnings
 
 echo "[quality-gate] OK"

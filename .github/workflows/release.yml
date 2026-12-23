@@ -1,5 +1,6 @@
 # Zweck: Arch-Paket für einen Tag v* bauen und ins GitHub-Release hochladen.
-# Auslöser: Push eines Tags v*, manuell mit Tag (z. B. zum Nachbauen eines älteren Tags).
+# Auslöser: Push eines Tags v* (ohne Tests), manuell mit Tag und Schalter «tests».
+#   Mit Tests wartet das Paket auf das volle Gate; ohne startet der Build sofort.
 # Kontext: Der Build läuft im Container archlinux:base-devel. Der Runner hat auf / nur ~14 GB
 #          frei, darum liegen makepkg-Builddir und Cargo-Cache auf /mnt. Doku: docs/setup/release.md
 name: release
@@ -12,6 +13,10 @@ on:
       tag:
         description: "Tag, z. B. v0.1.0"
         required: true
+      tests:
+        description: "Vorher alle Tests laufen lassen"
+        type: boolean
+        default: false
 
 permissions:
   contents: write
@@ -21,7 +26,19 @@ concurrency:
   cancel-in-progress: false
 
 jobs:
+  tests:
+    if: ${{ inputs.tests }}
+    permissions:
+      contents: read
+    uses: ./.github/workflows/quality.yml
+    with:
+      full: true
+      ref: ${{ inputs.tag }}
+
   arch-package:
+    needs: tests
+    # Übersprungene Tests (schneller Weg) zählen als OK, rote oder abgebrochene nicht.
+    if: ${{ !cancelled() && contains(fromJSON('["success", "skipped"]'), needs.tests.result) }}
     runs-on: ubuntu-latest
     timeout-minutes: 120
     env:
