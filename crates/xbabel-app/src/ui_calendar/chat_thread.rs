@@ -22,7 +22,7 @@ impl XbabelHubView {
             .then(|| self.render_person_sheet(cx).into_any_element());
         let left_pane = self.render_chat_list_column(cx);
         self.hub
-            .set_stream_clock(chrono::Utc::now().timestamp(), self.hub.hub_tz());
+            .set_stream_clock(hub_clock_now(&self.hub).timestamp(), self.hub.hub_tz());
 
         let stage_pane = v_flex()
             .id("chat-stage-pane")

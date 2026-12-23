@@ -24,7 +24,7 @@ impl XbabelHubView {
         let month = surface::month_layout(&surface::MonthLayoutInput {
             anchor,
             events: &visible,
-            zone: hub_zone(&self.hub),
+            zone: self.hub.hub_tz(),
             cell_height_px,
             text_factor,
         });
