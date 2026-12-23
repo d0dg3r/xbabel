@@ -107,7 +107,7 @@ impl HubController {
         reply_to: Option<QuotedMessage>,
     ) {
         let local_id = self.next_local_line_id();
-        self.show_local_line(target_id, &local_id, text);
+        self.show_local_line(account_id, target_id, &local_id, text);
         self.pending_sends.sends.push(PendingSend {
             local_id,
             account_id: account_id.clone(),
@@ -149,8 +149,14 @@ impl HubController {
     }
 
     /// The user's line under `local_id` in the open **Conversation** and the live lines.
-    pub(super) fn show_local_line(&mut self, target_id: &str, local_id: &str, text: &str) {
-        let split = xbabel_core::split_message_code_blocks(text);
+    pub(super) fn show_local_line(
+        &mut self,
+        account_id: &AccountId,
+        target_id: &str,
+        local_id: &str,
+        text: &str,
+    ) {
+        let split = self.message_splitter(account_id)(text);
         let line = ChatLine {
             id: local_id.to_string(),
             body: split.text.trim().to_string(),

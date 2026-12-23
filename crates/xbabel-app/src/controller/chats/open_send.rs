@@ -107,7 +107,7 @@ impl HubController {
                 return Err(err);
             }
             let local_id = self.next_local_line_id();
-            self.show_local_line(target_id, &local_id, text);
+            self.show_local_line(account_id, target_id, &local_id, text);
         } else if !self.has_chat_provider(account_id) {
             return Err(ProviderError::new(self.settings_chat_provider_missing()));
         } else {

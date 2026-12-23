@@ -1003,20 +1003,37 @@ pub struct SplitMessage {
 /// Lift fenced blocks and Teams `<pre>` or `<code>` regions out of a message body.
 /// Surrounding words stay the text.
 pub fn split_message_code_blocks(body: &str) -> SplitMessage {
+    split_code_blocks(body, CodeSyntax::FencesAndHtml)
+}
+
+/// Lift fenced blocks only, for a **Provider** whose text is not HTML. Tags are words, and a
+/// block keeps its source as written, so the **Provider** decodes it once.
+pub fn split_message_fenced_blocks(body: &str) -> SplitMessage {
+    split_code_blocks(body, CodeSyntax::Fences)
+}
+
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum CodeSyntax {
+    Fences,
+    FencesAndHtml,
+}
+
+fn split_code_blocks(body: &str, syntax: CodeSyntax) -> SplitMessage {
+    let html = syntax == CodeSyntax::FencesAndHtml;
     let mut text = String::new();
     let mut code_blocks = Vec::new();
     let mut rest = body;
     while !rest.is_empty() {
         let fence_at = rest.find("```");
-        let pre_at = find_html_tag(rest, "pre");
-        let code_at = find_html_tag(rest, "code");
+        let pre_at = find_html_tag(rest, "pre").filter(|_| html);
+        let code_at = find_html_tag(rest, "code").filter(|_| html);
         let Some(at) = [fence_at, pre_at, code_at].into_iter().flatten().min() else {
             text.push_str(rest);
             break;
         };
         text.push_str(&rest[..at]);
         if rest[at..].starts_with("```") {
-            match take_fenced_block(&rest[at..]) {
+            match take_fenced_block(&rest[at..], syntax) {
                 Some((consumed, block)) => {
                     code_blocks.push(block);
                     rest = &rest[at + consumed..];
@@ -1045,7 +1062,7 @@ pub fn split_message_code_blocks(body: &str) -> SplitMessage {
     }
 }
 
-fn take_fenced_block(input: &str) -> Option<(usize, MessagePart)> {
+fn take_fenced_block(input: &str, syntax: CodeSyntax) -> Option<(usize, MessagePart)> {
     let rest = input.strip_prefix("```")?;
     let next_nl = rest.find('\n');
     let next_close = rest.find("```");
@@ -1060,21 +1077,27 @@ fn take_fenced_block(input: &str) -> Option<(usize, MessagePart)> {
         return Some((
             3 + close + 3,
             MessagePart::CodeBlock {
-                source: decode_html(source),
+                source: match syntax {
+                    CodeSyntax::FencesAndHtml => decode_html(source),
+                    CodeSyntax::Fences => source.to_string(),
+                },
                 language,
             },
         ));
     }
     let info_end = next_nl?;
     let info = rest[..info_end].trim();
-    if info.contains('`') {
+    // Without HTML around it, a person typed the first line: only a single word names a language.
+    let info_is_code = syntax == CodeSyntax::Fences && !info.chars().all(is_language_char);
+    if !info_is_code && info.contains('`') {
         return None;
     }
     let language = info
         .split_whitespace()
         .next()
-        .filter(|token| !token.is_empty())
+        .filter(|token| !token.is_empty() && !info_is_code)
         .map(str::to_string);
+    let source_start = if info_is_code { 0 } else { info_end + 1 };
     let source_and_close = &rest[info_end + 1..];
     let mut offset = 0;
     let close = loop {
@@ -1093,7 +1116,7 @@ fn take_fenced_block(input: &str) -> Option<(usize, MessagePart)> {
             return None;
         }
     };
-    let source = source_and_close[..close]
+    let source = rest[source_start..info_end + 1 + close]
         .trim_end_matches(['\r', '\n'])
         .to_string();
     let mut consumed_in_source = close + 3;
@@ -1107,6 +1130,10 @@ fn take_fenced_block(input: &str) -> Option<(usize, MessagePart)> {
         3 + info_end + 1 + consumed_in_source,
         MessagePart::CodeBlock { source, language },
     ))
+}
+
+fn is_language_char(c: char) -> bool {
+    c.is_ascii_alphanumeric() || matches!(c, '+' | '#' | '-' | '_')
 }
 
 fn split_inline_fence_language(inner: &str) -> (Option<String>, &str) {
@@ -1693,5 +1720,63 @@ mod tests {
                 language: Some("python".into()),
             }]
         );
+    }
+
+    #[test]
+    fn a_first_code_line_stays_in_the_source_of_a_fence() {
+        let split = split_message_fenced_blocks("```let a = 1;\nlet b = 2;\n```");
+        assert_eq!(
+            split.code_blocks,
+            vec![MessagePart::CodeBlock {
+                source: "let a = 1;\nlet b = 2;".into(),
+                language: None,
+            }]
+        );
+    }
+
+    #[test]
+    fn a_single_word_on_the_first_line_of_a_fence_names_the_language() {
+        for language in ["rust", "c++", "c#", "objective-c", "shell_session"] {
+            let split = split_message_fenced_blocks(&format!("```{language}\nx\n```"));
+            assert_eq!(
+                split.code_blocks,
+                vec![MessagePart::CodeBlock {
+                    source: "x".into(),
+                    language: Some(language.into()),
+                }]
+            );
+        }
+    }
+
+    #[test]
+    fn a_first_code_line_with_a_backtick_stays_code() {
+        let split = split_message_fenced_blocks("```echo `date`\nls\n```");
+        assert_eq!(
+            split.code_blocks,
+            vec![MessagePart::CodeBlock {
+                source: "echo `date`\nls".into(),
+                language: None,
+            }]
+        );
+    }
+
+    #[test]
+    fn tags_stay_words_without_html_syntax() {
+        let split = split_message_fenced_blocks("<pre>a</pre> <code>b</code>\n```\nc\n```");
+        assert_eq!(split.text, "<pre>a</pre> <code>b</code>\n");
+        assert_eq!(split.code_blocks.len(), 1);
+    }
+
+    #[test]
+    fn a_fenced_source_is_not_decoded() {
+        for body in ["```\na &amp; b\n```", "```a &amp; b```"] {
+            assert_eq!(
+                split_message_fenced_blocks(body).code_blocks,
+                vec![MessagePart::CodeBlock {
+                    source: "a &amp; b".into(),
+                    language: None,
+                }]
+            );
+        }
     }
 }

@@ -2,6 +2,7 @@
 
 mod inbox_enrichment;
 mod latest_page;
+mod markup;
 
 use base64::Engine as _;
 use base64::engine::general_purpose::URL_SAFE_NO_PAD;
@@ -15,7 +16,7 @@ use std::time::Duration;
 use url::Url;
 use xbabel_core::{
     AccountId, ChatLine, ChatProvider, ContextKind, ConversationKind, ConversationSummary,
-    ProviderError, SessionHealth, split_message_code_blocks,
+    ProviderError, SessionHealth,
 };
 
 /// Stable latest-line placeholder for a Slack file without text. The Hub localises it.
@@ -584,12 +585,16 @@ impl SlackHttpChatProvider {
         Ok(())
     }
 
-    fn participant_name(&self, user_id: &str) -> String {
+    fn cached_name(&self, user_id: &str) -> Option<String> {
         self.user_names
             .lock()
             .ok()
             .and_then(|names| names.get(user_id).cloned())
             .filter(|name| !name.is_empty())
+    }
+
+    fn participant_name(&self, user_id: &str) -> String {
+        self.cached_name(user_id)
             .unwrap_or_else(|| user_id.to_string())
     }
 
@@ -904,7 +909,7 @@ impl ChatProvider for SlackHttpChatProvider {
                 } else {
                     m.text
                 };
-                let split = split_message_code_blocks(&text);
+                let split = markup::readable_message(&text, |user| self.cached_name(user));
                 let sender_name = if let Some(user) = m.user.as_deref().filter(|id| !id.is_empty())
                 {
                     Some(self.participant_name(user))
