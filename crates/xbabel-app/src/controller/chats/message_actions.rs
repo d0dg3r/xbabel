@@ -267,7 +267,12 @@ impl HubController {
                 }
                 let (conversation_id, message_id, text) = save.clone();
                 self.message_actions.saving = Some(save);
-                self.edit_open_message(&conversation_id, &message_id, &text)
+                let started = self.edit_open_message(&conversation_id, &message_id, &text);
+                // Refused before it started: no result will come to end the save.
+                if started.is_err() {
+                    self.message_actions.saving = None;
+                }
+                started
             }
             Some(ComposerMode::Reply {
                 message_id,

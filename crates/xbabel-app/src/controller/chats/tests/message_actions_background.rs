@@ -145,3 +145,19 @@ fn enter_on_the_just_saved_text_does_not_send_it_as_a_new_message() {
 
     assert!(held.actions.borrow().is_empty());
 }
+
+#[test]
+fn an_edit_that_cannot_start_leaves_the_composer_free_to_save_again() {
+    let (mut hub, _held) = hub_with_ada_open();
+    hub.run_open_message_action("m-1", MessageActionKind::Edit)
+        .expect("edit");
+    hub.stop_teams_account(&super::open_actions_background::org());
+
+    let saved = hub.submit_open_composer(ADA, "hello");
+
+    assert_eq!(
+        (saved.is_err(), hub.composer_keeps_text()),
+        (true, false),
+        "the composer keeps the text of a refused save, but no save is on its way"
+    );
+}
