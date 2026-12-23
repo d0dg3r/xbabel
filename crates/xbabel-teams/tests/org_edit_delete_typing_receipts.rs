@@ -334,7 +334,7 @@ async fn edits_own_org_channel_message_via_chatsvc() {
 
     let requests = transport.requests.lock().unwrap().clone();
     assert!(
-        requests[0].url.contains("channel-general"),
+        requests[1].method == Method::Put && requests[1].url.contains("channel-general"),
         "Channel edit must target the Channel id"
     );
 }

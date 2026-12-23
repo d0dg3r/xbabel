@@ -497,6 +497,7 @@ async fn org_live_edit_posts_the_change() {
         .lock()
         .unwrap()
         .iter()
+        .filter(|request| request.method == Method::Put)
         .map(|request| request.url.clone())
         .collect();
     assert!(
