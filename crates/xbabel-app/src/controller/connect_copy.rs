@@ -366,7 +366,7 @@ impl HubController {
         }
     }
 
-    /// «… is missing» for one required field of a calendar form.
+    /// «… is missing» for one required field of a connect form.
     pub(super) fn settings_missing_connect_field(
         &self,
         kind: OnboardingProviderKind,
@@ -397,6 +397,35 @@ impl HubController {
                 "Das App-spezifische Passwort fehlt.",
                 "App-specific password is missing.",
             ),
+            (Kind::Imap, Field::Url) => {
+                self.connect_phrase("Der IMAP-Host fehlt.", "IMAP host is missing.")
+            }
+            (Kind::Imap, Field::Username) => {
+                self.connect_phrase("Der IMAP-Benutzername fehlt.", "IMAP username is missing.")
+            }
+            (Kind::Imap, _) => {
+                self.connect_phrase("Das IMAP-Passwort fehlt.", "IMAP password is missing.")
+            }
+            (Kind::CardDav, Field::Url) => {
+                self.connect_phrase("Die CardDAV-Adresse fehlt.", "CardDAV address is missing.")
+            }
+            (Kind::CardDav, Field::Username) => self.connect_phrase(
+                "Der CardDAV-Benutzername fehlt.",
+                "CardDAV username is missing.",
+            ),
+            (Kind::CardDav, _) => self.connect_phrase(
+                "Das CardDAV-Passwort fehlt.",
+                "CardDAV password is missing.",
+            ),
+            (Kind::SipVoip, Field::Url) => {
+                self.connect_phrase("Der SIP-Registrar fehlt.", "SIP registrar is missing.")
+            }
+            (Kind::SipVoip, Field::Username) => {
+                self.connect_phrase("Der SIP-Benutzername fehlt.", "SIP username is missing.")
+            }
+            (Kind::SipVoip, _) => {
+                self.connect_phrase("Das SIP-Passwort fehlt.", "SIP password is missing.")
+            }
             (_, Field::Url) => {
                 self.connect_phrase("Die CalDAV-Adresse fehlt.", "CalDAV address is missing.")
             }
@@ -419,17 +448,6 @@ impl HubController {
         }
     }
 
-    pub fn settings_need_imap_host(&self) -> &'static str {
-        self.connect_phrase("Bitte einen IMAP-Host eingeben.", "Enter an IMAP host.")
-    }
-
-    pub fn settings_need_imap_secret(&self) -> &'static str {
-        self.connect_phrase(
-            "Für IMAP bitte Benutzername und Passwort eingeben.",
-            "Enter the IMAP username and password.",
-        )
-    }
-
     pub fn settings_imap_connected(&self, name: &str) -> String {
         match self.interface_language {
             InterfaceLanguage::German => {
@@ -439,20 +457,6 @@ impl HubController {
                 format!("IMAP account «{name}» connected. The password stays in the OS keyring.")
             }
         }
-    }
-
-    pub fn settings_need_carddav_url(&self) -> &'static str {
-        self.connect_phrase(
-            "Bitte eine CardDAV-Adresse eingeben.",
-            "Enter a CardDAV address.",
-        )
-    }
-
-    pub fn settings_need_carddav_secret(&self) -> &'static str {
-        self.connect_phrase(
-            "Für CardDAV bitte Benutzername und Passwort eingeben.",
-            "Enter the CardDAV username and password.",
-        )
     }
 
     pub fn settings_carddav_connected(&self, name: &str) -> String {
@@ -572,20 +576,6 @@ impl HubController {
             InterfaceLanguage::German => format!("Chat-Plugin «{name}» gestartet."),
             InterfaceLanguage::English => format!("Chat plugin «{name}» started."),
         }
-    }
-
-    pub fn settings_need_sip_registrar(&self) -> &'static str {
-        self.connect_phrase(
-            "Bitte einen SIP-Registrar eingeben.",
-            "Enter a SIP registrar.",
-        )
-    }
-
-    pub fn settings_need_sip_secret(&self) -> &'static str {
-        self.connect_phrase(
-            "Für SIP bitte Benutzername und Passwort eingeben.",
-            "Enter the SIP username and password.",
-        )
     }
 
     pub fn settings_sip_connected(&self, name: &str) -> String {

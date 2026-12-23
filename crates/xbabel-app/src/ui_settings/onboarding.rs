@@ -246,6 +246,30 @@ impl XbabelHubView {
         cx.notify();
     }
 
+    /// Shows what the **Hub** made of an IMAP, CardDAV, or SIP connect.
+    fn show_direct_connect(
+        &mut self,
+        connected: Result<String, String>,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        match connected {
+            Ok(shown) => {
+                self.onboarding_status = Some(onboarding_notice(shown, false));
+                for input in [
+                    &self.onboarding_inputs.name,
+                    &self.onboarding_inputs.password,
+                ] {
+                    input.update(cx, |input, cx| input.set_value("", window, cx));
+                }
+                self.trigger_sync(cx);
+            }
+            Err(sentence) => {
+                self.onboarding_status = Some(onboarding_notice(sentence, false));
+            }
+        }
+    }
+
     pub(crate) fn submit_onboarding(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         let name = self.hub.settings_onboarding_submitted_field_value(
             OnboardingConnectFieldId::Name,
@@ -394,103 +418,19 @@ impl XbabelHubView {
             return;
         }
 
-        if self.onboarding_mode == OnboardingMode::ImapMail {
-            if raw_url.is_empty() {
-                self.onboarding_status =
-                    Some(onboarding_notice(self.hub.settings_need_imap_host(), false));
-                return;
-            }
-            if username.is_empty() || password.is_empty() {
-                self.onboarding_status = Some(onboarding_notice(
-                    self.hub.settings_need_imap_secret(),
-                    false,
-                ));
-                return;
-            }
-            let (host, port) = parse_imap_host_port(&raw_url);
-            match self.hub.add_imap_mail_source(
-                &name,
-                &host,
-                &username,
-                &password,
-                self.onboarding_context,
-                port,
-            ) {
-                Ok(_) => {
-                    let label = if name.is_empty() {
-                        format!("IMAP · {username}")
-                    } else {
-                        name
-                    };
-                    self.onboarding_status = Some(onboarding_notice(
-                        self.hub.settings_imap_connected(&label),
-                        false,
-                    ));
-                    self.onboarding_inputs
-                        .name
-                        .update(cx, |input, cx| input.set_value("", window, cx));
-                    self.onboarding_inputs
-                        .password
-                        .update(cx, |input, cx| input.set_value("", window, cx));
-                    self.trigger_sync(cx);
-                }
-                Err(err) => {
-                    self.onboarding_status = Some(onboarding_notice(
-                        self.hub.visible_failure(&err.to_string()),
-                        true,
-                    ))
-                }
-            }
-            return;
-        }
-
-        if self.onboarding_mode == OnboardingMode::CardDavContacts {
-            if raw_url.is_empty() {
-                self.onboarding_status = Some(onboarding_notice(
-                    self.hub.settings_need_carddav_url(),
-                    false,
-                ));
-                return;
-            }
-            if username.is_empty() || password.is_empty() {
-                self.onboarding_status = Some(onboarding_notice(
-                    self.hub.settings_need_carddav_secret(),
-                    false,
-                ));
-                return;
-            }
-            match self.hub.add_carddav_address_book(
-                &name,
-                &raw_url,
-                &username,
-                &password,
-                self.onboarding_context,
-            ) {
-                Ok(_) => {
-                    let label = if name.is_empty() {
-                        format!("CardDAV · {username}")
-                    } else {
-                        name
-                    };
-                    self.onboarding_status = Some(onboarding_notice(
-                        self.hub.settings_carddav_connected(&label),
-                        false,
-                    ));
-                    self.onboarding_inputs
-                        .name
-                        .update(cx, |input, cx| input.set_value("", window, cx));
-                    self.onboarding_inputs
-                        .password
-                        .update(cx, |input, cx| input.set_value("", window, cx));
-                    self.trigger_sync(cx);
-                }
-                Err(err) => {
-                    self.onboarding_status = Some(onboarding_notice(
-                        self.hub.visible_failure(&err.to_string()),
-                        true,
-                    ))
-                }
-            }
+        if matches!(
+            self.onboarding_mode,
+            OnboardingMode::ImapMail | OnboardingMode::CardDavContacts | OnboardingMode::SipAccount
+        ) {
+            let context = self.onboarding_context;
+            let connected = if self.onboarding_mode == OnboardingMode::ImapMail {
+                self.hub.connect_imap_from_onboarding(context)
+            } else if self.onboarding_mode == OnboardingMode::CardDavContacts {
+                self.hub.connect_carddav_from_onboarding(context)
+            } else {
+                self.hub.connect_sip_from_onboarding(context)
+            };
+            self.show_direct_connect(connected, window, cx);
             return;
         }
 
@@ -645,56 +585,6 @@ impl XbabelHubView {
             return;
         }
 
-        if self.onboarding_mode == OnboardingMode::SipAccount {
-            if raw_url.is_empty() {
-                self.onboarding_status = Some(onboarding_notice(
-                    self.hub.settings_need_sip_registrar(),
-                    false,
-                ));
-                return;
-            }
-            if username.is_empty() || password.is_empty() {
-                self.onboarding_status = Some(onboarding_notice(
-                    self.hub.settings_need_sip_secret(),
-                    false,
-                ));
-                return;
-            }
-            match self.hub.add_sip_account(
-                &name,
-                &raw_url,
-                &username,
-                &password,
-                self.onboarding_context,
-                xbabel_core::SipTransport::Udp,
-            ) {
-                Ok(_) => {
-                    let label = if name.is_empty() {
-                        format!("SIP · {username}")
-                    } else {
-                        name
-                    };
-                    self.onboarding_status = Some(onboarding_notice(
-                        self.hub.settings_sip_connected(&label),
-                        false,
-                    ));
-                    self.onboarding_inputs
-                        .name
-                        .update(cx, |input, cx| input.set_value("", window, cx));
-                    self.onboarding_inputs
-                        .password
-                        .update(cx, |input, cx| input.set_value("", window, cx));
-                }
-                Err(err) => {
-                    self.onboarding_status = Some(onboarding_notice(
-                        self.hub.visible_failure(&err.to_string()),
-                        true,
-                    ))
-                }
-            }
-            return;
-        }
-
         let preset = match self.onboarding_mode {
             OnboardingMode::AppleIcloud => CalDavPreset::AppleIcloud,
             OnboardingMode::Nextcloud => CalDavPreset::Nextcloud,
@@ -742,17 +632,4 @@ impl XbabelHubView {
         })
         .detach();
     }
-}
-
-/// Split `host` or `host:port` for IMAP onboarding (default port stays unset → 993).
-fn parse_imap_host_port(raw: &str) -> (String, Option<u16>) {
-    let raw = raw.trim();
-    if let Some((host, port)) = raw.rsplit_once(':')
-        && !host.is_empty()
-        && !host.contains(']')
-        && let Ok(port) = port.parse::<u16>()
-    {
-        return (host.to_string(), Some(port));
-    }
-    (raw.to_string(), None)
 }

@@ -1,5 +1,5 @@
-//! Calendar connect from the Settings onboarding form: the missing-field sentence, the
-//! result of the background discovery or browser sign-in, and the new **Account** card.
+//! Calendar, mail, contacts, and call connect from the Settings onboarding form: the
+//! missing-field sentence, the connect or its background result, and the new **Account** card.
 
 use super::*;
 use xbabel_calendar::google::GOOGLE_CALENDAR_API_BASE;
@@ -13,7 +13,10 @@ impl HubController {
         let required: &[OnboardingConnectFieldId] = match kind {
             OnboardingProviderKind::AppleIcloud
             | OnboardingProviderKind::Nextcloud
-            | OnboardingProviderKind::CustomCaldav => &[Url, Username, Secret],
+            | OnboardingProviderKind::CustomCaldav
+            | OnboardingProviderKind::Imap
+            | OnboardingProviderKind::CardDav
+            | OnboardingProviderKind::SipVoip => &[Url, Username, Secret],
             OnboardingProviderKind::GoogleWorkspace => &[Username],
             OnboardingProviderKind::Ics => &[Url],
             _ => &[],
@@ -47,6 +50,68 @@ impl HubController {
             .map_err(|err| self.settings_shown_message(&err.to_string()))?;
         self.show_connected_account_card(&source_id);
         Ok(self.settings_ics_added(&name))
+    }
+
+    /// Connects the IMAP mailbox of the form; the host may carry `:port`.
+    pub fn connect_imap_from_onboarding(&mut self, context: ContextKind) -> Result<String, String> {
+        let typed = self.complete_connect_values()?;
+        let (host, port) = parse_imap_host_port(&typed.url);
+        let source_id = self
+            .add_imap_mail_source(
+                &typed.name,
+                &host,
+                &typed.username,
+                &typed.secret,
+                context,
+                port,
+            )
+            .map_err(|err| self.settings_shown_message(&err.to_string()))?;
+        self.show_connected_account_card(&source_id);
+        Ok(self.settings_imap_connected(&typed.label("IMAP")))
+    }
+
+    /// Connects the CardDAV address book of the form.
+    pub fn connect_carddav_from_onboarding(
+        &mut self,
+        context: ContextKind,
+    ) -> Result<String, String> {
+        let typed = self.complete_connect_values()?;
+        let source_id = self
+            .add_carddav_address_book(
+                &typed.name,
+                &typed.url,
+                &typed.username,
+                &typed.secret,
+                context,
+            )
+            .map_err(|err| self.settings_shown_message(&err.to_string()))?;
+        self.show_connected_account_card(&source_id);
+        Ok(self.settings_carddav_connected(&typed.label("CardDAV")))
+    }
+
+    /// Connects the SIP endpoint of the form over UDP.
+    pub fn connect_sip_from_onboarding(&mut self, context: ContextKind) -> Result<String, String> {
+        let typed = self.complete_connect_values()?;
+        let endpoint_id = self
+            .add_sip_account(
+                &typed.name,
+                &typed.url,
+                &typed.username,
+                &typed.secret,
+                context,
+                xbabel_core::SipTransport::Udp,
+            )
+            .map_err(|err| self.settings_shown_message(&err.to_string()))?;
+        self.show_connected_account_card(&endpoint_id);
+        Ok(self.settings_sip_connected(&typed.label("SIP")))
+    }
+
+    /// The form values once nothing required is missing.
+    fn complete_connect_values(&self) -> Result<OnboardingConnectFieldValues, String> {
+        match self.settings_onboarding_missing_field() {
+            Some(sentence) => Err(sentence),
+            None => Ok(self.onboarding_connect_values.clone()),
+        }
     }
 
     /// Takes the result of a CalDAV discovery. Only found calendars create the **Account**.
@@ -109,9 +174,53 @@ impl HubController {
             .calendar_sources
             .iter()
             .find(|source| source.id == source_id)
-            .map(|source| source.account_id.clone());
+            .map(|source| source.account_id.clone())
+            .or_else(|| {
+                let mail = &self.config.mail_sources;
+                mail.iter()
+                    .find(|source| source.id == source_id)
+                    .map(|source| source.account_id.clone())
+            })
+            .or_else(|| {
+                let books = &self.config.address_book_sources;
+                books
+                    .iter()
+                    .find(|source| source.id == source_id)
+                    .map(|source| source.account_id.clone())
+            })
+            .or_else(|| {
+                let endpoints = &self.config.sip_endpoints;
+                endpoints
+                    .iter()
+                    .find(|endpoint| endpoint.id == source_id)
+                    .map(|endpoint| endpoint.account_id.clone())
+            });
         if let Some(account_id) = account_id {
             self.select_settings_account(account_id);
         }
     }
+}
+
+impl OnboardingConnectFieldValues {
+    /// The typed **Hub** name, or `<kind> · <username>` when the name stayed empty.
+    fn label(&self, kind: &str) -> String {
+        if self.name.is_empty() {
+            format!("{kind} · {}", self.username)
+        } else {
+            self.name.clone()
+        }
+    }
+}
+
+/// Split `host` or `host:port` for IMAP connect (no port stays unset → 993).
+fn parse_imap_host_port(raw: &str) -> (String, Option<u16>) {
+    let raw = raw.trim();
+    if let Some((host, port)) = raw.rsplit_once(':')
+        && !host.is_empty()
+        && !host.contains(']')
+        && let Ok(port) = port.parse::<u16>()
+    {
+        return (host.to_string(), Some(port));
+    }
+    (raw.to_string(), None)
 }

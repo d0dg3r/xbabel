@@ -390,7 +390,8 @@ impl HubController {
         match kind {
             OnboardingProviderKind::Slack
             | OnboardingProviderKind::NextcloudTalk
-            | OnboardingProviderKind::IpcPlugin => self.settings_display_name_label(),
+            | OnboardingProviderKind::IpcPlugin
+            | OnboardingProviderKind::SipVoip => self.settings_display_name_label(),
             _ => self.settings_name_label(),
         }
     }
@@ -503,13 +504,13 @@ impl HubController {
             OnboardingProviderKind::Slack
             | OnboardingProviderKind::Matrix
             | OnboardingProviderKind::NextcloudTalk
-            | OnboardingProviderKind::IpcPlugin => self.settings_connect_account(),
-            OnboardingProviderKind::AppleIcloud
-            | OnboardingProviderKind::Nextcloud
-            | OnboardingProviderKind::CustomCaldav
+            | OnboardingProviderKind::IpcPlugin
             | OnboardingProviderKind::SipVoip
             | OnboardingProviderKind::Imap
-            | OnboardingProviderKind::CardDav => self.settings_discover_calendars(),
+            | OnboardingProviderKind::CardDav => self.settings_connect_account(),
+            OnboardingProviderKind::AppleIcloud
+            | OnboardingProviderKind::Nextcloud
+            | OnboardingProviderKind::CustomCaldav => self.settings_discover_calendars(),
         }
     }
 }
