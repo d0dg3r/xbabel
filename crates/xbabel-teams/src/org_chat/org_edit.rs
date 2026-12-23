@@ -174,7 +174,9 @@ fn has_unwritable_element(html: &str) -> bool {
 /// Teams stores an emoji as an image whose `alt` is the character, which the composer shows
 /// and the edit writes back. An emoji that is only a picture has none.
 fn is_emoji_character(kind: &str, tag: &str) -> bool {
-    kind == EMOJI_ITEM_TYPE && html_attr(tag, "alt").is_some_and(|alt| !alt.is_ascii())
+    kind == EMOJI_ITEM_TYPE
+        && html_attr(tag, "alt")
+            .is_some_and(|alt| !alt.is_ascii() && !alt.chars().any(char::is_alphabetic))
 }
 
 /// Reads through a transport that the write after it still needs.

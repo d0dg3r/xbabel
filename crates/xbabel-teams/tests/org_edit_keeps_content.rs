@@ -318,3 +318,23 @@ async fn a_tag_that_never_ends_locks_the_edit() {
 
     assert!(read(html(content)).await.edit_locked);
 }
+
+#[tokio::test]
+async fn an_emoji_whose_alt_holds_letters_locks_the_edit() {
+    for alt in ["«Lächeln»", "&#76;ol ☺"] {
+        let content =
+            format!("<p>hi <img itemtype=\"http://schema.skype.com/Emoji\" alt=\"{alt}\"></p>");
+
+        assert!(read(html(&content)).await.edit_locked, "{alt}");
+    }
+}
+
+#[tokio::test]
+async fn a_keycap_emoji_leaves_the_edit_open() {
+    for alt in ["#️⃣", "1️⃣"] {
+        let content =
+            format!("<p>hi <img itemtype=\"http://schema.skype.com/Emoji\" alt=\"{alt}\"></p>");
+
+        assert!(!read(html(&content)).await.edit_locked, "{alt}");
+    }
+}
