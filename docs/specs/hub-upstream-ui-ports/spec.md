@@ -6,7 +6,7 @@ The engine part of the wave is merged (PR #94, [ledger](../../../vendor/teams-en
 
 ## Tickets
 
-- [01: A second sign-in click keeps the sign-in window](issues/01-sign-in-click-keeps-the-window.md) (`ready-for-agent`)
+- [01: A second sign-in click keeps the sign-in window](issues/01-sign-in-click-keeps-the-window.md) (`done`)
 - [02: Call menus stay inside the window](issues/02-call-menus-stay-inside-the-window.md) (`ready-for-agent`)
 - [03: Babelfish works without freezing the Hub](issues/03-babelfish-off-the-ui.md) (`ready-for-agent`)
 - [04: Crafted code marks cannot stall the Hub](issues/04-crafted-code-marks.md) (`ready-for-agent`)
@@ -22,7 +22,7 @@ The engine part of the wave is merged (PR #94, [ledger](../../../vendor/teams-en
 - [14: Dependency updates from upstream](issues/14-dependency-updates.md) (`ready-for-agent`)
 - [15: Owner live check](issues/15-owner-live-check.md) (`ready-for-human`)
 - [16: Owner decisions on new surfaces](issues/16-owner-decisions.md) (`ready-for-human`)
-- [17: Line breaks survive sending to Teams](issues/17-line-breaks-in-sent-teams-messages.md) (`ready-for-agent`)
+- [17: Line breaks survive sending to Teams](issues/17-line-breaks-in-sent-teams-messages.md) (`done`)
 - [18: A Conversation opens at the newest message](issues/18-conversation-opens-at-the-newest-message.md) (`ready-for-agent`)
 
 ## Problem Statement
