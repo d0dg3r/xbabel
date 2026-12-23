@@ -8,6 +8,20 @@
   let opened = 0;
   // Teams web asks the active account to sign in again ("We need you to sign in again").
   const teamsAsksForSignIn = __ASKS_FOR_SIGN_IN__;
+  // Whether the Microsoft sign-in host answers. A no-cors answer can not be read, but it only
+  // comes when the host was reached, so a token request that failed was turned away on the way.
+  const signInHostAnswers = async () => {
+    try {
+      await fetch('https://login.microsoftonline.com/common/v2.0/.well-known/openid-configuration',
+        {mode: 'no-cors', cache: 'no-store', credentials: 'omit', signal: AbortSignal.timeout(5000)});
+      return true;
+    } catch (unreachable) { return false; }
+  };
+  // Behind the proxy every token request of the page is turned away: the proxy sends it back to
+  // login.microsoftonline.com with a redirect the page may not read. Teams web gets its own org's
+  // tokens in other ways, so this only hurts a guest org, and it does not go away by retrying.
+  const proxyBlocksTokens = async (error) =>
+    location.hostname.endsWith('.mcas.ms') && /^TypeError/.test(error || '') && signInHostAnswers();
   const take = (key, entry) => {
     if (key.endsWith('active-account-filters') && entry.homeAccountId) activeHome = entry.homeAccountId;
     if (typeof entry.secret === 'string') entries.push(entry);
@@ -94,9 +108,22 @@
     // the sign-in instead of waiting for a token. The refresh tokens were still offered above, and
     // one that still renews wins; Microsoft's own refusal (e.g. AADSTS700084) keeps its words. A
     // guest org shares the home account's tokens, so its sessions leave this to the home one.
-    if (!token && !tenant && refreshTokens.length && !refused() && teamsAsksForSignIn()) {
-      // Keep in step with TEAMS_ASKS_TO_SIGN_IN in src/error.rs.
-      refreshError = 'interaction_required: Teams web asks to sign in again';
+    // With InteractionRequired Teams web already removed the refresh token itself, so none is left
+    // at all. That only counts when every sealed entry was opened, else it can be in a closed one.
+    const sawAllTokens = refreshTokens.length > 0 || opened === sealed.length;
+    if (!token && !tenant && sawAllTokens && !refused()) {
+      // Keep in step with TEAMS_ASKS_TO_SIGN_IN / TEAMS_RENEWS_ITSELF in src/error.rs.
+      if (teamsAsksForSignIn()) refreshError = 'interaction_required: Teams web asks to sign in again';
+      // No refresh token at all (seen on a browser without one): Teams renews its access tokens itself
+      // a few minutes after they run out. Its own tokens of this account are there, so it is still
+      // signed in, only the token is not renewed yet.
+      else if (!refreshTokens.length
+        && entries.some(entry => entry.credentialType === 'AccessToken' && ownAccount(entry)))
+        refreshError = 'Teams web renews its tokens itself';
+    }
+    if (!token && tenant && await proxyBlocksTokens(refreshError)) {
+      // Keep in step with PROXY_BLOCKS_TOKENS in src/error.rs.
+      refreshError = 'proxy_blocked: the proxy turns away token requests of the page';
     }
     return {token, refreshError};
   };

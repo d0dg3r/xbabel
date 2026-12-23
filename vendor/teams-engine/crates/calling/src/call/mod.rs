@@ -594,7 +594,15 @@ async fn drive(
         ),
         Plan::Outgoing(_) => (inner.callback_changes(), None),
     };
-    let mut session = setup::prepare(inner, &mut resolved, timeline, plan, live, control).await?;
+    let mut session = Box::pin(setup::prepare(
+        inner,
+        &mut resolved,
+        timeline,
+        plan,
+        live,
+        control,
+    ))
+    .await?;
     let mut recovery = recovery::Recovery::default();
     // Acceptance may already use a newer address than attach.
     if attached_links.is_some_and(|links| links != session.links) {
@@ -610,7 +618,7 @@ async fn drive(
         #[cfg(test)]
         before_tick(&mut session, state);
         mic_start::settle_microphone(&mut session, options, live, control, state, timeline);
-        match signaling_loop::promote_escalation(
+        match Box::pin(signaling_loop::promote_escalation(
             &mut session,
             inner,
             options,
@@ -620,7 +628,7 @@ async fn drive(
             control,
             state,
             report,
-        )
+        ))
         .await?
         {
             setup::DriveStep::Stop => break,
@@ -755,9 +763,11 @@ async fn drive(
                 DriveWake::ShareCarry
             }
         };
+        // The large steps, `setup::prepare` included, live on the heap: inline, their state pushed a
+        // debug build of this loop past the 2 MiB stack of a runtime thread.
         let step = match wake {
             DriveWake::Callback(callback) => {
-                signaling_loop::on_callback(
+                Box::pin(signaling_loop::on_callback(
                     &mut session,
                     inner,
                     options,
@@ -769,11 +779,11 @@ async fn drive(
                     report,
                     callback,
                     &mut recovery,
-                )
+                ))
                 .await?
             }
             DriveWake::EchoAdd(result) => {
-                signaling_loop::on_echo_add(
+                Box::pin(signaling_loop::on_echo_add(
                     &mut session,
                     inner,
                     options,
@@ -784,11 +794,11 @@ async fn drive(
                     state,
                     report,
                     result,
-                )
+                ))
                 .await?
             }
             DriveWake::Peer(event) => {
-                signaling_loop::on_peer_event(
+                Box::pin(signaling_loop::on_peer_event(
                     &mut session,
                     inner,
                     options,
@@ -799,11 +809,11 @@ async fn drive(
                     state,
                     report,
                     event,
-                )
+                ))
                 .await?
             }
             DriveWake::NextPeer(event) => {
-                signaling_loop::on_next_peer(
+                Box::pin(signaling_loop::on_next_peer(
                     &mut session,
                     inner,
                     options,
@@ -814,11 +824,11 @@ async fn drive(
                     state,
                     report,
                     event,
-                )
+                ))
                 .await?
             }
             DriveWake::Command(command) => {
-                commands::on_command(
+                Box::pin(commands::on_command(
                     &mut session,
                     inner,
                     options,
@@ -829,7 +839,7 @@ async fn drive(
                     state,
                     report,
                     command,
-                )
+                ))
                 .await?
             }
             DriveWake::MicrophoneOpened(opened) => {
@@ -837,7 +847,7 @@ async fn drive(
                 setup::DriveStep::Stay
             }
             DriveWake::Stats => {
-                media_ticks::on_stats(
+                Box::pin(media_ticks::on_stats(
                     &mut session,
                     inner,
                     options,
@@ -847,11 +857,11 @@ async fn drive(
                     control,
                     state,
                     report,
-                )
+                ))
                 .await?
             }
             DriveWake::Device(device_id) => {
-                media_ticks::on_device(
+                Box::pin(media_ticks::on_device(
                     &mut session,
                     inner,
                     options,
@@ -862,7 +872,7 @@ async fn drive(
                     state,
                     report,
                     device_id,
-                )
+                ))
                 .await?
             }
             DriveWake::DeviceSettle => {

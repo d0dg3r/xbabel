@@ -687,6 +687,32 @@ fn session_failure_with_no_teams_tab_opens_the_sign_in_window() {
 }
 
 #[test]
+fn session_failure_on_the_microsoft_sign_in_page_opens_the_sign_in_window() {
+    let spawn = RecordingProcessSpawner::with_binary("chromium-test");
+    let store = SqliteHubStore::open_in_memory().expect("store");
+    let mut hub = HubController::boot(HubConfig::default(), Box::new(store)).expect("boot");
+    hub.add_teams_account("Arbeit", TeamsAccountKind::Org, ContextKind::Work)
+        .expect("org");
+    let _profiles = attach_recording_runtime(&mut hub, spawn.clone());
+    hub.open_hub(HubOpenMode::Interactive);
+    hub.finish_teams_session_starts();
+    let account_id = hub.teams_session_specs()[0].account_id.clone();
+
+    hub.apply_live_teams_event(LiveTeamsEvent::SessionFailed {
+        account_id,
+        message: "Microsoft 365 login required: sign in in the browser window".to_string(),
+    });
+
+    let commands = spawn.commands();
+    assert_eq!(
+        commands.len(),
+        2,
+        "a windowless page waiting on the Microsoft sign-in needs the window"
+    );
+    assert!(commands[1].args.iter().all(|arg| arg != "--headless=new"));
+}
+
+#[test]
 fn session_failure_when_the_browser_port_refuses_opens_the_sign_in_window() {
     let spawn = RecordingProcessSpawner::with_binary("chromium-test");
     let store = SqliteHubStore::open_in_memory().expect("store");

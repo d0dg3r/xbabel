@@ -56,9 +56,12 @@ fn teams_page_must_sign_in_again(message: &str) -> bool {
     message.contains("AADSTS700084") || message.contains("Teams web asks to sign in again")
 }
 
-/// The Teams page is gone, so the sign-in window has to come back.
+/// The Teams page is gone or stands on the Microsoft sign-in (the Teams Engine's
+/// `SIGN_IN_PENDING`), so the sign-in window has to come back.
 pub(crate) fn teams_browser_gap_needs_sign_in(message: &str) -> bool {
-    message.contains("no open Teams or Outlook tab") || message.contains("no browser on ")
+    message.contains("no open Teams or Outlook tab")
+        || message.contains("no browser on ")
+        || message.contains("sign in in the browser window")
 }
 
 /// A test's stand-in for a finished background probe: it hands the window rules a status.
