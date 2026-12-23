@@ -259,6 +259,14 @@ fn readable(content: &str, message_type: &str, links: LinkStyle) -> (String, Vec
     lines.finish()
 }
 
+/// Elements that stand inside a word: they add no space. Any other element, a table cell or an
+/// unknown one, separates words.
+const INLINE_ELEMENTS: [&str; 33] = [
+    "a", "abbr", "acronym", "b", "bdi", "bdo", "big", "cite", "code", "del", "dfn", "em", "font",
+    "i", "ins", "kbd", "label", "mark", "nobr", "q", "s", "samp", "small", "span", "strike",
+    "strong", "sub", "sup", "time", "tt", "u", "var", "wbr",
+];
+
 /// The text as it grows, tag by tag.
 struct Lines {
     style: LinkStyle,
@@ -299,6 +307,7 @@ impl Lines {
 
     fn tag(&mut self, tag: &str) {
         match tag_name(tag).as_str() {
+            name if INLINE_ELEMENTS.contains(&name) => {}
             "p" | "li" | "div" | "blockquote" | "tr" | "h1" | "h2" | "h3" | "h4" | "h5" | "h6" => {
                 self.line_start()
             }
