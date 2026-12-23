@@ -46,6 +46,10 @@ impl XbabelHubView {
                 .show();
         }
         repaint_hub_window |= self.hub.poll_transcript_models();
+        if let Some(outcome) = self.hub.poll_babelfish() {
+            self.apply_babelfish_outcome(outcome);
+            repaint_hub_window = true;
+        }
         self.poll_background_avatars(cx);
         if inbox_changed || directory_changed || presence_changed || media_changed {
             cx.notify();

@@ -5,6 +5,29 @@ use super::*;
 use crate::controller::{EventAnswer, EventInspector, run_event_answer};
 
 impl XbabelHubView {
+    /// A **Babelfish** action on the selected event; it stands back while a request runs.
+    fn babelfish_event_button(
+        &self,
+        id: &'static str,
+        icon: surface::LucideIcon,
+        action: &'static str,
+        start: fn(&mut HubController) -> Result<(), xbabel_babelfish::BabelfishError>,
+        cx: &mut Context<Self>,
+    ) -> impl IntoElement {
+        super::icon_button::icon_button(
+            id,
+            icon,
+            None,
+            self.hub.babelfish_control_label(action),
+            cx.listener(move |this, _, _, cx| {
+                let started = start(&mut this.hub);
+                this.apply_babelfish_start(started);
+                cx.notify();
+            }),
+        )
+        .when(self.hub.babelfish_busy(), super::icon_button::standing_back)
+    }
+
     pub(super) fn inspector_details(
         &self,
         mut paints: Option<&mut TodayPaints>,
@@ -60,24 +83,18 @@ impl XbabelHubView {
                             h_flex()
                                 .id("babelfish-event-actions")
                                 .gap_2()
-                                .child(self.obsidian_icon_button(
+                                .child(self.babelfish_event_button(
                                     "event-babelfish-summary",
                                     surface::LucideIcon::Sparkles,
                                     self.hub.calendar_summarize(),
-                                    |this, _, _| {
-                                        let result = this.hub.summarize_selected_event();
-                                        this.apply_babelfish_outcome(result);
-                                    },
+                                    |hub| hub.start_selected_event_summary(),
                                     cx,
                                 ))
-                                .child(self.obsidian_icon_button(
+                                .child(self.babelfish_event_button(
                                     "event-babelfish-translate",
                                     surface::LucideIcon::Languages,
                                     self.hub.calendar_translate(),
-                                    |this, _, _| {
-                                        let result = this.hub.translate_selected_event(None);
-                                        this.apply_babelfish_outcome(result);
-                                    },
+                                    |hub| hub.start_selected_event_translation(None),
                                     cx,
                                 )),
                         )

@@ -25,7 +25,7 @@ impl HubController {
         }
     }
 
-    fn phrase(&self, german: &'static str, english: &'static str) -> &'static str {
+    pub(super) fn phrase(&self, german: &'static str, english: &'static str) -> &'static str {
         match self.interface_language {
             InterfaceLanguage::German => german,
             InterfaceLanguage::English => english,

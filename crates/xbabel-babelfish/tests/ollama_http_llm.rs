@@ -124,3 +124,32 @@ fn the_ollama_client_refuses_plain_http_to_another_machine_before_any_request() 
     let err = llm.summarize("Geheimer Verlauf").expect_err("refused");
     assert_eq!(err.to_string(), xbabel_babelfish::OLLAMA_NOT_LOCAL);
 }
+
+#[test]
+fn an_ollama_that_does_not_answer_in_time_is_a_timeout() {
+    // Accepts the connection in its backlog and never answers.
+    let silent = std::net::TcpListener::bind("127.0.0.1:0").expect("bind");
+    let base = format!("http://{}", silent.local_addr().expect("address"));
+    let llm = OllamaHttpLlm::with_time_limit(base, "llama3", std::time::Duration::from_millis(200));
+    let err = llm.summarize("Alice: hi").expect_err("no answer");
+    assert_eq!(err.message, xbabel_babelfish::OLLAMA_TIMED_OUT);
+}
+
+#[test]
+fn an_ollama_that_stops_in_the_middle_of_its_answer_is_a_timeout() {
+    use std::io::{Read, Write};
+    let half = std::net::TcpListener::bind("127.0.0.1:0").expect("bind");
+    let base = format!("http://{}", half.local_addr().expect("address"));
+    let server = std::thread::spawn(move || {
+        let (mut stream, _) = half.accept().expect("accept");
+        let _ = stream.read(&mut [0; 4096]);
+        let _ = stream.write_all(b"HTTP/1.1 200 OK\r\nContent-Length: 900\r\n\r\n{");
+        // Holds the connection until the client gives up.
+        let _ = stream.read_to_end(&mut Vec::new());
+    });
+    let llm = OllamaHttpLlm::with_time_limit(base, "llama3", std::time::Duration::from_millis(200));
+    let err = llm.summarize("Alice: hi").expect_err("half an answer");
+    assert_eq!(err.message, xbabel_babelfish::OLLAMA_TIMED_OUT);
+    drop(llm);
+    server.join().expect("server");
+}

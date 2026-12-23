@@ -720,6 +720,24 @@ impl HubController {
             InterfaceLanguage::English => "Babelfish is disabled".to_string(),
         }
     }
+    /// Tooltip of the Babelfish controls while a request runs.
+    pub fn babelfish_working(&self) -> &'static str {
+        self.phrase("Babelfish arbeitet …", "Babelfish is working …")
+    }
+    /// The local model took longer than the time limit.
+    pub fn babelfish_timed_out(&self) -> &'static str {
+        self.phrase(
+            "Babelfish hat nicht rechtzeitig geantwortet.",
+            "Babelfish did not answer in time.",
+        )
+    }
+    /// The request ended without an answer.
+    pub fn babelfish_no_answer(&self) -> &'static str {
+        self.phrase(
+            "Babelfish hat keine Antwort geliefert.",
+            "Babelfish gave no answer.",
+        )
+    }
     /// Babelfish summary without an open Conversation.
     pub fn settings_babelfish_thread_missing(&self) -> String {
         match self.interface_language {

@@ -798,8 +798,19 @@ impl XbabelHubView {
             .into_any_element()
     }
 
+    /// A Summarize or Translate click: the old message goes, or the reason why nothing started
+    /// shows. The result comes with [`Self::apply_babelfish_outcome`] on the tick.
+    pub(super) fn apply_babelfish_start(
+        &mut self,
+        started: Result<(), xbabel_babelfish::BabelfishError>,
+    ) {
+        self.stage_status = started
+            .err()
+            .map(|err| self.hub.settings_shown_message(&err.message));
+    }
+
     /// A Summarize or Translate result: open the new draft, or show why it failed.
-    pub(super) fn apply_babelfish_outcome(
+    pub(crate) fn apply_babelfish_outcome(
         &mut self,
         result: Result<xbabel_core::DraftProposal, xbabel_babelfish::BabelfishError>,
     ) {

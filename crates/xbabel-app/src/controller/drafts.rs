@@ -1,14 +1,11 @@
 //! Babelfish «Entwürfe» rail: list / preview / discard / accept-prefill via `DraftStore`.
 
 use super::*;
-use xbabel_babelfish::{
-    BabelfishError, BabelfishLlm, DraftTarget, FakeBabelfishLlm, OllamaHttpLlm,
-    create_summary_draft, create_translate_draft,
-};
+use xbabel_babelfish::{BabelfishError, DraftTarget};
 use xbabel_core::{DraftProposal, DraftProposalKind};
 
 impl HubController {
-    fn open_thread_draft_target(
+    pub(super) fn open_thread_draft_target(
         &self,
         id_prefix: &str,
     ) -> Result<(DraftTarget, String), BabelfishError> {
@@ -53,46 +50,14 @@ impl HubController {
         Ok((target, whitelist_text))
     }
 
-    fn babelfish_llm_from_config(config: &HubConfig) -> Box<dyn BabelfishLlm> {
-        // Unit tests must never hit the network (Fake). Live Hub uses configured Ollama.
-        if cfg!(test) {
-            Box::new(FakeBabelfishLlm)
-        } else {
-            Box::new(OllamaHttpLlm::new(
-                config.babelfish.ollama_base_url.clone(),
-                config.babelfish.model.clone(),
-            ))
-        }
-    }
-
-    fn translate_lang<'a>(&'a self, lang_override: Option<&'a str>) -> &'a str {
+    pub(super) fn translate_lang<'a>(&'a self, lang_override: Option<&'a str>) -> &'a str {
         lang_override
             .map(str::trim)
             .filter(|s| !s.is_empty())
             .unwrap_or(self.config.babelfish.translate_default.as_str())
     }
 
-    /// Summarise the open thread into a **DraftProposal** (Babelfish opt-in).
-    pub fn summarize_open_thread(&mut self) -> Result<DraftProposal, BabelfishError> {
-        let (target, whitelist_text) = self.open_thread_draft_target("draft-summary")?;
-        let llm = Self::babelfish_llm_from_config(&self.config);
-        create_summary_draft(&*llm, &mut *self.store, &target, &whitelist_text)
-    }
-
-    /// Translate the open thread into a **DraftProposal** (Babelfish opt-in).
-    ///
-    /// `lang_override` replaces Settings `translate_default` when `Some`.
-    pub fn translate_open_thread(
-        &mut self,
-        lang_override: Option<&str>,
-    ) -> Result<DraftProposal, BabelfishError> {
-        let (target, whitelist_text) = self.open_thread_draft_target("draft-translate")?;
-        let lang = self.translate_lang(lang_override).to_string();
-        let llm = Self::babelfish_llm_from_config(&self.config);
-        create_translate_draft(&*llm, &mut *self.store, &target, &whitelist_text, &lang)
-    }
-
-    fn selected_event_draft_target(
+    pub(super) fn selected_event_draft_target(
         &self,
         id_prefix: &str,
     ) -> Result<(DraftTarget, String), BabelfishError> {
@@ -123,24 +88,6 @@ impl HubController {
             conversation_id: None,
         };
         Ok((target, whitelist_text))
-    }
-
-    /// Summarise the selected **UnifiedEvent** into a **DraftProposal** (Babelfish opt-in).
-    pub fn summarize_selected_event(&mut self) -> Result<DraftProposal, BabelfishError> {
-        let (target, whitelist_text) = self.selected_event_draft_target("draft-summary")?;
-        let llm = Self::babelfish_llm_from_config(&self.config);
-        create_summary_draft(&*llm, &mut *self.store, &target, &whitelist_text)
-    }
-
-    /// Translate the selected **UnifiedEvent** into a **DraftProposal** (Babelfish opt-in).
-    pub fn translate_selected_event(
-        &mut self,
-        lang_override: Option<&str>,
-    ) -> Result<DraftProposal, BabelfishError> {
-        let (target, whitelist_text) = self.selected_event_draft_target("draft-translate")?;
-        let lang = self.translate_lang(lang_override).to_string();
-        let llm = Self::babelfish_llm_from_config(&self.config);
-        create_translate_draft(&*llm, &mut *self.store, &target, &whitelist_text, &lang)
     }
 
     /// Drafts visible under the active **Context** filter (Work / Personal / All).
@@ -700,7 +647,8 @@ mod tests {
     fn summarize_open_thread_writes_draft_visible_in_entwuerfe() {
         let mut hub = hub_with_open_thread("Alice: ship Friday");
 
-        let draft = hub.summarize_open_thread().expect("summarize");
+        hub.start_open_conversation_summary().expect("start");
+        let draft = hub.settle_babelfish().expect("draft");
 
         assert_eq!(draft.body, "[fake-summary] Alice: ship Friday");
         assert_eq!(draft.context_id, ContextKind::Work);
@@ -731,7 +679,8 @@ mod tests {
         hub.set_section(HubSection::Channels);
         hub.set_context_filter(ContextFilter::Work);
 
-        let draft = hub.summarize_open_thread().expect("summarise");
+        hub.start_open_conversation_summary().expect("start");
+        let draft = hub.settle_babelfish().expect("draft");
 
         assert_eq!(draft.body, "[fake-summary] Deploy landed");
         assert_eq!(draft.conversation_id.as_deref(), Some("ops"));
@@ -759,7 +708,9 @@ mod tests {
         hub.set_section(HubSection::Channels);
         hub.set_context_filter(ContextFilter::Work);
 
-        let draft = hub.translate_open_thread(None).expect("translate");
+        hub.start_open_conversation_translation(None)
+            .expect("start");
+        let draft = hub.settle_babelfish().expect("draft");
 
         assert_eq!(draft.body, "[fake-translate:de-CH] Deploy landed");
         assert_eq!(draft.conversation_id.as_deref(), Some("ops"));
@@ -769,7 +720,9 @@ mod tests {
     fn translate_open_thread_writes_draft_using_translate_default() {
         let mut hub = hub_with_open_thread("Ship on Friday");
 
-        let draft = hub.translate_open_thread(None).expect("translate");
+        hub.start_open_conversation_translation(None)
+            .expect("start");
+        let draft = hub.settle_babelfish().expect("draft");
 
         assert_eq!(draft.body, "[fake-translate:de-CH] Ship on Friday");
         let listed = hub.list_drafts_for_active_context().expect("list");
@@ -824,7 +777,9 @@ mod tests {
         hub.refresh_live_inbox();
         hub.open_conversation("ada").expect("open");
 
-        let err = hub.summarize_open_thread().expect_err("must reject");
+        let err = hub
+            .start_open_conversation_summary()
+            .expect_err("must reject");
         assert_eq!(err.message, "Babelfish ist deaktiviert");
         assert!(
             hub.list_drafts_for_active_context()
@@ -848,7 +803,8 @@ mod tests {
         hub.select_event("ev-1");
         hub.set_context_filter(ContextFilter::Work);
 
-        let draft = hub.summarize_selected_event().expect("summarize event");
+        hub.start_selected_event_summary().expect("start");
+        let draft = hub.settle_babelfish().expect("draft");
 
         assert_eq!(
             draft.body,
@@ -879,7 +835,8 @@ mod tests {
         hub.select_event("ev-2");
         hub.set_context_filter(ContextFilter::Work);
 
-        let draft = hub.translate_selected_event(None).expect("translate event");
+        hub.start_selected_event_translation(None).expect("start");
+        let draft = hub.settle_babelfish().expect("draft");
 
         assert_eq!(draft.body, "[fake-translate:de-CH] Kickoff\nWelcome aboard");
         let listed = hub.list_drafts_for_active_context().expect("list");

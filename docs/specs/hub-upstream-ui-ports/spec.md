@@ -8,7 +8,7 @@ The engine part of the wave is merged (PR #94, [ledger](../../../vendor/teams-en
 
 - [01: A second sign-in click keeps the sign-in window](issues/01-sign-in-click-keeps-the-window.md) (`done`)
 - [02: Call menus stay inside the window](issues/02-call-menus-stay-inside-the-window.md) (`done`)
-- [03: Babelfish works without freezing the Hub](issues/03-babelfish-off-the-ui.md) (`ready-for-agent`)
+- [03: Babelfish works without freezing the Hub](issues/03-babelfish-off-the-ui.md) (`done`)
 - [04: Crafted code marks cannot stall the Hub](issues/04-crafted-code-marks.md) (`done`)
 - [05: Stream pictures use bounded memory](issues/05-bounded-stream-pictures.md) (`ready-for-agent`)
 - [06: Cards and code are prepared once per message](issues/06-cards-read-once.md) (`ready-for-agent`)

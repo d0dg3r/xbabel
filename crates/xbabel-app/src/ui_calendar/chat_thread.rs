@@ -107,6 +107,7 @@ impl XbabelHubView {
                             icon,
                             label: label.into(),
                             switched_on: None,
+                            busy: false,
                             on_click: Rc::new(cx.listener(move |this, _, _, cx| {
                                 let _ = this.hub.place_call_with_media(&target, media);
                                 cx.notify();
@@ -119,11 +120,15 @@ impl XbabelHubView {
                         action: ConversationHeaderAction::Summary,
                         id: "chat-babelfish-summary",
                         icon: surface::LucideIcon::Sparkles,
-                        label: self.hub.chats_summarize_label().into(),
+                        label: self
+                            .hub
+                            .babelfish_control_label(self.hub.chats_summarize_label())
+                            .into(),
                         switched_on: None,
+                        busy: self.hub.babelfish_busy(),
                         on_click: Rc::new(cx.listener(|this, _, _, cx| {
-                            let outcome = this.hub.summarize_open_thread();
-                            this.apply_babelfish_outcome(outcome);
+                            let started = this.hub.start_open_conversation_summary();
+                            this.apply_babelfish_start(started);
                             cx.notify();
                         })),
                     });
@@ -131,11 +136,15 @@ impl XbabelHubView {
                         action: ConversationHeaderAction::Translate,
                         id: "chat-babelfish-translate",
                         icon: surface::LucideIcon::Languages,
-                        label: self.hub.chats_translate_label().into(),
+                        label: self
+                            .hub
+                            .babelfish_control_label(self.hub.chats_translate_label())
+                            .into(),
                         switched_on: None,
+                        busy: self.hub.babelfish_busy(),
                         on_click: Rc::new(cx.listener(|this, _, _, cx| {
-                            let outcome = this.hub.translate_open_thread(None);
-                            this.apply_babelfish_outcome(outcome);
+                            let started = this.hub.start_open_conversation_translation(None);
+                            this.apply_babelfish_start(started);
                             cx.notify();
                         })),
                     });
@@ -146,6 +155,7 @@ impl XbabelHubView {
                     icon: surface::LucideIcon::Mail,
                     label: self.hub.chats_mails_label().into(),
                     switched_on: None,
+                    busy: false,
                     on_click: Rc::new(cx.listener(|this, _, _, cx| {
                         this.hub
                             .open_person_sheet_for_open_conversation(Utc::now().timestamp());
@@ -158,6 +168,7 @@ impl XbabelHubView {
                     icon: surface::LucideIcon::PanelRight,
                     label: self.hub.chats_inspector_heading().into(),
                     switched_on: Some(inspector_open),
+                    busy: false,
                     on_click: Rc::new(cx.listener(|this, _, _, cx| {
                         this.hub.toggle_context_inspector();
                         cx.notify();

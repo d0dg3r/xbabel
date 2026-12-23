@@ -6,7 +6,7 @@ use std::rc::Rc;
 
 use gpui_kit::gpui::{App, Bounds, Pixels, RenderOnce, TextRun};
 
-use super::icon_button::icon_button;
+use super::icon_button::{icon_button, standing_back};
 use super::*;
 use crate::surface::{ConversationHeaderAction, ConversationHeaderLayout};
 
@@ -21,6 +21,8 @@ pub(super) struct ChatHeaderAction {
     pub(super) label: SharedString,
     /// `Some` for a switch: whether it is on. A plain action has no state.
     pub(super) switched_on: Option<bool>,
+    /// The action is at work already; its control stands back until it is done.
+    pub(super) busy: bool,
     pub(super) on_click: HeaderClick,
 }
 
@@ -193,6 +195,7 @@ fn header_button(action: ChatHeaderAction) -> AnyElement {
         icon,
         label,
         switched_on,
+        busy,
         on_click,
         ..
     } = action;
@@ -203,6 +206,7 @@ fn header_button(action: ChatHeaderAction) -> AnyElement {
         None => icon_button(id, icon, None, label, click),
         Some(on) => switch_button(id, icon, label, on, click),
     }
+    .when(busy, standing_back)
     .debug_selector(move || id.into())
     .into_any_element()
 }
@@ -339,6 +343,7 @@ fn menu_row(state: &Entity<ChatHeaderState>, action: ChatHeaderAction) -> impl I
         .text_color(text)
         .when(action.switched_on == Some(true), |row| row.bg(active_bg))
         .hover(move |style| style.bg(hover_bg))
+        .when(action.busy, standing_back)
         .on_click(move |event, window, cx| {
             close_menu(&state, cx);
             on_click(event, window, cx);
@@ -405,6 +410,7 @@ mod tests {
                         icon: LucideIcon::Mail,
                         label: id.into(),
                         switched_on: (action == Inspector).then_some(true),
+                        busy: false,
                         on_click: Rc::new(move |_, _, _| ran.borrow_mut().push(id)),
                     }
                 })
@@ -556,8 +562,8 @@ mod tests {
         for (action, work) in [
             ("Call", "xbabel_core::CallStartMedia::Audio"),
             ("Video", "xbabel_core::CallStartMedia::Video"),
-            ("Summary", "summarize_open_thread()"),
-            ("Translate", "translate_open_thread(None)"),
+            ("Summary", "start_open_conversation_summary()"),
+            ("Translate", "start_open_conversation_translation(None)"),
             ("Mails", "open_person_sheet_for_open_conversation("),
             ("Inspector", "toggle_context_inspector()"),
         ] {
