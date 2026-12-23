@@ -69,6 +69,34 @@ impl HubController {
             InterfaceLanguage::English => "AREAS",
         }
     }
+    /// The stream's divider above the first message of `day`, seen on `today`.
+    pub(crate) fn chats_day_divider_label(
+        &self,
+        day: chrono::NaiveDate,
+        today: chrono::NaiveDate,
+    ) -> String {
+        let (today_word, yesterday_word) = match self.interface_language {
+            InterfaceLanguage::German => ("Heute", "Gestern"),
+            InterfaceLanguage::English => ("Today", "Yesterday"),
+        };
+        if day == today {
+            today_word.to_string()
+        } else if today.pred_opt() == Some(day) {
+            yesterday_word.to_string()
+        } else {
+            use chrono::Datelike;
+            let month = self.calendar_month_name(day.month());
+            let date = match self.interface_language {
+                InterfaceLanguage::German => format!("{}. {month}", day.day()),
+                InterfaceLanguage::English => format!("{} {month}", day.day()),
+            };
+            if day.year() == today.year() {
+                date
+            } else {
+                format!("{date} {}", day.year())
+            }
+        }
+    }
     /// Copy control on a CodeBlock card in the active **InterfaceLanguage**.
     pub fn code_block_copy_label(&self) -> &'static str {
         match self.interface_language {

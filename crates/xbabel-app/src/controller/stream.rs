@@ -28,6 +28,8 @@ pub(crate) struct PreparedMessage {
     pub body: String,
     pub from_self: bool,
     pub grouped: bool,
+    /// The day that starts with this message, painted above it.
+    pub divider: Option<String>,
     pub author_label: String,
     /// The sent time of day in the local zone. `None` when the **Provider** gave none.
     pub time_label: Option<String>,
@@ -48,6 +50,11 @@ pub(crate) struct StreamClock {
 }
 
 impl StreamClock {
+    fn local_day(&self, epoch_secs: i64) -> Option<chrono::NaiveDate> {
+        let instant = chrono::DateTime::from_timestamp(epoch_secs, 0)?;
+        Some(instant.with_timezone(&self.zone).date_naive())
+    }
+
     fn time_of_day(&self, epoch_secs: i64) -> Option<String> {
         let instant = chrono::DateTime::from_timestamp(epoch_secs, 0)?;
         Some(
@@ -126,9 +133,12 @@ impl Stream {
         is_direct: bool,
         clock: Option<StreamClock>,
         resolve_sender_image: impl Fn(&ChatLine) -> Option<String>,
+        day_label: impl Fn(chrono::NaiveDate, chrono::NaiveDate) -> String,
     ) -> PreparedStream {
         let peer_initials = crate::surface::monogram(peer);
         let own_initials = crate::surface::monogram(own_name);
+        let today = clock.and_then(|clock| clock.local_day(clock.now_epoch_secs));
+        let mut last_day = None;
         PreparedStream {
             id: id.to_string(),
             title: title.to_string(),
@@ -137,10 +147,19 @@ impl Stream {
                 .iter()
                 .enumerate()
                 .map(|(idx, line)| {
+                    let day = line
+                        .sent_epoch_secs
+                        // The shell skips a deleted message, and its divider with it.
+                        .filter(|_| !line.deleted)
+                        .and_then(|sent| clock?.local_day(sent));
+                    let divider = day
+                        .filter(|day| last_day.replace(*day) != Some(*day))
+                        .and_then(|day| Some(day_label(day, today?)));
                     let grouped = idx > 0
                         && lines[idx - 1].from_self == line.from_self
                         && (is_direct || lines[idx - 1].sender_id == line.sender_id)
-                        && !paused_between(&lines[idx - 1], line);
+                        && !paused_between(&lines[idx - 1], line)
+                        && divider.is_none();
                     let (author_label, initials, sender_image) = if line.from_self {
                         (
                             own_label.to_string(),
@@ -172,6 +191,7 @@ impl Stream {
                         body: line.body.clone(),
                         from_self: line.from_self,
                         grouped,
+                        divider,
                         author_label,
                         time_label: line
                             .sent_epoch_secs
@@ -382,6 +402,7 @@ impl Stream {
             true,
             self.clock,
             |_| None,
+            |_, _| String::new(),
         ))
     }
 

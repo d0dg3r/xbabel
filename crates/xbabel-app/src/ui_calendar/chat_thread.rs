@@ -275,6 +275,21 @@ impl XbabelHubView {
                     else {
                         continue;
                     };
+                    if let Some(day) = item.divider.clone() {
+                        let rule = || div().flex_1().h(px(1.)).bg(border_subtle);
+                        stream_rows.push(
+                            h_flex()
+                                .w_full()
+                                .items_center()
+                                .gap(px(10.))
+                                .px(px(12.))
+                                .py(px(6.))
+                                .child(rule())
+                                .child(div().text_size(px(11.)).text_color(text_muted).child(day))
+                                .child(rule())
+                                .into_any_element(),
+                        );
+                    }
                     let side = if item.from_self {
                         surface::MessageSide::Own
                     } else {

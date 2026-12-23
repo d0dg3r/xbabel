@@ -285,6 +285,7 @@ impl HubController {
             is_direct,
             self.stream.clock(),
             |line| self.resolve_chat_line_sender_image(line),
+            |day, today| self.chats_day_divider_label(day, today),
         );
         for (message, line) in prepared.messages.iter_mut().zip(&open.lines) {
             message.pending = self.pending_mark(&line.id);
