@@ -242,3 +242,14 @@ fn the_stream_file_paints_the_divider_above_its_message() {
     assert!(before_the_row.contains("item.divider"));
     assert!(before_the_row.contains("stream_rows.push("));
 }
+
+#[test]
+fn a_late_line_of_an_earlier_day_starts_no_second_divider() {
+    let shown = dividers(
+        InterfaceLanguage::German,
+        &[TODAY, TODAY - DAY, TODAY + 60],
+        TODAY + 3600,
+    );
+
+    assert_eq!(shown, [Some("Heute".into()), None, None]);
+}

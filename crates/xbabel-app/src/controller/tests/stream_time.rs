@@ -173,3 +173,31 @@ fn the_stream_file_passes_the_current_time_and_zone_to_the_hub() {
     assert!(paint.contains(".set_stream_clock(chrono::Utc::"));
     assert!(paint.contains("timestamp(), self.hub.hub_tz())"));
 }
+
+#[test]
+fn a_deleted_line_does_not_join_the_next_one_to_another_sender() {
+    let messages = prepared(vec![
+        line("1", "Bob", Some(SENT)),
+        ChatLine {
+            deleted: true,
+            ..line("2", "Ada", Some(SENT + 60))
+        },
+        line("3", "Ada", Some(SENT + 120)),
+    ]);
+
+    assert!(!messages[2].grouped);
+}
+
+#[test]
+fn the_pause_is_measured_from_the_previous_visible_line() {
+    let messages = prepared(vec![
+        line("1", "Ada", Some(SENT)),
+        ChatLine {
+            deleted: true,
+            ..line("2", "Ada", Some(SENT + 240))
+        },
+        line("3", "Ada", Some(SENT + 480)),
+    ]);
+
+    assert!(!messages[2].grouped);
+}
