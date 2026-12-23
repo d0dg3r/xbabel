@@ -388,3 +388,27 @@ async fn an_unknown_entity_locks_the_edit() {
         assert!(read(html(&content)).await.edit_locked, "{entity}");
     }
 }
+
+#[test]
+fn an_edit_shown_before_the_reload_keeps_a_quote_the_words_do_not_end() {
+    // A fence in the quote and one in the own words were lifted as one **CodeBlock**, so the
+    // body does not end with the own words.
+    let shown = "Bea Example\nquote a  x";
+    let account = AccountId("teams-org".into());
+    let reply = ChatLine {
+        own_text: Some("own ``` x".into()),
+        ..ChatLine::plain("1000", shown)
+    };
+    let mut chat = TeamsOrgLibraryChat::connected(account, Vec::new()).with_conversation_messages(
+        ADA,
+        vec![reply],
+        1000,
+    );
+
+    chat.edit_message(ADA, "1000", "own ``` y").expect("edit");
+
+    let lines = chat.latest_messages(ADA).expect("lines");
+    assert_eq!(lines[0].body, shown, "kept until the reload");
+    assert_eq!(lines[0].own_text.as_deref(), Some("own ``` y"));
+    assert!(lines[0].edited);
+}
