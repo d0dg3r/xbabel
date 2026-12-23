@@ -1003,20 +1003,37 @@ pub struct SplitMessage {
 /// Lift fenced blocks and Teams `<pre>` or `<code>` regions out of a message body.
 /// Surrounding words stay the text.
 pub fn split_message_code_blocks(body: &str) -> SplitMessage {
+    split_code_blocks(body, CodeSyntax::FencesAndHtml)
+}
+
+/// Lift fenced blocks only, for a **Provider** whose text is not HTML. Tags are words, and a
+/// block keeps its source as written, so the **Provider** decodes it once.
+pub fn split_message_fenced_blocks(body: &str) -> SplitMessage {
+    split_code_blocks(body, CodeSyntax::Fences)
+}
+
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum CodeSyntax {
+    Fences,
+    FencesAndHtml,
+}
+
+fn split_code_blocks(body: &str, syntax: CodeSyntax) -> SplitMessage {
+    let html = syntax == CodeSyntax::FencesAndHtml;
     let mut text = String::new();
     let mut code_blocks = Vec::new();
     let mut rest = body;
     while !rest.is_empty() {
         let fence_at = rest.find("```");
-        let pre_at = find_html_tag(rest, "pre");
-        let code_at = find_html_tag(rest, "code");
+        let pre_at = find_html_tag(rest, "pre").filter(|_| html);
+        let code_at = find_html_tag(rest, "code").filter(|_| html);
         let Some(at) = [fence_at, pre_at, code_at].into_iter().flatten().min() else {
             text.push_str(rest);
             break;
         };
         text.push_str(&rest[..at]);
         if rest[at..].starts_with("```") {
-            match take_fenced_block(&rest[at..]) {
+            match take_fenced_block(&rest[at..], syntax) {
                 Some((consumed, block)) => {
                     code_blocks.push(block);
                     rest = &rest[at + consumed..];
@@ -1045,7 +1062,7 @@ pub fn split_message_code_blocks(body: &str) -> SplitMessage {
     }
 }
 
-fn take_fenced_block(input: &str) -> Option<(usize, MessagePart)> {
+fn take_fenced_block(input: &str, syntax: CodeSyntax) -> Option<(usize, MessagePart)> {
     let rest = input.strip_prefix("```")?;
     let next_nl = rest.find('\n');
     let next_close = rest.find("```");
@@ -1060,7 +1077,10 @@ fn take_fenced_block(input: &str) -> Option<(usize, MessagePart)> {
         return Some((
             3 + close + 3,
             MessagePart::CodeBlock {
-                source: decode_html(source),
+                source: match syntax {
+                    CodeSyntax::FencesAndHtml => decode_html(source),
+                    CodeSyntax::Fences => source.to_string(),
+                },
                 language,
             },
         ));

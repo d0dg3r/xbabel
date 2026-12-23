@@ -242,7 +242,13 @@ impl HubController {
         } else {
             chat.latest_line.as_str()
         };
-        let body = chat_list_preview(latest, self.chats_code_block_label());
+        // Slack sends no HTML: a tag in its latest line is a word someone typed.
+        let split = if self.provider_of_account(&chat.account_id) == ProviderKind::Slack {
+            xbabel_core::split_message_fenced_blocks
+        } else {
+            xbabel_core::split_message_code_blocks
+        };
+        let body = chat_list_preview(latest, self.chats_code_block_label(), split);
         if !chat.latest_from_self || body.is_empty() {
             return body;
         }
