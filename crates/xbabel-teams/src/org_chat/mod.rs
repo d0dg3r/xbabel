@@ -73,7 +73,6 @@ pub struct TeamsOrgLibraryChat {
     display_name: String,
     histories: HashMap<String, Vec<ChatLine>>,
     older_pages: HashMap<String, Vec<ChatLine>>,
-    last_arrival_ms: HashMap<String, i64>,
     marked_read: Vec<String>,
     sent_texts: Vec<(String, String)>,
     scheduled_messages: Vec<ScheduledMessage>,
@@ -123,7 +122,6 @@ impl TeamsOrgLibraryChat {
             display_name: String::new(),
             histories: HashMap::new(),
             older_pages: HashMap::new(),
-            last_arrival_ms: HashMap::new(),
             marked_read: Vec::new(),
             sent_texts: Vec::new(),
             scheduled_messages: Vec::new(),
@@ -219,8 +217,8 @@ impl TeamsOrgLibraryChat {
         last_arrival_ms: i64,
     ) -> Self {
         let conversation_id = conversation_id.into();
-        self.last_arrival_ms
-            .insert(conversation_id.clone(), last_arrival_ms);
+        self.background_history
+            .note_newest(&conversation_id, last_arrival_ms);
         self.histories.insert(conversation_id, lines);
         self
     }
@@ -315,7 +313,7 @@ impl TeamsOrgLibraryChat {
 
     /// Last message arrival used for chatsvc mark-read on this Conversation.
     pub fn last_arrival_ms(&self, conversation_id: &str) -> Option<i64> {
-        self.last_arrival_ms.get(conversation_id).copied()
+        self.background_history.newest_of(conversation_id)
     }
 
     /// Conversation ids that were marked read through this provider.
@@ -455,8 +453,8 @@ impl TeamsOrgLibraryChat {
             .last()
             .and_then(|line| line.id.parse().ok())
             .unwrap_or(0);
-        self.last_arrival_ms
-            .insert(conversation_id.to_string(), last_arrival_ms);
+        self.background_history
+            .note_newest(conversation_id, last_arrival_ms);
         self.histories
             .insert(conversation_id.to_string(), lines.clone());
         Ok(lines)
@@ -483,11 +481,7 @@ impl TeamsOrgLibraryChat {
         conversation_id: &str,
         region: &str,
     ) -> Result<(), ProviderError> {
-        let last_arrival_ms = self
-            .last_arrival_ms
-            .get(conversation_id)
-            .copied()
-            .unwrap_or(0);
+        let last_arrival_ms = self.last_arrival_ms(conversation_id).unwrap_or(0);
         mark_org_read(transport, conversation_id, last_arrival_ms, region).await?;
         if !self.marked_read.iter().any(|id| id == conversation_id) {
             self.marked_read.push(conversation_id.to_string());
@@ -650,9 +644,7 @@ impl ChatProvider for TeamsOrgLibraryChat {
     }
 
     fn latest_message_epoch_secs(&self, conversation_id: &str) -> Option<i64> {
-        self.last_arrival_ms
-            .get(conversation_id)
-            .copied()
+        self.last_arrival_ms(conversation_id)
             .map(|arrival_ms| arrival_ms / 1000)
             .or_else(|| {
                 let paging = self.paging.as_ref()?;

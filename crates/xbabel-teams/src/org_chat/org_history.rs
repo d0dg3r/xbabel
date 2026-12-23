@@ -18,6 +18,59 @@ pub(super) type OlderLinesCall = Box<dyn FnOnce() -> Result<Vec<ChatLine>, Provi
 pub(super) struct OrgBackgroundHistory {
     result: Mutex<Vec<FinishedHistory>>,
     receipts: Mutex<Vec<FinishedReceipts>>,
+    /// How far the loaded messages of each **Conversation** reach.
+    reach: Mutex<HashMap<String, Reach>>,
+}
+
+/// Arrivals (ms) at both ends of the loaded messages of one **Conversation**.
+#[derive(Debug, Clone, Copy, Default)]
+struct Reach {
+    /// Mark read writes its horizon up to here.
+    newest: Option<i64>,
+    /// The next older page ends before this one.
+    oldest: Option<i64>,
+}
+
+impl OrgBackgroundHistory {
+    /// A latest page, `lines` oldest first: mark read reaches its last one, and the older
+    /// pages start over before its first one.
+    fn note_latest(&self, conversation_id: &str, lines: &[ChatLine]) {
+        if let Some(newest) = arrival_of(lines.last()) {
+            self.note_newest(conversation_id, newest);
+        }
+        self.note_oldest(conversation_id, lines);
+    }
+
+    pub(super) fn note_newest(&self, conversation_id: &str, arrival_ms: i64) {
+        let mut reach = self.reach.lock().expect("Org-History");
+        reach.entry(conversation_id.to_owned()).or_default().newest = Some(arrival_ms);
+    }
+
+    /// Remember how far back the page `lines`, oldest first, goes.
+    fn note_oldest(&self, conversation_id: &str, lines: &[ChatLine]) {
+        if let Some(oldest) = arrival_of(lines.first()) {
+            let mut reach = self.reach.lock().expect("Org-History");
+            reach.entry(conversation_id.to_owned()).or_default().oldest = Some(oldest);
+        }
+    }
+
+    pub(super) fn newest_of(&self, conversation_id: &str) -> Option<i64> {
+        self.reach_of(conversation_id).newest
+    }
+
+    fn oldest_of(&self, conversation_id: &str) -> Option<i64> {
+        self.reach_of(conversation_id).oldest
+    }
+
+    fn reach_of(&self, conversation_id: &str) -> Reach {
+        let reach = self.reach.lock().expect("Org-History");
+        reach.get(conversation_id).copied().unwrap_or_default()
+    }
+}
+
+/// The arrival a line's id names.
+fn arrival_of(line: Option<&ChatLine>) -> Option<i64> {
+    line.and_then(|line| line.id.parse().ok())
 }
 
 impl TeamsOrgLibraryChat {
@@ -62,7 +115,8 @@ impl TeamsOrgLibraryChat {
         let transport = paging.transport.clone();
         let region = paging.region.clone();
         let my_user_id = self.my_user_id.clone();
-        let before_ms = self.last_arrival_ms.get(conversation_id).copied();
+        let background = Arc::clone(&self.background_history);
+        let before_ms = background.oldest_of(conversation_id);
         let conversation_id = conversation_id.to_owned();
         Ok(Box::new(move || {
             run_on_runtime(&runtime, move || async move {
@@ -70,7 +124,10 @@ impl TeamsOrgLibraryChat {
                     .messages(&conversation_id, before_ms, 20)
                     .await
                     .map_err(|err| ProviderError::new(err.to_string()))?;
-                Ok(chat_lines_from_messages(&page.messages, &my_user_id))
+                let lines = chat_lines_from_messages(&page.messages, &my_user_id);
+                // The next older load goes further back from here.
+                background.note_oldest(&conversation_id, &lines);
+                Ok(lines)
             })
         }))
     }
@@ -107,6 +164,9 @@ impl TeamsOrgLibraryChat {
                 &region,
                 &my_user_id,
             ));
+            if let Ok(lines) = &loaded {
+                background.note_latest(&conversation_id, lines);
+            }
             background
                 .result
                 .lock()

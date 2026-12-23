@@ -226,11 +226,7 @@ impl TeamsOrgLibraryChat {
                 .map(Some)
             }),
             ChatAction::MarkRead { conversation_id } => {
-                let last_arrival_ms = self
-                    .last_arrival_ms
-                    .get(&conversation_id)
-                    .copied()
-                    .unwrap_or(0);
+                let last_arrival_ms = self.last_arrival_ms(&conversation_id).unwrap_or(0);
                 org_call(move || async move {
                     mark_org_read(transport, &conversation_id, last_arrival_ms, &region)
                         .await
