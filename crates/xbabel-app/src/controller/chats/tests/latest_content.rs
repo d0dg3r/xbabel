@@ -109,6 +109,42 @@ fn live(hub: &mut HubController, work: &AccountId, new: bool, line: ChatLine) {
 }
 
 #[test]
+fn a_row_without_a_latest_line_stays_empty() {
+    let (mut hub, work) = org_hub();
+    // This is how a system message is reported.
+    hub.cached_conversations = vec![ada(&work, "")];
+    hub.cached_conversations[0].latest_from_self = true;
+    assert_eq!(hub.chat_list_rows()[0].preview, "");
+}
+
+fn sent_at(id: &str, body: &str, secs: i64) -> ChatLine {
+    let mut line = ChatLine::plain(id, body);
+    line.sent_epoch_secs = Some(secs);
+    line
+}
+
+#[test]
+fn an_update_changes_the_row_only_for_the_newest_message() {
+    let (mut hub, work) = org_hub();
+    hub.set_interface_language(InterfaceLanguage::German)
+        .expect("language");
+    hub.cached_conversations = vec![ada(&work, "")];
+    let old = sent_at("1", "see you at 9", 100);
+    let newest = sent_at("2", "ok", 200).with_from_self(true);
+    live(&mut hub, &work, true, old.clone());
+    live(&mut hub, &work, true, newest.clone());
+
+    live(&mut hub, &work, false, old);
+    assert_eq!(hub.chat_list_rows()[0].preview, "Du: ok");
+
+    let mut gone = newest;
+    gone.body.clear();
+    gone.deleted = true;
+    live(&mut hub, &work, false, gone);
+    assert_eq!(hub.chat_list_rows()[0].preview, "Du: Gelöschte Nachricht");
+}
+
+#[test]
 fn a_picture_that_arrives_live_replaces_the_old_line() {
     let (mut hub, work) = org_hub();
     hub.set_interface_language(InterfaceLanguage::German)

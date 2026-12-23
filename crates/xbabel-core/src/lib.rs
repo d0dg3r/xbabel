@@ -10,7 +10,6 @@ pub mod chat_action;
 pub mod contracts;
 pub mod diagnostics;
 pub mod domain;
-pub mod latest_content;
 pub mod meeting_link;
 pub mod news;
 pub mod person_mail;
@@ -44,16 +43,15 @@ pub use domain::{
     ConversationSummary, DeviceChoice, DeviceLists, DirectoryPerson, DraftProposal,
     DraftProposalKind, HubCallDevice, HubCallDevices, HubLaunchSection, HubTextSize,
     IncomingCallOffer, InterfaceLanguage, Invitation, InvitationAttendee, InvitationMethod,
-    InvitationScanMark, MailSourceConfig, MailSourceKind, MatrixAccountConfig, MeetingLink,
-    MeetingPlatform, MeetingRefusal, MessageLink, MessagePart, MicSettings, NetworkLevel,
-    NoiseSuppression, Participant, PluginAccountConfig, PresenceStatus, ProviderKind, ReadReceipt,
-    RsvpStatus, ScheduledMessage, SessionHealth, ShareKind, SharePicker, ShareSource,
+    InvitationScanMark, LatestContent, MailSourceConfig, MailSourceKind, MatrixAccountConfig,
+    MeetingLink, MeetingPlatform, MeetingRefusal, MessageLink, MessagePart, MicSettings,
+    NetworkLevel, NoiseSuppression, Participant, PluginAccountConfig, PresenceStatus, ProviderKind,
+    ReadReceipt, RsvpStatus, ScheduledMessage, SessionHealth, ShareKind, SharePicker, ShareSource,
     SipEndpointConfig, SipTransport, SlackAccountConfig, SplitMessage, TalkAccountConfig,
     Transcript, TranscriptConsent, TranscriptConsentAnswer, TranscriptConsentWay,
     TranscriptSegment, TranscriptSide, TypingHint, UnifiedEvent, VideoKey, VideoPicture,
     WidgetPlacement, split_message_code_blocks, split_message_fenced_blocks,
 };
-pub use latest_content::LatestContent;
 pub use meeting_link::{detect_meeting_platform, host_from_http_url, normalize_join_url};
 pub use news::{NewsFeedConfig, NewsFeedState, NewsItem, normalize_news_feed_url};
 pub use person_mail::{

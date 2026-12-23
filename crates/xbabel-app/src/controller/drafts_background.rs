@@ -105,7 +105,10 @@ impl HubController {
     /// Select a new draft and open **Drafts**. A draft whose **Context** the user filtered out
     /// meanwhile is not in that list: nothing moves, and the returned sentence says where it is.
     pub fn show_finished_draft(&mut self, draft_id: &str) -> Option<String> {
-        let drafts = self.list_drafts_for_active_context().unwrap_or_default();
+        let drafts = match self.list_drafts_for_active_context() {
+            Ok(drafts) => drafts,
+            Err(err) => return Some(self.settings_shown_message(&err.message)),
+        };
         if drafts.iter().any(|draft| draft.id == draft_id) {
             self.select_draft(Some(draft_id));
             self.set_section(HubSection::Drafts);

@@ -269,6 +269,35 @@ fn a_conversation_the_recheck_no_longer_finds_leaves_when_the_recheck_is_taken()
 }
 
 #[test]
+fn the_recheck_fills_an_empty_latest_line_and_leaves_words_alone() {
+    let (mut hub, control) = rechecking_org_hub(&["19:new"], &["19:old-a", "19:old-b"]);
+    for chat in &mut hub.cached_conversations {
+        chat.latest_line = match chat.id.as_str() {
+            "19:old-a" => String::new(),
+            _ => "arrived live".into(),
+        };
+    }
+    let mut walked = rows(&["19:old-a", "19:old-b"]);
+    for chat in &mut walked {
+        chat.latest_line = "from the walk".into();
+        chat.latest_from_self = true;
+    }
+    control.finish(Ok(walked));
+    shell_tick(&mut hub);
+
+    let shown = |id: &str| {
+        let rows = hub.chat_list_rows();
+        let row = rows.iter().find(|row| row.conversation_id == id);
+        row.expect("listed").preview.clone()
+    };
+    assert_eq!(shown("19:old-a"), "Du: from the walk");
+    assert_eq!(shown("19:old-b"), "arrived live");
+    let stored = hub.store.list_conversations().expect("stored");
+    let stored = stored.iter().find(|chat| chat.id == "19:old-a");
+    assert_eq!(stored.expect("stored").latest_line, "from the walk");
+}
+
+#[test]
 fn a_failed_recheck_page_keeps_every_listed_conversation() {
     let (mut hub, control) = rechecking_org_hub(&["19:new"], &["19:old"]);
     control.finish(Err(ProviderError::new("Archivseite nicht geladen")));

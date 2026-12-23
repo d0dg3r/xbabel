@@ -930,6 +930,56 @@ pub struct ConversationSummary {
     pub direct_participant_id: Option<String>,
 }
 
+/// The kind of a latest message that has no words to show. A list row keeps one text, so a
+/// **Provider** writes a marker there and the Hub shows it as a word of its language.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum LatestContent {
+    Picture,
+    File,
+    Deleted,
+}
+
+impl LatestContent {
+    /// What a message is that has these parts and no words; a picture goes before a file.
+    pub fn of_parts(parts: &[MessagePart]) -> Option<Self> {
+        let any = |wanted: fn(&MessagePart) -> bool| parts.iter().any(wanted);
+        if any(|part| matches!(part, MessagePart::Image { .. } | MessagePart::Gif { .. })) {
+            Some(Self::Picture)
+        } else if any(|part| matches!(part, MessagePart::File { .. })) {
+            Some(Self::File)
+        } else {
+            None
+        }
+    }
+
+    /// The latest line that stands for this kind. It starts with a character no message can
+    /// hold, so nothing a person types reads as a marker.
+    pub const fn latest_line(self) -> &'static str {
+        match self {
+            Self::Picture => "\u{FDD2}picture",
+            Self::File => "\u{FDD2}file",
+            Self::Deleted => "\u{FDD2}deleted",
+        }
+    }
+
+    /// A latest line in English words, for readers outside the Hub's own surface.
+    pub fn in_words(latest_line: &str) -> &str {
+        match Self::of_latest_line(latest_line) {
+            None => latest_line,
+            Some(Self::Picture) => "Image",
+            Some(Self::File) => "File",
+            Some(Self::Deleted) => "Deleted message",
+        }
+    }
+
+    /// The kind a latest line stands for; `None` for the words of a message.
+    pub fn of_latest_line(line: &str) -> Option<Self> {
+        [Self::Picture, Self::File, Self::Deleted]
+            .into_iter()
+            .find(|kind| kind.latest_line() == line)
+    }
+}
+
 /// Lightweight summary of a Teams Org **Channel** for the separate channel list.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct ChannelSummary {
@@ -1429,10 +1479,10 @@ impl ChatLine {
 
     /// The body as the latest line of a list shows it: one line, and each link as its label,
     /// without the address a link that cannot be opened keeps in brackets. A message without
-    /// words gives the marker of its [`crate::LatestContent`].
+    /// words gives the marker of its [`LatestContent`].
     pub fn list_line(&self) -> String {
         if self.deleted {
-            return crate::LatestContent::Deleted.latest_line().to_owned();
+            return LatestContent::Deleted.latest_line().to_owned();
         }
         let mut text = self.body.clone();
         for link in self.links.iter().rev() {
@@ -1450,7 +1500,7 @@ impl ChatLine {
         if !words.is_empty() {
             return words;
         }
-        crate::LatestContent::of_parts(&self.parts)
+        LatestContent::of_parts(&self.parts)
             .map(|kind| kind.latest_line().to_owned())
             .unwrap_or_default()
     }

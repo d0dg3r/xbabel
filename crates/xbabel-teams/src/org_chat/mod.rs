@@ -283,27 +283,20 @@ impl TeamsOrgLibraryChat {
             .histories
             .entry(conversation_id.to_string())
             .or_default();
-        let known = lines.iter_mut().find(|existing| existing.id == line.id);
-        // Only a new message can be the latest one without having words.
-        let shown = if line.body.is_empty() && (known.is_some() || line.deleted) {
-            String::new()
-        } else {
-            line.list_line()
-        };
-        if let Some(existing) = known {
+        if let Some(existing) = lines.iter_mut().find(|existing| existing.id == line.id) {
             *existing = line.clone();
         } else {
             lines.push(line.clone());
         }
-        if !shown.is_empty()
+        if !line.body.is_empty()
             && let Some(summary) = self
                 .conversations
                 .iter_mut()
                 .find(|row| row.id == conversation_id)
         {
-            summary.latest_line = shown.clone();
+            summary.latest_line = line.list_line();
         }
-        if !shown.is_empty()
+        if !line.body.is_empty()
             && let Some(paging) = &self.paging
         {
             let mut state = paging.state.lock().expect("Org-Paging");
@@ -312,7 +305,7 @@ impl TeamsOrgLibraryChat {
                 .iter_mut()
                 .find(|row| row.id == conversation_id)
             {
-                summary.latest_line = shown;
+                summary.latest_line = line.list_line();
             }
         }
     }

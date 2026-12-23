@@ -28,3 +28,5 @@
 - The **Personal** list now reads its last message as the Org list does: plain text keeps its brackets, an emoji shows, a system message gives no preview.
 - A message that arrives live also sets «Du:», or takes it away.
 - No recorded **Personal** list row with a picture, a file or a deletion exists in the tree. Ticket 15 checks one.
+- An update of an older message (a reaction, an edit, a deletion) no longer replaces the latest line; a deletion of the newest one shows at once.
+- Lines an older version cached with a raw mark are emptied when the store opens, and the next list or archive walk fills them.

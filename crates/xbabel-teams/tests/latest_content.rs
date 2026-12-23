@@ -150,8 +150,8 @@ async fn an_edit_writes_the_mark_back_or_is_not_offered() {
     edit_org_message(transport.clone(), ADA, "1000", "a < b", "emea")
         .await
         .expect("edit");
-    let requests = transport.requests.lock().unwrap();
-    let written = requests.last().unwrap().body.as_ref().unwrap()["content"].clone();
+    let last = transport.requests.lock().unwrap().pop().expect("a write");
+    let written = last.body.expect("a body")["content"].clone();
     assert_eq!(written, format!("a &lt; b{MARK}"));
 
     for unknown_place in [
