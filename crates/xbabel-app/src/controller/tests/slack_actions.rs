@@ -350,14 +350,18 @@ fn an_own_slack_message_offers_edit_and_delete_and_a_message_of_someone_else_nei
 fn an_own_slack_message_with_a_mention_offers_no_edit_and_keeps_its_reactions() {
     let (hub, _) = open_slack_with_own("ask <@UADA> please");
 
-    assert_eq!(offered(&hub, OWN), REACTIONS);
+    let mut left = vec![MessageActionKind::Delete];
+    left.extend(REACTIONS);
+    assert_eq!(offered(&hub, OWN), left);
 }
 
 #[test]
 fn an_own_slack_message_with_a_labelled_link_offers_no_edit_and_keeps_its_reactions() {
     let (hub, _) = open_slack_with_own("read <https://docs.example.com/a|the notes>");
 
-    assert_eq!(offered(&hub, OWN), REACTIONS);
+    let mut left = vec![MessageActionKind::Delete];
+    left.extend(REACTIONS);
+    assert_eq!(offered(&hub, OWN), left);
 }
 
 /// The body and edited mark of the own message in the open stream.
