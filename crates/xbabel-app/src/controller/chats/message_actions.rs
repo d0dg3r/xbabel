@@ -9,6 +9,12 @@ pub const OFFERED_REACTIONS: [(&str, &str); 3] = [("like", "ðŸ‘"), ("heart", "â
 /// How many characters of a message a reply quotes.
 const QUOTE_PREVIEW_CHARS: usize = 80;
 
+/// The start of a message on one line, as a reply quotes it.
+fn quote_preview(body: &str) -> String {
+    let words: Vec<&str> = body.split_whitespace().collect();
+    words.join(" ").chars().take(QUOTE_PREVIEW_CHARS).collect()
+}
+
 /// One action on a message.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum MessageActionKind {
@@ -200,7 +206,7 @@ impl HubController {
                     conversation_id,
                     message_id: message_id.to_owned(),
                     author,
-                    preview: line.body.chars().take(QUOTE_PREVIEW_CHARS).collect(),
+                    preview: quote_preview(&line.body),
                 });
                 Ok(None)
             }

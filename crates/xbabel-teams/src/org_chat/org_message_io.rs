@@ -139,6 +139,15 @@ pub(super) fn chatsvc_path_encode(value: &str) -> String {
     encoded
 }
 
+/// Reads through a transport that the write after it still needs.
+struct Borrowed<'a, T>(&'a T);
+
+impl<T: MessageTransport> MessageTransport for Borrowed<'_, T> {
+    fn send(&self, request: Request) -> impl Future<Output = chatsvc::Result<ApiResponse>> {
+        self.0.send(request)
+    }
+}
+
 /// Edit own message text on an Org Conversation or Channel.
 pub async fn edit_org_message<T: MessageTransport>(
     transport: T,
@@ -147,8 +156,18 @@ pub async fn edit_org_message<T: MessageTransport>(
     text: &str,
     region: &str,
 ) -> Result<(), ProviderError> {
+    // The links of the message live in its HTML only. Unread, nothing is written.
+    let original = if may_hold_a_link(text) {
+        let message = ChatListing::with_transport(Borrowed(&transport), region)
+            .message(conversation_id, message_id)
+            .await
+            .map_err(|err| ProviderError::new(err.to_string()))?;
+        message["content"].as_str().unwrap_or("").to_owned()
+    } else {
+        String::new()
+    };
+    let html = edited_html(text, &original);
     let messages = Messages::with_transport(transport, region);
-    let html = escape_plain_text(text);
     messages
         .edit_message(&ConversationRef::chat(conversation_id), message_id, &html)
         .await
@@ -1086,7 +1105,7 @@ pub(super) fn latest_line(row: &Value) -> String {
     if message_type.starts_with("ThreadActivity/") || message_type.starts_with("Control/") {
         return String::new();
     }
-    plain_chat_body(row["lastMessage"]["content"].as_str().unwrap_or(""))
+    readable_latest_line(row["lastMessage"]["content"].as_str().unwrap_or(""))
 }
 
 pub(super) fn unread_count(row: &Value, my_user_id: &str) -> u32 {

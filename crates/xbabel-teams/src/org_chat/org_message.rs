@@ -387,7 +387,7 @@ pub(crate) fn chat_line_from_message(message: &Value, my_user_id: &str) -> Optio
     let body = if has_swift_card && raw.contains("cards.unsupported") {
         String::new()
     } else {
-        plain_chat_body(&split.text)
+        readable_body(&split.text)
     };
     Some(ChatLine {
         id,
@@ -446,44 +446,6 @@ pub(super) fn xml_tag_values<'a>(xml: &'a str, tag: &str) -> Vec<&'a str> {
         out.push(&after[..end]);
         rest = &after[end + close.len()..];
     }
-    out
-}
-
-pub(super) fn plain_chat_body(text: &str) -> String {
-    if text.contains('<') {
-        let with_emojis = inline_emoji_img_alts(text);
-        chatsvc::strip_html(&with_emojis)
-    } else {
-        text.to_owned()
-    }
-}
-
-pub(super) fn inline_emoji_img_alts(html: &str) -> String {
-    const EMOJI_MARKER: &str = "http://schema.skype.com/Emoji";
-    if !html.contains(EMOJI_MARKER) {
-        return html.to_owned();
-    }
-    let mut out = String::with_capacity(html.len());
-    let mut rest = html;
-    while let Some(at) = rest.find("<img") {
-        out.push_str(&rest[..at]);
-        let after = &rest[at..];
-        let Some(end) = after.find('>') else {
-            out.push_str(after);
-            rest = "";
-            break;
-        };
-        let tag = &after[..=end];
-        rest = &after[end + 1..];
-        if tag.contains(EMOJI_MARKER) {
-            if let Some(alt) = html_attr(tag, "alt") {
-                out.push_str(&alt);
-            }
-        } else {
-            out.push_str(tag);
-        }
-    }
-    out.push_str(rest);
     out
 }
 
