@@ -297,6 +297,11 @@ pub(crate) fn run_action(
                 .create_scheduled_message(&conversation_or_channel_id, &text, send_at_epoch_secs)
                 .map(ChatActionOutcome::Scheduled);
         }
+        A::LoadOlderMessages { conversation_id } => {
+            return provider
+                .older_messages(&conversation_id)
+                .map(ChatActionOutcome::Older);
+        }
         A::CancelScheduledMessage {
             scheduled_message_id,
         } => provider.cancel_scheduled_message(&scheduled_message_id),

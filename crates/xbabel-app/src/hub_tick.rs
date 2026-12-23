@@ -36,6 +36,7 @@ impl XbabelHubView {
         repaint_hub_window |= self.hub.poll_open_read_receipts();
         repaint_hub_window |= self.hub.poll_chat_actions();
         repaint_hub_window |= self.hub.poll_open_history();
+        self.clear_saved_edit(cx);
         repaint_hub_window |= self.hub.poll_call_transcripts();
         let _ = self.hub.apply_transcript_retention(now.timestamp());
         if let Some(notice) = self.hub.take_transcript_ready_notice(now.hour() as u8) {

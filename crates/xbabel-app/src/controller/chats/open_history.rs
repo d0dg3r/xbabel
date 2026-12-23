@@ -40,6 +40,8 @@ struct SentWithoutId {
     local_id: String,
     /// A load of the **Conversation** started after the send finished.
     load_started: bool,
+    /// The id is the **Provider**'s: the line goes only once a load brought that id.
+    server_id: bool,
 }
 
 impl HubController {
@@ -181,7 +183,7 @@ impl HubController {
         let shown = self.is_open_on(&key.0, &key.1);
         match result {
             Ok(lines) => {
-                self.drop_lines_the_load_replaced(&key);
+                self.drop_lines_the_load_replaced(&key, &lines);
                 self.open_history.loaded.insert(key.clone(), lines);
                 let reads = &mut self.open_history.read_after_load;
                 if let Some(at) = reads.iter().position(|read| read == &key) {
@@ -226,11 +228,33 @@ impl HubController {
         conversation_id: &str,
         local_id: String,
     ) {
+        self.await_copy(account_id, conversation_id, local_id, false);
+    }
+
+    /// The message `message_id` changed on the **Provider**: its live line stays until a load
+    /// brings the **Provider**'s copy. That load starts now while the **Conversation** is open.
+    pub(super) fn await_provider_change(
+        &mut self,
+        account_id: &AccountId,
+        conversation_id: &str,
+        message_id: String,
+    ) {
+        self.await_copy(account_id, conversation_id, message_id, true);
+    }
+
+    fn await_copy(
+        &mut self,
+        account_id: &AccountId,
+        conversation_id: &str,
+        local_id: String,
+        server_id: bool,
+    ) {
         let key = (account_id.clone(), conversation_id.to_string());
         self.open_history.sent_without_id.push(SentWithoutId {
             key,
             local_id,
             load_started: false,
+            server_id,
         });
         if self.is_open_on(account_id, conversation_id) {
             self.begin_open_history(account_id, conversation_id);
@@ -238,14 +262,19 @@ impl HubController {
     }
 
     /// The local lines of sends whose copy the landing load of `key` brought.
-    fn drop_lines_the_load_replaced(&mut self, key: &(AccountId, String)) {
+    fn drop_lines_the_load_replaced(&mut self, key: &(AccountId, String), loaded: &[ChatLine]) {
         let (replaced, waiting) = std::mem::take(&mut self.open_history.sent_without_id)
             .into_iter()
             .partition(|sent| &sent.key == key && sent.load_started);
         self.open_history.sent_without_id = waiting;
         let replaced: Vec<SentWithoutId> = replaced;
         if let Some(lines) = self.live_conversation_lines.get_mut(&key.1) {
-            lines.retain(|line| !replaced.iter().any(|sent| sent.local_id == line.id));
+            lines.retain(|line| {
+                !replaced.iter().any(|sent| {
+                    sent.local_id == line.id
+                        && (!sent.server_id || loaded.iter().any(|copy| copy.id == line.id))
+                })
+            });
         }
     }
 

@@ -80,6 +80,10 @@ impl TeamsOrgLibraryChat {
             }));
             return ticket;
         }
+        if let ChatAction::LoadOlderMessages { conversation_id } = &action {
+            self.begin_older_load(ticket, conversation_id);
+            return ticket;
+        }
         let Some((runtime, call)) = self.action_call(&action) else {
             let result = self.settle_action(&action, Reached::Locally);
             background.land(Landed::Settled(FinishedChatAction { ticket, result }));
@@ -94,6 +98,23 @@ impl TeamsOrgLibraryChat {
             });
         });
         ticket
+    }
+
+    /// Read the older page on a worker thread; it lands as the result of `ticket`.
+    fn begin_older_load(&self, ticket: ChatActionTicket, conversation_id: &str) {
+        let background = Arc::clone(&self.background_actions);
+        match self.older_lines_call(conversation_id) {
+            Ok(read) => {
+                std::thread::spawn(move || {
+                    let result = read().map(ChatActionOutcome::Older);
+                    background.land(Landed::Settled(FinishedChatAction { ticket, result }));
+                });
+            }
+            Err(err) => background.land(Landed::Settled(FinishedChatAction {
+                ticket,
+                result: Err(err),
+            })),
+        }
     }
 
     /// Every action that landed since the last take, oldest first, settled on this provider.
@@ -276,6 +297,9 @@ impl TeamsOrgLibraryChat {
             Reached::Chatsvc { message_id } => (true, message_id),
         };
         match action {
+            ChatAction::LoadOlderMessages { conversation_id } => self
+                .fetch_older_lines(conversation_id)
+                .map(ChatActionOutcome::Older),
             ChatAction::SendText {
                 conversation_id,
                 text,

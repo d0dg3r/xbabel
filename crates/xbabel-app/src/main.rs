@@ -282,7 +282,7 @@ impl XbabelHubView {
                     return;
                 };
                 let sent = this.hub.submit_open_composer(&conversation_id, &text);
-                if sent.is_ok() {
+                if sent.is_ok() && !this.hub.composer_keeps_text() {
                     input.update(cx, |input, cx| input.set_value("", window, cx));
                 }
                 cx.notify();

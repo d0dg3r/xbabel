@@ -767,6 +767,7 @@ mod conversation_view;
 mod directory;
 mod hub_tray;
 mod hub_tray_2;
+mod message_actions_background;
 mod no_blocking_fallback;
 mod open_actions_background;
 mod open_conversation;

@@ -56,6 +56,9 @@ impl TeamsPersonalLibraryChat {
     pub(super) fn begin_action(&mut self, action: ChatAction) -> Option<ChatActionTicket> {
         let done = |result: Result<(), ProviderError>| result.map(|()| ChatActionOutcome::Done);
         let result = match action {
+            ChatAction::LoadOlderMessages { conversation_id } => self
+                .older_messages(&conversation_id)
+                .map(ChatActionOutcome::Older),
             ChatAction::SendText {
                 conversation_id,
                 text,

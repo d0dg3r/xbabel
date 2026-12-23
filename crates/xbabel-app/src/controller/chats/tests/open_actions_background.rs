@@ -7,25 +7,25 @@ use xbabel_core::{
     ChatAction, ChatActionOutcome, ChatActionTicket, FinishedChatAction, ProviderError,
 };
 
-const ADA: &str = "19:ada_me@unq.gbl.spaces";
+pub(super) const ADA: &str = "19:ada_me@unq.gbl.spaces";
 const BOB: &str = "19:bob_me@unq.gbl.spaces";
 
 type Load = (String, Result<Vec<ChatLine>, ProviderError>);
 
 /// What the test sees of the holding fake: blocking calls, started loads and actions.
 #[derive(Default)]
-struct Held {
-    blocking: RefCell<Vec<&'static str>>,
-    loads: RefCell<Vec<String>>,
-    finished_loads: RefCell<VecDeque<Load>>,
-    actions: RefCell<Vec<(ChatActionTicket, ChatAction)>>,
+pub(super) struct Held {
+    pub(super) blocking: RefCell<Vec<&'static str>>,
+    pub(super) loads: RefCell<Vec<String>>,
+    pub(super) finished_loads: RefCell<VecDeque<Load>>,
+    pub(super) actions: RefCell<Vec<(ChatActionTicket, ChatAction)>>,
     last_ticket: std::cell::Cell<u64>,
     finished_actions: RefCell<Vec<FinishedChatAction>>,
 }
 
 impl Held {
     /// The **Provider** finished the last started action with `result`.
-    fn release_last(&self, result: Result<ChatActionOutcome, ProviderError>) {
+    pub(super) fn release_last(&self, result: Result<ChatActionOutcome, ProviderError>) {
         let (ticket, _) = self
             .actions
             .borrow()
@@ -39,7 +39,7 @@ impl Held {
 }
 
 /// A **ChatProvider** that holds every background load and action until the test releases it.
-struct HoldingActions {
+pub(super) struct HoldingActions {
     account_id: AccountId,
     conversations: Vec<ConversationSummary>,
     held: Rc<Held>,
@@ -145,13 +145,13 @@ impl ChatProvider for HoldingActions {
     }
 }
 
-fn org() -> AccountId {
+pub(super) fn org() -> AccountId {
     AccountId("teams-org".into())
 }
 
 /// A **Hub** with a Teams Org **Account** whose Provider holds every load and action, and
 /// Ada's **Conversation** open with its first load taken.
-fn hub_with_ada_open() -> (HubController, Rc<Held>) {
+pub(super) fn hub_with_ada_open() -> (HubController, Rc<Held>) {
     let config = HubConfig {
         accounts: vec![AccountConfig {
             id: org(),

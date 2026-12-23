@@ -1,18 +1,39 @@
 use super::*;
-use xbabel_core::{ChatAction, ChatActionTicket, FinishedChatAction};
+use xbabel_core::{ChatAction, ChatActionOutcome, ChatActionTicket, FinishedChatAction};
 
 /// What a successful action on the open **Conversation** changes on the **Hub**.
 #[derive(Debug, Clone, PartialEq, Eq)]
 enum AfterOpenAction {
     /// Load the open **Conversation** again, so it shows the change.
     Reload { target_id: String },
+    /// One message changed: the next load's copy of it replaces the live line.
+    Message {
+        account_id: AccountId,
+        target_id: String,
+        message_id: String,
+        change: MessageChange,
+    },
     /// The **Provider** no longer holds this **ScheduledMessage**.
     ForgetScheduled {
         account_id: AccountId,
         scheduled_message_id: String,
     },
+    /// The older page comes before the open lines of this **Conversation**.
+    PrependOlder {
+        account_id: AccountId,
+        target_id: String,
+    },
     /// Nothing to show: a card action changes no line.
     Keep,
+}
+
+/// What an action did to one message.
+#[derive(Debug, Clone, PartialEq, Eq)]
+enum MessageChange {
+    Edited(String),
+    Deleted,
+    Restored,
+    Reacted,
 }
 
 /// Actions the **Hub** started through the action pair and has not taken back yet.
@@ -293,6 +314,24 @@ impl HubController {
         self.start_chat_action(&account_id, action, after, operation)
     }
 
+    /// [`Self::start_open_action`] for an action that changes the message `message_id`.
+    fn start_message_action(
+        &mut self,
+        target_id: &str,
+        message_id: &str,
+        change: MessageChange,
+        action: ChatAction,
+        operation: &str,
+    ) -> Result<(), ProviderError> {
+        let after = AfterOpenAction::Message {
+            account_id: self.open_target_account_id(target_id)?,
+            target_id: target_id.to_string(),
+            message_id: message_id.to_string(),
+            change,
+        };
+        self.start_open_action(target_id, action, after, operation)
+    }
+
     /// Start `action` on `account_id` through the action pair and return at once. An action
     /// the **Provider** does not start fails as unsupported `operation`, as a background
     /// failure does; nothing runs on the caller.
@@ -327,14 +366,41 @@ impl HubController {
     fn finish_chat_action(
         &mut self,
         after: AfterOpenAction,
-        result: Result<(), ProviderError>,
+        result: Result<ChatActionOutcome, ProviderError>,
     ) -> Result<(), ProviderError> {
+        let outcome = result.as_ref().ok().cloned();
         if let Err(err) = result {
-            self.chat_error = Some(err.message.clone());
+            if let AfterOpenAction::Message {
+                target_id,
+                message_id,
+                change: MessageChange::Edited(text),
+                ..
+            } = after
+            {
+                self.finish_edit(&target_id, &message_id, &text, false);
+            }
+            self.chat_error = Some(self.settings_shown_message(&err.message));
             return Err(err);
         }
         self.chat_error = None;
         match after {
+            AfterOpenAction::Message {
+                account_id,
+                target_id,
+                message_id,
+                change,
+            } => {
+                match change {
+                    MessageChange::Edited(text) => {
+                        self.finish_edit(&target_id, &message_id, &text, true);
+                    }
+                    MessageChange::Deleted => self.note_deleted(&target_id, &message_id),
+                    MessageChange::Restored => self.note_restored(&target_id, &message_id),
+                    MessageChange::Reacted => {}
+                }
+                self.await_provider_change(&account_id, &target_id, message_id);
+                Ok(())
+            }
             AfterOpenAction::Reload { target_id } => self.refresh_open_thread_lines(&target_id),
             AfterOpenAction::ForgetScheduled {
                 account_id,
@@ -343,6 +409,15 @@ impl HubController {
                 self.scheduled_messages.retain(|row| {
                     !(row.account_id == account_id && row.id == scheduled_message_id)
                 });
+                Ok(())
+            }
+            AfterOpenAction::PrependOlder {
+                account_id,
+                target_id,
+            } => {
+                if let Some(ChatActionOutcome::Older(older)) = outcome {
+                    self.prepend_older_lines(&account_id, &target_id, older);
+                }
                 Ok(())
             }
             AfterOpenAction::Keep => Ok(()),
@@ -363,7 +438,7 @@ impl HubController {
             return false;
         };
         let (_, _, after) = started.remove(at);
-        let result = action.result.clone().map(|_| ());
+        let result = action.result.clone();
         let _ = self.finish_chat_action(after, result);
         true
     }
@@ -384,12 +459,13 @@ impl HubController {
         message_id: &str,
         text: &str,
     ) -> Result<(), ProviderError> {
+        let change = MessageChange::Edited(text.to_string());
         let action = ChatAction::EditMessage {
             conversation_id: target_id.to_string(),
             message_id: message_id.to_string(),
             text: text.to_string(),
         };
-        self.start_open_action(target_id, action, reload(target_id), "edit_message")
+        self.start_message_action(target_id, message_id, change, action, "edit_message")
     }
 
     /// Soft-delete a message on the open Conversation or Channel.
@@ -402,7 +478,8 @@ impl HubController {
             conversation_id: target_id.to_string(),
             message_id: message_id.to_string(),
         };
-        self.start_open_action(target_id, action, reload(target_id), "soft_delete_message")
+        let change = MessageChange::Deleted;
+        self.start_message_action(target_id, message_id, change, action, "soft_delete_message")
     }
 
     /// Undo a soft-delete on the open Conversation or Channel.
@@ -415,24 +492,55 @@ impl HubController {
             conversation_id: target_id.to_string(),
             message_id: message_id.to_string(),
         };
-        self.start_open_action(target_id, action, reload(target_id), "undo_delete_message")
+        let change = MessageChange::Restored;
+        self.start_message_action(target_id, message_id, change, action, "undo_delete_message")
     }
 
-    /// A reply to one message of the open **Conversation**, through the action pair.
-    pub(super) fn send_open_reply(
-        &mut self,
-        target_id: &str,
-        text: &str,
-        quoted_message_id: &str,
-        quoted_preview: &str,
-    ) -> Result<(), ProviderError> {
-        let action = ChatAction::SendReply {
-            conversation_id: target_id.to_string(),
-            text: text.to_string(),
-            quoted_message_id: quoted_message_id.to_string(),
-            quoted_preview: quoted_preview.to_string(),
+    /// Prepend the previous message page on the open **Conversation**, in the background. A
+    /// second ask while one runs, or before the latest page landed, does nothing.
+    pub fn load_older_open_lines(&mut self) -> Result<(), ProviderError> {
+        let Some(target_id) = self
+            .open_thread
+            .as_ref()
+            .map(|thread| thread.conversation_id.clone())
+        else {
+            return Err(ProviderError::new(self.settings_conversation_missing()));
         };
-        self.start_open_action(target_id, action, reload(target_id), "send_reply")
+        let after = AfterOpenAction::PrependOlder {
+            account_id: self.open_target_account_id(&target_id)?,
+            target_id: target_id.clone(),
+        };
+        let running = self
+            .open_actions
+            .started
+            .iter()
+            .any(|(_, _, started)| *started == after);
+        if running || self.open_history_mark() == Some(HistoryMark::Loading) {
+            return Ok(());
+        }
+        let action = ChatAction::LoadOlderMessages {
+            conversation_id: target_id.clone(),
+        };
+        self.start_open_action(&target_id, action, after, "older_messages")
+    }
+
+    fn prepend_older_lines(
+        &mut self,
+        account_id: &AccountId,
+        target_id: &str,
+        older: Vec<ChatLine>,
+    ) {
+        if !self.is_open_on(account_id, target_id) {
+            return;
+        }
+        if let Some(thread) = self.open_thread.as_mut() {
+            let mut lines: Vec<ChatLine> = older
+                .into_iter()
+                .filter(|line| thread.lines.iter().all(|shown| shown.id != line.id))
+                .collect();
+            lines.append(&mut thread.lines);
+            thread.lines = lines;
+        }
     }
 
     /// Typing hints for the open Conversation or Channel.
@@ -478,7 +586,8 @@ impl HubController {
             message_id: message_id.to_string(),
             reaction: reaction.to_string(),
         };
-        self.start_open_action(target_id, action, reload(target_id), "add_reaction")
+        let change = MessageChange::Reacted;
+        self.start_message_action(target_id, message_id, change, action, "add_reaction")
     }
 
     /// Send a GIF into the open Conversation or Channel.

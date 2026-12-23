@@ -2,7 +2,7 @@
 //! [`ChatActionTicket`]; later it takes each [`FinishedChatAction`] with its ticket and result.
 
 use crate::contracts::ProviderError;
-use crate::domain::ScheduledMessage;
+use crate::domain::{ChatLine, ScheduledMessage};
 
 /// Every chat action the **Hub** asks a **Provider** for. The list is closed: a new action is a
 /// new variant, never a new method pair on `ChatProvider`.
@@ -72,6 +72,10 @@ pub enum ChatAction {
     CancelScheduledMessage {
         scheduled_message_id: String,
     },
+    /// The page of messages before the oldest one the **Provider** has seen.
+    LoadOlderMessages {
+        conversation_id: String,
+    },
 }
 
 /// Names one started [`ChatAction`] of one **Provider**. Unique per **Provider** for the run.
@@ -85,6 +89,8 @@ pub enum ChatActionOutcome {
     Sent { message_id: String },
     /// A **ScheduledMessage** the **Provider** now holds.
     Scheduled(ScheduledMessage),
+    /// The older page a `LoadOlderMessages` brought, oldest first.
+    Older(Vec<ChatLine>),
     /// Any other action went through.
     Done,
 }

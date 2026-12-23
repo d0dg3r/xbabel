@@ -46,6 +46,10 @@ pub(crate) enum ComposerMode {
 pub(crate) struct MessageActionsState {
     selected: Option<(String, String)>,
     mode: Option<ComposerMode>,
+    /// The edit on its way: **Conversation**, message and text.
+    saving: Option<(String, String, String)>,
+    /// The text of the edit that just saved, for the composer to clear.
+    saved: Option<String>,
     deleted: Option<(String, String)>,
 }
 
@@ -156,6 +160,12 @@ impl HubController {
         let Some(line) = self.open_line(message_id).cloned() else {
             return Err(ProviderError::new(self.settings_conversation_missing()));
         };
+        // The composer holds the text of the edit on its way; another mode would replace it.
+        if self.message_actions.saving.is_some()
+            && matches!(kind, MessageActionKind::Reply | MessageActionKind::Edit)
+        {
+            return Ok(None);
+        }
         match kind {
             MessageActionKind::Reply => {
                 let author = if line.from_self {
@@ -180,7 +190,6 @@ impl HubController {
             }
             MessageActionKind::Delete => {
                 self.soft_delete_open_message(&conversation_id, message_id)?;
-                self.message_actions.deleted = Some((conversation_id, message_id.to_owned()));
                 self.message_actions.selected = None;
                 Ok(None)
             }
@@ -228,6 +237,7 @@ impl HubController {
     /// Leave edit or reply; the composer sends a plain message again.
     pub fn cancel_composer_mode(&mut self) {
         self.message_actions.mode = None;
+        self.message_actions.saving = None;
     }
 
     /// Enter in the composer: save an edit, send a reply, or send a plain message.
@@ -247,11 +257,17 @@ impl HubController {
             } => own == conversation_id,
         });
         match mode {
+            // Saved, but the composer still holds it: it is cleared, not sent again.
+            None if self.message_actions.saved.as_deref() == Some(text) => Ok(()),
             None => self.send_open_text(conversation_id, text),
             Some(ComposerMode::Edit { message_id, .. }) => {
-                self.edit_open_message(conversation_id, &message_id, text)?;
-                self.message_actions.mode = None;
-                Ok(())
+                let save = (conversation_id.to_string(), message_id, text.to_string());
+                if self.message_actions.saving.as_ref() == Some(&save) {
+                    return Ok(());
+                }
+                let (conversation_id, message_id, text) = save.clone();
+                self.message_actions.saving = Some(save);
+                self.edit_open_message(&conversation_id, &message_id, &text)
             }
             Some(ComposerMode::Reply {
                 message_id,
@@ -262,6 +278,45 @@ impl HubController {
                 self.message_actions.mode = None;
                 Ok(())
             }
+        }
+    }
+
+    /// `true` while an edit of the open stream is on its way: the composer keeps its text, so
+    /// a failed save loses nothing.
+    pub fn composer_keeps_text(&self) -> bool {
+        let open = self.open_conversation_id();
+        self.message_actions
+            .saving
+            .as_ref()
+            .is_some_and(|(conversation_id, ..)| Some(conversation_id) == open.as_ref())
+    }
+
+    /// The text of an edit that saved since the last take.
+    pub fn take_saved_edit(&mut self) -> Option<String> {
+        self.message_actions.saved.take()
+    }
+
+    /// The edit of `message_id` finished.
+    pub(super) fn finish_edit(
+        &mut self,
+        conversation_id: &str,
+        message_id: &str,
+        text: &str,
+        saved: bool,
+    ) {
+        let state = &mut self.message_actions;
+        let this = (
+            conversation_id.to_string(),
+            message_id.to_string(),
+            text.to_string(),
+        );
+        if state.saving.as_ref() != Some(&this) {
+            return;
+        }
+        state.saving = None;
+        if saved {
+            state.mode = None;
+            state.saved = Some(this.2);
         }
     }
 
@@ -288,9 +343,23 @@ impl HubController {
         let Some((conversation_id, message_id)) = self.message_actions.deleted.clone() else {
             return Ok(());
         };
-        self.undo_delete_open_message(&conversation_id, &message_id)?;
-        self.message_actions.deleted = None;
-        Ok(())
+        self.undo_delete_open_message(&conversation_id, &message_id)
+    }
+
+    /// A delete went through: offer to take it back.
+    pub(super) fn note_deleted(&mut self, conversation_id: &str, message_id: &str) {
+        self.message_actions.deleted = Some((conversation_id.to_string(), message_id.to_string()));
+    }
+
+    /// An undo went through: the bar of that delete goes.
+    pub(super) fn note_restored(&mut self, conversation_id: &str, message_id: &str) {
+        let deleted = &mut self.message_actions.deleted;
+        if deleted
+            .as_ref()
+            .is_some_and(|(c, m)| c == conversation_id && m == message_id)
+        {
+            *deleted = None;
+        }
     }
 
     /// Show a failed stream action on the chat status line.

@@ -945,20 +945,6 @@ impl HubController {
         self.open_conversation_of(None, conversation_id)
     }
 
-    /// Prepend the previous message page on the open Conversation.
-    pub fn load_older_open_lines(&mut self) -> Result<(), ProviderError> {
-        let Some(conversation_id) = self
-            .open_thread
-            .as_ref()
-            .map(|thread| thread.conversation_id.clone())
-        else {
-            return Err(ProviderError::new("keine offene Conversation"));
-        };
-        // Wired to the action pair in the next commit; nothing loads on the caller.
-        let _ = conversation_id;
-        Err(ProviderError::unsupported("older_messages"))
-    }
-
     /// Open the **Conversation** `conversation_id` of `account_id` (ids can repeat across Accounts).
     pub fn open_account_conversation(
         &mut self,

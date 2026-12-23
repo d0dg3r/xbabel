@@ -138,6 +138,22 @@ impl XbabelHubView {
         )
     }
 
+    /// Empty the composer once the edit it still holds has saved. The tick and a wake call it.
+    pub(crate) fn clear_saved_edit(&mut self, cx: &mut Context<Self>) {
+        let Some(saved) = self.hub.take_saved_edit() else {
+            return;
+        };
+        let draft = self.chat_draft.clone();
+        let entity_id = cx.entity_id();
+        let _ = cx.with_window(entity_id, |window, cx| {
+            draft.update(cx, |input, cx| {
+                if input.value().trim() == saved {
+                    input.set_value("", window, cx);
+                }
+            });
+        });
+    }
+
     /// Clicking a message selects it, or clears the selection.
     pub(super) fn select_stream_message(&mut self, message_id: &str, cx: &mut Context<Self>) {
         self.hub.select_open_message(message_id);

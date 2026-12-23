@@ -17,11 +17,20 @@ struct PendingSend {
     account_id: AccountId,
     conversation_id: String,
     text: String,
+    /// The message this send quotes; `None` for a plain send.
+    reply_to: Option<QuotedMessage>,
     /// The started send. `None` while it waits for the send before it, or once it was refused.
     ticket: Option<ChatActionTicket>,
     mark: PendingMark,
     /// The **Provider**'s live copy already took the place of this line.
     echoed: bool,
+}
+
+/// The message a reply quotes.
+#[derive(Debug, Clone)]
+struct QuotedMessage {
+    message_id: String,
+    preview: String,
 }
 
 /// Every **PendingMessage** of the run, in the order written, and the counter of local ids.
@@ -57,6 +66,46 @@ impl HubController {
         target_id: &str,
         text: &str,
     ) {
+        self.queue_send(account_id, target_id, text, None);
+    }
+
+    /// A reply to one message of the open **Conversation**: a send like any other, so it
+    /// shows as a **PendingMessage** and keeps its text when the **Provider** refuses it.
+    pub(super) fn send_open_reply(
+        &mut self,
+        target_id: &str,
+        text: &str,
+        quoted_message_id: &str,
+        quoted_preview: &str,
+    ) -> Result<(), ProviderError> {
+        let account_id = self.open_target_account_id(target_id)?;
+        if !matches!(
+            self.session_use(&account_id),
+            SessionUse::TeamsClient | SessionUse::InCall
+        ) {
+            return Err(ProviderError::new(
+                self.settings_session_not_on_teams_client(),
+            ));
+        }
+        if !self.has_chat_provider(&account_id) {
+            return Err(ProviderError::new(self.settings_chat_provider_missing()));
+        }
+        let quoted = QuotedMessage {
+            message_id: quoted_message_id.to_string(),
+            preview: quoted_preview.to_string(),
+        };
+        self.queue_send(&account_id, target_id, text, Some(quoted));
+        self.chat_error = None;
+        Ok(())
+    }
+
+    fn queue_send(
+        &mut self,
+        account_id: &AccountId,
+        target_id: &str,
+        text: &str,
+        reply_to: Option<QuotedMessage>,
+    ) {
         let local_id = self.next_local_line_id();
         self.show_local_line(target_id, &local_id, text);
         self.pending_sends.sends.push(PendingSend {
@@ -64,6 +113,7 @@ impl HubController {
             account_id: account_id.clone(),
             conversation_id: target_id.to_string(),
             text: text.to_string(),
+            reply_to,
             ticket: None,
             mark: PendingMark::Sending,
             echoed: false,
@@ -76,14 +126,26 @@ impl HubController {
         account_id: &AccountId,
         target_id: &str,
         text: &str,
+        reply_to: Option<QuotedMessage>,
     ) -> Option<ChatActionTicket> {
+        let conversation_id = target_id.to_string();
+        let text = text.to_string();
+        let action = match reply_to {
+            Some(quoted) => ChatAction::SendReply {
+                conversation_id,
+                text,
+                quoted_message_id: quoted.message_id,
+                quoted_preview: quoted.preview,
+            },
+            None => ChatAction::SendText {
+                conversation_id,
+                text,
+            },
+        };
         self.chat_providers
             .iter_mut()
             .find(|provider| provider.account_id() == account_id)?
-            .begin_chat_action(ChatAction::SendText {
-                conversation_id: target_id.to_string(),
-                text: text.to_string(),
-            })
+            .begin_chat_action(action)
     }
 
     /// The user's line under `local_id` in the open **Conversation** and the live lines.
@@ -168,6 +230,10 @@ impl HubController {
             Ok(ChatActionOutcome::Sent { message_id }) => {
                 let send = self.pending_sends.sends.remove(at);
                 self.confirm_local_line(&conversation_id, &send.local_id, &message_id);
+                // The **Provider**'s copy of a reply carries the quote; load it.
+                if send.reply_to.is_some() {
+                    self.await_provider_change(account_id, &conversation_id, message_id);
+                }
                 self.note_read_receipts_stale(&conversation_id);
             }
             Ok(_) => {
@@ -204,7 +270,8 @@ impl HubController {
             };
             let next = &sends[at];
             let (account_id, text) = (next.account_id.clone(), next.text.clone());
-            let ticket = self.begin_send_action(&account_id, conversation_id, &text);
+            let reply_to = next.reply_to.clone();
+            let ticket = self.begin_send_action(&account_id, conversation_id, &text, reply_to);
             let next = &mut self.pending_sends.sends[at];
             match ticket {
                 Some(ticket) => next.ticket = Some(ticket),

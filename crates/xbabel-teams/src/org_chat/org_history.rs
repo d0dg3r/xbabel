@@ -11,6 +11,9 @@ type FinishedHistory = (String, Result<Vec<ChatLine>, String>);
 /// One finished background receipt load, as the **Hub** takes it.
 pub(super) type FinishedReceipts = (String, Result<Vec<ReadReceipt>, ProviderError>);
 
+/// One read of an older page, run where the caller chooses.
+pub(super) type OlderLinesCall = Box<dyn FnOnce() -> Result<Vec<ChatLine>, ProviderError> + Send>;
+
 #[derive(Debug, Default)]
 pub(super) struct OrgBackgroundHistory {
     result: Mutex<Vec<FinishedHistory>>,
@@ -40,24 +43,36 @@ impl TeamsOrgLibraryChat {
         &self,
         conversation_id: &str,
     ) -> Result<Vec<ChatLine>, ProviderError> {
+        self.older_lines_call(conversation_id)?()
+    }
+
+    /// The read behind [`Self::fetch_older_lines`], ready to run on any thread.
+    pub(super) fn older_lines_call(
+        &self,
+        conversation_id: &str,
+    ) -> Result<OlderLinesCall, ProviderError> {
         if let Some(lines) = self.older_pages.get(conversation_id) {
-            return Ok(lines.clone());
+            let lines = lines.clone();
+            return Ok(Box::new(move || Ok(lines)));
         }
         let Some(paging) = &self.paging else {
             return Err(ProviderError::unsupported("older_messages"));
         };
+        let runtime = paging.runtime.clone();
         let transport = paging.transport.clone();
         let region = paging.region.clone();
         let my_user_id = self.my_user_id.clone();
         let before_ms = self.last_arrival_ms.get(conversation_id).copied();
         let conversation_id = conversation_id.to_owned();
-        run_on_runtime(&paging.runtime, move || async move {
-            let page = ChatListing::with_transport(transport, &region)
-                .messages(&conversation_id, before_ms, 20)
-                .await
-                .map_err(|err| ProviderError::new(err.to_string()))?;
-            Ok(chat_lines_from_messages(&page.messages, &my_user_id))
-        })
+        Ok(Box::new(move || {
+            run_on_runtime(&runtime, move || async move {
+                let page = ChatListing::with_transport(transport, &region)
+                    .messages(&conversation_id, before_ms, 20)
+                    .await
+                    .map_err(|err| ProviderError::new(err.to_string()))?;
+                Ok(chat_lines_from_messages(&page.messages, &my_user_id))
+            })
+        }))
     }
 
     /// Start loading the latest page of `conversation_id` on a worker thread.
