@@ -242,7 +242,8 @@ impl HubController {
         } else {
             chat.latest_line.as_str()
         };
-        let body = chat_list_preview(latest, self.chats_code_block_label());
+        let split = self.message_splitter(&chat.account_id);
+        let body = chat_list_preview(latest, self.chats_code_block_label(), split);
         if !chat.latest_from_self || body.is_empty() {
             return body;
         }
@@ -497,6 +498,19 @@ impl HubController {
             }
         }
         names
+    }
+
+    /// How the **Provider** of this account marks code in a message. Slack sends no HTML: a tag
+    /// there is a word someone typed.
+    pub(super) fn message_splitter(
+        &self,
+        account_id: &AccountId,
+    ) -> fn(&str) -> xbabel_core::SplitMessage {
+        if self.provider_of_account(account_id) == ProviderKind::Slack {
+            xbabel_core::split_message_fenced_blocks
+        } else {
+            xbabel_core::split_message_code_blocks
+        }
     }
 
     pub(crate) fn provider_of_account(&self, account_id: &AccountId) -> ProviderKind {

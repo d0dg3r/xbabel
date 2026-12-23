@@ -167,7 +167,7 @@ impl HubController {
             self.chat_error = Some(err.message.clone());
             return Err(err);
         }
-        let split = xbabel_core::split_message_code_blocks(text);
+        let split = self.message_splitter(account_id)(text);
         let sent_line = ChatLine {
             id: format!(
                 "local-{}",
@@ -225,7 +225,7 @@ impl HubController {
             self.chat_error = Some(err.message.clone());
             return true;
         }
-        let split = xbabel_core::split_message_code_blocks(&text);
+        let split = self.message_splitter(&account_id)(&text);
         let sent_line = ChatLine {
             id: format!(
                 "local-{}",
