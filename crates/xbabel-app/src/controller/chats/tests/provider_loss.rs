@@ -1,9 +1,10 @@
 //! A Teams **Provider** replaced, taken down or removed while chat actions run: every started
 //! action still ends, on the message it belongs to (ADR-0038).
 
-use super::open_actions_background::{ADA, org};
+use super::open_actions_background::{ADA, hub_with_ada_open, org};
 use super::*;
-use crate::controller::chats::PendingMark;
+use crate::controller::chats::{HistoryMark, PendingMark};
+use xbabel_core::ChatActionOutcome;
 use xbabel_teams::org_chat::TeamsOrgLibraryChat;
 
 const BOB: &str = "19:bob_me@unq.gbl.spaces";
@@ -61,4 +62,58 @@ fn a_replaced_providers_late_answer_never_settles_a_send_of_the_new_one() {
         (hub.pending_mark("local-1"), hub.pending_mark("local-2")),
         (None, Some(PendingMark::NotSent))
     );
+}
+
+fn sent(message_id: &str) -> Result<ChatActionOutcome, xbabel_core::ProviderError> {
+    Ok(ChatActionOutcome::Sent {
+        message_id: message_id.into(),
+    })
+}
+
+#[test]
+fn a_send_in_flight_when_the_session_stops_still_lands() {
+    let (mut hub, held) = hub_with_ada_open();
+    hub.send_open_text(ADA, "one").expect("send starts");
+
+    hub.stop_teams_account(&org());
+    held.release_last(sent("m-9"));
+    hub.poll_chat_actions();
+
+    assert_eq!(hub.pending_mark("local-1"), None);
+}
+
+#[test]
+fn a_send_still_queued_when_the_session_stops_shows_as_not_sent_at_once() {
+    let (mut hub, _held) = hub_with_ada_open();
+    hub.send_open_text(ADA, "one").expect("send starts");
+    hub.send_open_text(ADA, "two").expect("send queues");
+
+    hub.stop_teams_account(&org());
+
+    assert_eq!(
+        (hub.pending_mark("local-1"), hub.pending_mark("local-2")),
+        (Some(PendingMark::Sending), Some(PendingMark::NotSent))
+    );
+}
+
+#[test]
+fn a_retry_while_the_session_is_stopped_shows_as_not_sent_at_once() {
+    let (mut hub, _held) = hub_with_ada_open();
+    hub.send_open_text(ADA, "one").expect("send starts");
+    hub.send_open_text(ADA, "two").expect("send queues");
+    hub.stop_teams_account(&org());
+
+    hub.retry_pending_message("local-2");
+
+    assert_eq!(hub.pending_mark("local-2"), Some(PendingMark::NotSent));
+}
+
+#[test]
+fn a_history_load_in_flight_when_the_session_stops_ends_as_could_not_load() {
+    let (mut hub, _held) = hub_with_ada_open();
+    hub.open_account_conversation(&org(), BOB).expect("open");
+
+    hub.stop_teams_account(&org());
+
+    assert_eq!(hub.open_history_mark(), Some(HistoryMark::CouldNotLoad));
 }

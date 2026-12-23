@@ -251,25 +251,37 @@ impl HubController {
         true
     }
 
+    /// The **Account** has no chat **Provider** any more: a send not started yet never will
+    /// start by itself, so it shows as not sent. A started one waits for its answer.
+    pub(in crate::controller) fn fail_waiting_sends(&mut self, account_id: &AccountId) {
+        for send in &mut self.pending_sends.sends {
+            if &send.account_id == account_id && send.ticket.is_none() {
+                send.mark = PendingMark::NotSent;
+            }
+        }
+    }
+
     /// Start the oldest waiting send of `conversation_id` once none of it runs.
     fn start_next_send(&mut self, conversation_id: &str) {
         loop {
             let sends = &self.pending_sends.sends;
-            let of_conversation = |send: &&PendingSend| send.conversation_id == conversation_id;
-            if sends
-                .iter()
-                .filter(of_conversation)
-                .any(|send| send.ticket.is_some())
-            {
-                return;
-            }
             let Some(at) = sends.iter().position(|send| {
-                send.conversation_id == conversation_id && send.mark == PendingMark::Sending
+                send.conversation_id == conversation_id
+                    && send.ticket.is_none()
+                    && send.mark == PendingMark::Sending
             }) else {
                 return;
             };
             let next = &sends[at];
             let (account_id, text) = (next.account_id.clone(), next.text.clone());
+            // Without a **Provider** nothing waits its turn: no send of the **Account** starts.
+            if !self.has_chat_provider(&account_id) {
+                self.fail_waiting_sends(&account_id);
+                continue;
+            }
+            if sends_in_flight(&self.pending_sends.sends, conversation_id) {
+                return;
+            }
             let reply_to = next.reply_to.clone();
             let ticket = self.begin_send_action(&account_id, conversation_id, &text, reply_to);
             let next = &mut self.pending_sends.sends[at];
@@ -294,6 +306,12 @@ impl HubController {
             confirm_line(&mut thread.lines, local_id, message_id);
         }
     }
+}
+
+fn sends_in_flight(sends: &[PendingSend], conversation_id: &str) -> bool {
+    sends
+        .iter()
+        .any(|send| send.conversation_id == conversation_id && send.ticket.is_some())
 }
 
 fn confirm_line(lines: &mut Vec<ChatLine>, local_id: &str, message_id: &str) {

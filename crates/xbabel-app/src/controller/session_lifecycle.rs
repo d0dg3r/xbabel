@@ -1113,8 +1113,9 @@ impl HubController {
         self.library_chat_accounts.remove(account_id);
         self.library_presence_accounts.remove(account_id);
         self.library_call_accounts.remove(account_id);
-        self.chat_providers
-            .retain(|provider| provider.account_id() != account_id);
+        self.detach_chat_provider(account_id);
+        self.fail_waiting_sends(account_id);
+        self.fail_history_loads(account_id);
         self.call_providers
             .retain(|provider| provider.account_id() != account_id);
         self.presence_providers

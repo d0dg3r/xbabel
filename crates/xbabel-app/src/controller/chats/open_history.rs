@@ -96,6 +96,26 @@ impl HubController {
         }
     }
 
+    /// The **Account**'s chat **Provider** is gone with its running loads: each ends as could
+    /// not load, with Retry. No open waits for one any more.
+    pub(in crate::controller) fn fail_history_loads(&mut self, account_id: &AccountId) {
+        let (lost, running): (Vec<_>, Vec<_>) = std::mem::take(&mut self.open_history.loading)
+            .into_iter()
+            .partition(|(account, _)| account == account_id);
+        self.open_history.loading = running;
+        let gone = |key: &(AccountId, String)| &key.0 == account_id;
+        self.open_history.again_after_load.retain(|key| !gone(key));
+        self.open_history.read_after_load.retain(|key| !gone(key));
+        for key in lost {
+            self.accept_call_chat_history(&key.1, &Err(ProviderError::new(String::new())));
+            // A quiet refresh stays quiet.
+            if !self.open_history.quiet.contains(&key) {
+                self.open_history.failed.insert(key, None);
+            }
+        }
+        self.open_history.quiet.retain(|key| !gone(key));
+    }
+
     pub(super) fn has_started_mark_reads_of(&self, account_id: &AccountId) -> bool {
         self.open_history
             .mark_reads

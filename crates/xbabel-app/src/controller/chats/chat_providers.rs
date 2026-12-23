@@ -229,21 +229,28 @@ impl HubController {
     /// Attaches a **Provider** that answers on the UI side without blocking (Teams, fixtures).
     pub fn attach_chat_provider(&mut self, mut provider: Box<dyn ChatProvider>) {
         let account_id = provider.account_id().clone();
-        if let Some(at) = self
-            .chat_providers
-            .iter()
-            .position(|existing| existing.account_id() == &account_id)
-        {
-            let replaced = self.chat_providers.remove(at);
-            // What it was asked to do still finishes; dropping it would lose the results.
-            if self.has_unfinished_chat_actions(&account_id) {
-                self.retired_chat_providers.push(replaced);
-            }
-        }
-        self.blocking_chat_reads.remove(&account_id);
+        self.detach_chat_provider(&account_id);
         provider.set_result_waker(self.chat_result_waker(&account_id));
         self.chat_providers.push(provider);
         self.restart_history_loads(&account_id);
+    }
+
+    /// Take the **Account**'s chat **Provider** out of use, replaced or gone with its
+    /// **Session**. What it was asked to do still finishes: with actions running it stays,
+    /// only to be asked for their results, until all have answered.
+    pub(in crate::controller) fn detach_chat_provider(&mut self, account_id: &AccountId) {
+        if let Some(at) = self
+            .chat_providers
+            .iter()
+            .position(|existing| existing.account_id() == account_id)
+        {
+            let detached = self.chat_providers.remove(at);
+            // Dropping it would lose the results, and a send would stay «sending» for good.
+            if self.has_unfinished_chat_actions(account_id) {
+                self.retired_chat_providers.push(detached);
+            }
+        }
+        self.blocking_chat_reads.remove(account_id);
     }
 
     /// Wakes the **Hub** window through the live event channel once a result of `account_id`
