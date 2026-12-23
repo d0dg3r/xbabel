@@ -1329,8 +1329,9 @@ dependencies = [
  "chrono-tz",
  "futures-util",
  "iana-time-zone",
+ "log",
  "percent-encoding",
- "quick-xml 0.41.0",
+ "quick-xml",
  "rand 0.9.5",
  "reqwest 0.13.5",
  "rrule",
@@ -11448,7 +11449,7 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "338e30461b3a2b67d70eb30a6d89f8e0c93a833e07d2ae89085cd070c4a00ac0"
 dependencies = [
  "proc-macro2",
- "quick-xml 0.41.0",
+ "quick-xml",
  "quote",
 ]
 
@@ -12859,7 +12860,7 @@ checksum = "a6c2ad15e0e922856ee89afe862b8992334bbe7953adad56cd1199358cb30566"
 dependencies = [
  "bitflags 2.13.2",
  "libc",
- "quick-xml 0.41.0",
+ "quick-xml",
  "x11",
 ]
 

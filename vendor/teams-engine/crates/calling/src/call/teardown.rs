@@ -265,6 +265,7 @@ mod tests {
                 trouter_uri: "https://example.test/before/unifiedPresenceService".into(),
             },
             Liveness::default(),
+            crate::signaling::EPCONV_URL,
         );
         let tap = crate::transcript_tap::microphone_tap();
         tap.set_silenced(true);
