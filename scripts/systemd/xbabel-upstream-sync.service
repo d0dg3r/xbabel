@@ -1,0 +1,9 @@
+# Zweck: Inventar und Briefing der Upstream-Bibliothek, einmal pro Timer-Tick.
+# Kontext: User-Unit. Kein Cherry-Pick, kein Pull Request, kein Ledger-Schreiben.
+[Unit]
+Description=xbabel upstream library daily briefing
+
+[Service]
+Type=oneshot
+WorkingDirectory=%h/Development/example-org/xbabel
+ExecStart=%h/Development/example-org/xbabel/scripts/upstream-daily-sync.sh

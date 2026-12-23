@@ -26,6 +26,7 @@ Skills liegen unter [`.agents/skills/`](../.agents/skills/). Upstream: [aihero.d
 | Antwort steckt in jemand anderem | `/to-questionnaire` |
 | Nur ein Mensch kann klicken (Login, Secret, Dashboard) | `/wizard` |
 | Lesearbeit an Primärquellen | `/research` |
+| Was auf der Upstream-Bibliothek `main` landete | `/upstream-daily-sync` — Inventar und Briefing inkl. Browser, Call-UI und Chat-UI; Cherry-Pick erst nach Ja |
 | Letzte Nachricht kam nicht an | `/wait-what` |
 | Unsicher | `/ask-matt` |
 
