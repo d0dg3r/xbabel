@@ -1,0 +1,12 @@
+# Zweck: Täglicher Briefing-Lauf um 07:30 Uhr Europe/Zurich.
+# Kontext: User-Timer. Persistent holt einen verpassten Lauf nach.
+[Unit]
+Description=Daily xbabel upstream library briefing (Europe/Zurich)
+
+[Timer]
+OnCalendar=*-*-* 07:30:00
+Timezone=Europe/Zurich
+Persistent=true
+
+[Install]
+WantedBy=timers.target
