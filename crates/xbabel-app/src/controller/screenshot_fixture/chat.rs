@@ -115,6 +115,7 @@ fn line(id: &str, body: &str, from_self: bool) -> ChatLine {
         body: body.into(),
         parts: Vec::new(),
         edited: false,
+        edit_locked: false,
         deleted: false,
         from_self,
         sender_id: (!from_self).then(|| ANNA_ID.into()),

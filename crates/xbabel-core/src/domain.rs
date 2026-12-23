@@ -1293,6 +1293,9 @@ pub struct ChatLine {
     pub parts: Vec<MessagePart>,
     /// True when Teams recorded an edit (`edittime`).
     pub edited: bool,
+    /// True when saving `body` as plain text would lose something the message holds, such as a
+    /// mention: the **Hub** then offers no edit. Set by the **Provider**.
+    pub edit_locked: bool,
     /// True when the message is soft-deleted (`deletetime`).
     pub deleted: bool,
     /// True when the signed-in user wrote the message.
@@ -1314,6 +1317,7 @@ impl ChatLine {
             links: Vec::new(),
             parts: Vec::new(),
             edited: false,
+            edit_locked: false,
             deleted: false,
             from_self: false,
             sender_id: None,

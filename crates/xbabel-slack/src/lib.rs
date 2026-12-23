@@ -1,5 +1,6 @@
 //! Slack chat **Provider** (ADR-0011): fake for Hub tests + live Web API over `reqwest`.
 
+mod edit;
 mod inbox_enrichment;
 mod latest_page;
 mod markup;
@@ -872,6 +873,11 @@ impl ChatProvider for SlackHttpChatProvider {
             files: Vec<serde_json::Value>,
             #[serde(default)]
             reactions: Vec<reactions::WireReaction>,
+            /// Who edited it and when; only an edited message has one.
+            #[serde(default)]
+            edited: Option<serde::de::IgnoredAny>,
+            #[serde(default)]
+            blocks: Vec<edit::WireBlock>,
         }
         let hist: HistResp = self.get_json(
             "conversations.history",
@@ -907,6 +913,10 @@ impl ChatProvider for SlackHttpChatProvider {
             .into_iter()
             .rev()
             .map(|m| {
+                // A message without words (a file alone) has nothing an edit could start from.
+                let edit_locked = m.text.is_empty()
+                    || edit::loses_as_plain_text(&m.text)
+                    || edit::loses_blocks(&m.blocks);
                 let text = if m.text.is_empty() && !m.files.is_empty() {
                     SLACK_FILE_LATEST_LINE.to_string()
                 } else {
@@ -940,7 +950,8 @@ impl ChatProvider for SlackHttpChatProvider {
                         parts.extend(reactions::reaction_parts(m.reactions));
                         parts
                     },
-                    edited: false,
+                    edited: m.edited.is_some(),
+                    edit_locked,
                     deleted: false,
                     from_self,
                     sender_id: m.user,
@@ -954,7 +965,7 @@ impl ChatProvider for SlackHttpChatProvider {
     fn send_text(&mut self, conversation_id: &str, text: &str) -> Result<(), ProviderError> {
         let posted: SlackOk = self.post_form(
             "chat.postMessage",
-            &[("channel", conversation_id), ("text", text)],
+            &[("channel", conversation_id), ("text", &edit::escape(text))],
         )?;
         if !posted.ok {
             return Err(ProviderError::new(
@@ -983,9 +994,19 @@ impl ChatProvider for SlackHttpChatProvider {
 
     fn message_action_support(&self) -> MessageActionSupport {
         MessageActionSupport {
+            edit: true,
             react: true,
             ..MessageActionSupport::default()
         }
+    }
+
+    fn edit_message(
+        &mut self,
+        conversation_id: &str,
+        message_id: &str,
+        text: &str,
+    ) -> Result<(), ProviderError> {
+        self.post_update(conversation_id, message_id, text)
     }
 
     fn add_reaction(

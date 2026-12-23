@@ -163,6 +163,7 @@ impl HubController {
             body: split.text.trim().to_string(),
             parts: split.code_blocks,
             edited: false,
+            edit_locked: false,
             deleted: false,
             from_self: true,
             sender_id: None,

@@ -403,6 +403,7 @@ impl ChatProvider for TalkHttpChatProvider {
                     body: split.text,
                     parts: split.code_blocks,
                     edited: false,
+                    edit_locked: false,
                     deleted: false,
                     from_self,
                     sender_id,

@@ -945,6 +945,7 @@ mod tests {
                         language: Some("rust".into()),
                     }],
                     edited: false,
+                    edit_locked: false,
                     deleted: false,
                     from_self: true,
                     sender_id: None,

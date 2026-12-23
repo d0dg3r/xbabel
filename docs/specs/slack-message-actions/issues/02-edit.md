@@ -6,13 +6,20 @@
 
 **Touches:** `crates/xbabel-slack/src/lib.rs`, `crates/xbabel-app/src/controller/chats/message_actions.rs`
 
-**Status:** ready-for-agent
+**Status:** done
 
-- [ ] Slack **Provider** (`xbabel-slack`): an edit sends `chat.update` with channel, `ts`, and text, with `&`, `<`, and `>` escaped.
-- [ ] Slack **Provider**: a message Slack marks as edited carries the edited mark.
-- [ ] **Hub**: an own Slack message offers «Bearbeiten»; a message of someone else does not.
-- [ ] **Hub**: an own Slack message with a mention or a labelled link does not offer «Bearbeiten»; its reactions stay.
-- [ ] **Hub**: saving updates the line after the background refresh and shows the edited mark. «Abbrechen» sends nothing.
-- [ ] **Hub**: a failed edit keeps the old line, keeps the typed text, and shows the error.
-- [ ] **Hub**: editing on Teams stays unchanged.
-- [ ] Headless test at the seam each checkbox names.
+- [x] Slack **Provider** (`xbabel-slack`): an edit sends `chat.update` with channel, `ts`, and text, with `&`, `<`, and `>` escaped.
+- [x] Slack **Provider**: a message Slack marks as edited carries the edited mark.
+- [x] **Hub**: an own Slack message offers «Bearbeiten»; a message of someone else does not.
+- [x] **Hub**: an own Slack message with a mention or a labelled link does not offer «Bearbeiten»; its reactions stay.
+- [x] **Hub**: saving updates the line after the background refresh and shows the edited mark. «Abbrechen» sends nothing.
+- [x] **Hub**: a failed edit keeps the old line, keeps the typed text, and shows the error.
+- [x] **Hub**: editing on Teams stays unchanged.
+- [x] Headless test at the seam each checkbox names.
+
+## Comments
+
+- «Bearbeiten» is also not offered where saving the shown words would lose something (`ChatLine::edit_locked`, set by the Slack **Provider**): any `<…>` form other than a bare web or mail link (user, group, channel and broadcast mentions, dates, labelled links, phone links), a code fence, a message without text (a file alone), and blocks other than `rich_text`.
+- `chat.update` also sends `parse=none`. Its default `client` would turn a typed «@channel» or «#name» into a mention; `none` matches `chat.postMessage`.
+- Owner-approved follow-up in the same change: `chat.postMessage` escapes `&`, `<`, and `>` through the same function as the edit.
+- Saving keeps the words. Rich formatting Slack held only in a `rich_text` block, such as a list, reads afterwards as the text shows it.

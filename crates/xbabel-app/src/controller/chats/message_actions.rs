@@ -173,7 +173,7 @@ impl HubController {
             "Antworten",
         );
         offer(
-            support.edit && line.from_self,
+            support.edit && line.from_self && !line.edit_locked,
             MessageActionKind::Edit,
             "Edit",
             "Bearbeiten",

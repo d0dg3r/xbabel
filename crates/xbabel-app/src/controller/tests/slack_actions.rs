@@ -7,6 +7,8 @@ use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
 const MESSAGE: &str = "1700000002.000100";
+/// The signed-in user's own message, sent after Ada's.
+const OWN: &str = "1700000003.000100";
 
 /// What the mock Slack Web API has been asked, and whether `reactions.add` went through.
 #[derive(Default)]
@@ -15,6 +17,14 @@ struct Slack {
     reacted: bool,
     /// Reactions the message already carries, as Slack's JSON array.
     seeded: &'static str,
+    /// The text of an own message as Slack sends it, still escaped.
+    own: Option<String>,
+    /// `chat.update` went through: the own message now carries the edited mark.
+    updated: bool,
+    /// The error `chat.update` answers instead of storing the text.
+    update_refusal: Option<&'static str>,
+    /// The form bodies of `chat.update` and `chat.postMessage`, as sent.
+    written: Vec<String>,
 }
 
 /// A mock Slack Web API: one direct **Conversation** with one message from Ada.
@@ -47,6 +57,12 @@ fn mock_slack(
                         seen.lock().expect("slack").reacted = true;
                     }
                     reaction_answer.to_string()
+                } else if path.contains("/chat.update") {
+                    update(&mut seen.lock().expect("slack"), &request)
+                } else if path.contains("/chat.postMessage") {
+                    let mut slack = seen.lock().expect("slack");
+                    slack.written.push(form_body(&request));
+                    r#"{"ok":true}"#.to_string()
                 } else if path.contains("/conversations.history") {
                     history(&seen.lock().expect("slack"))
                 } else {
@@ -63,6 +79,36 @@ fn mock_slack(
     (base, slack)
 }
 
+fn form_body(request: &str) -> String {
+    request.split("\r\n\r\n").nth(1).unwrap_or("").to_string()
+}
+
+/// One `application/x-www-form-urlencoded` value.
+fn form_decode(value: &str) -> String {
+    let mut pieces = value.split('%');
+    let mut bytes = pieces.next().unwrap_or("").replace('+', " ").into_bytes();
+    for piece in pieces {
+        bytes.push(u8::from_str_radix(&piece[..2], 16).expect("escape"));
+        bytes.extend(piece[2..].replace('+', " ").into_bytes());
+    }
+    String::from_utf8(bytes).expect("utf-8")
+}
+
+fn update(slack: &mut Slack, request: &str) -> String {
+    let body = form_body(request);
+    let text = body
+        .split('&')
+        .find_map(|field| field.strip_prefix("text="))
+        .map(form_decode);
+    slack.written.push(body);
+    if let Some(error) = slack.update_refusal {
+        return format!(r#"{{"ok":false,"error":"{error}"}}"#);
+    }
+    slack.own = text;
+    slack.updated = true;
+    r#"{"ok":true}"#.to_string()
+}
+
 fn history(slack: &Slack) -> String {
     let reactions = if slack.reacted {
         r#","reactions":[{"name":"+1","users":["USELF"],"count":1}]"#.to_string()
@@ -71,8 +117,17 @@ fn history(slack: &Slack) -> String {
     } else {
         String::new()
     };
+    let own = slack.own.as_ref().map_or_else(String::new, |text| {
+        let text = serde_json::to_string(text).expect("json");
+        let edited = if slack.updated {
+            r#","edited":{"user":"USELF","ts":"1700000004.000100"}"#
+        } else {
+            ""
+        };
+        format!(r#"{{"ts":"{OWN}","user":"USELF","text":{text}{edited}}},"#)
+    });
     format!(
-        r#"{{"ok":true,"messages":[{{"ts":"{MESSAGE}","user":"UADA","text":"hi"{reactions}}}]}}"#
+        r#"{{"ok":true,"messages":[{own}{{"ts":"{MESSAGE}","user":"UADA","text":"hi"{reactions}}}]}}"#
     )
 }
 
@@ -85,7 +140,7 @@ fn payload(path: &str) -> &'static str {
         r#"{"ok":true,"members":[{"id":"UADA","profile":{"display_name":"Ada"}}],"response_metadata":{"next_cursor":""}}"#
     } else if path.contains("/conversations.info") {
         r#"{"ok":true,"channel":{"id":"D1","unread_count_display":0}}"#
-    } else if path.contains("/conversations.mark") || path.contains("/chat.postMessage") {
+    } else if path.contains("/conversations.mark") {
         r#"{"ok":true}"#
     } else {
         r#"{"ok":false,"error":"unknown_method"}"#
@@ -240,4 +295,131 @@ fn the_stream_shows_a_known_emoji_as_its_glyph_and_a_custom_one_by_name() {
     assert_eq!(shown, ["🎉", ":party-parrot:"]);
     let stream: String = CHAT_THREAD.split_whitespace().collect();
     assert!(stream.contains("letemoji=format_reaction_emoji(key);"));
+}
+
+/// A **Hub** on a Slack **Conversation** that also holds an own message with this raw text.
+fn open_slack_with_own(raw: &str) -> (HubController, Arc<Mutex<Slack>>) {
+    let (base, slack) = mock_slack(r#"{"ok":true}"#, Duration::ZERO);
+    slack.lock().expect("slack").own = Some(raw.to_string());
+    (open_slack(&base), slack)
+}
+
+fn offered(hub: &HubController, message_id: &str) -> Vec<MessageActionKind> {
+    hub.open_message_actions(message_id)
+        .into_iter()
+        .map(|action| action.kind)
+        .collect()
+}
+
+const REACTIONS: [MessageActionKind; 3] = [
+    MessageActionKind::React("like"),
+    MessageActionKind::React("heart"),
+    MessageActionKind::React("laugh"),
+];
+
+#[test]
+fn an_own_slack_message_offers_edit_and_a_message_of_someone_else_does_not() {
+    let (hub, _) = open_slack_with_own("hello");
+
+    let mut own = vec![MessageActionKind::Edit];
+    own.extend(REACTIONS);
+    assert_eq!(offered(&hub, OWN), own);
+    assert_eq!(offered(&hub, MESSAGE), REACTIONS);
+    assert_eq!(hub.open_message_actions(OWN)[0].label, "Bearbeiten");
+}
+
+#[test]
+fn an_own_slack_message_with_a_mention_offers_no_edit_and_keeps_its_reactions() {
+    let (hub, _) = open_slack_with_own("ask <@UADA> please");
+
+    assert_eq!(offered(&hub, OWN), REACTIONS);
+}
+
+#[test]
+fn an_own_slack_message_with_a_labelled_link_offers_no_edit_and_keeps_its_reactions() {
+    let (hub, _) = open_slack_with_own("read <https://docs.example.com/a|the notes>");
+
+    assert_eq!(offered(&hub, OWN), REACTIONS);
+}
+
+/// The body and edited mark of the own message in the open stream.
+fn own_line(hub: &HubController) -> (String, bool) {
+    let line = hub
+        .open_thread()
+        .into_iter()
+        .flat_map(|open| &open.lines)
+        .find(|line| line.id == OWN)
+        .expect("own line");
+    (line.body.clone(), line.edited)
+}
+
+fn start_edit(hub: &mut HubController) -> String {
+    hub.run_open_message_action(OWN, MessageActionKind::Edit)
+        .expect("edit")
+        .expect("composer text")
+}
+
+#[test]
+fn a_saved_slack_edit_shows_after_the_background_refresh_with_the_edited_mark() {
+    let (mut hub, _) = open_slack_with_own("a &amp; b");
+    assert_eq!(start_edit(&mut hub), "a & b");
+
+    hub.submit_open_composer("D1", "a < c").expect("save");
+
+    tick_until(&mut hub, "edit", |hub| {
+        own_line(hub) == ("a < c".to_string(), true)
+    });
+    assert_eq!(hub.take_saved_edit().as_deref(), Some("a < c"));
+    assert_eq!(hub.open_composer_bar(), None);
+}
+
+#[test]
+fn cancelling_a_slack_edit_sends_nothing() {
+    let (mut hub, slack) = open_slack_with_own("hello");
+    start_edit(&mut hub);
+
+    hub.cancel_composer_mode();
+
+    assert_eq!(hub.open_composer_bar(), None);
+    for _ in 0..20 {
+        hub.poll_chat_actions();
+        std::thread::sleep(Duration::from_millis(10));
+    }
+    assert!(slack.lock().expect("slack").written.is_empty());
+    assert_eq!(own_line(&hub), ("hello".to_string(), false));
+}
+
+#[test]
+fn a_failed_slack_edit_keeps_the_line_and_the_typed_text_and_shows_the_error() {
+    let (mut hub, slack) = open_slack_with_own("hello");
+    slack.lock().expect("slack").update_refusal = Some("edit_window_closed");
+    start_edit(&mut hub);
+
+    hub.submit_open_composer("D1", "hello there").expect("save");
+    tick_until(&mut hub, "refusal", |hub| hub.chat_error().is_some());
+
+    let error = hub.chat_error().expect("error");
+    assert!(error.contains("edit_window_closed"), "{error}");
+    assert_eq!(own_line(&hub), ("hello".to_string(), false));
+    // The composer is cleared only for a saved edit, and it stays the edit it was.
+    assert_eq!(hub.take_saved_edit(), None);
+    assert!(hub.open_composer_bar().is_some());
+}
+
+#[test]
+fn a_sent_slack_line_reads_as_typed_while_the_wire_carries_it_escaped() {
+    let (mut hub, slack) = open_slack_with_own("hello");
+
+    hub.send_conversation_text("D1", "<!channel> & you")
+        .expect("send");
+
+    let sent = hub.open_thread().expect("open").lines.last().expect("line");
+    assert_eq!(sent.body, "<!channel> & you");
+    tick_until(&mut hub, "post", |_| {
+        !slack.lock().expect("slack").written.is_empty()
+    });
+    assert_eq!(
+        slack.lock().expect("slack").written,
+        ["channel=D1&text=%26lt%3B%21channel%26gt%3B+%26amp%3B+you"]
+    );
 }
