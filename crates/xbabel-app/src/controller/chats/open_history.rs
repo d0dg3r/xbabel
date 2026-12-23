@@ -67,9 +67,8 @@ impl HubController {
         else {
             return false;
         };
-        let started = provider.begin_background_latest_messages(conversation_id);
-        self.open_history.failed.remove(&key);
-        if started {
+        // An earlier failure stays noted until a load succeeds: a quiet refresh shows it on.
+        if provider.begin_background_latest_messages(conversation_id) {
             for sent in &mut self.open_history.sent_without_id {
                 sent.load_started |= sent.key == key;
             }
@@ -203,6 +202,7 @@ impl HubController {
         let shown = self.is_open_on(&key.0, &key.1);
         match result {
             Ok(lines) => {
+                self.open_history.failed.remove(&key);
                 self.drop_lines_the_load_replaced(&key, &lines);
                 self.open_history.loaded.insert(key.clone(), lines);
                 let reads = &mut self.open_history.read_after_load;

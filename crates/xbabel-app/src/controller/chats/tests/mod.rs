@@ -785,4 +785,5 @@ mod presence_choice_round;
 mod presence_publication;
 mod provider_loss;
 mod provider_replacement;
+mod quiet_refresh;
 mod wake_on_result;

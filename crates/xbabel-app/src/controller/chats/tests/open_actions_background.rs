@@ -39,9 +39,9 @@ impl Held {
 
 /// A **ChatProvider** that holds every background load and action until the test releases it.
 pub(super) struct HoldingActions {
-    account_id: AccountId,
-    conversations: Vec<ConversationSummary>,
-    held: Rc<Held>,
+    pub(super) account_id: AccountId,
+    pub(super) conversations: Vec<ConversationSummary>,
+    pub(super) held: Rc<Held>,
 }
 
 impl HoldingActions {
