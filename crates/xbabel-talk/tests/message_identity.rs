@@ -24,7 +24,7 @@ fn history() -> Vec<ChatLine> {
     history_of(CHAT)
 }
 
-/// The history of one room, oldest first, for the user who signs in as `joe@example.test`.
+/// The history of one **Conversation**, oldest first, for the user who signs in as `joe@example.test`.
 fn history_of(chat: &'static str) -> Vec<ChatLine> {
     let listener = TcpListener::bind("127.0.0.1:0").expect("bind");
     let base = format!("http://{}", listener.local_addr().expect("address"));

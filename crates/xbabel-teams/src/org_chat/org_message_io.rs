@@ -164,7 +164,8 @@ pub async fn edit_org_message<T: MessageTransport>(
     let original = message["content"]
         .as_str()
         .ok_or_else(|| ProviderError::new("Nachricht nicht gelesen, nichts geschrieben"))?;
-    let html = edited_html(text, original);
+    let message_type = message["messagetype"].as_str().unwrap_or("");
+    let html = edited_html(text, original, message_type);
     let messages = Messages::with_transport(transport, region);
     messages
         .edit_message(&ConversationRef::chat(conversation_id), message_id, &html)
@@ -1103,7 +1104,8 @@ pub(super) fn latest_line(row: &Value) -> String {
     if message_type.starts_with("ThreadActivity/") || message_type.starts_with("Control/") {
         return String::new();
     }
-    readable_latest_line(row["lastMessage"]["content"].as_str().unwrap_or(""))
+    let content = row["lastMessage"]["content"].as_str().unwrap_or("");
+    readable_latest_line(content, message_type)
 }
 
 pub(super) fn unread_count(row: &Value, my_user_id: &str) -> u32 {

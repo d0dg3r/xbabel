@@ -9,7 +9,7 @@ use std::sync::{Arc, Condvar, Mutex, MutexGuard};
 use xbabel_core::{
     AccountId, ChatAction, ChatActionOutcome, ChatActionTicket, ChatLine, ChatProvider,
     ConversationSummary, FinishedChatAction, MessageActionSupport, ProviderError, ResultWaker,
-    SessionHealth,
+    SessionHealth, catch_action_panic,
 };
 
 /// A blocking **Provider** that may move to its own OS worker.
@@ -218,7 +218,7 @@ fn run(mut provider: BlockingProvider, shared: &Shared) {
                 shared.wake();
             }
             Job::Action(ticket, action) => {
-                let result = run_action(provider.as_mut(), action);
+                let result = catch_action_panic(|| run_action(provider.as_mut(), action));
                 shared.publish(FinishedChatAction { ticket, result });
             }
         }

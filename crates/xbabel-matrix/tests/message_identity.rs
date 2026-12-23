@@ -17,7 +17,7 @@ fn provider(base: &str) -> MatrixLiveChatProvider {
     )
 }
 
-/// The history of one room, oldest first.
+/// The history of one **Conversation**, oldest first.
 fn history() -> Vec<ChatLine> {
     let base = homeserver(
         false,
