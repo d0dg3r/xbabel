@@ -43,7 +43,8 @@ fn realtime_org_prefix_paints_the_bare_participant_row() {
         &org,
         vec![xbabel_teams::org_realtime::OrgPresenceUpdate {
             participant_id: "8:orgid:ada-guid".into(),
-            status: PresenceStatus::InCall,
+            status: Some(PresenceStatus::InCall),
+            device_unstated: false,
         }],
     );
     let row = hub
@@ -340,7 +341,8 @@ fn open_teams_direct_header_names_the_peer_mail_and_status() {
         account_id: org,
         updates: vec![OrgPresenceUpdate {
             participant_id: "ada-guid".into(),
-            status: PresenceStatus::InCall,
+            status: Some(PresenceStatus::InCall),
+            device_unstated: false,
         }],
     });
     hub.open_thread = Some(OpenThread {
@@ -971,4 +973,122 @@ fn the_server_echo_of_a_sent_message_replaces_its_local_line() {
         .filter(|line| line.body == "der call läuft noch")
         .count();
     assert_eq!(shown, 1);
+}
+
+/// Ada's Org 1:1 is open; the lookup answers `reading` for her.
+fn hub_with_open_ada_looked_up_as(reading: Option<PresenceStatus>) -> (HubController, AccountId) {
+    let (mut hub, org) = hub_with_org_call_and_chats();
+    let ada = ConversationSummary {
+        id: "19:ada_me@unq.gbl.spaces".into(),
+        account_id: org.clone(),
+        context: ContextKind::Work,
+        kind: ConversationKind::Direct,
+        title: "Ada".into(),
+        unread_count: 0,
+        latest_line: "hi".into(),
+        latest_from_self: false,
+        presence: None,
+        direct_participant_email: None,
+        direct_participant_id: Some("ada-guid".into()),
+    };
+    hub.attach_org_library_chat(
+        TeamsOrgLibraryChat::connected(org.clone(), vec![ada])
+            .with_canned_direct_presence("ada-guid", reading),
+    );
+    hub.refresh_live_inbox();
+    hub.open_thread = Some(OpenThread {
+        conversation_id: "19:ada_me@unq.gbl.spaces".into(),
+        lines: Vec::new(),
+    });
+    hub.set_presence_clock(1_000);
+    (hub, org)
+}
+
+fn push_ada(
+    hub: &mut HubController,
+    org: &AccountId,
+    status: Option<PresenceStatus>,
+    device_unstated: bool,
+) {
+    hub.apply_live_teams_event(LiveTeamsEvent::OrgPresence {
+        account_id: org.clone(),
+        updates: vec![xbabel_teams::org_realtime::OrgPresenceUpdate {
+            participant_id: "ada-guid".into(),
+            status,
+            device_unstated,
+        }],
+    });
+}
+
+/// What list, header and inspector show for Ada: the status, and the label where one exists.
+fn ada_marks(hub: &HubController) -> [Option<PresenceStatus>; 3] {
+    let row = hub
+        .chat_list_rows()
+        .into_iter()
+        .find(|row| row.conversation_id == "19:ada_me@unq.gbl.spaces")
+        .expect("ada row");
+    let inspector = hub.open_context_inspector(1_000).expect("inspector");
+    assert_eq!(row.presence.is_none(), row.presence_label.is_none());
+    assert_eq!(
+        inspector.presence.is_none(),
+        inspector.presence_label.is_empty()
+    );
+    [
+        row.presence,
+        hub.open_chat_peer().expect("open direct peer").presence,
+        inspector.presence,
+    ]
+}
+
+#[test]
+fn an_unknown_reading_takes_the_mark_from_list_header_and_inspector() {
+    let (mut hub, org) = hub_with_open_ada_looked_up_as(None);
+    push_ada(&mut hub, &org, Some(PresenceStatus::Available), false);
+    assert_eq!(ada_marks(&hub), [Some(PresenceStatus::Available); 3]);
+
+    hub.set_presence_clock(1_301);
+    hub.request_missing_direct_presence();
+    assert!(hub.apply_background_direct_presence());
+
+    assert_eq!(ada_marks(&hub), [None; 3]);
+    assert_eq!(hub.participant_presence(&org, "ada-guid"), None);
+}
+
+#[test]
+fn an_unknown_push_takes_the_mark_too() {
+    let (mut hub, org) = hub_with_open_ada_looked_up_as(None);
+    push_ada(&mut hub, &org, Some(PresenceStatus::Available), false);
+
+    push_ada(&mut hub, &org, None, false);
+
+    assert_eq!(ada_marks(&hub), [None; 3]);
+}
+
+#[test]
+fn a_pushed_offline_without_a_device_stays_until_the_next_lookup_answers() {
+    let (mut hub, org) = hub_with_open_ada_looked_up_as(None);
+    push_ada(&mut hub, &org, Some(PresenceStatus::Available), false);
+
+    push_ada(&mut hub, &org, Some(PresenceStatus::Offline), true);
+    assert_eq!(ada_marks(&hub), [Some(PresenceStatus::Offline); 3]);
+
+    hub.request_missing_direct_presence();
+    assert!(
+        hub.apply_background_direct_presence(),
+        "the lookup is due at once, not after five minutes"
+    );
+    assert_eq!(ada_marks(&hub), [None; 3]);
+}
+
+#[test]
+fn a_pushed_offline_without_a_device_brings_no_mark_back_for_an_unknown_person() {
+    let (mut hub, org) = hub_with_open_ada_looked_up_as(None);
+    hub.request_missing_direct_presence();
+    assert!(hub.apply_background_direct_presence());
+
+    push_ada(&mut hub, &org, Some(PresenceStatus::Offline), true);
+    assert_eq!(ada_marks(&hub), [None; 3]);
+
+    push_ada(&mut hub, &org, Some(PresenceStatus::Offline), false);
+    assert_eq!(ada_marks(&hub), [Some(PresenceStatus::Offline); 3]);
 }

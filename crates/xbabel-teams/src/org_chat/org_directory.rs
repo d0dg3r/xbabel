@@ -15,12 +15,13 @@ pub trait OrgLiveDirectoryTransport: Send + Sync {
         person: &DirectoryPerson,
     ) -> Result<(ConversationSummary, Participant), ProviderError>;
 
-    /// Presence of one direct counterpart. The id is the object id, not a mail address.
+    /// Presence of one direct counterpart, `None` when Teams knows none. The id is the object id,
+    /// not a mail address.
     fn lookup_participant_presence(
         &self,
         _runtime: &tokio::runtime::Handle,
         _participant_id: &str,
-    ) -> Result<xbabel_core::PresenceStatus, ProviderError> {
+    ) -> Result<Option<xbabel_core::PresenceStatus>, ProviderError> {
         Err(ProviderError::unsupported("lookup_participant_presence"))
     }
 
@@ -208,7 +209,7 @@ impl OrgLiveDirectoryTransport for OrgSessionDirectoryTransport {
         &self,
         runtime: &tokio::runtime::Handle,
         participant_id: &str,
-    ) -> Result<xbabel_core::PresenceStatus, ProviderError> {
+    ) -> Result<Option<xbabel_core::PresenceStatus>, ProviderError> {
         let session = self.session.clone();
         let participant_id = participant_id.to_owned();
         run_on_runtime(runtime, move || async move {
@@ -389,7 +390,7 @@ pub(super) struct OrgBackgroundMedia {
 #[derive(Debug)]
 pub(super) struct FinishedDirectPresence {
     pub(super) participant_id: String,
-    pub(super) presence: xbabel_core::PresenceStatus,
+    pub(super) presence: Option<xbabel_core::PresenceStatus>,
 }
 
 #[derive(Debug)]

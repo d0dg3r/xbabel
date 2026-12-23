@@ -7,7 +7,7 @@ use chatsvc::{
 use session::Session;
 use xbabel_core::{PresenceStatus, ProviderError, TypingHint};
 
-use crate::org_presence::map_service_presence;
+use crate::org_presence::{map_service_presence, participant_presence_reading};
 
 /// Distinct Trouter page-global names for Org chat realtime (never collides with `CallEngine`).
 pub fn org_chat_instance_names() -> InstanceNames {
@@ -32,7 +32,10 @@ pub fn org_chat_realtime_config() -> RealtimeConfig {
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct OrgPresenceUpdate {
     pub participant_id: String,
-    pub status: PresenceStatus,
+    /// `None` when Teams knows no **Presence** for the person.
+    pub status: Option<PresenceStatus>,
+    /// «Offline» without a device: only a lookup can tell whether Teams knows a device.
+    pub device_unstated: bool,
 }
 
 /// Events forwarded from the dedicated Org chat `chatsvc::Realtime` stream.
@@ -43,6 +46,22 @@ pub enum OrgRealtimeEvent {
     Presence(Vec<OrgPresenceUpdate>),
     Status(StatusEvent),
     Endpoint(TrouterEndpoint),
+}
+
+/// Nobody has recorded a push with a device type yet, so an «Offline» without one does not say
+/// «no device»: it stays Offline and is marked for a lookup.
+fn presence_update(update: chatsvc::PresenceUpdate) -> OrgPresenceUpdate {
+    let reading = participant_presence_reading(
+        &update.availability,
+        update.activity.as_deref(),
+        update.device_type.as_deref(),
+    );
+    let status = map_service_presence(&update.availability, update.activity.as_deref());
+    OrgPresenceUpdate {
+        participant_id: update.user_id,
+        status,
+        device_unstated: reading != status,
+    }
 }
 
 /// Org chat realtime stream running on its own `chatsvc::Realtime` instance.
@@ -89,16 +108,8 @@ impl OrgChatRealtime {
                 RealtimeEvent::Presence(updates) => {
                     let mapped: Vec<OrgPresenceUpdate> = updates
                         .into_iter()
-                        .filter_map(|update| {
-                            let status = map_service_presence(
-                                &update.availability,
-                                update.activity.as_deref(),
-                            )?;
-                            Some(OrgPresenceUpdate {
-                                participant_id: update.user_id,
-                                status,
-                            })
-                        })
+                        .filter(|update| !update.availability.is_empty())
+                        .map(presence_update)
                         .collect();
                     if !mapped.is_empty() {
                         return Some(OrgRealtimeEvent::Presence(mapped));

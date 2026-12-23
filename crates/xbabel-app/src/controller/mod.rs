@@ -365,7 +365,8 @@ pub struct HubController {
     /// Numbers each Jitsi **Call**'s **MeetingChat**, so a new **Call** never shows old lines.
     jitsi_chat_seq: u64,
     live_typing_hints: HashMap<String, Vec<xbabel_core::TypingHint>>,
-    live_participant_presence: HashMap<(AccountId, String), PresenceStatus>,
+    /// The last reading per **Participant**; `None` when Teams knows no **Presence**.
+    live_participant_presence: HashMap<(AccountId, String), Option<PresenceStatus>>,
     /// When a participant status was stored or last asked, and whether a live update set it.
     presence_seen: HashMap<(AccountId, String), (i64, bool)>,
     presence_clock: i64,

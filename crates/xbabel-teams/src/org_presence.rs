@@ -183,7 +183,7 @@ pub struct TeamsOrgLibraryPresence {
     account_id: AccountId,
     health: SessionHealth,
     account_presence: Option<PresenceStatus>,
-    participant_presence: HashMap<String, PresenceStatus>,
+    participant_presence: HashMap<String, Option<PresenceStatus>>,
     publisher: Option<OrgPresencePublisher>,
     own_presence_read: Option<PresenceRequest<PresenceStatus>>,
     pending_choice: Option<PendingChoice>,
@@ -248,7 +248,7 @@ impl TeamsOrgLibraryPresence {
         &mut self,
         transport: T,
         participant_id: &str,
-    ) -> Result<PresenceStatus, ProviderError> {
+    ) -> Result<Option<PresenceStatus>, ProviderError> {
         self.lookup_open_direct(transport, participant_id).await
     }
 
@@ -258,13 +258,25 @@ impl TeamsOrgLibraryPresence {
         &mut self,
         transport: T,
         participant_id: &str,
-    ) -> Result<PresenceStatus, ProviderError> {
+    ) -> Result<Option<PresenceStatus>, ProviderError> {
         let status = PresenceService::with_transport(transport)
             .status(participant_id)
             .await
             .map_err(|err| ProviderError::new(err.to_string()))?;
-        let presence = map_service_presence(&status.availability, status.activity.as_deref())
-            .ok_or_else(|| ProviderError::new("unbekannte Presence-Antwort"))?;
+        if status.availability.is_empty() {
+            return Err(ProviderError::new("leere Presence-Antwort"));
+        }
+        // The lookup names «out of office» in the calendar; the push puts it into the activity.
+        let activity = if status.out_of_office {
+            Some("OutOfOffice")
+        } else {
+            status.activity.as_deref()
+        };
+        let presence = participant_presence_reading(
+            &status.availability,
+            activity,
+            status.device_type.as_deref(),
+        );
         self.participant_presence
             .insert(participant_id.to_string(), presence);
         Ok(presence)
@@ -328,7 +340,7 @@ impl TeamsOrgLibraryPresence {
     }
 
     /// Apply a live `PresenceUpdate` pushed from Org realtime.
-    pub fn apply_presence_update(&mut self, participant_id: &str, status: PresenceStatus) {
+    pub fn apply_presence_update(&mut self, participant_id: &str, status: Option<PresenceStatus>) {
         self.participant_presence
             .insert(participant_id.to_string(), status);
     }
@@ -351,6 +363,7 @@ impl PresenceProvider for TeamsOrgLibraryPresence {
         self.participant_presence
             .get(participant_id)
             .copied()
+            .flatten()
             .ok_or_else(|| ProviderError::new("keine Participant-Presence gecacht"))
     }
 
@@ -397,6 +410,21 @@ impl PresenceProvider for TeamsOrgLibraryPresence {
             self.account_presence = Some(presence);
         }
         true
+    }
+}
+
+/// What Teams says about another person; `None` when it knows no **Presence**.
+///
+/// «Offline» without a device means nobody reported this person, not that they left. A value the
+/// Hub does not know is no **Presence** either. The own **Account** does not go through here.
+pub(crate) fn participant_presence_reading(
+    availability: &str,
+    activity: Option<&str>,
+    device_type: Option<&str>,
+) -> Option<PresenceStatus> {
+    match map_service_presence(availability, activity) {
+        Some(PresenceStatus::Offline) if device_type.is_none_or(|d| d.trim().is_empty()) => None,
+        presence => presence,
     }
 }
 

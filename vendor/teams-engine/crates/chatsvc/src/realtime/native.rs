@@ -241,7 +241,7 @@ pub(super) fn notification_payload(
                 let mri = text("/mri")?;
                 let availability = text("/presence/availability")?;
                 Some(json!({
-                    "mri": mri, "availability": availability, "activity": text("/presence/activity"),
+                    "mri": mri, "availability": availability, "activity": text("/presence/activity"), "deviceType": text("/presence/deviceType"),
                     "outOfOffice": entry.pointer("/presence/calendarData/isOutOfOffice").and_then(Value::as_bool).unwrap_or(false),
                 }))
             })
@@ -1480,6 +1480,10 @@ mod tests {
         let body = json!({"presence": [{"mri": "8:orgid:a", "presence": {"availability": "Available", "activity": "Available"}}, {"mri": "8:orgid:b"}]});
         let payload = notification_payload("unifiedPresenceService", Some(&body), 5).unwrap();
         assert_eq!(payload["entries"].as_array().unwrap().len(), 1);
+        assert!(payload["entries"][0]["deviceType"].is_null());
+        let body = json!({"presence": [{"mri": "8:orgid:a", "presence": {"availability": "Offline", "deviceType": "Mobile"}}]});
+        let payload = notification_payload("unifiedPresenceService", Some(&body), 5).unwrap();
+        assert_eq!(payload["entries"][0]["deviceType"], "Mobile");
         assert!(
             notification_payload("unifiedPresenceService", Some(&json!({"presence": []})), 5)
                 .is_none()

@@ -420,8 +420,9 @@ pub trait ChatProvider {
         started
     }
 
-    /// One finished direct presence lookup, keyed by the participant id.
-    fn take_direct_presence(&self) -> Option<(String, PresenceStatus)> {
+    /// One finished direct presence lookup, keyed by the participant id. `None` as the status
+    /// means Teams answered and knows no **Presence**; a failed lookup is never handed out.
+    fn take_direct_presence(&self) -> Option<(String, Option<PresenceStatus>)> {
         None
     }
 

@@ -10,9 +10,11 @@ async function connectedWorker() {
   let now = 0, socket, maintain;
   const timers = new Map();
   const statuses = [];
+  const presences = [];
   const window = {__chatsvcRealtime: (payload) => {
     const event = JSON.parse(payload);
     if (event.channel === 'status') statuses.push(event.kind);
+    if (event.channel === 'presence') presences.push(...event.entries);
   }};
   window.top = window;
   const context = {
@@ -36,7 +38,7 @@ async function connectedWorker() {
   };
   await connected();
   return {
-    statuses, get socket() { return socket; },
+    statuses, presences, get socket() { return socket; },
     async tick(minutes, response) {
       now += minutes * 60_000;
       socket.onmessage({data: '2::'});
@@ -95,4 +97,13 @@ test('a late success cannot postpone renewal on the replacement socket', async (
   await setImmediate();
   await worker.tick(39, {ok: false, status: 503});
   assert.deepEqual(worker.statuses, ['connected', 'disconnected', 'connected', 'error', 'disconnected']);
+});
+
+test('a presence push hands on the device it names', async () => {
+  const worker = await connectedWorker();
+  const entry = (mri, presence) => ({mri, presence: {availability: 'Offline', ...presence}});
+  const body = JSON.stringify({presence: [entry('8:orgid:a', {deviceType: 'Mobile'}), entry('8:orgid:b', {})]});
+  worker.socket.onmessage({data: `3:::${JSON.stringify({id: 1, url: '/v4/f/x/unifiedPresenceService', headers: {}, body})}`});
+  await setImmediate();
+  assert.deepEqual(worker.presences.map(({mri, deviceType}) => [mri, deviceType]), [['8:orgid:a', 'Mobile'], ['8:orgid:b', null]]);
 });

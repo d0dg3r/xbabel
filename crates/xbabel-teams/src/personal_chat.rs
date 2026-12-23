@@ -71,7 +71,7 @@ pub trait PersonalLivePageFetchTransport: Send + Sync {
         &self,
         runtime: &tokio::runtime::Handle,
         mris: &[String],
-    ) -> Result<Vec<(String, PresenceStatus)>, ProviderError>;
+    ) -> Result<Vec<(String, Option<PresenceStatus>)>, ProviderError>;
 
     /// Write the read horizon of a Personal **Conversation** (`consumptionhorizon`).
     fn mark_read(
@@ -184,7 +184,7 @@ where
         &self,
         runtime: &tokio::runtime::Handle,
         mris: &[String],
-    ) -> Result<Vec<(String, PresenceStatus)>, ProviderError> {
+    ) -> Result<Vec<(String, Option<PresenceStatus>)>, ProviderError> {
         let (transport, mris) = (self.transport.clone(), mris.to_vec());
         run_on_runtime(runtime, move || async move {
             fetch_personal_presence(&transport, &mris).await
@@ -304,7 +304,7 @@ impl PersonalLivePageFetchTransport for PersonalSessionPageFetchTransport {
         &self,
         runtime: &tokio::runtime::Handle,
         mris: &[String],
-    ) -> Result<Vec<(String, PresenceStatus)>, ProviderError> {
+    ) -> Result<Vec<(String, Option<PresenceStatus>)>, ProviderError> {
         let (session, mris) = (self.session.clone(), mris.to_vec());
         run_on_runtime(runtime, move || async move {
             fetch_personal_presence(&PersonalCookieTransport::new(&session), &mris).await
@@ -836,7 +836,7 @@ impl ChatProvider for TeamsPersonalLibraryChat {
         )
     }
 
-    fn take_direct_presence(&self) -> Option<(String, PresenceStatus)> {
+    fn take_direct_presence(&self) -> Option<(String, Option<PresenceStatus>)> {
         self.presence_book.take_fresh()
     }
 

@@ -387,3 +387,53 @@ fn a_personal_direct_row_with_an_org_peer_shows_its_presence() {
         Some(PresenceStatus::Available)
     );
 }
+
+#[test]
+fn a_refused_getpresence_leaves_the_mark_of_a_personal_row() {
+    let runtime = runtime();
+    let page = PersonalPage::available();
+    let (mut hub, _personal) = hub_with_live_personal(&runtime, &page);
+    refresh_presence_at(&mut hub, 1_000);
+    *page.presence_http_status.lock().unwrap() = 400;
+
+    hub.set_presence_clock(1_061);
+    hub.request_missing_direct_presence();
+    let deadline = Instant::now() + Duration::from_secs(5);
+    while page.getpresence_bodies().len() < 2 {
+        assert!(Instant::now() < deadline, "no second getpresence went out");
+        std::thread::sleep(Duration::from_millis(10));
+    }
+    // The answer is in once a further ask goes out: one getpresence runs at a time.
+    while page.getpresence_bodies().len() < 3 {
+        assert!(
+            Instant::now() < deadline,
+            "the refused getpresence never ended"
+        );
+        hub.set_presence_clock(hub.presence_clock + 61);
+        hub.request_missing_direct_presence();
+        std::thread::sleep(Duration::from_millis(10));
+    }
+
+    assert!(!hub.apply_background_direct_presence());
+    assert_eq!(
+        row_presence(&hub, ADA_CHAT),
+        Some(PresenceStatus::Available)
+    );
+}
+
+#[test]
+fn a_personal_offline_without_a_device_takes_the_mark_and_leaves_the_own_presence() {
+    let runtime = runtime();
+    let page = PersonalPage::available();
+    let (mut hub, personal) = hub_with_live_personal(&runtime, &page);
+    refresh_presence_at(&mut hub, 1_000);
+
+    page.set_availability("Offline");
+    refresh_presence_at(&mut hub, 1_061);
+
+    assert_eq!(row_presence(&hub, ADA_CHAT), None);
+    assert_eq!(
+        hub.presence_from_provider(&personal),
+        Ok(PresenceStatus::Offline)
+    );
+}

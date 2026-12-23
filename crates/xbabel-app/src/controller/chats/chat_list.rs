@@ -407,15 +407,7 @@ impl HubController {
             .map(|chat| {
                 let provider = self.provider_of_account(&chat.account_id);
                 let provider_micro_icon = crate::surface::provider_micro_icon(&provider);
-                let presence = chat
-                    .direct_participant_id
-                    .as_ref()
-                    .and_then(|id| {
-                        self.live_participant_presence
-                            .get(&(chat.account_id.clone(), Self::presence_participant_key(id)))
-                            .copied()
-                    })
-                    .or(chat.presence);
+                let presence = self.direct_presence(chat);
                 let mentioned = contains_chat_mention(&chat.latest_line);
                 let title = self.conversation_row_title(chat);
                 ChatListRow {

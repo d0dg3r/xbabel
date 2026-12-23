@@ -150,6 +150,8 @@ pub struct PresenceStatus {
     pub out_of_office: bool,
     pub out_of_office_note: Option<String>,
     pub work_location: Option<WorkLocation>,
+    /// The device the status comes from. Teams leaves it out when it knows none.
+    pub device_type: Option<String>,
 }
 
 pub struct PresenceService<T: CardTransport = SessionCardTransport> {
@@ -483,6 +485,7 @@ pub fn parse_status(body: &Value, mri: &str, now: DateTime<Utc>) -> Result<Prese
         work_location: presence
             .get("workLocation")
             .and_then(|location| parse_work_location(location, now)),
+        device_type: lookup::non_empty_str(presence, "deviceType"),
     })
 }
 
@@ -574,6 +577,25 @@ mod tests {
             .filter(|(name, _)| name != "x-ms-correlation-id")
             .map(|(name, value)| (name.as_str(), value.as_str()))
             .collect()
+    }
+
+    #[test]
+    fn a_status_names_the_device_it_comes_from() {
+        let device_of = |presence: Value| {
+            let body = json!([{"mri": "8:orgid:a", "presence": presence}]);
+            parse_status(&body, "8:orgid:a", Utc::now())
+                .unwrap()
+                .device_type
+        };
+        assert_eq!(
+            device_of(json!({"availability": "Offline", "deviceType": "Mobile"})).as_deref(),
+            Some("Mobile")
+        );
+        assert_eq!(device_of(json!({"availability": "Offline"})), None);
+        assert_eq!(
+            device_of(json!({"availability": "Offline", "deviceType": " "})),
+            None
+        );
     }
 
     #[tokio::test]
