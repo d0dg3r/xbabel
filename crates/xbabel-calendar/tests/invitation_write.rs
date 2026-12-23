@@ -33,20 +33,27 @@ fn spawn_http(
     let (sender, seen) = mpsc::channel();
     std::thread::spawn(move || {
         for (status, headers, body) in answers {
-            let (mut stream, _) = listener.accept().expect("accept");
-            let mut raw = Vec::new();
-            let mut chunk = [0u8; 4096];
-            let head_end = loop {
-                let n = stream.read(&mut chunk).unwrap_or(0);
-                raw.extend_from_slice(&chunk[..n]);
-                if let Some(at) = raw.windows(4).position(|w| w == b"\r\n\r\n") {
-                    break at;
-                }
-                if n == 0 {
-                    break raw.len();
+            // Cursor probes every new local port with `HEAD /`; no calendar client sends one.
+            let (mut stream, mut raw, head_end, head) = loop {
+                let (mut stream, _) = listener.accept().expect("accept");
+                let mut raw = Vec::new();
+                let mut chunk = [0u8; 4096];
+                let head_end = loop {
+                    let n = stream.read(&mut chunk).unwrap_or(0);
+                    raw.extend_from_slice(&chunk[..n]);
+                    if let Some(at) = raw.windows(4).position(|w| w == b"\r\n\r\n") {
+                        break at;
+                    }
+                    if n == 0 {
+                        break raw.len();
+                    }
+                };
+                let head = String::from_utf8_lossy(&raw[..head_end]).to_string();
+                if !head.starts_with("HEAD ") {
+                    break (stream, raw, head_end, head);
                 }
             };
-            let head = String::from_utf8_lossy(&raw[..head_end]).to_string();
+            let mut chunk = [0u8; 4096];
             let length = head
                 .lines()
                 .find_map(|line| {
@@ -452,9 +459,11 @@ fn a_google_invitation_with_a_lower_sequence_writes_nothing() {
     let _token_request = seen.recv().expect("token request");
     let lookup = seen.recv().expect("lookup request");
     assert!(lookup.head.starts_with("GET "), "{}", lookup.head);
+    let later = seen.recv_timeout(Duration::from_millis(500));
     assert!(
-        seen.recv_timeout(Duration::from_millis(500)).is_err(),
-        "no write after the lookup"
+        later.is_err(),
+        "no write after the lookup: {:?}",
+        later.map(|r| (r.head, r.body))
     );
 }
 
