@@ -892,6 +892,7 @@ mod stream_days;
 mod stream_links;
 mod stream_parts;
 mod stream_pictures;
+mod stream_scroll;
 mod stream_time;
 mod talk;
 mod talk_teams_plugin_connect_form;

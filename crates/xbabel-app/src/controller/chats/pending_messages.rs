@@ -9,7 +9,7 @@ const LOCAL_LINE_PREFIX: &str = "local-";
 
 /// Whether the line still carries the **Hub**'s own id: a **PendingMessage**, or a sent line
 /// whose id the **Provider** has not named yet.
-pub(super) fn has_local_line_id(line_id: &str) -> bool {
+pub(crate) fn has_local_line_id(line_id: &str) -> bool {
     line_id.starts_with(LOCAL_LINE_PREFIX)
 }
 

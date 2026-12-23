@@ -566,6 +566,7 @@ mod call_transcript;
 mod catalog;
 mod catalog_calendar;
 mod chats;
+pub(crate) use chats::has_local_line_id;
 #[cfg(test)]
 mod claims_match_tests;
 mod connect_copy;

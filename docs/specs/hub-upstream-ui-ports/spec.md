@@ -23,7 +23,7 @@ The engine part of the wave is merged (PR #94, [ledger](../../../vendor/teams-en
 - [15: Owner live check](issues/15-owner-live-check.md) (`ready-for-human`)
 - [16: Owner decisions on new surfaces](issues/16-owner-decisions.md) (`ready-for-human`)
 - [17: Line breaks survive sending to Teams](issues/17-line-breaks-in-sent-teams-messages.md) (`done`)
-- [18: A Conversation opens at the newest message](issues/18-conversation-opens-at-the-newest-message.md) (`ready-for-agent`)
+- [18: A Conversation opens at the newest message](issues/18-conversation-opens-at-the-newest-message.md) (`done`)
 
 ## Problem Statement
 

@@ -19,6 +19,7 @@ mod message_actions;
 mod row_card;
 mod segmented;
 mod stream_link_text;
+mod stream_scroll;
 mod switch;
 mod time_grid_scroll;
 mod today;
@@ -31,6 +32,7 @@ pub(crate) use avatar::{ObsidianAvatarProps, obsidian_avatar};
 pub(crate) use chat_media::{ChatMediaItem, StreamPictures};
 pub(crate) use row_card::{RowCard, RowCardMarks, row_card_element};
 pub(crate) use segmented::Segment;
+pub(crate) use stream_scroll::StreamUiState;
 pub(crate) use time_grid_scroll::TimeGridScrolls;
 pub(crate) use today::today_actions_for;
 pub(crate) use today_news::TodayNewsFormState;
@@ -168,7 +170,7 @@ fn code_block_card_el(
                 .cursor_pointer()
                 .on_click(cx.listener(move |this, _, _, cx| {
                     cx.write_to_clipboard(gpui::ClipboardItem::new_string(clipboard_text.clone()));
-                    this.copied_code_block_id = Some(copy_key.clone());
+                    this.stream_ui.copied_code_block_id = Some(copy_key.clone());
                     cx.notify();
                 }))
                 .child(copy_text),
