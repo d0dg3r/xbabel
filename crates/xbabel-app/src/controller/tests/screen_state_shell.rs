@@ -1,7 +1,10 @@
 //! The Hub start reads `XBABEL_SCREEN` once and hands it to the Hub.
 //! Source scans: whitespace is dropped first, so rustfmt line breaks do not matter.
 
-const MAIN: &str = include_str!("../../main.rs");
+const MAIN: &str = concat!(
+    include_str!("../../main.rs"),
+    include_str!("../../hub_services.rs"),
+);
 
 fn calls(source: &str, call: &str) -> bool {
     let compact: String = source.split_whitespace().collect();

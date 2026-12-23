@@ -31,9 +31,27 @@ pub(crate) struct SlackBootProbe {
 }
 
 impl HubController {
-    /// URL `oauth` starts Slack loopback PKCE; any other Settings URL uses token paste.
-    pub fn slack_settings_url_starts_oauth(&self, url: &str) -> bool {
-        url.trim().eq_ignore_ascii_case("oauth")
+    /// Slack client id and secret already available to start browser sign-in.
+    #[cfg(test)]
+    pub fn set_slack_oauth_client_credentials(
+        &mut self,
+        client_id: impl Into<String>,
+        client_secret: impl Into<String>,
+    ) {
+        self.slack_oauth_client_id = client_id.into();
+        self.slack_oauth_client_secret = client_secret.into();
+    }
+
+    /// Browser Slack sign-in is offered only when both client id and secret are present.
+    pub fn slack_browser_sign_in_offered(&self) -> bool {
+        !self.slack_oauth_client_id.trim().is_empty()
+            && !self.slack_oauth_client_secret.trim().is_empty()
+    }
+
+    /// The Slack connect form offers browser sign-in only with client credentials already held.
+    pub fn settings_onboarding_slack_browser_sign_in_offered(&self) -> bool {
+        self.settings_onboarding_form().kind == OnboardingProviderKind::Slack
+            && self.slack_browser_sign_in_offered()
     }
 
     /// Slack OAuth v2 PKCE session for Desktop loopback (ADR-0011).
@@ -43,6 +61,27 @@ impl HubController {
         redirect_uri: impl Into<String>,
     ) -> SlackOauthPkce {
         SlackOauthPkce::generate(client_id, redirect_uri)
+    }
+
+    /// Start Slack browser sign-in only when client id and secret are already available.
+    pub fn begin_slack_browser_sign_in(
+        &self,
+        redirect_uri: impl Into<String>,
+    ) -> Result<SlackOauthPkce, StoreError> {
+        if !self.slack_browser_sign_in_offered() {
+            return Err(StoreError::new(self.settings_slack_need_client()));
+        }
+        Ok(self.begin_slack_oauth_pkce(self.slack_oauth_client_id.clone(), redirect_uri))
+    }
+
+    /// Slack OAuth client id already held by the **Hub**.
+    pub fn slack_oauth_client_id(&self) -> &str {
+        &self.slack_oauth_client_id
+    }
+
+    /// Slack OAuth client secret already held by the **Hub**. Never log this value.
+    pub fn slack_oauth_client_secret(&self) -> &str {
+        &self.slack_oauth_client_secret
     }
 
     /// Points Slack Web API calls at mock HTTP in tests. Production keeps the Slack host.

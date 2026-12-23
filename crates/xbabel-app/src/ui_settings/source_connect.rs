@@ -125,7 +125,8 @@ impl XbabelHubView {
         let account_id = account_id.clone();
         let sign_in = match started {
             Ok(sign_in) => sign_in,
-            Err(shown) => {
+            Err(raw) => {
+                let shown = self.hub.settings_shown_message(&raw);
                 return self.finish_source_connect_consent(&account_id, kind, Err(shown), cx);
             }
         };

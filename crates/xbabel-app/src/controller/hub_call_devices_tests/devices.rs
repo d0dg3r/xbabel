@@ -147,7 +147,10 @@ fn opening_gerate_loads_the_computer_list_installed_at_start() {
         include_str!("../../ui_settings/studio.rs"),
         include_str!("../../ui_settings/studio_cards.rs"),
     );
-    let main = include_str!("../../main.rs");
+    let main = concat!(
+        include_str!("../../main.rs"),
+        include_str!("../../hub_services.rs"),
+    );
     assert!(
         ui_settings.contains("open_devices_page"),
         "ui_settings.rs does not load the list when Geräte opens"

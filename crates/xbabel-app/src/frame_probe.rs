@@ -41,6 +41,7 @@ fn frame_probe() -> Option<&'static (Instant, u64)> {
 impl XbabelHubView {
     /// Runs at the start of every `render`.
     pub(crate) fn before_frame(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        self.sync_settings_form(window, cx);
         self.schedule_account_label_sync(window, cx);
         self.schedule_smtp_host_sync(window, cx);
         self.schedule_list_filter_sync(window, cx);

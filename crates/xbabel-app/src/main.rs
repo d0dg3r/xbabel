@@ -7,6 +7,7 @@ mod computer_call_devices;
 mod controller;
 mod frame_probe;
 mod hub_assets;
+mod hub_services;
 mod hub_tick;
 mod jitsi_call;
 mod linux_dbus;
@@ -29,11 +30,11 @@ mod vaapi_start;
 use chrono::{DateTime, Datelike, Duration, Local, NaiveDate, NaiveTime, Timelike, Utc, Weekday};
 use controller::{
     CalendarView, HubController, HubOpenMode, HubSection, HubTextSize, InterfaceLanguage,
-    MeetingLinkChoice, OnboardingProviderKind, PaletteItem, PaletteOutcome, SettingsAccountAction,
-    SettingsAccountStatus, SettingsArea, SettingsAreaEntry, SettingsField, SettingsPageShape,
-    SettingsStudioCard, SettingsStudioPaneMode, TopbarLivePill, composer_text_on_enter,
-    format_reaction_emoji, insert_code_fence, is_image_filename, local_day_changed,
-    meeting_platform_label as platform_label, summarize_adaptive_card,
+    MeetingLinkChoice, OnboardingConnectFieldId, OnboardingProviderKind, PaletteItem,
+    PaletteOutcome, SettingsAccountAction, SettingsAccountStatus, SettingsArea, SettingsAreaEntry,
+    SettingsField, SettingsPageShape, SettingsStudioCard, SettingsStudioPaneMode, TopbarLivePill,
+    composer_text_on_enter, format_reaction_emoji, insert_code_fence, is_image_filename,
+    local_day_changed, meeting_platform_label as platform_label, summarize_adaptive_card,
 };
 use gpui_kit::component::{
     StyledExt as _, h_flex,
@@ -42,6 +43,7 @@ use gpui_kit::component::{
 };
 use gpui_kit::prelude::FluentBuilder as _;
 use gpui_kit::*;
+use hub_services::{LiveTeamsReceiver, start_desktop_services};
 use process_cmd::{
     ProcessCommand, exit_unless, run_check, run_mcp, run_process_command, start_hub_process,
     system_language_code,
@@ -89,24 +91,6 @@ fn rail_label(label: impl Into<SharedString>) -> impl IntoElement {
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-enum OnboardingMode {
-    AppleIcloud,
-    Nextcloud,
-    CustomCaldav,
-    GoogleCalendar,
-    TeamsOrg,
-    TeamsPersonal,
-    IcsFeed,
-    ImapMail,
-    CardDavContacts,
-    MatrixChat,
-    SlackChat,
-    TalkChat,
-    ChatPlugin,
-    SipAccount,
-}
-
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
 enum EditorLinkMode {
     None,
     Jitsi,
@@ -123,14 +107,12 @@ struct XbabelHubView {
     _tokio_runtime: std::sync::Arc<tokio::runtime::Runtime>,
     paths: XdgPaths,
     focus_handle: FocusHandle,
-    onboarding_mode: OnboardingMode,
     onboarding_context: ContextKind,
     onboarding_color: &'static str,
     onboarding_status: Option<OnboardingNotice>,
-    name_input: Entity<InputState>,
-    url_input: Entity<InputState>,
-    username_input: Entity<InputState>,
-    password_input: Entity<InputState>,
+    /// The Hub form generation the connect inputs were last painted for.
+    painted_form_generation: Option<u64>,
+    onboarding_inputs: ui_settings::OnboardingConnectInputs,
     jitsi_base_input: Entity<InputState>,
     babelfish_ollama_input: Entity<InputState>,
     babelfish_model_input: Entity<InputState>,
@@ -209,27 +191,16 @@ struct XbabelHubView {
 
 impl XbabelHubView {
     fn new(
-        mut hub: HubController,
+        hub: HubController,
         tokio_runtime: std::sync::Arc<tokio::runtime::Runtime>,
         paths: XdgPaths,
-        profile_lock: std::sync::Arc<std::sync::Mutex<ChromiumProfileLock>>,
+        mut live_rx: LiveTeamsReceiver,
         window: &mut Window,
         cx: &mut Context<Self>,
     ) -> Self {
         let focus_handle = cx.focus_handle();
         window.focus(&focus_handle, cx);
-        let name_input =
-            cx.new(|cx| InputState::new(window, cx).placeholder(hub.settings_name_placeholder()));
-        let url_input = cx.new(|cx| {
-            InputState::new(window, cx)
-                .default_value(CalDavPreset::AppleIcloud.default_url())
-                .placeholder("https://caldav.icloud.com")
-        });
-        let username_input = cx
-            .new(|cx| InputState::new(window, cx).placeholder(hub.settings_username_placeholder()));
-        let password_input = cx
-            .new(|cx| InputState::new(window, cx).placeholder(hub.settings_password_placeholder()));
-        password_input.update(cx, |input, cx| input.toggle_masked(window, cx));
+        let onboarding_inputs = ui_settings::OnboardingConnectInputs::new(window, cx);
         let ed_title_input =
             cx.new(|cx| InputState::new(window, cx).placeholder(hub.calendar_title_placeholder()));
         let ed_start_input = cx.new(|cx| InputState::new(window, cx).default_value("10:00"));
@@ -365,27 +336,6 @@ impl XbabelHubView {
         );
         let (palette_input, _palette_sub) = ui_palette::new_palette_input(&hub, window, cx);
 
-        let teams_sessions = TeamsSessionManager::with_runtime(
-            paths.profiles_dir.clone(),
-            profile_lock,
-            Box::new(xbabel_core::OsProcessSpawner),
-            std::time::Duration::from_secs(5),
-        );
-        hub.attach_teams_runtime(teams_sessions);
-        let (live_tx, mut live_rx) =
-            tokio::sync::mpsc::unbounded_channel::<controller::LiveTeamsEvent>();
-        let live_bridge =
-            controller::TokioLiveTeamsBridge::new(tokio_runtime.handle().clone(), live_tx);
-        hub.set_live_teams_bridge(Box::new(live_bridge));
-        hub.open_hub(HubOpenMode::Interactive);
-        linux_tray::install_from_session_environment(&mut hub);
-        linux_hotkeys::install_from_session_environment(&mut hub);
-        computer_call_devices::install_pipewire_at_hub_start(&mut hub);
-        jitsi_call::install_at_hub_start(&mut hub, tokio_runtime.handle());
-        let screen = std::env::var("XBABEL_SCREEN").ok();
-        #[cfg(feature = "screenshot-fixtures")]
-        hub.attach_dev_fixtures(screen.as_deref(), Local::now().timestamp());
-        hub.apply_named_screen_state(screen.as_deref());
         let jitsi_default = hub.config().default_jitsi_base_url.clone();
         let jitsi_base_input = cx.new(|cx| {
             InputState::new(window, cx)
@@ -444,8 +394,8 @@ impl XbabelHubView {
                 }
             },
         );
-        let reauth_secret_input = cx
-            .new(|cx| InputState::new(window, cx).placeholder(hub.settings_password_placeholder()));
+        let reauth_secret_input = cx.new(|cx| InputState::new(window, cx));
+        reauth_secret_input.update(cx, |input, cx| input.toggle_masked(window, cx));
         let jitsi_password_input =
             cx.new(|cx| InputState::new(window, cx).placeholder(hub.jitsi_password_placeholder()));
         jitsi_password_input.update(cx, |input, cx| input.toggle_masked(window, cx));
@@ -472,14 +422,11 @@ impl XbabelHubView {
             _tokio_runtime: tokio_runtime,
             paths,
             focus_handle,
-            onboarding_mode: OnboardingMode::TeamsOrg,
-            onboarding_context: ContextKind::Personal,
+            onboarding_context: ContextKind::Work,
             onboarding_color: COLOR_SWATCHES[0],
             onboarding_status: None,
-            name_input,
-            url_input,
-            username_input,
-            password_input,
+            painted_form_generation: None,
+            onboarding_inputs,
             jitsi_base_input,
             babelfish_ollama_input,
             babelfish_model_input,
@@ -852,12 +799,15 @@ impl XbabelHubView {
 struct OnboardingNotice {
     message: String,
     status: Option<surface::SettingsStatus>,
+    /// The connect form or card it was first painted on; `None` until then.
+    form_generation: Option<u64>,
 }
 
 fn onboarding_notice(message: impl Into<String>, failure: bool) -> OnboardingNotice {
     OnboardingNotice {
         message: message.into(),
         status: failure.then_some(surface::SettingsStatus::Error),
+        form_generation: None,
     }
 }
 
@@ -878,10 +828,12 @@ impl XbabelHubView {
     }
 
     fn settings_notice(&self, notice: OnboardingNotice) -> Div {
+        let painted = format!("settings-notice {}", notice.message);
         match notice.status {
             Some(status) => self.settings_status_line(notice.message, status),
             None => self.settings_meta_text().child(notice.message),
         }
+        .debug_selector(move || painted)
     }
 
     fn press_device_check(&mut self) {
@@ -904,6 +856,8 @@ impl XbabelHubView {
         on_click: V,
         cx: &mut Context<Self>,
     ) -> impl IntoElement + use<T, U, V> {
+        let id: ElementId = id.into();
+        let painted = id.to_string();
         let obsidian = surface::settings_obsidian_surface();
         let switch = surface::settings_switch_paint(active);
         let paint = surface::settings_choice(if active {
@@ -915,6 +869,7 @@ impl XbabelHubView {
         copy.size_px = self.step_size(surface::ShellStep::Body);
         h_flex()
             .id(id)
+            .debug_selector(move || painted)
             .items_center()
             .gap_2()
             .px_2()
@@ -1032,6 +987,8 @@ impl XbabelHubView {
         on_click: V,
         cx: &mut Context<Self>,
     ) -> impl IntoElement + use<T, U, V> {
+        let id: ElementId = id.into();
+        let painted = id.to_string();
         let intent = if commit {
             surface::SettingsAction::CommitOrEnter
         } else {
@@ -1053,6 +1010,7 @@ impl XbabelHubView {
         copy.size_px = self.step_size(surface::ShellStep::Body);
         div()
             .id(id)
+            .debug_selector(move || painted)
             .px_3()
             .py_2()
             .font_family(copy.family)
@@ -1109,10 +1067,11 @@ impl XbabelHubView {
 
     fn any_text_input_focused(&self, window: &Window, cx: &App) -> bool {
         [
-            &self.name_input,
-            &self.url_input,
-            &self.username_input,
-            &self.password_input,
+            &self.onboarding_inputs.name,
+            &self.onboarding_inputs.url,
+            &self.onboarding_inputs.username,
+            &self.onboarding_inputs.password,
+            &self.onboarding_inputs.device_id,
             &self.jitsi_base_input,
             &self.babelfish_ollama_input,
             &self.babelfish_model_input,
@@ -1946,8 +1905,11 @@ fn main() {
                         let tokio_runtime = tokio_runtime.clone();
                         let paths = paths_clone.clone();
                         let profile_lock = profile_lock.clone();
+                        let mut hub = hub;
+                        let live_rx =
+                            start_desktop_services(&mut hub, &tokio_runtime, &paths, profile_lock);
                         cx.new(|cx| {
-                            XbabelHubView::new(hub, tokio_runtime, paths, profile_lock, window, cx)
+                            XbabelHubView::new(hub, tokio_runtime, paths, live_rx, window, cx)
                         })
                     },
                 )

@@ -185,7 +185,7 @@ impl HubController {
             .iter()
             .any(|summary| summary.account_id == account_id);
         if present {
-            self.settings_studio_pane = SettingsStudioPaneMode::AccountDetail(account_id);
+            self.show_settings_pane(SettingsStudioPaneMode::AccountDetail(account_id));
         }
     }
 

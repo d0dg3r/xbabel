@@ -169,22 +169,22 @@ impl HubController {
     /// Google connect button in the active **InterfaceLanguage**.
     pub fn settings_start_google_oauth(&self) -> &'static str {
         match self.interface_language {
-            InterfaceLanguage::German => "Google OAuth starten",
-            InterfaceLanguage::English => "Start Google OAuth",
+            InterfaceLanguage::German => "Google-Anmeldung starten",
+            InterfaceLanguage::English => "Start Google sign-in",
         }
     }
     /// ICS submit button in the active **InterfaceLanguage**.
     pub fn settings_add_ics(&self) -> &'static str {
         match self.interface_language {
-            InterfaceLanguage::German => "ICS-Abo hinzufügen",
-            InterfaceLanguage::English => "Add ICS subscription",
+            InterfaceLanguage::German => "ICS hinzufügen",
+            InterfaceLanguage::English => "Add ICS",
         }
     }
-    /// CalDAV connect button in the active **InterfaceLanguage**.
+    /// CalDAV «load calendars» button in the active **InterfaceLanguage**.
     pub fn settings_discover_calendars(&self) -> &'static str {
         match self.interface_language {
-            InterfaceLanguage::German => "Verbinden & Kalender entdecken",
-            InterfaceLanguage::English => "Connect & discover calendars",
+            InterfaceLanguage::German => "Kalender laden",
+            InterfaceLanguage::English => "Load calendars",
         }
     }
     /// Chat plugin preset in the active **InterfaceLanguage**.

@@ -154,6 +154,7 @@ impl XbabelHubView {
                 false,
                 &filled_gold,
                 move |this, _, _| {
+                    // A connect-form hit also selects its catalog tile.
                     this.hub.choose_settings_search_hit(area, field);
                     if area == SettingsArea::Devices {
                         let _ = this.hub.open_devices_page();
@@ -222,10 +223,7 @@ impl XbabelHubView {
                                 self.hub.settings_studio_pane_mode(),
                                 SettingsStudioPaneMode::AddProviderCatalog(_)
                             ),
-                            |this, _, cx| {
-                                this.hub.open_settings_provider_catalog();
-                                cx.notify();
-                            },
+                            |this, _, _| this.hub.open_settings_provider_catalog(),
                             cx,
                         ))
                     }),

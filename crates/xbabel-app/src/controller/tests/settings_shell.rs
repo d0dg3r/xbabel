@@ -9,6 +9,7 @@ const BACKUP: &str = include_str!("../../ui_settings/backup.rs");
 const STUDIO: &str = include_str!("../../ui_settings/studio.rs");
 const STUDIO_CARDS: &str = include_str!("../../ui_settings/studio_cards.rs");
 const ONBOARDING: &str = include_str!("../../ui_settings/onboarding.rs");
+const CONNECT_INPUTS: &str = include_str!("../../ui_settings/connect_inputs.rs");
 const ACCOUNTS: &str = include_str!("../../ui_settings/accounts.rs");
 const LEFT_COLUMN: &str = include_str!("../../ui_calendar/left_column.rs");
 
@@ -287,6 +288,163 @@ fn teams_sessions_row_wraps_its_actions_below_the_label() {
 }
 
 #[test]
+fn settings_connect_form_paints_the_catalog_field_list() {
+    assert!(calls(
+        STUDIO_CARDS,
+        "for field in onboarding_form.fields.iter()"
+    ));
+    assert!(calls(STUDIO_CARDS, ".child(field.label.clone())"));
+}
+
+#[test]
+fn settings_connect_catalog_paints_the_five_groups_and_selected_group_tiles() {
+    assert!(calls(
+        STUDIO_CARDS,
+        "self.hub.settings_onboarding_catalog_groups()"
+    ));
+    assert!(calls(
+        STUDIO_CARDS,
+        "self.hub.settings_onboarding_catalog_tiles()"
+    ));
+    assert!(calls(STUDIO_CARDS, "this.hub.select_onboarding_group("));
+}
+
+#[test]
+fn settings_account_list_stays_grouped_by_work_and_personal() {
+    assert!(calls(ACCOUNTS, "self.hub.settings_account_groups()"));
+    assert!(calls(
+        ACCOUNTS,
+        "self.hub.settings_account_group_heading(group.context)"
+    ));
+}
+
+#[test]
+fn other_settings_areas_keep_todays_studio_pages() {
+    assert!(calls(
+        STUDIO,
+        "self.hub.settings_page_shape(SettingsArea::Devices)"
+    ));
+    assert!(calls(
+        STUDIO,
+        "self.hub.settings_page_shape(SettingsArea::Notifications)"
+    ));
+    assert!(calls(
+        STUDIO,
+        "self.hub.settings_page_shape(SettingsArea::Startup)"
+    ));
+    assert!(calls(
+        STUDIO,
+        "self.hub.settings_page_shape(SettingsArea::Sync)"
+    ));
+    assert!(calls(
+        STUDIO,
+        "self.hub.settings_page_shape(SettingsArea::NewsFeeds)"
+    ));
+    assert!(calls(
+        STUDIO,
+        "self.render_settings_hub_cards(&filled_gold, cx)"
+    ));
+    assert!(calls(
+        STUDIO,
+        "self.render_settings_babelfish_card(&filled_gold, cx)"
+    ));
+    assert!(calls(STUDIO, "self.news_feeds_page(identified, cx)"));
+    assert!(calls(STUDIO, "self.transcription_page(identified, cx)"));
+    assert!(calls(
+        STUDIO,
+        "self.hub_backup_page(identified, &filled_gold, cx)"
+    ));
+}
+
+#[test]
+fn choosing_another_provider_tile_clears_the_painted_connect_inputs() {
+    assert!(calls(
+        STUDIO_CARDS,
+        "this.hub.select_onboarding_provider(kind)"
+    ));
+    assert!(calls(
+        CONNECT_INPUTS,
+        "self.hub.settings_onboarding_connect_field_value(id)"
+    ));
+}
+
+#[test]
+fn settings_connect_submit_treats_placeholder_values_as_empty() {
+    assert!(calls(
+        ONBOARDING,
+        "self.hub.settings_onboarding_submitted_field_value( OnboardingConnectFieldId::Url,"
+    ));
+}
+
+#[test]
+fn slack_settings_shell_paints_no_url_input() {
+    use super::*;
+    use xbabel_store::{HubConfig, SqliteHubStore};
+
+    let store = SqliteHubStore::open_in_memory().expect("store");
+    let mut hub = HubController::boot(HubConfig::default(), Box::new(store)).expect("boot");
+    hub.select_onboarding_provider(OnboardingProviderKind::Slack);
+    assert!(
+        !hub.settings_onboarding_form()
+            .fields
+            .iter()
+            .any(|field| field.id == OnboardingConnectFieldId::Url)
+    );
+    assert!(calls(
+        STUDIO_CARDS,
+        "for field in onboarding_form.fields.iter()"
+    ));
+    assert!(calls(
+        STUDIO_CARDS,
+        "OnboardingConnectFieldId::Url => Input::new(&self.onboarding_inputs.url)"
+    ));
+    let compact: String = STUDIO_CARDS.split_whitespace().collect();
+    assert!(!compact.contains("settings_slack_oauth_url_label"));
+}
+
+#[test]
+fn leftover_apple_icloud_address_is_absent_after_switching_to_slack() {
+    use super::*;
+    use xbabel_store::{HubConfig, SqliteHubStore};
+
+    let store = SqliteHubStore::open_in_memory().expect("store");
+    let mut hub = HubController::boot(HubConfig::default(), Box::new(store)).expect("boot");
+    hub.select_onboarding_provider(OnboardingProviderKind::AppleIcloud);
+    hub.select_onboarding_provider(OnboardingProviderKind::Slack);
+
+    assert_eq!(
+        hub.settings_onboarding_connect_field_value(OnboardingConnectFieldId::Url),
+        ""
+    );
+    assert!(
+        !hub.settings_onboarding_form()
+            .fields
+            .iter()
+            .any(|field| field.id == OnboardingConnectFieldId::Url)
+    );
+    assert!(calls(
+        STUDIO_CARDS,
+        "this.hub.select_onboarding_provider(kind)"
+    ));
+}
+
+#[test]
+fn successful_slack_paste_returns_to_that_account_card() {
+    assert!(calls(
+        include_str!("../../hub_tick.rs"),
+        "self.hub.take_slack_user_token_paste()"
+    ));
+    assert!(calls(
+        include_str!("../../hub_tick.rs"),
+        "self.show_connected_slack_account(&slack_id, &label)"
+    ));
+    assert!(calls(
+        ONBOARDING,
+        "self.hub.select_settings_account(account_id)"
+    ));
+}
+
+#[test]
 fn slack_settings_shell_requires_optional_label_and_secret() {
     use super::*;
     use xbabel_store::{HubConfig, SqliteHubStore};
@@ -295,16 +453,26 @@ fn slack_settings_shell_requires_optional_label_and_secret() {
     let mut hub = HubController::boot(HubConfig::default(), Box::new(store)).expect("boot");
     hub.select_onboarding_provider(OnboardingProviderKind::Slack);
     let form = hub.settings_onboarding_form();
-    assert!(form.required_fields.name);
-    assert!(form.required_fields.secret);
-    assert!(!form.required_fields.username);
+    assert!(
+        form.fields
+            .iter()
+            .any(|field| field.id == OnboardingConnectFieldId::Name)
+    );
+    assert!(
+        form.fields
+            .iter()
+            .any(|field| field.id == OnboardingConnectFieldId::Secret)
+    );
+    assert!(
+        !form
+            .fields
+            .iter()
+            .any(|field| field.id == OnboardingConnectFieldId::Username)
+    );
     assert!(calls(
         STUDIO_CARDS,
-        "let required = onboarding_form.required_fields"
+        "for field in onboarding_form.fields.iter()"
     ));
-    assert!(calls(STUDIO_CARDS, ".when(required.name, |el|"));
-    assert!(calls(STUDIO_CARDS, ".when(required.username, |el|"));
-    assert!(calls(STUDIO_CARDS, ".when(required.secret, |el|"));
 }
 
 #[test]
@@ -362,13 +530,21 @@ fn slack_settings_shell_hint_names_required_user_scopes() {
 }
 
 #[test]
-fn slack_onboarding_shell_uses_hub_oauth_and_token_paste_paths() {
+fn slack_settings_shell_paints_browser_sign_in_only_when_hub_offers_it() {
     assert!(calls(
+        STUDIO_CARDS,
+        "self.hub.settings_onboarding_slack_browser_sign_in_offered()"
+    ));
+    assert!(calls(ONBOARDING, "self.hub.begin_slack_browser_sign_in("));
+}
+
+#[test]
+fn slack_onboarding_shell_does_not_start_oauth_from_a_typed_url() {
+    assert!(!calls(
         ONBOARDING,
         "self.hub.slack_settings_url_starts_oauth(&raw_url)"
     ));
-    assert!(calls(ONBOARDING, "self.hub.begin_slack_oauth_pkce("));
-    assert!(calls(ONBOARDING, "this.hub.add_slack_account("));
+    assert!(calls(ONBOARDING, "self.hub.begin_slack_user_token_paste("));
 }
 
 #[test]
@@ -384,11 +560,15 @@ fn slack_onboarding_paste_probes_auth_test_in_the_background() {
 fn slack_settings_shell_shows_the_token_type_sentence_when_connect_fails() {
     assert!(calls(
         ONBOARDING,
-        "self.hub.visible_failure(\"Slack Session needs a classic user token\")"
+        "self.hub.settings_slack_token_type_refused()"
+    ));
+    assert!(calls(
+        include_str!("../../hub_tick.rs"),
+        "self.show_slack_failure(&err.to_string(), &[])"
     ));
     assert!(calls(
         ACCOUNTS,
-        "self.hub.settings_shown_message(&err.to_string())"
+        "self.hub.settings_reauthentication_failure(&err.to_string())"
     ));
 }
 
@@ -407,8 +587,12 @@ fn slack_settings_connect_failure_display_shows_the_english_token_type_sentence(
     hub.set_interface_language(InterfaceLanguage::English)
         .expect("language");
     assert_eq!(
-        hub.visible_failure("Slack Session needs a classic user token"),
-        "Error: Slack needs a classic user token."
+        hub.settings_connect_failure(
+            OnboardingProviderKind::Slack,
+            "Slack Session needs a classic user token",
+            &[]
+        ),
+        "Slack needs a classic user token."
     );
 }
 
@@ -445,5 +629,220 @@ fn teams_session_notices_on_the_accounts_page_come_from_the_hub_catalog() {
     assert!(calls(
         STUDIO,
         "Some(onboarding_notice(this.hub.settings_teams_session_stopped(), false));"
+    ));
+}
+
+#[test]
+fn matrix_settings_shell_paints_five_fields_and_no_color_dots() {
+    use super::*;
+    use xbabel_store::{HubConfig, SqliteHubStore};
+
+    let store = SqliteHubStore::open_in_memory().expect("store");
+    let mut hub = HubController::boot(HubConfig::default(), Box::new(store)).expect("boot");
+    hub.select_onboarding_provider(OnboardingProviderKind::Matrix);
+    let form = hub.settings_onboarding_form();
+    let ids: Vec<_> = form.fields.iter().map(|field| field.id).collect();
+    assert_eq!(
+        ids,
+        vec![
+            OnboardingConnectFieldId::Name,
+            OnboardingConnectFieldId::Url,
+            OnboardingConnectFieldId::Username,
+            OnboardingConnectFieldId::Secret,
+            OnboardingConnectFieldId::DeviceId,
+        ]
+    );
+    assert!(!form.show_connect_color);
+    assert!(calls(
+        STUDIO_CARDS,
+        "for field in onboarding_form.fields.iter()"
+    ));
+    assert!(calls(
+        STUDIO_CARDS,
+        "OnboardingConnectFieldId::DeviceId => Input::new(&self.onboarding_inputs.device_id)"
+    ));
+    assert!(calls(
+        STUDIO_CARDS,
+        ".when(onboarding_form.show_connect_color, |row|"
+    ));
+}
+
+#[test]
+fn successful_matrix_connect_returns_to_that_account_card() {
+    assert!(calls(
+        ONBOARDING,
+        "self.hub.connect_matrix_from_onboarding(self.onboarding_context)"
+    ));
+    assert!(calls(
+        ONBOARDING,
+        "self.hub.select_settings_account(account_id)"
+    ));
+}
+
+#[test]
+fn talk_settings_shell_paints_talk_fields_and_no_color_dots() {
+    use super::*;
+    use xbabel_store::{HubConfig, SqliteHubStore};
+
+    let store = SqliteHubStore::open_in_memory().expect("store");
+    let mut hub = HubController::boot(HubConfig::default(), Box::new(store)).expect("boot");
+    hub.select_onboarding_provider(OnboardingProviderKind::NextcloudTalk);
+    let form = hub.settings_onboarding_form();
+    let ids: Vec<_> = form.fields.iter().map(|field| field.id).collect();
+    assert_eq!(
+        ids,
+        vec![
+            OnboardingConnectFieldId::Name,
+            OnboardingConnectFieldId::Url,
+            OnboardingConnectFieldId::Username,
+            OnboardingConnectFieldId::Secret,
+        ]
+    );
+    assert!(!form.show_connect_color);
+    assert!(calls(
+        STUDIO_CARDS,
+        "for field in onboarding_form.fields.iter()"
+    ));
+    assert!(calls(
+        STUDIO_CARDS,
+        ".when(onboarding_form.show_connect_color, |row|"
+    ));
+}
+
+#[test]
+fn teams_org_settings_shell_paints_only_the_hub_name_and_no_color_dots() {
+    use super::*;
+    use xbabel_store::{HubConfig, SqliteHubStore};
+
+    let store = SqliteHubStore::open_in_memory().expect("store");
+    let mut hub = HubController::boot(HubConfig::default(), Box::new(store)).expect("boot");
+    hub.select_onboarding_provider(OnboardingProviderKind::TeamsOrg);
+    let form = hub.settings_onboarding_form();
+    let ids: Vec<_> = form.fields.iter().map(|field| field.id).collect();
+    assert_eq!(ids, vec![OnboardingConnectFieldId::Name]);
+    assert!(!form.show_connect_color);
+    assert!(calls(
+        STUDIO_CARDS,
+        "for field in onboarding_form.fields.iter()"
+    ));
+    assert!(calls(
+        STUDIO_CARDS,
+        ".when(onboarding_form.show_connect_color, |row|"
+    ));
+}
+
+#[test]
+fn teams_personal_settings_shell_paints_only_the_hub_name_and_no_color_dots() {
+    use super::*;
+    use xbabel_store::{HubConfig, SqliteHubStore};
+
+    let store = SqliteHubStore::open_in_memory().expect("store");
+    let mut hub = HubController::boot(HubConfig::default(), Box::new(store)).expect("boot");
+    hub.select_onboarding_provider(OnboardingProviderKind::TeamsPersonal);
+    let form = hub.settings_onboarding_form();
+    let ids: Vec<_> = form.fields.iter().map(|field| field.id).collect();
+    assert_eq!(ids, vec![OnboardingConnectFieldId::Name]);
+    assert!(!form.show_connect_color);
+    assert!(calls(
+        STUDIO_CARDS,
+        "for field in onboarding_form.fields.iter()"
+    ));
+    assert!(calls(
+        STUDIO_CARDS,
+        ".when(onboarding_form.show_connect_color, |row|"
+    ));
+}
+
+#[test]
+fn plugin_settings_shell_paints_plugin_fields_and_no_color_dots() {
+    use super::*;
+    use xbabel_store::{HubConfig, SqliteHubStore};
+
+    let store = SqliteHubStore::open_in_memory().expect("store");
+    let mut hub = HubController::boot(HubConfig::default(), Box::new(store)).expect("boot");
+    hub.select_onboarding_provider(OnboardingProviderKind::IpcPlugin);
+    let form = hub.settings_onboarding_form();
+    let ids: Vec<_> = form.fields.iter().map(|field| field.id).collect();
+    assert_eq!(
+        ids,
+        vec![
+            OnboardingConnectFieldId::Name,
+            OnboardingConnectFieldId::Url,
+            OnboardingConnectFieldId::Username,
+        ]
+    );
+    assert!(!form.show_connect_color);
+    assert!(calls(
+        STUDIO_CARDS,
+        "for field in onboarding_form.fields.iter()"
+    ));
+    assert!(calls(
+        STUDIO_CARDS,
+        ".when(onboarding_form.show_connect_color, |row|"
+    ));
+}
+
+#[test]
+fn successful_talk_connect_returns_to_that_account_card() {
+    assert!(calls(
+        ONBOARDING,
+        "self.hub.connect_talk_from_onboarding(self.onboarding_context)"
+    ));
+    assert!(calls(
+        ONBOARDING,
+        "self.hub.select_settings_account(account_id)"
+    ));
+}
+
+#[test]
+fn successful_plugin_connect_returns_to_that_account_card() {
+    assert!(calls(
+        ONBOARDING,
+        "self.hub.connect_plugin_from_onboarding(self.onboarding_context)"
+    ));
+    assert!(calls(
+        ONBOARDING,
+        "self.hub.select_settings_account(account_id)"
+    ));
+}
+
+#[test]
+fn successful_teams_connect_still_opens_teams_sign_in() {
+    assert!(calls(
+        ONBOARDING,
+        "self.launch_teams_session(&spec, TeamsLaunchMode::Visible)"
+    ));
+}
+
+#[test]
+fn successful_teams_connect_returns_to_that_account_card() {
+    assert!(calls(
+        ONBOARDING,
+        "self.hub.select_settings_account(spec.account_id.clone())"
+    ));
+}
+
+#[test]
+fn teams_tile_select_applies_the_catalog_connect_context() {
+    assert!(calls(
+        CONNECT_INPUTS,
+        "if let Some(context) = form.connect_context { self.onboarding_context = context; }"
+    ));
+}
+
+#[test]
+fn empty_hub_boots_teams_org_connect_in_work() {
+    use super::*;
+    use xbabel_store::{HubConfig, SqliteHubStore};
+
+    let store = SqliteHubStore::open_in_memory().expect("store");
+    let hub = HubController::boot(HubConfig::default(), Box::new(store)).expect("boot");
+    assert_eq!(
+        hub.settings_onboarding_form().kind,
+        OnboardingProviderKind::TeamsOrg
+    );
+    assert!(calls(
+        include_str!("../../main.rs"),
+        "onboarding_context: ContextKind::Work"
     ));
 }
