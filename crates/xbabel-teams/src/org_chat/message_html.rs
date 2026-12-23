@@ -103,3 +103,157 @@ fn scan_tag<'a>(tag: &'a str, mut visit: impl FnMut(&'a str, &'a str)) -> Option
         }
     }
 }
+
+/// The named entities of message text. Any other name is unknown.
+const ENTITIES: [(&str, char); 74] = [
+    ("nbsp", ' '),
+    ("amp", '&'),
+    ("lt", '<'),
+    ("gt", '>'),
+    ("quot", '"'),
+    ("apos", '\''),
+    ("euro", '€'),
+    ("pound", '£'),
+    ("yen", '¥'),
+    ("cent", '¢'),
+    ("auml", 'ä'),
+    ("ouml", 'ö'),
+    ("uuml", 'ü'),
+    ("Auml", 'Ä'),
+    ("Ouml", 'Ö'),
+    ("Uuml", 'Ü'),
+    ("szlig", 'ß'),
+    ("agrave", 'à'),
+    ("aacute", 'á'),
+    ("acirc", 'â'),
+    ("ccedil", 'ç'),
+    ("egrave", 'è'),
+    ("eacute", 'é'),
+    ("ecirc", 'ê'),
+    ("euml", 'ë'),
+    ("igrave", 'ì'),
+    ("iacute", 'í'),
+    ("icirc", 'î'),
+    ("iuml", 'ï'),
+    ("ntilde", 'ñ'),
+    ("ograve", 'ò'),
+    ("oacute", 'ó'),
+    ("ocirc", 'ô'),
+    ("ugrave", 'ù'),
+    ("uacute", 'ú'),
+    ("ucirc", 'û'),
+    ("Agrave", 'À'),
+    ("Ccedil", 'Ç'),
+    ("Egrave", 'È'),
+    ("Eacute", 'É'),
+    ("ndash", '–'),
+    ("mdash", '—'),
+    ("hellip", '…'),
+    ("lsquo", '‘'),
+    ("rsquo", '’'),
+    ("sbquo", '‚'),
+    ("ldquo", '“'),
+    ("rdquo", '”'),
+    ("bdquo", '„'),
+    ("laquo", '«'),
+    ("raquo", '»'),
+    ("lsaquo", '‹'),
+    ("rsaquo", '›'),
+    ("copy", '©'),
+    ("reg", '®'),
+    ("trade", '™'),
+    ("deg", '°'),
+    ("plusmn", '±'),
+    ("times", '×'),
+    ("divide", '÷'),
+    ("micro", 'µ'),
+    ("middot", '·'),
+    ("bull", '•'),
+    ("sect", '§'),
+    ("para", '¶'),
+    ("frac12", '½'),
+    ("frac14", '¼'),
+    ("frac34", '¾'),
+    ("sup2", '²'),
+    ("sup3", '³'),
+    ("larr", '←'),
+    ("rarr", '→'),
+    ("iexcl", '¡'),
+    ("iquest", '¿'),
+];
+
+/// Longer than any entity: a name is looked for no further.
+const ENTITY_LENGTH: usize = 40;
+
+/// The entity `text` starts with: its character, if it is known, and its length. A `&` that
+/// starts no `name;` or `#number;` is only itself.
+fn entity(text: &str) -> Option<(Option<char>, usize)> {
+    let end = text
+        .bytes()
+        .take(ENTITY_LENGTH)
+        .position(|byte| byte == b';')?;
+    let name = text.get(1..end)?;
+    let shown = if let Some(number) = name.strip_prefix('#') {
+        let (digits, radix) = match number.strip_prefix(['x', 'X']) {
+            Some(digits) => (digits, 16),
+            None => (number, 10),
+        };
+        if digits.is_empty() || !digits.chars().all(|digit| digit.is_digit(radix)) {
+            return None;
+        }
+        u32::from_str_radix(digits, radix)
+            .ok()
+            .and_then(char::from_u32)
+            .and_then(shown_character)
+    } else {
+        if name.is_empty() || !name.bytes().all(|byte| byte.is_ascii_alphanumeric()) {
+            return None;
+        }
+        ENTITIES
+            .iter()
+            .find(|(known, _)| *known == name)
+            .map(|(_, shown)| *shown)
+    };
+    Some((shown, end + 1))
+}
+
+/// What a numbered entity shows. A control code (a browser reads some as other characters)
+/// and a non-character are unknown; a non-breaking space is a space, as by name.
+fn shown_character(c: char) -> Option<char> {
+    match c {
+        '\u{a0}' => Some(' '),
+        '\t' | '\n' => Some(c),
+        c if c.is_control() || ('\u{FDD0}'..='\u{FDEF}').contains(&c) => None,
+        c => Some(c),
+    }
+}
+
+/// The text with its entities as characters, read in one pass: `&amp;lt;` ends as `&lt;`. An
+/// unknown one stays as written.
+pub(super) fn decode_entities(text: &str) -> String {
+    let mut out = String::with_capacity(text.len());
+    let mut rest = text;
+    while let Some(at) = rest.find('&') {
+        out.push_str(&rest[..at]);
+        rest = &rest[at..];
+        let length = match entity(rest) {
+            Some((Some(shown), length)) => {
+                out.push(shown);
+                length
+            }
+            _ => {
+                out.push('&');
+                1
+            }
+        };
+        rest = &rest[length..];
+    }
+    out.push_str(rest);
+    out
+}
+
+/// Whether `html` holds an entity whose character is not known.
+pub(super) fn holds_unknown_entity(html: &str) -> bool {
+    html.match_indices('&')
+        .any(|(at, _)| matches!(entity(&html[at..]), Some((None, _))))
+}

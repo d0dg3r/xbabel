@@ -411,29 +411,3 @@ impl Lines {
         (body, links)
     }
 }
-
-/// The entities the calendar helper knows, read in one pass: `&amp;lt;` ends as `&lt;`.
-fn decode_entities(text: &str) -> String {
-    const ENTITIES: [(&str, char); 6] = [
-        ("&nbsp;", ' '),
-        ("&amp;", '&'),
-        ("&lt;", '<'),
-        ("&gt;", '>'),
-        ("&quot;", '"'),
-        ("&#39;", '\''),
-    ];
-    let mut out = String::with_capacity(text.len());
-    let mut rest = text;
-    while let Some(at) = rest.find('&') {
-        out.push_str(&rest[..at]);
-        rest = &rest[at..];
-        let (shown, length) = ENTITIES
-            .into_iter()
-            .find(|(entity, _)| rest.starts_with(entity))
-            .map_or(('&', 1), |(entity, shown)| (shown, entity.len()));
-        out.push(shown);
-        rest = &rest[length..];
-    }
-    out.push_str(rest);
-    out
-}

@@ -102,7 +102,10 @@ pub(super) fn holds_unwritable(message: &Value) -> bool {
         .iter()
         .any(|name| holds_property(message, name))
         || !split_message_code_blocks(own).code_blocks.is_empty()
-        || (message_type != PLAIN_TEXT && has_unwritable_element(own))
+        || (message_type != PLAIN_TEXT
+            && (has_unwritable_element(own)
+                || holds_unknown_entity(own)
+                || loses_a_link(own, message_type)))
 }
 
 /// Whether the property `name` can name anything. Only a missing or empty one is known not to;
@@ -117,7 +120,7 @@ fn holds_property(message: &Value, name: &str) -> bool {
 }
 
 /// Paragraphs, links and formatting: their words say what they hold.
-const WORD_ELEMENTS: [&str; 32] = [
+const WORD_ELEMENTS: [&str; 31] = [
     "a",
     "b",
     "big",
@@ -134,7 +137,6 @@ const WORD_ELEMENTS: [&str; 32] = [
     "h4",
     "h5",
     "h6",
-    "hr",
     "i",
     "ins",
     "li",
@@ -171,11 +173,21 @@ fn has_unwritable_element(html: &str) -> bool {
     })
 }
 
+/// Whether an `<a>` with an address reads as no link: the edit would write its words alone.
+fn loses_a_link(html: &str, message_type: &str) -> bool {
+    let addressed = tags(html)
+        .filter(|tag| !tag.inner.starts_with('/') && tag_name(tag.inner) == "a")
+        .filter(|tag| html_attr(tag.inner, "href").is_some_and(|href| !href.trim().is_empty()))
+        .count();
+    addressed > readable_body(html, message_type).1.len()
+}
+
 /// Teams stores an emoji as an image whose `alt` is the character, which the composer shows
 /// and the edit writes back. An emoji that is only a picture has none.
 fn is_emoji_character(kind: &str, tag: &str) -> bool {
     kind == EMOJI_ITEM_TYPE
         && html_attr(tag, "alt")
+            .map(|alt| decode_entities(&alt))
             .is_some_and(|alt| !alt.is_ascii() && !alt.chars().any(char::is_alphabetic))
 }
 

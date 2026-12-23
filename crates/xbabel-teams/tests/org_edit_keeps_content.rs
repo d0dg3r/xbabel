@@ -338,3 +338,53 @@ async fn a_keycap_emoji_leaves_the_edit_open() {
         assert!(!read(html(&content)).await.edit_locked, "{alt}");
     }
 }
+
+#[tokio::test]
+async fn a_link_that_reads_as_no_link_locks_the_edit() {
+    for content in [
+        "<p><a href=\"www.example.com/a\">plan</a></p>",
+        "<p><a href=\"#top\">up</a></p>",
+        "<p><a href=\"https://example.org/a\"></a>words</p>",
+        "<p><a href=\"https://example.org/a\">open",
+    ] {
+        assert!(read(html(content)).await.edit_locked, "{content}");
+    }
+}
+
+#[tokio::test]
+async fn a_rule_locks_the_edit() {
+    assert!(read(html("<p>above</p><hr><p>below</p>")).await.edit_locked);
+}
+
+#[tokio::test]
+async fn an_entity_reads_as_its_character() {
+    let content = concat!(
+        "<p>5&euro; &auml;&ouml;&uuml;&Auml;&Ouml;&Uuml;&szlig; a&ndash;b&mdash;c&hellip; ",
+        "&lsquo;x&rsquo; &ldquo;y&rdquo; &bdquo;z&ldquo; &laquo;w&raquo; &apos;v&apos; ",
+        "&#8364;&#x20AC;&#x1F642; a&#160;b &amp;euro; R&D;</p>",
+    );
+
+    let line = read(html("<p>a &amp; b &euro;</p>")).await;
+    assert_eq!(line.body, "a & b €");
+    let line = read(html(content)).await;
+    assert_eq!(
+        line.body,
+        "5€ äöüÄÖÜß a–b—c… ‘x’ “y” „z“ «w» 'v' €€🙂 a b &euro; R&D;"
+    );
+}
+
+#[tokio::test]
+async fn a_known_entity_leaves_the_edit_open() {
+    let content = "<p>5&euro;&nbsp;&hellip; R&amp;D &amp; co; a & b</p>";
+
+    assert!(!read(html(content)).await.edit_locked);
+}
+
+#[tokio::test]
+async fn an_unknown_entity_locks_the_edit() {
+    for entity in ["&star;", "&#0;", "&#xFDD0;", "&#128;", "&#99999999999;"] {
+        let content = format!("<p>a {entity} b</p>");
+
+        assert!(read(html(&content)).await.edit_locked, "{entity}");
+    }
+}
