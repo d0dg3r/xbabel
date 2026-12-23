@@ -19,7 +19,8 @@
 
 ## Comments
 
-- «Bearbeiten» is also not offered where saving the shown words would lose something (`ChatLine::edit_locked`, set by the Slack **Provider**): any `<…>` form other than a bare web or mail link (user, group, channel and broadcast mentions, dates, labelled links, phone links), a code fence, a message without text (a file alone), and blocks other than `rich_text`.
-- `chat.update` also sends `parse=none`. Its default `client` would turn a typed «@channel» or «#name» into a mention; `none` matches `chat.postMessage`.
+- «Bearbeiten» is also not offered where saving the shown words would lose something (`ChatLine::edit_locked`, set by the Slack **Provider**): any `<…>` form other than a bare web link (user, group, channel and broadcast mentions, dates, labelled links, phone links), a code fence, a message without text (a file alone), and blocks other than `rich_text`.
+- `chat.update` also sends `parse=none`. Its default `client` would turn a typed «@channel» or «#name» into a mention. `none` also stops Slack linking addresses, so the edit writes each bare `http(s)` address as `<address>`. `chat.postMessage` is sent without `parse` and links addresses itself.
+- A `<mailto:…>` link, and a web link that could not be written back as the same link, lock the edit. So do a file and any message `subtype`.
 - Owner-approved follow-up in the same change: `chat.postMessage` escapes `&`, `<`, and `>` through the same function as the edit.
 - Saving keeps the words. Rich formatting Slack held only in a `rich_text` block, such as a list, reads afterwards as the text shows it.
