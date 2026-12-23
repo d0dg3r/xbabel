@@ -276,6 +276,10 @@ struct TeamsOpenChat {
 }
 
 impl ChatProvider for TeamsOpenChat {
+    fn message_action_support(&self) -> xbabel_core::MessageActionSupport {
+        xbabel_core::MessageActionSupport::ALL
+    }
+
     fn account_id(&self) -> &AccountId {
         &self.account_id
     }
