@@ -1283,6 +1283,21 @@ pub struct MessageLink {
     pub target: String,
 }
 
+impl MessageLink {
+    /// The address as a reader sees it: a mail address and a phone number without their scheme.
+    pub fn shown_address(&self) -> &str {
+        self.target
+            .strip_prefix("mailto:")
+            .or_else(|| self.target.strip_prefix("tel:"))
+            .unwrap_or(&self.target)
+    }
+
+    /// « (address)», as it stands behind the words of a link.
+    pub fn address_in_brackets(&self) -> String {
+        format!(" ({})", self.shown_address())
+    }
+}
+
 /// One line on the latest page of a `Conversation` or **Channel**.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct ChatLine {
@@ -1327,12 +1342,7 @@ impl ChatLine {
     pub fn list_line(&self) -> String {
         let mut text = self.body.clone();
         for link in self.links.iter().rev() {
-            let shown = link
-                .target
-                .strip_prefix("mailto:")
-                .or_else(|| link.target.strip_prefix("tel:"))
-                .unwrap_or(&link.target);
-            let brackets = format!(" ({shown})");
+            let brackets = link.address_in_brackets();
             let end = link.range.end;
             if text
                 .get(end..)

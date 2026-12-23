@@ -377,3 +377,13 @@ async fn a_labelled_link_that_is_no_web_address_keeps_it_in_brackets_and_names_i
         vec![("https://good.example.org", "file:///tmp/a")]
     );
 }
+
+#[tokio::test]
+async fn a_web_label_inside_the_address_of_a_mail_link_gets_no_link_there() {
+    let original = "<p><a href=\"https://example.com\">example.com</a> oder <a href=\"mailto:info@example.com\">Mail</a></p>";
+
+    assert_eq!(
+        written_after(original, "Mail (info@example.com) oder example.com").await,
+        "<a href=\"mailto:info@example.com\">Mail</a> oder <a href=\"https://example.com\">example.com</a>"
+    );
+}

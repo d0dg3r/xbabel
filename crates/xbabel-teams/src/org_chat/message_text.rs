@@ -17,7 +17,7 @@ pub(super) fn readable_latest_line(content: &str) -> String {
 }
 
 /// Line breaks become single spaces.
-pub(super) fn one_line(text: &str) -> String {
+fn one_line(text: &str) -> String {
     text.lines()
         .map(str::trim)
         .filter(|line| !line.is_empty())
@@ -34,18 +34,16 @@ pub(super) fn edited_html(text: &str, original: &str) -> String {
     let mut html = String::new();
     let mut written = 0;
     for link in carried_links(&body, &links, &text) {
+        if link.range.start < written {
+            continue;
+        }
         let mut end = link.range.end;
         // An address that cannot be opened stands in brackets behind its label.
         if !is_web_link(&link.target) {
-            let shown = link
-                .target
-                .strip_prefix("mailto:")
-                .or_else(|| link.target.strip_prefix("tel:"))
-                .unwrap_or(&link.target);
-            let brackets = format!(" ({shown})");
+            let brackets = link.address_in_brackets();
             if text[end..].starts_with(&brackets) {
                 end += brackets.len();
-            } else if text[link.range.clone()] != *shown {
+            } else if text[link.range.clone()] != *link.shown_address() {
                 continue;
             }
         }
@@ -77,6 +75,8 @@ pub(super) fn carried_links(body: &str, links: &[MessageLink], text: &str) -> Ve
         .take_while(|(was, is)| was == is)
         .map(|(c, _)| c.len_utf8())
         .sum();
+    let body_addresses = bracketed_addresses(links, body);
+    let text_addresses = bracketed_addresses(links, text);
     let mut carried: Vec<MessageLink> = Vec::new();
     for link in links {
         let Some(label) = body.get(link.range.clone()) else {
@@ -86,6 +86,7 @@ pub(super) fn carried_links(body: &str, links: &[MessageLink], text: &str) -> Ve
         let free = |range: &Range<usize>, carried: &[MessageLink]| {
             let glued_now = glued(text, range);
             text.get(range.clone()) == Some(label)
+                && outside(&text_addresses, range)
                 && (glued_before.0 || !glued_now.0)
                 && (glued_before.1 || !glued_now.1)
                 && carried
@@ -105,17 +106,12 @@ pub(super) fn carried_links(body: &str, links: &[MessageLink], text: &str) -> Ve
         };
         let range = unmoved.filter(|range| free(range, &carried)).or_else(|| {
             // Between two changes: the same one of the equal words, unless one is gone.
-            let before = body.match_indices(label).count();
-            let now: Vec<Range<usize>> = text
-                .match_indices(label)
-                .map(|(start, _)| start..start + label.len())
-                .collect();
-            if now.len() < before {
+            let before = occurrences(body, label, &body_addresses);
+            let now = occurrences(text, label, &text_addresses);
+            if now.len() < before.len() {
                 return None;
             }
-            let nth = body
-                .match_indices(label)
-                .position(|(start, _)| start == link.range.start)?;
+            let nth = before.iter().position(|range| *range == link.range)?;
             now.get(nth).filter(|range| free(range, &carried)).cloned()
         });
         if let Some(range) = range {
@@ -127,6 +123,35 @@ pub(super) fn carried_links(body: &str, links: &[MessageLink], text: &str) -> Ve
     }
     carried.sort_by_key(|link| link.range.start);
     carried
+}
+
+/// Where `text` shows the address of a link that cannot be opened, in its brackets. No other
+/// link has its words there.
+fn bracketed_addresses(links: &[MessageLink], text: &str) -> Vec<Range<usize>> {
+    let mut found = Vec::new();
+    for link in links.iter().filter(|link| !is_web_link(&link.target)) {
+        let brackets = link.address_in_brackets();
+        found.extend(
+            text.match_indices(&brackets)
+                .map(|(start, _)| start..start + brackets.len()),
+        );
+    }
+    found
+}
+
+/// Whether `range` overlaps none of `taken`.
+fn outside(taken: &[Range<usize>], range: &Range<usize>) -> bool {
+    taken
+        .iter()
+        .all(|other| range.end <= other.start || range.start >= other.end)
+}
+
+/// Where `label` stands in `text`, the bracketed addresses aside.
+fn occurrences(text: &str, label: &str, addresses: &[Range<usize>]) -> Vec<Range<usize>> {
+    text.match_indices(label)
+        .map(|(start, _)| start..start + label.len())
+        .filter(|range| outside(addresses, range))
+        .collect()
 }
 
 /// Whether a letter or digit stands right before and right after `range`.
@@ -179,8 +204,9 @@ struct Lines {
     out: String,
     /// The open link: where its label starts, and its address as written.
     link: Option<(usize, String)>,
-    /// Where each marked label leads, in the order of the text.
-    targets: Vec<String>,
+    /// Where each marked label leads, in the order of the text, and whether its address
+    /// follows it in brackets.
+    targets: Vec<(String, bool)>,
 }
 
 impl Lines {
@@ -234,11 +260,6 @@ impl Lines {
     }
 
     fn close_link(&mut self, start: usize, address: &str) {
-        // A mail address and a phone number read without their scheme.
-        let shown = address
-            .strip_prefix("mailto:")
-            .or_else(|| address.strip_prefix("tel:"))
-            .unwrap_or(address);
         let written = &self.out[start..];
         let label = decode_entities(written.trim());
         // An anchor inside the page has no scheme: nothing to follow.
@@ -251,14 +272,14 @@ impl Lines {
         self.out.insert(from, LINK_OPEN);
         let target = decode_entities(address);
         // Only a web address can be opened, so any other stays in the text.
-        if self.style == LinkStyle::LabelAndAddress
-            && !is_web_link(&target)
-            && label != decode_entities(shown)
-        {
-            let added = format!(" ({shown})");
-            self.out.push_str(&added);
-        }
-        self.targets.push(target);
+        let link = MessageLink {
+            range: 0..0,
+            target,
+        };
+        let bracketed = self.style == LinkStyle::LabelAndAddress
+            && !is_web_link(&link.target)
+            && label != link.shown_address();
+        self.targets.push((link.target, bracketed));
     }
 
     /// The text without doubled spaces and blank lines, and each marked label as a link on it.
@@ -272,11 +293,16 @@ impl Lines {
             match c {
                 LINK_OPEN => opening = true,
                 LINK_CLOSE => {
-                    if let (Some(start), Some(target)) = (start.take(), targets.next()) {
-                        links.push(MessageLink {
+                    if let (Some(start), Some((target, bracketed))) = (start.take(), targets.next())
+                    {
+                        let link = MessageLink {
                             range: start..body.len(),
                             target,
-                        });
+                        };
+                        if bracketed {
+                            body.push_str(&link.address_in_brackets());
+                        }
+                        links.push(link);
                     }
                 }
                 '\n' => (breaks, space) = (breaks + 1, false),
