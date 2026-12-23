@@ -84,10 +84,12 @@ Current specs:
 - [More Chromium Browsers](more-chromium-browsers/spec.md)
 - [Teams Engine Upstream Sync — Calls, Share and Session](teams-engine-upstream-calls/spec.md)
 - [Teams Org Call Surfaces](teams-org-call-surfaces/spec.md) (`ready-for-agent`)
+- [Teams Engine Daily Upstream Sync](teams-engine-daily-sync/spec.md)
 - [Slack Readable Inbox](slack-readable-inbox/spec.md) (`ready-for-agent`)
 - [Settings Provider Forms](settings-provider-forms/spec.md) (`ready-for-human`: 01–08 done, owner check 09)
 - [Chat Actions Leave the UI Side](network-off-the-chat-mutations/spec.md) (`ready-for-agent`)
 - [Readable Message Stream](readable-message-stream/spec.md) (`ready-for-agent`)
 - [Slack Message Actions](slack-message-actions/spec.md) (`ready-for-human`: 01–03 done, owner check 04)
+- [Hub Ports from the Daily Upstream Wave](hub-upstream-ui-ports/spec.md) (`ready-for-agent`)
 
 See [docs/agents/issue-tracker.md](../agents/issue-tracker.md) for status conventions.
