@@ -78,6 +78,17 @@ fn an_edited_card_and_a_new_message_show_their_content() {
 }
 
 #[test]
+fn edited_code_shows_its_new_source() {
+    let mut hub = open_group(vec![code("1", "let a = 1;")]);
+    prepared(&hub);
+    shown_lines(&mut hub)[0] = code("1", "let b = 22;");
+    match &prepared(&hub)[0][0] {
+        PreparedPart::Code { source, .. } => assert_eq!(&**source, "let b = 22;"),
+        other => panic!("no code: {other:?}"),
+    }
+}
+
+#[test]
 fn a_card_without_text_shows_its_stand_in_in_the_interface_language() {
     let mut hub = open_group(vec![card("1", "{}"), card("2", "no json")]);
     for (language, word) in [
@@ -97,6 +108,9 @@ fn the_stream_reads_no_card_and_colours_no_code_while_painting() {
         include_str!("../../ui_calendar/chat_thread.rs"),
         include_str!("../../ui_calendar/mod.rs"),
     );
+    let code_text = include_str!("../../ui_calendar/code_text.rs");
+    let (code_paint, _) = code_text.split_once("#[cfg(test)]").expect("its tests");
+    assert!(!code_paint.contains("code_syntax_"));
     assert!(!paint.contains("summarize_adaptive_card"));
     assert!(!paint.contains("content_json"));
     assert!(!paint.contains("code_syntax_"));
