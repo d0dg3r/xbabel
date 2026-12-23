@@ -63,7 +63,7 @@ pub use org_message_io::{
     send_org_channel_text, send_org_gif, send_org_mention, send_org_reply, send_org_text,
     set_org_typing, soft_delete_org_message, undo_delete_org_message,
 };
-pub(crate) use org_message_io::{format_outgoing_chat_html, last_message_epochs};
+pub(crate) use org_message_io::{format_outgoing_chat_html, last_message_epochs, typed_lines_html};
 
 /// Org ChatProvider backed by a chatsvc listing / thread snapshot (no Chromium).
 #[derive(Debug, Clone)]

@@ -44,7 +44,7 @@ pub async fn send_org_mention<T: MessageTransport>(
     messages
         .post_message(
             &ConversationRef::chat(conversation_id),
-            &escape_plain_text(text),
+            &format_outgoing_chat_html(text),
             display_name,
             &json!({ "mentions": mentions }),
         )
@@ -70,7 +70,7 @@ pub async fn send_org_reply<T: MessageTransport>(
     .to_string();
     let html = format!(
         "{}<attachment id=\"{quoted_message_id}\"></attachment>",
-        escape_plain_text(text)
+        format_outgoing_chat_html(text)
     );
     let body = json!({
         "clientmessageid": fresh_client_message_id(),
@@ -373,7 +373,7 @@ pub async fn send_org_channel_text<T: MessageTransport>(
     display_name: &str,
 ) -> Result<String, ProviderError> {
     let messages = Messages::with_transport(transport, region);
-    let html = escape_plain_text(text);
+    let html = format_outgoing_chat_html(text);
     messages
         .post_message(
             &ConversationRef::channel_root(channel_id),
@@ -388,13 +388,13 @@ pub async fn send_org_channel_text<T: MessageTransport>(
 pub(crate) fn format_outgoing_chat_html(text: &str) -> String {
     let split = split_message_code_blocks(text);
     if split.code_blocks.is_empty() {
-        return escape_plain_text(text);
+        return typed_lines_html(text);
     }
     let mut out = String::new();
     let trimmed = split.text.trim();
     if !trimmed.is_empty() {
         out.push_str("<p>");
-        out.push_str(&escape_plain_text(trimmed).replace('\n', "<br>"));
+        out.push_str(&typed_lines_html(trimmed));
         out.push_str("</p>");
     }
     for block in split.code_blocks {
@@ -420,6 +420,11 @@ pub(crate) fn format_outgoing_chat_html(text: &str) -> String {
     out
 }
 
+/// Typed text as HTML that keeps its lines: a bare line feed is only a space there.
+pub(crate) fn typed_lines_html(text: &str) -> String {
+    escape_plain_text(&text.replace("\r\n", "\n")).replace('\n', "<br>")
+}
+
 pub(super) fn escape_plain_text(text: &str) -> String {
     text.replace('&', "&amp;")
         .replace('<', "&lt;")
@@ -439,7 +444,7 @@ pub async fn create_org_scheduled_message<T: MessageTransport>(
 ) -> Result<ScheduledMessage, ProviderError> {
     let send_at = DateTime::<Utc>::from_timestamp(send_at_epoch_secs, 0)
         .ok_or_else(|| ProviderError::new("ungültige ScheduledMessage-Uhrzeit"))?;
-    let html = escape_plain_text(text);
+    let html = format_outgoing_chat_html(text);
     let draft = ScheduledDrafts::with_transport(transport, region)
         .create(conversation_or_channel_id, &html, send_at, display_name)
         .await

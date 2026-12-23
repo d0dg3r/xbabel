@@ -301,6 +301,18 @@ fn an_early_live_copy_takes_the_oldest_sending_line_and_one_line_remains() {
     );
 }
 
+/// Teams answers with HTML, which reads back with at most one empty line and no doubled space.
+#[test]
+fn a_live_copy_of_a_message_on_several_lines_takes_its_sending_line() {
+    let (mut hub, _held) = hub_with_open_ada(Vec::new());
+    hub.send_open_text(ADA, "Milk\n\n\nBread  now")
+        .expect("send starts");
+
+    live_own_copy(&mut hub, "m-1", "Milk\n\nBread now");
+
+    assert_eq!(shown(&hub), vec![("Milk\n\nBread now".to_string(), None)]);
+}
+
 #[test]
 fn a_live_copy_matches_no_body_once_nothing_is_sending() {
     let (mut hub, held) = hub_with_open_ada(Vec::new());
