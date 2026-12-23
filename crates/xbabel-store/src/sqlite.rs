@@ -16,12 +16,18 @@ pub struct SqliteHubStore {
 
 impl SqliteHubStore {
     pub fn open(path: &Path) -> Result<Self, StoreError> {
-        if let Some(parent) = path.parent() {
-            std::fs::create_dir_all(parent)
+        if let Some(parent) = path
+            .parent()
+            .filter(|parent| !parent.as_os_str().is_empty())
+        {
+            crate::private_files::private_dir_all(parent)
                 .map_err(|err| StoreError::new(format!("create db dir failed: {err}")))?;
         }
         let conn = Connection::open(path)
             .map_err(|err| StoreError::new(format!("open sqlite failed: {err}")))?;
+        // SQLite gives its -wal and -shm files the database file's mode.
+        crate::private_files::private_file(path)
+            .map_err(|err| StoreError::new(format!("restrict db file failed: {err}")))?;
         let store = Self { conn };
         store.init_schema()?;
         Ok(store)

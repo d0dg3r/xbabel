@@ -59,6 +59,15 @@ impl Transport for RecordingTab {
     }
 }
 
+/// A `Session` over the recording tab.
+pub(super) async fn recording_session() -> Session {
+    let (sender, _requests) = mpsc::unbounded_channel();
+    let tab = Arc::new(RecordingTab { requests: sender });
+    Session::with_transport(tab, SessionConfig::default())
+        .await
+        .expect("session")
+}
+
 /// A `Signaling` over the recording tab, and the page requests it sends.
 pub(super) async fn recording_signaling() -> (Signaling, mpsc::UnboundedReceiver<TabCommand>) {
     let (sender, requests) = mpsc::unbounded_channel();

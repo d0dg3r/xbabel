@@ -54,6 +54,9 @@ impl HubController {
             .flatten()
             .find(|(_, raw)| raw == message)
         {
+            if let Some(sentence) = self.slack_catalog_shown_message(message) {
+                return Some(sentence);
+            }
             let provider = self.status_error_provider(Some(account_id));
             return Some(self.status_error_sentence(StatusErrorKind::InboxFailed, &provider));
         }
@@ -75,7 +78,9 @@ impl HubController {
             return;
         }
         if let Some(raw) = &raw {
-            write_error_log_line(format!("xbabel-status-error {raw}"));
+            // Host only, never path, query or e-mail (audit B9).
+            let redacted = xbabel_core::diagnostics::redact_text(raw);
+            write_error_log_line(format!("xbabel-status-error {redacted}"));
         }
         self.status_error_origin.logged = raw;
     }

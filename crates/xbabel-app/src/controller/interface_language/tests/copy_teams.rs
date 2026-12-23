@@ -1,126 +1,9 @@
 use super::*;
 
 #[test]
-fn english_cdp_json_list_error_names_the_failure() {
-    let hub = english_hub();
-    assert_eq!(
-        hub.settings_cdp_json_list_failed("denied"),
-        "CDP /json/list JSON is invalid: denied"
-    );
-}
-
-#[test]
 fn english_cdp_error_object_names_the_failure() {
     let hub = english_hub();
     assert_eq!(hub.settings_cdp_error_object("denied"), "CDP error: denied");
-}
-
-#[test]
-fn english_cdp_http_read_error_names_the_failure() {
-    let hub = english_hub();
-    assert_eq!(
-        hub.settings_cdp_http_read_failed("denied"),
-        "Could not read the CDP HTTP response: denied"
-    );
-}
-
-#[test]
-fn english_cdp_http_headers_incomplete_names_the_failure() {
-    let hub = english_hub();
-    assert_eq!(
-        hub.settings_cdp_http_headers_incomplete(),
-        "CDP HTTP response is incomplete (header end is missing)"
-    );
-}
-
-#[test]
-fn english_cdp_http_body_error_names_the_failure() {
-    let hub = english_hub();
-    assert_eq!(
-        hub.settings_cdp_http_body_failed("denied"),
-        "Could not read the CDP HTTP body: denied"
-    );
-}
-
-#[test]
-fn english_cdp_http_request_error_names_the_failure() {
-    let hub = english_hub();
-    assert_eq!(
-        hub.settings_cdp_http_request_failed("denied"),
-        "CDP HTTP request failed: denied"
-    );
-}
-
-#[test]
-fn english_cdp_http_connect_error_names_the_failure() {
-    let hub = english_hub();
-    assert_eq!(
-        hub.settings_cdp_http_connect_failed("denied"),
-        "CDP HTTP connection failed: denied"
-    );
-}
-
-#[test]
-fn english_cdp_json_error_names_the_failure() {
-    let hub = english_hub();
-    assert_eq!(
-        hub.settings_cdp_json_failed("denied"),
-        "CDP JSON response is invalid: denied"
-    );
-}
-
-#[test]
-fn english_cdp_websocket_closed_names_the_failure() {
-    let hub = english_hub();
-    assert_eq!(
-        hub.settings_cdp_websocket_closed(),
-        "CDP WebSocket closed before a response"
-    );
-}
-
-#[test]
-fn english_cdp_websocket_connect_error_names_the_failure() {
-    let hub = english_hub();
-    assert_eq!(
-        hub.settings_cdp_websocket_connect_failed("denied"),
-        "CDP WebSocket connection failed: denied"
-    );
-}
-
-#[test]
-fn english_cdp_reply_read_error_names_the_failure() {
-    let hub = english_hub();
-    assert_eq!(
-        hub.settings_cdp_reply_read_failed("denied"),
-        "Could not read the CDP reply: denied"
-    );
-}
-
-#[test]
-fn english_cdp_command_error_names_the_failure() {
-    let hub = english_hub();
-    assert_eq!(
-        hub.settings_cdp_command_failed("denied"),
-        "Could not send the CDP command: denied"
-    );
-}
-
-#[test]
-fn english_cdp_port_read_error_names_the_failure() {
-    let hub = english_hub();
-    assert_eq!(
-        hub.settings_cdp_port_read_failed("denied"),
-        "Could not read the CDP port: denied"
-    );
-}
-
-#[test]
-fn english_cdp_port_bind_error_names_the_failure() {
-    let hub = english_hub();
-    assert_eq!(
-        hub.settings_cdp_port_bind_failed("denied"),
-        "Could not bind a free CDP port: denied"
-    );
 }
 
 #[test]
@@ -386,4 +269,33 @@ fn english_stage_notice_says_notice() {
         hub.visible_notice("Teams failed to start"),
         "Notice: Teams failed to start"
     );
+}
+
+#[test]
+fn english_devtools_pipe_errors_are_translated() {
+    let hub = english_hub();
+    for (german, english) in [
+        (
+            "DevTools-Pipe geschlossen",
+            "The browser's DevTools pipe is closed",
+        ),
+        (
+            "DevTools-Pipe nicht verbunden",
+            "The browser's DevTools pipe is not connected",
+        ),
+        (
+            "CDP-Ziel ist keine DevTools-Pipe",
+            "The CDP target is not on a DevTools pipe",
+        ),
+        (
+            "CDP Target.attachToTarget ohne sessionId",
+            "CDP Target.attachToTarget returned no session",
+        ),
+        (
+            "CDP Page.navigate: keine Antwort",
+            "CDP Page.navigate: no answer",
+        ),
+    ] {
+        assert_eq!(hub.settings_shown_message(german), english);
+    }
 }

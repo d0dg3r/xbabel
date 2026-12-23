@@ -26,8 +26,8 @@ fn a_one_to_one_call_shows_no_tile_for_a_nameless_bot_in_the_roster() {
     assert_eq!(roster.entries().len(), 3, "the engine keeps the bot");
 
     let events = map_call_update(CallUpdate::Roster(roster.entries()));
-    let [CallEvent::Media(surface)] = events.as_slice() else {
-        panic!("one media surface, got {events:?}");
+    let [CallEvent::Media(surface), CallEvent::Lobby(waiting)] = events.as_slice() else {
+        panic!("the media surface and the lobby, got {events:?}");
     };
     let names: Vec<&str> = surface
         .tiles
@@ -35,4 +35,5 @@ fn a_one_to_one_call_shows_no_tile_for_a_nameless_bot_in_the_roster() {
         .map(|tile| tile.participant.display_name.as_str())
         .collect();
     assert_eq!(names, ["Ana", "Bo"]);
+    assert!(waiting.is_empty(), "nobody waits: {waiting:?}");
 }

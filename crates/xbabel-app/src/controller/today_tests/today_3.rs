@@ -385,3 +385,35 @@ fn today_quick_links_labels_are_localized_without_eszett() {
     assert_eq!(hub.today_quick_links_save_label(), "Save");
     assert_eq!(hub.today_quick_links_remove_label(), "Remove link");
 }
+
+#[test]
+fn today_actions_follow_the_slot_for_the_time_they_are_given() {
+    use crate::surface::TodayAction::{CommitOrEnter, Other};
+    let store = SqliteHubStore::open_in_memory().expect("open store");
+    let mut hub = HubController::boot(HubConfig::default(), Box::new(store)).expect("boot");
+    let mut standup = timed_event("standup", "Standup", 10, 0);
+    standup.meeting_links = vec![super::join_link("https://meet.jit.si/standup")];
+    hub.cached_events.push(standup);
+    let at = |hour, minute, second| {
+        Local
+            .with_ymd_and_hms(2026, 6, 15, hour, minute, second)
+            .single()
+            .expect("now")
+    };
+
+    let during = at(10, 59, 59);
+    assert!(matches!(
+        hub.today_slot(during),
+        super::TodaySlot::Event { .. }
+    ));
+    assert_eq!(
+        crate::ui_calendar::today_actions_for(&hub, during),
+        vec![Other, Other, CommitOrEnter]
+    );
+    let after = at(11, 0, 1);
+    assert!(matches!(hub.today_slot(after), super::TodaySlot::Empty));
+    assert_eq!(
+        crate::ui_calendar::today_actions_for(&hub, after),
+        vec![Other, Other]
+    );
+}

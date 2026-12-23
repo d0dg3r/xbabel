@@ -39,15 +39,21 @@ fn steady_window(window: TeamsWindow) -> SteadyTeamsWindow {
 }
 
 /// A missing token needs the sign-in window. A refused refresh stays put, except an expired
-/// SPA refresh token (`AADSTS700084`): Microsoft requires a new sign-in from the page.
+/// SPA refresh token (`AADSTS700084`) or Teams web asking to sign in again (the Teams Engine's
+/// `TEAMS_ASKS_TO_SIGN_IN`): only a new sign-in from the page helps.
 pub(crate) fn teams_no_fresh_token_needs_sign_in(message: &str) -> bool {
     if !message.contains("no fresh token") {
         return false;
     }
-    if message.contains("AADSTS700084") {
+    if teams_page_must_sign_in_again(message) {
         return true;
     }
     !message.contains("invalid_grant") && !message.contains("interaction_required")
+}
+
+/// The page itself has to sign in again; the sign-in window stays up until a chat list works.
+fn teams_page_must_sign_in_again(message: &str) -> bool {
+    message.contains("AADSTS700084") || message.contains("Teams web asks to sign in again")
 }
 
 /// The Teams page is gone, so the sign-in window has to come back.
@@ -216,12 +222,12 @@ impl TokioLiveTeamsBridge {
         Self::with_connector(
             handle,
             sender,
-            std::sync::Arc::new(|spec, port| {
+            std::sync::Arc::new(|spec, devtools| {
                 Box::pin(
-                    xbabel_teams::library_sessions::TeamsLibrarySession::connect_cdp(
+                    xbabel_teams::library_sessions::TeamsLibrarySession::connect_pipe(
                         spec.account_id,
                         spec.kind,
-                        port,
+                        devtools,
                     ),
                 )
             }),
@@ -983,7 +989,7 @@ impl HubController {
         {
             return;
         }
-        if message.contains("AADSTS700084") {
+        if teams_page_must_sign_in_again(message) {
             self.teams_spa_reauth.insert(account_id.clone());
         }
         if teams_browser_gap_needs_sign_in(message)

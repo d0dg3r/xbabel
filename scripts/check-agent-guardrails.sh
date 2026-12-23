@@ -32,6 +32,8 @@ source "$ROOT/scripts/lib/dev-fixtures-off.sh"
 source "$ROOT/scripts/lib/email-guard.sh"
 # shellcheck source=scripts/lib/chat-blocking-calls.sh
 source "$ROOT/scripts/lib/chat-blocking-calls.sh"
+# shellcheck source=scripts/lib/public-readme.sh
+source "$ROOT/scripts/lib/public-readme.sh"
 
 # Eigenes Temp-Verzeichnis pro Lauf: parallele Läufe (zwei Worktrees) teilen keine Dateien.
 GUARD_TMP="$(mktemp -d "${TMPDIR:-/tmp}/xbabel-guard.XXXXXX")"
@@ -143,6 +145,52 @@ else
   fi
 fi
 
+echo "[guardrails] German Provider text in the Hub controller"
+# A ProviderError the Hub controller builds is shown as is; its text comes from the catalog
+# in the InterfaceLanguage (claims-match-code 03). Today's German lines are frozen.
+GERMAN_ALLOW="$ROOT/scripts/guard-allowlists/german-provider-errors.txt"
+if [[ ! -f "$GERMAN_ALLOW" ]]; then
+  echo "Missing $GERMAN_ALLOW" >&2
+  fail=1
+else
+  rg -n -U --pcre2 \
+    'ProviderError::new\(\s*"[^"]*([äöüÄÖÜß]|\b(Kein|Keine|nicht|für|fehlgeschlagen|Konto|unbekannt|Unbekannt)\b)' \
+    crates/xbabel-app/src/controller \
+    -g '!**/tests/**' -g '!**/*tests.rs' -g '!**/tests.rs' -g '!**/*_tests/**' \
+    | sed -E 's/^([^:]+):[0-9]+:/\1:/' \
+    | sort -u >"$GUARD_TMP"/german.txt 2>/dev/null || true
+  grep -v -e '^#' -e '^$' "$GERMAN_ALLOW" | sort -u >"$GUARD_TMP"/german-allow.txt
+  comm -13 "$GUARD_TMP"/german-allow.txt "$GUARD_TMP"/german.txt >"$GUARD_TMP"/german-new.txt || true
+  if [[ -s "$GUARD_TMP"/german-new.txt ]]; then
+    echo "New German ProviderError text in crates/xbabel-app/src/controller (take it from the catalog):" >&2
+    cat "$GUARD_TMP"/german-new.txt >&2
+    fail=1
+  fi
+fi
+
+echo "[guardrails] dropped write in the Hub controller and views"
+# A failed write must reach a DiagnosticEvent and a status line (hub-store-resilience).
+WRITES_ALLOW="$ROOT/scripts/guard-allowlists/dropped-writes.txt"
+if [[ ! -f "$WRITES_ALLOW" ]]; then
+  echo "Missing $WRITES_ALLOW" >&2
+  fail=1
+else
+  rg -n -U --pcre2 \
+    'let _ = (self\s*\.\s*store\b|(this|self)\.hub\s*\.\s*(set_[a-z_]+|persist_config|save_[a-z_]+|confirm_[a-z_]+|remove_[a-z_]+|store\b))' \
+    crates/xbabel-app/src/controller crates/xbabel-app/src/ui_*.rs crates/xbabel-app/src/ui_* \
+    crates/xbabel-app/src/main.rs \
+    -g '!**/tests/**' -g '!**/*tests.rs' -g '!**/tests.rs' \
+    | sed -E 's/^([^:]+):[0-9]+:/\1:/' \
+    | sort -u >"$GUARD_TMP"/writes.txt 2>/dev/null || true
+  grep -v -e '^#' -e '^$' "$WRITES_ALLOW" | sort -u >"$GUARD_TMP"/writes-allow.txt
+  comm -13 "$GUARD_TMP"/writes-allow.txt "$GUARD_TMP"/writes.txt >"$GUARD_TMP"/writes-new.txt || true
+  if [[ -s "$GUARD_TMP"/writes-new.txt ]]; then
+    echo "Dropped write result (use note_store_write in the controller, show_write in views):" >&2
+    cat "$GUARD_TMP"/writes-new.txt >&2
+    fail=1
+  fi
+fi
+
 echo "[guardrails] casual thread in specs and ADRs"
 # Glossary: Conversation / Channel. Protocol tokens and the frozen line list stay.
 DOCS_THREAD_ALLOW="$ROOT/scripts/guard-allowlists/docs-thread.txt"
@@ -222,6 +270,17 @@ teams_engine_clone_only_hits "$ROOT" >"$GUARD_TMP"/clone-only.txt
 if [[ -s "$GUARD_TMP"/clone-only.txt ]]; then
   echo "Living docs or Hub Cargo.toml still require a sibling Teams library checkout:" >&2
   cat "$GUARD_TMP"/clone-only.txt >&2
+  fail=1
+fi
+
+echo "[guardrails] no DevTools port in production code (docs/specs/cdp-pipe/spec.md)"
+# Chromium talks to the Hub over --remote-debugging-pipe only; a DevTools port would let any
+# local process drive the signed-in Teams page (audit B1).
+rg -n --glob 'crates/*/src/**/*.rs' -e '--remote-debugging-port' -e 'pick_free_port' crates \
+  >"$GUARD_TMP"/devtools-port.txt || true
+if [[ -s "$GUARD_TMP"/devtools-port.txt ]]; then
+  echo "A DevTools port in production code (use the DevTools pipe, xbabel_core::cdp_pipe):" >&2
+  cat "$GUARD_TMP"/devtools-port.txt >&2
   fail=1
 fi
 
@@ -354,6 +413,30 @@ else
       fi
     done <"$GUARD_TMP"/ceilings-now.txt
   fi
+fi
+
+echo "[guardrails] public README keeps the locked pitch, no brand ban, contribute, no Windows"
+if ! public_readme_violations "$ROOT"; then
+  fail=1
+fi
+
+echo "[guardrails] glossary Hub/Today/mail entries keep unshipped mail as planned"
+if ! public_readme_glossary_hub_mail "$ROOT"; then
+  fail=1
+fi
+if ! public_readme_glossary_today_mail "$ROOT"; then
+  fail=1
+fi
+if ! public_readme_glossary_mailsource_mail "$ROOT"; then
+  fail=1
+fi
+if ! public_readme_glossary_mailmessage_mail "$ROOT"; then
+  fail=1
+fi
+
+echo "[guardrails] relative links in README, CONTRIBUTING, and the code of conduct resolve"
+if ! public_readme_relative_links "$ROOT"; then
+  fail=1
 fi
 
 echo "[guardrails] docs/FEATURES.md covers every spec in docs/specs/README.md"

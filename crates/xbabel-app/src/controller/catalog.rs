@@ -447,14 +447,14 @@ impl HubController {
         }
     }
 
-    pub fn personal_call_wave2_unavailable(&self, name: &str) -> String {
+    pub fn personal_call_not_ready(&self, name: &str) -> String {
         match self.interface_language {
             InterfaceLanguage::German => format!(
-                "Personal-Anruf für {name} ist erst in Welle 2 verfügbar (teams.live.com noch nicht erfasst)"
+                "Teams Personal kann {name} noch nicht anrufen: die Teams-Personal-Session ist noch nicht bereit"
             ),
-            InterfaceLanguage::English => format!(
-                "Personal call for {name} is available in Wave 2 (teams.live.com not captured yet)"
-            ),
+            InterfaceLanguage::English => {
+                format!("Teams Personal cannot call {name} yet: its Session is not ready")
+            }
         }
     }
 

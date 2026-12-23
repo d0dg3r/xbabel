@@ -181,10 +181,10 @@ impl HubController {
             }
             OnboardingProviderKind::GoogleWorkspace => self.settings_start_google_oauth(),
             OnboardingProviderKind::Ics => self.settings_add_ics(),
+            OnboardingProviderKind::Slack => self.settings_connect_account(),
             OnboardingProviderKind::AppleIcloud
             | OnboardingProviderKind::Nextcloud
             | OnboardingProviderKind::CustomCaldav
-            | OnboardingProviderKind::Slack
             | OnboardingProviderKind::Matrix
             | OnboardingProviderKind::NextcloudTalk
             | OnboardingProviderKind::SipVoip
@@ -297,10 +297,15 @@ impl OnboardingProviderKind {
                 username: true,
                 secret: false,
             },
+            Self::Slack => OnboardingFieldFlags {
+                name: true,
+                url: true,
+                username: false,
+                secret: true,
+            },
             Self::AppleIcloud
             | Self::Nextcloud
             | Self::CustomCaldav
-            | Self::Slack
             | Self::Matrix
             | Self::NextcloudTalk
             | Self::SipVoip

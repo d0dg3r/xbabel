@@ -70,9 +70,16 @@ pub fn target_from_join_url(url: &str) -> Option<MeetingTarget> {
         .next()
         .filter(|thread| thread.starts_with("19:"))?
         .to_owned();
+    let message_id = after
+        .split('?')
+        .next()
+        .and_then(|path| path.split('/').nth(1))
+        .filter(|id| !id.is_empty() && *id != "0")
+        .map(str::to_owned);
     let context = context_of(after)?;
     Some(MeetingTarget {
         thread_id,
+        message_id,
         tenant_id: context["Tid"].as_str()?.to_owned(),
         organizer_id: context["Oid"].as_str()?.to_owned(),
         meeting_data: None,
@@ -89,6 +96,7 @@ pub fn target_from_coordinates(coordinates: &str) -> Option<MeetingTarget> {
     let thread_id = thread.replacen('_', ":", 1);
     thread_id.starts_with("19:").then(|| MeetingTarget {
         thread_id,
+        message_id: None,
         tenant_id: tenant_id.to_owned(),
         organizer_id: organizer_id.to_owned(),
         meeting_data: None,
@@ -194,6 +202,27 @@ mod tests {
             "allBreakoutRooms": [{"name": "Room 1", "isOpen": open, "meetingJoinUrl": ROOM_URL, "invitees": []}],
             "assignedBreakoutRooms": [{"name": "Room 1", "isOpen": open, "meetingJoinUrl": ROOM_URL, "invitees": [{"id": "8:orgid:me"}], "eTag": "1", "moveJitter": 3}],
         }}})
+    }
+
+    #[test]
+    fn a_meetup_join_url_with_a_message_id_yields_that_id() {
+        let url = "https://teams.microsoft.com/l/meetup-join/19%3ameeting_abc%40thread.v2/1760600081000?context=%7B%22Tid%22%3A%22tenant-1%22%2C%22Oid%22%3A%22org-1%22%7D";
+        let target = target_from_join_url(url).unwrap();
+        assert_eq!(target.message_id.as_deref(), Some("1760600081000"));
+    }
+
+    #[test]
+    fn a_meetup_join_url_without_a_message_id_yields_none() {
+        let url = "https://teams.microsoft.com/l/meetup-join/19%3ameeting_abc%40thread.v2?context=%7B%22Tid%22%3A%22tenant-1%22%2C%22Oid%22%3A%22org-1%22%7D";
+        let target = target_from_join_url(url).unwrap();
+        assert_eq!(target.message_id, None);
+    }
+
+    #[test]
+    fn a_meetup_join_url_with_message_id_zero_yields_none() {
+        let url = "https://teams.microsoft.com/l/meetup-join/19%3ameeting_abc%40thread.v2/0?context=%7B%22Tid%22%3A%22tenant-1%22%2C%22Oid%22%3A%22org-1%22%7D";
+        let target = target_from_join_url(url).unwrap();
+        assert_eq!(target.message_id, None);
     }
 
     #[test]

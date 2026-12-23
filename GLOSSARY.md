@@ -1,13 +1,13 @@
 # xbabel
 
-xbabel is a focused desktop communication and calendar hub that unites work and personal accounts for chat, telephony, video meetings, and scheduling without turning into a catch-all consumer messenger.
+xbabel is a focused desktop communication and calendar hub that unites work and personal accounts for chat, telephony, video meetings, and scheduling. It takes the useful daily slice of each original client and does not clone that client.
 
 ## Language
 
 ### Core Identity & Multi-Account Model
 
 **Hub**:
-The unified desktop application surface combining **CalendarSource** schedules, **Conversation** threads, native **Call** sessions, **MeetingStage** rooms, and **Person**-linked mail history.
+The unified desktop application surface combining **CalendarSource** schedules, **Conversation**s, native **Call** sessions, **MeetingStage** rooms, and **Person**-linked **MailMessage** history. A rudimentary mail list of **MailMessage**s is planned.
 _Avoid_: Super-app, universal messenger, workspace
 
 **Command Palette**:
@@ -15,7 +15,7 @@ The **Hub**'s one keyboard surface, opened with Ctrl+K from any section, for qui
 _Avoid_: globale Suche, omnibox, spotlight
 
 **Today**:
-The **Hub**'s landing section for the current local day, combining that day's **UnifiedEvent**s with the next joinable **UnifiedEvent** (or the active **Call** / **MeetingStage**), unread **Conversation**s, and **NewsItem**s from subscribed **NewsFeed**s.
+The **Hub**'s landing section for the current local day, combining that day's **UnifiedEvent**s with the next joinable **UnifiedEvent** (or the active **Call** / **MeetingStage**), unread **Conversation**s, and **NewsItem**s from subscribed **NewsFeed**s. A short unread-mail line is planned.
 _Avoid_: Alltag, dashboard, home, overview
 
 **Provider**:
@@ -63,6 +63,22 @@ _Avoid_: DraftProposal, draft, outbox
 **Call**:
 A **Hub**-owned real-time audio, video, and screen-share session: a 1:1, a call started from a group **Conversation**, a scheduled Teams meeting, or a telephony session (SIP/VoIP). A Teams Org meeting is a **Call**. A Teams Personal 1:1 is a **Call** once that **Account**'s calling path is live; a Personal group **Call** and a Personal scheduled meeting are not. A Jitsi meeting is a **Call** when the **Hub** joins it natively.
 _Avoid_: Web meeting, conference tab, MeetingStage
+
+**Hold**:
+A pause of a connected Teams Org 1:1 **Call**, placed by this **Account** or by the other side. A meeting is not on **Hold**, and SIP hold is a separate later telephony feature.
+_Avoid_: Park, Halten (as a SIP name), mute
+
+**Lobby**:
+The waiting room of a meeting, before a moderator admits a **Participant**. It covers people waiting to enter and this **Account** waiting to enter.
+_Avoid_: Waiting room (as a code name), MeetingStage lobby fallback
+
+**RecordingConsent**:
+A **Participant**'s agreement to a Teams cloud recording of a **Call**. It is distinct from **TranscriptConsent**.
+_Avoid_: TranscriptConsent, opt-in, recording permission (as a code name)
+
+**CallReport**:
+The audio summary of one **Call** after it ends: codec, bitrate, loss, and dropouts. It lives only in the current **Hub** session.
+_Avoid_: CallHealth, diagnostics dump, call history
 
 **Ringtone**:
 The one sound the **Hub** plays on the saved speaker, or on the system default when none is saved, while an incoming **Call** rings. It stays silent when the **Hub** notification sound is off or **QuietHours** apply.
@@ -123,11 +139,11 @@ A toggleable external contacts directory exposed by an **Account** (Microsoft Gr
 _Avoid_: Contact provider, directory feed, Rolodex
 
 **MailSource**:
-A mailbox exposed by an **Account** (Microsoft Graph mail, Gmail, or later IMAP) from which the **Hub** syncs **MailMessage**s for person-centric history — not a full email client surface.
+A mailbox exposed by an **Account** (Microsoft Graph mail, Gmail, or IMAP) from which the **Hub** syncs **MailMessage**s for **Person**-linked history. A rudimentary mail list and search are planned. Folders, labels, rules, and signatures stay on the original mail client.
 _Avoid_: Inbox, email account, mail provider (when meaning the syncable mailbox handle)
 
 **MailMessage**:
-A single email synced from a **MailSource**, linked to the **Person**(s) addressed on it, and shown from that **Person**'s sheet rather than from a global folder tree.
+A single email synced from a **MailSource**, linked to the **Person**(s) addressed on it, and shown on that **Person**'s sheet. The **Hub** has no folder tree for these messages. A rudimentary mail list is planned.
 _Avoid_: Email, mail item, thread (when meaning one message)
 
 ### Calendar & Scheduling
@@ -193,6 +209,10 @@ _Avoid_: Test call, Testanruf, sound test
 **HubBackup**:
 A named, passphrase-sealed copy of the **Hub** configuration, its secrets, and each Teams **Account**'s **Session** profile. Calendar, mail, chat, and **DraftProposal** history sit outside it. The live **Session** still keeps secrets in the OS keyring.
 _Avoid_: Settings export, plain config file, token dump, full data dump
+
+**StartNotice**:
+A notice the **Hub** shows once after start when it could not use its saved configuration or its cache as they were: it names what the **Hub** did instead and where the untouched file lies.
+_Avoid_: Error dialog, crash screen, recovery mode
 
 ### Diagnosis
 

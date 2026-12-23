@@ -23,6 +23,12 @@ impl HubController {
         if let Some(disabled) = xbabel_mail::google::GoogleApiDisabled::from_message(message) {
             return Some(self.settings_google_api_disabled(&disabled));
         }
+        if let Some(operation) = message.strip_prefix(xbabel_core::contracts::UNSUPPORTED_PREFIX) {
+            return Some(match self.interface_language {
+                InterfaceLanguage::German => format!("nicht unterstützt: {operation}"),
+                InterfaceLanguage::English => format!("not supported: {operation}"),
+            });
+        }
         if let Some(named) = message.strip_prefix("presence choice rejected:\n") {
             return Some(self.settings_presence_choice_rejected(named));
         }
@@ -687,6 +693,9 @@ impl HubController {
         if message == "Slack Session offline" {
             return Some(self.settings_slack_session_offline());
         }
+        if let Some(sentence) = self.slack_catalog_shown_message(message) {
+            return Some(sentence);
+        }
         if let Some(rest) = message.strip_prefix("slack oauth HTTP ")
             && let Some((status, body)) = rest.split_once(": ")
         {
@@ -871,47 +880,8 @@ impl HubController {
         if let Some(error) = message.strip_prefix("ollama chat: ") {
             return Some(self.settings_ollama_chat_failed(error));
         }
-        if let Some(error) = message.strip_prefix("CDP /json/list JSON ungültig: ") {
-            return Some(self.settings_cdp_json_list_failed(error));
-        }
         if let Some(error) = message.strip_prefix("CDP Fehler: ") {
             return Some(self.settings_cdp_error_object(error));
-        }
-        if let Some(error) = message.strip_prefix("CDP HTTP-Antwort lesen fehlgeschlagen: ") {
-            return Some(self.settings_cdp_http_read_failed(error));
-        }
-        if message == "CDP HTTP-Antwort unvollständig (Header-Ende fehlt)" {
-            return Some(self.settings_cdp_http_headers_incomplete());
-        }
-        if let Some(error) = message.strip_prefix("CDP HTTP-Body lesen fehlgeschlagen: ") {
-            return Some(self.settings_cdp_http_body_failed(error));
-        }
-        if let Some(error) = message.strip_prefix("CDP HTTP-Request fehlgeschlagen: ") {
-            return Some(self.settings_cdp_http_request_failed(error));
-        }
-        if let Some(error) = message.strip_prefix("CDP HTTP-Verbindung fehlgeschlagen: ") {
-            return Some(self.settings_cdp_http_connect_failed(error));
-        }
-        if let Some(error) = message.strip_prefix("CDP JSON-Antwort ungültig: ") {
-            return Some(self.settings_cdp_json_failed(error));
-        }
-        if message == "CDP WebSocket vor Antwort geschlossen" {
-            return Some(self.settings_cdp_websocket_closed());
-        }
-        if let Some(error) = message.strip_prefix("CDP WebSocket-Verbindung fehlgeschlagen: ") {
-            return Some(self.settings_cdp_websocket_connect_failed(error));
-        }
-        if let Some(error) = message.strip_prefix("CDP-Antwort lesen fehlgeschlagen: ") {
-            return Some(self.settings_cdp_reply_read_failed(error));
-        }
-        if let Some(error) = message.strip_prefix("CDP-Befehl senden fehlgeschlagen: ") {
-            return Some(self.settings_cdp_command_failed(error));
-        }
-        if let Some(error) = message.strip_prefix("CDP-Port lesen fehlgeschlagen: ") {
-            return Some(self.settings_cdp_port_read_failed(error));
-        }
-        if let Some(error) = message.strip_prefix("Freien CDP-Port binden fehlgeschlagen: ") {
-            return Some(self.settings_cdp_port_bind_failed(error));
         }
         if let Some(rest) = message.strip_prefix("Prozess '")
             && let Some((name, error)) = rest.split_once("' starten fehlgeschlagen: ")
@@ -928,6 +898,12 @@ impl HubController {
             && let Some((name, error)) = rest.split_once("' erstellen fehlgeschlagen: ")
         {
             return Some(self.settings_stage_profile_dir_failed(name, error));
+        }
+        if message == "Meeting-Links öffnen sich nur über https" {
+            return Some(self.settings_stage_link_not_https());
+        }
+        if message == "Nur ein Teams-Meeting öffnet sich in der Teams-Session" {
+            return Some(self.settings_stage_borrow_not_teams());
         }
         if message == "SIP-Anrufe öffnen sich noch nicht im Meeting-Fenster" {
             return Some(self.settings_stage_native_call_unsupported());
@@ -971,6 +947,24 @@ impl HubController {
         }
         if message == "Ereignis ohne Account" {
             return Some(self.settings_babelfish_event_account_missing());
+        }
+        if message == "DevTools-Pipe geschlossen" {
+            return Some(self.settings_devtools_pipe_closed());
+        }
+        if message == "DevTools-Pipe nicht verbunden" {
+            return Some(self.settings_devtools_pipe_missing());
+        }
+        if message == "CDP-Ziel ist keine DevTools-Pipe" {
+            return Some(self.settings_cdp_target_not_on_pipe());
+        }
+        if message == "CDP Target.attachToTarget ohne sessionId" {
+            return Some(self.settings_cdp_attach_without_session());
+        }
+        if let Some(method) = message
+            .strip_prefix("CDP ")
+            .and_then(|rest| rest.strip_suffix(": keine Antwort"))
+        {
+            return Some(self.settings_cdp_no_answer(method));
         }
         if message == "kein CDP page target gefunden" {
             return Some(self.settings_cdp_page_target_missing());

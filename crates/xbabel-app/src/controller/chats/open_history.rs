@@ -222,7 +222,8 @@ impl HubController {
             .find(|item| item.id == id && &item.account_id == account_id)
         {
             item.unread_count = 0;
-            let _ = self.store.upsert_conversation(item);
+            let written = self.store.upsert_conversation(item);
+            self.note_store_write("upsert_conversation", written);
         }
         if let Some(item) = self
             .cached_channels
@@ -230,7 +231,8 @@ impl HubController {
             .find(|item| item.id == id && &item.account_id == account_id)
         {
             item.unread_count = 0;
-            let _ = self.store.upsert_channel(item);
+            let written = self.store.upsert_channel(item);
+            self.note_store_write("upsert_channel", written);
         }
     }
 

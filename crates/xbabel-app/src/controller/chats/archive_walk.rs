@@ -257,7 +257,8 @@ impl HubController {
             self.selected_conversation_id = None;
         }
         for id in ids {
-            let _ = self.store.delete_conversation(account_id, id);
+            let written = self.store.delete_conversation(account_id, id);
+            self.note_store_write("delete_conversation", written);
         }
     }
 
@@ -345,9 +346,10 @@ impl HubController {
             self.note_failed_walk_page(account_id, walk.failed);
             return;
         }
-        let _ = self
+        let written = self
             .store
             .mark_conversation_archive_walk_finished(&account_id);
+        self.note_store_write("mark_conversation_archive_walk_finished", written);
         self.archive_recheck_due
             .insert(account_id.clone(), self.list_ticks + ARCHIVE_RECHECK_TICKS);
         self.older_pages_complete.insert(account_id);
@@ -441,7 +443,8 @@ impl HubController {
             {
                 continue;
             }
-            let _ = self.store.upsert_conversation(&chat);
+            let written = self.store.upsert_conversation(&chat);
+            self.note_store_write("upsert_conversation", written);
             self.cached_conversations.push(chat);
         }
     }

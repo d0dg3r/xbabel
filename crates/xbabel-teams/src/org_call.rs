@@ -1,17 +1,16 @@
 //! Org Call from Conversation via the library CallProvider (fake calling transport in tests).
-
 use std::cell::RefCell;
 use std::future::Future;
 use std::pin::Pin;
 use std::rc::Rc;
-
 use tokio::sync::mpsc;
 use xbabel_core::{
-    AccountId, AudioDevice, CallCommand, CallEndKind, CallEvent, CallHealth, CallHealthLimitation,
-    CallMediaSurface, CallProgress, CallProvider, CallRenegotiationKind, CallScreenShare,
-    CallStartMedia, CallState, CallTarget, CallTile, CameraDevice, DeviceChoice, DeviceLists,
-    IncomingCallOffer, MicSettings, NetworkLevel, NoiseSuppression, Participant, ProviderError,
-    ShareKind, SharePicker, ShareSource, VideoKey, VideoPicture,
+    AccountId, AudioDevice, CallAudioSample, CallCommand, CallEndKind, CallEvent, CallHealth,
+    CallHealthLimitation, CallHoldState, CallMediaSurface, CallProgress, CallProvider,
+    CallRenegotiationKind, CallScreenShare, CallStartMedia, CallState, CallTarget, CallTile,
+    CameraDevice, DeviceChoice, DeviceLists, IncomingCallOffer, MicSettings, NetworkLevel,
+    NoiseSuppression, Participant, ProviderError, ShareKind, SharePicker, ShareSource, VideoKey,
+    VideoPicture,
 };
 
 /// Thin calling seam so Hub tests never open a browser or real media.
@@ -61,6 +60,18 @@ pub trait OrgCallTransport {
     fn set_share_sound(&mut self, _enabled: bool) -> Result<(), ProviderError> {
         Err(ProviderError::unsupported("set_share_sound"))
     }
+    /// Let one **Participant** (`Some(id)`) or everyone (`None`) in from the lobby.
+    fn admit(&mut self, _participant_id: Option<&str>) -> Result<(), ProviderError> {
+        Err(ProviderError::unsupported("admit"))
+    }
+    /// Put the connected 1:1 **Call** on **Hold** (`true`) or resume it (`false`).
+    fn hold(&mut self, _on: bool) -> Result<(), ProviderError> {
+        Err(ProviderError::unsupported("hold"))
+    }
+    /// Give **RecordingConsent** for the Teams cloud recording of the live meeting.
+    fn consent_to_recording(&mut self) -> Result<(), ProviderError> {
+        Err(ProviderError::unsupported("consent_to_recording"))
+    }
 }
 
 /// Placeholder until a live `calling` transport is wired; Hub shows the error (no page bridge).
@@ -105,264 +116,9 @@ impl OrgCallTransport for UnconnectedOrgCallTransport {
     }
 }
 
-/// Records Org Call signalling for provider tests.
-#[derive(Debug, Clone)]
-pub struct FakeOrgCallTransport {
-    log: Rc<RefCell<Vec<String>>>,
-    fail_with: Option<String>,
-}
-
-impl FakeOrgCallTransport {
-    pub fn recording(log: Rc<RefCell<Vec<String>>>) -> Self {
-        Self {
-            log,
-            fail_with: None,
-        }
-    }
-
-    /// Every signalling call fails with the given Hub-visible message (no page-bridge fallback).
-    pub fn failing(message: impl Into<String>) -> Self {
-        Self {
-            log: Rc::new(RefCell::new(Vec::new())),
-            fail_with: Some(message.into()),
-        }
-    }
-}
-
-impl OrgCallTransport for FakeOrgCallTransport {
-    fn place(&mut self, conversation_id: &str) -> Result<(), ProviderError> {
-        if let Some(message) = &self.fail_with {
-            return Err(ProviderError::new(message.clone()));
-        }
-        self.log
-            .borrow_mut()
-            .push(format!("place:{conversation_id}"));
-        Ok(())
-    }
-
-    fn join_meeting(&mut self, meeting_url: &str) -> Result<(), ProviderError> {
-        if let Some(message) = &self.fail_with {
-            return Err(ProviderError::new(message.clone()));
-        }
-        self.log.borrow_mut().push(format!("join:{meeting_url}"));
-        Ok(())
-    }
-
-    fn answer(&mut self) -> Result<(), ProviderError> {
-        if let Some(message) = &self.fail_with {
-            return Err(ProviderError::new(message.clone()));
-        }
-        self.log.borrow_mut().push("answer".into());
-        Ok(())
-    }
-
-    fn reject(&mut self) -> Result<(), ProviderError> {
-        if let Some(message) = &self.fail_with {
-            return Err(ProviderError::new(message.clone()));
-        }
-        self.log.borrow_mut().push("reject".into());
-        Ok(())
-    }
-
-    fn hangup(&mut self) -> Result<(), ProviderError> {
-        if let Some(message) = &self.fail_with {
-            return Err(ProviderError::new(message.clone()));
-        }
-        self.log.borrow_mut().push("hangup".into());
-        Ok(())
-    }
-
-    fn set_muted(&mut self, muted: bool) -> Result<(), ProviderError> {
-        if let Some(message) = &self.fail_with {
-            return Err(ProviderError::new(message.clone()));
-        }
-        self.log.borrow_mut().push(format!("mute:{muted}"));
-        Ok(())
-    }
-
-    fn set_mic_settings(&mut self, settings: &MicSettings) -> Result<(), ProviderError> {
-        if let Some(message) = &self.fail_with {
-            return Err(ProviderError::new(message.clone()));
-        }
-        let noise = match settings.noise_suppression {
-            NoiseSuppression::Auto => "auto",
-            NoiseSuppression::Low => "low",
-            NoiseSuppression::Off => "off",
-        };
-        self.log
-            .borrow_mut()
-            .push(format!("set_mic_settings:{noise}:{}", settings.music_mode));
-        Ok(())
-    }
-
-    fn select_input(&mut self, choice: &DeviceChoice) -> Result<(), ProviderError> {
-        if let Some(message) = &self.fail_with {
-            return Err(ProviderError::new(message.clone()));
-        }
-        let label = match choice {
-            DeviceChoice::SystemDefault => "default",
-            DeviceChoice::Device(key) => key.as_str(),
-        };
-        self.log.borrow_mut().push(format!("select_input:{label}"));
-        Ok(())
-    }
-
-    fn select_output(&mut self, choice: &DeviceChoice) -> Result<(), ProviderError> {
-        if let Some(message) = &self.fail_with {
-            return Err(ProviderError::new(message.clone()));
-        }
-        let label = match choice {
-            DeviceChoice::SystemDefault => "default",
-            DeviceChoice::Device(key) => key.as_str(),
-        };
-        self.log.borrow_mut().push(format!("select_output:{label}"));
-        Ok(())
-    }
-
-    fn refresh_devices(&mut self) -> Result<DeviceLists, ProviderError> {
-        if let Some(message) = &self.fail_with {
-            return Err(ProviderError::new(message.clone()));
-        }
-        self.log.borrow_mut().push("refresh_devices".into());
-        Ok(DeviceLists::default())
-    }
-
-    fn set_camera(&mut self, enabled: bool) -> Result<(), ProviderError> {
-        if let Some(message) = &self.fail_with {
-            return Err(ProviderError::new(message.clone()));
-        }
-        self.log.borrow_mut().push(format!("camera:{enabled}"));
-        Ok(())
-    }
-
-    fn select_camera(&mut self, choice: &DeviceChoice) -> Result<(), ProviderError> {
-        if let Some(message) = &self.fail_with {
-            return Err(ProviderError::new(message.clone()));
-        }
-        let label = match choice {
-            DeviceChoice::SystemDefault => "default",
-            DeviceChoice::Device(key) => key.as_str(),
-        };
-        self.log.borrow_mut().push(format!("select_camera:{label}"));
-        Ok(())
-    }
-
-    fn list_cameras(&mut self) -> Result<Vec<CameraDevice>, ProviderError> {
-        if let Some(message) = &self.fail_with {
-            return Err(ProviderError::new(message.clone()));
-        }
-        self.log.borrow_mut().push("list_cameras".into());
-        Ok(Vec::new())
-    }
-
-    fn list_share_sources(&mut self) -> Result<Vec<ShareSource>, ProviderError> {
-        if let Some(message) = &self.fail_with {
-            return Err(ProviderError::new(message.clone()));
-        }
-        self.log.borrow_mut().push("list_share_sources".into());
-        Ok(Vec::new())
-    }
-
-    fn start_portal_share(&mut self, kind: ShareKind) -> Result<(), ProviderError> {
-        if let Some(message) = &self.fail_with {
-            return Err(ProviderError::new(message.clone()));
-        }
-        let tag = match kind {
-            ShareKind::Screen => "screen",
-            ShareKind::Window => "window",
-        };
-        self.log
-            .borrow_mut()
-            .push(format!("start_portal_share:{tag}"));
-        Ok(())
-    }
-
-    fn start_share(&mut self, source: &ShareSource) -> Result<(), ProviderError> {
-        if let Some(message) = &self.fail_with {
-            return Err(ProviderError::new(message.clone()));
-        }
-        self.log
-            .borrow_mut()
-            .push(format!("start_share:{}:{}", source.id, source.title));
-        Ok(())
-    }
-
-    fn stop_share(&mut self) -> Result<(), ProviderError> {
-        if let Some(message) = &self.fail_with {
-            return Err(ProviderError::new(message.clone()));
-        }
-        self.log.borrow_mut().push("stop_share".into());
-        Ok(())
-    }
-
-    fn set_share_sound(&mut self, enabled: bool) -> Result<(), ProviderError> {
-        if let Some(message) = &self.fail_with {
-            return Err(ProviderError::new(message.clone()));
-        }
-        self.log
-            .borrow_mut()
-            .push(format!("set_share_sound:{enabled}"));
-        Ok(())
-    }
-}
-
 /// Format a directory user id or MRI into a canonical Teams `8:orgid:<id>` MRI.
 pub fn org_callee_mri(id_or_mri: &str) -> String {
     chatsvc::members::user_mri(id_or_mri)
-}
-
-/// Map a framework-free `CallTarget` into `calling::CallSpec`.
-pub fn to_calling_spec(target: &CallTarget) -> Result<calling::CallSpec, ProviderError> {
-    match target {
-        CallTarget::People {
-            conversation_id,
-            callees,
-        } => Ok(calling::CallSpec::People {
-            callees: callees
-                .iter()
-                .map(|callee| calling::Callee {
-                    mri: org_callee_mri(&callee.id),
-                    display_name: callee.display_name.clone(),
-                })
-                .collect(),
-            thread_id: conversation_id.clone(),
-        }),
-        CallTarget::Meeting {
-            url,
-            conversation_id,
-            tenant_id,
-            organizer_id,
-            meeting_data_json,
-        } => {
-            let parsed = calling::breakout::target_from_join_url(url);
-            let meeting_data = meeting_data_json
-                .as_deref()
-                .and_then(|raw| serde_json::from_str::<serde_json::Value>(raw).ok())
-                .or_else(|| {
-                    parsed
-                        .as_ref()
-                        .and_then(|target| target.meeting_data.clone())
-                });
-            let thread_id = conversation_id
-                .clone()
-                .or_else(|| parsed.as_ref().map(|target| target.thread_id.clone()))
-                .ok_or_else(|| ProviderError::new("Meeting-Link enthält keine Conversation-ID"))?;
-            let tenant_id = tenant_id
-                .clone()
-                .or_else(|| parsed.as_ref().map(|target| target.tenant_id.clone()))
-                .ok_or_else(|| ProviderError::new("Meeting-Link enthält keine Tenant-ID"))?;
-            let organizer_id = organizer_id
-                .clone()
-                .or_else(|| parsed.as_ref().map(|target| target.organizer_id.clone()))
-                .ok_or_else(|| ProviderError::new("Meeting-Link enthält keine Organizer-ID"))?;
-            Ok(calling::CallSpec::Meeting(calling::MeetingTarget {
-                thread_id,
-                tenant_id,
-                organizer_id,
-                meeting_data,
-            }))
-        }
-    }
 }
 
 /// Map `calling::AcceptMode` from framework-free `CallStartMedia`.
@@ -373,25 +129,21 @@ pub fn to_accept_mode(media: CallStartMedia) -> calling::AcceptMode {
     }
 }
 
-/// Map `calling::EndKind` into framework-free `CallEndKind`.
-pub fn map_end_kind(kind: calling::EndKind) -> CallEndKind {
-    match kind {
-        calling::EndKind::Normal => CallEndKind::Normal,
-        calling::EndKind::Cancelled => CallEndKind::Cancelled,
-        calling::EndKind::Declined => CallEndKind::Declined,
-        calling::EndKind::NoAnswer => CallEndKind::NoAnswer,
-        calling::EndKind::Unavailable => CallEndKind::Unavailable,
-        calling::EndKind::AnsweredElsewhere => CallEndKind::AnsweredElsewhere,
-        calling::EndKind::Forwarded => CallEndKind::Forwarded,
-        calling::EndKind::MediaError => CallEndKind::MediaError,
-        calling::EndKind::RoomClosed => CallEndKind::RoomClosed,
-        calling::EndKind::Removed => CallEndKind::Removed,
-        calling::EndKind::Other => CallEndKind::Other,
-    }
-}
+pub(super) mod call_end;
+mod calling_command;
+mod calling_spec;
+mod devices;
+mod engine_event;
+mod fake_transport;
+pub(super) mod roster_tiles;
+mod start_error;
 
-mod call_end;
-mod roster_tiles;
+pub use call_end::map_end_kind;
+pub use calling_command::to_calling_command;
+pub use calling_spec::to_calling_spec;
+pub use devices::*;
+pub use fake_transport::FakeOrgCallTransport;
+pub use start_error::org_call_start_error;
 
 /// Map `calling::CallState` into framework-free `CallState`.
 pub fn map_call_state(state: calling::CallState) -> Option<CallState> {
@@ -405,32 +157,7 @@ pub fn map_call_state(state: calling::CallState) -> Option<CallState> {
     }
 }
 
-/// Map `calling::EngineEvent` into framework-free `CallEvent`.
-pub fn map_engine_event(event: calling::EngineEvent) -> CallEvent {
-    match event {
-        calling::EngineEvent::Incoming(ring) => CallEvent::IncomingRing(IncomingCallOffer {
-            ring_id: ring.ring_id,
-            caller: Participant {
-                id: ring.caller.mri,
-                display_name: ring.caller.display_name,
-                email: None,
-            },
-            conversation_id: ring.thread_id,
-            video: ring.video,
-            is_group: ring.is_group,
-            subject: ring.subject,
-        }),
-        calling::EngineEvent::RingEnded {
-            ring_id,
-            kind,
-            answered_by,
-        } => CallEvent::RingEnded {
-            ring_id,
-            kind: map_end_kind(kind),
-            answered_by,
-        },
-    }
-}
+pub use engine_event::{hub_call_event, map_call_update, map_engine_event};
 
 /// Map `calling::VideoKey` into framework-free `VideoKey`.
 pub fn map_video_key(key: calling::VideoKey) -> VideoKey {
@@ -456,73 +183,6 @@ pub fn map_camera_device(device: calling::CameraDevice) -> CameraDevice {
     CameraDevice {
         key: device.key,
         name: device.name,
-    }
-}
-
-/// Map framework-free `NoiseSuppression` into `calling::NoiseSuppression`.
-pub fn to_calling_noise_suppression(mode: NoiseSuppression) -> calling::NoiseSuppression {
-    match mode {
-        NoiseSuppression::Auto => calling::NoiseSuppression::Auto,
-        NoiseSuppression::Low => calling::NoiseSuppression::Low,
-        NoiseSuppression::Off => calling::NoiseSuppression::Off,
-    }
-}
-
-/// Map `calling::NoiseSuppression` into framework-free `NoiseSuppression`.
-pub fn map_noise_suppression(mode: calling::NoiseSuppression) -> NoiseSuppression {
-    match mode {
-        calling::NoiseSuppression::Auto => NoiseSuppression::Auto,
-        calling::NoiseSuppression::Low => NoiseSuppression::Low,
-        calling::NoiseSuppression::Off => NoiseSuppression::Off,
-    }
-}
-
-/// Map framework-free `MicSettings` into `calling::MicSettings`.
-pub fn to_calling_mic_settings(settings: MicSettings) -> calling::MicSettings {
-    calling::MicSettings {
-        noise_suppression: to_calling_noise_suppression(settings.noise_suppression),
-        music_mode: settings.music_mode,
-    }
-}
-
-/// Map `calling::MicSettings` into framework-free `MicSettings`.
-pub fn map_mic_settings(settings: calling::MicSettings) -> MicSettings {
-    MicSettings {
-        noise_suppression: map_noise_suppression(settings.noise_suppression),
-        music_mode: settings.music_mode,
-    }
-}
-
-/// Map framework-free `DeviceChoice` into `calling::DeviceChoice`.
-pub fn to_calling_device_choice(choice: &DeviceChoice) -> calling::DeviceChoice {
-    match choice {
-        DeviceChoice::SystemDefault => calling::DeviceChoice::SystemDefault,
-        DeviceChoice::Device(key) => calling::DeviceChoice::Device(key.clone()),
-    }
-}
-
-/// Map `calling::DeviceChoice` into framework-free `DeviceChoice`.
-pub fn map_device_choice(choice: calling::DeviceChoice) -> DeviceChoice {
-    match choice {
-        calling::DeviceChoice::SystemDefault => DeviceChoice::SystemDefault,
-        calling::DeviceChoice::Device(key) => DeviceChoice::Device(key),
-    }
-}
-
-/// Map `calling::AudioDevice` into framework-free `AudioDevice`.
-pub fn map_audio_device(device: calling::AudioDevice) -> AudioDevice {
-    AudioDevice {
-        index: device.index,
-        key: device.key(),
-        name: device.name,
-    }
-}
-
-/// Map `calling::DeviceLists` into framework-free `DeviceLists`.
-pub fn map_device_lists(lists: calling::DeviceLists) -> DeviceLists {
-    DeviceLists {
-        inputs: lists.inputs.into_iter().map(map_audio_device).collect(),
-        outputs: lists.outputs.into_iter().map(map_audio_device).collect(),
     }
 }
 
@@ -601,125 +261,6 @@ pub fn to_calling_share_source(source: &ShareSource) -> calling::ShareSource {
         id: source.id,
         kind: to_calling_share_kind(source.kind),
         title: source.title.clone(),
-    }
-}
-
-/// Map `calling::CallUpdate` into zero or more framework-free `CallEvent`s.
-pub fn map_call_update(update: calling::CallUpdate) -> Vec<CallEvent> {
-    match update {
-        calling::CallUpdate::Progress(calling::Progress::Calling) => {
-            vec![CallEvent::Progress(CallProgress::Calling)]
-        }
-        calling::CallUpdate::Progress(calling::Progress::Ringing) => {
-            vec![CallEvent::Progress(CallProgress::Ringing)]
-        }
-        calling::CallUpdate::State(state) => {
-            let mut out = call_end::end_events(&state);
-            if let Some(mapped) = map_call_state(state) {
-                out.push(CallEvent::State(mapped));
-            }
-            out
-        }
-        calling::CallUpdate::Muted(muted) => vec![CallEvent::Muted(muted)],
-        calling::CallUpdate::Devices(lists) => vec![CallEvent::Devices(map_device_lists(lists))],
-        calling::CallUpdate::Selected { input, output } => {
-            vec![CallEvent::SelectedAudioDevices {
-                input: map_device_choice(input),
-                output: map_device_choice(output),
-            }]
-        }
-        calling::CallUpdate::Health(health) => vec![CallEvent::Health(map_call_health(&health))],
-        calling::CallUpdate::Camera(active) => vec![
-            CallEvent::Camera(active),
-            CallEvent::Renegotiating {
-                kind: CallRenegotiationKind::Camera,
-                active,
-            },
-        ],
-        calling::CallUpdate::Cameras(devices) => {
-            vec![CallEvent::Cameras(
-                devices.into_iter().map(map_camera_device).collect(),
-            )]
-        }
-        calling::CallUpdate::VideoStopped(key) => {
-            vec![CallEvent::VideoStopped(map_video_key(key))]
-        }
-        calling::CallUpdate::SharePicker(picker) => {
-            vec![CallEvent::SharePicker(map_share_picker(picker))]
-        }
-        calling::CallUpdate::ShareSources(sources) => {
-            vec![CallEvent::ShareSources(
-                sources.into_iter().map(map_share_source).collect(),
-            )]
-        }
-        calling::CallUpdate::ScreenShare(peer) => vec![
-            CallEvent::ScreenShare(peer.clone()),
-            CallEvent::Renegotiating {
-                kind: CallRenegotiationKind::ScreenShare,
-                active: peer.is_some(),
-            },
-        ],
-        calling::CallUpdate::LocalShare(source) => {
-            let label = source.as_ref().map(|s| s.label());
-            vec![
-                CallEvent::LocalShare(label.clone()),
-                CallEvent::Renegotiating {
-                    kind: CallRenegotiationKind::ScreenShare,
-                    active: label.is_some(),
-                },
-            ]
-        }
-        calling::CallUpdate::Roster(entries) => {
-            vec![CallEvent::Media(roster_tiles::media_surface(&entries))]
-        }
-        calling::CallUpdate::Notice(notice) => vec![CallEvent::Notice(notice)],
-        _ => Vec::new(),
-    }
-}
-
-/// Map an in-call `xbabel_core::CallCommand` into `calling::CallCommand`.
-pub fn to_calling_command(command: &CallCommand) -> Option<calling::CallCommand> {
-    match command {
-        CallCommand::SetMuted(true) => Some(calling::CallCommand::Mute(calling::MuteCommand::Mute)),
-        CallCommand::SetMuted(false) => {
-            Some(calling::CallCommand::Mute(calling::MuteCommand::Unmute))
-        }
-        CallCommand::ToggleMute => Some(calling::CallCommand::Mute(calling::MuteCommand::Toggle)),
-        CallCommand::SetMicSettings(settings) => Some(calling::CallCommand::SetMicSettings(
-            to_calling_mic_settings(*settings),
-        )),
-        CallCommand::SelectInput(choice) => Some(calling::CallCommand::SelectInput(
-            to_calling_device_choice(choice),
-        )),
-        CallCommand::SelectOutput(choice) => Some(calling::CallCommand::SelectOutput(
-            to_calling_device_choice(choice),
-        )),
-        CallCommand::RefreshDevices => Some(calling::CallCommand::RefreshDevices),
-        CallCommand::SetCamera(on) => Some(calling::CallCommand::SetCamera(*on)),
-        CallCommand::SelectCamera(choice) => Some(calling::CallCommand::SelectCamera(
-            to_calling_device_choice(choice),
-        )),
-        CallCommand::StartPortalShare(kind) => Some(calling::CallCommand::StartPortalShare(
-            to_calling_share_kind(*kind),
-        )),
-        CallCommand::StartShare(source) => Some(calling::CallCommand::StartShare(
-            to_calling_share_source(source),
-        )),
-        CallCommand::StopShare => Some(calling::CallCommand::StopShare),
-        CallCommand::SetShareSound(enabled) => {
-            if cfg!(target_os = "linux") && *enabled {
-                None
-            } else {
-                Some(calling::CallCommand::SetShareSound(*enabled))
-            }
-        }
-        CallCommand::Hangup => Some(calling::CallCommand::Hangup),
-        CallCommand::EndMeeting => Some(calling::CallCommand::EndMeeting),
-        CallCommand::Dial { .. }
-        | CallCommand::Answer { .. }
-        | CallCommand::Decline { .. }
-        | CallCommand::ListCameras
-        | CallCommand::RefreshShareSources => None,
     }
 }
 
@@ -825,7 +366,9 @@ pub fn spawn_org_call_bridge<E: OrgCallEnginePort>(
         loop {
             tokio::select! {
                 Some(engine_ev) = engine_events.recv() => {
-                    let _ = event_tx.send(map_engine_event(engine_ev));
+                    if let Some(event) = hub_call_event(engine_ev) {
+                        let _ = event_tx.send(event);
+                    }
                 }
                 Some(update) = async {
                     match active_call.as_mut() {
@@ -953,6 +496,11 @@ pub fn spawn_org_call_bridge<E: OrgCallEnginePort>(
                                 && let Some(handle) = active_call.as_ref()
                             {
                                 let _ = handle.commands.send(calling_cmd);
+                            } else if active_call.is_none()
+                                && matches!(other, CallCommand::Hangup | CallCommand::EndMeeting)
+                            {
+                                // Nothing to end on the wire: the Call is over all the same.
+                                let _ = event_tx.send(CallEvent::State(CallState::Ended));
                             }
                         }
                     }
@@ -972,7 +520,7 @@ pub async fn start_live_org_call_bridge(
     let (engine, engine_events) =
         calling::CallEngine::start(session, poll_session, calling::EngineConfig::default())
             .await
-            .map_err(|err| ProviderError::new(err.to_string()))?;
+            .map_err(org_call_start_error)?;
     Ok(spawn_org_call_bridge(engine, engine_events, event_tx))
 }
 
@@ -989,6 +537,14 @@ pub struct TeamsOrgLiveCallProvider {
 }
 
 impl TeamsOrgLiveCallProvider {
+    /// The **Call** is over here, whatever the engine still has to do.
+    fn end_locally(&mut self) {
+        self.state = Some(CallState::Ended);
+        self.muted = false;
+        self.camera = false;
+        self.media = None;
+    }
+
     pub fn new(
         account_id: AccountId,
         commands: mpsc::UnboundedSender<CallCommand>,
@@ -1098,6 +654,7 @@ impl CallProvider for TeamsOrgLiveCallProvider {
                 tenant_id: None,
                 organizer_id: None,
                 meeting_data_json: None,
+                message_id: None,
             },
             media: CallStartMedia::Audio,
         })?;
@@ -1136,10 +693,7 @@ impl CallProvider for TeamsOrgLiveCallProvider {
 
     fn hangup(&mut self) -> Result<(), ProviderError> {
         self.send_command(CallCommand::Hangup)?;
-        self.state = Some(CallState::Ended);
-        self.muted = false;
-        self.camera = false;
-        self.media = None;
+        self.end_locally();
         Ok(())
     }
 
@@ -1209,8 +763,17 @@ impl CallProvider for TeamsOrgLiveCallProvider {
             | CallCommand::RefreshShareSources
             | CallCommand::StartPortalShare(_)
             | CallCommand::StartShare(_)
-            | CallCommand::StopShare => self.send_command(command),
-            CallCommand::Hangup | CallCommand::EndMeeting => self.hangup(),
+            | CallCommand::StopShare
+            | CallCommand::Admit { .. }
+            | CallCommand::AdmitAll
+            | CallCommand::Hold(_)
+            | CallCommand::RecordingConsent => self.send_command(command),
+            CallCommand::Hangup => self.hangup(),
+            CallCommand::EndMeeting => {
+                self.send_command(command)?;
+                self.end_locally();
+                Ok(())
+            }
         }
     }
 
@@ -1557,6 +1120,10 @@ impl<T: OrgCallTransport> CallProvider for TeamsOrgLibraryCall<T> {
                 Ok(())
             }
             CallCommand::Hangup | CallCommand::EndMeeting => self.hangup(),
+            CallCommand::Admit { participant_id } => self.transport.admit(Some(&participant_id)),
+            CallCommand::AdmitAll => self.transport.admit(None),
+            CallCommand::Hold(on) => self.transport.hold(on),
+            CallCommand::RecordingConsent => self.transport.consent_to_recording(),
         }
     }
 

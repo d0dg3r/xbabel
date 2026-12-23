@@ -59,6 +59,7 @@ impl MediaSession {
         muted: bool,
         events: mpsc::UnboundedSender<MediaEvent>,
     ) -> Result<(MediaSession, String), String> {
+        // Already built: the meeting opens the device port off the Tokio worker first.
         let factory = shared_factory();
         let mut remote = RemoteSdp::from_offer(offer);
         let offer_sdp = SessionDescription::parse(&remote.render(), SdpType::Offer)

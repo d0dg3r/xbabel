@@ -42,11 +42,21 @@ impl CardDavDirectory for FakeCardDavDirectory {
 }
 
 /// Live CardDAV directory over HTTP Basic + `addressbook-query` REPORT.
-#[derive(Debug, Clone)]
+#[derive(Clone)]
 pub struct LiveCardDavDirectory {
     pub url: String,
     pub username: String,
     pub password: String,
+}
+
+/// Leaves the secret out (audit B10).
+impl std::fmt::Debug for LiveCardDavDirectory {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("LiveCardDavDirectory")
+            .field("url", &self.url)
+            .field("username", &self.username)
+            .finish_non_exhaustive()
+    }
 }
 
 impl LiveCardDavDirectory {
@@ -85,6 +95,7 @@ impl CardDavDirectory for LiveCardDavDirectory {
   </d:prop>
 </card:addressbook-query>"#;
 
+        authorize(self, &self.url)?;
         let resp = client
             .request(Method::from_bytes(b"REPORT").expect("REPORT"), &self.url)
             .basic_auth(&self.username, Some(&self.password))
@@ -300,6 +311,22 @@ fn render_vcard(write: &AddressBookWrite) -> String {
     body
 }
 
+/// Basic auth goes only over https or to this machine, and an entry `href` the server names
+/// may not take it to a foreign host (audit B4). Redirects drop the credentials on a host
+/// or scheme change in `reqwest` itself.
+fn authorize(directory: &LiveCardDavDirectory, url: &str) -> Result<(), String> {
+    use xbabel_core::web_credentials::{
+        OTHER_ORIGIN_REFUSED, PLAIN_HTTP_REFUSED, may_carry_credentials, may_follow,
+    };
+    if !may_carry_credentials(url) {
+        return Err(PLAIN_HTTP_REFUSED.to_string());
+    }
+    if url != directory.url && !may_follow(&directory.url, url) {
+        return Err(OTHER_ORIGIN_REFUSED.to_string());
+    }
+    Ok(())
+}
+
 fn carddav_http_client() -> Result<Client, String> {
     Client::builder()
         .timeout(Duration::from_secs(30))
@@ -309,6 +336,7 @@ fn carddav_http_client() -> Result<Client, String> {
 }
 
 fn put_vcard(directory: &LiveCardDavDirectory, url: &str, body: &str) -> Result<(), String> {
+    authorize(directory, url)?;
     let response = carddav_http_client()?
         .put(url)
         .basic_auth(&directory.username, Some(&directory.password))
@@ -331,6 +359,7 @@ fn report_address_data(directory: &LiveCardDavDirectory) -> Result<String, Strin
     <card:address-data/>
   </d:prop>
 </card:addressbook-query>"#;
+    authorize(directory, &directory.url)?;
     let response = carddav_http_client()?
         .request(
             Method::from_bytes(b"REPORT").expect("REPORT"),
@@ -439,6 +468,7 @@ fn href_before(prefix: &str) -> Option<String> {
 }
 
 fn delete_entry(directory: &LiveCardDavDirectory, url: &str) -> Result<(), String> {
+    authorize(directory, url)?;
     let response = carddav_http_client()?
         .delete(url)
         .basic_auth(&directory.username, Some(&directory.password))
@@ -468,6 +498,35 @@ mod tests {
     use super::*;
     use std::io::{Read, Write};
     use std::sync::{Arc, Mutex};
+
+    fn plain_http_directory() -> LiveCardDavDirectory {
+        LiveCardDavDirectory {
+            url: "http://contacts.example.org/addressbooks/alice/".into(),
+            username: "alice".into(),
+            password: "app-password".into(),
+        }
+    }
+
+    #[test]
+    fn carddav_refuses_to_list_over_plain_http_to_another_machine() {
+        let err = plain_http_directory().list_entries().expect_err("refused");
+        assert_eq!(err, xbabel_core::web_credentials::PLAIN_HTTP_REFUSED);
+    }
+
+    #[test]
+    fn carddav_refuses_to_write_over_plain_http_to_another_machine() {
+        let err = plain_http_directory()
+            .remove_entry("bob@example.org")
+            .expect_err("refused");
+        assert_eq!(err, xbabel_core::web_credentials::PLAIN_HTTP_REFUSED);
+    }
+
+    #[test]
+    fn carddav_debug_output_has_no_password() {
+        let shown = format!("{:?}", plain_http_directory());
+        assert!(!shown.contains("app-password"), "{shown}");
+        assert!(shown.contains("alice"), "{shown}");
+    }
 
     #[derive(Debug, Clone)]
     struct CardDavExchange {

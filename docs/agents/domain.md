@@ -16,7 +16,7 @@ Single-context repo:
 /
 ├── GLOSSARY.md
 ├── docs/adr/
-│   ├── 0001-product-scope-and-anti-scope.md
+│   ├── 0039-provider-admission-by-daily-driver-and-feasibility.md
 │   └── ...
 └── crates/
 ```

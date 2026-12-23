@@ -330,7 +330,12 @@ impl HubController {
         self.chat_providers
             .iter()
             .find(|provider| provider.account_id() == account_id)
-            .ok_or_else(|| "Kein Chat-Provider".into())
+            .ok_or_else(|| {
+                crate::controller::interface_language::chat_provider_missing(
+                    self.interface_language,
+                )
+                .to_string()
+            })
             .and_then(|provider| provider.list_conversations().map_err(|err| err.message))
     }
 

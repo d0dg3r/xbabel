@@ -8,7 +8,7 @@ During a chat or meeting people constantly refer to earlier email («as I wrote 
 
 ## Solution
 
-Introduce **Person** as the merged identity built from synced **AddressBookSource**s and known emails. From a 1:1 **Conversation**, **Call**, or **MeetingStage** **Participant**, open a person sheet that lists the **MailMessage**s exchanged with that **Person** (flat chronology, **Context** badges). **MailSource**s dock onto existing Google and Teams/Graph **Account**s, sync read-only into a local cache (default 24 months of metadata/snippet, body on open). No Mail rail, no full inbox client (ADR-0007).
+Introduce **Person** as the merged identity built from synced **AddressBookSource**s and known emails. From a 1:1 **Conversation**, **Call**, or **MeetingStage** **Participant**, open a person sheet that lists the **MailMessage**s exchanged with that **Person** (flat chronology, **Context** badges). **MailSource**s dock onto existing Google and Teams/Graph **Account**s, sync read-only into a local cache (default 24 months of metadata/snippet, body on open). No Mail rail, no full inbox client (the v1 ceiling; ADR-0040 later opens a rudimentary mail client).
 
 ## User Stories
 
@@ -81,6 +81,6 @@ Prior art: calendar sync engine tests, Google PKCE provider tests, Outlook Graph
 
 ## Further Notes
 
-- ADR-0007 records the carve-out from ADR-0001. ADR-0004 still forbids secrets on plain disk. ADR-0005 remains the contract boundary for new providers.
+- ADR-0040 records the current mail scope. ADR-0004 still forbids secrets on plain disk. ADR-0005 remains the contract boundary for new providers.
 - Glossary terms: **Person**, **Participant**, **AddressBookSource**, **MailSource**, **MailMessage**.
 - Tickets: `issues/01` domain+cache+merge → frontier; `02` Graph and `03` Google and `06` IMAP in parallel after `01`; `04` person sheet (blocked by `01`); `05` manual link/body/attachments (blocked by `04`).

@@ -208,21 +208,18 @@ impl HubController {
 
         match draft.kind {
             DraftProposalKind::ChatReply => {
+                // Prefill only the draft's own Conversation, once it is open (audit B7).
+                let missing = || StoreError::new(self.drafts_conversation_missing());
+                let conversation_id = draft.conversation_id.as_deref().ok_or_else(missing)?;
+                let owner = self.open_row_owner(conversation_id).ok_or_else(missing)?;
+                self.open_conversation(conversation_id)
+                    .map_err(|_| StoreError::new(self.drafts_conversation_missing()))?;
                 self.composer_prefill = Some(ComposerPrefill {
                     conversation_id: draft.conversation_id.clone(),
                     body: draft.body.clone(),
                 });
                 self.event_editor_prefill = None;
-                let owner = draft
-                    .conversation_id
-                    .as_deref()
-                    .and_then(|id| self.open_row_owner(id));
-                if let Some(conversation_id) = draft.conversation_id.as_deref()
-                    && owner.is_some()
-                {
-                    let _ = self.open_conversation(conversation_id);
-                }
-                self.set_section(match owner {
+                self.set_section(match Some(owner) {
                     Some(HubSection::Groups) => HubSection::Groups,
                     _ => HubSection::Chats,
                 });
@@ -297,6 +294,13 @@ impl HubController {
         match self.interface_language {
             InterfaceLanguage::German => "Verwerfen",
             InterfaceLanguage::English => "Discard",
+        }
+    }
+    /// A chat **DraftProposal** whose **Conversation** does not open.
+    pub fn drafts_conversation_missing(&self) -> &'static str {
+        match self.interface_language {
+            InterfaceLanguage::German => "Die Conversation dieses Entwurfs lässt sich nicht öffnen",
+            InterfaceLanguage::English => "This draft's Conversation does not open",
         }
     }
     pub fn drafts_accept(&self) -> &'static str {
@@ -877,29 +881,6 @@ mod tests {
     }
 
     #[test]
-    fn accept_chat_reply_draft_prefills_composer_only() {
-        let mut hub = boot_with_drafts(&[sample_draft(
-            "draft-reply",
-            ContextKind::Work,
-            "Hallo aus dem Entwurf",
-        )]);
-        hub.set_context_filter(ContextFilter::Work);
-
-        hub.accept_draft("draft-reply").expect("accept");
-
-        let prefill = hub.take_composer_prefill().expect("composer prefill");
-        assert_eq!(prefill.body, "Hallo aus dem Entwurf");
-        assert_eq!(prefill.conversation_id.as_deref(), Some("conv-1"));
-        assert!(hub.take_event_editor_prefill().is_none());
-        assert_eq!(hub.section(), HubSection::Chats);
-        assert!(
-            hub.list_drafts_for_active_context()
-                .expect("list after accept")
-                .is_empty()
-        );
-    }
-
-    #[test]
     fn accept_calendar_create_draft_prefills_event_editor_only() {
         let draft = DraftProposal {
             id: "draft-cal".into(),
@@ -1123,3 +1104,7 @@ mod tests {
         assert!(hub.take_event_editor_prefill().is_none());
     }
 }
+
+#[cfg(test)]
+#[path = "drafts_accept_tests.rs"]
+mod accept_tests;

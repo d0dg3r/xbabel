@@ -607,3 +607,39 @@ fn a_declined_event_is_deleted_with_if_match_on_the_etag_of_the_stored_event() {
         Some("\"etag-1\"")
     );
 }
+
+#[test]
+fn caldav_refuses_plain_http_to_another_machine_before_any_request() {
+    let err = discover_caldav_sources("http://calendar.example.org/dav", "alice", "secret")
+        .expect_err("refused");
+    assert_eq!(err, xbabel_core::web_credentials::PLAIN_HTTP_REFUSED);
+}
+
+#[test]
+fn caldav_refuses_a_redirect_to_another_origin() {
+    let (base, _server) = spawn_http_mock(1, |_, _, _| {
+        (
+            301,
+            vec![("Location", "http://127.0.0.1:1/dav/")],
+            String::new(),
+        )
+    });
+    let err =
+        discover_caldav_sources(&format!("{base}/dav"), "alice", "secret").expect_err("refused");
+    assert_eq!(err, xbabel_core::web_credentials::OTHER_ORIGIN_REFUSED);
+}
+
+#[test]
+fn caldav_refuses_a_principal_href_on_another_origin() {
+    let (base, _server) = spawn_http_mock(1, |_, _, _| {
+        (
+            207,
+            vec![("Content-Type", "application/xml")],
+            r#"<?xml version="1.0"?><d:multistatus xmlns:d="DAV:"><d:response><d:propstat><d:prop><d:current-user-principal><d:href>https://other.example.org/principals/alice/</d:href></d:current-user-principal></d:prop></d:propstat></d:response></d:multistatus>"#
+                .to_string(),
+        )
+    });
+    let err =
+        discover_caldav_sources(&format!("{base}/dav"), "alice", "secret").expect_err("refused");
+    assert_eq!(err, xbabel_core::web_credentials::OTHER_ORIGIN_REFUSED);
+}

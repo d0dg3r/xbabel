@@ -516,6 +516,7 @@ pub enum CallTarget {
         tenant_id: Option<String>,
         organizer_id: Option<String>,
         meeting_data_json: Option<String>,
+        message_id: Option<String>,
     },
 }
 
@@ -694,6 +695,16 @@ pub enum CallCommand {
     StartShare(ShareSource),
     StopShare,
     SetShareSound(bool),
+    /// Let one **Participant** in from the meeting lobby.
+    Admit {
+        participant_id: String,
+    },
+    /// Let every **Participant** in the meeting lobby in.
+    AdmitAll,
+    /// Put a connected Teams Org 1:1 **Call** on **Hold** (`true`) or resume it (`false`).
+    Hold(bool),
+    /// Give **RecordingConsent** for the Teams cloud recording of the live meeting.
+    RecordingConsent,
     Hangup,
     EndMeeting,
 }
@@ -717,6 +728,34 @@ pub enum MeetingRefusal {
     E2ee,
     /// Not Jitsi, a transport failure, or the session ended before media.
     Unavailable,
+}
+
+/// **Hold** of a connected Teams Org 1:1 **Call**: neither side, this **Account**, or the other side.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum CallHoldState {
+    Active,
+    Local,
+    Remote,
+}
+
+/// Latest audio sample fields of a live Teams Org **Call**.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct CallAudioSample {
+    pub codec: String,
+    pub bytes: u64,
+    pub loss: u64,
+    pub concealed_samples: u64,
+    /// Engine time the counters were read at, in milliseconds.
+    pub collected_ms: u64,
+}
+
+/// Audio summary of one Teams Org **Call** after it ends. Session-only.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct CallReport {
+    pub codec: String,
+    pub bitrate_bps: u32,
+    pub loss: u64,
+    pub dropouts: u64,
 }
 
 /// Framework-free event emitted by a `CallProvider` or async calling runtime.
@@ -754,6 +793,18 @@ pub enum CallEvent {
         active: bool,
     },
     Media(CallMediaSurface),
+    /// The **Participant**s waiting in the meeting lobby of the live **Call** (empty: nobody waits).
+    Lobby(Vec<Participant>),
+    /// This **Account** is waiting in the meeting **Lobby** (`true`) or has been admitted (`false`).
+    LobbyWait(bool),
+    /// Engine **Hold** state of the live Teams Org 1:1 **Call**.
+    Hold(CallHoldState),
+    /// The live Teams Org meeting requires **RecordingConsent** (`true`) or no longer does (`false`).
+    RecordingConsentRequired(bool),
+    /// The Teams cloud recording of the live **Call** is running (`true`) or stopped (`false`).
+    RecordingRunning(bool),
+    /// Latest audio sample of the live Teams Org **Call**.
+    AudioSample(CallAudioSample),
     Notice(String),
     Failed(String),
     /// The meeting cannot be joined natively; the **Call** ends with this reason.

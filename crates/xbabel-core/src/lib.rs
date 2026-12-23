@@ -1,8 +1,10 @@
 //! Core domain model, provider capability contracts, and Smart-Join URL detection for xbabel.
 
+pub mod autostart;
 pub mod browser;
 pub mod call_messages;
 pub mod cdp;
+pub mod cdp_pipe;
 pub mod chat_action;
 pub mod contracts;
 pub mod diagnostics;
@@ -13,6 +15,7 @@ pub mod person_mail;
 pub mod platform;
 pub mod profile_lock;
 pub mod secrets;
+pub mod web_credentials;
 
 pub use browser::{
     meeting_stage_partition, stage_partition_name, stage_profile_dir,
@@ -23,27 +26,28 @@ pub use chat_action::{
 };
 pub use contracts::{
     AddressBookProvider, AddressBookWrite, ArchiveWalk, ArchiveWalkReach,
-    CONVERSATION_ARCHIVE_PAGE_CAP, CalendarProvider, CallAudioTap, CallProvider, ChatProvider,
-    EventCache, MailProvider, PersonMailCache, PresenceProvider, ProviderError, ProviderErrorKind,
-    ProviderPhotoFetcher, ProviderPhotoKind,
+    BackgroundConversationOpen, CONVERSATION_ARCHIVE_PAGE_CAP, CalendarProvider, CallAudioTap,
+    CallProvider, ChatProvider, EventCache, MailProvider, PersonMailCache, PresenceProvider,
+    ProviderError, ProviderErrorKind, ProviderPhotoFetcher, ProviderPhotoKind,
 };
 pub use domain::{
     AccountId, AddressBookSourceConfig, AddressBookSourceKind, AudioDevice, CalendarSourceConfig,
-    CalendarSourceKind, CallCockpitLayout, CallCommand, CallEndKind, CallEvent, CallHealth,
-    CallHealthLimitation, CallMediaSurface, CallParticipantMarks, CallParticipantState,
-    CallProgress, CallReaction, CallRenegotiationKind, CallScreenShare, CallStartMedia, CallState,
-    CallTarget, CallTile, CameraDevice, ChannelSummary, ChatLine, CockpitSlot, CompanionWidget,
-    ContextFilter, ContextKind, ConversationKind, ConversationSummary, DeviceChoice, DeviceLists,
-    DirectoryPerson, DraftProposal, DraftProposalKind, HubCallDevice, HubCallDevices,
-    HubLaunchSection, HubTextSize, IncomingCallOffer, InterfaceLanguage, Invitation,
-    InvitationAttendee, InvitationMethod, InvitationScanMark, MailSourceConfig, MailSourceKind,
-    MatrixAccountConfig, MeetingLink, MeetingPlatform, MeetingRefusal, MessagePart, MicSettings,
-    NetworkLevel, NoiseSuppression, Participant, PluginAccountConfig, PresenceStatus, ProviderKind,
-    ReadReceipt, RsvpStatus, ScheduledMessage, SessionHealth, ShareKind, SharePicker, ShareSource,
-    SipEndpointConfig, SipTransport, SlackAccountConfig, SplitMessage, TalkAccountConfig,
-    Transcript, TranscriptConsent, TranscriptConsentAnswer, TranscriptConsentWay,
-    TranscriptSegment, TranscriptSide, TypingHint, UnifiedEvent, VideoKey, VideoPicture,
-    WidgetPlacement, split_message_code_blocks,
+    CalendarSourceKind, CallAudioSample, CallCockpitLayout, CallCommand, CallEndKind, CallEvent,
+    CallHealth, CallHealthLimitation, CallHoldState, CallMediaSurface, CallParticipantMarks,
+    CallParticipantState, CallProgress, CallReaction, CallRenegotiationKind, CallReport,
+    CallScreenShare, CallStartMedia, CallState, CallTarget, CallTile, CameraDevice, ChannelSummary,
+    ChatLine, CockpitSlot, CompanionWidget, ContextFilter, ContextKind, ConversationKind,
+    ConversationSummary, DeviceChoice, DeviceLists, DirectoryPerson, DraftProposal,
+    DraftProposalKind, HubCallDevice, HubCallDevices, HubLaunchSection, HubTextSize,
+    IncomingCallOffer, InterfaceLanguage, Invitation, InvitationAttendee, InvitationMethod,
+    InvitationScanMark, MailSourceConfig, MailSourceKind, MatrixAccountConfig, MeetingLink,
+    MeetingPlatform, MeetingRefusal, MessagePart, MicSettings, NetworkLevel, NoiseSuppression,
+    Participant, PluginAccountConfig, PresenceStatus, ProviderKind, ReadReceipt, RsvpStatus,
+    ScheduledMessage, SessionHealth, ShareKind, SharePicker, ShareSource, SipEndpointConfig,
+    SipTransport, SlackAccountConfig, SplitMessage, TalkAccountConfig, Transcript,
+    TranscriptConsent, TranscriptConsentAnswer, TranscriptConsentWay, TranscriptSegment,
+    TranscriptSide, TypingHint, UnifiedEvent, VideoKey, VideoPicture, WidgetPlacement,
+    split_message_code_blocks,
 };
 pub use meeting_link::{detect_meeting_platform, host_from_http_url, normalize_join_url};
 pub use news::{NewsFeedConfig, NewsFeedState, NewsItem, normalize_news_feed_url};
@@ -60,7 +64,22 @@ pub use platform::{
 pub use profile_lock::ChromiumProfileLock;
 pub use secrets::{InMemorySecretStore, SecretStore};
 
-/// Keyring key for a runtime Outlook/Graph access token. The value is never written to a file.
+/// The `--password-store` a Hub-started Chromium uses (audit B12). Pinned, so a windowless
+/// start never falls back to `basic` and keeps the Teams cookies under the same key as a
+/// window: KWallet on KDE (by its session version), the Secret Service everywhere else.
+pub fn chromium_password_store(desktop: Option<&str>, kde_version: Option<&str>) -> &'static str {
+    let kde = desktop.is_some_and(|names| {
+        names
+            .split(':')
+            .any(|name| name.eq_ignore_ascii_case("kde"))
+    });
+    match (kde, kde_version.map(str::trim)) {
+        (true, Some("5")) => "kwallet5",
+        (true, _) => "kwallet6",
+        (false, _) => "gnome-libsecret",
+    }
+}
+
 pub fn outlook_graph_secret_key(account_id: &AccountId) -> String {
     format!("outlook:graph:{}", account_id.0)
 }

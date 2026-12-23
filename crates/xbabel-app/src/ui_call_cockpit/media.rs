@@ -305,6 +305,7 @@ impl XbabelHubView {
                         )
                     }),
             )
+            .children(self.render_call_hold_button(account_id, cx))
             .child(
                 div()
                     .id("call-dock-divider")
@@ -353,7 +354,8 @@ impl XbabelHubView {
                             opt.label,
                             opt.selected,
                             move |this, _, cx| {
-                                let _ = this.hub.set_call_noise_suppression(&account, mode);
+                                let written = this.hub.set_call_noise_suppression(&account, mode);
+                                this.show_write(written);
                                 cx.notify();
                             },
                             cx,
@@ -589,6 +591,9 @@ impl XbabelHubView {
             .bg(surface_rgba(calls_surface.stage_bg))
             .border_1()
             .border_color(surface_rgba(calls_surface.border_default));
+        if let Some(lobby_bar) = self.render_call_lobby_bar(paints, cx) {
+            stage = stage.child(lobby_bar);
+        }
 
         let avatar_bg = surface_rgba(surface::ObsidianElevation::Elevated.color());
         let avatar_border = surface_rgba(calls_surface.border_default);

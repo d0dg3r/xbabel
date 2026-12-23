@@ -262,6 +262,9 @@ impl XbabelHubView {
                             .into_any_element(),
                     );
                 }
+                if let Some(older) = self.render_older_messages_button(cx) {
+                    stream_rows.push(older);
+                }
                 let fold = surface::stream_message_fold();
                 let show_more_label = self.hub.chats_show_more_label();
                 for (message_at, item) in prepared.messages.iter().enumerate() {
@@ -348,8 +351,8 @@ impl XbabelHubView {
                             self.hub.chats_pending_mark_label(mark),
                         ));
                     }
-                    if self.hub.pending_message_offers_retry(&item.line_id) {
-                        body_col = body_col.child(self.render_pending_controls(&item.line_id, cx));
+                    if self.hub.pending_message_offers_retry(&item.id) {
+                        body_col = body_col.child(self.render_pending_controls(&item.id, cx));
                     }
                     let mut reactions: Vec<(String, usize)> = Vec::new();
                     for part in &item.parts {
@@ -529,7 +532,15 @@ impl XbabelHubView {
                         }
                         body_col = body_col.child(strip);
                     }
+                    if let Some(actions) = self.render_message_action_bar(&item.id, cx) {
+                        body_col = body_col.child(actions);
+                    }
+                    let message_id = item.id.clone();
                     let mut row = h_flex()
+                        .id(SharedString::from(format!("chat-message-{message_id}")))
+                        .on_click(cx.listener(move |this, _, _, cx| {
+                            this.select_stream_message(&message_id, cx);
+                        }))
                         .w_full()
                         .items_start()
                         .gap(px(12.))
@@ -823,11 +834,10 @@ impl XbabelHubView {
                                             ) else {
                                                 return;
                                             };
-                                            if this
+                                            let sent = this
                                                 .hub
-                                                .send_open_text(&conversation_id, &text)
-                                                .is_ok()
-                                            {
+                                                .submit_open_composer(&conversation_id, &text);
+                                            if sent.is_ok() {
                                                 this.chat_draft.update(cx, |input, cx| {
                                                     input.set_value("", window, cx);
                                                 });
@@ -839,6 +849,8 @@ impl XbabelHubView {
                             ),
                     );
 
+                let undo_delete_bar = self.render_undo_delete_bar(cx);
+                let composer_mode_bar = self.render_composer_mode_bar(cx);
                 let composer_wrap = div()
                     .w_full()
                     .flex_shrink_0()
@@ -853,6 +865,8 @@ impl XbabelHubView {
                                 .min_w_0()
                                 .gap(px(8.))
                                 .children(inline_draft_banner)
+                                .children(undo_delete_bar)
+                                .children(composer_mode_bar)
                                 .child(composer_box),
                         ),
                     );

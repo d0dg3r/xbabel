@@ -7,22 +7,38 @@ use std::time::Duration;
 
 use xbabel_core::{
     AccountId, ChromiumProfileLock, ContextKind, ManagedProcess, MeetingLink, MeetingPlatform,
-    OsProcessSpawner, ProcessCommand, ProcessSpawner, ProviderError,
+    OsProcessSpawner, ProcessCommand, ProcessSpawner, ProviderError, detect_meeting_platform,
 };
 
-use crate::cdp::{cdp_navigate, cdp_toggle_mute, pick_free_port, wait_for_page_target};
+use crate::cdp::{cdp_navigate, cdp_toggle_mute, wait_for_page_target};
 use crate::{MeetingStageController, StageRoute, route_meeting};
+use xbabel_core::cdp_pipe::{self, DevtoolsId};
 
 pub use xbabel_core::{
     meeting_stage_partition, stage_partition_name, stage_profile_dir,
     stage_profile_dir_for_partition,
 };
 
+/// Message when a meeting link is not `https://` (audit B2).
+pub const NOT_HTTPS: &str = "Meeting-Links öffnen sich nur über https";
+
+/// Message when the running Teams page would be borrowed for a link that is no Teams meeting.
+pub const NOT_A_TEAMS_MEETING: &str = "Nur ein Teams-Meeting öffnet sich in der Teams-Session";
+
+/// Refuses a meeting link that is not `https://` before any lock or spawn.
+fn require_https(link: &MeetingLink) -> Result<(), ProviderError> {
+    if link.url.trim().to_ascii_lowercase().starts_with("https://") {
+        Ok(())
+    } else {
+        Err(ProviderError::new(NOT_HTTPS))
+    }
+}
+
 /// Chromium `--app` argv for a MeetingStage. Spawn goes through `ProcessSpawner`.
 pub fn stage_chromium_command(
     binary: &str,
     profile_dir: &Path,
-    port: u16,
+    devtools: DevtoolsId,
     partition: &str,
     url: &str,
 ) -> ProcessCommand {
@@ -31,13 +47,14 @@ pub fn stage_chromium_command(
         args: vec![
             format!("--app={url}"),
             format!("--user-data-dir={}", profile_dir.display()),
-            format!("--remote-debugging-port={port}"),
+            "--remote-debugging-pipe".into(),
             format!("--class=xbabel-stage-{partition}"),
             "--ozone-platform-hint=auto".into(),
             "--enable-features=WebRTCPipeWireCapturer".into(),
             "--no-first-run".into(),
             "--no-default-browser-check".into(),
         ],
+        devtools: Some(devtools),
     }
 }
 
@@ -52,7 +69,7 @@ pub fn effective_stage_route(platform: MeetingPlatform) -> StageRoute {
 
 struct RunningStage {
     partition: String,
-    debug_port: u16,
+    devtools: DevtoolsId,
     /// `None` when the window belongs to a live Teams Session. Leaving it must not kill that process.
     child: Option<Box<dyn ManagedProcess>>,
 }
@@ -112,8 +129,8 @@ impl ChromiumStageController {
         }
     }
 
-    fn navigate_port(&self, port: u16, url: &str) -> Result<(), ProviderError> {
-        let target = wait_for_page_target(port, Duration::from_secs(2))?;
+    fn navigate_page(&self, devtools: DevtoolsId, url: &str) -> Result<(), ProviderError> {
+        let target = wait_for_page_target(devtools, Duration::from_secs(2))?;
         cdp_navigate(&target.web_socket_debugger_url, url)
     }
 
@@ -134,7 +151,7 @@ impl ChromiumStageController {
         // Reuse the active window if the partition matches and its CDP page is still alive.
         if let Some(stage) = self.running.as_ref()
             && stage.partition == partition
-            && let Ok(target) = wait_for_page_target(stage.debug_port, Duration::from_millis(600))
+            && let Ok(target) = wait_for_page_target(stage.devtools, Duration::from_millis(600))
             && cdp_navigate(&target.web_socket_debugger_url, &link.url).is_ok()
         {
             return Ok(());
@@ -158,14 +175,9 @@ impl ChromiumStageController {
             ))
         })?;
 
-        let port = match pick_free_port() {
-            Ok(port) => port,
-            Err(err) => {
-                self.lock().release(&partition);
-                return Err(err);
-            }
-        };
-        let command = stage_chromium_command(&binary, &profile_dir, port, &partition, &link.url);
+        let devtools = cdp_pipe::reserve();
+        let command =
+            stage_chromium_command(&binary, &profile_dir, devtools, &partition, &link.url);
         let child = match self.spawner.spawn(&command) {
             Ok(child) => child,
             Err(err) => {
@@ -176,7 +188,7 @@ impl ChromiumStageController {
 
         self.running = Some(RunningStage {
             partition,
-            debug_port: port,
+            devtools,
             child: Some(child),
         });
         Ok(())
@@ -204,6 +216,7 @@ impl MeetingStageController for ChromiumStageController {
         link: &MeetingLink,
         talk_base_url: Option<&str>,
     ) -> Result<(), ProviderError> {
+        require_https(link)?;
         let partition = meeting_stage_partition(account_id, context, link, talk_base_url);
         let profile_dir = stage_profile_dir_for_partition(&self.profiles_root, &partition);
         self.open_with_partition(partition, profile_dir, link)
@@ -214,27 +227,31 @@ impl MeetingStageController for ChromiumStageController {
         account_id: &AccountId,
         context: ContextKind,
         link: &MeetingLink,
-        debug_port: u16,
+        devtools: DevtoolsId,
     ) -> Result<(), ProviderError> {
         if matches!(effective_stage_route(link.platform), StageRoute::NativeCall) {
             return Err(ProviderError::new(
                 "SIP-Anrufe öffnen sich noch nicht im Meeting-Fenster",
             ));
         }
-        self.navigate_port(debug_port, &link.url)?;
+        require_https(link)?;
+        if detect_meeting_platform(&link.url) != Some(MeetingPlatform::Teams) {
+            return Err(ProviderError::new(NOT_A_TEAMS_MEETING));
+        }
+        self.navigate_page(devtools, &link.url)?;
         self.kill_running();
         self.running = Some(RunningStage {
             partition: stage_partition_name(account_id, context),
-            debug_port,
+            devtools,
             child: None,
         });
         Ok(())
     }
 
     fn return_borrowed_session(&mut self, return_url: &str) -> Result<(), ProviderError> {
-        let port = self.running.as_ref().map(|stage| stage.debug_port);
-        if let Some(port) = port {
-            self.navigate_port(port, return_url)?;
+        let devtools = self.running.as_ref().map(|stage| stage.devtools);
+        if let Some(devtools) = devtools {
+            self.navigate_page(devtools, return_url)?;
         }
         self.running = None;
         Ok(())
@@ -242,12 +259,12 @@ impl MeetingStageController for ChromiumStageController {
 
     fn toggle_mute(&mut self) -> Result<String, ProviderError> {
         self.clear_if_exited();
-        let port = self
+        let devtools = self
             .running
             .as_ref()
-            .map(|stage| stage.debug_port)
+            .map(|stage| stage.devtools)
             .ok_or_else(|| ProviderError::new("Kein offenes Meeting-Fenster zum Stummschalten"))?;
-        let target = wait_for_page_target(port, Duration::from_secs(2))?;
+        let target = wait_for_page_target(devtools, Duration::from_secs(2))?;
         cdp_toggle_mute(&target.web_socket_debugger_url)
     }
 

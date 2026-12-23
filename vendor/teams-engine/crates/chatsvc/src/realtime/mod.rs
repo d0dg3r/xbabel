@@ -1,6 +1,7 @@
 mod callback;
 mod event;
 mod host;
+mod liveness;
 mod native;
 mod runner;
 
@@ -20,6 +21,7 @@ pub use event::{
     TrouterEndpoint, TypingEvent, decode_payload,
 };
 pub use host::{DEFAULT_TROUTER_HOST, is_trouter_host};
+pub use liveness::{Confirmed, Liveness};
 
 use crate::error::Result;
 use native::NativeTrouter;
@@ -90,6 +92,7 @@ pub struct Realtime {
     resend: Arc<Notify>,
     stop: Option<oneshot::Sender<oneshot::Sender<()>>>,
     task: JoinHandle<()>,
+    liveness: Liveness,
 }
 
 impl Realtime {
@@ -111,6 +114,11 @@ impl Realtime {
             output: callback_output,
             replies,
         };
+        let liveness = if config.native {
+            Liveness::checked()
+        } else {
+            Liveness::default()
+        };
         let task = if config.native {
             let mut trouter = NativeTrouter::new(
                 session,
@@ -120,6 +128,7 @@ impl Realtime {
                 pipes,
                 activity_receiver,
                 resend.clone(),
+                liveness.clone(),
             );
             trouter.token().await?;
             tokio::spawn(trouter.run(stop_receiver))
@@ -153,7 +162,13 @@ impl Realtime {
             resend,
             stop: Some(stop),
             task,
+            liveness,
         })
+    }
+
+    /// Checks that the socket still delivers; see [`Liveness::confirm`].
+    pub fn liveness(&self) -> Liveness {
+        self.liveness.clone()
     }
 
     pub fn host(&self) -> &str {

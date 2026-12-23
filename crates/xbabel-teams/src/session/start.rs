@@ -1,5 +1,5 @@
 //! A Teams **Session** start as begin / pending / take. The begin acquires the profile lock,
-//! picks the port and spawns Chromium; clearing earlier Chromium processes of the profile and
+//! reserves the DevTools pipe and spawns Chromium; clearing earlier Chromium processes of the profile and
 //! waiting for the DevTools page target run in the background; a later take hands over the
 //! finished start. The caller never waits for Chromium. A begin while the background part of a
 //! cancelled start of the same profile still runs defers its spawn to its own background part,
@@ -12,6 +12,7 @@ use std::thread::{self, JoinHandle};
 use std::time::Duration;
 
 use xbabel_core::cdp::wait_for_page_target;
+use xbabel_core::cdp_pipe::DevtoolsId;
 use xbabel_core::{AccountId, ManagedProcess, ProcessCommand, ProcessSpawner, ProviderError};
 
 use super::{
@@ -27,15 +28,15 @@ pub const TEAMS_START_CANCELLED: &str = "Teams-Start abgebrochen";
 /// a test installs one that holds until released.
 pub trait TeamsSessionReadiness: Send + Sync {
     /// `Err` when no page target appeared within `timeout`.
-    fn wait_for_page(&self, debug_port: u16, timeout: Duration) -> Result<(), ProviderError>;
+    fn wait_for_page(&self, devtools: DevtoolsId, timeout: Duration) -> Result<(), ProviderError>;
 }
 
-/// The readiness of a real Chromium: polls `/json/list` on the DevTools port.
+/// The readiness of a real Chromium: polls its page targets on the DevTools pipe.
 pub struct DevToolsReadiness;
 
 impl TeamsSessionReadiness for DevToolsReadiness {
-    fn wait_for_page(&self, debug_port: u16, timeout: Duration) -> Result<(), ProviderError> {
-        wait_for_page_target(debug_port, timeout).map(|_| ())
+    fn wait_for_page(&self, devtools: DevtoolsId, timeout: Duration) -> Result<(), ProviderError> {
+        wait_for_page_target(devtools, timeout).map(|_| ())
     }
 }
 
@@ -90,7 +91,7 @@ impl Drop for SettleOnDrop {
 pub(super) struct PendingStart {
     partition: String,
     mode: TeamsLaunchMode,
-    debug_port: u16,
+    devtools: DevtoolsId,
     child: SharedChild,
     settled: ProfileSettled,
     background: JoinHandle<Result<(), ProviderError>>,
@@ -126,7 +127,7 @@ fn run_background_part(
     deferred: Option<DeferredSpawn>,
     child: SharedChild,
     readiness: Arc<dyn TeamsSessionReadiness>,
-    debug_port: u16,
+    devtools: DevtoolsId,
     timeout: Duration,
 ) -> Result<(), ProviderError> {
     if let Some(deferred) = deferred {
@@ -154,7 +155,7 @@ fn run_background_part(
         }
         *slot = StartChild::Running(spawned);
     }
-    if let Err(err) = readiness.wait_for_page(debug_port, timeout)
+    if let Err(err) = readiness.wait_for_page(devtools, timeout)
         && let StartChild::Running(running) = &mut *child_slot(&child)
         && running.try_exited()
     {
@@ -177,11 +178,11 @@ impl TeamsSessionManager {
         spec: &TeamsSessionSpec,
         mode: TeamsLaunchMode,
         entry_url: &str,
-    ) -> Result<u16, ProviderError> {
+    ) -> Result<DevtoolsId, ProviderError> {
         self.stop_session(&spec.account_id);
         let partition = spec.partition_name.clone();
         self.lock().try_acquire(&partition)?;
-        let (profile_dir, debug_port, command) =
+        let (profile_dir, devtools, command) =
             match self.prepare_chromium(spec, mode, entry_url, &partition) {
                 Ok(prepared) => prepared,
                 Err(err) => {
@@ -222,7 +223,7 @@ impl TeamsSessionManager {
             let readiness = Arc::clone(&self.readiness);
             let timeout = self.startup_timeout;
             thread::spawn(move || {
-                run_background_part(deferred, child, readiness, debug_port, timeout)
+                run_background_part(deferred, child, readiness, devtools, timeout)
             })
         };
         self.pending_starts.insert(
@@ -230,13 +231,13 @@ impl TeamsSessionManager {
             PendingStart {
                 partition,
                 mode,
-                debug_port,
+                devtools,
                 child,
                 settled,
                 background,
             },
         );
-        Ok(debug_port)
+        Ok(devtools)
     }
 
     /// A stopped start may still clear earlier Chromium or spawn on its profile: its background
@@ -255,7 +256,7 @@ impl TeamsSessionManager {
 
     /// The starts whose background part finished since the last take. A started one is a
     /// running **Session** from now on; a failed one released its profile lock. Never waits.
-    pub fn take_session_starts(&mut self) -> Vec<(AccountId, Result<u16, ProviderError>)> {
+    pub fn take_session_starts(&mut self) -> Vec<(AccountId, Result<DevtoolsId, ProviderError>)> {
         let finished: Vec<AccountId> = self
             .pending_starts
             .iter()
@@ -278,7 +279,7 @@ impl TeamsSessionManager {
                             RunningTeamsSession {
                                 partition: start.partition,
                                 mode: start.mode,
-                                debug_port: start.debug_port,
+                                devtools: start.devtools,
                                 child,
                             },
                         );
@@ -290,7 +291,7 @@ impl TeamsSessionManager {
                         self.lock().release(&start.partition);
                     }
                 }
-                Some((account_id, outcome.map(|()| start.debug_port)))
+                Some((account_id, outcome.map(|()| start.devtools)))
             })
             .collect()
     }

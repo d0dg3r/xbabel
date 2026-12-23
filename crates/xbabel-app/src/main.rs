@@ -23,6 +23,8 @@ mod ui_palette;
 mod ui_people;
 mod ui_settings;
 mod ui_stage;
+#[cfg(target_os = "linux")]
+mod vaapi_start;
 
 use chrono::{DateTime, Datelike, Duration, Local, NaiveDate, NaiveTime, Timelike, Utc, Weekday};
 use controller::{
@@ -41,13 +43,14 @@ use gpui_kit::component::{
 use gpui_kit::prelude::FluentBuilder as _;
 use gpui_kit::*;
 use process_cmd::{
-    ProcessCommand, exit_unless, run_check, run_mcp, run_process_command, start_process,
+    ProcessCommand, exit_unless, run_check, run_mcp, run_process_command, start_hub_process,
     system_language_code,
 };
 use raw_window_handle::{HasDisplayHandle, HasWindowHandle, RawDisplayHandle, RawWindowHandle};
 use shell_window::{apply_hub_window_on_shell, apply_status_notifier_clicks, withdraw_hub_window};
 use std::cell::Cell;
 use std::time::Duration as StdDuration;
+use surface::parse_hex_color;
 use xbabel_calendar::caldav::{CalDavPreset, discover_caldav_sources};
 use xbabel_calendar::google::{
     GOOGLE_CALENDAR_API_BASE, GOOGLE_TOKEN_URL, GoogleOAuthSecret, OAuthLoopbackListener,
@@ -59,7 +62,7 @@ use xbabel_core::{
     AccountId, ChromiumProfileLock, ContextFilter, ContextKind, MeetingPlatform, UnifiedEvent,
     UrlOpener, XdgUrlOpener,
 };
-use xbabel_slack::{SlackOauthPkce, exchange_slack_oauth_code};
+use xbabel_slack::exchange_slack_oauth_code;
 use xbabel_stage::chromium::ChromiumStageController;
 use xbabel_store::{OsKeyringSecretStore, SqliteHubStore, XdgPaths, load_config};
 use xbabel_teams::session::{TeamsLaunchMode, TeamsSessionManager};
@@ -278,7 +281,8 @@ impl XbabelHubView {
                 else {
                     return;
                 };
-                if this.hub.send_open_text(&conversation_id, &text).is_ok() {
+                let sent = this.hub.submit_open_composer(&conversation_id, &text);
+                if sent.is_ok() {
                     input.update(cx, |input, cx| input.set_value("", window, cx));
                 }
                 cx.notify();
@@ -412,7 +416,8 @@ impl XbabelHubView {
             |this: &mut Self, input, event: &InputEvent, window, cx| {
                 if matches!(event, InputEvent::PressEnter { .. } | InputEvent::Blur) {
                     let typed = input.read(cx).value().to_string();
-                    let _ = this.hub.set_hub_time_zone(&typed);
+                    let written = this.hub.set_hub_time_zone(&typed);
+                    this.show_write(written);
                     let resolved = this.hub.hub_time_zone();
                     if input.read(cx).value() != resolved {
                         input.update(cx, |input, cx| input.set_value(resolved, window, cx));
@@ -1856,12 +1861,9 @@ impl Render for XbabelHubView {
     }
 }
 
-fn parse_hex_color(hex: &str) -> u32 {
-    let trimmed = hex.trim().trim_start_matches('#');
-    u32::from_str_radix(trimmed, 16).unwrap_or(0xD4_A8_4B)
-}
-
 fn main() {
+    #[cfg(target_os = "linux")]
+    vaapi_start::run_probe_child_or_install_probe(std::env::args());
     if std::env::args().any(|arg| arg == "--check") {
         exit_unless(run_process_command(
             XdgPaths::resolve(),
@@ -1886,25 +1888,23 @@ fn main() {
         .parent()
         .expect("local data directory")
         .to_path_buf();
-    start_process(&data_dir, ProcessCommand::Hub, || {
-        let config = load_config(&paths.config_file).expect("load hub config");
-        let store = SqliteHubStore::open(&paths.sqlite_db).expect("open sqlite store");
+    start_hub_process(&data_dir, || {
         let profile_lock =
             std::sync::Arc::new(std::sync::Mutex::new(ChromiumProfileLock::default()));
-        let mut hub = HubController::boot_with_stage(
-            config,
-            Some(paths.config_file.clone()),
-            Box::new(store),
-            Box::new(OsKeyringSecretStore),
-            Box::new(ChromiumStageController::with_runtime(
-                paths.profiles_dir.clone(),
-                profile_lock.clone(),
-                Box::new(xbabel_core::OsProcessSpawner),
-            )),
-        )
-        .expect("boot hub controller");
+        let mut hub = HubController::boot_from_disk(
+            &paths.config_file,
+            &paths.sqlite_db,
+            || Box::new(OsKeyringSecretStore),
+            || {
+                Box::new(ChromiumStageController::with_runtime(
+                    paths.profiles_dir.clone(),
+                    profile_lock.clone(),
+                    Box::new(xbabel_core::OsProcessSpawner),
+                ))
+            },
+        );
         hub.resolve_interface_language(&system_language_code());
-
+        hub.use_desktop_autostart();
         let tokio_runtime = std::sync::Arc::new(
             tokio::runtime::Builder::new_multi_thread()
                 .enable_all()
@@ -1955,8 +1955,7 @@ fn main() {
                 cx.activate(true);
             });
         Ok(())
-    })
-    .expect("start hub");
+    });
 }
 
 #[cfg(test)]

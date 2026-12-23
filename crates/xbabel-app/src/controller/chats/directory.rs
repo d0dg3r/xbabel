@@ -329,7 +329,11 @@ impl HubController {
                 .iter()
                 .find(|provider| provider.account_id() == account_id)
             else {
-                return Err(ProviderError::new("Kein Chat-Provider für dieses Konto"));
+                return Err(ProviderError::new(
+                    crate::controller::interface_language::chat_provider_missing(
+                        self.interface_language,
+                    ),
+                ));
             };
             match provider.search_directory_people(query) {
                 Ok(people) => people,
@@ -386,11 +390,16 @@ impl HubController {
             .iter_mut()
             .find(|provider| provider.account_id() == &person.account_id)
         else {
-            return Err(ProviderError::new("Kein Chat-Provider für dieses Konto"));
+            return Err(ProviderError::new(
+                crate::controller::interface_language::chat_provider_missing(
+                    self.interface_language,
+                ),
+            ));
         };
         match provider.open_directory_person(person) {
             Ok((conversation, participant)) => {
-                let _ = self.store.upsert_conversation(&conversation);
+                let written = self.store.upsert_conversation(&conversation);
+                self.note_store_write("upsert_conversation", written);
                 if let Some(existing) = self.cached_conversations.iter_mut().find(|row| {
                     row.id == conversation.id && row.account_id == conversation.account_id
                 }) {

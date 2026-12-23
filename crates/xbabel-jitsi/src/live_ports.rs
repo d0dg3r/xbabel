@@ -112,6 +112,10 @@ fn core_device(device: calling::devices::AudioDevice) -> AudioDevice {
 }
 
 impl CallAudioDevices for PlatformAudioDevices {
+    fn open(&self) {
+        let _ = calling::devices::shared_factory();
+    }
+
     fn list(&self) -> DeviceLists {
         let lists = calling::devices::list_devices(&calling::devices::shared_factory());
         DeviceLists {
@@ -130,18 +134,38 @@ impl CallAudioDevices for PlatformAudioDevices {
         calling::devices::select_output(&factory, &calling_choice(choice))
     }
 
-    /// The capture hook Teams arms for the device track. Low gets no classical-NS track swap:
-    /// the meeting keeps one outgoing track.
+    /// The capture hook Teams arms for the device track; the meeting keeps one outgoing track.
     fn set_mic_settings(&self, settings: &MicSettings) {
-        let noise_suppression = match settings.noise_suppression {
-            NoiseSuppression::Auto => calling::NoiseSuppression::Auto,
-            NoiseSuppression::Low => calling::NoiseSuppression::Low,
-            NoiseSuppression::Off => calling::NoiseSuppression::Off,
-        };
-        let settings = calling::MicSettings {
-            noise_suppression,
-            music_mode: settings.music_mode,
-        };
-        calling::noise_stage::apply_for_outgoing(settings, true);
+        calling::noise_stage::apply_for_outgoing(calling_mic_settings(settings), true);
+    }
+}
+
+/// The **Hub**'s noise suppression choice as engine mic settings. Auto and Low both switch noise
+/// suppression on (the engine has no WebRTC-only level any more); Off keeps gain control and
+/// echo cancellation.
+fn calling_mic_settings(settings: &MicSettings) -> calling::MicSettings {
+    calling::MicSettings {
+        auto_gain: true,
+        noise_suppression: settings.noise_suppression != NoiseSuppression::Off,
+        music_mode: settings.music_mode,
+        ..calling::MicSettings::default()
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn hub_noise_suppression_off_keeps_gain_and_echo_cancellation() {
+        let off = calling_mic_settings(&MicSettings {
+            noise_suppression: NoiseSuppression::Off,
+            music_mode: false,
+        });
+        assert!(off.uses_device_track());
+        assert!(!off.ml_noise_suppression());
+        assert!(off.device_track_options().auto_gain_control);
+        let apm = off.apm_config();
+        assert!(apm.echo_canceller && apm.gain_controller);
     }
 }

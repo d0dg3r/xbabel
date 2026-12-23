@@ -397,12 +397,23 @@ pub fn matrix_secret_key(account_id: &AccountId, matrix_account_id: &str) -> Str
 }
 
 /// Non-secret + token bundle needed for `matrix-sdk` `restore_session` (Spike E).
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Clone, PartialEq, Eq)]
 pub struct MatrixRestoreSession {
     pub homeserver_url: String,
     pub user_id: String,
     pub device_id: String,
     pub access_token: String,
+}
+
+/// Leaves the secret out (audit B10).
+impl std::fmt::Debug for MatrixRestoreSession {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("MatrixRestoreSession")
+            .field("homeserver_url", &self.homeserver_url)
+            .field("user_id", &self.user_id)
+            .field("device_id", &self.device_id)
+            .finish_non_exhaustive()
+    }
 }
 
 /// Validate Spike-E restore inputs before touching the network.
@@ -418,6 +429,10 @@ pub fn prepare_restore_session(
     let access_token = access_token.trim();
     if homeserver_url.is_empty() {
         return Err("Matrix Homeserver-URL fehlt".into());
+    }
+    // The access token goes only over https, or plain http to this machine (audit B4).
+    if !xbabel_core::web_credentials::may_carry_credentials(homeserver_url) {
+        return Err(xbabel_core::web_credentials::PLAIN_HTTP_REFUSED.into());
     }
     if !user_id.starts_with('@') || !user_id.contains(':') {
         return Err("Matrix MXID ungültig (erwartet @user:server)".into());

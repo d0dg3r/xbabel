@@ -54,7 +54,7 @@ fn oauth_loopback_failed_page_has_no_german_default() {
     let client = thread::spawn(move || {
         let client = reqwest::blocking::Client::new();
         let text = client
-            .get(format!("{redirect}?error=access_denied&state=wrong"))
+            .get(format!("{redirect}?error=access_denied&state=state-en"))
             .send()
             .expect("callback")
             .text()

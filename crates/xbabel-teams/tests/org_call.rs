@@ -241,7 +241,7 @@ fn command_dial_audio_and_video_emit_progress_and_calling_specs() {
         conversation_id: None,
         tenant_id: None,
         organizer_id: None,
-        meeting_data_json: None,
+        meeting_data_json: None, message_id: None,
     };
     match to_calling_spec(&meeting_target).expect("meeting spec") {
         CallSpec::Meeting(target) => {
@@ -1413,7 +1413,7 @@ async fn mid_call_screen_share_start_stop_renegotiates_and_separates_screen_vide
             }),
         }))
     );
-
+    assert_eq!(event_rx.recv().await, Some(CallEvent::Lobby(Vec::new())));
     control.send(CallUpdate::ScreenShare(Some("8:orgid:ada".into())));
     assert_eq!(
         event_rx.recv().await,
@@ -1600,16 +1600,13 @@ async fn mic_settings_default_to_auto_deepfilternet_and_map_low_and_off_music_mo
     assert!(calling_auto.ml_noise_suppression());
     assert_eq!(map_mic_settings(calling_auto), default_mic);
 
-    // Low mode keeps platform device track with built-in WebRTC NS and disables DeepFilterNet3.
+    // Low has no engine level of its own any more: noise suppression stays on, on the device track.
     let low_mic = MicSettings {
         noise_suppression: NoiseSuppression::Low,
         music_mode: false,
     };
     let calling_low = to_calling_mic_settings(low_mic);
-    assert!(calling_low.uses_device_track());
-    assert!(!calling_low.ml_noise_suppression());
-    assert!(calling_low.apm_config().noise_suppression);
-    assert_eq!(map_mic_settings(calling_low), low_mic);
+    assert!(calling_low.uses_device_track() && calling_low.noise_suppression);
 
     // Off / music mode disables noise suppression and switches to the software chain.
     let music_mic = MicSettings {

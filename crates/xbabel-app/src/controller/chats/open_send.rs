@@ -109,11 +109,69 @@ impl HubController {
             let local_id = self.next_local_line_id();
             self.show_local_line(target_id, &local_id, text);
         } else if !self.has_chat_provider(account_id) {
-            return Err(ProviderError::new("Kein Chat-Provider für dieses Konto"));
+            return Err(ProviderError::new(self.settings_chat_provider_missing()));
         } else {
             self.start_pending_send(account_id, target_id, text);
         }
         self.chat_error = None;
         Ok(())
+    }
+
+    /// Take a finished Slack send. The one-second tick calls this; it does not post to Slack.
+    pub(crate) fn take_slack_conversation_send(&mut self) -> bool {
+        let Some((account_id, target_id, text)) = self.slack_conversation_send.clone() else {
+            return false;
+        };
+        let Some(provider) = self
+            .chat_providers
+            .iter()
+            .find(|provider| provider.account_id() == &account_id)
+        else {
+            return false;
+        };
+        let Some(sent) = provider.take_background_send() else {
+            return false;
+        };
+        self.slack_conversation_send = None;
+        if let Err(err) = sent {
+            self.chat_error = Some(err.message.clone());
+            return true;
+        }
+        let split = xbabel_core::split_message_code_blocks(&text);
+        let sent_line = ChatLine {
+            id: format!(
+                "local-{}",
+                self.open_thread
+                    .as_ref()
+                    .filter(|thread| thread.conversation_id == target_id)
+                    .map(|thread| thread.lines.len())
+                    .unwrap_or_else(|| {
+                        self.live_conversation_lines
+                            .get(&target_id)
+                            .map_or(0, Vec::len)
+                    })
+            ),
+            body: split.text.trim().to_string(),
+            parts: split.code_blocks,
+            edited: false,
+            deleted: false,
+            from_self: true,
+            sender_id: None,
+            sender_name: None,
+        };
+        if let Some(thread) = self.open_thread.as_mut()
+            && thread.conversation_id == target_id
+        {
+            thread.lines.push(sent_line.clone());
+        }
+        upsert_chat_line(
+            self.live_conversation_lines
+                .entry(target_id.clone())
+                .or_default(),
+            sent_line,
+        );
+        self.note_read_receipts_stale(&target_id);
+        self.chat_error = None;
+        true
     }
 }

@@ -1,11 +1,15 @@
 use serde_json::json;
-use xbabel_core::{AccountId, ChatProvider, MessagePart, SessionHealth};
+use xbabel_core::{AccountId, ChatProvider, ContextKind, MessagePart, SessionHealth};
 use xbabel_plugin::{FakePluginTransport, IpcChatProvider};
 
 #[test]
 fn fake_transport_load_more_stays_empty_when_there_is_no_older_page() {
     let transport = FakePluginTransport::default();
-    let provider = IpcChatProvider::new(AccountId("plugin-1".into()), Box::new(transport));
+    let provider = IpcChatProvider::new(
+        AccountId("plugin-1".into()),
+        ContextKind::Work,
+        Box::new(transport),
+    );
 
     let more = provider
         .load_more_conversations()
@@ -30,7 +34,11 @@ fn fake_transport_health_and_list_round_trip() {
         }])),
     );
 
-    let provider = IpcChatProvider::new(AccountId("plugin-1".into()), Box::new(transport));
+    let provider = IpcChatProvider::new(
+        AccountId("plugin-1".into()),
+        ContextKind::Work,
+        Box::new(transport),
+    );
     assert_eq!(provider.session_health(), SessionHealth::Connected);
     let list = provider.list_conversations().expect("list");
     assert_eq!(list.len(), 1);
@@ -48,7 +56,11 @@ fn fake_transport_messages_send_and_mark_read() {
     transport.script("chat.mark_read", Ok(json!({})));
     transport.script("chat.send_text", Ok(json!({})));
 
-    let mut provider = IpcChatProvider::new(AccountId("plugin-1".into()), Box::new(transport));
+    let mut provider = IpcChatProvider::new(
+        AccountId("plugin-1".into()),
+        ContextKind::Work,
+        Box::new(transport),
+    );
     let lines = provider.latest_messages("p1").expect("messages");
     assert_eq!(lines[0].body, "hello");
     provider.mark_read("p1").expect("mark");
@@ -66,7 +78,11 @@ fn fenced_body_on_plugin_conversation_arrives_as_code_block() {
         }])),
     );
 
-    let provider = IpcChatProvider::new(AccountId("plugin-1".into()), Box::new(transport));
+    let provider = IpcChatProvider::new(
+        AccountId("plugin-1".into()),
+        ContextKind::Work,
+        Box::new(transport),
+    );
     let lines = provider.latest_messages("p1").expect("messages");
 
     assert_eq!(lines[0].body, "Look\nnow");
@@ -87,7 +103,11 @@ fn plain_body_on_plugin_conversation_gains_no_code_block() {
         Ok(json!([{ "id": "m2", "body": "use `let` here" }])),
     );
 
-    let provider = IpcChatProvider::new(AccountId("plugin-1".into()), Box::new(transport));
+    let provider = IpcChatProvider::new(
+        AccountId("plugin-1".into()),
+        ContextKind::Work,
+        Box::new(transport),
+    );
     let lines = provider.latest_messages("p1").expect("messages");
 
     assert_eq!(lines[0].body, "use `let` here");

@@ -1,76 +1,13 @@
-//! CDP reads and writes for Teams chat, presence, and Org call control.
+//! Parsers and CDP helpers of the old Teams page bridge for chat, presence and Org call
+//! control. The **Hub** no longer drives a Teams page over a port (claims-match-code 06).
 //! Tokens stay in the page. Nothing here is written to a file.
 
 use serde_json::json;
 use xbabel_core::cdp::{query_page_targets, send_cdp_command};
 use xbabel_core::{
-    AccountId, CallProvider, CallState, ChatLine, ChatProvider, ContextKind, ConversationKind,
-    ConversationSummary, PresenceProvider, PresenceStatus, ProviderError, SessionHealth,
+    AccountId, CallState, ChatLine, ContextKind, ConversationKind, ConversationSummary,
+    PresenceStatus, ProviderError,
 };
-
-/// Live Teams page behind the Hub providers. The port is the only handle. Tokens stay in the page.
-#[derive(Debug, Clone)]
-pub struct TeamsCdpEndpoint {
-    pub account_id: AccountId,
-    pub context: ContextKind,
-    pub port: u16,
-    pub health: SessionHealth,
-}
-
-impl ChatProvider for TeamsCdpEndpoint {
-    fn account_id(&self) -> &AccountId {
-        &self.account_id
-    }
-    fn session_health(&self) -> SessionHealth {
-        self.health
-    }
-    fn list_conversations(&self) -> Result<Vec<ConversationSummary>, ProviderError> {
-        read_teams_chat_list(self.port, &self.account_id, self.context)
-    }
-    fn latest_messages(&self, conversation_id: &str) -> Result<Vec<ChatLine>, ProviderError> {
-        read_latest_messages(self.port, conversation_id)
-    }
-    fn send_text(&mut self, conversation_id: &str, text: &str) -> Result<(), ProviderError> {
-        send_teams_text(self.port, conversation_id, text)
-    }
-    fn mark_read(&mut self, conversation_id: &str) -> Result<(), ProviderError> {
-        mark_teams_read(self.port, conversation_id)
-    }
-}
-
-impl PresenceProvider for TeamsCdpEndpoint {
-    fn account_id(&self) -> &AccountId {
-        &self.account_id
-    }
-    fn current_presence(&self) -> Result<PresenceStatus, ProviderError> {
-        read_teams_presence(self.port)
-    }
-}
-
-impl CallProvider for TeamsCdpEndpoint {
-    fn account_id(&self) -> &AccountId {
-        &self.account_id
-    }
-    fn call_state(&self) -> Option<CallState> {
-        drive_teams_call(self.port, "state", None).ok()
-    }
-    fn place_call(&mut self, conversation_id: &str) -> Result<(), ProviderError> {
-        drive_teams_call(self.port, "place", Some(conversation_id)).map(|_| ())
-    }
-    fn answer(&mut self) -> Result<(), ProviderError> {
-        drive_teams_call(self.port, "answer", None).map(|_| ())
-    }
-    fn reject(&mut self) -> Result<(), ProviderError> {
-        drive_teams_call(self.port, "reject", None).map(|_| ())
-    }
-    fn hangup(&mut self) -> Result<(), ProviderError> {
-        drive_teams_call(self.port, "hangup", None).map(|_| ())
-    }
-    fn set_muted(&mut self, muted: bool) -> Result<(), ProviderError> {
-        let action = if muted { "mute" } else { "unmute" };
-        drive_teams_call(self.port, action, None).map(|_| ())
-    }
-}
 
 pub fn read_teams_chat_list(
     port: u16,

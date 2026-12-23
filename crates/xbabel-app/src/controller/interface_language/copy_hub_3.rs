@@ -67,10 +67,7 @@ impl HubController {
     }
     /// Account with no chat provider.
     pub fn settings_chat_provider_missing(&self) -> &'static str {
-        match self.interface_language {
-            InterfaceLanguage::German => "Kein Chat-Provider für dieses Konto",
-            InterfaceLanguage::English => "No chat provider for this account",
-        }
+        chat_provider_missing(self.interface_language)
     }
     /// Encrypting a HubBackup with AES-256-GCM failed.
     pub fn settings_hub_backup_aes_failed(&self, error: &str) -> String {
@@ -398,6 +395,13 @@ impl HubController {
         match self.interface_language {
             InterfaceLanguage::German => "Passphrase der Sicherung ist leer",
             InterfaceLanguage::English => "Backup passphrase is empty",
+        }
+    }
+    /// HubBackup passphrase shorter than `HUB_BACKUP_PASSPHRASE_MIN` characters (audit B5).
+    pub fn settings_hub_backup_passphrase_short(&self) -> &'static str {
+        match self.interface_language {
+            InterfaceLanguage::German => "Die Passphrase braucht mindestens 12 Zeichen",
+            InterfaceLanguage::English => "The passphrase needs at least 12 characters",
         }
     }
     /// Empty HubBackup name.
@@ -837,5 +841,29 @@ impl HubController {
             InterfaceLanguage::German => "kein Chat-Konto",
             InterfaceLanguage::English => "no chat account",
         }
+    }
+
+    /// Shown once when the **Provider** did not hear the hangup: the **Call** is over here.
+    pub(crate) fn hangup_failed_notice(&self, err: &ProviderError) -> String {
+        match self.interface_language {
+            InterfaceLanguage::German => format!("Auflegen hat den Call nur hier beendet: {err}"),
+            InterfaceLanguage::English => format!("Hang-up ended the call only here: {err}"),
+        }
+    }
+
+    /// Shown once when the **Provider** did not hear the reject: the ring is gone here.
+    pub(crate) fn reject_failed_notice(&self, err: &ProviderError) -> String {
+        match self.interface_language {
+            InterfaceLanguage::German => format!("Ablehnen hat den Anruf nur hier beendet: {err}"),
+            InterfaceLanguage::English => format!("Decline ended the call only here: {err}"),
+        }
+    }
+}
+
+/// Account with no chat provider, for callers that hold a borrow of the **Provider** list.
+pub(crate) fn chat_provider_missing(language: InterfaceLanguage) -> &'static str {
+    match language {
+        InterfaceLanguage::German => "Kein Chat-Provider für dieses Konto",
+        InterfaceLanguage::English => "No chat provider for this account",
     }
 }

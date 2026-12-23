@@ -11,7 +11,8 @@ use std::time::{Duration, Instant};
 
 use serde::Deserialize;
 use serde_json::json;
-use xbabel_core::cdp::{pick_free_port, query_page_targets, send_cdp_command};
+use xbabel_core::cdp::{query_page_targets, send_cdp_command};
+use xbabel_core::cdp_pipe::{self, DevtoolsId};
 use xbabel_core::{
     AccountId, ChromiumProfileLock, ManagedProcess, OsProcessSpawner, ProcessCommand,
     ProcessSpawner, ProviderError, SecretStore, SessionHealth, outlook_graph_secret_key,
@@ -84,18 +85,27 @@ pub fn teams_session_profile_dir(profiles_root: &Path, spec: &TeamsSessionSpec) 
 pub fn teams_chromium_command(
     binary: &str,
     profile_dir: &Path,
-    port: u16,
+    devtools: DevtoolsId,
     partition: &str,
     mode: TeamsLaunchMode,
     entry_url: &str,
 ) -> ProcessCommand {
     let mut args = vec![
         format!("--user-data-dir={}", profile_dir.display()),
-        format!("--remote-debugging-port={port}"),
+        // DevTools only on the pipe the Hub holds: no port another process could reach.
+        "--remote-debugging-pipe".into(),
         format!("--class=xbabel-teams-{partition}"),
         "--ozone-platform-hint=auto".into(),
         "--no-first-run".into(),
         "--no-default-browser-check".into(),
+        // One key store with and without a window, never `basic` (audit B12).
+        format!(
+            "--password-store={}",
+            xbabel_core::chromium_password_store(
+                std::env::var("XDG_CURRENT_DESKTOP").ok().as_deref(),
+                std::env::var("KDE_SESSION_VERSION").ok().as_deref(),
+            )
+        ),
     ];
     match mode {
         TeamsLaunchMode::Visible => args.push(format!("--app={entry_url}")),
@@ -107,12 +117,13 @@ pub fn teams_chromium_command(
     ProcessCommand {
         program: binary.to_string(),
         args,
+        devtools: Some(devtools),
     }
 }
 
 /// Reads a Graph access token from the live Teams page. The token is returned in memory only.
-pub fn read_graph_access_token(debug_port: u16) -> Result<Option<String>, ProviderError> {
-    let targets = query_page_targets(debug_port)?;
+pub fn read_graph_access_token(devtools: DevtoolsId) -> Result<Option<String>, ProviderError> {
+    let targets = query_page_targets(devtools)?;
     let target = targets
         .into_iter()
         .find(|page| !page.url.starts_with("devtools://"))
@@ -188,8 +199,8 @@ pub fn classify_teams_session_state(url: &str) -> TeamsSessionState {
 }
 
 /// Inspects an active Teams CDP session strictly for metadata (never reads or stores tokens/values).
-pub fn probe_teams_session(debug_port: u16) -> Result<TeamsSessionProbe, ProviderError> {
-    let targets = query_page_targets(debug_port)?;
+pub fn probe_teams_session(devtools: DevtoolsId) -> Result<TeamsSessionProbe, ProviderError> {
+    let targets = query_page_targets(devtools)?;
     let target = targets
         .into_iter()
         .find(|t| !t.url.starts_with("devtools://"))
@@ -257,13 +268,13 @@ pub fn probe_teams_session(debug_port: u16) -> Result<TeamsSessionProbe, Provide
 
 /// Polls until MSAL keys and `msal.cache.encryption` cookie are hydrated or `timeout` elapses.
 pub fn wait_for_msal_hydration(
-    debug_port: u16,
+    devtools: DevtoolsId,
     timeout: Duration,
 ) -> Result<TeamsSessionProbe, ProviderError> {
     let deadline = Instant::now() + timeout;
     let mut last_probe = None;
     while Instant::now() < deadline {
-        if let Ok(probe) = probe_teams_session(debug_port) {
+        if let Ok(probe) = probe_teams_session(devtools) {
             if probe.session_state == TeamsSessionState::SignedIn
                 && probe.hydrated
                 && probe.has_msal_encryption_cookie
@@ -280,20 +291,20 @@ pub fn wait_for_msal_hydration(
 /// Reads a running Teams **Session**'s page. Production reads it over DevTools; a test installs
 /// a reader that answers or holds. Token values stay in memory (ADR-0004).
 pub trait TeamsSessionPageReader: Send + Sync {
-    fn graph_token(&self, debug_port: u16) -> Result<Option<String>, ProviderError>;
-    fn probe(&self, debug_port: u16) -> Result<TeamsSessionProbe, ProviderError>;
+    fn graph_token(&self, devtools: DevtoolsId) -> Result<Option<String>, ProviderError>;
+    fn probe(&self, devtools: DevtoolsId) -> Result<TeamsSessionProbe, ProviderError>;
 }
 
 /// The page reader of a real Chromium: `Runtime.evaluate` over the DevTools port.
 pub struct DevToolsPageReader;
 
 impl TeamsSessionPageReader for DevToolsPageReader {
-    fn graph_token(&self, debug_port: u16) -> Result<Option<String>, ProviderError> {
-        read_graph_access_token(debug_port)
+    fn graph_token(&self, devtools: DevtoolsId) -> Result<Option<String>, ProviderError> {
+        read_graph_access_token(devtools)
     }
 
-    fn probe(&self, debug_port: u16) -> Result<TeamsSessionProbe, ProviderError> {
-        probe_teams_session(debug_port)
+    fn probe(&self, devtools: DevtoolsId) -> Result<TeamsSessionProbe, ProviderError> {
+        probe_teams_session(devtools)
     }
 }
 
@@ -303,7 +314,7 @@ type SessionProbeRead = JoinHandle<Result<TeamsSessionProbe, ProviderError>>;
 struct RunningTeamsSession {
     partition: String,
     mode: TeamsLaunchMode,
-    debug_port: u16,
+    devtools: DevtoolsId,
     child: Box<dyn ManagedProcess>,
 }
 
@@ -378,7 +389,7 @@ impl TeamsSessionManager {
         mode: TeamsLaunchMode,
         entry_url: &str,
         partition: &str,
-    ) -> Result<(PathBuf, u16, ProcessCommand), ProviderError> {
+    ) -> Result<(PathBuf, DevtoolsId, ProcessCommand), ProviderError> {
         let binary = self.spawner().chromium_binary().ok_or_else(|| {
             ProviderError::new("Kein Chromium/Chrome-Binary für Teams-Session gefunden")
         })?;
@@ -389,10 +400,10 @@ impl TeamsSessionManager {
                 profile_dir.display()
             ))
         })?;
-        let port = pick_free_port()?;
+        let devtools = cdp_pipe::reserve();
         let command =
-            teams_chromium_command(&binary, &profile_dir, port, partition, mode, entry_url);
-        Ok((profile_dir, port, command))
+            teams_chromium_command(&binary, &profile_dir, devtools, partition, mode, entry_url);
+        Ok((profile_dir, devtools, command))
     }
 
     pub fn read_graph_token(
@@ -402,7 +413,7 @@ impl TeamsSessionManager {
         let port = self
             .sessions
             .get(account_id)
-            .map(|session| session.debug_port)
+            .map(|session| session.devtools)
             .ok_or_else(|| {
                 ProviderError::new(format!("Keine laufende Teams-Session für {}", account_id.0))
             })?;
@@ -415,7 +426,7 @@ impl TeamsSessionManager {
         if self.graph_token_reads.contains_key(account_id) {
             return;
         }
-        let Some(port) = self.sessions.get(account_id).map(|s| s.debug_port) else {
+        let Some(port) = self.sessions.get(account_id).map(|s| s.devtools) else {
             return;
         };
         let reader = Arc::clone(&self.page_reader);
@@ -458,7 +469,7 @@ impl TeamsSessionManager {
         if self.session_probes.contains_key(account_id) {
             return;
         }
-        let Some(port) = self.sessions.get(account_id).map(|s| s.debug_port) else {
+        let Some(port) = self.sessions.get(account_id).map(|s| s.devtools) else {
             return;
         };
         let reader = Arc::clone(&self.page_reader);
@@ -499,7 +510,7 @@ impl TeamsSessionManager {
         let port = self
             .sessions
             .get(account_id)
-            .map(|s| s.debug_port)
+            .map(|s| s.devtools)
             .ok_or_else(|| {
                 ProviderError::new(format!("Keine laufende Teams-Session für {}", account_id.0))
             })?;

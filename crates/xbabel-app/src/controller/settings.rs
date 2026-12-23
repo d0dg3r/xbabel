@@ -240,6 +240,7 @@ impl HubController {
         if team_id.is_empty() || user_id.is_empty() || token.is_empty() {
             return Err(StoreError::new(self.settings_slack_credentials_required()));
         }
+        self.refuse_duplicate_slack_account(team_id, user_id)?;
         let start = self.config.slack_accounts.len() + 1;
         let idx = xbabel_store::unused_id_number(&self.config, start, "slack-");
         let account_id = AccountId(format!("slack-{idx}"));
@@ -278,7 +279,7 @@ impl HubController {
         self.attach_blocking_chat_provider(Box::new(SlackHttpChatProvider::with_context(
             account_id.clone(),
             token.to_string(),
-            "https://slack.com/api",
+            self.slack_api_base.clone(),
             context,
         )));
         self.call
@@ -370,27 +371,7 @@ impl HubController {
                 .insert(account.account_id.clone(), SessionUse::TeamsClient);
         }
 
-        for account in self.config.slack_accounts.clone() {
-            if !account.enabled {
-                continue;
-            }
-            let Some(token) = self
-                .secrets
-                .get_secret(&slack_secret_key(&account.account_id, &account.id))
-                .map_err(|err| StoreError::new(err.message))?
-            else {
-                continue;
-            };
-            self.attach_blocking_chat_provider(Box::new(SlackHttpChatProvider::with_context(
-                account.account_id.clone(),
-                token,
-                "https://slack.com/api",
-                account.context,
-            )));
-            self.call
-                .session_use
-                .insert(account.account_id.clone(), SessionUse::TeamsClient);
-        }
+        self.restore_persisted_slack_accounts()?;
 
         for account in self.config.talk_accounts.clone() {
             if !account.enabled {
@@ -423,6 +404,7 @@ impl HubController {
                 .map_err(|err| StoreError::new(err.message))?;
             self.attach_blocking_chat_provider(Box::new(IpcChatProvider::new(
                 account.account_id.clone(),
+                account.context,
                 Box::new(transport),
             )));
             self.call
@@ -534,6 +516,7 @@ impl HubController {
         self.persist_config()?;
         self.attach_blocking_chat_provider(Box::new(IpcChatProvider::new(
             account_id.clone(),
+            context,
             transport,
         )));
         self.call
@@ -1067,6 +1050,10 @@ impl HubController {
         let trimmed = base_url.trim().trim_end_matches('/');
         if trimmed.is_empty() {
             return Err(StoreError::new(self.settings_ollama_url_required()));
+        }
+        // Whole Conversations go to the LLM: plain http only on this computer (audit B8).
+        if !xbabel_core::web_credentials::may_carry_credentials(trimmed) {
+            return Err(StoreError::new(self.settings_ollama_url_not_local()));
         }
         self.config.babelfish.ollama_base_url = trimmed.to_string();
         self.persist_config()

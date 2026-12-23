@@ -12,6 +12,7 @@ mod grids;
 mod icon_button;
 mod inspector;
 mod left_column;
+mod message_actions;
 mod row_card;
 mod segmented;
 mod switch;
@@ -27,35 +28,55 @@ pub(crate) use chat_media::ChatMediaItem;
 pub(crate) use row_card::{RowCard, RowCardMarks, row_card_element};
 pub(crate) use segmented::Segment;
 pub(crate) use time_grid_scroll::TimeGridScrolls;
+pub(crate) use today::today_actions_for;
 pub(crate) use today_news::TodayNewsFormState;
 
 use super::*;
 
+/// The paints of the Today actions in the order they render, and the one time the frame reads.
+/// Slot, agenda and the paints come from the same `now`, so a slot that ends mid-frame cannot
+/// leave the list one paint short or long.
 pub(crate) struct TodayPaints {
     next: std::vec::IntoIter<surface::ActionPaint>,
+    front: surface::FrontSurface,
+    /// The time of this frame: every Today read in the frame uses it.
+    pub(crate) now: chrono::DateTime<Local>,
 }
 
 impl TodayPaints {
-    fn from_actions(actions: &[surface::TodayAction], front: surface::FrontSurface) -> Self {
+    fn from_actions(
+        actions: &[surface::TodayAction],
+        front: surface::FrontSurface,
+        now: chrono::DateTime<Local>,
+    ) -> Self {
         Self {
             next: surface::today_action_paints(actions)
                 .into_iter()
-                .map(|paint| {
-                    let (fill, text) = surface::section_button(front, paint.fill, paint.text);
-                    surface::ActionPaint { fill, text }
-                })
+                .map(|paint| Self::on_front(front, paint))
                 .collect::<Vec<_>>()
                 .into_iter(),
+            front,
+            now,
         }
     }
 
-    fn take(&mut self) -> surface::ActionPaint {
-        self.next.next().expect("Today action paint")
+    fn on_front(front: surface::FrontSurface, paint: surface::ActionPaint) -> surface::ActionPaint {
+        let (fill, text) = surface::section_button(front, paint.fill, paint.text);
+        surface::ActionPaint { fill, text }
     }
 
-    fn finish(mut self) {
-        assert!(self.next.next().is_none(), "unused Today action paint");
+    /// The next paint. Past the end it is the quiet paint of an `Other` action, so a count that
+    /// drifted never takes the window down.
+    fn take(&mut self) -> surface::ActionPaint {
+        self.next.next().unwrap_or_else(|| {
+            let quiet = surface::today_action_paints(&[surface::TodayAction::Other])[0];
+            Self::on_front(self.front, quiet)
+        })
     }
+
+    /// Ends the frame. Paints left over are dropped: a drifted count never takes the window
+    /// down.
+    fn finish(self) {}
 }
 
 fn inter_line(
@@ -212,4 +233,24 @@ fn format_event_time(hub: &HubController, ev: &UnifiedEvent) -> String {
         .map(|dt| dt.with_timezone(&Local).format("%H:%M").to_string())
         .unwrap_or_else(|| ev.end_epoch_secs.to_string());
     format!("{start}–{end}")
+}
+
+#[cfg(test)]
+mod today_paints_tests {
+    use super::TodayPaints;
+    use crate::surface;
+
+    #[test]
+    fn taking_more_today_paints_than_were_built_and_leaving_some_do_not_panic() {
+        let now = chrono::Local::now();
+        let mut none = TodayPaints::from_actions(&[], surface::FrontSurface::Section, now);
+        let fallback = none.take();
+        assert_eq!(fallback.fill, None);
+        none.finish();
+
+        let two = [surface::TodayAction::Other, surface::TodayAction::Other];
+        let mut paints = TodayPaints::from_actions(&two, surface::FrontSurface::Section, now);
+        paints.take();
+        paints.finish();
+    }
 }

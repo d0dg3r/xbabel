@@ -12,6 +12,9 @@ use crate::{PresenceStatus, ProviderError};
 pub struct ProcessCommand {
     pub program: String,
     pub args: Vec<String>,
+    /// Chromium's DevTools pipe: the spawner hands it fd 3 and fd 4 and registers the
+    /// connection under this id (`--remote-debugging-pipe`).
+    pub devtools: Option<crate::cdp_pipe::DevtoolsId>,
 }
 
 /// A spawned process the caller can stop. The concrete OS child stays behind this trait.
@@ -267,16 +270,22 @@ impl Hotkeys for RecordingHotkeys {
     }
 }
 
-struct OsChild(Child);
+struct OsChild {
+    child: Child,
+    devtools: Option<crate::cdp_pipe::DevtoolsId>,
+}
 
 impl ManagedProcess for OsChild {
     fn try_exited(&mut self) -> bool {
-        matches!(self.0.try_wait(), Ok(Some(_)) | Err(_))
+        matches!(self.child.try_wait(), Ok(Some(_)) | Err(_))
     }
 
     fn stop(&mut self) {
-        let _ = self.0.kill();
-        let _ = self.0.wait();
+        let _ = self.child.kill();
+        let _ = self.child.wait();
+        if let Some(devtools) = self.devtools.take() {
+            crate::cdp_pipe::unregister(devtools);
+        }
     }
 }
 
@@ -290,19 +299,31 @@ impl ProcessSpawner for OsProcessSpawner {
     }
 
     fn spawn(&self, command: &ProcessCommand) -> Result<Box<dyn ManagedProcess>, ProviderError> {
-        let child = Command::new(&command.program)
+        let mut os_command = Command::new(&command.program);
+        os_command
             .args(&command.args)
             .stdin(Stdio::null())
             .stdout(Stdio::null())
-            .stderr(Stdio::null())
-            .spawn()
-            .map_err(|err| {
-                ProviderError::new(format!(
-                    "Prozess '{}' starten fehlgeschlagen: {err}",
-                    command.program
-                ))
-            })?;
-        Ok(Box::new(OsChild(child)))
+            .stderr(Stdio::null());
+        let failed = |err: std::io::Error| {
+            ProviderError::new(format!(
+                "Prozess '{}' starten fehlgeschlagen: {err}",
+                command.program
+            ))
+        };
+        let child = match command.devtools {
+            Some(devtools) => {
+                let (child, pipe) =
+                    crate::cdp_pipe::spawn_on_pipe(&mut os_command).map_err(failed)?;
+                crate::cdp_pipe::register(devtools, pipe);
+                child
+            }
+            None => os_command.spawn().map_err(failed)?,
+        };
+        Ok(Box::new(OsChild {
+            child,
+            devtools: command.devtools,
+        }))
     }
 }
 
@@ -310,8 +331,24 @@ impl ProcessSpawner for OsProcessSpawner {
 #[derive(Debug, Default)]
 pub struct XdgUrlOpener;
 
+/// Why `XdgUrlOpener` refused a link: fixed, it never repeats the link.
+pub const NOT_A_WEB_LINK: &str = "only http and https links open";
+
+/// `true` for an `http` or `https` URL, the only links the **Hub** hands to the desktop.
+pub fn is_web_link(url: &str) -> bool {
+    let Some((scheme, rest)) = url.split_once("://") else {
+        return false;
+    };
+    !rest.is_empty()
+        && (scheme.eq_ignore_ascii_case("http") || scheme.eq_ignore_ascii_case("https"))
+}
+
 impl UrlOpener for XdgUrlOpener {
     fn open_url(&self, url: &str) -> Result<(), ProviderError> {
+        // `file://`, `smb://` or a custom handler would start another program (audit B6).
+        if !is_web_link(url) {
+            return Err(ProviderError::new(NOT_A_WEB_LINK));
+        }
         Command::new("xdg-open")
             .arg(url)
             .stdin(Stdio::null())
@@ -460,6 +497,30 @@ mod tests {
     }
 
     #[test]
+    fn the_desktop_opener_refuses_a_file_link() {
+        let refused = XdgUrlOpener
+            .open_url("file:///etc/passwd")
+            .expect_err("refused");
+        assert_eq!(refused.to_string(), NOT_A_WEB_LINK);
+    }
+
+    #[test]
+    fn the_desktop_opener_refuses_a_share_or_custom_scheme_link() {
+        for url in ["smb://host/share", "evil-handler:payload", "not a url"] {
+            let refused = XdgUrlOpener.open_url(url).expect_err("refused");
+            assert_eq!(refused.to_string(), NOT_A_WEB_LINK, "{url}");
+        }
+    }
+
+    #[test]
+    fn only_http_and_https_count_as_web_links_in_any_case() {
+        assert!(is_web_link("https://example.org/news"));
+        assert!(is_web_link("HTTP://example.org"));
+        assert!(!is_web_link("javascript:alert(1)"));
+        assert!(!is_web_link("httpx://example.org"));
+    }
+
+    #[test]
     fn authorization_url_is_handed_to_the_opener() {
         let opener = RecordingUrlOpener::default();
         opener
@@ -479,9 +540,10 @@ mod tests {
             args: vec![
                 "--app=https://meet.jit.si/room".into(),
                 "--user-data-dir=/tmp/xbabel/stage/work".into(),
-                "--remote-debugging-port=9333".into(),
+                "--remote-debugging-pipe".into(),
                 "--no-first-run".into(),
             ],
+            devtools: Some(7),
         };
         spawner.spawn(&command).expect("spawn");
         let recorded = spawner.commands();

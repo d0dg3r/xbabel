@@ -10,4 +10,156 @@ impl HubController {
             InterfaceLanguage::English => "Calendar",
         }
     }
+
+    /// Local **Hold** of a connected 1:1 **Call**.
+    pub(crate) fn call_hold_local_status(&self) -> &'static str {
+        match self.interface_language {
+            InterfaceLanguage::German => "Gehalten",
+            InterfaceLanguage::English => "On hold",
+        }
+    }
+
+    /// The other side holds the connected 1:1 **Call**.
+    pub(crate) fn call_hold_remote_status(&self) -> &'static str {
+        match self.interface_language {
+            InterfaceLanguage::German => "Die Gegenseite hält",
+            InterfaceLanguage::English => "The other side is holding",
+        }
+    }
+
+    /// Dock label that places **Hold**.
+    pub(crate) fn call_hold_hold_label(&self) -> &'static str {
+        match self.interface_language {
+            InterfaceLanguage::German => "Halten",
+            InterfaceLanguage::English => "Hold",
+        }
+    }
+
+    /// Dock label that resumes a local **Hold**.
+    pub(crate) fn call_hold_resume_label(&self) -> &'static str {
+        match self.interface_language {
+            InterfaceLanguage::German => "Fortsetzen",
+            InterfaceLanguage::English => "Resume",
+        }
+    }
+
+    /// The cockpit line when **Hold** did not take.
+    pub(crate) fn call_hold_failed_line(&self) -> &'static str {
+        match self.interface_language {
+            InterfaceLanguage::German => "Halten fehlgeschlagen",
+            InterfaceLanguage::English => "Hold failed",
+        }
+    }
+
+    /// The cockpit line when resume did not take.
+    pub(crate) fn call_resume_failed_line(&self) -> &'static str {
+        match self.interface_language {
+            InterfaceLanguage::German => "Fortsetzen fehlgeschlagen",
+            InterfaceLanguage::English => "Resume failed",
+        }
+    }
+
+    /// This **Account** waits in the meeting **Lobby**.
+    pub(crate) fn call_lobby_wait_title(&self) -> &'static str {
+        match self.interface_language {
+            InterfaceLanguage::German => "Warten auf einen Moderator",
+            InterfaceLanguage::English => "Waiting for a moderator",
+        }
+    }
+
+    /// The **Lobby** bar line when «Zulassen» did not take.
+    pub(crate) fn call_lobby_admit_failed_line(&self) -> &'static str {
+        match self.interface_language {
+            InterfaceLanguage::German => "Zulassen fehlgeschlagen",
+            InterfaceLanguage::English => "Admit failed",
+        }
+    }
+
+    /// The **Lobby** bar line when «Alle zulassen» did not take.
+    pub(crate) fn call_lobby_admit_all_failed_line(&self) -> &'static str {
+        match self.interface_language {
+            InterfaceLanguage::German => "Alle zulassen fehlgeschlagen",
+            InterfaceLanguage::English => "Admit all failed",
+        }
+    }
+
+    /// Strip label that gives **RecordingConsent**.
+    pub(crate) fn recording_consent_agree_label(&self) -> &'static str {
+        match self.interface_language {
+            InterfaceLanguage::German => "Zustimmen",
+            InterfaceLanguage::English => "Agree",
+        }
+    }
+
+    /// The strip line when **RecordingConsent** did not take.
+    pub(crate) fn recording_consent_failed_line(&self) -> &'static str {
+        match self.interface_language {
+            InterfaceLanguage::German => "Zustimmen fehlgeschlagen",
+            InterfaceLanguage::English => "Agree failed",
+        }
+    }
+
+    /// The strip line when unmute or camera needs **RecordingConsent** first.
+    pub(crate) fn recording_consent_first_line(&self) -> &'static str {
+        match self.interface_language {
+            InterfaceLanguage::German => "Zuerst zustimmen",
+            InterfaceLanguage::English => "Consent first",
+        }
+    }
+
+    /// Hint while the Teams cloud recording of the live **Call** runs.
+    pub(crate) fn recording_running_hint(&self) -> &'static str {
+        match self.interface_language {
+            InterfaceLanguage::German => "Aufzeichnung",
+            InterfaceLanguage::English => "Recording",
+        }
+    }
+
+    /// Title of the **CallReport** card on **Calls**.
+    pub(crate) fn call_report_title(&self) -> &'static str {
+        match self.interface_language {
+            InterfaceLanguage::German => "Anrufbericht",
+            InterfaceLanguage::English => "Call report",
+        }
+    }
+
+    /// Codec row of the **CallReport** card.
+    pub(crate) fn call_report_codec_label(&self) -> &'static str {
+        match self.interface_language {
+            InterfaceLanguage::German => "Codec",
+            InterfaceLanguage::English => "Codec",
+        }
+    }
+
+    /// Bitrate row of the **CallReport** card.
+    pub(crate) fn call_report_bitrate_label(&self) -> &'static str {
+        match self.interface_language {
+            InterfaceLanguage::German => "Bitrate",
+            InterfaceLanguage::English => "Bitrate",
+        }
+    }
+
+    /// Loss row of the **CallReport** card.
+    pub(crate) fn call_report_loss_label(&self) -> &'static str {
+        match self.interface_language {
+            InterfaceLanguage::German => "Verlust",
+            InterfaceLanguage::English => "Loss",
+        }
+    }
+
+    /// Dropouts row of the **CallReport** card.
+    pub(crate) fn call_report_dropouts_label(&self) -> &'static str {
+        match self.interface_language {
+            InterfaceLanguage::German => "Aussetzer",
+            InterfaceLanguage::English => "Dropouts",
+        }
+    }
+
+    /// Close the **CallReport** card.
+    pub(crate) fn call_report_close_label(&self) -> &'static str {
+        match self.interface_language {
+            InterfaceLanguage::German => "Schliessen",
+            InterfaceLanguage::English => "Close",
+        }
+    }
 }

@@ -81,20 +81,39 @@ impl<R: Read + Send, W: Write + Send> PluginTransport for StdioPluginTransport<R
             .flush()
             .map_err(|err| ProviderError::new(format!("plugin rpc flush: {err}")))?;
         let mut line = String::new();
-        self.reader
+        let read = (&mut self.reader)
+            .take(MAX_REPLY_LINE + 1)
             .read_line(&mut line)
             .map_err(|err| ProviderError::new(format!("plugin rpc read: {err}")))?;
         if line.is_empty() {
             return Err(ProviderError::new("plugin rpc eof"));
         }
+        if read as u64 > MAX_REPLY_LINE {
+            return Err(ProviderError::new("plugin rpc line over 1 MiB"));
+        }
         decode_response(&line, id)
     }
 }
 
-/// Owns a plugin child process and speaks NDJSON JSON-RPC on its stdio.
+/// Longest JSON-RPC reply line a plugin may send (audit B11).
+const MAX_REPLY_LINE: u64 = 1024 * 1024;
+
+/// The only variables a plugin gets from the **Hub**'s environment (audit B11). The session
+/// bus address stays out: through it a plugin could read every keyring entry.
+const PLUGIN_ENV: &[&str] = &["PATH", "HOME", "LANG", "LC_ALL", "XDG_RUNTIME_DIR"];
+
+/// Owns a plugin child process and speaks NDJSON JSON-RPC on its stdio. Dropping it kills
+/// and reaps the child.
 pub struct ChildStdioTransport {
-    _child: Child,
+    child: Child,
     inner: StdioPluginTransport<ChildStdout, ChildStdin>,
+}
+
+impl Drop for ChildStdioTransport {
+    fn drop(&mut self) {
+        let _ = self.child.kill();
+        let _ = self.child.wait();
+    }
 }
 
 /// Spawn `command` + `args` with piped stdin/stdout (no secrets on argv).
@@ -104,6 +123,12 @@ pub fn spawn_stdio_transport(
 ) -> Result<ChildStdioTransport, ProviderError> {
     let mut child = Command::new(command)
         .args(args)
+        .env_clear()
+        .envs(
+            PLUGIN_ENV
+                .iter()
+                .filter_map(|name| std::env::var_os(name).map(|value| (name, value))),
+        )
         .stdin(Stdio::piped())
         .stdout(Stdio::piped())
         .stderr(Stdio::null())
@@ -118,7 +143,7 @@ pub fn spawn_stdio_transport(
         .take()
         .ok_or_else(|| ProviderError::new("plugin spawn missing stdout"))?;
     Ok(ChildStdioTransport {
-        _child: child,
+        child,
         inner: StdioPluginTransport::new(stdout, stdin),
     })
 }
@@ -153,13 +178,21 @@ impl PluginTransport for FakePluginTransport {
 /// `ChatProvider` over a mutable JSON-RPC transport (fake or stdio).
 pub struct IpcChatProvider {
     account_id: AccountId,
+    context: ContextKind,
     transport: RefCell<Box<dyn PluginTransport>>,
 }
 
 impl IpcChatProvider {
-    pub fn new(account_id: AccountId, transport: Box<dyn PluginTransport>) -> Self {
+    /// `context` is the plugin **Account**'s **Context** from config; the plugin cannot pick
+    /// another for its **Conversation**s (audit B11).
+    pub fn new(
+        account_id: AccountId,
+        context: ContextKind,
+        transport: Box<dyn PluginTransport>,
+    ) -> Self {
         Self {
             account_id,
+            context,
             transport: RefCell::new(transport),
         }
     }
@@ -186,7 +219,7 @@ impl ChatProvider for IpcChatProvider {
             .transport
             .borrow_mut()
             .call("chat.list_conversations", json!({}))?;
-        parse_conversations(value, &self.account_id)
+        parse_conversations(value, &self.account_id, self.context)
     }
 
     fn latest_messages(&self, conversation_id: &str) -> Result<Vec<ChatLine>, ProviderError> {
@@ -235,13 +268,12 @@ struct WireConversation {
     unread_count: u32,
     #[serde(default)]
     latest_line: String,
-    #[serde(default)]
-    context: String,
 }
 
 fn parse_conversations(
     value: Value,
     account_id: &AccountId,
+    context: ContextKind,
 ) -> Result<Vec<ConversationSummary>, ProviderError> {
     let rows: Vec<WireConversation> = serde_json::from_value(value)
         .map_err(|err| ProviderError::new(format!("plugin list decode: {err}")))?;
@@ -250,7 +282,7 @@ fn parse_conversations(
         .map(|row| ConversationSummary {
             id: row.id,
             account_id: account_id.clone(),
-            context: parse_context(&row.context),
+            context,
             kind: parse_kind(&row.kind),
             title: row.title,
             unread_count: row.unread_count,
@@ -261,13 +293,6 @@ fn parse_conversations(
             direct_participant_id: None,
         })
         .collect())
-}
-
-fn parse_context(raw: &str) -> ContextKind {
-    match raw.to_ascii_lowercase().as_str() {
-        "personal" => ContextKind::Personal,
-        _ => ContextKind::Work,
-    }
 }
 
 fn parse_kind(raw: &str) -> ConversationKind {

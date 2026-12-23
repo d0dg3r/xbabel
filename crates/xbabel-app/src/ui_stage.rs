@@ -1,8 +1,8 @@
 use super::*;
 
 /// Polls the native Jitsi **Call**, retries a join that waits for its host, and returns the
-/// stage status the shell shows next: the notice the **Hub** returned after a fallback,
-/// otherwise the line already shown.
+/// stage status the shell shows next: the notice the **Hub** returned after a fallback, then a
+/// **StartNotice**, then a failed write, otherwise the line already shown.
 pub(crate) fn poll_meeting_notice(
     hub: &mut HubController,
     shown: Option<String>,
@@ -10,12 +10,22 @@ pub(crate) fn poll_meeting_notice(
 ) -> Option<String> {
     hub.poll_jitsi_call_events();
     hub.retry_jitsi_waiting(now_epoch_secs);
-    hub.take_meeting_notice().or(shown)
+    hub.take_meeting_notice()
+        .or_else(|| hub.take_start_notice())
+        .or_else(|| hub.take_store_failure_notice())
+        .or(shown)
 }
 
 impl XbabelHubView {
+    /// Shows a failed write in the status line (hub-store-resilience). A success changes nothing.
+    pub(crate) fn show_write<T, E: std::fmt::Display>(&mut self, written: Result<T, E>) {
+        if let Err(err) = written {
+            self.stage_status = Some(self.hub.settings_write_failed(&err));
+        }
+    }
+
     /// Every tick: apply the Jitsi **Call**'s events, retry a join waiting for its host, show
-    /// a fallback notice, and clear reactions shown long enough. `true` repaints.
+    /// a fallback notice, a **StartNotice** or a failed write, and clear reactions shown long enough. `true` repaints.
     pub(crate) fn poll_jitsi_call(&mut self) -> bool {
         let before = (self.stage_status.clone(), self.hub.jitsi_join_wait());
         let now = Utc::now().timestamp();

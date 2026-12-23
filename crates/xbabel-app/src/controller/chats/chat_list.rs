@@ -237,7 +237,12 @@ impl HubController {
     }
 
     fn chat_preview(&self, chat: &xbabel_core::ConversationSummary) -> String {
-        let body = chat_list_preview(&chat.latest_line, self.chats_code_block_label());
+        let latest = if chat.latest_line == xbabel_slack::SLACK_FILE_LATEST_LINE {
+            self.chats_file_label()
+        } else {
+            chat.latest_line.as_str()
+        };
+        let body = chat_list_preview(latest, self.chats_code_block_label());
         if !chat.latest_from_self || body.is_empty() {
             return body;
         }
@@ -659,8 +664,11 @@ impl HubController {
     pub fn refresh_stream(&mut self, local_hour: u8) -> bool {
         self.last_tick_local_hour = Some(local_hour);
         let changed = self.apply_background_inbox_refresh(local_hour);
+        let slack_open_changed = self.take_slack_conversation_open();
+        let slack_send_changed = self.take_slack_conversation_send();
+        let open_changed = self.apply_open_slack_latest_page();
         self.log_status_error_change();
-        changed
+        changed || slack_open_changed || slack_send_changed || open_changed
     }
 
     /// The one-second tick refreshes the active search the shared field reads.
@@ -705,7 +713,8 @@ impl HubController {
                 self.selected_conversation_id = None;
             }
             for id in &gone {
-                let _ = self.store.delete_conversation(account_id, id);
+                let written = self.store.delete_conversation(account_id, id);
+                self.note_store_write("delete_conversation", written);
             }
         }
         self.newest_page_ids
@@ -730,7 +739,8 @@ impl HubController {
                     desktop: allowed,
                 });
             }
-            let _ = self.store.upsert_conversation(&chat);
+            let written = self.store.upsert_conversation(&chat);
+            self.note_store_write("upsert_conversation", written);
             if let Some(existing) = self
                 .cached_conversations
                 .iter_mut()
@@ -766,7 +776,8 @@ impl HubController {
             .iter()
             .filter(|old| !list.iter().any(|chat| chat.id == old.id))
         {
-            let _ = self.store.delete_conversation(account_id, &gone.id);
+            let written = self.store.delete_conversation(account_id, &gone.id);
+            self.note_store_write("delete_conversation", written);
         }
         for chat in list {
             if !chat.kind.is_stored() {
@@ -786,7 +797,8 @@ impl HubController {
                     desktop: allowed,
                 });
             }
-            let _ = self.store.upsert_conversation(&chat);
+            let written = self.store.upsert_conversation(&chat);
+            self.note_store_write("upsert_conversation", written);
             self.cached_conversations.push(chat);
         }
         self.newest_page_ids.insert(
@@ -807,7 +819,8 @@ impl HubController {
         self.cached_channels
             .retain(|channel| &channel.account_id != account_id);
         for channel in list {
-            let _ = self.store.upsert_channel(&channel);
+            let written = self.store.upsert_channel(&channel);
+            self.note_store_write("upsert_channel", written);
             self.cached_channels.push(channel);
         }
     }

@@ -3,6 +3,14 @@
 use super::*;
 
 impl HubController {
+    /// Preview for a Slack file without text.
+    pub fn chats_file_label(&self) -> &'static str {
+        match self.interface_language {
+            InterfaceLanguage::German => "Datei",
+            InterfaceLanguage::English => "File",
+        }
+    }
+
     /// The sender label of the user's own messages in the stream.
     pub fn chats_own_sender_label(&self) -> &'static str {
         match self.interface_language {

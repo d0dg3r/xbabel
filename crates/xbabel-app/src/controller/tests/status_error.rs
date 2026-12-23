@@ -502,3 +502,16 @@ fn provider_plain_names_are_shared_by_the_status_line_and_the_conversation_heade
         ]
     );
 }
+
+#[test]
+fn the_logged_status_error_keeps_the_host_and_drops_path_and_query() {
+    let mut hub = teams_hub_with_directory_error(InterfaceLanguage::English);
+    let _ = crate::controller::chats::take_written_error_log_lines();
+
+    hub.refresh_stream(12);
+
+    assert_eq!(
+        crate::controller::chats::take_written_error_log_lines(),
+        vec!["xbabel-status-error no fresh token for https://graph.microsoft.com/…".to_string()]
+    );
+}

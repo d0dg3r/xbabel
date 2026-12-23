@@ -1145,11 +1145,13 @@ dependencies = [
  "image",
  "libc",
  "libwebrtc",
+ "log",
  "ndarray",
  "nokhwa",
  "objc2 0.6.5",
  "objc2-foundation 0.3.2",
  "ort",
+ "pollster 0.2.5",
  "serde",
  "serde_json",
  "session",
@@ -1160,8 +1162,10 @@ dependencies = [
  "url",
  "uuid",
  "webrtc-sys",
+ "wgpu",
  "windows 0.62.2",
  "windows-core 0.62.2",
+ "zbus 5.19.0",
  "zune-core 0.5.4",
  "zune-jpeg 0.5.15",
 ]
@@ -7202,6 +7206,9 @@ name = "ort-sys"
 version = "2.0.0-rc.14"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "4af4763e553f916650b0bfe4b8d217d61c28607f6117e48b8ab5584d1138f22f"
+dependencies = [
+ "glob",
+]
 
 [[package]]
 name = "parking"
@@ -10255,6 +10262,7 @@ dependencies = [
  "signal-hook-registry",
  "socket2",
  "tokio-macros",
+ "tracing",
  "windows-sys 0.61.2",
 ]
 
@@ -12627,11 +12635,13 @@ dependencies = [
  "aes-gcm",
  "argon2",
  "base64 0.22.1",
+ "calling",
  "chrono",
  "chrono-tz",
  "gpui-kit",
  "gpui-pre",
  "image",
+ "libc",
  "log",
  "notify-rust",
  "rand 0.9.5",
@@ -12690,10 +12700,11 @@ name = "xbabel-core"
 version = "0.1.0"
 dependencies = [
  "chrono",
+ "libc",
  "log",
  "serde",
  "serde_json",
- "tungstenite 0.26.2",
+ "tempfile",
  "url",
 ]
 
@@ -12752,6 +12763,7 @@ version = "0.1.0"
 dependencies = [
  "serde",
  "serde_json",
+ "tempfile",
  "xbabel-core",
 ]
 
@@ -13057,6 +13069,7 @@ dependencies = [
  "rustix 1.1.6",
  "serde",
  "serde_repr",
+ "tokio",
  "tracing",
  "uds_windows",
  "uuid",

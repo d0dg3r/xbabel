@@ -100,9 +100,7 @@ impl XbabelHubView {
                                 .text_color(Self::settings_rgba(surface::settings_meta().color))
                                 .child(if is_matrix {
                                     self.hub.settings_matrix_device_label()
-                                } else if is_slack {
-                                    self.hub.settings_team_name_label()
-                                } else if is_talk || is_plugin {
+                                } else if is_slack || is_talk || is_plugin {
                                     self.hub.settings_display_name_label()
                                 } else {
                                     self.hub.settings_name_label()
@@ -128,7 +126,7 @@ impl XbabelHubView {
                                 } else if is_matrix {
                                     self.hub.settings_matrix_url_label()
                                 } else if is_slack {
-                                    self.hub.settings_slack_team_label()
+                                    self.hub.settings_slack_oauth_url_label()
                                 } else if is_talk {
                                     self.hub.settings_talk_url_label()
                                 } else if is_plugin {
@@ -160,8 +158,6 @@ impl XbabelHubView {
                                     self.hub.settings_carddav_user_label()
                                 } else if is_matrix {
                                     self.hub.settings_matrix_user_label()
-                                } else if is_slack {
-                                    self.hub.settings_slack_user_label()
                                 } else if is_talk {
                                     self.hub.settings_talk_user_label()
                                 } else if is_plugin {
@@ -174,41 +170,37 @@ impl XbabelHubView {
                         )
                         .child(Input::new(&self.username_input)),
                 )
-                .when(required.secret, |el| {
-                    el.child(
-                        v_flex()
-                            .gap_1()
-                            .child(
-                                div()
-                                    .font_family(surface::settings_meta().family)
-                                    .font_weight(FontWeight(f32::from(
-                                        surface::settings_meta().weight,
-                                    )))
-                                    .text_size(px(f32::from(
-                                        self.step_size(surface::ShellStep::Meta),
-                                    )))
-                                    .text_color(Self::settings_rgba(surface::settings_meta().color))
-                                    .child(if is_google {
-                                        self.hub.settings_google_secret_label()
-                                    } else if is_imap {
-                                        self.hub.settings_imap_secret_label()
-                                    } else if is_carddav {
-                                        self.hub.settings_carddav_secret_label()
-                                    } else if is_matrix {
-                                        self.hub.settings_matrix_secret_label()
-                                    } else if is_slack {
-                                        self.hub.settings_slack_secret_label()
-                                    } else if is_talk {
-                                        self.hub.settings_talk_secret_label()
-                                    } else if is_sip {
-                                        self.hub.settings_sip_secret_label()
-                                    } else {
-                                        self.hub.settings_secret_label()
-                                    }),
-                            )
-                            .child(Input::new(&self.password_input).mask_toggle()),
-                    )
-                })
+            })
+            .when(required.secret, |el| {
+                el.child(
+                    v_flex()
+                        .gap_1()
+                        .child(
+                            div()
+                                .font_family(surface::settings_meta().family)
+                                .font_weight(FontWeight(f32::from(surface::settings_meta().weight)))
+                                .text_size(px(f32::from(self.step_size(surface::ShellStep::Meta))))
+                                .text_color(Self::settings_rgba(surface::settings_meta().color))
+                                .child(if is_google {
+                                    self.hub.settings_google_secret_label()
+                                } else if is_imap {
+                                    self.hub.settings_imap_secret_label()
+                                } else if is_carddav {
+                                    self.hub.settings_carddav_secret_label()
+                                } else if is_matrix {
+                                    self.hub.settings_matrix_secret_label()
+                                } else if is_slack {
+                                    self.hub.settings_slack_secret_label()
+                                } else if is_talk {
+                                    self.hub.settings_talk_secret_label()
+                                } else if is_sip {
+                                    self.hub.settings_sip_secret_label()
+                                } else {
+                                    self.hub.settings_secret_label()
+                                }),
+                        )
+                        .child(Input::new(&self.password_input).mask_toggle()),
+                )
             })
             .child(
                 h_flex()
@@ -431,7 +423,9 @@ impl XbabelHubView {
                                         control.larger_option.clone(),
                                         active == HubTextSize::Larger,
                                         |this, _, _| {
-                                            let _ = this.hub.set_hub_text_size(HubTextSize::Larger);
+                                            let written =
+                                                this.hub.set_hub_text_size(HubTextSize::Larger);
+                                            this.show_write(written);
                                         },
                                         cx,
                                     )),
@@ -524,10 +518,11 @@ impl XbabelHubView {
                                         work_qh.enabled,
                                         work_window,
                                         move |this, _, _| {
-                                            let _ = this.hub.set_quiet_hours(
+                                            let written = this.hub.set_quiet_hours(
                                                 ContextKind::Work,
                                                 !work_qh.enabled,
                                             );
+                                            this.show_write(written);
                                         },
                                         cx,
                                     ),
@@ -566,10 +561,11 @@ impl XbabelHubView {
                                         pers_qh.enabled,
                                         personal_window,
                                         move |this, _, _| {
-                                            let _ = this.hub.set_quiet_hours(
+                                            let written = this.hub.set_quiet_hours(
                                                 ContextKind::Personal,
                                                 !pers_qh.enabled,
                                             );
+                                            this.show_write(written);
                                         },
                                         cx,
                                     ),

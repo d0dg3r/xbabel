@@ -2,6 +2,10 @@ use super::*;
 
 impl HubController {
     pub fn mute_call(&mut self, account_id: &AccountId, muted: bool) -> Result<(), ProviderError> {
+        if !muted && self.recording_consent_blocks_media() {
+            self.note_recording_consent_notice("calls.notice.consent_first");
+            return Ok(());
+        }
         // A mute that did not reach the microphone keeps the old state and says why.
         if let Err(err) = self.call_provider_mut(account_id)?.set_muted(muted) {
             self.chat_error = Some(err.message.clone());
@@ -244,6 +248,10 @@ impl HubController {
         account_id: &AccountId,
         enabled: bool,
     ) -> Result<(), ProviderError> {
+        if enabled && self.recording_consent_blocks_media() {
+            self.note_recording_consent_notice("calls.notice.consent_first");
+            return Ok(());
+        }
         let events = {
             let provider = self.call_provider_mut(account_id)?;
             provider.dispatch_call_command(xbabel_core::CallCommand::SetCamera(enabled))?;
@@ -656,11 +664,16 @@ impl HubController {
                 CallState::Ended => {
                     self.call_participant_marks
                         .take_if(|(marked, _)| marked == &account_id);
+                    self.forget_call_lobby(&account_id);
+                    self.forget_call_hold(&account_id);
+                    self.forget_recording_consent(&account_id);
+                    self.forget_recording_running(&account_id);
                     self.forget_call_reactions(&account_id);
                     if account_id == jitsi_hub_account_id() {
                         self.end_jitsi_meeting_chat();
                     }
-                    self.end_call(&account_id)
+                    self.end_call(&account_id);
+                    self.publish_call_report_after_hangup(&account_id);
                 }
                 CallState::Connected if account_id == jitsi_hub_account_id() => {
                     self.apply_reported_call(account_id, Some(CallState::Connected));
@@ -784,6 +797,10 @@ impl HubController {
             xbabel_core::CallEvent::Media(surface) => {
                 self.call.call_media_override = Some(surface);
             }
+            xbabel_core::CallEvent::Lobby(waiting) => self.note_call_lobby(account_id, waiting),
+            xbabel_core::CallEvent::LobbyWait(waiting) => {
+                self.note_call_lobby_wait(account_id, waiting)
+            }
             xbabel_core::CallEvent::ParticipantMarks(marks) => {
                 self.note_transcript_speaker(marks.dominant_speaker.as_deref());
                 self.call_participant_marks = Some((account_id, marks));
@@ -798,7 +815,22 @@ impl HubController {
                 self.sync_call_sound();
             }
             xbabel_core::CallEvent::EndKind(kind) => self.note_call_end_kind(kind),
-            xbabel_core::CallEvent::Renegotiating { .. } | xbabel_core::CallEvent::Notice(_) => {}
+            xbabel_core::CallEvent::Hold(state) => self.note_call_hold(account_id, state),
+            xbabel_core::CallEvent::RecordingConsentRequired(required) => {
+                self.note_recording_consent_required(account_id, required)
+            }
+            xbabel_core::CallEvent::RecordingRunning(running) => {
+                self.note_recording_running(account_id, running)
+            }
+            xbabel_core::CallEvent::AudioSample(sample) => {
+                self.note_call_audio_sample(account_id, sample)
+            }
+            xbabel_core::CallEvent::Notice(notice) => {
+                self.note_call_hold_notice(&notice);
+                self.note_call_lobby_notice(&notice);
+                self.note_recording_consent_notice(&notice);
+            }
+            xbabel_core::CallEvent::Renegotiating { .. } => {}
         }
     }
 
@@ -833,10 +865,12 @@ impl HubController {
     pub(crate) fn apply_reported_call(&mut self, account_id: AccountId, state: Option<CallState>) {
         match state {
             Some(CallState::Connected) => {
+                self.clear_call_report_for_next_call();
                 self.call.outgoing_call_progress = None;
                 self.finish_connected_call(account_id)
             }
             Some(CallState::Dialing) => {
+                self.clear_call_report_for_next_call();
                 self.call.call_video_account = None;
                 self.call.call_started_epoch_secs = None;
                 self.call_audio_refreshed = false;

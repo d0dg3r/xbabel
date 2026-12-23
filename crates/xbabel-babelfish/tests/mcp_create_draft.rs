@@ -2,13 +2,59 @@
 
 use serde_json::json;
 use xbabel_babelfish::mcp::McpServer;
-use xbabel_core::{ContextKind, DraftProposalKind};
-use xbabel_store::{DraftStore, HubConfig, SqliteHubStore};
+use xbabel_core::{
+    AccountId, ContextKind, ConversationKind, ConversationSummary, DraftProposalKind, ProviderKind,
+    UnifiedEvent,
+};
+use xbabel_store::{AccountConfig, DraftStore, HubConfig, HubStore, SqliteHubStore};
+
+/// The **Account**s, **Conversation**s and event these drafts name (audit B7 checks them).
+fn server() -> McpServer {
+    let config = HubConfig {
+        accounts: ["acc-matrix", "acc-1", "acc-cal"]
+            .into_iter()
+            .map(|id| AccountConfig {
+                id: AccountId(id.into()),
+                display_name: id.into(),
+                provider: ProviderKind::Matrix,
+                context: ContextKind::Work,
+            })
+            .collect(),
+        ..HubConfig::default()
+    };
+    let mut store = SqliteHubStore::open_in_memory().expect("open store");
+    for (id, account) in [("conv-1", "acc-matrix"), ("conv-a", "acc-1")] {
+        store
+            .upsert_conversation(&ConversationSummary {
+                id: id.into(),
+                account_id: AccountId(account.into()),
+                context: ContextKind::Work,
+                kind: ConversationKind::Direct,
+                title: id.into(),
+                unread_count: 0,
+                latest_line: String::new(),
+                latest_from_self: false,
+                presence: None,
+                direct_participant_email: None,
+                direct_participant_id: None,
+            })
+            .expect("conversation");
+    }
+    HubStore::upsert_unified_event(
+        &mut store,
+        &UnifiedEvent {
+            id: "ev-42".into(),
+            title: "Kickoff".into(),
+            ..UnifiedEvent::default()
+        },
+    )
+    .expect("event");
+    McpServer::new(config, store)
+}
 
 #[test]
 fn create_draft_persists_chat_reply_in_draft_store() {
-    let store = SqliteHubStore::open_in_memory().expect("open store");
-    let mut server = McpServer::new(HubConfig::default(), store);
+    let mut server = server();
 
     let result = server
         .call_tool(
@@ -42,8 +88,7 @@ fn create_draft_persists_chat_reply_in_draft_store() {
 
 #[test]
 fn create_draft_ids_are_unique_uuids_not_restarting_seq() {
-    let store = SqliteHubStore::open_in_memory().expect("open store");
-    let mut server = McpServer::new(HubConfig::default(), store);
+    let mut server = server();
 
     let first = server
         .call_tool(
@@ -51,6 +96,7 @@ fn create_draft_ids_are_unique_uuids_not_restarting_seq() {
             &json!({
                 "kind": "ChatReply",
                 "account_id": "acc-1",
+                "conversation_id": "conv-a",
                 "context_id": "Work",
                 "body": "one"
             }),
@@ -62,6 +108,7 @@ fn create_draft_ids_are_unique_uuids_not_restarting_seq() {
             &json!({
                 "kind": "ChatReply",
                 "account_id": "acc-1",
+                "conversation_id": "conv-a",
                 "context_id": "Work",
                 "body": "two"
             }),
@@ -82,8 +129,7 @@ fn create_draft_ids_are_unique_uuids_not_restarting_seq() {
 
 #[test]
 fn create_draft_persists_calendar_create_fields() {
-    let store = SqliteHubStore::open_in_memory().expect("open store");
-    let mut server = McpServer::new(HubConfig::default(), store);
+    let mut server = server();
 
     let result = server
         .call_tool(
@@ -125,8 +171,7 @@ fn create_draft_persists_calendar_create_fields() {
 
 #[test]
 fn create_draft_persists_calendar_update_event_id() {
-    let store = SqliteHubStore::open_in_memory().expect("open store");
-    let mut server = McpServer::new(HubConfig::default(), store);
+    let mut server = server();
 
     let result = server
         .call_tool(

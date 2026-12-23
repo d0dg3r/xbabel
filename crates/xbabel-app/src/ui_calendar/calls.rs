@@ -205,6 +205,9 @@ impl XbabelHubView {
             .child(if let Some(prompt) = self.hub.jitsi_join_prompt() {
                 // A native Jitsi join waits for its password or its host.
                 self.render_jitsi_join_wait(prompt, cx).into_any_element()
+            } else if let Some(wait) = self.render_org_lobby_wait(cx) {
+                // This **Account** waits in a Teams Org **Lobby**.
+                wait.into_any_element()
             } else if let Some(account_id) = active_call {
                 self.render_call_cockpit(account_id, cx).into_any_element()
             } else {
@@ -309,6 +312,7 @@ impl XbabelHubView {
                             .border_l_1()
                             .border_color(border_subtle)
                             .child(self.render_session_starts("call-session", cx))
+                            .children(self.render_call_report_card(cx))
                             .child(self.render_call_card(meta, &paints, cx))
                             .child(self.render_join_meeting_card(cx))
                             .children(self.render_speed_dial_card(meta, &paints, cx))
@@ -316,6 +320,33 @@ impl XbabelHubView {
                     )
                     .into_any_element()
             })
+    }
+
+    /// Session-only **CallReport** after a Teams Org **Call** that collected samples.
+    fn render_call_report_card(&self, cx: &mut Context<Self>) -> Option<impl IntoElement> {
+        let view = self.hub.call_report_view()?;
+        let close_label = view.close_label;
+        Some(
+            self.calls_side_card(
+                "call-report-card",
+                view.title,
+                Some(
+                    div()
+                        .id("call-report-close")
+                        .cursor_pointer()
+                        .on_click(cx.listener(|this, _, _, cx| {
+                            this.hub.close_call_report();
+                            cx.notify();
+                        }))
+                        .child(close_label)
+                        .into_any_element(),
+                ),
+            )
+            .child(format!("{}: {}", view.codec_label, view.codec))
+            .child(format!("{}: {}", view.bitrate_label, view.bitrate))
+            .child(format!("{}: {}", view.loss_label, view.loss))
+            .child(format!("{}: {}", view.dropouts_label, view.dropouts)),
+        )
     }
 
     /// One side card of idle Calls: a title, an optional icon button, then the body.
@@ -369,8 +400,12 @@ impl XbabelHubView {
         );
         let sentence = self.hub.dial_field_sentence();
         let choice = self.hub.dial_account_choice();
+        let sip_preview = self.hub.sip_preview_note();
         self.calls_side_card("calls-call-card", title, Some(place))
             .child(self.render_compact_directory_search("call-idle", meta, paints, cx))
+            .when_some(sip_preview, |card, note| {
+                card.child(Self::shell_text(meta, note))
+            })
             .when_some(sentence, |card, sentence| {
                 card.child(Self::shell_text(meta, sentence))
             })
@@ -464,7 +499,8 @@ impl XbabelHubView {
                             surface::ShellAction::Refresh,
                             paints,
                             move |this, _, _cx| {
-                                let _ = this.hub.save_speed_dial(&target, &account_id);
+                                let written = this.hub.save_speed_dial(&target, &account_id);
+                                this.show_write(written);
                             },
                             cx,
                         )

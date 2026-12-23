@@ -163,6 +163,19 @@ impl TalkHttpChatProvider {
         }
     }
 
+    /// The request URL, if the app password may go there: https, or plain http to this
+    /// machine (audit B4).
+    fn credentialed_url(&self, path: &str) -> Result<String, ProviderError> {
+        let url = format!("{}{path}", self.base_url);
+        if xbabel_core::web_credentials::may_carry_credentials(&url) {
+            Ok(url)
+        } else {
+            Err(ProviderError::new(
+                xbabel_core::web_credentials::PLAIN_HTTP_REFUSED,
+            ))
+        }
+    }
+
     fn authorization(&self) -> String {
         format!(
             "Basic {}",
@@ -171,7 +184,7 @@ impl TalkHttpChatProvider {
     }
 
     fn get_ocs<T: for<'de> Deserialize<'de>>(&self, path: &str) -> Result<T, ProviderError> {
-        let url = format!("{}{path}", self.base_url);
+        let url = self.credentialed_url(path)?;
         let resp = self
             .client
             .get(&url)
@@ -198,7 +211,7 @@ impl TalkHttpChatProvider {
         path: &str,
         body: Option<serde_json::Value>,
     ) -> Result<T, ProviderError> {
-        let url = format!("{}{path}", self.base_url);
+        let url = self.credentialed_url(path)?;
         let mut req = self
             .client
             .post(&url)

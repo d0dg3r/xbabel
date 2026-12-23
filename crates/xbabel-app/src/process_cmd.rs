@@ -29,6 +29,18 @@ pub(crate) fn start_process(
     start_process_with(data_dir, rust_log.as_deref(), command, start_providers)
 }
 
+/// The interactive **Hub**: like [`start_process`], but a refused start (another **Hub** holds
+/// the data directory) prints its reason and exits with status 1 instead of panicking.
+pub(crate) fn start_hub_process(
+    data_dir: &std::path::Path,
+    start_providers: impl FnOnce() -> Result<(), String>,
+) {
+    if let Err(err) = start_process(data_dir, ProcessCommand::Hub, start_providers) {
+        eprintln!("{err}");
+        std::process::exit(1);
+    }
+}
+
 /// Like [`start_process`], with `rust_log` as the filter instead of the process `RUST_LOG`.
 fn start_process_with(
     data_dir: &std::path::Path,
@@ -39,6 +51,20 @@ fn start_process_with(
     xbabel_core::diagnostics::install_in_with(data_dir, rust_log);
     xbabel_core::diagnostics::install_panic_hook();
     xbabel_core::diagnostics::install_teams_log();
+    // One interactive Hub per data directory, taken before the cache is opened and held until
+    // the Hub quits. `--check` and `--mcp` run beside a Hub.
+    let _instance = match command {
+        ProcessCommand::Hub => Some(xbabel_store::HubInstanceLock::acquire(data_dir).map_err(
+            |err| {
+                record_already_running();
+                format!(
+                    "xbabel is already running for {}: {err}",
+                    data_dir.display()
+                )
+            },
+        )?),
+        ProcessCommand::Check | ProcessCommand::Mcp => None,
+    };
     let result = start_providers();
     if result.is_err() {
         record_command_failure(command);
@@ -52,6 +78,18 @@ fn command_event(command: ProcessCommand) -> Option<(&'static str, &'static str)
         ProcessCommand::Mcp => Some(("mcp failed", "mcp")),
         ProcessCommand::Hub => None,
     }
+}
+
+fn record_already_running() {
+    xbabel_core::diagnostics::record(xbabel_core::diagnostics::DiagnosticEvent {
+        level: xbabel_core::diagnostics::DiagnosticLevel::Error,
+        subsystem: "xbabel_app",
+        message: "another Hub already runs on this data directory".to_string(),
+        provider: None,
+        account: None,
+        host: None,
+        code: Some("already-running".to_string()),
+    });
 }
 
 fn record_command_failure(command: ProcessCommand) {
@@ -265,6 +303,25 @@ mod process_start_tests {
             "{mirrored}"
         );
         assert!(!mirrored.contains("s3cret"), "{mirrored}");
+    }
+
+    #[test]
+    fn a_second_hub_start_on_a_locked_data_directory_fails_before_providers_start() {
+        let _lock = START_LOCK.lock().expect("start lock");
+        let dir = tempfile::tempdir().expect("temp dir");
+        let first = xbabel_store::HubInstanceLock::acquire(dir.path()).expect("first Hub");
+        let err = start_process_with(dir.path(), None, ProcessCommand::Hub, || {
+            panic!("providers started on a locked data directory")
+        });
+        assert!(err.is_err(), "the second Hub started");
+        let file = std::fs::read_to_string(dir.path().join("diagnostics.log")).expect("log");
+        assert!(
+            file.lines()
+                .any(|line| line.contains("error xbabel_app")
+                    && line.contains("code=already-running")),
+            "{file}"
+        );
+        drop(first);
     }
 
     #[test]

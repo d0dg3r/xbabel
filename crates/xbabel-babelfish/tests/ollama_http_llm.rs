@@ -117,3 +117,10 @@ fn ollama_http_llm_translate_returns_message_content() {
     assert!(req_body.contains("de-CH"));
     assert!(!req_body.contains("xoxp-") && !req_body.contains("Bearer "));
 }
+
+#[test]
+fn the_ollama_client_refuses_plain_http_to_another_machine_before_any_request() {
+    let llm = OllamaHttpLlm::new("http://ollama.lan:11434", "llama3");
+    let err = llm.summarize("Geheimer Verlauf").expect_err("refused");
+    assert_eq!(err.to_string(), xbabel_babelfish::OLLAMA_NOT_LOCAL);
+}

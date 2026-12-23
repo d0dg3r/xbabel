@@ -49,11 +49,11 @@ struct HeldReadiness {
 }
 
 impl HeldReadiness {
-    fn release(&self, debug_port: u16, outcome: Result<(), ProviderError>) {
+    fn release(&self, devtools: u16, outcome: Result<(), ProviderError>) {
         self.outcomes
             .lock()
             .expect("held")
-            .insert(debug_port, outcome);
+            .insert(devtools, outcome);
         self.changed.notify_all();
     }
 }
@@ -63,11 +63,11 @@ impl HeldReadiness {
 const HELD_AT_MOST: Duration = Duration::from_secs(2);
 
 impl TeamsSessionReadiness for HeldReadiness {
-    fn wait_for_page(&self, debug_port: u16, _timeout: Duration) -> Result<(), ProviderError> {
+    fn wait_for_page(&self, devtools: u16, _timeout: Duration) -> Result<(), ProviderError> {
         let deadline = Instant::now() + HELD_AT_MOST;
         let mut outcomes = self.outcomes.lock().expect("held");
         loop {
-            if let Some(outcome) = outcomes.get(&debug_port) {
+            if let Some(outcome) = outcomes.get(&devtools) {
                 return outcome.clone();
             }
             let left = deadline.saturating_duration_since(Instant::now());
@@ -118,7 +118,7 @@ struct StopCountingSpawner {
 struct StopCountingChild {
     inner: Box<dyn ManagedProcess>,
     stops: Arc<AtomicUsize>,
-    debug_port: Option<u16>,
+    devtools: Option<u16>,
     stopped_ports: Arc<Mutex<Vec<u16>>>,
     profile_dir: Option<std::path::PathBuf>,
     stopped_before_restore: Arc<Mutex<Vec<bool>>>,
@@ -131,7 +131,7 @@ impl ManagedProcess for StopCountingChild {
 
     fn stop(&mut self) {
         self.stops.fetch_add(1, Ordering::SeqCst);
-        if let Some(port) = self.debug_port {
+        if let Some(port) = self.devtools {
             self.stopped_ports.lock().expect("stopped").push(port);
         }
         if let Some(dir) = &self.profile_dir {
@@ -153,7 +153,7 @@ impl ProcessSpawner for StopCountingSpawner {
         Ok(Box::new(StopCountingChild {
             inner: self.inner.spawn(command)?,
             stops: Arc::clone(&self.stops),
-            debug_port: debug_port_of(command),
+            devtools: devtools_of(command),
             stopped_ports: Arc::clone(&self.stopped_ports),
             profile_dir: command
                 .args
@@ -259,7 +259,7 @@ impl ThreeAccountHub {
             .rev()
             .find(|command| spawned_for(command, &spec.partition_name))
             .expect("spawned");
-        debug_port_of(&command).expect("debug port")
+        devtools_of(&command).expect("devtools id")
     }
 
     fn release(&self, account_id: &AccountId) {
@@ -319,12 +319,8 @@ impl ThreeAccountHub {
     }
 }
 
-fn debug_port_of(command: &ProcessCommand) -> Option<u16> {
-    command
-        .args
-        .iter()
-        .find_map(|arg| arg.strip_prefix("--remote-debugging-port="))
-        .and_then(|port| port.parse().ok())
+fn devtools_of(command: &ProcessCommand) -> Option<u16> {
+    command.devtools
 }
 
 fn spawned_for(command: &ProcessCommand, partition: &str) -> bool {

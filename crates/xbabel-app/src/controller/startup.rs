@@ -20,11 +20,40 @@ impl HubController {
         Self::boot(config, store).map(Some)
     }
 
+    /// Where the desktop autostart entry goes and what it runs. `use_desktop_autostart` sets it; without it
+    /// (tests) start at login only stores the flag.
+    pub(crate) fn set_autostart_target(
+        &mut self,
+        dir: std::path::PathBuf,
+        exec: std::path::PathBuf,
+    ) {
+        self.autostart_target = Some((dir, exec));
+    }
+
+    /// Point start at login at this desktop's autostart folder and this executable.
+    pub fn use_desktop_autostart(&mut self) {
+        let dir = xbabel_core::autostart::autostart_dir(
+            std::env::var("XDG_CONFIG_HOME").ok().as_deref(),
+            std::env::var("HOME").ok().as_deref(),
+        );
+        if let (Some(dir), Ok(exec)) = (dir, std::env::current_exe()) {
+            self.set_autostart_target(dir, exec);
+        }
+    }
+
     /// Stores whether login opens the Hub.
     /// The value that is already saved writes nothing.
     pub fn set_hub_start_at_login(&mut self, enabled: bool) -> Result<(), StoreError> {
         if self.config.start_at_login == enabled {
             return Ok(());
+        }
+        if let Some((dir, exec)) = &self.autostart_target {
+            let written = if enabled {
+                xbabel_core::autostart::write_autostart_entry(dir, exec)
+            } else {
+                xbabel_core::autostart::remove_autostart_entry(dir)
+            };
+            written.map_err(|err| StoreError::new(format!("autostart: {err}")))?;
         }
         self.config.start_at_login = enabled;
         self.persist_config()

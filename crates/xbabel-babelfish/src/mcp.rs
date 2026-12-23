@@ -212,6 +212,10 @@ impl McpServer {
                 "tool {name} is forbidden (draft-only)"
             )));
         }
+        // Only listed tools reach the dispatch (audit B14); a send or call name is named forbidden first.
+        if !tool_names().contains(&name) {
+            return Err(McpError::new(format!("tool {name} is not offered")));
+        }
         match name {
             "list_contexts" => Ok(json!([
                 {"id": "Work", "label": "Work"},
@@ -416,6 +420,14 @@ impl McpServer {
             .and_then(|v| v.as_str())
             .map(str::to_string);
 
+        self.check_draft_target(
+            kind,
+            account_id,
+            context_id,
+            conversation_id.as_deref(),
+            event_id.as_deref(),
+        )?;
+
         let id = format!("draft-{}", Uuid::new_v4());
 
         let draft = DraftProposal {
@@ -455,6 +467,60 @@ impl McpServer {
     }
 }
 
+impl McpServer {
+    /// A **DraftProposal** may only name a configured **Account** in its own **Context**, and a
+    /// known **Conversation** of that **Account** or a known event (audit B7).
+    fn check_draft_target(
+        &self,
+        kind: DraftProposalKind,
+        account_id: &str,
+        context: ContextKind,
+        conversation_id: Option<&str>,
+        event_id: Option<&str>,
+    ) -> Result<(), McpError> {
+        let account = self
+            .config
+            .accounts
+            .iter()
+            .find(|account| account.id.0 == account_id)
+            .ok_or_else(|| McpError::new(format!("unknown account_id {account_id}")))?;
+        if account.context != context {
+            return Err(McpError::new(format!(
+                "account_id {account_id} is not in context {}",
+                context_kind_label(context)
+            )));
+        }
+        if kind == DraftProposalKind::ChatReply && conversation_id.is_none() {
+            return Err(McpError::new("conversation_id required for ChatReply"));
+        }
+        if let Some(conversation_id) = conversation_id {
+            let owned = self
+                .store
+                .list_conversations()
+                .map_err(|err| McpError::new(err.to_string()))?
+                .iter()
+                .any(|known| known.id == conversation_id && known.account_id.0 == account_id);
+            if !owned {
+                return Err(McpError::new(format!(
+                    "conversation_id {conversation_id} is not a conversation of {account_id}"
+                )));
+            }
+        }
+        if let Some(event_id) = event_id {
+            let known = self
+                .store
+                .list_events_in_range(i64::MIN, i64::MAX)
+                .map_err(|err| McpError::new(err.to_string()))?
+                .iter()
+                .any(|event| event.id == event_id);
+            if !known {
+                return Err(McpError::new(format!("unknown event_id {event_id}")));
+            }
+        }
+        Ok(())
+    }
+}
+
 fn parse_draft_kind(raw: &str) -> Result<DraftProposalKind, McpError> {
     match raw {
         "ChatReply" => Ok(DraftProposalKind::ChatReply),
@@ -489,16 +555,27 @@ pub fn write_framed(out: &mut impl Write, body: &Value) -> Result<(), McpError> 
     Ok(())
 }
 
-/// Read one Content-Length framed message; `None` on EOF before headers.
+/// Largest MCP message body the server reads (audit B11).
+const MAX_FRAME: usize = 8 * 1024 * 1024;
+/// Longest MCP header line the server reads.
+const MAX_HEADER_LINE: u64 = 8 * 1024;
+
+/// Read one Content-Length framed message; `None` on EOF before headers. A body over
+/// 8 MiB or a header line over 8 KiB is refused before it is read.
 pub fn read_message(reader: &mut impl BufRead) -> Result<Option<String>, McpError> {
     let mut content_length: Option<usize> = None;
     loop {
         let mut line = String::new();
         let n = reader
+            .by_ref()
+            .take(MAX_HEADER_LINE + 1)
             .read_line(&mut line)
             .map_err(|err| McpError::new(err.to_string()))?;
         if n == 0 {
             return Ok(None);
+        }
+        if n as u64 > MAX_HEADER_LINE {
+            return Err(McpError::new("MCP header line over 8 KiB"));
         }
         let trimmed = line.trim_end();
         if trimmed.is_empty() {
@@ -516,6 +593,9 @@ pub fn read_message(reader: &mut impl BufRead) -> Result<Option<String>, McpErro
         }
     }
     let len = content_length.ok_or_else(|| McpError::new("missing Content-Length"))?;
+    if len > MAX_FRAME {
+        return Err(McpError::new("MCP frame over 8 MiB"));
+    }
     let mut buf = vec![0u8; len];
     Read::read_exact(reader, &mut buf).map_err(|err| McpError::new(err.to_string()))?;
     String::from_utf8(buf)

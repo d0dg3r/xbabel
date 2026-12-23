@@ -255,10 +255,22 @@ impl HubController {
         let is_direct = self
             .conversation_for(&open.conversation_id)
             .is_some_and(|chat| chat.kind == ConversationKind::Direct);
+        let file_label = self.chats_file_label();
+        let lines: Vec<ChatLine> = open
+            .lines
+            .iter()
+            .map(|line| {
+                let mut shown = line.clone();
+                if shown.body == xbabel_slack::SLACK_FILE_LATEST_LINE {
+                    shown.body = file_label.to_string();
+                }
+                shown
+            })
+            .collect();
         let mut prepared = stream::Stream::assemble(
             &open.conversation_id,
             &title,
-            &open.lines,
+            &lines,
             &peer,
             (self.chats_own_sender_label(), &own),
             self.resolve_open_stream_header_image(&open.conversation_id),
@@ -758,6 +770,7 @@ impl HubController {
     }
 
     fn refresh_inbox(&mut self, local_hour: u8, start_background: bool) -> bool {
+        self.last_stream_local_hour = Some(local_hour);
         let presence_rejection = self
             .chat_error
             .clone()
@@ -783,7 +796,18 @@ impl HubController {
                     .observed_health
                     .get(&account_id)
                     .copied()
-                    .unwrap_or_else(|| provider.session_health());
+                    .unwrap_or_else(|| {
+                        if self
+                            .config
+                            .slack_accounts
+                            .iter()
+                            .any(|account| account.account_id == account_id)
+                        {
+                            SessionHealth::Connected
+                        } else {
+                            provider.session_health()
+                        }
+                    });
                 let from_page_one =
                     health == SessionHealth::Connected && provider.has_conversation_list();
                 let from_background = finished.is_some();
@@ -921,6 +945,20 @@ impl HubController {
         self.open_conversation_of(None, conversation_id)
     }
 
+    /// Prepend the previous message page on the open Conversation.
+    pub fn load_older_open_lines(&mut self) -> Result<(), ProviderError> {
+        let Some(conversation_id) = self
+            .open_thread
+            .as_ref()
+            .map(|thread| thread.conversation_id.clone())
+        else {
+            return Err(ProviderError::new("keine offene Conversation"));
+        };
+        // Wired to the action pair in the next commit; nothing loads on the caller.
+        let _ = conversation_id;
+        Err(ProviderError::unsupported("older_messages"))
+    }
+
     /// Open the **Conversation** `conversation_id` of `account_id` (ids can repeat across Accounts).
     pub fn open_account_conversation(
         &mut self,
@@ -938,8 +976,8 @@ impl HubController {
         self.selected_conversation_account = account_id;
         self.selected_conversation_id = Some(conversation_id.to_string());
         match self.open_conversation_unread(conversation_id) {
-            Ok(()) => {
-                self.chat_error = None;
+            Ok(mark_error) => {
+                self.chat_error = mark_error;
                 Ok(())
             }
             Err(err) => {
@@ -968,13 +1006,16 @@ impl HubController {
             })
     }
 
-    fn open_conversation_unread(&mut self, conversation_id: &str) -> Result<(), ProviderError> {
+    fn open_conversation_unread(
+        &mut self,
+        conversation_id: &str,
+    ) -> Result<Option<String>, ProviderError> {
         let Some(chat) = self.conversation_for(conversation_id).cloned() else {
             return Err(ProviderError::new(self.settings_conversation_missing()));
         };
         if chat.account_id == jitsi_hub_account_id() {
             self.open_jitsi_meeting_chat(&chat.id);
-            return Ok(());
+            return Ok(None);
         }
         // Conversations stay readable beside an active Call (ADR-0018).
         if !matches!(
@@ -1006,6 +1047,6 @@ impl HubController {
         }
         self.remember_open_row();
         self.request_open_thread_media();
-        Ok(())
+        Ok(None)
     }
 }

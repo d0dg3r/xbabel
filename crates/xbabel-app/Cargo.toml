@@ -19,6 +19,8 @@ xbabel-plugin = { workspace = true }
 xbabel-stage = { workspace = true }
 xbabel-teams = { workspace = true }
 xbabel-jitsi = { workspace = true }
+# Teams Engine calls: the VA-API probe child entry and its subprocess hook (`vaapi_start`).
+calling = { workspace = true }
 xbabel-transcribe = { workspace = true }
 chrono = { workspace = true }
 chrono-tz = "0.10"
@@ -32,6 +34,9 @@ image = { version = "0.25", default-features = false, features = ["png"] }
 notify-rust = { workspace = true }
 serde_json = { workspace = true }
 tokio = { workspace = true }
+
+[target.'cfg(unix)'.dependencies]
+libc = "0.2"
 
 [features]
 default = []

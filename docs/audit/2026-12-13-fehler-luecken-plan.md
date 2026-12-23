@@ -162,6 +162,8 @@ Reihenfolge nach Schaden × Aufwand. Jede Welle wird eine Spec unter `docs/specs
 
 ### Welle 0 · `hub-store-resilience` (P0, klein, 1–2 Tage)
 
+«spec'd: hub-store-resilience» — [Spec](../specs/hub-store-resilience/spec.md), alle acht Tickets `done` (A4: der Busy-Timeout galt schon, rusqlite setzt 5 s).
+
 Ziel: Kein Datenverlust, kein Start-Panic, kein stiller Fehlschlag beim Speichern.
 
 1. `save_config`: Temp-File + `sync_all` + rename (Vorbild `avatar_cache.rs:234`); `.bak` behalten. Test: abgebrochener Write lässt alte Datei intakt. (A1)
@@ -175,6 +177,8 @@ Ziel: Kein Datenverlust, kein Start-Panic, kein stiller Fehlschlag beim Speicher
 ### Welle 1 · `call-end-and-signaling` (P1, mittel, braucht Owner-Live-Test)
 
 Ziel: Ein **Call** lässt sich immer beenden, und der Live-Test-Stopp ist verstanden.
+
+«spec'd: call-end-and-signaling» — [Spec](../specs/call-end-and-signaling/spec.md), Tickets 01–06 `done` (06: Lobby-Leiste mit «Zulassen»/«Alle zulassen»); 07 wartet auf die Live-Prüfung des Owners, der Link-Join-Chat (A12, zweite Hälfte) bleibt offen.
 
 1. Bridge: `Hangup`/`EndMeeting` ohne `active_call` → `CallEvent::State(Ended)` senden statt still verwerfen; **Hub** setzt `Ended` erst auf das Event, nicht blind lokal. Headless-Test an der Bridge-Seam. (A9a)
 2. Hub: `hangup_call`/`reject_call` reissen lokale Medien **immer** ab, Fehler gehen in den Call-Banner; «Beenden erzwingen» nach Fehlschlag. UI-Aufrufer dürfen das `Result` nicht verwerfen (Guardrail). (A10)
@@ -204,6 +208,18 @@ Ziel: Keine Netz-, D-Bus- oder Subprozess-Wartezeit mehr auf dem UI-Thread, und 
 
 ### Welle 3 · `local-attack-surface` (P0/P1, Pflicht vor Public-Gang)
 
+«spec'd (erster Teil): local-attack-surface» — [Spec](../specs/local-attack-surface/spec.md) deckt B3, B4 (CalDAV/CardDAV), B6, B10, B13, alle fünf Tickets `done`; Punkte 1, 2, 5, 7, 8 und B9/B12 bleiben für eigene Specs.
+
+«spec'd: cdp-pipe» — [Spec](../specs/cdp-pipe/spec.md) deckt B1 (Punkt 1), alle vier Tickets `done`; kein TCP-Fallback, die Entwickler-Proben mit `CDP_ENDPOINT` bleiben Werkzeuge.
+
+«spec'd: meeting-stage-isolation» — [Spec](../specs/meeting-stage-isolation/spec.md) deckt B2 (Punkt 2), beide Tickets `done`; die Erkennung bleibt eine Heuristik, die Partition folgt dem Host.
+
+«spec'd: hub-backup-import-hardening» — [Spec](../specs/hub-backup-import-hardening/spec.md) deckt B5 (Punkt 5), beide Tickets `done`; der Teams-Graph-Token bleibt im versiegelten **HubBackup** (kurzlebig, ADR-0015).
+
+«spec'd: babelfish-plugin-limits» — [Spec](../specs/babelfish-plugin-limits/spec.md) deckt B7, B8, B11, B14 (Punkte 7 und 8), alle vier Tickets `done`; ein Plugin-Sandbox (Namespaces, seccomp) bleibt offen.
+
+«spec'd: local-attack-surface-2» — [Spec](../specs/local-attack-surface-2/spec.md) deckt B4 (Talk, Matrix), B9, B12 (Punkte 4, 9, 10), alle drei Tickets `done`. Damit ist jeder Punkt der Welle 3 spec'd; offen bleiben die Live-Prüfungen des Owners.
+
 1. **Chromium-Debugging über Pipe** (`--remote-debugging-pipe`, FD 3/4) für Teams-**Session**s und **MeetingStage**; `cdp.rs` bekommt einen Pipe-Transport. Fallback TCP nur mit Opt-in-Flag. (B1) *Grösster Posten; ggf. Spike unter `spikes/cdp-pipe`.*
 2. **MeetingStage-Partitionen:** eigene Partition pro Plattform+Host für Jitsi/Meet/Zoom; `show_borrowed_session` nur für Teams-Hosts; `https` Pflicht; Host-Regeln auf exakte Suffix-Matches. (B2)
 3. Dateirechte: Data-/Config-/Profile-Ordner 0700, Dateien 0600, `umask(0o077)` beim Start; Backup-Import setzt Rechte. (B3)
@@ -217,6 +233,8 @@ Ziel: Keine Netz-, D-Bus- oder Subprozess-Wartezeit mehr auf dem UI-Thread, und 
 
 ### Welle 4 · `claims-match-code` (P1, Doku + Entscheidungen, klein bis mittel)
 
+«spec'd: claims-match-code» — [Spec](../specs/claims-match-code/spec.md), alle sieben Tickets `done`. SIP ist als Vorschau ohne Netz und Ton beschriftet (Owner-Entscheid 2026-12-14); die übrigen deutschen **Provider**-Texte im Hub-Controller sind per Guardrail eingefroren; Personal-Lesebestätigungen, `GraphContactsProvider`, `set_call_share_sound`, `sip_call_devices` und die Person-Sheet-Einstiege bleiben für eigene Specs.
+
 1. **SIP ehrlich machen:** Entscheidung des Owners: (a) rvoip aus dem Spike in `xbabel-sip` verdrahten (neue Spec `sip-live-registrar`, gross), oder (b) SIP in FEATURES/README als «Vorschau, ohne Audio» kennzeichnen und den Dialer im **Hub** als solche beschriften. Bis dahin FEATURES.md:77 korrigieren. (C1)
 2. «Start bei Anmeldung»: XDG-Autostart-Eintrag schreiben/löschen (`~/.config/autostart/xbabel.desktop`) oder Schalter entfernen. (C5)
 3. Personal-Gate-Text aktualisieren; Personal Read-Receipts freischalten (Engine researched). (C7)
@@ -226,6 +244,8 @@ Ziel: Keine Netz-, D-Bus- oder Subprozess-Wartezeit mehr auf dem UI-Thread, und 
 7. README:66/68 aktualisieren (Sync-Intervall und Zeitzone existieren).
 
 ### Welle 5 · `chat-actions-in-the-hub` (P1, Feature, mittel) — der günstigste Produktgewinn
+
+«spec'd: chat-actions-in-the-hub» — [Spec](../specs/chat-actions-in-the-hub/spec.md), alle fünf Tickets `done`: Antworten, Bearbeiten, Löschen mit Rückgängig, drei Reaktionen und ältere Nachrichten für Teams-**Account**s. Erwähnungen, GIF und geplante Nachrichten aus dem **Hub** bleiben offen (je ein Picker).
 
 Die Provider können es schon, nur der **Hub** nicht: Bearbeiten, Löschen (mit Undo), Reaktionen setzen, Antworten mit Zitat, Mentions, GIF, geplante Nachrichten, ältere Nachrichten laden. Hub-Seam-Tests nach `issue-tracker.md` (UI-Datei + `main.rs` ruft Controller). (C2–C4)
 

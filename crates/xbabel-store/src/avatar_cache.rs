@@ -55,6 +55,43 @@ impl AvatarCache {
         Ok(proj.cache_dir().join("avatars"))
     }
 
+    /// The cache to use when [`Self::default_dir`] cannot be resolved: never a shared,
+    /// predictable `/tmp` folder (audit B13).
+    pub fn private_fallback(runtime_dir: Option<&Path>, temp_dir: &Path) -> std::io::Result<Self> {
+        if let Some(runtime_dir) = runtime_dir {
+            let dir = runtime_dir.join("xbabel-avatars");
+            crate::private_files::private_dir_all(&dir)?;
+            return Ok(Self::new(dir));
+        }
+        // A new folder with a name nobody could plant beforehand: creating it fails
+        // rather than reusing a folder someone else made.
+        let nanos = SystemTime::now()
+            .duration_since(UNIX_EPOCH)
+            .map(|elapsed| elapsed.subsec_nanos())
+            .unwrap_or_default();
+        let mut builder = std::fs::DirBuilder::new();
+        #[cfg(unix)]
+        {
+            use std::os::unix::fs::DirBuilderExt;
+            builder.mode(0o700);
+        }
+        let mut last = std::io::Error::from(std::io::ErrorKind::AlreadyExists);
+        for attempt in 0..16u32 {
+            let dir = temp_dir.join(format!(
+                "xbabel-avatars-{}-{nanos:x}-{attempt}",
+                std::process::id()
+            ));
+            match builder.create(&dir) {
+                Ok(()) => {
+                    crate::private_files::private_dir_all(&dir)?;
+                    return Ok(Self::new(dir));
+                }
+                Err(err) => last = err,
+            }
+        }
+        Err(last)
+    }
+
     /// Create a cache rooted at [`Self::default_dir`].
     pub fn open_default() -> Result<Self, StoreError> {
         Ok(Self::new(Self::default_dir()?))

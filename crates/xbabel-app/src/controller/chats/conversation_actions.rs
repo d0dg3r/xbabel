@@ -61,7 +61,8 @@ impl HubController {
             {
                 chat.latest_line = line.body;
                 let stored = chat.clone();
-                let _ = self.store.upsert_conversation(&stored);
+                let written = self.store.upsert_conversation(&stored);
+                self.note_store_write("upsert_conversation", written);
             }
         }
         if let Some(line) = &reply {
@@ -96,7 +97,8 @@ impl HubController {
                     {
                         chat.unread_count = chat.unread_count.saturating_add(1);
                         let stored = chat.clone();
-                        let _ = self.store.upsert_conversation(&stored);
+                        let written = self.store.upsert_conversation(&stored);
+                        self.note_store_write("upsert_conversation", written);
                     }
                 }
             } else if self
@@ -110,7 +112,8 @@ impl HubController {
             {
                 chat.unread_count = chat.unread_count.saturating_add(1);
                 let stored = chat.clone();
-                let _ = self.store.upsert_conversation(&stored);
+                let written = self.store.upsert_conversation(&stored);
+                self.note_store_write("upsert_conversation", written);
             }
         }
     }
@@ -226,7 +229,8 @@ impl HubController {
         {
             chat.unread_count = 0;
             let stored = chat.clone();
-            let _ = self.store.upsert_conversation(&stored);
+            let written = self.store.upsert_conversation(&stored);
+            self.note_store_write("upsert_conversation", written);
         }
     }
 
@@ -295,7 +299,11 @@ impl HubController {
             .iter_mut()
             .find(|provider| provider.account_id() == account_id)
         else {
-            return Err(ProviderError::new("Kein Chat-Provider für dieses Konto"));
+            return Err(ProviderError::new(
+                crate::controller::interface_language::chat_provider_missing(
+                    self.interface_language,
+                ),
+            ));
         };
         if let Some(ticket) = provider.begin_chat_action(action) {
             self.open_actions
@@ -361,7 +369,6 @@ impl HubController {
     }
 
     /// Edit a message on the open Conversation or Channel.
-    #[cfg_attr(not(test), allow(dead_code))]
     pub fn edit_open_message(
         &mut self,
         target_id: &str,
@@ -377,7 +384,6 @@ impl HubController {
     }
 
     /// Soft-delete a message on the open Conversation or Channel.
-    #[cfg_attr(not(test), allow(dead_code))]
     pub fn soft_delete_open_message(
         &mut self,
         target_id: &str,
@@ -391,7 +397,6 @@ impl HubController {
     }
 
     /// Undo a soft-delete on the open Conversation or Channel.
-    #[cfg_attr(not(test), allow(dead_code))]
     pub fn undo_delete_open_message(
         &mut self,
         target_id: &str,
@@ -402,6 +407,23 @@ impl HubController {
             message_id: message_id.to_string(),
         };
         self.start_open_action(target_id, action, reload(target_id), "undo_delete_message")
+    }
+
+    /// A reply to one message of the open **Conversation**, through the action pair.
+    pub(super) fn send_open_reply(
+        &mut self,
+        target_id: &str,
+        text: &str,
+        quoted_message_id: &str,
+        quoted_preview: &str,
+    ) -> Result<(), ProviderError> {
+        let action = ChatAction::SendReply {
+            conversation_id: target_id.to_string(),
+            text: text.to_string(),
+            quoted_message_id: quoted_message_id.to_string(),
+            quoted_preview: quoted_preview.to_string(),
+        };
+        self.start_open_action(target_id, action, reload(target_id), "send_reply")
     }
 
     /// Typing hints for the open Conversation or Channel.
@@ -415,7 +437,11 @@ impl HubController {
             .iter()
             .find(|provider| provider.account_id() == &account_id)
         else {
-            return Err(ProviderError::new("Kein Chat-Provider für dieses Konto"));
+            return Err(ProviderError::new(
+                crate::controller::interface_language::chat_provider_missing(
+                    self.interface_language,
+                ),
+            ));
         };
         let mut hints = provider.typing_hints(target_id)?;
         if let Some(live) = self.live_typing_hints.get(target_id) {
@@ -432,7 +458,6 @@ impl HubController {
     }
 
     /// Add a reaction on a message in the open Conversation or Channel.
-    #[cfg_attr(not(test), allow(dead_code))]
     pub fn add_open_reaction(
         &mut self,
         target_id: &str,
@@ -526,7 +551,8 @@ impl HubController {
                 chat.clone()
             });
         if let Some(stored) = stored {
-            let _ = self.store.upsert_conversation(&stored);
+            let written = self.store.upsert_conversation(&stored);
+            self.note_store_write("upsert_conversation", written);
         }
         let context = self
             .conversation_for(conversation_id)

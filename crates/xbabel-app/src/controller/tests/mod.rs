@@ -371,11 +371,9 @@ impl MeetingStageController for ReuseStage {
         _account_id: &AccountId,
         _context: ContextKind,
         link: &MeetingLink,
-        debug_port: u16,
+        devtools: u16,
     ) -> Result<(), ProviderError> {
-        self.reused
-            .borrow_mut()
-            .push((debug_port, link.url.clone()));
+        self.reused.borrow_mut().push((devtools, link.url.clone()));
         Ok(())
     }
 
@@ -826,6 +824,7 @@ mod calendar_sync_batch;
 mod calendar_sync_removals;
 mod calls;
 mod calls_2;
+mod channel_meeting_message_id;
 mod chats;
 mod chats_2;
 mod conversation_shell;
@@ -866,6 +865,14 @@ mod screen_state_shell;
 mod settings;
 mod settings_shell;
 mod slack;
+mod slack_boot;
+mod slack_duplicate;
+mod slack_membership;
+mod slack_minute;
+mod slack_open;
+mod slack_reauth;
+mod slack_sentences;
+mod slack_unread;
 mod stage;
 mod status_error;
 mod status_error_shell;
@@ -875,3 +882,4 @@ mod teams_session_health;
 mod teams_session_page;
 mod teams_session_start;
 mod today;
+pub(crate) mod write_refusing_store;

@@ -255,8 +255,36 @@ pub struct HubController {
     jitsi_retry_at: Option<i64>,
     /// One line for the shell after a Jitsi fallback, taken once.
     meeting_notice: Option<String>,
+    /// What the start could not use as it was, shown once as **StartNotice**s.
+    start_problems: Vec<start_notice::StartProblem>,
+    /// The store method of the last failed write the shell has not shown yet.
+    store_failure: std::cell::Cell<Option<&'static str>>,
     /// Mute, camera and dominant speaker of the live **Call**, from the **Account** that reported them.
     call_participant_marks: Option<(AccountId, xbabel_core::CallParticipantMarks)>,
+    /// Who waits in the meeting lobby of the live **Call**, from the **Account** that reported it.
+    call_lobby: Option<(AccountId, Vec<xbabel_core::Participant>)>,
+    /// This **Account** waiting in the meeting **Lobby** of the live **Call**.
+    call_lobby_wait: Option<AccountId>,
+    /// Admit failure line for the **Lobby** bar, shown until the next admit try.
+    call_lobby_failure: Option<&'static str>,
+    /// **Hold** state of the live Teams Org 1:1 **Call**, from the **Account** that reported it.
+    call_hold: Option<(AccountId, xbabel_core::CallHoldState)>,
+    /// Hold or resume failure line for the cockpit, shown until the next **Hold** try.
+    call_hold_failure: Option<&'static str>,
+    /// The live Teams Org meeting **Call** that requires **RecordingConsent**.
+    call_recording_consent: Option<AccountId>,
+    /// Consent failure or «consent first» line for the **RecordingConsent** strip.
+    call_recording_consent_failure: Option<&'static str>,
+    /// The live Teams Org **Call** whose cloud recording is running.
+    call_recording_running: Option<AccountId>,
+    /// Latest audio sample of the live Teams Org **Call**.
+    call_audio_sample: Option<(AccountId, xbabel_core::CallAudioSample)>,
+    /// Session-only **CallReport** after a Teams Org **Call** that collected samples.
+    call_report: Option<xbabel_core::CallReport>,
+    /// The desktop autostart folder and the executable its entry runs; `None` in tests.
+    autostart_target: Option<(std::path::PathBuf, std::path::PathBuf)>,
+    /// Selected message, edit or reply mode, and the last delete of the open stream.
+    message_actions: chats::MessageActionsState,
     /// Reactions shown next to their sender on the live **Call**, until they clear.
     call_reactions: call_reactions::ShownReactions,
     reminders: ReminderScheduler,
@@ -323,6 +351,12 @@ pub struct HubController {
     live_conversation_lines: HashMap<String, Vec<ChatLine>>,
     /// The first load of the latest messages of the **Call**'s **Conversation**.
     call_chat_history: chats::CallChatHistory,
+    /// Minute refresh of the latest fifty lines of the open Slack **Conversation**.
+    open_slack_refresh: chats::OpenSlackRefresh,
+    /// Slack open whose history and mark-read run off the caller.
+    slack_conversation_open: chats::SlackConversationOpen,
+    /// Slack send whose `chat.postMessage` runs off the caller.
+    slack_conversation_send: Option<(AccountId, String, String)>,
     /// Last known read receipts per **Conversation**, loaded off the UI side.
     open_read_receipts: chats::OpenReadReceipts,
     pending_sends: chats::PendingSends,
@@ -350,6 +384,8 @@ pub struct HubController {
     /// Local hour of the last tick: a wake applies a finished inbox refresh at it, since the
     /// controller does not read the wall clock.
     last_tick_local_hour: Option<u8>,
+    /// Local hour of the last stream refresh, reused by Slack paste and reauth.
+    last_stream_local_hour: Option<u8>,
     incoming_offer: Option<(AccountId, xbabel_core::IncomingCallOffer)>,
     live_ports: HashMap<AccountId, u16>,
     observed_health: HashMap<AccountId, SessionHealth>,
@@ -479,6 +515,14 @@ pub struct HubController {
     selected_settings_account_id: Option<AccountId>,
     settings_search_query: String,
     settings_studio_pane: settings_catalog::SettingsStudioPaneMode,
+    /// Slack Web API base. Production stays `https://slack.com/api`; tests point at mock HTTP.
+    slack_api_base: String,
+    /// Slack paste whose `auth.test` runs off the caller; take applies identity and add.
+    slack_user_token_paste: Option<settings_slack::SlackUserTokenPaste>,
+    /// Slack reauth whose `auth.test` runs off the caller; take replaces the secret.
+    slack_reauthentication: Option<settings_slack::SlackReauthentication>,
+    /// Boot probes of stored Slack secrets; take applies Offline or Connected.
+    slack_boot_probes: Vec<settings_slack::SlackBootProbe>,
     pending_hub_backup_import: Option<Vec<u8>>,
     /// **Account** whose removal question is armed. Absent means nothing is armed.
     armed_account_removal: Option<AccountId>,
@@ -504,13 +548,20 @@ mod calendar;
 mod calendar_sync_removals;
 mod call;
 mod call_cockpit;
+mod call_end;
 mod call_history;
+mod call_hold;
+mod call_lobby;
 mod call_reactions;
+mod call_recording_consent;
+mod call_report;
 mod call_sounds;
 mod call_transcript;
 mod catalog;
 mod catalog_calendar;
 mod chats;
+#[cfg(test)]
+mod claims_match_tests;
 mod connect_copy;
 mod dial;
 mod drafts;
@@ -555,12 +606,15 @@ mod settings_accounts;
 mod settings_areas;
 mod settings_catalog;
 mod settings_news_feeds;
+mod settings_slack;
 mod settings_studio;
 mod settings_sync;
 mod settings_transcript;
 mod source_connect;
 mod stage;
+mod start_notice;
 mod startup;
+mod store_failure;
 mod stream;
 mod teams_graph_tokens;
 mod teams_session_health;
@@ -572,6 +626,7 @@ pub use avatars::{AvatarFetchSource, FetchedAvatarBytes, PendingAvatarFetch};
 pub use calendar::CalendarStage;
 pub use call_cockpit::{CockpitParticipantChip, CockpitWidgetPanel, CockpitWidgetPill};
 pub use call_history::CallHistoryFilter;
+pub use call_recording_consent::RecordingConsentView;
 #[cfg(test)]
 pub use call_sounds::CallSound;
 pub use call_sounds::{CALL_SOUND_RATE, CallSoundPlayback};
@@ -590,6 +645,8 @@ pub use chats::{
     ChatTriageTab, HistoryMark, InspectorQuickAction, composer_text_on_enter,
     format_reaction_emoji, insert_code_fence, is_image_filename, summarize_adaptive_card,
 };
+#[allow(unused_imports)]
+pub use chats::{MessageAction, MessageActionKind, StreamBar};
 pub use google_grants::read_google_grants;
 pub use hub_call_devices::{ComputerCallDeviceList, ComputerCallDeviceSource, HubCallDeviceRole};
 pub use hub_text_size::HubTextSize;
@@ -687,7 +744,21 @@ impl HubController {
             jitsi_password_sent: false,
             jitsi_retry_at: None,
             meeting_notice: None,
+            start_problems: Vec::new(),
+            store_failure: std::cell::Cell::new(None),
             call_participant_marks: None,
+            call_lobby: None,
+            call_lobby_wait: None,
+            call_lobby_failure: None,
+            call_hold: None,
+            call_hold_failure: None,
+            call_recording_consent: None,
+            call_recording_consent_failure: None,
+            call_recording_running: None,
+            call_audio_sample: None,
+            call_report: None,
+            autostart_target: None,
+            message_actions: Default::default(),
             call_reactions: Default::default(),
             reminders: ReminderScheduler::default(),
             pending_reminders: Vec::new(),
@@ -732,6 +803,9 @@ impl HubController {
             open_thread: None,
             live_conversation_lines: HashMap::new(),
             call_chat_history: chats::CallChatHistory::default(),
+            open_slack_refresh: chats::OpenSlackRefresh::default(),
+            slack_conversation_open: chats::SlackConversationOpen::default(),
+            slack_conversation_send: None,
             open_read_receipts: chats::OpenReadReceipts::default(),
             pending_sends: chats::PendingSends::default(),
             open_history: chats::OpenHistory::default(),
@@ -747,6 +821,7 @@ impl HubController {
             presence_choice_round: chats::PresenceChoiceRound::default(),
             ringing_local_hour: None,
             last_tick_local_hour: None,
+            last_stream_local_hour: None,
             incoming_offer: None,
             live_ports: HashMap::new(),
             observed_health: HashMap::new(),
@@ -834,6 +909,10 @@ impl HubController {
             settings_studio_pane: settings_catalog::SettingsStudioPaneMode::AddProviderCatalog(
                 settings_catalog::OnboardingProviderKind::TeamsOrg,
             ),
+            slack_api_base: "https://slack.com/api".into(),
+            slack_user_token_paste: None,
+            slack_reauthentication: None,
+            slack_boot_probes: Vec::new(),
             pending_hub_backup_import: None,
             armed_account_removal: None,
             armed_source_removal: None,
@@ -996,9 +1075,12 @@ impl HubController {
             .list_events_in_range(i64::MIN / 2, i64::MAX / 2)?;
         Ok(())
     }
+    /// Writes the configuration. A failed write is recorded like a failed cache write and
+    /// still returned, so the caller can show it where the change was made.
     fn persist_config(&self) -> Result<(), StoreError> {
         if let Some(path) = &self.config_path {
-            save_config(path, &self.config)?;
+            save_config(path, &self.config)
+                .inspect_err(|err| self.note_failed_write("save_config", err))?;
         }
         Ok(())
     }
