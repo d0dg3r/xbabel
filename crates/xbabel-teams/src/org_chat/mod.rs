@@ -107,6 +107,8 @@ impl TeamsOrgLibraryChat {
     pub fn awaiting_listings(account_id: AccountId) -> Self {
         Self {
             health: SessionHealth::Offline,
+            // No chatsvc behind it yet: a send must not count as delivered.
+            send_error: Some("Teams ist noch nicht verbunden".into()),
             ..Self::connected(account_id, Vec::new())
         }
     }

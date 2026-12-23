@@ -149,3 +149,14 @@ fn removing_an_account_forgets_its_open_actions_and_mark_reads() {
 
     assert!(!hub.has_unfinished_chat_actions(&org()));
 }
+
+#[test]
+fn a_send_before_the_org_listings_arrive_shows_as_not_sent() {
+    let (mut hub, _held) = hub_with_ada_open();
+    hub.attach_org_library_chat(TeamsOrgLibraryChat::awaiting_listings(org()));
+
+    hub.send_open_text(ADA, "one").expect("send");
+    hub.poll_chat_actions();
+
+    assert_eq!(hub.pending_mark("local-1"), Some(PendingMark::NotSent));
+}
