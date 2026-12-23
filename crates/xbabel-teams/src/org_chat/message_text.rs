@@ -107,8 +107,7 @@ pub(super) fn carried_links(body: &str, links: &[MessageLink], text: &str) -> Ve
             let next = word_after(body, address_end(&body_addresses, link.range.end));
             // In the unchanged start or end of the text, neighbour included, it did not move.
             let in_start = same_start == body.len()
-                || (link.range.end < same_start
-                    && next.is_some_and(|(end, _)| end < same_start));
+                || (link.range.end < same_start && next.is_some_and(|(end, _)| end < same_start));
             let in_end = same_end == body.len()
                 || previous.is_some_and(|(start, _)| start > body.len() - same_end);
             let unmoved = if in_start {
@@ -152,7 +151,9 @@ pub(super) fn carried_links(body: &str, links: &[MessageLink], text: &str) -> Ve
 
 /// The word that ends last before `at`, and where it starts.
 fn word_before(text: &str, at: usize) -> Option<(usize, &str)> {
-    let head = text.get(..at)?.trim_end_matches(|c: char| !c.is_alphanumeric());
+    let head = text
+        .get(..at)?
+        .trim_end_matches(|c: char| !c.is_alphanumeric());
     let start = head
         .char_indices()
         .rev()

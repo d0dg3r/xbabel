@@ -79,6 +79,15 @@ impl fmt::Display for ProviderError {
 
 impl std::error::Error for ProviderError {}
 
+/// Runs one chat action on its worker. A panic inside it comes back as that action's error,
+/// so the action still finishes and nothing waits for it forever.
+pub fn catch_action_panic<T>(
+    call: impl FnOnce() -> Result<T, ProviderError>,
+) -> Result<T, ProviderError> {
+    std::panic::catch_unwind(std::panic::AssertUnwindSafe(call))
+        .unwrap_or_else(|_| Err(ProviderError::new("Aktion intern abgebrochen")))
+}
+
 /// «Weitere laden…» pages for a provider that does not walk older pages itself (ADR-0022).
 pub const CONVERSATION_ARCHIVE_PAGE_CAP: u32 = 5;
 
