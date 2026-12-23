@@ -890,6 +890,7 @@ mod status_error;
 mod status_error_shell;
 mod stream_days;
 mod stream_links;
+mod stream_parts;
 mod stream_pictures;
 mod stream_time;
 mod talk;

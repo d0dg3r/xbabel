@@ -1,8 +1,10 @@
 use std::rc::Rc;
+use std::sync::Arc;
 
 use super::chat_header::{ChatHeader, ChatHeaderAction};
 use super::composer_primary_selection::ComposerTextarea;
 use super::*;
+use crate::controller::stream_parts::PreparedPart;
 use crate::surface::ConversationHeaderAction;
 
 impl XbabelHubView {
@@ -359,9 +361,16 @@ impl XbabelHubView {
                         body_col = body_col.child(self.render_pending_controls(&item.id, cx));
                     }
                     let mut reactions: Vec<(String, usize)> = Vec::new();
-                    for part in &item.parts {
+                    for (part, prepared_part) in item.parts.iter().zip(item.prepared.iter()) {
                         match part {
                             xbabel_core::MessagePart::CodeBlock { source, language } => {
+                                let PreparedPart::Code {
+                                    source: shown,
+                                    colours,
+                                } = prepared_part
+                                else {
+                                    continue;
+                                };
                                 block_at += 1;
                                 let language = language.as_deref();
                                 let clipboard_text = source.clone();
@@ -371,7 +380,7 @@ impl XbabelHubView {
                                     copied_block_id.as_deref() == Some(copy_key.as_str());
                                 body_col = body_col.child(code_block_card_el(
                                     CodeBlockCardProps {
-                                        source,
+                                        source: super::code_text::code_text(shown, colours),
                                         language,
                                         fallback_language: code_fallback_lang,
                                         copy_label: code_copy_label,
@@ -467,8 +476,7 @@ impl XbabelHubView {
                                         .child(Self::shell_text(meta, chip_label)),
                                 );
                             }
-                            xbabel_core::MessagePart::AdaptiveCard { content_json, .. } => {
-                                let lines = summarize_adaptive_card(content_json);
+                            xbabel_core::MessagePart::AdaptiveCard { .. } => {
                                 let mut card_box = v_flex()
                                     .gap(px(4.))
                                     .px(px(12.))
@@ -478,13 +486,11 @@ impl XbabelHubView {
                                     .bg(elevated_bg)
                                     .border_1()
                                     .border_color(border_default);
-                                if lines.is_empty() {
-                                    card_box = card_box.child(Self::shell_text(
-                                        meta,
-                                        self.hub.chats_adaptive_card_fallback(),
-                                    ));
-                                } else {
-                                    for (idx, text) in lines.into_iter().enumerate() {
+                                if let PreparedPart::CardWithoutText(word) = prepared_part {
+                                    card_box =
+                                        card_box.child(Self::shell_text(meta, word.to_string()));
+                                } else if let PreparedPart::Card(lines) = prepared_part {
+                                    for (idx, text) in lines.iter().enumerate() {
                                         card_box = card_box.child(
                                             div()
                                                 .text_size(px(if idx == 0 { 13. } else { 12.5 }))
@@ -498,7 +504,7 @@ impl XbabelHubView {
                                                 } else {
                                                     text_secondary
                                                 })
-                                                .child(text),
+                                                .child(SharedString::from(Arc::clone(text))),
                                         );
                                     }
                                 }

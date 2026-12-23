@@ -286,13 +286,15 @@ fn known_language_code_uses_more_than_one_syntax_color() {
 }
 
 #[test]
-fn a_multi_line_code_block_lays_out_one_row_per_source_line() {
-    let lines = code_syntax_lines("if ok {\n    go();\n}", Some("rust"));
-    let rows: Vec<String> = lines
+fn the_colours_of_a_code_block_cover_its_source_without_a_gap() {
+    let source = "if ok {\n    grüße();\n}";
+    let colours = code_syntax_colours(source, Some("rust"));
+    let covered: String = colours
         .iter()
-        .map(|line| line.iter().map(|span| span.text.as_str()).collect())
+        .map(|(range, _)| &source[range.clone()])
         .collect();
-    assert_eq!(rows, vec!["if ok {", "    go();", "}"]);
+    assert_eq!(covered, source);
+    assert_eq!(code_syntax_colours(source, None), []);
 }
 
 #[test]

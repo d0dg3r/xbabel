@@ -82,6 +82,7 @@ any other build logs them as unknown and ignores them:
 |------|-------|
 | `calendar-week` | Calendar, Week view, with the calendar clock pinned to 12:00 of today (Hub time zone): the now line sits at noon and the grid opens at the same hour every run |
 | `chat-open` | Chats with the fixture Direct Conversation with Anna open, Inspector open |
+| `chat-cards` | the same Conversation with 60 cards and code blocks, for the frame probe |
 | `call-cockpit` | a connected 1:1 Call with Anna (fixture Call Provider), Calendar widget docked |
 | `call-load` | the `call-cockpit` Call with synthetic camera and screen-share load (`scripts/dev/frame-budget.sh --call`) |
 | `palette` | Command palette open with the query «Anna» (the fixture contact) and its hits |

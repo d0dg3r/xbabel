@@ -7,6 +7,7 @@ mod chat_list_column;
 mod chat_media;
 mod chat_thread;
 mod chats;
+mod code_text;
 pub(crate) mod composer_primary_selection;
 mod editor;
 mod empty_state;
@@ -98,7 +99,7 @@ fn inter_line(
 }
 
 struct CodeBlockCardProps<'a> {
-    source: &'a str,
+    source: StyledText,
     language: Option<&'a str>,
     fallback_language: &'a str,
     copy_label: &'a str,
@@ -123,17 +124,6 @@ fn code_block_card_el(
         clipboard_text,
     } = props;
     let paint = surface::pro_stream_code_card(language);
-    let plain = surface::ObsidianText::Primary.color();
-    // One row per source line: a newline inside a span of a wrapping row staggers the code.
-    let mut source_row = v_flex().w_full();
-    for line in surface::code_syntax_lines(source, language) {
-        let mut row = h_flex().flex_wrap().w_full().min_h(px(16.));
-        for span in line {
-            let color = span.color.unwrap_or(plain);
-            row = row.child(div().text_color(surface_rgba(color)).child(span.text));
-        }
-        source_row = source_row.child(row);
-    }
     let lang_label = language
         .filter(|value| !value.trim().is_empty())
         .unwrap_or(fallback_language)
@@ -199,7 +189,8 @@ fn code_block_card_el(
                 .py(px(11.))
                 .font_family(paint.source_family)
                 .text_size(px(12.))
-                .child(source_row),
+                .text_color(surface_rgba(surface::ObsidianText::Primary.color()))
+                .child(source),
         )
         .into_any_element()
 }

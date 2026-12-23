@@ -34,7 +34,7 @@ use controller::{
     PaletteOutcome, SettingsAccountAction, SettingsAccountStatus, SettingsArea, SettingsAreaEntry,
     SettingsField, SettingsPageShape, SettingsStudioCard, SettingsStudioPaneMode, TopbarLivePill,
     composer_text_on_enter, format_reaction_emoji, insert_code_fence, is_image_filename,
-    local_day_changed, meeting_platform_label as platform_label, summarize_adaptive_card,
+    local_day_changed, meeting_platform_label as platform_label,
 };
 use gpui_kit::component::{
     StyledExt as _, h_flex,

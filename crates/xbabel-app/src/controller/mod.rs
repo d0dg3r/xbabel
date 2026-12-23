@@ -631,6 +631,7 @@ mod startup;
 mod store_failure;
 mod stream;
 mod stream_links;
+pub(crate) mod stream_parts;
 mod teams_graph_tokens;
 mod teams_session_health;
 mod teams_session_start;

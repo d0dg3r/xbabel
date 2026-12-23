@@ -24,6 +24,7 @@ pub(super) struct FixtureChat {
     context: ContextKind,
     language: InterfaceLanguage,
     latest_epoch_secs: i64,
+    cards: bool,
 }
 
 impl FixtureChat {
@@ -32,12 +33,14 @@ impl FixtureChat {
         context: ContextKind,
         language: InterfaceLanguage,
         latest_epoch_secs: i64,
+        cards: bool,
     ) -> Self {
         Self {
             account_id,
             context,
             language,
             latest_epoch_secs,
+            cards,
         }
     }
 
@@ -126,6 +129,37 @@ fn line(id: &str, body: &str, from_self: bool) -> ChatLine {
     }
 }
 
+/// Sixty messages, each with a card of a build report and a **CodeBlock**.
+fn card_lines() -> Vec<ChatLine> {
+    let facts: Vec<_> = (1..=8)
+        .map(|step| serde_json::json!({ "title": format!("Step {step}"), "value": "passed" }))
+        .collect();
+    (0..60)
+        .map(|at| {
+            let mut report = line(&format!("card-{at}"), "Build report", false);
+            let card = serde_json::json!({
+                "type": "AdaptiveCard",
+                "body": [
+                    { "type": "TextBlock", "text": format!("Nightly build {at}") },
+                    { "type": "FactSet", "facts": facts },
+                    { "type": "ColumnSet", "columns": [{ "items": [
+                        { "type": "TextBlock", "text": "All targets are green." }
+                    ] }] }
+                ]
+            });
+            report.parts.push(MessagePart::AdaptiveCard {
+                content_json: card.to_string(),
+                card_id: format!("report-{at}"),
+            });
+            report.parts.push(MessagePart::CodeBlock {
+                source: IMPORT_FIX.repeat(3),
+                language: Some("rust".into()),
+            });
+            report
+        })
+        .collect()
+}
+
 impl ChatProvider for FixtureChat {
     fn account_id(&self) -> &AccountId {
         &self.account_id
@@ -159,6 +193,9 @@ impl ChatProvider for FixtureChat {
     fn latest_messages(&self, conversation_id: &str) -> Result<Vec<ChatLine>, ProviderError> {
         if conversation_id != ANNA_CONVERSATION_ID {
             return Ok(Vec::new());
+        }
+        if self.cards {
+            return Ok(card_lines());
         }
         let copy = self.copy();
         let mut import = line("m4", copy.import_question, true);

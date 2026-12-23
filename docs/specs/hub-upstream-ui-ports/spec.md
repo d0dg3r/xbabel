@@ -11,7 +11,7 @@ The engine part of the wave is merged (PR #94, [ledger](../../../vendor/teams-en
 - [03: Babelfish works without freezing the Hub](issues/03-babelfish-off-the-ui.md) (`done`)
 - [04: Crafted code marks cannot stall the Hub](issues/04-crafted-code-marks.md) (`done`)
 - [05: Stream pictures use bounded memory](issues/05-bounded-stream-pictures.md) (`done`)
-- [06: Cards and code are prepared once per message](issues/06-cards-read-once.md) (`ready-for-agent`)
+- [06: Cards and code are prepared once per message](issues/06-cards-read-once.md) (`done`)
 - [07: Attachment marks and empty previews](issues/07-attachment-marks-and-empty-previews.md) (`done`)
 - [08: Personal image attachments show inline](issues/08-personal-image-attachments.md) (`done`)
 - [09: No Offline mark for a person without a device](issues/09-no-offline-without-a-device.md) (`done`)

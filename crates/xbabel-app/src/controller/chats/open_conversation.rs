@@ -297,6 +297,12 @@ impl HubController {
             self.stream.clock(),
             |line| self.resolve_chat_line_sender_image(line),
             |line| self.stream.links().of(&open.conversation_id, line),
+            |line| {
+                let stand_in = self.chats_adaptive_card_fallback();
+                self.stream
+                    .parts()
+                    .of(&open.conversation_id, line, stand_in)
+            },
             |day, today| self.chats_day_divider_label(day, today),
         );
         for (message, line) in prepared.messages.iter_mut().zip(&open.lines) {
