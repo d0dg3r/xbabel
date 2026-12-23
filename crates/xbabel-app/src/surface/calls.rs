@@ -112,7 +112,14 @@ pub struct CallMenuPlacement {
 /// Where a menu of the control dock opens and how tall it may be. In a tall stage it stays inside
 /// the stage, above the dock. A compact stage has no room there, so the menu takes the larger side:
 /// up to the title bar, or down over the widget below, to the lower edge of the workspace.
+/// Before the first measure of stage and dock the menu has no height.
 pub fn call_menu_placement(room: CallDockRoom, window_height_px: f32) -> CallMenuPlacement {
+    if room.stage_height_px <= 0. || room.dock_height_px <= 0. {
+        return CallMenuPlacement {
+            below_dock: false,
+            max_height_px: 0.,
+        };
+    }
     let workspace = inset_workspace_geometry();
     let spacing = CALL_DOCK_MENU_GAP_PX + CALL_MENU_MARGIN_PX;
     let dock_bottom = room.stage_height_px - CALL_DOCK_INSET_PX;

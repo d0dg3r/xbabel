@@ -332,7 +332,13 @@ fn a_call_menu_over_a_low_dock_ends_under_the_title_bar() {
 }
 
 #[test]
-fn a_call_menu_without_a_measured_stage_has_no_negative_height() {
-    let menu = call_menu_placement(CallDockRoom::default(), 0.);
-    assert_eq!(menu.max_height_px, 0.);
+fn a_call_menu_has_no_height_before_the_first_measure() {
+    let stage_only = CallDockRoom {
+        stage_top_px: 90.,
+        stage_height_px: 500.,
+        dock_height_px: 0.,
+    };
+    for room in [CallDockRoom::default(), stage_only] {
+        assert_eq!(call_menu_placement(room, 640.).max_height_px, 0.);
+    }
 }

@@ -1815,7 +1815,7 @@ impl Render for XbabelHubView {
                     )
             })
             .when(self.palette_open, |el| {
-                el.child(self.render_command_palette(cx))
+                el.child(ui_palette::palette_layer(self.render_command_palette(cx)))
             })
     }
 }
