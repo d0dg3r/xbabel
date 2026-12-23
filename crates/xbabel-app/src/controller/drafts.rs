@@ -656,34 +656,41 @@ mod tests {
         let store = SqliteHubStore::open_in_memory().expect("store");
         let mut hub =
             HubController::boot(babelfish_enabled_config(), Box::new(store)).expect("boot");
-        hub.attach_chat_provider(Box::new(FakeChat {
-            account_id: AccountId("teams:org:1".into()),
-            conversations: vec![ConversationSummary {
-                id: "ada".into(),
+        hub.attach_chat_provider(Box::new(
+            crate::controller::tests::instant_pair::InstantPair::new(FakeChat {
                 account_id: AccountId("teams:org:1".into()),
-                context: ContextKind::Work,
-                kind: ConversationKind::Direct,
-                title: "Ada".into(),
-                unread_count: 0,
-                latest_line: body.into(),
-                latest_from_self: false,
-                presence: None,
-                direct_participant_email: None,
-                direct_participant_id: None,
-            }],
-            messages: vec![ChatLine {
-                id: "m1".into(),
-                body: body.into(),
-                parts: Vec::new(),
-                edited: false,
-                deleted: false,
-                from_self: false,
-                sender_id: None,
-                sender_name: None,
-            }],
-        }));
+                conversations: vec![ConversationSummary {
+                    id: "ada".into(),
+                    account_id: AccountId("teams:org:1".into()),
+                    context: ContextKind::Work,
+                    kind: ConversationKind::Direct,
+                    title: "Ada".into(),
+                    unread_count: 0,
+                    latest_line: body.into(),
+                    latest_from_self: false,
+                    presence: None,
+                    direct_participant_email: None,
+                    direct_participant_id: None,
+                }],
+                messages: vec![ChatLine {
+                    links: Vec::new(),
+                    id: "m1".into(),
+                    body: body.into(),
+                    parts: Vec::new(),
+                    edited: false,
+                    edit_locked: false,
+                    delete_locked: false,
+                    deleted: false,
+                    from_self: false,
+                    sender_id: None,
+                    sender_name: None,
+                    sent_epoch_secs: None,
+                }],
+            }),
+        ));
         hub.refresh_live_inbox();
         hub.open_conversation("ada").expect("open");
+        hub.settle_open_history();
         hub.set_context_filter(ContextFilter::Work);
         hub
     }
@@ -798,14 +805,18 @@ mod tests {
                 direct_participant_id: None,
             }],
             messages: vec![ChatLine {
+                links: Vec::new(),
                 id: "m1".into(),
                 body: "hi".into(),
                 parts: Vec::new(),
                 edited: false,
+                edit_locked: false,
+                delete_locked: false,
                 deleted: false,
                 from_self: false,
                 sender_id: None,
                 sender_name: None,
+                sent_epoch_secs: None,
             }],
         }));
         hub.refresh_live_inbox();
@@ -1015,14 +1026,18 @@ mod tests {
                 direct_participant_id: None,
             }],
             messages: vec![ChatLine {
+                links: Vec::new(),
                 id: "m1".into(),
                 body: "agenda".into(),
                 parts: Vec::new(),
                 edited: false,
+                edit_locked: false,
+                delete_locked: false,
                 deleted: false,
                 from_self: false,
                 sender_id: None,
                 sender_name: None,
+                sent_epoch_secs: None,
             }],
         }));
         hub.refresh_live_inbox();
@@ -1075,14 +1090,18 @@ mod tests {
                 direct_participant_id: None,
             }],
             messages: vec![ChatLine {
+                links: Vec::new(),
                 id: "m1".into(),
                 body: "hi".into(),
                 parts: Vec::new(),
                 edited: false,
+                edit_locked: false,
+                delete_locked: false,
                 deleted: false,
                 from_self: false,
                 sender_id: None,
                 sender_name: None,
+                sent_epoch_secs: None,
             }],
         }));
         hub.refresh_live_inbox();

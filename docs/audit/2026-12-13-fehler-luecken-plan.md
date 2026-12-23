@@ -193,6 +193,8 @@ Offen für `/grill-with-docs`: Personal-Call «Call dialing 00:00» (A14) separa
 
 ### Welle 2 · `network-off-the-chat-mutations` (P1, gross, Folge der zwei Responsiveness-Specs)
 
+> **Spezifiziert 2026-12-13** ([spec](../specs/network-off-the-chat-mutations/spec.md), `ready-for-agent`, elf Tickets unter `issues/`): Die Spec `network-off-the-chat-mutations` umfasst nur die Chat-Pfade, Punkte 1 und 2 (A18, A19, A29) plus Öffnen, mark-read und den Tick-Health-Check der Nicht-Teams-Provider. Entscheidungen: [ADR-0038](../adr/0038-chat-actions-through-one-background-pair.md), Glossar **PendingMessage**. Punkte 3–8 sind **Welle 2b, noch nicht spezifiziert**: `network-off-the-hub-edges` (3, 4: Stage Mute/Leave, `pw-dump`, `notify_rust`, IMAP-Timeouts, `persist_config`, AvatarCache) und `hub-state-hygiene` (5–8: Stale-Guards, **Account**-ID-Wiederverwendung, Grenzen, Diagnostics-Bridge, Onboarding-Guard).
+
 Ziel: Keine Netz-, D-Bus- oder Subprozess-Wartezeit mehr auf dem UI-Thread, und kein verspätetes Ergebnis landet im falschen Zustand.
 
 1. `ChatProvider`-Mutationen (send, typing, mark_read, reaction, edit, delete, preview) als `begin_*`/`take_*` wie `begin_history_load`; optimistische lokale Zeile mit monotoner ID; `set_typing(false)` nach Send entfällt. Teams Org + Personal. (A18, A29)

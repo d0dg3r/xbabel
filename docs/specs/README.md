@@ -67,6 +67,7 @@ Current specs:
 - [Teams Session Starts Leave the UI Side](teams-session-start-off-the-ui/spec.md)
 - [README Screenshots](readme-screenshots/spec.md) (`ready-for-human`: owner checks in 03, 07, 08)
 - [Public Release](public-release/spec.md) (`ready-for-human`: 01–05 done, 06 cutover owner-gated)
+- [Public README](public-readme/spec.md)
 - [Calendar Grid](calendar-grid/spec.md) (`ready-for-human`: 01–07 done, owner check 08; follow-ups 09, 10 `needs-triage`)
 - [Call Frame Budget](call-frame-budget/spec.md) (`ready-for-agent`; 01, 07 and 10 done, 03–05 `wontfix`, 02/08 `ready-for-human`, 06 acceptance open, 09 `needs-triage`)
 - [Account Calendars](account-calendars/spec.md)
@@ -85,5 +86,8 @@ Current specs:
 - [Teams Org Call Surfaces](teams-org-call-surfaces/spec.md) (`ready-for-agent`)
 - [Slack Readable Inbox](slack-readable-inbox/spec.md) (`ready-for-agent`)
 - [Settings Provider Forms](settings-provider-forms/spec.md) (`ready-for-agent`)
+- [Chat Actions Leave the UI Side](network-off-the-chat-mutations/spec.md) (`ready-for-agent`)
+- [Readable Message Stream](readable-message-stream/spec.md) (`ready-for-agent`)
+- [Slack Message Actions](slack-message-actions/spec.md) (`ready-for-human`: 01–03 done, owner check 04)
 
 See [docs/agents/issue-tracker.md](../agents/issue-tracker.md) for status conventions.

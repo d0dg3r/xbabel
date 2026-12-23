@@ -1,6 +1,6 @@
 # Explicit Address Book Writes
 
-ADR-0007 kept every **AddressBookSource** read-only and left write-back for a later decision. The **Personen** section needs to create, change, and remove one entry on a chosen source, and to copy a **Person** onto sources the user selects. Those writes are explicit. Saving a **DirectoryPerson**, searching, opening a 1:1 **Conversation**, or placing a **Call** does not write to a source. There is no background reconcile.
+The former ADR-0007 kept every **AddressBookSource** read-only and left write-back for a later decision. The **Personen** section needs to create, change, and remove one entry on a chosen source, and to copy a **Person** onto sources the user selects. Those writes are explicit. Saving a **DirectoryPerson**, searching, opening a 1:1 **Conversation**, or placing a **Call** does not write to a source. There is no background reconcile.
 
 ## Considered Options
 

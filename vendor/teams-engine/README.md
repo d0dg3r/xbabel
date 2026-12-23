@@ -20,6 +20,7 @@ application product.
 | `crates/chatsvc` | Chat service library crate |
 | `crates/calling` | Native call stack library crate (includes `assets/` ONNX and caption assets) |
 | `vendor/webrtc-sys` | LiveKit-style unsafe libwebrtc bindings |
+| `vendor/webrtc-sys-build` | libwebrtc download helper; pins SHA-256 of the prebuilt archive this tree links |
 | `vendor/libwebrtc` | Safe libwebrtc API used by `calling` |
 | `vendor/deep_filter` | DeepFilter noise suppression (includes `models/`) |
 

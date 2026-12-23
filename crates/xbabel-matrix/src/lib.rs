@@ -257,7 +257,22 @@ impl MatrixSessionBackend for MatrixSdkBackend {
                     matrix_sdk::ruma::events::room::message::MessageType::Text(t) => t.body.clone(),
                     other => other.body().to_string(),
                 };
-                lines.push(ChatLine::plain(msg.event_id.to_string(), body));
+                // From the members the sync stored: no request per message.
+                let sender_name = room
+                    .get_member_no_sync(&msg.sender)
+                    .await
+                    .ok()
+                    .flatten()
+                    .and_then(|member| member.display_name().map(str::to_string))
+                    .filter(|name| !name.trim().is_empty())
+                    .unwrap_or_else(|| msg.sender.to_string());
+                let line = ChatLine::plain(msg.event_id.to_string(), body)
+                    .with_sender(Some(msg.sender.to_string()), Some(sender_name))
+                    .with_from_self(client.user_id() == Some(&*msg.sender));
+                lines.push(ChatLine {
+                    sent_epoch_secs: Some(msg.origin_server_ts.as_secs().into()),
+                    ..line
+                });
             }
             if lines.is_empty() && room.encryption_state().is_encrypted() {
                 return Err(ProviderError::new(MATRIX_ELEMENT_FALLBACK));

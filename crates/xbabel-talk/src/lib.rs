@@ -1,6 +1,7 @@
 //! Nextcloud Talk chat **Provider** (ADR-0012): fake for Hub tests + live Spreed OCS (`TalkHttpChatProvider`).
 
 use std::collections::HashMap;
+use std::sync::Mutex;
 use std::time::Duration;
 
 use base64::Engine as _;
@@ -124,6 +125,8 @@ pub struct TalkHttpChatProvider {
     app_password: String,
     context: ContextKind,
     client: reqwest::blocking::Client,
+    /// User id of the signed-in user; the login name may differ from it.
+    signed_in_user_id: Mutex<Option<String>>,
 }
 
 impl TalkHttpChatProvider {
@@ -160,7 +163,26 @@ impl TalkHttpChatProvider {
             app_password: app_password.into(),
             context,
             client,
+            signed_in_user_id: Mutex::new(None),
         }
+    }
+
+    /// Asked once per **Provider**; a failed answer is asked again next time.
+    fn signed_in_user(&self) -> Result<String, ProviderError> {
+        #[derive(Debug, Deserialize)]
+        struct WireUser {
+            id: String,
+        }
+        if let Ok(stored) = self.signed_in_user_id.lock()
+            && let Some(user_id) = stored.as_ref()
+        {
+            return Ok(user_id.clone());
+        }
+        let envelope: OcsEnvelope<WireUser> = self.get_ocs("/ocs/v2.php/cloud/user?format=json")?;
+        if let Ok(mut stored) = self.signed_in_user_id.lock() {
+            *stored = Some(envelope.ocs.data.id.clone());
+        }
+        Ok(envelope.ocs.data.id)
     }
 
     /// The request URL, if the app password may go there: https, or plain http to this
@@ -340,6 +362,14 @@ impl ChatProvider for TalkHttpChatProvider {
             id: i64,
             #[serde(default)]
             message: String,
+            #[serde(default, rename = "actorType")]
+            actor_type: String,
+            #[serde(default, rename = "actorId")]
+            actor_id: String,
+            #[serde(default, rename = "actorDisplayName")]
+            actor_name: String,
+            #[serde(default)]
+            timestamp: Option<i64>,
         }
 
         let path = format!(
@@ -353,21 +383,33 @@ impl ChatProvider for TalkHttpChatProvider {
                 envelope.ocs.meta.statuscode
             )));
         }
+        let signed_in = self.signed_in_user().ok();
         let mut lines: Vec<ChatLine> = envelope
             .ocs
             .data
             .into_iter()
             .map(|m| {
                 let split = split_message_code_blocks(&m.message);
+                let sender_id = Some(m.actor_id).filter(|id| !id.is_empty());
+                let sender_name = Some(m.actor_name)
+                    .filter(|name| !name.trim().is_empty())
+                    .or_else(|| sender_id.clone());
+                // Guests and bridged nicks are no accounts, even with the same id.
+                let from_self =
+                    m.actor_type == "users" && sender_id.is_some() && sender_id == signed_in;
                 ChatLine {
+                    links: Vec::new(),
                     id: m.id.to_string(),
                     body: split.text,
                     parts: split.code_blocks,
                     edited: false,
+                    edit_locked: false,
+                    delete_locked: false,
                     deleted: false,
-                    from_self: false,
-                    sender_id: None,
-                    sender_name: None,
+                    from_self,
+                    sender_id,
+                    sender_name,
+                    sent_epoch_secs: m.timestamp,
                 }
             })
             .collect();

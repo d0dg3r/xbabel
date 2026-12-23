@@ -21,6 +21,8 @@ impl XbabelHubView {
             .is_some()
             .then(|| self.render_person_sheet(cx).into_any_element());
         let left_pane = self.render_chat_list_column(cx);
+        self.hub
+            .set_stream_clock(hub_clock_now(&self.hub).timestamp(), self.hub.hub_tz());
 
         let stage_pane = v_flex()
             .id("chat-stage-pane")
@@ -273,12 +275,28 @@ impl XbabelHubView {
                     else {
                         continue;
                     };
+                    if let Some(day) = item.divider.clone() {
+                        let rule = || div().flex_1().h(px(1.)).bg(border_subtle);
+                        stream_rows.push(
+                            h_flex()
+                                .w_full()
+                                .items_center()
+                                .gap(px(10.))
+                                .px(px(12.))
+                                .py(px(6.))
+                                .child(rule())
+                                .child(div().text_size(px(11.)).text_color(text_muted).child(day))
+                                .child(rule())
+                                .into_any_element(),
+                        );
+                    }
                     let side = if item.from_self {
                         surface::MessageSide::Own
                     } else {
                         surface::MessageSide::Other
                     };
                     let row_paint = surface::pro_stream_message(side);
+                    let row_group = SharedString::from(format!("chat-message-{}", item.id));
                     let gutter = div()
                         .w(px(f32::from(pro_stream.gutter_width_px)))
                         .flex_shrink_0()
@@ -304,20 +322,52 @@ impl XbabelHubView {
                                 }),
                                 text_color_override: Some(surface_rgba(row_paint.author_color)),
                             }))
-                        });
+                        })
+                        .when_some(
+                            item.time_label.clone().filter(|_| item.grouped),
+                            |el, time| {
+                                el.child(
+                                    div()
+                                        .text_size(px(10.))
+                                        .text_color(text_muted)
+                                        .invisible()
+                                        .group_hover(row_group.clone(), |s| s.visible())
+                                        .child(time),
+                                )
+                            },
+                        );
                     let mut body_col = v_flex().flex_1().min_w_0().gap(px(4.));
                     if !item.grouped {
                         body_col = body_col.child(
-                            h_flex().items_baseline().gap(px(8.)).child(
-                                div()
-                                    .text_size(px(13.))
-                                    .font_weight(FontWeight::SEMIBOLD)
-                                    .text_color(surface_rgba(row_paint.author_color))
-                                    .child(item.author_label.clone()),
-                            ),
+                            h_flex()
+                                .items_baseline()
+                                .gap(px(8.))
+                                .child(
+                                    div()
+                                        .text_size(px(13.))
+                                        .font_weight(FontWeight::SEMIBOLD)
+                                        .text_color(surface_rgba(row_paint.author_color))
+                                        .child(item.author_label.clone()),
+                                )
+                                .children(item.time_label.clone().map(|time| {
+                                    div().text_size(px(11.)).text_color(text_muted).child(time)
+                                })),
                         );
                     }
                     if !body_text.is_empty() {
+                        let view = cx.entity().downgrade();
+                        let words = super::stream_link_text::linked_text(
+                            SharedString::from(format!("chat-body-{conversation_id}#{message_at}")),
+                            body_text.clone().into(),
+                            item.links.clone(),
+                            surface_rgba(surface::ObsidianAccent::Champagne.color()).into(),
+                            move |target, _, cx| {
+                                let _ = view.update(cx, |this, cx| {
+                                    this.hub.open_stream_link(target, &XdgUrlOpener);
+                                    cx.notify();
+                                });
+                            },
+                        );
                         let fold_key = format!("{conversation_id}#{message_at}");
                         let folded = surface::stream_message_folds(&body_text)
                             && !self.expanded_stream_messages.contains(&fold_key);
@@ -326,7 +376,7 @@ impl XbabelHubView {
                                 .text_size(px(13.5))
                                 .text_color(surface_rgba(row_paint.body_color))
                                 .when(folded, |el| el.line_clamp(fold.max_lines))
-                                .child(body_text),
+                                .child(words),
                         );
                         if folded {
                             body_col = body_col.child(
@@ -344,6 +394,15 @@ impl XbabelHubView {
                                     .child(show_more_label),
                             );
                         }
+                    }
+                    if let Some(mark) = item.pending {
+                        body_col = body_col.child(Self::shell_text(
+                            meta,
+                            self.hub.chats_pending_mark_label(mark),
+                        ));
+                    }
+                    if self.hub.pending_message_offers_retry(&item.id) {
+                        body_col = body_col.child(self.render_pending_controls(&item.id, cx));
                     }
                     let mut reactions: Vec<(String, usize)> = Vec::new();
                     for part in &item.parts {
@@ -529,6 +588,7 @@ impl XbabelHubView {
                     let message_id = item.id.clone();
                     let mut row = h_flex()
                         .id(SharedString::from(format!("chat-message-{message_id}")))
+                        .group(row_group)
                         .on_click(cx.listener(move |this, _, _, cx| {
                             this.select_stream_message(&message_id, cx);
                         }))
@@ -555,6 +615,12 @@ impl XbabelHubView {
                     stream_rows.push(row.child(gutter).child(body_col).into_any_element());
                 }
 
+                if let (Some(mark), Some(text)) = (
+                    self.hub.open_history_mark(),
+                    self.hub.open_history_mark_text(),
+                ) {
+                    stream_rows.push(self.render_history_mark(mark, text, meta, cx));
+                }
                 let stream_scroll = div()
                     .id("chat-pro-stream-scroll")
                     .flex_1()
@@ -822,13 +888,11 @@ impl XbabelHubView {
                                             let sent = this
                                                 .hub
                                                 .submit_open_composer(&conversation_id, &text);
-                                            if sent.is_ok() {
+                                            if sent.is_ok() && !this.hub.composer_keeps_text() {
                                                 this.chat_draft.update(cx, |input, cx| {
                                                     input.set_value("", window, cx);
                                                 });
                                             }
-                                            let _ =
-                                                this.hub.set_open_typing(&conversation_id, false);
                                             cx.notify();
                                         }
                                     }))
@@ -885,5 +949,72 @@ impl XbabelHubView {
             .child(left_pane)
             .child(stage_pane)
             .children(inspector_pane)
+    }
+
+    /// Retry and Discard under a not-sent **PendingMessage** of the open stream.
+    fn render_pending_controls(&self, line_id: &str, cx: &mut Context<Self>) -> AnyElement {
+        let champagne = surface_rgba(surface::ObsidianAccent::Champagne.color());
+        let retry_id = line_id.to_string();
+        let discard_id = line_id.to_string();
+        h_flex()
+            .gap(px(12.))
+            .child(
+                div()
+                    .id(SharedString::from(format!("chat-pending-retry-{line_id}")))
+                    .text_size(px(12.))
+                    .text_color(champagne)
+                    .cursor_pointer()
+                    .on_click(cx.listener(move |this, _, _, cx| {
+                        this.hub.retry_pending_message(&retry_id);
+                        cx.notify();
+                    }))
+                    .child(self.hub.chats_pending_retry_label()),
+            )
+            .child(
+                div()
+                    .id(SharedString::from(format!(
+                        "chat-pending-discard-{line_id}"
+                    )))
+                    .text_size(px(12.))
+                    .text_color(champagne)
+                    .cursor_pointer()
+                    .on_click(cx.listener(move |this, _, _, cx| {
+                        this.hub.discard_pending_message(&discard_id);
+                        cx.notify();
+                    }))
+                    .child(self.hub.chats_pending_discard_label()),
+            )
+            .into_any_element()
+    }
+
+    /// The loading mark of the open stream, or could-not-load with Retry.
+    fn render_history_mark(
+        &self,
+        mark: crate::controller::HistoryMark,
+        label: String,
+        meta: surface::TypeFace,
+        cx: &mut Context<Self>,
+    ) -> AnyElement {
+        let mut row = h_flex()
+            .px(px(12.))
+            .py(px(4.))
+            .gap(px(8.))
+            .items_center()
+            .child(Self::shell_text(meta, label));
+        if mark == crate::controller::HistoryMark::CouldNotLoad {
+            row = row.child(
+                div()
+                    .id("chat-history-retry")
+                    .text_size(px(12.))
+                    .text_color(surface_rgba(surface::ObsidianAccent::Champagne.color()))
+                    .cursor_pointer()
+                    .on_click(cx.listener(|this, _, _, cx| {
+                        this.hub.retry_open_history();
+                        cx.notify();
+                    }))
+                    .child(self.hub.chats_history_retry_label()),
+            );
+        }
+        row.into_any_element()
     }
 }

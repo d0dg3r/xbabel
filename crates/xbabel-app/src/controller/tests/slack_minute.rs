@@ -57,7 +57,7 @@ fn slack_minute_payload(request: &str, history: &Arc<Mutex<String>>) -> String {
 
 fn attach_live_slack(hub: &mut HubController, account_id: &AccountId, api_base: &str) {
     hub.set_slack_api_base(api_base);
-    hub.attach_chat_provider(Box::new(xbabel_slack::SlackHttpChatProvider::with_context(
+    hub.attach_blocking_chat_provider(Box::new(xbabel_slack::SlackHttpChatProvider::with_context(
         account_id.clone(),
         "xoxp-token".into(),
         api_base.to_string(),
@@ -251,14 +251,18 @@ fn an_open_slack_conversation_does_not_offer_load_older_messages() {
     slack.messages.insert(
         "D001".into(),
         vec![ChatLine {
+            links: Vec::new(),
             id: "1710000000.000100".into(),
             body: "hello from slack".into(),
             parts: Vec::new(),
             edited: false,
+            edit_locked: false,
+            delete_locked: false,
             deleted: false,
             from_self: false,
             sender_id: None,
             sender_name: None,
+            sent_epoch_secs: None,
         }],
     );
     hub.attach_chat_provider(Box::new(slack));
@@ -274,6 +278,10 @@ struct TeamsOpenChat {
 }
 
 impl ChatProvider for TeamsOpenChat {
+    fn message_action_support(&self) -> xbabel_core::MessageActionSupport {
+        xbabel_core::MessageActionSupport::ALL
+    }
+
     fn account_id(&self) -> &AccountId {
         &self.account_id
     }
@@ -300,14 +308,18 @@ impl ChatProvider for TeamsOpenChat {
 
     fn latest_messages(&self, _: &str) -> Result<Vec<ChatLine>, ProviderError> {
         Ok(vec![ChatLine {
+            links: Vec::new(),
             id: "1000".into(),
             body: "Ship the hub".into(),
             parts: Vec::new(),
             edited: false,
+            edit_locked: false,
+            delete_locked: false,
             deleted: false,
             from_self: false,
             sender_id: None,
             sender_name: None,
+            sent_epoch_secs: None,
         }])
     }
 

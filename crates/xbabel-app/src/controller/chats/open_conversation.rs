@@ -240,6 +240,14 @@ impl HubController {
         self.open_thread.as_ref()
     }
 
+    /// What the stream labels times with. The shell passes both in before it paints.
+    pub fn set_stream_clock(&mut self, now_epoch_secs: i64, zone: chrono_tz::Tz) {
+        self.stream.set_clock(stream::StreamClock {
+            now_epoch_secs,
+            zone,
+        });
+    }
+
     /// One stream for paint: title, messages, and each **CodeBlock** already on its message.
     pub fn prepared_stream(&self) -> Option<stream::PreparedStream> {
         let open = self.open_thread.as_ref()?;
@@ -267,7 +275,7 @@ impl HubController {
                 shown
             })
             .collect();
-        Some(stream::Stream::assemble(
+        let mut prepared = stream::Stream::assemble(
             &open.conversation_id,
             &title,
             &lines,
@@ -275,8 +283,15 @@ impl HubController {
             (self.chats_own_sender_label(), &own),
             self.resolve_open_stream_header_image(&open.conversation_id),
             is_direct,
+            self.stream.clock(),
             |line| self.resolve_chat_line_sender_image(line),
-        ))
+            |line| self.stream.links().of(&open.conversation_id, line),
+            |day, today| self.chats_day_divider_label(day, today),
+        );
+        for (message, line) in prepared.messages.iter_mut().zip(&open.lines) {
+            message.pending = self.pending_mark(&line.id);
+        }
+        Some(prepared)
     }
 
     fn list_icon(section: HubSection) -> Option<HubSection> {
@@ -364,6 +379,7 @@ impl HubController {
 
     /// Show the active icon's remembered row while it is in the active **Context**.
     pub(in super::super) fn publish_active_icon_open(&mut self) {
+        self.drop_stale_delete_question();
         let Some(section) = Self::list_icon(self.section) else {
             return;
         };
@@ -386,6 +402,7 @@ impl HubController {
     }
 
     pub(in super::super) fn remember_open_row_slot(&mut self) {
+        self.drop_stale_delete_question();
         let Some(open) = self.open_thread.clone() else {
             return;
         };
@@ -401,6 +418,7 @@ impl HubController {
     }
 
     pub fn close_thread(&mut self) {
+        self.drop_delete_question();
         self.open_thread = None;
     }
 
@@ -786,6 +804,8 @@ impl HubController {
             .iter()
             .map(|provider| {
                 let account_id = provider.account_id().clone();
+                // Take first: a worker that finishes in between publishes its health with the list.
+                let finished = provider.take_background_inbox_refresh();
                 let health = self
                     .observed_health
                     .get(&account_id)
@@ -804,7 +824,6 @@ impl HubController {
                     });
                 let from_page_one =
                     health == SessionHealth::Connected && provider.has_conversation_list();
-                let finished = provider.take_background_inbox_refresh();
                 let from_background = finished.is_some();
                 let walk_pending = self.older_pages_pending.contains(&account_id)
                     || self.archive_walks.contains_key(&account_id);
@@ -940,41 +959,6 @@ impl HubController {
         self.open_conversation_of(None, conversation_id)
     }
 
-    /// Prepend the previous message page on the open Conversation.
-    pub fn load_older_open_lines(&mut self) -> Result<(), ProviderError> {
-        let Some(conversation_id) = self
-            .open_thread
-            .as_ref()
-            .map(|thread| thread.conversation_id.clone())
-        else {
-            return Err(ProviderError::new("keine offene Conversation"));
-        };
-        let Some(chat) = self.conversation_for(&conversation_id).cloned() else {
-            return Err(ProviderError::new("Conversation nicht gefunden"));
-        };
-        let Some(provider) = self
-            .chat_providers
-            .iter()
-            .find(|provider| provider.account_id() == &chat.account_id)
-        else {
-            return Err(ProviderError::new(
-                crate::controller::interface_language::chat_provider_missing(
-                    self.interface_language,
-                ),
-            ));
-        };
-        let older = provider.older_messages(&conversation_id)?;
-        if let Some(thread) = self.open_thread.as_mut() {
-            let mut lines: Vec<ChatLine> = older
-                .into_iter()
-                .filter(|line| thread.lines.iter().all(|shown| shown.id != line.id))
-                .collect();
-            lines.append(&mut thread.lines);
-            thread.lines = lines;
-        }
-        Ok(())
-    }
-
     /// Open the **Conversation** `conversation_id` of `account_id` (ids can repeat across Accounts).
     pub fn open_account_conversation(
         &mut self,
@@ -1042,68 +1026,27 @@ impl HubController {
                 self.settings_session_not_on_teams_client(),
             ));
         }
-        let missing_provider = self.settings_chat_provider_missing();
-        let slack = self.provider_of_account(&chat.account_id) == ProviderKind::Slack;
-        if slack
-            && self
-                .chat_providers
-                .iter()
-                .find(|provider| provider.account_id() == &chat.account_id)
-                .is_some_and(|provider| provider.begin_background_open(conversation_id))
-        {
-            return self.begin_slack_conversation_open(chat);
+        if !self.begin_open_history(&chat.account_id, conversation_id) {
+            return Err(ProviderError::new(self.settings_chat_provider_missing()));
         }
-        let Some(provider) = self
-            .chat_providers
-            .iter_mut()
-            .find(|provider| provider.account_id() == &chat.account_id)
-        else {
-            return Err(ProviderError::new(missing_provider));
-        };
-        let mut lines = provider.open_stream(conversation_id)?;
-        if let Some(extra) = self.live_conversation_lines.get(conversation_id) {
-            for line in extra {
-                upsert_chat_line(&mut lines, line.clone());
-            }
-        }
-        let mark = provider.mark_read(conversation_id);
-        if let Err(err) = &mark
-            && !err.is_gated()
-            && !slack
-        {
-            return Err(err.clone());
-        }
-        let mark_failed = mark.as_ref().err().is_some_and(|err| !err.is_gated());
-        let mut stored = chat.clone();
-        if !mark_failed {
-            stored.unread_count = 0;
-        }
-        // Noted once `provider` is no longer borrowed, below.
-        let written = self.store.upsert_conversation(&stored);
-        if !mark_failed
-            && let Some(item) = self
-                .cached_conversations
-                .iter_mut()
-                .find(|item| item.id == conversation_id && item.account_id == chat.account_id)
-        {
-            item.unread_count = 0;
-        }
+        self.mark_read_after_load(&chat.account_id, conversation_id);
+        let lines = self.held_lines(&chat.account_id, conversation_id);
         self.selected_conversation_account = Some(chat.account_id.clone());
         self.open_thread = Some(OpenThread {
             conversation_id: conversation_id.to_string(),
             lines,
         });
-        if stored.kind == ConversationKind::Direct
-            && let Some(participant_id) = stored.direct_participant_id.clone()
+        if chat.kind == ConversationKind::Direct
+            && let Some(participant_id) = chat.direct_participant_id.clone()
+            && let Some(provider) = self
+                .chat_providers
+                .iter()
+                .find(|provider| provider.account_id() == &chat.account_id)
         {
             let _ = provider.begin_direct_presence(&participant_id);
         }
-        self.note_store_write("upsert_conversation", written);
         self.remember_open_row();
         self.request_open_thread_media();
-        Ok(mark
-            .err()
-            .filter(|err| !err.is_gated())
-            .map(|err| err.message))
+        Ok(None)
     }
 }

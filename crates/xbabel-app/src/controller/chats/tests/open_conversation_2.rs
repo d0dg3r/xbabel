@@ -354,16 +354,19 @@ fn hub_places_own_messages_on_the_right_and_other_messages_on_the_left() {
     hub.refresh_live_inbox();
 
     hub.open_conversation(direct).expect("direct Conversation");
+    hub.settle_open_history();
     assert_eq!(
         hub.open_message_placements(),
         vec![MessagePlacement::Left, MessagePlacement::Right]
     );
     hub.open_conversation(group).expect("group Conversation");
+    hub.settle_open_history();
     assert_eq!(
         hub.open_message_placements(),
         vec![MessagePlacement::Right, MessagePlacement::Left]
     );
     hub.open_channel(channel).expect("Channel");
+    hub.settle_open_history();
     assert_eq!(
         hub.open_message_placements(),
         vec![MessagePlacement::Left, MessagePlacement::Right]
@@ -407,6 +410,7 @@ fn hub_exposes_code_block_source_language_and_copy_on_an_open_conversation() {
         .with_conversation_messages(
             direct,
             vec![ChatLine {
+                links: Vec::new(),
                 id: "1".into(),
                 body: "See this".into(),
                 parts: vec![MessagePart::CodeBlock {
@@ -414,16 +418,20 @@ fn hub_exposes_code_block_source_language_and_copy_on_an_open_conversation() {
                     language: Some("rust".into()),
                 }],
                 edited: false,
+                edit_locked: false,
+                delete_locked: false,
                 deleted: false,
                 from_self: false,
                 sender_id: None,
                 sender_name: None,
+                sent_epoch_secs: None,
             }],
             1,
         ),
     );
     hub.refresh_live_inbox();
     hub.open_conversation(direct).expect("Conversation");
+    hub.settle_open_history();
 
     let blocks = hub.open_code_blocks();
     assert_eq!(blocks.len(), 1);
@@ -441,6 +449,7 @@ fn copying_an_open_code_block_uses_its_copy_source() {
     hub.open_thread = Some(OpenThread {
         conversation_id: "19:ada".into(),
         lines: vec![ChatLine {
+            links: Vec::new(),
             id: "1".into(),
             body: String::new(),
             parts: vec![MessagePart::CodeBlock {
@@ -448,10 +457,13 @@ fn copying_an_open_code_block_uses_its_copy_source() {
                 language: Some("rust".into()),
             }],
             edited: false,
+            edit_locked: false,
+            delete_locked: false,
             deleted: false,
             from_self: false,
             sender_id: None,
             sender_name: None,
+            sent_epoch_secs: None,
         }],
     });
 
@@ -517,18 +529,21 @@ fn active_icon_restores_its_last_opened_row_and_hides_it_on_the_other_icons() {
 
     hub.set_section(HubSection::Chats);
     hub.open_conversation("ada").expect("open Direct");
+    hub.settle_open_history();
     assert_eq!(stream(&hub).as_deref(), Some("from ada"));
 
     hub.set_section(HubSection::Groups);
     assert_eq!(stream(&hub), None);
 
     hub.open_conversation("fam").expect("open Group");
+    hub.settle_open_history();
     assert_eq!(stream(&hub).as_deref(), Some("from family"));
 
     hub.set_section(HubSection::Channels);
     assert_eq!(stream(&hub), None);
 
     hub.open_channel("ops").expect("open Channel");
+    hub.settle_open_history();
     assert_eq!(stream(&hub).as_deref(), Some("from ops"));
 
     hub.set_section(HubSection::Chats);
@@ -636,6 +651,7 @@ fn the_hub_prepares_the_open_stream_with_the_title_and_the_code_block() {
     hub.refresh_live_inbox();
     hub.set_section(HubSection::Chats);
     hub.open_conversation("ada").expect("open");
+    hub.settle_open_history();
 
     let prepared = hub.prepared_stream().expect("prepared stream");
     assert_eq!(prepared.title, "Ada");
@@ -695,6 +711,7 @@ fn context_change_hides_a_remembered_row_until_the_context_includes_it() {
     hub.refresh_live_inbox();
     hub.set_section(HubSection::Chats);
     hub.open_conversation("ada").expect("open Direct");
+    hub.settle_open_history();
     assert_eq!(
         hub.open_thread()
             .and_then(|open| open.lines.first())

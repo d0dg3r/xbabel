@@ -57,6 +57,7 @@ impl MediaSession {
         offer: &Elem,
         audio_mode: AudioMode,
         muted: bool,
+        mic: calling::MicSettings,
         events: mpsc::UnboundedSender<MediaEvent>,
     ) -> Result<(MediaSession, String), String> {
         // Already built: the meeting opens the device port off the Tokio worker first.
@@ -78,8 +79,9 @@ impl MediaSession {
             440.0,
             &DeviceChoice::SystemDefault,
             &DeviceChoice::SystemDefault,
+            mic,
         );
-        audio.set_device_tracks_enabled(!muted);
+        audio.set_track_enabled(!muted);
         pc.add_track(MediaStreamTrack::Audio(audio.track.clone()), &["xbabel"])
             .map_err(|e| format!("Mikrofon: {e:?}"))?;
         let bridge = pc
@@ -123,7 +125,14 @@ impl MediaSession {
     /// Mute keeps the track and the source; only its samples stop.
     pub fn set_muted(&self, muted: bool) {
         if let Some(audio) = &self.audio {
-            audio.set_device_tracks_enabled(!muted);
+            audio.set_track_enabled(!muted);
+        }
+    }
+
+    /// Noise suppression and music mode on the live outgoing track.
+    pub fn set_mic_settings(&self, settings: calling::MicSettings) {
+        if let Some(audio) = &self.audio {
+            audio.set_mic_settings(settings);
         }
     }
 

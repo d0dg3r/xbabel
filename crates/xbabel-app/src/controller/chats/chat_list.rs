@@ -242,7 +242,8 @@ impl HubController {
         } else {
             chat.latest_line.as_str()
         };
-        let body = chat_list_preview(latest, self.chats_code_block_label());
+        let split = self.message_splitter(&chat.account_id);
+        let body = chat_list_preview(latest, self.chats_code_block_label(), split);
         if !chat.latest_from_self || body.is_empty() {
             return body;
         }
@@ -499,6 +500,19 @@ impl HubController {
         names
     }
 
+    /// How the **Provider** of this account marks code in a message. Slack sends no HTML: a tag
+    /// there is a word someone typed.
+    pub(super) fn message_splitter(
+        &self,
+        account_id: &AccountId,
+    ) -> fn(&str) -> xbabel_core::SplitMessage {
+        if self.provider_of_account(account_id) == ProviderKind::Slack {
+            xbabel_core::split_message_fenced_blocks
+        } else {
+            xbabel_core::split_message_code_blocks
+        }
+    }
+
     pub(crate) fn provider_of_account(&self, account_id: &AccountId) -> ProviderKind {
         if let Some(account) = self
             .config
@@ -662,12 +676,11 @@ impl HubController {
 
     /// The one-second tick refreshes the stream. It does not see a page number.
     pub fn refresh_stream(&mut self, local_hour: u8) -> bool {
+        self.last_tick_local_hour = Some(local_hour);
         let changed = self.apply_background_inbox_refresh(local_hour);
-        let slack_open_changed = self.take_slack_conversation_open();
-        let slack_send_changed = self.take_slack_conversation_send();
         let open_changed = self.apply_open_slack_latest_page();
         self.log_status_error_change();
-        changed || slack_open_changed || slack_send_changed || open_changed
+        changed || open_changed
     }
 
     /// The one-second tick refreshes the active search the shared field reads.

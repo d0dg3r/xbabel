@@ -2,6 +2,7 @@
 //! Channels filter, the Channel row meta, and the Groups rail icon.
 
 use super::*;
+use crate::controller::tests::instant_pair::InstantPair;
 use crate::surface::LucideIcon;
 
 fn work_hub() -> (HubController, AccountId) {
@@ -103,13 +104,14 @@ impl ChatProvider for SpokenGroup {
 #[test]
 fn a_nameless_conversation_shows_its_participant_names() {
     let (mut hub, work) = work_hub();
-    hub.attach_chat_provider(Box::new(SpokenGroup {
+    hub.attach_chat_provider(Box::new(InstantPair::new(SpokenGroup {
         account_id: work.clone(),
         conversations: vec![nameless_group(&work, "19:spoken")],
-    }));
+    })));
     hub.refresh_live_inbox();
     hub.set_section(HubSection::Groups);
     hub.open_conversation("19:spoken").expect("open");
+    hub.settle_open_history();
     assert_eq!(hub.group_list_rows()[0].title, "Ada Lovelace, Ben Ito");
 }
 
@@ -298,13 +300,14 @@ fn today_unread_names_a_nameless_conversation_like_the_groups_list() {
     assert_eq!(hub.today_unread_column().rows[0].title, "Untitled chat");
 
     let (mut spoken, work) = work_hub();
-    spoken.attach_chat_provider(Box::new(SpokenGroup {
+    spoken.attach_chat_provider(Box::new(InstantPair::new(SpokenGroup {
         account_id: work.clone(),
         conversations: vec![unread_nameless_group(&work, "19:spoken")],
-    }));
+    })));
     spoken.refresh_live_inbox();
     spoken.set_section(HubSection::Groups);
     spoken.open_conversation("19:spoken").expect("open");
+    spoken.settle_open_history();
     // Opening marks it read; a new message arrives while the lines are still held.
     for chat in &mut spoken.cached_conversations {
         chat.unread_count = 1;

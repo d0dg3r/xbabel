@@ -356,6 +356,37 @@ fn latest_line_skips_leave_subtype() {
     assert_eq!(listed[0].latest_line, "standup notes");
 }
 
+#[test]
+fn latest_line_skips_a_tombstone() {
+    let server = mock_slack(|request| {
+        if request.contains("/auth.test") {
+            auth_ok()
+        } else if request.contains("/users.conversations") {
+            r#"{"ok":true,"channels":[
+              {"id":"G1","name":"ops","is_im":false,"is_mpim":false,"is_private":true}
+            ],"response_metadata":{"next_cursor":""}}"#
+                .into()
+        } else if request.contains("/users.list") {
+            users_list_empty()
+        } else if request.contains("/conversations.info") {
+            r#"{"ok":true,"channel":{"id":"G1","last_read":"1700000000.000000"}}"#.into()
+        } else if request.contains("/conversations.history") {
+            r#"{"ok":true,"messages":[
+              {"ts":"1700000002.000100","text":"This message was deleted.","user":"UADA","subtype":"tombstone"},
+              {"ts":"1700000001.000100","text":"standup notes","user":"UADA"}
+            ]}"#
+            .into()
+        } else {
+            r#"{"ok":false,"error":"unknown_method"}"#.into()
+        }
+    });
+    let provider = provider(&server);
+
+    let listed = last_background_list(&provider);
+
+    assert_eq!(listed[0].latest_line, "standup notes");
+}
+
 fn info_request_count(server: &MockSlack) -> usize {
     server
         .requests

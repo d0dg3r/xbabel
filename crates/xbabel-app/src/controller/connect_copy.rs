@@ -80,8 +80,8 @@ impl HubController {
 
     pub fn settings_slack_hint(&self) -> &'static str {
         self.connect_phrase(
-            "Das Slack-Benutzer-OAuth-Token kommt aus der Slack-App unter OAuth & Permissions, beginnt mit xoxp-, Token-Rotation bleibt aus, und xoxe. wird abgelehnt. Nötige Scopes: groups:read, groups:history, groups:write, im:read, im:history, im:write, mpim:read, mpim:history, mpim:write, chat:write, users:read. Das Geheimnis bleibt im OS-Schlüsselbund.",
-            "The Slack user OAuth token comes from the Slack app under OAuth & Permissions, starts with xoxp-, token rotation stays off, and xoxe. is refused. Required scopes: groups:read, groups:history, groups:write, im:read, im:history, im:write, mpim:read, mpim:history, mpim:write, chat:write, users:read. The secret stays in the OS keyring.",
+            "Das Slack-Benutzer-OAuth-Token kommt aus der Slack-App unter OAuth & Permissions, beginnt mit xoxp-, Token-Rotation bleibt aus, und xoxe. wird abgelehnt. Nötige Scopes: groups:read, groups:history, groups:write, im:read, im:history, im:write, mpim:read, mpim:history, mpim:write, chat:write, users:read, reactions:write. Das Geheimnis bleibt im OS-Schlüsselbund.",
+            "The Slack user OAuth token comes from the Slack app under OAuth & Permissions, starts with xoxp-, token rotation stays off, and xoxe. is refused. Required scopes: groups:read, groups:history, groups:write, im:read, im:history, im:write, mpim:read, mpim:history, mpim:write, chat:write, users:read, reactions:write. The secret stays in the OS keyring.",
         )
     }
 

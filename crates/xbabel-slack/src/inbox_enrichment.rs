@@ -67,16 +67,17 @@ struct HistMsg {
     files: Vec<serde_json::Value>,
 }
 
-fn membership_notice(subtype: Option<&str>) -> bool {
+/// Membership notices, and what is left of a deleted message: no line of the list.
+fn no_latest_line(subtype: Option<&str>) -> bool {
     matches!(
         subtype,
-        Some("channel_join" | "channel_leave" | "group_join" | "group_leave")
+        Some("channel_join" | "channel_leave" | "group_join" | "group_leave" | "tombstone")
     )
 }
 
 fn latest_line_from_info(latest: Option<&InfoLatest>) -> Option<String> {
     let latest = latest?;
-    if membership_notice(latest.subtype.as_deref()) {
+    if no_latest_line(latest.subtype.as_deref()) {
         return None;
     }
     if !latest.text.is_empty() {
@@ -259,7 +260,7 @@ impl SlackHttpChatProvider {
         };
         chat.unread_count = info.unread_count_display;
         if let Some(line) = latest_line_from_info(info.latest.as_ref()) {
-            chat.latest_line = line;
+            chat.latest_line = self.readable_latest(&line);
         } else if let Ok(line) = self.latest_chat_line(&chat.id) {
             chat.latest_line = line;
         }
@@ -348,17 +349,21 @@ impl SlackHttpChatProvider {
             ));
         }
         for message in hist.messages {
-            if membership_notice(message.subtype.as_deref()) {
+            if no_latest_line(message.subtype.as_deref()) {
                 continue;
             }
             if !message.text.is_empty() {
-                return Ok(message.text);
+                return Ok(self.readable_latest(&message.text));
             }
             if !message.files.is_empty() {
                 return Ok(super::SLACK_FILE_LATEST_LINE.to_string());
             }
         }
         Ok(String::new())
+    }
+
+    fn readable_latest(&self, raw: &str) -> String {
+        super::markup::readable_latest_line(raw, |user| self.cached_name(user))
     }
 
     fn listed_updated_secs(&self, conversation_id: &str) -> i64 {

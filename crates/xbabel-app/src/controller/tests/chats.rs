@@ -614,14 +614,18 @@ fn choosing_an_unread_row_opens_chats_on_that_conversation() {
             ),
         ]),
         messages: Ok(vec![ChatLine {
+            links: Vec::new(),
             id: "m1".into(),
             body: "latest page".into(),
             parts: Vec::new(),
             edited: false,
+            edit_locked: false,
+            delete_locked: false,
             deleted: false,
             from_self: false,
             sender_id: None,
             sender_name: None,
+            sent_epoch_secs: None,
         }]),
         send_error: None,
     }));

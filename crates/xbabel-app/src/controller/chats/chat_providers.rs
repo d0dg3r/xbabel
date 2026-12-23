@@ -1,4 +1,6 @@
 use super::*;
+use crate::controller::LiveTeamsEvent;
+use xbabel_core::ResultWaker;
 
 impl HubController {
     pub fn account_display_name(&self, account_id: &AccountId) -> String {
@@ -224,15 +226,114 @@ impl HubController {
             .collect()
     }
 
-    pub fn attach_chat_provider(&mut self, provider: Box<dyn ChatProvider>) {
+    /// Attaches a **Provider** that answers on the UI side without blocking (Teams, fixtures).
+    pub fn attach_chat_provider(&mut self, mut provider: Box<dyn ChatProvider>) {
         let account_id = provider.account_id().clone();
-        self.chat_providers
-            .retain(|existing| existing.account_id() != &account_id);
+        self.detach_chat_provider(&account_id);
+        provider.set_result_waker(self.chat_result_waker(&account_id));
         self.chat_providers.push(provider);
+        self.restart_history_loads(&account_id);
     }
 
+    /// Take the **Account**'s chat **Provider** out of use, replaced or gone with its
+    /// **Session**. What it was asked to do still finishes: with actions running it stays,
+    /// only to be asked for their results, until all have answered.
+    pub(in crate::controller) fn detach_chat_provider(&mut self, account_id: &AccountId) {
+        if let Some(at) = self
+            .chat_providers
+            .iter()
+            .position(|existing| existing.account_id() == account_id)
+        {
+            let detached = self.chat_providers.remove(at);
+            // Dropping it would lose the results, and a send would stay «sending» for good.
+            if self.has_unfinished_chat_actions(account_id) {
+                self.retired_chat_providers.push(detached);
+            }
+        }
+        self.blocking_chat_reads.remove(account_id);
+    }
+
+    /// A removed **Account** takes its chat work with it, so no worker of it survives.
+    pub(in crate::controller) fn purge_chat_work(&mut self, account_id: &AccountId) {
+        self.chat_providers
+            .retain(|provider| provider.account_id() != account_id);
+        self.retired_chat_providers
+            .retain(|provider| provider.account_id() != account_id);
+        self.blocking_chat_reads.remove(account_id);
+        self.purge_pending_sends(account_id);
+        self.purge_open_actions(account_id);
+        self.purge_open_history(account_id);
+    }
+
+    /// Wakes the **Hub** window through the live event channel once a result of `account_id`
+    /// is ready; wakes nobody without a live bridge (the tick still takes results).
+    fn chat_result_waker(&self, account_id: &AccountId) -> ResultWaker {
+        let Some(sender) = self
+            .live_teams_bridge
+            .as_ref()
+            .and_then(|bridge| bridge.live_event_sender())
+        else {
+            return ResultWaker::default();
+        };
+        let account_id = account_id.clone();
+        ResultWaker::new(move || {
+            let _ = sender.send(LiveTeamsEvent::ChatResultReady {
+                account_id: account_id.clone(),
+            });
+        })
+    }
+
+    /// Hand every attached **Provider** a waker on the live bridge just set.
+    pub(in crate::controller) fn hand_chat_result_wakers(&mut self) {
+        let wakers: Vec<ResultWaker> = self
+            .chat_providers
+            .iter()
+            .map(|provider| self.chat_result_waker(provider.account_id()))
+            .collect();
+        for (provider, waker) in self.chat_providers.iter_mut().zip(wakers) {
+            provider.set_result_waker(waker);
+        }
+    }
+
+    /// A wake from a chat **Provider**: take every finished action, background load and inbox
+    /// refresh now, without waiting for the tick. An inbox refresh applies at the local hour of
+    /// the last tick; before the first tick it waits for it. `true` when the **Hub** changed.
+    pub(crate) fn take_chat_results(&mut self) -> bool {
+        let actions = self.poll_chat_actions();
+        let history = self.poll_open_history();
+        let inbox = self
+            .last_tick_local_hour
+            .is_some_and(|hour| self.apply_background_inbox_refresh(hour));
+        actions || history || inbox
+    }
+
+    /// Attaches a blocking **Provider** (Slack, Matrix, Nextcloud Talk, IPC plugin) behind its
+    /// own worker (ADR-0038). Only a **Provider** that can move to another OS worker fits.
+    pub fn attach_blocking_chat_provider(&mut self, provider: Box<dyn ChatProvider + Send>) {
+        let account_id = provider.account_id().clone();
+        let worker = BlockingProviderWorker::start(provider);
+        let reads = worker.reads();
+        self.attach_chat_provider(Box::new(worker));
+        self.blocking_chat_reads.insert(account_id, reads);
+    }
+
+    /// A wrapped, enabled **Account** has not brought its first **Conversation** list yet.
+    pub(super) fn first_chat_list_loading(&self) -> bool {
+        self.blocking_chat_reads.iter().any(|(account_id, reads)| {
+            !self.chat_account_disabled(account_id) && reads.list_loading()
+        })
+    }
+
+    /// `None` without a chat **Provider**, and while a wrapped **Account**'s health is unknown.
     #[allow(dead_code)]
     pub fn chat_provider_health(&self, account_id: &AccountId) -> Option<SessionHealth> {
+        if let Some(reads) = self.blocking_chat_reads.get(account_id) {
+            return self
+                .observed_health
+                .get(account_id)
+                .copied()
+                .or(reads.health());
+        }
         self.chat_providers
             .iter()
             .find(|p| p.account_id() == account_id)
@@ -244,7 +345,6 @@ impl HubController {
             })
     }
 
-    #[cfg_attr(not(test), allow(dead_code))]
     pub fn has_chat_provider(&self, account_id: &AccountId) -> bool {
         self.chat_providers
             .iter()

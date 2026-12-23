@@ -611,14 +611,15 @@ fn hub_asks_for_the_list_the_open_stream_and_load_more_without_a_page_number() {
 
     let store = SqliteHubStore::open_in_memory().expect("store");
     let mut hub = HubController::boot(dual_teams_hub_config(), Box::new(store)).expect("boot");
-    hub.attach_chat_provider(Box::new(AskedChat {
+    hub.attach_chat_provider(Box::new(super::instant_pair::InstantPair::new(AskedChat {
         account_id: AccountId("teams-org".into()),
-    }));
+    })));
     hub.refresh_live_inbox();
     assert_eq!(visible_titles(&hub), vec!["Ada Lovelace".to_string()]);
 
     hub.open_conversation("19:ada@unq.gbl.spaces")
         .expect("open");
+    hub.settle_open_history();
     let lines = hub
         .open_thread()
         .expect("open stream")
@@ -751,12 +752,15 @@ fn hub_open_shows_the_stream_without_a_page_number() {
 
     let store = SqliteHubStore::open_in_memory().expect("store");
     let mut hub = HubController::boot(dual_teams_hub_config(), Box::new(store)).expect("boot");
-    hub.attach_chat_provider(Box::new(StreamChat {
-        account_id: AccountId("teams-org".into()),
-    }));
+    hub.attach_chat_provider(Box::new(super::instant_pair::InstantPair::new(
+        StreamChat {
+            account_id: AccountId("teams-org".into()),
+        },
+    )));
     hub.refresh_live_inbox();
     hub.open_conversation("19:ada@unq.gbl.spaces")
         .expect("open");
+    hub.settle_open_history();
 
     let lines = hub
         .open_thread()

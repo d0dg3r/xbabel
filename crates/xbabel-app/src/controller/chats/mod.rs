@@ -477,6 +477,7 @@ impl PresenceChoiceRound {
 }
 
 mod archive_walk;
+mod blocking_provider_worker;
 mod call_chat_history;
 mod call_from_chat;
 mod call_media;
@@ -491,15 +492,23 @@ mod hub_tray;
 mod jitsi_meeting_chat;
 mod open_conversation;
 mod open_conversation_refresh;
-mod open_conversation_slack;
+mod open_history;
 mod open_read_receipts;
 mod open_send;
+mod pending_messages;
 mod status_error;
 
+#[cfg(test)]
+pub(crate) use blocking_provider_worker::run_action;
+pub(crate) use blocking_provider_worker::{BlockingProviderReads, BlockingProviderWorker};
 pub(crate) use call_chat_history::CallChatHistory;
+pub(crate) use conversation_actions::OpenActions;
 pub(crate) use open_conversation_refresh::OpenSlackRefresh;
-pub(crate) use open_conversation_slack::SlackConversationOpen;
+pub use open_history::HistoryMark;
+pub(crate) use open_history::OpenHistory;
 pub(crate) use open_read_receipts::OpenReadReceipts;
+pub use pending_messages::PendingMark;
+pub(crate) use pending_messages::PendingSends;
 pub use status_error::StatusErrorKind;
 pub(super) use status_error::StatusErrorOrigin;
 pub(in crate::controller) use status_error::provider_plain_name;
@@ -519,8 +528,12 @@ fn chat_list_time(epoch_secs: Option<i64>) -> String {
         .unwrap_or_default()
 }
 
-fn chat_list_preview(latest_line: &str, unlabeled_code: &str) -> String {
-    let split = xbabel_core::split_message_code_blocks(latest_line);
+fn chat_list_preview(
+    latest_line: &str,
+    unlabeled_code: &str,
+    split_blocks: fn(&str) -> xbabel_core::SplitMessage,
+) -> String {
+    let split = split_blocks(latest_line);
     if !split.text.trim().is_empty() {
         return split.text;
     }
@@ -576,22 +589,6 @@ fn format_inspector_mail_date(epoch_secs: i64) -> String {
         .single()
         .map(|dt| dt.format("%d.%m.%Y").to_string())
         .unwrap_or_default()
-}
-
-/// A line Teams delivered. The user's own line takes the place of the `local-` line the send
-/// left with the same text, so a sent message shows once. `true` when the line is new.
-fn upsert_delivered_chat_line(lines: &mut Vec<ChatLine>, line: ChatLine) -> bool {
-    let unknown_id = lines.iter().all(|existing| existing.id != line.id);
-    if unknown_id
-        && line.from_self
-        && let Some(local) = lines.iter_mut().find(|existing| {
-            existing.from_self && existing.id.starts_with("local-") && existing.body == line.body
-        })
-    {
-        *local = line;
-        return false;
-    }
-    upsert_chat_line(lines, line)
 }
 
 fn upsert_chat_line(lines: &mut Vec<ChatLine>, line: ChatLine) -> bool {

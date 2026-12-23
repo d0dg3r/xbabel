@@ -1,6 +1,7 @@
 //! The in-call chat reads only **Hub** state (call-frame-budget 07).
 
 use super::*;
+use crate::controller::tests::instant_pair::InstantPair;
 use std::cell::Cell;
 
 const ADA: &str = "19:ada_me@unq.gbl.spaces";
@@ -187,7 +188,7 @@ fn a_live_message_of_the_call_conversation_shows_without_a_fetch() {
 }
 
 #[test]
-fn a_chat_provider_without_a_background_load_is_read_once_on_the_tick() {
+fn a_chat_provider_without_a_background_load_is_never_read_on_the_tick() {
     let (mut hub, reads) = call_with_counting_chat();
 
     for _ in 0..3 {
@@ -195,11 +196,7 @@ fn a_chat_provider_without_a_background_load_is_read_once_on_the_tick() {
         let _ = hub.call_chat_lines();
     }
 
-    let bodies: Vec<String> = hub.call_chat_lines().into_iter().map(|l| l.body).collect();
-    assert_eq!(
-        (bodies, reads.get()),
-        (vec!["from the network".to_string()], 1)
-    );
+    assert_eq!((hub.call_chat_lines(), reads.get()), (Vec::new(), 0));
 }
 
 #[test]
@@ -216,15 +213,16 @@ fn the_first_load_waits_until_the_call_conversation_is_listed() {
     };
     let store = SqliteHubStore::open_in_memory().expect("store");
     let mut hub = HubController::boot(config, Box::new(store)).expect("boot");
-    hub.attach_chat_provider(Box::new(CountingChat {
+    hub.attach_chat_provider(Box::new(InstantPair::new(CountingChat {
         account_id: org.clone(),
         conversations: vec![direct_summary(&org, ADA, ContextKind::Work, 0)],
         reads: Rc::new(Cell::new(0)),
-    }));
+    })));
     hub.set_active_call_conversation(Some(ADA.into()));
     hub.poll_call_chat_history();
 
     hub.refresh_live_inbox();
+    hub.poll_call_chat_history();
     hub.poll_call_chat_history();
 
     let bodies: Vec<String> = hub.call_chat_lines().into_iter().map(|l| l.body).collect();

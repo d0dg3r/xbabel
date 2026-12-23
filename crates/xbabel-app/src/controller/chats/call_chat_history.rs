@@ -29,48 +29,41 @@ impl HubController {
                 requested: listed.then(|| conversation_id.clone()),
                 ..CallChatHistory::default()
             };
-            return self.begin_call_chat_history(&conversation_id);
+            self.begin_call_chat_history(&conversation_id);
+            return false;
         }
-        self.call_chat_history.pending && self.take_call_chat_history(&conversation_id)
+        self.call_chat_history.pending && self.take_latest_message_loads()
     }
 
-    /// Take the finished background load of `conversation_id`; a load of another id is dropped.
-    fn take_call_chat_history(&mut self, conversation_id: &str) -> bool {
-        let Some(provider) = self.call_chat_provider(conversation_id) else {
-            return false;
-        };
-        let Some((loaded_id, loaded)) = provider.take_background_latest_messages() else {
-            return false;
-        };
-        if loaded_id != conversation_id {
+    /// A finished load of latest messages, taken for every **Provider** at once. `true` when it
+    /// was the first load of the **Call**'s **Conversation**.
+    pub(super) fn accept_call_chat_history(
+        &mut self,
+        loaded_id: &str,
+        loaded: &Result<Vec<ChatLine>, ProviderError>,
+    ) -> bool {
+        if !self.call_chat_history.pending
+            || self.call_chat_history.requested.as_deref() != Some(loaded_id)
+        {
             return false;
         }
         self.call_chat_history.pending = false;
         match loaded {
             Ok(lines) => {
-                self.call_chat_history.lines = lines;
+                self.call_chat_history.lines = lines.clone();
                 true
             }
             Err(_) => false,
         }
     }
 
-    /// Ask the **ChatProvider** of the **Conversation** for its latest messages, in the background
-    /// when it can; otherwise read them once here.
-    fn begin_call_chat_history(&mut self, conversation_id: &str) -> bool {
-        let Some(provider) = self.call_chat_provider(conversation_id) else {
-            return false;
-        };
-        if provider.begin_background_latest_messages(conversation_id) {
-            self.call_chat_history.pending = true;
-            return false;
-        }
-        // No background load (fixtures, Providers without one): one read here, on the tick.
-        let Ok(lines) = provider.latest_messages(conversation_id) else {
-            return false;
-        };
-        self.call_chat_history.lines = lines;
-        true
+    /// Ask the **ChatProvider** of the **Conversation** for its latest messages in the
+    /// background. A **Provider** that does not start the load leaves the in-call chat to its
+    /// live lines; nothing loads on the tick.
+    fn begin_call_chat_history(&mut self, conversation_id: &str) {
+        self.call_chat_history.pending = self
+            .call_chat_provider(conversation_id)
+            .is_some_and(|provider| provider.begin_background_latest_messages(conversation_id));
     }
 
     fn call_chat_provider(&self, conversation_id: &str) -> Option<&dyn ChatProvider> {

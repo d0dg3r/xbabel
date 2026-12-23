@@ -63,6 +63,7 @@ fn hub_serves_cached_avatar_path_on_chat_list_row_and_open_stream() {
     hub.refresh_live_inbox();
     hub.set_section(HubSection::Chats);
     hub.open_conversation(&conv_id).expect("open direct chat");
+    hub.settle_open_history();
 
     let rows = hub.chat_list_rows();
     assert_eq!(rows.len(), 1);
@@ -632,6 +633,7 @@ fn group_and_channel_senders_do_not_inherit_header_logo_and_resolve_per_sender()
 
     hub.set_section(HubSection::Channels);
     hub.open_channel(&chan_id).expect("open channel");
+    hub.settle_open_history();
     let chan_stream = hub.prepared_stream().expect("channel stream");
     assert_eq!(
         chan_stream.header_image.as_deref(),
@@ -649,6 +651,7 @@ fn group_and_channel_senders_do_not_inherit_header_logo_and_resolve_per_sender()
 
     hub.set_section(HubSection::Groups);
     hub.open_conversation(&group_id).expect("open group");
+    hub.settle_open_history();
     let group_stream = hub.prepared_stream().expect("group stream");
     assert_eq!(group_stream.messages.len(), 2);
     assert_eq!(group_stream.messages[0].sender_image, None);

@@ -147,4 +147,4 @@ Prior art: the headless **Hub** tests for the person card and for **DirectoryPer
 ## Further Notes
 
 - Glossary: **Person**, **DirectoryPerson**, **AddressBookSource**, **Account**, **Context**, **Conversation**, **Call**, **MeetingStage**, **Participant**, **MailMessage**, **InterfaceLanguage**, **Settings**, **UnifiedEvent**, **Channel**, **SpeedDial**, **Presence**.
-- [ADR-0007](../../adr/0007-person-centric-mail-history.md) still keeps mail read-only and keeps a **DirectoryPerson** save from writing a source by itself. [ADR-0028](../../adr/0028-explicit-address-book-writes.md) is the write decision.
+- The shipped mail slice stays read-only until [ADR-0040](../../adr/0040-rudimentary-mail-client-in-the-hub.md) is built. A **DirectoryPerson** save still does not write a source by itself. [ADR-0028](../../adr/0028-explicit-address-book-writes.md) is the write decision.

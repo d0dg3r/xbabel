@@ -511,21 +511,15 @@ fn slack_settings_shell_hint_names_required_user_scopes() {
     let store = SqliteHubStore::open_in_memory().expect("store");
     let mut hub = HubController::boot(HubConfig::default(), Box::new(store)).expect("boot");
     hub.select_onboarding_provider(OnboardingProviderKind::Slack);
-    let hint = hub.settings_onboarding_form().security_hint;
-    for scope in [
-        "groups:read",
-        "groups:history",
-        "groups:write",
-        "im:read",
-        "im:history",
-        "im:write",
-        "mpim:read",
-        "mpim:history",
-        "mpim:write",
-        "chat:write",
-        "users:read",
+    for language in [
+        xbabel_core::InterfaceLanguage::German,
+        xbabel_core::InterfaceLanguage::English,
     ] {
-        assert!(hint.contains(scope), "hint missing {scope}: {hint}");
+        hub.set_interface_language(language).expect("language");
+        let hint = hub.settings_onboarding_form().security_hint;
+        for scope in xbabel_slack::SLACK_USER_SCOPES.split(',') {
+            assert!(hint.contains(scope), "hint missing {scope}: {hint}");
+        }
     }
     assert!(calls(
         STUDIO_CARDS,

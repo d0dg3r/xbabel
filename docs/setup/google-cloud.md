@@ -20,7 +20,7 @@ Unter **Google Auth Platform → Data Access** diese Scopes hinzufügen:
 | --- | --- |
 | `https://www.googleapis.com/auth/calendar` | Kalender lesen und schreiben |
 | `https://www.googleapis.com/auth/contacts` | Kontakte lesen und schreiben (ADR-0028) |
-| `https://www.googleapis.com/auth/gmail.readonly` | Gmail nur lesen (ADR-0007) |
+| `https://www.googleapis.com/auth/gmail.readonly` | Gmail nur lesen (gelieferte Scheibe; ADR-0040) |
 
 Die Anmeldung fragt zuerst nur den Kalender. Die Kontakte und Gmail fragt xbabel erst, wenn du auf der Karte des **Account** «Adressbuch verbinden» oder «Mail verbinden» klickst; Google behält dabei die schon erteilten Berechtigungen.
 

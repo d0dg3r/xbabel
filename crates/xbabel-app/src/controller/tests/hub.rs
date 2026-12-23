@@ -238,29 +238,27 @@ fn hub_rich_actions_edit_react_gif_and_typing_on_open_conversation() {
     hub.refresh_live_inbox();
     hub.open_conversation("19:ada_me@unq.gbl.spaces")
         .expect("open");
+    hub.settle_open_history();
 
     hub.edit_open_message("19:ada_me@unq.gbl.spaces", "1000", "hello")
         .expect("edit");
+    hub.settle_open_history();
     hub.add_open_reaction("19:ada_me@unq.gbl.spaces", "1000", "👍")
         .expect("react");
+    hub.settle_open_history();
     hub.send_open_gif(
         "19:ada_me@unq.gbl.spaces",
         "https://media0.giphy.com/media/a/giphy.gif",
         "Wave",
     )
     .expect("gif");
-    hub.set_open_typing("19:ada_me@unq.gbl.spaces", true)
-        .expect("typing");
-    assert_eq!(
-        hub.open_typing_hints("19:ada_me@unq.gbl.spaces")
-            .expect("hints")
-            .len(),
-        1
-    );
+    hub.settle_open_history();
     hub.soft_delete_open_message("19:ada_me@unq.gbl.spaces", "1000")
         .expect("soft-delete");
+    hub.settle_open_history();
     hub.undo_delete_open_message("19:ada_me@unq.gbl.spaces", "1000")
         .expect("undo");
+    hub.settle_open_history();
     hub.invoke_open_card_action(
         "19:ada_me@unq.gbl.spaces",
         "1000",
@@ -268,6 +266,7 @@ fn hub_rich_actions_edit_react_gif_and_typing_on_open_conversation() {
         r#"{"ok":true}"#,
     )
     .expect("card");
+    hub.settle_open_history();
 
     let lines = hub.open_thread().expect("open").lines.clone();
     assert!(lines.iter().any(|line| line.edited || line.body == "hello"));
@@ -309,6 +308,7 @@ fn hub_remembers_scheduled_message_from_chatsvc_without_send_clock() {
     assert_eq!(hub.scheduled_messages(), &[message]);
     hub.cancel_scheduled_message(&AccountId("teams-org".into()), "d/1")
         .expect("cancel goes through ChatProvider after chatsvc remember");
+    hub.poll_chat_actions();
     assert!(hub.scheduled_messages().is_empty());
 }
 
@@ -447,14 +447,18 @@ fn org_library_open_loads_latest_page_marks_read_and_quiet_hours_keep_badge() {
         .with_conversation_messages(
             "19:ada_me@unq.gbl.spaces",
             vec![ChatLine {
+                links: Vec::new(),
                 id: "1000".into(),
                 body: "Ship the hub".into(),
                 parts: Vec::new(),
                 edited: false,
+                edit_locked: false,
+                delete_locked: false,
                 deleted: false,
                 from_self: false,
                 sender_id: None,
                 sender_name: None,
+                sent_epoch_secs: None,
             }],
             1000,
         ),
@@ -463,6 +467,7 @@ fn org_library_open_loads_latest_page_marks_read_and_quiet_hours_keep_badge() {
 
     hub.open_conversation("19:ada_me@unq.gbl.spaces")
         .expect("open Org library Conversation");
+    hub.settle_open_history();
     assert_eq!(hub.open_thread().unwrap().lines[0].body, "Ship the hub");
     assert_eq!(hub.visible_conversations()[0].unread_count, 0);
     assert!(hub.chat_error().is_none());
@@ -754,7 +759,7 @@ fn mute_toggle_switches_both_directions_and_reflects_server_forced_mute() {
 }
 
 #[test]
-fn org_library_provider_error_leaves_cache_and_sets_hub_error() {
+fn org_library_send_failure_leaves_cache_and_marks_the_message_not_sent() {
     use xbabel_core::{ChatLine, ConversationKind, ConversationSummary};
     use xbabel_teams::org_chat::TeamsOrgLibraryChat;
 
@@ -789,14 +794,18 @@ fn org_library_provider_error_leaves_cache_and_sets_hub_error() {
         .with_conversation_messages(
             "19:ada_me@unq.gbl.spaces",
             vec![ChatLine {
+                links: Vec::new(),
                 id: "1000".into(),
                 body: "Ship the hub".into(),
                 parts: Vec::new(),
                 edited: false,
+                edit_locked: false,
+                delete_locked: false,
                 deleted: false,
                 from_self: false,
                 sender_id: None,
                 sender_name: None,
+                sent_epoch_secs: None,
             }],
             1000,
         ),
@@ -804,6 +813,7 @@ fn org_library_provider_error_leaves_cache_and_sets_hub_error() {
     hub.refresh_live_inbox();
     hub.open_conversation("19:ada_me@unq.gbl.spaces")
         .expect("open");
+    hub.settle_open_history();
 
     hub.attach_org_library_chat(
         TeamsOrgLibraryChat::connected(
@@ -825,25 +835,35 @@ fn org_library_provider_error_leaves_cache_and_sets_hub_error() {
         .with_conversation_messages(
             "19:ada_me@unq.gbl.spaces",
             vec![ChatLine {
+                links: Vec::new(),
                 id: "1000".into(),
                 body: "Ship the hub".into(),
                 parts: Vec::new(),
                 edited: false,
+                edit_locked: false,
+                delete_locked: false,
                 deleted: false,
                 from_self: false,
                 sender_id: None,
                 sender_name: None,
+                sent_epoch_secs: None,
             }],
             1000,
         )
         .with_send_error("chatsvc send down"),
     );
 
-    let err = hub
-        .send_conversation_text("19:ada_me@unq.gbl.spaces", "ping")
-        .unwrap_err();
-    assert_eq!(err.message, "chatsvc send down");
-    assert_eq!(hub.chat_error(), Some("chatsvc send down"));
+    hub.send_conversation_text("19:ada_me@unq.gbl.spaces", "ping")
+        .expect("the send starts through the action pair");
+    hub.poll_chat_actions();
+    assert_eq!(
+        hub.prepared_stream()
+            .expect("open stream")
+            .messages
+            .last()
+            .map(|message| (message.body.as_str(), message.pending)),
+        Some(("ping", Some(crate::controller::chats::PendingMark::NotSent)))
+    );
     assert_eq!(hub.visible_conversations()[0].title, "Ada Lovelace");
     assert_eq!(
         hub.open_thread().unwrap().lines[0].body,
@@ -870,11 +890,13 @@ fn org_library_provider_error_leaves_cache_and_sets_hub_error() {
         )
         .with_history_error("chatsvc history down"),
     );
-    let err = hub
-        .open_conversation("19:ada_me@unq.gbl.spaces")
-        .unwrap_err();
-    assert_eq!(err.message, "chatsvc history down");
-    assert_eq!(hub.chat_error(), Some("chatsvc history down"));
+    hub.open_conversation("19:ada_me@unq.gbl.spaces")
+        .expect("open returns before the history load");
+    hub.settle_open_history();
+    assert_eq!(
+        hub.open_history_mark(),
+        Some(crate::controller::HistoryMark::CouldNotLoad)
+    );
     assert_eq!(hub.visible_conversations()[0].title, "Ada Lovelace");
 }
 
@@ -915,14 +937,18 @@ fn org_library_send_text_appends_to_open_conversation() {
         .with_conversation_messages(
             "19:ada_me@unq.gbl.spaces",
             vec![ChatLine {
+                links: Vec::new(),
                 id: "1000".into(),
                 body: "Ship the hub".into(),
                 parts: Vec::new(),
                 edited: false,
+                edit_locked: false,
+                delete_locked: false,
                 deleted: false,
                 from_self: false,
                 sender_id: None,
                 sender_name: None,
+                sent_epoch_secs: None,
             }],
             1000,
         ),

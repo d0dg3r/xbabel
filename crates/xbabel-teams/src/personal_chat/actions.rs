@@ -1,0 +1,162 @@
+//! The chat action pair (ADR-0038) of the Teams Personal **Provider**: each action runs on a
+//! worker thread against the tokio runtime the **Provider** holds and lands in a slot shared
+//! across clones; the caller never waits for teams.live.com.
+
+use std::sync::{Arc, Mutex};
+
+use xbabel_core::{
+    ChatAction, ChatActionOutcome, ChatActionTicket, ChatProvider, FinishedChatAction,
+    ProviderError, ResultWaker, catch_action_panic,
+};
+
+use super::TeamsPersonalLibraryChat;
+
+/// Finished chat actions of one Personal **Provider**, shared with its worker threads.
+#[derive(Debug, Default)]
+pub(super) struct PersonalFinishedActions {
+    finished: Mutex<Vec<FinishedChatAction>>,
+    waker: Mutex<ResultWaker>,
+}
+
+impl PersonalFinishedActions {
+    /// Puts `finished` in the slot, then wakes the **Hub** to take it.
+    fn push(&self, finished: FinishedChatAction) {
+        self.finished
+            .lock()
+            .expect("Personal-Aktionen")
+            .push(finished);
+        self.waker().wake();
+    }
+
+    pub(super) fn set_waker(&self, waker: ResultWaker) {
+        *self.waker.lock().expect("Personal-Aktionen") = waker;
+    }
+
+    /// The waker the **Hub** handed this **Provider**, for its other background loads.
+    pub(super) fn waker(&self) -> ResultWaker {
+        self.waker.lock().expect("Personal-Aktionen").clone()
+    }
+
+    pub(super) fn take(&self) -> Vec<FinishedChatAction> {
+        std::mem::take(&mut *self.finished.lock().expect("Personal-Aktionen"))
+    }
+}
+
+impl TeamsPersonalLibraryChat {
+    /// Start `action` in the background. Send and mark read need the live page: without it
+    /// they answer `None`, and the Hub shows the send as not sent and skips the mark read; it
+    /// never falls back to a blocking call. Every action Personal does not support finishes at
+    /// once with the error its blocking method answers; none of them reaches the network.
+    pub(super) fn begin_action(&mut self, action: ChatAction) -> Option<ChatActionTicket> {
+        let done = |result: Result<(), ProviderError>| result.map(|()| ChatActionOutcome::Done);
+        let result = match action {
+            ChatAction::LoadOlderMessages { conversation_id } => self
+                .older_messages(&conversation_id)
+                .map(ChatActionOutcome::Older),
+            ChatAction::SendText {
+                conversation_id,
+                text,
+            } => {
+                let live = self.live_page_fetch.as_ref()?;
+                let (runtime, transport) = (live.runtime.clone(), Arc::clone(&live.transport));
+                let display_name = self.display_name.clone();
+                return Some(self.spawn_action(move || {
+                    transport
+                        .send_text(&runtime, &conversation_id, &text, &display_name)
+                        .map(|message_id| ChatActionOutcome::Sent { message_id })
+                }));
+            }
+            ChatAction::MarkRead { conversation_id } => {
+                let live = self.live_page_fetch.as_ref()?;
+                let (runtime, transport) = (live.runtime.clone(), Arc::clone(&live.transport));
+                let last_arrival_ms = self.last_arrival_of(&conversation_id);
+                return Some(self.spawn_action(move || {
+                    transport
+                        .mark_read(&runtime, &conversation_id, last_arrival_ms)
+                        .map(|()| ChatActionOutcome::Done)
+                }));
+            }
+            ChatAction::SendReply {
+                conversation_id,
+                text,
+                quoted_message_id,
+                quoted_preview,
+            } => {
+                done(self.send_reply(&conversation_id, &text, &quoted_message_id, &quoted_preview))
+            }
+            ChatAction::SendMention {
+                conversation_id,
+                text,
+                mention_mri,
+                mention_name,
+            } => done(self.send_mention(&conversation_id, &text, &mention_mri, &mention_name)),
+            ChatAction::EditMessage {
+                conversation_id,
+                message_id,
+                text,
+            } => done(self.edit_message(&conversation_id, &message_id, &text)),
+            ChatAction::DeleteMessage {
+                conversation_id,
+                message_id,
+            } => done(self.soft_delete_message(&conversation_id, &message_id)),
+            ChatAction::UndoDeleteMessage {
+                conversation_id,
+                message_id,
+            } => done(self.undo_delete_message(&conversation_id, &message_id)),
+            ChatAction::AddReaction {
+                conversation_id,
+                message_id,
+                reaction,
+            } => done(self.add_reaction(&conversation_id, &message_id, &reaction)),
+            ChatAction::RemoveReaction {
+                conversation_id,
+                message_id,
+                reaction,
+            } => done(self.remove_reaction(&conversation_id, &message_id, &reaction)),
+            ChatAction::SendGif {
+                conversation_id,
+                gif_url,
+                title,
+            } => done(self.send_gif(&conversation_id, &gif_url, &title)),
+            ChatAction::InvokeCardAction {
+                conversation_id,
+                message_id,
+                action_name,
+                action_value_json,
+            } => done(self.invoke_card_action(
+                &conversation_id,
+                &message_id,
+                &action_name,
+                &action_value_json,
+            )),
+            ChatAction::CreateScheduledMessage {
+                conversation_or_channel_id,
+                text,
+                send_at_epoch_secs,
+            } => self
+                .create_scheduled_message(&conversation_or_channel_id, &text, send_at_epoch_secs)
+                .map(ChatActionOutcome::Scheduled),
+            ChatAction::CancelScheduledMessage {
+                scheduled_message_id,
+            } => done(self.cancel_scheduled_message(&scheduled_message_id)),
+        };
+        let ticket = ChatActionTicket::next();
+        self.finished_actions
+            .push(FinishedChatAction { ticket, result });
+        Some(ticket)
+    }
+
+    /// Run `call` on a worker thread; its result lands in the finished slot under a new ticket.
+    fn spawn_action<Call>(&self, call: Call) -> ChatActionTicket
+    where
+        Call: FnOnce() -> Result<ChatActionOutcome, ProviderError> + Send + 'static,
+    {
+        let ticket = ChatActionTicket::next();
+        let finished = Arc::clone(&self.finished_actions);
+        std::thread::spawn(move || {
+            let result = catch_action_panic(call);
+            finished.push(FinishedChatAction { ticket, result });
+        });
+        ticket
+    }
+}

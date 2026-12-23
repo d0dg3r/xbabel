@@ -55,50 +55,6 @@ fn realtime_org_prefix_paints_the_bare_participant_row() {
 }
 
 #[test]
-fn loading_older_lines_prepends_them() {
-    let (mut hub, org) = hub_with_org_call_and_chats();
-    hub.attach_org_library_chat(
-        TeamsOrgLibraryChat::connected(
-            org,
-            vec![ConversationSummary {
-                id: "19:ada_me@unq.gbl.spaces".into(),
-                account_id: AccountId("teams-org".into()),
-                context: ContextKind::Work,
-                kind: ConversationKind::Direct,
-                title: "Ada".into(),
-                unread_count: 0,
-                latest_line: "hi".into(),
-                latest_from_self: false,
-                presence: None,
-                direct_participant_email: None,
-                direct_participant_id: None,
-            }],
-        )
-        .with_conversation_messages(
-            "19:ada_me@unq.gbl.spaces",
-            vec![ChatLine::plain("2", "new")],
-            2000,
-        )
-        .with_older_page(
-            "19:ada_me@unq.gbl.spaces",
-            vec![ChatLine::plain("1", "old")],
-        ),
-    );
-    hub.refresh_live_inbox();
-    hub.open_conversation("19:ada_me@unq.gbl.spaces")
-        .expect("open");
-    hub.load_older_open_lines().expect("older");
-    let bodies: Vec<_> = hub
-        .open_thread()
-        .expect("open")
-        .lines
-        .iter()
-        .map(|line| line.body.as_str())
-        .collect();
-    assert_eq!(bodies, ["old", "new"]);
-}
-
-#[test]
 fn personal_listing_polls_every_eight_seconds() {
     assert!(!HubController::personal_listing_poll_due(0));
     assert!(!HubController::personal_listing_poll_due(7));
@@ -180,7 +136,7 @@ fn muted_conversation_growth_raises_no_sound() {
 }
 
 #[test]
-fn rejected_send_sets_the_chat_error_and_keeps_the_line_unsent() {
+fn rejected_org_send_stays_in_the_conversation_marked_not_sent() {
     let (mut hub, org) = hub_with_org_call_and_chats();
     hub.attach_org_library_chat(
         TeamsOrgLibraryChat::connected(
@@ -199,20 +155,32 @@ fn rejected_send_sets_the_chat_error_and_keeps_the_line_unsent() {
                 direct_participant_id: None,
             }],
         )
+        .with_conversation_messages("19:ada_me@unq.gbl.spaces", Vec::new(), 0)
         .with_send_error("post failed"),
     );
     hub.refresh_live_inbox();
     hub.note_live_session(org, 9222);
+    hub.open_conversation("19:ada_me@unq.gbl.spaces")
+        .expect("open");
     let draft = "ping an gb";
-    let err = hub
-        .send_conversation_text("19:ada_me@unq.gbl.spaces", draft)
-        .expect_err("rejected send");
-    assert_eq!(err.message, "post failed");
-    assert_eq!(hub.chat_error(), Some("post failed"));
-    assert!(
-        hub.open_thread()
-            .is_none_or(|thread| thread.lines.iter().all(|line| line.body != draft)),
-        "a rejected send must leave {draft:?} out of the transcript"
+    hub.send_conversation_text("19:ada_me@unq.gbl.spaces", draft)
+        .expect("the send starts through the action pair");
+
+    hub.poll_chat_actions();
+
+    let shown: Vec<_> = hub
+        .prepared_stream()
+        .expect("open stream")
+        .messages
+        .into_iter()
+        .map(|message| (message.body, message.pending))
+        .collect();
+    assert_eq!(
+        shown,
+        vec![(
+            draft.to_string(),
+            Some(crate::controller::chats::PendingMark::NotSent)
+        )]
     );
 }
 
@@ -224,6 +192,7 @@ fn incoming_live_message_event_appends_to_matching_conversation() {
     let (mut hub, org) = hub_with_org_call_and_chats();
     hub.open_conversation("19:ada_me@unq.gbl.spaces")
         .expect("open");
+    hub.settle_open_history();
 
     let event = MessageEvent {
         resource_type: "NewMessage".into(),
@@ -503,7 +472,7 @@ fn tokio_live_teams_bridge_forwards_org_realtime_events_to_hub_controller() {
             Box::pin(async { Ok(()) })
         }
 
-        fn diagnose(&self) -> BoxFuture<'_, SessionResult<Diagnosis>> {
+        fn diagnose(&self, _: &'static [App]) -> BoxFuture<'_, SessionResult<Diagnosis>> {
             Box::pin(async { Ok(Diagnosis::default()) })
         }
     }
@@ -855,20 +824,24 @@ fn opening_a_personal_chat_shows_its_messages_when_org_has_the_same_id() {
                 1,
             ),
     );
-    hub.attach_personal_library_chat(
-        TeamsPersonalLibraryChat::connected(
-            personal.clone(),
-            vec![notes(&personal, ContextKind::Personal)],
-        )
-        .with_messages(
-            "48:notes",
-            vec![ChatLine::plain("m-personal", "Privat-Notiz")],
+    // A Personal snapshot loads nothing in the background; the test gives it the pair.
+    hub.attach_chat_provider(Box::new(
+        crate::controller::tests::instant_pair::InstantPair::new(
+            TeamsPersonalLibraryChat::connected(
+                personal.clone(),
+                vec![notes(&personal, ContextKind::Personal)],
+            )
+            .with_messages(
+                "48:notes",
+                vec![ChatLine::plain("m-personal", "Privat-Notiz")],
+            ),
         ),
-    );
+    ));
     hub.refresh_live_inbox();
 
     hub.open_account_conversation(&personal, "48:notes")
         .expect("open personal notes");
+    hub.settle_open_history();
 
     let bodies: Vec<&str> = hub
         .open_thread()

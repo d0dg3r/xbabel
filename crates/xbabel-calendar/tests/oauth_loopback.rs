@@ -87,3 +87,21 @@ fn a_declined_consent_with_the_expected_state_ends_the_wait_at_once() {
         "waited for the timeout"
     );
 }
+
+#[test]
+fn a_callback_that_arrives_in_two_parts_is_read_to_its_end() {
+    let listener = OAuthLoopbackListener::bind().expect("bind");
+    let port = port_of(&listener);
+    let waiting = wait(listener);
+
+    let mut stream = TcpStream::connect(("127.0.0.1", port)).expect("connect");
+    stream.write_all(b"GET /call").expect("first part");
+    thread::sleep(Duration::from_millis(100));
+    // Without the fix the listener has already closed this connection.
+    let _ = write!(
+        stream,
+        "back?code=the-code&state={STATE} HTTP/1.1\r\nHost: 127.0.0.1\r\n\r\n"
+    );
+
+    assert_eq!(waiting.join().expect("join"), Ok("the-code".to_string()));
+}

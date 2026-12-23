@@ -40,7 +40,8 @@ fn steady_window(window: TeamsWindow) -> SteadyTeamsWindow {
 
 /// A missing token needs the sign-in window. A refused refresh stays put, except an expired
 /// SPA refresh token (`AADSTS700084`) or Teams web asking to sign in again (the Teams Engine's
-/// `TEAMS_ASKS_TO_SIGN_IN`): only a new sign-in from the page helps.
+/// `TEAMS_ASKS_TO_SIGN_IN`): only a new sign-in from the page helps. A signed-in page that renews
+/// its tokens itself (`TEAMS_RENEWS_ITSELF`) needs no window.
 pub(crate) fn teams_no_fresh_token_needs_sign_in(message: &str) -> bool {
     if !message.contains("no fresh token") {
         return false;
@@ -48,7 +49,9 @@ pub(crate) fn teams_no_fresh_token_needs_sign_in(message: &str) -> bool {
     if teams_page_must_sign_in_again(message) {
         return true;
     }
-    !message.contains("invalid_grant") && !message.contains("interaction_required")
+    !message.contains("invalid_grant")
+        && !message.contains("interaction_required")
+        && !message.contains("Teams web renews its tokens itself")
 }
 
 /// The page itself has to sign in again; the sign-in window stays up until a chat list works.
@@ -56,9 +59,17 @@ fn teams_page_must_sign_in_again(message: &str) -> bool {
     message.contains("AADSTS700084") || message.contains("Teams web asks to sign in again")
 }
 
-/// The Teams page is gone, so the sign-in window has to come back.
+/// The Teams page is gone or stands on the Microsoft sign-in (the Teams Engine's
+/// `SIGN_IN_PENDING`), so the sign-in window has to come back.
 pub(crate) fn teams_browser_gap_needs_sign_in(message: &str) -> bool {
-    message.contains("no open Teams or Outlook tab") || message.contains("no browser on ")
+    message.contains("no open Teams or Outlook tab")
+        || message.contains("no browser on ")
+        || teams_page_waits_for_sign_in(message)
+}
+
+/// The page is there and waits for the user; once they signed in the window can close.
+fn teams_page_waits_for_sign_in(message: &str) -> bool {
+    message.contains("sign in in the browser window")
 }
 
 /// A test's stand-in for a finished background probe: it hands the window rules a status.
@@ -108,6 +119,10 @@ pub enum LiveTeamsEvent {
         account_id: AccountId,
         event: xbabel_core::CallEvent,
     },
+    /// A chat **Provider** finished an action or a background load (ADR-0038).
+    ChatResultReady {
+        account_id: AccountId,
+    },
 }
 
 pub(crate) type LiveCallChannel = (
@@ -122,8 +137,8 @@ pub(crate) trait LiveTeamsBridge: Send {
     fn take_call_channel(&mut self, _account_id: &AccountId) -> Option<LiveCallChannel> {
         None
     }
-    /// The live event channel itself, for the dev fixtures' synthetic **Call** load.
-    #[cfg(feature = "screenshot-fixtures")]
+    /// The live event channel itself: chat **Provider**s wake the **Hub** through it, and the
+    /// dev fixtures send their synthetic **Call** load.
     fn live_event_sender(&self) -> Option<tokio::sync::mpsc::UnboundedSender<LiveTeamsEvent>> {
         None
     }
@@ -562,7 +577,6 @@ impl LiveTeamsBridge for TokioLiveTeamsBridge {
         });
     }
 
-    #[cfg(feature = "screenshot-fixtures")]
     fn live_event_sender(&self) -> Option<tokio::sync::mpsc::UnboundedSender<LiveTeamsEvent>> {
         Some(self.sender.clone())
     }
@@ -695,6 +709,7 @@ async fn run_org_chat_realtime(
 impl HubController {
     pub(crate) fn set_live_teams_bridge(&mut self, bridge: Box<dyn LiveTeamsBridge>) {
         self.live_teams_bridge = Some(bridge);
+        self.hand_chat_result_wakers();
     }
 
     #[cfg_attr(not(test), allow(dead_code))]
@@ -705,6 +720,7 @@ impl HubController {
     ) {
         self.live_teams_bridge = Some(bridge);
         self.live_teams_rx = Some(rx);
+        self.hand_chat_result_wakers();
     }
 
     #[cfg_attr(not(test), allow(dead_code))]
@@ -846,6 +862,9 @@ impl HubController {
                     let _ = provider.drain_call_events();
                 }
                 self.apply_call_event(account_id, event);
+            }
+            LiveTeamsEvent::ChatResultReady { account_id: _ } => {
+                self.take_chat_results();
             }
         }
     }
@@ -993,7 +1012,7 @@ impl HubController {
         {
             return;
         }
-        if teams_browser_gap_needs_sign_in(message) {
+        if teams_browser_gap_needs_sign_in(message) && !teams_page_waits_for_sign_in(message) {
             self.teams_browser_hold.insert(account_id.clone());
         }
         self.open_sign_in_window(account_id);
@@ -1105,8 +1124,9 @@ impl HubController {
         self.library_chat_accounts.remove(account_id);
         self.library_presence_accounts.remove(account_id);
         self.library_call_accounts.remove(account_id);
-        self.chat_providers
-            .retain(|provider| provider.account_id() != account_id);
+        self.detach_chat_provider(account_id);
+        self.fail_waiting_sends(account_id);
+        self.fail_history_loads(account_id);
         self.call_providers
             .retain(|provider| provider.account_id() != account_id);
         self.presence_providers

@@ -44,6 +44,7 @@ impl XbabelHubView {
         self.schedule_account_label_sync(window, cx);
         self.schedule_smtp_host_sync(window, cx);
         self.schedule_list_filter_sync(window, cx);
+        self.sync_composer(window, cx);
         let Some((started, period)) = frame_probe() else {
             return;
         };

@@ -6,7 +6,7 @@
 
 ## Problem Statement
 
-The **Personen** section, the person sheet, and the explicit address-book writes of ADR-0028 are built for Google People and Microsoft Graph **AddressBookSource**s, and the mail history of ADR-0007 is built for Gmail and Graph **MailSource**s. The live **Hub** never gets any of them. **Settings** can add a CardDAV **AddressBookSource** and an IMAP **MailSource**, nothing else. No path creates a Google People or Graph **AddressBookSource**, or a Gmail or Graph **MailSource**, outside tests.
+The **Personen** section, the person sheet, and the explicit address-book writes of ADR-0028 are built for Google People and Microsoft Graph **AddressBookSource**s, and the mail history of the former ADR-0007 is built for Gmail and Graph **MailSource**s. The live **Hub** never gets any of them. **Settings** can add a CardDAV **AddressBookSource** and an IMAP **MailSource**, nothing else. No path creates a Google People or Graph **AddressBookSource**, or a Gmail or Graph **MailSource**, outside tests.
 
 A Google **Account** signs in for its calendar only. Its grant does not cover contacts or mail, so even a hand-made source would be refused by Google. A Teams Org **Account** carries a Graph token that already reads and writes mail, but no **MailSource** ever uses it.
 
@@ -34,7 +34,7 @@ Microsoft contacts are not part of this spec. The Teams Graph token has no conta
 6. As a user, I want my calendar sign-in to stay a calendar-only consent, so that a new **Account** is not asked for contacts and mail up front.
 7. As a user, I want no browser to open when my **Account** already granted that permission, so that reconnecting a source is one click.
 8. As a user, I want the Google address book permission to allow writes, so that create, change, and delete on that **AddressBookSource** (ADR-0028) work instead of failing.
-9. As a user, I want the Gmail permission to stay read-only, so that the **Hub** can never send or delete my mail (ADR-0007).
+9. As a user, I want the Gmail permission to stay read-only, so that the **Hub** can never send or delete my mail (the shipped slice; ADR-0040 later widens this).
 10. As a user, I want Outlook mail to connect without a consent screen, so that the Teams sign-in I already have is enough.
 11. As a user, I want an Outlook **MailSource** without a valid Teams Graph token to say that a Teams **Session** is needed, so that I know why it is empty.
 12. As a user, I want the source to appear only after the consent succeeded, so that a cancelled browser leaves no half source behind.
@@ -71,7 +71,7 @@ Microsoft contacts are not part of this spec. The Teams Graph token has no conta
 - **Re-authentication.** «Neu authentifizieren» on a Google **Account** requests the calendar permission plus the permission of every Google **AddressBookSource** and **MailSource** that still exists on that **Account**.
 - **Removal.** Removing a Google **AddressBookSource** or **MailSource** keeps the **Account** grant, as `settings-account-sources` already decides for **Account** secrets. Revocation happens only when the **Account** is removed, unchanged.
 - **Disabled API.** The People and Gmail adapters recognise Google's «service disabled» refusal and return it as its own error that names the API and carries the activation link Google returns. **Settings** shows it through the copy catalogue in both **InterfaceLanguage**s. Other errors keep their current copy.
-- **No new account kind and no Microsoft contacts.** Sources dock onto existing Google and Teams Org **Account**s (ADR-0007). The Teams Graph token has no contacts permission, so a Graph **AddressBookSource** is not offered.
+- **No new account kind and no Microsoft contacts.** Sources dock onto existing Google and Teams Org **Account**s (ADR-0040). The Teams Graph token has no contacts permission, so a Graph **AddressBookSource** is not offered.
 - **Docs.** The first ticket corrects `docs/FEATURES.md`: what connects today, and Microsoft contacts as an open item. The Google setup documentation names the People API, the Gmail API, and the two permissions on the consent screen.
 
 ## Testing Decisions
@@ -105,14 +105,14 @@ Prior art: the Hub tests for **Settings** **Account** lifecycle and source remov
 - Changing what the Google onboarding asks for.
 - Revoking a single Google permission when one source is removed.
 - A wizard script for the Google Cloud project.
-- Sending, deleting, or marking mail on the server (ADR-0007).
+- Sending, deleting, or marking mail on the server (the shipped slice; ADR-0040 later widens this).
 - New writes on an **AddressBookSource** beyond ADR-0028.
 - CardDAV and IMAP connect flows, which exist.
 
 ## Further Notes
 
 - Glossary: **Account**, **Context**, **AddressBookSource**, **MailSource**, **MailMessage**, **Person**, **DirectoryPerson**, **Session**, **Settings**, **HubBackup**, **InterfaceLanguage**.
-- ADR-0004 and ADR-0018: secrets stay in the OS keyring, Teams tokens stay off plain disk. ADR-0007: sources dock onto existing **Account**s, mail stays read-only. ADR-0028: explicit address-book writes, which is why contacts asks for write access.
+- ADR-0004 and ADR-0018: secrets stay in the OS keyring, Teams tokens stay off plain disk. ADR-0040: sources dock onto existing **Account**s; the shipped mail slice stays read-only until that client is built. ADR-0028: explicit address-book writes, which is why contacts asks for write access.
 - Fact found while grilling (2026-12-09): the Teams Web Client Graph token of an Org **Account** carries `Mail.Read` and `Mail.ReadWrite`, `People.Read`, and `User.ReadBasic.All`, but no `Contacts.*` permission.
 - The Google grant uses the user's own Google Cloud client. Gmail's read-only permission is a restricted Google scope. A project in testing mode with the user as a test user works without Google verification.
 - Builds on [`person-mail`](../person-mail/spec.md), [`people`](../people/spec.md), and [`settings-account-sources`](../settings-account-sources/spec.md).

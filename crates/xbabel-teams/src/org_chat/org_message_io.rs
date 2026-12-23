@@ -1,13 +1,14 @@
 use super::*;
 
 /// Post plain text on an Org Conversation through chatsvc (escaped as RichText/Html).
+/// Answers the server message id of the post.
 pub async fn send_org_text<T: MessageTransport>(
     transport: T,
     conversation_id: &str,
     text: &str,
     display_name: &str,
     region: &str,
-) -> Result<(), ProviderError> {
+) -> Result<String, ProviderError> {
     let messages = Messages::with_transport(transport, region);
     let html = format_outgoing_chat_html(text);
     messages
@@ -18,11 +19,10 @@ pub async fn send_org_text<T: MessageTransport>(
             &json!({}),
         )
         .await
-        .map_err(|err| ProviderError::new(err.to_string()))?;
-    Ok(())
+        .map_err(|err| ProviderError::new(err.to_string()))
 }
 
-/// Post Org text that names one person. The mention list is the chatsvc JSON string.
+/// Post Org text that names one person; answers the server message id. The mention list is the chatsvc JSON string.
 pub async fn send_org_mention<T: MessageTransport>(
     transport: T,
     conversation_id: &str,
@@ -31,7 +31,7 @@ pub async fn send_org_mention<T: MessageTransport>(
     mention_name: &str,
     display_name: &str,
     region: &str,
-) -> Result<(), ProviderError> {
+) -> Result<String, ProviderError> {
     let mentions = json!([{
         "@type": "http://schema.skype.com/Mention",
         "itemid": 0,
@@ -49,11 +49,11 @@ pub async fn send_org_mention<T: MessageTransport>(
             &json!({ "mentions": mentions }),
         )
         .await
-        .map_err(|err| ProviderError::new(err.to_string()))?;
-    Ok(())
+        .map_err(|err| ProviderError::new(err.to_string()))
 }
 
 /// Post an Org reply. The quote is a chatsvc `messageReference` attachment.
+/// Answers the server message id, which chatsvc returns as `OriginalArrivalTime`.
 pub async fn send_org_reply<T: MessageTransport>(
     transport: T,
     conversation_id: &str,
@@ -62,7 +62,7 @@ pub async fn send_org_reply<T: MessageTransport>(
     quoted_preview: &str,
     display_name: &str,
     region: &str,
-) -> Result<(), ProviderError> {
+) -> Result<String, ProviderError> {
     let quote = json!({
         "messageId": quoted_message_id,
         "messagePreview": quoted_preview,
@@ -73,7 +73,7 @@ pub async fn send_org_reply<T: MessageTransport>(
         escape_plain_text(text)
     );
     let body = json!({
-        "clientmessageid": "1",
+        "clientmessageid": fresh_client_message_id(),
         "content": html,
         "messagetype": "RichText/Html",
         "contenttype": "text",
@@ -100,10 +100,30 @@ pub async fn send_org_reply<T: MessageTransport>(
             answer.status
         )));
     }
-    if answer.body.get("OriginalArrivalTime").is_none() {
-        return Err(ProviderError::new("Org-Antwort ohne OriginalArrivalTime"));
+    match &answer.body["OriginalArrivalTime"] {
+        Value::String(id) if !id.is_empty() => Ok(id.clone()),
+        Value::Number(id) => Ok(id.to_string()),
+        _ => Err(ProviderError::new("Org-Antwort ohne OriginalArrivalTime")),
     }
-    Ok(())
+}
+
+/// A new client message id per post, shaped as the engine's own send and Teams web make it:
+/// two random `u32` as decimal strings, joined and cut to 19 characters.
+fn fresh_client_message_id() -> String {
+    use std::hash::{BuildHasher, Hasher};
+    static POSTED: AtomicU64 = AtomicU64::new(0);
+    let mut hasher = std::collections::hash_map::RandomState::new().build_hasher();
+    hasher.write_u64(POSTED.fetch_add(1, Ordering::Relaxed));
+    hasher.write_u128(
+        SystemTime::now()
+            .duration_since(UNIX_EPOCH)
+            .map(|elapsed| elapsed.as_nanos())
+            .unwrap_or_default(),
+    );
+    let random = hasher.finish();
+    let mut id = format!("{}{}", (random >> 32) as u32, random as u32);
+    id.truncate(19);
+    id
 }
 
 pub(super) fn chatsvc_path_encode(value: &str) -> String {
@@ -119,6 +139,15 @@ pub(super) fn chatsvc_path_encode(value: &str) -> String {
     encoded
 }
 
+/// Reads through a transport that the write after it still needs.
+struct Borrowed<'a, T>(&'a T);
+
+impl<T: MessageTransport> MessageTransport for Borrowed<'_, T> {
+    fn send(&self, request: Request) -> impl Future<Output = chatsvc::Result<ApiResponse>> {
+        self.0.send(request)
+    }
+}
+
 /// Edit own message text on an Org Conversation or Channel.
 pub async fn edit_org_message<T: MessageTransport>(
     transport: T,
@@ -127,8 +156,17 @@ pub async fn edit_org_message<T: MessageTransport>(
     text: &str,
     region: &str,
 ) -> Result<(), ProviderError> {
+    // The links of the message live in its HTML only. Unread, nothing is written.
+    let message = ChatListing::with_transport(Borrowed(&transport), region)
+        .message(conversation_id, message_id)
+        .await
+        .map_err(|err| ProviderError::new(err.to_string()))?;
+    let original = message["content"]
+        .as_str()
+        .ok_or_else(|| ProviderError::new("Nachricht nicht gelesen, nichts geschrieben"))?;
+    let message_type = message["messagetype"].as_str().unwrap_or("");
+    let html = edited_html(text, original, message_type);
     let messages = Messages::with_transport(transport, region);
-    let html = escape_plain_text(text);
     messages
         .edit_message(&ConversationRef::chat(conversation_id), message_id, &html)
         .await
@@ -251,7 +289,7 @@ pub async fn remove_org_reaction<T: MessageTransport>(
         .map_err(|err| ProviderError::new(err.to_string()))
 }
 
-/// Insert a GIF into an Org Conversation or Channel message.
+/// Insert a GIF into an Org Conversation or Channel message; answers the server message id.
 pub async fn send_org_gif<T: MessageTransport>(
     transport: T,
     conversation_id: &str,
@@ -259,7 +297,7 @@ pub async fn send_org_gif<T: MessageTransport>(
     title: &str,
     display_name: &str,
     region: &str,
-) -> Result<(), ProviderError> {
+) -> Result<String, ProviderError> {
     let html = gif_html(gif_url, title);
     let messages = Messages::with_transport(transport, region);
     messages
@@ -270,8 +308,7 @@ pub async fn send_org_gif<T: MessageTransport>(
             &json!({}),
         )
         .await
-        .map_err(|err| ProviderError::new(err.to_string()))?;
-    Ok(())
+        .map_err(|err| ProviderError::new(err.to_string()))
 }
 
 pub(super) fn gif_html(url: &str, title: &str) -> String {
@@ -1067,7 +1104,8 @@ pub(super) fn latest_line(row: &Value) -> String {
     if message_type.starts_with("ThreadActivity/") || message_type.starts_with("Control/") {
         return String::new();
     }
-    plain_chat_body(row["lastMessage"]["content"].as_str().unwrap_or(""))
+    let content = row["lastMessage"]["content"].as_str().unwrap_or("");
+    readable_latest_line(content, message_type)
 }
 
 pub(super) fn unread_count(row: &Value, my_user_id: &str) -> u32 {

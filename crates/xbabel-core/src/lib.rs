@@ -1,10 +1,12 @@
 //! Core domain model, provider capability contracts, and Smart-Join URL detection for xbabel.
 
 pub mod autostart;
+pub mod bare_links;
 pub mod browser;
 pub mod call_messages;
 pub mod cdp;
 pub mod cdp_pipe;
+pub mod chat_action;
 pub mod contracts;
 pub mod diagnostics;
 pub mod domain;
@@ -16,15 +18,20 @@ pub mod profile_lock;
 pub mod secrets;
 pub mod web_credentials;
 
+pub use bare_links::bare_web_links;
 pub use browser::{
     meeting_stage_partition, stage_partition_name, stage_profile_dir,
     stage_profile_dir_for_partition, stage_talk_partition_from_base_url,
 };
+pub use chat_action::{
+    ChatAction, ChatActionOutcome, ChatActionTicket, FinishedChatAction, MessageActionSupport,
+    ResultWaker,
+};
 pub use contracts::{
     AddressBookProvider, AddressBookWrite, ArchiveWalk, ArchiveWalkReach,
-    BackgroundConversationOpen, CONVERSATION_ARCHIVE_PAGE_CAP, CalendarProvider, CallAudioTap,
-    CallProvider, ChatProvider, EventCache, MailProvider, PersonMailCache, PresenceProvider,
-    ProviderError, ProviderErrorKind, ProviderPhotoFetcher, ProviderPhotoKind,
+    CONVERSATION_ARCHIVE_PAGE_CAP, CalendarProvider, CallAudioTap, CallProvider, ChatProvider,
+    EventCache, MailProvider, PersonMailCache, PresenceProvider, ProviderError, ProviderErrorKind,
+    ProviderPhotoFetcher, ProviderPhotoKind, catch_action_panic,
 };
 pub use domain::{
     AccountId, AddressBookSourceConfig, AddressBookSourceKind, AudioDevice, CalendarSourceConfig,
@@ -37,13 +44,13 @@ pub use domain::{
     DraftProposalKind, HubCallDevice, HubCallDevices, HubLaunchSection, HubTextSize,
     IncomingCallOffer, InterfaceLanguage, Invitation, InvitationAttendee, InvitationMethod,
     InvitationScanMark, MailSourceConfig, MailSourceKind, MatrixAccountConfig, MeetingLink,
-    MeetingPlatform, MeetingRefusal, MessagePart, MicSettings, NetworkLevel, NoiseSuppression,
-    Participant, PluginAccountConfig, PresenceStatus, ProviderKind, ReadReceipt, RsvpStatus,
-    ScheduledMessage, SessionHealth, ShareKind, SharePicker, ShareSource, SipEndpointConfig,
-    SipTransport, SlackAccountConfig, SplitMessage, TalkAccountConfig, Transcript,
-    TranscriptConsent, TranscriptConsentAnswer, TranscriptConsentWay, TranscriptSegment,
-    TranscriptSide, TypingHint, UnifiedEvent, VideoKey, VideoPicture, WidgetPlacement,
-    split_message_code_blocks,
+    MeetingPlatform, MeetingRefusal, MessageLink, MessagePart, MicSettings, NetworkLevel,
+    NoiseSuppression, Participant, PluginAccountConfig, PresenceStatus, ProviderKind, ReadReceipt,
+    RsvpStatus, ScheduledMessage, SessionHealth, ShareKind, SharePicker, ShareSource,
+    SipEndpointConfig, SipTransport, SlackAccountConfig, SplitMessage, TalkAccountConfig,
+    Transcript, TranscriptConsent, TranscriptConsentAnswer, TranscriptConsentWay,
+    TranscriptSegment, TranscriptSide, TypingHint, UnifiedEvent, VideoKey, VideoPicture,
+    WidgetPlacement, split_message_code_blocks, split_message_fenced_blocks,
 };
 pub use meeting_link::{detect_meeting_platform, host_from_http_url, normalize_join_url};
 pub use news::{NewsFeedConfig, NewsFeedState, NewsItem, normalize_news_feed_url};
@@ -52,10 +59,11 @@ pub use person_mail::{
     PersonMailIndex, normalize_email, normalize_phone,
 };
 pub use platform::{
-    HotkeyBinding, HotkeyId, Hotkeys, ManagedProcess, OsProcessSpawner, ProcessCommand,
-    ProcessSpawner, RecordingHotkeys, RecordingProcessSpawner, RecordingTray, RecordingUrlOpener,
-    Tray, TrayAction, TrayMenuRow, TrayPointer, TrayPointerDecision, TrayPresenceChoice,
-    TrayShellRequest, TraySnapshot, TrayState, UrlOpener, XdgUrlOpener, tray_pointer_decision,
+    HotkeyBinding, HotkeyId, Hotkeys, ManagedProcess, NOT_A_WEB_LINK, OsProcessSpawner,
+    ProcessCommand, ProcessSpawner, RecordingHotkeys, RecordingProcessSpawner, RecordingTray,
+    RecordingUrlOpener, Tray, TrayAction, TrayMenuRow, TrayPointer, TrayPointerDecision,
+    TrayPresenceChoice, TrayShellRequest, TraySnapshot, TrayState, UrlOpener, XdgUrlOpener,
+    is_web_link, tray_pointer_decision,
 };
 pub use profile_lock::ChromiumProfileLock;
 pub use secrets::{InMemorySecretStore, SecretStore};

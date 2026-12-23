@@ -272,6 +272,7 @@ impl xbabel_teams::teams_engine::session::Transport for PersonalPageFetchFakeTra
 
     fn diagnose(
         &self,
+        _: &'static [xbabel_teams::teams_engine::session::App],
     ) -> xbabel_teams::teams_engine::session::BoxFuture<
         '_,
         xbabel_teams::teams_engine::session::Result<xbabel_teams::teams_engine::session::Diagnosis>,
@@ -330,6 +331,7 @@ impl xbabel_teams::teams_engine::session::Transport for UngrantedOrgTransport {
 
     fn diagnose(
         &self,
+        _: &'static [xbabel_teams::teams_engine::session::App],
     ) -> xbabel_teams::teams_engine::session::BoxFuture<
         '_,
         xbabel_teams::teams_engine::session::Result<xbabel_teams::teams_engine::session::Diagnosis>,

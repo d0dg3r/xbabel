@@ -55,7 +55,7 @@ fn slack_open_payload(request: &str, history_json: &str) -> String {
 
 fn attach_live_slack(hub: &mut HubController, account_id: &AccountId, api_base: &str) {
     hub.set_slack_api_base(api_base);
-    hub.attach_chat_provider(Box::new(xbabel_slack::SlackHttpChatProvider::with_context(
+    hub.attach_blocking_chat_provider(Box::new(xbabel_slack::SlackHttpChatProvider::with_context(
         account_id.clone(),
         "xoxp-token".into(),
         api_base.to_string(),
@@ -69,7 +69,10 @@ fn wait_for_slack_open(hub: &mut HubController) {
 
     let deadline = Instant::now() + Duration::from_secs(5);
     loop {
+        // What the one-second tick does.
         hub.refresh_stream(12);
+        hub.poll_open_history();
+        hub.poll_chat_actions();
         if hub
             .open_thread()
             .is_some_and(|thread| !thread.lines.is_empty())
@@ -219,18 +222,22 @@ fn slack_hub_whose_mark_read_fails() -> (HubController, AccountId) {
     slack.messages.insert(
         "D001".into(),
         vec![ChatLine {
+            links: Vec::new(),
             id: "1710000000.000100".into(),
             body: "hello from slack".into(),
             parts: Vec::new(),
             edited: false,
+            edit_locked: false,
+            delete_locked: false,
             deleted: false,
             from_self: false,
             sender_id: None,
             sender_name: Some("Ada".into()),
+            sent_epoch_secs: None,
         }],
     );
     slack.mark_read_error = Some(ProviderError::new("missing_scope"));
-    hub.attach_chat_provider(Box::new(slack));
+    hub.attach_chat_provider(Box::new(super::instant_pair::InstantPair::new(slack)));
     hub.refresh_live_inbox();
     (hub, slack_account)
 }
@@ -312,14 +319,18 @@ impl ChatProvider for TeamsMarkReadFails {
 
     fn latest_messages(&self, _: &str) -> Result<Vec<ChatLine>, ProviderError> {
         Ok(vec![ChatLine {
+            links: Vec::new(),
             id: "1000".into(),
             body: "Ship the hub".into(),
             parts: Vec::new(),
             edited: false,
+            edit_locked: false,
+            delete_locked: false,
             deleted: false,
             from_self: false,
             sender_id: None,
             sender_name: None,
+            sent_epoch_secs: None,
         }])
     }
 
@@ -333,19 +344,31 @@ impl ChatProvider for TeamsMarkReadFails {
 }
 
 #[test]
-fn teams_mark_read_failure_still_fails_the_open() {
+fn teams_mark_read_failure_opens_the_stream_and_shows_nothing() {
     let store = SqliteHubStore::open_in_memory().expect("store");
     let mut hub = HubController::boot(dual_teams_hub_config(), Box::new(store)).expect("boot");
-    hub.attach_chat_provider(Box::new(TeamsMarkReadFails {
-        account_id: AccountId("teams-org".into()),
-    }));
+    hub.attach_chat_provider(Box::new(super::instant_pair::InstantPair::new(
+        TeamsMarkReadFails {
+            account_id: AccountId("teams-org".into()),
+        },
+    )));
     hub.refresh_live_inbox();
 
-    let err = hub
-        .open_conversation("19:ada_me@unq.gbl.spaces")
-        .expect_err("Teams mark-read failure still fails the open");
-    assert_eq!(err.message, "teams mark failed");
-    assert!(hub.open_thread().is_none());
+    hub.open_conversation("19:ada_me@unq.gbl.spaces")
+        .expect("open does not wait for the mark read");
+    hub.settle_open_history();
+
+    assert_eq!(
+        (
+            hub.open_thread().map(|thread| thread.lines.len()),
+            hub.chat_error(),
+            hub.visible_conversations()
+                .first()
+                .map(|row| row.unread_count)
+        ),
+        // Teams clears the count with the open; the failed mark read does not bring it back.
+        (Some(1), None, Some(0))
+    );
 }
 
 fn file_history() -> String {

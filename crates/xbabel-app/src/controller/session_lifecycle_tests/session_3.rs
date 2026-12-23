@@ -144,7 +144,7 @@ fn attaching_live_org_and_personal_sessions_brings_both_online_concurrently() {
             Box::pin(async { Ok(()) })
         }
 
-        fn diagnose(&self) -> BoxFuture<'_, SessionResult<Diagnosis>> {
+        fn diagnose(&self, _: &'static [App]) -> BoxFuture<'_, SessionResult<Diagnosis>> {
             Box::pin(async { Ok(Diagnosis::default()) })
         }
     }
@@ -350,7 +350,7 @@ fn live_session_failure_surfaces_in_hub_without_wiping_cached_conversations_or_p
         fn wake(&self, _app: App) -> BoxFuture<'_, SessionResult<()>> {
             Box::pin(async { Ok(()) })
         }
-        fn diagnose(&self) -> BoxFuture<'_, SessionResult<Diagnosis>> {
+        fn diagnose(&self, _: &'static [App]) -> BoxFuture<'_, SessionResult<Diagnosis>> {
             Box::pin(async { Ok(Diagnosis::default()) })
         }
     }
@@ -370,7 +370,7 @@ fn live_session_failure_surfaces_in_hub_without_wiping_cached_conversations_or_p
         fn wake(&self, _app: App) -> BoxFuture<'_, SessionResult<()>> {
             Box::pin(async { Ok(()) })
         }
-        fn diagnose(&self) -> BoxFuture<'_, SessionResult<Diagnosis>> {
+        fn diagnose(&self, _: &'static [App]) -> BoxFuture<'_, SessionResult<Diagnosis>> {
             Box::pin(async { Ok(Diagnosis::default()) })
         }
     }
@@ -501,7 +501,7 @@ fn live_teams_bridge_attaches_org_call_engine_and_pumps_call_events() {
         fn wake(&self, _app: App) -> BoxFuture<'_, SessionResult<()>> {
             Box::pin(async { Ok(()) })
         }
-        fn diagnose(&self) -> BoxFuture<'_, SessionResult<Diagnosis>> {
+        fn diagnose(&self, _: &'static [App]) -> BoxFuture<'_, SessionResult<Diagnosis>> {
             Box::pin(async { Ok(Diagnosis::default()) })
         }
     }
@@ -874,12 +874,17 @@ fn opening_and_sending_personal_conversation_uses_live_page_fetch() {
     hub.open_conversation("19:mia_me@unq.gbl.spaces").expect(
         "opening Personal Conversation must load history despite unresearched read_receipts",
     );
+    hub.settle_open_history();
     let thread = hub.open_thread().expect("open Personal thread");
     assert_eq!(thread.lines.len(), 1);
     assert_eq!(thread.lines[0].body, "Hoi Joe!");
 
     hub.send_conversation_text("19:mia_me@unq.gbl.spaces", "Bis bald!")
         .expect("sending Personal text must execute live page-fetch");
+    let deadline = std::time::Instant::now() + Duration::from_secs(2);
+    while !hub.poll_chat_actions() && std::time::Instant::now() < deadline {
+        std::thread::sleep(Duration::from_millis(5));
+    }
     assert!(
         evals
             .lock()

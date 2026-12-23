@@ -733,7 +733,7 @@ impl HubController {
     }
     /// Mini-month, CalendarSource list, and a seven-day grid in the Hub time zone.
     pub fn calendar_stage(&self) -> CalendarStage {
-        let zone = self.hub_zone();
+        let zone = self.hub_tz();
         let week_start = self.anchor_date.week(Weekday::Mon).first_day();
         let days = (0..7)
             .map(|offset| {
@@ -769,10 +769,6 @@ impl HubController {
                 .collect(),
             days,
         }
-    }
-
-    fn hub_zone(&self) -> chrono_tz::Tz {
-        self.hub_time_zone().parse().unwrap_or(chrono_tz::UTC)
     }
 
     fn source_color_hex(&self, event: &UnifiedEvent) -> String {
@@ -937,6 +933,7 @@ mod tests {
             lines: vec![
                 ChatLine::plain("1", "See this"),
                 ChatLine {
+                    links: Vec::new(),
                     id: "2".into(),
                     body: "fn main() {}".into(),
                     parts: vec![xbabel_core::MessagePart::CodeBlock {
@@ -944,10 +941,13 @@ mod tests {
                         language: Some("rust".into()),
                     }],
                     edited: false,
+                    edit_locked: false,
+                    delete_locked: false,
                     deleted: false,
                     from_self: true,
                     sender_id: None,
                     sender_name: None,
+                    sent_epoch_secs: None,
                 },
             ],
         });

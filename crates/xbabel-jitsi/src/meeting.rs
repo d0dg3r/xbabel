@@ -8,7 +8,9 @@ use std::time::Duration;
 use calling::CallUpdate;
 use calling::video_frame::{self, VideoHub};
 use tokio::sync::mpsc;
-use xbabel_core::{CallCommand, CallEvent, CallState, MeetingRefusal, VideoKey, VideoPicture};
+use xbabel_core::{
+    CallCommand, CallEvent, CallState, MeetingRefusal, MicSettings, VideoKey, VideoPicture,
+};
 
 use crate::answer::answer_to_jingle;
 use crate::bridge::Order;
@@ -45,6 +47,7 @@ pub(crate) struct Meeting {
     events: mpsc::UnboundedSender<CallEvent>,
     nick: String,
     muted: bool,
+    mic: MicSettings,
     audio_mode: AudioMode,
     media: Option<Jingle>,
     media_tx: mpsc::UnboundedSender<MediaEvent>,
@@ -98,6 +101,7 @@ pub(crate) async fn run(
         events,
         nick: options.display_name.clone(),
         muted: false,
+        mic: MicSettings::default(),
         audio_mode: options.audio,
         media: None,
         media_tx,
@@ -260,7 +264,13 @@ impl Meeting {
                             off_worker(&self.devices, move |d| d.select_output(&choice)).await;
                         }
                         Some(CallCommand::SetMicSettings(settings)) => {
+                            self.mic = settings;
                             self.devices.set_mic_settings(&settings);
+                            if let Some(jingle) = &self.media {
+                                jingle.session.set_mic_settings(
+                                    crate::live_ports::calling_mic_settings(&settings),
+                                );
+                            }
                             let _ = self.events.send(CallEvent::MicSettings(settings));
                         }
                         Some(CallCommand::RefreshDevices) => {
@@ -545,9 +555,14 @@ impl Meeting {
     /// Answer the focus offer on `libwebrtc` and send `session-accept`.
     async fn accept(&mut self, from: &str, jingle: &Elem) -> Result<(), String> {
         off_worker(&self.devices, |d| d.open()).await;
-        let (session, local) =
-            MediaSession::answer(jingle, self.audio_mode, self.muted, self.media_tx.clone())
-                .await?;
+        let (session, local) = MediaSession::answer(
+            jingle,
+            self.audio_mode,
+            self.muted,
+            crate::live_ports::calling_mic_settings(&self.mic),
+            self.media_tx.clone(),
+        )
+        .await?;
         let sid = jingle.a("sid").to_string();
         let accept = format!(
             r#"<iq xmlns="jabber:client" type="set" to="{to}" id="{ACCEPT_ID}"><jingle xmlns="{jns}" action="session-accept" initiator="{init}" responder="{me}" sid="{sid}">{body}</jingle></iq>"#,

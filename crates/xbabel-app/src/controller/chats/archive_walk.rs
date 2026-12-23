@@ -362,9 +362,16 @@ impl HubController {
         }
     }
 
+    /// The loading line under the chat list: a wrapped **Account**'s first list, then older pages.
     pub fn older_chats_label(&self) -> Option<&'static str> {
         if self.section == HubSection::Channels {
             return None;
+        }
+        if self.first_chat_list_loading() {
+            return Some(match self.interface_language {
+                InterfaceLanguage::German => "Chats werden geladen…",
+                InterfaceLanguage::English => "Loading chats…",
+            });
         }
         let pending = self
             .older_pages_pending

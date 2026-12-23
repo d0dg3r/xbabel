@@ -4,10 +4,11 @@ use serde_json::Value;
 use session::{Request, Session};
 
 use super::cookie_fetch::PersonalCookieTransport;
-use super::hosts::{CSA_UPDATES, messages_url};
+use super::hosts::{CSA_FOLDERS_URL, CSA_UPDATES, messages_url};
 use super::protocol::{PersonalError, PersonalOperation, PersonalProtocol, Result};
 use crate::error::{Error, Result as ChatResult};
 use crate::messages::{ConversationRef, MessageTransport, Messages, ensure_success};
+use crate::pins::Folders;
 
 /// Read-only / write / realtime stages from the personal Teams plan.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -89,6 +90,12 @@ pub fn native_messages_from_list(body: &Value) -> Vec<Value> {
         .unwrap_or_default()
 }
 
+pub async fn fetch_folders<T: MessageTransport>(transport: &T) -> ChatResult<Folders> {
+    let answer = transport.send(Request::get(CSA_FOLDERS_URL)).await?;
+    ensure_success(&answer)?;
+    crate::pins::parse_folders(&answer.body)
+}
+
 pub async fn fetch_updates<T: MessageTransport>(transport: &T) -> ChatResult<Value> {
     let answer = transport.send(Request::get(CSA_UPDATES)).await?;
     ensure_success(&answer)?;
@@ -164,6 +171,68 @@ mod tests {
             chat_ids_from_updates(&body),
             vec!["48:notes".to_owned(), "19:example@thread.v2".to_owned()]
         );
+    }
+
+    #[test]
+    fn personal_folders_reuse_csa_folder_parser() {
+        let body = json!({
+            "folderHierarchyVersion": 7,
+            "conversationFolderOrder": ["fav-1", "custom-1", "recent-1"],
+            "conversationFolders": [
+                {
+                    "id": "recent-1",
+                    "name": "Recent",
+                    "folderType": "RecentChats",
+                    "isDeleted": false,
+                    "isExpanded": true,
+                    "conversationFolderItems": []
+                },
+                {
+                    "id": "custom-1",
+                    "name": "Projects",
+                    "folderType": "UserCreated",
+                    "isDeleted": false,
+                    "isExpanded": false,
+                    "conversationFolderItems": [
+                        {"conversationId": "19:project-a@thread.v2"}
+                    ]
+                },
+                {
+                    "id": "fav-1",
+                    "name": "Favorites",
+                    "folderType": "Favorites",
+                    "isDeleted": false,
+                    "isExpanded": true,
+                    "conversationFolderItems": [
+                        {"conversationId": "19:fav-a@thread.v2"},
+                        {"conversationId": "48:notes"}
+                    ]
+                },
+                {
+                    "id": "teams-1",
+                    "name": "Teams and channels",
+                    "folderType": "TeamsAndChannels",
+                    "isDeleted": false,
+                    "isExpanded": true,
+                    "conversationFolderItems": []
+                }
+            ]
+        });
+        let parsed = crate::pins::parse_folders(&body).unwrap();
+        assert_eq!(parsed.hierarchy_version, 7);
+        assert_eq!(parsed.folders.len(), 3);
+        assert_eq!(parsed.folders[0].id, "fav-1");
+        assert_eq!(
+            parsed.folders[0].conversation_ids,
+            vec!["19:fav-a@thread.v2".to_owned(), "48:notes".to_owned()]
+        );
+        assert_eq!(parsed.folders[1].id, "custom-1");
+        assert!(!parsed.folders[1].expanded);
+        assert_eq!(
+            parsed.folders[1].conversation_ids,
+            vec!["19:project-a@thread.v2".to_owned()]
+        );
+        assert_eq!(parsed.folders[2].id, "recent-1");
     }
 
     #[test]

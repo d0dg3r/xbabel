@@ -1003,20 +1003,37 @@ pub struct SplitMessage {
 /// Lift fenced blocks and Teams `<pre>` or `<code>` regions out of a message body.
 /// Surrounding words stay the text.
 pub fn split_message_code_blocks(body: &str) -> SplitMessage {
+    split_code_blocks(body, CodeSyntax::FencesAndHtml)
+}
+
+/// Lift fenced blocks only, for a **Provider** whose text is not HTML. Tags are words, and a
+/// block keeps its source as written, so the **Provider** decodes it once.
+pub fn split_message_fenced_blocks(body: &str) -> SplitMessage {
+    split_code_blocks(body, CodeSyntax::Fences)
+}
+
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum CodeSyntax {
+    Fences,
+    FencesAndHtml,
+}
+
+fn split_code_blocks(body: &str, syntax: CodeSyntax) -> SplitMessage {
+    let html = syntax == CodeSyntax::FencesAndHtml;
     let mut text = String::new();
     let mut code_blocks = Vec::new();
     let mut rest = body;
     while !rest.is_empty() {
         let fence_at = rest.find("```");
-        let pre_at = find_html_tag(rest, "pre");
-        let code_at = find_html_tag(rest, "code");
+        let pre_at = find_html_tag(rest, "pre").filter(|_| html);
+        let code_at = find_html_tag(rest, "code").filter(|_| html);
         let Some(at) = [fence_at, pre_at, code_at].into_iter().flatten().min() else {
             text.push_str(rest);
             break;
         };
         text.push_str(&rest[..at]);
         if rest[at..].starts_with("```") {
-            match take_fenced_block(&rest[at..]) {
+            match take_fenced_block(&rest[at..], syntax) {
                 Some((consumed, block)) => {
                     code_blocks.push(block);
                     rest = &rest[at + consumed..];
@@ -1045,7 +1062,7 @@ pub fn split_message_code_blocks(body: &str) -> SplitMessage {
     }
 }
 
-fn take_fenced_block(input: &str) -> Option<(usize, MessagePart)> {
+fn take_fenced_block(input: &str, syntax: CodeSyntax) -> Option<(usize, MessagePart)> {
     let rest = input.strip_prefix("```")?;
     let next_nl = rest.find('\n');
     let next_close = rest.find("```");
@@ -1060,40 +1077,52 @@ fn take_fenced_block(input: &str) -> Option<(usize, MessagePart)> {
         return Some((
             3 + close + 3,
             MessagePart::CodeBlock {
-                source: decode_html(source),
+                source: match syntax {
+                    CodeSyntax::FencesAndHtml => decode_html(source),
+                    CodeSyntax::Fences => source.to_string(),
+                },
                 language,
             },
         ));
     }
     let info_end = next_nl?;
     let info = rest[..info_end].trim();
-    if info.contains('`') {
+    // Without HTML around it, a person typed the first line: only a single word names a language.
+    let info_is_code = syntax == CodeSyntax::Fences && !info.chars().all(is_language_char);
+    if !info_is_code && info.contains('`') {
         return None;
     }
     let language = info
         .split_whitespace()
         .next()
-        .filter(|token| !token.is_empty())
+        .filter(|token| !token.is_empty() && !info_is_code)
         .map(str::to_string);
+    let source_start = if info_is_code { 0 } else { info_end + 1 };
     let source_and_close = &rest[info_end + 1..];
     let mut offset = 0;
+    // The first fence of a line may close right behind the last code line.
+    let mut line_has_fence = false;
     let close = loop {
         let found = source_and_close[offset..].find("```")?;
         let at = offset + found;
-        let at_line_start = at == 0 || source_and_close.as_bytes()[at - 1] == b'\n';
-        if at_line_start {
+        line_has_fence &= !source_and_close[offset..at].contains('\n');
+        let before = source_and_close[..at].chars().next_back();
+        let at_line_start = before.is_none_or(|c| c == '\n');
+        let behind_code = !line_has_fence && before.is_some_and(|c| !c.is_whitespace());
+        if at_line_start || behind_code {
             let tail = &source_and_close[at + 3..];
             let line_rest = tail.split('\n').next().unwrap_or("");
             if line_rest.trim().is_empty() {
                 break at;
             }
         }
+        line_has_fence = true;
         offset = at + 3;
         if offset >= source_and_close.len() {
             return None;
         }
     };
-    let source = source_and_close[..close]
+    let source = rest[source_start..info_end + 1 + close]
         .trim_end_matches(['\r', '\n'])
         .to_string();
     let mut consumed_in_source = close + 3;
@@ -1107,6 +1136,10 @@ fn take_fenced_block(input: &str) -> Option<(usize, MessagePart)> {
         3 + info_end + 1 + consumed_in_source,
         MessagePart::CodeBlock { source, language },
     ))
+}
+
+fn is_language_char(c: char) -> bool {
+    c.is_ascii_alphanumeric() || matches!(c, '+' | '#' | '-' | '_')
 }
 
 fn split_inline_fence_language(inner: &str) -> (Option<String>, &str) {
@@ -1249,14 +1282,44 @@ fn html_attr(tag: &str, name: &str) -> Option<String> {
     Some(tag[start..end].to_string())
 }
 
+/// A link of a message: which bytes of the plain body are its words, and where it leads.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct MessageLink {
+    pub range: std::ops::Range<usize>,
+    pub target: String,
+}
+
+impl MessageLink {
+    /// The address as a reader sees it: a mail address and a phone number without their scheme.
+    pub fn shown_address(&self) -> &str {
+        self.target
+            .strip_prefix("mailto:")
+            .or_else(|| self.target.strip_prefix("tel:"))
+            .unwrap_or(&self.target)
+    }
+
+    /// « (address)», as it stands behind the words of a link.
+    pub fn address_in_brackets(&self) -> String {
+        format!(" ({})", self.shown_address())
+    }
+}
+
 /// One line on the latest page of a `Conversation` or **Channel**.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct ChatLine {
     pub id: String,
     pub body: String,
+    /// The links the **Provider** read beside the body. A bare address is not listed here.
+    pub links: Vec<MessageLink>,
     pub parts: Vec<MessagePart>,
-    /// True when Teams recorded an edit (`edittime`).
+    /// True when the service says the message was edited.
     pub edited: bool,
+    /// True when saving `body` as plain text would lose something the message holds, such as a
+    /// mention: the **Hub** then offers no edit. Set by the **Provider**.
+    pub edit_locked: bool,
+    /// True for an entry the service wrote in the user's name, such as a join notice: the
+    /// **Hub** then offers no delete. Set by the **Provider**.
+    pub delete_locked: bool,
     /// True when the message is soft-deleted (`deletetime`).
     pub deleted: bool,
     /// True when the signed-in user wrote the message.
@@ -1265,6 +1328,8 @@ pub struct ChatLine {
     pub sender_id: Option<String>,
     /// Optional sender display name for multi-party streams.
     pub sender_name: Option<String>,
+    /// When the service says the message was sent, in Unix seconds. `None` when it says nothing.
+    pub sent_epoch_secs: Option<i64>,
 }
 
 impl ChatLine {
@@ -1273,13 +1338,47 @@ impl ChatLine {
         Self {
             id: id.into(),
             body: body.into(),
+            links: Vec::new(),
             parts: Vec::new(),
             edited: false,
+            edit_locked: false,
+            delete_locked: false,
             deleted: false,
             from_self: false,
             sender_id: None,
             sender_name: None,
+            sent_epoch_secs: None,
         }
+    }
+
+    /// The body with the address of each web link behind its words, where no click opens it.
+    pub fn body_with_addresses(&self) -> String {
+        let mut text = self.body.clone();
+        for link in self.links.iter().rev() {
+            let words = self.body.get(link.range.clone());
+            if crate::is_web_link(&link.target) && words.is_some_and(|words| words != link.target) {
+                text.insert_str(link.range.end, &link.address_in_brackets());
+            }
+        }
+        text
+    }
+
+    /// The body as the latest line of a list shows it: one line, and each link as its label,
+    /// without the address a link that cannot be opened keeps in brackets.
+    pub fn list_line(&self) -> String {
+        let mut text = self.body.clone();
+        for link in self.links.iter().rev() {
+            let brackets = link.address_in_brackets();
+            let end = link.range.end;
+            if text
+                .get(end..)
+                .is_some_and(|rest| rest.starts_with(&brackets))
+            {
+                text.replace_range(end..end + brackets.len(), "");
+            }
+        }
+        let lines = text.lines().map(str::trim).filter(|line| !line.is_empty());
+        lines.collect::<Vec<_>>().join(" ")
     }
 
     /// Marks whether the signed-in user wrote this line.
@@ -1693,5 +1792,96 @@ mod tests {
                 language: Some("python".into()),
             }]
         );
+    }
+
+    #[test]
+    fn a_web_link_is_written_with_its_address_behind_its_words() {
+        let mut line = ChatLine::plain("1", "die Übersicht und https://example.org/b");
+        line.links = vec![
+            MessageLink {
+                range: 0..14,
+                target: "https://example.org/a".into(),
+            },
+            MessageLink {
+                range: 19..40,
+                target: "https://example.org/b".into(),
+            },
+        ];
+
+        assert_eq!(
+            line.body_with_addresses(),
+            "die Übersicht (https://example.org/a) und https://example.org/b"
+        );
+    }
+
+    #[test]
+    fn a_fence_that_closes_right_behind_the_last_code_line_is_a_code_block() {
+        let split = split_message_fenced_blocks("```let a = 1;\nlet b = 2;```\nthen\n```\nc\n```");
+        let block = |source: &str| MessagePart::CodeBlock {
+            source: source.into(),
+            language: None,
+        };
+        assert_eq!(
+            split.code_blocks,
+            [block("let a = 1;\nlet b = 2;"), block("c")]
+        );
+    }
+
+    #[test]
+    fn a_first_code_line_stays_in_the_source_of_a_fence() {
+        let split = split_message_fenced_blocks("```let a = 1;\nlet b = 2;\n```");
+        assert_eq!(
+            split.code_blocks,
+            vec![MessagePart::CodeBlock {
+                source: "let a = 1;\nlet b = 2;".into(),
+                language: None,
+            }]
+        );
+    }
+
+    #[test]
+    fn a_single_word_on_the_first_line_of_a_fence_names_the_language() {
+        for language in ["rust", "c++", "c#", "objective-c", "shell_session"] {
+            let split = split_message_fenced_blocks(&format!("```{language}\nx\n```"));
+            assert_eq!(
+                split.code_blocks,
+                vec![MessagePart::CodeBlock {
+                    source: "x".into(),
+                    language: Some(language.into()),
+                }]
+            );
+        }
+    }
+
+    #[test]
+    fn a_first_code_line_with_a_backtick_stays_code() {
+        let split = split_message_fenced_blocks("```echo `date`\nls\n```");
+        assert_eq!(
+            split.code_blocks,
+            vec![MessagePart::CodeBlock {
+                source: "echo `date`\nls".into(),
+                language: None,
+            }]
+        );
+    }
+
+    #[test]
+    fn tags_stay_words_without_html_syntax() {
+        let split = split_message_fenced_blocks("<pre>a</pre> <code>b</code>\n```\nc\n```");
+        assert_eq!(split.text, "<pre>a</pre> <code>b</code>\n");
+        assert_eq!(split.code_blocks.len(), 1);
+    }
+
+    #[test]
+    fn a_fenced_source_is_not_decoded() {
+        for body in ["```\na &amp; b\n```", "```a &amp; b```"] {
+            assert_eq!(
+                split_message_fenced_blocks(body).code_blocks,
+                vec![MessagePart::CodeBlock {
+                    source: "a &amp; b".into(),
+                    language: None,
+                }]
+            );
+        }
     }
 }

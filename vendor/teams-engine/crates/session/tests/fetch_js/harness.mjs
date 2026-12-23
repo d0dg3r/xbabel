@@ -44,10 +44,10 @@ export const tokenEndpointFails = (error, description) => async () => ({
 });
 
 export async function acquire(entries, tokenEndpoint) {
-  const source = readFileSync(join(root, '../../assets/fetch.js'), 'utf8').replace(
-    '__UNSEAL__',
-    'async () => []',
-  );
+  const asks = readFileSync(join(root, '../../assets/asks_for_sign_in.js'), 'utf8');
+  const source = readFileSync(join(root, '../../assets/fetch.js'), 'utf8')
+    .replace('__UNSEAL__', 'async () => []')
+    .replace('__ASKS_FOR_SIGN_IN__', asks);
   const run = eval(source);
   const store = new Map(entries);
   globalThis.localStorage = {

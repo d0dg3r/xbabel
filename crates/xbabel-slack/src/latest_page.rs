@@ -69,8 +69,6 @@ impl SlackHttpChatProvider {
             inbox_enrichment: Arc::clone(&self.inbox_enrichment),
             now_epoch_secs: Arc::clone(&self.now_epoch_secs),
             background_latest: Arc::clone(&self.background_latest),
-            background_open: Arc::clone(&self.background_open),
-            background_send: Arc::clone(&self.background_send),
         }
     }
 }
