@@ -900,7 +900,15 @@ fn leftover_chromium_ignoring_term(profile: &std::path::Path) -> KillOnDrop {
         .stderr(std::process::Stdio::null())
         .spawn()
         .expect("leftover chromium");
-    KillOnDrop(child)
+    let leftover = KillOnDrop(child);
+    // `exec` renames the process only after the `trap`, so the new name means it ignores `SIGTERM`.
+    let deadline = Instant::now() + Duration::from_secs(10);
+    let cmdline = format!("/proc/{}/cmdline", leftover.0.id());
+    while !std::fs::read(&cmdline).is_ok_and(|name| name.starts_with(b"chromium ")) {
+        assert!(Instant::now() < deadline, "leftover chromium did not start");
+        std::thread::sleep(Duration::from_millis(5));
+    }
+    leftover
 }
 
 #[test]
@@ -916,12 +924,12 @@ fn restoring_a_hub_backup_waits_while_a_stopped_teams_start_may_still_spawn_on_i
     std::fs::create_dir_all(&profile).expect("profile");
     std::fs::write(profile.join(BEFORE_RESTORE), b"x").expect("marker");
     let _leftover = leftover_chromium_ignoring_term(&profile);
-    std::thread::sleep(Duration::from_millis(100));
-    fixture.hub.open_hub(HubOpenMode::Interactive);
+    // Unsealing is slow on a busy machine; the start clears its profile for two seconds only.
     fixture
         .hub
         .begin_hub_backup_import_from_list("Reise", "correct horse")
         .expect("unseal");
+    fixture.hub.open_hub(HubOpenMode::Interactive);
 
     let started = Instant::now();
     let refused = fixture.hub.confirm_hub_backup_import();

@@ -221,7 +221,15 @@ fn leftover_chromium_ignoring_term(profile: &std::path::Path) -> KillOnDrop {
         .stderr(std::process::Stdio::null())
         .spawn()
         .expect("leftover chromium");
-    KillOnDrop(child)
+    let leftover = KillOnDrop(child);
+    // `exec` renames the process only after the `trap`, so the new name means it ignores `SIGTERM`.
+    let deadline = Instant::now() + Duration::from_secs(10);
+    let cmdline = format!("/proc/{}/cmdline", leftover.0.id());
+    while !std::fs::read(&cmdline).is_ok_and(|name| name.starts_with(b"chromium ")) {
+        assert!(Instant::now() < deadline, "leftover chromium did not start");
+        std::thread::sleep(Duration::from_millis(5));
+    }
+    leftover
 }
 
 fn wait_until(limit: Duration, done: impl Fn() -> bool) {
@@ -238,7 +246,6 @@ fn a_begin_leaves_clearing_earlier_chromium_and_the_readiness_wait_to_the_backgr
     let profile = fixture.manager.profile_dir(&fixture.spec);
     std::fs::create_dir_all(&profile).expect("profile");
     let mut leftover = leftover_chromium_ignoring_term(&profile);
-    std::thread::sleep(Duration::from_millis(100));
 
     let started = Instant::now();
     fixture.begin();
@@ -267,7 +274,6 @@ fn a_begin_after_a_cancelled_start_spawns_only_once_that_start_has_cleared_the_p
     let profile = fixture.manager.profile_dir(&fixture.spec);
     std::fs::create_dir_all(&profile).expect("profile");
     let _leftover = leftover_chromium_ignoring_term(&profile);
-    std::thread::sleep(Duration::from_millis(100));
     fixture.begin();
 
     let started = Instant::now();
