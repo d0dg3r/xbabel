@@ -356,6 +356,7 @@ pub(crate) fn chat_line_from_message(message: &Value, my_user_id: &str) -> Optio
             parts: Vec::new(),
             edited: false,
             edit_locked: false,
+            own_text: None,
             delete_locked: false,
             deleted: false,
             from_self: message_from_self(message, my_user_id),
@@ -392,13 +393,15 @@ pub(crate) fn chat_line_from_message(message: &Value, my_user_id: &str) -> Optio
     } else {
         readable_body(&split.text, message_type)
     };
+    let own_text = words_beside_a_quote(message, message_type, &body);
     Some(ChatLine {
         id,
         body,
         links,
         parts,
         edited,
-        edit_locked: false,
+        edit_locked: holds_unwritable(message),
+        own_text,
         delete_locked: false,
         deleted,
         from_self: message_from_self(message, my_user_id),

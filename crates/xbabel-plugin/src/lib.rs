@@ -325,6 +325,7 @@ fn parse_messages(value: Value) -> Result<Vec<ChatLine>, ProviderError> {
                 parts: split.code_blocks,
                 edited: false,
                 edit_locked: false,
+                own_text: None,
                 delete_locked: false,
                 deleted: false,
                 from_self: false,

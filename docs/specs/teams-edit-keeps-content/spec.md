@@ -1,12 +1,12 @@
 # Feature Spec: A Teams Edit Keeps the Content
 
-**Status:** ready-for-agent
+**Status:** ready-for-human (01 done, owner check 02)
 
 Fixes a data loss in «Bearbeiten» on Teams Org. Slack solved the same with `ChatLine::edit_locked` ([slack-message-actions](../slack-message-actions/issues/02-edit.md)).
 
 ## Tickets
 
-- [01: An edit keeps the content](issues/01-an-edit-keeps-content.md) (`ready-for-agent`)
+- [01: An edit keeps the content](issues/01-an-edit-keeps-content.md) (`done`)
 - [02: Owner live check](issues/02-owner-live-check.md) (`ready-for-human`)
 
 ## Problem Statement

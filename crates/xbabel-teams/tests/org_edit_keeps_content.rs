@@ -1,0 +1,229 @@
+//! An edit of an own Org message never silently loses content.
+//! Fake transports only — no browser, no tokens on disk.
+
+use std::collections::VecDeque;
+use std::sync::Mutex;
+
+use chatsvc::Result as ChatResult;
+use chatsvc::messages::MessageTransport;
+use serde_json::{Value, json};
+use session::{ApiResponse, Request};
+use xbabel_core::{AccountId, ChatLine, ChatProvider};
+use xbabel_teams::org_chat::{
+    EDIT_WOULD_LOSE_CONTENT, TeamsOrgLibraryChat, edit_org_message, latest_org_messages,
+};
+
+const ADA: &str = "19:ada_me@unq.gbl.spaces";
+
+struct Canned {
+    answers: Mutex<VecDeque<Value>>,
+    requests: Mutex<Vec<Request>>,
+}
+
+impl Canned {
+    fn answering(answers: Vec<Value>) -> Self {
+        Self {
+            answers: Mutex::new(answers.into()),
+            requests: Mutex::new(Vec::new()),
+        }
+    }
+}
+
+impl MessageTransport for &Canned {
+    async fn send(&self, request: Request) -> ChatResult<ApiResponse> {
+        self.requests.lock().unwrap().push(request.clone());
+        Ok(ApiResponse {
+            status: 200,
+            body: self.answers.lock().unwrap().pop_front().unwrap_or_default(),
+            retry_after: None,
+        })
+    }
+}
+
+fn html(content: &str) -> Value {
+    json!({ "id": "1000", "messagetype": "RichText/Html", "content": content })
+}
+
+fn with_property(content: &str, name: &str, value: &str) -> Value {
+    let mut message = html(content);
+    message["properties"] = json!({ name: value });
+    message
+}
+
+async fn read(message: Value) -> ChatLine {
+    let transport = Canned::answering(vec![json!({ "messages": [message], "_metadata": {} })]);
+    let mut lines = latest_org_messages(&transport, ADA, "emea")
+        .await
+        .expect("latest Org messages");
+    lines.remove(0)
+}
+
+#[tokio::test]
+async fn a_message_with_a_mention_is_edit_locked() {
+    let mention =
+        "<p><span itemtype=\"http://schema.skype.com/Mention\" itemid=\"0\">Bea</span> hi</p>";
+
+    assert!(read(html(mention)).await.edit_locked);
+    let listed = r#"[{"itemid":0,"mri":"8:orgid:bea","displayName":"Bea"}]"#;
+    assert!(
+        read(with_property("Bea hi", "mentions", listed))
+            .await
+            .edit_locked
+    );
+}
+
+#[tokio::test]
+async fn an_element_the_words_cannot_carry_locks_the_edit() {
+    let elements = [
+        "<p>see <img src=\"https://example.com/a.png\" itemtype=\"http://schema.skype.com/AMSImage\"></p>",
+        "<img src=\"https://example.com/a.gif\" alt=\"Wave\" itemtype=\"http://schema.skype.com/Giphy\">",
+        "<p>numbers</p><table><tbody><tr><td>1</td></tr></tbody></table>",
+        "<p>listen</p><video src=\"https://example.com/a.mp4\"></video>",
+        "<p>as asked</p><attachment id=\"c0ffee\"></attachment>",
+        "<blockquote itemtype=\"http://schema.skype.com/Forward\"><p>old</p></blockquote>",
+    ];
+
+    for element in elements {
+        assert!(read(html(element)).await.edit_locked, "{element}");
+    }
+}
+
+#[tokio::test]
+async fn a_code_block_locks_the_edit() {
+    let fence = json!({
+        "id": "1000",
+        "messagetype": "Text",
+        "content": "run\n```\ncargo test\n```"
+    });
+
+    assert!(read(fence).await.edit_locked);
+}
+
+#[tokio::test]
+async fn a_file_or_card_locks_the_edit() {
+    let files = r#"[{"fileName":"plan.pdf","objectUrl":"https://example.com/plan.pdf"}]"#;
+    let cards = r#"[{"cardClientId":"c1","content":{"type":"AdaptiveCard"}}]"#;
+
+    assert!(
+        read(with_property("<p>the plan</p>", "files", files))
+            .await
+            .edit_locked
+    );
+    assert!(
+        read(with_property("<p>vote</p>", "cards", cards))
+            .await
+            .edit_locked
+    );
+}
+
+#[tokio::test]
+async fn formatting_links_and_emojis_leave_the_edit_open() {
+    let content = concat!(
+        "<p><strong>Morning</strong> <em>all</em><br>",
+        "<a href=\"https://example.com\">the plan</a> ",
+        "<span title=\"Smile\" class=\"animated-emoticon-20-smile\">",
+        "<img itemscope=\"\" itemtype=\"http://schema.skype.com/Emoji\" itemid=\"smile\" ",
+        "src=\"https://example.com/smile.png\" alt=\"🙂\"></span></p>",
+    );
+
+    let mut message = html(content);
+    message["properties"] = json!({ "mentions": "[]", "files": "[]" });
+
+    assert!(!read(message).await.edit_locked);
+}
+
+#[tokio::test]
+async fn an_emoji_without_a_character_locks_the_edit() {
+    let content = concat!(
+        "<p>hi <img itemtype=\"http://schema.skype.com/Emoji\" itemid=\"yes\" ",
+        "src=\"https://example.com/yes.png\" alt=\"(yes)\"></p>",
+    );
+
+    assert!(read(html(content)).await.edit_locked);
+}
+
+const QUOTE: &str = concat!(
+    "<blockquote itemscope=\"\" itemtype=\"http://schema.skype.com/Reply\" itemid=\"900\">",
+    "<strong itemprop=\"mri\" itemid=\"8:orgid:bea\">Bea Example</strong>",
+    "<p itemprop=\"preview\">lunch?</p></blockquote>",
+);
+
+#[tokio::test]
+async fn a_reply_stays_open_and_names_the_users_own_words() {
+    let line = read(html(&format!("{QUOTE}\n<p>yes, at noon</p>"))).await;
+
+    assert!(!line.edit_locked);
+    assert_eq!(line.own_text.as_deref(), Some("yes, at noon"));
+    assert_eq!(line.body, "Bea Example\nlunch?\nyes, at noon");
+}
+
+/// The content an edit of `message` writes.
+async fn written(message: Value, words: &str) -> String {
+    let transport = Canned::answering(vec![message, json!({})]);
+    edit_org_message(&transport, ADA, "1000", words, "emea")
+        .await
+        .expect("edit");
+    let requests = transport.requests.lock().unwrap();
+    let body = requests[1].body.as_ref().expect("edit body");
+    body["content"].as_str().expect("content").to_owned()
+}
+
+#[tokio::test]
+async fn an_edit_of_a_reply_writes_the_quote_as_it_was() {
+    let reply = format!("{QUOTE}\n<p>yes, at noon</p>");
+    assert_eq!(
+        written(html(&reply), "yes, at one").await,
+        format!("{QUOTE}yes, at one")
+    );
+
+    let from_the_hub = "see you<attachment id=\"900\"></attachment>";
+    assert_eq!(
+        written(html(from_the_hub), "see you soon").await,
+        "see you soon<attachment id=\"900\"></attachment>"
+    );
+}
+
+#[tokio::test]
+async fn an_edit_of_a_message_that_holds_more_than_words_writes_nothing() {
+    let mention =
+        "<p><span itemtype=\"http://schema.skype.com/Mention\" itemid=\"0\">Bea</span> hi</p>";
+    let transport = Canned::answering(vec![html(mention), json!({})]);
+
+    let refused = edit_org_message(&transport, ADA, "1000", "Bea hello", "emea")
+        .await
+        .expect_err("the edit must not be written");
+
+    assert_eq!(refused.message, EDIT_WOULD_LOSE_CONTENT);
+    assert_eq!(transport.requests.lock().unwrap().len(), 1, "read only");
+}
+
+#[tokio::test]
+async fn an_emoji_is_written_back_as_its_character() {
+    let content = concat!(
+        "<p>done <span title=\"Smile\" class=\"animated-emoticon-20-smile\">",
+        "<img itemscope=\"\" itemtype=\"http://schema.skype.com/Emoji\" itemid=\"smile\" ",
+        "src=\"https://example.com/smile.png\" alt=\"🙂\"></span></p>",
+    );
+
+    assert_eq!(written(html(content), "all done 🙂").await, "all done 🙂");
+}
+
+#[test]
+fn an_edited_reply_on_the_snapshot_provider_keeps_the_quoted_words() {
+    let account = AccountId("teams-org".into());
+    let reply = ChatLine {
+        own_text: Some("yes, at noon".into()),
+        ..ChatLine::plain("1000", "Bea Example\nlunch?\nyes, at noon")
+    };
+    let mut chat = TeamsOrgLibraryChat::connected(account, Vec::new()).with_conversation_messages(
+        ADA,
+        vec![reply],
+        1000,
+    );
+
+    chat.edit_message(ADA, "1000", "yes, at one").expect("edit");
+
+    let lines = chat.latest_messages(ADA).expect("lines");
+    assert_eq!(lines[0].body, "Bea Example\nlunch?\nyes, at one");
+    assert_eq!(lines[0].own_text.as_deref(), Some("yes, at one"));
+}

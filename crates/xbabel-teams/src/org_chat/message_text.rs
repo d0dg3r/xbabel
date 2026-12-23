@@ -6,7 +6,7 @@ use std::ops::Range;
 use xbabel_core::{MessageLink, is_web_link};
 
 /// The `messagetype` of a message that is plain text. Any other content is HTML, tags or none.
-const PLAIN_TEXT: &str = "Text";
+pub(super) const PLAIN_TEXT: &str = "Text";
 
 /// The text of one message with its line breaks, and the links beside it. A web link reads as
 /// its label; any other address cannot be opened and stays in brackets.
@@ -392,7 +392,7 @@ impl Lines {
 }
 
 /// The element name of `a href="…"`, `/p` or `br/`, lower case.
-fn tag_name(tag: &str) -> String {
+pub(super) fn tag_name(tag: &str) -> String {
     tag.trim_start_matches('/')
         .split(|c: char| c.is_ascii_whitespace() || c == '/')
         .next()

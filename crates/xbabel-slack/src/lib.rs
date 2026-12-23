@@ -964,6 +964,7 @@ impl ChatProvider for SlackHttpChatProvider {
                     },
                     edited: m.edited.is_some(),
                     edit_locked,
+                    own_text: None,
                     delete_locked,
                     deleted: false,
                     from_self,
