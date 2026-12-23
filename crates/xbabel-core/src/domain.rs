@@ -1337,6 +1337,18 @@ impl ChatLine {
         }
     }
 
+    /// The body with the address of each web link behind its words, where no click opens it.
+    pub fn body_with_addresses(&self) -> String {
+        let mut text = self.body.clone();
+        for link in self.links.iter().rev() {
+            let words = self.body.get(link.range.clone());
+            if crate::is_web_link(&link.target) && words.is_some_and(|words| words != link.target) {
+                text.insert_str(link.range.end, &link.address_in_brackets());
+            }
+        }
+        text
+    }
+
     /// The body as the latest line of a list shows it: one line, and each link as its label,
     /// without the address a link that cannot be opened keeps in brackets.
     pub fn list_line(&self) -> String {
@@ -1765,6 +1777,26 @@ mod tests {
                 source: "print(1)".into(),
                 language: Some("python".into()),
             }]
+        );
+    }
+
+    #[test]
+    fn a_web_link_is_written_with_its_address_behind_its_words() {
+        let mut line = ChatLine::plain("1", "die Übersicht und https://example.org/b");
+        line.links = vec![
+            MessageLink {
+                range: 0..14,
+                target: "https://example.org/a".into(),
+            },
+            MessageLink {
+                range: 19..40,
+                target: "https://example.org/b".into(),
+            },
+        ];
+
+        assert_eq!(
+            line.body_with_addresses(),
+            "die Übersicht (https://example.org/a) und https://example.org/b"
         );
     }
 

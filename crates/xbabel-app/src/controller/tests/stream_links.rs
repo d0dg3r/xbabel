@@ -213,3 +213,10 @@ fn a_very_long_run_of_closing_brackets_is_read_at_once() {
 
     assert_eq!(found(&body), ["https://a"]);
 }
+
+#[test]
+fn the_chat_panel_of_a_call_shows_where_a_link_leads() {
+    let panel = include_str!("../../ui_call_cockpit/widgets.rs");
+
+    assert!(panel.contains("&line.body_with_addresses(),"));
+}
