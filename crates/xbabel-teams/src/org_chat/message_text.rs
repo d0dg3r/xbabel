@@ -60,7 +60,7 @@ pub(super) fn edited_html(text: &str, original: &str) -> String {
 }
 
 /// Where the links of `body` stand in `text`, an edit of it. A link whose label was changed or
-/// taken out is left behind.
+/// taken out is left behind, and so is one that could now be taken for an equal word.
 pub(super) fn carried_links(body: &str, links: &[MessageLink], text: &str) -> Vec<MessageLink> {
     let same_start: usize = body
         .chars()
@@ -93,28 +93,49 @@ pub(super) fn carried_links(body: &str, links: &[MessageLink], text: &str) -> Ve
                     .iter()
                     .all(|other| range.end <= other.range.start || range.start >= other.range.end)
         };
-        // In the unchanged start or end of the text the label is where it was.
-        let unmoved = if link.range.end <= same_start {
-            Some(link.range.clone())
-        } else if link.range.start >= body.len() - same_end {
-            let from_end = body.len() - link.range.start;
-            text.len()
-                .checked_sub(from_end)
-                .map(|start| start..start + label.len())
+        let before = occurrences(body, label, &body_addresses);
+        let now = occurrences(text, label, &text_addresses);
+        let range = if before.len() == 1 && now.len() == 1 {
+            now.into_iter().next()
         } else {
-            None
+            // One of several equal words: it is known by the words around it.
+            let previous = word_before(body, link.range.start);
+            let next = word_after(body, address_end(&body_addresses, link.range.end));
+            // In the unchanged start or end of the text, neighbour included, it did not move.
+            let in_start = same_start == body.len()
+                || (link.range.end < same_start
+                    && next.is_some_and(|(end, _)| end < same_start));
+            let in_end = same_end == body.len()
+                || previous.is_some_and(|(start, _)| start > body.len() - same_end);
+            let unmoved = if in_start {
+                Some(link.range.clone())
+            } else if in_end {
+                text.len()
+                    .checked_sub(body.len() - link.range.start)
+                    .map(|start| start..start + label.len())
+            } else {
+                None
+            };
+            let around = (previous.map(|(_, word)| word), next.map(|(_, word)| word));
+            unmoved.filter(|range| free(range, &carried)).or_else(|| {
+                let as_before = |text: &str, addresses: &[Range<usize>], range: &Range<usize>| {
+                    let previous = word_before(text, range.start).map(|(_, word)| word);
+                    let next = word_after(text, address_end(addresses, range.end));
+                    (previous, next.map(|(_, word)| word)) == around
+                };
+                let alike = before
+                    .iter()
+                    .filter(|range| as_before(body, &body_addresses, range));
+                let mut found = now
+                    .iter()
+                    .filter(|range| as_before(text, &text_addresses, range));
+                match (alike.count(), found.next(), found.next()) {
+                    (1, Some(range), None) => Some(range.clone()),
+                    _ => None,
+                }
+            })
         };
-        let range = unmoved.filter(|range| free(range, &carried)).or_else(|| {
-            // Between two changes: the same one of the equal words, unless one is gone.
-            let before = occurrences(body, label, &body_addresses);
-            let now = occurrences(text, label, &text_addresses);
-            if now.len() < before.len() {
-                return None;
-            }
-            let nth = before.iter().position(|range| *range == link.range)?;
-            now.get(nth).filter(|range| free(range, &carried)).cloned()
-        });
-        if let Some(range) = range {
+        if let Some(range) = range.filter(|range| free(range, &carried)) {
             carried.push(MessageLink {
                 range,
                 target: link.target.clone(),
@@ -123,6 +144,38 @@ pub(super) fn carried_links(body: &str, links: &[MessageLink], text: &str) -> Ve
     }
     carried.sort_by_key(|link| link.range.start);
     carried
+}
+
+/// The word that ends last before `at`, and where it starts.
+fn word_before(text: &str, at: usize) -> Option<(usize, &str)> {
+    let head = text.get(..at)?.trim_end_matches(|c: char| !c.is_alphanumeric());
+    let start = head
+        .char_indices()
+        .rev()
+        .take_while(|(_, c)| c.is_alphanumeric())
+        .last()?
+        .0;
+    Some((start, &head[start..]))
+}
+
+/// The first word from `at` on, and where it ends.
+fn word_after(text: &str, at: usize) -> Option<(usize, &str)> {
+    let tail = text
+        .get(at..)?
+        .trim_start_matches(|c: char| !c.is_alphanumeric());
+    let length = tail
+        .find(|c: char| !c.is_alphanumeric())
+        .unwrap_or(tail.len());
+    let start = text.len() - tail.len();
+    (length > 0).then(|| (start + length, &tail[..length]))
+}
+
+/// Where the words at `end` are over, their bracketed address included.
+fn address_end(addresses: &[Range<usize>], end: usize) -> usize {
+    addresses
+        .iter()
+        .find(|address| address.start == end)
+        .map_or(end, |address| address.end)
 }
 
 /// Where `text` shows the address of a link that cannot be opened, in its brackets. No other

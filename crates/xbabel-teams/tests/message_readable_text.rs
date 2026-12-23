@@ -387,3 +387,13 @@ async fn a_web_label_inside_the_address_of_a_mail_link_gets_no_link_there() {
         "<a href=\"mailto:info@example.com\">Mail</a> oder <a href=\"https://example.com\">example.com</a>"
     );
 }
+
+#[tokio::test]
+async fn an_equal_word_with_other_neighbours_gets_no_link() {
+    let original = "<p>Alt: <a href=\"https://a.example.org\">hier</a>. Neu: <a href=\"https://b.example.org\">hier</a>.</p>";
+
+    assert_eq!(
+        written_after(original, "Neu: hier. Archiv: hier.").await,
+        "Neu: hier. Archiv: hier."
+    );
+}
