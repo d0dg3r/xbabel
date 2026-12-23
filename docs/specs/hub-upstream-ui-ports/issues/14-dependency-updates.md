@@ -31,3 +31,4 @@ Seven of the twelve crates are already at that version. Five are older:
 - Unsound: `lexical-core` 0.7.6 (RUSTSEC-2023-0086).
 - No longer maintained: `chrono`, `chrono-tz`, `derivative`, `instant`, `paste`, `rustls-pemfile`, `rustybuzz`, `ttf-parser`, `zbus_names`, `zvariant`, `zvariant_derive`.
 - `cargo update` also moved some `windows-sys` edges of other crates. Those are left as they were.
+- 2026-12-23 (agent, `fix/matrix-sdk-0-20-1`): follow-up outside this ticket, asked for by the owner. `matrix-sdk` and its six sibling crates are at 0.20.1, which closes RUSTSEC-2026-0699 to -0704. `cargo audit` then lists no vulnerability, only 15 allowed warnings (unmaintained crates, and `lexical-core` 0.7.6 as unsound).
