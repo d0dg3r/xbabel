@@ -266,17 +266,17 @@ impl TeamsOrgLibraryPresence {
         if status.availability.is_empty() {
             return Err(ProviderError::new("leere Presence-Antwort"));
         }
-        // The lookup names «out of office» in the calendar; the push puts it into the activity.
-        let activity = if status.out_of_office {
-            Some("OutOfOffice")
-        } else {
-            status.activity.as_deref()
+        let presence = match map_service_presence(&status.availability, status.activity.as_deref())
+        {
+            // The lookup names «out of office» in the calendar, not in the activity. It explains
+            // an Offline; what the person does right now stays.
+            Some(PresenceStatus::Offline) if status.out_of_office => Some(PresenceStatus::Away),
+            _ => participant_presence_reading(
+                &status.availability,
+                status.activity.as_deref(),
+                status.device_type.as_deref(),
+            ),
         };
-        let presence = participant_presence_reading(
-            &status.availability,
-            activity,
-            status.device_type.as_deref(),
-        );
         self.participant_presence
             .insert(participant_id.to_string(), presence);
         Ok(presence)

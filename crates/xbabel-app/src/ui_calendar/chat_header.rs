@@ -81,6 +81,11 @@ impl RenderOnce for ChatHeader {
         );
         let menu_open = !menu.is_empty()
             && state.read(cx).menu_open_for.as_deref() == Some(self.conversation_id.as_str());
+        if !menu_open && state.read(cx).menu_open_for.is_some() {
+            // The menu went with its **Conversation** or with the narrow header; it must not
+            // come back with them.
+            state.update(cx, |state, _| state.menu_open_for = None);
+        }
         let pick = |wanted: &[ConversationHeaderAction]| -> Vec<ChatHeaderAction> {
             self.actions
                 .iter()
@@ -460,7 +465,7 @@ mod tests {
 
     #[test]
     fn the_narrowest_header_keeps_160_px_of_title_and_both_call_buttons() {
-        on_stage(368., |_, _, window| {
+        on_stage(358., |_, _, window| {
             assert_eq!(painted(window), ["call", "video"]);
             let title = window.debug_bounds("chat-header-title").expect("title");
             assert!(f32::from(title.size.width) >= 160., "{title:?}");
@@ -469,7 +474,7 @@ mod tests {
 
     #[test]
     fn every_moved_action_runs_from_the_menu_and_closes_it() {
-        on_stage(368., |_, ran, window| {
+        on_stage(358., |_, ran, window| {
             for id in ["summary", "translate", "mails", "inspector"] {
                 click(window, "chat-header-more");
                 click(window, id);
@@ -484,7 +489,7 @@ mod tests {
 
     #[test]
     fn the_menu_closes_on_its_button_on_a_click_beside_it_and_with_the_conversation() {
-        on_stage(368., |stage, ran, window| {
+        on_stage(358., |stage, ran, window| {
             click(window, "chat-header-more");
             assert!(window.debug_bounds("chat-header-menu").is_some());
             click(window, "chat-header-more");
@@ -501,19 +506,45 @@ mod tests {
             });
             window.run_until_parked();
             assert!(window.debug_bounds("chat-header-menu").is_none());
+
+            stage.update(window, |stage, cx| {
+                stage.conversation_id = "ada";
+                cx.notify();
+            });
+            window.run_until_parked();
+            assert!(
+                window.debug_bounds("chat-header-menu").is_none(),
+                "back in the first Conversation the menu stays closed"
+            );
             assert!(ran.borrow().is_empty());
         });
     }
 
     #[test]
     fn a_header_that_grows_shows_its_buttons_again() {
-        on_stage(368., |stage, _, window| {
+        on_stage(358., |stage, _, window| {
             stage.update(window, |stage, cx| {
                 stage.width = 900.;
                 cx.notify();
             });
             window.run_until_parked();
             assert_eq!(painted(window), ACTIONS.map(|(_, id)| id));
+        });
+    }
+
+    #[test]
+    fn a_menu_that_a_wide_header_took_away_does_not_come_back() {
+        on_stage(358., |stage, _, window| {
+            click(window, "chat-header-more");
+            for width in [900., 358.] {
+                stage.update(window, |stage, cx| {
+                    stage.width = width;
+                    cx.notify();
+                });
+                window.run_until_parked();
+            }
+            assert!(window.debug_bounds("chat-header-more").is_some());
+            assert!(window.debug_bounds("chat-header-menu").is_none());
         });
     }
 

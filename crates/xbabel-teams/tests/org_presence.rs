@@ -307,6 +307,27 @@ async fn an_out_of_office_calendar_is_away_even_offline_without_a_device() {
     );
 }
 
+/// Automatic replies do not hide what the person does right now.
+#[tokio::test]
+async fn an_out_of_office_calendar_leaves_every_presence_but_offline_alone() {
+    for (availability, activity, expected) in [
+        ("Busy", "InACall", PresenceStatus::InCall),
+        ("Busy", "Busy", PresenceStatus::Busy),
+        ("Available", "Available", PresenceStatus::Available),
+    ] {
+        assert_eq!(
+            looked_up(json!({
+                "availability": availability,
+                "activity": activity,
+                "calendarData": {"isOutOfOffice": true}
+            }))
+            .await,
+            Some(expected),
+            "{availability}/{activity}"
+        );
+    }
+}
+
 /// An answer that says nothing about the person is a failed lookup, not «unknown».
 #[tokio::test]
 async fn an_org_answer_without_an_availability_is_an_error() {

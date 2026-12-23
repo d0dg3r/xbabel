@@ -178,7 +178,8 @@ impl HubController {
             if update.device_unstated {
                 // A lookup that already found no device keeps its answer. Otherwise Offline
                 // shows, and the next tick asks the lookup whether Teams knows a device.
-                if self.live_participant_presence.get(&key) == Some(&None) {
+                let from_lookup = matches!(self.presence_seen.get(&key), Some((_, false)));
+                if from_lookup && self.live_participant_presence.get(&key) == Some(&None) {
                     continue;
                 }
                 self.presence_seen.remove(&key);

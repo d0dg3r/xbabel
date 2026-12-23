@@ -1092,3 +1092,15 @@ fn a_pushed_offline_without_a_device_brings_no_mark_back_for_an_unknown_person()
     push_ada(&mut hub, &org, Some(PresenceStatus::Offline), false);
     assert_eq!(ada_marks(&hub), [Some(PresenceStatus::Offline); 3]);
 }
+
+#[test]
+fn after_an_unknown_push_an_offline_without_a_device_asks_the_lookup() {
+    let (mut hub, org) = hub_with_open_ada_looked_up_as(Some(PresenceStatus::Offline));
+    push_ada(&mut hub, &org, None, false);
+
+    push_ada(&mut hub, &org, Some(PresenceStatus::Offline), true);
+
+    hub.request_missing_direct_presence();
+    assert!(hub.apply_background_direct_presence(), "no lookup went out");
+    assert_eq!(ada_marks(&hub), [Some(PresenceStatus::Offline); 3]);
+}

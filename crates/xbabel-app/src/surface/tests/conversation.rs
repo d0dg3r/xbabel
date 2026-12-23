@@ -47,10 +47,13 @@ fn header_title_room(header_width: f32, layout: &ConversationHeaderLayout) -> f3
     header_width - 2. * layout.pad_px - (26. + 10. + 30. + 10.) - 12. - buttons_width
 }
 
-/// The header at the smallest window with list and inspector open.
+/// The header at the smallest window with list and inspector open. The workspace box stands
+/// inset from the right window edge and has a 1 px border on both sides.
 fn smallest_header_width() -> f32 {
     f32::from(min_window_size().width_px)
         - f32::from(icon_rail_width_px())
+        - f32::from(inset_workspace_geometry().workspace_inset_right_px)
+        - 2.
         - f32::from(chat_list_pane_geometry().width_px)
         - f32::from(context_inspector_surface().width_px)
 }
@@ -66,7 +69,7 @@ fn a_wide_conversation_header_shows_every_action_directly() {
 #[test]
 fn the_title_keeps_160_px_at_every_header_width_the_window_allows() {
     let smallest = smallest_header_width();
-    assert!(smallest < 380., "{smallest}");
+    assert_eq!(smallest, 358.);
     for width in smallest as u16..1400 {
         let layout = conversation_header_layout(f32::from(width), 500., &HEADER_ACTIONS);
         let room = header_title_room(f32::from(width), &layout);

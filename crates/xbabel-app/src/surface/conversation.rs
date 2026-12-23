@@ -314,7 +314,7 @@ pub fn conversation_header_geometry() -> ConversationHeaderGeometry {
     ConversationHeaderGeometry {
         height_px: 52.,
         pad_px: 20.,
-        tight_pad_px: 12.,
+        tight_pad_px: 8.,
         button_px: 26.,
         button_gap_px: 6.,
         avatar_px: 30.,
