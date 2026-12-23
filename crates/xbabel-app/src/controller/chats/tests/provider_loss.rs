@@ -117,3 +117,35 @@ fn a_history_load_in_flight_when_the_session_stops_ends_as_could_not_load() {
 
     assert_eq!(hub.open_history_mark(), Some(HistoryMark::CouldNotLoad));
 }
+
+#[test]
+fn removing_an_account_drops_the_providers_it_had_retired() {
+    let (mut hub, held) = hub_with_ada_open();
+    hub.send_open_text(ADA, "one").expect("send starts");
+    hub.attach_chat_provider(Box::new(snapshot()));
+
+    hub.remove_account(&org()).expect("remove");
+
+    assert_eq!(Rc::strong_count(&held), 1, "only the test still holds it");
+}
+
+#[test]
+fn removing_an_account_drops_its_pending_messages() {
+    let (mut hub, _held) = hub_with_ada_open();
+    hub.send_open_text(ADA, "one").expect("send starts");
+
+    hub.remove_account(&org()).expect("remove");
+
+    assert_eq!(hub.pending_mark("local-1"), None);
+}
+
+#[test]
+fn removing_an_account_forgets_its_open_actions_and_mark_reads() {
+    let (mut hub, _held) = hub_with_ada_open();
+    hub.add_open_reaction(ADA, "m-1", "like").expect("starts");
+    hub.open_account_conversation(&org(), BOB).expect("open");
+
+    hub.remove_account(&org()).expect("remove");
+
+    assert!(!hub.has_unfinished_chat_actions(&org()));
+}

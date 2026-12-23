@@ -115,6 +115,20 @@ impl HubController {
         self.open_history.quiet.retain(|key| !gone(key));
     }
 
+    /// The loads, lines and mark reads of a removed **Account** go with it.
+    pub(super) fn purge_open_history(&mut self, account_id: &AccountId) {
+        let history = &mut self.open_history;
+        let kept = |key: &(AccountId, String)| &key.0 != account_id;
+        history.loading.retain(kept);
+        history.quiet.retain(kept);
+        history.again_after_load.retain(kept);
+        history.read_after_load.retain(kept);
+        history.loaded.retain(|key, _| kept(key));
+        history.failed.retain(|key, _| kept(key));
+        history.mark_reads.retain(|(account, _, _)| account != account_id);
+        history.sent_without_id.retain(|sent| kept(&sent.key));
+    }
+
     pub(super) fn has_started_mark_reads_of(&self, account_id: &AccountId) -> bool {
         self.open_history
             .mark_reads

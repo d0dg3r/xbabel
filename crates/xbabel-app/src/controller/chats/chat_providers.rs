@@ -253,6 +253,18 @@ impl HubController {
         self.blocking_chat_reads.remove(account_id);
     }
 
+    /// A removed **Account** takes its chat work with it, so no worker of it survives.
+    pub(in crate::controller) fn purge_chat_work(&mut self, account_id: &AccountId) {
+        self.chat_providers
+            .retain(|provider| provider.account_id() != account_id);
+        self.retired_chat_providers
+            .retain(|provider| provider.account_id() != account_id);
+        self.blocking_chat_reads.remove(account_id);
+        self.purge_pending_sends(account_id);
+        self.purge_open_actions(account_id);
+        self.purge_open_history(account_id);
+    }
+
     /// Wakes the **Hub** window through the live event channel once a result of `account_id`
     /// is ready; wakes nobody without a live bridge (the tick still takes results).
     fn chat_result_waker(&self, account_id: &AccountId) -> ResultWaker {

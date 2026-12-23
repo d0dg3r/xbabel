@@ -51,6 +51,13 @@ impl HubController {
 }
 
 impl HubController {
+    /// The actions of a removed **Account** are nobody's to wait for.
+    pub(super) fn purge_open_actions(&mut self, account_id: &AccountId) {
+        self.open_actions
+            .started
+            .retain(|(account, _, _)| account != account_id);
+    }
+
     pub(super) fn has_started_open_actions_of(&self, account_id: &AccountId) -> bool {
         self.open_actions
             .started

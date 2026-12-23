@@ -261,6 +261,13 @@ impl HubController {
         }
     }
 
+    /// Every **PendingMessage** of a removed **Account** goes with it.
+    pub(super) fn purge_pending_sends(&mut self, account_id: &AccountId) {
+        self.pending_sends
+            .sends
+            .retain(|send| &send.account_id != account_id);
+    }
+
     /// Start the oldest waiting send of `conversation_id` once none of it runs.
     fn start_next_send(&mut self, conversation_id: &str) {
         loop {

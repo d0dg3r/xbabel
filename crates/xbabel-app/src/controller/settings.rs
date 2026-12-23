@@ -892,9 +892,7 @@ impl HubController {
             .retain(|chat| &chat.account_id != account_id);
         self.cached_channels
             .retain(|channel| &channel.account_id != account_id);
-        self.chat_providers
-            .retain(|provider| provider.account_id() != account_id);
-        self.blocking_chat_reads.remove(account_id);
+        self.purge_chat_work(account_id);
         self.call_providers
             .retain(|provider| provider.account_id() != account_id);
         self.presence_providers
