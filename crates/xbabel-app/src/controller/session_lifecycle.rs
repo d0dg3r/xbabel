@@ -931,7 +931,7 @@ impl HubController {
         match status {
             TeamsProbeStatus::NeedsSignIn => self.open_sign_in_window(account_id),
             TeamsProbeStatus::Connected => {
-                self.forget_browser_gap(account_id);
+                let gap = self.forget_browser_gap(account_id);
                 if !self.teams_msal_persisted.contains(account_id)
                     && let Some(bridge) = self.live_teams_bridge.as_mut()
                 {
@@ -943,6 +943,8 @@ impl HubController {
                     && !self.teams_browser_hold.contains(account_id)
                 {
                     self.restart_windowless_after_sign_in(account_id);
+                } else if gap {
+                    self.attach_again_after_sign_in(account_id);
                 }
             }
             TeamsProbeStatus::Loading => {}
@@ -950,13 +952,14 @@ impl HubController {
     }
 
     /// A missing-tab failure from before the page was up is stale once the probe sees it open.
-    fn forget_browser_gap(&mut self, account_id: &AccountId) {
+    /// `true` when there was one: the bridge gave up and is not connected.
+    fn forget_browser_gap(&mut self, account_id: &AccountId) -> bool {
         let gap = self
             .teams_start_errors
             .get(account_id)
             .is_some_and(|message| teams_browser_gap_needs_sign_in(message));
         if !gap {
-            return;
+            return false;
         }
         self.teams_start_errors.remove(account_id);
         if self
@@ -965,6 +968,18 @@ impl HubController {
             .is_some_and(teams_browser_gap_needs_sign_in)
         {
             self.chat_error = self.teams_start_errors.values().next().cloned();
+        }
+        true
+    }
+
+    /// The window stays, so no start connects the bridge again. A pending start does it itself.
+    fn attach_again_after_sign_in(&mut self, account_id: &AccountId) {
+        let pending = self
+            .teams_runtime
+            .as_ref()
+            .is_some_and(|runtime| runtime.session_start_pending(account_id));
+        if !pending && let Some(port) = self.live_ports.get(account_id).copied() {
+            self.note_live_session(account_id.clone(), port);
         }
     }
 
@@ -982,9 +997,7 @@ impl HubController {
             TeamsWindow::Steady(_) => TeamsWindow::Steady(SteadyTeamsWindow::SignIn),
         };
         // The start control opened this window; only a missing Teams tab needs a new Chromium.
-        if matches!(current, TeamsWindow::Steady(_))
-            && self.keeps_teams_window(account_id)
-            && !self.teams_browser_hold.contains(account_id)
+        if !self.teams_browser_hold.contains(account_id) && self.shows_kept_teams_window(account_id)
         {
             self.remember_window(account_id, next);
             return;

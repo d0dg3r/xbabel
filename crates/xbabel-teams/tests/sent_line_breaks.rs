@@ -11,7 +11,6 @@ use session::{ApiResponse, Request};
 use xbabel_teams::org_chat::{
     send_org_channel_text, send_org_mention, send_org_reply, send_org_text,
 };
-
 use xbabel_teams::personal_chat::send_personal_text;
 
 const CHAT: &str = "19:ada_me@unq.gbl.spaces";
@@ -137,4 +136,42 @@ async fn a_personal_message_keeps_its_lines() {
         transport.content(),
         "<p>Milk<br>Bread &amp; &lt;butter&gt;</p>"
     );
+}
+
+#[tokio::test]
+async fn a_code_block_in_a_reply_keeps_its_line_feeds() {
+    let transport = Accepting::default();
+
+    send_org_reply(
+        &transport,
+        CHAT,
+        "Try\nthis\n```\nlet a = 1;\nlet b = 2;\n```",
+        "1791368000010",
+        "How?",
+        "Joe",
+        "emea",
+    )
+    .await
+    .expect("send");
+
+    assert_eq!(
+        transport.content(),
+        "<p>Try<br>this</p><pre><code>let a = 1;\nlet b = 2;</code></pre>\
+         <attachment id=\"1791368000010\"></attachment>"
+    );
+}
+
+#[tokio::test]
+async fn a_message_on_one_line_is_written_as_typed() {
+    let (org, personal) = (Accepting::default(), Accepting::default());
+
+    send_org_text(&org, CHAT, "ping", "Joe", "emea")
+        .await
+        .expect("send");
+    send_personal_text(&personal, "19:joe_me@unq.gbl.spaces", "ping", "Joe")
+        .await
+        .expect("send");
+
+    assert_eq!(org.content(), "ping");
+    assert_eq!(personal.content(), "<p>ping</p>");
 }

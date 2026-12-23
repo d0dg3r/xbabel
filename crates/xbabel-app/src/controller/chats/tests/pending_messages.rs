@@ -17,6 +17,8 @@ struct Held {
     started: RefCell<Vec<(ChatActionTicket, ChatAction)>>,
     finished: RefCell<Vec<FinishedChatAction>>,
     blocking_sends: Cell<u32>,
+    /// What a later history read answers in place of the first lines.
+    later_history: RefCell<Option<Vec<ChatLine>>>,
 }
 
 impl Held {
@@ -103,7 +105,8 @@ impl ChatProvider for HoldingSends {
         &self,
     ) -> Option<(String, Result<Vec<ChatLine>, ProviderError>)> {
         let id = self.loading.borrow_mut().take()?;
-        Some((id, Ok(self.lines.clone())))
+        let later = self.held.later_history.borrow().clone();
+        Some((id, Ok(later.unwrap_or_else(|| self.lines.clone()))))
     }
 
     fn send_text(&mut self, _: &str, _: &str) -> Result<(), ProviderError> {
@@ -311,6 +314,24 @@ fn a_live_copy_of_a_message_on_several_lines_takes_its_sending_line() {
     live_own_copy(&mut hub, "m-1", "Milk\n\nBread now");
 
     assert_eq!(shown(&hub), vec![("Milk\n\nBread now".to_string(), None)]);
+}
+
+#[test]
+fn a_message_on_several_lines_shows_once_after_the_history_is_read_again() {
+    let (mut hub, held) = hub_with_open_ada(Vec::new());
+    hub.send_open_text(ADA, "Milk\nBread").expect("send starts");
+    let once = vec![("Milk\nBread".to_string(), None)];
+    held.confirm("Milk\nBread", "m-1");
+    hub.poll_chat_actions();
+    assert_eq!(shown(&hub), once);
+
+    *held.later_history.borrow_mut() = Some(vec![
+        ChatLine::plain("m-1", "Milk\nBread").with_from_self(true),
+    ]);
+    hub.open_conversation(ADA).expect("read again");
+    hub.poll_open_history();
+
+    assert_eq!(shown(&hub), once);
 }
 
 #[test]

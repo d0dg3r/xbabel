@@ -61,7 +61,7 @@ impl HubController {
     }
 
     /// The user asked for the window. `true` when it is already there: it comes to the front.
-    fn shows_kept_teams_window(&self, account_id: &AccountId) -> bool {
+    pub(super) fn shows_kept_teams_window(&self, account_id: &AccountId) -> bool {
         let kept = self.keeps_teams_window(account_id);
         if kept && let Some(runtime) = self.teams_runtime.as_ref() {
             runtime.bring_to_front(account_id);
@@ -71,6 +71,8 @@ impl HubController {
 
     /// Settings opens the window on a connected Session and keeps it across a connected probe.
     pub(crate) fn open_teams_window_from_settings(&mut self, account_id: &AccountId) {
+        // A window the user closed since the last round is gone: this click opens a new one.
+        self.reconcile_teams_processes();
         if self.shows_kept_teams_window(account_id) {
             let settings = SteadyTeamsWindow::Settings;
             let kept = match self.teams_window_mode(account_id) {
@@ -91,6 +93,7 @@ impl HubController {
 
     /// Chats and Calls open the window only when that start control is shown.
     pub(crate) fn open_teams_window_from_chats_or_calls(&mut self, account_id: &AccountId) {
+        self.reconcile_teams_processes();
         if !self.chats_and_calls_offer_start_control(account_id)
             || self.shows_kept_teams_window(account_id)
         {
