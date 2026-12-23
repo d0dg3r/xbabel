@@ -368,10 +368,11 @@ fn settings_shell_paints_catalog_fields_and_color_only_when_the_form_asks() {
 #[test]
 fn settings_shell_connects_calendars_through_the_hub() {
     for call in [
-        "self.hub.settings_onboarding_missing_field()",
+        "self.hub.settings_onboarding_submit_block()",
         "self.hub.connect_ics_from_onboarding(self.onboarding_context, self.onboarding_color)",
-        "view.hub.finish_caldav_connect(",
-        "view.hub.finish_google_connect(",
+        "hub.finish_caldav_connect(",
+        "hub.finish_google_connect(",
+        "view.finish_calendar_connect(attempt, apply, cx)",
     ] {
         assert!(shell_calls(ONBOARDING, call), "{call}");
     }

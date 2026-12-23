@@ -32,96 +32,7 @@ impl XbabelHubView {
         self.ed_location_input.update(cx, |input, cx| {
             input.set_placeholder(location_placeholder, window, cx);
         });
-    }
-
-    pub(crate) fn select_onboarding_mode(
-        &mut self,
-        mode: OnboardingMode,
-        window: &mut Window,
-        cx: &mut Context<Self>,
-    ) {
-        self.onboarding_mode = mode;
-        self.hub
-            .select_onboarding_provider(onboarding_kind_from_mode(mode));
-        self.onboarding_status = None;
-        let name = self
-            .hub
-            .settings_onboarding_connect_field_value(OnboardingConnectFieldId::Name)
-            .to_string();
-        let url = self
-            .hub
-            .settings_onboarding_connect_field_value(OnboardingConnectFieldId::Url)
-            .to_string();
-        let username = self
-            .hub
-            .settings_onboarding_connect_field_value(OnboardingConnectFieldId::Username)
-            .to_string();
-        let secret = self
-            .hub
-            .settings_onboarding_connect_field_value(OnboardingConnectFieldId::Secret)
-            .to_string();
-        self.onboarding_inputs
-            .name
-            .update(cx, |input, cx| input.set_value(name, window, cx));
-        self.onboarding_inputs
-            .url
-            .update(cx, |input, cx| input.set_value(url, window, cx));
-        self.onboarding_inputs
-            .username
-            .update(cx, |input, cx| input.set_value(username, window, cx));
-        self.onboarding_inputs
-            .password
-            .update(cx, |input, cx| input.set_value(secret, window, cx));
-        let device_id = self
-            .hub
-            .settings_onboarding_connect_field_value(OnboardingConnectFieldId::DeviceId)
-            .to_string();
-        self.onboarding_inputs
-            .device_id
-            .update(cx, |input, cx| input.set_value(device_id, window, cx));
-        for field in self.hub.settings_onboarding_form().fields {
-            let placeholder = field.placeholder.unwrap_or_default();
-            match field.id {
-                OnboardingConnectFieldId::Name => {
-                    self.onboarding_inputs.name.update(cx, |input, cx| {
-                        input.set_placeholder(placeholder.clone(), window, cx)
-                    });
-                }
-                OnboardingConnectFieldId::Url => {
-                    self.onboarding_inputs.url.update(cx, |input, cx| {
-                        input.set_placeholder(placeholder.clone(), window, cx)
-                    });
-                }
-                OnboardingConnectFieldId::Username => {
-                    self.onboarding_inputs.username.update(cx, |input, cx| {
-                        input.set_placeholder(placeholder.clone(), window, cx)
-                    });
-                }
-                OnboardingConnectFieldId::Secret => {
-                    self.onboarding_inputs.password.update(cx, |input, cx| {
-                        input.set_placeholder(placeholder.clone(), window, cx)
-                    });
-                }
-                OnboardingConnectFieldId::DeviceId => {
-                    self.onboarding_inputs.device_id.update(cx, |input, cx| {
-                        input.set_placeholder(placeholder.clone(), window, cx)
-                    });
-                }
-            }
-        }
-        if mode == OnboardingMode::GoogleCalendar {
-            let env_id = std::env::var("XBABEL_GOOGLE_CLIENT_ID").unwrap_or_default();
-            let env_secret = std::env::var("XBABEL_GOOGLE_CLIENT_SECRET").unwrap_or_default();
-            self.onboarding_inputs
-                .username
-                .update(cx, |input, cx| input.set_value(env_id, window, cx));
-            self.onboarding_inputs
-                .password
-                .update(cx, |input, cx| input.set_value(env_secret, window, cx));
-        }
-        if let Some(context) = self.hub.settings_onboarding_form().connect_context {
-            self.onboarding_context = context;
-        }
+        self.refresh_connect_placeholders(window, cx);
     }
 
     pub(crate) fn start_slack_browser_sign_in(
@@ -129,35 +40,29 @@ impl XbabelHubView {
         _window: &mut Window,
         cx: &mut Context<Self>,
     ) {
+        if self.hub.connect_pending() {
+            return;
+        }
         let name = self.hub.settings_onboarding_submitted_field_value(
             OnboardingConnectFieldId::Name,
             &self.onboarding_inputs.name.read(cx).value(),
         );
         let mut listener = match OAuthLoopbackListener::bind() {
             Ok(listener) => listener,
-            Err(err) => {
-                self.onboarding_status = Some(onboarding_notice(
-                    self.hub.settings_shown_message(&err),
-                    false,
-                ));
-                return;
-            }
+            Err(err) => return self.show_slack_failure(&err, &[]),
         };
         listener.set_connected_page(self.hub.settings_slack_oauth_connected_page());
         listener.set_failed_page(self.hub.settings_slack_oauth_failed_page());
         let redirect_uri = listener.redirect_uri();
         let pkce = match self.hub.begin_slack_browser_sign_in(&redirect_uri) {
             Ok(pkce) => pkce,
-            Err(err) => {
-                self.onboarding_status = Some(onboarding_notice(
-                    self.hub.settings_shown_message(&err.to_string()),
-                    false,
-                ));
-                return;
-            }
+            Err(err) => return self.show_slack_failure(&err.to_string(), &[]),
         };
         let client_id = self.hub.slack_oauth_client_id().to_string();
         let client_secret = self.hub.slack_oauth_client_secret().to_string();
+        let Some(attempt) = self.hub.begin_connect_attempt() else {
+            return;
+        };
         let auth_url = pkce.authorize_url();
         let _ = XdgUrlOpener.open_url(&auth_url);
         let display = name;
@@ -168,7 +73,7 @@ impl XbabelHubView {
                 .background_executor()
                 .spawn(async move {
                     let code = listener.wait_for_code(&pkce.state, StdDuration::from_secs(120))?;
-                    let tokens = exchange_slack_oauth_code(
+                    exchange_slack_oauth_code(
                         "https://slack.com/api/oauth.v2.access",
                         &client_id,
                         &client_secret,
@@ -176,64 +81,79 @@ impl XbabelHubView {
                         &redirect_uri,
                         &pkce.verifier,
                     )
-                    .map_err(|err| err.message)?;
-                    Ok::<_, String>((display, tokens, context))
+                    .map_err(|err| err.message)
                 })
                 .await;
-            this.update(cx, |this, cx| match result {
-                Ok((display, tokens, context)) => {
+            this.update(cx, |this, cx| {
+                let (added, open) = this.hub.settle_connect(attempt, |hub| {
+                    let tokens = result?;
                     let label = if display.is_empty() {
                         tokens.team_name.clone()
                     } else {
                         display
                     };
-                    match this.hub.add_slack_account(
+                    hub.add_slack_account(
                         &label,
                         &tokens.team_id,
                         &tokens.team_name,
                         &tokens.user_id,
                         &tokens.access_token,
                         context,
-                    ) {
-                        Ok(slack_id) => {
-                            if let Some(account_id) = this
-                                .hub
-                                .config()
-                                .slack_accounts
-                                .iter()
-                                .find(|account| account.id == slack_id)
-                                .map(|account| account.account_id.clone())
-                            {
-                                this.hub.select_settings_account(account_id);
-                            }
-                            this.onboarding_status = Some(onboarding_notice(
-                                this.hub.settings_slack_connected(&label),
-                                false,
-                            ));
-                            this.trigger_sync(cx);
+                    )
+                    .map(|slack_id| (slack_id, label))
+                    .map_err(|err| err.to_string())
+                });
+                match added {
+                    Ok((slack_id, label)) => {
+                        if open {
+                            this.show_connected_slack_account(&slack_id, &label);
                         }
-                        Err(err) => {
-                            this.onboarding_status = Some(onboarding_notice(
-                                this.hub.visible_failure(&err.to_string()),
-                                true,
-                            ))
-                        }
+                        this.trigger_sync(cx);
+                    }
+                    Err(raw) if open => this.show_slack_failure(&raw, &[]),
+                    Err(raw) => {
+                        let _ = this.hub.settings_connect_failure(
+                            OnboardingProviderKind::Slack,
+                            &raw,
+                            &[],
+                        );
                     }
                 }
-                Err(err) => {
-                    this.onboarding_status = Some(onboarding_notice(
-                        this.hub.visible_failure(&err.to_string()),
-                        true,
-                    ))
-                }
+                cx.notify();
             })
             .ok();
         })
         .detach();
     }
 
-    /// Shows what the **Hub** made of a background calendar connect.
-    fn show_calendar_connect(&mut self, connected: Result<String, String>, cx: &mut Context<Self>) {
+    /// Puts the card of the connected Slack **Account** on the right, with its sentence.
+    pub(crate) fn show_connected_slack_account(&mut self, slack_id: &str, label: &str) {
+        if let Some(account_id) = self
+            .hub
+            .config()
+            .slack_accounts
+            .iter()
+            .find(|account| account.id == slack_id)
+            .map(|account| account.account_id.clone())
+        {
+            self.hub.select_settings_account(account_id);
+        }
+        self.onboarding_status = Some(onboarding_notice(
+            self.hub.settings_slack_connected(label),
+            false,
+        ));
+    }
+
+    /// The one sentence of a failed Slack connect.
+    pub(crate) fn show_slack_failure(&mut self, raw: &str, secrets: &[&str]) {
+        let sentence =
+            self.hub
+                .settings_connect_failure(OnboardingProviderKind::Slack, raw, secrets);
+        self.onboarding_status = Some(onboarding_notice(sentence, true));
+    }
+
+    /// Shows what the **Hub** made of a connect whose form is still on the right.
+    fn show_connect_result(&mut self, connected: Result<String, String>, cx: &mut Context<Self>) {
         match connected {
             Ok(shown) => {
                 self.onboarding_status = Some(onboarding_notice(shown, false));
@@ -242,35 +162,36 @@ impl XbabelHubView {
             Err(sentence) => {
                 self.onboarding_status = Some(onboarding_notice(sentence, false));
             }
+        }
+    }
+
+    /// Takes a finished background calendar connect. A form the user has left gets no
+    /// sentence and the pane stays.
+    fn finish_calendar_connect(
+        &mut self,
+        attempt: crate::controller::ConnectAttempt,
+        apply: impl FnOnce(&mut HubController) -> Result<String, String>,
+        cx: &mut Context<Self>,
+    ) {
+        let (connected, open) = self.hub.settle_connect(attempt, apply);
+        if open {
+            self.show_connect_result(connected, cx);
+        } else if connected.is_ok() {
+            self.trigger_sync(cx);
         }
         cx.notify();
     }
 
-    /// Shows what the **Hub** made of an IMAP, CardDAV, or SIP connect.
-    fn show_direct_connect(
-        &mut self,
-        connected: Result<String, String>,
-        window: &mut Window,
-        cx: &mut Context<Self>,
-    ) {
-        match connected {
-            Ok(shown) => {
-                self.onboarding_status = Some(onboarding_notice(shown, false));
-                for input in [
-                    &self.onboarding_inputs.name,
-                    &self.onboarding_inputs.password,
-                ] {
-                    input.update(cx, |input, cx| input.set_value("", window, cx));
-                }
-                self.trigger_sync(cx);
-            }
-            Err(sentence) => {
-                self.onboarding_status = Some(onboarding_notice(sentence, false));
-            }
-        }
-    }
-
     pub(crate) fn submit_onboarding(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        // The **Hub** form on the right decides what is submitted; the inputs follow it.
+        self.sync_settings_form(window, cx);
+        let SettingsStudioPaneMode::AddProviderCatalog(kind) = self.hub.settings_studio_pane_mode()
+        else {
+            return;
+        };
+        if self.hub.connect_pending() {
+            return;
+        }
         let name = self.hub.settings_onboarding_submitted_field_value(
             OnboardingConnectFieldId::Name,
             &self.onboarding_inputs.name.read(cx).value(),
@@ -303,43 +224,43 @@ impl XbabelHubView {
             .set_onboarding_connect_field(OnboardingConnectFieldId::DeviceId, device_id);
 
         if matches!(
-            self.onboarding_mode,
-            OnboardingMode::TeamsOrg | OnboardingMode::TeamsPersonal
+            kind,
+            OnboardingProviderKind::TeamsOrg | OnboardingProviderKind::TeamsPersonal
         ) {
-            let kind = if self.onboarding_mode == OnboardingMode::TeamsOrg {
+            let teams_kind = if kind == OnboardingProviderKind::TeamsOrg {
                 TeamsAccountKind::Org
             } else {
                 TeamsAccountKind::Personal
             };
             let display = if name.is_empty() {
-                self.hub.teams_account_preset(kind).to_string()
+                self.hub.teams_account_preset(teams_kind).to_string()
             } else {
                 name
             };
             match self
                 .hub
-                .add_teams_account(&display, kind, self.onboarding_context)
+                .add_teams_account(&display, teams_kind, self.onboarding_context)
             {
                 Ok(spec) => {
                     self.hub.select_settings_account(spec.account_id.clone());
                     self.launch_teams_session(&spec, TeamsLaunchMode::Visible);
                 }
                 Err(err) => {
-                    self.onboarding_status = Some(onboarding_notice(
-                        self.hub.settings_save_teams_failed(&err.to_string()),
-                        false,
-                    ));
+                    let sentence = self
+                        .hub
+                        .settings_connect_failure(kind, &err.to_string(), &[]);
+                    self.onboarding_status = Some(onboarding_notice(sentence, false));
                 }
             }
             return;
         }
 
-        if let Some(sentence) = self.hub.settings_onboarding_missing_field() {
+        if let Some(sentence) = self.hub.settings_onboarding_submit_block() {
             self.onboarding_status = Some(onboarding_notice(sentence, false));
             return;
         }
 
-        if self.onboarding_mode == OnboardingMode::GoogleCalendar {
+        if kind == OnboardingProviderKind::GoogleWorkspace {
             let (client_id, client_secret) =
                 match resolve_google_client_credentials(Some(&username), Some(&password)) {
                     Ok(creds) => creds,
@@ -354,8 +275,9 @@ impl XbabelHubView {
             let sign_in =
                 match self.start_google_browser_sign_in(client_id.clone(), client_secret.clone()) {
                     Ok(sign_in) => sign_in,
-                    Err(shown) => {
-                        self.onboarding_status = Some(onboarding_notice(shown, false));
+                    Err(raw) => {
+                        let sentence = self.hub.settings_connect_failure(kind, &raw, &[]);
+                        self.onboarding_status = Some(onboarding_notice(sentence, false));
                         return;
                     }
                 };
@@ -366,6 +288,9 @@ impl XbabelHubView {
                 name
             };
             let context = self.onboarding_context;
+            let Some(attempt) = self.hub.begin_connect_attempt() else {
+                return;
+            };
             self.onboarding_status =
                 Some(onboarding_notice(self.hub.settings_browser_google(), false));
 
@@ -391,94 +316,61 @@ impl XbabelHubView {
                     .await;
 
                 let _ = this.update(cx, |view, cx| {
-                    let connected = view.hub.finish_google_connect(result, &display, context);
-                    view.show_calendar_connect(connected, cx);
+                    let apply = |hub: &mut HubController| {
+                        hub.finish_google_connect(result, &display, context)
+                    };
+                    view.finish_calendar_connect(attempt, apply, cx);
                 });
             })
             .detach();
             return;
         }
 
-        if self.onboarding_mode == OnboardingMode::IcsFeed {
-            match self
-                .hub
-                .connect_ics_from_onboarding(self.onboarding_context, self.onboarding_color)
-            {
-                Ok(shown) => {
-                    self.onboarding_status = Some(onboarding_notice(shown, false));
-                    self.onboarding_inputs
-                        .name
-                        .update(cx, |input, cx| input.set_value("", window, cx));
-                    self.trigger_sync(cx);
-                }
-                Err(sentence) => {
-                    self.onboarding_status = Some(onboarding_notice(sentence, false));
-                }
+        let context = self.onboarding_context;
+        let connected = match kind {
+            OnboardingProviderKind::Ics => Some(
+                self.hub
+                    .connect_ics_from_onboarding(self.onboarding_context, self.onboarding_color),
+            ),
+            OnboardingProviderKind::Imap => Some(self.hub.connect_imap_from_onboarding(context)),
+            OnboardingProviderKind::CardDav => {
+                Some(self.hub.connect_carddav_from_onboarding(context))
             }
+            OnboardingProviderKind::SipVoip => Some(self.hub.connect_sip_from_onboarding(context)),
+            _ => None,
+        };
+        if let Some(connected) = connected {
+            self.show_connect_result(connected, cx);
             return;
         }
 
-        if matches!(
-            self.onboarding_mode,
-            OnboardingMode::ImapMail | OnboardingMode::CardDavContacts | OnboardingMode::SipAccount
-        ) {
-            let context = self.onboarding_context;
-            let connected = if self.onboarding_mode == OnboardingMode::ImapMail {
-                self.hub.connect_imap_from_onboarding(context)
-            } else if self.onboarding_mode == OnboardingMode::CardDavContacts {
-                self.hub.connect_carddav_from_onboarding(context)
-            } else {
-                self.hub.connect_sip_from_onboarding(context)
-            };
-            self.show_direct_connect(connected, window, cx);
-            return;
-        }
-
-        if self.onboarding_mode == OnboardingMode::MatrixChat {
-            match self
-                .hub
-                .connect_matrix_from_onboarding(self.onboarding_context)
-            {
-                Ok(matrix_id) => {
-                    let connected = self
-                        .hub
-                        .config()
-                        .matrix_accounts
-                        .iter()
-                        .find(|account| account.id == matrix_id)
-                        .map(|account| {
-                            (
-                                account.account_id.clone(),
-                                account.user_id.clone(),
-                                account.device_id.clone(),
-                            )
-                        });
-                    if let Some((account_id, user_id, device_id)) = connected {
+        if kind == OnboardingProviderKind::Matrix {
+            let connected =
+                self.hub
+                    .connect_matrix_from_onboarding(self.onboarding_context)
+                    .map(|matrix_id| {
+                        let accounts = &self.hub.config().matrix_accounts;
+                        let connected = accounts
+                            .iter()
+                            .find(|account| account.id == matrix_id)
+                            .map(|account| {
+                                (
+                                    account.account_id.clone(),
+                                    account.user_id.clone(),
+                                    account.device_id.clone(),
+                                )
+                            });
+                        let Some((account_id, user_id, device_id)) = connected else {
+                            return matrix_id;
+                        };
                         self.hub.select_settings_account(account_id);
-                        self.onboarding_status = Some(onboarding_notice(
-                            self.hub.settings_matrix_connected(&user_id, &device_id),
-                            false,
-                        ));
-                    }
-                    self.onboarding_inputs
-                        .name
-                        .update(cx, |input, cx| input.set_value("", window, cx));
-                    self.onboarding_inputs
-                        .password
-                        .update(cx, |input, cx| input.set_value("", window, cx));
-                    self.trigger_sync(cx);
-                }
-                Err(err) => {
-                    self.onboarding_status = Some(onboarding_notice(
-                        self.hub.settings_shown_message(&err),
-                        false,
-                    ));
-                }
-            }
+                        self.hub.settings_matrix_connected(&user_id, &device_id)
+                    });
+            self.show_connect_result(connected, cx);
             return;
         }
 
-        if self.onboarding_mode == OnboardingMode::SlackChat {
+        if kind == OnboardingProviderKind::Slack {
             if password.is_empty() {
                 self.onboarding_status = Some(onboarding_notice(
                     self.hub.settings_slack_need_secret(),
@@ -488,8 +380,7 @@ impl XbabelHubView {
             }
             if self.hub.slack_user_token_refused(&password) {
                 self.onboarding_status = Some(onboarding_notice(
-                    self.hub
-                        .visible_failure("Slack Session needs a classic user token"),
+                    self.hub.settings_slack_token_type_refused(),
                     true,
                 ));
                 return;
@@ -499,107 +390,64 @@ impl XbabelHubView {
                 .begin_slack_user_token_paste(&name, &password, self.onboarding_context)
             {
                 Ok(()) => {
-                    self.onboarding_status =
-                        Some(onboarding_notice(self.hub.settings_browser_slack(), false));
-                }
-                Err(err) => {
+                    if let Some(attempt) = self.hub.begin_connect_attempt() {
+                        self.hub.hold_slack_paste_attempt(attempt);
+                    }
                     self.onboarding_status = Some(onboarding_notice(
-                        self.hub.visible_failure(&err.to_string()),
-                        true,
+                        self.hub.settings_checking_slack_token(),
+                        false,
                     ));
                 }
+                Err(err) => self.show_slack_failure(&err.to_string(), &[&password]),
             }
             return;
         }
 
-        if self.onboarding_mode == OnboardingMode::TalkChat {
-            match self
+        if kind == OnboardingProviderKind::NextcloudTalk {
+            let connected = self
                 .hub
                 .connect_talk_from_onboarding(self.onboarding_context)
-            {
-                Ok(talk_id) => {
-                    let connected = self
-                        .hub
-                        .config()
-                        .talk_accounts
+                .map(|talk_id| {
+                    let accounts = &self.hub.config().talk_accounts;
+                    let connected = accounts
                         .iter()
                         .find(|account| account.id == talk_id)
                         .map(|account| (account.account_id.clone(), account.name.clone()));
-                    if let Some((account_id, name)) = connected {
-                        self.hub.select_settings_account(account_id);
-                        self.onboarding_status = Some(onboarding_notice(
-                            self.hub.settings_talk_connected(&name),
-                            false,
-                        ));
-                    }
-                    self.onboarding_inputs
-                        .name
-                        .update(cx, |input, cx| input.set_value("", window, cx));
-                    self.onboarding_inputs
-                        .password
-                        .update(cx, |input, cx| input.set_value("", window, cx));
-                    self.trigger_sync(cx);
-                }
-                Err(err) => {
-                    self.onboarding_status = Some(onboarding_notice(
-                        self.hub.settings_shown_message(&err),
-                        false,
-                    ));
-                }
-            }
+                    let Some((account_id, name)) = connected else {
+                        return talk_id;
+                    };
+                    self.hub.select_settings_account(account_id);
+                    self.hub.settings_talk_connected(&name)
+                });
+            self.show_connect_result(connected, cx);
             return;
         }
 
-        if self.onboarding_mode == OnboardingMode::ChatPlugin {
-            match self
+        if kind == OnboardingProviderKind::IpcPlugin {
+            let connected = self
                 .hub
                 .connect_plugin_from_onboarding(self.onboarding_context)
-            {
-                Ok(plugin_id) => {
-                    let connected = self
-                        .hub
-                        .config()
-                        .plugin_accounts
+                .map(|plugin_id| {
+                    let accounts = &self.hub.config().plugin_accounts;
+                    let connected = accounts
                         .iter()
                         .find(|account| account.id == plugin_id)
                         .map(|account| (account.account_id.clone(), account.name.clone()));
-                    if let Some((account_id, name)) = connected {
-                        self.hub.select_settings_account(account_id);
-                        self.onboarding_status = Some(onboarding_notice(
-                            self.hub.settings_plugin_started(&name),
-                            false,
-                        ));
-                    }
-                    self.onboarding_inputs
-                        .name
-                        .update(cx, |input, cx| input.set_value("", window, cx));
-                    self.trigger_sync(cx);
-                }
-                Err(err) => {
-                    self.onboarding_status = Some(onboarding_notice(
-                        self.hub.settings_shown_message(&err),
-                        false,
-                    ));
-                }
-            }
+                    let Some((account_id, name)) = connected else {
+                        return plugin_id;
+                    };
+                    self.hub.select_settings_account(account_id);
+                    self.hub.settings_plugin_started(&name)
+                });
+            self.show_connect_result(connected, cx);
             return;
         }
 
-        let preset = match self.onboarding_mode {
-            OnboardingMode::AppleIcloud => CalDavPreset::AppleIcloud,
-            OnboardingMode::Nextcloud => CalDavPreset::Nextcloud,
-            OnboardingMode::CustomCaldav => CalDavPreset::Custom,
-            OnboardingMode::GoogleCalendar
-            | OnboardingMode::TeamsOrg
-            | OnboardingMode::TeamsPersonal
-            | OnboardingMode::IcsFeed
-            | OnboardingMode::ImapMail
-            | OnboardingMode::CardDavContacts
-            | OnboardingMode::MatrixChat
-            | OnboardingMode::SlackChat
-            | OnboardingMode::TalkChat
-            | OnboardingMode::ChatPlugin
-            | OnboardingMode::SipAccount => return,
+        let preset = match kind {
+            OnboardingProviderKind::AppleIcloud => CalDavPreset::AppleIcloud,
+            OnboardingProviderKind::Nextcloud => CalDavPreset::Nextcloud,
+            OnboardingProviderKind::CustomCaldav => CalDavPreset::Custom,
+            _ => return,
         };
         let normalized_url = preset.normalize_url(&raw_url);
         let display = if name.is_empty() {
@@ -608,6 +456,9 @@ impl XbabelHubView {
             name
         };
         let context = self.onboarding_context;
+        let Some(attempt) = self.hub.begin_connect_attempt() else {
+            return;
+        };
         self.onboarding_status = Some(onboarding_notice(
             self.hub.settings_caldav_searching(),
             false,
@@ -624,10 +475,10 @@ impl XbabelHubView {
                 .await;
 
             let _ = this.update(cx, |view, cx| {
-                let connected = view
-                    .hub
-                    .finish_caldav_connect(result, &display, &username, &password, context);
-                view.show_calendar_connect(connected, cx);
+                let apply = |hub: &mut HubController| {
+                    hub.finish_caldav_connect(result, &display, &username, &password, context)
+                };
+                view.finish_calendar_connect(attempt, apply, cx);
             });
         })
         .detach();

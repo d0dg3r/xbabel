@@ -240,6 +240,10 @@ impl HubController {
         if team_id.is_empty() || user_id.is_empty() || token.is_empty() {
             return Err(StoreError::new(self.settings_slack_credentials_required()));
         }
+        // Paste and browser sign-in both end here; a rotated or bot token is never stored.
+        if self.slack_user_token_refused(token) {
+            return Err(StoreError::new(self.settings_slack_token_type_refused()));
+        }
         self.refuse_duplicate_slack_account(team_id, user_id)?;
         let start = self.config.slack_accounts.len() + 1;
         let idx = xbabel_store::unused_id_number(&self.config, start, "slack-");

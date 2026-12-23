@@ -6,13 +6,14 @@ impl XbabelHubView {
         filled_gold: &std::cell::Cell<bool>,
         cx: &mut Context<Self>,
     ) -> AnyElement {
-        let mode = self.onboarding_mode;
         let onboarding_form = self.hub.settings_onboarding_form();
         let hint = onboarding_form.security_hint.clone();
         let commit_label = onboarding_form.primary_commit_label.clone();
+        let pending = self.hub.connect_pending();
         let catalog_groups = self.hub.settings_onboarding_catalog_groups();
         let catalog = self.hub.settings_onboarding_catalog_tiles();
         let selected_group = onboarding_form.group;
+        let selected_kind = onboarding_form.kind;
         let back_label = self.hub.settings_back_to_account_label();
         let identified = self.hub.selected_settings_field();
         let mut field_rows = Vec::new();
@@ -84,19 +85,8 @@ impl XbabelHubView {
                         id,
                         group.label,
                         selected,
-                        move |this, window, cx| {
+                        move |this, _, _| {
                             this.hub.select_onboarding_group(kind);
-                            let selected_kind = match this.hub.settings_studio_pane_mode() {
-                                SettingsStudioPaneMode::AddProviderCatalog(kind) => kind,
-                                SettingsStudioPaneMode::AccountDetail(_) => {
-                                    OnboardingProviderKind::TeamsOrg
-                                }
-                            };
-                            this.select_onboarding_mode(
-                                onboarding_mode_from_kind(selected_kind),
-                                window,
-                                cx,
-                            );
                         },
                         cx,
                     )
@@ -108,20 +98,14 @@ impl XbabelHubView {
                     .flex_wrap()
                     .children(catalog.into_iter().enumerate().map(|(idx, entry)| {
                         let kind = entry.kind;
-                        let selected = onboarding_kind_from_mode(mode) == kind;
+                        let selected = selected_kind == kind;
                         let title = entry.title.clone();
                         let id = SharedString::from(format!("preset-catalog-{idx}"));
                         self.settings_choice_button(
                             id,
                             title,
                             selected,
-                            move |this, window, cx| {
-                                this.select_onboarding_mode(
-                                    onboarding_mode_from_kind(kind),
-                                    window,
-                                    cx,
-                                )
-                            },
+                            move |this, _, _| this.hub.select_onboarding_provider(kind),
                             cx,
                         )
                     })),
@@ -206,14 +190,24 @@ impl XbabelHubView {
                 h_flex()
                     .items_center()
                     .gap_3()
-                    .child(self.settings_action_button(
-                        "onb-submit",
-                        commit_label.clone(),
-                        true,
-                        filled_gold,
-                        |this, window, cx| this.submit_onboarding(window, cx),
-                        cx,
-                    ))
+                    .when(!pending, |row| {
+                        row.child(self.settings_action_button(
+                            "onb-submit",
+                            commit_label.clone(),
+                            true,
+                            filled_gold,
+                            |this, window, cx| this.submit_onboarding(window, cx),
+                            cx,
+                        ))
+                    })
+                    .when(pending, |row| {
+                        row.child(
+                            self.settings_meta_text()
+                                .opacity(0.5)
+                                .child(commit_label.clone())
+                                .debug_selector(|| "onb-submit-pending".into()),
+                        )
+                    })
                     .when_some(self.onboarding_status.clone(), |el, status| {
                         el.child(self.settings_notice(status))
                     }),

@@ -18,44 +18,6 @@ pub(crate) use news_feeds::NewsFeedsUiState;
 use super::*;
 use xbabel_store::CalendarSourceConfig;
 
-fn onboarding_kind_from_mode(mode: OnboardingMode) -> OnboardingProviderKind {
-    match mode {
-        OnboardingMode::TeamsOrg => OnboardingProviderKind::TeamsOrg,
-        OnboardingMode::TeamsPersonal => OnboardingProviderKind::TeamsPersonal,
-        OnboardingMode::GoogleCalendar => OnboardingProviderKind::GoogleWorkspace,
-        OnboardingMode::AppleIcloud => OnboardingProviderKind::AppleIcloud,
-        OnboardingMode::Nextcloud => OnboardingProviderKind::Nextcloud,
-        OnboardingMode::CustomCaldav => OnboardingProviderKind::CustomCaldav,
-        OnboardingMode::IcsFeed => OnboardingProviderKind::Ics,
-        OnboardingMode::SlackChat => OnboardingProviderKind::Slack,
-        OnboardingMode::MatrixChat => OnboardingProviderKind::Matrix,
-        OnboardingMode::TalkChat => OnboardingProviderKind::NextcloudTalk,
-        OnboardingMode::SipAccount => OnboardingProviderKind::SipVoip,
-        OnboardingMode::ImapMail => OnboardingProviderKind::Imap,
-        OnboardingMode::CardDavContacts => OnboardingProviderKind::CardDav,
-        OnboardingMode::ChatPlugin => OnboardingProviderKind::IpcPlugin,
-    }
-}
-
-fn onboarding_mode_from_kind(kind: OnboardingProviderKind) -> OnboardingMode {
-    match kind {
-        OnboardingProviderKind::TeamsOrg => OnboardingMode::TeamsOrg,
-        OnboardingProviderKind::TeamsPersonal => OnboardingMode::TeamsPersonal,
-        OnboardingProviderKind::GoogleWorkspace => OnboardingMode::GoogleCalendar,
-        OnboardingProviderKind::AppleIcloud => OnboardingMode::AppleIcloud,
-        OnboardingProviderKind::Nextcloud => OnboardingMode::Nextcloud,
-        OnboardingProviderKind::CustomCaldav => OnboardingMode::CustomCaldav,
-        OnboardingProviderKind::Ics => OnboardingMode::IcsFeed,
-        OnboardingProviderKind::Slack => OnboardingMode::SlackChat,
-        OnboardingProviderKind::Matrix => OnboardingMode::MatrixChat,
-        OnboardingProviderKind::NextcloudTalk => OnboardingMode::TalkChat,
-        OnboardingProviderKind::SipVoip => OnboardingMode::SipAccount,
-        OnboardingProviderKind::Imap => OnboardingMode::ImapMail,
-        OnboardingProviderKind::CardDav => OnboardingMode::CardDavContacts,
-        OnboardingProviderKind::IpcPlugin => OnboardingMode::ChatPlugin,
-    }
-}
-
 fn settings_area_button_id(area: SettingsArea) -> &'static str {
     match area {
         SettingsArea::Accounts => "settings-area-accounts",
@@ -377,3 +339,6 @@ fn next_swatch(current: &str) -> &'static str {
         .unwrap_or(0);
     COLOR_SWATCHES[(pos + 1) % COLOR_SWATCHES.len()]
 }
+
+#[cfg(test)]
+mod connect_form_tests;

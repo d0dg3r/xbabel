@@ -20,6 +20,12 @@ impl HubController {
             .map(str::to_string)
             .collect();
         self.add_plugin_account(&name, &command, &args, context, None)
-            .map_err(|err| err.to_string())
+            .map_err(|err| {
+                self.settings_connect_failure(
+                    OnboardingProviderKind::IpcPlugin,
+                    &err.to_string(),
+                    &[],
+                )
+            })
     }
 }

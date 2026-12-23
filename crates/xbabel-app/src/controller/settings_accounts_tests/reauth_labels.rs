@@ -85,7 +85,7 @@ fn reauthentication_labels_the_secret_like_the_connect_form() {
         (Kind::Imap, "Password", "Passwort"),
         (Kind::CardDav, "Password", "Passwort"),
         (Kind::SipVoip, "SIP password", "SIP-Passwort"),
-        (Kind::Matrix, "Matrix password", "Matrix-Passwort"),
+        (Kind::Matrix, "Matrix access token", "Matrix-Zugriffstoken"),
         (
             Kind::Slack,
             "Slack User OAuth Token",

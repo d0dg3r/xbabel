@@ -85,7 +85,7 @@ impl HubController {
                 Some(self.settings_password_label())
             }
             StudioProvider::Sip => Some(self.settings_sip_secret_label()),
-            StudioProvider::Matrix => Some(self.settings_matrix_password_label()),
+            StudioProvider::Matrix => Some(self.settings_matrix_token_label()),
             StudioProvider::Slack => Some(self.settings_slack_reauthentication_label()),
             StudioProvider::Google
             | StudioProvider::TeamsOrg
@@ -97,7 +97,7 @@ impl HubController {
 
     /// One catalog sentence for a failed «Erneut anmelden». The raw text goes to the log.
     pub(crate) fn settings_reauthentication_failure(&self, raw: &str) -> String {
-        if let Some(sentence) = self.catalog_shown_message(raw) {
+        if let Some(sentence) = self.settings_known_failure(raw) {
             return sentence;
         }
         crate::controller::chats::write_error_log_line(format!("xbabel-reauth-error {raw}"));
@@ -111,7 +111,12 @@ impl HubController {
         secret: &str,
     ) -> Result<(), StoreError> {
         let secret = secret.trim();
-        if secret.is_empty() || !self.account_offers_reauthentication(account_id) {
+        if secret.is_empty() {
+            return Err(StoreError::new(
+                self.settings_reauthentication_secret_missing(),
+            ));
+        }
+        if !self.account_offers_reauthentication(account_id) {
             return Err(StoreError::new(
                 self.settings_reauthentication_unavailable(),
             ));

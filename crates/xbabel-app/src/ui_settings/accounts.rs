@@ -408,6 +408,9 @@ impl XbabelHubView {
                             ),
                     ),
             )
+            .when_some(self.onboarding_status.clone(), |card, status| {
+                card.child(self.settings_notice(status))
+            })
             .child(
                 h_flex()
                     .id("settings-account-actions-row")
@@ -1087,8 +1090,9 @@ impl XbabelHubView {
         let scopes: Vec<&str> = scopes.iter().map(String::as_str).collect();
         let sign_in = match self.start_google_browser_consent(client_id, client_secret, &scopes) {
             Ok(sign_in) => sign_in,
-            Err(shown) => {
-                self.onboarding_status = Some(onboarding_notice(shown, false));
+            Err(raw) => {
+                let sentence = self.hub.settings_reauthentication_failure(&raw);
+                self.onboarding_status = Some(onboarding_notice(sentence, false));
                 return true;
             }
         };

@@ -188,7 +188,7 @@ fn missing_matrix_mxid_names_the_mxid_not_a_slack_token() {
 }
 
 #[test]
-fn missing_matrix_password_names_the_password_not_a_slack_token() {
+fn missing_matrix_token_names_the_access_token_not_a_slack_token() {
     let store = SqliteHubStore::open_in_memory().expect("store");
     let mut hub = HubController::boot(HubConfig::default(), Box::new(store)).expect("boot");
     hub.resolve_interface_language("en");
@@ -198,10 +198,13 @@ fn missing_matrix_password_names_the_password_not_a_slack_token() {
 
     let sentence = hub
         .connect_matrix_from_onboarding(ContextKind::Personal)
-        .expect_err("missing password");
+        .expect_err("missing token");
 
-    assert_eq!(sentence, hub.settings_need_matrix_password());
-    assert!(sentence.to_lowercase().contains("password"), "{sentence}");
+    assert_eq!(sentence, hub.settings_need_matrix_token());
+    assert!(
+        sentence.to_lowercase().contains("access token"),
+        "{sentence}"
+    );
     assert_ne!(sentence, hub.settings_slack_need_secret());
 }
 
@@ -231,7 +234,7 @@ fn german_matrix_gold_button_is_verbinden() {
 }
 
 #[test]
-fn english_matrix_secret_field_is_labelled_password() {
+fn english_matrix_secret_field_is_labelled_access_token() {
     let store = SqliteHubStore::open_in_memory().expect("store");
     let mut hub = HubController::boot(HubConfig::default(), Box::new(store)).expect("boot");
     hub.resolve_interface_language("en");
@@ -242,8 +245,8 @@ fn english_matrix_secret_field_is_labelled_password() {
         .fields
         .into_iter()
         .find(|field| field.id == OnboardingConnectFieldId::Secret)
-        .expect("password field");
-    assert_eq!(secret.label, "Matrix password");
+        .expect("secret field");
+    assert_eq!(secret.label, "Matrix access token");
     assert!(secret.secret);
 }
 

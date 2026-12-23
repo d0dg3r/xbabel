@@ -19,7 +19,7 @@ impl HubController {
             return Err(self.settings_need_matrix_mxid().into());
         }
         if secret.trim().is_empty() {
-            return Err(self.settings_need_matrix_password().into());
+            return Err(self.settings_need_matrix_token().into());
         }
         let typed_device = self.onboarding_connect_values.device_id.trim();
         let device_id = if typed_device.is_empty() {
@@ -28,6 +28,12 @@ impl HubController {
             typed_device.to_string()
         };
         self.add_matrix_account(&name, &homeserver, &user_id, &device_id, &secret, context)
-            .map_err(|err| err.to_string())
+            .map_err(|err| {
+                self.settings_connect_failure(
+                    OnboardingProviderKind::Matrix,
+                    &err.to_string(),
+                    &[&secret],
+                )
+            })
     }
 }

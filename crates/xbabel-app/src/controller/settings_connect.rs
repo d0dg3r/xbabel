@@ -29,6 +29,12 @@ impl HubController {
         Some(self.settings_missing_connect_field(kind, id).into())
     }
 
+    /// The missing value that stops a submit before any connect. Google has none here:
+    /// an empty client id may come from `XBABEL_GOOGLE_CLIENT_ID`, which the resolver reads.
+    pub fn settings_onboarding_submit_block(&self) -> Option<String> {
+        self.settings_onboarding_missing_field()
+    }
+
     /// Adds the ICS feed of the form with the chosen color and shows its **Account** card.
     pub fn connect_ics_from_onboarding(
         &mut self,
@@ -47,7 +53,9 @@ impl HubController {
         let url = self.onboarding_connect_values.url.clone();
         let source_id = self
             .add_ics_source(&name, &url, context, color_hex)
-            .map_err(|err| self.settings_shown_message(&err.to_string()))?;
+            .map_err(|err| {
+                self.settings_connect_failure(OnboardingProviderKind::Ics, &err.to_string(), &[])
+            })?;
         self.show_connected_account_card(&source_id);
         Ok(self.settings_ics_added(&name))
     }
@@ -65,7 +73,13 @@ impl HubController {
                 context,
                 port,
             )
-            .map_err(|err| self.settings_shown_message(&err.to_string()))?;
+            .map_err(|err| {
+                self.settings_connect_failure(
+                    OnboardingProviderKind::Imap,
+                    &err.to_string(),
+                    &[&typed.secret],
+                )
+            })?;
         self.show_connected_account_card(&source_id);
         Ok(self.settings_imap_connected(&typed.label("IMAP")))
     }
@@ -84,7 +98,13 @@ impl HubController {
                 &typed.secret,
                 context,
             )
-            .map_err(|err| self.settings_shown_message(&err.to_string()))?;
+            .map_err(|err| {
+                self.settings_connect_failure(
+                    OnboardingProviderKind::CardDav,
+                    &err.to_string(),
+                    &[&typed.secret],
+                )
+            })?;
         self.show_connected_account_card(&source_id);
         Ok(self.settings_carddav_connected(&typed.label("CardDAV")))
     }
@@ -101,7 +121,13 @@ impl HubController {
                 context,
                 xbabel_core::SipTransport::Udp,
             )
-            .map_err(|err| self.settings_shown_message(&err.to_string()))?;
+            .map_err(|err| {
+                self.settings_connect_failure(
+                    OnboardingProviderKind::SipVoip,
+                    &err.to_string(),
+                    &[&typed.secret],
+                )
+            })?;
         self.show_connected_account_card(&endpoint_id);
         Ok(self.settings_sip_connected(&typed.label("SIP")))
     }
@@ -123,34 +149,42 @@ impl HubController {
         password: &str,
         context: ContextKind,
     ) -> Result<String, String> {
-        let calendars = discovered
-            .map_err(|err| self.settings_caldav_failed(&self.settings_shown_message(&err)))?;
+        // The three CalDAV forms share one set of failure sentences.
+        let kind = OnboardingProviderKind::CustomCaldav;
+        let calendars =
+            discovered.map_err(|err| self.settings_connect_failure(kind, &err, &[password]))?;
         if calendars.is_empty() {
             return Err(self.settings_caldav_empty().into());
         }
         let count = calendars.len();
         let source_ids = self
             .add_caldav_sources(display_name, username, password, context, calendars)
-            .map_err(|err| {
-                self.calendar_save_failed(&self.settings_shown_message(&err.to_string()))
-            })?;
+            .map_err(|err| self.settings_connect_failure(kind, &err.to_string(), &[password]))?;
         if let Some(source_id) = source_ids.first() {
             self.show_connected_account_card(source_id);
         }
         Ok(self.settings_caldav_connected(count, display_name))
     }
 
-    /// Takes the result of the Google browser sign-in. A cancelled or failed sign-in
-    /// creates no **Account**.
+    /// Takes the result of the Google browser sign-in. A cancelled or failed sign-in, or one
+    /// that found no calendar, creates no **Account**.
     pub fn finish_google_connect(
         &mut self,
         signed_in: Result<(GoogleOAuthSecret, Vec<GoogleCalendarInfo>), String>,
         display_name: &str,
         context: ContextKind,
     ) -> Result<String, String> {
-        let (secret, calendars) = signed_in
-            .map_err(|err| self.settings_google_oauth_failed(&self.settings_shown_message(&err)))?;
+        let kind = OnboardingProviderKind::GoogleWorkspace;
+        let (secret, calendars) =
+            signed_in.map_err(|err| self.settings_connect_failure(kind, &err, &[]))?;
         let count = calendars.len();
+        if count == 0 {
+            return Err(self.settings_caldav_empty().into());
+        }
+        let hidden = [
+            secret.refresh_token.as_str(),
+            secret.client_secret.as_deref().unwrap_or_default(),
+        ];
         let sources = self
             .add_google_calendar_sources(
                 display_name.to_string(),
@@ -160,7 +194,7 @@ impl HubController {
                 GOOGLE_CALENDAR_API_BASE,
                 calendars,
             )
-            .map_err(|err| self.settings_google_save_failed(&err.to_string()))?;
+            .map_err(|err| self.settings_connect_failure(kind, &err.to_string(), &hidden))?;
         if let Some(source) = sources.first() {
             self.show_connected_account_card(&source.id);
         }
@@ -169,6 +203,9 @@ impl HubController {
 
     /// Puts the card of the **Account** that owns this source on the right.
     fn show_connected_account_card(&mut self, source_id: &str) {
+        if self.connect_forms.applying_stale_result {
+            return;
+        }
         let account_id = self
             .config
             .calendar_sources

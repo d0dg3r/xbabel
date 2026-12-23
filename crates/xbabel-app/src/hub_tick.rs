@@ -77,33 +77,28 @@ impl XbabelHubView {
             repaint_hub_window = true;
         }
         if let Some(result) = self.hub.take_slack_user_token_paste() {
+            let open = self.hub.release_slack_paste_attempt();
             match result {
                 Ok(slack_id) => {
-                    let connected = self
+                    let label = self
                         .hub
                         .config()
                         .slack_accounts
                         .iter()
                         .find(|account| account.id == slack_id)
-                        .map(|account| (account.account_id.clone(), account.name.clone()));
-                    let label = connected
-                        .as_ref()
-                        .map(|(_, name)| name.clone())
-                        .unwrap_or(slack_id);
-                    if let Some((account_id, _)) = connected {
-                        self.hub.select_settings_account(account_id);
+                        .map_or_else(|| slack_id.clone(), |account| account.name.clone());
+                    if open {
+                        self.show_connected_slack_account(&slack_id, &label);
                     }
-                    self.onboarding_status = Some(onboarding_notice(
-                        self.hub.settings_slack_connected(&label),
-                        false,
-                    ));
                     self.trigger_sync(cx);
                 }
+                Err(err) if open => self.show_slack_failure(&err.to_string(), &[]),
                 Err(err) => {
-                    self.onboarding_status = Some(onboarding_notice(
-                        self.hub.visible_failure(&err.to_string()),
-                        true,
-                    ));
+                    let _ = self.hub.settings_connect_failure(
+                        OnboardingProviderKind::Slack,
+                        &err.to_string(),
+                        &[],
+                    );
                 }
             }
             repaint_hub_window = true;

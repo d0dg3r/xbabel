@@ -19,6 +19,12 @@ impl HubController {
             return Err(self.settings_need_talk_app_password().into());
         }
         self.add_talk_account(&name, &base_url, &username, &app_password, context)
-            .map_err(|err| err.to_string())
+            .map_err(|err| {
+                self.settings_connect_failure(
+                    OnboardingProviderKind::NextcloudTalk,
+                    &err.to_string(),
+                    &[&app_password],
+                )
+            })
     }
 }

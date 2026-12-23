@@ -106,8 +106,14 @@ fn settings_shell_switches_the_connect_form_to_the_chosen_hit_and_paints_the_col
     let studio: String = include_str!("../../ui_settings/studio.rs")
         .split_whitespace()
         .collect();
-    assert!(studio.contains("SettingsField::ConnectForm(kind)"));
-    assert!(studio.contains("this.select_onboarding_mode(onboarding_mode_from_kind(kind),"));
+    assert!(studio.contains("this.hub.choose_settings_search_hit(area,field);"));
+    let (mut hub, found) = hits("en", "SIP registrar");
+    let hit = found.first().expect("hit");
+    hub.choose_settings_search_hit(hit.area, hit.field);
+    assert_eq!(
+        hub.settings_onboarding_form().kind,
+        OnboardingProviderKind::SipVoip
+    );
     let cards: String = include_str!("../../ui_settings/studio_cards.rs")
         .split_whitespace()
         .collect();

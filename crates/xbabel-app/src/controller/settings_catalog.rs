@@ -12,7 +12,7 @@ pub enum OnboardingProviderGroup {
 }
 
 /// One of the 14 supported onboarding **Provider** modes in the Settings Studio catalog.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub enum OnboardingProviderKind {
     TeamsOrg,
     TeamsPersonal,
@@ -75,14 +75,26 @@ pub struct OnboardingProviderCatalogEntry {
     pub connect_context: Option<ContextKind>,
 }
 
-/// Stored connect values for the selected **Provider** form.
-#[derive(Debug, Clone, Default, PartialEq, Eq)]
+/// Stored connect values for the selected **Provider** form. `Debug` redacts the secret.
+#[derive(Clone, Default, PartialEq, Eq)]
 pub struct OnboardingConnectFieldValues {
     pub name: String,
     pub url: String,
     pub username: String,
     pub secret: String,
     pub device_id: String,
+}
+
+impl std::fmt::Debug for OnboardingConnectFieldValues {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("OnboardingConnectFieldValues")
+            .field("name", &self.name)
+            .field("url", &self.url)
+            .field("username", &self.username)
+            .field("secret", &"<redacted>")
+            .field("device_id", &self.device_id)
+            .finish()
+    }
 }
 
 /// One catalog group heading for the connect form.
@@ -120,7 +132,7 @@ impl HubController {
             SettingsStudioPaneMode::AddProviderCatalog(kind) => *kind,
             SettingsStudioPaneMode::AccountDetail(_) => OnboardingProviderKind::TeamsOrg,
         };
-        self.settings_studio_pane = SettingsStudioPaneMode::AddProviderCatalog(kind);
+        self.show_settings_pane(SettingsStudioPaneMode::AddProviderCatalog(kind));
     }
 
     /// Leaves catalog mode and shows the selected / first **Account** detail when any exist.
@@ -156,8 +168,7 @@ impl HubController {
 
     /// Selects a catalog tile and adapts the onboarding form to that **Provider**.
     pub fn select_onboarding_provider(&mut self, kind: OnboardingProviderKind) {
-        self.settings_studio_pane = SettingsStudioPaneMode::AddProviderCatalog(kind);
-        self.clear_onboarding_connect_fields(kind);
+        self.show_settings_pane(SettingsStudioPaneMode::AddProviderCatalog(kind));
     }
 
     /// Selects a catalog group and the first **Provider** in current catalog order.
@@ -233,7 +244,7 @@ impl HubController {
         }
     }
 
-    fn clear_onboarding_connect_fields(&mut self, kind: OnboardingProviderKind) {
+    pub(super) fn clear_onboarding_connect_fields(&mut self, kind: OnboardingProviderKind) {
         self.onboarding_connect_values = OnboardingConnectFieldValues::default();
         if kind == OnboardingProviderKind::AppleIcloud {
             self.onboarding_connect_values.url = "https://caldav.icloud.com".into();
@@ -320,7 +331,7 @@ impl HubController {
                 OnboardingConnectField {
                     id: OnboardingConnectFieldId::Name,
                     label: self.settings_display_name_label().into(),
-                    placeholder: Some(self.settings_name_placeholder().into()),
+                    placeholder: None,
                     secret: false,
                 },
                 OnboardingConnectField {
@@ -332,13 +343,13 @@ impl HubController {
                 OnboardingConnectField {
                     id: OnboardingConnectFieldId::Username,
                     label: self.settings_matrix_user_label().into(),
-                    placeholder: Some(self.settings_username_placeholder().into()),
+                    placeholder: Some("@user:example.org".into()),
                     secret: false,
                 },
                 OnboardingConnectField {
                     id: OnboardingConnectFieldId::Secret,
-                    label: self.settings_matrix_password_label().into(),
-                    placeholder: Some(self.settings_password_placeholder().into()),
+                    label: self.settings_matrix_token_label().into(),
+                    placeholder: None,
                     secret: true,
                 },
                 OnboardingConnectField {
@@ -350,12 +361,15 @@ impl HubController {
             ];
         }
         let flags = kind.required_fields();
+        // Only the Apple form has examples for name, username and password.
+        let apple = kind == OnboardingProviderKind::AppleIcloud;
+        let example = |text: &str| apple.then(|| text.to_string());
         let mut fields = Vec::new();
         if flags.name {
             fields.push(OnboardingConnectField {
                 id: OnboardingConnectFieldId::Name,
                 label: self.onboarding_name_field_label(kind).into(),
-                placeholder: Some(self.settings_name_placeholder().into()),
+                placeholder: example(self.settings_name_placeholder()),
                 secret: false,
             });
         }
@@ -371,7 +385,7 @@ impl HubController {
             fields.push(OnboardingConnectField {
                 id: OnboardingConnectFieldId::Username,
                 label: self.onboarding_username_field_label(kind).into(),
-                placeholder: Some(self.settings_username_placeholder().into()),
+                placeholder: example(self.settings_username_placeholder()),
                 secret: false,
             });
         }
@@ -379,7 +393,7 @@ impl HubController {
             fields.push(OnboardingConnectField {
                 id: OnboardingConnectFieldId::Secret,
                 label: self.onboarding_secret_field_label(kind).into(),
-                placeholder: Some(self.settings_password_placeholder().into()),
+                placeholder: example(self.settings_password_placeholder()),
                 secret: true,
             });
         }
@@ -400,7 +414,6 @@ impl HubController {
         match kind {
             OnboardingProviderKind::Imap => self.settings_imap_host_label(),
             OnboardingProviderKind::CardDav => self.settings_carddav_url_label(),
-            OnboardingProviderKind::Matrix => self.settings_matrix_url_label(),
             OnboardingProviderKind::NextcloudTalk => self.settings_talk_url_label(),
             OnboardingProviderKind::IpcPlugin => self.settings_plugin_command_label(),
             OnboardingProviderKind::SipVoip => self.settings_sip_registrar_label(),
@@ -418,7 +431,6 @@ impl HubController {
             OnboardingProviderKind::GoogleWorkspace => self.settings_google_client_label(),
             OnboardingProviderKind::Imap => self.settings_imap_user_label(),
             OnboardingProviderKind::CardDav => self.settings_carddav_user_label(),
-            OnboardingProviderKind::Matrix => self.settings_matrix_user_label(),
             OnboardingProviderKind::NextcloudTalk => self.settings_talk_user_label(),
             OnboardingProviderKind::IpcPlugin => self.settings_plugin_args_label(),
             OnboardingProviderKind::SipVoip => self.settings_sip_user_label(),
@@ -432,7 +444,6 @@ impl HubController {
             OnboardingProviderKind::GoogleWorkspace => self.settings_google_secret_label(),
             OnboardingProviderKind::Imap => self.settings_imap_secret_label(),
             OnboardingProviderKind::CardDav => self.settings_carddav_secret_label(),
-            OnboardingProviderKind::Matrix => self.settings_matrix_secret_label(),
             OnboardingProviderKind::Slack => self.settings_slack_secret_label(),
             OnboardingProviderKind::NextcloudTalk => self.settings_talk_secret_label(),
             OnboardingProviderKind::SipVoip => self.settings_sip_secret_label(),
@@ -445,7 +456,6 @@ impl HubController {
     fn onboarding_url_placeholder(&self, kind: OnboardingProviderKind) -> Option<&'static str> {
         match kind {
             OnboardingProviderKind::AppleIcloud => Some("https://caldav.icloud.com"),
-            OnboardingProviderKind::Matrix => Some("https://matrix.example.com"),
             OnboardingProviderKind::Imap => Some("imap.example.com"),
             OnboardingProviderKind::CardDav => {
                 Some("https://example.com/addressbooks/user/default/")
@@ -454,14 +464,14 @@ impl HubController {
             OnboardingProviderKind::IpcPlugin => Some("/usr/local/bin/xbabel-chat-plugin"),
             OnboardingProviderKind::SipVoip => Some("sip:pbx.example.com"),
             OnboardingProviderKind::Ics => Some("https://example.com/calendar.ics"),
-            OnboardingProviderKind::TeamsOrg => Some("https://teams.cloud.microsoft/"),
-            OnboardingProviderKind::TeamsPersonal => Some("https://teams.live.com/v2/"),
-            OnboardingProviderKind::GoogleWorkspace => {
-                Some("https://www.googleapis.com/calendar/v3")
-            }
             OnboardingProviderKind::Nextcloud => Some("https://cloud.example.com"),
             OnboardingProviderKind::CustomCaldav => Some("https://caldav.example.com"),
-            OnboardingProviderKind::Slack => None,
+            // No URL field, or (Matrix) its own field list above.
+            OnboardingProviderKind::Slack
+            | OnboardingProviderKind::Matrix
+            | OnboardingProviderKind::TeamsOrg
+            | OnboardingProviderKind::TeamsPersonal
+            | OnboardingProviderKind::GoogleWorkspace => None,
         }
     }
 

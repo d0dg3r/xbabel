@@ -514,6 +514,7 @@ pub struct HubController {
     settings_search_query: String,
     settings_studio_pane: settings_catalog::SettingsStudioPaneMode,
     onboarding_connect_values: settings_catalog::OnboardingConnectFieldValues,
+    connect_forms: settings_connect_attempt::ConnectForms,
     /// Slack Web API base. Production stays `https://slack.com/api`; tests point at mock HTTP.
     slack_api_base: String,
     /// Slack OAuth client id already available to the **Hub** (env or test). Never persisted here.
@@ -609,6 +610,8 @@ mod settings_accounts;
 mod settings_areas;
 mod settings_catalog;
 mod settings_connect;
+mod settings_connect_attempt;
+mod settings_connect_failure;
 mod settings_connect_search;
 mod settings_matrix;
 mod settings_news_feeds;
@@ -675,6 +678,7 @@ pub use settings_catalog::{
     OnboardingConnectFieldValues, OnboardingFieldFlags, OnboardingProviderCatalogEntry,
     OnboardingProviderGroup, OnboardingProviderKind, SettingsStudioPaneMode,
 };
+pub(crate) use settings_connect_attempt::ConnectAttempt;
 pub use settings_news_feeds::SettingsNewsFeedRow;
 pub use settings_studio::SettingsStudioCard;
 pub use settings_transcript::{
@@ -921,6 +925,7 @@ impl HubController {
                 settings_catalog::OnboardingProviderKind::TeamsOrg,
             ),
             onboarding_connect_values: settings_catalog::OnboardingConnectFieldValues::default(),
+            connect_forms: Default::default(),
             slack_api_base: "https://slack.com/api".into(),
             slack_oauth_client_id: std::env::var("XBABEL_SLACK_CLIENT_ID").unwrap_or_default(),
             slack_oauth_client_secret: std::env::var("XBABEL_SLACK_CLIENT_SECRET")

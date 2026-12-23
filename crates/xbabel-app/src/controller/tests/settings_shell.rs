@@ -9,6 +9,7 @@ const BACKUP: &str = include_str!("../../ui_settings/backup.rs");
 const STUDIO: &str = include_str!("../../ui_settings/studio.rs");
 const STUDIO_CARDS: &str = include_str!("../../ui_settings/studio_cards.rs");
 const ONBOARDING: &str = include_str!("../../ui_settings/onboarding.rs");
+const CONNECT_INPUTS: &str = include_str!("../../ui_settings/connect_inputs.rs");
 const ACCOUNTS: &str = include_str!("../../ui_settings/accounts.rs");
 const LEFT_COLUMN: &str = include_str!("../../ui_calendar/left_column.rs");
 
@@ -358,16 +359,12 @@ fn other_settings_areas_keep_todays_studio_pages() {
 #[test]
 fn choosing_another_provider_tile_clears_the_painted_connect_inputs() {
     assert!(calls(
-        ONBOARDING,
-        "self.hub.select_onboarding_provider(onboarding_kind_from_mode(mode))"
+        STUDIO_CARDS,
+        "this.hub.select_onboarding_provider(kind)"
     ));
     assert!(calls(
-        ONBOARDING,
-        "self.hub.settings_onboarding_connect_field_value(OnboardingConnectFieldId::Name)"
-    ));
-    assert!(calls(
-        ONBOARDING,
-        "self.hub.settings_onboarding_connect_field_value(OnboardingConnectFieldId::Url)"
+        CONNECT_INPUTS,
+        "self.hub.settings_onboarding_connect_field_value(id)"
     ));
 }
 
@@ -426,8 +423,8 @@ fn leftover_apple_icloud_address_is_absent_after_switching_to_slack() {
             .any(|field| field.id == OnboardingConnectFieldId::Url)
     );
     assert!(calls(
-        ONBOARDING,
-        "self.hub.select_onboarding_provider(onboarding_kind_from_mode(mode))"
+        STUDIO_CARDS,
+        "this.hub.select_onboarding_provider(kind)"
     ));
 }
 
@@ -439,7 +436,11 @@ fn successful_slack_paste_returns_to_that_account_card() {
     ));
     assert!(calls(
         include_str!("../../hub_tick.rs"),
-        "self.hub.select_settings_account("
+        "self.show_connected_slack_account(&slack_id, &label)"
+    ));
+    assert!(calls(
+        ONBOARDING,
+        "self.hub.select_settings_account(account_id)"
     ));
 }
 
@@ -559,7 +560,11 @@ fn slack_onboarding_paste_probes_auth_test_in_the_background() {
 fn slack_settings_shell_shows_the_token_type_sentence_when_connect_fails() {
     assert!(calls(
         ONBOARDING,
-        "self.hub.visible_failure(\"Slack Session needs a classic user token\")"
+        "self.hub.settings_slack_token_type_refused()"
+    ));
+    assert!(calls(
+        include_str!("../../hub_tick.rs"),
+        "self.show_slack_failure(&err.to_string(), &[])"
     ));
     assert!(calls(
         ACCOUNTS,
@@ -582,8 +587,12 @@ fn slack_settings_connect_failure_display_shows_the_english_token_type_sentence(
     hub.set_interface_language(InterfaceLanguage::English)
         .expect("language");
     assert_eq!(
-        hub.visible_failure("Slack Session needs a classic user token"),
-        "Error: Slack needs a classic user token."
+        hub.settings_connect_failure(
+            OnboardingProviderKind::Slack,
+            "Slack Session needs a classic user token",
+            &[]
+        ),
+        "Slack needs a classic user token."
     );
 }
 
@@ -816,17 +825,22 @@ fn successful_teams_connect_returns_to_that_account_card() {
 #[test]
 fn teams_tile_select_applies_the_catalog_connect_context() {
     assert!(calls(
-        ONBOARDING,
-        "self.hub.settings_onboarding_form().connect_context"
+        CONNECT_INPUTS,
+        "if let Some(context) = form.connect_context { self.onboarding_context = context; }"
     ));
 }
 
 #[test]
 fn empty_hub_boots_teams_org_connect_in_work() {
-    assert!(calls(
-        include_str!("../../main.rs"),
-        "onboarding_mode: OnboardingMode::TeamsOrg"
-    ));
+    use super::*;
+    use xbabel_store::{HubConfig, SqliteHubStore};
+
+    let store = SqliteHubStore::open_in_memory().expect("store");
+    let hub = HubController::boot(HubConfig::default(), Box::new(store)).expect("boot");
+    assert_eq!(
+        hub.settings_onboarding_form().kind,
+        OnboardingProviderKind::TeamsOrg
+    );
     assert!(calls(
         include_str!("../../main.rs"),
         "onboarding_context: ContextKind::Work"

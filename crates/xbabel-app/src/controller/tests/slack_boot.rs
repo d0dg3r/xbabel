@@ -22,22 +22,18 @@ fn boot_restored_slack_hub(token: &str) -> (HubController, AccountId) {
             "T01234567",
             "example-team",
             "U0ABCDEF",
-            token,
+            "xoxp-example",
             ContextKind::Work,
         )
         .expect("add");
     let account_id = hub.config().slack_accounts[0].account_id.clone();
     let key = slack_secret_key(&account_id, &slack_id);
-    let stored = hub
-        .secrets()
-        .get_secret(&key)
-        .expect("secret")
-        .expect("stored");
     let config = load_config(&cfg_path).expect("reload");
     drop(hub);
 
     let mut secrets = InMemorySecretStore::default();
-    secrets.set_secret(&key, &stored).expect("restore secret");
+    // A secret stored before the paste path refused it.
+    secrets.set_secret(&key, token).expect("restore secret");
     let store = SqliteHubStore::open_in_memory().expect("store");
     let hub = HubController::boot_with_secrets(
         config,

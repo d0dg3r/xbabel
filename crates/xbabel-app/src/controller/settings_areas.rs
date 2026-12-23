@@ -279,7 +279,10 @@ impl HubController {
         if area != SettingsArea::Devices {
             self.stop_device_check();
         }
-        self.selected_settings_area = area;
+        if self.selected_settings_area != area {
+            self.selected_settings_area = area;
+            self.renew_settings_form();
+        }
     }
 
     /// Fields that belong to `area`. The shell draws only these on the right.
