@@ -239,3 +239,25 @@ fn cancel_removes_scheduled_message_from_org_chat_provider() {
         "cancel must remove the ScheduledMessage"
     );
 }
+
+#[tokio::test]
+async fn a_scheduled_message_keeps_its_lines() {
+    let transport = EchoList::new("19:ada_me@unq.gbl.spaces", "one<br>two");
+
+    let created = create_org_scheduled_message(
+        &transport,
+        &AccountId("teams-org".into()),
+        "19:ada_me@unq.gbl.spaces",
+        "one\ntwo",
+        SEND_AT_EPOCH_SECS,
+        "Arbeit",
+        "emea",
+    )
+    .await
+    .expect("create ScheduledMessage");
+
+    let requests = transport.requests.lock().unwrap().clone();
+    let body = requests[0].body.as_ref().expect("post body");
+    assert_eq!(body["message"]["content"], "one<br>two");
+    assert_eq!(created.body, "one\ntwo");
+}

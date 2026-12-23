@@ -894,7 +894,7 @@ impl HubController {
         self.teams_start_errors.get(account_id).cloned()
     }
 
-    fn teams_window_mode(&self, account_id: &AccountId) -> TeamsWindow {
+    pub(super) fn teams_window_mode(&self, account_id: &AccountId) -> TeamsWindow {
         self.teams_window
             .get(account_id)
             .copied()
@@ -908,7 +908,7 @@ impl HubController {
         )
     }
 
-    fn remember_window(&mut self, account_id: &AccountId, window: TeamsWindow) {
+    pub(super) fn remember_window(&mut self, account_id: &AccountId, window: TeamsWindow) {
         if steady_window(window) == SteadyTeamsWindow::Windowless
             && matches!(window, TeamsWindow::Steady(_))
         {
@@ -931,7 +931,7 @@ impl HubController {
         match status {
             TeamsProbeStatus::NeedsSignIn => self.open_sign_in_window(account_id),
             TeamsProbeStatus::Connected => {
-                self.forget_browser_gap(account_id);
+                let gap = self.forget_browser_gap(account_id);
                 if !self.teams_msal_persisted.contains(account_id)
                     && let Some(bridge) = self.live_teams_bridge.as_mut()
                 {
@@ -943,6 +943,8 @@ impl HubController {
                     && !self.teams_browser_hold.contains(account_id)
                 {
                     self.restart_windowless_after_sign_in(account_id);
+                } else if gap {
+                    self.attach_again_after_sign_in(account_id);
                 }
             }
             TeamsProbeStatus::Loading => {}
@@ -950,13 +952,14 @@ impl HubController {
     }
 
     /// A missing-tab failure from before the page was up is stale once the probe sees it open.
-    fn forget_browser_gap(&mut self, account_id: &AccountId) {
+    /// `true` when there was one: the bridge gave up and is not connected.
+    fn forget_browser_gap(&mut self, account_id: &AccountId) -> bool {
         let gap = self
             .teams_start_errors
             .get(account_id)
             .is_some_and(|message| teams_browser_gap_needs_sign_in(message));
         if !gap {
-            return;
+            return false;
         }
         self.teams_start_errors.remove(account_id);
         if self
@@ -965,6 +968,18 @@ impl HubController {
             .is_some_and(teams_browser_gap_needs_sign_in)
         {
             self.chat_error = self.teams_start_errors.values().next().cloned();
+        }
+        true
+    }
+
+    /// The window stays, so no start connects the bridge again. A pending start does it itself.
+    fn attach_again_after_sign_in(&mut self, account_id: &AccountId) {
+        let pending = self
+            .teams_runtime
+            .as_ref()
+            .is_some_and(|runtime| runtime.session_start_pending(account_id));
+        if !pending && let Some(port) = self.live_ports.get(account_id).copied() {
+            self.note_live_session(account_id.clone(), port);
         }
     }
 
@@ -981,6 +996,12 @@ impl HubController {
             TeamsWindow::Meeting(_) => TeamsWindow::Meeting(SteadyTeamsWindow::SignIn),
             TeamsWindow::Steady(_) => TeamsWindow::Steady(SteadyTeamsWindow::SignIn),
         };
+        // The start control opened this window; only a missing Teams tab needs a new Chromium.
+        if !self.teams_browser_hold.contains(account_id) && self.shows_kept_teams_window(account_id)
+        {
+            self.remember_window(account_id, next);
+            return;
+        }
         if self
             .begin_teams_restart(account_id, TeamsLaunchMode::Visible, None)
             .is_ok()
@@ -1134,24 +1155,6 @@ impl HubController {
         self.call
             .session_use
             .insert(account_id.clone(), SessionUse::Down);
-    }
-
-    /// Settings opens the window on a connected Session and keeps it across a connected probe.
-    pub(crate) fn open_teams_window_from_settings(&mut self, account_id: &AccountId) {
-        if self
-            .begin_teams_restart(account_id, TeamsLaunchMode::Visible, None)
-            .is_ok()
-        {
-            self.remember_window(account_id, TeamsWindow::Steady(SteadyTeamsWindow::Settings));
-        }
-    }
-
-    /// Chats and Calls open the window only when that start control is shown.
-    pub(crate) fn open_teams_window_from_chats_or_calls(&mut self, account_id: &AccountId) {
-        if !self.chats_and_calls_offer_start_control(account_id) {
-            return;
-        }
-        let _ = self.begin_teams_restart(account_id, TeamsLaunchMode::Visible, None);
     }
 
     pub(crate) fn chats_and_calls_offer_start_control(&self, account_id: &AccountId) -> bool {

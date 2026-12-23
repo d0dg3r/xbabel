@@ -352,7 +352,7 @@ fn confirm_line(lines: &mut Vec<ChatLine>, local_id: &str, message_id: &str) {
 impl HubController {
     /// A delivered line from the live connection. The user's own line with an id the **Hub**
     /// does not know takes the place of the oldest sending **PendingMessage** with the same
-    /// body, so a sent message shows once. `true` when the line is new.
+    /// words, so a sent message shows once. `true` when the line is new.
     pub(super) fn deliver_chat_line(&mut self, conversation_id: &str, line: ChatLine) -> bool {
         let known = self
             .live_conversation_lines
@@ -392,7 +392,7 @@ impl HubController {
         let same_body = |local_id: &str| {
             lines
                 .iter()
-                .any(|line| line.id == local_id && line.body == body)
+                .any(|line| line.id == local_id && same_words(&line.body, body))
         };
         let send = self.pending_sends.sends.iter_mut().find(|send| {
             send.conversation_id == conversation_id
@@ -403,6 +403,12 @@ impl HubController {
         send.echoed = true;
         Some(send.local_id.clone())
     }
+}
+
+/// The same words in the same order: a **Provider** may give back other spaces and empty lines
+/// than were typed.
+fn same_words(one: &str, other: &str) -> bool {
+    one.split_whitespace().eq(other.split_whitespace())
 }
 
 fn replace_line(lines: &mut Vec<ChatLine>, local_id: &str, line: ChatLine) {

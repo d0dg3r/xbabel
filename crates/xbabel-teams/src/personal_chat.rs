@@ -523,7 +523,7 @@ pub async fn send_personal_text<T: MessageTransport>(
     let html = if text.contains("```") {
         crate::org_chat::format_outgoing_chat_html(text)
     } else {
-        format!("<p>{}</p>", html_escape(text))
+        format!("<p>{}</p>", crate::org_chat::typed_lines_html(text))
     };
     messages
         .post_message(
@@ -534,12 +534,6 @@ pub async fn send_personal_text<T: MessageTransport>(
         )
         .await
         .map_err(|err| ProviderError::new(err.to_string()))
-}
-
-fn html_escape(text: &str) -> String {
-    text.replace('&', "&amp;")
-        .replace('<', "&lt;")
-        .replace('>', "&gt;")
 }
 
 /// Map a chatsvc Personal `NotResearched` error into a visible Hub `ProviderError`.

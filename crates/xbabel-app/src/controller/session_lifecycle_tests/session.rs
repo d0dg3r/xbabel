@@ -478,6 +478,10 @@ fn running_session_stores_graph_token_only_in_the_secret_store() {
 
     struct FixedPageReader;
     impl xbabel_teams::session::TeamsSessionPageReader for FixedPageReader {
+        fn bring_to_front(&self, _devtools: u16) -> Result<(), ProviderError> {
+            Ok(())
+        }
+
         fn graph_token(&self, _devtools: u16) -> Result<Option<String>, ProviderError> {
             Ok(Some("graph-live-token".into()))
         }

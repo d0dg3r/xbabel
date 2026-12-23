@@ -13,7 +13,10 @@ use xbabel_core::{
     ChromiumProfileLock, ManagedProcess, ProcessCommand, ProcessSpawner, ProviderError,
     RecordingProcessSpawner,
 };
-use xbabel_teams::session::{TeamsLaunchMode, TeamsSessionManager, TeamsSessionReadiness};
+use xbabel_teams::session::{
+    TeamsLaunchMode, TeamsSessionManager, TeamsSessionPageReader, TeamsSessionProbe,
+    TeamsSessionReadiness,
+};
 
 impl HubController {
     /// Takes every Teams **Session** start the interactive **Hub** open began, as the next
@@ -165,6 +168,24 @@ impl ProcessSpawner for StopCountingSpawner {
     }
 }
 
+/// A page that tells which window was asked to come to the front, and refuses.
+struct FrontRecordingPage(std::sync::mpsc::Sender<u16>);
+
+impl TeamsSessionPageReader for FrontRecordingPage {
+    fn graph_token(&self, _devtools: u16) -> Result<Option<String>, ProviderError> {
+        Ok(None)
+    }
+
+    fn probe(&self, _devtools: u16) -> Result<TeamsSessionProbe, ProviderError> {
+        Err(ProviderError::new("no probe in this test"))
+    }
+
+    fn bring_to_front(&self, devtools: u16) -> Result<(), ProviderError> {
+        self.0.send(devtools).expect("test alive");
+        Err(ProviderError::new("stays behind"))
+    }
+}
+
 struct ThreeAccountHub {
     hub: HubController,
     bridge: RecordingBridge,
@@ -311,6 +332,20 @@ impl ThreeAccountHub {
             state: None,
         }));
         org
+    }
+
+    /// The Org **Account** with its sign-in window up, and how many starts that took so far.
+    fn org_at_the_sign_in(&mut self) -> (AccountId, usize) {
+        self.hub.open_hub(HubOpenMode::Interactive);
+        let org = self.accounts[0].clone();
+        self.release(&org);
+        self.tick_until_live(&org);
+        self.hub
+            .apply_teams_probe_status(&org, TeamsProbeStatus::NeedsSignIn);
+        self.release(&org);
+        self.tick_until_running(&org, TeamsLaunchMode::Visible);
+        let spawned = self.spawner.commands().len();
+        (org, spawned)
     }
 
     fn is_live(&self, account_id: &AccountId) -> bool {
@@ -716,6 +751,207 @@ fn the_teams_window_from_chats_returns_while_it_starts_and_arrives_on_a_tick() {
     assert!(started.elapsed() < Duration::from_secs(1));
     fixture.release(&org);
     fixture.tick_until_running(&org, TeamsLaunchMode::Visible);
+}
+
+#[test]
+fn the_start_control_keeps_the_open_sign_in_window() {
+    let mut fixture = ThreeAccountHub::new();
+    let (org, spawned) = fixture.org_at_the_sign_in();
+    let stopped = fixture.stops.load(Ordering::SeqCst);
+    assert!(fixture.hub.chats_and_calls_offer_start_control(&org));
+
+    fixture.hub.open_teams_window_from_chats_or_calls(&org);
+
+    assert_eq!(fixture.spawner.commands().len(), spawned);
+    assert_eq!(fixture.stops.load(Ordering::SeqCst), stopped);
+}
+
+#[test]
+fn the_start_control_keeps_a_window_that_is_still_starting() {
+    let mut fixture = ThreeAccountHub::new();
+    let org = fixture.accounts[0].clone();
+    fixture.hub.open_teams_window_from_chats_or_calls(&org);
+    let spawned = fixture.spawner.commands().len();
+
+    fixture.hub.open_teams_window_from_chats_or_calls(&org);
+
+    assert_eq!(fixture.spawner.commands().len(), spawned);
+    fixture.release(&org);
+    fixture.tick_until_running(&org, TeamsLaunchMode::Visible);
+}
+
+#[test]
+fn settings_keeps_the_open_sign_in_window_and_it_stays_after_the_sign_in() {
+    let mut fixture = ThreeAccountHub::new();
+    let (org, spawned) = fixture.org_at_the_sign_in();
+    let stopped = fixture.stops.load(Ordering::SeqCst);
+
+    fixture.hub.open_teams_window_from_settings(&org);
+    fixture
+        .hub
+        .apply_teams_probe_status(&org, TeamsProbeStatus::Connected);
+
+    assert_eq!(fixture.spawner.commands().len(), spawned);
+    assert_eq!(fixture.stops.load(Ordering::SeqCst), stopped);
+}
+
+/// The window of the start control is not a remembered one: the next probe finds the sign-in
+/// page in it and must not start it again under the typing user.
+#[test]
+fn a_probe_that_needs_a_sign_in_keeps_the_window_the_start_control_opened() {
+    let mut fixture = ThreeAccountHub::new();
+    let org = fixture.accounts[0].clone();
+    fixture.hub.open_teams_window_from_chats_or_calls(&org);
+    fixture.release(&org);
+    fixture.tick_until_live(&org);
+    let spawned = fixture.spawner.commands().len();
+
+    fixture
+        .hub
+        .apply_teams_probe_status(&org, TeamsProbeStatus::NeedsSignIn);
+
+    assert_eq!(fixture.spawner.commands().len(), spawned);
+    fixture
+        .hub
+        .apply_teams_probe_status(&org, TeamsProbeStatus::Connected);
+    fixture.release(&org);
+    fixture.tick_until_running(&org, TeamsLaunchMode::Headless);
+}
+
+#[test]
+fn the_start_control_brings_the_open_sign_in_window_to_the_front() {
+    let mut fixture = ThreeAccountHub::new();
+    let (sender, fronted) = std::sync::mpsc::channel();
+    fixture
+        .hub
+        .teams_runtime_mut()
+        .set_page_reader(Arc::new(FrontRecordingPage(sender)));
+    let (org, _) = fixture.org_at_the_sign_in();
+
+    fixture.hub.open_teams_window_from_chats_or_calls(&org);
+
+    let asked = fronted.recv_timeout(Duration::from_secs(5));
+    assert_eq!(asked, Ok(fixture.port_of(&org)));
+    fixture.hub.take_teams_session_starts();
+    assert_eq!(fixture.hub.teams_start_status(&org), None);
+}
+
+#[test]
+fn settings_brings_the_open_sign_in_window_to_the_front() {
+    let mut fixture = ThreeAccountHub::new();
+    let (sender, fronted) = std::sync::mpsc::channel();
+    fixture
+        .hub
+        .teams_runtime_mut()
+        .set_page_reader(Arc::new(FrontRecordingPage(sender)));
+    let (org, _) = fixture.org_at_the_sign_in();
+
+    fixture.hub.open_teams_window_from_settings(&org);
+
+    let asked = fronted.recv_timeout(Duration::from_secs(5));
+    assert_eq!(asked, Ok(fixture.port_of(&org)));
+    fixture.hub.take_teams_session_starts();
+    assert_eq!(fixture.hub.teams_start_status(&org), None);
+}
+
+/// The round that notices a closed window comes every 15 seconds; the click must not wait for it.
+#[test]
+fn the_start_control_opens_a_new_window_after_the_user_closed_the_sign_in_window() {
+    let mut fixture = ThreeAccountHub::new();
+    let (org, spawned) = fixture.org_at_the_sign_in();
+    fixture.spawner.mark_latest_exited();
+
+    fixture.hub.open_teams_window_from_chats_or_calls(&org);
+
+    assert_eq!(fixture.spawner.commands().len(), spawned + 1);
+    fixture.release(&org);
+    fixture.tick_until_running(&org, TeamsLaunchMode::Visible);
+}
+
+/// The chats give up while the user still types; the finished sign-in connects them in the
+/// same window.
+#[test]
+fn a_sign_in_that_took_long_connects_the_chats_without_a_new_window() {
+    let mut fixture = ThreeAccountHub::new();
+    let (org, spawned) = fixture.org_at_the_sign_in();
+    fixture.hub.open_teams_window_from_settings(&org);
+    fixture
+        .hub
+        .apply_live_teams_event(LiveTeamsEvent::SessionFailed {
+            account_id: org.clone(),
+            message: "sign in in the browser window".into(),
+        });
+    let attached = fixture.bridge.attached().len();
+
+    fixture
+        .hub
+        .apply_teams_probe_status(&org, TeamsProbeStatus::Connected);
+
+    assert_eq!(fixture.bridge.attached()[attached..], [org]);
+    assert_eq!(fixture.spawner.commands().len(), spawned);
+}
+
+#[test]
+fn a_probe_that_newly_needs_a_sign_in_brings_the_kept_window_to_the_front() {
+    let mut fixture = ThreeAccountHub::new();
+    let (sender, fronted) = std::sync::mpsc::channel();
+    fixture
+        .hub
+        .teams_runtime_mut()
+        .set_page_reader(Arc::new(FrontRecordingPage(sender)));
+    let org = fixture.accounts[0].clone();
+    fixture.hub.open_teams_window_from_chats_or_calls(&org);
+    fixture.release(&org);
+    fixture.tick_until_live(&org);
+
+    for _ in 0..2 {
+        fixture
+            .hub
+            .apply_teams_probe_status(&org, TeamsProbeStatus::NeedsSignIn);
+    }
+
+    let asked = fronted.recv_timeout(Duration::from_secs(5));
+    assert_eq!(asked, Ok(fixture.port_of(&org)));
+    let again = fronted.recv_timeout(Duration::from_millis(200));
+    assert!(again.is_err(), "only once per expired sign-in");
+}
+
+#[test]
+fn a_probe_that_needs_a_sign_in_leaves_a_window_the_user_just_closed_closed() {
+    let mut fixture = ThreeAccountHub::new();
+    let org = fixture.accounts[0].clone();
+    fixture.hub.open_teams_window_from_chats_or_calls(&org);
+    fixture.release(&org);
+    fixture.tick_until_live(&org);
+    let spawned = fixture.spawner.commands().len();
+    fixture.spawner.mark_latest_exited();
+
+    fixture
+        .hub
+        .apply_teams_probe_status(&org, TeamsProbeStatus::NeedsSignIn);
+    fixture.hub.reconcile_teams_processes();
+
+    assert_eq!(fixture.spawner.commands().len(), spawned);
+    assert_eq!(fixture.hub.session_use(&org), SessionUse::Down);
+}
+
+/// A restart would end the meeting and lose the half-finished sign-in.
+#[test]
+fn a_probe_that_needs_a_sign_in_keeps_the_borrowed_meeting_window() {
+    let mut fixture = ThreeAccountHub::new();
+    let account = fixture.personal_with_a_meeting();
+    fixture.hub.join_event_meeting("meet", 11).expect("borrow");
+    fixture.release(&account);
+    fixture.tick_until_running(&account, TeamsLaunchMode::Visible);
+    let spawned = fixture.spawner.commands().len();
+
+    fixture
+        .hub
+        .apply_teams_probe_status(&account, TeamsProbeStatus::NeedsSignIn);
+    fixture.hub.open_teams_window_from_settings(&account);
+
+    assert_eq!(fixture.spawner.commands().len(), spawned);
+    assert!(fixture.hub.teams_meeting_window(&account));
 }
 
 #[test]
