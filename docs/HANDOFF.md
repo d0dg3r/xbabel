@@ -99,7 +99,7 @@ Chat UI: `de579985`, `9eea8306`, `a7fd3fbb`, `8f7d6a7b`, `3a639aad`, `10d669a3`,
 Lockfile: `72974cdc`
 
 Also still open:
-- Daily-sync scripts, ADR-0038, skill, timer, and `UPSTREAM_CURSOR` live uncommitted on the primary checkout, not on this take branch
+- Daily-sync scripts, ADR-0041, skill, timer, and `UPSTREAM_CURSOR` live uncommitted on the primary checkout, not on this take branch
 - Spec and tickets for the **Hub** ports, then TDD
 - Push of a merged `main` and a tagged GitHub release
 - Public cutover stays owner-gated
