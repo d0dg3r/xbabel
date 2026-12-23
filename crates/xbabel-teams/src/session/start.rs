@@ -254,6 +254,25 @@ impl TeamsSessionManager {
         self.pending_starts.contains_key(account_id)
     }
 
+    /// This **Account**'s Chromium runs with a window, or its begun start will show one.
+    pub fn has_window(&self, account_id: &AccountId) -> bool {
+        let starting = self.pending_starts.get(account_id).map(|start| start.mode);
+        starting.or(self.launch_mode(account_id)) == Some(TeamsLaunchMode::Visible)
+    }
+
+    /// Asks the running **Session**'s page to come to the front. Never waits; a page that does
+    /// not answer changes nothing for the user, so the refusal is dropped. A window that is
+    /// still starting comes up in front by itself.
+    pub fn bring_to_front(&self, account_id: &AccountId) {
+        let Some(devtools) = self.sessions.get(account_id).map(|s| s.devtools) else {
+            return;
+        };
+        let reader = Arc::clone(&self.page_reader);
+        thread::spawn(move || {
+            let _ = reader.bring_to_front(devtools);
+        });
+    }
+
     /// The starts whose background part finished since the last take. A started one is a
     /// running **Session** from now on; a failed one released its profile lock. Never waits.
     pub fn take_session_starts(&mut self) -> Vec<(AccountId, Result<DevtoolsId, ProviderError>)> {

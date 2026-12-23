@@ -4,9 +4,9 @@
 
 **Blocked by:** None (can start immediately)
 
-**Touches:** `crates/xbabel-app/src/controller/session_lifecycle.rs`, `crates/xbabel-app/src/controller/teams_session_start.rs`, `crates/xbabel-teams/src/session.rs`
+**Touches:** `crates/xbabel-app/src/controller/session_lifecycle.rs`, `crates/xbabel-app/src/controller/teams_session_start.rs`, `crates/xbabel-teams/src/session.rs`, `crates/xbabel-teams/src/session/start.rs`
 
-**Status:** ready-for-agent
+**Status:** claimed
 
 **Upstream:** `a0f8ffd5`
 
@@ -21,5 +21,7 @@
 
 ## Comments
 
+- Found while building: after a click on a **Session** that was down, the next probe started the same window again as soon as it saw the sign-in page, under the typing user. The probe now keeps that window too. Only a missing Teams tab still starts a new browser.
+- During a **Call** or a borrowed **MeetingStage** the Settings control now also keeps the window instead of ending the meeting.
 - `session_lifecycle.rs` is at 1180 lines. New code goes into `teams_session_start.rs` or a new sibling.
 - Whether the compositor lets the window raise itself is checked in ticket 15.

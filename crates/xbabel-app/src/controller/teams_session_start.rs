@@ -3,6 +3,7 @@
 
 use xbabel_teams::session::TeamsLaunchMode;
 
+use super::session_lifecycle::{SteadyTeamsWindow, TeamsWindow};
 use super::*;
 
 impl HubController {
@@ -49,6 +50,53 @@ impl HubController {
         let entry_url = entry_url.unwrap_or(spec.entry_url());
         teams.begin_session_start(&spec, mode, entry_url)?;
         Ok(())
+    }
+
+    /// This **Account** already has its window: a sign-in may be half done in it, so the
+    /// controls that open the window leave that Chromium alone.
+    pub(super) fn keeps_teams_window(&self, account_id: &AccountId) -> bool {
+        self.teams_runtime
+            .as_ref()
+            .is_some_and(|runtime| runtime.has_window(account_id))
+    }
+
+    /// The user asked for the window. `true` when it is already there: it comes to the front.
+    fn shows_kept_teams_window(&self, account_id: &AccountId) -> bool {
+        let kept = self.keeps_teams_window(account_id);
+        if kept && let Some(runtime) = self.teams_runtime.as_ref() {
+            runtime.bring_to_front(account_id);
+        }
+        kept
+    }
+
+    /// Settings opens the window on a connected Session and keeps it across a connected probe.
+    pub(crate) fn open_teams_window_from_settings(&mut self, account_id: &AccountId) {
+        if self.shows_kept_teams_window(account_id) {
+            let settings = SteadyTeamsWindow::Settings;
+            let kept = match self.teams_window_mode(account_id) {
+                TeamsWindow::Call(_) => TeamsWindow::Call(settings),
+                TeamsWindow::Meeting(_) => TeamsWindow::Meeting(settings),
+                TeamsWindow::Steady(_) => TeamsWindow::Steady(settings),
+            };
+            self.remember_window(account_id, kept);
+            return;
+        }
+        if self
+            .begin_teams_restart(account_id, TeamsLaunchMode::Visible, None)
+            .is_ok()
+        {
+            self.remember_window(account_id, TeamsWindow::Steady(SteadyTeamsWindow::Settings));
+        }
+    }
+
+    /// Chats and Calls open the window only when that start control is shown.
+    pub(crate) fn open_teams_window_from_chats_or_calls(&mut self, account_id: &AccountId) {
+        if !self.chats_and_calls_offer_start_control(account_id)
+            || self.shows_kept_teams_window(account_id)
+        {
+            return;
+        }
+        let _ = self.begin_teams_restart(account_id, TeamsLaunchMode::Visible, None);
     }
 
     /// Stops this **Account**'s Chromium, also a start not taken yet; a shell launch it stops

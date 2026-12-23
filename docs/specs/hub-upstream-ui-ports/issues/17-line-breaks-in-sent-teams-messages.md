@@ -4,9 +4,9 @@
 
 **Blocked by:** None (can start immediately)
 
-**Touches:** `crates/xbabel-teams/src/org_chat/org_message_io.rs`, `crates/xbabel-teams/src/org_chat/message_text.rs`, `crates/xbabel-teams/src/personal_chat.rs`
+**Touches:** `crates/xbabel-teams/src/org_chat/org_message_io.rs`, `crates/xbabel-teams/src/org_chat/message_text.rs`, `crates/xbabel-teams/src/personal_chat.rs`, `crates/xbabel-app/src/controller/chats/pending_messages.rs`
 
-**Status:** ready-for-agent
+**Status:** claimed
 
 **Upstream:** none; found while judging the wave
 
@@ -24,4 +24,6 @@ Teams gets the text as HTML. Without a **CodeBlock** the line feeds go out bare,
 ## Comments
 
 - `org_message_io.rs` is at 1146 lines. One shared function for all paths replaces the separate calls.
+- Channel messages, replies, mentions, and **ScheduledMessage**s now also send a fenced **CodeBlock** as one; before, only plain Org and Personal messages did.
+- Teams gives an own message back with other spaces and empty lines than were typed. The **Hub** therefore matches its echo by the words, or the message would show twice until Teams confirms it.
 - How Teams shows the bare line feed was read from the code, not seen. Ticket 15 compares in Teams.

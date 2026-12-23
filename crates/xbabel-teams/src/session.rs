@@ -300,6 +300,7 @@ pub fn wait_for_msal_hydration(
 pub trait TeamsSessionPageReader: Send + Sync {
     fn graph_token(&self, devtools: DevtoolsId) -> Result<Option<String>, ProviderError>;
     fn probe(&self, devtools: DevtoolsId) -> Result<TeamsSessionProbe, ProviderError>;
+    fn bring_to_front(&self, devtools: DevtoolsId) -> Result<(), ProviderError>;
 }
 
 /// The page reader of a real Chromium: `Runtime.evaluate` over the DevTools port.
@@ -312,6 +313,20 @@ impl TeamsSessionPageReader for DevToolsPageReader {
 
     fn probe(&self, devtools: DevtoolsId) -> Result<TeamsSessionProbe, ProviderError> {
         probe_teams_session(devtools)
+    }
+
+    fn bring_to_front(&self, devtools: DevtoolsId) -> Result<(), ProviderError> {
+        let target = query_page_targets(devtools)?
+            .into_iter()
+            .find(|target| !target.url.starts_with("devtools://"))
+            .ok_or_else(|| ProviderError::new("Kein aktives Teams-Browser-Target gefunden"))?;
+        send_cdp_command(
+            &target.web_socket_debugger_url,
+            12,
+            "Page.bringToFront",
+            json!({}),
+        )
+        .map(drop)
     }
 }
 

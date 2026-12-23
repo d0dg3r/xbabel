@@ -43,6 +43,10 @@ impl TeamsSessionPageReader for FakePageReader {
     fn probe(&self, _devtools: u16) -> Result<TeamsSessionProbe, ProviderError> {
         self.probes.next()
     }
+
+    fn bring_to_front(&self, _devtools: u16) -> Result<(), ProviderError> {
+        Ok(())
+    }
 }
 
 /// The test's end of the fake reader.

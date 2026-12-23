@@ -894,7 +894,7 @@ impl HubController {
         self.teams_start_errors.get(account_id).cloned()
     }
 
-    fn teams_window_mode(&self, account_id: &AccountId) -> TeamsWindow {
+    pub(super) fn teams_window_mode(&self, account_id: &AccountId) -> TeamsWindow {
         self.teams_window
             .get(account_id)
             .copied()
@@ -908,7 +908,7 @@ impl HubController {
         )
     }
 
-    fn remember_window(&mut self, account_id: &AccountId, window: TeamsWindow) {
+    pub(super) fn remember_window(&mut self, account_id: &AccountId, window: TeamsWindow) {
         if steady_window(window) == SteadyTeamsWindow::Windowless
             && matches!(window, TeamsWindow::Steady(_))
         {
@@ -981,6 +981,14 @@ impl HubController {
             TeamsWindow::Meeting(_) => TeamsWindow::Meeting(SteadyTeamsWindow::SignIn),
             TeamsWindow::Steady(_) => TeamsWindow::Steady(SteadyTeamsWindow::SignIn),
         };
+        // The start control opened this window; only a missing Teams tab needs a new Chromium.
+        if matches!(current, TeamsWindow::Steady(_))
+            && self.keeps_teams_window(account_id)
+            && !self.teams_browser_hold.contains(account_id)
+        {
+            self.remember_window(account_id, next);
+            return;
+        }
         if self
             .begin_teams_restart(account_id, TeamsLaunchMode::Visible, None)
             .is_ok()
@@ -1134,24 +1142,6 @@ impl HubController {
         self.call
             .session_use
             .insert(account_id.clone(), SessionUse::Down);
-    }
-
-    /// Settings opens the window on a connected Session and keeps it across a connected probe.
-    pub(crate) fn open_teams_window_from_settings(&mut self, account_id: &AccountId) {
-        if self
-            .begin_teams_restart(account_id, TeamsLaunchMode::Visible, None)
-            .is_ok()
-        {
-            self.remember_window(account_id, TeamsWindow::Steady(SteadyTeamsWindow::Settings));
-        }
-    }
-
-    /// Chats and Calls open the window only when that start control is shown.
-    pub(crate) fn open_teams_window_from_chats_or_calls(&mut self, account_id: &AccountId) {
-        if !self.chats_and_calls_offer_start_control(account_id) {
-            return;
-        }
-        let _ = self.begin_teams_restart(account_id, TeamsLaunchMode::Visible, None);
     }
 
     pub(crate) fn chats_and_calls_offer_start_control(&self, account_id: &AccountId) -> bool {
