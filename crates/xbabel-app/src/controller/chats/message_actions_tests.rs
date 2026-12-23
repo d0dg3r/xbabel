@@ -401,3 +401,21 @@ fn the_stream_draws_the_actions_and_both_send_paths_use_the_composer_mode() {
         assert!(bars.contains(call), "{call}");
     }
 }
+
+#[test]
+fn a_sent_line_the_provider_has_not_confirmed_offers_nothing() {
+    for provider in [ProviderKind::TeamsOrg, ProviderKind::Slack] {
+        let (mut hub, _) = hub_on(provider, vec![theirs("1000", "hi")]);
+        hub.send_conversation_text(ADA, "pong").expect("send");
+        let local = hub.open_thread().expect("open").lines.last().expect("line");
+        let local = local.id.clone();
+        assert_eq!(hub.pending_mark(&local), Some(PendingMark::Sending));
+        assert!(hub.open_message_actions(&local).is_empty());
+
+        // Delivered, but the **Provider** named no id: the line still carries the local one.
+        hub.poll_chat_actions();
+        assert_eq!(hub.pending_mark(&local), None);
+        assert!(hub.open_thread().expect("open").lines.iter().any(|l| l.id == local));
+        assert!(hub.open_message_actions(&local).is_empty());
+    }
+}

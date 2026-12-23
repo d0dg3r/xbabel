@@ -995,6 +995,7 @@ impl ChatProvider for SlackHttpChatProvider {
     fn message_action_support(&self) -> MessageActionSupport {
         MessageActionSupport {
             edit: true,
+            delete: true,
             react: true,
             ..MessageActionSupport::default()
         }
@@ -1007,6 +1008,14 @@ impl ChatProvider for SlackHttpChatProvider {
         text: &str,
     ) -> Result<(), ProviderError> {
         self.post_update(conversation_id, message_id, text)
+    }
+
+    fn soft_delete_message(
+        &mut self,
+        conversation_id: &str,
+        message_id: &str,
+    ) -> Result<(), ProviderError> {
+        self.post_delete(conversation_id, message_id)
     }
 
     fn add_reaction(

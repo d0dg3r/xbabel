@@ -143,3 +143,15 @@ fn blocks_that_are_not_typed_words_lock_the_edit() {
     let typed = r#""text":"hi","blocks":[{"type":"rich_text","elements":[]}]"#;
     assert!(!locked(typed));
 }
+
+#[test]
+fn a_delete_sends_chat_delete_with_channel_and_ts() {
+    let (base, requests) = serve(|_| r#"{"ok":true}"#.into());
+    provider(base)
+        .soft_delete_message("D1", "1700000000.000100")
+        .expect("delete");
+    assert_eq!(
+        form_of(&requests, "chat.delete"),
+        fields(&[("channel", "D1"), ("ts", "1700000000.000100")])
+    );
+}

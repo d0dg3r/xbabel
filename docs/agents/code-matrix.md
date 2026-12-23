@@ -113,6 +113,8 @@ Ein UI-Change, der eine Element-Id oder den Baum ändert, ist kein reiner Schnit
 | Teams Personal Call, Session, Presence | `personal_call.rs`, `session.rs`, `org_presence.rs`, `org_realtime.rs` | — |
 | Org-Call-Tests, Paging-Tests, Personal-List-Tests | `xbabel-teams/tests/org_call.rs`, `org_conversation_paging.rs`, `personal_list_and_gate.rs` | der nächste Test in eine neue Datei mit dem engeren Verhalten, nicht ans Ende |
 | Lokales Whisper für **Transcript**s (ADR-0036): Modelle, Modellregal, Download, Rechner, Sprachlauf | [`xbabel-transcribe/src/lib.rs`](../../crates/xbabel-transcribe/src/lib.rs) | `model.rs`, `shelf.rs`, `download.rs`, `computer.rs`, `transcriber.rs` (Trait), `whisper.rs` (whisper.cpp). Den Mitschnitt im Engine stellt `xbabel-teams` `transcript_tap.rs` |
+| Slack: eigene Nachricht ändern und löschen (`chat.update`, `chat.delete`), ausgehenden Text maskieren | [`xbabel-slack/src/edit.rs`](../../crates/xbabel-slack/src/edit.rs) | Tests in `xbabel-slack/tests/edit.rs`; am **Hub** in `controller/tests/slack_actions.rs` |
+| Slack: Reaktionen setzen und lesen (`reactions.add`, Zählung, Emoji-Namen) | [`xbabel-slack/src/reactions.rs`](../../crates/xbabel-slack/src/reactions.rs) | Tests in `xbabel-slack/tests/reactions.rs`; am **Hub** in `controller/tests/slack_actions.rs` |
 | Kalender, Mail, Slack, Matrix, Talk, SIP, Babelfish | je `src/` der Crate | eine Crate, ein Provider. Eine Datei über 900 Zeilen vor dem Anhängen messen |
 
 `vendor/teams-engine`, `imap-proto` und `libwebrtc` stehen nicht in dieser Matrix. Änderungen dort folgen dem Vendor-Schnitt, nicht diesem Geschwister-Namen.

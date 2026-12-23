@@ -176,6 +176,29 @@ impl HubController {
         lines
     }
 
+    /// The **Provider** removed `message_id` for good: no held copy of its line stays, also
+    /// when the load after it fails.
+    pub(super) fn drop_held_line(
+        &mut self,
+        account_id: &AccountId,
+        conversation_id: &str,
+        message_id: &str,
+    ) {
+        let kept = |line: &ChatLine| line.id != message_id;
+        let key = (account_id.clone(), conversation_id.to_string());
+        if let Some(lines) = self.open_history.loaded.get_mut(&key) {
+            lines.retain(kept);
+        }
+        if let Some(lines) = self.live_conversation_lines.get_mut(conversation_id) {
+            lines.retain(kept);
+        }
+        if self.is_open_on(account_id, conversation_id)
+            && let Some(thread) = self.open_thread.as_mut()
+        {
+            thread.lines.retain(kept);
+        }
+    }
+
     /// Every tick: take each finished load of latest messages. `true` when the open
     /// **Conversation** or the in-call chat changed.
     pub fn poll_open_history(&mut self) -> bool {

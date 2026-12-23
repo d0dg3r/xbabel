@@ -402,7 +402,9 @@ impl HubController {
                     MessageChange::Edited(text) => {
                         self.finish_edit(&target_id, &message_id, &text, true);
                     }
-                    MessageChange::Deleted => self.note_deleted(&target_id, &message_id),
+                    MessageChange::Deleted => {
+                        self.note_deleted(&account_id, &target_id, &message_id);
+                    }
                     MessageChange::Restored => self.note_restored(&target_id, &message_id),
                     MessageChange::Reacted => {}
                 }

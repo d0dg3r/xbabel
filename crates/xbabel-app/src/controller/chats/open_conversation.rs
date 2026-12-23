@@ -379,6 +379,7 @@ impl HubController {
 
     /// Show the active icon's remembered row while it is in the active **Context**.
     pub(in super::super) fn publish_active_icon_open(&mut self) {
+        self.drop_stale_delete_question();
         let Some(section) = Self::list_icon(self.section) else {
             return;
         };
@@ -401,6 +402,7 @@ impl HubController {
     }
 
     pub(in super::super) fn remember_open_row_slot(&mut self) {
+        self.drop_stale_delete_question();
         let Some(open) = self.open_thread.clone() else {
             return;
         };
@@ -416,6 +418,7 @@ impl HubController {
     }
 
     pub fn close_thread(&mut self) {
+        self.drop_delete_question();
         self.open_thread = None;
     }
 

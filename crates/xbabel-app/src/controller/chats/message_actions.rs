@@ -70,6 +70,8 @@ pub(crate) struct MessageActionsState {
     /// The text of the edit that just saved, for the composer to clear.
     saved: Option<String>,
     deleted: Option<(String, String)>,
+    /// The delete that waits for its second click: **Conversation** and message.
+    asking_delete: Option<(String, String)>,
 }
 
 /// A bar above the composer or the stream: its line and its button.
@@ -110,9 +112,13 @@ impl HubController {
         let Ok(account_id) = self.open_target_account_id(target_id) else {
             return MessageActionSupport::default();
         };
+        self.message_action_support_of(&account_id)
+    }
+
+    fn message_action_support_of(&self, account_id: &AccountId) -> MessageActionSupport {
         self.chat_providers
             .iter()
-            .find(|provider| provider.account_id() == &account_id)
+            .find(|provider| provider.account_id() == account_id)
             .map(|provider| provider.message_action_support())
             .unwrap_or_default()
     }
@@ -128,6 +134,7 @@ impl HubController {
         };
         let pick = (conversation_id, message_id.to_owned());
         let state = &mut self.message_actions;
+        state.asking_delete = None;
         state.selected = if state.selected.as_ref() == Some(&pick) {
             None
         } else {
@@ -142,6 +149,34 @@ impl HubController {
             .then_some(message_id.as_str())
     }
 
+    /// Whether `message_id` of `conversation_id` waits for the second «Löschen».
+    fn asks_before_deleting(&self, conversation_id: &str, message_id: &str) -> bool {
+        self.message_actions
+            .asking_delete
+            .as_ref()
+            .is_some_and(|(c, m)| c == conversation_id && m == message_id)
+    }
+
+    /// Drop the delete question.
+    pub(in crate::controller) fn drop_delete_question(&mut self) {
+        self.message_actions.asking_delete = None;
+    }
+
+    /// Drop the delete question once its message is not on the open stream any more: the
+    /// **Conversation** was left, or a refresh took the line or gave it another id.
+    pub(in crate::controller) fn drop_stale_delete_question(&mut self) {
+        let Some((conversation_id, message_id)) = &self.message_actions.asking_delete else {
+            return;
+        };
+        let shown = self.open_thread.as_ref().is_some_and(|open| {
+            &open.conversation_id == conversation_id
+                && open.lines.iter().any(|line| &line.id == message_id)
+        });
+        if !shown {
+            self.drop_delete_question();
+        }
+    }
+
     /// The actions on one message of the open stream, in the **InterfaceLanguage**.
     pub fn open_message_actions(&self, message_id: &str) -> Vec<MessageAction> {
         let Some(conversation_id) = self.open_conversation_id() else {
@@ -150,7 +185,8 @@ impl HubController {
         let Some(line) = self.open_line(message_id) else {
             return Vec::new();
         };
-        if line.deleted {
+        // Every action names the message to the service, which does not know a local id.
+        if line.deleted || pending_messages::has_local_line_id(message_id) {
             return Vec::new();
         }
         let support = self.open_message_action_support(&conversation_id);
@@ -178,11 +214,16 @@ impl HubController {
             "Edit",
             "Bearbeiten",
         );
+        let asking = self.asks_before_deleting(&conversation_id, message_id);
         offer(
             support.delete && line.from_self,
             MessageActionKind::Delete,
-            "Delete",
-            "Löschen",
+            if asking { "Really delete?" } else { "Delete" },
+            if asking {
+                "Wirklich löschen?"
+            } else {
+                "Löschen"
+            },
         );
         for (key, glyph) in OFFERED_REACTIONS {
             offer(support.react, MessageActionKind::React(key), glyph, glyph);
@@ -209,6 +250,8 @@ impl HubController {
         {
             return Ok(None);
         }
+        // Every action answers an open delete question: only the second «Löschen» confirms.
+        let asked = self.message_actions.asking_delete.take();
         match kind {
             MessageActionKind::Reply => {
                 let author = if line.from_self {
@@ -234,6 +277,14 @@ impl HubController {
                 Ok(Some(line.body))
             }
             MessageActionKind::Delete => {
+                let pick = (conversation_id.clone(), message_id.to_owned());
+                let restores = self
+                    .open_message_action_support(&conversation_id)
+                    .undo_delete;
+                if !restores && asked.as_ref() != Some(&pick) {
+                    self.message_actions.asking_delete = Some(pick);
+                    return Ok(None);
+                }
                 self.soft_delete_open_message(&conversation_id, message_id)?;
                 self.message_actions.selected = None;
                 Ok(None)
@@ -450,8 +501,18 @@ impl HubController {
         self.undo_delete_open_message(&conversation_id, &message_id)
     }
 
-    /// A delete went through: offer to take it back.
-    pub(super) fn note_deleted(&mut self, conversation_id: &str, message_id: &str) {
+    /// A delete went through. Where the **Provider** can take it back, offer that; where it
+    /// cannot, the message is gone and its line leaves at once.
+    pub(super) fn note_deleted(
+        &mut self,
+        account_id: &AccountId,
+        conversation_id: &str,
+        message_id: &str,
+    ) {
+        if !self.message_action_support_of(account_id).undo_delete {
+            self.drop_held_line(account_id, conversation_id, message_id);
+            return;
+        }
         self.message_actions.deleted = Some((conversation_id.to_string(), message_id.to_string()));
     }
 

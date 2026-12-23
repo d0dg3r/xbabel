@@ -4,6 +4,15 @@
 use super::*;
 use xbabel_core::{ChatAction, ChatActionOutcome, ChatActionTicket, FinishedChatAction};
 
+/// The start of a line id the **Hub** gave itself; no service knows such an id.
+const LOCAL_LINE_PREFIX: &str = "local-";
+
+/// Whether the line still carries the **Hub**'s own id: a **PendingMessage**, or a sent line
+/// whose id the **Provider** has not named yet.
+pub(super) fn has_local_line_id(line_id: &str) -> bool {
+    line_id.starts_with(LOCAL_LINE_PREFIX)
+}
+
 /// The mark a **PendingMessage** carries in the open **Conversation**.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum PendingMark {
@@ -44,7 +53,7 @@ impl HubController {
     /// A local line id that never repeats in the run (audit A29).
     pub(super) fn next_local_line_id(&mut self) -> String {
         self.pending_sends.last_local += 1;
-        format!("local-{}", self.pending_sends.last_local)
+        format!("{LOCAL_LINE_PREFIX}{}", self.pending_sends.last_local)
     }
 
     /// The mark of the line `line_id`, while it is a **PendingMessage**.

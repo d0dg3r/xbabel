@@ -1,4 +1,5 @@
-//! Text the **Hub** writes to Slack: how it is escaped, and `chat.update` for an own message.
+//! Text the **Hub** writes to Slack: how it is escaped, and `chat.update` / `chat.delete`
+//! for an own message.
 
 use super::{SlackHttpChatProvider, SlackOk};
 use xbabel_core::{ProviderError, split_message_fenced_blocks};
@@ -66,6 +67,24 @@ impl SlackHttpChatProvider {
         if !updated.ok {
             return Err(ProviderError::new(
                 updated.error.unwrap_or_else(|| "chat.update failed".into()),
+            ));
+        }
+        Ok(())
+    }
+
+    /// `chat.delete` for good: Slack has no way to bring the message back.
+    pub(super) fn post_delete(
+        &self,
+        conversation_id: &str,
+        message_id: &str,
+    ) -> Result<(), ProviderError> {
+        let deleted: SlackOk = self.post_form(
+            "chat.delete",
+            &[("channel", conversation_id), ("ts", message_id)],
+        )?;
+        if !deleted.ok {
+            return Err(ProviderError::new(
+                deleted.error.unwrap_or_else(|| "chat.delete failed".into()),
             ));
         }
         Ok(())

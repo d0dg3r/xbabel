@@ -23,7 +23,11 @@ struct Slack {
     updated: bool,
     /// The error `chat.update` answers instead of storing the text.
     update_refusal: Option<&'static str>,
-    /// The form bodies of `chat.update` and `chat.postMessage`, as sent.
+    /// The error `chat.delete` answers instead of removing the own message.
+    delete_refusal: Option<&'static str>,
+    /// `conversations.history` fails once `chat.delete` went through.
+    history_refused_after_delete: bool,
+    /// The form bodies of `chat.update`, `chat.delete` and `chat.postMessage`, as sent.
     written: Vec<String>,
 }
 
@@ -59,6 +63,8 @@ fn mock_slack(
                     reaction_answer.to_string()
                 } else if path.contains("/chat.update") {
                     update(&mut seen.lock().expect("slack"), &request)
+                } else if path.contains("/chat.delete") {
+                    delete(&mut seen.lock().expect("slack"), &request)
                 } else if path.contains("/chat.postMessage") {
                     let mut slack = seen.lock().expect("slack");
                     slack.written.push(form_body(&request));
@@ -109,7 +115,19 @@ fn update(slack: &mut Slack, request: &str) -> String {
     r#"{"ok":true}"#.to_string()
 }
 
+fn delete(slack: &mut Slack, request: &str) -> String {
+    slack.written.push(form_body(request));
+    if let Some(error) = slack.delete_refusal {
+        return format!(r#"{{"ok":false,"error":"{error}"}}"#);
+    }
+    slack.own = None;
+    r#"{"ok":true}"#.to_string()
+}
+
 fn history(slack: &Slack) -> String {
+    if slack.history_refused_after_delete && slack.own.is_none() {
+        return r#"{"ok":false,"error":"ratelimited"}"#.to_string();
+    }
     let reactions = if slack.reacted {
         r#","reactions":[{"name":"+1","users":["USELF"],"count":1}]"#.to_string()
     } else if !slack.seeded.is_empty() {
@@ -135,7 +153,7 @@ fn payload(path: &str) -> &'static str {
     if path.contains("/auth.test") {
         r#"{"ok":true,"team":"Example","team_id":"T1","user_id":"USELF"}"#
     } else if path.contains("/users.conversations") {
-        r#"{"ok":true,"channels":[{"id":"D1","name":"ada","is_im":true,"is_mpim":false,"is_private":true,"user":"UADA","updated":1700000001000}],"response_metadata":{"next_cursor":""}}"#
+        r#"{"ok":true,"channels":[{"id":"D1","name":"ada","is_im":true,"is_mpim":false,"is_private":true,"user":"UADA","updated":1700000001000},{"id":"D2","name":"bob","is_im":true,"is_mpim":false,"is_private":true,"user":"UBOB","updated":1700000000000}],"response_metadata":{"next_cursor":""}}"#
     } else if path.contains("/users.list") {
         r#"{"ok":true,"members":[{"id":"UADA","profile":{"display_name":"Ada"}}],"response_metadata":{"next_cursor":""}}"#
     } else if path.contains("/conversations.info") {
@@ -318,10 +336,10 @@ const REACTIONS: [MessageActionKind; 3] = [
 ];
 
 #[test]
-fn an_own_slack_message_offers_edit_and_a_message_of_someone_else_does_not() {
+fn an_own_slack_message_offers_edit_and_delete_and_a_message_of_someone_else_neither() {
     let (hub, _) = open_slack_with_own("hello");
 
-    let mut own = vec![MessageActionKind::Edit];
+    let mut own = vec![MessageActionKind::Edit, MessageActionKind::Delete];
     own.extend(REACTIONS);
     assert_eq!(offered(&hub, OWN), own);
     assert_eq!(offered(&hub, MESSAGE), REACTIONS);
@@ -422,4 +440,180 @@ fn a_sent_slack_line_reads_as_typed_while_the_wire_carries_it_escaped() {
         slack.lock().expect("slack").written,
         ["channel=D1&text=%26lt%3B%21channel%26gt%3B+%26amp%3B+you"]
     );
+}
+
+fn delete_label(hub: &HubController, message_id: &str) -> String {
+    hub.open_message_actions(message_id)
+        .into_iter()
+        .find(|action| action.kind == MessageActionKind::Delete)
+        .expect("delete offered")
+        .label
+}
+
+fn click_delete(hub: &mut HubController) {
+    hub.run_open_message_action(OWN, MessageActionKind::Delete)
+        .expect("delete click");
+}
+
+/// Give a started action time to reach the mock.
+fn settle(hub: &mut HubController) {
+    for _ in 0..20 {
+        hub.poll_chat_actions();
+        hub.poll_open_history();
+        std::thread::sleep(Duration::from_millis(10));
+    }
+}
+
+#[test]
+fn the_first_delete_click_on_slack_sends_nothing_and_asks() {
+    for (language, before, asking) in [
+        (InterfaceLanguage::German, "Löschen", "Wirklich löschen?"),
+        (InterfaceLanguage::English, "Delete", "Really delete?"),
+    ] {
+        let (mut hub, slack) = open_slack_with_own("hello");
+        hub.set_interface_language(language).expect("language");
+        hub.select_open_message(OWN);
+        assert_eq!(delete_label(&hub, OWN), before);
+
+        click_delete(&mut hub);
+        settle(&mut hub);
+
+        assert_eq!(delete_label(&hub, OWN), asking);
+        assert_eq!(hub.selected_open_message(), Some(OWN));
+        assert!(slack.lock().expect("slack").written.is_empty());
+    }
+}
+
+fn shown_ids(hub: &HubController) -> Vec<String> {
+    hub.open_thread()
+        .into_iter()
+        .flat_map(|open| &open.lines)
+        .map(|line| line.id.clone())
+        .collect()
+}
+
+#[test]
+fn the_second_delete_click_deletes_on_slack_and_the_line_leaves_without_undo() {
+    let (mut hub, slack) = open_slack_with_own("hello");
+    hub.select_open_message(OWN);
+
+    click_delete(&mut hub);
+    click_delete(&mut hub);
+
+    tick_until(&mut hub, "delete", |hub| shown_ids(hub) == [MESSAGE]);
+    assert_eq!(
+        slack.lock().expect("slack").written,
+        ["channel=D1&ts=1700000003.000100"]
+    );
+    assert_eq!(hub.open_undo_delete_bar(), None);
+}
+
+#[test]
+fn a_deleted_slack_line_leaves_the_stream_even_when_the_refresh_fails() {
+    let (mut hub, slack) = open_slack_with_own("hello");
+    slack.lock().expect("slack").history_refused_after_delete = true;
+
+    click_delete(&mut hub);
+    click_delete(&mut hub);
+
+    tick_until(&mut hub, "delete", |hub| shown_ids(hub) == [MESSAGE]);
+    hub.open_conversation("D1").expect("reopen");
+    assert_eq!(shown_ids(&hub), [MESSAGE]);
+}
+
+#[test]
+fn a_failed_slack_delete_keeps_the_line_and_shows_the_error() {
+    let (mut hub, slack) = open_slack_with_own("hello");
+    slack.lock().expect("slack").delete_refusal = Some("cant_delete_message");
+
+    click_delete(&mut hub);
+    click_delete(&mut hub);
+    tick_until(&mut hub, "refusal", |hub| hub.chat_error().is_some());
+
+    let error = hub.chat_error().expect("error");
+    assert!(error.contains("cant_delete_message"), "{error}");
+    assert_eq!(own_line(&hub), ("hello".to_string(), false));
+    assert_eq!(hub.open_undo_delete_bar(), None);
+}
+
+/// The own message asks «Wirklich löschen?» after a first click.
+fn ask_to_delete() -> (HubController, Arc<Mutex<Slack>>) {
+    let (mut hub, slack) = open_slack_with_own("hello");
+    hub.select_open_message(OWN);
+    click_delete(&mut hub);
+    assert_eq!(delete_label(&hub, OWN), "Wirklich löschen?");
+    (hub, slack)
+}
+
+/// The question is gone, and one more «Löschen» only asks again.
+fn assert_question_reset(hub: &mut HubController, slack: &Mutex<Slack>) {
+    assert_eq!(delete_label(hub, OWN), "Löschen");
+    click_delete(hub);
+    settle(hub);
+    assert!(slack.lock().expect("slack").written.is_empty());
+}
+
+#[test]
+fn selecting_another_slack_message_resets_the_delete_question() {
+    let (mut hub, slack) = ask_to_delete();
+
+    hub.select_open_message(MESSAGE);
+    hub.select_open_message(OWN);
+
+    assert_question_reset(&mut hub, &slack);
+}
+
+#[test]
+fn clearing_the_selection_resets_the_delete_question() {
+    let (mut hub, slack) = ask_to_delete();
+
+    hub.select_open_message(OWN);
+    assert_eq!(hub.selected_open_message(), None);
+    hub.select_open_message(OWN);
+
+    assert_question_reset(&mut hub, &slack);
+}
+
+#[test]
+fn leaving_the_conversation_resets_the_delete_question() {
+    let (mut hub, slack) = ask_to_delete();
+
+    hub.open_conversation("D2").expect("other");
+    hub.open_conversation("D1").expect("back");
+    tick_until(&mut hub, "history", |hub| shown_ids(hub).len() == 2);
+
+    assert_question_reset(&mut hub, &slack);
+}
+
+#[test]
+fn leaving_the_chats_section_resets_the_delete_question() {
+    let (mut hub, slack) = ask_to_delete();
+
+    hub.set_section(HubSection::Calendar);
+    hub.set_section(HubSection::Chats);
+
+    assert_question_reset(&mut hub, &slack);
+}
+
+#[test]
+fn starting_an_edit_resets_the_delete_question() {
+    let (mut hub, slack) = ask_to_delete();
+
+    start_edit(&mut hub);
+    hub.cancel_composer_mode();
+
+    assert_question_reset(&mut hub, &slack);
+}
+
+#[test]
+fn a_refresh_without_the_message_resets_the_delete_question() {
+    let (mut hub, slack) = ask_to_delete();
+
+    // Gone on Slack, then listed again: the refreshes of the open stream bring both.
+    slack.lock().expect("slack").own = None;
+    tick_until(&mut hub, "gone", |hub| shown_ids(hub) == [MESSAGE]);
+    slack.lock().expect("slack").own = Some("hello".to_string());
+    tick_until(&mut hub, "back", |hub| shown_ids(hub).len() == 2);
+
+    assert_eq!(delete_label(&hub, OWN), "Löschen");
 }

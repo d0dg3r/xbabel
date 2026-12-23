@@ -8,7 +8,7 @@ Brings part of [chat-actions-in-the-hub](../chat-actions-in-the-hub/spec.md) to 
 
 - [01: Show and set reactions](issues/01-reactions.md) (`done`)
 - [02: Edit an own message](issues/02-edit.md) (`done`)
-- [03: Delete an own message after a question](issues/03-delete-with-question.md) (`ready-for-agent`)
+- [03: Delete an own message after a question](issues/03-delete-with-question.md) (`done`)
 - [04: Owner live check](issues/04-owner-live-check.md) (`ready-for-human`)
 
 All tickets wait for PR #87 ([network-off-the-chat-mutations](https://github.com/d0dg3r/xbabel/pull/87)) merged into `main`.
