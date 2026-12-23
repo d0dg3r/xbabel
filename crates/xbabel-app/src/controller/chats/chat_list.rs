@@ -87,8 +87,11 @@ impl HubController {
         let len = rows.len();
         let account = self.selected_conversation_account.as_ref();
         let current = self.selected_conversation_id().and_then(|current| {
-            rows.iter()
-                .position(|(row, id)| id == current && account.is_none_or(|a| a == row))
+            let at = |on: &dyn Fn(&AccountId) -> bool| {
+                rows.iter().position(|(row, id)| id == current && on(row))
+            };
+            // A row that did not open leaves the Account of the open one selected.
+            at(&|row| account.is_none_or(|account| account == row)).or_else(|| at(&|_| true))
         });
         let next_idx = match current {
             Some(idx) => {

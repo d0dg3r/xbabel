@@ -25,6 +25,7 @@ The engine part of the wave is merged (PR #94, [ledger](../../../vendor/teams-en
 - [17: Line breaks survive sending to Teams](issues/17-line-breaks-in-sent-teams-messages.md) (`done`)
 - [18: A Conversation opens at the newest message](issues/18-conversation-opens-at-the-newest-message.md) (`done`)
 - [19: Loaded older messages survive a reload](issues/19-loaded-older-messages-survive-a-reload.md) (`ready-for-agent`)
+- [20: The open row carries its Account](issues/20-the-open-row-carries-its-account.md) (`ready-for-agent`)
 
 ## Problem Statement
 
@@ -40,7 +41,7 @@ Reading our code also showed two defects of our own that weigh as much: a Teams 
 
 ## Solution
 
-Port what applies, as thirteen small slices of our own code plus one dependency update. Repair the defects of our own found on the way in the same cut (17, 18, 19). Record a verdict with a reason for every commit, so that the next wave does not judge them again. Put the questions that need a new surface to the owner instead of building them on the side.
+Port what applies, as thirteen small slices of our own code plus one dependency update. Repair the defects of our own found on the way in the same cut (17, 18, 19, 20). Record a verdict with a reason for every commit, so that the next wave does not judge them again. Put the questions that need a new surface to the owner instead of building them on the side.
 
 ## User Stories
 

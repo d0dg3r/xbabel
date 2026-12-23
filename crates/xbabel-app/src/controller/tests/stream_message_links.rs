@@ -345,3 +345,25 @@ fn a_linked_message_that_is_there_clears_the_word_about_one_that_was_not() {
     click(&mut hub, &link(DIRECT, "20"));
     assert_eq!(hub.shown_status_error(), None);
 }
+
+#[test]
+fn a_key_steps_past_a_channel_whose_account_cannot_open_it() {
+    let mut hub = hub();
+    let channel = |id: &str, account: &str| ChannelSummary {
+        id: id.into(),
+        account_id: AccountId(account.into()),
+        title: id.into(),
+        ..hub.cached_channels[0].clone()
+    };
+    let rows = vec![
+        channel("c1", "teams-org"),
+        channel("c2", "signed-out"),
+        channel("c3", "teams-org"),
+    ];
+    hub.cached_channels = rows;
+    hub.set_section(HubSection::Channels);
+    for _ in 0..3 {
+        assert!(hub.step_chat_selection_by_key("j", false));
+    }
+    assert_eq!(open_id(&hub), Some("c3"));
+}
