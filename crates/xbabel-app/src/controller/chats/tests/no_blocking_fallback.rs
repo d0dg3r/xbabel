@@ -199,7 +199,10 @@ fn an_edit_the_provider_does_not_start_sets_the_unsupported_notice_without_a_blo
     let _ = hub.edit_open_message(ADA, "m-1", "hello");
 
     assert_eq!(
-        (hub.chat_error(), blocking.borrow().clone()),
+        (
+            hub.shown_status_error().as_deref(),
+            blocking.borrow().clone()
+        ),
         (Some("nicht unterstützt: edit_message"), Vec::new())
     );
 }
