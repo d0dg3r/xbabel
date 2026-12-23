@@ -25,17 +25,9 @@ impl HubController {
             .filter(|body| xbabel_core::LatestContent::of_latest_line(body).is_none())
             .collect::<Vec<_>>()
             .join("\n");
-        let (context_id, account_id) = if let Some(chat) = self
-            .cached_conversations
-            .iter()
-            .find(|c| c.id == conversation_id)
-        {
+        let (context_id, account_id) = if let Some(chat) = self.conversation_for(&conversation_id) {
             (chat.context, chat.account_id.clone())
-        } else if let Some(channel) = self
-            .cached_channels
-            .iter()
-            .find(|channel| channel.id == conversation_id)
-        {
+        } else if let Some(channel) = self.channel_for(&conversation_id) {
             (
                 self.context_of_account(&channel.account_id),
                 channel.account_id.clone(),

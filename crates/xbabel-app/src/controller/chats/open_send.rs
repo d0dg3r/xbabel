@@ -13,13 +13,14 @@ impl HubController {
     }
 
     /// Open a **Channel** posts/replies page in the Hub (beside Conversations).
+    #[cfg(test)]
     pub fn open_channel(&mut self, channel_id: &str) -> Result<(), ProviderError> {
         let channel = self.channel_for(channel_id).cloned();
         self.open_found_channel(channel)
     }
 
     /// The cached **Channel** `channel_id`, from the selected **Account** when ids repeat.
-    pub(super) fn channel_for(&self, channel_id: &str) -> Option<&ChannelSummary> {
+    pub(in crate::controller) fn channel_for(&self, channel_id: &str) -> Option<&ChannelSummary> {
         let account = self.selected_conversation_account.as_ref();
         let listed = || {
             self.cached_channels

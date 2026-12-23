@@ -243,3 +243,105 @@ fn an_opened_channel_shows_its_newest_message() {
     );
     assert!(stream.shows(59));
 }
+
+/// Both **Account**s list the **Channel**; `teams-personal` has it open after a link.
+fn hub_with_the_channel_of_the_second_account() -> HubController {
+    let mut hub = hub_on("teams-personal", SessionHealth::Connected);
+    click(&mut hub, &link(CHANNEL, "7"));
+    hub.settle_open_history();
+    hub
+}
+
+fn acts_on(hub: &HubController) -> [String; 3] {
+    let shown = hub.open_composer_identity().expect("identity");
+    [
+        shown.account_provider,
+        hub.account_on_open_icon(CHANNEL).expect("send").0,
+        hub.open_target_account_id(CHANNEL).expect("reply").0,
+    ]
+}
+
+const SECOND: [&str; 3] = [
+    "Privat · Teams Personal",
+    "teams-personal",
+    "teams-personal",
+];
+
+#[test]
+fn a_reply_goes_out_on_the_account_the_composer_names() {
+    let hub = hub_with_the_channel_of_the_second_account();
+    assert_eq!(acts_on(&hub), SECOND);
+}
+
+#[test]
+fn a_channel_keeps_its_account_when_the_user_comes_back_by_the_rail() {
+    let mut hub = hub_with_the_channel_of_the_second_account();
+    hub.set_section(HubSection::Chats);
+    hub.open_account_conversation(&AccountId("teams-org".into()), DIRECT)
+        .expect("open");
+    hub.settle_open_history();
+    hub.set_section(HubSection::Channels);
+    assert_eq!(open_id(&hub), Some(CHANNEL));
+    assert_eq!(acts_on(&hub), SECOND);
+}
+
+#[test]
+fn a_conversation_keeps_its_account_when_the_user_comes_back_by_the_rail() {
+    let mut hub = hub_on("teams-personal", SessionHealth::Connected);
+    hub.set_section(HubSection::Groups);
+    hub.open_account_conversation(&AccountId("teams-org".into()), GROUP)
+        .expect("open");
+    hub.set_section(HubSection::Chats);
+    assert_eq!(open_id(&hub), Some(DIRECT));
+    assert_eq!(
+        hub.open_target_account_id(DIRECT).expect("account").0,
+        "teams-personal"
+    );
+}
+
+#[test]
+fn a_channel_of_the_second_account_takes_a_message_when_the_context_hides_the_first() {
+    let mut hub = hub_with_the_channel_of_the_second_account();
+    hub.set_context_filter(ContextFilter::Personal);
+    assert_eq!(open_id(&hub), Some(CHANNEL));
+    hub.send_open_text(CHANNEL, "hi").expect("send");
+}
+
+#[test]
+fn a_key_steps_through_both_channels_with_the_same_id() {
+    let mut hub = hub();
+    hub.set_section(HubSection::Channels);
+    let mut opened = Vec::new();
+    for _ in 0..2 {
+        assert!(hub.step_chat_selection_by_key("j", false));
+        opened.push(hub.selected_conversation_account.clone().expect("open").0);
+        let marked = hub.channel_list_rows();
+        assert_eq!(marked.iter().filter(|row| row.selected).count(), 1);
+    }
+    opened.sort();
+    assert_eq!(opened, ["teams-org", "teams-personal"]);
+}
+
+#[test]
+fn a_history_that_lands_while_its_row_is_away_drops_the_linked_message() {
+    let mut hub = hub();
+    click(&mut hub, &link(GROUP, "20"));
+    hub.set_section(HubSection::Chats);
+    hub.settle_open_history();
+    hub.set_section(HubSection::Groups);
+    assert_eq!(open_id(&hub), Some(GROUP));
+    // Any later load, as after a reply.
+    hub.retry_open_history();
+    hub.settle_open_history();
+    assert_eq!(hub.linked_message_to_show(), None);
+}
+
+#[test]
+fn a_linked_message_that_is_there_clears_the_word_about_one_that_was_not() {
+    let mut hub = hub();
+    click(&mut hub, &link(DIRECT, "999"));
+    hub.settle_open_history();
+    assert!(hub.shown_status_error().is_some());
+    click(&mut hub, &link(DIRECT, "20"));
+    assert_eq!(hub.shown_status_error(), None);
+}

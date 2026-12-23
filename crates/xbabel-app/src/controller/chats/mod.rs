@@ -362,6 +362,7 @@ pub struct ChatListRow {
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct ChannelListRow {
     pub channel_id: String,
+    pub account_id: AccountId,
     pub title: String,
     pub provider_micro_icon: crate::surface::ProviderMicroIcon,
     /// Time of the latest message; empty when the **Provider** has none.

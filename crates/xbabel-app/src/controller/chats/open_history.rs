@@ -308,6 +308,14 @@ impl HubController {
                     if let Some(thread) = self.open_thread.as_mut() {
                         thread.lines = lines;
                     }
+                } else if self
+                    .open_history
+                    .linked_message
+                    .as_ref()
+                    .is_some_and(|linked| linked.conversation_id == key.1)
+                {
+                    // The user went elsewhere meanwhile: no later load may move the stream.
+                    self.open_history.linked_message = None;
                 }
             }
             Err(err) => {

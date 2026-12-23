@@ -19,7 +19,7 @@ After the tickets:
 - [ ] Smallest window with list and inspector open: the title is readable, and the «…» menu of the header looks right and runs its actions (11).
 - [ ] An external person who never signed in shows no «Offline»; a colleague who closed Teams does (09).
 - [ ] Select in the composer, middle-click in a terminal, and the other way round (12).
-- [ ] Click a link copied with «Link kopieren» in Teams (13).
+- [ ] Click a link copied with «Link kopieren» in Teams, once from Org and once from Personal: the message shows in the **Hub** (13). Note the host of the Personal link; `teams.live.com` opens in the browser today.
 - [ ] Send three lines with one empty line between them to a Teams Org and a Teams Personal **Conversation**: Teams shows them the same way (17).
 - [ ] Open a long **Conversation**: the newest message is in view (18).
 

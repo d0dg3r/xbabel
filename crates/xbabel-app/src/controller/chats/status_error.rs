@@ -96,6 +96,13 @@ impl HubController {
         self.chat_error = Some(LINKED_MESSAGE_NOT_LOADED.to_string());
     }
 
+    /// Another link was clicked: the word about the last one goes.
+    pub(in crate::controller) fn clear_linked_message_not_loaded(&mut self) {
+        if self.chat_error.as_deref() == Some(LINKED_MESSAGE_NOT_LOADED) {
+            self.chat_error = None;
+        }
+    }
+
     /// The one-second tick writes the raw text to the log when it changes; the screen never shows it.
     pub(crate) fn log_status_error_change(&mut self) {
         self.log_account_error_change();

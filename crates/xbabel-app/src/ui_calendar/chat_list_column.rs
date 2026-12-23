@@ -410,6 +410,7 @@ impl XbabelHubView {
                         let text = self.row_card_text();
                         list.children(channel_rows.into_iter().enumerate().map(|(idx, row)| {
                             let channel_id = row.channel_id.clone();
+                            let account_id = row.account_id.clone();
                             let trailing = v_flex()
                                 .flex_none()
                                 .items_end()
@@ -444,7 +445,8 @@ impl XbabelHubView {
                                     active: row.selected,
                                     trailing: Some(trailing.into_any_element()),
                                     on_click: Some(Box::new(move |this, _, _| {
-                                        let _ = this.hub.open_channel(&channel_id);
+                                        let _ =
+                                            this.hub.open_account_channel(&account_id, &channel_id);
                                     })),
                                 },
                                 RowCardMarks {

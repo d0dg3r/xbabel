@@ -63,11 +63,7 @@ impl HubController {
                 self.account_display_name(&chat.account_id),
             );
         }
-        if let Some(channel) = self
-            .cached_channels
-            .iter()
-            .find(|c| c.id == conversation_id)
-        {
+        if let Some(channel) = self.channel_for(conversation_id) {
             return (
                 channel.title.clone(),
                 self.account_display_name(&channel.account_id),
@@ -193,9 +189,7 @@ impl HubController {
             .conversation_for(&thread.conversation_id)
             .map(|c| &c.account_id)
             .or_else(|| {
-                self.cached_channels
-                    .iter()
-                    .find(|c| c.id == thread.conversation_id)
+                self.channel_for(&thread.conversation_id)
                     .map(|c| &c.account_id)
             })
             .or(self.selected_conversation_account.as_ref());
@@ -339,7 +333,7 @@ impl HubController {
         if let Some(chat) = self.conversation_for(id) {
             return (chat.title.clone(), chat.context);
         }
-        if let Some(channel) = self.cached_channels.iter().find(|channel| channel.id == id) {
+        if let Some(channel) = self.channel_for(id) {
             return (
                 channel.title.clone(),
                 self.context_of_account(&channel.account_id),
@@ -350,11 +344,13 @@ impl HubController {
 
     fn note_open_on(&mut self, icon: HubSection, open: &OpenThread) {
         let (title, context) = self.row_title_and_context(&open.conversation_id);
+        let account_id = self.open_target_account_id(&open.conversation_id).ok();
         self.stream.remember_on(
             icon,
             &open.conversation_id,
             &title,
             context,
+            account_id,
             open.lines.clone(),
         );
     }
@@ -372,14 +368,21 @@ impl HubController {
         }
     }
 
-    fn remembered_row_in_context(&self, section: HubSection, id: &str) -> bool {
+    fn remembered_row_in_context(
+        &self,
+        section: HubSection,
+        account_id: Option<&AccountId>,
+        id: &str,
+    ) -> bool {
+        let on_account = |row: &AccountId| account_id.is_none_or(|account| account == row);
         match section {
             HubSection::Channels => self
                 .visible_channels()
                 .iter()
-                .any(|channel| channel.id == id),
+                .any(|channel| channel.id == id && on_account(&channel.account_id)),
             HubSection::Groups => self.visible_conversations().iter().any(|chat| {
                 chat.id == id
+                    && on_account(&chat.account_id)
                     && matches!(
                         chat.kind,
                         ConversationKind::Group | ConversationKind::MeetingChat
@@ -387,6 +390,7 @@ impl HubController {
             }),
             _ => self.visible_conversations().iter().any(|chat| {
                 chat.id == id
+                    && on_account(&chat.account_id)
                     && matches!(chat.kind, ConversationKind::Direct | ConversationKind::Bot)
             }),
         }
@@ -399,12 +403,16 @@ impl HubController {
             return;
         };
         if let Some((id, lines)) = self.stream.remembered_on(section) {
-            self.open_thread = self
-                .remembered_row_in_context(section, &id)
-                .then_some(OpenThread {
-                    conversation_id: id,
-                    lines,
-                });
+            let account_id = self.stream.remembered_account(section).cloned();
+            let shown = self.remembered_row_in_context(section, account_id.as_ref(), &id);
+            // The row comes back on its own Account: ids can repeat across Accounts.
+            if shown && account_id.is_some() {
+                self.selected_conversation_account = account_id;
+            }
+            self.open_thread = shown.then_some(OpenThread {
+                conversation_id: id,
+                lines,
+            });
             return;
         }
         let foreign = self.open_thread.as_ref().is_some_and(|open| {
@@ -474,10 +482,7 @@ impl HubController {
                     live_presence,
                 )
             } else {
-                let channel = self
-                    .cached_channels
-                    .iter()
-                    .find(|c| c.id == open.conversation_id)?;
+                let channel = self.channel_for(&open.conversation_id)?;
                 (
                     channel.account_id.clone(),
                     channel.title.clone(),

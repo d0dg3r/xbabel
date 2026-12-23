@@ -27,4 +27,6 @@
 - When the load fails, the target waits for «Retry». The next opening from anywhere drops it.
 - A deleted message counts as not in the loaded history, because the stream does not paint it.
 - The **Hub** loads no older pages to find the message. It says that the message is not there.
-- **Channel** ids can repeat across **Account**s. Opening, the reply identity and sending now take the **Account** the **Channel** was opened on; before, they took the first one in the cache.
+- Ids can repeat across **Account**s. The row, the reply identity, sending, replying and every other action now take the **Account** the row was opened on, also after coming back by the rail; the list and `J`/`K` open the row of the **Account** they show (found in review).
+- If the history lands while another row is open, the target is dropped, so no later load moves the stream.
+- Not checked: whether Teams Personal copies message links on `teams.live.com`. Such a link opens in the browser (ticket 15).

@@ -357,18 +357,14 @@ impl HubController {
         lines
     }
 
-    pub(super) fn open_target_account_id(
+    pub(in crate::controller) fn open_target_account_id(
         &self,
         target_id: &str,
     ) -> Result<AccountId, ProviderError> {
         if let Some(chat) = self.conversation_for(target_id) {
             return Ok(chat.account_id.clone());
         }
-        if let Some(channel) = self
-            .cached_channels
-            .iter()
-            .find(|channel| channel.id == target_id)
-        {
+        if let Some(channel) = self.channel_for(target_id) {
             return Ok(channel.account_id.clone());
         }
         Err(ProviderError::new(self.settings_conversation_missing()))

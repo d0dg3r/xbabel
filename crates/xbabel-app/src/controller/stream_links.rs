@@ -51,6 +51,7 @@ impl HubController {
             }
             self.set_section(section);
         }
+        self.clear_linked_message_not_loaded();
         self.open_history.linked_message = Some(link);
         true
     }

@@ -63,32 +63,34 @@ impl HubController {
         } else {
             return false;
         };
-        let ids: Vec<String> = match self.section {
+        let rows: Vec<(AccountId, String)> = match self.section {
             HubSection::Chats => self
                 .chat_list_rows()
                 .into_iter()
-                .map(|row| row.conversation_id)
+                .map(|row| (row.account_id, row.conversation_id))
                 .collect(),
             HubSection::Groups => self
                 .group_list_rows()
                 .into_iter()
-                .map(|row| row.conversation_id)
+                .map(|row| (row.account_id, row.conversation_id))
                 .collect(),
             HubSection::Channels => self
                 .channel_list_rows()
                 .into_iter()
-                .map(|row| row.channel_id)
+                .map(|row| (row.account_id, row.channel_id))
                 .collect(),
             _ => return false,
         };
-        if ids.is_empty() {
+        if rows.is_empty() {
             return false;
         }
-        let len = ids.len();
-        let next_idx = match self
-            .selected_conversation_id()
-            .and_then(|current| ids.iter().position(|id| id == current))
-        {
+        let len = rows.len();
+        let account = self.selected_conversation_account.as_ref();
+        let current = self.selected_conversation_id().and_then(|current| {
+            rows.iter()
+                .position(|(row, id)| id == current && account.is_none_or(|a| a == row))
+        });
+        let next_idx = match current {
             Some(idx) => {
                 if delta > 0 {
                     (idx + 1) % len
@@ -104,13 +106,13 @@ impl HubController {
                 }
             }
         };
-        let next_id = ids[next_idx].clone();
+        let (account_id, next_id) = rows[next_idx].clone();
         self.selected_conversation_id = Some(next_id.clone());
         let saved_error = self.chat_error.clone();
         let opened = if self.section == HubSection::Channels {
-            self.open_channel(&next_id)
+            self.open_account_channel(&account_id, &next_id)
         } else {
-            self.open_conversation(&next_id)
+            self.open_account_conversation(&account_id, &next_id)
         };
         if opened.is_err() {
             self.chat_error = saved_error;
@@ -316,6 +318,7 @@ impl HubController {
             })
             .map(|channel| ChannelListRow {
                 channel_id: channel.id.clone(),
+                account_id: channel.account_id.clone(),
                 title: channel.title.clone(),
                 provider_micro_icon: crate::surface::provider_micro_icon(
                     &self.provider_of_account(&channel.account_id),
@@ -326,7 +329,11 @@ impl HubController {
                 image: self.resolve_channel_image(channel),
                 latest_line: self.latest_line_shown(&channel.latest_line).to_owned(),
                 unread_count: channel.unread_count,
-                selected: self.selected_conversation_id() == Some(channel.id.as_str()),
+                selected: self.selected_conversation_id() == Some(channel.id.as_str())
+                    && self
+                        .selected_conversation_account
+                        .as_ref()
+                        .is_none_or(|account| account == &channel.account_id),
             })
             .collect()
     }
