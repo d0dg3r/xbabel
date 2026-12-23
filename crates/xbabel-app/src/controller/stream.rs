@@ -148,28 +148,37 @@ impl Stream {
         let peer_initials = crate::surface::monogram(peer);
         let own_initials = crate::surface::monogram(own_name);
         let today = clock.and_then(|clock| clock.local_day(clock.now_epoch_secs));
-        let mut last_day = None;
+        // One divider per day: only a day later than every day above gets one.
+        let mut latest_day = None;
+        // A deleted line is not painted: the next one is grouped with what stands above it.
+        let mut previous: Option<(&ChatLine, Option<chrono::NaiveDate>)> = None;
         PreparedStream {
             id: id.to_string(),
             title: title.to_string(),
             header_image: header_image.clone(),
             messages: lines
                 .iter()
-                .enumerate()
-                .map(|(idx, line)| {
+                .map(|line| {
                     let day = line
                         .sent_epoch_secs
                         // The shell skips a deleted message, and its divider with it.
                         .filter(|_| !line.deleted)
                         .and_then(|sent| clock?.local_day(sent));
                     let divider = day
-                        .filter(|day| last_day.replace(*day) != Some(*day))
-                        .and_then(|day| Some(day_label(day, today?)));
-                    let grouped = idx > 0
-                        && lines[idx - 1].from_self == line.from_self
-                        && (is_direct || lines[idx - 1].sender_id == line.sender_id)
-                        && !paused_between(&lines[idx - 1], line)
-                        && divider.is_none();
+                        .filter(|day| latest_day.is_none_or(|latest| *day > latest))
+                        .and_then(|day| {
+                            latest_day = Some(day);
+                            Some(day_label(day, today?))
+                        });
+                    let grouped = previous.is_some_and(|(above, above_day)| {
+                        above.from_self == line.from_self
+                            && (is_direct || above.sender_id == line.sender_id)
+                            && !paused_between(above, line)
+                            && (day.is_none() || above_day.is_none() || above_day == day)
+                    });
+                    if !line.deleted {
+                        previous = Some((line, day));
+                    }
                     let (author_label, initials, sender_image) = if line.from_self {
                         (
                             own_label.to_string(),

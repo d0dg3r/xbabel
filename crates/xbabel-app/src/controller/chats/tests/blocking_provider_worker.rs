@@ -184,6 +184,31 @@ fn three_sends_to_one_conversation_run_in_order_and_a_failed_first_does_not_stop
     );
 }
 
+#[test]
+fn a_panic_inside_an_action_fails_it_and_the_worker_runs_the_next_one() {
+    let calls = Calls::default();
+    let fake = BlockingFake::new(&slack(), Gate::open(), calls.clone());
+    let mut worker = BlockingProviderWorker::start(Box::new(fake));
+    let send = |text: &str| ChatAction::SendText {
+        conversation_id: "D1".into(),
+        text: text.into(),
+    };
+
+    let broken = worker.begin_chat_action(send("panic"));
+    let next = worker.begin_chat_action(send("after"));
+    let mut finished = Vec::new();
+    wait_for(|| {
+        finished.extend(worker.take_finished_chat_actions());
+        (finished.len() == 2).then_some(())
+    });
+
+    let results: Vec<_> = finished
+        .into_iter()
+        .map(|action| (Some(action.ticket), action.result.is_ok()))
+        .collect();
+    assert_eq!(results, [(broken, false), (next, true)]);
+}
+
 /// One of every action of the closed list, on **Conversation** `D1` and message `m1`.
 fn every_action() -> Vec<ChatAction> {
     let (conversation_id, message_id) = (String::from("D1"), String::from("m1"));

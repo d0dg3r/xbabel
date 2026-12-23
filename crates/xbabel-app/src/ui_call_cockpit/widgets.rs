@@ -370,7 +370,7 @@ impl XbabelHubView {
                 let body = crate::ui_calendar::transcript::transcript_line(
                     line.deleted,
                     line.edited,
-                    &line.body,
+                    &line.body_with_addresses(),
                 )
                 .unwrap_or_default();
                 let pending_mark = self

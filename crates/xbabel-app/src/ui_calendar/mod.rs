@@ -203,16 +203,10 @@ fn code_block_card_el(
 }
 
 fn hub_civil_today(hub: &HubController) -> NaiveDate {
-    hub_clock_now(hub)
-        .with_timezone(&hub_zone(hub))
-        .date_naive()
+    hub_clock_now(hub).with_timezone(&hub.hub_tz()).date_naive()
 }
 
 /// The Hub's time zone; an unknown name falls back to UTC.
-fn hub_zone(hub: &HubController) -> chrono_tz::Tz {
-    hub.hub_time_zone().parse().unwrap_or(chrono_tz::UTC)
-}
-
 /// The one wall-clock read of the calendar views; geometry gets «now» from here. The Hub
 /// may pin it (dev fixtures' `calendar-week`), so the reading goes through `calendar_clock`.
 fn hub_clock_now(hub: &HubController) -> DateTime<Utc> {

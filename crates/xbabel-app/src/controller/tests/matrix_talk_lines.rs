@@ -21,13 +21,7 @@ fn prepared(
     hub.refresh_live_inbox();
     hub.set_section(HubSection::Groups);
     hub.open_conversation(id).expect("open");
-    let deadline = std::time::Instant::now() + std::time::Duration::from_secs(20);
-    while hub.open_thread().is_none_or(|open| open.lines.is_empty()) {
-        assert!(std::time::Instant::now() < deadline, "no history");
-        hub.refresh_stream(12);
-        hub.poll_open_history();
-        std::thread::sleep(std::time::Duration::from_millis(10));
-    }
+    hub.settle_open_history();
     hub.set_stream_clock(SENT + 3600, chrono_tz::Europe::Zurich);
     hub.prepared_stream().expect("prepared stream").messages
 }

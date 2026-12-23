@@ -51,13 +51,7 @@ pub(super) fn open_group(lines: Vec<ChatLine>) -> HubController {
     hub.refresh_live_inbox();
     hub.set_section(HubSection::Groups);
     hub.open_conversation("G1").expect("open");
-    let deadline = std::time::Instant::now() + std::time::Duration::from_secs(5);
-    while hub.open_thread().is_none_or(|open| open.lines.is_empty()) {
-        assert!(std::time::Instant::now() < deadline, "no history");
-        hub.refresh_stream(12);
-        hub.poll_open_history();
-        std::thread::sleep(std::time::Duration::from_millis(10));
-    }
+    hub.settle_open_history();
     hub
 }
 
@@ -170,6 +164,36 @@ fn the_stream_file_passes_the_current_time_and_zone_to_the_hub() {
         .next()
         .expect("before the stage");
 
-    assert!(paint.contains(".set_stream_clock(chrono::Utc::"));
-    assert!(paint.contains("timestamp(), self.hub.hub_tz())"));
+    assert!(
+        paint
+            .contains(".set_stream_clock(hub_clock_now(&self.hub).timestamp(), self.hub.hub_tz())")
+    );
+}
+
+#[test]
+fn a_deleted_line_does_not_join_the_next_one_to_another_sender() {
+    let messages = prepared(vec![
+        line("1", "Bob", Some(SENT)),
+        ChatLine {
+            deleted: true,
+            ..line("2", "Ada", Some(SENT + 60))
+        },
+        line("3", "Ada", Some(SENT + 120)),
+    ]);
+
+    assert!(!messages[2].grouped);
+}
+
+#[test]
+fn the_pause_is_measured_from_the_previous_visible_line() {
+    let messages = prepared(vec![
+        line("1", "Ada", Some(SENT)),
+        ChatLine {
+            deleted: true,
+            ..line("2", "Ada", Some(SENT + 240))
+        },
+        line("3", "Ada", Some(SENT + 480)),
+    ]);
+
+    assert!(!messages[2].grouped);
 }

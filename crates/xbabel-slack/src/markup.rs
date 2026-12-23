@@ -142,42 +142,41 @@ fn readable_token(
     if target.starts_with('!') {
         return label.map(|label| label.to_string().into());
     }
-    let (scheme, rest) = split_scheme(target)?;
-    // A mail address and a phone number read without their scheme.
-    let address = match scheme {
-        "mailto" | "tel" => rest,
-        _ => target,
-    };
-    Some(link_words(
-        label,
-        &unescape(address),
-        unescape(target),
-        style,
-    ))
+    if !is_uri(target) {
+        return None;
+    }
+    Some(link_words(label, unescape(target), style))
 }
 
-/// «scheme:rest» of a link target. `None` for a target that is no URI.
-fn split_scheme(target: &str) -> Option<(&str, &str)> {
-    let (scheme, rest) = target.split_once(':')?;
+/// Whether a link target reads «scheme:rest».
+fn is_uri(target: &str) -> bool {
+    let Some((scheme, rest)) = target.split_once(':') else {
+        return false;
+    };
     let is_scheme = scheme.starts_with(|first: char| first.is_ascii_alphabetic())
         && scheme
             .chars()
             .all(|c| c.is_ascii_alphanumeric() || matches!(c, '+' | '-' | '.'));
-    (is_scheme && !rest.is_empty() && !target.contains(char::is_whitespace))
-        .then_some((scheme, rest))
+    is_scheme && !rest.is_empty() && !target.contains(char::is_whitespace)
 }
 
 /// A web link reads as its label: its target goes beside the text. Any other address cannot be
 /// opened, so the stream keeps it in brackets.
-fn link_words(label: Option<&str>, address: &str, target: String, style: LinkStyle) -> Shown {
-    let words = label.unwrap_or(address);
-    let text = if words == address || style == LinkStyle::LabelOnly || is_web_link(&target) {
+fn link_words(label: Option<&str>, target: String, style: LinkStyle) -> Shown {
+    let link = MessageLink {
+        range: 0..0,
+        target,
+    };
+    let words = label.unwrap_or(link.shown_address());
+    let length = words.len();
+    let as_address = words == link.shown_address();
+    let text = if as_address || style == LinkStyle::LabelOnly || is_web_link(&link.target) {
         words.to_string()
     } else {
-        format!("{words} ({address})")
+        format!("{words}{}", link.address_in_brackets())
     };
     Shown {
-        link: Some((words.len(), target)),
+        link: Some((length, link.target)),
         text,
     }
 }

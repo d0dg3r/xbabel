@@ -193,21 +193,6 @@ impl ChatProvider for PagedTeams {
     }
 }
 
-/// Runs the **Hub**'s polls until the open stream holds `count` messages.
-fn wait_for_lines(hub: &mut HubController, count: usize) {
-    let deadline = std::time::Instant::now() + std::time::Duration::from_secs(5);
-    while hub
-        .open_thread()
-        .is_none_or(|open| open.lines.len() < count)
-    {
-        assert!(std::time::Instant::now() < deadline, "no history");
-        hub.refresh_stream(12);
-        hub.poll_open_history();
-        hub.poll_chat_actions();
-        std::thread::sleep(std::time::Duration::from_millis(10));
-    }
-}
-
 #[test]
 fn loading_older_teams_messages_keeps_one_divider_per_day() {
     let store = SqliteHubStore::open_in_memory().expect("store");
@@ -216,10 +201,10 @@ fn loading_older_teams_messages_keeps_one_divider_per_day() {
     hub.refresh_live_inbox();
     hub.open_conversation("19:ada_me@unq.gbl.spaces")
         .expect("open");
-    wait_for_lines(&mut hub, 1);
+    hub.settle_open_history();
 
     hub.load_older_open_lines().expect("older page");
-    wait_for_lines(&mut hub, 3);
+    hub.settle_open_history();
 
     let shown: Vec<Option<String>> = messages_at(&mut hub, TODAY + 3600)
         .into_iter()
@@ -241,4 +226,15 @@ fn the_stream_file_paints_the_divider_above_its_message() {
 
     assert!(before_the_row.contains("item.divider"));
     assert!(before_the_row.contains("stream_rows.push("));
+}
+
+#[test]
+fn a_late_line_of_an_earlier_day_starts_no_second_divider() {
+    let shown = dividers(
+        InterfaceLanguage::German,
+        &[TODAY, TODAY - DAY, TODAY + 60],
+        TODAY + 3600,
+    );
+
+    assert_eq!(shown, [Some("Heute".into()), None, None]);
 }
