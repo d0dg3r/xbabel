@@ -343,6 +343,11 @@ pub(crate) fn chat_line_from_message(message: &Value, my_user_id: &str) -> Optio
         .filter(|value| !value.is_empty())
         .map(str::to_owned);
     let raw = message.get("content").and_then(Value::as_str).unwrap_or("");
+    let sent_epoch_secs = ["originalarrivaltime", "composetime"]
+        .into_iter()
+        .filter_map(|field| message.get(field).and_then(Value::as_str))
+        .find_map(|time| chrono::DateTime::parse_from_rfc3339(time).ok())
+        .map(|time| time.timestamp());
     if message_type == "Event/Call" {
         return Some(ChatLine {
             id,
@@ -353,6 +358,7 @@ pub(crate) fn chat_line_from_message(message: &Value, my_user_id: &str) -> Optio
             from_self: message_from_self(message, my_user_id),
             sender_id,
             sender_name,
+            sent_epoch_secs,
         });
     }
     if message_type.starts_with("Event/") {
@@ -392,6 +398,7 @@ pub(crate) fn chat_line_from_message(message: &Value, my_user_id: &str) -> Optio
         from_self: message_from_self(message, my_user_id),
         sender_id,
         sender_name,
+        sent_epoch_secs,
     })
 }
 

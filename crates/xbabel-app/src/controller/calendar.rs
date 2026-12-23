@@ -948,6 +948,7 @@ mod tests {
                     from_self: true,
                     sender_id: None,
                     sender_name: None,
+                    sent_epoch_secs: None,
                 },
             ],
         });

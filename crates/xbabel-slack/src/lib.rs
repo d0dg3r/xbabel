@@ -927,6 +927,7 @@ impl ChatProvider for SlackHttpChatProvider {
                     .user
                     .as_deref()
                     .is_some_and(|user| signed_in.as_deref() == Some(user));
+                let sent_epoch_secs = slack_ts_epoch_secs(&m.ts);
                 ChatLine {
                     id: m.ts,
                     body: split.text,
@@ -936,6 +937,7 @@ impl ChatProvider for SlackHttpChatProvider {
                     from_self,
                     sender_id: m.user,
                     sender_name,
+                    sent_epoch_secs,
                 }
             })
             .collect())

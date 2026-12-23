@@ -421,6 +421,7 @@ fn hub_exposes_code_block_source_language_and_copy_on_an_open_conversation() {
                 from_self: false,
                 sender_id: None,
                 sender_name: None,
+                sent_epoch_secs: None,
             }],
             1,
         ),
@@ -456,6 +457,7 @@ fn copying_an_open_code_block_uses_its_copy_source() {
             from_self: false,
             sender_id: None,
             sender_name: None,
+            sent_epoch_secs: None,
         }],
     });
 

@@ -230,6 +230,7 @@ fn slack_hub_whose_mark_read_fails() -> (HubController, AccountId) {
             from_self: false,
             sender_id: None,
             sender_name: Some("Ada".into()),
+            sent_epoch_secs: None,
         }],
     );
     slack.mark_read_error = Some(ProviderError::new("missing_scope"));
@@ -323,6 +324,7 @@ impl ChatProvider for TeamsMarkReadFails {
             from_self: false,
             sender_id: None,
             sender_name: None,
+            sent_epoch_secs: None,
         }])
     }
 

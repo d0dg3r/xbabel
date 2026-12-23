@@ -29,6 +29,8 @@ pub(crate) struct PreparedMessage {
     pub from_self: bool,
     pub grouped: bool,
     pub author_label: String,
+    /// The sent time of day in the local zone. `None` when the **Provider** gave none.
+    pub time_label: Option<String>,
     pub initials: String,
     pub sender_image: Option<String>,
     pub edited: bool,
@@ -38,11 +40,42 @@ pub(crate) struct PreparedMessage {
     pub pending: Option<crate::controller::chats::PendingMark>,
 }
 
+/// The current time and local zone, as the shell last passed them in.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) struct StreamClock {
+    pub now_epoch_secs: i64,
+    pub zone: chrono_tz::Tz,
+}
+
+impl StreamClock {
+    fn time_of_day(&self, epoch_secs: i64) -> Option<String> {
+        let instant = chrono::DateTime::from_timestamp(epoch_secs, 0)?;
+        Some(
+            instant
+                .with_timezone(&self.zone)
+                .format("%H:%M")
+                .to_string(),
+        )
+    }
+}
+
+/// The longest pause within one group.
+const GROUP_PAUSE_SECS: i64 = 5 * 60;
+
+/// True when `line` follows `previous` after a longer pause. A line without a time never does.
+fn paused_between(previous: &ChatLine, line: &ChatLine) -> bool {
+    match (previous.sent_epoch_secs, line.sent_epoch_secs) {
+        (Some(before), Some(after)) => after.saturating_sub(before) > GROUP_PAUSE_SECS,
+        _ => false,
+    }
+}
+
 /// The three remembered opens and the three filters.
 /// The Hub passes the active rail icon and the active **Context**.
 pub(crate) struct Stream {
     icon: HubSection,
     context: ContextFilter,
+    clock: Option<StreamClock>,
     chats_filter: String,
     groups_filter: String,
     channels_filter: String,
@@ -56,6 +89,7 @@ impl Stream {
         Self {
             icon: HubSection::Chats,
             context: ContextFilter::All,
+            clock: None,
             chats_filter: String::new(),
             groups_filter: String::new(),
             channels_filter: String::new(),
@@ -67,6 +101,14 @@ impl Stream {
 
     pub(crate) fn set_icon(&mut self, icon: HubSection) {
         self.icon = icon;
+    }
+
+    pub(crate) fn set_clock(&mut self, clock: StreamClock) {
+        self.clock = Some(clock);
+    }
+
+    pub(crate) fn clock(&self) -> Option<StreamClock> {
+        self.clock
     }
 
     pub(crate) fn set_context(&mut self, context: ContextFilter) {
@@ -82,6 +124,7 @@ impl Stream {
         (own_label, own_name): (&str, &str),
         header_image: Option<String>,
         is_direct: bool,
+        clock: Option<StreamClock>,
         resolve_sender_image: impl Fn(&ChatLine) -> Option<String>,
     ) -> PreparedStream {
         let peer_initials = crate::surface::monogram(peer);
@@ -96,7 +139,8 @@ impl Stream {
                 .map(|(idx, line)| {
                     let grouped = idx > 0
                         && lines[idx - 1].from_self == line.from_self
-                        && (is_direct || lines[idx - 1].sender_id == line.sender_id);
+                        && (is_direct || lines[idx - 1].sender_id == line.sender_id)
+                        && !paused_between(&lines[idx - 1], line);
                     let (author_label, initials, sender_image) = if line.from_self {
                         (
                             own_label.to_string(),
@@ -129,6 +173,9 @@ impl Stream {
                         from_self: line.from_self,
                         grouped,
                         author_label,
+                        time_label: line
+                            .sent_epoch_secs
+                            .and_then(|sent| clock?.time_of_day(sent)),
                         initials,
                         sender_image,
                         edited: line.edited,
@@ -333,6 +380,7 @@ impl Stream {
             (&open.title, &open.title),
             None,
             true,
+            self.clock,
             |_| None,
         ))
     }

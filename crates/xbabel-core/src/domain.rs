@@ -1292,6 +1292,8 @@ pub struct ChatLine {
     pub sender_id: Option<String>,
     /// Optional sender display name for multi-party streams.
     pub sender_name: Option<String>,
+    /// When the service says the message was sent, in Unix seconds. `None` when it says nothing.
+    pub sent_epoch_secs: Option<i64>,
 }
 
 impl ChatLine {
@@ -1306,6 +1308,7 @@ impl ChatLine {
             from_self: false,
             sender_id: None,
             sender_name: None,
+            sent_epoch_secs: None,
         }
     }
 

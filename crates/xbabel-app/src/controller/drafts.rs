@@ -681,6 +681,7 @@ mod tests {
                     from_self: false,
                     sender_id: None,
                     sender_name: None,
+                    sent_epoch_secs: None,
                 }],
             }),
         ));
@@ -809,6 +810,7 @@ mod tests {
                 from_self: false,
                 sender_id: None,
                 sender_name: None,
+                sent_epoch_secs: None,
             }],
         }));
         hub.refresh_live_inbox();
@@ -1026,6 +1028,7 @@ mod tests {
                 from_self: false,
                 sender_id: None,
                 sender_name: None,
+                sent_epoch_secs: None,
             }],
         }));
         hub.refresh_live_inbox();
@@ -1086,6 +1089,7 @@ mod tests {
                 from_self: false,
                 sender_id: None,
                 sender_name: None,
+                sent_epoch_secs: None,
             }],
         }));
         hub.refresh_live_inbox();

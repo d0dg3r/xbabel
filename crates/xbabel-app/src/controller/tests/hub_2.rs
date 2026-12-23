@@ -93,6 +93,7 @@ fn live_refresh_replaces_the_inbox_and_keeps_presence_when_the_session_is_down()
             from_self: false,
             sender_id: None,
             sender_name: None,
+            sent_epoch_secs: None,
         }]),
         send_error: None,
     })));
@@ -174,6 +175,7 @@ fn an_empty_page_keeps_the_open_inbox_and_a_sent_line() {
             from_self: false,
             sender_id: None,
             sender_name: None,
+            sent_epoch_secs: None,
         }]),
         send_error: None,
     })));
@@ -479,6 +481,7 @@ fn teams_join_reuses_the_live_session_and_leave_returns_the_client() {
             from_self: false,
             sender_id: None,
             sender_name: None,
+            sent_epoch_secs: None,
         }]),
         send_error: None,
     }));

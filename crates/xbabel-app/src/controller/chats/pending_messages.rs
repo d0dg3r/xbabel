@@ -166,6 +166,7 @@ impl HubController {
             from_self: true,
             sender_id: None,
             sender_name: None,
+            sent_epoch_secs: None,
         };
         if let Some(thread) = self.open_thread.as_mut()
             && thread.conversation_id == target_id

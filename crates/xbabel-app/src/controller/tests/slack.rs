@@ -408,6 +408,7 @@ fn slack_open_conversation_loads_latest_page() {
             from_self: false,
             sender_id: None,
             sender_name: None,
+            sent_epoch_secs: None,
         }],
     );
     hub.attach_chat_provider(Box::new(super::instant_pair::InstantPair::new(slack)));
@@ -450,6 +451,7 @@ fn slack_open_conversation_marks_read_when_session_up() {
             from_self: false,
             sender_id: None,
             sender_name: None,
+            sent_epoch_secs: None,
         }],
     );
     hub.attach_chat_provider(Box::new(super::instant_pair::InstantPair::new(slack)));
@@ -636,6 +638,7 @@ fn slack_send_text_appends_to_open_conversation() {
             from_self: false,
             sender_id: None,
             sender_name: None,
+            sent_epoch_secs: None,
         }],
     );
     hub.attach_chat_provider(Box::new(slack));
@@ -681,6 +684,7 @@ fn slack_send_failure_shows_not_sent_and_keeps_list() {
             from_self: false,
             sender_id: None,
             sender_name: None,
+            sent_epoch_secs: None,
         }],
     );
     hub.attach_chat_provider(Box::new(super::instant_pair::InstantPair::new(slack)));

@@ -331,6 +331,7 @@ fn matrix_list_refresh_does_not_start_slack_style_conversation_enrichment() {
             from_self: false,
             sender_id: None,
             sender_name: None,
+            sent_epoch_secs: None,
         }],
     );
     hub.attach_chat_provider(Box::new(matrix));

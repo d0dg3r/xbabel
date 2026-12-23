@@ -368,6 +368,7 @@ impl ChatProvider for TalkHttpChatProvider {
                     from_self: false,
                     sender_id: None,
                     sender_name: None,
+                    sent_epoch_secs: None,
                 }
             })
             .collect();

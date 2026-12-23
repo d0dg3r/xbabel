@@ -259,6 +259,7 @@ fn an_open_slack_conversation_does_not_offer_load_older_messages() {
             from_self: false,
             sender_id: None,
             sender_name: None,
+            sent_epoch_secs: None,
         }],
     );
     hub.attach_chat_provider(Box::new(slack));
@@ -308,6 +309,7 @@ impl ChatProvider for TeamsOpenChat {
             from_self: false,
             sender_id: None,
             sender_name: None,
+            sent_epoch_secs: None,
         }])
     }
 

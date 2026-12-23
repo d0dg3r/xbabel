@@ -21,6 +21,8 @@ impl XbabelHubView {
             .is_some()
             .then(|| self.render_person_sheet(cx).into_any_element());
         let left_pane = self.render_chat_list_column(cx);
+        self.hub
+            .set_stream_clock(chrono::Utc::now().timestamp(), self.hub.hub_tz());
 
         let stage_pane = v_flex()
             .id("chat-stage-pane")
@@ -279,6 +281,7 @@ impl XbabelHubView {
                         surface::MessageSide::Other
                     };
                     let row_paint = surface::pro_stream_message(side);
+                    let row_group = SharedString::from(format!("chat-message-{}", item.id));
                     let gutter = div()
                         .w(px(f32::from(pro_stream.gutter_width_px)))
                         .flex_shrink_0()
@@ -304,17 +307,36 @@ impl XbabelHubView {
                                 }),
                                 text_color_override: Some(surface_rgba(row_paint.author_color)),
                             }))
-                        });
+                        })
+                        .when_some(
+                            item.time_label.clone().filter(|_| item.grouped),
+                            |el, time| {
+                                el.child(
+                                    div()
+                                        .text_size(px(10.))
+                                        .text_color(text_muted)
+                                        .invisible()
+                                        .group_hover(row_group.clone(), |s| s.visible())
+                                        .child(time),
+                                )
+                            },
+                        );
                     let mut body_col = v_flex().flex_1().min_w_0().gap(px(4.));
                     if !item.grouped {
                         body_col = body_col.child(
-                            h_flex().items_baseline().gap(px(8.)).child(
-                                div()
-                                    .text_size(px(13.))
-                                    .font_weight(FontWeight::SEMIBOLD)
-                                    .text_color(surface_rgba(row_paint.author_color))
-                                    .child(item.author_label.clone()),
-                            ),
+                            h_flex()
+                                .items_baseline()
+                                .gap(px(8.))
+                                .child(
+                                    div()
+                                        .text_size(px(13.))
+                                        .font_weight(FontWeight::SEMIBOLD)
+                                        .text_color(surface_rgba(row_paint.author_color))
+                                        .child(item.author_label.clone()),
+                                )
+                                .children(item.time_label.clone().map(|time| {
+                                    div().text_size(px(11.)).text_color(text_muted).child(time)
+                                })),
                         );
                     }
                     if !body_text.is_empty() {
@@ -538,6 +560,7 @@ impl XbabelHubView {
                     let message_id = item.id.clone();
                     let mut row = h_flex()
                         .id(SharedString::from(format!("chat-message-{message_id}")))
+                        .group(row_group)
                         .on_click(cx.listener(move |this, _, _, cx| {
                             this.select_stream_message(&message_id, cx);
                         }))

@@ -327,6 +327,7 @@ fn parse_messages(value: Value) -> Result<Vec<ChatLine>, ProviderError> {
                 from_self: false,
                 sender_id: None,
                 sender_name: None,
+                sent_epoch_secs: None,
             }
         })
         .collect())
