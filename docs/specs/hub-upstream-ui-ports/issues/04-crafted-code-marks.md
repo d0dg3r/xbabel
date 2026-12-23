@@ -6,7 +6,7 @@
 
 **Touches:** `crates/xbabel-core/src/domain.rs`
 
-**Status:** ready-for-agent
+**Status:** claimed
 
 **Upstream:** `a0bff188` (parsing part)
 
@@ -16,3 +16,8 @@ The split into words and **CodeBlock**s copies and searches the whole rest of th
 - [ ] `xbabel-core`: the result for every existing case is unchanged: fences, HTML code, mixed forms, language names, capital letters in tags, and non-ASCII text around marks.
 - [ ] `xbabel-core`: both ways of reading stay apart: messages where HTML counts as code and messages where only fences do.
 - [ ] Headless test at the seam each checkbox names.
+
+## Comments
+
+- Every mark is searched once from front to back; the next match, or the answer that none follows, is kept. The test compares 500 with 4000 marks of six kinds and fails above 24 times the work (in proportion: 8, before: about 64).
+- Old and new splitter gave the same result for 18.6 million random bodies in both ways of reading (one-off comparison, not in the tree).

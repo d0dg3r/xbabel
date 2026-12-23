@@ -1018,124 +1018,217 @@ enum CodeSyntax {
     FencesAndHtml,
 }
 
-fn split_code_blocks(body: &str, syntax: CodeSyntax) -> SplitMessage {
-    let html = syntax == CodeSyntax::FencesAndHtml;
-    let mut text = String::new();
-    let mut code_blocks = Vec::new();
-    let mut rest = body;
-    while !rest.is_empty() {
-        let fence_at = rest.find("```");
-        let pre_at = find_html_tag(rest, "pre").filter(|_| html);
-        let code_at = find_html_tag(rest, "code").filter(|_| html);
-        let Some(at) = [fence_at, pre_at, code_at].into_iter().flatten().min() else {
-            text.push_str(rest);
-            break;
-        };
-        text.push_str(&rest[..at]);
-        if rest[at..].starts_with("```") {
-            match take_fenced_block(&rest[at..], syntax) {
-                Some((consumed, block)) => {
-                    code_blocks.push(block);
-                    rest = &rest[at + consumed..];
-                }
-                None => {
-                    text.push_str("```");
-                    rest = &rest[at + 3..];
-                }
-            }
-        } else if let Some((consumed, block)) = take_html_code_block(&rest[at..]) {
-            code_blocks.push(block);
-            rest = &rest[at + consumed..];
-        } else {
-            let ch = rest[at..].chars().next().unwrap_or('`');
-            text.push(ch);
-            rest = &rest[at + ch.len_utf8()..];
+/// The first match at or behind a position that only moves forward. A match still ahead, or
+/// the answer that none follows, is kept: the rest of the message is not searched again.
+#[derive(Default)]
+struct Ahead(Option<Option<usize>>);
+
+impl Ahead {
+    fn at_or_behind(
+        &mut self,
+        from: usize,
+        find: impl FnOnce(usize) -> Option<usize>,
+    ) -> Option<usize> {
+        match self.0 {
+            Some(None) => None,
+            Some(Some(found)) if found >= from => Some(found),
+            _ => *self.0.insert(find(from)),
         }
-    }
-    if code_blocks.is_empty() {
-        SplitMessage {
-            text: body.to_string(),
-            code_blocks,
-        }
-    } else {
-        SplitMessage { text, code_blocks }
     }
 }
 
-fn take_fenced_block(input: &str, syntax: CodeSyntax) -> Option<(usize, MessagePart)> {
-    let rest = input.strip_prefix("```")?;
-    let next_nl = rest.find('\n');
-    let next_close = rest.find("```");
-    if let Some(close) = next_close
-        && next_nl.is_none_or(|nl| close < nl)
-    {
-        let inner = rest[..close].trim();
-        if inner.is_empty() {
-            return None;
-        }
-        let (language, source) = split_inline_fence_language(inner);
-        return Some((
-            3 + close + 3,
-            MessagePart::CodeBlock {
-                source: match syntax {
-                    CodeSyntax::FencesAndHtml => decode_html(source),
-                    CodeSyntax::Fences => source.to_string(),
-                },
-                language,
+/// The marks of one message body, each searched once from front to back.
+struct CodeMarks<'a> {
+    body: &'a str,
+    /// Tags count in any case. Lowering ASCII letters moves no position.
+    lower: String,
+    syntax: CodeSyntax,
+    fence: Ahead,
+    inner_fence: Ahead,
+    line_end: Ahead,
+    closing_fence: Ahead,
+    pre: Ahead,
+    code: Ahead,
+    tag_end: Ahead,
+    pre_close: Ahead,
+    code_close: Ahead,
+}
+
+impl<'a> CodeMarks<'a> {
+    fn new(body: &'a str, syntax: CodeSyntax) -> Self {
+        Self {
+            body,
+            lower: match syntax {
+                CodeSyntax::FencesAndHtml => body.to_ascii_lowercase(),
+                CodeSyntax::Fences => String::new(),
             },
-        ));
-    }
-    let info_end = next_nl?;
-    let info = rest[..info_end].trim();
-    // Without HTML around it, a person typed the first line: only a single word names a language.
-    let info_is_code = syntax == CodeSyntax::Fences && !info.chars().all(is_language_char);
-    if !info_is_code && info.contains('`') {
-        return None;
-    }
-    let language = info
-        .split_whitespace()
-        .next()
-        .filter(|token| !token.is_empty() && !info_is_code)
-        .map(str::to_string);
-    let source_start = if info_is_code { 0 } else { info_end + 1 };
-    let source_and_close = &rest[info_end + 1..];
-    let mut offset = 0;
-    // The first fence of a line may close right behind the last code line.
-    let mut line_has_fence = false;
-    let close = loop {
-        let found = source_and_close[offset..].find("```")?;
-        let at = offset + found;
-        line_has_fence &= !source_and_close[offset..at].contains('\n');
-        let before = source_and_close[..at].chars().next_back();
-        let at_line_start = before.is_none_or(|c| c == '\n');
-        let behind_code = !line_has_fence && before.is_some_and(|c| !c.is_whitespace());
-        if at_line_start || behind_code {
-            let tail = &source_and_close[at + 3..];
-            let line_rest = tail.split('\n').next().unwrap_or("");
-            if line_rest.trim().is_empty() {
-                break at;
-            }
+            syntax,
+            fence: Ahead::default(),
+            inner_fence: Ahead::default(),
+            line_end: Ahead::default(),
+            closing_fence: Ahead::default(),
+            pre: Ahead::default(),
+            code: Ahead::default(),
+            tag_end: Ahead::default(),
+            pre_close: Ahead::default(),
+            code_close: Ahead::default(),
         }
-        line_has_fence = true;
-        offset = at + 3;
-        if offset >= source_and_close.len() {
+    }
+
+    /// The next fence or code tag at or behind `from`.
+    fn next(&mut self, from: usize) -> Option<usize> {
+        let body = self.body;
+        let fence = self
+            .fence
+            .at_or_behind(from, |from| find_from(body, from, "```"));
+        // Without HTML there is no lowered copy, so no tag is found.
+        let lower = self.lower.as_str();
+        let pre = self
+            .pre
+            .at_or_behind(from, |from| find_lower_tag(lower, from, "pre"));
+        let code = self
+            .code
+            .at_or_behind(from, |from| find_lower_tag(lower, from, "code"));
+        [fence, pre, code].into_iter().flatten().min()
+    }
+
+    /// The block whose fence stands at `at`, and where the words behind it start.
+    fn take_fenced(&mut self, at: usize) -> Option<(usize, MessagePart)> {
+        let body = self.body;
+        let start = at + "```".len();
+        let line_end = self
+            .line_end
+            .at_or_behind(start, |from| find_from(body, from, "\n"));
+        let next_fence = self
+            .inner_fence
+            .at_or_behind(start, |from| find_from(body, from, "```"));
+        if let Some(close) = next_fence
+            && line_end.is_none_or(|end| close < end)
+        {
+            let inner = body[start..close].trim();
+            if inner.is_empty() {
+                return None;
+            }
+            let (language, source) = split_inline_fence_language(inner);
+            return Some((
+                close + "```".len(),
+                MessagePart::CodeBlock {
+                    source: match self.syntax {
+                        CodeSyntax::FencesAndHtml => decode_html(source),
+                        CodeSyntax::Fences => source.to_string(),
+                    },
+                    language,
+                },
+            ));
+        }
+        let info_end = line_end?;
+        let info = body[start..info_end].trim();
+        // Without HTML around it, a person typed the first line: only a single word names a language.
+        let info_is_code = self.syntax == CodeSyntax::Fences && !info.chars().all(is_language_char);
+        if !info_is_code && info.contains('`') {
             return None;
         }
-    };
-    let source = rest[source_start..info_end + 1 + close]
-        .trim_end_matches(['\r', '\n'])
-        .to_string();
-    let mut consumed_in_source = close + 3;
-    let tail = &source_and_close[consumed_in_source..];
-    let line_len = tail.find('\n').map_or(tail.len(), |index| index + 1);
-    let closing_line = tail[..line_len].trim_end_matches(['\r', '\n']);
-    if closing_line.trim().is_empty() {
-        consumed_in_source += line_len;
+        let language = info
+            .split_whitespace()
+            .next()
+            .filter(|token| !token.is_empty() && !info_is_code)
+            .map(str::to_string);
+        let close = self
+            .closing_fence
+            .at_or_behind(info_end + 1, |from| find_closing_fence(body, from))?;
+        let source_start = if info_is_code { start } else { info_end + 1 };
+        let source = body[source_start..close]
+            .trim_end_matches(['\r', '\n'])
+            .to_string();
+        // Only blanks stand behind a closing fence; they go with its line.
+        let tail = &body[close..];
+        let end = close + tail.find('\n').map_or(tail.len(), |index| index + 1);
+        Some((end, MessagePart::CodeBlock { source, language }))
     }
-    Some((
-        3 + info_end + 1 + consumed_in_source,
-        MessagePart::CodeBlock { source, language },
-    ))
+
+    /// The block whose tag stands at `at`, and where the words behind it start.
+    fn take_html(&mut self, at: usize) -> Option<(usize, MessagePart)> {
+        let body = self.body;
+        let lower = self.lower.as_str();
+        let is_pre = lower[at..].starts_with("<pre");
+        let open_end = self
+            .tag_end
+            .at_or_behind(at, |from| find_from(body, from, ">"))?;
+        let inner_start = open_end + 1;
+        let (close, closing_tag) = if is_pre {
+            (&mut self.pre_close, "</pre>")
+        } else {
+            (&mut self.code_close, "</code>")
+        };
+        let close_at =
+            close.at_or_behind(inner_start, |from| find_from(lower, from, closing_tag))?;
+        let inner = &body[inner_start..close_at];
+        let (source, wrapped_language) = if is_pre {
+            code_wrapper(inner).unwrap_or_else(|| (inner.to_string(), None))
+        } else {
+            (inner.to_string(), None)
+        };
+        Some((
+            close_at + closing_tag.len(),
+            MessagePart::CodeBlock {
+                source: decode_html(&source),
+                language: language_from_tag(&body[at..inner_start]).or(wrapped_language),
+            },
+        ))
+    }
+}
+
+fn split_code_blocks(body: &str, syntax: CodeSyntax) -> SplitMessage {
+    let mut marks = CodeMarks::new(body, syntax);
+    let mut text = String::new();
+    let mut code_blocks = Vec::new();
+    let mut from = 0;
+    while let Some(at) = marks.next(from) {
+        text.push_str(&body[from..at]);
+        let is_fence = body[at..].starts_with("```");
+        let block = if is_fence {
+            marks.take_fenced(at)
+        } else {
+            marks.take_html(at)
+        };
+        from = match block {
+            Some((end, block)) => {
+                code_blocks.push(block);
+                end
+            }
+            // The mark opens nothing: it is words, and the search goes on behind it.
+            None => {
+                let end = at + if is_fence { "```".len() } else { "<".len() };
+                text.push_str(&body[at..end]);
+                end
+            }
+        };
+    }
+    text.push_str(&body[from..]);
+    if code_blocks.is_empty() {
+        text = body.to_string();
+    }
+    SplitMessage { text, code_blocks }
+}
+
+fn find_from(text: &str, from: usize, needle: &str) -> Option<usize> {
+    text.get(from..)?.find(needle).map(|found| from + found)
+}
+
+/// The first fence that closes a block, in the lines from `from` on. It is the first fence of
+/// its line, at the line start or right behind the last code, and only blanks follow it.
+fn find_closing_fence(body: &str, from: usize) -> Option<usize> {
+    let mut line_start = from;
+    for line in body[from..].split_inclusive('\n') {
+        if let Some(at) = line.find("```")
+            && !line[..at].ends_with(char::is_whitespace)
+            && line[at + "```".len()..].trim().is_empty()
+        {
+            return Some(line_start + at);
+        }
+        line_start += line.len();
+    }
+    None
 }
 
 fn is_language_char(c: char) -> bool {
@@ -1187,12 +1280,11 @@ fn split_inline_fence_language(inner: &str) -> (Option<String>, &str) {
     }
 }
 
-fn find_html_tag(input: &str, name: &str) -> Option<usize> {
-    let lower = input.to_ascii_lowercase();
+/// The first `<name` in `lower`, which is in lower case, that is a whole tag name.
+fn find_lower_tag(lower: &str, from: usize, name: &str) -> Option<usize> {
     let needle = format!("<{name}");
-    let mut offset = 0;
-    while let Some(found) = lower[offset..].find(&needle) {
-        let at = offset + found;
+    let mut offset = from;
+    while let Some(at) = find_from(lower, offset, &needle) {
         let after = at + needle.len();
         let boundary = lower.as_bytes().get(after).copied();
         if boundary.is_none_or(|byte| byte == b'>' || byte == b'/' || byte.is_ascii_whitespace()) {
@@ -1201,34 +1293,6 @@ fn find_html_tag(input: &str, name: &str) -> Option<usize> {
         offset = after;
     }
     None
-}
-
-fn take_html_code_block(input: &str) -> Option<(usize, MessagePart)> {
-    let name = if find_html_tag(input, "pre") == Some(0) {
-        "pre"
-    } else if find_html_tag(input, "code") == Some(0) {
-        "code"
-    } else {
-        return None;
-    };
-    let open_end = input.find('>')?;
-    let open_tag = &input[..=open_end];
-    let after = &input[open_end + 1..];
-    let close_at = find_html_close(after, name)?;
-    let inner = &after[..close_at];
-    let consumed = open_end + 1 + close_at + name.len() + 3;
-    let (source, wrapped_language) = if name == "pre" {
-        code_wrapper(inner).unwrap_or_else(|| (inner.to_string(), None))
-    } else {
-        (inner.to_string(), None)
-    };
-    Some((
-        consumed,
-        MessagePart::CodeBlock {
-            source: decode_html(&source),
-            language: language_from_tag(open_tag).or(wrapped_language),
-        },
-    ))
 }
 
 fn decode_html(text: &str) -> String {
@@ -1241,22 +1305,18 @@ fn decode_html(text: &str) -> String {
 /// One `<code>` element that fills a `<pre>`, so the pair stays one **CodeBlock**.
 fn code_wrapper(inner: &str) -> Option<(String, Option<String>)> {
     let trimmed = inner.trim();
-    if find_html_tag(trimmed, "code") != Some(0) {
+    let lower = trimmed.to_ascii_lowercase();
+    if find_lower_tag(&lower, 0, "code") != Some(0) {
         return None;
     }
     let open_end = trimmed.find('>')?;
     let open_tag = &trimmed[..=open_end];
     let after = &trimmed[open_end + 1..];
-    let close_at = find_html_close(after, "code")?;
+    let close_at = lower[open_end + 1..].find("</code>")?;
     if close_at + "</code>".len() != after.len() {
         return None;
     }
     Some((after[..close_at].to_string(), language_from_tag(open_tag)))
-}
-
-fn find_html_close(input: &str, name: &str) -> Option<usize> {
-    let lower = input.to_ascii_lowercase();
-    lower.find(&format!("</{name}>"))
 }
 
 fn language_from_tag(tag: &str) -> Option<String> {
@@ -1887,5 +1947,45 @@ mod tests {
                 }]
             );
         }
+    }
+
+    /// How much longer eight times the marks take. Work in proportion to the length gives
+    /// about 8, a search of the whole rest at every mark about 64.
+    fn growth(split: fn(&str) -> SplitMessage, mark: &str) -> f64 {
+        let fastest = |marks: usize| {
+            let body = mark.repeat(marks);
+            (0..5)
+                .map(|_| {
+                    let started = std::time::Instant::now();
+                    std::hint::black_box(split(&body));
+                    started.elapsed().as_secs_f64()
+                })
+                .fold(f64::MAX, f64::min)
+        };
+        let few = fastest(500);
+        fastest(4000) / few
+    }
+
+    #[test]
+    fn marks_that_never_close_cost_work_in_proportion_to_the_length() {
+        for mark in ["<code>", "<pre>", "<code ", "``` ", "```x\n", "```\n <pre>"] {
+            let growth = growth(split_message_code_blocks, mark);
+            assert!(growth < 24.0, "{mark:?} grows by {growth:.0}");
+        }
+        for mark in ["``` ", "```x\n"] {
+            let growth = growth(split_message_fenced_blocks, mark);
+            assert!(growth < 24.0, "{mark:?} without HTML grows by {growth:.0}");
+        }
+    }
+
+    #[test]
+    fn capital_tags_and_words_beyond_ascii_keep_their_places() {
+        let split = split_message_code_blocks("Grüße İ <PRE>ä</Pre> ß <coder> <Code>é</CODE> 王");
+        assert_eq!(split.text, "Grüße İ  ß <coder>  王");
+        let block = |source: &str| MessagePart::CodeBlock {
+            source: source.into(),
+            language: None,
+        };
+        assert_eq!(split.code_blocks, [block("ä"), block("é")]);
     }
 }
