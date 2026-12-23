@@ -115,7 +115,11 @@ impl HubController {
     /// Every tick: apply each finished send. `true` when a line of the **Hub** changed.
     pub fn poll_chat_actions(&mut self) -> bool {
         let mut finished = Vec::new();
-        for provider in &mut self.chat_providers {
+        for provider in self
+            .chat_providers
+            .iter_mut()
+            .chain(&mut self.retired_chat_providers)
+        {
             let account_id = provider.account_id().clone();
             for action in provider.take_finished_chat_actions() {
                 finished.push((account_id.clone(), action));
@@ -128,7 +132,24 @@ impl HubController {
         if changed {
             self.remember_open_row_slot();
         }
+        self.drop_finished_retired_providers();
         changed
+    }
+
+    /// Whether a started action of `account_id` has not finished yet.
+    pub(super) fn has_unfinished_chat_actions(&self, account_id: &AccountId) -> bool {
+        self.pending_sends
+            .sends
+            .iter()
+            .any(|send| &send.account_id == account_id && send.ticket.is_some())
+            || self.has_started_open_actions_of(account_id)
+            || self.has_started_mark_reads_of(account_id)
+    }
+
+    fn drop_finished_retired_providers(&mut self) {
+        let mut retired = std::mem::take(&mut self.retired_chat_providers);
+        retired.retain(|provider| self.has_unfinished_chat_actions(provider.account_id()));
+        self.retired_chat_providers = retired;
     }
 
     fn apply_finished_send(&mut self, account_id: &AccountId, action: FinishedChatAction) -> bool {
@@ -137,9 +158,10 @@ impl HubController {
                 &send.account_id == account_id && send.ticket == Some(action.ticket)
             })
         else {
-            // A mark read shows nothing; another action may set the chat notice.
-            return !self.apply_finished_mark_read(account_id, &action)
-                && self.apply_finished_open_action(account_id, &action);
+            // A mark read may change the unread count or, on Slack, set the chat notice;
+            // another action may set the chat notice.
+            return self.apply_finished_mark_read(account_id, &action)
+                || self.apply_finished_open_action(account_id, &action);
         };
         let conversation_id = self.pending_sends.sends[at].conversation_id.clone();
         match action.result {

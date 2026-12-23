@@ -781,4 +781,5 @@ mod personal_presence_read;
 mod presence_choice_background;
 mod presence_choice_round;
 mod presence_publication;
+mod provider_replacement;
 mod wake_on_result;

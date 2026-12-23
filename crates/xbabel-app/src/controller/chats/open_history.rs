@@ -18,6 +18,8 @@ pub(crate) struct OpenHistory {
     loading: Vec<(AccountId, String)>,
     /// The latest messages each finished load brought, per **Account** and id.
     loaded: HashMap<(AccountId, String), Vec<ChatLine>>,
+    /// Running loads that show no mark and keep quiet when they fail: the minute refresh.
+    quiet: Vec<(AccountId, String)>,
     /// Loads that failed and were not started again, with the **Provider**'s error text.
     failed: HashMap<(AccountId, String), Option<String>>,
     /// Loads asked for while an earlier one of the same id still ran: each starts once that
@@ -49,6 +51,7 @@ impl HubController {
         conversation_id: &str,
     ) -> bool {
         let key = (account_id.clone(), conversation_id.to_string());
+        self.open_history.quiet.retain(|quiet| quiet != &key);
         if self.open_history.loading.contains(&key) {
             if !self.open_history.again_after_load.contains(&key) {
                 self.open_history.again_after_load.push(key);
@@ -73,6 +76,43 @@ impl HubController {
             self.open_history.failed.insert(key, None);
         }
         true
+    }
+
+    /// A replaced **Provider** takes its running loads with it: start them on the new one.
+    pub(super) fn restart_history_loads(&mut self, account_id: &AccountId) {
+        let (lost, running): (Vec<_>, Vec<_>) = std::mem::take(&mut self.open_history.loading)
+            .into_iter()
+            .partition(|(account, _)| account == account_id);
+        self.open_history.loading = running;
+        for key in lost {
+            let quiet = self.open_history.quiet.contains(&key);
+            self.open_history.again_after_load.retain(|k| k != &key);
+            self.begin_open_history(&key.0, &key.1);
+            if quiet && self.open_history.loading.contains(&key) {
+                self.open_history.quiet.push(key);
+            }
+        }
+    }
+
+    pub(super) fn has_started_mark_reads_of(&self, account_id: &AccountId) -> bool {
+        self.open_history
+            .mark_reads
+            .iter()
+            .any(|(account, _, _)| account == account_id)
+    }
+
+    /// Refresh the open lines of `conversation_id` without a mark, unless a load runs.
+    pub(super) fn begin_quiet_history_refresh(
+        &mut self,
+        account_id: &AccountId,
+        conversation_id: &str,
+    ) {
+        let key = (account_id.clone(), conversation_id.to_string());
+        if !self.open_history.loading.contains(&key)
+            && self.begin_open_history(account_id, conversation_id)
+        {
+            self.open_history.quiet.push(key);
+        }
     }
 
     /// The lines the **Hub** already holds for `conversation_id`: the last load, then the
@@ -136,6 +176,8 @@ impl HubController {
             return false;
         };
         self.open_history.loading.remove(at);
+        let quiet = self.open_history.quiet.contains(&key);
+        self.open_history.quiet.retain(|other| other != &key);
         let shown = self.is_open_on(&key.0, &key.1);
         match result {
             Ok(lines) => {
@@ -144,8 +186,14 @@ impl HubController {
                 let reads = &mut self.open_history.read_after_load;
                 if let Some(at) = reads.iter().position(|read| read == &key) {
                     reads.remove(at);
-                    self.clear_unread(&key.0, &key.1);
-                    self.begin_open_mark_read(&key.0, &key.1);
+                    // Slack keeps its unread count until the mark read went through.
+                    let slack = self.provider_of_account(&key.0) == ProviderKind::Slack;
+                    if !slack {
+                        self.clear_unread(&key.0, &key.1);
+                    }
+                    if !self.begin_open_mark_read(&key.0, &key.1) && slack {
+                        self.clear_unread(&key.0, &key.1);
+                    }
                 }
                 if shown {
                     let lines = self.held_lines(&key.0, &key.1);
@@ -155,9 +203,11 @@ impl HubController {
                 }
             }
             Err(err) => {
-                self.open_history
-                    .failed
-                    .insert(key.clone(), Some(err.message));
+                if !quiet {
+                    self.open_history
+                        .failed
+                        .insert(key.clone(), Some(err.message));
+                }
             }
         }
         let again = &mut self.open_history.again_after_load;
@@ -237,14 +287,14 @@ impl HubController {
     }
 
     /// Mark `conversation_id` read through the action pair. A mark read the **Provider** does
-    /// not start is skipped like a gated one; a failure is logged only.
-    fn begin_open_mark_read(&mut self, account_id: &AccountId, conversation_id: &str) {
+    /// not start is skipped like a gated one (`false`).
+    fn begin_open_mark_read(&mut self, account_id: &AccountId, conversation_id: &str) -> bool {
         let Some(provider) = self
             .chat_providers
             .iter_mut()
             .find(|provider| provider.account_id() == account_id)
         else {
-            return;
+            return false;
         };
         let started: Option<ChatActionTicket> = provider.begin_chat_action(ChatAction::MarkRead {
             conversation_id: conversation_id.to_string(),
@@ -256,12 +306,13 @@ impl HubController {
                 conversation_id.to_string(),
             ));
         }
+        started.is_some()
     }
 
     /// The mark of the open **Conversation** or **Channel** while its latest messages load.
     pub fn open_history_mark(&self) -> Option<HistoryMark> {
         let key = self.open_history_key()?;
-        if self.open_history.loading.contains(&key) {
+        if self.open_history.loading.contains(&key) && !self.open_history.quiet.contains(&key) {
             Some(HistoryMark::Loading)
         } else if self.open_history.failed.contains_key(&key) {
             Some(HistoryMark::CouldNotLoad)
@@ -300,7 +351,8 @@ impl HubController {
 }
 
 impl HubController {
-    /// A finished mark read: a failure is logged and shows nothing. `false` for another action.
+    /// A finished mark read: a failure is logged and shows nothing, except on Slack, where it
+    /// keeps the unread count and shows the sentence. `false` for another action.
     pub(super) fn apply_finished_mark_read(
         &mut self,
         account_id: &AccountId,
@@ -314,8 +366,16 @@ impl HubController {
             return false;
         };
         let (_, _, conversation_id) = reads.remove(at);
-        if let Err(err) = &action.result {
-            log_failed_mark_read(&conversation_id, err);
+        let slack = self.provider_of_account(account_id) == ProviderKind::Slack;
+        match &action.result {
+            Err(err) if !err.is_gated() => {
+                log_failed_mark_read(&conversation_id, err);
+                if slack {
+                    self.chat_error = Some(err.message.clone());
+                }
+            }
+            _ if slack => self.clear_unread(account_id, &conversation_id),
+            _ => {}
         }
         true
     }

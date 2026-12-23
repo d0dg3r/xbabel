@@ -47,7 +47,7 @@ fn slack_inbox_payload(request: &str) -> &'static str {
 
 fn attach_live_slack(hub: &mut HubController, account_id: &AccountId, api_base: &str) {
     hub.set_slack_api_base(api_base);
-    hub.attach_chat_provider(Box::new(xbabel_slack::SlackHttpChatProvider::with_context(
+    hub.attach_blocking_chat_provider(Box::new(xbabel_slack::SlackHttpChatProvider::with_context(
         account_id.clone(),
         "xoxp-token".into(),
         api_base.to_string(),

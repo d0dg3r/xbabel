@@ -29,6 +29,15 @@ impl HubController {
     }
 }
 
+impl HubController {
+    pub(super) fn has_started_open_actions_of(&self, account_id: &AccountId) -> bool {
+        self.open_actions
+            .started
+            .iter()
+            .any(|(account, _, _)| account == account_id)
+    }
+}
+
 fn reload(target_id: &str) -> AfterOpenAction {
     AfterOpenAction::Reload {
         target_id: target_id.to_string(),

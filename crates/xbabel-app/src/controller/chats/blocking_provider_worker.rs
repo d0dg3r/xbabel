@@ -5,6 +5,7 @@
 //! tokio task: blocking HTTP clients and Matrix's own runtime break inside one.
 
 use std::collections::{HashMap, VecDeque};
+use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Arc, Condvar, Mutex, MutexGuard};
 use xbabel_core::{
     AccountId, ChatAction, ChatActionOutcome, ChatActionTicket, ChatLine, ChatProvider,
@@ -18,6 +19,8 @@ pub(crate) type BlockingProvider = Box<dyn ChatProvider + Send>;
 enum Job {
     /// List refresh and health check, asked by a background inbox refresh.
     RefreshInbox,
+    /// The health check alone, when a detached inbox refreshes the list.
+    CheckHealth,
     /// The latest messages of one **Conversation**, asked by a background load.
     LatestMessages(String),
     /// One started chat action of the action pair.
@@ -47,6 +50,7 @@ struct LastResults {
     activity: HashMap<String, i64>,
     latest: HashMap<String, Vec<ChatLine>>,
     inbox_running: bool,
+    health_queued: bool,
     inbox_finished: Option<Result<Vec<ConversationSummary>, ProviderError>>,
     /// Background loads of latest messages queued and not finished, per **Conversation**.
     latest_running: Vec<String>,
@@ -141,13 +145,18 @@ impl BlockingProviderReads {
 pub(crate) struct BlockingProviderWorker {
     account_id: AccountId,
     shared: Arc<Shared>,
-    last_ticket: u64,
+    /// Refreshes the list on workers of its own, so the list never holds up this queue.
+    inbox: Option<BlockingProvider>,
 }
+
+/// Tickets are unique across workers: a replaced **Provider** may still be finishing actions.
+static LAST_TICKET: AtomicU64 = AtomicU64::new(0);
 
 impl BlockingProviderWorker {
     /// Moves `provider` onto its own OS worker.
     pub(crate) fn start(provider: BlockingProvider) -> Self {
         let account_id = provider.account_id().clone();
+        let inbox = provider.detached_inbox();
         let shared = Arc::new(Shared {
             queue: Mutex::new(Queue::default()),
             queued: Condvar::new(),
@@ -167,7 +176,7 @@ impl BlockingProviderWorker {
         Self {
             account_id,
             shared,
-            last_ticket: 0,
+            inbox,
         }
     }
 
@@ -188,6 +197,14 @@ fn run(mut provider: BlockingProvider, shared: &Shared) {
     while let Some(job) = shared.next_job() {
         match job {
             Job::RefreshInbox => refresh_inbox(provider.as_ref(), shared),
+            Job::CheckHealth => {
+                let health = provider.session_health();
+                let mut last = shared.last();
+                last.health = Some(health);
+                last.health_queued = false;
+                drop(last);
+                shared.wake();
+            }
             Job::LatestMessages(conversation_id) => {
                 let loaded = provider.latest_messages(&conversation_id);
                 let mut last = shared.last();
@@ -334,10 +351,21 @@ impl ChatProvider for BlockingProviderWorker {
     }
 
     fn latest_message_epoch_secs(&self, conversation_id: &str) -> Option<i64> {
+        if let Some(inbox) = &self.inbox {
+            return inbox.latest_message_epoch_secs(conversation_id);
+        }
         self.shared.last().activity.get(conversation_id).copied()
     }
 
     fn begin_background_inbox_refresh(&self) -> bool {
+        if let Some(inbox) = &self.inbox {
+            let mut last = self.shared.last();
+            if !std::mem::replace(&mut last.health_queued, true) {
+                drop(last);
+                self.shared.push(Job::CheckHealth);
+            }
+            return inbox.begin_background_inbox_refresh();
+        }
         let mut last = self.shared.last();
         if !last.inbox_running && last.inbox_finished.is_none() {
             last.inbox_running = true;
@@ -348,6 +376,9 @@ impl ChatProvider for BlockingProviderWorker {
     }
 
     fn background_inbox_refresh_pending(&self) -> bool {
+        if let Some(inbox) = &self.inbox {
+            return inbox.background_inbox_refresh_pending();
+        }
         let last = self.shared.last();
         last.inbox_running || last.inbox_finished.is_some()
     }
@@ -355,7 +386,16 @@ impl ChatProvider for BlockingProviderWorker {
     fn take_background_inbox_refresh(
         &self,
     ) -> Option<Result<Vec<ConversationSummary>, ProviderError>> {
-        self.shared.last().inbox_finished.take()
+        let Some(inbox) = &self.inbox else {
+            return self.shared.last().inbox_finished.take();
+        };
+        let finished = inbox.take_background_inbox_refresh()?;
+        let mut last = self.shared.last();
+        if let Ok(list) = &finished {
+            last.list = Some(list.clone());
+        }
+        last.listed_once = true;
+        Some(finished)
     }
 
     /// The lines of the last background load of `conversation_id`.
@@ -388,8 +428,7 @@ impl ChatProvider for BlockingProviderWorker {
     }
 
     fn begin_chat_action(&mut self, action: ChatAction) -> Option<ChatActionTicket> {
-        self.last_ticket += 1;
-        let ticket = ChatActionTicket(self.last_ticket);
+        let ticket = ChatActionTicket(LAST_TICKET.fetch_add(1, Ordering::Relaxed) + 1);
         self.shared.push(Job::Action(ticket, action));
         Some(ticket)
     }

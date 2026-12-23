@@ -111,13 +111,6 @@ pub type ProviderPhotoFetcher =
     Box<dyn FnOnce() -> Result<Option<(Vec<u8>, String)>, String> + Send>;
 
 /// Contract for reading and replying to `Conversation`s.
-/// Finished background open: Conversation id, lines, and mark-read.
-pub type BackgroundConversationOpen = (
-    String,
-    Result<Vec<ChatLine>, ProviderError>,
-    Result<(), ProviderError>,
-);
-
 pub trait ChatProvider {
     fn account_id(&self) -> &AccountId;
     fn session_health(&self) -> SessionHealth;
@@ -179,6 +172,13 @@ pub trait ChatProvider {
     /// `false` means the Hub fetches on the caller.
     fn begin_background_inbox_refresh(&self) -> bool {
         false
+    }
+
+    /// A second handle on this **Provider** whose background inbox refresh runs on workers of
+    /// its own and never waits on the caller. The **Hub**'s blocking-Provider wrapper (ADR-0038)
+    /// asks it, so a long refresh never holds up a send. The default has none.
+    fn detached_inbox(&self) -> Option<Box<dyn ChatProvider + Send>> {
+        None
     }
 
     /// A background inbox refresh has been started and not applied yet.
@@ -318,27 +318,6 @@ pub trait ChatProvider {
     }
 
     fn mark_read(&mut self, conversation_id: &str) -> Result<(), ProviderError>;
-
-    /// Start opening a Conversation off the caller: latest lines, then mark-read.
-    /// `false` means the Hub reads and marks on the caller.
-    fn begin_background_open(&self, _conversation_id: &str) -> bool {
-        false
-    }
-
-    /// One finished background open: Conversation id, lines, and mark-read.
-    fn take_background_open(&self) -> Option<BackgroundConversationOpen> {
-        None
-    }
-
-    /// Start sending plain text off the caller. `false` means the Hub sends on the caller.
-    fn begin_background_send(&self, _conversation_id: &str, _text: &str) -> bool {
-        false
-    }
-
-    /// One finished background send, if it is ready.
-    fn take_background_send(&self) -> Option<Result<(), ProviderError>> {
-        None
-    }
 
     /// Org **Channel** list beside **Conversation**s. Defaults to Unsupported.
     fn list_channels(&self) -> Result<Vec<ChannelSummary>, ProviderError> {

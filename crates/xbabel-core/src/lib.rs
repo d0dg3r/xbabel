@@ -26,9 +26,9 @@ pub use chat_action::{
 };
 pub use contracts::{
     AddressBookProvider, AddressBookWrite, ArchiveWalk, ArchiveWalkReach,
-    BackgroundConversationOpen, CONVERSATION_ARCHIVE_PAGE_CAP, CalendarProvider, CallAudioTap,
-    CallProvider, ChatProvider, EventCache, MailProvider, PersonMailCache, PresenceProvider,
-    ProviderError, ProviderErrorKind, ProviderPhotoFetcher, ProviderPhotoKind,
+    CONVERSATION_ARCHIVE_PAGE_CAP, CalendarProvider, CallAudioTap, CallProvider, ChatProvider,
+    EventCache, MailProvider, PersonMailCache, PresenceProvider, ProviderError, ProviderErrorKind,
+    ProviderPhotoFetcher, ProviderPhotoKind,
 };
 pub use domain::{
     AccountId, AddressBookSourceConfig, AddressBookSourceKind, AudioDevice, CalendarSourceConfig,

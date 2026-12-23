@@ -873,6 +873,7 @@ mod slack_open;
 mod slack_reauth;
 mod slack_sentences;
 mod slack_unread;
+mod slack_wrapped;
 mod stage;
 mod status_error;
 mod status_error_shell;

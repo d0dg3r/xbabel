@@ -35,6 +35,10 @@ impl Gate {
         )))
     }
 
+    pub(super) fn close(&self) {
+        self.0.0.lock().expect("gate").open = false;
+    }
+
     pub(super) fn release(&self) {
         let (state, changed) = &*self.0;
         state.lock().expect("gate").open = true;

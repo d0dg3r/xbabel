@@ -513,7 +513,7 @@ fn slack_refresh_stream_returns_before_auth_test_finishes() {
 
     let (mut hub, slack_account) = boot_slack_hub(ContextKind::Work);
     hub.set_slack_api_base(&api_base);
-    hub.attach_chat_provider(Box::new(xbabel_slack::SlackHttpChatProvider::with_context(
+    hub.attach_blocking_chat_provider(Box::new(xbabel_slack::SlackHttpChatProvider::with_context(
         slack_account,
         "xoxp-token".into(),
         api_base,
@@ -573,7 +573,7 @@ fn sending_slack_text_returns_before_post_message_finishes() {
 
     let (mut hub, slack_account) = boot_slack_hub(ContextKind::Work);
     hub.set_slack_api_base(&api_base);
-    hub.attach_chat_provider(Box::new(xbabel_slack::SlackHttpChatProvider::with_context(
+    hub.attach_blocking_chat_provider(Box::new(xbabel_slack::SlackHttpChatProvider::with_context(
         slack_account,
         "xoxp-token".into(),
         api_base,
