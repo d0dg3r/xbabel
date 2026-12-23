@@ -355,7 +355,8 @@ pub(crate) fn chat_line_from_message(message: &Value, my_user_id: &str) -> Optio
             body: summarize_call_event_xml(raw),
             parts: Vec::new(),
             edited: false,
-            edit_locked: false,
+            edit_locked: true,
+            own_text: None,
             delete_locked: false,
             deleted: false,
             from_self: message_from_self(message, my_user_id),
@@ -392,13 +393,15 @@ pub(crate) fn chat_line_from_message(message: &Value, my_user_id: &str) -> Optio
     } else {
         readable_body(&split.text, message_type)
     };
+    let own_text = words_beside_a_quote(message, message_type, &body);
     Some(ChatLine {
         id,
         body,
         links,
         parts,
         edited,
-        edit_locked: false,
+        edit_locked: holds_unwritable(message),
+        own_text,
         delete_locked: false,
         deleted,
         from_self: message_from_self(message, my_user_id),
@@ -624,60 +627,37 @@ pub(super) fn reaction_parts(message: &Value) -> Vec<MessagePart> {
         .collect()
 }
 
+const GIPHY_ITEM_TYPE: &str = "http://schema.skype.com/Giphy";
+
+/// The `img` tags of a message with their item type and address.
+fn images(body: &str) -> impl Iterator<Item = (&str, String, String)> {
+    tags(body)
+        .filter(|tag| tag.closed && tag_name(tag.inner) == "img")
+        .filter_map(|tag| {
+            let url = html_attr(tag.inner, "src").filter(|url| !url.is_empty())?;
+            let kind = html_attr(tag.inner, "itemtype").unwrap_or_default();
+            Some((tag.inner, kind, url))
+        })
+}
+
 pub(super) fn image_parts(body: &str) -> Vec<MessagePart> {
-    const GIPHY_MARKER: &str = "itemtype=\"http://schema.skype.com/Giphy\"";
-    const EMOJI_MARKER: &str = "http://schema.skype.com/Emoji";
-    let mut parts = Vec::new();
-    let mut rest = body;
-    while let Some(at) = rest.find("<img") {
-        let after = &rest[at..];
-        let Some(end) = after.find('>') else {
-            break;
-        };
-        let tag = &after[..=end];
-        rest = &after[end + 1..];
-        if tag.contains(GIPHY_MARKER) || tag.contains(EMOJI_MARKER) {
-            continue;
-        }
-        let url = html_attr(tag, "src").unwrap_or_default();
-        if url.is_empty() {
-            continue;
-        }
-        let alt = html_attr(tag, "alt").unwrap_or_default();
-        parts.push(MessagePart::Image { url, alt });
-    }
-    parts
+    images(body)
+        .filter(|(_, kind, _)| kind != GIPHY_ITEM_TYPE && kind != EMOJI_ITEM_TYPE)
+        .map(|(tag, _, url)| MessagePart::Image {
+            url,
+            alt: html_attr(tag, "alt").unwrap_or_default(),
+        })
+        .collect()
 }
 
 pub(super) fn gif_parts(body: &str) -> Vec<MessagePart> {
-    const MARKER: &str = "itemtype=\"http://schema.skype.com/Giphy\"";
-    let mut parts = Vec::new();
-    let mut rest = body;
-    while let Some(at) = rest.find("<img") {
-        let after = &rest[at..];
-        let Some(end) = after.find('>') else {
-            break;
-        };
-        let tag = &after[..=end];
-        rest = &after[end + 1..];
-        if !tag.contains(MARKER) {
-            continue;
-        }
-        let url = html_attr(tag, "src").unwrap_or_default();
-        if url.is_empty() {
-            continue;
-        }
-        let title = html_attr(tag, "alt").unwrap_or_default();
-        parts.push(MessagePart::Gif { url, title });
-    }
-    parts
-}
-
-pub(super) fn html_attr(tag: &str, name: &str) -> Option<String> {
-    let key = format!("{name}=\"");
-    let start = tag.find(&key)? + key.len();
-    let end = tag[start..].find('"')? + start;
-    Some(tag[start..end].to_string())
+    images(body)
+        .filter(|(_, kind, _)| kind == GIPHY_ITEM_TYPE)
+        .map(|(tag, _, url)| MessagePart::Gif {
+            url,
+            title: html_attr(tag, "alt").unwrap_or_default(),
+        })
+        .collect()
 }
 
 /// Graph profile photo for one user, returned as a data URL. Cached by the caller for seven days.

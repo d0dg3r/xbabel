@@ -168,6 +168,7 @@ pub fn parse_messages(value: &serde_json::Value) -> Vec<ChatLine> {
             parts: Vec::new(),
             edited: false,
             edit_locked: false,
+            own_text: None,
             delete_locked: false,
             deleted: false,
             from_self: false,

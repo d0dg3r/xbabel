@@ -9,8 +9,12 @@ use xbabel_core::{
 use xbabel_store::{AccountConfig, HubConfig, SqliteHubStore};
 
 const ADA: &str = "19:ada_me@unq.gbl.spaces";
+const BOB: &str = "19:bob_me@unq.gbl.spaces";
 
 type Log = Rc<RefCell<Vec<String>>>;
+
+/// An edit with these words is refused as the Org **Provider** refuses one.
+const REFUSED: &str = "too much to lose";
 
 struct ActingChat {
     account_id: AccountId,
@@ -33,19 +37,21 @@ impl ChatProvider for ActingChat {
         xbabel_core::SessionHealth::Connected
     }
     fn list_conversations(&self) -> Result<Vec<ConversationSummary>, ProviderError> {
-        Ok(vec![ConversationSummary {
-            id: ADA.into(),
-            account_id: self.account_id.clone(),
-            context: ContextKind::Work,
-            kind: ConversationKind::Direct,
-            title: "Ada".into(),
-            unread_count: 0,
-            latest_line: "hi".into(),
-            latest_from_self: false,
-            presence: None,
-            direct_participant_email: None,
-            direct_participant_id: None,
-        }])
+        Ok([(ADA, "Ada"), (BOB, "Bob")]
+            .map(|(id, title)| ConversationSummary {
+                id: id.into(),
+                account_id: self.account_id.clone(),
+                context: ContextKind::Work,
+                kind: ConversationKind::Direct,
+                title: title.into(),
+                unread_count: 0,
+                latest_line: "hi".into(),
+                latest_from_self: false,
+                presence: None,
+                direct_participant_email: None,
+                direct_participant_id: None,
+            })
+            .to_vec())
     }
     fn has_conversation_list(&self) -> bool {
         true
@@ -79,6 +85,10 @@ impl ChatProvider for ActingChat {
         self.log
             .borrow_mut()
             .push(format!("edit:{message_id}:{text}"));
+        if text == REFUSED {
+            let refusal = xbabel_teams::org_chat::EDIT_WOULD_LOSE_CONTENT;
+            return Err(ProviderError::new(refusal));
+        }
         Ok(())
     }
     fn soft_delete_message(&mut self, _: &str, message_id: &str) -> Result<(), ProviderError> {
@@ -424,4 +434,88 @@ fn a_sent_line_the_provider_has_not_confirmed_offers_nothing() {
         );
         assert!(hub.open_message_actions(&local).is_empty());
     }
+}
+
+#[test]
+fn edit_of_a_reply_puts_only_the_own_words_into_the_composer() {
+    let reply = ChatLine {
+        own_text: Some("yes, at noon".into()),
+        ..own("1001", "Bea Example\nlunch?\nyes, at noon")
+    };
+    let (mut hub, _) = hub_on(ProviderKind::TeamsOrg, vec![reply]);
+
+    let prefill = hub
+        .run_open_message_action("1001", MessageActionKind::Edit)
+        .expect("edit");
+
+    assert_eq!(prefill.as_deref(), Some("yes, at noon"));
+}
+
+#[test]
+fn an_edit_locked_teams_message_keeps_its_other_actions() {
+    let mentioning = ChatLine {
+        edit_locked: true,
+        ..own("1001", "Bea hi")
+    };
+    let (hub, _) = hub_on(ProviderKind::TeamsOrg, vec![mentioning]);
+
+    let offered = kinds(&hub.open_message_actions("1001"));
+
+    assert!(!offered.contains(&MessageActionKind::Edit));
+    assert!(offered.contains(&MessageActionKind::Reply));
+    assert!(offered.contains(&MessageActionKind::Delete));
+    assert!(offered.contains(&MessageActionKind::React("like")));
+}
+
+fn hub_whose_edit_was_refused(language: InterfaceLanguage) -> HubController {
+    let (mut hub, _) = hub_on(ProviderKind::TeamsOrg, vec![own("1001", "Bea hi")]);
+    hub.interface_language = language;
+    hub.run_open_message_action("1001", MessageActionKind::Edit)
+        .expect("edit");
+    hub.submit_open_composer(ADA, REFUSED).expect("save");
+    hub.settle_open_history();
+    hub
+}
+
+#[test]
+fn a_refused_edit_says_why_in_german_and_stays_in_edit_mode() {
+    let mut hub = hub_whose_edit_was_refused(InterfaceLanguage::German);
+
+    assert_eq!(
+        hub.shown_status_error().as_deref(),
+        Some(
+            "Nicht gespeichert: Die Nachricht enthält Inhalte, die beim Bearbeiten verloren gingen. Bitte in Teams bearbeiten."
+        )
+    );
+    assert_eq!(
+        hub.take_saved_edit(),
+        None,
+        "nothing tells the composer to clear"
+    );
+
+    let account = AccountId("teams-org".into());
+    hub.open_account_conversation(&account, BOB)
+        .expect("switch away");
+    assert_eq!(hub.composer_text_after_switch(REFUSED), Some(String::new()));
+    hub.open_account_conversation(&account, ADA)
+        .expect("switch back");
+
+    assert_eq!(
+        hub.composer_text_after_switch("").as_deref(),
+        Some(REFUSED),
+        "the typed text stays"
+    );
+    assert!(hub.open_composer_bar().is_some());
+}
+
+#[test]
+fn a_refused_edit_says_why_in_english() {
+    let hub = hub_whose_edit_was_refused(InterfaceLanguage::English);
+
+    assert_eq!(
+        hub.shown_status_error().as_deref(),
+        Some(
+            "Not saved: the message holds content that editing would lose. Please edit it in Teams."
+        )
+    );
 }

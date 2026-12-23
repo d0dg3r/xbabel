@@ -221,6 +221,18 @@ impl HubController {
         }
     }
 
+    /// An edit the Org **Provider** refused because it would take something out.
+    pub fn settings_teams_edit_would_lose_content(&self) -> &'static str {
+        match self.interface_language {
+            InterfaceLanguage::German => {
+                "Nicht gespeichert: Die Nachricht enthält Inhalte, die beim Bearbeiten verloren gingen. Bitte in Teams bearbeiten."
+            }
+            InterfaceLanguage::English => {
+                "Not saved: the message holds content that editing would lose. Please edit it in Teams."
+            }
+        }
+    }
+
     /// Teams page bridge is not ready.
     pub fn settings_teams_page_not_ready(&self) -> &'static str {
         match self.interface_language {

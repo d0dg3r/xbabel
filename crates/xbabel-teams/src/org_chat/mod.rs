@@ -24,9 +24,11 @@ use xbabel_core::{
     ScheduledMessage, SessionHealth, TypingHint, split_message_code_blocks,
 };
 
+mod message_html;
 mod message_text;
 mod org_actions;
 pub(crate) mod org_directory;
+mod org_edit;
 mod org_history;
 use org_history::FinishedReceipts;
 mod org_listing;
@@ -35,8 +37,10 @@ mod org_message_io;
 mod org_photos;
 mod org_presence_publish;
 
+use message_html::*;
 use message_text::*;
 use org_directory::*;
+use org_edit::*;
 use org_message::*;
 use org_message_io::*;
 
@@ -51,6 +55,7 @@ pub use org_directory::{
     search_org_directory_people_for_session,
 };
 pub(crate) use org_directory::{fetch_session_media_bytes, run_on_runtime};
+pub use org_edit::{EDIT_WOULD_LOSE_CONTENT, edit_org_message};
 pub(crate) use org_message::{chat_line_from_message, decode_base64};
 pub use org_message::{
     fetch_org_message, fetch_org_message_for_session, fetch_org_profile_photo, latest_org_messages,
@@ -58,7 +63,7 @@ pub use org_message::{
     search_org_directory_people,
 };
 pub use org_message_io::{
-    add_org_reaction, cancel_org_scheduled_message, create_org_scheduled_message, edit_org_message,
+    add_org_reaction, cancel_org_scheduled_message, create_org_scheduled_message,
     invoke_org_card_action, mark_org_read, org_read_receipts, remove_org_reaction,
     send_org_channel_text, send_org_gif, send_org_mention, send_org_reply, send_org_text,
     set_org_typing, soft_delete_org_message, undo_delete_org_message,

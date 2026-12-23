@@ -91,7 +91,13 @@ async fn soft_deleted_org_conversation_message_shows_deleted_state() {
 #[tokio::test]
 async fn edits_own_org_conversation_message_via_chatsvc() {
     let transport = Canned {
-        answers: Mutex::new(vec![json!({ "content": "fixd typo" }), json!({})].into()),
+        answers: Mutex::new(
+            vec![
+                json!({ "content": "fixd typo", "messagetype": "Text" }),
+                json!({}),
+            ]
+            .into(),
+        ),
         requests: Mutex::new(Vec::new()),
     };
 
@@ -324,7 +330,13 @@ async fn edits_own_org_channel_message_via_chatsvc() {
 
     let channel = "19:channel-general@thread.tacv2";
     let transport = Canned {
-        answers: Mutex::new(vec![json!({ "content": "channel nte" }), json!({})].into()),
+        answers: Mutex::new(
+            vec![
+                json!({ "content": "channel nte", "messagetype": "Text" }),
+                json!({}),
+            ]
+            .into(),
+        ),
         requests: Mutex::new(Vec::new()),
     };
 

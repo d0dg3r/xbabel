@@ -620,6 +620,7 @@ fn choosing_an_unread_row_opens_chats_on_that_conversation() {
             parts: Vec::new(),
             edited: false,
             edit_locked: false,
+            own_text: None,
             delete_locked: false,
             deleted: false,
             from_self: false,
