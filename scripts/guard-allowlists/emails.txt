@@ -22,6 +22,7 @@ teams-shared-uid-77@microsoft.com  # Outlook iCalUId format in a provider fixtur
 
 # --- Upstream (vendored) Code ---
 dirkjan@ochtman.nl  # upstream author in vendor/imap-proto/Cargo.toml
+l1npengtul@protonmail.com  # upstream author in vendored nokhwa-core
 @cac.washington.edu  # RFC 3501 sample envelope in vendored imap-proto tests
 user@cc.skype.com  # URL userinfo case in vendored Teams engine signaling test
 user@a.asm.skype.com  # URL userinfo case in vendored Teams engine trusted-url test

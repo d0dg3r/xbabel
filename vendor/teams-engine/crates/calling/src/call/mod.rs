@@ -13,6 +13,9 @@ mod recovery;
 #[cfg(test)]
 #[path = "tests/recovery_drive.rs"]
 mod recovery_drive;
+#[cfg(test)]
+#[path = "tests/screen_loopback.rs"]
+mod screen_loopback;
 mod setup;
 mod share_carry;
 mod signaling_loop;
@@ -591,7 +594,15 @@ async fn drive(
         ),
         Plan::Outgoing(_) => (inner.callback_changes(), None),
     };
-    let mut session = setup::prepare(inner, &mut resolved, timeline, plan, live, control).await?;
+    let mut session = Box::pin(setup::prepare(
+        inner,
+        &mut resolved,
+        timeline,
+        plan,
+        live,
+        control,
+    ))
+    .await?;
     let mut recovery = recovery::Recovery::default();
     // Acceptance may already use a newer address than attach.
     if attached_links.is_some_and(|links| links != session.links) {
@@ -607,7 +618,7 @@ async fn drive(
         #[cfg(test)]
         before_tick(&mut session, state);
         mic_start::settle_microphone(&mut session, options, live, control, state, timeline);
-        match signaling_loop::promote_escalation(
+        match Box::pin(signaling_loop::promote_escalation(
             &mut session,
             inner,
             options,
@@ -617,7 +628,7 @@ async fn drive(
             control,
             state,
             report,
-        )
+        ))
         .await?
         {
             setup::DriveStep::Stop => break,
@@ -625,6 +636,18 @@ async fn drive(
             setup::DriveStep::Stay => {}
         }
         recovery.observe_leg(session.keep_alive_link.as_deref());
+        if session.meeting_hold.requested.is_some()
+            && session.remote_set
+            && session.same_peer.is_none()
+            && session.glare_resend.is_none()
+            && session.next.is_none()
+            && !session.restart_requested
+            && let setup::DriveStep::Stop =
+                commands::sync_meeting_hold(&mut session, options, live, control, timeline, state)
+                    .await
+        {
+            break;
+        }
         let next_peer_deadline = session.next.as_ref().and_then(|pending| pending.deadline);
         let glare_at = session.glare_resend.as_ref().map(|resend| resend.at);
         let remote_set = session.remote_set;
@@ -690,7 +713,9 @@ async fn drive(
                     recovery.start(&session.remote, &session.links, session.keep_alive_link.clone());
                     continue;
                 };
-                if result.snapshot.as_ref().is_some_and(|body| session.roster.stale_snapshot(body)) {
+                if result.snapshot.as_ref().is_some_and(|body| {
+                    session.roster.stale_snapshot(body) || session.roster.outdated_lobby_view(body)
+                }) {
                     result.snapshot = None;
                 }
                 let Some(snapshot) = recovery.finish(result, record_recovery) else { continue };
@@ -738,9 +763,11 @@ async fn drive(
                 DriveWake::ShareCarry
             }
         };
+        // The large steps, `setup::prepare` included, live on the heap: inline, their state pushed a
+        // debug build of this loop past the 2 MiB stack of a runtime thread.
         let step = match wake {
             DriveWake::Callback(callback) => {
-                signaling_loop::on_callback(
+                Box::pin(signaling_loop::on_callback(
                     &mut session,
                     inner,
                     options,
@@ -752,11 +779,11 @@ async fn drive(
                     report,
                     callback,
                     &mut recovery,
-                )
+                ))
                 .await?
             }
             DriveWake::EchoAdd(result) => {
-                signaling_loop::on_echo_add(
+                Box::pin(signaling_loop::on_echo_add(
                     &mut session,
                     inner,
                     options,
@@ -767,11 +794,11 @@ async fn drive(
                     state,
                     report,
                     result,
-                )
+                ))
                 .await?
             }
             DriveWake::Peer(event) => {
-                signaling_loop::on_peer_event(
+                Box::pin(signaling_loop::on_peer_event(
                     &mut session,
                     inner,
                     options,
@@ -782,11 +809,11 @@ async fn drive(
                     state,
                     report,
                     event,
-                )
+                ))
                 .await?
             }
             DriveWake::NextPeer(event) => {
-                signaling_loop::on_next_peer(
+                Box::pin(signaling_loop::on_next_peer(
                     &mut session,
                     inner,
                     options,
@@ -797,11 +824,11 @@ async fn drive(
                     state,
                     report,
                     event,
-                )
+                ))
                 .await?
             }
             DriveWake::Command(command) => {
-                commands::on_command(
+                Box::pin(commands::on_command(
                     &mut session,
                     inner,
                     options,
@@ -812,7 +839,7 @@ async fn drive(
                     state,
                     report,
                     command,
-                )
+                ))
                 .await?
             }
             DriveWake::MicrophoneOpened(opened) => {
@@ -820,7 +847,7 @@ async fn drive(
                 setup::DriveStep::Stay
             }
             DriveWake::Stats => {
-                media_ticks::on_stats(
+                Box::pin(media_ticks::on_stats(
                     &mut session,
                     inner,
                     options,
@@ -830,11 +857,11 @@ async fn drive(
                     control,
                     state,
                     report,
-                )
+                ))
                 .await?
             }
             DriveWake::Device(device_id) => {
-                media_ticks::on_device(
+                Box::pin(media_ticks::on_device(
                     &mut session,
                     inner,
                     options,
@@ -845,7 +872,7 @@ async fn drive(
                     state,
                     report,
                     device_id,
-                )
+                ))
                 .await?
             }
             DriveWake::DeviceSettle => {
@@ -1422,6 +1449,7 @@ mod tests {
             &receiver,
             None,
             &signaled.sdp,
+            None,
             super::peer_sdp::AnswerVideo::Receive,
             None,
             None,
@@ -1808,6 +1836,30 @@ mod tests {
         assert!(!mic.enabled());
         assert_eq!(peers[1].0.signaling_state(), SignalingState::HaveLocalOffer);
         peers[1].0.close();
+    }
+
+    #[tokio::test]
+    async fn the_opus_send_quality_of_an_incoming_call_stays_out_of_our_answer() {
+        let offer =
+            from_teams_offer(include_str!("../../tests/fixtures/teams_p2p_offer.sdp")).unwrap();
+        let opus = offer
+            .browser_sdp
+            .lines()
+            .find(|line| line.starts_with("a=fmtp:102 "))
+            .unwrap();
+        assert!(opus.contains("maxaveragebitrate=48000") && opus.contains("useinbandfec=1"));
+        assert!(opus.contains("maxplaybackrate=16000"), "Teams' own limit");
+
+        let peer = devices::shared_factory()
+            .create_peer_connection(RtcConfiguration::default())
+            .unwrap();
+        peer.set_remote_description(parse_sdp(&offer.browser_sdp, SdpType::Offer).unwrap())
+            .await
+            .unwrap();
+        let answer = peer.create_answer(AnswerOptions::default()).await.unwrap();
+        peer.close();
+        assert!(answer.to_string().contains(" opus/48000/2"));
+        assert!(!answer.to_string().contains("maxaveragebitrate"));
     }
 
     #[tokio::test]
@@ -2278,6 +2330,7 @@ mod tests {
         CameraDevice {
             key: key.into(),
             name: "Camera".into(),
+            dshow_alias: None,
         }
     }
 

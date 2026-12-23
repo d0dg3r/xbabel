@@ -21,6 +21,14 @@ use xbabel_teams::session::{
 use xbabel_teams::{TeamsAccountKind, TeamsSessionSpec};
 
 #[test]
+fn a_gcc_teams_tab_counts_as_signed_in() {
+    assert_eq!(
+        classify_teams_session_state("https://gov.teams.microsoft.us/v2/"),
+        TeamsSessionState::SignedIn
+    );
+}
+
+#[test]
 fn probes_msal_hydration_and_encryption_cookie_over_the_devtools_pipe_without_persisting_tokens() {
     assert_eq!(
         classify_teams_session_state("https://teams.cloud.microsoft/v2/"),

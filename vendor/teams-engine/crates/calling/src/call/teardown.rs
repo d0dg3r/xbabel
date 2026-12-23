@@ -21,6 +21,7 @@ pub(super) struct Live {
     pub(super) skip_leave: bool,
     pub(super) cancel_leave: bool,
     pub(super) video_tasks: Vec<JoinHandle<()>>,
+    pub(super) record_tasks: Vec<JoinHandle<()>>,
     pub(super) video_counters: Arc<VideoCounters>,
 }
 
@@ -92,7 +93,6 @@ pub(super) async fn tear_down(
     if crate::noise_stage::overloaded() {
         timeline.record("noise suppression", "DeepFilterNet too slow, WebRTC only");
     }
-    crate::noise_stage::clear();
     // Mute silence belongs to this **Call**. The next capture must hear the microphone.
     crate::transcript_tap::microphone_tap().set_silenced(false);
     // Stop keep-alive / broker first so Teams does not see us as still present.
@@ -146,6 +146,9 @@ pub(super) async fn tear_down(
         peer.close();
     }
     for task in live.video_tasks.drain(..) {
+        task.abort();
+    }
+    for task in live.record_tasks.drain(..) {
         task.abort();
     }
     if let Some(route_id) = &live.route_id {
@@ -262,6 +265,7 @@ mod tests {
                 trouter_uri: "https://example.test/before/unifiedPresenceService".into(),
             },
             Liveness::default(),
+            crate::signaling::EPCONV_URL,
         );
         let tap = crate::transcript_tap::microphone_tap();
         tap.set_silenced(true);

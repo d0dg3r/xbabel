@@ -295,9 +295,21 @@ impl OAuthLoopbackListener {
                 Ok((mut stream, _)) => {
                     let _ = stream.set_nonblocking(false);
                     let _ = stream.set_read_timeout(Some(Duration::from_secs(2)));
-                    let mut buf = [0u8; 4096];
-                    let n = stream.read(&mut buf).unwrap_or(0);
-                    let request = String::from_utf8_lossy(&buf[..n]);
+                    let mut buf = Vec::new();
+                    let mut chunk = [0u8; 1024];
+                    while buf.len() < 4096 {
+                        match stream.read(&mut chunk) {
+                            Ok(0) => break,
+                            Ok(n) => {
+                                buf.extend_from_slice(&chunk[..n]);
+                                if buf.windows(4).any(|window| window == b"\r\n\r\n") {
+                                    break;
+                                }
+                            }
+                            Err(_) => break,
+                        }
+                    }
+                    let request = String::from_utf8_lossy(&buf);
                     match callback_answer(&request, expected_state) {
                         CallbackAnswer::Ignore => continue,
                         CallbackAnswer::NotFound => {

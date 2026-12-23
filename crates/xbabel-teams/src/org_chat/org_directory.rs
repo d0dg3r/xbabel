@@ -278,7 +278,7 @@ pub(crate) async fn fetch_session_media_bytes(
         return { status: resp.status, b64: btoa(binary) };
     "#;
     let answer = session
-        .run_page_script(app, SCRIPT, &json!({ "url": url }))
+        .run_page_script(app, SCRIPT, &json!({ "url": url }), false)
         .await
         .map_err(|err| ProviderError::new(err.to_string()))?;
     let status = answer.get("status").and_then(Value::as_u64).unwrap_or(0);

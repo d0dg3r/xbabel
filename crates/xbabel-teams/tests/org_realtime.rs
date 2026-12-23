@@ -98,7 +98,7 @@ impl Transport for RealtimeFakeTransport {
         Box::pin(async { Ok(()) })
     }
 
-    fn diagnose(&self) -> BoxFuture<'_, SessionResult<Diagnosis>> {
+    fn diagnose(&self, _: &'static [App]) -> BoxFuture<'_, SessionResult<Diagnosis>> {
         Box::pin(async { Ok(Diagnosis::default()) })
     }
 }

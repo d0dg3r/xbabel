@@ -642,7 +642,10 @@ impl session::Transport for NoopSessionTransport {
         Box::pin(async { Ok(()) })
     }
 
-    fn diagnose(&self) -> session::BoxFuture<'_, session::Result<session::Diagnosis>> {
+    fn diagnose(
+        &self,
+        _: &'static [session::App],
+    ) -> session::BoxFuture<'_, session::Result<session::Diagnosis>> {
         Box::pin(async { Ok(session::Diagnosis::default()) })
     }
 }
@@ -711,6 +714,14 @@ impl session::Transport for ScriptedOrgTab {
                         command.respond(Ok(json!({})));
                         continue;
                     }
+                    let expression = command.params["expression"].as_str().unwrap_or("");
+                    if expression.contains("regionGtms") {
+                        command.respond(Ok(json!({"result": {"value": {
+                            "status": 0,
+                            "commercialOrigin": false
+                        }}})));
+                        continue;
+                    }
                     let next = answers.lock().expect("answers").pop_front();
                     match next {
                         Some(value) => {
@@ -728,7 +739,10 @@ impl session::Transport for ScriptedOrgTab {
         Box::pin(async { Ok(()) })
     }
 
-    fn diagnose(&self) -> session::BoxFuture<'_, session::Result<session::Diagnosis>> {
+    fn diagnose(
+        &self,
+        _: &'static [session::App],
+    ) -> session::BoxFuture<'_, session::Result<session::Diagnosis>> {
         Box::pin(async { Ok(session::Diagnosis::default()) })
     }
 }
