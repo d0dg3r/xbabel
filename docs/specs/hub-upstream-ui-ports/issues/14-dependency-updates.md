@@ -6,7 +6,7 @@
 
 **Touches:** `Cargo.lock`
 
-**Status:** claimed
+**Status:** done
 
 **Upstream:** `72974cdc`
 
@@ -18,9 +18,9 @@ Seven of the twelve crates are already at that version. Five are older:
 | `serde_json` | 1.0.154 | 1.0.157 |
 | `tokio` | 1.54.1 | 1.54.2 |
 
-- [ ] The five crates are at least at the upstream version. Only they and what they require change.
-- [ ] An advisory check of the whole lockfile (`cargo audit`) runs once. Its result, and which of the five had an advisory, goes under Comments. Other findings are listed there, not fixed here.
-- [ ] `./scripts/quality-gate.sh` is green.
+- [x] The five crates are at least at the upstream version. Only they and what they require change.
+- [x] An advisory check of the whole lockfile (`cargo audit`) runs once. Its result, and which of the five had an advisory, goes under Comments. Other findings are listed there, not fixed here.
+- [x] `./scripts/quality-gate.sh` is green.
 
 ## Comments
 
