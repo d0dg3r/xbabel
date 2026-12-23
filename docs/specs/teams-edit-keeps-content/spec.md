@@ -29,11 +29,15 @@ An edit never silently loses content. A leading reply quote stays as it is, and 
 
 - The **Provider** sets `ChatLine::edit_locked` from the stored message. The **Hub** already offers no edit then.
 - The rule is an allow list: plain text and formatting tags, links, emoji images and a reply quote can be written back. Any other element, any other `itemtype`, code, and the `files`, `cards` or `mentions` properties lock. An unknown element locks.
+- Also locked: a horizontal rule, an `<a>` with an address that reads as no link, an unknown HTML entity, a tag that never ends, and any message type other than `Text` and `RichText/Html` (call events included).
+- A `files`, `cards` or `mentions` property is open only when missing, null, `""`, `[]` or `"[]"`.
+- An emoji `alt` counts as a character only without letters.
 - `ChatLine::own_text` holds what the composer shows where `body` also holds quoted words. The stream keeps showing `body`.
 - The edit reads the original first, as before. A locked original is not written.
 - A quote is kept byte for byte: a leading `blockquote` of type Reply, and an `attachment` element naming a message id, leading or trailing.
 - Teams stores an emoji as an image whose `alt` is the character. It is written back as that character. An emoji image without a character locks.
 - Plain inline formatting (bold, italic, lists) does not lock and is lost on saving, as before.
+- Inline elements add no space when a message is read; table cells and unknown elements do.
 
 ## Testing Decisions
 
