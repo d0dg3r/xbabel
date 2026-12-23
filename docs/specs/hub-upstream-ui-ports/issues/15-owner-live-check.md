@@ -1,0 +1,27 @@
+# 15: Owner live check
+
+**What to build:** The owner checks with real **Account**s and devices what no headless test can show.
+
+**Blocked by:** 01, 02, 08, 09, 12, 13, 17, 18 for the first part. The second part can start immediately.
+
+**Touches:** none (owner check)
+
+**Status:** ready-for-human
+
+After the tickets:
+
+- [ ] Sign-in open behind another window, click the start control: the window comes to the front and the typed text is still there (01).
+- [ ] **Call** with several cameras and audio devices in a small window: every entry can be reached (02).
+- [ ] Teams Personal **Conversation** with an attached picture: it shows (08).
+- [ ] An external person who never signed in shows no «Offline»; a colleague who closed Teams does (09).
+- [ ] Select in the composer, middle-click in a terminal, and the other way round (12).
+- [ ] Click a link copied with «Link kopieren» in Teams (13).
+- [ ] Send three lines with one empty line between them to a Teams Org and a Teams Personal **Conversation**: Teams shows them the same way (17).
+- [ ] Open a long **Conversation**: the newest message is in view (18).
+
+Open questions, each answer decides about a follow-up ticket:
+
+- [ ] Teams Personal chat with yourself: are name and picture yours? (`5d275d39`)
+- [ ] Dictation or a screen reader: does it see the composer as a text field? (`87892d78`)
+- [ ] Scroll a long list with `XBABEL_FRAME_PROBE` set: do frames drop? (`32061fc6`)
+- [ ] A voice message as last message: what does the row show, and what does the stream show?

@@ -916,12 +916,14 @@ impl HubController {
         self.call.call_video_account = Some(account_id.clone());
         self.set_section(HubSection::Calls);
         // Hub-owned Call media (tiles / shared screen) stays in-window — no second Teams window.
-        let hub_media = self
-            .call_providers
-            .iter()
-            .find(|provider| provider.account_id() == &account_id)
-            .and_then(|provider| provider.call_media())
-            .is_some();
+        // A native library Call owns that surface even before the first media event arrives.
+        let hub_media = self.library_call_accounts.contains(&account_id)
+            || self
+                .call_providers
+                .iter()
+                .find(|provider| provider.account_id() == &account_id)
+                .and_then(|provider| provider.call_media())
+                .is_some();
         // Only a Teams **Session** has a client window; the Jitsi **Call** shows in the cockpit.
         // A Teams Personal **Call** lives in the windowless page that rang or dialed it: a
         // relaunch kills that page and the **Call** with it, so it stays windowless.
