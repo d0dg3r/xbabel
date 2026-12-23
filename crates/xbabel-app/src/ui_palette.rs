@@ -436,8 +436,8 @@ mod tests {
                 div()
                     .size_full()
                     .relative()
-                    .child(deferred(div().absolute().inset_0().child(surface("menu"))))
                     .child(super::palette_layer(surface("palette")))
+                    .child(deferred(div().absolute().inset_0().child(surface("menu"))))
             }
         }
 

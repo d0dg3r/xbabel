@@ -7,6 +7,8 @@ use std::time::Duration;
 use xbabel_core::{ChannelSummary, DraftProposalKind};
 use xbabel_store::SqliteHubStore;
 
+mod view_tests;
+
 type Answer = Result<String, BabelfishError>;
 
 /// Answers only when the test says so, and notes what it was asked.
@@ -17,7 +19,7 @@ struct HeldModel {
 
 impl HeldModel {
     fn answer(&self, request: String) -> Answer {
-        self.asked.lock().unwrap().send(request).expect("test runs");
+        let _ = self.asked.lock().unwrap().send(request);
         self.answers
             .lock()
             .unwrap()
@@ -313,6 +315,22 @@ fn an_answer_after_babelfish_was_switched_off_is_dropped() {
     let _ = held.answers.send(Ok("late".into()));
     std::thread::sleep(Duration::from_millis(50));
     assert!(held.hub.poll_babelfish().is_none());
+    assert!(held.drafts().is_empty());
+}
+
+#[test]
+fn an_account_that_is_removed_takes_its_request_with_it() {
+    let mut held = held();
+    held.hub.start_open_conversation_summary().expect("start");
+    held.asked();
+    held.hub
+        .remove_account(&AccountId("teams:org:1".into()))
+        .expect("remove");
+    assert!(!held.hub.babelfish_busy());
+    let _ = held.answers.send(Ok("late".into()));
+    std::thread::sleep(Duration::from_millis(50));
+    assert!(held.hub.poll_babelfish().is_none());
+    held.hub.set_context_filter(ContextFilter::All);
     assert!(held.drafts().is_empty());
 }
 

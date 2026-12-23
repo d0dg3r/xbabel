@@ -20,11 +20,11 @@ impl XbabelHubView {
             None,
             self.hub.babelfish_control_label(action),
             cx.listener(move |this, _, _, cx| {
-                let started = start(&mut this.hub);
-                this.apply_babelfish_start(started);
+                this.start_babelfish(start);
                 cx.notify();
             }),
         )
+        .debug_selector(move || id.into())
         .when(self.hub.babelfish_busy(), super::icon_button::standing_back)
     }
 

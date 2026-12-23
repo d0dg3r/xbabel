@@ -738,6 +738,23 @@ impl HubController {
             "Babelfish gave no answer.",
         )
     }
+    /// A new draft belongs to the **Context** the filter leaves out.
+    pub fn babelfish_draft_elsewhere(&self) -> String {
+        let work = self.context_filter == ContextFilter::Personal;
+        let context = if work {
+            self.calendar_context_work()
+        } else {
+            self.calendar_context_personal()
+        };
+        match self.interface_language {
+            InterfaceLanguage::German => {
+                format!("Der Entwurf von Babelfish liegt im Kontext «{context}».")
+            }
+            InterfaceLanguage::English => {
+                format!("The draft of Babelfish is in the context \"{context}\".")
+            }
+        }
+    }
     /// Babelfish summary without an open Conversation.
     pub fn settings_babelfish_thread_missing(&self) -> String {
         match self.interface_language {

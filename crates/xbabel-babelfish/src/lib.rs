@@ -73,7 +73,8 @@ impl OllamaHttpLlm {
         Self::with_time_limit(base_url, model, Duration::from_secs(60))
     }
 
-    /// [`Self::new`] with another limit for one whole answer.
+    /// [`Self::new`] with another limit: once until the answer starts, and once for reading it.
+    /// Ollama starts it when it is complete, so that is one limit in practice.
     pub fn with_time_limit(
         base_url: impl Into<String>,
         model: impl Into<String>,
@@ -208,27 +209,4 @@ fn chat_reply_draft(target: &DraftTarget, body: String) -> DraftProposal {
         description: None,
         location: None,
     }
-}
-
-/// Summarise whitelist thread/event text and persist a **ChatReply** [`DraftProposal`].
-pub fn create_summary_draft<L: BabelfishLlm + ?Sized, S: DraftStore + ?Sized>(
-    llm: &L,
-    store: &mut S,
-    target: &DraftTarget,
-    whitelist_text: &str,
-) -> Result<DraftProposal, BabelfishError> {
-    let body = llm.summarize(whitelist_text)?;
-    store_answer_draft(store, target, body)
-}
-
-/// Translate whitelist thread/event text and persist a **ChatReply** [`DraftProposal`].
-pub fn create_translate_draft<L: BabelfishLlm + ?Sized, S: DraftStore + ?Sized>(
-    llm: &L,
-    store: &mut S,
-    target: &DraftTarget,
-    whitelist_text: &str,
-    target_lang: &str,
-) -> Result<DraftProposal, BabelfishError> {
-    let body = llm.translate(whitelist_text, target_lang)?;
-    store_answer_draft(store, target, body)
 }

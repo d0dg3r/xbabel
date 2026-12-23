@@ -3,9 +3,7 @@ use std::net::TcpListener;
 use std::sync::{Arc, Mutex};
 use std::thread;
 use std::time::Duration;
-use xbabel_babelfish::{BabelfishLlm, DraftTarget, OllamaHttpLlm, create_summary_draft};
-use xbabel_core::{AccountId, ContextKind};
-use xbabel_store::{DraftStore, SqliteHubStore};
+use xbabel_babelfish::{BabelfishLlm, OllamaHttpLlm};
 
 fn serve_once_capture(response_body: &str) -> (String, Arc<Mutex<String>>) {
     let listener = TcpListener::bind("127.0.0.1:0").expect("bind");
@@ -78,27 +76,6 @@ fn ollama_http_llm_unreachable_returns_error() {
         "error should mention ollama: {}",
         err.message
     );
-}
-
-#[test]
-fn ollama_unreachable_create_summary_draft_writes_nothing() {
-    let mut store = SqliteHubStore::open_in_memory().expect("open in-memory store");
-    let llm = OllamaHttpLlm::new("http://127.0.0.1:9", "llama3.2");
-    let target = DraftTarget {
-        id: "draft-ollama-fail".into(),
-        context_id: ContextKind::Work,
-        account_id: AccountId("acc-1".into()),
-        conversation_id: Some("conv-1".into()),
-    };
-
-    let err = create_summary_draft(&llm, &mut store, &target, "Alice: hi")
-        .expect_err("must not fake-succeed when ollama is down");
-    assert!(err.message.contains("ollama"), "{}", err.message);
-
-    let listed = store
-        .list_drafts_by_context(ContextKind::Work)
-        .expect("list drafts");
-    assert!(listed.is_empty(), "no draft on ollama failure: {listed:?}");
 }
 
 #[test]

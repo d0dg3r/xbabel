@@ -102,6 +102,25 @@ impl HubController {
         Some(answer.and_then(|body| store_answer_draft(&mut *self.store, &running.target, body)))
     }
 
+    /// Select a new draft and open **Drafts**. A draft whose **Context** the user filtered out
+    /// meanwhile is not in that list: nothing moves, and the returned sentence says where it is.
+    pub fn show_finished_draft(&mut self, draft_id: &str) -> Option<String> {
+        let drafts = self.list_drafts_for_active_context().unwrap_or_default();
+        if drafts.iter().any(|draft| draft.id == draft_id) {
+            self.select_draft(Some(draft_id));
+            self.set_section(HubSection::Drafts);
+            return None;
+        }
+        Some(self.babelfish_draft_elsewhere())
+    }
+
+    /// A removed **Account** gets no draft any more.
+    pub(super) fn drop_babelfish_request_of(&mut self, account_id: &AccountId) {
+        self.babelfish
+            .running
+            .take_if(|running| &running.target.account_id == account_id);
+    }
+
     fn start_babelfish(
         &mut self,
         target: DraftTarget,

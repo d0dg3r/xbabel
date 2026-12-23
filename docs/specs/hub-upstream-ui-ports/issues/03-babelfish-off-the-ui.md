@@ -28,3 +28,6 @@
 - As before, a finished draft opens **Drafts**, now up to a minute after the click and also when the user is elsewhere.
 - An answer that comes after **Babelfish** was switched off is dropped.
 - The time limit stays 60 seconds and has its own sentence now.
+- A draft of a **Context** the filter leaves out does not open **Drafts**: a sentence says where it is. Accept and Discard show only for a draft in the list.
+- A removed **Account** gets no draft any more.
+- The draft of an event carries its **Account** and **Context**, as before, and no link to the event.

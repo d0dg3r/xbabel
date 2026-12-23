@@ -127,8 +127,7 @@ impl XbabelHubView {
                         switched_on: None,
                         busy: self.hub.babelfish_busy(),
                         on_click: Rc::new(cx.listener(|this, _, _, cx| {
-                            let started = this.hub.start_open_conversation_summary();
-                            this.apply_babelfish_start(started);
+                            this.start_babelfish(|hub| hub.start_open_conversation_summary());
                             cx.notify();
                         })),
                     });
@@ -143,8 +142,9 @@ impl XbabelHubView {
                         switched_on: None,
                         busy: self.hub.babelfish_busy(),
                         on_click: Rc::new(cx.listener(|this, _, _, cx| {
-                            let started = this.hub.start_open_conversation_translation(None);
-                            this.apply_babelfish_start(started);
+                            this.start_babelfish(|hub| {
+                                hub.start_open_conversation_translation(None)
+                            });
                             cx.notify();
                         })),
                     });
