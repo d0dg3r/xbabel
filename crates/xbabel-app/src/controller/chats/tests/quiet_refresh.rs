@@ -23,11 +23,7 @@ fn hub_with_a_failed_slack_open() -> (HubController, Rc<Held>) {
     (hub, held)
 }
 
-fn finish_load(
-    hub: &mut HubController,
-    held: &Held,
-    result: Result<Vec<ChatLine>, ProviderError>,
-) {
+fn finish_load(hub: &mut HubController, held: &Held, result: Result<Vec<ChatLine>, ProviderError>) {
     held.finished_loads
         .borrow_mut()
         .push_back(("D1".to_string(), result));

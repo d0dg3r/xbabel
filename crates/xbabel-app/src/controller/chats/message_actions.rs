@@ -75,9 +75,11 @@ pub struct StreamBar {
 impl MessageActionsState {
     /// Whether `edit` is the save on its way.
     fn saves(&self, edit: &EditText) -> bool {
-        self.saving.as_ref().is_some_and(|(conversation_id, message_id, _)| {
-            *conversation_id == edit.conversation_id && *message_id == edit.message_id
-        })
+        self.saving
+            .as_ref()
+            .is_some_and(|(conversation_id, message_id, _)| {
+                *conversation_id == edit.conversation_id && *message_id == edit.message_id
+            })
     }
 }
 
@@ -319,9 +321,12 @@ impl HubController {
     /// its text, so a failed save loses nothing.
     pub fn composer_keeps_text(&self) -> bool {
         let open = self.open_conversation_id();
-        self.message_actions.in_composer.as_ref().is_some_and(|edit| {
-            Some(&edit.conversation_id) == open.as_ref() && self.message_actions.saves(edit)
-        })
+        self.message_actions
+            .in_composer
+            .as_ref()
+            .is_some_and(|edit| {
+                Some(&edit.conversation_id) == open.as_ref() && self.message_actions.saves(edit)
+            })
     }
 
     /// What the shared composer shows after the open **Conversation** changed, given what it

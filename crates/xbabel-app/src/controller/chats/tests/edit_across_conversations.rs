@@ -27,10 +27,7 @@ fn switching_away_from_a_saving_edit_empties_the_composer() {
 
     switch_to(&mut hub, BOB);
 
-    assert_eq!(
-        hub.composer_text_after_switch("hello"),
-        Some(String::new())
-    );
+    assert_eq!(hub.composer_text_after_switch("hello"), Some(String::new()));
 }
 
 #[test]
@@ -117,7 +114,8 @@ fn a_plain_send_beside_a_still_saving_edit_clears_the_composer() {
     switch_to(&mut hub, ADA);
     hub.composer_text_after_switch("a draft");
 
-    hub.submit_open_composer(ADA, "a draft").expect("plain send");
+    hub.submit_open_composer(ADA, "a draft")
+        .expect("plain send");
 
     assert!(
         !hub.composer_keeps_text(),

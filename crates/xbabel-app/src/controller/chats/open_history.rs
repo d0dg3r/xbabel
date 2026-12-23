@@ -125,7 +125,9 @@ impl HubController {
         history.read_after_load.retain(kept);
         history.loaded.retain(|key, _| kept(key));
         history.failed.retain(|key, _| kept(key));
-        history.mark_reads.retain(|(account, _, _)| account != account_id);
+        history
+            .mark_reads
+            .retain(|(account, _, _)| account != account_id);
         history.sent_without_id.retain(|sent| kept(&sent.key));
     }
 
