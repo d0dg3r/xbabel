@@ -9,10 +9,10 @@
 
 | Kennzahl | Stand | Quelle |
 | :--- | :--- | :--- |
-| **Spezifikationen (`docs/specs/*/spec.md`)** | **71 / 80 fertig (`done`)**; offen: calendar-grid, readme-screenshots, public-release (je nur Owner-Schritte, `ready-for-human`), call-end-and-signaling, call-frame-budget, network-off-the-chat-mutations (1 Ticket offen: Owner-Abnahme), slack-readable-inbox, teams-edit-keeps-content, teams-org-call-surfaces | [docs/specs/README.md](specs/README.md) |
-| **Umsetzungs-Tickets (`docs/specs/*/issues/*.md`)** | **485 / 502 abgeschlossen (`done`)** | Alle Ticket-Dateien unter `docs/specs/` |
+| **Spezifikationen (`docs/specs/*/spec.md`)** | **72 / 83 fertig (`done`)**; offen: calendar-grid, readme-screenshots, public-release (je nur Owner-Schritte, `ready-for-human`), call-end-and-signaling, call-frame-budget, network-off-the-chat-mutations (1 Ticket offen: Owner-Abnahme), slack-readable-inbox, teams-edit-keeps-content, teams-org-call-surfaces | [docs/specs/README.md](specs/README.md) |
+| **Umsetzungs-Tickets (`docs/specs/*/issues/*.md`)** | **501 / 522 abgeschlossen (`done`)** | Alle Ticket-Dateien unter `docs/specs/` |
 | **Aktive Feature-Branches / Worktrees** | **1 offen:** `feat/public-launch` (bis zum Cutover-Freeze nach `main`) | `git branch --list 'feat/*'`, `git worktree list` |
-| **Architekturentscheidungen (ADRs)** | **41 ADRs** (`0002`–`0040`, inkl. Doppelnummern `0019`/`0021`/`0029`; `0001` und `0007` ersetzt) | [docs/adr/](adr/) |
+| **Architekturentscheidungen (ADRs)** | **42 ADRs** (`0002`–`0041`, inkl. Doppelnummern `0019`/`0021`/`0029`; `0001` und `0007` ersetzt) | [docs/adr/](adr/) |
 | **Workspace-Crates** | **13 Crates** (`xbabel-app` bindet alle 12 Bibliotheks-Crates ein) + **3 In-Tree Teams-Engine-Crates** | [Cargo.toml](../Cargo.toml) |
 
 **Pflege-Hinweis:** Diese Datei fasst den verifizierten Ist-Stand aus Specs, Tickets, ADRs und Code zusammen und wird beim Abschluss jeder Spec verbindlich aktualisiert (siehe [issue-tracker.md](agents/issue-tracker.md)). `scripts/check-agent-guardrails.sh` prüft automatisch, dass kein Spec-Slug aus [docs/specs/README.md](specs/README.md) hier fehlt. Neue Ideen können direkt ganz unten in der **Wunschliste / Neue Ideen (Backlog)** ergänzt werden.
@@ -158,6 +158,7 @@ Die folgenden Bereiche sind im **Hub** bereits mit Fundament/Regelwerk umgesetzt
 - [x] `[P1]` **Befehlspalette: Chats, Kanäle und Personen** — `Ctrl+K` findet gecachte **Conversation**s, Teams-Org-**Channel**s und **Person**s und öffnet die bestehende Zeile ([command-palette-search](specs/command-palette-search/spec.md))
 - [ ] `[P2]` **Matrix-Tiefe** — Reaktionen, Bearbeiten, Antworten, Datei-Uploads, Spaces-Navigation, Passwort-/OIDC-Login und Element Call ([work-chats-matrix](specs/work-chats-matrix/spec.md))
 - [ ] `[P1]` **Slack lesbare Inbox** — Klassisches User-Token, IDs aus `auth.test`, Mitgliedschaftsliste, **Participant**-Namen, Ungelesen und letzte Zeile, lesbarer Stream ([slack-readable-inbox](specs/slack-readable-inbox/spec.md), [ADR-0011](adr/0011-slack-chat-provider.md))
+- [x] `[P1]` **Teams Engine: täglicher Upstream-Sync** — Täglich Inventar und Briefing zu neuen Commits der Upstream-Bibliothek `main`, inklusive Browser-Anmeldung, 1:1-/Gruppen-/Meeting-UI und Chat-UI als **Hub**-Port-Kandidaten; Cherry-Pick erst nach Ja, Merge nach Review. Erster Lauf: Rückstand seit `112dac3a`, Briefing unter XDG-State ([teams-engine-daily-sync](specs/teams-engine-daily-sync/spec.md), [ADR-0041](adr/0041-daily-upstream-sync-proposes.md))
 - [ ] `[P1]` **Lesbarer Nachrichtenverlauf** — Slack-Text ohne Rohmarkup, Uhrzeit, Gruppen nach fünf Minuten Pause, Tagestrenner, Absender und «Du» für Matrix und Nextcloud Talk, Teams-Umbrüche, klickbare Links ([readable-message-stream](specs/readable-message-stream/spec.md))
 - [ ] `[P2]` **Slack-Nachrichtenaktionen** — Reaktionen zeigen und setzen, eigene Nachrichten bearbeiten und nach Rückfrage löschen ([slack-message-actions](specs/slack-message-actions/spec.md), [ADR-0011](adr/0011-slack-chat-provider.md))
 - [ ] `[P2]` **Slack-Tiefe** — Öffentliche Channels, Socket Mode (Echtzeit-Push), Antworten, Dateien und Huddles ([work-chats-slack](specs/work-chats-slack/spec.md))

@@ -11,6 +11,7 @@ application product.
 |-------|--------|
 | Upstream snapshot SHA | `cbff89ccedd59fa69f120bfdbc9adbce3e5750d1` (`IMPORT_SHA`) |
 | Policy | Manual cherry-pick only — no automirror |
+| Upstream library | `https://github.com/danieldaeschle/rusty-teams.git` (`main`) |
 
 ## Layout
 
@@ -29,11 +30,18 @@ the snapshot.
 
 ## Syncing fixes from upstream
 
-1. Identify the needed commit on the upstream library repository.
-2. Cherry-pick or copy the minimal change into the matching path under this tree.
-3. Update `IMPORT_SHA` only when you deliberately re-snapshot the whole import (ticket
+Daily inventory and a daily briefing propose what landed on upstream library `main`, including browser sign-in, Call UI, and chat UI as Hub port candidates.
+Cherry-pick starts only after a yes. Policy stays manual cherry-pick, no automirror. The upstream application shell is not copied.
+
+1. Run `./scripts/upstream-inventory.sh` (fetch into the XDG cache, cursor in
+   [`UPSTREAM_CURSOR`](./UPSTREAM_CURSOR)).
+2. Run `./scripts/upstream-briefing.sh` on that inventory. The briefing lives in XDG
+   state, not in this tree.
+3. After a yes, cherry-pick or copy the minimal change into the matching path under
+   this tree.
+4. Update `IMPORT_SHA` only when you deliberately re-snapshot the whole import (ticket
    workflow / ADR-0019), not for every small cherry-pick.
-4. Record the commit in [`UPSTREAM_LEDGER.md`](./UPSTREAM_LEDGER.md) as `taken`, `adapted` or
+5. Record the commit in [`UPSTREAM_LEDGER.md`](./UPSTREAM_LEDGER.md) as `taken`, `adapted` or
    `skipped`, and add an `Upstream: <sha>` trailer to the cherry-pick. The ledger shows where
    the next sync starts.
 
