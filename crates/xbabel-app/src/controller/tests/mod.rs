@@ -867,6 +867,7 @@ mod palette_shell;
 mod people;
 mod personal_media;
 mod plugin;
+mod row_state_account;
 mod screen_state_shell;
 mod settings;
 mod settings_connect_errors;

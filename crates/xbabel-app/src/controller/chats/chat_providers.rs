@@ -263,6 +263,10 @@ impl HubController {
         self.purge_pending_sends(account_id);
         self.purge_open_actions(account_id);
         self.purge_open_history(account_id);
+        self.purge_message_actions(account_id);
+        self.purge_read_receipts(account_id);
+        self.live_typing_hints
+            .retain(|(account, _), _| account != account_id);
     }
 
     /// Wakes the **Hub** window through the live event channel once a result of `account_id`

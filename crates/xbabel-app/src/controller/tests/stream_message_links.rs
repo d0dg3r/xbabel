@@ -220,7 +220,10 @@ fn opening_the_open_conversation_again_shows_its_newest_message() {
     let mut stream = Stream::on(&mut app, hub());
     stream.wheel(400.);
     stream.change(|hub| hub.set_section(HubSection::Today));
-    stream.change(|hub| hub.open_today_unread(DIRECT).expect("open"));
+    stream.change(|hub| {
+        hub.open_today_unread(&AccountId("teams-org".into()), DIRECT)
+            .expect("open")
+    });
     assert!(stream.shows(59));
 }
 

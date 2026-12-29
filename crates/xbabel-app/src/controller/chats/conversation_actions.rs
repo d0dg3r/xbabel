@@ -153,7 +153,7 @@ impl HubController {
             );
         }
         if event.kind == EventKind::NewMessage && is_new_message {
-            self.note_read_receipts_stale(conversation_id);
+            self.note_read_receipts_stale(account_id, conversation_id);
             let is_active_call_chat =
                 self.call.active_call_conversation_id.as_deref() == Some(conversation_id);
             if is_active_call_chat {
@@ -185,10 +185,15 @@ impl HubController {
         }
     }
 
-    pub(crate) fn apply_org_typing(&mut self, hint: xbabel_core::TypingHint, active: bool) {
+    pub(crate) fn apply_org_typing(
+        &mut self,
+        account_id: &AccountId,
+        hint: xbabel_core::TypingHint,
+        active: bool,
+    ) {
         let hints = self
             .live_typing_hints
-            .entry(hint.conversation_or_channel_id.clone())
+            .entry((account_id.clone(), hint.conversation_or_channel_id.clone()))
             .or_default();
         hints.retain(|existing| existing.participant_id != hint.participant_id);
         if active {
@@ -457,13 +462,13 @@ impl HubController {
         let outcome = result.as_ref().ok().cloned();
         if let Err(err) = result {
             if let AfterOpenAction::Message {
+                account_id,
                 target_id,
                 message_id,
                 change: MessageChange::Edited(text),
-                ..
             } = after
             {
-                self.finish_edit(&target_id, &message_id, &text, false);
+                self.finish_edit(&account_id, &target_id, &message_id, &text, false);
             }
             self.chat_error = Some(err.message.clone());
             return Err(err);
@@ -478,12 +483,14 @@ impl HubController {
             } => {
                 match change {
                     MessageChange::Edited(text) => {
-                        self.finish_edit(&target_id, &message_id, &text, true);
+                        self.finish_edit(&account_id, &target_id, &message_id, &text, true);
                     }
                     MessageChange::Deleted => {
                         self.note_deleted(&account_id, &target_id, &message_id);
                     }
-                    MessageChange::Restored => self.note_restored(&target_id, &message_id),
+                    MessageChange::Restored => {
+                        self.note_restored(&account_id, &target_id, &message_id)
+                    }
                     MessageChange::Reacted => {}
                 }
                 self.await_provider_change(&account_id, &target_id, message_id);
@@ -637,10 +644,28 @@ impl HubController {
         target_id: &str,
     ) -> Result<Vec<xbabel_core::TypingHint>, ProviderError> {
         let account_id = self.open_target_account_id(target_id)?;
+        self.typing_hints_on(&account_id, target_id)
+    }
+
+    /// Typing hints for the in-call chat.
+    pub fn call_chat_typing_hints(&self) -> Vec<xbabel_core::TypingHint> {
+        let Some(conversation_id) = self.active_call_conversation_id() else {
+            return Vec::new();
+        };
+        self.call_chat_account(conversation_id)
+            .and_then(|account_id| self.typing_hints_on(&account_id, conversation_id).ok())
+            .unwrap_or_default()
+    }
+
+    fn typing_hints_on(
+        &self,
+        account_id: &AccountId,
+        target_id: &str,
+    ) -> Result<Vec<xbabel_core::TypingHint>, ProviderError> {
         let Some(provider) = self
             .chat_providers
             .iter()
-            .find(|provider| provider.account_id() == &account_id)
+            .find(|provider| provider.account_id() == account_id)
         else {
             return Err(ProviderError::new(
                 crate::controller::interface_language::chat_provider_missing(
@@ -649,7 +674,10 @@ impl HubController {
             ));
         };
         let mut hints = provider.typing_hints(target_id)?;
-        if let Some(live) = self.live_typing_hints.get(target_id) {
+        if let Some(live) = self
+            .live_typing_hints
+            .get(&(account_id.clone(), target_id.to_string()))
+        {
             for hint in live {
                 if !hints
                     .iter()

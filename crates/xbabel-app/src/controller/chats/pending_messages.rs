@@ -253,12 +253,12 @@ impl HubController {
                 if send.reply_to.is_some() {
                     self.await_provider_change(account_id, &conversation_id, message_id);
                 }
-                self.note_read_receipts_stale(&conversation_id);
+                self.note_read_receipts_stale(account_id, &conversation_id);
             }
             Ok(_) => {
                 let send = self.pending_sends.sends.remove(at);
                 self.await_provider_copy(account_id, &conversation_id, send.local_id);
-                self.note_read_receipts_stale(&conversation_id);
+                self.note_read_receipts_stale(account_id, &conversation_id);
             }
             Err(_) => {
                 let send = &mut self.pending_sends.sends[at];
