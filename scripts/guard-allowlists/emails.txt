@@ -28,3 +28,7 @@ user@cc.skype.com  # URL userinfo case in vendored Teams engine signaling test
 user@a.asm.skype.com  # URL userinfo case in vendored Teams engine trusted-url test
 a@go-eu.trouter.teams.microsoft.com  # Trouter endpoint id in vendored Teams engine tests
 user@presence.teams.microsoft.com  # URL with userinfo that the presence endpoint check must refuse (Teams Engine test)
+
+# --- Bot-Identitäten, die rewrite-history.sh unverändert lässt ---
+noreply@github.com  # GitHub's committer on merge commits; no mailbox of a person
+noreply@anthropic.com  # Co-author trailer of the agent; no mailbox of a person

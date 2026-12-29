@@ -1,6 +1,6 @@
 # Feature Spec: Teams Engine Upstream Sync — Calls, Share and Session
 
-**Status:** done
+**Status:** done (tickets 01–11; [12](issues/12-video-engine-hang-on-phoenix.md), a GPU hang found on 2026-12-29, is `needs-triage`)
 
 ## Problem Statement
 

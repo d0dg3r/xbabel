@@ -20,3 +20,4 @@
 ## Comments
 
 - 2026-12-11 (agent): Status `ready-for-human`. Tickets 01–05 are done on `feat/public-launch`; every box here is an owner step or needs the owner's OK in the session (freeze, rewrite, push, public switch), so nothing is left for an agent alone. The quality badge that step 1 of `docs/setup/release.md` wants on `main` before the freeze is now in the README badge row. Waiting for the owner to start the cutover.
+- 2026-12-29 (agent): Preparation, no step of the cutover is done. GitHub Actions does not start jobs (billing), and the owner switched the workflows off; `docs/setup/release.md` now builds the package locally and keeps Actions off in the new repository. `gitleaks` over the whole history: six hits, made-up test tokens and one false alarm. Still needed from the owner: the replacement list on the machine that runs the rewrite, and the look at the seven pictures (readme-screenshots 03, 07, 08).
