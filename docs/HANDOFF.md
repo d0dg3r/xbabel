@@ -91,9 +91,8 @@ Upstream has one newer commit, `0e56d07a` (Windows version resource of the upstr
 **Hub** ports: every one of the 68 commits and the lockfile commit `72974cdc` has a verdict and, where it applies, a ticket in [hub-upstream-ui-ports](./specs/hub-upstream-ui-ports/spec.md). 13 of them apply to the **Hub** and wait to be built.
 
 Also still open:
-- Daily-sync scripts, ADR-0041, skill, timer, and `UPSTREAM_CURSOR` live uncommitted on the primary checkout, not on this take branch
 - Building the **Hub** ports from their tickets
 - Push of a merged `main` and a tagged GitHub release
 - Public cutover stays owner-gated
-- Do not advance `UPSTREAM_CURSOR` to tip until decided coverage allows
+- `UPSTREAM_CURSOR` stands at `0e56d07a`, the end of this wave (moved 29.12.2026). Later commits taken ahead of the cursor are in the ledger; the rest after it is open
 - Follow-up **Hub** work named in the ledger: live-meeting banner, meeting-switch chrome, Graph team-list fallback, Presence In a call, last-active / OffWork, personal Favorites paint, card images, task dialogs, document shares, personal sign-in chrome, org-list drop of a removed guest, regional presence host, direct presence when its proxy answers 401, callers for `forget_dead_sign_in`, `forget_skype_tokens` and `StatusEvent::needs_sign_in`, a bot description and channel **Participants** in the @ picker, the 60 s limit on **Personal** downloads
