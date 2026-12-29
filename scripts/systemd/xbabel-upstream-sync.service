@@ -5,5 +5,5 @@ Description=xbabel upstream library daily briefing
 
 [Service]
 Type=oneshot
-WorkingDirectory=%h/Development/example-org/xbabel
-ExecStart=%h/Development/example-org/xbabel/scripts/upstream-daily-sync.sh
+WorkingDirectory=%h/xbabel
+ExecStart=%h/xbabel/scripts/upstream-daily-sync.sh
