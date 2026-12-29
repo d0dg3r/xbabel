@@ -66,7 +66,7 @@ Current specs:
 - [Connect Google Contacts, Gmail & Outlook Mail](connect-address-book-and-mail/spec.md)
 - [Teams Session Starts Leave the UI Side](teams-session-start-off-the-ui/spec.md)
 - [README Screenshots](readme-screenshots/spec.md) (`ready-for-human`: owner checks in 03, 07, 08)
-- [Public Release](public-release/spec.md) (`ready-for-human`: 01–05 done, 06 cutover owner-gated)
+- [Public Release](public-release/spec.md)
 - [Public README](public-readme/spec.md)
 - [Calendar Grid](calendar-grid/spec.md) (`ready-for-human`: 01–07 done, owner check 08; follow-ups 09, 10 `needs-triage`)
 - [Call Frame Budget](call-frame-budget/spec.md) (`ready-for-agent`; 01, 07 and 10 done, 03–05 `wontfix`, 02/08 `ready-for-human`, 06 acceptance open, 09 `needs-triage`)

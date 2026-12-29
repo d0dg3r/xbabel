@@ -11,7 +11,7 @@ git push origin v0.2.0
 
 Gebaut wird auf GitHub, weil der Forgejo-Spiegel ein Pull-Mirror ohne Actions ist.
 
-**Stand 2026-12-29:** Die Workflows `quality`, `release` und `diag` sind auf GitHub abgeschaltet, weil Actions wegen der Abrechnung keine Jobs startet. Ein Tag baut so lange kein Paket. Wieder an: `gh workflow enable <name>`.
+**Stand 2026-12-30:** Der Umzug ist erledigt, das Repository ist öffentlich und GitHub Actions läuft. Ein Tag `v*` baut das Arch-Paket.
 
 ## Release schneiden
 
@@ -140,7 +140,7 @@ gh repo create d0dg3r/xbabel --private \
 
 Leer anlegen: keine README, keine Lizenz, kein `.gitignore` von GitHub.
 
-Solange GitHub Actions aus sein soll (seit 2026-12-29, Abrechnung), vor dem ersten Push abschalten. Sonst startet der Push auf `main` den Quality-Workflow:
+Soll GitHub Actions aus sein (beim Umzug war das wegen der Abrechnung so), vor dem ersten Push abschalten. Sonst startet der Push auf `main` den Quality-Workflow:
 
 ```bash
 gh api -X PUT repos/d0dg3r/xbabel/actions/permissions -F enabled=false
