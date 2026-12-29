@@ -37,6 +37,9 @@ mkdir -p "$tmp/list"
 # dazu ein Nebenzweig, der nicht in das Ergebnis darf.
 src="$tmp/src"
 git init -q -b main "$src"
+# Der Owner ist die Identität, mit der im Quell-Repository committet wird.
+git -C "$src" config user.name "$name_a"
+git -C "$src" config user.email "$addr_a"
 commit_as() {
   local name="$1" email="$2" msg="$3"
   GIT_AUTHOR_NAME="$name" GIT_AUTHOR_EMAIL="$email" \
@@ -48,7 +51,19 @@ git -C "$src" add fixture.txt
 commit_as "$name_a" "$addr_a" "first"
 echo "cc: ${name_b} <${addr_b}>" >>"$src/fixture.txt"
 git -C "$src" add fixture.txt
-commit_as "$name_b" "$addr_b" "second, reviewed by ${name_a}"
+commit_as "$name_a" "$addr_a" "second, reviewed by ${name_a}"
+# Übernommener Upstream-Commit: fremder Autor, dazu Mitautoren im Trailer.
+helper_name="Robin Upstream" helper_addr="robin@${domain}-upstream.test"
+other_name="Lee Coauthor" other_addr="lee@${domain}-upstream.test"
+login_addr="42+robin@users.noreply.github.com"
+bot_addr="noreply@$(printf 'github').com"
+echo "upstream" >"$src/upstream.txt"
+git -C "$src" add upstream.txt
+GIT_AUTHOR_NAME="$helper_name" GIT_AUTHOR_EMAIL="$helper_addr" \
+  GIT_COMMITTER_NAME="GitHub" GIT_COMMITTER_EMAIL="$bot_addr" \
+  git -C "$src" commit -q -m "third, from upstream" -m "Co-authored-by: ${other_name} <${other_addr}>
+Co-authored-by: Robin <${login_addr}>
+Co-authored-by: ${helper_name} <${helper_addr}>"
 git -C "$src" checkout -q -b side
 echo "side work" >"$src/side.txt"
 git -C "$src" add side.txt
@@ -71,17 +86,26 @@ out="$tmp/out"
 
 # In eine Datei statt Pipe: grep -q in einer pipefail-Pipe kann durch SIGPIPE falsch negativ werden.
 git -C "$out" log -p --all --format=fuller >"$tmp/history.txt"
-for lhs in "$addr_a" "$addr_b" "$name_a" "$name_b"; do
+for lhs in "$addr_a" "$addr_b" "$name_a" "$name_b" "$helper_addr" "$other_addr"; do
   if grep -qF -- "$lhs" "$tmp/history.txt"; then
     fail "a left-hand side survived the rewrite"
   fi
 done
 
-idents="$(git -C "$out" log --all --format='%an <%ae>%n%cn <%ce>' | sort -u)"
-[[ "$idents" == "$NOREPLY" ]] || fail "author/committer not all noreply: $idents"
+# --- Der Owner wird zur Noreply-Identität; fremde Autoren behalten ihren Namen ---
+owner_idents="$(git -C "$out" log --all --grep=upstream --invert-grep --format='%an <%ae>%n%cn <%ce>' | sort -u)"
+[[ "$owner_idents" == "$NOREPLY" ]] || fail "owner commits are not all noreply: $owner_idents"
+third="$(git -C "$out" log --all --grep='third, from upstream' --format='%an|%ae|%cn|%ce')"
+[[ "$third" == "${helper_name}|contributor-"*"@example.com|GitHub|${bot_addr}" ]] \
+  || fail "a third-party author lost the credit or kept the address: $third"
+third_addr="$(cut -d'|' -f2 <<<"$third")"
+body="$(git -C "$out" log --all --grep='third, from upstream' --format=%B)"
+grep -qF "Co-authored-by: ${helper_name} <${third_addr}>" <<<"$body" || fail "author and trailer address differ: $body"
+grep -qE "Co-authored-by: ${other_name} <contributor-[0-9]+@example.com>" <<<"$body" || fail "co-author not neutralised: $body"
+grep -qF "<${login_addr}>" <<<"$body" || fail "a GitHub noreply address was changed: $body"
 
 count="$(git -C "$out" rev-list --count --all)"
-[[ "$count" == 2 ]] || fail "expected 2 commits, got $count"
+[[ "$count" == 3 ]] || fail "expected 3 commits, got $count"
 
 # --- Nur main: der Nebenzweig und sein Commit fehlen ---
 refs="$(git -C "$out" for-each-ref --format='%(refname)')"
@@ -122,6 +146,12 @@ if XBABEL_GIT_FILTER_REPO="$noop" "$SCRIPT" "$glob_list" "$src" "$tmp/out-glob" 
 fi
 grep -q "list line 1 still in history" "$tmp/glob.log" || { cat "$tmp/glob.log" >&2; fail "glob leftover not reported by line number"; }
 if grep -qF -- "$domain" "$tmp/glob.log"; then fail "the glob rule leaked into the output"; fi
+
+# --- Owner-Adresse, die in der Historie nicht vorkommt: ablehnen, sonst bliebe sein Name stehen ---
+if XBABEL_OWNER_EMAIL="nobody@example.org" "$SCRIPT" "$list" "$src" "$tmp/out-owner" >"$tmp/owner.log" 2>&1; then
+  fail "an owner address without commits was accepted"
+fi
+grep -q "owner address" "$tmp/owner.log" || { cat "$tmp/owner.log" >&2; fail "refusal does not name the owner address"; }
 
 # --- Quelle nach allen Läufen unverändert ---
 [[ "$(source_state)" == "$before" ]] || fail "source repository changed"

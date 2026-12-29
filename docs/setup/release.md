@@ -11,6 +11,8 @@ git push origin v0.2.0
 
 Gebaut wird auf GitHub, weil der Forgejo-Spiegel ein Pull-Mirror ohne Actions ist.
 
+**Stand 2026-12-29:** Die Workflows `quality`, `release` und `diag` sind auf GitHub abgeschaltet, weil Actions wegen der Abrechnung keine Jobs startet. Ein Tag baut so lange kein Paket. Wieder an: `gh workflow enable <name>`.
+
 ## Release schneiden
 
 1. In `Cargo.toml` unter `[workspace.package]` die `version` anheben, zum Beispiel auf `0.2.0`, und auf `main` mergen. Der Workflow bricht ab, wenn Tag und Cargo-Version nicht übereinstimmen.
@@ -66,7 +68,7 @@ scripts/dev/public-release/rewrite-history.sh \
 
 - Die Ersetzungsliste (Format von `git filter-repo --replace-text`) liegt ausserhalb des Repos. Liegt sie im Quell-Repository, bricht das Skript ab. Ihr Inhalt gehört nie in ein Ticket, einen Commit oder einen Chat.
 - Das Skript legt im Zielverzeichnis einen frischen Bare-Klon an, nur mit `main` und ohne Tags. Der Checkout und das Quell-Repository bleiben unverändert.
-- Ersetzt werden Dateiinhalte und Commit-Nachrichten. Jeder Autor und Committer wird zu `d0dg3r <5613114+d0dg3r@users.noreply.github.com>`.
+- Ersetzt werden Dateiinhalte und Commit-Nachrichten. Der Owner (die `user.email` des Quell-Repositorys, sonst `XBABEL_OWNER_EMAIL`) wird zu `d0dg3r <5613114+d0dg3r@users.noreply.github.com>`. Fremde Autoren und Mitautoren behalten ihren Namen, ihre Adresse wird zu `contributor-N@example.com`.
 - Am Ende sucht das Skript jede linke Seite der Liste in der neuen Historie. Bleibt eine übrig, meldet es nur die Zeilennummer der Liste und endet mit einem Fehler.
 - Gepusht wird nicht. Der Test dazu: `scripts/dev/public-release/test-rewrite-history.sh` (Wegwerf-Repository, erfundene Adressen).
 
@@ -113,7 +115,8 @@ Das Skript endet mit seiner eigenen Prüfung (keine linke Seite der Liste mehr i
 git -C ../xbabel-public.git branch -a              # nur main
 git -C ../xbabel-public.git tag                    # leer
 git -C ../xbabel-public.git log --format='%an <%ae>|%cn <%ce>' | sort -u
-#   → nur d0dg3r <5613114+d0dg3r@users.noreply.github.com>
+#   → d0dg3r <5613114+d0dg3r@users.noreply.github.com>, Bots und fremde Namen mit
+#     contributor-N@example.com oder users.noreply.github.com; keine andere Adresse
 git rev-list --count main; git -C ../xbabel-public.git rev-list --count main   # gleich
 git clone ../xbabel-public.git ../xbabel-public-check
 (cd ../xbabel-public-check && ./scripts/check-agent-guardrails.sh)   # Baum der neuen Historie
@@ -136,6 +139,12 @@ gh repo create d0dg3r/xbabel --private \
 ```
 
 Leer anlegen: keine README, keine Lizenz, kein `.gitignore` von GitHub.
+
+Solange GitHub Actions aus sein soll (seit 2026-12-29, Abrechnung), vor dem ersten Push abschalten. Sonst startet der Push auf `main` den Quality-Workflow:
+
+```bash
+gh api -X PUT repos/d0dg3r/xbabel/actions/permissions -F enabled=false
+```
 
 ### 5. Stopp: OK des Owners
 
@@ -179,6 +188,15 @@ gh release view v0.1.0 --repo d0dg3r/xbabel --json assets -q '.assets[].name'
 #   → xbabel-0.1.0-1-x86_64.pkg.tar.zst, SHA256SUMS
 ```
 
+Ist Actions aus, baut der Tag nichts. Dann das Paket lokal aus dem frischen Clone bauen und hochladen:
+
+```bash
+cd packaging/arch && makepkg --syncdeps
+sha256sum xbabel-0.1.0-1-x86_64.pkg.tar.zst > SHA256SUMS
+gh release create v0.1.0 --repo d0dg3r/xbabel --verify-tag --title "xbabel 0.1.0" \
+  xbabel-0.1.0-1-x86_64.pkg.tar.zst SHA256SUMS
+```
+
 Danach den Installations-Befehl der README einmal gegen das Release ausführen.
 
 ### 10. GitHub-Einstellungen
@@ -189,6 +207,7 @@ gh repo edit d0dg3r/xbabel \
   --add-topic microsoft-teams --add-topic desktop-app --add-topic caldav --add-topic matrix \
   --enable-issues=true --enable-discussions=false
 gh api -X PUT repos/d0dg3r/xbabel/private-vulnerability-reporting
+# Die nächsten zwei Zeilen nur, wenn Actions an ist; sonst vorher lokal ./scripts/quality-gate.sh
 gh workflow run quality.yml --repo d0dg3r/xbabel --ref main
 gh run watch --repo d0dg3r/xbabel   # muss grün enden
 ```
@@ -197,7 +216,7 @@ gh run watch --repo d0dg3r/xbabel   # muss grün enden
 - **Social preview:** GitHub → Settings → General → Social preview → `assets/social-preview.png` hochladen (1280×640; dafür gibt es keine API). Neu bauen mit `scripts/dev/public-release/social-preview.sh` (Lockup + Today-Bild aus `docs/screenshots/`).
 - **Issues an, Discussions aus.**
 - **Private vulnerability reporting an** (Settings → Security), passend zu `SECURITY.md`.
-- **Quality-Workflow grün** mit README-Badge:
+- **Quality-Workflow grün** mit README-Badge (ohne Actions zeigt die Badge keinen Status):
   `[![quality](https://github.com/d0dg3r/xbabel/actions/workflows/quality.yml/badge.svg)](https://github.com/d0dg3r/xbabel/actions/workflows/quality.yml)`
 
 ### 11. Stopp: Der Owner schaltet auf public

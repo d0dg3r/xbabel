@@ -1,13 +1,15 @@
 #!/usr/bin/env bash
 # Zweck: Schreibt die Historie von `main` für das öffentliche Repository um (ADR-0037).
-#   Ersetzt laut Ersetzungsliste (git filter-repo --replace-text) und setzt jeden
-#   Autor und Committer auf die GitHub-Noreply-Identität.
+#   Ersetzt laut Ersetzungsliste (git filter-repo --replace-text) und setzt den Owner
+#   auf die GitHub-Noreply-Identität. Fremde Autoren (übernommene Upstream-Commits)
+#   behalten ihren Namen; ihre Adresse wird zu contributor-N@example.com, auch in Trailern.
 # Aufruf: scripts/dev/public-release/rewrite-history.sh <ersetzungsliste> <quell-repo> <zielverzeichnis>
 #   Beispiel: scripts/dev/public-release/rewrite-history.sh \
 #     ~/.config/xbabel-release/replacements.txt . ../xbabel-public.git
 # Kontext: Arbeitet nur auf einem frischen Bare-Klon von `main` im Zielverzeichnis;
 #   das Quell-Repository und sein Checkout bleiben unverändert. Pushen gehört nicht hierher.
 #   Die Liste liegt ausserhalb des Repos und wird nie ausgegeben.
+#   Owner ist die user.email des Quell-Repositorys; XBABEL_OWNER_EMAIL überschreibt sie.
 #   XBABEL_GIT_FILTER_REPO überschreibt den Befehl git-filter-repo (nur für den Test).
 set -euo pipefail
 
@@ -44,15 +46,56 @@ trap 'rm -rf "$work"' EXIT
 # --- Frischer Bare-Klon nur von main (keine Tags, keine anderen Zweige) ---
 git clone -q --bare --no-local --single-branch --branch main --no-tags "$source" "$target"
 
-# --- Mailmap: jede vorkommende Identität auf die Noreply-Identität ---
+# --- Identitäten: Owner → Noreply, Fremde behalten den Namen, Bots und Noreply-Adressen bleiben ---
+owner_email="${XBABEL_OWNER_EMAIL:-$(git -C "$source" config user.email || true)}"
+idents="$work/idents"
+git -C "$target" log --all --format='%an <%ae>%n%cn <%ce>' | sort -u >"$idents"
+# Ohne Treffer gälte der Owner als Fremder und sein Name bliebe öffentlich stehen.
+[[ -n "$owner_email" ]] && grep -qF -- "<${owner_email}>" "$idents" \
+  || die "owner address (git config user.email or XBABEL_OWNER_EMAIL) has no commit on main"
+
+keeps_address() {
+  case "$1" in
+    *@users.noreply.github.com|noreply@github.com|noreply@anthropic.com) return 0 ;;
+    *) return 1 ;;
+  esac
+}
+
+# Fremde Adressen aus Autoren und aus den Trailern der Commit-Nachrichten, je eine Nummer.
+declare -A neutral=()
+number=0
+while IFS= read -r email; do
+  [[ -z "$email" || "$email" == "$owner_email" ]] && continue
+  keeps_address "$email" && continue
+  number=$((number + 1))
+  neutral["$email"]="contributor-${number}@example.com"
+done < <({
+  sed -E 's/^.*<([^>]*)>$/\1/' "$idents"
+  git -C "$target" log --all --format=%B |
+    sed -nE 's/^[[:space:]]*(co-authored-by|signed-off-by|reviewed-by):.*<([^>]+@[^>]+)>.*$/\2/Ip'
+} | sort -u)
+
 mailmap="$work/mailmap"
-git -C "$target" log --all --format='%an <%ae>%n%cn <%ce>' | sort -u |
-  while IFS= read -r ident; do
+while IFS= read -r ident; do
+  name="${ident% <*}"
+  email="${ident##*<}"
+  email="${email%>}"
+  if [[ "$email" == "$owner_email" ]]; then
     printf '%s <%s> %s\n' "$NOREPLY_NAME" "$NOREPLY_EMAIL" "$ident"
-  done >"$mailmap"
+  elif [[ -n "${neutral[$email]:-}" ]]; then
+    printf '%s <%s> %s\n' "$name" "${neutral[$email]}" "$ident"
+  fi
+done <"$idents" >"$mailmap"
+
+# Nachrichten: erst die fremden Adressen (lange vor kurzen), dann die Liste.
+messages="$work/messages.txt"
+for email in "${!neutral[@]}"; do
+  printf '%s\tliteral:%s==>%s\n' "${#email}" "$email" "${neutral[$email]}"
+done | sort -rn | cut -f2- >"$messages"
+cat "$list" >>"$messages"
 
 # --- Umschreiben: Dateiinhalte (--replace-text) und Commit-Nachrichten (--replace-message) ---
-(cd "$target" && "$filter_repo" --force --quiet --replace-text "$list" --replace-message "$list" --mailmap "$mailmap")
+(cd "$target" && "$filter_repo" --force --quiet --replace-text "$list" --replace-message "$messages" --mailmap "$mailmap")
 
 # --- Prüfung: keine linke Seite der Liste darf übrig sein ---
 # Nur Zeilennummern melden, nie den Inhalt der Liste.
@@ -94,6 +137,14 @@ while IFS= read -r line || [[ -n "$line" ]]; do
   echo "rewrite-history: left-hand side of list line $lineno still in history" >&2
   remaining=$((remaining + 1))
 done <"$list"
+# Autoren, Committer und Nachrichten dürfen auch keine fremde Adresse mehr tragen.
+git -C "$target" log --all --format='%ae%n%ce%n%B' >"$work/people.txt"
+for email in "${!neutral[@]}"; do
+  if grep -qF -- "$email" "$work/people.txt"; then
+    echo "rewrite-history: the address of ${neutral[$email]} is still in the history" >&2
+    remaining=$((remaining + 1))
+  fi
+done
 [[ $remaining -eq 0 ]] || die "$remaining list entries remain in the rewritten history"
 
-echo "rewrite-history: OK ($(git -C "$target" rev-list --count --all) commits on main in $target)"
+echo "rewrite-history: OK ($(git -C "$target" rev-list --count --all) commits on main in $target, ${#neutral[@]} third-party addresses neutralised)"

@@ -14,3 +14,7 @@
 - [x] A list path inside the source repository and a missing `git-filter-repo` each stop the script with one clear line and a non-zero exit. Tested.
 - [x] The source repository is unchanged after a run. Tested.
 - [x] The test uses only made-up addresses.
+
+## Comments
+
+- 2026-12-29 (agent): The second box changed. The history now holds commits taken from the upstream library, and the script credited them to the owner. Other authors and co-authors now keep their name with a neutral address; only the owner becomes the noreply identity. Red test first in `test-rewrite-history.sh`.
