@@ -961,6 +961,8 @@ impl HubController {
         applied_background
     }
 
+    /// Opens by id alone; the **Hub** itself always names the **Account**.
+    #[cfg(test)]
     pub fn open_conversation(&mut self, conversation_id: &str) -> Result<(), ProviderError> {
         self.open_conversation_of(None, conversation_id)
     }
