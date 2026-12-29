@@ -10,12 +10,13 @@ Aus dem xbabel-Checkout:
 
 ```bash
 mkdir -p ~/.config/systemd/user
-cp scripts/systemd/xbabel-upstream-sync.service scripts/systemd/xbabel-upstream-sync.timer ~/.config/systemd/user/
+cp scripts/systemd/xbabel-upstream-sync.timer ~/.config/systemd/user/
+sed "s#%h/xbabel#$PWD#" scripts/systemd/xbabel-upstream-sync.service > ~/.config/systemd/user/xbabel-upstream-sync.service
 systemctl --user daemon-reload
 systemctl --user enable --now xbabel-upstream-sync.timer
 ```
 
-Die Unit erwartet das Checkout unter `~/Development/example-org/xbabel`. Liegt es woanders, `WorkingDirectory` und `ExecStart` in der Service-Unit anpassen.
+Die Unit im Repo nennt `~/xbabel` als Checkout. Der `sed`-Befehl trägt den echten Pfad ein; nach einem Umzug des Checkouts die Befehle wiederholen.
 
 ## Briefing lesen
 
