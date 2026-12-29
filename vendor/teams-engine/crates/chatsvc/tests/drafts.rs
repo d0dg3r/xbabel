@@ -165,7 +165,7 @@ async fn create_succeeds_when_only_the_lookup_fails() {
         (200, json!(ECHO_LIST)),
     ]);
     let created = drafts(&mock)
-        .create("19:a@thread.v2", "<p>hi</p>", &json!({}), send_at(), "Me")
+        .create("19:a@thread.v2", "<p>hi</p>", send_at(), "Me")
         .await
         .unwrap();
     assert_eq!(created.id, "d1");
