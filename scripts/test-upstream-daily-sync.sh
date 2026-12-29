@@ -67,7 +67,9 @@ service="$ROOT/scripts/systemd/xbabel-upstream-sync.service"
 [[ -f "$timer" ]] || fail "timer unit missing: $timer"
 [[ -f "$service" ]] || fail "service unit missing: $service"
 grep -q 'OnCalendar=' "$timer" || fail "timer has no OnCalendar"
-grep -q 'Europe/Zurich' "$timer" || fail "timer does not name Europe/Zurich"
+# systemd kennt kein `Timezone=` im Abschnitt [Timer]; die Zone gehört in OnCalendar.
+grep -Eq '^OnCalendar=.* Europe/Zurich$' "$timer" || fail "OnCalendar does not name Europe/Zurich"
+grep -q '^Timezone=' "$timer" && fail "timer uses Timezone=, which systemd ignores"
 grep -q 'upstream-daily-sync.sh' "$service" || fail "service does not start the daily wrapper"
 if grep -E -q 'cherry-pick|gh pr create|git push' "$service"; then
   fail "service unit names a take or pull-request command"

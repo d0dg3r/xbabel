@@ -231,4 +231,31 @@ calls_out="$("$INVENTORY" --repo "$calls_repo" --cursor "$calls_cursor")"
 calls_line="$(grep "$calls_sha" <<<"$calls_out" || true)"
 grep -q $'\tcall-ui\t' <<<"$calls_line" || fail "calls subject on crates/app is not marked call-ui: $calls_line"
 
+# --- upstream moved its app crates to crates/ui: the path decides, not the subject ---
+moved_repo="$tmpdir/moved-ui"
+make_repo "$moved_repo"
+commit_file "$moved_repo" "README.md" "base"
+moved_cursor="$(git -C "$moved_repo" rev-parse HEAD)"
+moved_expected=()
+while read -r crate bucket; do
+  commit_file "$moved_repo" "crates/ui/$crate/src/lib.rs" "fix(ui): spacing in $crate"
+  moved_expected+=("$(git -C "$moved_repo" rev-parse HEAD) $crate $bucket")
+done <<'CRATES'
+call call-ui
+call-model call-ui
+composer chat-ui
+conversation chat-ui
+sidebar chat-ui
+cards chat-ui
+viewers chat-ui
+people chat-ui
+settings shell
+CRATES
+moved_out="$("$INVENTORY" --repo "$moved_repo" --cursor "$moved_cursor")"
+for expected in "${moved_expected[@]}"; do
+  read -r moved_sha crate bucket <<<"$expected"
+  moved_line="$(grep "$moved_sha" <<<"$moved_out" || true)"
+  grep -q $'\t'"$bucket"$'\t' <<<"$moved_line" || fail "crates/ui/$crate is not marked $bucket: $moved_line"
+done
+
 echo "[test-upstream-inventory] OK"

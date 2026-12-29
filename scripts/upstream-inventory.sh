@@ -134,9 +134,12 @@ is_browser_path() {
   [[ "$path" == crates/browser/* || "$path" == crates/webview/* ]]
 }
 
+# Upstream hat seine App-Crates von crates/app-* nach crates/ui/* verschoben (3e8efc07).
+# Beide Formen bleiben: das Inventar liest auch Commits von vor dem Umzug.
 is_call_ui_path() {
   local path="$1"
-  [[ "$path" == crates/app-call/* || "$path" == crates/app-call-model/* ]]
+  [[ "$path" == crates/app-call/* || "$path" == crates/app-call-model/* \
+    || "$path" == crates/ui/call/* || "$path" == crates/ui/call-model/* ]]
 }
 
 is_chat_ui_path() {
@@ -146,7 +149,13 @@ is_chat_ui_path() {
     || "$path" == crates/app-sidebar/* \
     || "$path" == crates/app-cards/* \
     || "$path" == crates/app-viewers/* \
-    || "$path" == crates/app-people/* ]]
+    || "$path" == crates/app-people/* \
+    || "$path" == crates/ui/composer/* \
+    || "$path" == crates/ui/conversation/* \
+    || "$path" == crates/ui/sidebar/* \
+    || "$path" == crates/ui/cards/* \
+    || "$path" == crates/ui/viewers/* \
+    || "$path" == crates/ui/people/* ]]
 }
 
 bucket_from_subject() {

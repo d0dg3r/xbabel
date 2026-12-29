@@ -1,16 +1,17 @@
 use std::collections::HashMap;
-use std::sync::Arc;
+use std::sync::{Arc, OnceLock};
 use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
 use futures_util::{SinkExt, StreamExt};
 use percent_encoding::{AsciiSet, NON_ALPHANUMERIC, percent_decode_str, utf8_percent_encode};
+use rustls_platform_verifier::ConfigVerifierExt as _;
 use serde_json::{Map, Value, json};
 use session::{App, Method, Request, Session};
 use tokio::net::TcpStream;
 use tokio::sync::{Notify, mpsc, oneshot, watch};
 use tokio::time::{MissedTickBehavior, interval, sleep, sleep_until, timeout};
 use tokio_tungstenite::tungstenite::Message;
-use tokio_tungstenite::{MaybeTlsStream, WebSocketStream, client_async_tls_with_config};
+use tokio_tungstenite::{Connector, MaybeTlsStream, WebSocketStream, client_async_tls_with_config};
 
 use super::RealtimeConfig;
 use super::callback::{CallbackReply, decode_callback};
@@ -29,10 +30,17 @@ const FRESH_FRAME: Duration = Duration::from_secs(3);
 const PROOF_WAIT: Duration = Duration::from_secs(4);
 /// The loss reason when the socket did not answer the proof request; the reconnect skips the backoff.
 const NO_PROOF: &str = "no_answer_to_probe";
+/// The loss reason when Trouter refused the token of the connection.
+const UNAUTHORIZED: &str = "unauthorized";
+/// After a refresh, the next refusal asks for another one only this much later: when Trouter
+/// refuses fresh tokens too, the retries must not keep asking the sign-in service.
+const REFUSED_REFRESH_EVERY: Duration = Duration::from_secs(2 * 60);
 const REREGISTER_AFTER: Duration = Duration::from_secs(40 * 60);
 const CONNECT_TIMEOUT: Duration = Duration::from_secs(20);
 const ADDRESS_TIMEOUT: Duration = Duration::from_secs(5);
 const MAX_BACKOFF: Duration = Duration::from_secs(30);
+/// The loss reason while Microsoft refuses a token until the user signs in or Teams renews the login.
+const LOGIN_REFUSED: &str = "login_refused";
 const ACTIVITY_DEBOUNCE: Duration = Duration::from_secs(1);
 const ACTIVITY_ACK_TIMEOUT: Duration = Duration::from_secs(10);
 const CALLBACK_REPLY_TIMEOUT: Duration = Duration::from_secs(5);
@@ -316,7 +324,10 @@ struct PendingReply {
 
 enum ConnectStop {
     Retry,
-    AuthRefused,
+    AuthRefused {
+        /// No sign-in helps this account.
+        permanent: bool,
+    },
     Stopped(Option<oneshot::Sender<()>>),
 }
 
@@ -341,6 +352,8 @@ pub(super) struct NativeTrouter {
     pub resend: Arc<Notify>,
     pub endpoint_id: String,
     force_refresh: bool,
+    /// When a refusal last asked for a fresh token.
+    refused_refresh_at: Option<tokio::time::Instant>,
     retry: u32,
     retry_signal: Option<Arc<Notify>>,
     ack_counter: u64,
@@ -391,6 +404,7 @@ impl NativeTrouter {
             resend,
             endpoint_id: uuid::Uuid::new_v4().to_string(),
             force_refresh: false,
+            refused_refresh_at: None,
             retry: 0,
             retry_signal,
             ack_counter: 0,
@@ -404,12 +418,18 @@ impl NativeTrouter {
     pub(super) async fn token(&mut self) -> session::Result<String> {
         // Held in Rust like the registrar's token for the same scope, so a reconnect or a
         // restarted start does not run another lookup in the tab.
+        // A forced lookup skips the app's token cache. After one that failed, the next connect
+        // reads it again: Teams may have renewed the token itself. If the token there is refused,
+        // the refusal forces a lookup again.
+        let forced = std::mem::take(&mut self.force_refresh);
         let token = self
             .session
-            .access_token(App::Teams, &ic3_scope(), self.force_refresh)
-            .await?;
-        self.force_refresh = false;
-        Ok(token)
+            .access_token(App::Teams, &ic3_scope(), forced)
+            .await;
+        if token.is_err() {
+            self.refused_refresh_at = None;
+        }
+        token
     }
 
     pub(super) async fn run(mut self, mut stop: oneshot::Receiver<oneshot::Sender<()>>) {
@@ -424,10 +444,16 @@ impl NativeTrouter {
             let ended = match connected {
                 Ok(connection) => self.drive(connection, &mut stop).await,
                 Err(ConnectStop::Stopped(done)) => Ended::Stopped(done),
-                Err(ConnectStop::AuthRefused) => {
+                Err(ConnectStop::AuthRefused { permanent })
+                    if permanent || !self.config.outlast_refused_login =>
+                {
                     self.unregister().await;
                     return;
                 }
+                Err(ConnectStop::AuthRefused { .. }) => Ended::Lost {
+                    was_ready: false,
+                    reason: LOGIN_REFUSED,
+                },
                 Err(ConnectStop::Retry) => Ended::Lost {
                     was_ready: false,
                     reason: "not_connected",
@@ -448,6 +474,8 @@ impl NativeTrouter {
                     // A caller waits for proof: the new socket gives it, so connect at once.
                     let delay = if reason == NO_PROOF {
                         Duration::ZERO
+                    } else if reason == LOGIN_REFUSED {
+                        MAX_BACKOFF
                     } else {
                         self.retry += 1;
                         Duration::from_secs(1u64 << self.retry.min(5)).min(MAX_BACKOFF)
@@ -502,7 +530,10 @@ impl NativeTrouter {
                     &format!("token_failed: {}", short(&error.to_string())),
                 ));
                 return Err(if auth_refused {
-                    ConnectStop::AuthRefused
+                    ConnectStop::AuthRefused {
+                        permanent: error.account_removed()
+                            || session::is_consumer_token_refused(&error.to_string()),
+                    }
                 } else {
                     ConnectStop::Retry
                 });
@@ -573,7 +604,7 @@ impl NativeTrouter {
                         _ => continue,
                     };
                     if let Err(reason) = self.on_frame(&mut connection, &text).await {
-                        if reason == "frame_refused" {
+                        if matches!(reason, "frame_refused" | UNAUTHORIZED) {
                             close_socket(&mut connection).await;
                         }
                         return Ended::Lost { was_ready: connection.ready, reason };
@@ -683,6 +714,23 @@ impl NativeTrouter {
                 send(connection, format!("5:::{authenticate}")).await?;
             }
             '2' => send(connection, "2::".to_owned()).await?,
+            // Trouter refuses a stale or revoked IC3 token with `0:::{"reason":"unauthorized"}`
+            // and closes the socket. Fetch a fresh token for the next connect instead of
+            // presenting the refused one again on every retry.
+            '0' if frame.data.contains(r#""reason":"unauthorized""#) => {
+                if self
+                    .refused_refresh_at
+                    .is_none_or(|at| at.elapsed() >= REFUSED_REFRESH_EVERY)
+                {
+                    self.refused_refresh_at = Some(tokio::time::Instant::now());
+                    self.force_refresh = true;
+                }
+                // `run` reports the loss of a ready connection.
+                if !connection.ready {
+                    self.forward(&status_payload("disconnected", UNAUTHORIZED));
+                }
+                return Err(UNAUTHORIZED);
+            }
             '5' => {
                 let Ok(event) = serde_json::from_str::<Value>(frame.data) else {
                     return Ok(());
@@ -935,6 +983,22 @@ impl NativeTrouter {
     }
 }
 
+/// The operating system judges the certificate, as in a browser and in the other requests of the
+/// app. A company proxy that opens TLS often has a certificate that only the system can check.
+fn system_trust() -> Option<Connector> {
+    static CONFIG: OnceLock<Option<Arc<rustls::ClientConfig>>> = OnceLock::new();
+    CONFIG
+        .get_or_init(|| {
+            session::ensure_crypto_provider();
+            rustls::ClientConfig::with_platform_verifier()
+                .inspect_err(|error| log::warn!("live connection: no system verifier: {error}"))
+                .ok()
+                .map(Arc::new)
+        })
+        .clone()
+        .map(Connector::Rustls)
+}
+
 /// IPv4 first: on some networks the IPv6 address of the Trouter host takes longer than the whole connect budget to fail.
 async fn open_socket(
     host: &str,
@@ -947,7 +1011,8 @@ async fn open_socket(
     for address in addresses {
         match timeout(ADDRESS_TIMEOUT, TcpStream::connect(address)).await {
             Ok(Ok(stream)) => {
-                let (socket, _) = client_async_tls_with_config(url, stream, None, None).await?;
+                let (socket, _) =
+                    client_async_tls_with_config(url, stream, None, system_trust()).await?;
                 return Ok(socket);
             }
             Ok(Err(error)) => last_error = error,
@@ -1088,6 +1153,68 @@ mod tests {
                 _callbacks: callbacks,
                 _replies: replies_sender,
                 _activity: activity_sender,
+            }
+        }
+
+        const REFUSED: &str = r#"0:::{"reason":"unauthorized","claims":"Bearer realm=\"\""}"#;
+
+        #[tokio::test]
+        async fn a_refused_token_ends_the_connection_and_is_refreshed() {
+            for ready in [false, true] {
+                let mut rig = rig(Duration::ZERO).await;
+                rig.connection.ready = ready;
+                rig.server.send(Message::text(REFUSED)).await.unwrap();
+                let (_stop_sender, mut stop) = oneshot::channel();
+                let ended = timeout(
+                    Duration::from_secs(2),
+                    rig.trouter.drive(rig.connection, &mut stop),
+                )
+                .await
+                .expect("the refusal ends the connection");
+                assert!(
+                    matches!(ended, Ended::Lost { was_ready, reason: UNAUTHORIZED } if was_ready == ready),
+                    "{ended:?}"
+                );
+                assert!(rig.trouter.force_refresh);
+                // `run` reports the loss of a ready connection, so it is not reported twice.
+                let expected = (!ready).then(|| {
+                    RealtimeEvent::Status(StatusEvent {
+                        kind: StatusKind::Disconnected,
+                        detail: "unauthorized".to_owned(),
+                    })
+                });
+                assert_eq!(rig._events.try_recv().ok(), expected);
+                assert!(rig._events.is_empty());
+            }
+        }
+
+        #[tokio::test(start_paused = true)]
+        async fn a_failed_refresh_does_not_keep_skipping_the_token_caches() {
+            let mut rig = rig(Duration::ZERO).await;
+            let _ = rig.trouter.on_frame(&mut rig.connection, REFUSED).await;
+            assert!(rig.trouter.force_refresh);
+            // NoBrowser cannot supply a token.
+            assert!(rig.trouter.token().await.is_err());
+            assert!(!rig.trouter.force_refresh);
+            // The next refusal asks again at once: no fresh token came out of the last try.
+            let _ = rig.trouter.on_frame(&mut rig.connection, REFUSED).await;
+            assert!(rig.trouter.force_refresh);
+        }
+
+        #[tokio::test(start_paused = true)]
+        async fn a_token_refused_right_after_its_refresh_is_not_refreshed_again_at_once() {
+            let mut rig = rig(Duration::ZERO).await;
+            for (wait, refreshes) in [
+                (Duration::ZERO, true),
+                (REFUSED_REFRESH_EVERY / 2, false),
+                (REFUSED_REFRESH_EVERY, true),
+            ] {
+                tokio::time::advance(wait).await;
+                // What a finished token lookup leaves behind.
+                rig.trouter.force_refresh = false;
+                let refused = rig.trouter.on_frame(&mut rig.connection, REFUSED).await;
+                assert_eq!(refused, Err(UNAUTHORIZED));
+                assert_eq!(rig.trouter.force_refresh, refreshes, "after {wait:?}");
             }
         }
 
@@ -1276,6 +1403,86 @@ mod tests {
                 .await
                 .expect("run exited promptly");
             assert!(joined.is_ok(), "run must not panic: {joined:?}");
+        }
+
+        /// Refuses every token lookup and counts them.
+        struct RefusedLogin {
+            detail: &'static str,
+            lookups: mpsc::UnboundedSender<tokio::time::Instant>,
+        }
+
+        impl Transport for RefusedLogin {
+            fn check(&self) -> BoxFuture<'_, session::Result<()>> {
+                Box::pin(async { Ok(()) })
+            }
+            fn open(&self, _: App, _: bool) -> BoxFuture<'_, session::Result<Option<OpenedTab>>> {
+                let _ = self.lookups.send(tokio::time::Instant::now());
+                Box::pin(async { Err(session::Error::LoginRequired(self.detail.to_owned())) })
+            }
+            fn wake(&self, _: App) -> BoxFuture<'_, session::Result<()>> {
+                Box::pin(async { Ok(()) })
+            }
+            fn diagnose(
+                &self,
+                _apps: &'static [session::App],
+            ) -> BoxFuture<'_, session::Result<Diagnosis>> {
+                Box::pin(async { Ok(Diagnosis::default()) })
+            }
+        }
+
+        /// Runs a client whose login is refused with `detail`.
+        async fn run_refused(
+            detail: &'static str,
+            outlast_refused_login: bool,
+        ) -> (
+            tokio::task::JoinHandle<()>,
+            mpsc::UnboundedReceiver<tokio::time::Instant>,
+            oneshot::Sender<oneshot::Sender<()>>,
+            Rig,
+        ) {
+            let mut rig = rig(Duration::ZERO).await;
+            let (lookups, seen) = mpsc::unbounded_channel();
+            rig.trouter.session = Session::with_transport(
+                Arc::new(RefusedLogin { detail, lookups }),
+                SessionConfig::default(),
+            )
+            .await
+            .unwrap();
+            rig.trouter.config.outlast_refused_login = outlast_refused_login;
+            let spare = self::rig(Duration::ZERO).await;
+            let client = std::mem::replace(&mut rig.trouter, spare.trouter);
+            let (stop, stop_receiver) = oneshot::channel();
+            (tokio::spawn(client.run(stop_receiver)), seen, stop, rig)
+        }
+
+        #[tokio::test(start_paused = true)]
+        async fn a_refused_login_is_tried_again_until_the_client_stops() {
+            let (task, mut lookups, stop, rig) = run_refused("sign in again", true).await;
+            let first = lookups.recv().await.unwrap();
+            let second = lookups.recv().await.unwrap();
+            assert!(second - first >= MAX_BACKOFF, "{:?}", second - first);
+            // A call waits for the socket: the client tries at once.
+            tokio::time::sleep(Duration::from_secs(1)).await;
+            rig.liveness.confirm(Duration::from_secs(1)).await;
+            let third = lookups.recv().await.unwrap();
+            assert!(third - second < MAX_BACKOFF, "{:?}", third - second);
+            let (done, stopped) = oneshot::channel();
+            stop.send(done).unwrap();
+            stopped.await.unwrap();
+            task.await.unwrap();
+        }
+
+        #[tokio::test(start_paused = true)]
+        async fn a_refused_login_ends_the_client_when_waiting_is_off_or_useless() {
+            for (detail, outlast) in [("sign in again", false), ("AADSTS9002332", true)] {
+                let (task, mut lookups, _stop, _rig) = run_refused(detail, outlast).await;
+                timeout(MAX_BACKOFF / 2, task)
+                    .await
+                    .expect("the client ends")
+                    .unwrap();
+                assert!(lookups.recv().await.is_some());
+                assert!(lookups.recv().await.is_none(), "{detail}: tried again");
+            }
         }
 
         #[tokio::test(start_paused = true)]
@@ -1473,6 +1680,11 @@ mod tests {
         assert_eq!(payload["senderId"], "0a1b2c3d-0000-0000-0000-000000000000");
         assert_eq!(payload["senderName"], "Ada");
         assert!(payload["messageId"].is_null());
+    }
+
+    #[test]
+    fn the_system_judges_the_certificate_of_the_live_connection() {
+        assert!(matches!(system_trust(), Some(Connector::Rustls(_))));
     }
 
     #[test]

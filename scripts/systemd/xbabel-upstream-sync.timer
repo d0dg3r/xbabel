@@ -4,8 +4,7 @@
 Description=Daily xbabel upstream library briefing (Europe/Zurich)
 
 [Timer]
-OnCalendar=*-*-* 07:30:00
-Timezone=Europe/Zurich
+OnCalendar=*-*-* 07:30:00 Europe/Zurich
 Persistent=true
 
 [Install]
