@@ -142,7 +142,7 @@ You need a Rust toolchain for edition 2024 (Rust 1.85 or newer) and the system l
 sudo pacman -S --needed rust clang cmake pkgconf git \
   libxkbcommon libxkbcommon-x11 wayland vulkan-icd-loader \
   libx11 libxcb libxext libxfixes libxdamage libxrandr libxcomposite \
-  libdrm mesa libva fontconfig freetype2 openssl alsa-lib dbus glib2 zstd
+  libdrm mesa libva fontconfig freetype2 openssl alsa-lib dbus glib2 zstd libpipewire
 
 cargo run --release -p xbabel-app
 ```

@@ -22,7 +22,7 @@ apt-get install -y --no-install-recommends \
   libxdamage-dev libxrandr-dev libxcomposite-dev \
   libdrm-dev libgbm-dev libva-dev \
   libfontconfig-dev libfreetype-dev libssl-dev libasound2-dev \
-  libdbus-1-dev libglib2.0-dev libzstd-dev
+  libdbus-1-dev libglib2.0-dev libzstd-dev libpipewire-0.3-dev
 
 # --- Clang 21 von apt.llvm.org: das vorgebaute libwebrtc verlangt mindestens 21, Ubuntu 24.04 hat 18 ---
 llvm_key=/etc/apt/keyrings/llvm.asc
@@ -43,6 +43,8 @@ export PATH="$CARGO_HOME/bin:$PATH"
 export RUSTFLAGS="--remap-path-prefix=/build=/build --remap-path-prefix=$PWD=/build/xbabel"
 cargo build --release --locked -p xbabel-app
 "$CARGO_TARGET_DIR/release/xbabel-app" --check
+# Fehlen die PipeWire-Header, baut die Engine still ohne diese Kameras.
+grep -q xbabel-camera "$CARGO_TARGET_DIR/release/xbabel-app" || { echo "PipeWire-Kamera fehlt im Binary" >&2; exit 1; }
 
 # --- Paketbaum ---
 pkg=/build/deb/pkg

@@ -44,6 +44,8 @@ modules:
     build-commands:
       - cargo build --release --locked -p xbabel-app
       - target/release/xbabel-app --check
+      # Fehlen die PipeWire-Header, baut die Engine still ohne diese Kameras.
+      - grep -q xbabel-camera target/release/xbabel-app
       - install -Dm755 target/release/xbabel-app /app/bin/xbabel
       - install -Dm644 packaging/arch/xbabel.desktop /app/share/applications/$FLATPAK_ID.desktop
       - sed -i "s/^Icon=.*/Icon=$FLATPAK_ID/" /app/share/applications/$FLATPAK_ID.desktop

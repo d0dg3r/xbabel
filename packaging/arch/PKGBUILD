@@ -24,7 +24,8 @@ depends=(
   'fontconfig' 'freetype2' 'openssl' 'alsa-lib' 'dbus' 'glib2' 'zstd'
 )
 # Build: bindgen braucht clang, WebRTC/whisper bauen C++ über cmake.
-makedepends=('rust' 'cargo' 'clang' 'cmake' 'pkgconf' 'git')
+# libpipewire: ohne die Header baut die Engine still ohne PipeWire-Kameras.
+makedepends=('rust' 'cargo' 'clang' 'cmake' 'pkgconf' 'git' 'libpipewire')
 options=('!lto' '!debug')
 
 _srcroot="${XBABEL_SRC:-$(cd "$startdir/../.." && pwd)}"
@@ -51,6 +52,8 @@ build() {
 check() {
   # Startprobe ohne Fenster, dieselbe wie im Qualitätsgate.
   "$srcdir/target/release/xbabel-app" --check
+  # Fehlen die PipeWire-Header, baut die Engine still ohne diese Kameras.
+  grep -q xbabel-camera "$srcdir/target/release/xbabel-app"
 }
 
 package() {
