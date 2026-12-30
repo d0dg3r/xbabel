@@ -52,6 +52,9 @@ pub enum CallCommand {
         generation: u64,
     },
     StopShare,
+    /// The capture of this generation ended by itself. Unlike `StopShare` it cannot be asked to
+    /// try again later.
+    ShareLost(u64),
     SetShareSound(bool),
     SetShareMotion(bool),
     SetShareStandout(bool),

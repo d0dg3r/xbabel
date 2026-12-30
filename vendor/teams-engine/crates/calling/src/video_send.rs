@@ -894,6 +894,11 @@ impl LocalVideo {
         self.screen.capture.is_some()
     }
 
+    /// Which capture runs. A command of an earlier one comes too late.
+    pub(crate) fn share_generation(&self) -> u64 {
+        self.share_generation.load(Ordering::SeqCst)
+    }
+
     pub fn portal_is_open(&self) -> bool {
         self.portal_armed
     }
@@ -1241,7 +1246,7 @@ impl LocalVideo {
         &self,
         notice_key: &'static str,
         generation: &Arc<AtomicU64>,
-        switch_off: CallCommand,
+        switch_off: fn(u64) -> CallCommand,
     ) -> impl FnOnce(String) + Send + 'static {
         let report = self.report_end(notice_key, generation, switch_off);
         move |reason| report(Some(reason))
@@ -1253,7 +1258,7 @@ impl LocalVideo {
         &self,
         notice_key: &'static str,
         generation: &Arc<AtomicU64>,
-        switch_off: CallCommand,
+        switch_off: fn(u64) -> CallCommand,
     ) -> impl FnOnce(Option<String>) + Send + 'static {
         let updates = self.updates.clone();
         let commands = self.commands.clone();
@@ -1266,7 +1271,7 @@ impl LocalVideo {
             if generation.load(Ordering::SeqCst) == started
                 && let Some(commands) = commands
             {
-                let _ = commands.send(switch_off);
+                let _ = commands.send(switch_off(started));
             }
         }
     }
@@ -1530,11 +1535,9 @@ impl LocalVideo {
     /// timeline, clears the capture stats and switches the camera off.
     /// Only the newest capture thread may clear the stats.
     fn camera_failure(&self) -> impl FnOnce(String) + Send + 'static {
-        let failed = self.report_failure(
-            CAMERA_STOPPED_NOTICE,
-            &self.camera_generation,
-            CallCommand::SetCamera(false),
-        );
+        let failed = self.report_failure(CAMERA_STOPPED_NOTICE, &self.camera_generation, |_| {
+            CallCommand::SetCamera(false)
+        });
         let started = self.camera_generation.load(Ordering::SeqCst);
         let generation = self.camera_generation.clone();
         let stats = self.camera_stats.clone();
@@ -1637,7 +1640,7 @@ impl LocalVideo {
         let ended = self.report_end(
             SCREEN_SHARE_STOPPED_NOTICE,
             &self.share_generation,
-            CallCommand::StopShare,
+            CallCommand::ShareLost,
         );
         let capture = start_portal_capture_frames(
             kind,
@@ -1682,16 +1685,22 @@ impl LocalVideo {
             self.screen.capture = None;
             let mut sink = self.screen_sink();
             let sink_closed = sink.closed.clone();
+            let timeline = self.timeline.clone();
             let capture = match self.mode {
                 VideoMode::Pattern => Capture::Task(spawn_pattern(sink, PatternKind::Screen, None)),
                 _ => start_screen_capture_frames(
                     source.clone(),
                     self.share_fps.clone(),
                     move |frame| sink.push_screen(frame),
+                    move |line| {
+                        if let Some(timeline) = &timeline {
+                            timeline.record("share capture", line);
+                        }
+                    },
                     self.report_end(
                         SCREEN_SHARE_STOPPED_NOTICE,
                         &self.share_generation,
-                        CallCommand::StopShare,
+                        CallCommand::ShareLost,
                     ),
                 )?,
             };
