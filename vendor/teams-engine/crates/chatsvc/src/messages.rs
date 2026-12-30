@@ -382,6 +382,7 @@ fn typing_body(active: bool) -> Value {
 }
 
 const MISSING_THREAD_SUB_CODE: &str = "LocationLookupFailed";
+const NO_CONVERSATION: &str = "Conversation was not found";
 
 pub(crate) fn ensure_success(answer: &ApiResponse) -> Result<()> {
     if answer.is_success() {
@@ -412,8 +413,17 @@ pub(crate) fn acl_check_failed(body: &Value) -> bool {
         && has_sub_code(body, "AclCheckFailed")
 }
 
+/// The answer names the thread when it reads or writes messages, and only says that there is no
+/// such conversation when it writes a property, such as hide.
 pub fn missing_thread(status: u16, body: &Value) -> bool {
-    status == 404 && has_sub_code(body, MISSING_THREAD_SUB_CODE)
+    status == 404 && (has_sub_code(body, MISSING_THREAD_SUB_CODE) || says_not_found(body))
+}
+
+fn says_not_found(body: &Value) -> bool {
+    body["message"]
+        .as_str()
+        .and_then(|message| serde_json::from_str::<Value>(message).ok())
+        .is_some_and(|inner| inner["message"] == NO_CONVERSATION)
 }
 
 #[cfg(test)]
@@ -446,6 +456,24 @@ mod acl_check_tests {
         assert!(!super::missing_thread(403, &missing));
         assert!(!super::missing_thread(403, &denied()));
         assert!(!super::missing_thread(404, &denied()));
+    }
+
+    #[test]
+    fn a_property_of_an_unknown_conversation_counts_as_a_missing_thread() {
+        let answer = |message: &str| json!({"errorCode": 404, "message": message});
+        let unknown = answer(
+            r#"{"errorCode":404,"message":"Conversation was not found","subErrorCode":"x"}"#,
+        );
+        assert!(super::missing_thread(404, &unknown));
+        assert!(!super::missing_thread(500, &unknown));
+        assert!(!super::missing_thread(
+            404,
+            &answer("Conversation was not found")
+        ));
+        assert!(!super::missing_thread(
+            404,
+            &answer(r#"{"message":"Message was not found"}"#)
+        ));
     }
 
     #[test]
