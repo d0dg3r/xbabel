@@ -48,4 +48,4 @@ Calling ONNX assets
 -------------------
 
 License notes for embedded ONNX models live beside the assets under
-`crates/calling/assets/` (`MODNET_LICENSE.md`, `SELFIE_SEGMENTATION_LICENSE.md`).
+`crates/calling/assets/` (`PP_HUMANSEG_LICENSE.md`, `SELFIE_SEGMENTATION_LICENSE.md`).
