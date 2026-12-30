@@ -1123,6 +1123,7 @@ impl Signaling {
         command: RecordingCommand,
         from: &Participant,
         title: &str,
+        language: &str,
     ) -> Result<u16> {
         ensure_teams_url(command_url)?;
         let now = chrono::Utc::now();
@@ -1137,6 +1138,7 @@ impl Signaling {
             meeting_title: title,
             organizer_name: &from.display_name,
             correlation_id: &correlation_id,
+            spoken_language: language,
         };
         self.bot_command(
             command_url,
