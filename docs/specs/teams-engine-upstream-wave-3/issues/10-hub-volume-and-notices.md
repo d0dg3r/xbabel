@@ -23,3 +23,5 @@ The engine already has the volume of a **Call** and the notice «speaking while 
 - [ ] `HubController` shows «speaking while muted», who muted you, and who started a recording, in both **InterfaceLanguage**s
 - [ ] The camera of the **DeviceCheck** preview is handed to the **Call** instead of being opened again
 - [ ] The **Hub** knows who shows a whiteboard or a presented file; a share asks before it ends that too, as it does for a screen (ticket 02)
+- [ ] The **Hub** tells the **Provider** how wide each person is drawn in the **Call Cockpit**, so small tiles get small pictures and the large one a sharp picture (`0810a07a`)
+- [ ] The **Call** health shows size, frame rate and bit rate of our own video (`e2ef8a9d`)

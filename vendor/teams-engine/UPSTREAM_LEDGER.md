@@ -261,3 +261,9 @@ Cherry-picked commits carry an `Upstream: <sha>` trailer.
 | `26c62ec7` | fix: main builds again after the banner of channel meetings | — | taken | Applied without changes. |
 | `542bce5c` | feat(calls): see who is in a group call before you join (#1982) | — | adapted | Engine part only. The list of allowed app files stays ours. |
 | `b6a97dad` | fix(calls): say why you were not let into a meeting, show the only other picture whole, readable hand and initials | — | adapted | The engine part applied without changes. The **Hub** says the four reasons in its own words. |
+| `e2ef8a9d` | feat(calling): show live video/screenshare resolution, fps, and bitrate in Call health (#1480) | — | adapted | Engine part only. The **Hub** does not show the values yet (ticket 10). |
+| `daaefab4` | perf(calls): video keeps every frame through jitter and redraws the call window less | — | adapted | Engine part only. The redraw change is in the upstream app. |
+| `0810a07a` | perf(calls): ask the mixer for video the size of each tile (#609) | — | adapted | Engine part only. The **Hub** does not say tile sizes yet (ticket 10). |
+| `c360d20b` | fix: answers to open review comments on merged pull requests | — | adapted | Only the repeated video request. The rest is in the upstream app. |
+| `237a12d8` | feat(calls): the call report names people whose picture does not arrive | — | taken | Applied without changes. |
+| `f567a97c` | perf(calling): convert and scale incoming YUV video on the GPU (#1832) | — | skipped | It needs a changed copy of GPUI (`gpui-pre`, `gpui-pre-wgpu`), which we do not carry. The CPU conversion stays. |
