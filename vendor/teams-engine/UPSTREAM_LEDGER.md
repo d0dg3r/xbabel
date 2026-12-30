@@ -225,7 +225,7 @@ Cherry-picked commits carry an `Upstream: <sha>` trailer.
 | `05db1f75` | fix(calls): the background mask of Windows is used as it is | — | skipped | Follows `e9a5334f`, which is skipped. |
 | `e78f1de1` | fix(calls): read the background mask of Windows as Microsoft describes it | — | skipped | Follows `e9a5334f`, which is skipped. |
 | `83a61677` | fix(calling): restore camera changes after a rejected share stop (#793) | — | adapted | Taken with wave 3, ticket 02, after `6192eade`. Our hang-up still interrupts the first stop request too, and the resend after glare. |
-| `858d239e` | fix(calls): a 1:1 call shows "On hold" with the click, and a waiting hold can be taken back (#1571) | — | skipped | Only the «On hold» display of the upstream app. Not tried here. |
+| `858d239e` | fix(calls): a 1:1 call shows "On hold" with the click, and a waiting hold can be taken back (#1571) | — | adapted | Taken with wave 3, ticket 03: it is in the engine, not only in the display. Merged with our urgent stop for a hang-up. The tests live in direct_hold_drive.rs. |
 | `29241c45` | fix(calls): a call change with an unnamed or bare video line is no longer rejected | — | taken | Applied without changes. |
 | `62074be8` | fix(calls): calls connect when security software blocks the network card and hides it | — | taken | Applied without changes. |
 | `d5d8b998` | feat(calls): the report of a call that does not connect says which ways it tried | — | taken | Applied without changes. |
@@ -244,3 +244,8 @@ Cherry-picked commits carry an `Upstream: <sha>` trailer.
 | `651a5e57` | feat(calls): a video you share plays smoothly for the others, at 30 frames per second | — | taken | Applied without changes. |
 | `01cffd17` | fix(calls): a screen that Windows shows nothing of is captured another way | — | taken | Applied without changes. |
 | `ecf2d0bd` | fix(calls): prevent Windows crash when holding or ending a screen share (#2176) | — | taken | Applied without changes. |
+| `252f1747` | fix(calls): a call is no longer shown as held after Resume, and a failed hold ends the consultation (#1602) | — | adapted | The tests live in direct_hold_drive.rs. |
+| `dc9393a6` | feat(calls): hold the active call when starting or answering another (#1715) | — | adapted | The **Hub** does not switch between calls yet, so it accepts a ring as before. The preparation of a meeting join is not here yet. The tests live in direct_hold_drive.rs. |
+| `733b4363` | fix(calls): Hold pressed before the other side has connected is kept | — | adapted | The tests live in direct_hold_drive.rs. |
+| `aea6d233` | fix(calls): starting a call and its commands need far less stack | — | adapted | The commands we do not have yet (skin tone, meeting timer, prepared join, failed invitation) are left out. |
+| `0be14989` | fix(calls): keep 1:1 screen sharing, 1080p receive and hold working (#2178) | — | adapted | Tests use our candidate store. The audio loopback test has a factory of its own: its remote peer leaves a dead stream in the prebuilt WebRTC, which crashed the next test with a microphone. |

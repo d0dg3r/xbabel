@@ -1,6 +1,6 @@
 # 03: Hold, and calls longer than five minutes
 
-**Status:** ready-for-agent
+**Status:** done
 
 **Blocked by:** 02
 
@@ -21,6 +21,13 @@
 
 ## Acceptance criteria
 
-- [ ] Every commit above is taken, adapted or skipped with a reason in the ledger
-- [ ] Upstream tests that come with a commit are green in the `calling`, `session` and `chatsvc` crates
-- [ ] Existing **Hub** and **Provider** tests stay green in the workspace run; where a commit and our own tests disagree, our tests win and the ledger says so
+- [x] Every commit above is taken, adapted or skipped with a reason in the ledger
+- [x] Upstream tests that come with a commit are green in the `calling`, `session` and `chatsvc` crates
+- [x] Existing **Hub** and **Provider** tests stay green in the workspace run; where a commit and our own tests disagree, our tests win and the ledger says so
+
+## Notes
+
+- Upstream order is `858d239e`, `252f1747`, `dc9393a6`, `733b4363`, `aea6d233`, `0be14989`; the list above is not in order.
+- The engine can now park a **Call** while another one starts. The **Hub** does not offer that yet and accepts a ring as before.
+- The prebuilt WebRTC keeps a dead stream when an audio line with a source of its own stops and starts again with a new SSRC. Our own line stays open during hold, so only the remote peer of one test did that. Keep it so.
+- Not checked: a live **Call** longer than five minutes.
