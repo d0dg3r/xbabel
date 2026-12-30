@@ -154,6 +154,44 @@ fn each_remote_engine_end_kind_reaches_the_hub_as_its_call_end_kind() {
 }
 
 #[test]
+fn a_join_that_fails_at_the_door_reaches_the_hub_with_its_reason() {
+    use xbabel_core::call_messages as codes;
+    let doors = [
+        (
+            EndKind::DeniedFromLobby,
+            codes::DENIED_FROM_LOBBY,
+            CallEndKind::Declined,
+        ),
+        (
+            EndKind::LobbyTimedOut,
+            codes::LOBBY_TIMED_OUT,
+            CallEndKind::NoAnswer,
+        ),
+        (
+            EndKind::MeetingFull,
+            codes::MEETING_FULL,
+            CallEndKind::Unavailable,
+        ),
+        (
+            EndKind::LobbyFull,
+            codes::LOBBY_FULL,
+            CallEndKind::Unavailable,
+        ),
+    ];
+    for (engine, code, hub) in doors {
+        assert_eq!(
+            hub_events_for_end(EndReason::Remote(engine)),
+            vec![
+                CallEvent::Failed(code.into()),
+                CallEvent::EndKind(hub),
+                CallEvent::State(CallState::Ended)
+            ],
+            "engine {engine:?}"
+        );
+    }
+}
+
+#[test]
 fn an_engine_local_hangup_reaches_the_hub_as_a_normal_end() {
     assert_eq!(
         hub_events_for_end(EndReason::LocalHangup),
