@@ -920,20 +920,7 @@ async fn sound_that_starts_with_a_new_peer_is_off_while_a_hold_waits() {
 
 /// The other side accepts the offer that runs.
 fn accept_the_offer(s: &setup::DriveState, callbacks: &mpsc::UnboundedSender<TrouterCallback>) {
-    let pending = s.same_peer.as_ref().expect("an offer runs");
-    let tag = pending.reply_tags.first().map_or("1", String::as_str);
-    callbacks
-        .send(TrouterCallback {
-            request_id: 0,
-            content_encoding: None,
-            path: format!("callAgent/{}/{tag}/call/mediaAnswer/", s.links.call_id()),
-            body: json!({"mediaAnswer": {
-                "mediaContent": {"blob": accepting_sdp(&pending.signaled.sdp)},
-                "links": {}
-            }})
-            .to_string(),
-        })
-        .unwrap();
+    answer_the_offer(s, callbacks, accepting_sdp);
 }
 
 /// Back to the first call of a consult before the other side has answered the hold.
@@ -1361,4 +1348,92 @@ async fn a_hold_that_fails_shows_until_then() {
         false
     })
     .await;
+}
+
+fn answer_the_offer(
+    s: &setup::DriveState,
+    callbacks: &mpsc::UnboundedSender<TrouterCallback>,
+    answer: impl Fn(&str) -> String,
+) {
+    let pending = s.same_peer.as_ref().expect("an offer runs");
+    let tag = pending.reply_tags.first().map_or("1", String::as_str);
+    callbacks
+        .send(TrouterCallback {
+            request_id: 0,
+            content_encoding: None,
+            path: format!("callAgent/{}/{tag}/call/mediaAnswer/", s.links.call_id()),
+            body: json!({"mediaAnswer": {
+                "mediaContent": {"blob": answer(&pending.signaled.sdp)},
+                "links": {}
+            }})
+            .to_string(),
+        })
+        .unwrap();
+}
+
+/// During our hold the other side sends an inactive offer. Only its answer to our Resume says
+/// whether it mirrored our hold or holds the call too.
+#[tokio::test]
+async fn after_our_resume_the_answer_says_whether_the_other_side_holds() {
+    for both_hold in [false, true] {
+        let mut phase = 0u8;
+        let mut seen = 0;
+        run_meeting_share_scenario(false, |s, callbacks, commands, updates, requests| {
+            match phase {
+                0 => {
+                    make_direct(s);
+                    commands.send(CallCommand::Hold(true)).unwrap();
+                    phase = 1;
+                }
+                1 if matches!(change_in_flight(s), Some(Change::Hold { .. })) => {
+                    accept_the_offer(s, callbacks);
+                    phase = 2;
+                }
+                2 if s.local_hold => {
+                    let ours = conference_answer_sdp(s.offered.as_ref().expect("our offer"));
+                    let mut offer = direct_offer(&crate::hold::all_inactive(&ours), "inactive");
+                    offer.path =
+                        format!("callAgent/{}/1/call/mediaRenegotiation/", s.links.call_id());
+                    callbacks.send(offer).unwrap();
+                    phase = 3;
+                }
+                3 if answered(requests) == 1 => {
+                    assert!(s.remote_hold, "the offer alone looks like a hold");
+                    commands.send(CallCommand::Hold(false)).unwrap();
+                    phase = 4;
+                }
+                4 if change_in_flight(s) == Some(&Change::Resume) => {
+                    seen = updates.len();
+                    answer_the_offer(s, callbacks, |offer| {
+                        let accepted = accepting_sdp(offer);
+                        if both_hold {
+                            crate::hold::all_inactive(&accepted)
+                        } else {
+                            accepted
+                        }
+                    });
+                    phase = 5;
+                }
+                5 if !s.local_hold => {
+                    let shown: Vec<_> = updates[seen..]
+                        .iter()
+                        .filter_map(|update| match update {
+                            CallUpdate::Hold(hold) => Some(*hold),
+                            _ => None,
+                        })
+                        .collect();
+                    let expected = if both_hold {
+                        HoldState::Remote
+                    } else {
+                        HoldState::Active
+                    };
+                    assert_eq!(shown, [expected]);
+                    return true;
+                }
+                _ => {}
+            }
+            false
+        })
+        .await;
+    }
 }
