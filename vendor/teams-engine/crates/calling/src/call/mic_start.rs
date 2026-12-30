@@ -443,15 +443,29 @@ pub(super) fn settle_microphone(
 /// Brings the sent audio in line with mute and hold, and says whether it is silent. Commands that
 /// still wait and a hold the other side has not answered yet count too.
 pub(super) fn silence_sent_audio(s: &DriveState, live: &Live, control: &mut CallControl) -> bool {
-    let silent = s.muted || s.local_hold || s.hold_asked() || control.silence_waits(s.muted);
+    let remote_silent = s.remote_audio_inactive || (!s.is_meeting && s.remote_hold);
+    let silent = s.muted
+        || s.local_hold
+        || remote_silent
+        || s.switch_held
+        || s.hold_asked()
+        || control.silence_waits(s.muted);
     silence_for_hold(
         silent,
         s.muted,
         live.audio.as_ref(),
         s.software_audio.as_ref(),
     );
-    if !s.is_meeting {
-        hold_computer_sound(s.direct_hold(control), s.software_audio.as_ref());
+    if s.is_meeting {
+        hold_computer_sound(
+            s.local_hold || s.audio_disabled || s.remote_audio_inactive,
+            s.software_audio.as_ref(),
+        );
+    } else {
+        hold_computer_sound(
+            s.direct_hold(control) || remote_silent,
+            s.software_audio.as_ref(),
+        );
     }
     silent
 }
@@ -591,7 +605,13 @@ fn record_without_webrtc(
         running,
     )
     .and_then(|software| {
-        hold_computer_sound(s.direct_hold(control), Some(&software));
+        let remote_silent = s.remote_audio_inactive || (!s.is_meeting && s.remote_hold);
+        let held = if s.is_meeting {
+            s.local_hold || s.audio_disabled || s.remote_audio_inactive
+        } else {
+            s.direct_hold(control) || remote_silent
+        };
+        hold_computer_sound(held, Some(&software));
         swap_audio_track(&s.current.peer, &software.track).map(|()| software)
     });
     match started {

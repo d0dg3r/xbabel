@@ -240,6 +240,8 @@ async fn run_meeting_share_scenario_with_tab(
     ) -> bool
     + Send,
 ) -> (Vec<CallUpdate>, Vec<Value>) {
+    // The drive silences the one tap all tests of this process share.
+    let _tap_lock = crate::transcript_tap::share_microphone_tap_tests();
     let tab = Arc::new(tab);
     let session = Session::with_transport(
         tab.clone(),
@@ -906,6 +908,7 @@ async fn sound_that_starts_with_a_new_peer_is_off_while_a_hold_waits() {
                 assert!(matches!(change_in_flight(s), Some(Change::Hold { .. })));
                 let audio = s.software_audio.as_ref().expect("started");
                 assert!(!audio.track.enabled());
+                assert!(!hears_the_other_side(s), "on hold");
                 return true;
             }
             _ => {}
@@ -917,20 +920,7 @@ async fn sound_that_starts_with_a_new_peer_is_off_while_a_hold_waits() {
 
 /// The other side accepts the offer that runs.
 fn accept_the_offer(s: &setup::DriveState, callbacks: &mpsc::UnboundedSender<TrouterCallback>) {
-    let pending = s.same_peer.as_ref().expect("an offer runs");
-    let tag = pending.reply_tags.first().map_or("1", String::as_str);
-    callbacks
-        .send(TrouterCallback {
-            request_id: 0,
-            content_encoding: None,
-            path: format!("callAgent/{}/{tag}/call/mediaAnswer/", s.links.call_id()),
-            body: json!({"mediaAnswer": {
-                "mediaContent": {"blob": accepting_sdp(&pending.signaled.sdp)},
-                "links": {}
-            }})
-            .to_string(),
-        })
-        .unwrap();
+    answer_the_offer(s, callbacks, accepting_sdp);
 }
 
 /// Back to the first call of a consult before the other side has answered the hold.
@@ -1271,4 +1261,440 @@ fn answered(requests: &Arc<std::sync::Mutex<Vec<String>>>) -> usize {
         .iter()
         .filter(|request| request.contains(MEDIA_ANSWER))
         .count()
+}
+
+/// Sound of the other person, which this harness does not receive.
+fn hear_the_other_side(s: &mut setup::DriveState) {
+    use libwebrtc::audio_source::native::NativeAudioSource;
+    use libwebrtc::peer_connection_factory::native::PeerConnectionFactoryExt;
+
+    let source = NativeAudioSource::new(AudioSourceOptions::default(), SAMPLE_RATE, 1, 100);
+    s.remote_audio = Some(s.factory.create_audio_track("other-side", source));
+}
+
+fn hears_the_other_side(s: &setup::DriveState) -> bool {
+    s.remote_audio.as_ref().expect("their sound").enabled()
+}
+
+fn shown_holds(updates: &[CallUpdate]) -> Vec<HoldState> {
+    let hold = |update: &CallUpdate| match update {
+        CallUpdate::Hold(hold) => Some(*hold),
+        _ => None,
+    };
+    updates.iter().filter_map(hold).collect()
+}
+
+/// Hold while our camera start is not answered: the window shows it at once, so the next click is
+/// a Resume, and that one takes the hold back.
+#[tokio::test]
+async fn a_waiting_hold_shows_at_once_and_can_be_taken_back() {
+    let mut phase = 0u8;
+    run_meeting_share_scenario(false, |s, _, commands, updates, _| {
+        match phase {
+            0 => {
+                make_direct(s);
+                hear_the_other_side(s);
+                commands.send(CallCommand::SetCamera(true)).unwrap();
+                phase = 1;
+            }
+            1 if change_in_flight(s) == Some(&Change::Camera(true)) => {
+                assert!(hears_the_other_side(s) && shown_holds(updates).is_empty());
+                commands.send(CallCommand::Hold(true)).unwrap();
+                phase = 2;
+            }
+            2 if shown_holds(updates) == [HoldState::Local] => {
+                assert_eq!(change_in_flight(s), Some(&Change::Camera(true)));
+                assert!(!hears_the_other_side(s));
+                commands.send(CallCommand::Hold(false)).unwrap();
+                phase = 3;
+            }
+            3 if shown_holds(updates) == [HoldState::Local, HoldState::Active] => {
+                assert_eq!(change_in_flight(s), Some(&Change::Camera(true)));
+                assert!(hears_the_other_side(s));
+                return true;
+            }
+            _ => {}
+        }
+        false
+    })
+    .await;
+}
+
+/// Nobody answers the hold: it shows from the click until it fails.
+#[tokio::test]
+async fn a_hold_that_fails_shows_until_then() {
+    let mut phase = 0u8;
+    run_meeting_share_scenario(false, |s, _, commands, updates, _| {
+        match phase {
+            0 => {
+                make_direct(s);
+                hear_the_other_side(s);
+                commands.send(CallCommand::Hold(true)).unwrap();
+                phase = 1;
+            }
+            1 if matches!(change_in_flight(s), Some(Change::Hold { .. })) => phase = 2,
+            2 if shown_holds(updates) == [HoldState::Local] => {
+                assert!(!s.local_hold && !hears_the_other_side(s));
+                let_the_offer_expire(s);
+                phase = 3;
+            }
+            3 if shown_holds(updates) == [HoldState::Local, HoldState::Active] => {
+                assert!(updates.contains(&CallUpdate::Notice(HOLD_CHANGE_FAILED_NOTICE.into())));
+                assert!(hears_the_other_side(s));
+                return true;
+            }
+            _ => {}
+        }
+        false
+    })
+    .await;
+}
+
+fn answer_the_offer(
+    s: &setup::DriveState,
+    callbacks: &mpsc::UnboundedSender<TrouterCallback>,
+    answer: impl Fn(&str) -> String,
+) {
+    let pending = s.same_peer.as_ref().expect("an offer runs");
+    let tag = pending.reply_tags.first().map_or("1", String::as_str);
+    callbacks
+        .send(TrouterCallback {
+            request_id: 0,
+            content_encoding: None,
+            path: format!("callAgent/{}/{tag}/call/mediaAnswer/", s.links.call_id()),
+            body: json!({"mediaAnswer": {
+                "mediaContent": {"blob": answer(&pending.signaled.sdp)},
+                "links": {}
+            }})
+            .to_string(),
+        })
+        .unwrap();
+}
+
+/// During our hold the other side sends an inactive offer. Only its answer to our Resume says
+/// whether it mirrored our hold or holds the call too.
+#[tokio::test]
+async fn after_our_resume_the_answer_says_whether_the_other_side_holds() {
+    for both_hold in [false, true] {
+        let mut phase = 0u8;
+        let mut seen = 0;
+        run_meeting_share_scenario(false, |s, callbacks, commands, updates, requests| {
+            match phase {
+                0 => {
+                    make_direct(s);
+                    commands.send(CallCommand::Hold(true)).unwrap();
+                    phase = 1;
+                }
+                1 if matches!(change_in_flight(s), Some(Change::Hold { .. })) => {
+                    accept_the_offer(s, callbacks);
+                    phase = 2;
+                }
+                2 if s.local_hold => {
+                    let ours = conference_answer_sdp(s.offered.as_ref().expect("our offer"));
+                    let mut offer = direct_offer(&crate::hold::all_inactive(&ours), "inactive");
+                    offer.path =
+                        format!("callAgent/{}/1/call/mediaRenegotiation/", s.links.call_id());
+                    callbacks.send(offer).unwrap();
+                    phase = 3;
+                }
+                3 if answered(requests) == 1 => {
+                    assert!(s.remote_hold, "the offer alone looks like a hold");
+                    commands.send(CallCommand::Hold(false)).unwrap();
+                    phase = 4;
+                }
+                4 if change_in_flight(s) == Some(&Change::Resume) => {
+                    seen = updates.len();
+                    answer_the_offer(s, callbacks, |offer| {
+                        let accepted = accepting_sdp(offer);
+                        if both_hold {
+                            crate::hold::all_inactive(&accepted)
+                        } else {
+                            accepted
+                        }
+                    });
+                    phase = 5;
+                }
+                5 if !s.local_hold => {
+                    let shown: Vec<_> = updates[seen..]
+                        .iter()
+                        .filter_map(|update| match update {
+                            CallUpdate::Hold(hold) => Some(*hold),
+                            _ => None,
+                        })
+                        .collect();
+                    let expected = if both_hold {
+                        HoldState::Remote
+                    } else {
+                        HoldState::Active
+                    };
+                    assert_eq!(shown, [expected]);
+                    return true;
+                }
+                _ => {}
+            }
+            false
+        })
+        .await;
+    }
+}
+
+#[tokio::test]
+async fn direct_hold_for_switch_keeps_local_isolation_until_resumed() {
+    let mut phase = 0u8;
+    run_meeting_share_scenario(false, |s, _, commands, updates, _| {
+        match phase {
+            0 => {
+                make_direct(s);
+                s.remote_set = true;
+                commands.send(CallCommand::HoldForSwitch).unwrap();
+                phase = 1;
+            }
+            1 if updates.contains(&CallUpdate::HeldForSwitch) => {
+                assert!(s.switch_held);
+                assert!(updates.contains(&CallUpdate::Hold(HoldState::Local)));
+                // Simulate a failed/rejected signaling hold offer leaving local_hold false.
+                s.hold_requested = None;
+                s.same_peer = None;
+                s.local_hold = false;
+                updates.clear();
+                phase = 2;
+            }
+            2 => {
+                // Local isolation stays on despite local_hold being false.
+                assert!(s.switch_held);
+                assert!(!updates.contains(&CallUpdate::Hold(HoldState::Active)));
+                commands.send(CallCommand::Hold(false)).unwrap();
+                phase = 3;
+            }
+            3 if !s.switch_held => {
+                assert!(updates.contains(&CallUpdate::Hold(HoldState::Active)));
+                return true;
+            }
+            _ => {}
+        }
+        false
+    })
+    .await;
+}
+
+/// After a direct switch-hold offer fails, `sync_direct_hold` defers `SetCamera(false)` to tell
+/// the remote side the camera is off. That stop-only offer must run while `switch_held` keeps
+/// local audio isolation intact.
+#[tokio::test]
+async fn direct_switch_hold_allows_camera_stop_fallback_offer() {
+    let mut phase = 0u8;
+    run_meeting_share_scenario(false, |s, _, commands, updates, _| {
+        match phase {
+            0 => {
+                make_direct(s);
+                commands.send(CallCommand::HoldForSwitch).unwrap();
+                phase = 1;
+            }
+            1 if updates.contains(&CallUpdate::HeldForSwitch) => {
+                // Simulate a failed switch-hold offer leaving local_hold false while the
+                // camera stop notification is still owed to the remote peer.
+                s.hold_requested = None;
+                s.same_peer = None;
+                s.local_hold = false;
+                s.camera_stop_untold = true;
+                updates.clear();
+                phase = 2;
+            }
+            2 if change_in_flight(s) == Some(&Change::Camera(false)) => {
+                assert!(!s.camera_stop_untold);
+                assert!(s.switch_held);
+                assert!(!s.track.enabled(), "the parked call stays silent");
+                assert!(!updates.contains(&CallUpdate::Notice(ON_HOLD_NOTICE.into())));
+                return true;
+            }
+            _ => {}
+        }
+        false
+    })
+    .await;
+}
+
+/// The user resumes the call and switches to another one before the resume is answered.
+#[tokio::test]
+async fn a_late_resume_answer_does_not_open_a_call_parked_for_a_switch() {
+    let mut phase = 0u8;
+    run_meeting_share_scenario(false, |s, callbacks, commands, updates, _| {
+        match phase {
+            0 => {
+                make_direct(s);
+                commands
+                    .send(CallCommand::Mute(MuteCommand::Unmute))
+                    .unwrap();
+                phase = 1;
+            }
+            1 if s.track.enabled() => {
+                commands.send(CallCommand::Hold(true)).unwrap();
+                phase = 2;
+            }
+            2 if matches!(change_in_flight(s), Some(Change::Hold { .. })) => {
+                accept_the_offer(s, callbacks);
+                phase = 3;
+            }
+            3 if s.local_hold && s.same_peer.is_none() => {
+                commands.send(CallCommand::Hold(false)).unwrap();
+                phase = 4;
+            }
+            4 if change_in_flight(s) == Some(&Change::Resume) => {
+                commands.send(CallCommand::HoldForSwitch).unwrap();
+                phase = 5;
+            }
+            5 if updates.contains(&CallUpdate::HeldForSwitch) => {
+                assert!(!s.track.enabled());
+                accept_the_offer(s, callbacks);
+                phase = 6;
+            }
+            6 if !s.local_hold => {
+                assert!(!s.track.enabled(), "the parked call stays silent");
+                assert!(s.switch_held);
+                // A mute and an unmute of the parked call do not open it either.
+                commands
+                    .send(CallCommand::Mute(MuteCommand::Unmute))
+                    .unwrap();
+                phase = 7;
+            }
+            7 if matches!(change_in_flight(s), Some(Change::Hold { .. })) => {
+                assert!(!s.track.enabled());
+                accept_the_offer(s, callbacks);
+                phase = 8;
+            }
+            8 if s.local_hold => {
+                assert!(!s.track.enabled());
+                assert!(!s.switch_held, "the accepted hold took over");
+                return true;
+            }
+            _ => {}
+        }
+        false
+    })
+    .await;
+}
+
+#[tokio::test]
+async fn direct_hold_for_switch_cancel_before_remote_set_clears_hold() {
+    hold_and_resume_before_remote_set(CallCommand::HoldForSwitch).await;
+}
+
+#[tokio::test]
+async fn direct_hold_before_remote_set_waits_until_it_is_resumed() {
+    hold_and_resume_before_remote_set(CallCommand::Hold(true)).await;
+}
+
+async fn hold_and_resume_before_remote_set(hold: CallCommand) {
+    let for_switch = matches!(hold, CallCommand::HoldForSwitch);
+    let mut hold = Some(hold);
+    let _tap_lock = crate::transcript_tap::share_microphone_tap_tests();
+    let tab = Arc::new(MeetingTab::default());
+    let session = Session::with_transport(
+        tab,
+        SessionConfig {
+            native_http: false,
+            ..Default::default()
+        },
+    )
+    .await
+    .unwrap();
+    let (engine, _events, _stop) = CallEngine::with_endpoint(
+        session.clone(),
+        session,
+        EngineConfig::default(),
+        crate::signaling::SelfIdentity {
+            object_id: "local".into(),
+            display_name: "Demo".into(),
+        },
+        endpoint("before"),
+        Liveness::default(),
+        None,
+        crate::signaling::EPCONV_URL,
+    );
+    let options = CallOptions {
+        audio: AudioMode::Silence,
+        video: VideoMode::Pattern,
+        relay_host: "127.0.0.1".into(),
+        reconnect_window: Duration::from_secs(120),
+        data_channel: false,
+        trace: false,
+        ..Default::default()
+    };
+    let plan = Plan::Outgoing(CallSpec::Meeting(MeetingTarget {
+        thread_id: "demo".into(),
+        message_id: None,
+        tenant_id: "tenant".into(),
+        organizer_id: "organizer".into(),
+        meeting_data: None,
+    }));
+    let (mut handle, mut control) = crate::control::call_channel();
+    let mut live = Live::default();
+    let mut state = CallState::Connecting;
+    let mut report = CallReport::default();
+    let timeline = Timeline::new(false);
+    let mut phase = 0u8;
+    let mut finished = false;
+    let mut updates = Vec::new();
+    let commands = handle.commands.clone();
+    let before_tick = |s: &mut setup::DriveState, _: &CallState, _: &mut CallControl| {
+        while let Ok(update) = handle.updates.try_recv() {
+            updates.push(update);
+        }
+        if finished {
+            return;
+        }
+        match phase {
+            0 => {
+                make_direct(s);
+                s.remote_set = false;
+                commands.send(hold.take().unwrap()).unwrap();
+                // Handled after the hold, so its answer shows that the hold is through.
+                commands.send(CallCommand::Mute(MuteCommand::Mute)).unwrap();
+                phase = 1;
+            }
+            1 if updates
+                .iter()
+                .any(|update| matches!(update, CallUpdate::Muted(true))) =>
+            {
+                assert!(!s.remote_set);
+                assert_eq!(s.switch_held, for_switch);
+                assert_eq!(updates.contains(&CallUpdate::HeldForSwitch), for_switch);
+                assert!(!updates.contains(&CallUpdate::Hold(HoldState::Active)));
+                assert_eq!(s.hold_requested, Some(true));
+                commands.send(CallCommand::Hold(false)).unwrap();
+                phase = 2;
+            }
+            2 if updates.contains(&CallUpdate::Hold(HoldState::Active)) => {
+                assert!(!s.remote_set);
+                assert_eq!(s.hold_requested, None);
+                assert!(!s.switch_held);
+                finished = true;
+                let _ = commands.send(CallCommand::Hangup);
+            }
+            _ => {}
+        }
+    };
+    let result = timeout(
+        Duration::from_secs(15),
+        drive(
+            &engine.inner,
+            &options,
+            &timeline,
+            &Arc::default(),
+            plan,
+            &mut live,
+            &mut control,
+            &mut state,
+            &mut report,
+            before_tick,
+        ),
+    )
+    .await;
+    for peer in &live.peers {
+        peer.close();
+    }
+    if let Some(broker) = live.broker {
+        broker.abort();
+    }
+    assert!(matches!(result, Ok(Ok(()))) && finished, "{result:?}");
 }

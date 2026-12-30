@@ -159,7 +159,11 @@ pub enum EngineEvent {
 }
 
 enum RingCommand {
-    Accept(AcceptMode, oneshot::Sender<Option<CallHandle>>),
+    Accept {
+        mode: AcceptMode,
+        concurrent: bool,
+        answer: oneshot::Sender<Option<CallHandle>>,
+    },
     Decline,
     Drop,
 }
@@ -543,7 +547,12 @@ impl CallEngine {
         });
     }
 
-    pub async fn accept_ring(&self, ring_id: u64, mode: AcceptMode) -> Option<CallHandle> {
+    pub async fn accept_ring(
+        &self,
+        ring_id: u64,
+        mode: AcceptMode,
+        concurrent: bool,
+    ) -> Option<CallHandle> {
         let commands = self
             .inner
             .rings
@@ -552,7 +561,13 @@ impl CallEngine {
             .get(&ring_id)
             .cloned()?;
         let (answer, handle) = oneshot::channel();
-        commands.send(RingCommand::Accept(mode, answer)).ok()?;
+        commands
+            .send(RingCommand::Accept {
+                mode,
+                concurrent,
+                answer,
+            })
+            .ok()?;
         handle.await.ok().flatten()
     }
 
@@ -851,7 +866,7 @@ async fn ring_wait_loop(
         tokio::select! {
             biased;
             command = commands.recv() => match command {
-                Some(RingCommand::Accept(_, answer)) if answer.is_closed() => {
+                Some(RingCommand::Accept { answer, .. }) if answer.is_closed() => {
                     if let Some(call_leg) = attached.links.get("callLeg")
                         && let Err(error) = signaling.decline(call_leg).await
                     {
@@ -859,7 +874,7 @@ async fn ring_wait_loop(
                     }
                     break;
                 }
-                Some(RingCommand::Accept(accept, answer)) => {
+                Some(RingCommand::Accept { mode: accept, concurrent, answer }) => {
                     let (handle, control) = call_channel();
                     let incoming = IncomingCall {
                         callback_changes,
@@ -872,7 +887,8 @@ async fn ring_wait_loop(
                     };
                     let _ = answer.send(Some(handle));
                     inner.rings.lock().expect("rings lock").remove(&ring_id);
-                    let options = inner.call_options();
+                    let mut options = inner.call_options();
+                    options.concurrent = concurrent;
                     tokio::spawn(async move {
                         let _ = engine.run(Plan::Incoming(Box::new(incoming)), options, control).await;
                     });

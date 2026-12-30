@@ -181,10 +181,22 @@ pub fn microphone_tap() -> &'static TranscriptTap {
 /// Tests share the process-wide microphone tap. A **Call** that mutes would otherwise
 /// silence a capture that another test is checking.
 #[cfg(test)]
-pub fn lock_microphone_tap_tests() -> std::sync::MutexGuard<'static, ()> {
-    static LOCK: std::sync::Mutex<()> = std::sync::Mutex::new(());
-    LOCK.lock().unwrap_or_else(|poisoned| poisoned.into_inner())
+pub fn lock_microphone_tap_tests() -> std::sync::RwLockWriteGuard<'static, ()> {
+    MICROPHONE_TAP_TESTS
+        .write()
+        .unwrap_or_else(|poisoned| poisoned.into_inner())
 }
+
+/// For a test that silences the tap but does not read it. Many of them run at the same time.
+#[cfg(test)]
+pub fn share_microphone_tap_tests() -> std::sync::RwLockReadGuard<'static, ()> {
+    MICROPHONE_TAP_TESTS
+        .read()
+        .unwrap_or_else(|poisoned| poisoned.into_inner())
+}
+
+#[cfg(test)]
+static MICROPHONE_TAP_TESTS: std::sync::RwLock<()> = std::sync::RwLock::new(());
 
 /// The remote side of the live **Call**, on the clock of [`microphone_tap`]. The **Hub** starts
 /// it only after every remote **Participant** agreed.
