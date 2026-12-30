@@ -775,6 +775,24 @@ mod tests {
     }
 
     #[test]
+    fn a_queued_camera_start_is_detected_without_reordering_the_commands() {
+        let (_handle, mut control) = call_channel();
+        let sender = control.command_sender();
+        sender.send(CallCommand::SetCamera(false)).unwrap();
+        sender.send(CallCommand::SetCamera(true)).unwrap();
+        assert!(control.camera_start_waits());
+        assert_eq!(
+            control.try_recv_command(),
+            Some(CallCommand::SetCamera(false))
+        );
+        assert_eq!(
+            control.try_recv_command(),
+            Some(CallCommand::SetCamera(true))
+        );
+        assert!(!control.camera_start_waits());
+    }
+
+    #[test]
     fn a_switch_blocks_resume_even_before_its_command_runs() {
         let (handle, mut control) = call_channel();
         handle.commands.send(CallCommand::Hold(false)).unwrap();

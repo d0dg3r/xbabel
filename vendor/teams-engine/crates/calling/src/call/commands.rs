@@ -334,23 +334,27 @@ pub(super) async fn offer_share_stop(
     control: &mut CallControl,
     timeline: &Timeline,
 ) {
-    offer_share_stop_with(s, control, timeline, true).await;
+    match try_offer_share_stop(s, timeline, Some(&mut *control)).await {
+        Ok(()) => {}
+        // The cancelled request has taken the hangup, so the call loop gets it back.
+        Err(Error::Cancelled) if !control.end_meeting_next() => {
+            control.defer(CallCommand::Hangup);
+        }
+        Err(Error::Cancelled) => {}
+        Err(error) => {
+            timeline.record("share offer failed", error.to_string());
+            if s.negotiator.path() == MediaPath::Direct {
+                s.share_stop_dispatch_retry = Some(Instant::now() + SHARE_STOP_RETRY_DELAY);
+            }
+        }
+    }
 }
 
-pub(super) async fn offer_share_stop_once(
+pub(super) async fn try_offer_share_stop(
     s: &mut DriveState,
-    control: &mut CallControl,
     timeline: &Timeline,
-) {
-    offer_share_stop_with(s, control, timeline, false).await;
-}
-
-async fn offer_share_stop_with(
-    s: &mut DriveState,
-    control: &mut CallControl,
-    timeline: &Timeline,
-    retry_on_error: bool,
-) {
+    recovery_control: Option<&mut CallControl>,
+) -> Result<()> {
     let direct = s.layout == Layout::OneToOne && s.negotiator.path() == MediaPath::Direct;
     let camera_mid = s.direct_video_mid.as_deref().unwrap_or(CAMERA_MID);
     let share_mid = if direct {
@@ -364,7 +368,7 @@ async fn offer_share_stop_with(
     } else {
         s.local_video.share_mid()
     };
-    match offer_same_peer(
+    let (browser_offer, signaled, reply_tags) = offer_same_peer(
         &s.current,
         share_mid,
         &s.layout_plan,
@@ -378,37 +382,19 @@ async fn offer_share_stop_with(
         &s.media_leg_id,
         &s.media_links,
         &mut s.negotiator,
-        Some(CancellableOffer::UntilHangup(control)),
+        recovery_control.map(CancellableOffer::UntilHangup),
     )
-    .await
-    {
-        Ok((browser_offer, signaled, reply_tags)) => {
-            timeline.record_sdp("local offer", &signaled.sdp);
-            s.same_peer = Some(SamePeerOffer {
-                browser_offer,
-                signaled,
-                change: Change::Share(false),
-                reply_tags,
-            });
-            s.same_peer_deadline = Some(Instant::now() + SAME_PEER_ANSWER_LIMIT);
-            s.same_peer_grace_until = None;
-        }
-        // The cancelled request has taken the hangup, so the call loop gets it back.
-        Err(Error::Cancelled) if !control.end_meeting_next() => {
-            control.defer(CallCommand::Hangup);
-        }
-        Err(Error::Cancelled) => {}
-        Err(error) => {
-            timeline.record("share offer failed", error.to_string());
-            if retry_on_error && direct && s.same_peer.is_none() && s.glare_resend.is_none() {
-                s.glare_resend = Some(GlareResend {
-                    change: Change::Share(false),
-                    reply_tags: Vec::new(),
-                    at: Instant::now() + GLARE_RESEND_LIMIT,
-                });
-            }
-        }
-    }
+    .await?;
+    timeline.record_sdp("local offer", &signaled.sdp);
+    s.same_peer = Some(SamePeerOffer {
+        browser_offer,
+        signaled,
+        change: Change::Share(false),
+        reply_tags,
+    });
+    s.same_peer_deadline = Some(Instant::now() + SAME_PEER_ANSWER_LIMIT);
+    s.same_peer_grace_until = None;
+    Ok(())
 }
 
 #[allow(unused_variables, unreachable_code, clippy::too_many_arguments)]

@@ -621,6 +621,11 @@ pub(super) async fn on_glare(
     state: &mut CallState,
     report: &mut CallReport,
 ) -> Result<DriveStep> {
+    if s.negotiator.path() == MediaPath::Direct
+        && defer_share_stop_resend(&mut s.glare_resend, &mut s.deferred_changes)
+    {
+        return Ok(DriveStep::Next);
+    }
     let Some(resend) = s.glare_resend.take() else {
         return Ok(DriveStep::Stay);
     };
@@ -670,11 +675,6 @@ pub(super) async fn on_glare(
         } else {
             undo_change(resend.change, &mut s.local_video, control);
         }
-    } else if resend.change == Change::Share(false)
-        && s.layout == Layout::OneToOne
-        && s.negotiator.path() == MediaPath::Direct
-    {
-        commands::offer_share_stop_once(s, control, timeline).await;
     } else {
         let (hold, camera) = match resend.change {
             Change::Hold { .. } => (true, false),
@@ -695,7 +695,8 @@ pub(super) async fn on_glare(
             &s.media_leg_id,
             &s.media_links,
             &mut s.negotiator,
-            matches!(resend.change, Change::Hold { .. } | Change::Resume)
+            (matches!(resend.change, Change::Hold { .. } | Change::Resume)
+                || (resend.change == Change::Share(false) && !s.is_meeting))
                 .then(|| hold_offer(s.is_meeting, control)),
         )
         .await
