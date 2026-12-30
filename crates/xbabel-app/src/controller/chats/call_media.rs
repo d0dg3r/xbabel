@@ -637,6 +637,7 @@ impl HubController {
                     self.forget_call_hold(&account_id);
                     self.forget_call_volume(&account_id);
                     self.forget_call_notice(&account_id);
+                    self.forget_presented_content(&account_id);
                     self.forget_recording_consent(&account_id);
                     self.forget_recording_running(&account_id);
                     self.forget_call_reactions(&account_id);
@@ -813,6 +814,9 @@ impl HubController {
                 transcription,
                 by,
             } => self.note_capture_started(account_id, recording, transcription, by),
+            xbabel_core::CallEvent::PresentedContent(content) => {
+                self.note_presented_content(account_id, content)
+            }
             xbabel_core::CallEvent::Renegotiating { .. } => {}
         }
     }

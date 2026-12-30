@@ -619,6 +619,17 @@ pub struct CallHealth {
     pub jitter_ms: u32,
     pub cpu_limited: bool,
     pub limitation: CallHealthLimitation,
+    /// The picture this computer sends. `None` while it sends no video.
+    pub own_video: Option<OwnVideoHealth>,
+}
+
+/// Size, frame rate and bit rate of the video this computer sends in the **Call**.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct OwnVideoHealth {
+    pub width: u32,
+    pub height: u32,
+    pub frames_per_second: u32,
+    pub kilobits_per_second: u32,
 }
 
 /// Framework-free camera device descriptor.
@@ -788,6 +799,8 @@ pub enum CallEvent {
     ShareSources(Vec<ShareSource>),
     LocalShare(Option<String>),
     ScreenShare(Option<String>),
+    /// The whiteboard or file somebody presents (`None`: nobody does any more).
+    PresentedContent(Option<PresentedContent>),
     VideoReady(Vec<(VideoKey, VideoPicture)>),
     VideoStopped(VideoKey),
     Renegotiating {
@@ -846,6 +859,16 @@ pub enum CallReaction {
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct CallTile {
     pub participant: Participant,
+}
+
+/// A whiteboard or file somebody presents in the live **Call**. It is no video stream.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct PresentedContent {
+    /// Id of the **Participant** who presents it, if the **Provider** knows it.
+    pub presenter: Option<String>,
+    /// Name of the file; the **Hub** has its own word for a whiteboard.
+    pub title: String,
+    pub whiteboard: bool,
 }
 
 /// Shared screen shown on the Hub **Call** surface (no raw frames).

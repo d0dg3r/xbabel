@@ -59,6 +59,21 @@ impl HubController {
         }
     }
 
+    /// Size, frame rate and bit rate of the video this computer sends, behind the other values.
+    pub(crate) fn call_own_video_suffix(&self, health: &xbabel_core::CallHealth) -> String {
+        let Some(video) = health.own_video else {
+            return String::new();
+        };
+        let whose = match self.interface_language {
+            InterfaceLanguage::German => "Dein Video",
+            InterfaceLanguage::English => "Your video",
+        };
+        format!(
+            " · {whose} {}×{}, {} fps, {} kbit/s",
+            video.width, video.height, video.frames_per_second, video.kilobits_per_second
+        )
+    }
+
     /// Heading of the volume row in the audio menu.
     pub(crate) fn call_volume_heading(&self) -> &'static str {
         match self.interface_language {
@@ -230,16 +245,38 @@ impl HubController {
     }
 
     /// Who presents, and what starting a share now does. `None` when the name is not known.
-    pub(crate) fn call_share_question_detail(&self, name: Option<&str>) -> String {
-        match self.interface_language {
-            InterfaceLanguage::German => format!(
+    pub(crate) fn call_share_question_detail(
+        &self,
+        name: Option<&str>,
+        content: Option<&xbabel_core::PresentedContent>,
+    ) -> String {
+        match (self.interface_language, content) {
+            (InterfaceLanguage::German, None) => format!(
                 "{} präsentiert gerade. Wenn du jetzt teilst, endet diese Präsentation.",
                 name.unwrap_or("Jemand")
             ),
-            InterfaceLanguage::English => format!(
+            (InterfaceLanguage::English, None) => format!(
                 "{} is presenting. If you share now, that presentation ends.",
                 name.unwrap_or("Somebody")
             ),
+            (InterfaceLanguage::German, Some(content)) => {
+                let what = if content.whiteboard {
+                    "ein Whiteboard".to_owned()
+                } else {
+                    format!("«{}»", content.title)
+                };
+                let name = name.unwrap_or("Jemand");
+                format!("{name} zeigt gerade {what}. Wenn du jetzt teilst, endet das.")
+            }
+            (InterfaceLanguage::English, Some(content)) => {
+                let what = if content.whiteboard {
+                    "a whiteboard".to_owned()
+                } else {
+                    format!("“{}”", content.title)
+                };
+                let name = name.unwrap_or("Somebody");
+                format!("{name} is showing {what}. If you share now, that ends.")
+            }
         }
     }
 

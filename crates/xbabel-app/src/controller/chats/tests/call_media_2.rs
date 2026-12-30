@@ -350,6 +350,7 @@ fn hub_call_bar_displays_live_call_health_quality_rtt_and_packet_loss_localized(
             jitter_ms: 34,
             cpu_limited: false,
             limitation: CallHealthLimitation::Bandwidth,
+            ..CallHealth::default()
         }),
     );
     let de = hub.call_health_indicator().expect("health de");
@@ -380,12 +381,40 @@ fn hub_call_bar_displays_live_call_health_quality_rtt_and_packet_loss_localized(
             jitter_ms: 50,
             cpu_limited: true,
             limitation: CallHealthLimitation::Cpu,
+            ..CallHealth::default()
         }),
     );
     let bad = hub.call_health_indicator().expect("health bad");
     assert_eq!(bad.level, NetworkLevel::Bad);
     assert_eq!(bad.level_label, "Bad");
     assert_eq!(bad.summary, "Quality: Bad · RTT 610 ms · Loss 12.0% · CPU");
+
+    let own_video = xbabel_core::OwnVideoHealth {
+        width: 1280,
+        height: 720,
+        frames_per_second: 30,
+        kilobits_per_second: 1500,
+    };
+    hub.apply_call_event(
+        org.clone(),
+        CallEvent::Health(CallHealth {
+            round_trip_ms: 20,
+            own_video: Some(own_video),
+            ..CallHealth::default()
+        }),
+    );
+    let sending = hub.call_health_indicator().expect("own video en");
+    assert_eq!(
+        sending.summary,
+        "Quality: Good · RTT 20 ms · Loss 0.0% · Your video 1280×720, 30 fps, 1500 kbit/s"
+    );
+    hub.set_interface_language(InterfaceLanguage::German)
+        .expect("de");
+    let sending = hub.call_health_indicator().expect("own video de");
+    assert_eq!(
+        sending.summary,
+        "Qualität: Gut · RTT 20 ms · Verlust 0.0% · Dein Video 1280×720, 30 fps, 1500 kbit/s"
+    );
 
     hub.hangup_call(&org).expect("hangup");
     assert!(hub.call_health_indicator().is_none());

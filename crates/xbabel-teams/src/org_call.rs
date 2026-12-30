@@ -217,6 +217,7 @@ pub fn map_call_health(health: &calling::CallHealth) -> CallHealth {
         jitter_ms: health.sample.jitter_ms.max(0.0).round() as u32,
         cpu_limited: health.cpu_limited,
         limitation: map_health_limitation(health.sample.limitation),
+        own_video: engine_event::own_video(&health.sample),
     }
 }
 

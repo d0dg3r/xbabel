@@ -1944,8 +1944,7 @@ async fn call_health_update_maps_network_level_rtt_packet_loss_and_limitation() 
             round_trip_ms: 28,
             packet_loss_tenths_percent: 4,
             jitter_ms: 4,
-            cpu_limited: false,
-            limitation: CallHealthLimitation::None,
+            ..CallHealth::default()
         }
     );
 
@@ -2021,8 +2020,8 @@ async fn call_health_update_maps_network_level_rtt_packet_loss_and_limitation() 
             round_trip_ms: 413,
             packet_loss_tenths_percent: 65,
             jitter_ms: 35,
-            cpu_limited: false,
             limitation: CallHealthLimitation::Bandwidth,
+            ..CallHealth::default()
         }))
     );
 
@@ -2042,6 +2041,7 @@ async fn call_health_update_maps_network_level_rtt_packet_loss_and_limitation() 
             jitter_ms: 52,
             cpu_limited: true,
             limitation: CallHealthLimitation::Cpu,
+            ..CallHealth::default()
         }))
     );
 }
