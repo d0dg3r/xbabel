@@ -2283,6 +2283,7 @@ mod tests {
                 ],
                 media_foundation_ok: false,
                 directshow_ok: true,
+                pipewire_ok: true,
             },
         ));
         // When both backends enumerate cleanly and another DirectShow camera is
@@ -2304,6 +2305,7 @@ mod tests {
                 ],
                 media_foundation_ok: true,
                 directshow_ok: true,
+                pipewire_ok: true,
             },
         ));
         // Applying a saved Media Foundation choice while MF enumeration failed
@@ -2318,6 +2320,7 @@ mod tests {
                 }],
                 media_foundation_ok: false,
                 directshow_ok: true,
+                pipewire_ok: true,
             },
         ));
     }
