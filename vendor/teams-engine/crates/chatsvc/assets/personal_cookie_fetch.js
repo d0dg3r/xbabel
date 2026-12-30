@@ -6,9 +6,39 @@ try {
   // Both attempts share the download deadline. The authz request has its own timeout.
   const signal = args.timeoutMs ? AbortSignal.timeout(args.timeoutMs) : undefined;
   const cache = (window.__rustyTeamsPersonalSkype = window.__rustyTeamsPersonalSkype || {});
-  const now = Date.now();
-  if (!cache.token || !cache.expires || cache.expires <= now + 60000) {
+  const activeHomeAccountId = () => {
+    let activeHome = null;
+    const homes = [];
+    for (let i = 0; i < localStorage.length; i++) {
+      const key = localStorage.key(i) || "";
+      let entry;
+      try {
+        entry = JSON.parse(localStorage.getItem(key));
+      } catch (error) {
+        continue;
+      }
+      if (!entry || typeof entry !== "object") continue;
+      if (String(key).endsWith("active-account-filters") && entry.homeAccountId) {
+        activeHome = entry.homeAccountId;
+      }
+      if (
+        entry.credentialType === "AccessToken" &&
+        entry.homeAccountId &&
+        !homes.includes(entry.homeAccountId)
+      ) {
+        homes.push(entry.homeAccountId);
+      }
+    }
+    if (activeHome) return { home: activeHome, ambiguous: false };
+    if (homes.length > 1) return { home: null, ambiguous: true };
+    return { home: homes.length === 1 ? homes[0] : null, ambiguous: false };
+  };
+
+  const findBearer = (pattern, now, identity) => {
+    if (identity && identity.ambiguous) return null;
+    const requiredHome = identity ? identity.home : null;
     let bearer = null;
+    let bestExpires = 0;
     for (let i = 0; i < localStorage.length; i++) {
       const key = localStorage.key(i);
       let entry;
@@ -23,16 +53,38 @@ try {
         (entry.tokenType && entry.tokenType !== "Bearer") ||
         typeof entry.secret !== "string" ||
         !entry.secret ||
-        Number(entry.expiresOn) * 1000 <= now
+        !pattern.test(entry.target || "")
       ) {
         continue;
       }
-      if (!/auth\.fl\.teams\.microsoft\.com/i.test(entry.target || "")) {
+      if (requiredHome && entry.homeAccountId !== requiredHome) {
+        continue;
+      }
+      const expires = Number(entry.expiresOn) * 1000;
+      if (!Number.isFinite(expires) || expires <= now || expires <= bestExpires) {
         continue;
       }
       bearer = entry.secret;
-      break;
+      bestExpires = expires;
     }
+    return bearer;
+  };
+
+  // Bind cached tokens to the active MSAL homeAccountId so an account switch never reuses
+  // another account's SkypeToken or bearer.
+  const now = Date.now();
+  const currentIdentity = activeHomeAccountId();
+  if (currentIdentity.ambiguous) {
+    return { status: 0, body: "ambiguous active account on the personal page" };
+  }
+  let skypeToken = cache.token;
+  if (
+    !cache.token ||
+    cache.homeAccountId !== currentIdentity.home ||
+    !cache.expires ||
+    cache.expires <= now + 60000
+  ) {
+    const bearer = findBearer(/auth\.fl\.teams\.microsoft\.com/i, now, currentIdentity);
     if (!bearer) {
       return { status: 0, body: "no auth.fl.teams access token on the personal page" };
     }
@@ -65,20 +117,27 @@ try {
     if (typeof skype !== "string" || !skype) {
       return { status: 0, body: "authz_no_skypetoken" };
     }
-    cache.token = skype;
-    cache.expires = now + Number((answer.skypeToken && answer.skypeToken.expiresIn) || 3600) * 1000;
+    skypeToken = skype;
+    // Only publish into the shared cache if this identity is still active, so a late
+    // overlapping acquisition from a previous account cannot clobber the active token.
+    const latest = activeHomeAccountId();
+    if (!latest.ambiguous && latest.home === currentIdentity.home) {
+      cache.token = skype;
+      cache.homeAccountId = currentIdentity.home;
+      cache.expires = now + Number((answer.skypeToken && answer.skypeToken.expiresIn) || 3600) * 1000;
+    }
   }
 
   const headers = {
     ...(args.headers || {}),
   };
   if (args.authMode === "skype_token") {
-    headers.Authorization = "skype_token " + cache.token;
+    headers.Authorization = "skype_token " + skypeToken;
     if (!Object.keys(headers).some((name) => /^x-ms-client-version$/i.test(name))) {
       headers["x-ms-client-version"] = "1415/1.0.0.2018090100";
     }
   } else {
-    headers["X-Skypetoken"] = cache.token;
+    headers["X-Skypetoken"] = skypeToken;
   }
   // JSON posts need Content-Type; skype_fetch_args does not always set it, and
   // middle-tier searchUsers answers 415 without it.
@@ -92,30 +151,7 @@ try {
   // Middle-tier (/api/mt/…) needs the mtsvc MSAL access token from page storage.
   // Host and path only: a media address from a message may carry the words in its query.
   if (/^https:\/\/teams\.live\.com\/api\/mt\//i.test(args.url || "")) {
-    let mtBearer = null;
-    for (let i = 0; i < localStorage.length; i++) {
-      const key = localStorage.key(i);
-      let entry;
-      try {
-        entry = JSON.parse(localStorage.getItem(key));
-      } catch (error) {
-        continue;
-      }
-      if (
-        !entry ||
-        entry.credentialType !== "AccessToken" ||
-        typeof entry.secret !== "string" ||
-        !entry.secret ||
-        Number(entry.expiresOn) * 1000 <= now
-      ) {
-        continue;
-      }
-      if (!/mtsvc\.fl\.teams\.microsoft\.com/i.test(entry.target || "")) {
-        continue;
-      }
-      mtBearer = entry.secret;
-      break;
-    }
+    const mtBearer = findBearer(/mtsvc\.fl\.teams\.microsoft\.com/i, now, currentIdentity);
     if (!mtBearer) {
       return { status: 0, body: "no mtsvc.fl.teams access token on the personal page" };
     }
