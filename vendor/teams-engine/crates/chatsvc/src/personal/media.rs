@@ -90,7 +90,7 @@ pub async fn download_file_up_to(
         "timeoutMs": FILE_DOWNLOAD_ALLOWANCE.as_millis().saturating_sub(5_000),
     });
     let answer = session
-        .run_page_script(App::Personal, PERSONAL_COOKIE_FETCH, &args, false)
+        .run_page_script(App::Personal, &PERSONAL_COOKIE_FETCH, &args, false)
         .await?;
     let answer = skype_fetch_answer(answer);
     ensure_success(&answer)?;

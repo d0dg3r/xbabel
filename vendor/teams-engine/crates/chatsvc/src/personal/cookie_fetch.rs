@@ -5,14 +5,18 @@
 //! `X-Skypetoken` for chatsvc/CSA. SkypeToken and bearers stay in the page; Rust only sees
 //! status and JSON bodies (ADR 0027).
 
+use std::sync::LazyLock;
+
 use session::{ApiResponse, App, Request, Session};
 
 use crate::error::{Error, Result};
 use crate::messages::MessageTransport;
 use crate::pins::transport::{skype_fetch_answer, skype_fetch_args};
 
-pub(crate) const PERSONAL_COOKIE_FETCH: &str =
-    include_str!("../../assets/personal_cookie_fetch.js");
+pub(crate) static PERSONAL_COOKIE_FETCH: LazyLock<String> = LazyLock::new(|| {
+    include_str!("../../assets/personal_cookie_fetch.js")
+        .replace("__TOKEN_CACHE__", &session::TOKEN_CACHE_SCRIPT)
+});
 
 /// Chat stays on `teams.live.com`. Signalling is Skype flightproxy `conv` and `cc`; the page
 /// places a **Call** itself, so Rust posts no `cpconv`.
@@ -65,7 +69,7 @@ impl MessageTransport for PersonalCookieTransport {
             .session
             .run_page_script(
                 App::Personal,
-                PERSONAL_COOKIE_FETCH,
+                &PERSONAL_COOKIE_FETCH,
                 &skype_fetch_args(&request),
                 request.method != session::Method::Get,
             )

@@ -134,7 +134,9 @@ pub(super) struct DriveState {
     pub(super) remote_audio_received: bool,
     pub(super) local_video: LocalVideo,
     pub(super) camera_choice: DeviceChoice,
-    pub(super) media_description_request: u32,
+    pub(super) media_description_request: DescriptionRequests,
+    pub(super) description_refusals: mpsc::UnboundedReceiver<Refusal>,
+    pub(super) description_resend: DescriptionResend,
     pub(super) current: PeerSession,
     pub(super) signaling: Arc<Signaling>,
     pub(super) media_leg_id: String,
@@ -175,6 +177,7 @@ pub(super) struct DriveState {
     pub(super) capability: MeetingCapability,
     pub(super) previous_packets: u64,
     pub(super) ticks: u32,
+    pub(super) follow_streams_from_tick: u32,
     pub(super) host_cpu: std::collections::HashMap<u64, u64>,
     pub(super) segmentation_model: Option<&'static str>,
     pub(super) health_sampler: HealthSampler,
@@ -451,7 +454,7 @@ pub(super) async fn prepare(
             Err(error) => timeline.record("camera preview failed", error.to_string()),
         }
     }
-    let mut media_description_request = 1u32;
+    let (mut media_description_request, description_refusals) = DescriptionRequests::new(1);
 
     let wants_data_channel =
         options.data_channel && spec.as_ref().is_some_and(CallSpec::is_meeting);
@@ -928,6 +931,8 @@ pub(super) async fn prepare(
         local_video,
         camera_choice,
         media_description_request,
+        description_refusals,
+        description_resend: DescriptionResend::default(),
         current,
         signaling,
         media_leg_id,
@@ -967,6 +972,7 @@ pub(super) async fn prepare(
         capability,
         previous_packets,
         ticks,
+        follow_streams_from_tick: 0,
         host_cpu,
         segmentation_model,
         health_sampler,

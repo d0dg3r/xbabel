@@ -39,7 +39,7 @@ pub use request::{
 pub use scope::{GRAPH, IC3, NestedApp, PRESENCE, SPACES, Scope};
 pub use session::{
     ASKS_FOR_SIGN_IN_SCRIPT, DEFAULT_ENDPOINT, PERSONAL_SESSION_WITHDRAWN, Session, SessionConfig,
-    SessionLifetime, TabHold, UNSEAL_SCRIPT,
+    SessionLifetime, TOKEN_CACHE_SCRIPT, TabHold, UNSEAL_SCRIPT,
 };
 pub use token_plane::{CONSUMER_TENANT_ID, CONSUMERS_AUTHORITY, TokenPlane, TokenTransport};
 pub use trace::{RequestTrace, TraceSink};

@@ -212,6 +212,28 @@ pub fn routed_url(url: &str) -> Result<String> {
     Ok(format!("{FLIGHTPROXY_EP}/{host}{path}"))
 }
 
+/// The proxy's "Target FQDN is not whitelisted".
+const UNKNOWN_BACKEND: i64 = 23009;
+
+fn refused_by_proxy(response: &ApiResponse) -> bool {
+    response.status == 403 && response.body["subCode"] == UNKNOWN_BACKEND
+}
+
+/// The backend host a proxied link names, for the call report.
+fn proxied_host(url: &str) -> &str {
+    url.split_once("/api/v2/ep/")
+        .and_then(|(_, rest)| rest.split('/').next())
+        .unwrap_or("a link without a backend host")
+}
+
+/// The same link through the proxy of the user's region, which `epconv_url` names.
+fn regional_url(url: &str, epconv_url: &str) -> Option<String> {
+    let rest = url.strip_prefix(FLIGHTPROXY_EP)?;
+    let region = epconv_url.strip_suffix("/epconv")?;
+    let regional = format!("{region}/ep");
+    (regional != FLIGHTPROXY_EP).then(|| format!("{regional}{rest}"))
+}
+
 const FAILURE_BODY_CHARS: usize = 240;
 
 /// Writes a request's timing lines to the call report under `label`.
@@ -245,6 +267,17 @@ pub(crate) fn signaling_failure_detail(status: u16, body: &str) -> String {
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum DescriptionsAnswer {
+    Accepted,
+    /// The mixer is still taking the call over and refused the change; it may be sent again.
+    EscalationInProgress,
+}
+
+fn escalation_in_progress(body: &Value) -> bool {
+    body["operationFailure"]["code"].as_i64() == Some(491)
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum LeaveReason {
     Hangup,
     Cancel,
@@ -263,6 +296,8 @@ pub struct Signaling {
     endpoint_state_sequence: std::sync::atomic::AtomicU32,
     state_sequence: std::sync::atomic::AtomicU32,
     epconv_url: String,
+    /// The global proxy refused a backend host that the regional one takes.
+    regional_proxy: std::sync::atomic::AtomicBool,
 }
 
 pub struct Invitation<'a> {
@@ -332,6 +367,7 @@ impl Signaling {
             endpoint_state_sequence: std::sync::atomic::AtomicU32::new(2),
             state_sequence: std::sync::atomic::AtomicU32::new(0),
             epconv_url: trusted_epconv_url(epconv_url.into()),
+            regional_proxy: std::sync::atomic::AtomicBool::new(false),
         }
     }
 
@@ -386,10 +422,46 @@ impl Signaling {
         trace: Option<&RequestTrace>,
     ) -> Result<ApiResponse> {
         request.url = routed_url(&request.url)?;
-        let requests = [request];
+        if self
+            .regional_proxy
+            .load(std::sync::atomic::Ordering::Relaxed)
+            && let Some(url) = regional_url(&request.url, &self.epconv_url)
+        {
+            request.url = url;
+        }
+        let regional = regional_url(&request.url, &self.epconv_url);
+        let mut requests = [request];
+        let answer = Self::batch_one(session, &requests, trace).await?;
+        if !refused_by_proxy(&answer) {
+            return Ok(answer);
+        }
+        self.timeline.record(
+            "flightproxy",
+            format!("refuses {}", proxied_host(&requests[0].url)),
+        );
+        // The proxy turned it away before the service saw it, so sending it again is safe.
+        let Some(regional) = regional else {
+            return Ok(answer);
+        };
+        requests[0].url = regional;
+        let again = Self::batch_one(session, &requests, trace).await?;
+        if !refused_by_proxy(&again) {
+            self.regional_proxy
+                .store(true, std::sync::atomic::Ordering::Relaxed);
+            self.timeline
+                .record("flightproxy", "the regional proxy takes it");
+        }
+        Ok(again)
+    }
+
+    async fn batch_one(
+        session: &Session,
+        requests: &[Request; 1],
+        trace: Option<&RequestTrace>,
+    ) -> Result<ApiResponse> {
         Ok(match trace {
-            Some(trace) => session.batch_traced(&requests, &ic3_scope(), trace).await?,
-            None => session.batch(&requests, &ic3_scope()).await?,
+            Some(trace) => session.batch_traced(requests, &ic3_scope(), trace).await?,
+            None => session.batch(requests, &ic3_scope()).await?,
         }
         .remove(0))
     }
@@ -622,7 +694,7 @@ impl Signaling {
         url: &str,
         descriptions: &[MediaDescription],
         request_id: u32,
-    ) -> Result<()> {
+    ) -> Result<DescriptionsAnswer> {
         let body = json!({
             "UpdateMediaDescriptions": {
                 "mediaDescriptions": {
@@ -631,8 +703,19 @@ impl Signaling {
                 },
             },
         });
-        self.post_json("POST updateMediaDescriptions", url, body)
-            .await
+        let response = self
+            .exchange_raw(
+                &self.session,
+                self.request(Method::Post, url, Some(body)),
+                None,
+            )
+            .await?;
+        let in_progress = escalation_in_progress(&response.body);
+        match self.check_response("POST updateMediaDescriptions", response, false) {
+            Ok(_) => Ok(DescriptionsAnswer::Accepted),
+            Err(_) if in_progress => Ok(DescriptionsAnswer::EscalationInProgress),
+            Err(error) => Err(error),
+        }
     }
 
     pub async fn add_echo_bot(
@@ -1952,6 +2035,35 @@ mod tests {
     }
 
     #[test]
+    fn a_refused_backend_host_is_tried_through_the_proxy_of_the_region() {
+        const LINK: &str =
+            "https://api.flightproxy.teams.microsoft.com/api/v2/ep/conv-x.conv.skype.com/conv/1";
+        assert_eq!(
+            regional_url(
+                LINK,
+                "https://api-noam.flightproxy.teams.microsoft.com/api/v2/epconv"
+            )
+            .as_deref(),
+            Some(
+                "https://api-noam.flightproxy.teams.microsoft.com/api/v2/ep/conv-x.conv.skype.com/conv/1"
+            )
+        );
+        assert_eq!(regional_url(LINK, EPCONV_URL), None);
+        assert_eq!(
+            regional_url("https://teams.microsoft.com/x", EPCONV_URL),
+            None
+        );
+        assert_eq!(proxied_host(LINK), "conv-x.conv.skype.com");
+        let refused = |status, code| ApiResponse {
+            status,
+            body: json!({"code": 403, "subCode": code}),
+            retry_after: None,
+        };
+        assert!(refused_by_proxy(&refused(403, 23009)));
+        assert!(!refused_by_proxy(&refused(403, 1)));
+    }
+
+    #[test]
     fn backend_links_go_through_flightproxy() {
         assert_eq!(
             routed_url("https://cc-euno-06-prod-aks.cc.skype.com/cc/v1/active/1/attach?i=2")
@@ -2382,6 +2494,17 @@ mod tests {
             Some("19:a1b2_f74e@unq.gbl.spaces")
         );
         assert_eq!(one_to_one_thread("a1b2", "28:bot"), None);
+    }
+
+    #[test]
+    fn only_an_escalation_in_progress_refusal_may_be_sent_again() {
+        let refused = json!({"operationFailure": {"reason": "clientError", "code": 491, "subCode": 10027, "phrase": "Escalation in progress."}});
+        assert!(escalation_in_progress(&refused));
+        let other = json!({"operationFailure": {"reason": "clientError", "code": 415}});
+        assert!(!escalation_in_progress(&other));
+        let offer_glare = json!({"mediaNegotiationFailure": {"code": 491}});
+        assert!(!escalation_in_progress(&offer_glare));
+        assert!(!escalation_in_progress(&Value::Null));
     }
 
     #[test]
