@@ -58,9 +58,11 @@ fn a_join_that_failed_at_the_door_says_why_in_the_hub_language() {
             xbabel_core::CallEvent::Failed(code.into()),
         );
         let shown = hub.chat_error().expect("failed join visible").to_string();
-        hub.set_interface_language(InterfaceLanguage::English);
+        hub.set_interface_language(InterfaceLanguage::English)
+            .unwrap();
         assert_eq!(hub.settings_shown_message(&shown), english);
-        hub.set_interface_language(InterfaceLanguage::German);
+        hub.set_interface_language(InterfaceLanguage::German)
+            .unwrap();
         assert_eq!(hub.settings_shown_message(&shown), german);
     }
 }

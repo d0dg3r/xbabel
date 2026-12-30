@@ -262,6 +262,8 @@ fn maps_calling_engine_events_updates_and_server_mute() {
     };
 
     let incoming = map_engine_event(EngineEvent::Incoming(IncomingRing {
+        call_type: Default::default(),
+        message_id: None,
         ring_id: 7,
         caller: Caller {
             mri: "8:orgid:ada".into(),
@@ -498,6 +500,8 @@ async fn calling_engine_bridge_places_answers_declines_and_forwards_events() {
     // Incoming ring + accept Video + decline another ring
     engine_tx
         .send(EngineEvent::Incoming(IncomingRing {
+            call_type: Default::default(),
+            message_id: None,
             ring_id: 99,
             caller: Caller {
                 mri: "8:orgid:grace".into(),
