@@ -23,6 +23,7 @@ pub use chat::{
     native_messages_from_list, parse_conversations_page, post_html_message_with_properties,
     set_reaction, sync_token_from_updates, undelete_message, unset_reaction,
 };
+pub(crate) use cookie_fetch::PERSONAL_COOKIE_FETCH;
 pub use cookie_fetch::PersonalCookieTransport;
 pub use hosts::{
     CHATSVC_CONVERSATIONS, CHATSVC_THREADS, CHATSVC_USER_PROPERTIES, CSA_FOLDERS_URL, CSA_UPDATES,

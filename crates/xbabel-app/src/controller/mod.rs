@@ -500,6 +500,8 @@ pub struct HubController {
     library_chat_accounts: HashSet<AccountId>,
     library_presence_accounts: HashSet<AccountId>,
     library_call_accounts: HashSet<AccountId>,
+    /// Teams Personal **Account**s whose engine runs while their page still has the **Call**s.
+    waiting_call_engines: HashSet<AccountId>,
     /// Latest **DirectoryPerson** search hits (linked **Person** ids are Hub-side only).
     directory_hits: Vec<chats::DirectorySearchHit>,
     /// **Personen**, **Neuer Chat**, and the text Chats, Calls, and the cockpit share.
@@ -638,6 +640,7 @@ mod store_failure;
 mod stream;
 mod stream_links;
 pub(crate) mod stream_parts;
+mod teams_call_engines;
 mod teams_graph_tokens;
 mod teams_session_health;
 mod teams_session_start;
@@ -922,6 +925,7 @@ impl HubController {
             library_chat_accounts: HashSet::new(),
             library_presence_accounts: HashSet::new(),
             library_call_accounts: HashSet::new(),
+            waiting_call_engines: HashSet::new(),
             directory_hits: Vec::new(),
             search: search::PeopleSearch::new(),
             neuer_chat_open: false,

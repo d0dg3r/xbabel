@@ -527,6 +527,8 @@ pub async fn start_live_org_call_bridge(
 /// Live `CallProvider` forwarding `CallCommand`s to the Tokio `CallEngine` bridge and draining `CallEvent`s.
 pub struct TeamsOrgLiveCallProvider {
     account_id: AccountId,
+    /// A Teams Personal **Account** addresses its callees in its own way.
+    personal: bool,
     commands: mpsc::UnboundedSender<CallCommand>,
     events: mpsc::UnboundedReceiver<CallEvent>,
     state: Option<CallState>,
@@ -552,6 +554,7 @@ impl TeamsOrgLiveCallProvider {
     ) -> Self {
         Self {
             account_id,
+            personal: false,
             commands,
             events,
             state: None,
@@ -562,7 +565,29 @@ impl TeamsOrgLiveCallProvider {
         }
     }
 
-    fn send_command(&self, command: CallCommand) -> Result<(), ProviderError> {
+    /// The **Provider** of a Teams Personal **Account**, over the same engine bridge.
+    pub fn new_personal(
+        account_id: AccountId,
+        commands: mpsc::UnboundedSender<CallCommand>,
+        events: mpsc::UnboundedReceiver<CallEvent>,
+    ) -> Self {
+        Self {
+            personal: true,
+            ..Self::new(account_id, commands, events)
+        }
+    }
+
+    fn send_command(&self, mut command: CallCommand) -> Result<(), ProviderError> {
+        if self.personal
+            && let CallCommand::Dial {
+                target: CallTarget::People { callees, .. },
+                ..
+            } = &mut command
+        {
+            for callee in callees {
+                *callee = crate::personal_call::personal_callee(callee);
+            }
+        }
         self.commands
             .send(command)
             .map_err(|_| ProviderError::new("calling bridge geschlossen"))
@@ -602,6 +627,11 @@ impl TeamsOrgLiveCallProvider {
 impl CallProvider for TeamsOrgLiveCallProvider {
     fn account_id(&self) -> &AccountId {
         &self.account_id
+    }
+
+    /// The engine bridge still listens.
+    fn audio_call_ready(&self) -> bool {
+        !self.commands.is_closed()
     }
 
     fn call_state(&self) -> Option<CallState> {

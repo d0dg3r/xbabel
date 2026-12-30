@@ -19,7 +19,7 @@ pub(crate) static PERSONAL_COOKIE_FETCH: LazyLock<String> = LazyLock::new(|| {
 });
 
 /// Chat stays on `teams.live.com`, presence reads on its presence hosts. Signalling is Skype
-/// flightproxy `conv` and `cc`; the page places a **Call** itself, so Rust posts no `cpconv`.
+/// flightproxy: the invitation, `conv` and `cc`.
 /// TURN is the `edge.skype.com` trap route. Org `epconv` is not on this list.
 pub(crate) fn is_allowed_personal_fetch_url(url: &str) -> bool {
     session::trusted_url::may_carry_credentials(url)
@@ -34,11 +34,42 @@ fn is_personal_turn_url(url: &str) -> bool {
         || url.starts_with("https://edge.skype.com/trap/tokens?")
 }
 
+/// The invitation (`cpconv`), and behind `cp/` a backend host of Skype with its path. The links
+/// of a running **Call** name hosts like `cc-euno-06-prod-aks.cc.skype.com`.
 fn is_personal_signalling_url(url: &str) -> bool {
-    let Some(path) = url.strip_prefix("https://api.flightproxy.skype.com/api/v2/cp/") else {
+    // Parsed, so `..` in the path is resolved before the prefix counts.
+    let Ok(parsed) = url::Url::parse(url) else {
         return false;
     };
-    path.starts_with("conv.skype.com/conv/") || path.starts_with("cc.skype.com/cc/v1/")
+    if parsed.as_str() != url {
+        return false;
+    }
+    if url == "https://api.flightproxy.skype.com/api/v2/cpconv" {
+        return true;
+    }
+    url.strip_prefix("https://api.flightproxy.skype.com/api/v2/cp/")
+        .and_then(|rest| rest.split_once('/'))
+        .is_some_and(|(host, path)| {
+            !path.is_empty()
+                && ["conv", "cc"].iter().any(|service| {
+                    host.strip_suffix(".skype.com").is_some_and(|name| {
+                        name == *service
+                            || name
+                                .strip_suffix(service)
+                                .and_then(|rest| rest.strip_suffix('.'))
+                                .is_some_and(is_host_name)
+                    })
+                })
+        })
+}
+
+fn is_host_name(name: &str) -> bool {
+    !name.is_empty()
+        && !name.starts_with('.')
+        && !name.contains("..")
+        && name.bytes().all(|byte| {
+            byte.is_ascii_lowercase() || byte.is_ascii_digit() || byte == b'.' || byte == b'-'
+        })
 }
 
 pub struct PersonalCookieTransport {
@@ -326,16 +357,25 @@ mod tests {
     }
 
     #[test]
-    fn personal_page_fetch_refuses_cpconv_now_that_the_page_places_the_call() {
-        assert!(
-            !is_allowed_personal_fetch_url("https://api.flightproxy.skype.com/api/v2/cpconv"),
-            "the page builds its own invitation; Rust posts none (teams-personal-1to1-ring 04)"
-        );
-        assert!(
-            !is_allowed_personal_fetch_url(
-                "https://api-emea.flightproxy.teams.microsoft.com/api/v2/epconv"
-            ),
-            "Org epconv stays off the Personal page"
-        );
+    fn personal_page_fetch_reaches_the_calling_hosts_and_nothing_beside_them() {
+        for allowed in [
+            "https://api.flightproxy.skype.com/api/v2/cpconv",
+            "https://api.flightproxy.skype.com/api/v2/cp/conv.skype.com/conv/1/leave",
+            "https://api.flightproxy.skype.com/api/v2/cp/cc-euno-06-prod-aks.cc.skype.com/cc/v1/active/1?i=2",
+            "https://api.flightproxy.skype.com/api/v2/cp/a.b.conv.skype.com/conv/1",
+        ] {
+            assert!(is_allowed_personal_fetch_url(allowed), "{allowed}");
+        }
+        for refused in [
+            "https://api.flightproxy.skype.com/api/v2/epconv",
+            "https://api.flightproxy.skype.com/api/v2/cpconvx",
+            "https://api.flightproxy.skype.com/api/v2/cp/evil.example/conv/1",
+            "https://api.flightproxy.skype.com/api/v2/cp/api.asm.skype.com/v1/objects",
+            "https://api.flightproxy.skype.com/api/v2/cp/evilcc.skype.com/cc/v1/1",
+            "https://api.flightproxy.skype.com/api/v2/cp/conv.skype.com/../../../v1/other",
+            "https://api-emea.flightproxy.teams.microsoft.com/api/v2/epconv",
+        ] {
+            assert!(!is_allowed_personal_fetch_url(refused), "{refused}");
+        }
     }
 }

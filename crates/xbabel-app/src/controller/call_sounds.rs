@@ -200,20 +200,23 @@ impl HubController {
         }
     }
 
-    /// A Teams Personal **Call** rings in either direction: the page that rang plays its own
-    /// **Ringtone** (live check 2026-12-09), and the page that placed the **Call** plays its
-    /// ringback (teams-personal-1to1-ring ticket 04, live probe 2026-12-10). So the **Hub**
-    /// stays quiet and the user never hears two at once.
+    /// The page of a Teams Personal **Account** plays its own **Ringtone** (live check
+    /// 2026-12-09), and the ringback of a **Call** it placed itself (live probe 2026-12-10). So
+    /// the **Hub** stays quiet and the user never hears two at once. No page rings for a **Call**
+    /// the engine placed.
     fn page_plays_ringing(&self) -> bool {
         let Some(banner) = self.call.call_banner.as_ref() else {
             return false;
         };
-        matches!(
-            banner.state,
-            CallState::RingingIncoming | CallState::Dialing
-        ) && self.config.accounts.iter().any(|account| {
-            account.id == banner.account_id && account.provider == ProviderKind::TeamsPersonal
-        })
+        match banner.state {
+            CallState::RingingIncoming => {
+                self.provider_of_account(&banner.account_id) == ProviderKind::TeamsPersonal
+            }
+            CallState::Dialing => self.call_providers.iter().any(|provider| {
+                provider.account_id() == &banner.account_id && provider.page_plays_ringback()
+            }),
+            _ => false,
+        }
     }
 
     /// The other side of an outgoing **Call** rings and the **Call** has not connected yet.
