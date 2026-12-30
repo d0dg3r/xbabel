@@ -1212,6 +1212,29 @@ mod tests {
     }
 
     #[test]
+    fn a_role_stays_until_an_update_names_another_one() {
+        let mut roster = Roster::default();
+        let mut person = participant("Ana", 1, ACTIVE, false, 201);
+        person["meetingRole"] = json!("attendee");
+        roster.apply(&delta(json!({"ana": person})));
+        let mut role_after = |version: u64, change: Value| {
+            let mut update = json!({"version": version, "state": "active"});
+            update
+                .as_object_mut()
+                .unwrap()
+                .extend(change.as_object().unwrap().clone());
+            roster.apply(&delta(json!({"ana": update})));
+            roster.entries()[0].role
+        };
+        assert_eq!(role_after(2, json!({})), Some(MeetingRole::Attendee));
+        assert_eq!(
+            role_after(3, json!({"role": "presenter"})),
+            Some(MeetingRole::Presenter)
+        );
+        assert_eq!(role_after(4, json!({"meetingRole": null})), None);
+    }
+
+    #[test]
     fn empty_incomplete_or_partly_active_streams_are_not_hold() {
         for streams in [
             json!([]),
