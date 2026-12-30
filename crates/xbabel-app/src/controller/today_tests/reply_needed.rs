@@ -86,6 +86,31 @@ fn unread_meeting_chat_without_provider_mention_or_reply_stays_off_today() {
 }
 
 #[test]
+fn unread_meeting_chat_without_provider_flag_still_counts_on_the_groups_browse_list() {
+    let store = SqliteHubStore::open_in_memory().expect("store");
+    let mut hub = HubController::boot(HubConfig::default(), Box::new(store)).expect("boot");
+    hub.cached_conversations.push(ConversationSummary {
+        id: "sprint".into(),
+        account_id: AccountId("work".into()),
+        context: ContextKind::Work,
+        kind: ConversationKind::MeetingChat,
+        title: "Sprint".into(),
+        unread_count: 1,
+        latest_line: "notes".into(),
+        latest_from_self: false,
+        presence: None,
+        direct_participant_email: None,
+        direct_participant_id: None,
+    });
+    hub.set_section(HubSection::Groups);
+
+    let rows = hub.group_list_rows();
+    assert_eq!(rows.len(), 1);
+    assert_eq!(rows[0].title, "Sprint");
+    assert_eq!(rows[0].unread_count, 1);
+}
+
+#[test]
 fn unread_channel_without_provider_mention_or_reply_stays_off_today() {
     let store = SqliteHubStore::open_in_memory().expect("store");
     let mut hub = HubController::boot(HubConfig::default(), Box::new(store)).expect("boot");
