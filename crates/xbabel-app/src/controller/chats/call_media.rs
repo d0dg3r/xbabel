@@ -404,40 +404,6 @@ impl HubController {
         Ok(())
     }
 
-    /// Start mid-call Wayland/macOS portal screen sharing (`Screen` or `Window`).
-    pub fn start_portal_screen_share(
-        &mut self,
-        account_id: &AccountId,
-        kind: xbabel_core::ShareKind,
-    ) -> Result<(), ProviderError> {
-        let events = {
-            let provider = self.call_provider_mut(account_id)?;
-            provider.dispatch_call_command(xbabel_core::CallCommand::StartPortalShare(kind))?;
-            provider.drain_call_events()
-        };
-        for event in events {
-            self.apply_call_event(account_id.clone(), event);
-        }
-        Ok(())
-    }
-
-    /// Start mid-call X11 screen sharing for an enumerated `ShareSource`.
-    pub fn start_screen_share_source(
-        &mut self,
-        account_id: &AccountId,
-        source: xbabel_core::ShareSource,
-    ) -> Result<(), ProviderError> {
-        let events = {
-            let provider = self.call_provider_mut(account_id)?;
-            provider.dispatch_call_command(xbabel_core::CallCommand::StartShare(source))?;
-            provider.drain_call_events()
-        };
-        for event in events {
-            self.apply_call_event(account_id.clone(), event);
-        }
-        Ok(())
-    }
-
     /// Stop an active local screen share mid-call.
     pub fn stop_screen_share(&mut self, account_id: &AccountId) -> Result<(), ProviderError> {
         let events = {
@@ -737,7 +703,7 @@ impl HubController {
             }
             xbabel_core::CallEvent::ScreenShare(sharer) => {
                 let stopped = sharer.is_none();
-                self.call.active_call_remote_share = sharer;
+                self.note_call_presenter(sharer);
                 if stopped {
                     self.call
                         .active_video_keys

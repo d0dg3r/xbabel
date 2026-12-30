@@ -267,6 +267,7 @@ pub struct HubController {
     call_lobby_wait: Option<AccountId>,
     /// Admit failure line for the **Lobby** bar, shown until the next admit try.
     call_lobby_failure: Option<&'static str>,
+    call_share_question: Option<call_share_question::PendingShare>,
     /// **Hold** state of the live Teams Org 1:1 **Call**, from the **Account** that reported it.
     call_hold: Option<(AccountId, xbabel_core::CallHoldState)>,
     /// Hold or resume failure line for the cockpit, shown until the next **Hold** try.
@@ -564,6 +565,7 @@ mod call_lobby;
 mod call_reactions;
 mod call_recording_consent;
 mod call_report;
+mod call_share_question;
 mod call_sounds;
 mod call_transcript;
 mod catalog;
@@ -775,6 +777,7 @@ impl HubController {
             call_lobby: None,
             call_lobby_wait: None,
             call_lobby_failure: None,
+            call_share_question: None,
             call_hold: None,
             call_hold_failure: None,
             call_recording_consent: None,

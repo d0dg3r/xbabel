@@ -224,7 +224,7 @@ Cherry-picked commits carry an `Upstream: <sha>` trailer.
 | `e9a5334f` | feat(calls): the camera background uses the person mask Windows computes | — | skipped | Person mask of the Windows camera; it needs a patched nokhwa, not vendored. |
 | `05db1f75` | fix(calls): the background mask of Windows is used as it is | — | skipped | Follows `e9a5334f`, which is skipped. |
 | `e78f1de1` | fix(calls): read the background mask of Windows as Microsoft describes it | — | skipped | Follows `e9a5334f`, which is skipped. |
-| `83a61677` | fix(calling): restore camera changes after a rejected share stop (#793) | — | skipped | Builds on the screen share rework from `6192eade` on, which is not here. |
+| `83a61677` | fix(calling): restore camera changes after a rejected share stop (#793) | — | adapted | Taken with wave 3, ticket 02, after `6192eade`. Our hang-up still interrupts the first stop request too, and the resend after glare. |
 | `858d239e` | fix(calls): a 1:1 call shows "On hold" with the click, and a waiting hold can be taken back (#1571) | — | skipped | Only the «On hold» display of the upstream app. Not tried here. |
 | `29241c45` | fix(calls): a call change with an unnamed or bare video line is no longer rejected | — | taken | Applied without changes. |
 | `62074be8` | fix(calls): calls connect when security software blocks the network card and hides it | — | taken | Applied without changes. |
@@ -232,6 +232,15 @@ Cherry-picked commits carry an `Upstream: <sha>` trailer.
 | `d020ebbc` | fix(sync): live updates and incoming calls work behind a company proxy | — | taken | Applied without changes. |
 | `b27b664a` | fix(calls): keep 1:1 screen sharing and hold working after five minutes (#2179) | — | adapted | Two upstream loopback tests of the screen share rework are left out; they come with it. |
 | `94111f1c` | fix(sign-in): no second "sign in again" right after you signed in | — | taken | Applied without changes. |
-| `1e0340c1` | fix(calls): stop reporting a hangup failure when Teams already closed the call leg (#2180) | — | adapted | We have no error kind for an uncertain delivery, so a 500 stays an ordinary failure. The part of the test for the upstream personal calls is left out; our personal Call has its own path. |
+| `1e0340c1` | fix(calls): stop reporting a hangup failure when Teams already closed the call leg (#2180) | — | adapted | The error kind for an uncertain delivery came with `48278eca`. The part of the test for the upstream personal calls is left out; our personal Call has its own path. |
 | `bb650c68` | perf(chat): one slow answer no longer holds up opening a channel (#1635) | — | adapted | The six at a time and the test are taken; placed by hand in our older batch code. |
 | `b2acdf4c` | fix(channels): a guest whom Conditional Access keeps from Graph sees the teams again | — | adapted | Only the session part: the upstream sidebar sync is not vendored. The test is our own, because the mailbox part of the upstream one belongs to a commit that is still open. |
+| `6192eade` | fix(calling): retire direct 1:1 share lines cleanly when stopping a screen share (#1123) | — | adapted | Our hang-up still interrupts the stop request, also on its second try. The helper reject_line was here already. |
+| `eaaa3573` | fix(calls): sharing your screen with computer sound works on macOS (#1515) | — | adapted | The macOS part is not built here; there is no app plist here that could name the sound permission. The name of the sound device carries our app name. |
+| `48278eca` | feat(calls): screen sharing takes over cleanly and asks before replacing another presenter (#1551) | — | adapted | The question before replacing another presenter is our own, a bar over the media stage; it does not cover a whiteboard or a presented file yet, because the Hub does not know who shows one. A hang-up still interrupts a share stop, all large steps of the call loop live on the heap, the own identity is still the work form, and the test helper reads the page request as JSON because the field order differs here. |
+| `910f38c9` | fix(calls): a screen share that shows nothing ends with a notice (#1564) | — | adapted | Merged with our scaling buffer and the camera/screen stop for a hang-up. |
+| `ff579230` | feat(calls): the share panel looks and works like in Teams | — | taken | Applied without changes. |
+| `24cda2e7` | fix(calls): a screen shared from Windows stays sharp and does not stall while you scroll | — | taken | Applied without changes. |
+| `651a5e57` | feat(calls): a video you share plays smoothly for the others, at 30 frames per second | — | taken | Applied without changes. |
+| `01cffd17` | fix(calls): a screen that Windows shows nothing of is captured another way | — | taken | Applied without changes. |
+| `ecf2d0bd` | fix(calls): prevent Windows crash when holding or ending a screen share (#2176) | — | taken | Applied without changes. |

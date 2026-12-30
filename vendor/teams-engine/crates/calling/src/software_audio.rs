@@ -327,6 +327,11 @@ impl SoftwareAudio {
             running: running.clone(),
             tap,
         };
+        for source in [&feeder.microphone, &feeder.computer] {
+            if let FrameSource::Captured(queue) = source {
+                queue.drop_backlog();
+            }
+        }
         let thread = std::thread::Builder::new()
             .name("share-audio".into())
             .spawn(move || feeder.run())

@@ -22,3 +22,4 @@ The engine already has the volume of a **Call** and the notice «speaking while 
 - [ ] A volume control in the **Call Cockpit**: `ui_*.rs` and `main.rs` call that controller method
 - [ ] `HubController` shows «speaking while muted», who muted you, and who started a recording, in both **InterfaceLanguage**s
 - [ ] The camera of the **DeviceCheck** preview is handed to the **Call** instead of being opened again
+- [ ] The **Hub** knows who shows a whiteboard or a presented file; a share asks before it ends that too, as it does for a screen (ticket 02)

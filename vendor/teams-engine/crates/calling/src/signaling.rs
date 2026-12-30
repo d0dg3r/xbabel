@@ -251,12 +251,15 @@ fn success_line(status: u16, traced: bool) -> Option<String> {
     (!traced).then(|| format!("HTTP {status}"))
 }
 
+fn status_delivery_uncertain(status: u16) -> bool {
+    matches!(status, 0 | 408 | 500..=599)
+}
+
 fn delivery_uncertain(response: &Result<ApiResponse>) -> bool {
     match response {
         // Native HTTP reports a transport failure as status zero.
-        Ok(response) => matches!(response.status, 0 | 408 | 500..=599),
-        Err(Error::Session(session::Error::WriteInterrupted(_))) => true,
-        Err(_) => false,
+        Ok(response) => status_delivery_uncertain(response.status),
+        Err(error) => error.delivery_uncertain(),
     }
 }
 
@@ -279,9 +282,8 @@ fn check_signaling_response(
         return Ok(response);
     }
     let body = response.body.to_string();
-    let detail = signaling_failure_detail(response.status, &body);
-    timeline.record(label, detail.clone());
-    Err(Error::Signaling(format!("{label} answered {detail}")))
+    timeline.record(label, signaling_failure_detail(response.status, &body));
+    Err(signaling_response_error(label, response.status, &body))
 }
 
 /// Teams answers 404 with `{"Message":"The requested call does not exist."}` when `POST leave`
@@ -313,6 +315,16 @@ fn check_delete_call_leg_response(
         return Ok(());
     }
     check_signaling_response(timeline, label, response, false).map(|_| ())
+}
+
+pub(crate) fn signaling_response_error(label: &str, status: u16, body: &str) -> Error {
+    let detail = signaling_failure_detail(status, body);
+    let message = format!("{label} answered {detail}");
+    if status_delivery_uncertain(status) {
+        Error::SignalingUncertain(message)
+    } else {
+        Error::Signaling(message)
+    }
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -1597,13 +1609,14 @@ pub fn escalation_answer_body(
     callbacks: &CallbackLinks,
     answer_sdp: &str,
     media_leg_id: &str,
-    sharing: bool,
+    sharing: crate::hold::ShareModality,
 ) -> Value {
-    // Like the Teams web client, a media answer says we view screen shares, or that we
-    // share while our own share runs. Without `ScreenViewer` the mixer accepts a screen
-    // source request but forwards no screen video.
     // A mixer re-offer during hold must not advertise Audio alongside an
-    // answer with every media direction inactive.
+    // answer with every media direction inactive. Otherwise, follow Teams'
+    // `getSignalingMediaTypes`: `ScreenSharer` when sending a share,
+    // `ScreenViewer` when receiving a share or on a mixer/conference leg
+    // (without `ScreenViewer` the mixer forwards no screen video), and neither
+    // on a direct 1:1 leg when nobody is sharing.
     let modalities = if crate::hold::is_hold(answer_sdp).unwrap_or(false) {
         Vec::new()
     } else {
@@ -2618,7 +2631,26 @@ mod tests {
                 .unwrap()
                 .ends_with("/call/rejection/")
         );
-        let answer = escalation_answer_body(&from, &callbacks, "v=0\r\n", "AB", false);
+        let active = "v=0\r\nm=audio 9 RTP/SAVP 111\r\na=sendrecv\r\n";
+        let answer = escalation_answer_body(
+            &from,
+            &callbacks,
+            active,
+            "AB",
+            crate::hold::ShareModality::Viewer,
+        );
+        assert_eq!(
+            answer["mediaAnswer"]["callModalities"],
+            json!(["Audio", "ScreenViewer"])
+        );
+        let held = escalation_answer_body(
+            &from,
+            &callbacks,
+            &crate::hold::all_inactive(active),
+            "AB",
+            crate::hold::ShareModality::Viewer,
+        );
+        assert_eq!(held["mediaAnswer"]["callModalities"], json!([]));
         assert!(
             answer["mediaAnswer"]["links"]["mediaAcknowledgement"]
                 .as_str()
@@ -2629,7 +2661,13 @@ mod tests {
 
     #[test]
     fn an_escalation_answer_says_it_views_screen_shares() {
-        let answer = escalation_answer_body(&from(), &callbacks(), "v=0\r\n", "AB", false);
+        let answer = escalation_answer_body(
+            &from(),
+            &callbacks(),
+            "v=0\r\n",
+            "AB",
+            crate::hold::ShareModality::Viewer,
+        );
         assert_eq!(
             answer["mediaAnswer"]["callModalities"],
             json!(["Audio", "ScreenViewer"])
@@ -2644,14 +2682,20 @@ mod tests {
             &callbacks(),
             &crate::hold::all_inactive(active),
             "AB",
-            false,
+            crate::hold::ShareModality::Viewer,
         );
         assert_eq!(held["mediaAnswer"]["callModalities"], json!([]));
     }
 
     #[test]
     fn an_escalation_answer_while_we_share_says_it_shares() {
-        let answer = escalation_answer_body(&from(), &callbacks(), "v=0\r\n", "AB", true);
+        let answer = escalation_answer_body(
+            &from(),
+            &callbacks(),
+            "v=0\r\n",
+            "AB",
+            crate::hold::ShareModality::Sharer,
+        );
         assert_eq!(
             answer["mediaAnswer"]["callModalities"],
             json!(["Audio", "ScreenSharer"])
@@ -2784,7 +2828,7 @@ mod tests {
                 "DELETE callLeg (hangup)",
                 response(500, json!({})),
             ),
-            Err(Error::Signaling(_))
+            Err(Error::SignalingUncertain(_))
         ));
         let entries = timeline.entries();
         assert_eq!(entries[0].detail, "HTTP 204");
@@ -2929,5 +2973,45 @@ mod tests {
         assert!(entries[3].detail.starts_with("HTTP 404"));
         assert_eq!(entries[4].label, "DELETE conversation");
         assert!(entries[4].detail.starts_with("HTTP 404"));
+    }
+
+    #[test]
+    fn signaling_response_error_preserves_delivery_uncertainty_and_display() {
+        for status in [0, 408, 500, 502, 503, 504] {
+            let err = signaling_response_error("POST mediaAnswer", status, "{}");
+            assert!(
+                matches!(err, Error::SignalingUncertain(_)),
+                "status {status}: {err:?}"
+            );
+            assert!(err.delivery_uncertain(), "status {status}");
+            assert_eq!(
+                err.to_string(),
+                format!("signaling: POST mediaAnswer answered HTTP {status} {{}}")
+            );
+        }
+        for status in [400, 403, 404, 406, 409, 415] {
+            let err = signaling_response_error("POST mediaAnswer", status, "{}");
+            assert!(
+                matches!(err, Error::Signaling(_)),
+                "status {status}: {err:?}"
+            );
+            assert!(!err.delivery_uncertain(), "status {status}");
+            assert_eq!(
+                err.to_string(),
+                format!("signaling: POST mediaAnswer answered HTTP {status} {{}}")
+            );
+        }
+    }
+
+    #[test]
+    fn a_direct_answer_without_sharing_omits_screen_modalities() {
+        let answer = escalation_answer_body(
+            &from(),
+            &callbacks(),
+            "v=0\r\nm=audio 9 RTP/SAVP 111\r\na=sendrecv\r\nm=video 0 RTP/SAVP 34\r\na=mid:0\r\na=label:applicationsharing-video\r\n",
+            "AB",
+            crate::hold::ShareModality::None,
+        );
+        assert_eq!(answer["mediaAnswer"]["callModalities"], json!(["Audio"]));
     }
 }
