@@ -595,6 +595,12 @@ pub trait CallProvider {
         None
     }
 
+    /// The page of this Provider plays the ringback of a **Call** it placed, so the **Hub** stays
+    /// quiet. Default providers have no page.
+    fn page_plays_ringback(&self) -> bool {
+        false
+    }
+
     /// The page call was open and is now gone. Default providers have no page.
     fn page_call_ended(&mut self) -> bool {
         false

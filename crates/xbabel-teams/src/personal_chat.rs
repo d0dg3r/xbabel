@@ -41,7 +41,9 @@ pub use gates::{
     personal_not_researched, personal_surface_not_researched, start_personal_realtime,
 };
 use listing::list_personal_conversation_listing;
+pub(crate) use listing::own_personal_mri;
 pub use listing::{PersonalConversationListing, list_personal_conversations};
+pub(crate) use profiles::short_profile_name;
 
 /// Live Personal `teams.live.com` page-fetch seam for [`TeamsPersonalLibraryChat`].
 pub trait PersonalLivePageFetchTransport: Send + Sync {

@@ -447,6 +447,7 @@ impl HubController {
         self.library_chat_accounts.clear();
         self.library_presence_accounts.clear();
         self.library_call_accounts.clear();
+        self.waiting_call_engines.clear();
         self.teams_probe_status.clear();
         self.teams_start_errors.clear();
         self.teams_msal_persisted.clear();

@@ -2,6 +2,8 @@
 
 **Status:** done (2026-12-10, every ticket done). Ticket 03 (2026-12-10) reopened it: hang-up of a placed **Call**, caller cancel before answer, Connected for a placed **Call**. Ticket 04 (2026-12-10) places the outgoing **Call** on the Personal page itself. Ticket 06 (2026-12-10) mutes a Personal **Call** with the page's own mic button.
 
+> **Changed 2026-12-30** by [teams-engine-upstream-wave-3](../teams-engine-upstream-wave-3/spec.md) ticket 17 (owner): the engine places, answers and ends a Personal **Call** in Rust, as for Teams Org. It sends the whole `cpconv` invitation with SDP, endpoint and callback links, so SDP and the TURN grant are in the memory of the **Hub**; they still go to no log and no file. SkypeToken and bearers stay in the page. What this spec says about the page is the fallback: it has the **Call**s until the engine runs, and when it does not start.
+
 ## Problem Statement
 
 A **Hub** user can press **Anrufen** on a Teams Personal 1:1 **Conversation**, and the **Hub** drops the Wave-2 notice, but the other phone does not ring. The Personal **Account** can look Offline in another Teams client and still be a ringable endpoint. The **Hub** never shows that incoming **Call**, because the headless **Session** rings inside the page and the **Hub** **Call** surface stays quiet.

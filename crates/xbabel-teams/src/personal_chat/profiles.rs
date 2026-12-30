@@ -103,9 +103,24 @@ pub(super) async fn fetch_photo<T: MessageTransport>(
 
 /// `(displayName, imageUri)` of `mri` in a `fetchShortProfile` answer. `Ok(None)` only when the
 /// profile is there with an empty `imageUri`; a missing profile is an error (back off, no marker).
-fn short_profile_image(body: &Value, mri: &str) -> Result<Option<(String, String)>, ProviderError> {
-    let profile = body
-        .get("value")
+/// The name in the short profile of `mri`, or `None` when it cannot be read.
+pub(crate) async fn short_profile_name<T: MessageTransport>(
+    transport: &T,
+    mri: &str,
+) -> Option<String> {
+    let request = Request::with_body(Method::Post, SHORT_PROFILE_URL, json!([mri]));
+    let answer = transport.send(request).await.ok()?;
+    if !answer.is_success() {
+        return None;
+    }
+    let name = short_profile(&answer.body, mri).ok()?["displayName"]
+        .as_str()?
+        .trim();
+    (!name.is_empty()).then(|| name.to_owned())
+}
+
+fn short_profile<'a>(body: &'a Value, mri: &str) -> Result<&'a Value, ProviderError> {
+    body.get("value")
         .and_then(Value::as_array)
         .or_else(|| body.as_array())
         .into_iter()
@@ -115,7 +130,11 @@ fn short_profile_image(body: &Value, mri: &str) -> Result<Option<(String, String
                 .and_then(Value::as_str)
                 .is_some_and(|item_mri| item_mri.eq_ignore_ascii_case(mri))
         })
-        .ok_or_else(|| ProviderError::new("Personal-Kurzprofil ohne diesen Teilnehmer"))?;
+        .ok_or_else(|| ProviderError::new("Personal-Kurzprofil ohne diesen Teilnehmer"))
+}
+
+fn short_profile_image(body: &Value, mri: &str) -> Result<Option<(String, String)>, ProviderError> {
+    let profile = short_profile(body, mri)?;
     let Some(image_uri) = profile
         .get("imageUri")
         .and_then(Value::as_str)

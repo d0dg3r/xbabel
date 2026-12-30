@@ -1,11 +1,13 @@
 use chrono::{DateTime, Utc};
 use serde::Deserialize;
 
-use super::host::is_trouter_host;
+use super::host::is_trouter_host_for;
 use crate::error::{Error, Result};
 
 const MAX_FIELD_LENGTH: usize = 256;
 const ORGID_PREFIX: &str = "8:orgid:";
+const LIVE_PREFIX: &str = "8:live:";
+const GENERAL_MRI_PREFIX: &str = "8:";
 const HTTPS_PREFIX: &str = "https://";
 const NOTES_STREAM_PREFIX: &str = "19:teamsstream_notes_";
 const NOTES_CONVERSATION_ID: &str = "48:notes";
@@ -143,6 +145,10 @@ enum Wire {
 }
 
 pub fn decode_payload(payload: &str) -> Result<RealtimeEvent> {
+    decode_payload_for(payload, false)
+}
+
+pub(super) fn decode_payload_for(payload: &str, personal: bool) -> Result<RealtimeEvent> {
     let wire: Wire =
         serde_json::from_str(payload).map_err(|error| Error::Decode(error.to_string()))?;
     match wire {
@@ -189,7 +195,11 @@ pub fn decode_payload(payload: &str) -> Result<RealtimeEvent> {
             entries
                 .into_iter()
                 .filter_map(|entry| {
-                    let user_id = entry.mri.strip_prefix(ORGID_PREFIX)?;
+                    let user_id = entry
+                        .mri
+                        .strip_prefix(ORGID_PREFIX)
+                        .or_else(|| entry.mri.strip_prefix(LIVE_PREFIX))
+                        .or_else(|| entry.mri.strip_prefix(GENERAL_MRI_PREFIX))?;
                     Some(PresenceUpdate {
                         user_id: bounded(user_id.to_owned()),
                         availability: bounded(entry.availability),
@@ -217,7 +227,7 @@ pub fn decode_payload(payload: &str) -> Result<RealtimeEvent> {
                 .strip_prefix(HTTPS_PREFIX)
                 .and_then(|rest| rest.split('/').next())
                 .map(without_port)
-                .filter(|host| is_trouter_host(host));
+                .filter(|host| is_trouter_host_for(host, personal));
             if host.is_none() || endpoint_id.is_empty() {
                 return Err(Error::Decode("endpoint rejected".into()));
             }
@@ -468,6 +478,8 @@ mod tests {
             {"mri":"8:orgid:abc","availability":"Busy","activity":"InACall"},
             {"mri":"8:orgid:def","availability":"Away","activity":"","deviceType":"Mobile"},
             {"mri":"8:orgid:ooo","availability":"Offline","activity":"OffWork","outOfOffice":true},
+            {"mri":"8:live:.cid.123","availability":"Busy"},
+            {"mri":"8:alias","availability":"Away"},
             {"mri":"4:+4912345","availability":"Offline"}]}"#;
         let RealtimeEvent::Presence(updates) = decode_payload(payload).unwrap() else {
             panic!("expected presence")
@@ -491,6 +503,18 @@ mod tests {
                     user_id: "ooo".into(),
                     availability: "Offline".into(),
                     activity: Some("OutOfOffice".into()),
+                    device_type: None,
+                },
+                PresenceUpdate {
+                    user_id: ".cid.123".into(),
+                    availability: "Busy".into(),
+                    activity: None,
+                    device_type: None,
+                },
+                PresenceUpdate {
+                    user_id: "alias".into(),
+                    availability: "Away".into(),
+                    activity: None,
                     device_type: None,
                 },
             ]
