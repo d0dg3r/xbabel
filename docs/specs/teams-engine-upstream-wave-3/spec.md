@@ -28,6 +28,7 @@ Take what applies, in slices that each end in a merged pull request, and give ev
 - [14: Breakout rooms and meeting options](issues/14-breakout-rooms.md) (`ready-for-agent`), after 04
 - [15: A verdict for everything else, then the cursor moves](issues/15-verdicts-and-cursor.md) (`ready-for-agent`)
 - [16: Owner live check](issues/16-owner-live-check.md) (`ready-for-human`)
+- [17: Personal 1:1 Calls through the engine](issues/17-personal-calls-in-rust.md) (`ready-for-agent`), after 07
 
 ## Order
 

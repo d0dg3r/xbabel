@@ -8,11 +8,10 @@
 
 ## What to build
 
-We have our own personal 1:1 **Call** (`personal_call.rs`), which stays; upstream adds screen share and its own way to call. Also a status that can be set, names in place of «Unknown User». `97ef1e60` touches the share code, so it waits for 02.
+A status that can be set, names in place of «Unknown User», mentions and reactions. The personal 1:1 **Call** is ticket 17.
 
 ## Commits
 
-- `97ef1e60` fix(calling): enable 1:1 calls and screen sharing on personal Teams Free accounts (#1395)
 - `699e3729` fix(status): your status on a personal account can be set and no longer stays on Away (#984)
 - `48963f9d` fix(personal): people in Teams Free chats show their name instead of Unknown User (#1941)
 - `a3d12d8c` fix(personal): the status of a Teams Free account can be set in every region (#1940)
