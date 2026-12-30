@@ -580,9 +580,9 @@ pub(super) fn watch_cameras(
 
 pub(super) const SHARE_THUMBNAIL_WINDOWS: usize = 12;
 
-pub(super) const SHARE_THUMBNAIL_WIDTH: u32 = 320;
+pub(super) const SHARE_THUMBNAIL_WIDTH: u32 = 640;
 
-pub(super) const SHARE_THUMBNAIL_HEIGHT: u32 = 180;
+pub(super) const SHARE_THUMBNAIL_HEIGHT: u32 = 360;
 
 pub(super) fn announce_share(control: &CallControl, source: &ShareSource) {
     control.send(CallUpdate::LocalShare(Some(source.clone())));
