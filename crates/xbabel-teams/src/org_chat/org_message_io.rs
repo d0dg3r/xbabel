@@ -167,16 +167,20 @@ pub async fn undo_delete_org_message<T: MessageTransport>(
         .map_err(|err| ProviderError::new(err.to_string()))
 }
 
-/// Publish or clear a typing signal on an Org Conversation or Channel.
+/// Publish a typing signal on an Org Conversation or Channel. Teams has no signal for the end of
+/// typing: the hint runs out at the reader, so nothing is sent then.
 pub async fn set_org_typing<T: MessageTransport>(
     transport: T,
     conversation_id: &str,
     active: bool,
     region: &str,
 ) -> Result<(), ProviderError> {
+    if !active {
+        return Ok(());
+    }
     let messages = Messages::with_transport(transport, region);
     messages
-        .send_typing(&ConversationRef::chat(conversation_id), active)
+        .send_typing(&ConversationRef::chat(conversation_id))
         .await
         .map_err(|err| ProviderError::new(err.to_string()))
 }

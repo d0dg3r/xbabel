@@ -94,6 +94,7 @@ async fn edits_own_org_conversation_message_via_chatsvc() {
         answers: Mutex::new(
             vec![
                 json!({ "content": "fixd typo", "messagetype": "Text" }),
+                json!({ "content": "fixd typo", "messagetype": "Text" }),
                 json!({}),
             ]
             .into(),
@@ -112,17 +113,17 @@ async fn edits_own_org_conversation_message_via_chatsvc() {
     .expect("edit should succeed on a fake MessageTransport");
 
     let requests = transport.requests.lock().unwrap().clone();
-    assert_eq!(requests.len(), 2);
+    assert_eq!(requests.len(), 3);
     assert_eq!(requests[0].method, Method::Get);
-    assert_eq!(requests[1].method, Method::Put);
+    assert_eq!(requests[2].method, Method::Put);
     assert!(
-        requests[1]
+        requests[2]
             .url
             .ends_with("/conversations/19%3Aada_me%40unq.gbl.spaces/messages/1000"),
         "unexpected url {}",
-        requests[1].url
+        requests[2].url
     );
-    let body = requests[1].body.as_ref().expect("edit body");
+    let body = requests[2].body.as_ref().expect("edit body");
     assert_eq!(body["content"], "fixed typo");
     assert!(
         body["properties"]["edittime"].as_str().is_some(),
@@ -186,18 +187,18 @@ async fn sends_typing_on_org_conversation_via_chatsvc() {
         .expect("typing start should succeed");
     set_org_typing(&transport, "19:ada_me@unq.gbl.spaces", false, "emea")
         .await
-        .expect("typing clear should succeed");
+        .expect("the end of typing should succeed");
 
     let requests = transport.requests.lock().unwrap().clone();
-    assert_eq!(requests.len(), 2);
+    assert_eq!(
+        requests.len(),
+        1,
+        "Teams has no signal for the end of typing"
+    );
     assert_eq!(requests[0].method, Method::Post);
     assert_eq!(
         requests[0].body.as_ref().unwrap()["messagetype"],
         "Control/Typing"
-    );
-    assert_eq!(
-        requests[1].body.as_ref().unwrap()["messagetype"],
-        "Control/ClearTyping"
     );
 }
 
@@ -333,6 +334,7 @@ async fn edits_own_org_channel_message_via_chatsvc() {
         answers: Mutex::new(
             vec![
                 json!({ "content": "channel nte", "messagetype": "Text" }),
+                json!({ "content": "channel nte", "messagetype": "Text" }),
                 json!({}),
             ]
             .into(),
@@ -346,7 +348,7 @@ async fn edits_own_org_channel_message_via_chatsvc() {
 
     let requests = transport.requests.lock().unwrap().clone();
     assert!(
-        requests[1].method == Method::Put && requests[1].url.contains("channel-general"),
+        requests[2].method == Method::Put && requests[2].url.contains("channel-general"),
         "Channel edit must target the Channel id"
     );
 }
