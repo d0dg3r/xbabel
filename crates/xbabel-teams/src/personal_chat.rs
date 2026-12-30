@@ -82,6 +82,15 @@ pub trait PersonalLivePageFetchTransport: Send + Sync {
         mris: &[String],
     ) -> Result<Vec<(String, Option<PresenceStatus>)>, ProviderError>;
 
+    /// Force the own **Presence** of the signed-in **Account** (`forceavailability`).
+    fn force_presence(
+        &self,
+        _runtime: &tokio::runtime::Handle,
+        _kind: chatsvc::presence::ForcedKind,
+    ) -> Result<(), ProviderError> {
+        Err(ProviderError::unsupported("force_presence"))
+    }
+
     /// Write the read horizon of a Personal **Conversation** (`consumptionhorizon`).
     fn mark_read(
         &self,
@@ -223,6 +232,15 @@ where
         })
     }
 
+    fn force_presence(
+        &self,
+        runtime: &tokio::runtime::Handle,
+        kind: chatsvc::presence::ForcedKind,
+    ) -> Result<(), ProviderError> {
+        let transport = self.transport.clone();
+        run_on_runtime(runtime, move || presence::force_presence(transport, kind))
+    }
+
     fn fetch_participant_photo(
         &self,
         runtime: &tokio::runtime::Handle,
@@ -361,6 +379,15 @@ impl PersonalLivePageFetchTransport for PersonalSessionPageFetchTransport {
         run_on_runtime(runtime, move || async move {
             fetch_personal_presence(&PersonalCookieTransport::new(&session), &mris).await
         })
+    }
+
+    fn force_presence(
+        &self,
+        runtime: &tokio::runtime::Handle,
+        kind: chatsvc::presence::ForcedKind,
+    ) -> Result<(), ProviderError> {
+        let transport = PersonalCookieTransport::new(&self.session);
+        run_on_runtime(runtime, move || presence::force_presence(transport, kind))
     }
 
     fn fetch_media_bytes(
@@ -642,6 +669,9 @@ impl TeamsPersonalLibraryChat {
         TeamsPersonalLibraryPresence::sharing(
             self.account_id.clone(),
             Arc::clone(&self.presence_book),
+            self.live_page_fetch
+                .as_ref()
+                .map(|live| (live.runtime.clone(), Arc::clone(&live.transport))),
         )
     }
 }
