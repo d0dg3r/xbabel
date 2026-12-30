@@ -173,8 +173,8 @@ async fn personal_session_attaches_single_page_fetch_handle() {
     );
 }
 
-#[tokio::test]
-async fn org_post_sign_in_persists_msal_key_via_cdp() {
+/// Both kinds seal their token cache under a session cookie (ADR-0004), so both keep its key.
+async fn assert_sign_in_persists_the_msal_key(kind: TeamsAccountKind) {
     let recorded_cdp: Arc<Mutex<Vec<(String, Value)>>> = Arc::new(Mutex::new(Vec::new()));
     let recorded_ref = Arc::clone(&recorded_cdp);
     let transport = Arc::new(FakeTransport::with_tab_responder(move |_app| {
@@ -211,15 +211,26 @@ async fn org_post_sign_in_persists_msal_key_via_cdp() {
         (channel.control, channel.events)
     }));
 
-    let org = TeamsLibrarySession::connect_org_with_transports(
-        AccountId("teams-org".into()),
-        Arc::clone(&transport) as Arc<dyn Transport>,
-        transport,
-    )
-    .await
-    .expect("org session");
+    let session = match kind {
+        TeamsAccountKind::Org => {
+            TeamsLibrarySession::connect_org_with_transports(
+                AccountId("teams-org".into()),
+                Arc::clone(&transport) as Arc<dyn Transport>,
+                transport,
+            )
+            .await
+        }
+        TeamsAccountKind::Personal => {
+            TeamsLibrarySession::connect_personal_with_transport(
+                AccountId("teams-personal".into()),
+                transport,
+            )
+            .await
+        }
+    }
+    .expect("session");
 
-    let persisted = org
+    let persisted = session
         .persist_msal_key()
         .await
         .expect("persist_msal_key should succeed over CDP");
@@ -228,7 +239,12 @@ async fn org_post_sign_in_persists_msal_key_via_cdp() {
         "msal.cache.encryption cookie should be persisted"
     );
 
+    // A Personal page also gets its document script; only the cookie calls count here.
     let calls = recorded_cdp.lock().unwrap();
+    let calls: Vec<_> = calls
+        .iter()
+        .filter(|(method, _)| method.starts_with("Storage."))
+        .collect();
     assert_eq!(calls.len(), 2);
     assert_eq!(calls[0].0, "Storage.getCookies");
     assert_eq!(calls[1].0, "Storage.setCookies");
@@ -238,6 +254,16 @@ async fn org_post_sign_in_persists_msal_key_via_cdp() {
         cookie["expires"].as_u64().unwrap_or(0) > 0,
         "persisted cookie must have an expiry"
     );
+}
+
+#[tokio::test]
+async fn org_post_sign_in_persists_msal_key_via_cdp() {
+    assert_sign_in_persists_the_msal_key(TeamsAccountKind::Org).await;
+}
+
+#[tokio::test]
+async fn personal_post_sign_in_persists_msal_key_via_cdp() {
+    assert_sign_in_persists_the_msal_key(TeamsAccountKind::Personal).await;
 }
 
 #[tokio::test]

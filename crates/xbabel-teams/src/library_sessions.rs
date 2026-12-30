@@ -125,7 +125,7 @@ impl TeamsLibrarySession {
 
     /// Persist the browser's MSAL cache key cookie post-sign-in without writing tokens to disk.
     pub async fn persist_msal_key(&self) -> session::Result<bool> {
-        if self.kind != TeamsAccountKind::Org || !self.session.can_persist_msal_key() {
+        if !self.session.can_persist_msal_key() {
             return Ok(false);
         }
         self.session.persist_msal_key().await

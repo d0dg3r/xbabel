@@ -2,8 +2,12 @@ import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
 import {test} from 'node:test';
 
-const script = readFileSync(new URL('../assets/personal_cookie_fetch.js', import.meta.url), 'utf8');
+const read = (path) => readFileSync(new URL(path, import.meta.url), 'utf8');
+const tokenCache = read('../../session/assets/token_cache.js')
+  .replace('__UNSEAL__', () => read('../../session/assets/unseal.js'));
+const script = read('../assets/personal_cookie_fetch.js').replace('__TOKEN_CACHE__', () => tokenCache);
 const AsyncFunction = (async () => {}).constructor;
+const sealedPage = new Function(`${read('../../session/tests/sealed_page.js')}; return sealedPage;`)();
 const OBJECT = 'https://eu-api.asm.skype.com/v1/objects/0-weu-d1-abc/views/original';
 
 const token = (target, secret) => JSON.stringify({
@@ -18,7 +22,7 @@ async function run(args, answer = () => new Response('hello')) {
     token('https://mtsvc.fl.teams.microsoft.com/.default', 'mt-bearer'),
   ];
   const localStorage = {
-    length: entries.length, key: (index) => index, getItem: (index) => entries[index],
+    length: entries.length, key: (index) => String(index), getItem: (index) => entries[index],
   };
   let request;
   const fetch = async (url, init) => {
@@ -104,4 +108,19 @@ test('two accounts without an active one get no token at all', async () => {
   assert.equal(result.status, 0);
   assert.match(result.body, /ambiguous/);
   assert.deepEqual(seen, []);
+});
+
+test('a sealed token cache is opened for a request', async () => {
+  const entry = (host, secret) =>
+    [secret, JSON.parse(owned(`https://${host}.fl.teams.microsoft.com/.default`, secret, 'home-a'))];
+  await sealedPage([entry('auth', 'auth-a'), entry('mtsvc', 'mt-a')]);
+  const sealed = globalThis.localStorage;
+  const store = new Map(Array.from({length: sealed.length}, (_, index) => sealed.key(index))
+    .map((key) => [key, sealed.getItem(key)]));
+  const {result, seen} = await runOn(store, {});
+  assert.equal(result.status, 200);
+  assert.deepEqual(seen, [
+    ['consumer', 'Bearer auth-a', null],
+    ['me', 'Bearer mt-a', 'skype for Bearer auth-a'],
+  ]);
 });

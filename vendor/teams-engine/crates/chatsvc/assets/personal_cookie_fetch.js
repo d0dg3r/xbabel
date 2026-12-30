@@ -6,18 +6,18 @@ try {
   // Both attempts share the download deadline. The authz request has its own timeout.
   const signal = args.timeoutMs ? AbortSignal.timeout(args.timeoutMs) : undefined;
   const cache = (window.__rustyTeamsPersonalSkype = window.__rustyTeamsPersonalSkype || {});
+  const readTokenCache = __TOKEN_CACHE__;
+  const unsealed = (window.__rustyTeamsUnsealed = window.__rustyTeamsUnsealed || new Map());
+  let entries = [];
+  const readEntries = async () => {
+    entries = await readTokenCache(unsealed);
+  };
+  await readEntries();
+
   const activeHomeAccountId = () => {
     let activeHome = null;
     const homes = [];
-    for (let i = 0; i < localStorage.length; i++) {
-      const key = localStorage.key(i) || "";
-      let entry;
-      try {
-        entry = JSON.parse(localStorage.getItem(key));
-      } catch (error) {
-        continue;
-      }
-      if (!entry || typeof entry !== "object") continue;
+    for (const [key, entry] of entries) {
       if (String(key).endsWith("active-account-filters") && entry.homeAccountId) {
         activeHome = entry.homeAccountId;
       }
@@ -39,16 +39,8 @@ try {
     const requiredHome = identity ? identity.home : null;
     let bearer = null;
     let bestExpires = 0;
-    for (let i = 0; i < localStorage.length; i++) {
-      const key = localStorage.key(i);
-      let entry;
-      try {
-        entry = JSON.parse(localStorage.getItem(key));
-      } catch (error) {
-        continue;
-      }
+    for (const [, entry] of entries) {
       if (
-        !entry ||
         entry.credentialType !== "AccessToken" ||
         (entry.tokenType && entry.tokenType !== "Bearer") ||
         typeof entry.secret !== "string" ||
@@ -120,6 +112,7 @@ try {
     skypeToken = skype;
     // Only publish into the shared cache if this identity is still active, so a late
     // overlapping acquisition from a previous account cannot clobber the active token.
+    await readEntries();
     const latest = activeHomeAccountId();
     if (!latest.ambiguous && latest.home === currentIdentity.home) {
       cache.token = skype;
