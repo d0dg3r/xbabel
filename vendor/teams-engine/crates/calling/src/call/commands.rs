@@ -1614,7 +1614,7 @@ pub(super) async fn on_command(
                     kind,
                     ..RecordingPlan::default()
                 };
-                s.recording_flow.want(true);
+                s.recording_flow.start_anew();
                 s.recording_deadline = Some(Instant::now() + RECORDING_START_LIMIT);
                 control.send(CallUpdate::RecordingPending(true));
                 on_heap(|| {
