@@ -101,6 +101,7 @@ pub mod video_pattern;
 pub mod video_quality;
 pub mod video_receive;
 pub mod video_send;
+mod voice_bitrate;
 pub mod voice_high_pass;
 pub mod wav_dump;
 #[cfg(target_os = "linux")]
