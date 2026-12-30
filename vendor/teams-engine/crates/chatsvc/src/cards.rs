@@ -113,7 +113,8 @@ pub struct ChatApp {
     pub name: String,
     pub short_description: Option<String>,
     pub bot_ids: Vec<String>,
-    pub small_image_url: Option<String>,
+    /// The coloured icon, as Teams shows it for a bot. The small one is only an outline.
+    pub icon_url: Option<String>,
     pub accent_color: Option<String>,
     pub web_application_resource: Option<String>,
     pub valid_domains: Vec<String>,
@@ -476,7 +477,7 @@ fn parse_app(definition: &Value) -> Option<ChatApp> {
             .flatten()
             .filter_map(|bot| bot.get("id")?.as_str().map(str::to_owned))
             .collect(),
-        small_image_url: text("smallImageUrl"),
+        icon_url: text("largeImageUrl").or_else(|| text("smallImageUrl")),
         accent_color: text("accentColor"),
         web_application_resource: definition
             .pointer("/webApplicationInfo/resource")
@@ -503,7 +504,7 @@ mod tests {
             app_id: "a".into(),
             name: "Bot".into(),
             bot_ids: vec!["28:11111111-2222-3333-4444-555555555555".into()],
-            small_image_url: None,
+            icon_url: None,
             accent_color: None,
             web_application_resource: Some(resource.into()),
             valid_domains: vec!["*.bot.example".into()],
@@ -685,7 +686,7 @@ mod tests {
             name: "A".into(),
             short_description: None,
             bot_ids: Vec::new(),
-            small_image_url: None,
+            icon_url: None,
             accent_color: None,
             web_application_resource: None,
             valid_domains: domains.iter().map(|domain| (*domain).to_owned()).collect(),
@@ -809,8 +810,8 @@ mod tests {
         assert_eq!(wiki.name, "Wiki Bot");
         assert_eq!(wiki.short_description.as_deref(), Some("Finds wiki pages"));
         assert_eq!(
-            wiki.small_image_url.as_deref(),
-            Some("https://cdn.example/small.png")
+            wiki.icon_url.as_deref(),
+            Some("https://cdn.example/large.png")
         );
         assert_eq!(wiki.accent_color.as_deref(), Some("#0052CC"));
         assert_eq!(
