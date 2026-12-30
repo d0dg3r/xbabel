@@ -26,7 +26,7 @@ The engine part of the wave is merged (PR #94, [ledger](../../../vendor/teams-en
 - [18: A Conversation opens at the newest message](issues/18-conversation-opens-at-the-newest-message.md) (`done`)
 - [19: Loaded older messages survive a reload](issues/19-loaded-older-messages-survive-a-reload.md) (`ready-for-agent`)
 - [20: The open row carries its Account](issues/20-the-open-row-carries-its-account.md) (`done`)
-- [21: Row state is kept by Account](issues/21-row-state-is-kept-by-account.md) (`ready-for-agent`)
+- [21: Row state is kept by Account](issues/21-row-state-is-kept-by-account.md) (`done`)
 - [22: The newest-message test holds under load](issues/22-scroll-test-under-load.md) (`needs-triage`)
 
 ## Problem Statement

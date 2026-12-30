@@ -300,3 +300,87 @@ fn chat_on_the_person_card_opens_the_account_it_names() {
     hub.open_person_chat_path(&account(PERSONAL)).expect("chat");
     assert_eq!(opened_on(&hub), Some(PERSONAL));
 }
+
+/// A connected **Call** of `teams-personal` with Ada, while her `teams-org` row is open.
+fn call_on_personal(hub: &mut HubController) {
+    hub.call.active_call_conversation_id = Some(ADA.into());
+    hub.call.call_banner = Some(crate::controller::chats::CallBanner {
+        account_id: account(PERSONAL),
+        state: CallState::Connected,
+    });
+}
+
+#[test]
+fn the_people_list_in_calls_opens_the_account_of_its_path() {
+    let (mut hub, _started) = hub(true);
+    hub.person_mail_index_mut()
+        .ingest_address_book(vec![AddressBookEntry {
+            source_id: "book".into(),
+            display_name: "Ada".into(),
+            emails: vec!["ada@teams-personal.example".into()],
+            phones: Vec::new(),
+            image: None,
+            context: ContextKind::Personal,
+        }]);
+    hub.set_calls_people_search_text("Ada");
+    let rows = hub.calls_people_rows();
+    let (row, path) = rows
+        .iter()
+        .enumerate()
+        .find_map(|(row, entry)| {
+            let CallsPeopleRow::Person { paths, .. } = entry else {
+                return None;
+            };
+            let chat = CallsPeoplePath::Chat {
+                account_id: account(PERSONAL),
+            };
+            Some((row, paths.iter().position(|action| action.path == chat)?))
+        })
+        .expect("chat path");
+    hub.choose_calls_people_path(row, path).expect("chat");
+    assert_eq!(opened_on(&hub), Some(PERSONAL));
+}
+
+#[test]
+fn the_presence_of_the_open_row_comes_from_its_account() {
+    let (mut hub, _started) = hub(true);
+    for chat in &mut hub.cached_conversations {
+        chat.presence = Some(if chat.account_id.0 == ORG {
+            PresenceStatus::Busy
+        } else {
+            PresenceStatus::Available
+        });
+    }
+    for (on, shown) in [
+        (PERSONAL, PresenceStatus::Available),
+        (ORG, PresenceStatus::Busy),
+    ] {
+        open(&mut hub, on);
+        assert_eq!(hub.open_chat_peer().expect("peer").presence, Some(shown));
+    }
+}
+
+#[test]
+fn the_person_card_of_a_call_names_the_participant_of_its_account() {
+    let (mut hub, _started) = hub(true);
+    call_on_personal(&mut hub);
+    hub.open_person_sheet_from_call(1_700_000_000);
+    let sheet = hub.person_sheet().expect("card");
+    assert_eq!(sheet.email.as_deref(), Some("ada@teams-personal.example"));
+}
+
+#[test]
+fn the_call_pill_shows_the_title_of_its_account() {
+    let (mut hub, _started) = hub(true);
+    for chat in &mut hub.cached_conversations {
+        chat.title = format!("Ada on {}", chat.account_id.0);
+    }
+    call_on_personal(&mut hub);
+    let now = chrono::DateTime::from_timestamp(1_700_000_000, 0)
+        .expect("time")
+        .with_timezone(&chrono::Local);
+    let Some(TopbarLivePill::ActiveCall { title, .. }) = hub.topbar_live_pill(now) else {
+        panic!("a running call has a pill");
+    };
+    assert_eq!(title, "Ada on teams-personal");
+}

@@ -1188,13 +1188,18 @@ impl HubController {
     /// Open the person card for the other **Participant** of a 1:1 **Conversation**.
     pub fn open_person_sheet_from_conversation(
         &mut self,
+        account_id: &AccountId,
         conversation_id: &str,
         now_epoch_secs: i64,
     ) {
         let Some(chat) = self
             .cached_conversations
             .iter()
-            .find(|chat| chat.id == conversation_id && chat.kind == ConversationKind::Direct)
+            .find(|chat| {
+                &chat.account_id == account_id
+                    && chat.id == conversation_id
+                    && chat.kind == ConversationKind::Direct
+            })
             .cloned()
         else {
             return;
@@ -1215,7 +1220,10 @@ impl HubController {
         let Some(conversation_id) = self.call.active_call_conversation_id.clone() else {
             return;
         };
-        self.open_person_sheet_from_conversation(&conversation_id, now_epoch_secs);
+        let Some(account_id) = self.call_chat_account(&conversation_id) else {
+            return;
+        };
+        self.open_person_sheet_from_conversation(&account_id, &conversation_id, now_epoch_secs);
     }
 
     /// Open the person card for a **MeetingStage** **Participant**.
@@ -1343,20 +1351,7 @@ impl HubController {
 
     fn direct_for_open_person(&self, account_id: &AccountId) -> Option<String> {
         let person_id = self.person_sheet.as_ref()?.person_id.as_ref()?;
-        let person = self.person_mail_index.person(person_id)?;
-        let emails: HashSet<String> = person.emails.iter().cloned().collect();
-        self.cached_conversations
-            .iter()
-            .find(|chat| {
-                &chat.account_id == account_id
-                    && chat.kind == ConversationKind::Direct
-                    && self.context_filter.matches(chat.context)
-                    && chat
-                        .direct_participant_email
-                        .as_ref()
-                        .is_some_and(|email| emails.contains(&normalize_email(email)))
-            })
-            .map(|chat| chat.id.clone())
+        self.direct_conversation_for_person(person_id, account_id)
     }
 
     /// Open the person sheet from a 1:1 / call / meeting participant.
