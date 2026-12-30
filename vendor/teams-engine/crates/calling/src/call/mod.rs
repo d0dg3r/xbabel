@@ -9,7 +9,7 @@ mod followed_streams;
 mod followed_streams_loopback;
 mod hangup;
 mod invite;
-mod media_ticks;
+pub(crate) mod media_ticks;
 mod mic_start;
 mod peer_sdp;
 #[cfg(test)]
