@@ -94,5 +94,8 @@ Also still open:
 - Building the **Hub** ports from their tickets
 - Push of a merged `main` and a tagged GitHub release
 - Public cutover stays owner-gated
+- Browser, camera and microphone commits after the cursor (30.12.2026): 49 taken or adapted, 11 skipped, all in the ledger. The cursor stays, because other commits of that range (**Call**s, chat) are undecided. Not checked live: a **Call** with these changes, a PipeWire camera, the Windows and macOS parts
+- New in the engine without a caller in the **Hub**: `CallCommand::SetSpeakerVolume`, the camera handed over from the **DeviceCheck** preview, the notice `calls.notice.speaking_while_muted`
+- A PipeWire camera needs the `libpipewire-0.3` headers at build time; without them the engine builds without it. The package recipes do not name them yet
 - `UPSTREAM_CURSOR` stands at `0e56d07a`, the end of this wave (moved 29.12.2026). Later commits taken ahead of the cursor are in the ledger; the rest after it is open
 - Follow-up **Hub** work named in the ledger: live-meeting banner, meeting-switch chrome, Graph team-list fallback, Presence In a call, last-active / OffWork, personal Favorites paint, card images, task dialogs, document shares, personal sign-in chrome, org-list drop of a removed guest, regional presence host, direct presence when its proxy answers 401, callers for `forget_dead_sign_in`, `forget_skype_tokens` and `StatusEvent::needs_sign_in`, a bot description and channel **Participants** in the @ picker, the 60 s limit on **Personal** downloads
