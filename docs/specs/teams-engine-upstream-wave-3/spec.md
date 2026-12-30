@@ -19,7 +19,7 @@ Take what applies, in slices that each end in a merged pull request, and give ev
 - [05: Incoming video](issues/05-incoming-video.md) (`done`), after 02
 - [06: Captions, recording and notices in a call](issues/06-captions-recording-notices.md) (`done`), after 02
 - [07: Teams Free: calls, status and names](issues/07-teams-free.md) (`ready-for-agent`), after 02
-- [08: Chat: nothing is lost or shown wrong](issues/08-chat-correctness.md) (`ready-for-agent`)
+- [08: Chat: nothing is lost or shown wrong](issues/08-chat-correctness.md) (`done`)
 - [09: Windows and macOS sound, diagnostics, tests](issues/09-other-systems-and-diagnostics.md) (`ready-for-agent`), after 02
 - [10: Hub: call volume and the new notices](issues/10-hub-volume-and-notices.md) (`ready-for-agent`), after 06
 - [11: Voice messages](issues/11-voice-messages.md) (`ready-for-agent`), after 08
@@ -28,6 +28,7 @@ Take what applies, in slices that each end in a merged pull request, and give ev
 - [14: Breakout rooms and meeting options](issues/14-breakout-rooms.md) (`ready-for-agent`), after 04
 - [15: A verdict for everything else, then the cursor moves](issues/15-verdicts-and-cursor.md) (`ready-for-agent`)
 - [16: Owner live check](issues/16-owner-live-check.md) (`ready-for-human`)
+- [17: Personal 1:1 Calls through the engine](issues/17-personal-calls-in-rust.md) (`ready-for-agent`), after 07
 
 ## Order
 

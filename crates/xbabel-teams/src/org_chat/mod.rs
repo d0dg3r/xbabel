@@ -1100,10 +1100,7 @@ impl ChatProvider for TeamsOrgLibraryChat {
             let region = paging.region.clone();
             let conversation_id = conversation_id.to_owned();
             run_on_runtime(&paging.runtime, move || async move {
-                Messages::with_transport(transport, &region)
-                    .send_typing(&ConversationRef::chat(&conversation_id), active)
-                    .await
-                    .map_err(|err| ProviderError::new(err.to_string()))
+                set_org_typing(transport, &conversation_id, active, &region).await
             })?;
         }
         let my_user_id = self.my_user_id.clone();

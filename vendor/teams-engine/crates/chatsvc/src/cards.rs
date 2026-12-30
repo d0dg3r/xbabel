@@ -113,7 +113,8 @@ pub struct ChatApp {
     pub name: String,
     pub short_description: Option<String>,
     pub bot_ids: Vec<String>,
-    pub small_image_url: Option<String>,
+    /// The coloured icon, as Teams shows it for a bot. The small one is only an outline.
+    pub icon_url: Option<String>,
     pub accent_color: Option<String>,
     pub web_application_resource: Option<String>,
     pub valid_domains: Vec<String>,
@@ -232,6 +233,14 @@ impl<T: CardTransport> CardActions<T> {
         let request = Request::with_body(Method::Post, self.user_apps_url(), json!([]));
         let body = self.read_apps(request, "aggregatedEntitlements").await?;
         parse_user_apps(&body)
+    }
+
+    /// Apps added to a team. Teams reads the bots for the `@` picker of its channels from here.
+    pub async fn team_apps(&self, team_thread_id: &str) -> Result<Vec<ChatApp>> {
+        let url = format!("{}/teams/apps/aggregatedEntitlements", self.mt_base);
+        let request = Request::with_body(Method::Post, url, json!([team_thread_id]));
+        let body = self.read_apps(request, "aggregatedEntitlements").await?;
+        parse_team_apps(&body, team_thread_id)
     }
 
     async fn read_apps(&self, request: Request, endpoint: &str) -> Result<Value> {
@@ -413,6 +422,42 @@ pub fn parse_user_apps(body: &Value) -> Result<Vec<ChatApp>> {
     Ok(definitions.values().filter_map(parse_app).collect())
 }
 
+/// The states Teams counts as installed in a team.
+const INSTALLED_IN_TEAM: [&str; 3] = ["Installed", "AdminPreInstalled", "InstalledAndFavorited"];
+
+/// Like the user's apps, with one entry per team that says whether each app is still installed.
+fn parse_team_apps(body: &Value, team_thread_id: &str) -> Result<Vec<ChatApp>> {
+    let removed: Vec<&str> = body["value"]["teamsEntitlements"][team_thread_id]
+        .as_array()
+        .into_iter()
+        .flatten()
+        .filter(|entry| {
+            entry["state"]
+                .as_str()
+                .is_some_and(|state| !INSTALLED_IN_TEAM.contains(&state))
+        })
+        .filter_map(|entry| entry["id"].as_str().or(entry["appId"].as_str()))
+        .collect();
+    let mut apps = parse_user_apps(body)?;
+    apps.retain(|app| !removed.contains(&app.app_id.as_str()));
+    for app in &mut apps {
+        let bots = &body["value"]["definitions"][&app.app_id]["bots"];
+        app.bot_ids.retain(|bot_id| works_in_team(bots, bot_id));
+    }
+    Ok(apps)
+}
+
+fn works_in_team(bots: &Value, bot_id: &str) -> bool {
+    let mut listed = bots.as_array().into_iter().flatten();
+    listed.any(|bot| {
+        bot["id"] == bot_id
+            && bot["scopes"].as_array().is_none_or(|scopes| {
+                let mut scopes = scopes.iter().filter_map(Value::as_str);
+                scopes.any(|scope| scope.eq_ignore_ascii_case("team"))
+            })
+    })
+}
+
 fn parse_app(definition: &Value) -> Option<ChatApp> {
     let text = |key: &str| {
         definition
@@ -432,7 +477,7 @@ fn parse_app(definition: &Value) -> Option<ChatApp> {
             .flatten()
             .filter_map(|bot| bot.get("id")?.as_str().map(str::to_owned))
             .collect(),
-        small_image_url: text("smallImageUrl"),
+        icon_url: text("largeImageUrl").or_else(|| text("smallImageUrl")),
         accent_color: text("accentColor"),
         web_application_resource: definition
             .pointer("/webApplicationInfo/resource")
@@ -459,7 +504,7 @@ mod tests {
             app_id: "a".into(),
             name: "Bot".into(),
             bot_ids: vec!["28:11111111-2222-3333-4444-555555555555".into()],
-            small_image_url: None,
+            icon_url: None,
             accent_color: None,
             web_application_resource: Some(resource.into()),
             valid_domains: vec!["*.bot.example".into()],
@@ -641,7 +686,7 @@ mod tests {
             name: "A".into(),
             short_description: None,
             bot_ids: Vec::new(),
-            small_image_url: None,
+            icon_url: None,
             accent_color: None,
             web_application_resource: None,
             valid_domains: domains.iter().map(|domain| (*domain).to_owned()).collect(),
@@ -765,8 +810,8 @@ mod tests {
         assert_eq!(wiki.name, "Wiki Bot");
         assert_eq!(wiki.short_description.as_deref(), Some("Finds wiki pages"));
         assert_eq!(
-            wiki.small_image_url.as_deref(),
-            Some("https://cdn.example/small.png")
+            wiki.icon_url.as_deref(),
+            Some("https://cdn.example/large.png")
         );
         assert_eq!(wiki.accent_color.as_deref(), Some("#0052CC"));
         assert_eq!(
@@ -813,6 +858,42 @@ mod tests {
         );
         assert_eq!(request.body, Some(json!([])));
         assert_eq!(*scope, spaces_scope());
+    }
+
+    #[tokio::test]
+    async fn team_apps_are_the_installed_ones_with_the_bots_that_work_in_a_team() {
+        const TEAM: &str = "19:team@thread.tacv2";
+        let app = |id: &str, scope: &str| json!({"id": id, "name": id, "bots": [{"id": format!("bot-{id}"), "scopes": [scope]}]});
+        let actions = canned(vec![(
+            200,
+            json!({"value": {
+                "definitions": {
+                    "helper": app("helper", "Team"),
+                    "notes": app("notes", "Personal"),
+                    "old": app("old", "Team"),
+                },
+                "teamsEntitlements": {TEAM: [
+                    {"id": "helper", "state": "Installed"},
+                    {"id": "notes", "state": "InstalledAndFavorited"},
+                    {"id": "old", "state": "Uninstalled"},
+                ]},
+            }}),
+        )]);
+        let apps = actions.team_apps(TEAM).await.unwrap();
+        let bots: Vec<_> = apps
+            .iter()
+            .map(|app| (app.app_id.as_str(), app.bot_ids.clone()))
+            .collect();
+        assert_eq!(
+            bots,
+            [("helper", vec!["bot-helper".to_owned()]), ("notes", vec![])]
+        );
+        let sent = actions.transport.sent.lock().unwrap();
+        assert_eq!(
+            sent[0].0.url,
+            "https://teams.cloud.microsoft/api/mt/emea/beta/teams/apps/aggregatedEntitlements"
+        );
+        assert_eq!(sent[0].0.body, Some(json!([TEAM])));
     }
 
     #[test]

@@ -597,6 +597,7 @@ fn merge_channels_from_team_layout_populates_team_id_and_title() {
         display_name: Some("Platform".into()),
         group_id: Some("aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee".into()),
         hidden: false,
+        copy_blocked: false,
         rights: TeamRights::default(),
         channels: vec![ChannelLayout {
             channel_id: "19:chan-1@thread.tacv2".into(),

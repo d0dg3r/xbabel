@@ -18,6 +18,7 @@ pub mod chat_settings;
 pub mod compose_copilot;
 pub mod conversations;
 pub mod copilot;
+mod copy_restriction;
 pub mod drafts;
 pub mod emotions;
 pub mod endpoints;
@@ -92,6 +93,7 @@ pub use chat_settings::{
     NotificationAccountSettings, NotificationPreset, UpArrowBehavior,
 };
 pub use conversations::{ConversationState, Conversations};
+pub use copy_restriction::copy_blocked;
 pub use drafts::{ScheduledDraft, ScheduledDrafts};
 pub use emotions::{EmotionReaction, MessageEmotions, parse_message_emotions, user_id_from_mri};
 pub use error::{Error, Result};
@@ -133,7 +135,7 @@ pub use presence::{
 };
 pub use reactions::{
     CustomEmoji, custom_emoji, emotion_glyph, emotion_key, emotion_keys, insert_skin_tone,
-    is_diverse_emoji, reaction_glyph_for_key, reaction_key, reaction_keys,
+    is_diverse_emoji, reaction_glyph_for_key, reaction_key, reaction_keys, reaction_keys_to_send,
 };
 pub use read_horizon::ReadHorizon;
 pub use realtime::{
