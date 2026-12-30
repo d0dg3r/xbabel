@@ -39,6 +39,7 @@ pub use personal_account::{
 };
 pub use request::{
     ApiResponse, AugloopExchange, AugloopStage, BodyToken, Method, Request, SignalrExchange,
+    is_policy_refusal,
 };
 pub use scope::{GRAPH, IC3, NestedApp, PRESENCE, SPACES, Scope};
 pub use session::{

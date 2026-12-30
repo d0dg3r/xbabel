@@ -355,7 +355,12 @@ impl Session {
                     .zip(&answers)
                     .any(|(&index, answer)| !requests[index].anonymous && answer.status == 401);
             if unauthorized_first_try {
-                let reload = reload_helps(scope);
+                let reload = reload_helps(scope)
+                    && pending.iter().zip(&answers).any(|(&index, answer)| {
+                        !requests[index].anonymous
+                            && answer.status == 401
+                            && !crate::request::is_policy_refusal(answer.status, &answer.body)
+                    });
                 log::info!(
                     "session: 401 from {} ({}), {}",
                     unauthorized_places(&batch, &answers),
@@ -1701,6 +1706,29 @@ mod tests {
         let expressions = tab.expressions();
         assert_eq!(expressions.len(), 2);
         assert!(!forced_in(&expressions[1]), "the next request still forces");
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn a_policy_refusal_gets_a_new_token_and_leaves_the_tabs_alone() {
+        let mut refusal = page_result(401, None);
+        refusal["results"][0]["body"] = json!({"error": {"message":
+            "Unauthorized: Additional claims required {\"access_token\":{\"capolids\":{\"essential\":true}}}"}});
+        let tab = ScriptedTab::answering(vec![refusal.clone(), refusal]);
+        let config = SessionConfig {
+            unauthorized_reload_wait: Duration::from_secs(30),
+            ..SessionConfig::default()
+        };
+        let session = Session::with_transport(tab.clone(), config).await.unwrap();
+        let request = Request::get("https://graph.microsoft.com/v1.0/me/joinedTeams");
+        let answers = tokio::time::timeout(
+            Duration::from_secs(10),
+            session.batch(std::slice::from_ref(&request), &Scope::graph("User.Read")),
+        )
+        .await
+        .expect("no reload wait for a policy")
+        .unwrap();
+        assert_eq!(answers[0].status, 401);
+        assert_eq!(tab.expressions().len(), 2, "one try with a new token");
     }
 
     #[tokio::test(start_paused = true)]

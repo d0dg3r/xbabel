@@ -214,6 +214,15 @@ pub struct ApiResponse {
     pub retry_after: Option<String>,
 }
 
+/// In the claims of a 401 that asks for a sign-in under a Conditional Access policy.
+const POLICY_CLAIM: &str = "capolids";
+
+/// A Conditional Access policy of the organization refuses this token. A newer one can pass when
+/// the policy came after it, else only another sign-in helps.
+pub fn is_policy_refusal(status: u16, body: &Value) -> bool {
+    status == 401 && body.to_string().contains(POLICY_CLAIM)
+}
+
 impl ApiResponse {
     pub fn is_success(&self) -> bool {
         (200..300).contains(&self.status)
