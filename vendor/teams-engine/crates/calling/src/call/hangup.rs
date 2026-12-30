@@ -45,6 +45,7 @@ mod tests {
         RemoteCall {
             signaling: Arc::new(signaling),
             conversation: Conversation {
+                chat_message_id: None,
                 controller: CONTROLLER.into(),
                 links: BTreeMap::from([("leave".to_owned(), format!("{CONTROLLER}/leave"))]),
                 chat_thread: None,

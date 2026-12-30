@@ -3145,6 +3145,7 @@ mod tests {
         ));
 
         let conversation = Conversation {
+            chat_message_id: None,
             controller: "https://conv.skype.com/conv/1".into(),
             links: BTreeMap::from([("leave".into(), "https://conv.skype.com/conv/1/leave".into())]),
             chat_thread: None,
