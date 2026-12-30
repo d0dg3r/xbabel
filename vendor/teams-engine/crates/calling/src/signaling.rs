@@ -8,7 +8,7 @@ use url::{Position, Url};
 use crate::captions::{self, BotAction};
 use crate::error::{Error, Result};
 use crate::organizer::{self, Invitee, Target};
-use crate::reaction::{DEFAULT_SKIN_TONE, Reaction, reaction_message};
+use crate::reaction::{Reaction, reaction_message};
 use crate::recording::{self, Consent, RecordingCommand, StartDetails};
 use crate::relay::ic3_scope;
 use crate::roster::MeetingRole;
@@ -717,8 +717,9 @@ impl Signaling {
         &self,
         conversation: &Conversation,
         from: &Participant,
+        skin_tone: Option<u8>,
     ) -> Result<HandReceipt> {
-        let body = raise_hand_body(from.wire(), self.next_state_sequence());
+        let body = raise_hand_body(from.wire(), self.next_state_sequence(), skin_tone);
         let response = self
             .send(
                 "POST publishState",
@@ -756,10 +757,12 @@ impl Signaling {
         conversation: &Conversation,
         from: &Participant,
         reaction: Reaction,
+        skin_tone: Option<u8>,
     ) -> Result<()> {
         let body = reaction_message(
             from.wire(),
             reaction,
+            skin_tone,
             &uuid::Uuid::new_v4().to_string(),
             &uuid::Uuid::new_v4().to_string(),
         );
@@ -1799,13 +1802,13 @@ pub fn hand_receipt_from(body: &Value) -> HandReceipt {
     }
 }
 
-pub fn raise_hand_body(from: Value, sequence_number: u32) -> Value {
+pub fn raise_hand_body(from: Value, sequence_number: u32, skin_tone: Option<u8>) -> Value {
     json!({
         "from": from,
         "publishedState": {
             "stateType": RAISE_HANDS,
             "level": "user",
-            "content": {"skinTone": DEFAULT_SKIN_TONE},
+            "content": {"skinTone": skin_tone},
             "sequenceNumber": sequence_number,
         },
     })
@@ -2056,7 +2059,7 @@ mod tests {
 
     #[test]
     fn raising_publishes_a_raise_hands_state_and_lowering_names_the_state() {
-        let raised = raise_hand_body(json!({"id": "8:orgid:me"}), 4);
+        let raised = raise_hand_body(json!({"id": "8:orgid:me"}), 4, Some(2));
         assert_eq!(raised["publishedState"]["stateType"], "raiseHands");
         assert_eq!(raised["publishedState"]["level"], "user");
         assert_eq!(raised["publishedState"]["sequenceNumber"], 4);

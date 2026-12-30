@@ -62,7 +62,9 @@ pub enum CallCommand {
     RefreshShareSources,
     /// Lists the screens and windows without capturing them.
     ListShareSources,
-    SetHand(bool),
+    /// With the skin tone the user chose (1 to 5), if any.
+    RaiseHand(Option<u8>),
+    LowerOwnHand,
     LowerHand {
         mri: String,
     },
@@ -112,7 +114,7 @@ pub enum CallCommand {
     SetIncomingVideo(bool),
     SetVideoWants(Vec<VideoWant>),
     SetCameraEffects(CameraEffects),
-    SendReaction(Reaction),
+    SendReaction(Reaction, Option<u8>),
     StartRecording {
         kind: RecordingKind,
         title: String,
