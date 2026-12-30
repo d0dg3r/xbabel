@@ -299,6 +299,13 @@ impl ProcessSpawner for OsProcessSpawner {
     }
 
     fn spawn(&self, command: &ProcessCommand) -> Result<Box<dyn ManagedProcess>, ProviderError> {
+        let on_host;
+        let command = if crate::flatpak::is_sandboxed() {
+            on_host = crate::flatpak::browser_on_host(command);
+            &on_host
+        } else {
+            command
+        };
         let mut os_command = Command::new(&command.program);
         os_command
             .args(&command.args)

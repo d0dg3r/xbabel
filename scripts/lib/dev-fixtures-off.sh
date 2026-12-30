@@ -9,7 +9,9 @@ dev_fixtures_release_hits() {
   local root="${1:?root required}"
   local file
   # --- Paket und Release-Workflows ---------------------------------------------
-  for file in packaging/arch/PKGBUILD .forgejo/workflows/release.yml .github/workflows/release.yml; do
+  for file in packaging/arch/PKGBUILD packaging/deb/build.sh packaging/rpm/build.sh \
+    packaging/flatpak/io.github.d0dg3r.xbabel.yml \
+    .forgejo/workflows/release.yml .github/workflows/release.yml .github/workflows/nightly.yml; do
     if [[ -f "$root/$file" ]]; then
       rg -n -H -e 'screenshot-fixtures' -e '--all-features' "$root/$file" || true
     fi

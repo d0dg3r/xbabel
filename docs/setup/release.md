@@ -35,6 +35,23 @@ Nur die Tests, ohne Paket: `gh workflow run quality.yml --ref main`. Pull Reques
 
 Einen bestehenden Tag baust du nach mit `gh workflow run release.yml -f tag=v0.1.0`. Ein Paket, das schon im Release liegt, wird dabei ersetzt.
 
+## Nightly
+
+[.github/workflows/nightly.yml](../../.github/workflows/nightly.yml) baut jede Nacht um 02:17 UTC den Stand von `main`, sofern es seit dem letzten Nightly neue Commits gibt. Von Hand: `gh workflow run nightly.yml --ref main`.
+
+| Paket | Gebaut in | Danach installiert und gestartet (`xbabel --check`) auf |
+| --- | --- | --- |
+| Arch | `archlinux:base-devel` | Arch |
+| `.deb` | `ubuntu:24.04` | Ubuntu 24.04 und 26.04, Debian 13 |
+| `.rpm` | `fedora:43` | Fedora 43 und 44, openSUSE Tumbleweed |
+| Flatpak | Freedesktop-SDK 25.08 | Runner (Ubuntu) |
+
+- Die Dateien liegen in der Vorabversion `nightly`. Jeder erfolgreiche Lauf auf `main` ersetzt sie samt Tag; veröffentlicht wird nur, wenn alle Pakete gebaut, installiert und gestartet sind.
+- Die Version hat die Form `0.1.0.20261230.0215.gabc1234` (Cargo-Version, Zeit des Commits in UTC, Commit). Sie ist neuer als `0.1.0` und älter als `0.1.1`.
+- Ein Pull Request, der `packaging/` oder den Workflow ändert, baut und testet mit, ohne zu veröffentlichen.
+- Tests und Clippy laufen hier nicht, das macht der Quality-Workflow.
+- Warum das Flatpak den Browser ausserhalb der Sandbox startet: [ADR-0042](../adr/0042-the-flatpak-starts-the-browser-on-the-computer.md).
+
 ## Installieren
 
 ```bash
