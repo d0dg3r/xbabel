@@ -89,6 +89,7 @@ pub mod timeline;
 pub mod transcript_tap;
 pub mod transfer;
 pub mod trouter_events;
+mod urgent;
 #[cfg(target_os = "linux")]
 pub mod vaapi_probe;
 pub mod video_frame;

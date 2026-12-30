@@ -331,6 +331,9 @@ pub(super) fn sync_software_audio(
         control.send(CallUpdate::ShareSound(false));
         return;
     };
+    // Before the mix can send a frame, so a hang-up meanwhile ends it too.
+    let running = Arc::new(AtomicBool::new(true));
+    control.urgent().sound_started(running.clone());
     let started = SoftwareAudio::start(
         factory,
         options.audio,
@@ -339,6 +342,7 @@ pub(super) fn sync_software_audio(
         plan,
         muted || on_hold,
         remote_audio,
+        running,
     )
     .and_then(|audio| {
         hold_computer_sound(held, Some(&audio));
@@ -480,6 +484,7 @@ mod tests {
                 plan,
                 true,
                 None,
+                Arc::new(AtomicBool::new(true)),
             )
             .unwrap(),
         );

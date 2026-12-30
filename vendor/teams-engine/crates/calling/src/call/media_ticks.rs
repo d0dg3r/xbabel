@@ -37,6 +37,7 @@ pub(super) async fn on_stats(
         control.send(CallUpdate::Notice(CAMERA_EFFECTS_FAILED_NOTICE.into()));
     }
     commands::retry_share_continue(s, control, timeline);
+    let stats_started = std::time::Instant::now();
     let speaking =
         active_speakers::speaking_sources(&active_speakers::audio_sources(&s.current.peer));
     if speaking != s.speaking_sources {
@@ -64,6 +65,15 @@ pub(super) async fn on_stats(
         control.send(CallUpdate::Speakers(speakers));
     }
     let snapshot = collect_stats(&s.current.peer, &s.layout_plan.screen_share_mids).await;
+    if stats_started.elapsed() >= SLOW_STEP {
+        timeline.record(
+            "slow stats",
+            format!(
+                "WebRTC answered after {} ms",
+                stats_started.elapsed().as_millis()
+            ),
+        );
+    }
     s.ticks += 1;
     if s.layout == Layout::OneToOne
         && s.negotiator.path() == MediaPath::Direct
@@ -677,7 +687,7 @@ pub(super) async fn on_glare(
             }
             Err(Error::Cancelled) if control.end_meeting_next() => return Ok(DriveStep::Stay),
             Err(Error::Cancelled) => {
-                return Ok(commands::hangup_call(s, live, &*control, timeline, state).await);
+                return Ok(commands::hangup_call(s, live, control, timeline, state).await);
             }
             Err(error) => {
                 timeline.record("offer after glare failed", error.to_string());
@@ -871,6 +881,9 @@ pub(super) async fn restart_ice(
                 live.audio.as_ref(),
                 s.software_audio.as_ref(),
             );
+            // Nothing is sent any more; a second call need not stay silent for the rest.
+            control.finish();
+            let control = &*control;
             leave_then(
                 state,
                 control,

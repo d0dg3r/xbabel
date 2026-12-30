@@ -83,7 +83,9 @@ impl Feeder {
             if let Some(mut far_end) = self.far_end.next_frame() {
                 chain.process_far_end(&mut far_end);
             }
-            let muted = self.microphone_muted.load(Ordering::SeqCst);
+            // In this order: the call loop mutes first and ends the silence after that.
+            let muted = crate::noise_stage::microphone_silenced()
+                || self.microphone_muted.load(Ordering::SeqCst);
             let captured = self.microphone.next_frame().or_else(|| {
                 // Small 2 ms cushion for WASAPI/CPAL callback cadence jitter before emitting silence.
                 sleeper.sleep(Duration::from_millis(2));
@@ -170,6 +172,8 @@ impl SoftwareAudioPlan {
 }
 
 impl SoftwareAudio {
+    /// `running` ends the mix when it is cleared, also from outside and before the first frame.
+    #[allow(clippy::too_many_arguments)]
     pub fn start(
         factory: &PeerConnectionFactory,
         mode: AudioMode,
@@ -178,6 +182,7 @@ impl SoftwareAudio {
         plan: SoftwareAudioPlan,
         microphone_muted: bool,
         remote: Option<RtcAudioTrack>,
+        running: Arc<AtomicBool>,
     ) -> Result<Self> {
         let tap = microphone_tap().clone();
         Self::start_with_tap(
@@ -189,6 +194,7 @@ impl SoftwareAudio {
             microphone_muted,
             remote,
             tap,
+            running,
         )
     }
 
@@ -203,6 +209,7 @@ impl SoftwareAudio {
         microphone_muted: bool,
         remote: Option<RtcAudioTrack>,
         tap: TranscriptTap,
+        running: Arc<AtomicBool>,
     ) -> Result<Self> {
         let mut captures = Vec::new();
         let mut warning = None;
@@ -296,7 +303,6 @@ impl SoftwareAudio {
         );
         let track = factory.create_audio_track("microphone", source.clone());
         let far_end = SampleQueue::default();
-        let running = Arc::new(AtomicBool::new(true));
         let far_end_task = remote
             .map(|remote| tokio::spawn(feed_far_end(remote, far_end.clone(), running.clone())));
         let microphone_muted = Arc::new(AtomicBool::new(microphone_muted));
@@ -390,6 +396,7 @@ mod tests {
             plan,
             true,
             None,
+            Arc::new(AtomicBool::new(true)),
         )
         .unwrap();
         assert_eq!(audio.loopback, Some(LoopbackKind::Synthetic));
@@ -508,6 +515,7 @@ mod tests {
             muted,
             None,
             tap.clone(),
+            Arc::new(AtomicBool::new(true)),
         )
         .unwrap();
         for _ in 0..200 {
@@ -560,6 +568,7 @@ mod tests {
             plan,
             false,
             None,
+            Arc::new(AtomicBool::new(true)),
         )
         .unwrap();
         assert_eq!(audio.loopback, None);
