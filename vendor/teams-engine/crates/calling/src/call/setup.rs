@@ -431,9 +431,11 @@ pub(super) async fn prepare(
     );
     local_video.attach_timeline(timeline.clone());
     local_video.attach_commands(control.command_sender());
-    if inner.config.wait_for_background
-        && (options.start_camera || accept_mode == AcceptMode::Video)
-    {
+    if let Some(quality) = control.waiting_video_quality() {
+        local_video.set_video_quality(quality);
+    }
+    let start_camera = options.start_camera;
+    if inner.config.wait_for_background && (start_camera || accept_mode == AcceptMode::Video) {
         let background = control
             .take_background()?
             .unwrap_or(BackgroundChoice::Pending);
