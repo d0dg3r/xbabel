@@ -93,5 +93,6 @@ Current specs:
 - [A Teams Edit Keeps the Content](teams-edit-keeps-content/spec.md) (`ready-for-human`: 01 done, owner check 02)
 - [Hub Ports from the Daily Upstream Wave](hub-upstream-ui-ports/spec.md) (`ready-for-agent`)
 - [Teams Engine Upstream Wave 3](teams-engine-upstream-wave-3/spec.md) (`ready-for-agent`)
+- [Today Loop](today-loop/spec.md) (`ready-for-agent`)
 
 See [docs/agents/issue-tracker.md](../agents/issue-tracker.md) for status conventions.
