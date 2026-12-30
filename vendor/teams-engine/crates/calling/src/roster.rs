@@ -2,6 +2,7 @@ use std::collections::BTreeMap;
 
 use serde_json::Value;
 
+use crate::recording::CONSENT_STATE;
 use crate::transfer::Replacement;
 
 const ACTIVE: &str = "active";
@@ -88,6 +89,7 @@ pub struct Member {
     pub streams: Vec<String>,
     pub hand: Option<RaisedHand>,
     pub spotlight: Option<Spotlight>,
+    pub consented_to_recording: bool,
     pub organizer: bool,
     pub role: Option<MeetingRole>,
     pub limits: AttendeeLimits,
@@ -377,6 +379,12 @@ impl Roster {
             .as_ref()
     }
 
+    pub fn consented_to_recording(&self, mri: &str) -> bool {
+        self.members
+            .iter()
+            .any(|member| member.mri == mri && member.consented_to_recording)
+    }
+
     pub fn spotlight_of(&self, mri: &str) -> Option<&Spotlight> {
         self.members
             .iter()
@@ -652,6 +660,13 @@ fn member_from(mri: &str, participant: &Value, version: u64, previous: Option<&M
         streams: stream_summaries(&in_call),
         hand: published_state(participant, &endpoints, RAISE_HANDS),
         spotlight: published_state(participant, &endpoints, SPOTLIGHT),
+        consented_to_recording: if participant.get("endpoints").is_none()
+            && participant.get("publishedStates").is_none()
+        {
+            previous.is_some_and(|member| member.consented_to_recording)
+        } else {
+            published_state(participant, &endpoints, CONSENT_STATE).is_some()
+        },
         organizer: role == Some(MeetingRole::Organizer),
         role,
         limits: AttendeeLimits {
@@ -1296,6 +1311,29 @@ mod tests {
                 .hand
                 .is_some()
         );
+    }
+
+    #[test]
+    fn the_roster_knows_who_consented_to_the_recording() {
+        let mut consented = participant("Ana", 1, "active", false, 201);
+        consented["publishedStates"] =
+            json!([{"stateType": "consentToRecording", "content": {}, "stateId": "s-1"}]);
+        let mut denied = participant("Bo", 1, "active", false, 301);
+        denied["publishedStates"] =
+            json!([{"stateType": "denyConsentToRecording", "content": {}, "stateId": "s-2"}]);
+        let mut roster = Roster::default();
+        roster.apply(&delta(json!({"8:orgid:a": consented, "8:orgid:b": denied})));
+        assert!(roster.consented_to_recording("8:orgid:a"));
+        assert!(!roster.consented_to_recording("8:orgid:b"));
+        assert!(!roster.consented_to_recording("8:orgid:c"));
+
+        let reduced = json!({"version": 2, "state": "active", "details": {"displayName": "Ana"}});
+        roster.apply(&delta(json!({"8:orgid:a": reduced})));
+        assert!(roster.consented_to_recording("8:orgid:a"));
+        roster.apply(&delta(
+            json!({"8:orgid:a": participant("Ana", 3, "active", false, 201)}),
+        ));
+        assert!(!roster.consented_to_recording("8:orgid:a"));
     }
 
     #[test]
