@@ -334,7 +334,12 @@ pub(super) fn demo_meeting() -> Plan {
 }
 
 async fn run_meeting(outcome: Outcome) {
-    let _tap_lock = crate::transcript_tap::lock_microphone_tap_tests();
+    drop(run_meeting_keeping_the_tap(outcome).await);
+}
+
+/// Returns the lock on the microphone tap, which no other test may touch before it is read.
+async fn run_meeting_keeping_the_tap(outcome: Outcome) -> std::sync::MutexGuard<'static, ()> {
+    let tap_lock = crate::transcript_tap::lock_microphone_tap_tests();
     let tab = Arc::new(MeetingTab {
         missed_mute: outcome == Outcome::MissedMute,
         ..Default::default()
@@ -791,6 +796,7 @@ async fn run_meeting(outcome: Outcome) {
                 && r.contains("example.test/after/callAgent/")));
         }
     }
+    tap_lock
 }
 
 #[tokio::test]
@@ -840,7 +846,7 @@ async fn drive_retries_lost_answer_without_consuming_queued_sharing_or_failing_v
 
 #[tokio::test]
 async fn a_finished_drive_leaves_the_microphone_tap_ready_for_the_next_capture() {
-    run_meeting(Outcome::MissedMute).await;
+    let _tap_lock = run_meeting_keeping_the_tap(Outcome::MissedMute).await;
     let tap = crate::transcript_tap::microphone_tap();
     tap.start();
     tap.push(&[1000; 480], 48_000);
@@ -2462,12 +2468,7 @@ fn update_md_bodies(requests: &[String]) -> Vec<Value> {
         // the fields in there depends on the features serde_json is built with.
         .filter_map(|script| script.rsplit_once("\n)(")?.1.strip_suffix(')'))
         .filter_map(|argument| serde_json::from_str::<Value>(argument).ok())
-        .flat_map(|argument| {
-            argument["requests"]
-                .as_array()
-                .cloned()
-                .unwrap_or_default()
-        })
+        .flat_map(|argument| argument["requests"].as_array().cloned().unwrap_or_default())
         .filter(|request| {
             request["url"]
                 .as_str()
@@ -2587,6 +2588,8 @@ async fn run_meeting_share_scenario_with_tab(
     ) -> bool
     + Send,
 ) -> (Vec<CallUpdate>, Vec<Value>) {
+    // The drive silences the one tap all tests of this process share.
+    let _tap_lock = crate::transcript_tap::lock_microphone_tap_tests();
     let tab = Arc::new(tab);
     let session = Session::with_transport(
         tab.clone(),
