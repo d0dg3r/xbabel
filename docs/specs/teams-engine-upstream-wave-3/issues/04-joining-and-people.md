@@ -1,6 +1,6 @@
 # 04: Joining meetings and the people in them
 
-**Status:** ready-for-agent
+**Status:** done
 
 **Blocked by:** 02
 
@@ -27,6 +27,13 @@ Faster joining, the right room for «Meet now», the right people.
 
 ## Acceptance criteria
 
-- [ ] Every commit above is taken, adapted or skipped with a reason in the ledger
-- [ ] Upstream tests that come with a commit are green in the `calling`, `session` and `chatsvc` crates
-- [ ] Existing **Hub** and **Provider** tests stay green in the workspace run; where a commit and our own tests disagree, our tests win and the ledger says so
+- [x] Every commit above is taken, adapted or skipped with a reason in the ledger
+- [x] Upstream tests that come with a commit are green in the `calling`, `session` and `chatsvc` crates
+- [x] Existing **Hub** and **Provider** tests stay green in the workspace run; where a commit and our own tests disagree, our tests win and the ledger says so
+
+## Notes
+
+- `c360d20b` moved to ticket 05: it builds on `0810a07a`.
+- The **Hub** now says why a join ended at the door: turned away, nobody let you in from the **Lobby** in time, meeting full, **Lobby** full.
+- The engine can prepare a join, follow who is already in a meeting and give a banner its people. The **Hub** has no join preview yet and uses none of it.
+- Not checked: a live **Call**.
