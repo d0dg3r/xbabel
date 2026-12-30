@@ -6,7 +6,9 @@ use std::rc::Rc;
 
 use xbabel_core::{AccountId, CallProvider, CallState, ProviderError};
 use xbabel_teams::org_call::{FakeOrgCallTransport, TeamsOrgLibraryCall};
-use xbabel_teams::teams_engine::calling::{Caller, EngineEvent, IncomingRing};
+use xbabel_teams::teams_engine::calling::{
+    Caller, EngineEvent, HealthSample, IncomingRing, Limitation,
+};
 
 #[test]
 fn places_one_to_one_org_call_from_conversation_via_fake_transport() {
@@ -237,6 +239,19 @@ fn command_dial_audio_and_video_emit_progress_and_calling_specs() {
             assert_eq!(target.organizer_id, "org-1");
         }
         other => panic!("expected CallSpec::Meeting, got {other:?}"),
+    }
+}
+
+/// A health sample of a **Call** without video: loss, round trip and jitter, then sent and received.
+fn health_sample(network: [f64; 3], kbps: [f64; 2], limitation: Limitation) -> HealthSample {
+    HealthSample {
+        loss_percent: network[0],
+        round_trip_ms: network[1],
+        jitter_ms: network[2],
+        sent_kbps: kbps[0],
+        received_kbps: kbps[1],
+        limitation,
+        ..Default::default()
     }
 }
 
@@ -1911,21 +1926,14 @@ async fn call_health_update_maps_network_level_rtt_packet_loss_and_limitation() 
     };
     use xbabel_teams::org_call::{OrgCallEnginePort, map_call_health, spawn_org_call_bridge};
     use xbabel_teams::teams_engine::calling::{
-        self, AcceptMode, CallControl, CallHandle, CallSpec, CallUpdate, EngineEvent, HealthSample,
-        Limitation, MediaPath, TransportDetails, call_channel,
+        self, AcceptMode, CallControl, CallHandle, CallSpec, CallUpdate, EngineEvent, MediaPath,
+        TransportDetails, call_channel,
     };
 
     let good_calling = calling::CallHealth {
         level: calling::NetworkLevel::Good,
         cpu_limited: false,
-        sample: HealthSample {
-            loss_percent: 0.4,
-            round_trip_ms: 28.4,
-            jitter_ms: 4.2,
-            sent_kbps: 120.0,
-            received_kbps: 130.0,
-            limitation: Limitation::None,
-        },
+        sample: health_sample([0.4, 28.4, 4.2], [120.0, 130.0], Limitation::None),
         transport: TransportDetails::default(),
         path: MediaPath::Direct,
     };
@@ -2002,14 +2010,7 @@ async fn call_health_update_maps_network_level_rtt_packet_loss_and_limitation() 
     control.send(CallUpdate::Health(calling::CallHealth {
         level: calling::NetworkLevel::Poor,
         cpu_limited: false,
-        sample: HealthSample {
-            loss_percent: 6.5,
-            round_trip_ms: 412.6,
-            jitter_ms: 35.1,
-            sent_kbps: 64.0,
-            received_kbps: 64.0,
-            limitation: Limitation::Bandwidth,
-        },
+        sample: health_sample([6.5, 412.6, 35.1], [64.0, 64.0], Limitation::Bandwidth),
         transport: TransportDetails::default(),
         path: MediaPath::Mixer,
     }));
@@ -2028,14 +2029,7 @@ async fn call_health_update_maps_network_level_rtt_packet_loss_and_limitation() 
     control.send(CallUpdate::Health(calling::CallHealth {
         level: calling::NetworkLevel::Bad,
         cpu_limited: true,
-        sample: HealthSample {
-            loss_percent: 12.8,
-            round_trip_ms: 610.0,
-            jitter_ms: 52.0,
-            sent_kbps: 32.0,
-            received_kbps: 32.0,
-            limitation: Limitation::Cpu,
-        },
+        sample: health_sample([12.8, 610.0, 52.0], [32.0, 32.0], Limitation::Cpu),
         transport: TransportDetails::default(),
         path: MediaPath::Direct,
     }));

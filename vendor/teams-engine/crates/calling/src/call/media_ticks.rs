@@ -75,6 +75,9 @@ pub(super) async fn on_stats(
         );
     }
     s.ticks += 1;
+    if s.video.retry_failed(std::time::Instant::now()) {
+        send_receive_change(control, s.video.reselect(&s.roster));
+    }
     if s.layout == Layout::OneToOne
         && s.negotiator.path() == MediaPath::Direct
         && s.ticks >= s.follow_streams_from_tick
@@ -184,6 +187,24 @@ pub(super) async fn on_stats(
                 crate::host_load::thermal_state(),
             ),
         );
+    }
+    if s.ticks
+        .is_multiple_of(TICKS_PER_SECOND * VIDEO_RECEIVE_LOG_SECONDS)
+    {
+        let router = s.video.router();
+        if let Some(line) = s
+            .video_receive_log
+            .missing(&router.used_mids(), &snapshot.video_decodes)
+        {
+            timeline.record("video missing", line);
+        }
+        if let Some(line) = s.video_receive_log.line(
+            &snapshot.video_decodes,
+            f64::from(VIDEO_RECEIVE_LOG_SECONDS),
+            |mid| router.key_for(mid).map(|key| router.width_for(&key)),
+        ) {
+            timeline.record("video receive", line);
+        }
     }
     if s.ticks.is_multiple_of(HEALTH_EVERY_TICKS) {
         control.send(CallUpdate::Sample(StatsSample {

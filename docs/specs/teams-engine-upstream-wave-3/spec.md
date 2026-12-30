@@ -16,7 +16,7 @@ Take what applies, in slices that each end in a merged pull request, and give ev
 - [02: Screen share: the rework everything else builds on](issues/02-screen-share-rework.md) (`done`), after 01
 - [03: Hold, and calls longer than five minutes](issues/03-hold-and-long-calls.md) (`done`), after 02
 - [04: Joining meetings and the people in them](issues/04-joining-and-people.md) (`done`), after 02
-- [05: Incoming video](issues/05-incoming-video.md) (`ready-for-agent`), after 02
+- [05: Incoming video](issues/05-incoming-video.md) (`done`), after 02
 - [06: Captions, recording and notices in a call](issues/06-captions-recording-notices.md) (`ready-for-agent`), after 02
 - [07: Teams Free: calls, status and names](issues/07-teams-free.md) (`ready-for-agent`), after 02
 - [08: Chat: nothing is lost or shown wrong](issues/08-chat-correctness.md) (`ready-for-agent`)
