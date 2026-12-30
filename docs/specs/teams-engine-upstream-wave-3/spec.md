@@ -21,7 +21,7 @@ Take what applies, in slices that each end in a merged pull request, and give ev
 - [07: Teams Free: calls, status and names](issues/07-teams-free.md) (`done`), after 02
 - [08: Chat: nothing is lost or shown wrong](issues/08-chat-correctness.md) (`done`)
 - [09: Windows and macOS sound, diagnostics, tests](issues/09-other-systems-and-diagnostics.md) (`ready-for-agent`), after 02
-- [10: Hub: call volume and the new notices](issues/10-hub-volume-and-notices.md) (`ready-for-agent`), after 06
+- [10: Hub: call volume and the new notices](issues/10-hub-volume-and-notices.md) (`done`), after 06
 - [11: Voice messages](issues/11-voice-messages.md) (`ready-for-agent`), after 08
 - [12: Meeting timer](issues/12-meeting-timer.md) (`ready-for-agent`), after 04
 - [13: Merge two calls into one](issues/13-merge-calls.md) (`ready-for-agent`), after 03, 04
@@ -30,6 +30,7 @@ Take what applies, in slices that each end in a merged pull request, and give ev
 - [16: Owner live check](issues/16-owner-live-check.md) (`ready-for-human`)
 - [17: Personal 1:1 Calls through the engine](issues/17-personal-calls-in-rust.md) (`done`), after 07
 - [18: Late fixes from upstream](issues/18-late-fixes.md) (`done`), after 17
+- [19: Hub: camera handover, tile widths, edit of a forward](issues/19-camera-handover-and-tile-widths.md) (`ready-for-agent`), after 10
 
 ## Order
 

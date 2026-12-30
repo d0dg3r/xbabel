@@ -261,9 +261,9 @@ Cherry-picked commits carry an `Upstream: <sha>` trailer.
 | `26c62ec7` | fix: main builds again after the banner of channel meetings | — | taken | Applied without changes. |
 | `542bce5c` | feat(calls): see who is in a group call before you join (#1982) | — | adapted | Engine part only. The list of allowed app files stays ours. |
 | `b6a97dad` | fix(calls): say why you were not let into a meeting, show the only other picture whole, readable hand and initials | — | adapted | The engine part applied without changes. The **Hub** says the four reasons in its own words. |
-| `e2ef8a9d` | feat(calling): show live video/screenshare resolution, fps, and bitrate in Call health (#1480) | — | adapted | Engine part only. The **Hub** does not show the values yet (ticket 10). |
+| `e2ef8a9d` | feat(calling): show live video/screenshare resolution, fps, and bitrate in Call health (#1480) | — | adapted | The **Hub** shows the values of our own video in the **Call** health (ticket 10). |
 | `daaefab4` | perf(calls): video keeps every frame through jitter and redraws the call window less | — | adapted | Engine part only. The redraw change is in the upstream app. |
-| `0810a07a` | perf(calls): ask the mixer for video the size of each tile (#609) | — | adapted | Engine part only. The **Hub** does not say tile sizes yet (ticket 10). |
+| `0810a07a` | perf(calls): ask the mixer for video the size of each tile (#609) | — | adapted | Engine part only. The **Hub** does not say tile sizes yet (ticket 19). |
 | `c360d20b` | fix: answers to open review comments on merged pull requests | — | adapted | Only the repeated video request. The rest is in the upstream app. |
 | `237a12d8` | feat(calls): the call report names people whose picture does not arrive | — | taken | Applied without changes. |
 | `f567a97c` | perf(calling): convert and scale incoming YUV video on the GPU (#1832) | — | skipped | It needs a changed copy of GPUI (`gpui-pre`, `gpui-pre-wgpu`), which we do not carry. The CPU conversion stays. |
@@ -304,5 +304,5 @@ Cherry-picked commits carry an `Upstream: <sha>` trailer.
 | `c80e8cfa` | fix(calls): no crash when a sound card has a long name (#2212) | — | taken | Applied without changes. Our CI setup is not touched. |
 | `32e0ce1f` | fix(chat): files from some OneDrive accounts download again on a personal account (#1939) | — | taken | Applied without changes. |
 | `acf7cc32` | perf(calls): camera backgrounds need less processor time (#2244) | — | taken | Applied without changes. The **Hub** offers no camera background yet. |
-| `fe7185f1` | fix(chat): a message you forwarded with a comment can be edited | — | adapted | Without the field `isSharedInMain`, which belongs to `515d58a6`. The **Hub** still refuses to edit a forward: its own check (`holds_unwritable`) falls with ticket 10. |
-| `b4a0bfa0` | fix(calls): a PowerPoint Live deck somebody presents shows in the meeting (#2210) | — | adapted | Without the part of the recorded-call test `teams_calls`, which is not vendored. The replacement link of our start stays where it was. The **Hub** does not show the deck yet (ticket 10). |
+| `fe7185f1` | fix(chat): a message you forwarded with a comment can be edited | — | adapted | Without the field `isSharedInMain`, which belongs to `515d58a6`. The **Hub** still refuses to edit a forward: its own check (`holds_unwritable`) falls with ticket 19. |
+| `b4a0bfa0` | fix(calls): a PowerPoint Live deck somebody presents shows in the meeting (#2210) | — | adapted | Without the part of the recorded-call test `teams_calls`, which is not vendored. The replacement link of our start stays where it was. The **Hub** does not show the deck, but asks before a share ends it (ticket 10). |
