@@ -355,7 +355,12 @@ impl Session {
                     .zip(&answers)
                     .any(|(&index, answer)| !requests[index].anonymous && answer.status == 401);
             if unauthorized_first_try {
-                let reload = reload_helps(scope);
+                let reload = reload_helps(scope)
+                    && pending.iter().zip(&answers).any(|(&index, answer)| {
+                        !requests[index].anonymous
+                            && answer.status == 401
+                            && !crate::request::is_policy_refusal(answer.status, &answer.body)
+                    });
                 log::info!(
                     "session: 401 from {} ({}), {}",
                     unauthorized_places(&batch, &answers),
@@ -483,9 +488,11 @@ impl Session {
     }
 
     /// Lets the next request for every scope wait for a token again, e.g. right after sign-in.
+    /// What Microsoft refused before then says nothing about the new login.
     pub fn end_token_cooldowns(&self) {
         self.cache_epoch.fetch_add(1, Ordering::AcqRel);
         self.no_token_until.lock().unwrap().clear();
+        self.login_ended.clear();
     }
 
     async fn find_token_and_run(
@@ -1210,6 +1217,22 @@ mod tests {
     }
 
     #[tokio::test]
+    /// The user signed in, but not every refused scope was asked for since.
+    async fn refusals_from_before_a_sign_in_do_not_ask_for_another() {
+        let session =
+            Session::with_transport(ScriptedTab::answering(vec![]), SessionConfig::default())
+                .await
+                .unwrap();
+        let reason = "teams: invalid_grant: AADSTS70043: sign-in frequency";
+        session.login_ended.token_refused("mail", reason);
+        assert!(session.login_ended_for().is_some());
+        session.end_token_cooldowns();
+        assert_eq!(session.login_ended_for(), None);
+        session.login_ended.token_refused("mail", reason);
+        assert!(session.login_ended_for().is_some());
+    }
+
+    #[tokio::test]
     async fn a_browser_on_the_sign_in_asks_a_sign_in_not_a_tab() {
         for (on_sign_in, wants_sign_in) in [(true, true), (false, false)] {
             let transport = HoldRecorder {
@@ -1683,6 +1706,29 @@ mod tests {
         let expressions = tab.expressions();
         assert_eq!(expressions.len(), 2);
         assert!(!forced_in(&expressions[1]), "the next request still forces");
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn a_policy_refusal_gets_a_new_token_and_leaves_the_tabs_alone() {
+        let mut refusal = page_result(401, None);
+        refusal["results"][0]["body"] = json!({"error": {"message":
+            "Unauthorized: Additional claims required {\"access_token\":{\"capolids\":{\"essential\":true}}}"}});
+        let tab = ScriptedTab::answering(vec![refusal.clone(), refusal]);
+        let config = SessionConfig {
+            unauthorized_reload_wait: Duration::from_secs(30),
+            ..SessionConfig::default()
+        };
+        let session = Session::with_transport(tab.clone(), config).await.unwrap();
+        let request = Request::get("https://graph.microsoft.com/v1.0/me/joinedTeams");
+        let answers = tokio::time::timeout(
+            Duration::from_secs(10),
+            session.batch(std::slice::from_ref(&request), &Scope::graph("User.Read")),
+        )
+        .await
+        .expect("no reload wait for a policy")
+        .unwrap();
+        assert_eq!(answers[0].status, 401);
+        assert_eq!(tab.expressions().len(), 2, "one try with a new token");
     }
 
     #[tokio::test(start_paused = true)]

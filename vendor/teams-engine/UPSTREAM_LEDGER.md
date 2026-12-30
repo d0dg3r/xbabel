@@ -226,3 +226,12 @@ Cherry-picked commits carry an `Upstream: <sha>` trailer.
 | `e78f1de1` | fix(calls): read the background mask of Windows as Microsoft describes it | — | skipped | Follows `e9a5334f`, which is skipped. |
 | `83a61677` | fix(calling): restore camera changes after a rejected share stop (#793) | — | skipped | Builds on the screen share rework from `6192eade` on, which is not here. |
 | `858d239e` | fix(calls): a 1:1 call shows "On hold" with the click, and a waiting hold can be taken back (#1571) | — | skipped | Only the «On hold» display of the upstream app. Not tried here. |
+| `29241c45` | fix(calls): a call change with an unnamed or bare video line is no longer rejected | — | taken | Applied without changes. |
+| `62074be8` | fix(calls): calls connect when security software blocks the network card and hides it | — | taken | Applied without changes. |
+| `d5d8b998` | feat(calls): the report of a call that does not connect says which ways it tried | — | taken | Applied without changes. |
+| `d020ebbc` | fix(sync): live updates and incoming calls work behind a company proxy | — | taken | Applied without changes. |
+| `b27b664a` | fix(calls): keep 1:1 screen sharing and hold working after five minutes (#2179) | — | adapted | Two upstream loopback tests of the screen share rework are left out; they come with it. |
+| `94111f1c` | fix(sign-in): no second "sign in again" right after you signed in | — | taken | Applied without changes. |
+| `1e0340c1` | fix(calls): stop reporting a hangup failure when Teams already closed the call leg (#2180) | — | adapted | We have no error kind for an uncertain delivery, so a 500 stays an ordinary failure. The part of the test for the upstream personal calls is left out; our personal Call has its own path. |
+| `bb650c68` | perf(chat): one slow answer no longer holds up opening a channel (#1635) | — | adapted | The six at a time and the test are taken; placed by hand in our older batch code. |
+| `b2acdf4c` | fix(channels): a guest whom Conditional Access keeps from Graph sees the teams again | — | adapted | Only the session part: the upstream sidebar sync is not vendored. The test is our own, because the mailbox part of the upstream one belongs to a commit that is still open. |
