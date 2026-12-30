@@ -1,6 +1,6 @@
 # 02: Screen share: the rework everything else builds on
 
-**Status:** ready-for-agent
+**Status:** done
 
 **Blocked by:** 01
 
@@ -25,6 +25,13 @@ The largest step (about 11000 lines). Most later call commits conflict only beca
 
 ## Acceptance criteria
 
-- [ ] Every commit above is taken, adapted or skipped with a reason in the ledger
-- [ ] Upstream tests that come with a commit are green in the `calling`, `session` and `chatsvc` crates
-- [ ] Existing **Hub** and **Provider** tests stay green in the workspace run; where a commit and our own tests disagree, our tests win and the ledger says so
+- [x] Every commit above is taken, adapted or skipped with a reason in the ledger
+- [x] Upstream tests that come with a commit are green in the `calling`, `session` and `chatsvc` crates
+- [x] Existing **Hub** and **Provider** tests stay green in the workspace run; where a commit and our own tests disagree, our tests win and the ledger says so
+
+## Notes
+
+- Upstream order is `6192eade`, `83a61677`, `eaaa3573`, `48278eca`, then the rest; the list above is not in order.
+- The question is in the **Hub** now (`controller/call_share_question.rs`): a share while another **Participant** presents starts only after «Stattdessen präsentieren».
+- A whiteboard or a presented file of somebody else is replaced without the question. The **Hub** gets no word of who shows one; that comes with the notices in ticket 10.
+- Not checked: a live **Call**, and the Windows and macOS parts.
