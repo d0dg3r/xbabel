@@ -14,7 +14,7 @@ pub(super) fn words_beside_a_quote(
     body: &str,
 ) -> Option<String> {
     let content = message["content"].as_str().unwrap_or("");
-    let range = own_range(content, message_type);
+    let range = own_range(message);
     if range == (0..content.len()) {
         return None;
     }
@@ -23,8 +23,13 @@ pub(super) fn words_beside_a_quote(
 }
 
 /// Where the user's own part of `content` stands. A reply quote before it, and a reference to
-/// the quoted message before or after it, are not the user's words and are kept as they are.
-pub(super) fn own_range(content: &str, message_type: &str) -> Range<usize> {
+/// the quoted message or to a card before or after it, are not the user's words and are kept
+/// as they are.
+fn own_range(message: &Value) -> Range<usize> {
+    let content = message["content"].as_str().unwrap_or("");
+    let message_type = message["messagetype"].as_str().unwrap_or("");
+    let cards = card_ids(message);
+    let reference = |html: &str| reference_mark(html, &cards);
     // In plain text a quote would be typed words; only the reference is a mark of Teams.
     let quote = |html: &str| {
         (message_type != PLAIN_TEXT)
@@ -35,7 +40,7 @@ pub(super) fn own_range(content: &str, message_type: &str) -> Range<usize> {
     loop {
         let rest = &content[start..];
         let at = rest.len() - rest.trim_start().len();
-        let Some(length) = quote(&rest[at..]).or_else(|| message_reference(&rest[at..])) else {
+        let Some(length) = quote(&rest[at..]).or_else(|| reference(&rest[at..])) else {
             break;
         };
         start += at + length;
@@ -46,7 +51,7 @@ pub(super) fn own_range(content: &str, message_type: &str) -> Range<usize> {
         let Some(at) = head.rfind("<attachment ") else {
             break;
         };
-        if message_reference(&head[at..]) != Some(head.len() - at) {
+        if reference(&head[at..]) != Some(head.len() - at) {
             break;
         }
         end = start + at;
@@ -78,13 +83,22 @@ fn reply_quote(html: &str) -> Option<usize> {
     None
 }
 
-/// The length of the element `html` starts with, if it names a message by its id. Any other
-/// `attachment` is content.
-fn message_reference(html: &str) -> Option<usize> {
+/// The length of the element `html` starts with, if it names a message by its id or one of the
+/// `cards`. Any other `attachment` is content.
+fn reference_mark(html: &str, cards: &[String]) -> Option<usize> {
     let (length, id) = attachment_mark(html)?;
-    id.bytes()
-        .all(|byte| byte.is_ascii_digit())
+    (id.bytes().all(|byte| byte.is_ascii_digit()) || cards.iter().any(|card| card == id))
         .then_some(length)
+}
+
+/// The ids by which the text of `message` names its cards.
+fn card_ids(message: &Value) -> Vec<String> {
+    property_objects(message, "cards")
+        .unwrap_or_default()
+        .iter()
+        .filter_map(|card| card["cardClientId"].as_str())
+        .map(str::to_owned)
+        .collect()
 }
 
 /// The `messagetype` of an HTML message, beside `PLAIN_TEXT` the only one with words to edit.
@@ -98,10 +112,12 @@ pub(super) fn holds_unwritable(message: &Value) -> bool {
     if ![PLAIN_TEXT, HTML_TEXT].contains(&message_type) {
         return true;
     }
-    let own = &content[own_range(content, message_type)];
-    ["mentions", "files", "cards"]
-        .iter()
-        .any(|name| holds_property(message, name))
+    let own = &content[own_range(message)];
+    holds_property(message, "mentions")
+        // The engine sends files and cards again, but only a list it can be sure of.
+        || ["files", "cards"].iter().any(|name| {
+            holds_property(message, name) && property_objects(message, name).is_none()
+        })
         || !split_message_code_blocks(own).code_blocks.is_empty()
         || (message_type == PLAIN_TEXT
             && own
@@ -122,6 +138,16 @@ fn holds_property(message: &Value, name: &str) -> bool {
         Some(Value::String(text)) => !matches!(text.as_str(), "" | "[]"),
         Some(_) => true,
     }
+}
+
+/// The entries of the property `name`, if it is a list of objects, as such or as JSON text.
+fn property_objects(message: &Value, name: &str) -> Option<Vec<Value>> {
+    let listed = match message.pointer(&format!("/properties/{name}"))? {
+        Value::Array(items) => items.clone(),
+        Value::String(text) => serde_json::from_str(text).ok()?,
+        _ => return None,
+    };
+    listed.iter().all(Value::is_object).then_some(listed)
 }
 
 /// Paragraphs, links and formatting: their words say what they hold.
@@ -215,7 +241,7 @@ pub(crate) fn edited_message_html(message: &Value, text: &str) -> Result<String,
     if holds_unwritable(message) {
         return Err(ProviderError::new(EDIT_WOULD_LOSE_CONTENT));
     }
-    let own = own_range(original, message_type);
+    let own = own_range(message);
     Ok(format!(
         "{}{}{}",
         &original[..own.start],
