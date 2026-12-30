@@ -1,7 +1,10 @@
-//! Joining a Teams Org meeting from a **Conversation** passes no chat message id.
+//! Joining a Teams Org meeting: by its link, and from a **Conversation** without a chat message id.
 
-use xbabel_core::CallTarget;
-use xbabel_teams::org_call::to_calling_spec;
+use std::cell::RefCell;
+use std::rc::Rc;
+
+use xbabel_core::{AccountId, CallProvider, CallState, CallTarget};
+use xbabel_teams::org_call::{FakeOrgCallTransport, TeamsOrgLibraryCall, to_calling_spec};
 use xbabel_teams::teams_engine::calling::CallSpec;
 
 #[test]
@@ -81,4 +84,18 @@ fn mapping_treats_a_meeting_target_message_id_of_zero_as_empty() {
         }
         other => panic!("expected CallSpec::Meeting, got {other:?}"),
     }
+}
+
+#[test]
+fn joins_scheduled_org_teams_meeting_as_call_via_fake_transport() {
+    let log = Rc::new(RefCell::new(Vec::new()));
+    let transport = FakeOrgCallTransport::recording(Rc::clone(&log));
+    let mut call = TeamsOrgLibraryCall::connected(AccountId("teams-org".into()), transport);
+    let url = "https://teams.microsoft.com/l/meetup-join/org-room";
+
+    call.join_meeting(url)
+        .expect("Org scheduled meeting joins as a Call");
+
+    assert_eq!(call.call_state(), Some(CallState::Connected));
+    assert_eq!(log.borrow().as_slice(), &[format!("join:{url}")]);
 }
