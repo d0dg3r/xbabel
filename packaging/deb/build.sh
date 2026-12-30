@@ -11,14 +11,26 @@ export DEBIAN_FRONTEND=noninteractive
 # --- Build-Abhängigkeiten (dieselben wie im Qualitätsgate) ---
 apt-get update
 apt-get install -y --no-install-recommends \
-  ca-certificates curl git g++ make dpkg-dev \
-  pkg-config cmake clang libclang-dev \
+  ca-certificates curl gnupg git g++ make dpkg-dev \
+  pkg-config cmake \
   libxkbcommon-dev libxkbcommon-x11-dev libwayland-dev libvulkan-dev \
   libx11-dev libx11-xcb-dev libxcb1-dev libxext-dev libxfixes-dev \
   libxdamage-dev libxrandr-dev libxcomposite-dev \
   libdrm-dev libgbm-dev libva-dev \
   libfontconfig-dev libfreetype-dev libssl-dev libasound2-dev \
   libdbus-1-dev libglib2.0-dev libzstd-dev
+
+# --- Clang 21 von apt.llvm.org: das vorgebaute libwebrtc verlangt mindestens 21, Ubuntu 24.04 hat 18 ---
+llvm_key=/etc/apt/keyrings/llvm.asc
+llvm_fingerprint=6084F3CF814B57C1CF12EFD515CF4D18AF4F7421
+mkdir -p /etc/apt/keyrings
+curl --proto '=https' --tlsv1.2 -sSf https://apt.llvm.org/llvm-snapshot.gpg.key -o "$llvm_key"
+[[ "$(gpg --show-keys --with-colons "$llvm_key")" == *"fpr:::::::::$llvm_fingerprint:"* ]] || { echo "Schlüssel von apt.llvm.org ist nicht der erwartete" >&2; exit 1; }
+echo "deb [signed-by=$llvm_key] https://apt.llvm.org/noble/ llvm-toolchain-noble-21 main" \
+  >/etc/apt/sources.list.d/llvm.list
+apt-get update
+apt-get install -y --no-install-recommends clang-21 libclang-21-dev
+export CC=clang-21 CXX=clang++-21 LIBCLANG_PATH=/usr/lib/llvm-21/lib
 
 # --- Rust: die Version der Distribution ist zu alt für Edition 2024 ---
 export CARGO_HOME=/build/cargo RUSTUP_HOME=/build/rustup CARGO_TARGET_DIR=/build/target CARGO_INCREMENTAL=0
