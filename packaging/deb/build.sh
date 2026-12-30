@@ -8,6 +8,10 @@ set -euo pipefail
 : "${VERSION:?}" "${OUT:?}"
 export DEBIAN_FRONTEND=noninteractive
 
+# Kurze Netz- und DNS-Aussetzer des Runners sollen das Nightly nicht kippen.
+fetch() { curl --proto '=https' --tlsv1.2 -sSf --retry 8 --retry-all-errors --retry-delay 10 "$@"; }
+echo 'Acquire::Retries "8";' >/etc/apt/apt.conf.d/80-retries
+
 # --- Build-Abhängigkeiten (dieselben wie im Qualitätsgate) ---
 apt-get update
 apt-get install -y --no-install-recommends \
@@ -24,7 +28,7 @@ apt-get install -y --no-install-recommends \
 llvm_key=/etc/apt/keyrings/llvm.asc
 llvm_fingerprint=6084F3CF814B57C1CF12EFD515CF4D18AF4F7421
 mkdir -p /etc/apt/keyrings
-curl --proto '=https' --tlsv1.2 -sSf https://apt.llvm.org/llvm-snapshot.gpg.key -o "$llvm_key"
+fetch https://apt.llvm.org/llvm-snapshot.gpg.key -o "$llvm_key"
 [[ "$(gpg --show-keys --with-colons "$llvm_key")" == *"fpr:::::::::$llvm_fingerprint:"* ]] || { echo "Schlüssel von apt.llvm.org ist nicht der erwartete" >&2; exit 1; }
 echo "deb [signed-by=$llvm_key] https://apt.llvm.org/noble/ llvm-toolchain-noble-21 main" \
   >/etc/apt/sources.list.d/llvm.list
@@ -34,7 +38,7 @@ export CC=clang-21 CXX=clang++-21 LIBCLANG_PATH=/usr/lib/llvm-21/lib
 
 # --- Rust: die Version der Distribution ist zu alt für Edition 2024 ---
 export CARGO_HOME=/build/cargo RUSTUP_HOME=/build/rustup CARGO_TARGET_DIR=/build/target CARGO_INCREMENTAL=0
-curl --proto '=https' --tlsv1.2 -sSf https://sh.rustup.rs | sh -s -- -y --profile minimal --no-modify-path
+fetch https://sh.rustup.rs | sh -s -- -y --profile minimal --no-modify-path
 export PATH="$CARGO_HOME/bin:$PATH"
 export RUSTFLAGS="--remap-path-prefix=/build=/build --remap-path-prefix=$PWD=/build/xbabel"
 cargo build --release --locked -p xbabel-app
