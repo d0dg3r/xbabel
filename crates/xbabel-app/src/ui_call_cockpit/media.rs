@@ -365,6 +365,9 @@ impl XbabelHubView {
         if let Some(lobby_bar) = self.render_call_lobby_bar(paints, cx) {
             stage = stage.child(lobby_bar);
         }
+        if let Some(question_bar) = self.render_call_share_question_bar(paints, cx) {
+            stage = stage.child(question_bar);
+        }
 
         let avatar_bg = surface_rgba(surface::ObsidianElevation::Elevated.color());
         let avatar_border = surface_rgba(calls_surface.border_default);

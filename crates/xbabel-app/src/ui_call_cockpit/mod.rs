@@ -7,6 +7,7 @@ mod lobby_bar;
 mod lobby_wait;
 mod media;
 mod share_frame;
+mod share_question_bar;
 mod tile_marks;
 mod widgets;
 

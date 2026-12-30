@@ -162,4 +162,34 @@ impl HubController {
             InterfaceLanguage::English => "Close",
         }
     }
+
+    /// Who presents, and what starting a share now does. `None` when the name is not known.
+    pub(crate) fn call_share_question_detail(&self, name: Option<&str>) -> String {
+        match self.interface_language {
+            InterfaceLanguage::German => format!(
+                "{} präsentiert gerade. Wenn du jetzt teilst, endet diese Präsentation.",
+                name.unwrap_or("Jemand")
+            ),
+            InterfaceLanguage::English => format!(
+                "{} is presenting. If you share now, that presentation ends.",
+                name.unwrap_or("Somebody")
+            ),
+        }
+    }
+
+    /// Start the share that ends the presentation of another **Participant**.
+    pub(crate) fn call_share_question_confirm_label(&self) -> &'static str {
+        match self.interface_language {
+            InterfaceLanguage::German => "Stattdessen präsentieren",
+            InterfaceLanguage::English => "Present instead",
+        }
+    }
+
+    /// Leave the presentation of the other **Participant** alone.
+    pub(crate) fn call_share_question_cancel_label(&self) -> &'static str {
+        match self.interface_language {
+            InterfaceLanguage::German => "Abbrechen",
+            InterfaceLanguage::English => "Cancel",
+        }
+    }
 }
