@@ -24,7 +24,6 @@ Faster joining, the right room for «Meet now», the right people.
 - `26c62ec7` fix: main builds again after the banner of channel meetings
 - `542bce5c` feat(calls): see who is in a group call before you join (#1982)
 - `b6a97dad` fix(calls): say why you were not let into a meeting, show the only other picture whole, readable hand and initials
-- `c360d20b` fix: answers to open review comments on merged pull requests
 
 ## Acceptance criteria
 
