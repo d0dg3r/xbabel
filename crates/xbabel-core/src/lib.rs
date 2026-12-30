@@ -10,6 +10,7 @@ pub mod chat_action;
 pub mod contracts;
 pub mod diagnostics;
 pub mod domain;
+pub mod flatpak;
 pub mod meeting_link;
 pub mod news;
 pub mod person_mail;

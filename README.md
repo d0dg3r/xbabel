@@ -104,7 +104,7 @@ xbabel is an unofficial project. It is not affiliated with, endorsed by or suppo
 
 ## Install
 
-Linux today, macOS follows. xbabel is developed on Arch Linux. Other distributions build from source.
+Linux today, macOS follows. xbabel is developed on Arch Linux. Releases have an Arch package; for other distributions there are nightly builds.
 
 ### Arch Linux package
 
@@ -119,6 +119,20 @@ sudo pacman -U xbabel-0.1.0-1-x86_64.pkg.tar.zst
 Replace `0.1.0` with the release you want. Downloading the two files from the Releases page in a browser works the same way. Start the **Hub** with `xbabel` or from your application menu.
 
 For the **MeetingStage** and the Teams **Session**s, a Chromium-based browser must be installed: Chromium, Google Chrome, Brave, Microsoft Edge or Vivaldi (looked for in that order under `/usr/bin`).
+
+### Nightly builds
+
+Every night GitHub builds `main` for x86_64 if something changed. The files are on the [nightly pre-release](https://github.com/d0dg3r/xbabel/releases/tag/nightly), with a `SHA256SUMS` file. A nightly build may be broken.
+
+| System | Install |
+| --- | --- |
+| Arch Linux | `sudo pacman -U ./xbabel-*.pkg.tar.zst` |
+| Ubuntu 24.04 or newer, Debian 13 | `sudo apt install ./xbabel_*.deb` |
+| Fedora 43 or newer | `sudo dnf install ./xbabel-*.rpm` |
+| openSUSE Tumbleweed | `sudo zypper install --allow-unsigned-rpm ./xbabel-*.rpm` |
+| Any distribution with Flatpak | `flatpak install --user ./xbabel-*.flatpak` |
+
+The Flatpak starts the Chromium-based browser of your computer outside its sandbox, so the sandbox does not protect you from xbabel itself. The browser must be a normal package, not a Flatpak. Start at login does not work from the Flatpak yet.
 
 ### Build from source
 

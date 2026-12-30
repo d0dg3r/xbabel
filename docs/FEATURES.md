@@ -12,7 +12,7 @@
 | **Spezifikationen (`docs/specs/*/spec.md`)** | **72 / 85 fertig (`done`)**; offen: calendar-grid, readme-screenshots (je nur Owner-Schritte, `ready-for-human`), call-end-and-signaling, call-frame-budget, hub-upstream-ui-ports, readable-message-stream, slack-message-actions, network-off-the-chat-mutations (1 Ticket offen: Owner-Abnahme), settings-provider-forms (Owner-Abnahme), slack-readable-inbox, teams-edit-keeps-content, teams-org-call-surfaces | [docs/specs/README.md](specs/README.md) |
 | **Umsetzungs-Tickets (`docs/specs/*/issues/*.md`)** | **526 / 553 abgeschlossen (`done`)** | Alle Ticket-Dateien unter `docs/specs/` |
 | **Aktive Feature-Branches / Worktrees** | **1 offen:** `feat/public-launch` (bis zum Cutover-Freeze nach `main`) | `git branch --list 'feat/*'`, `git worktree list` |
-| **Architekturentscheidungen (ADRs)** | **42 ADRs** (`0002`–`0041`, inkl. Doppelnummern `0019`/`0021`/`0029`; `0001` und `0007` ersetzt) | [docs/adr/](adr/) |
+| **Architekturentscheidungen (ADRs)** | **43 ADRs** (`0002`–`0042`, inkl. Doppelnummern `0019`/`0021`/`0029`; `0001` und `0007` ersetzt) | [docs/adr/](adr/) |
 | **Workspace-Crates** | **13 Crates** (`xbabel-app` bindet alle 12 Bibliotheks-Crates ein) + **3 In-Tree Teams-Engine-Crates** | [Cargo.toml](../Cargo.toml) |
 
 **Pflege-Hinweis:** Diese Datei fasst den verifizierten Ist-Stand aus Specs, Tickets, ADRs und Code zusammen und wird beim Abschluss jeder Spec verbindlich aktualisiert (siehe [issue-tracker.md](agents/issue-tracker.md)). `scripts/check-agent-guardrails.sh` prüft automatisch, dass kein Spec-Slug aus [docs/specs/README.md](specs/README.md) hier fehlt. Neue Ideen können direkt ganz unten in der **Wunschliste / Neue Ideen (Backlog)** ergänzt werden.

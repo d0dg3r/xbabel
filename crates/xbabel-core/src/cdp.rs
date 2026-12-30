@@ -54,6 +54,12 @@ pub fn first_present_binary(
 
 /// Detects an installed Chromium-family binary suitable for isolated `--app` windows.
 pub fn detect_chromium_binary() -> Option<&'static str> {
+    if crate::flatpak::is_sandboxed() {
+        let host = std::path::Path::new(crate::flatpak::HOST_ROOT);
+        return first_present_binary(CHROMIUM_BINARIES, |path| {
+            crate::flatpak::host_has(host, path)
+        });
+    }
     first_present_binary(CHROMIUM_BINARIES, std::path::Path::is_file)
 }
 
