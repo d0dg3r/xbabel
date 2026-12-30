@@ -26,8 +26,8 @@ Five commits that landed after `fd078172` and repair faults our users can meet. 
 
 ## Notes
 
-- The engine reports who presents a deck or a whiteboard. The **Hub** does not show it yet: ticket 10.
-- The **Hub** still refuses to edit a forward, by its own check. That falls with the first criterion of ticket 10.
+- The engine reports who presents a deck or a whiteboard. The **Hub** asks before a share ends it since ticket 10.
+- The **Hub** still refuses to edit a forward, by its own check. That is in ticket 19.
 - The **Hub** offers no camera background yet, so `acf7cc32` has no visible effect.
 - `UPSTREAM_CURSOR` does not move here. The next wave finds these five in the ledger.
 - Not checked live: ticket 16.

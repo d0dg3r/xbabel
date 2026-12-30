@@ -18,6 +18,12 @@ pub(crate) struct PendingShare {
     start: ShareStart,
 }
 
+/// What a share started now would end: a screen, or `content`.
+struct Replaced<'a> {
+    presenter: Option<&'a str>,
+    content: Option<&'a xbabel_core::PresentedContent>,
+}
+
 /// The question over the media stage while a share would end the presentation of another
 /// **Participant**.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -66,11 +72,21 @@ impl HubController {
 
     /// Whoever a share started now would replace. `None` while we present ourselves: then only
     /// the source changes.
-    fn presenter_to_replace(&self) -> Option<&str> {
+    fn presenter_to_replace(&self) -> Option<Replaced<'_>> {
         if self.call.active_call_local_share.is_some() {
             return None;
         }
-        self.call.active_call_remote_share.as_deref()
+        if let Some(presenter) = self.call.active_call_remote_share.as_deref() {
+            return Some(Replaced {
+                presenter: Some(presenter),
+                content: None,
+            });
+        }
+        let (presented_in, content) = self.call_presented_content.as_ref()?;
+        (self.active_call_account() == Some(presented_in)).then_some(Replaced {
+            presenter: content.presenter.as_deref(),
+            content: Some(content),
+        })
     }
 
     fn start_share_now(
@@ -102,13 +118,34 @@ impl HubController {
         self.call.active_call_remote_share = presenter;
     }
 
+    /// Keep the whiteboard or file somebody presents in `account_id`'s **Call**.
+    pub(crate) fn note_presented_content(
+        &mut self,
+        account_id: AccountId,
+        content: Option<xbabel_core::PresentedContent>,
+    ) {
+        let presented = content.map(|content| (account_id, content));
+        if self.call_presented_content != presented {
+            // The question was about something else.
+            self.call_share_question = None;
+        }
+        self.call_presented_content = presented;
+    }
+
+    /// Forget what was presented in a **Call** that ended.
+    pub(crate) fn forget_presented_content(&mut self, account_id: &AccountId) {
+        self.call_presented_content
+            .take_if(|(presented_in, _)| presented_in == account_id);
+    }
+
     /// The open question, while the share it is about would still replace somebody.
     pub fn call_share_question_view(&self) -> Option<CallShareQuestionViewModel> {
         let pending = self.call_share_question.as_ref()?;
         if self.active_call_account() != Some(&pending.account_id) {
             return None;
         }
-        let presenter = self.presenter_to_replace()?;
+        let replaced = self.presenter_to_replace()?;
+        let presenter = replaced.presenter.unwrap_or_default();
         let name = self
             .call_stage_view_model()
             .and_then(|stage| {
@@ -120,7 +157,7 @@ impl HubController {
             .map(|tile| tile.display_name)
             .filter(|name| !name.is_empty() && name != presenter);
         Some(CallShareQuestionViewModel {
-            detail: self.call_share_question_detail(name.as_deref()),
+            detail: self.call_share_question_detail(name.as_deref(), replaced.content),
             confirm_label: self.call_share_question_confirm_label(),
             cancel_label: self.call_share_question_cancel_label(),
         })

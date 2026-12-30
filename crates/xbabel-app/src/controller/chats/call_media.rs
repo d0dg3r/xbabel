@@ -12,6 +12,9 @@ impl HubController {
             return Err(err);
         }
         self.call.call_muted = muted;
+        if !muted {
+            self.forget_call_mute_notice();
+        }
         Ok(())
     }
 
@@ -632,6 +635,9 @@ impl HubController {
                         .take_if(|(marked, _)| marked == &account_id);
                     self.forget_call_lobby(&account_id);
                     self.forget_call_hold(&account_id);
+                    self.forget_call_volume(&account_id);
+                    self.forget_call_notice(&account_id);
+                    self.forget_presented_content(&account_id);
                     self.forget_recording_consent(&account_id);
                     self.forget_recording_running(&account_id);
                     self.forget_call_reactions(&account_id);
@@ -649,6 +655,9 @@ impl HubController {
             },
             xbabel_core::CallEvent::Muted(muted) => {
                 self.call.call_muted = muted;
+                if !muted {
+                    self.forget_call_mute_notice();
+                }
             }
             xbabel_core::CallEvent::MicSettings(settings) => {
                 self.call_mic_settings = settings;
@@ -786,6 +795,9 @@ impl HubController {
                 self.note_recording_consent_required(account_id, required)
             }
             xbabel_core::CallEvent::RecordingRunning(running) => {
+                if !running {
+                    self.forget_recording_started();
+                }
                 self.note_recording_running(account_id, running)
             }
             xbabel_core::CallEvent::AudioSample(sample) => {
@@ -795,6 +807,15 @@ impl HubController {
                 self.note_call_hold_notice(&notice);
                 self.note_call_lobby_notice(&notice);
                 self.note_recording_consent_notice(&notice);
+                self.note_call_mute_notice(account_id, &notice);
+            }
+            xbabel_core::CallEvent::CaptureStarted {
+                recording,
+                transcription,
+                by,
+            } => self.note_capture_started(account_id, recording, transcription, by),
+            xbabel_core::CallEvent::PresentedContent(content) => {
+                self.note_presented_content(account_id, content)
             }
             xbabel_core::CallEvent::Renegotiating { .. } => {}
         }

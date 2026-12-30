@@ -30,6 +30,9 @@ pub trait OrgCallTransport {
     fn select_output(&mut self, _choice: &DeviceChoice) -> Result<(), ProviderError> {
         Err(ProviderError::unsupported("select_output"))
     }
+    fn set_speaker_volume(&mut self, _percent: u8) -> Result<(), ProviderError> {
+        Err(ProviderError::unsupported("set_speaker_volume"))
+    }
     fn refresh_devices(&mut self) -> Result<DeviceLists, ProviderError> {
         Err(ProviderError::unsupported("refresh_devices"))
     }
@@ -214,6 +217,7 @@ pub fn map_call_health(health: &calling::CallHealth) -> CallHealth {
         jitter_ms: health.sample.jitter_ms.max(0.0).round() as u32,
         cpu_limited: health.cpu_limited,
         limitation: map_health_limitation(health.sample.limitation),
+        own_video: engine_event::own_video(&health.sample),
     }
 }
 
@@ -787,6 +791,7 @@ impl CallProvider for TeamsOrgLiveCallProvider {
             CallCommand::SetMicSettings(_)
             | CallCommand::SelectInput(_)
             | CallCommand::SelectOutput(_)
+            | CallCommand::SetSpeakerVolume(_)
             | CallCommand::RefreshDevices
             | CallCommand::ListCameras
             | CallCommand::SelectCamera(_)
@@ -1063,6 +1068,7 @@ impl<T: OrgCallTransport> CallProvider for TeamsOrgLibraryCall<T> {
                 });
                 Ok(())
             }
+            CallCommand::SetSpeakerVolume(percent) => self.transport.set_speaker_volume(percent),
             CallCommand::RefreshDevices => {
                 let mut devices = self.transport.refresh_devices()?;
                 if devices.inputs.is_empty() && devices.outputs.is_empty() {

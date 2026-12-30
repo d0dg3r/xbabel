@@ -175,3 +175,72 @@ fn the_cockpit_draws_the_question_and_answers_it_through_the_hub() {
     let cockpit = include_str!("../ui_call_cockpit/media.rs");
     assert!(cockpit.contains("render_call_share_question_bar("));
 }
+
+fn presented(title: &str, whiteboard: bool, presenter: Option<&str>) -> CallEvent {
+    CallEvent::PresentedContent(Some(xbabel_core::PresentedContent {
+        presenter: presenter.map(str::to_owned),
+        title: title.into(),
+        whiteboard,
+    }))
+}
+
+#[test]
+fn a_share_asks_before_it_ends_a_whiteboard_or_a_presented_file() {
+    let (mut hub, org, log) = hub_in_org_call();
+    ada_presents(&mut hub, &org);
+    hub.apply_call_event(org.clone(), CallEvent::ScreenShare(None));
+    for (event, german, english) in [
+        (
+            presented("Board", true, Some(ADA)),
+            "Ada Lovelace zeigt gerade ein Whiteboard. Wenn du jetzt teilst, endet das.",
+            "Ada Lovelace is showing a whiteboard. If you share now, that ends.",
+        ),
+        (
+            presented("plan.pptx", false, None),
+            "Jemand zeigt gerade «plan.pptx». Wenn du jetzt teilst, endet das.",
+            "Somebody is showing “plan.pptx”. If you share now, that ends.",
+        ),
+    ] {
+        hub.apply_call_event(org.clone(), event);
+        hub.start_screen_share_source(&org, terminal()).unwrap();
+
+        assert!(share_starts(&log).is_empty());
+        for (language, line) in [
+            (InterfaceLanguage::English, english),
+            (InterfaceLanguage::German, german),
+        ] {
+            hub.interface_language = language;
+            let question = hub.call_share_question_view().expect("the question");
+            assert_eq!(question.detail, line);
+        }
+    }
+
+    hub.confirm_call_share_question().unwrap();
+    assert_eq!(share_starts(&log), ["start_share:42:Terminal"]);
+}
+
+#[test]
+fn a_question_about_a_whiteboard_goes_when_the_whiteboard_does() {
+    let (mut hub, org, log) = hub_in_org_call();
+    hub.apply_call_event(org.clone(), presented("Board", true, Some(ADA)));
+    hub.start_screen_share_source(&org, terminal()).unwrap();
+    assert!(hub.call_share_question_view().is_some());
+
+    hub.apply_call_event(org.clone(), CallEvent::PresentedContent(None));
+    assert_eq!(hub.call_share_question_view(), None);
+
+    hub.start_screen_share_source(&org, terminal()).unwrap();
+    assert_eq!(share_starts(&log), ["start_share:42:Terminal"]);
+}
+
+#[test]
+fn a_whiteboard_of_the_call_before_asks_nothing() {
+    let (mut hub, org, log) = hub_in_org_call();
+    hub.apply_call_event(org.clone(), presented("Board", true, Some(ADA)));
+    hub.hangup_call(&org).expect("hangup");
+    hub.place_call("19:ada_me@unq.gbl.spaces").expect("call");
+
+    hub.start_screen_share_source(&org, terminal()).unwrap();
+
+    assert_eq!(share_starts(&log), ["start_share:42:Terminal"]);
+}

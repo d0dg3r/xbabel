@@ -6,6 +6,7 @@ pub(crate) mod jitsi_wait;
 mod lobby_bar;
 mod lobby_wait;
 mod media;
+mod notice_bar;
 mod share_frame;
 mod share_question_bar;
 mod tile_marks;

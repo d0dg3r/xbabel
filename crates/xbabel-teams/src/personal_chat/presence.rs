@@ -2,7 +2,8 @@
 //!
 //! One `getpresence` POST carries the **Participant** MRIs plus the own MRI. The answer fills a
 //! book that the Personal Chat provider (rows, header) and the Personal Presence provider
-//! (own **Account**) share. SkypeToken and cookies stay in the page (page fetch).
+//! (own **Account**) share. A **Presence** choice goes to `forceavailability` of the same
+//! service. SkypeToken and cookies stay in the page (page fetch).
 
 use std::collections::HashMap;
 use std::sync::atomic::{AtomicBool, Ordering};
@@ -10,11 +11,13 @@ use std::sync::{Arc, Mutex};
 
 use chatsvc::messages::MessageTransport;
 use chatsvc::personal::{PRESENCE_GET, PersonalOperation, PersonalProtocol};
+use chatsvc::presence::{ForcedAvailability, ForcedKind};
 use serde_json::{Value, json};
 use session::{Method, Request};
 use xbabel_core::{AccountId, PresenceProvider, PresenceStatus, ProviderError};
 
 use super::PersonalLivePageFetchTransport;
+use crate::org_presence::{PendingChoice, PresenceRequest, within_timeout};
 
 /// Post one `getpresence` for `mris` and map each answered entry to a **Presence**.
 /// `None` is a person Teams knows no **Presence** for (`participant_presence_reading`).
@@ -53,6 +56,19 @@ pub(super) async fn fetch_personal_presence<T: MessageTransport>(
         .flatten()
         .filter_map(presence_entry)
         .collect())
+}
+
+/// Force the own **Presence**; Teams Personal takes the same body as an Org **Account**.
+pub(super) async fn force_presence<T: MessageTransport>(
+    transport: T,
+    kind: ForcedKind,
+) -> Result<(), ProviderError> {
+    let forced = ForcedAvailability {
+        kind,
+        expires_at: None,
+    };
+    let service = chatsvc::personal::presence_service_with(transport, None);
+    within_timeout(service.set_availability(Some(&forced))).await
 }
 
 fn presence_entry(entry: &Value) -> Option<(String, Option<PresenceStatus>)> {
@@ -180,6 +196,15 @@ impl PersonalPresenceBook {
             .flatten()
     }
 
+    /// Teams took this choice, so it is the own **Presence** until the next answer.
+    fn set_own(&self, choice: PresenceStatus) {
+        let Some(own) = self.own_mri.lock().expect("Personal-Presence").clone() else {
+            return;
+        };
+        let mut known = self.known.lock().expect("Personal-Presence");
+        known.insert(own, Some(choice));
+    }
+
     /// The own **Presence**. Unlike another person, an unknown own reading is Offline.
     fn own(&self) -> Option<PresenceStatus> {
         let own = self.own_mri.lock().expect("Personal-Presence").clone()?;
@@ -191,12 +216,19 @@ impl PersonalPresenceBook {
 }
 
 /// Personal **Account** and **Participant** **Presence** read from the shared book.
-#[derive(Debug, Clone)]
 pub struct TeamsPersonalLibraryPresence {
     account_id: AccountId,
     account_presence: Option<PresenceStatus>,
     book: Arc<PersonalPresenceBook>,
+    live: Option<LivePage>,
+    pending_choice: Option<PendingChoice>,
 }
+
+/// The page of the **Account** a **Presence** choice goes through.
+type LivePage = (
+    tokio::runtime::Handle,
+    Arc<dyn PersonalLivePageFetchTransport>,
+);
 
 impl TeamsPersonalLibraryPresence {
     pub fn new(account_id: AccountId) -> Self {
@@ -204,6 +236,8 @@ impl TeamsPersonalLibraryPresence {
             account_id,
             account_presence: None,
             book: Arc::default(),
+            live: None,
+            pending_choice: None,
         }
     }
 
@@ -215,11 +249,15 @@ impl TeamsPersonalLibraryPresence {
         }
     }
 
-    pub(super) fn sharing(account_id: AccountId, book: Arc<PersonalPresenceBook>) -> Self {
+    pub(super) fn sharing(
+        account_id: AccountId,
+        book: Arc<PersonalPresenceBook>,
+        live: Option<LivePage>,
+    ) -> Self {
         Self {
-            account_id,
-            account_presence: None,
             book,
+            live,
+            ..Self::new(account_id)
         }
     }
 }
@@ -242,5 +280,24 @@ impl PresenceProvider for TeamsPersonalLibraryPresence {
         self.book
             .participant(participant_id)
             .ok_or_else(|| ProviderError::new("keine Participant-Presence gecacht"))
+    }
+
+    fn accepts_presence_choice(&self) -> bool {
+        self.live.is_some()
+    }
+
+    fn begin_presence_choice(&mut self, choice: PresenceStatus, sequence: u64) {
+        let publish = self.live.clone().map(|(runtime, transport)| {
+            move |kind| PresenceRequest::begin(move || transport.force_presence(&runtime, kind))
+        });
+        self.pending_choice = Some(PendingChoice::begin(choice, sequence, publish));
+    }
+
+    fn take_presence_choice(&mut self) -> Option<(u64, Result<(), ProviderError>)> {
+        let (sequence, choice, answer) = PendingChoice::take(&mut self.pending_choice)?;
+        if answer.is_ok() {
+            self.book.set_own(choice);
+        }
+        Some((sequence, answer))
     }
 }

@@ -268,10 +268,16 @@ pub struct HubController {
     /// Admit failure line for the **Lobby** bar, shown until the next admit try.
     call_lobby_failure: Option<&'static str>,
     call_share_question: Option<call_share_question::PendingShare>,
+    /// The whiteboard or file presented in the live **Call**, from the **Account** that reported it.
+    call_presented_content: Option<(AccountId, xbabel_core::PresentedContent)>,
     /// **Hold** state of the live Teams Org 1:1 **Call**, from the **Account** that reported it.
     call_hold: Option<(AccountId, xbabel_core::CallHoldState)>,
     /// Hold or resume failure line for the cockpit, shown until the next **Hold** try.
     call_hold_failure: Option<&'static str>,
+    /// Mute or recording notice of the live **Call**, from the **Account** that reported it.
+    call_notice: Option<(AccountId, call_notice::CallNotice)>,
+    /// Volume of the live Teams Org **Call**, once the user changed it.
+    call_volume: Option<call_volume::CallVolume>,
     /// The live Teams Org meeting **Call** that requires **RecordingConsent**.
     call_recording_consent: Option<AccountId>,
     /// Consent failure or «consent first» line for the **RecordingConsent** strip.
@@ -564,12 +570,14 @@ mod call_end;
 mod call_history;
 mod call_hold;
 mod call_lobby;
+mod call_notice;
 mod call_reactions;
 mod call_recording_consent;
 mod call_report;
 mod call_share_question;
 mod call_sounds;
 mod call_transcript;
+mod call_volume;
 mod catalog;
 mod catalog_calendar;
 mod chats;
@@ -658,6 +666,7 @@ pub use call_sounds::{CALL_SOUND_RATE, CallSoundPlayback};
 #[cfg(test)]
 pub(crate) use call_transcript::fixture as call_transcript_fixture;
 pub use call_transcript::{CallTranscriptControl, TranscriptConsentView};
+pub use call_volume::CallVolumeView;
 pub use catalog_calendar::{AgendaRow, CalendarRightColumn, EditorForm, EventInspector};
 #[cfg(test)]
 pub use chats::CallSharedScreenStage;
@@ -781,8 +790,11 @@ impl HubController {
             call_lobby_wait: None,
             call_lobby_failure: None,
             call_share_question: None,
+            call_presented_content: None,
             call_hold: None,
             call_hold_failure: None,
+            call_notice: None,
+            call_volume: None,
             call_recording_consent: None,
             call_recording_consent_failure: None,
             call_recording_running: None,

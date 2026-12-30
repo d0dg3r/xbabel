@@ -88,7 +88,7 @@ impl OrgPresencePublisher {
     }
 }
 
-async fn within_timeout<T>(
+pub(crate) async fn within_timeout<T>(
     request: impl std::future::Future<Output = chatsvc::Result<T>>,
 ) -> Result<T, ProviderError> {
     match tokio::time::timeout(PRESENCE_WRITE_TIMEOUT, request).await {
@@ -113,7 +113,7 @@ enum PresenceAnswer<T> {
 }
 
 impl<T: Send + 'static> PresenceRequest<T> {
-    fn begin(work: impl FnOnce() -> Result<T, ProviderError> + Send + 'static) -> Self {
+    pub(crate) fn begin(work: impl FnOnce() -> Result<T, ProviderError> + Send + 'static) -> Self {
         Self {
             answer: Some(PresenceAnswer::Running(std::thread::spawn(work))),
         }
@@ -161,10 +161,42 @@ impl OrgPresencePublisher {
 
 /// A Presence choice whose publish may still wait for Teams.
 #[derive(Debug)]
-struct PendingChoice {
+pub(crate) struct PendingChoice {
     sequence: u64,
     choice: PresenceStatus,
     request: PresenceRequest<()>,
+}
+
+impl PendingChoice {
+    /// Starts `publish` for a choice Teams knows; without a way to publish the answer is a refusal.
+    pub(crate) fn begin(
+        choice: PresenceStatus,
+        sequence: u64,
+        publish: Option<impl FnOnce(ForcedKind) -> PresenceRequest<()>>,
+    ) -> Self {
+        let refused = |what| PresenceRequest::ready(Err(ProviderError::unsupported(what)));
+        let request = match (publish, forced_kind(choice)) {
+            (Some(publish), Some(kind)) => publish(kind),
+            (None, _) => refused("begin_presence_choice"),
+            (Some(_), None) => refused("InCall"),
+        };
+        Self {
+            sequence,
+            choice,
+            request,
+        }
+    }
+
+    /// The answer in `slot`, once Teams gave it: the sequence, the choice, and whether it took.
+    pub(crate) fn take(
+        slot: &mut Option<Self>,
+    ) -> Option<(u64, PresenceStatus, Result<(), ProviderError>)> {
+        let pending = slot.as_mut()?;
+        let answer = pending.request.take()?;
+        let (sequence, choice) = (pending.sequence, pending.choice);
+        *slot = None;
+        Some((sequence, choice, answer))
+    }
 }
 
 fn forced_kind(choice: PresenceStatus) -> Option<ForcedKind> {
@@ -372,25 +404,16 @@ impl PresenceProvider for TeamsOrgLibraryPresence {
     }
 
     fn begin_presence_choice(&mut self, choice: PresenceStatus, sequence: u64) {
-        let request = match (self.publisher.as_ref(), forced_kind(choice)) {
-            (Some(publisher), Some(kind)) => publisher.begin_publish(kind),
-            (None, _) => {
-                PresenceRequest::ready(Err(ProviderError::unsupported("begin_presence_choice")))
-            }
-            (Some(_), None) => PresenceRequest::ready(Err(ProviderError::unsupported("InCall"))),
-        };
-        self.pending_choice = Some(PendingChoice {
-            sequence,
+        let publisher = self.publisher.as_ref();
+        self.pending_choice = Some(PendingChoice::begin(
             choice,
-            request,
-        });
+            sequence,
+            publisher.map(|publisher| |kind| publisher.begin_publish(kind)),
+        ));
     }
 
     fn take_presence_choice(&mut self) -> Option<(u64, Result<(), ProviderError>)> {
-        let pending = self.pending_choice.as_mut()?;
-        let answer = pending.request.take()?;
-        let (sequence, choice) = (pending.sequence, pending.choice);
-        self.pending_choice = None;
+        let (sequence, choice, answer) = PendingChoice::take(&mut self.pending_choice)?;
         if answer.is_ok() {
             self.account_presence = Some(choice);
         }

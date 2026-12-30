@@ -31,6 +31,9 @@ impl HubController {
             .and_then(|provider| provider.hangup());
         self.forget_call_lobby(account_id);
         self.forget_call_hold(account_id);
+        self.forget_call_volume(account_id);
+        self.forget_call_notice(account_id);
+        self.forget_presented_content(account_id);
         self.forget_recording_consent(account_id);
         self.forget_recording_running(account_id);
         self.end_call(account_id);

@@ -213,6 +213,16 @@ impl OrgCallTransport for FakeOrgCallTransport {
         Ok(())
     }
 
+    fn set_speaker_volume(&mut self, percent: u8) -> Result<(), ProviderError> {
+        if let Some(message) = &self.fail_with {
+            return Err(ProviderError::new(message.clone()));
+        }
+        self.log
+            .borrow_mut()
+            .push(format!("speaker-volume:{percent}"));
+        Ok(())
+    }
+
     fn hold(&mut self, on: bool) -> Result<(), ProviderError> {
         if let Some(message) = &self.fail_with {
             return Err(ProviderError::new(message.clone()));

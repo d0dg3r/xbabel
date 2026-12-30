@@ -1,6 +1,7 @@
 //! Visible copy of the **Call** cockpit's companion widgets.
 
 use super::*;
+use crate::controller::call_notice::Capture;
 
 impl HubController {
     /// The name of the calendar companion widget, on its pill and in its panel title.
@@ -8,6 +9,86 @@ impl HubController {
         match self.interface_language {
             InterfaceLanguage::German => "Kalender",
             InterfaceLanguage::English => "Calendar",
+        }
+    }
+
+    /// The user talks while the microphone is muted.
+    pub(crate) fn call_speaking_while_muted_line(&self) -> &'static str {
+        match self.interface_language {
+            InterfaceLanguage::German => "Du sprichst, aber dein Mikrofon ist stumm",
+            InterfaceLanguage::English => "You are speaking, but your microphone is muted",
+        }
+    }
+
+    /// Someone else muted the user. The service does not say who.
+    pub(crate) fn call_muted_by_someone_line(&self) -> &'static str {
+        match self.interface_language {
+            InterfaceLanguage::German => "Jemand hat dich stummgeschaltet",
+            InterfaceLanguage::English => "Someone muted you",
+        }
+    }
+
+    /// Who started the recording or transcription; without a name only that it started.
+    pub(crate) fn call_capture_started_line(&self, capture: Capture, name: Option<&str>) -> String {
+        let german = self.interface_language == InterfaceLanguage::German;
+        let what = match (capture, german) {
+            (Capture::Recording, true) => "Aufzeichnung",
+            (Capture::Transcription, true) => "Transkription",
+            (Capture::Both, true) => "Aufzeichnung und Transkription",
+            (Capture::Recording, false) => "recording",
+            (Capture::Transcription, false) => "transcription",
+            (Capture::Both, false) => "recording and transcription",
+        };
+        let both = capture == Capture::Both;
+        match (name, german) {
+            (Some(name), true) if both => format!("{name} hat {what} gestartet"),
+            (Some(name), true) => format!("{name} hat die {what} gestartet"),
+            (Some(name), false) => format!("{name} started the {what}"),
+            (None, true) if both => format!("{what} wurden gestartet"),
+            (None, true) => format!("Die {what} wurde gestartet"),
+            (None, false) if both => format!("The {what} were started"),
+            (None, false) => format!("The {what} was started"),
+        }
+    }
+
+    /// The button that closes the notice bar.
+    pub(crate) fn call_notice_dismiss_label(&self) -> &'static str {
+        match self.interface_language {
+            InterfaceLanguage::German => "Schliessen",
+            InterfaceLanguage::English => "Close",
+        }
+    }
+
+    /// Size, frame rate and bit rate of the video this computer sends, behind the other values.
+    pub(crate) fn call_own_video_suffix(&self, health: &xbabel_core::CallHealth) -> String {
+        let Some(video) = health.own_video else {
+            return String::new();
+        };
+        let whose = match self.interface_language {
+            InterfaceLanguage::German => "Dein Video",
+            InterfaceLanguage::English => "Your video",
+        };
+        format!(
+            " · {whose} {}×{}, {} fps, {} kbit/s",
+            video.width, video.height, video.frames_per_second, video.kilobits_per_second
+        )
+    }
+
+    /// Heading of the volume row in the audio menu.
+    pub(crate) fn call_volume_heading(&self) -> &'static str {
+        match self.interface_language {
+            InterfaceLanguage::German => "Lautstärke",
+            InterfaceLanguage::English => "Volume",
+        }
+    }
+
+    /// The button that mutes the speaker of the **Call**, or brings its volume back.
+    pub(crate) fn call_speaker_mute_label(&self, muted: bool) -> &'static str {
+        match (self.interface_language, muted) {
+            (InterfaceLanguage::German, false) => "Lautsprecher aus",
+            (InterfaceLanguage::German, true) => "Lautsprecher an",
+            (InterfaceLanguage::English, false) => "Mute speaker",
+            (InterfaceLanguage::English, true) => "Unmute speaker",
         }
     }
 
@@ -164,16 +245,38 @@ impl HubController {
     }
 
     /// Who presents, and what starting a share now does. `None` when the name is not known.
-    pub(crate) fn call_share_question_detail(&self, name: Option<&str>) -> String {
-        match self.interface_language {
-            InterfaceLanguage::German => format!(
+    pub(crate) fn call_share_question_detail(
+        &self,
+        name: Option<&str>,
+        content: Option<&xbabel_core::PresentedContent>,
+    ) -> String {
+        match (self.interface_language, content) {
+            (InterfaceLanguage::German, None) => format!(
                 "{} präsentiert gerade. Wenn du jetzt teilst, endet diese Präsentation.",
                 name.unwrap_or("Jemand")
             ),
-            InterfaceLanguage::English => format!(
+            (InterfaceLanguage::English, None) => format!(
                 "{} is presenting. If you share now, that presentation ends.",
                 name.unwrap_or("Somebody")
             ),
+            (InterfaceLanguage::German, Some(content)) => {
+                let what = if content.whiteboard {
+                    "ein Whiteboard".to_owned()
+                } else {
+                    format!("«{}»", content.title)
+                };
+                let name = name.unwrap_or("Jemand");
+                format!("{name} zeigt gerade {what}. Wenn du jetzt teilst, endet das.")
+            }
+            (InterfaceLanguage::English, Some(content)) => {
+                let what = if content.whiteboard {
+                    "a whiteboard".to_owned()
+                } else {
+                    format!("“{}”", content.title)
+                };
+                let name = name.unwrap_or("Somebody");
+                format!("{name} is showing {what}. If you share now, that ends.")
+            }
         }
     }
 

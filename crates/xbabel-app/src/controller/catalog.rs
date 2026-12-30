@@ -423,13 +423,14 @@ impl HubController {
             } else {
                 ""
             };
+        let own_video = self.call_own_video_suffix(health);
         match self.interface_language {
             InterfaceLanguage::German => format!(
-                "Qualität: {level_label} · RTT {} ms · Verlust {loss_whole}.{loss_tenths}%{limitation_suffix}",
+                "Qualität: {level_label} · RTT {} ms · Verlust {loss_whole}.{loss_tenths}%{limitation_suffix}{own_video}",
                 health.round_trip_ms
             ),
             InterfaceLanguage::English => format!(
-                "Quality: {level_label} · RTT {} ms · Loss {loss_whole}.{loss_tenths}%{limitation_suffix}",
+                "Quality: {level_label} · RTT {} ms · Loss {loss_whole}.{loss_tenths}%{limitation_suffix}{own_video}",
                 health.round_trip_ms
             ),
         }

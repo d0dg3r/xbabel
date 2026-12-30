@@ -1,6 +1,7 @@
 //! How a Teams Org engine event reaches the **Hub** as a **Call** event.
 
 use super::*;
+use xbabel_core::{OwnVideoHealth, PresentedContent};
 
 /// The **Hub** `CallEvent` of an engine event. A callback-socket status is diagnostics only.
 pub fn hub_call_event(event: calling::EngineEvent) -> Option<CallEvent> {
@@ -124,6 +125,20 @@ pub fn map_remaining_call_update(update: calling::CallUpdate) -> Vec<CallEvent> 
             vec![CallEvent::RecordingConsentRequired(required)]
         }
         calling::CallUpdate::Recording(running) => vec![CallEvent::RecordingRunning(running)],
+        calling::CallUpdate::Whiteboard(share) => {
+            vec![CallEvent::PresentedContent(share.map(|share| {
+                PresentedContent {
+                    presenter: share.presenter,
+                    title: share.subject,
+                    whiteboard: share.whiteboard,
+                }
+            }))]
+        }
+        calling::CallUpdate::CaptureStarted(start) => vec![CallEvent::CaptureStarted {
+            recording: start.recording,
+            transcription: start.transcription,
+            by: start.by,
+        }],
         calling::CallUpdate::Sample(sample) => vec![CallEvent::AudioSample(CallAudioSample {
             codec: sample.audio.in_codec,
             bytes: sample.audio.in_bytes,
@@ -133,4 +148,14 @@ pub fn map_remaining_call_update(update: calling::CallUpdate) -> Vec<CallEvent> 
         })],
         _ => Vec::new(),
     }
+}
+
+/// The video this computer sends. The engine reports a width of 0 while there is none.
+pub(super) fn own_video(sample: &calling::HealthSample) -> Option<OwnVideoHealth> {
+    (sample.video_width > 0).then(|| OwnVideoHealth {
+        width: sample.video_width,
+        height: sample.video_height,
+        frames_per_second: sample.video_fps.max(0.0).round() as u32,
+        kilobits_per_second: sample.video_sent_kbps.max(0.0).round() as u32,
+    })
 }
