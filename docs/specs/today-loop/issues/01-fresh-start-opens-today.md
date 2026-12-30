@@ -6,7 +6,7 @@
 
 **Touches:** `crates/xbabel-app/src/controller/mod.rs`, `crates/xbabel-app/src/controller/startup.rs`, `crates/xbabel-app/src/controller/chats/hub_tray.rs`, `crates/xbabel-app/src/ui_settings/pages.rs`
 
-**Status:** ready-for-agent
+**Status:** claimed
 
 - [ ] **Hub**: a fresh start sets the section to **Today**.
 - [ ] **Hub**: a stored launch section of Groups, Chats, Channels, Calendar, **Personen**, Calls, Drafts, or Settings is ignored on that fresh start; the section is **Today**.
