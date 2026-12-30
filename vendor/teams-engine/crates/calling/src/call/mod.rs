@@ -61,7 +61,9 @@ use crate::background::{BackgroundChoice, BackgroundPicture};
 use crate::breakout::{self, RoomWatcher};
 use crate::callee_gate::{CalleeGate, EchoWatch, roster_has_callee};
 use crate::camera::{CameraDevice, list_cameras};
-use crate::candidates::{SdpKind, is_udp_relay, negotiated_setup, with_candidates};
+use crate::candidates::{
+    SdpKind, default_route_addresses, is_udp_relay, negotiated_setup, with_candidates,
+};
 use crate::captions::{
     BotAction, CAPTIONS_DATA_ID, CaptionEntry, CaptionFlow, CaptionState, CaptionStep,
     parse_caption_message,
