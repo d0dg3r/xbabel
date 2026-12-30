@@ -1,6 +1,6 @@
 # 01: Small fixes for sign-in and calls
 
-**Status:** ready-for-agent
+**Status:** done
 
 **Touches:** vendor/teams-engine/crates/session, vendor/teams-engine/crates/calling, vendor/teams-engine/crates/chatsvc
 
@@ -22,6 +22,6 @@ Short fixes with a clear gain and no new surface. `b27b664a` comes first: in a l
 
 ## Acceptance criteria
 
-- [ ] Every commit above is taken, adapted or skipped with a reason in the ledger
-- [ ] Upstream tests that come with a commit are green in the `calling`, `session` and `chatsvc` crates
-- [ ] Existing **Hub** and **Provider** tests stay green in the workspace run; where a commit and our own tests disagree, our tests win and the ledger says so
+- [x] Every commit above is taken, adapted or skipped with a reason in the ledger
+- [x] Upstream tests that come with a commit are green in the `calling`, `session` and `chatsvc` crates
+- [x] Existing **Hub** and **Provider** tests stay green in the workspace run; where a commit and our own tests disagree, our tests win and the ledger says so
