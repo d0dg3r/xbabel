@@ -308,7 +308,7 @@ impl OrgCallEnginePort for calling::CallEngine {
         ring_id: u64,
         mode: calling::AcceptMode,
     ) -> Pin<Box<dyn Future<Output = Option<calling::CallHandle>> + Send + '_>> {
-        Box::pin(async move { calling::CallEngine::accept_ring(self, ring_id, mode).await })
+        Box::pin(async move { calling::CallEngine::accept_ring(self, ring_id, mode, false).await })
     }
 
     fn decline_ring(&self, ring_id: u64) {
