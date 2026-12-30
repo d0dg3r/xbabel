@@ -18,6 +18,8 @@ The engine already has the volume of a **Call** and the notice «speaking while 
 
 ## Acceptance criteria
 
+- [ ] A message with a file or a card can be edited: the engine sends both again, so `holds_unwritable` no longer has to refuse them
+- [ ] The own status of a personal **Account** can be set
 - [ ] `HubController` sets the **Call** volume through the **Provider**; 0 mutes the speaker
 - [ ] A volume control in the **Call Cockpit**: `ui_*.rs` and `main.rs` call that controller method
 - [ ] `HubController` shows «speaking while muted», who muted you, and who started a recording, in both **InterfaceLanguage**s
