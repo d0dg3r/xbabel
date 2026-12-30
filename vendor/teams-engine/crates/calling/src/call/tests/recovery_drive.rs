@@ -338,7 +338,7 @@ async fn run_meeting(outcome: Outcome) {
 }
 
 /// Returns the lock on the microphone tap, which no other test may touch before it is read.
-async fn run_meeting_keeping_the_tap(outcome: Outcome) -> std::sync::MutexGuard<'static, ()> {
+async fn run_meeting_keeping_the_tap(outcome: Outcome) -> std::sync::RwLockWriteGuard<'static, ()> {
     let tap_lock = crate::transcript_tap::lock_microphone_tap_tests();
     let tab = Arc::new(MeetingTab {
         missed_mute: outcome == Outcome::MissedMute,
@@ -2589,7 +2589,7 @@ async fn run_meeting_share_scenario_with_tab(
     + Send,
 ) -> (Vec<CallUpdate>, Vec<Value>) {
     // The drive silences the one tap all tests of this process share.
-    let _tap_lock = crate::transcript_tap::lock_microphone_tap_tests();
+    let _tap_lock = crate::transcript_tap::share_microphone_tap_tests();
     let tab = Arc::new(tab);
     let session = Session::with_transport(
         tab.clone(),

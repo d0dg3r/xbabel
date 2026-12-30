@@ -240,6 +240,8 @@ async fn run_meeting_share_scenario_with_tab(
     ) -> bool
     + Send,
 ) -> (Vec<CallUpdate>, Vec<Value>) {
+    // The drive silences the one tap all tests of this process share.
+    let _tap_lock = crate::transcript_tap::share_microphone_tap_tests();
     let tab = Arc::new(tab);
     let session = Session::with_transport(
         tab.clone(),
