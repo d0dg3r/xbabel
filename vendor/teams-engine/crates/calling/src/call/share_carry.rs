@@ -1,7 +1,6 @@
 use std::time::Duration;
 
 use super::setup::DriveState;
-use super::signaling_loop::report_stopped_share;
 use super::*;
 
 const WAIT: Duration = Duration::from_secs(3);
@@ -168,14 +167,18 @@ pub(super) fn stop_carried_share(
 ) {
     s.share_carry = ShareCarry::Idle;
     if s.local_video.share_live() && !s.local_video.share_sending() {
+        let share_mid = s.local_video.share_mid();
         s.local_video.stop_share();
-        report_stopped_share(
+        if let Some(mid) = share_mid {
+            s.media_description_request.cancel_mid(&mid);
+        }
+        end_share(
             s,
             options,
             live,
             control,
             timeline,
-            SHARE_STOPPED_GROUP_CALL_NOTICE.into(),
+            ShareEnd::Refusal(SHARE_STOPPED_GROUP_CALL_NOTICE.into()),
         );
     }
 }

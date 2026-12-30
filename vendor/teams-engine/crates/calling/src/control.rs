@@ -376,6 +376,16 @@ impl CallControl {
         !self.deferred.is_empty() || !self.seen.is_empty()
     }
 
+    /// Drops a share the call loop queued for itself. What the user asked for since stays.
+    pub(crate) fn forget_deferred_share(&mut self) {
+        self.deferred.retain(|command| {
+            !matches!(
+                command.command,
+                CallCommand::StartShare(_) | CallCommand::StartPortalShare(_)
+            )
+        });
+    }
+
     pub(crate) fn camera_start_waits(&mut self) -> bool {
         self.take_waiting();
         let mut waiting = self.deferred.iter().chain(&self.seen);
@@ -854,5 +864,31 @@ mod tests {
         let binding = crate::camera::CameraBinding::for_capture("preview".into()).unwrap();
         control.bind_preview_camera(binding.clone());
         assert_eq!(control.preview_camera.as_ref(), Some(&binding));
+    }
+
+    #[tokio::test]
+    async fn a_dropped_share_leaves_what_the_user_asks_for_next() {
+        let source = |id| ShareSource {
+            id,
+            kind: crate::screen::ShareKind::Screen,
+            title: String::new(),
+        };
+        let (handle, mut control) = call_channel();
+        control.defer(CallCommand::StartShare(source(1)));
+        control.defer(CallCommand::SetCamera(true));
+        handle
+            .commands
+            .send(CallCommand::StartShare(source(2)))
+            .unwrap();
+        control.forget_deferred_share();
+        assert_eq!(
+            control.recv().await,
+            Some(CallCommand::SetCamera(true)),
+            "only the share goes"
+        );
+        assert_eq!(
+            control.recv().await,
+            Some(CallCommand::StartShare(source(2)))
+        );
     }
 }
