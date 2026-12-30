@@ -19,6 +19,7 @@ mod invite;
 pub(crate) mod media_ticks;
 mod mic_start;
 mod peer_sdp;
+pub mod prejoin;
 mod prepared;
 #[cfg(test)]
 mod recording_tab;

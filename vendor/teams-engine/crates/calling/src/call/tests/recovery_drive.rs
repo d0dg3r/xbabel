@@ -23,6 +23,7 @@ struct GatedMd {
 
 #[derive(Default)]
 pub(super) struct MeetingTab {
+    preview: bool,
     requests: Arc<std::sync::Mutex<Vec<String>>>,
     missed_mute: bool,
     stall_offers: bool,
@@ -67,6 +68,7 @@ impl Transport for MeetingTab {
 
     fn open(&self, _: App, _: bool) -> BoxFuture<'_, session::Result<Option<OpenedTab>>> {
         let requests = self.requests.clone();
+        let preview = self.preview;
         let missed_mute = self.missed_mute;
         let stall_offers = self.stall_offers;
         let fail_hold_offers = self.fail_hold_offers;
@@ -154,6 +156,11 @@ impl Transport for MeetingTab {
                             "meetingDetails":meeting_details,
                             "roster":{"sequenceNumber":1,"participants":{"gone":{"state":"active"}}}
                         })
+                    } else if preview && script.contains(NOTIFY) {
+                        json!({"roster":{"sequenceNumber":3,"participants":{
+                            "a":{"state":"active","details":{"displayName":"Ana"}},
+                            "b":{"state":"active"}, "c":{"state":"active"}
+                        }}})
                     } else if script.contains(NOTIFY) {
                         snapshots += 1;
                         if let Some(roster) = &missed_roster {
@@ -283,6 +290,67 @@ enum Outcome {
     OriginalRecovered,
     ReplacementFailed,
     Timeout,
+}
+
+#[tokio::test]
+async fn prejoin_reconnect_refreshes_attendance_on_the_same_subscription() {
+    let tab = Arc::new(MeetingTab {
+        preview: true,
+        ..Default::default()
+    });
+    let session = Session::with_transport(
+        tab.clone(),
+        SessionConfig {
+            native_http: false,
+            ..Default::default()
+        },
+    )
+    .await
+    .unwrap();
+    let (engine, _events, _stop) = CallEngine::with_endpoint(
+        session.clone(),
+        session,
+        EngineConfig::default(),
+        crate::signaling::SelfIdentity {
+            object_id: "local".into(),
+            display_name: "Demo".into(),
+        },
+        endpoint("before"),
+        Liveness::default(),
+        None,
+        crate::signaling::EPCONV_URL,
+    );
+    let target = MeetingTarget {
+        thread_id: "demo".into(),
+        message_id: None,
+        tenant_id: "tenant".into(),
+        organizer_id: "organizer".into(),
+        meeting_data: None,
+    };
+    let (updates, mut attendance) = tokio::sync::watch::channel(Arc::default());
+    let follow = engine.watch_prejoin(&target, None, updates, |_| {});
+    let check = async {
+        attendance.changed().await.unwrap();
+        assert_eq!(attendance.borrow().count, 1);
+        engine.inner.announce_endpoint(endpoint("after"));
+        attendance.changed().await.unwrap();
+        assert_eq!(attendance.borrow().count, 3);
+        assert_eq!(attendance.borrow().people[0].name, "Ana");
+        drop(attendance);
+    };
+    tokio::time::timeout(Duration::from_secs(5), async {
+        tokio::join!(follow, check);
+    })
+    .await
+    .unwrap();
+    let requests = tab.requests.lock().unwrap();
+    assert_eq!(requests.iter().filter(|r| r.contains("/epconv")).count(), 1);
+    assert!(
+        requests
+            .iter()
+            .any(|r| r.contains(NOTIFY) && r.contains("example.test/after/callAgent/"))
+    );
+    assert_eq!(requests.iter().filter(|r| r.contains(LEAVE)).count(), 1);
 }
 
 pub(super) async fn demo_engine(tab: Arc<MeetingTab>) -> (CallEngine, impl Sized, impl Sized) {

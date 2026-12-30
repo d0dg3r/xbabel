@@ -166,14 +166,7 @@ impl Session {
         config: SessionConfig,
     ) -> Result<Self> {
         transport.check().await?;
-        let tabs = Arc::new(
-            config
-                .apps
-                .iter()
-                .copied()
-                .map(|app| (app, Mutex::new(None)))
-                .collect(),
-        );
+        let tabs = Self::page_connections(&config);
         Ok(Session {
             native: native_http(&config),
             cache_id: next_cache_id(),
@@ -206,6 +199,26 @@ impl Session {
             Err(Error::LoginRequired(PERSONAL_SESSION_WITHDRAWN.into()))
         } else {
             Ok(())
+        }
+    }
+
+    fn page_connections(config: &SessionConfig) -> Arc<HashMap<App, Mutex<Option<TabControl>>>> {
+        Arc::new(
+            config
+                .apps
+                .iter()
+                .copied()
+                .map(|app| (app, Mutex::new(None)))
+                .collect(),
+        )
+    }
+
+    /// Opens independent command connections to the same signed-in pages, on first use.
+    /// Clones of the returned session share its queue and still serialize with each other.
+    pub fn with_independent_page_queue(&self) -> Session {
+        Session {
+            tabs: Self::page_connections(&self.config),
+            ..self.clone()
         }
     }
 
