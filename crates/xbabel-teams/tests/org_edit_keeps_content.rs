@@ -159,12 +159,12 @@ async fn a_reply_stays_open_and_names_the_users_own_words() {
 
 /// The content an edit of `message` writes.
 async fn written(message: Value, words: &str) -> String {
-    let transport = Canned::answering(vec![message, json!({})]);
+    let transport = Canned::answering(vec![message.clone(), message, json!({})]);
     edit_org_message(&transport, ADA, "1000", words, "emea")
         .await
         .expect("edit");
     let requests = transport.requests.lock().unwrap();
-    let body = requests[1].body.as_ref().expect("edit body");
+    let body = requests[2].body.as_ref().expect("edit body");
     body["content"].as_str().expect("content").to_owned()
 }
 
