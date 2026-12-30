@@ -342,6 +342,8 @@ pub struct HubController {
     /// Background archive walks started and not taken yet, per Account.
     archive_walks: HashMap<AccountId, chats::ArchiveWalkPurpose>,
     cached_channels: Vec<ChannelSummary>,
+    /// Fixture **Provider** mention or reply-to-the-user flags for **Today**. Default false.
+    today_provider_mention_or_reply: HashSet<(AccountId, String)>,
     chat_providers: Vec<Box<dyn ChatProvider>>,
     /// Replaced **Provider**s kept until their started actions finished.
     retired_chat_providers: Vec<Box<dyn ChatProvider>>,
@@ -822,6 +824,7 @@ impl HubController {
             archive_seen: HashMap::new(),
             archive_walks: HashMap::new(),
             cached_channels,
+            today_provider_mention_or_reply: HashSet::new(),
             chat_providers: Vec::new(),
             retired_chat_providers: Vec::new(),
             blocking_chat_reads: HashMap::new(),

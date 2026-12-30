@@ -240,7 +240,11 @@ impl HubController {
     }
 
     /// Epoch seconds of the latest message on a **Conversation** or **Channel**, if the **Provider** has it.
-    pub(super) fn conversation_activity_on(&self, account_id: &AccountId, id: &str) -> Option<i64> {
+    pub(in super::super) fn conversation_activity_on(
+        &self,
+        account_id: &AccountId,
+        id: &str,
+    ) -> Option<i64> {
         self.chat_providers
             .iter()
             .find(|provider| provider.account_id() == account_id)

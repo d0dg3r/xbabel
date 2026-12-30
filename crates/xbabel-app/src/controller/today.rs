@@ -86,6 +86,9 @@ pub struct TodayUnreadRow {
     pub latest_line: String,
     /// Direct **Participant** email under the title, when the summary carries one.
     pub direct_participant_email: Option<String>,
+    /// Direct / Group / **MeetingChat** / **Channel** mark on the reply-needed row.
+    pub kind: ConversationKind,
+    pub context: ContextKind,
 }
 
 /// One pending **Babelfish** **DraftProposal** line in the **Today** preview card (ADR-0025).
@@ -350,10 +353,18 @@ impl HubController {
     pub fn today_unread_column(&self) -> TodayUnreadColumn {
         let visible = self.visible_conversations();
         let unread = self.stream.unread_conversations(visible);
-        let total_unread = unread.iter().map(|chat| chat.unread_count).sum();
-        let rows = unread
+        // Missing Provider mention or reply flags stay false: an unread Group or MeetingChat stays off Today.
+        let unread: Vec<_> = unread
             .into_iter()
-            .take(5)
+            .filter(|chat| match chat.kind {
+                ConversationKind::Group | ConversationKind::MeetingChat => self
+                    .today_provider_mention_or_reply
+                    .contains(&(chat.account_id.clone(), chat.id.clone())),
+                _ => true,
+            })
+            .collect();
+        let mut rows: Vec<TodayUnreadRow> = unread
+            .into_iter()
             .map(|chat| {
                 let provider = self.provider_of_account(&chat.account_id);
                 let provider_micro_icon = crate::surface::provider_micro_icon(&provider);
@@ -370,9 +381,48 @@ impl HubController {
                     unread_count: chat.unread_count,
                     latest_line: self.latest_line_shown(&chat.latest_line).to_owned(),
                     direct_participant_email: Self::direct_participant_email_line(chat),
+                    kind: chat.kind,
+                    context: chat.context,
                 }
             })
             .collect();
+        for channel in self.visible_channels() {
+            if channel.unread_count == 0 {
+                continue;
+            }
+            if !self
+                .today_provider_mention_or_reply
+                .contains(&(channel.account_id.clone(), channel.id.clone()))
+            {
+                continue;
+            }
+            let provider = self.provider_of_account(&channel.account_id);
+            let provider_micro_icon = crate::surface::provider_micro_icon(&provider);
+            let title = channel.title.clone();
+            rows.push(TodayUnreadRow {
+                account_id: channel.account_id.clone(),
+                conversation_id: channel.id.clone(),
+                initials: crate::surface::monogram(&title),
+                title,
+                image: self.resolve_channel_image(channel),
+                provider_badge: provider_micro_icon.code,
+                provider_micro_icon,
+                account_badge: self.account_display_name(&channel.account_id),
+                unread_count: channel.unread_count,
+                latest_line: self.latest_line_shown(&channel.latest_line).to_owned(),
+                direct_participant_email: None,
+                kind: ConversationKind::Channel,
+                context: self.context_of_account(&channel.account_id),
+            });
+        }
+        rows.sort_by(|left, right| {
+            let left_at = self.conversation_activity_on(&left.account_id, &left.conversation_id);
+            let right_at = self.conversation_activity_on(&right.account_id, &right.conversation_id);
+            right_at
+                .cmp(&left_at)
+                .then_with(|| left.title.cmp(&right.title))
+        });
+        let total_unread = rows.iter().map(|row| row.unread_count).sum();
         TodayUnreadColumn {
             rows,
             total_unread,
@@ -546,6 +596,29 @@ impl HubController {
             InterfaceLanguage::German => "Noch keine Quick Links gespeichert",
             InterfaceLanguage::English => "No quick links saved yet",
         }
+    }
+
+    /// Direct / Group / **MeetingChat** / **Channel** mark on a **Today** reply-needed row.
+    pub fn today_reply_needed_kind_mark(&self, kind: ConversationKind) -> &'static str {
+        let _ = self;
+        match kind {
+            ConversationKind::Direct => "Direct",
+            ConversationKind::Group => "Group",
+            ConversationKind::Bot => "Bot",
+            ConversationKind::Channel => "Channel",
+            ConversationKind::MeetingChat => "MeetingChat",
+        }
+    }
+
+    /// Test fixture: set the **Provider** mention or reply-to-the-user flag for one row.
+    #[cfg(test)]
+    pub fn fixture_today_provider_mention_or_reply(
+        &mut self,
+        account_id: &AccountId,
+        conversation_id: &str,
+    ) {
+        self.today_provider_mention_or_reply
+            .insert((account_id.clone(), conversation_id.to_owned()));
     }
 
     pub fn open_today_unread(

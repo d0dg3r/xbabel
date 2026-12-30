@@ -6,7 +6,7 @@
 
 **Touches:** `crates/xbabel-core/src/domain.rs`, `crates/xbabel-app/src/controller/today.rs`, `crates/xbabel-app/src/controller/stream.rs`, `crates/xbabel-app/src/controller/chats/chat_list.rs`, `crates/xbabel-app/src/ui_calendar/today.rs`
 
-**Status:** ready-for-agent
+**Status:** claimed
 
 Prototype state the **Hub** model must express (`spikes/today-loop`):
 

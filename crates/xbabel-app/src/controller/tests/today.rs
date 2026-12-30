@@ -137,7 +137,7 @@ fn today_unread_column_follows_the_active_context() {
 }
 
 #[test]
-fn today_unread_column_caps_at_five_conversations() {
+fn today_unread_column_lists_every_reply_needed_row_without_a_cap() {
     use xbabel_core::{ConversationKind, SessionHealth};
 
     let config = two_teams_config();
@@ -167,11 +167,11 @@ fn today_unread_column_caps_at_five_conversations() {
     hub.refresh_live_inbox();
     let column = hub.today_unread_column();
     let titles: Vec<_> = column.rows.iter().map(|row| row.title.as_str()).collect();
-    assert_eq!(titles, vec!["A", "B", "C", "D", "E"]);
+    assert_eq!(titles, vec!["A", "B", "C", "D", "E", "F"]);
 }
 
 #[test]
-fn today_unread_column_lists_unread_chats_and_groups_and_skips_channels() {
+fn today_unread_column_lists_unread_directs_and_bots_and_skips_unflagged_groups_and_channels() {
     use xbabel_core::{ChannelSummary, ConversationKind, SessionHealth};
 
     let config = two_teams_config();
@@ -243,7 +243,7 @@ fn today_unread_column_lists_unread_chats_and_groups_and_skips_channels() {
 
     let column = hub.today_unread_column();
     let titles: Vec<_> = column.rows.iter().map(|row| row.title.as_str()).collect();
-    assert_eq!(titles, vec!["Ada", "Deploy", "Sprint", "Team"]);
+    assert_eq!(titles, vec!["Ada", "Deploy"]);
 }
 
 #[test]
@@ -370,6 +370,7 @@ fn today_unread_group_omits_the_address_line() {
         send_error: None,
     }));
     hub.refresh_live_inbox();
+    hub.fixture_today_provider_mention_or_reply(&AccountId("teams:org:1".into()), "team");
 
     let row = hub
         .today_unread_column()
@@ -485,6 +486,7 @@ fn opening_a_today_group_row_activates_groups_on_that_conversation() {
         send_error: None,
     }));
     hub.refresh_live_inbox();
+    hub.fixture_today_provider_mention_or_reply(&AccountId("teams:org:1".into()), "team");
     let column = hub.today_unread_column();
     let team = column
         .rows
@@ -536,6 +538,7 @@ fn opening_a_today_meeting_chat_row_activates_groups_on_that_conversation() {
         send_error: None,
     }));
     hub.refresh_live_inbox();
+    hub.fixture_today_provider_mention_or_reply(&AccountId("teams:org:1".into()), "sprint");
     let column = hub.today_unread_column();
     let sprint = column
         .rows

@@ -222,6 +222,30 @@ impl XbabelHubView {
                                     div()
                                         .font_family("Inter")
                                         .text_size(meta_size)
+                                        .text_color(text_muted)
+                                        .truncate()
+                                        .child(self.hub.today_reply_needed_kind_mark(row.kind)),
+                                )
+                                .child(
+                                    div()
+                                        .font_family("Inter")
+                                        .text_size(meta_size)
+                                        .text_color(text_muted)
+                                        .truncate()
+                                        .child(self.hub.context_choice_label(row.context)),
+                                )
+                                .child(
+                                    div()
+                                        .font_family("Inter")
+                                        .text_size(meta_size)
+                                        .text_color(text_muted)
+                                        .truncate()
+                                        .child(row.account_badge.clone()),
+                                )
+                                .child(
+                                    div()
+                                        .font_family("Inter")
+                                        .text_size(meta_size)
                                         .text_color(text_secondary)
                                         .truncate()
                                         .child(row.latest_line.clone()),

@@ -41,7 +41,7 @@ impl HubController {
     }
 
     pub fn today_nothing_unread(&self) -> &'static str {
-        self.phrase("Nichts ungelesen", "Nothing unread")
+        self.phrase("Nichts braucht eine Antwort", "Nothing needs a reply")
     }
 
     pub fn today_unread_heading(&self) -> &'static str {
@@ -530,13 +530,13 @@ mod tests {
     #[test]
     fn german_today_has_nothing_unread() {
         let hub = hub_in("de");
-        assert_eq!(hub.today_nothing_unread(), "Nichts ungelesen");
+        assert_eq!(hub.today_nothing_unread(), "Nichts braucht eine Antwort");
     }
 
     #[test]
     fn english_today_has_nothing_unread() {
         let hub = hub_in("en");
-        assert_eq!(hub.today_nothing_unread(), "Nothing unread");
+        assert_eq!(hub.today_nothing_unread(), "Nothing needs a reply");
     }
 
     #[test]
