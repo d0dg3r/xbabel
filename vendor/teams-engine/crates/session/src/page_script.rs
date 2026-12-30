@@ -4,7 +4,7 @@ use serde_json::{Value, json};
 
 use crate::app::App;
 use crate::error::{Error, Result};
-use crate::events::{TabControl, TabEvents};
+use crate::events::{CallReason, TabControl, TabEvents};
 use crate::personal_account::{
     PERSONAL_SIGN_IN_EXPRESSION, PersonalSignIn, parse_personal_sign_in,
 };
@@ -65,6 +65,53 @@ impl Session {
         force_refresh: bool,
         has_write: bool,
     ) -> Result<Value> {
+        self.run_with_token_allowing(
+            app,
+            scope,
+            body,
+            args,
+            force_refresh,
+            Duration::ZERO,
+            has_write,
+        )
+        .await
+    }
+
+    /// Like `run_with_token`, waiting `extra` beyond the evaluate timeout, e.g. for a large upload.
+    pub async fn run_with_token_allowing(
+        &self,
+        app: App,
+        scope: &Scope,
+        body: &str,
+        args: &Value,
+        force_refresh: bool,
+        extra: Duration,
+        has_write: bool,
+    ) -> Result<Value> {
+        self.run_with_token_with_reason(
+            app,
+            scope,
+            body,
+            args,
+            force_refresh,
+            extra,
+            has_write,
+            CallReason::Normal,
+        )
+        .await
+    }
+
+    pub(crate) async fn run_with_token_with_reason(
+        &self,
+        app: App,
+        scope: &Scope,
+        body: &str,
+        args: &Value,
+        force_refresh: bool,
+        extra: Duration,
+        has_write: bool,
+        reason: CallReason,
+    ) -> Result<Value> {
         let marker_at = FETCH_SCRIPT
             .find(TOKEN_MARKER)
             .expect("fetch.js contains the token marker");
@@ -86,12 +133,12 @@ impl Session {
         let expression = format!("({script})({payload})");
         // Right after launch the app tab can still hold a document without storage access; it settles within a second.
         let outcome = match self
-            .evaluate_in_allowing(app, &expression, Duration::ZERO, has_write)
+            .evaluate_in_allowing_with_reason(app, &expression, extra, has_write, reason)
             .await
         {
             Err(error) if error.is_loading_document_denial() => {
                 tokio::time::sleep(LOADING_DOCUMENT_WAIT).await;
-                self.evaluate_in_allowing(app, &expression, Duration::ZERO, has_write)
+                self.evaluate_in_allowing_with_reason(app, &expression, extra, has_write, reason)
                     .await
             }
             outcome => outcome,
