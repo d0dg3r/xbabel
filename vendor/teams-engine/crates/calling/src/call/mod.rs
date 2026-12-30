@@ -667,6 +667,7 @@ async fn drive(
         before_tick(&mut session, state, control);
         mic_start::settle_microphone(&mut session, options, live, control, state, timeline);
         commands::settle_share_pause(&mut session, control, timeline);
+        commands::settle_direct_hold(&mut session, control);
         // After the lines above have silenced what the command asked for.
         control.command_done();
         match on_heap(|| {
