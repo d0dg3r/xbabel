@@ -1,6 +1,7 @@
 mod audio_switch;
 mod bots;
 mod commands;
+mod description_resend;
 mod escalation;
 mod hangup;
 mod invite;
@@ -28,6 +29,9 @@ use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::time::Duration;
 
+use self::description_resend::{
+    DescriptionRequests, DescriptionResend, Refusal, on_refusal, resend_refused_descriptions,
+};
 use self::share_carry::{
     ShareCarry, carry_share_to_own_line, share_carry_failed, stop_carried_share,
 };
@@ -112,9 +116,10 @@ use crate::sdp::{
 };
 use crate::send_control::{BitrateGovernor, RequestFilter, parse_request};
 use crate::signaling::{
-    Answer, Attached, Callee, Conversation, Invitation, InviteTarget, LeaveReason, MeetingTarget,
-    NegotiationFailure, Participant, Signaling, TenantRouting, chat_thread_id,
-    ensure_echo_bot_thread, escalation_answer_body, one_to_one_thread, renegotiation_body,
+    Answer, Attached, Callee, Conversation, DescriptionsAnswer, Invitation, InviteTarget,
+    LeaveReason, MeetingTarget, NegotiationFailure, Participant, Signaling, TenantRouting,
+    chat_thread_id, ensure_echo_bot_thread, escalation_answer_body, one_to_one_thread,
+    renegotiation_body,
 };
 use crate::software_audio::{SoftwareAudio, SoftwareAudioPlan};
 use crate::state::{CallSignal, CallState};
@@ -673,6 +678,7 @@ async fn drive(
         let outgoing_deadline = session.outgoing_deadline;
         let keep_alive_at = session.keep_alive_at;
         let share_carry_at = session.share_carry.deadline();
+        let description_resend_at = session.description_resend.deadline();
         let restart_at = media_probe.restart_at(
             session.restart_requested,
             session.restart_attempted,
@@ -722,6 +728,7 @@ async fn drive(
                 DriveWake::Callback(Incoming::Snapshot(snapshot))
             }
             Some(result) = session.echo_add_rx.recv(), if echo_add_pending => DriveWake::EchoAdd(result),
+            Some(refusal) = session.description_refusals.recv() => DriveWake::DescriptionRefused(refusal),
             Some(event) = session.current.events.recv() => DriveWake::Peer(event),
             Some(event) = next_peer_event(&mut session.next) => DriveWake::NextPeer(event),
             command = control.recv() => DriveWake::Command(command),
@@ -761,6 +768,9 @@ async fn drive(
             }
             _ = sleep_until(share_carry_at.unwrap_or_else(far_future)), if share_carry_at.is_some() => {
                 DriveWake::ShareCarry
+            }
+            _ = sleep_until(description_resend_at.unwrap_or_else(far_future)), if description_resend_at.is_some() => {
+                DriveWake::DescriptionResend
             }
         };
         // The large steps, `setup::prepare` included, live on the heap: inline, their state pushed a
@@ -1032,6 +1042,14 @@ async fn drive(
                 carry_share_to_own_line(&mut session, options, live, control, timeline).await;
                 setup::DriveStep::Stay
             }
+            DriveWake::DescriptionRefused(refusal) => {
+                on_refusal(&mut session, refusal, timeline);
+                setup::DriveStep::Stay
+            }
+            DriveWake::DescriptionResend => {
+                resend_refused_descriptions(&mut session, timeline);
+                setup::DriveStep::Stay
+            }
         };
         match step {
             setup::DriveStep::Stop => break,
@@ -1073,6 +1091,8 @@ enum DriveWake {
     OutgoingTimeout,
     KeepAlive,
     ShareCarry,
+    DescriptionRefused(Refusal),
+    DescriptionResend,
 }
 
 fn far_future() -> Instant {
