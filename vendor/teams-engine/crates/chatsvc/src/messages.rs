@@ -316,7 +316,7 @@ impl<T: MessageTransport> Messages<T> {
         })
     }
 
-    pub async fn send_typing(&self, conversation: &ConversationRef, active: bool) -> Result<()> {
+    pub async fn send_typing(&self, conversation: &ConversationRef) -> Result<()> {
         let url = format!(
             "{}/{}/messages",
             self.base_url,
@@ -324,7 +324,7 @@ impl<T: MessageTransport> Messages<T> {
         );
         let answer = self
             .transport
-            .send(Request::with_body(Method::Post, &url, typing_body(active)))
+            .send(Request::with_body(Method::Post, &url, typing_body()))
             .await?;
         ensure_success(&answer)
     }
@@ -392,10 +392,11 @@ pub(crate) fn new_client_message_id() -> String {
     id
 }
 
-fn typing_body(active: bool) -> Value {
+/// Teams web tells when somebody types, never that they stopped: it runs out by itself.
+fn typing_body() -> Value {
     json!({
         "content": "",
-        "messagetype": if active { "Control/Typing" } else { "Control/ClearTyping" },
+        "messagetype": "Control/Typing",
         "contenttype": "Application/Message",
     })
 }
