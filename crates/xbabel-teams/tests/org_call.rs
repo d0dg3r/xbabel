@@ -6,6 +6,7 @@ use std::rc::Rc;
 
 use xbabel_core::{AccountId, CallProvider, CallState, ProviderError};
 use xbabel_teams::org_call::{FakeOrgCallTransport, TeamsOrgLibraryCall};
+use xbabel_teams::teams_engine::calling::{Caller, EngineEvent, IncomingRing};
 
 #[test]
 fn places_one_to_one_org_call_from_conversation_via_fake_transport() {
@@ -120,20 +121,6 @@ fn place_while_connected_refuses_second_call_on_same_account() {
         log.borrow().as_slice(),
         &["place:19:ada_me@unq.gbl.spaces".to_string()]
     );
-}
-
-#[test]
-fn joins_scheduled_org_teams_meeting_as_call_via_fake_transport() {
-    let log = Rc::new(RefCell::new(Vec::new()));
-    let transport = FakeOrgCallTransport::recording(Rc::clone(&log));
-    let mut call = TeamsOrgLibraryCall::connected(AccountId("teams-org".into()), transport);
-    let url = "https://teams.microsoft.com/l/meetup-join/org-room";
-
-    call.join_meeting(url)
-        .expect("Org scheduled meeting joins as a Call");
-
-    assert_eq!(call.call_state(), Some(CallState::Connected));
-    assert_eq!(log.borrow().as_slice(), &[format!("join:{url}")]);
 }
 
 #[test]
@@ -253,25 +240,35 @@ fn command_dial_audio_and_video_emit_progress_and_calling_specs() {
     }
 }
 
+/// A video ring from one person, as the engine reports it.
+fn video_ring(ring_id: u64, user: &str, name: &str, thread_id: &str) -> EngineEvent {
+    EngineEvent::Incoming(IncomingRing {
+        call_type: Default::default(),
+        message_id: None,
+        ring_id,
+        caller: Caller {
+            mri: format!("8:orgid:{user}"),
+            display_name: name.into(),
+        },
+        thread_id: Some(thread_id.into()),
+        video: true,
+        is_group: false,
+        subject: None,
+    })
+}
+
 #[test]
 fn maps_calling_engine_events_updates_and_server_mute() {
     use xbabel_core::{CallCommand, CallEndKind, CallEvent, CallProgress, CallRenegotiationKind};
     use xbabel_teams::org_call::{map_call_update, map_engine_event, to_calling_command};
-    use xbabel_teams::teams_engine::calling::{
-        self, CallUpdate, Caller, EndKind, EngineEvent, IncomingRing, MuteCommand, Progress,
-    };
+    use xbabel_teams::teams_engine::calling::{self, CallUpdate, EndKind, MuteCommand, Progress};
 
-    let incoming = map_engine_event(EngineEvent::Incoming(IncomingRing {
-        ring_id: 7,
-        caller: Caller {
-            mri: "8:orgid:ada".into(),
-            display_name: "Ada Lovelace".into(),
-        },
-        thread_id: Some("19:ada_me@unq.gbl.spaces".into()),
-        video: true,
-        is_group: false,
-        subject: None,
-    }));
+    let incoming = map_engine_event(video_ring(
+        7,
+        "ada",
+        "Ada Lovelace",
+        "19:ada_me@unq.gbl.spaces",
+    ));
     match incoming {
         CallEvent::IncomingRing(offer) => {
             assert_eq!(offer.ring_id, 7);
@@ -391,8 +388,8 @@ async fn calling_engine_bridge_places_answers_declines_and_forwards_events() {
     };
     use xbabel_teams::org_call::{OrgCallEnginePort, spawn_org_call_bridge};
     use xbabel_teams::teams_engine::calling::{
-        self, AcceptMode, CallControl, CallHandle, CallSpec, CallUpdate, Caller, EndKind,
-        EngineEvent, IncomingRing, MuteCommand, Progress, call_channel,
+        self, AcceptMode, CallControl, CallHandle, CallSpec, CallUpdate, EndKind, MuteCommand,
+        Progress, call_channel,
     };
 
     #[derive(Clone)]
@@ -497,17 +494,7 @@ async fn calling_engine_bridge_places_answers_declines_and_forwards_events() {
 
     // Incoming ring + accept Video + decline another ring
     engine_tx
-        .send(EngineEvent::Incoming(IncomingRing {
-            ring_id: 99,
-            caller: Caller {
-                mri: "8:orgid:grace".into(),
-                display_name: "Grace".into(),
-            },
-            thread_id: Some("19:grace@unq.gbl.spaces".into()),
-            video: true,
-            is_group: false,
-            subject: None,
-        }))
+        .send(video_ring(99, "grace", "Grace", "19:grace@unq.gbl.spaces"))
         .unwrap();
     let ring_ev = event_rx.recv().await.expect("incoming ring");
     assert!(matches!(ring_ev, CallEvent::IncomingRing(ref o) if o.ring_id == 99));

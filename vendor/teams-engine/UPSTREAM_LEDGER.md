@@ -249,3 +249,15 @@ Cherry-picked commits carry an `Upstream: <sha>` trailer.
 | `733b4363` | fix(calls): Hold pressed before the other side has connected is kept | — | adapted | The tests live in direct_hold_drive.rs. |
 | `aea6d233` | fix(calls): starting a call and its commands need far less stack | — | adapted | The commands we do not have yet (skin tone, meeting timer, prepared join, failed invitation) are left out. |
 | `0be14989` | fix(calls): keep 1:1 screen sharing, 1080p receive and hold working (#2178) | — | adapted | Tests use our candidate store. The audio loopback test has a factory of its own: its remote peer leaves a dead stream in the prebuilt WebRTC, which crashed the next test with a microphone. |
+| `9d50b53f` | fix(calls): the People panel shows one list unless the meeting has roles set up (#1417) | — | adapted | Our rule for a missing endpoint list stays. |
+| `53d28e72` | fix(calls): Meet now in a group chat joins the chat's room instead of ringing everyone (#1441) | — | taken | Applied without changes. |
+| `fa9e912e` | fix(calls): people already in a channel meeting show in People (#920) | — | taken | Applied without changes. |
+| `34230987` | perf(calls): you are in the meeting right after you click Join (#1520) | — | adapted | The **Hub** has no join preview, so nothing prepares a join yet. The heap change was here already. CameraStart comes from the later switch between meetings. |
+| `c69eb2ce` | feat(calls): see who has joined and start muted when three others are present (#645) | — | adapted | The **Hub** has no join preview yet, so nothing follows the attendance. The separate page connection comes from `b6a0db91`. |
+| `a25c7190` | fix(calls): identify the channel meeting post when answering an incoming ring (#1699) | — | taken | Applied without changes. |
+| `91711853` | fix(calls): forwarded, delegated and call queue calls ring with their own ringtone (#1702) | — | taken | Applied without changes. |
+| `17ff8433` | fix(calls): keep the lower meeting preview count through name edits (#1750) | — | taken | Applied without changes. |
+| `673d2527` | feat(calls): see attendees and waiting guests on the live meeting banner (#1755) | — | taken | Applied without changes. |
+| `26c62ec7` | fix: main builds again after the banner of channel meetings | — | taken | Applied without changes. |
+| `542bce5c` | feat(calls): see who is in a group call before you join (#1982) | — | adapted | Engine part only. The list of allowed app files stays ours. |
+| `b6a97dad` | fix(calls): say why you were not let into a meeting, show the only other picture whole, readable hand and initials | — | adapted | The engine part applied without changes. The **Hub** says the four reasons in its own words. |

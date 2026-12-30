@@ -19,6 +19,8 @@ mod invite;
 pub(crate) mod media_ticks;
 mod mic_start;
 mod peer_sdp;
+pub mod prejoin;
+mod prepared;
 #[cfg(test)]
 mod recording_tab;
 mod recovery;
@@ -47,6 +49,8 @@ use self::description_resend::{
     DescriptionOutcome, DescriptionRequests, DescriptionResend, follow_description_link,
     on_description_outcome, resend_refused_descriptions,
 };
+pub(crate) use self::prepared::JoinNow;
+pub use self::prepared::{Click, PreparedCall};
 use self::share_carry::{
     ShareCarry, carry_share_to_own_line, share_carry_failed, stop_carried_share,
 };
@@ -141,7 +145,7 @@ use crate::send_control::{BitrateGovernor, RequestFilter, parse_request};
 use crate::signaling::{
     Answer, Attached, Callee, Conversation, DescriptionsAnswer, Invitation, InviteTarget,
     LeaveReason, MeetingTarget, NegotiationFailure, Participant, Signaling, TenantRouting,
-    chat_thread_id, ensure_echo_bot_thread, escalation_answer_body, one_to_one_thread,
+    chat_group, ensure_echo_bot_thread, escalation_answer_body, one_to_one_thread,
     renegotiation_body,
 };
 use crate::software_audio::{SoftwareAudio, SoftwareAudioPlan};
@@ -324,8 +328,11 @@ impl CallSpec {
         matches!(self, CallSpec::Meeting(_))
     }
 
+    /// A call that rings someone. `People` without callees is a group chat's own room: it
+    /// opens the room without inviting anyone, so there is no ringback and no unanswered
+    /// timeout, like a meeting.
     fn is_people(&self) -> bool {
-        matches!(self, CallSpec::People { .. })
+        matches!(self, CallSpec::People { callees, .. } if !callees.is_empty())
     }
 
     fn callee_count(&self) -> usize {
@@ -518,6 +525,7 @@ impl CallEngine {
         .await;
         // Leaving can take seconds, and a call that failed early never used this camera.
         control.running_camera = None;
+        control.clicked = None;
         let failure = match outcome {
             Ok(()) => None,
             Err(Error::Cancelled) => {
@@ -2359,6 +2367,21 @@ mod tests {
             meeting_data: None,
         });
         assert!(meeting.is_meeting() && !meeting.is_people());
+    }
+
+    #[test]
+    fn a_group_room_without_callees_rings_nobody() {
+        let room = CallSpec::People {
+            callees: Vec::new(),
+            thread_id: "19:t@thread.v2".into(),
+        };
+        assert!(!room.is_people());
+        assert_eq!(room.callee_count(), 0);
+        let InviteTarget::People { callees, thread_id } = room.target() else {
+            panic!("a room keeps the chat thread");
+        };
+        assert!(callees.is_empty());
+        assert_eq!(thread_id, "19:t@thread.v2");
     }
 
     #[tokio::test]

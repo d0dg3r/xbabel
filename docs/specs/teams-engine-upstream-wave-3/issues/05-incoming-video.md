@@ -17,6 +17,7 @@ No dropped frames on jitter, video in the size of the tile, conversion on the gr
 - `e2ef8a9d` feat(calling): show live video/screenshare resolution, fps, and bitrate in Call health (#1480)
 - `f567a97c` perf(calling): convert and scale incoming YUV video on the GPU (#1832)
 - `237a12d8` feat(calls): the call report names people whose picture does not arrive (needs `0810a07a`)
+- `c360d20b` fix: answers to open review comments on merged pull requests
 
 ## Acceptance criteria
 

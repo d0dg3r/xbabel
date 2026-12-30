@@ -12,6 +12,7 @@ const NOTIFY: &str = "https://teams.microsoft.com/notify";
 const PUBLISH: &str = "https://teams.microsoft.com/publish";
 const ENDPOINT_STATE: &str = "https://teams.microsoft.com/endpoint-state";
 const OFFER: &str = "https://teams.microsoft.com/offer";
+const LEAVE: &str = "https://teams.microsoft.com/leave";
 
 struct GatedMd {
     request_id: u32,
@@ -22,6 +23,7 @@ struct GatedMd {
 
 #[derive(Default)]
 pub(super) struct MeetingTab {
+    preview: bool,
     requests: Arc<std::sync::Mutex<Vec<String>>>,
     missed_mute: bool,
     stall_offers: bool,
@@ -66,6 +68,7 @@ impl Transport for MeetingTab {
 
     fn open(&self, _: App, _: bool) -> BoxFuture<'_, session::Result<Option<OpenedTab>>> {
         let requests = self.requests.clone();
+        let preview = self.preview;
         let missed_mute = self.missed_mute;
         let stall_offers = self.stall_offers;
         let fail_hold_offers = self.fail_hold_offers;
@@ -149,10 +152,15 @@ impl Transport for MeetingTab {
                     } else if script.contains("/epconv") {
                         json!({
                             "conversationController":"https://teams.microsoft.com/join",
-                            "links":{"notificationLinks":NOTIFY,"updateEndpointState":ENDPOINT_STATE,"publishState":PUBLISH},
+                            "links":{"notificationLinks":NOTIFY,"updateEndpointState":ENDPOINT_STATE,"publishState":PUBLISH,"leave":LEAVE},
                             "meetingDetails":meeting_details,
                             "roster":{"sequenceNumber":1,"participants":{"gone":{"state":"active"}}}
                         })
+                    } else if preview && script.contains(NOTIFY) {
+                        json!({"roster":{"sequenceNumber":3,"participants":{
+                            "a":{"state":"active","details":{"displayName":"Ana"}},
+                            "b":{"state":"active"}, "c":{"state":"active"}
+                        }}})
                     } else if script.contains(NOTIFY) {
                         snapshots += 1;
                         if let Some(roster) = &missed_roster {
@@ -282,6 +290,172 @@ enum Outcome {
     OriginalRecovered,
     ReplacementFailed,
     Timeout,
+}
+
+#[tokio::test]
+async fn banner_roster_uses_only_the_running_owner_and_leaves_after_prejoin() {
+    let tab = Arc::new(MeetingTab::default());
+    let (engine, _events, _stop) = demo_engine(tab.clone()).await;
+    let Plan::Outgoing(CallSpec::Meeting(mut target)) = demo_meeting() else {
+        unreachable!()
+    };
+    target.message_id = Some("4321".into());
+    let owner = "https://teams.microsoft.com/epconv/running";
+    let (updates, mut banner) = tokio::sync::watch::channel(Arc::default());
+    let follow = engine.watch_attendance(
+        &target,
+        crate::call::prejoin::RosterSource::Banner(owner.into(), tokio::sync::watch::channel(()).0),
+        updates,
+        |_| {},
+    );
+    let check = async {
+        banner.changed().await.unwrap();
+        let prejoin = banner.clone();
+        drop(banner);
+        assert_eq!(prejoin.borrow().count, 1);
+        assert!(
+            !tab.requests
+                .lock()
+                .unwrap()
+                .iter()
+                .any(|r| r.contains(LEAVE))
+        );
+        drop(prejoin);
+    };
+    tokio::time::timeout(Duration::from_secs(5), async {
+        tokio::join!(follow, check);
+    })
+    .await
+    .unwrap();
+    let requests = tab.requests.lock().unwrap();
+    let posts: Vec<_> = requests.iter().filter(|r| r.contains("/epconv")).collect();
+    assert_eq!(posts.len(), 1);
+    assert!(posts[0].contains(owner) && posts[0].contains("4321"));
+    assert!(!posts[0].contains("callInvitation"));
+    assert_eq!(requests.iter().filter(|r| r.contains(LEAVE)).count(), 1);
+}
+
+#[tokio::test]
+async fn banner_roster_never_falls_back_to_creating_a_conversation() {
+    let tab = Arc::new(MeetingTab::default());
+    let (engine, _events, _stop) = demo_engine(tab.clone()).await;
+    let Plan::Outgoing(CallSpec::Meeting(target)) = demo_meeting() else {
+        unreachable!()
+    };
+    let owner = "https://teams.microsoft.com/conv/stale-owner";
+    let (updates, _banner) = tokio::sync::watch::channel(Arc::default());
+    let (permit, prejoin) = tokio::sync::watch::channel(());
+    drop(prejoin);
+    tokio::time::timeout(
+        Duration::from_secs(5),
+        engine.watch_attendance(
+            &target,
+            crate::call::prejoin::RosterSource::Banner(owner.into(), permit),
+            updates,
+            |_| {},
+        ),
+    )
+    .await
+    .unwrap();
+    let requests = tab.requests.lock().unwrap();
+    assert!(requests.iter().any(|r| r.contains(owner)));
+    assert!(!requests.iter().any(|r| r.contains("/epconv")));
+}
+
+#[tokio::test]
+async fn banner_roster_can_recover_a_failed_owner_during_explicit_prejoin() {
+    let tab = Arc::new(MeetingTab::default());
+    let (engine, _events, _stop) = demo_engine(tab.clone()).await;
+    let Plan::Outgoing(CallSpec::Meeting(target)) = demo_meeting() else {
+        unreachable!()
+    };
+    let owner = "https://teams.microsoft.com/conv/stale-owner";
+    let (permit, _prejoin) = tokio::sync::watch::channel(());
+    let (updates, mut attendance) = tokio::sync::watch::channel(Arc::default());
+    let follow = engine.watch_attendance(
+        &target,
+        crate::call::prejoin::RosterSource::Banner(owner.into(), permit),
+        updates,
+        |_| {},
+    );
+    tokio::time::timeout(Duration::from_secs(5), async {
+        tokio::join!(follow, async {
+            attendance.changed().await.unwrap();
+            assert_eq!(attendance.borrow().count, 1);
+            drop(attendance);
+        });
+    })
+    .await
+    .unwrap();
+    let requests = tab.requests.lock().unwrap();
+    assert!(requests.iter().any(|r| r.contains(owner)));
+    assert_eq!(requests.iter().filter(|r| r.contains("/epconv")).count(), 1);
+}
+
+#[tokio::test]
+async fn prejoin_reconnect_refreshes_attendance_on_the_same_subscription() {
+    let tab = Arc::new(MeetingTab {
+        preview: true,
+        ..Default::default()
+    });
+    let session = Session::with_transport(
+        tab.clone(),
+        SessionConfig {
+            native_http: false,
+            ..Default::default()
+        },
+    )
+    .await
+    .unwrap();
+    let (engine, _events, _stop) = CallEngine::with_endpoint(
+        session.clone(),
+        session,
+        EngineConfig::default(),
+        crate::signaling::SelfIdentity {
+            object_id: "local".into(),
+            display_name: "Demo".into(),
+        },
+        endpoint("before"),
+        Liveness::default(),
+        None,
+        crate::signaling::EPCONV_URL,
+    );
+    let target = MeetingTarget {
+        thread_id: "demo".into(),
+        message_id: None,
+        tenant_id: "tenant".into(),
+        organizer_id: "organizer".into(),
+        meeting_data: None,
+    };
+    let (updates, mut attendance) = tokio::sync::watch::channel(Arc::default());
+    let follow = engine.watch_attendance(
+        &target,
+        crate::call::prejoin::RosterSource::Prejoin(None),
+        updates,
+        |_| {},
+    );
+    let check = async {
+        attendance.changed().await.unwrap();
+        assert_eq!(attendance.borrow().count, 1);
+        engine.inner.announce_endpoint(endpoint("after"));
+        attendance.changed().await.unwrap();
+        assert_eq!(attendance.borrow().count, 3);
+        assert_eq!(attendance.borrow().people[0].name, "Ana");
+        drop(attendance);
+    };
+    tokio::time::timeout(Duration::from_secs(5), async {
+        tokio::join!(follow, check);
+    })
+    .await
+    .unwrap();
+    let requests = tab.requests.lock().unwrap();
+    assert_eq!(requests.iter().filter(|r| r.contains("/epconv")).count(), 1);
+    assert!(
+        requests
+            .iter()
+            .any(|r| r.contains(NOTIFY) && r.contains("example.test/after/callAgent/"))
+    );
+    assert_eq!(requests.iter().filter(|r| r.contains(LEAVE)).count(), 1);
 }
 
 pub(super) async fn demo_engine(tab: Arc<MeetingTab>) -> (CallEngine, impl Sized, impl Sized) {
@@ -4402,4 +4576,100 @@ async fn a_start_survives_a_new_link_after_our_answer() {
         false
     })
     .await;
+}
+
+/// The requests of one prepared join, without the escapes of the page script.
+async fn prepared_join(click: bool) -> Vec<String> {
+    let tab = Arc::new(MeetingTab::default());
+    let session = Session::with_transport(
+        tab.clone(),
+        SessionConfig {
+            native_http: false,
+            ..Default::default()
+        },
+    )
+    .await
+    .unwrap();
+    let (engine, _events, _stop) = CallEngine::with_endpoint(
+        session.clone(),
+        session,
+        EngineConfig::default(),
+        crate::signaling::SelfIdentity {
+            object_id: "local".into(),
+            display_name: "Demo".into(),
+        },
+        endpoint("before"),
+        Liveness::default(),
+        None,
+        crate::signaling::EPCONV_URL,
+    );
+    let options = CallOptions {
+        audio: AudioMode::Silence,
+        video: VideoMode::Off,
+        relay_host: "127.0.0.1".into(),
+        concurrent: true,
+        ..Default::default()
+    };
+    let plan = Plan::Outgoing(CallSpec::Meeting(MeetingTarget {
+        thread_id: "demo".into(),
+        message_id: None,
+        tenant_id: "tenant".into(),
+        organizer_id: "organizer".into(),
+        meeting_data: None,
+    }));
+    let requests = || -> Vec<String> {
+        let sent = tab.requests.lock().unwrap();
+        sent.iter().map(|r| r.replace('\\', "")).collect()
+    };
+    let (prepared, control) = PreparedCall::new();
+    let runner = engine.clone();
+    let run = tokio::spawn(async move { Box::pin(runner.run(plan, options, control)).await });
+    let user = async {
+        let joined = |r: &String| r.contains("\"preheatProperties\":1");
+        while !requests().iter().any(joined) {
+            tokio::time::sleep(Duration::from_millis(20)).await;
+        }
+        tokio::time::sleep(Duration::from_millis(300)).await;
+        assert!(
+            !requests()
+                .iter()
+                .any(|r| r.contains(ENDPOINT_STATE) || r.contains(LEAVE)),
+            "nothing goes out before the click"
+        );
+        if !click {
+            return drop(prepared);
+        }
+        let (handle, click) = prepared
+            .join(crate::camera::CameraStart::Off, DeviceChoice::SystemDefault)
+            .expect("waits for the click");
+        click.send();
+        while !requests().iter().any(|r| r.contains(ENDPOINT_STATE)) {
+            tokio::time::sleep(Duration::from_millis(20)).await;
+        }
+        handle.commands.send(CallCommand::Hangup).unwrap();
+    };
+    let (ended, ()) = timeout(Duration::from_secs(60), async { tokio::join!(run, user) })
+        .await
+        .expect("the call ends");
+    ended.unwrap().unwrap();
+    requests()
+}
+
+#[tokio::test]
+async fn a_prepared_join_enters_the_meeting_only_with_the_click() {
+    let requests = prepared_join(true).await;
+    let entered: Vec<_> = requests
+        .iter()
+        .filter(|r| r.contains(ENDPOINT_STATE))
+        .collect();
+    assert_eq!(entered.len(), 1);
+    assert!(entered[0].contains("\"preheatProperties\":0"));
+    assert!(entered[0].contains("\"isMuted\":true"));
+}
+
+#[tokio::test]
+async fn a_cancelled_preview_leaves_without_ever_entering() {
+    let requests = prepared_join(false).await;
+    assert!(!requests.iter().any(|r| r.contains(ENDPOINT_STATE)));
+    assert_eq!(requests.iter().filter(|r| r.contains(LEAVE)).count(), 1);
 }
