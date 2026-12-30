@@ -1,0 +1,24 @@
+# 10: Hub: call volume and the new notices
+
+**Status:** ready-for-agent
+
+**Blocked by:** 06
+
+**Touches:** crates/xbabel-app/src/controller, crates/xbabel-app/src/ui_*.rs, crates/xbabel-app/src/main.rs, crates/xbabel-teams
+
+## What to build
+
+The engine already has the volume of a **Call** and the notice «speaking while muted»; the **Hub** shows neither. The upstream look is only a model, our **Call Cockpit** stays.
+
+## Commits
+
+- `d4a305e2` feat(calls): set the volume of a call and mute the speaker (#1743)
+- `3bb7c424` feat(calls): the call volume looks and behaves as in Teams (#1747)
+- `aa2a50f8` feat(calls): say when you speak while your microphone is muted
+
+## Acceptance criteria
+
+- [ ] `HubController` sets the **Call** volume through the **Provider**; 0 mutes the speaker
+- [ ] A volume control in the **Call Cockpit**: `ui_*.rs` and `main.rs` call that controller method
+- [ ] `HubController` shows «speaking while muted», who muted you, and who started a recording, in both **InterfaceLanguage**s
+- [ ] The camera of the **DeviceCheck** preview is handed to the **Call** instead of being opened again
