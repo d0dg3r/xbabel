@@ -205,6 +205,25 @@ impl<T: MessageTransport> MessageTransport for Borrowed<'_, T> {
     }
 }
 
+/// The HTML that puts `text` in place of the user's own words in `message`, or why it must not.
+pub(crate) fn edited_message_html(message: &Value, text: &str) -> Result<String, ProviderError> {
+    let original = message["content"]
+        .as_str()
+        .ok_or_else(|| ProviderError::new("Nachricht nicht gelesen, nichts geschrieben"))?;
+    let message_type = message["messagetype"].as_str().unwrap_or("");
+    // The message can have gained content since the list was loaded.
+    if holds_unwritable(message) {
+        return Err(ProviderError::new(EDIT_WOULD_LOSE_CONTENT));
+    }
+    let own = own_range(original, message_type);
+    Ok(format!(
+        "{}{}{}",
+        &original[..own.start],
+        edited_html(text, &original[own.clone()], message_type),
+        &original[own.end..]
+    ))
+}
+
 /// Edit own message text on an Org Conversation or Channel.
 pub async fn edit_org_message<T: MessageTransport>(
     transport: T,
@@ -218,21 +237,7 @@ pub async fn edit_org_message<T: MessageTransport>(
         .message(conversation_id, message_id)
         .await
         .map_err(|err| ProviderError::new(err.to_string()))?;
-    let original = message["content"]
-        .as_str()
-        .ok_or_else(|| ProviderError::new("Nachricht nicht gelesen, nichts geschrieben"))?;
-    let message_type = message["messagetype"].as_str().unwrap_or("");
-    // The message can have gained content since the list was loaded.
-    if holds_unwritable(&message) {
-        return Err(ProviderError::new(EDIT_WOULD_LOSE_CONTENT));
-    }
-    let own = own_range(original, message_type);
-    let html = format!(
-        "{}{}{}",
-        &original[..own.start],
-        edited_html(text, &original[own.clone()], message_type),
-        &original[own.end..]
-    );
+    let html = edited_message_html(&message, text)?;
     let messages = Messages::with_transport(transport, region);
     messages
         .edit_message(&ConversationRef::chat(conversation_id), message_id, &html)

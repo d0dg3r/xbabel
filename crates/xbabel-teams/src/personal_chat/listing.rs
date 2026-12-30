@@ -39,7 +39,7 @@ pub(super) async fn list_personal_conversation_listing<T: MessageTransport>(
     PersonalProtocol::new()
         .ensure_researched(PersonalOperation::ListConversations)
         .map_err(|err| ProviderError::new(err.to_string()))?;
-    let updates = fetch_updates(&transport)
+    let updates = fetch_updates(&transport, None)
         .await
         .map_err(|err| ProviderError::new(err.to_string()))?;
     let rows = updates

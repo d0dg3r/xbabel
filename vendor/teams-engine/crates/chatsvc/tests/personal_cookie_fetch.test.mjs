@@ -181,3 +181,15 @@ test('a refused renewal is not asked again with every request', async () => {
   assert.deepEqual(statuses, [0, 0, 0]);
   assert.deepEqual(asked, [RENEWAL]);
 });
+
+test('a secret inside an answer never reaches Rust', async () => {
+  const {result} = await run({url: 'https://teams.live.com/api/csa/x'},
+    () => Response.json({chats: [{id: 'a', skypeToken: 'x', deep: {access_token: 'y', name: 'Ada'}}]}));
+  assert.deepEqual(result.body, {chats: [{id: 'a', deep: {name: 'Ada'}}]});
+});
+
+test('a picture without a stated limit stops at five megabytes', async () => {
+  const big = () => new Response(new Uint8Array(5 * 1024 * 1024 + 1));
+  const {result} = await run({url: OBJECT, binary: true, authMode: 'skype_token'}, big);
+  assert.equal(result.status, 413);
+});

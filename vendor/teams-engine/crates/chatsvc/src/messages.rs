@@ -159,8 +159,6 @@ impl<T: MessageTransport> Messages<T> {
     }
 
     /// `mentions` is the JSON text of the chatsvc mention entries for the spans in `html`.
-    /// The PUT replaces all properties: what the message has besides these is read first and sent
-    /// again, or its files, cards, links and importance would be gone for everybody.
     pub async fn edit_message_with_mentions(
         &self,
         conversation: &ConversationRef,
@@ -168,11 +166,46 @@ impl<T: MessageTransport> Messages<T> {
         html: &str,
         mentions: Option<&str>,
     ) -> Result<()> {
+        let changes = EditChanges {
+            mentions,
+            ..EditChanges::default()
+        };
+        self.edit_message_with(conversation, message_id, html, &changes)
+            .await
+    }
+
+    /// The PUT replaces all properties: what the message has besides these is read first and sent
+    /// again, or its files, cards, links and importance would be gone for everybody.
+    pub async fn edit_message_with(
+        &self,
+        conversation: &ConversationRef,
+        message_id: &str,
+        html: &str,
+        changes: &EditChanges<'_>,
+    ) -> Result<()> {
         let url = self.message_url(conversation, message_id);
         let current = self.current_properties(&url).await?;
         let mut body = edit_body(message_id, html, kept_properties(&current, html));
-        if let Some(mentions) = mentions {
-            body["properties"]["mentions"] = json!(mentions);
+        let changed = [
+            ("mentions", changes.mentions),
+            ("subject", changes.subject),
+            ("qtdMsgs", changes.qtd_msgs),
+            ("importance", changes.importance),
+        ];
+        for (name, value) in changed {
+            if let Some(value) = value {
+                body["properties"][name] = json!(value);
+            }
+        }
+        if !changes.new_files.is_empty() {
+            let files = &mut body["properties"]["files"];
+            let mut listed: Vec<Value> = match &*files {
+                Value::String(text) => serde_json::from_str(text).unwrap_or_default(),
+                Value::Array(listed) => listed.clone(),
+                _ => Vec::new(),
+            };
+            listed.extend_from_slice(changes.new_files);
+            *files = json!(Value::Array(listed).to_string());
         }
         let mut answer = self.put(&url, &body).await?;
         if answer.status == 404 {
@@ -370,6 +403,19 @@ impl<T: MessageTransport> Messages<T> {
             .send(Request::with_body(Method::Put, url, body.clone()))
             .await
     }
+}
+
+/// What an edit writes besides the text. `None` leaves it as it is.
+#[derive(Debug, Default)]
+pub struct EditChanges<'a> {
+    /// The JSON text of the mention entries for the spans in the html.
+    pub mentions: Option<&'a str>,
+    pub subject: Option<&'a str>,
+    pub qtd_msgs: Option<&'a str>,
+    /// Empty for a standard message.
+    pub importance: Option<&'a str>,
+    /// Join the files the message has.
+    pub new_files: &'a [Value],
 }
 
 fn edit_body(message_id: &str, html: &str, mut properties: Map<String, Value>) -> Value {

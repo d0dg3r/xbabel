@@ -290,3 +290,12 @@ Cherry-picked commits carry an `Upstream: <sha>` trailer.
 | `3e1cd1a6` | fix(agents): a chat or channel that forbids copying stays closed to agents | — | adapted | Only the engine part. Our MCP tools do not read chats yet. |
 | `fdfebbb8` | fix(chat): a chat marked as unread on another device stays unread here (#2184) | — | taken | Applied without changes. |
 | `f9efc9a5` | fix(accounts): two accounts in one process keep their chats and calendars apart | — | skipped | Its fault needs a calendar route shared by tenant. Each of our calendars keeps its own. |
+| `4d3a211c` | fix(personal): a reaction set here shows its emoji in Teams (#1778) | — | adapted | The whole personal layer was lifted to the newest upstream form in one step, because ours was older than the base of these commits. The **Hub** now edits, deletes and reacts on a personal **Account**. |
+| `699e3729` | fix(status): your status on a personal account can be set and no longer stays on Away (#984) | — | adapted | Came with the lift of the personal layer. The engine can set the status; the **Hub** does not use it yet. |
+| `48963f9d` | fix(personal): people in Teams Free chats show their name instead of Unknown User (#1941) | — | adapted | Came with the lift. Our **Hub** reads names its own way. |
+| `01ddac1a` | fix(personal): Activity shows mentions, replies and reactions of a Teams Free account (#1942) | — | taken | Applied without changes to the activity feed. |
+| `a3d12d8c` | fix(personal): the status of a Teams Free account can be set in every region (#1940) | — | adapted | Came with the lift. Our list of allowed addresses stays exact by path. |
+| `0a33929d` | fix(composer): typing @ offers people in chats of a personal account | — | adapted | Came with the lift. |
+| `aec61ba5` | fix(personal): download OneDrive personal content files via download.aspx (#1967) | — | adapted | Came with the lift. We keep the size limit of the caller, drop what stands behind the path of a media address, and strip secrets from every answer of the page. |
+| `c2b2143b` | fix(personal): show chat previews for OneDrive image attachments (#2197) | — | adapted | Came with the lift. |
+| `71402e2c` | fix(personal): persist chat and account settings on Teams Free (#2205) | — | adapted | Without the test for reaction notifications, which needs a settings commit we do not have. |

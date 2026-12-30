@@ -5,11 +5,13 @@ use uuid::Uuid;
 
 use crate::cards::{CardTransport, SessionCardTransport};
 use crate::error::{Error, Result};
+use crate::realtime::TrouterEndpoint;
 
 mod base;
 mod lookup;
 
 pub use base::{PresenceEndpoint, endpoint_from_answer};
+pub(crate) use lookup::non_empty_str;
 pub use lookup::{MAX_PRESENCE_IDS, PresenceLookup, UserPresence};
 
 const PRESENCE_SCOPE: &str = "user_impersonation";
@@ -20,7 +22,7 @@ const NEVER_EXPIRES: &str = "9999-12-31T23:59:59.999Z";
 const NEVER_YEAR: i32 = 9999;
 pub(super) const OFFLINE_ACTIVITY: &str = "OffWork";
 const WEB_USER_AGENT: &str = "Teams-V2-Web";
-const ENDPOINT_ID_HEADER: &str = "x-ms-endpoint-id";
+pub(crate) const ENDPOINT_ID_HEADER: &str = "x-ms-endpoint-id";
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum ForcedKind {
@@ -154,25 +156,34 @@ pub struct PresenceStatus {
     pub device_type: Option<String>,
 }
 
+enum Route {
+    Discover(Session),
+    Fixed(PresenceEndpoint),
+}
+
 pub struct PresenceService<T: CardTransport = SessionCardTransport> {
     transport: T,
-    discover_with: Option<Session>,
+    route: Route,
 }
 
 impl PresenceService<SessionCardTransport> {
     pub fn new(session: &Session) -> Self {
         PresenceService {
             transport: SessionCardTransport::new(session),
-            discover_with: Some(session.clone()),
+            route: Route::Discover(session.clone()),
         }
     }
 }
 
 impl<T: CardTransport> PresenceService<T> {
     pub fn with_transport(transport: T) -> Self {
+        Self::at(transport, PresenceEndpoint::default())
+    }
+
+    pub(crate) fn at(transport: T, endpoint: PresenceEndpoint) -> Self {
         PresenceService {
             transport,
-            discover_with: None,
+            route: Route::Fixed(endpoint),
         }
     }
 
@@ -182,9 +193,9 @@ impl<T: CardTransport> PresenceService<T> {
     }
 
     pub async fn endpoint(&self) -> PresenceEndpoint {
-        match &self.discover_with {
-            Some(session) => base::resolve(session).await,
-            None => PresenceEndpoint::default(),
+        match &self.route {
+            Route::Discover(session) => base::resolve(session).await,
+            Route::Fixed(endpoint) => endpoint.clone(),
         }
     }
 
@@ -232,6 +243,16 @@ impl<T: CardTransport> PresenceService<T> {
             ..Request::get(&url)
         };
         request.headers = endpoint_headers(endpoint_id);
+        self.send(request, &url, resource).await.map(drop)
+    }
+
+    /// Statuses of `mris` arrive on the live connection from now on, and no others.
+    pub async fn follow_only(&self, endpoint: &TrouterEndpoint, mris: &[String]) -> Result<()> {
+        let path = format!("/pubsub/subscriptions/{}", endpoint.endpoint_id);
+        let (url, resource) = self.url(&path).await;
+        let body = lookup::subscribe_body(&endpoint.trouter_uri, mris, true);
+        let mut request = Request::with_body(Method::Post, &url, body);
+        request.headers = lookup::subscribe_headers(&endpoint.endpoint_id);
         self.send(request, &url, resource).await.map(drop)
     }
 
