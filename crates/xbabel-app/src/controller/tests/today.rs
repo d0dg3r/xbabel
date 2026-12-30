@@ -492,7 +492,7 @@ fn opening_a_today_group_row_activates_groups_on_that_conversation() {
         .find(|row| row.title == "Team")
         .expect("team row");
 
-    hub.open_today_unread(&team.conversation_id)
+    hub.open_today_unread(&team.account_id, &team.conversation_id)
         .expect("open team");
 
     assert_eq!(hub.section(), HubSection::Groups);
@@ -543,7 +543,7 @@ fn opening_a_today_meeting_chat_row_activates_groups_on_that_conversation() {
         .find(|row| row.title == "Sprint")
         .expect("sprint row");
 
-    hub.open_today_unread(&sprint.conversation_id)
+    hub.open_today_unread(&sprint.account_id, &sprint.conversation_id)
         .expect("open sprint");
 
     assert_eq!(hub.section(), HubSection::Groups);
@@ -594,7 +594,7 @@ fn opening_a_today_bot_row_activates_chats_on_that_conversation() {
         .find(|row| row.title == "Deploy")
         .expect("deploy row");
 
-    hub.open_today_unread(&deploy.conversation_id)
+    hub.open_today_unread(&deploy.account_id, &deploy.conversation_id)
         .expect("open deploy");
 
     assert_eq!(hub.section(), HubSection::Chats);

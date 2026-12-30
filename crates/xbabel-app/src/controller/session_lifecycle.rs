@@ -817,11 +817,11 @@ impl HubController {
                 self.apply_org_realtime_message(&account_id, &event, line);
             }
             LiveTeamsEvent::OrgTyping {
-                account_id: _,
+                account_id,
                 hint,
                 active,
             } => {
-                self.apply_org_typing(hint, active);
+                self.apply_org_typing(&account_id, hint, active);
             }
             LiveTeamsEvent::OrgPresence {
                 account_id,

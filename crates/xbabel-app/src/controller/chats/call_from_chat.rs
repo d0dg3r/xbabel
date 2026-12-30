@@ -106,10 +106,7 @@ impl HubController {
     /// Mail and status under the title of the open Teams 1:1.
     pub fn open_chat_peer(&self) -> Option<OpenChatPeer> {
         let conversation_id = &self.open_thread.as_ref()?.conversation_id;
-        let chat = self
-            .cached_conversations
-            .iter()
-            .find(|chat| &chat.id == conversation_id)?;
+        let chat = self.conversation_for(conversation_id)?;
         if chat.kind != ConversationKind::Direct {
             return None;
         }

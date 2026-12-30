@@ -1,4 +1,4 @@
-# 21: The newest-message test holds under load
+# 22: The newest-message test holds under load
 
 **What to build:** `opening_the_open_conversation_again_shows_its_newest_message` gives the same answer on a busy machine as on an idle one. If the **Hub** itself can miss the newest message, that is the defect to repair, not the test. See [spec](../spec.md) and ticket [18](18-conversation-opens-at-the-newest-message.md).
 

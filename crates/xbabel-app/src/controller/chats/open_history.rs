@@ -56,6 +56,7 @@ impl HubController {
     /// A click, a key or a link opens a row.
     pub(super) fn note_opening(&mut self) {
         self.open_history.openings += 1;
+        self.unopened_step = None;
         self.open_history.linked_message = None;
     }
 
@@ -128,7 +129,7 @@ impl HubController {
             .removed_while_loading
             .retain(|(key, _)| !gone(key));
         for key in lost {
-            self.accept_call_chat_history(&key.1, &Err(ProviderError::new(String::new())));
+            self.accept_call_chat_history(&key, &Err(ProviderError::new(String::new())));
             // A quiet refresh stays quiet.
             if !self.open_history.quiet.contains(&key) {
                 self.open_history.failed.insert(key, None);
@@ -152,6 +153,7 @@ impl HubController {
             .retain(|(account, _, _)| account != account_id);
         history.sent_without_id.retain(|sent| kept(&sent.key));
         history.removed_while_loading.retain(|(key, _)| kept(key));
+        self.live_conversation_lines.retain(|key, _| kept(key));
     }
 
     pub(super) fn has_started_mark_reads_of(&self, account_id: &AccountId) -> bool {
@@ -188,15 +190,42 @@ impl HubController {
             .get(&(account_id.clone(), conversation_id.to_string()))
             .cloned()
             .unwrap_or_default();
-        for line in self
-            .live_conversation_lines
-            .get(conversation_id)
-            .into_iter()
-            .flatten()
-        {
+        for line in self.live_lines(account_id, conversation_id) {
             upsert_chat_line(&mut lines, line.clone());
         }
         lines
+    }
+
+    pub(in crate::controller) fn live_lines(
+        &self,
+        account_id: &AccountId,
+        conversation_id: &str,
+    ) -> &[ChatLine] {
+        self.live_conversation_lines
+            .get(&(account_id.clone(), conversation_id.to_string()))
+            .map_or(&[], Vec::as_slice)
+    }
+
+    pub(super) fn live_lines_mut(
+        &mut self,
+        account_id: &AccountId,
+        conversation_id: &str,
+    ) -> &mut Vec<ChatLine> {
+        self.live_conversation_lines
+            .entry((account_id.clone(), conversation_id.to_string()))
+            .or_default()
+    }
+
+    /// The lines on screen, while the row `conversation_id` of `account_id` is the open one.
+    pub(super) fn open_lines_on(
+        &mut self,
+        account_id: &AccountId,
+        conversation_id: &str,
+    ) -> Option<&mut Vec<ChatLine>> {
+        self.is_open_on(account_id, conversation_id)
+            .then_some(self.open_thread.as_mut())
+            .flatten()
+            .map(|open| &mut open.lines)
     }
 
     /// The **Provider** removed `message_id` for good: no held copy of its line stays, also
@@ -216,7 +245,7 @@ impl HubController {
         if let Some(lines) = self.open_history.loaded.get_mut(&key) {
             lines.retain(kept);
         }
-        if let Some(lines) = self.live_conversation_lines.get_mut(conversation_id) {
+        if let Some(lines) = self.live_conversation_lines.get_mut(&key) {
             lines.retain(kept);
         }
         if self.is_open_on(account_id, conversation_id)
@@ -244,8 +273,9 @@ impl HubController {
         let mut changed = false;
         for (account_id, conversation_id, mut result) in finished {
             self.filter_removed_lines(&account_id, &conversation_id, &mut result);
-            changed |= self.accept_call_chat_history(&conversation_id, &result);
-            changed |= self.apply_open_history(account_id, conversation_id, result);
+            let key = (account_id, conversation_id);
+            changed |= self.accept_call_chat_history(&key, &result);
+            changed |= self.apply_open_history(key.0, key.1, result);
         }
         if changed {
             self.report_linked_message_not_loaded();
@@ -382,7 +412,7 @@ impl HubController {
             .partition(|sent| &sent.key == key && sent.load_started);
         self.open_history.sent_without_id = waiting;
         let replaced: Vec<SentWithoutId> = replaced;
-        if let Some(lines) = self.live_conversation_lines.get_mut(&key.1) {
+        if let Some(lines) = self.live_conversation_lines.get_mut(key) {
             lines.retain(|line| {
                 !replaced.iter().any(|sent| {
                     sent.local_id == line.id

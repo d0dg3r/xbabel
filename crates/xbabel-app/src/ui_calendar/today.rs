@@ -117,6 +117,7 @@ impl XbabelHubView {
             v_flex()
                 .gap_2()
                 .children(column.rows.iter().cloned().enumerate().map(|(idx, row)| {
+                    let account_id = row.account_id.clone();
                     let conversation_id = row.conversation_id.clone();
                     let badge_accent = surface_rgba(row.provider_micro_icon.accent);
                     let avatar = div()
@@ -166,7 +167,7 @@ impl XbabelHubView {
                         .cursor_pointer()
                         .hover(move |s| s.bg(row_hover_bg))
                         .on_click(cx.listener(move |this, _, _, cx| {
-                            let _ = this.hub.open_today_unread(&conversation_id);
+                            let _ = this.hub.open_today_unread(&account_id, &conversation_id);
                             cx.notify();
                         }))
                         .child(avatar)

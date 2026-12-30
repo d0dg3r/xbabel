@@ -81,16 +81,15 @@ impl HubController {
         conversation_id: &str,
         line: &ChatLine,
     ) -> bool {
-        let held = self.live_conversation_lines.get(conversation_id);
         let open = self
             .open_thread
             .as_ref()
-            .filter(|thread| thread.conversation_id == conversation_id)
+            .filter(|_| self.is_open_on(account_id, conversation_id))
             .map(|thread| &thread.lines);
-        let known = held
-            .into_iter()
-            .chain(open)
-            .flatten()
+        let known = self
+            .live_lines(account_id, conversation_id)
+            .iter()
+            .chain(open.into_iter().flatten())
             .filter(|other| other.id != line.id)
             .filter_map(|other| other.sent_epoch_secs)
             .chain(self.conversation_activity_on(account_id, conversation_id))
@@ -117,7 +116,7 @@ impl HubController {
         let mut is_new_message = true;
         let reply = line.clone();
         if let Some(line) = line {
-            is_new_message = self.deliver_chat_line(conversation_id, line.clone());
+            is_new_message = self.deliver_chat_line(account_id, conversation_id, line.clone());
             // An update also comes for an old message: a reaction, an edit, a deletion.
             let arrived = event.kind == EventKind::NewMessage;
             let latest_line = line.list_line();
@@ -154,7 +153,7 @@ impl HubController {
             );
         }
         if event.kind == EventKind::NewMessage && is_new_message {
-            self.note_read_receipts_stale(conversation_id);
+            self.note_read_receipts_stale(account_id, conversation_id);
             let is_active_call_chat =
                 self.call.active_call_conversation_id.as_deref() == Some(conversation_id);
             if is_active_call_chat {
@@ -172,10 +171,7 @@ impl HubController {
                         self.note_store_write("upsert_conversation", written);
                     }
                 }
-            } else if self
-                .open_thread
-                .as_ref()
-                .is_none_or(|thread| thread.conversation_id != conversation_id)
+            } else if !self.is_open_on(account_id, conversation_id)
                 && let Some(chat) = self
                     .cached_conversations
                     .iter_mut()
@@ -189,10 +185,15 @@ impl HubController {
         }
     }
 
-    pub(crate) fn apply_org_typing(&mut self, hint: xbabel_core::TypingHint, active: bool) {
+    pub(crate) fn apply_org_typing(
+        &mut self,
+        account_id: &AccountId,
+        hint: xbabel_core::TypingHint,
+        active: bool,
+    ) {
         let hints = self
             .live_typing_hints
-            .entry(hint.conversation_or_channel_id.clone())
+            .entry((account_id.clone(), hint.conversation_or_channel_id.clone()))
             .or_default();
         hints.retain(|existing| existing.participant_id != hint.participant_id);
         if active {
@@ -324,10 +325,11 @@ impl HubController {
     pub(crate) fn clear_active_call_chat_unread(&mut self) {
         self.call.call_chat_unread_count = 0;
         if let Some(conversation_id) = self.call.active_call_conversation_id.as_deref()
+            && let Some(account_id) = self.call_chat_account(conversation_id)
             && let Some(chat) = self
                 .cached_conversations
                 .iter_mut()
-                .find(|chat| chat.id == conversation_id)
+                .find(|chat| chat.id == conversation_id && chat.account_id == account_id)
         {
             chat.unread_count = 0;
             let stored = chat.clone();
@@ -336,19 +338,40 @@ impl HubController {
         }
     }
 
+    /// The **Account** of the in-call chat: the one the **Call** runs on when it lists the
+    /// **Conversation** or no **Account** does.
+    pub(in crate::controller) fn call_chat_account(
+        &self,
+        conversation_id: &str,
+    ) -> Option<AccountId> {
+        self.active_call_account()
+            .filter(|account| {
+                self.cached_conversations
+                    .iter()
+                    .any(|chat| chat.id == conversation_id && &chat.account_id == *account)
+            })
+            .or_else(|| {
+                self.conversation_for(conversation_id)
+                    .map(|chat| &chat.account_id)
+            })
+            .or_else(|| self.active_call_account())
+            .cloned()
+    }
+
     #[cfg_attr(not(test), allow(dead_code))]
     pub fn call_chat_lines(&self) -> Vec<ChatLine> {
         let Some(conversation_id) = self.call.active_call_conversation_id.as_deref() else {
             return Vec::new();
         };
         let mut lines = self.call_chat_history.lines.clone();
-        if let Some(extra) = self.live_conversation_lines.get(conversation_id) {
-            for line in extra {
-                upsert_chat_line(&mut lines, line.clone());
-            }
+        let Some(account_id) = self.call_chat_account(conversation_id) else {
+            return lines;
+        };
+        for line in self.live_lines(&account_id, conversation_id) {
+            upsert_chat_line(&mut lines, line.clone());
         }
         if let Some(thread) = self.open_thread.as_ref()
-            && thread.conversation_id == conversation_id
+            && self.is_open_on(&account_id, conversation_id)
         {
             for line in &thread.lines {
                 upsert_chat_line(&mut lines, line.clone());
@@ -439,13 +462,13 @@ impl HubController {
         let outcome = result.as_ref().ok().cloned();
         if let Err(err) = result {
             if let AfterOpenAction::Message {
+                account_id,
                 target_id,
                 message_id,
                 change: MessageChange::Edited(text),
-                ..
             } = after
             {
-                self.finish_edit(&target_id, &message_id, &text, false);
+                self.finish_edit(&account_id, &target_id, &message_id, &text, false);
             }
             self.chat_error = Some(err.message.clone());
             return Err(err);
@@ -460,12 +483,14 @@ impl HubController {
             } => {
                 match change {
                     MessageChange::Edited(text) => {
-                        self.finish_edit(&target_id, &message_id, &text, true);
+                        self.finish_edit(&account_id, &target_id, &message_id, &text, true);
                     }
                     MessageChange::Deleted => {
                         self.note_deleted(&account_id, &target_id, &message_id);
                     }
-                    MessageChange::Restored => self.note_restored(&target_id, &message_id),
+                    MessageChange::Restored => {
+                        self.note_restored(&account_id, &target_id, &message_id)
+                    }
                     MessageChange::Reacted => {}
                 }
                 self.await_provider_change(&account_id, &target_id, message_id);
@@ -619,10 +644,28 @@ impl HubController {
         target_id: &str,
     ) -> Result<Vec<xbabel_core::TypingHint>, ProviderError> {
         let account_id = self.open_target_account_id(target_id)?;
+        self.typing_hints_on(&account_id, target_id)
+    }
+
+    /// Typing hints for the in-call chat.
+    pub fn call_chat_typing_hints(&self) -> Vec<xbabel_core::TypingHint> {
+        let Some(conversation_id) = self.active_call_conversation_id() else {
+            return Vec::new();
+        };
+        self.call_chat_account(conversation_id)
+            .and_then(|account_id| self.typing_hints_on(&account_id, conversation_id).ok())
+            .unwrap_or_default()
+    }
+
+    fn typing_hints_on(
+        &self,
+        account_id: &AccountId,
+        target_id: &str,
+    ) -> Result<Vec<xbabel_core::TypingHint>, ProviderError> {
         let Some(provider) = self
             .chat_providers
             .iter()
-            .find(|provider| provider.account_id() == &account_id)
+            .find(|provider| provider.account_id() == account_id)
         else {
             return Err(ProviderError::new(
                 crate::controller::interface_language::chat_provider_missing(
@@ -631,7 +674,10 @@ impl HubController {
             ));
         };
         let mut hints = provider.typing_hints(target_id)?;
-        if let Some(live) = self.live_typing_hints.get(target_id) {
+        if let Some(live) = self
+            .live_typing_hints
+            .get(&(account_id.clone(), target_id.to_string()))
+        {
             for hint in live {
                 if !hints
                     .iter()

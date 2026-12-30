@@ -306,6 +306,8 @@ pub struct HubController {
     stream: stream::Stream,
     selected_conversation_id: Option<String>,
     selected_conversation_account: Option<AccountId>,
+    /// The row `J`/`K` stepped on that did not open, until a row opens.
+    unopened_step: Option<(AccountId, String)>,
     context_inspector_open: bool,
     /// A companion widget a screen state docked for the shown layout only. The stored
     /// layout keeps it as it was until the next widget click adopts what the user sees.
@@ -351,7 +353,8 @@ pub struct HubController {
     status_error_origin: chats::StatusErrorOrigin,
     babelfish: drafts_background::BabelfishDesk,
     open_thread: Option<OpenThread>,
-    live_conversation_lines: HashMap<String, Vec<ChatLine>>,
+    /// Live lines by **Account** and row id: ids can repeat across Accounts.
+    live_conversation_lines: HashMap<(AccountId, String), Vec<ChatLine>>,
     /// The first load of the latest messages of the **Call**'s **Conversation**.
     call_chat_history: chats::CallChatHistory,
     /// Minute refresh of the latest fifty lines of the open Slack **Conversation**.
@@ -365,7 +368,7 @@ pub struct HubController {
     jitsi_meeting_chat: Option<ConversationSummary>,
     /// Numbers each Jitsi **Call**'s **MeetingChat**, so a new **Call** never shows old lines.
     jitsi_chat_seq: u64,
-    live_typing_hints: HashMap<String, Vec<xbabel_core::TypingHint>>,
+    live_typing_hints: HashMap<(AccountId, String), Vec<xbabel_core::TypingHint>>,
     /// The last reading per **Participant**; `None` when Teams knows no **Presence**.
     live_participant_presence: HashMap<(AccountId, String), Option<PresenceStatus>>,
     /// When a participant status was stored or last asked, and whether a live update set it.
@@ -798,6 +801,7 @@ impl HubController {
             stream: stream::Stream::new(),
             selected_conversation_id: None,
             selected_conversation_account: None,
+            unopened_step: None,
             context_inspector_open: true,
             screen_state_docked: None,
             screen_state_applying: false,

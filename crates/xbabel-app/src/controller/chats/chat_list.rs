@@ -86,13 +86,18 @@ impl HubController {
         }
         let len = rows.len();
         let account = self.selected_conversation_account.as_ref();
-        let current = self.selected_conversation_id().and_then(|current| {
+        let unopened = self
+            .unopened_step
+            .as_ref()
+            .and_then(|step| rows.iter().position(|row| row == step));
+        let selected = self.selected_conversation_id().and_then(|current| {
             let at = |on: &dyn Fn(&AccountId) -> bool| {
                 rows.iter().position(|(row, id)| id == current && on(row))
             };
             // A row that did not open leaves the Account of the open one selected.
             at(&|row| account.is_none_or(|account| account == row)).or_else(|| at(&|_| true))
         });
+        let current = unopened.or(selected);
         let next_idx = match current {
             Some(idx) => {
                 if delta > 0 {
@@ -118,6 +123,7 @@ impl HubController {
             self.open_account_conversation(&account_id, &next_id)
         };
         if opened.is_err() {
+            self.unopened_step = Some((account_id, next_id));
             self.chat_error = saved_error;
         }
         true

@@ -749,7 +749,7 @@ impl HubController {
                 if let Some(conversation_id) =
                     self.direct_conversation_for_person(person_id, account_id)
                 {
-                    self.open_conversation(&conversation_id)?;
+                    self.open_account_conversation(account_id, &conversation_id)?;
                     self.person_sheet = None;
                     self.directory_dropdown_open = false;
                     self.set_section(HubSection::Chats);
@@ -1238,7 +1238,7 @@ impl HubController {
     /// Focus the existing 1:1 on this **Account**, or open the directory 1:1 when she is already a **Person**.
     pub fn open_person_chat_path(&mut self, account_id: &AccountId) -> Result<(), ProviderError> {
         if let Some(conversation_id) = self.direct_for_open_person(account_id) {
-            self.open_conversation(&conversation_id)?;
+            self.open_account_conversation(account_id, &conversation_id)?;
             self.set_section(HubSection::Chats);
             return Ok(());
         }
@@ -1444,18 +1444,8 @@ impl HubController {
         else {
             return;
         };
-        let Some(chat) = self
-            .cached_conversations
-            .iter()
-            .find(|chat| chat.id == conversation_id)
-            .cloned()
-        else {
-            if let Some(channel) = self
-                .cached_channels
-                .iter()
-                .find(|channel| channel.id == conversation_id)
-                .cloned()
-            {
+        let Some(chat) = self.conversation_for(&conversation_id).cloned() else {
+            if let Some(channel) = self.channel_for(&conversation_id).cloned() {
                 self.open_person_sheet_for_participant(&channel.title, None, now_epoch_secs);
             }
             return;

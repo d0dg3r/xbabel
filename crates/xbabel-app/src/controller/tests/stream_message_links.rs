@@ -5,14 +5,14 @@ use super::*;
 use gpui::TestAppContext;
 use xbabel_core::{InterfaceLanguage, RecordingUrlOpener};
 
-const DIRECT: &str = "19:ada@unq.gbl.spaces";
-const GROUP: &str = "19:ops@thread.v2";
-const CHANNEL: &str = "19:eng@thread.tacv2";
+pub(super) const DIRECT: &str = "19:ada@unq.gbl.spaces";
+pub(super) const GROUP: &str = "19:ops@thread.v2";
+pub(super) const CHANNEL: &str = "19:eng@thread.tacv2";
 
 /// Both Teams **Account**s list the same three rows, each with messages 0 to 59, of
 /// which 5 is deleted; the Direct of
 /// `open_on` is open.
-fn hub_on(open_on: &str, health: SessionHealth) -> HubController {
+pub(super) fn hub_on(open_on: &str, health: SessionHealth) -> HubController {
     let store = SqliteHubStore::open_in_memory().expect("store");
     let mut hub = HubController::boot(dual_teams_hub_config(), Box::new(store)).expect("boot");
     hub.set_interface_language(InterfaceLanguage::English)
@@ -220,7 +220,10 @@ fn opening_the_open_conversation_again_shows_its_newest_message() {
     let mut stream = Stream::on(&mut app, hub());
     stream.wheel(400.);
     stream.change(|hub| hub.set_section(HubSection::Today));
-    stream.change(|hub| hub.open_today_unread(DIRECT).expect("open"));
+    stream.change(|hub| {
+        hub.open_today_unread(&AccountId("teams-org".into()), DIRECT)
+            .expect("open")
+    });
     assert!(stream.shows(59));
 }
 

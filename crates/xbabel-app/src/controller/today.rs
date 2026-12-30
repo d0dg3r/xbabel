@@ -74,6 +74,7 @@ pub enum TodaySlot {
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct TodayUnreadRow {
+    pub account_id: AccountId,
     pub conversation_id: String,
     pub title: String,
     pub initials: String,
@@ -358,6 +359,7 @@ impl HubController {
                 let provider_micro_icon = crate::surface::provider_micro_icon(&provider);
                 let title = self.conversation_row_title(chat);
                 TodayUnreadRow {
+                    account_id: chat.account_id.clone(),
                     conversation_id: chat.id.clone(),
                     initials: crate::surface::monogram(&title),
                     title,
@@ -546,14 +548,18 @@ impl HubController {
         }
     }
 
-    pub fn open_today_unread(&mut self, conversation_id: &str) -> Result<(), ProviderError> {
+    pub fn open_today_unread(
+        &mut self,
+        account_id: &AccountId,
+        conversation_id: &str,
+    ) -> Result<(), ProviderError> {
         let visible = self.visible_conversations();
         let section = visible
             .iter()
-            .find(|chat| chat.id == conversation_id)
+            .find(|chat| chat.id == conversation_id && &chat.account_id == account_id)
             .map(|chat| super::stream::Stream::icon_for(chat.kind))
             .unwrap_or(HubSection::Chats);
-        self.open_conversation(conversation_id)?;
+        self.open_account_conversation(account_id, conversation_id)?;
         self.set_section(section);
         Ok(())
     }

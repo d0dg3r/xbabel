@@ -637,7 +637,7 @@ fn choosing_an_unread_row_opens_chats_on_that_conversation() {
         .iter()
         .find(|row| row.title == "Bea")
         .expect("bea row");
-    hub.open_today_unread(&bea.conversation_id)
+    hub.open_today_unread(&bea.account_id, &bea.conversation_id)
         .expect("open bea");
     assert_eq!(hub.section(), HubSection::Chats);
     assert_eq!(

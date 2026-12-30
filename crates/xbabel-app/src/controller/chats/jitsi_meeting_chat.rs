@@ -56,7 +56,8 @@ impl HubController {
             direct_participant_id: None,
         };
         self.jitsi_chat_seq += 1;
-        self.live_conversation_lines.remove(&summary.id);
+        self.live_conversation_lines
+            .remove(&(jitsi_hub_account_id(), summary.id.clone()));
         self.call.active_call_conversation_id = Some(summary.id.clone());
         self.call.call_chat_unread_count = 0;
         self.jitsi_meeting_chat = Some(summary);
@@ -85,16 +86,14 @@ impl HubController {
         {
             upsert_chat_line(&mut thread.lines, line.clone());
         }
-        upsert_chat_line(self.live_conversation_lines.entry(id).or_default(), line);
+        upsert_chat_line(self.live_lines_mut(&jitsi_hub_account_id(), &id), line);
     }
 
     /// Open the **MeetingChat** from memory; nothing is fetched and nothing is stored.
     pub(crate) fn open_jitsi_meeting_chat(&mut self, conversation_id: &str) {
         let lines = self
-            .live_conversation_lines
-            .get(conversation_id)
-            .cloned()
-            .unwrap_or_default();
+            .live_lines(&jitsi_hub_account_id(), conversation_id)
+            .to_vec();
         self.selected_conversation_account = Some(jitsi_hub_account_id());
         self.note_opening();
         self.open_thread = Some(OpenThread {
@@ -115,7 +114,8 @@ impl HubController {
         let Some(chat) = self.jitsi_meeting_chat.take() else {
             return;
         };
-        self.live_conversation_lines.remove(&chat.id);
+        self.live_conversation_lines
+            .remove(&(jitsi_hub_account_id(), chat.id.clone()));
         if self
             .open_thread
             .as_ref()

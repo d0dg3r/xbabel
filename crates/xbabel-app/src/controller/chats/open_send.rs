@@ -115,7 +115,7 @@ impl HubController {
             .map(|chat| chat.account_id.clone())
     }
 
-    fn send_text_on_account(
+    pub(in crate::controller) fn send_text_on_account(
         &mut self,
         account_id: &AccountId,
         target_id: &str,

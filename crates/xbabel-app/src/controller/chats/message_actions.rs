@@ -35,15 +35,18 @@ pub struct MessageAction {
     pub asks_first: bool,
 }
 
+/// A row of the lists: ids can repeat across **Account**s.
+type Row = (AccountId, String);
+
 /// What the next Enter in the composer does.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub(crate) enum ComposerMode {
     Edit {
-        conversation_id: String,
+        row: Row,
         message_id: String,
     },
     Reply {
-        conversation_id: String,
+        row: Row,
         message_id: String,
         author: String,
         preview: String,
@@ -53,7 +56,7 @@ pub(crate) enum ComposerMode {
 /// The edit whose text the composer holds.
 #[derive(Debug, Clone)]
 struct EditText {
-    conversation_id: String,
+    row: Row,
     message_id: String,
     text: String,
 }
@@ -61,19 +64,19 @@ struct EditText {
 /// Selection, composer mode and the last delete of the open stream.
 #[derive(Debug, Clone, Default)]
 pub(crate) struct MessageActionsState {
-    selected: Option<(String, String)>,
+    selected: Option<(Row, String)>,
     mode: Option<ComposerMode>,
-    /// The edit on its way: **Conversation**, message and text.
-    saving: Option<(String, String, String)>,
+    /// The edit on its way: row, message and text.
+    saving: Option<(Row, String, String)>,
     /// The submitted edit, saving or failed, whose text the shared composer holds.
     in_composer: Option<EditText>,
-    /// Such edits of a **Conversation** left since: message and text, to give back there.
-    parked: HashMap<String, (String, String)>,
+    /// Such edits of a row left since: message and text, to give back there.
+    parked: HashMap<Row, (String, String)>,
     /// The text of the edit that just saved, for the composer to clear.
     saved: Option<String>,
-    deleted: Option<(String, String)>,
-    /// The delete that waits for its second click: **Conversation** and message.
-    asking_delete: Option<(String, String)>,
+    deleted: Option<(Row, String)>,
+    /// The delete that waits for its second click: row and message.
+    asking_delete: Option<(Row, String)>,
 }
 
 /// A bar above the composer or the stream: its line and its button.
@@ -88,9 +91,7 @@ impl MessageActionsState {
     fn saves(&self, edit: &EditText) -> bool {
         self.saving
             .as_ref()
-            .is_some_and(|(conversation_id, message_id, _)| {
-                *conversation_id == edit.conversation_id && *message_id == edit.message_id
-            })
+            .is_some_and(|(row, message_id, _)| *row == edit.row && *message_id == edit.message_id)
     }
 }
 
@@ -99,6 +100,13 @@ impl HubController {
         self.open_thread
             .as_ref()
             .map(|thread| thread.conversation_id.clone())
+    }
+
+    /// The open row with its **Account**.
+    fn open_row(&self) -> Option<Row> {
+        let id = self.open_conversation_id()?;
+        let account_id = self.open_target_account_id(&id).ok()?;
+        Some((account_id, id))
     }
 
     fn open_line(&self, message_id: &str) -> Option<&ChatLine> {
@@ -131,10 +139,10 @@ impl HubController {
 
     /// Select a message of the open stream; selecting it again clears the selection.
     pub fn select_open_message(&mut self, message_id: &str) {
-        let Some(conversation_id) = self.open_conversation_id() else {
+        let Some(row) = self.open_row() else {
             return;
         };
-        let pick = (conversation_id, message_id.to_owned());
+        let pick = (row, message_id.to_owned());
         let state = &mut self.message_actions;
         state.asking_delete = None;
         state.selected = if state.selected.as_ref() == Some(&pick) {
@@ -146,17 +154,17 @@ impl HubController {
 
     /// The selected message of the open stream.
     pub fn selected_open_message(&self) -> Option<&str> {
-        let (conversation_id, message_id) = self.message_actions.selected.as_ref()?;
-        (self.open_conversation_id().as_deref() == Some(conversation_id))
-            .then_some(message_id.as_str())
+        let (row, message_id) = self.message_actions.selected.as_ref()?;
+        (self.open_row().as_ref() == Some(row)).then_some(message_id.as_str())
     }
 
-    /// Whether `message_id` of `conversation_id` waits for the second «Löschen».
-    fn asks_before_deleting(&self, conversation_id: &str, message_id: &str) -> bool {
+    /// Whether `message_id` of the open row waits for the second «Löschen».
+    fn asks_before_deleting(&self, message_id: &str) -> bool {
+        let open = self.open_row();
         self.message_actions
             .asking_delete
             .as_ref()
-            .is_some_and(|(c, m)| c == conversation_id && m == message_id)
+            .is_some_and(|(row, m)| Some(row) == open.as_ref() && m == message_id)
     }
 
     /// Drop the delete question.
@@ -167,11 +175,11 @@ impl HubController {
     /// Drop the delete question once its message is not on the open stream any more: the
     /// **Conversation** was left, or a refresh took the line or gave it another id.
     pub(in crate::controller) fn drop_stale_delete_question(&mut self) {
-        let Some((conversation_id, message_id)) = &self.message_actions.asking_delete else {
+        let Some((row, message_id)) = &self.message_actions.asking_delete else {
             return;
         };
         let shown = self.open_thread.as_ref().is_some_and(|open| {
-            &open.conversation_id == conversation_id
+            self.open_row().as_ref() == Some(row)
                 && open.lines.iter().any(|line| &line.id == message_id)
         });
         if !shown {
@@ -217,7 +225,7 @@ impl HubController {
             "Edit",
             "Bearbeiten",
         );
-        let asking = self.asks_before_deleting(&conversation_id, message_id);
+        let asking = self.asks_before_deleting(message_id);
         offer(
             support.delete && line.from_self && !line.delete_locked,
             MessageActionKind::Delete,
@@ -245,9 +253,10 @@ impl HubController {
         message_id: &str,
         kind: MessageActionKind,
     ) -> Result<Option<String>, ProviderError> {
-        let Some(conversation_id) = self.open_conversation_id() else {
+        let Some(row) = self.open_row() else {
             return Err(ProviderError::new(self.settings_conversation_missing()));
         };
+        let conversation_id = row.1.clone();
         let Some(line) = self.open_line(message_id).cloned() else {
             return Err(ProviderError::new(self.settings_conversation_missing()));
         };
@@ -267,7 +276,7 @@ impl HubController {
                     line.sender_name.clone().unwrap_or_default()
                 };
                 self.message_actions.mode = Some(ComposerMode::Reply {
-                    conversation_id,
+                    row,
                     message_id: message_id.to_owned(),
                     author,
                     preview: quote_preview(&line.body),
@@ -278,13 +287,13 @@ impl HubController {
                 // The composer gets this message's text: nothing submitted is in it.
                 self.message_actions.in_composer = None;
                 self.message_actions.mode = Some(ComposerMode::Edit {
-                    conversation_id,
+                    row,
                     message_id: message_id.to_owned(),
                 });
                 Ok(Some(line.own_text.unwrap_or(line.body)))
             }
             MessageActionKind::Delete => {
-                let pick = (conversation_id.clone(), message_id.to_owned());
+                let pick = (row, message_id.to_owned());
                 let restores = self
                     .open_message_action_support(&conversation_id)
                     .undo_delete;
@@ -305,13 +314,11 @@ impl HubController {
 
     /// The bar above the composer while it edits or replies.
     pub fn open_composer_bar(&self) -> Option<StreamBar> {
-        let open = self.open_conversation_id()?;
+        let open = self.open_row()?;
         let english = self.english();
         let button = if english { "Cancel" } else { "Abbrechen" };
         match self.message_actions.mode.as_ref()? {
-            ComposerMode::Edit {
-                conversation_id, ..
-            } if *conversation_id == open => Some(StreamBar {
+            ComposerMode::Edit { row, .. } if *row == open => Some(StreamBar {
                 text: if english {
                     "Editing message"
                 } else {
@@ -321,11 +328,11 @@ impl HubController {
                 button,
             }),
             ComposerMode::Reply {
-                conversation_id,
+                row,
                 author,
                 preview,
                 ..
-            } if *conversation_id == open => Some(StreamBar {
+            } if *row == open => Some(StreamBar {
                 text: if english {
                     format!("Reply to {author}: {preview}")
                 } else {
@@ -350,33 +357,29 @@ impl HubController {
         conversation_id: &str,
         text: &str,
     ) -> Result<(), ProviderError> {
+        let open = self.open_row().filter(|(_, id)| id == conversation_id);
         let mode = self.message_actions.mode.clone().filter(|mode| match mode {
-            ComposerMode::Edit {
-                conversation_id: own,
-                ..
+            ComposerMode::Edit { row, .. } | ComposerMode::Reply { row, .. } => {
+                Some(row) == open.as_ref()
             }
-            | ComposerMode::Reply {
-                conversation_id: own,
-                ..
-            } => own == conversation_id,
         });
         match mode {
             // Saved, but the composer still holds it: it is cleared, not sent again.
             None if self.message_actions.saved.as_deref() == Some(text) => Ok(()),
             None => self.send_open_text(conversation_id, text),
-            Some(ComposerMode::Edit { message_id, .. }) => {
-                let save = (conversation_id.to_string(), message_id, text.to_string());
+            Some(ComposerMode::Edit { row, message_id }) => {
+                let save = (row, message_id, text.to_string());
                 if self.message_actions.saving.as_ref() == Some(&save) {
                     return Ok(());
                 }
-                let (conversation_id, message_id, text) = save.clone();
+                let (row, message_id, text) = save.clone();
                 self.message_actions.saving = Some(save);
                 self.message_actions.in_composer = Some(EditText {
-                    conversation_id: conversation_id.clone(),
+                    row,
                     message_id: message_id.clone(),
                     text: text.clone(),
                 });
-                let started = self.edit_open_message(&conversation_id, &message_id, &text);
+                let started = self.edit_open_message(conversation_id, &message_id, &text);
                 // Refused before it started: no result will come to end the save.
                 if started.is_err() {
                     self.message_actions.saving = None;
@@ -398,22 +401,22 @@ impl HubController {
     /// `true` while the composer holds an edit of the open stream that is on its way: it keeps
     /// its text, so a failed save loses nothing.
     pub fn composer_keeps_text(&self) -> bool {
-        let open = self.open_conversation_id();
+        let open = self.open_row();
         self.message_actions
             .in_composer
             .as_ref()
             .is_some_and(|edit| {
-                Some(&edit.conversation_id) == open.as_ref() && self.message_actions.saves(edit)
+                Some(&edit.row) == open.as_ref() && self.message_actions.saves(edit)
             })
     }
 
     /// What the shared composer shows after the open **Conversation** changed, given what it
     /// holds; `None` leaves it alone.
     pub fn composer_text_after_switch(&mut self, composer: &str) -> Option<String> {
-        let open = self.open_conversation_id();
+        let open = self.open_row();
         let state = &mut self.message_actions;
         if let Some(edit) = &state.in_composer {
-            if Some(&edit.conversation_id) == open.as_ref() {
+            if Some(&edit.row) == open.as_ref() {
                 return None;
             }
             let edit = state.in_composer.take()?;
@@ -425,23 +428,21 @@ impl HubController {
                 composer.to_string()
             };
             if !text.trim().is_empty() {
-                state
-                    .parked
-                    .insert(edit.conversation_id, (edit.message_id, text));
+                state.parked.insert(edit.row, (edit.message_id, text));
             }
             return Some(String::new());
         }
-        let conversation_id = open?;
+        let row = open?;
         if !composer.trim().is_empty() {
             return None;
         }
-        let (message_id, text) = state.parked.remove(&conversation_id)?;
+        let (message_id, text) = state.parked.remove(&row)?;
         state.mode = Some(ComposerMode::Edit {
-            conversation_id: conversation_id.clone(),
+            row: row.clone(),
             message_id: message_id.clone(),
         });
         state.in_composer = Some(EditText {
-            conversation_id,
+            row,
             message_id,
             text: text.clone(),
         });
@@ -456,6 +457,7 @@ impl HubController {
     /// The edit of `message_id` finished.
     pub(super) fn finish_edit(
         &mut self,
+        account_id: &AccountId,
         conversation_id: &str,
         message_id: &str,
         text: &str,
@@ -463,7 +465,7 @@ impl HubController {
     ) {
         let state = &mut self.message_actions;
         let this = (
-            conversation_id.to_string(),
+            (account_id.clone(), conversation_id.to_string()),
             message_id.to_string(),
             text.to_string(),
         );
@@ -484,8 +486,8 @@ impl HubController {
 
     /// The bar after a delete, while its **Conversation** is open.
     pub fn open_undo_delete_bar(&self) -> Option<StreamBar> {
-        let (conversation_id, _) = self.message_actions.deleted.as_ref()?;
-        if self.open_conversation_id().as_deref() != Some(conversation_id) {
+        let (row, _) = self.message_actions.deleted.as_ref()?;
+        if self.open_row().as_ref() != Some(row) {
             return None;
         }
         let english = self.english();
@@ -500,12 +502,26 @@ impl HubController {
         })
     }
 
-    /// Take the last delete back.
+    /// Take the last delete back, while its row is open.
     pub fn undo_open_delete(&mut self) -> Result<(), ProviderError> {
-        let Some((conversation_id, message_id)) = self.message_actions.deleted.clone() else {
+        let Some((row, message_id)) = self.message_actions.deleted.clone() else {
             return Ok(());
         };
-        self.undo_delete_open_message(&conversation_id, &message_id)
+        if self.open_row().as_ref() != Some(&row) {
+            return Ok(());
+        }
+        self.undo_delete_open_message(&row.1, &message_id)
+    }
+
+    /// What was started on the rows of a removed **Account** goes with it.
+    pub(super) fn purge_message_actions(&mut self, account_id: &AccountId) {
+        let state = &mut self.message_actions;
+        let gone = |row: &Row| &row.0 == account_id;
+        state.parked.retain(|row, _| !gone(row));
+        state.saving.take_if(|(row, _, _)| gone(row));
+        state.deleted.take_if(|(row, _)| gone(row));
+        state.selected.take_if(|(row, _)| gone(row));
+        state.asking_delete.take_if(|(row, _)| gone(row));
     }
 
     /// A delete went through. Where the **Provider** can take it back, offer that; where it
@@ -520,15 +536,21 @@ impl HubController {
             self.drop_held_line(account_id, conversation_id, message_id);
             return;
         }
-        self.message_actions.deleted = Some((conversation_id.to_string(), message_id.to_string()));
+        let row = (account_id.clone(), conversation_id.to_string());
+        self.message_actions.deleted = Some((row, message_id.to_string()));
     }
 
     /// An undo went through: the bar of that delete goes.
-    pub(super) fn note_restored(&mut self, conversation_id: &str, message_id: &str) {
+    pub(super) fn note_restored(
+        &mut self,
+        account_id: &AccountId,
+        conversation_id: &str,
+        message_id: &str,
+    ) {
         let deleted = &mut self.message_actions.deleted;
         if deleted
             .as_ref()
-            .is_some_and(|(c, m)| c == conversation_id && m == message_id)
+            .is_some_and(|((a, c), m)| a == account_id && c == conversation_id && m == message_id)
         {
             *deleted = None;
         }

@@ -282,10 +282,7 @@ impl XbabelHubView {
             .active_call_conversation_id()
             .map(ToOwned::to_owned);
         let lines = self.hub.call_chat_lines();
-        let typing = conv_id
-            .as_deref()
-            .and_then(|id| self.hub.open_typing_hints(id).ok())
-            .unwrap_or_default();
+        let typing = self.hub.call_chat_typing_hints();
         let error = surface::status(surface::StatusRole::Error);
         let border_subtle = surface_rgba(surface::ObsidianBorder::Subtle.color());
         let border_default = surface_rgba(surface::ObsidianBorder::Default.color());

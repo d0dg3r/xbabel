@@ -54,6 +54,10 @@ pub(super) fn spawn_caldav() -> (String, mpsc::Receiver<Seen>) {
                 }
             };
             let head = String::from_utf8_lossy(&raw[..head_end]).to_string();
+            // Cursor probes every new local port with `HEAD /`; the Hub never sends one.
+            if head.starts_with("HEAD ") {
+                continue;
+            }
             let header = |wanted: &str| {
                 head.lines().skip(1).find_map(|line| {
                     let (name, value) = line.split_once(':')?;
