@@ -1,6 +1,6 @@
 # 08: Chat: nothing is lost or shown wrong
 
-**Status:** ready-for-agent
+**Status:** done
 
 **Touches:** vendor/teams-engine/crates/chatsvc, crates/xbabel-teams
 
@@ -27,6 +27,13 @@
 
 ## Acceptance criteria
 
-- [ ] Every commit above is taken, adapted or skipped with a reason in the ledger
-- [ ] Upstream tests that come with a commit are green in the `calling`, `session` and `chatsvc` crates
-- [ ] Existing **Hub** and **Provider** tests stay green in the workspace run; where a commit and our own tests disagree, our tests win and the ledger says so
+- [x] Every commit above is taken, adapted or skipped with a reason in the ledger
+- [x] Upstream tests that come with a commit are green in the `calling`, `session` and `chatsvc` crates
+- [x] Existing **Hub** and **Provider** tests stay green in the workspace run; where a commit and our own tests disagree, our tests win and the ledger says so
+
+## Notes
+
+- `f9efc9a5` is skipped: our calendars never shared the route between two **Account**s.
+- `93382e8c` (a move keeps every section) and `c81f6f64` (reading the copy rule) came along, two commits build on them.
+- An edit now sends files, cards, previews and importance again, and what a reply quotes. The **Hub** still locks the edit of a message with a file or a card; that lock can go now for them.
+- Not used by the **Hub** yet: the copy rule of a **Conversation**.

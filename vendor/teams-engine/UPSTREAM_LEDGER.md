@@ -275,3 +275,18 @@ Cherry-picked commits carry an `Upstream: <sha>` trailer.
 | `342447f6` | feat(calls): say who started a recording or a transcript and what it means | — | adapted | The meeting timer beside it comes with ticket 12. |
 | `47944db3` | fix(calls): reactions use your skin tone, and the newer ones of Teams show as pictures | — | adapted | The comparison with Teams' own calls (`tests/teams_calls.rs`) comes with ticket 09. |
 | `6fce8355` | feat(calls): a transcript in the wrong language offers the one that is heard | — | taken | Applied without changes. |
+| `db368388` | fix(sidebar): moving a chat between sections after a conflict no longer leaves it in both (#1461) | — | adapted | The check that an answer keeps every section comes with it, from `93382e8c`, for a move that succeeds as well. |
+| `4788ab59` | fix(chat): hiding a new chat that Teams does not know yet no longer fails with HTTP 404 (#527) | — | taken | Applied without changes. |
+| `a3209567` | fix(chat): a reaction Teams refuses under one name is sent under its other one | — | taken | Applied without changes. |
+| `a9fab1d4` | test(chat): the refused reaction test compiles | — | taken | Applied without changes. |
+| `5c2aa523` | fix(chats): the chat list names audio meetings and added bots, as Teams does | — | taken | Applied without changes. |
+| `dca2432e` | fix(mentions): the @ picker in a channel lists the bots of the team | — | taken | Applied without changes. |
+| `2ef98cc3` | fix(channels): a shared channel of a team you are not in shows in the list | — | taken | Applied without changes. |
+| `1e083ba5` | fix(chat): stop sending a signal that Teams does not send when you stop typing | — | taken | Applied without changes. |
+| `acc3aaff` | fix(chat): editing a message keeps its files, cards, link previews and importance | — | adapted | An edit of a reply keeps what it quotes as well: our callers do not name it. |
+| `ac8acc65` | fix(channels): a reply sent to thread and channel shows in the channel (#1835) | — | taken | Applied without changes. |
+| `b025be0a` | fix(chat): an app keeps its coloured icon when you open a chat | — | taken | Applied without changes. |
+| `c81f6f64` | feat(chat): copying is off in chats and channels where Teams forbids it | — | adapted | Only the reading of the rule; `3e1cd1a6` builds on it. The **Hub** does not switch copying off yet. |
+| `3e1cd1a6` | fix(agents): a chat or channel that forbids copying stays closed to agents | — | adapted | Only the engine part. Our MCP tools do not read chats yet. |
+| `fdfebbb8` | fix(chat): a chat marked as unread on another device stays unread here (#2184) | — | taken | Applied without changes. |
+| `f9efc9a5` | fix(accounts): two accounts in one process keep their chats and calendars apart | — | skipped | Its fault needs a calendar route shared by tenant. Each of our calendars keeps its own. |
