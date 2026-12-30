@@ -59,9 +59,10 @@ impl HubController {
                 .active_call_conversation_id
                 .as_deref()
                 .and_then(|cid| {
+                    let account_id = self.call_chat_account(cid)?;
                     self.cached_conversations
                         .iter()
-                        .find(|chat| chat.id == cid)
+                        .find(|chat| chat.id == cid && chat.account_id == account_id)
                         .map(|chat| chat.title.clone())
                 })
                 .unwrap_or_else(|| self.account_display_name(&banner.account_id));

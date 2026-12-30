@@ -850,7 +850,7 @@ mod tests {
             &account_id,
             ConversationKind::Direct,
         ));
-        hub.open_person_sheet_from_conversation("ada", 1_700_000_200);
+        hub.open_person_sheet_from_conversation(&account_id, "ada", 1_700_000_200);
 
         assert!(hub.person_path_buttons().iter().any(|button| {
             matches!(
@@ -869,7 +869,7 @@ mod tests {
             &account_id,
             ConversationKind::Direct,
         ));
-        hub.open_person_sheet_from_conversation("ada", 1_700_000_200);
+        hub.open_person_sheet_from_conversation(&account_id, "ada", 1_700_000_200);
         hub.close_person_sheet();
         hub.set_calls_people_search_text("Ada");
 
@@ -897,7 +897,7 @@ mod tests {
             &account_id,
             ConversationKind::Direct,
         ));
-        hub.open_person_sheet_from_conversation("ada", 1_700_000_200);
+        hub.open_person_sheet_from_conversation(&account_id, "ada", 1_700_000_200);
 
         hub.place_person_call_path(&account_id, xbabel_core::CallStartMedia::Audio)
             .expect("place");
@@ -918,7 +918,7 @@ mod tests {
             &account_id,
             ConversationKind::Direct,
         ));
-        hub.open_person_sheet_from_conversation("ada", 1_700_000_200);
+        hub.open_person_sheet_from_conversation(&account_id, "ada", 1_700_000_200);
         hub.close_person_sheet();
         hub.set_calls_people_search_text("Ada");
 

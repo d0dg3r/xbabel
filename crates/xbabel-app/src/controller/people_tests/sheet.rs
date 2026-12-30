@@ -589,7 +589,7 @@ fn person_card_shows_the_same_path_buttons_from_every_origin() {
     assert_arbeit_chat_path(&from_personen);
     hub.close_person_sheet();
 
-    hub.open_person_sheet_from_conversation("19:ada", now);
+    hub.open_person_sheet_from_conversation(&AccountId("teams-org".into()), "19:ada", now);
     let from_conversation = hub.person_path_buttons();
     assert_eq!(from_conversation, from_personen);
 
