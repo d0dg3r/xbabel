@@ -1,3 +1,5 @@
+use std::time::Duration;
+
 use base64::Engine as _;
 use base64::engine::general_purpose::STANDARD;
 use serde_json::{Value, json};
@@ -19,6 +21,29 @@ const DOWNLOAD_BODY: &str = concat!(
 );
 const FULL_SIZE_VIEW: &str = "/views/imgpsh_fullsize";
 
+/// An image goes up in one request, so a slow uplink needs time beyond the evaluate timeout.
+const SLOW_UPLINK_BYTES_PER_SECOND: u64 = 128 * 1024;
+
+pub(crate) fn upload_allowance(bytes: &[u8]) -> Duration {
+    Duration::from_secs(bytes.len() as u64 / SLOW_UPLINK_BYTES_PER_SECOND)
+}
+
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub(crate) struct UploadKind {
+    pub object: &'static str,
+    pub content: &'static str,
+}
+
+pub(crate) const IMAGE_UPLOAD: UploadKind = UploadKind {
+    object: "pish/image",
+    content: "imgpsh",
+};
+
+pub(crate) const VOICE_UPLOAD: UploadKind = UploadKind {
+    object: "sharing/audio",
+    content: "audio",
+};
+
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct AmsImage {
     pub object_id: String,
@@ -38,7 +63,7 @@ fn uploaded_image(body: &Value) -> Result<AmsImage> {
     uploaded_image_on(AMS_BASE, body)
 }
 
-fn uploaded_object_id(body: &Value) -> Result<String> {
+pub(crate) fn uploaded_object_id(body: &Value) -> Result<String> {
     let object_id = body
         .get("id")
         .and_then(Value::as_str)

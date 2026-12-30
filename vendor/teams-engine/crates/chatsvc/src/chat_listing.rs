@@ -282,6 +282,15 @@ fn arrival_ms(message: &Value) -> Option<i64> {
     crate::json_id::id_text(message.get("id")?)?.parse().ok()
 }
 
+/// When the message last changed: its `version`, else its arrival.
+pub(crate) fn change_ms(message: &Value) -> Option<i64> {
+    message
+        .get("version")
+        .and_then(crate::json_id::id_text)
+        .and_then(|version| version.parse().ok())
+        .or_else(|| arrival_ms(message))
+}
+
 #[cfg(test)]
 mod tests {
     use std::collections::VecDeque;

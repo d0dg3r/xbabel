@@ -12,7 +12,7 @@ async fn main() {
     let session = Session::connect_with(&endpoint, SessionConfig::for_personal())
         .await
         .expect("browser");
-    let updates = fetch_updates(&PersonalCookieTransport::new(&session))
+    let updates = fetch_updates(&PersonalCookieTransport::new(&session), None)
         .await
         .expect("updates");
     let mut out = std::fs::File::create(&path).expect("dump file");

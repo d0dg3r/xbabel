@@ -173,11 +173,24 @@ impl Session {
         args: &Value,
         has_write: bool,
     ) -> Result<Value> {
+        self.run_page_script_allowing(app, body, args, Duration::ZERO, has_write)
+            .await
+    }
+
+    /// Like `run_page_script`, waiting `extra` beyond the evaluate timeout, e.g. for a large upload.
+    pub async fn run_page_script_allowing(
+        &self,
+        app: App,
+        body: &str,
+        args: &Value,
+        extra: Duration,
+        has_write: bool,
+    ) -> Result<Value> {
         self.ensure_live()?;
         let script = format!("(async () => {{\nconst args = {args};\n{body}\n}})");
         let expression = format!("({script})()");
         let outcome = self
-            .evaluate_in_allowing(app, &expression, Duration::ZERO, has_write)
+            .evaluate_in_allowing(app, &expression, extra, has_write)
             .await?;
         outcome.ok_or(Error::NoAppTab)
     }
