@@ -267,3 +267,11 @@ Cherry-picked commits carry an `Upstream: <sha>` trailer.
 | `c360d20b` | fix: answers to open review comments on merged pull requests | — | adapted | Only the repeated video request. The rest is in the upstream app. |
 | `237a12d8` | feat(calls): the call report names people whose picture does not arrive | — | taken | Applied without changes. |
 | `f567a97c` | perf(calling): convert and scale incoming YUV video on the GPU (#1832) | — | skipped | It needs a changed copy of GPUI (`gpui-pre`, `gpui-pre-wgpu`), which we do not carry. The CPU conversion stays. |
+| `d9f35c0e` | fix(calls): update live captions in place when recognition results change ID (#1589) | — | adapted | Double results in one message are shown once now too, from `8e969171`. |
+| `acf251db` | feat(calls): let users hide their name in live captions and transcripts (#1705) | — | adapted | Our list of transcript names stays: the recording type is not taken. |
+| `a8b3a180` | fix(calls): offer recording while transcription is running (#1934) | — | taken | Applied without changes. |
+| `ca28b6fe` | fix(calls): a recording asks for the spoken language, so the transcript is no longer English | — | taken | Applied without changes. |
+| `908326fa` | feat(calls): say when somebody in the meeting muted you | — | taken | Applied without changes. |
+| `342447f6` | feat(calls): say who started a recording or a transcript and what it means | — | adapted | The meeting timer beside it comes with ticket 12. |
+| `47944db3` | fix(calls): reactions use your skin tone, and the newer ones of Teams show as pictures | — | adapted | The comparison with Teams' own calls (`tests/teams_calls.rs`) comes with ticket 09. |
+| `6fce8355` | feat(calls): a transcript in the wrong language offers the one that is heard | — | taken | Applied without changes. |

@@ -1191,10 +1191,10 @@ pub(super) async fn on_command(
         Some(CallCommand::ListShareSources) => {
             refresh_share_sources(control.updates(), options.video, false)
         }
-        Some(CallCommand::SetHand(true)) => match on_heap(|| {
+        Some(CallCommand::RaiseHand(skin_tone)) => match on_heap(|| {
             s.remote
                 .signaling
-                .raise_hand(&s.remote.conversation, &s.remote.participant)
+                .raise_hand(&s.remote.conversation, &s.remote.participant, skin_tone)
         })
         .await
         {
@@ -1208,7 +1208,7 @@ pub(super) async fn on_command(
                 control.send(CallUpdate::Notice(RAISE_HAND_FAILED_NOTICE.into()));
             }
         },
-        Some(CallCommand::SetHand(false)) => {
+        Some(CallCommand::LowerOwnHand) => {
             let state_ids: Vec<String> = s
                 .roster
                 .hand_of(&s.own_mri)
@@ -1607,14 +1607,19 @@ pub(super) async fn on_command(
                 s.caption_deadline = None;
             }
         }
-        Some(CallCommand::StartRecording { kind, title }) => {
+        Some(CallCommand::StartRecording {
+            kind,
+            title,
+            language,
+        }) => {
             if !s.is_echo {
                 s.recording_plan = RecordingPlan {
                     title,
                     kind,
+                    language,
                     ..RecordingPlan::default()
                 };
-                s.recording_flow.want(true);
+                s.recording_flow.start_anew();
                 s.recording_deadline = Some(Instant::now() + RECORDING_START_LIMIT);
                 control.send(CallUpdate::RecordingPending(true));
                 on_heap(|| {
@@ -1812,12 +1817,13 @@ pub(super) async fn on_command(
         Some(CallCommand::SetShareMotion(on)) => s.local_video.set_motion(on),
         Some(CallCommand::SetShareStandout(on)) => s.local_video.set_standout(on),
         Some(CallCommand::SetCameraEffects(effects)) => s.local_video.set_effects(effects),
-        Some(CallCommand::SendReaction(reaction)) => {
+        Some(CallCommand::SendReaction(reaction, skin_tone)) => {
             if let Err(error) = on_heap(|| {
                 s.remote.signaling.send_reaction(
                     &s.remote.conversation,
                     &s.remote.participant,
                     reaction,
+                    skin_tone,
                 )
             })
             .await
