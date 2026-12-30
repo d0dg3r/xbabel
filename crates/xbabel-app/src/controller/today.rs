@@ -600,13 +600,12 @@ impl HubController {
 
     /// Direct / Group / **MeetingChat** / **Channel** mark on a **Today** reply-needed row.
     pub fn today_reply_needed_kind_mark(&self, kind: ConversationKind) -> &'static str {
-        let _ = self;
         match kind {
             ConversationKind::Direct => "Direct",
             ConversationKind::Group => "Group",
             ConversationKind::Bot => "Bot",
             ConversationKind::Channel => "Channel",
-            ConversationKind::MeetingChat => "MeetingChat",
+            ConversationKind::MeetingChat => self.meeting_chat_label(),
         }
     }
 
