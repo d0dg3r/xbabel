@@ -19,6 +19,7 @@ mod invite;
 pub(crate) mod media_ticks;
 mod mic_start;
 mod peer_sdp;
+mod prepared;
 #[cfg(test)]
 mod recording_tab;
 mod recovery;
@@ -47,6 +48,8 @@ use self::description_resend::{
     DescriptionOutcome, DescriptionRequests, DescriptionResend, follow_description_link,
     on_description_outcome, resend_refused_descriptions,
 };
+pub(crate) use self::prepared::JoinNow;
+pub use self::prepared::{Click, PreparedCall};
 use self::share_carry::{
     ShareCarry, carry_share_to_own_line, share_carry_failed, stop_carried_share,
 };
@@ -521,6 +524,7 @@ impl CallEngine {
         .await;
         // Leaving can take seconds, and a call that failed early never used this camera.
         control.running_camera = None;
+        control.clicked = None;
         let failure = match outcome {
             Ok(()) => None,
             Err(Error::Cancelled) => {

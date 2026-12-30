@@ -89,4 +89,5 @@ cc = "1"
 pkg-config = "0.3"
 
 [dev-dependencies]
+tokio = { workspace = true, features = ["test-util"] }
 tempfile.workspace = true
