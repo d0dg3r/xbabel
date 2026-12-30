@@ -124,3 +124,60 @@ test('a sealed token cache is opened for a request', async () => {
     ['me', 'Bearer mt-a', 'skype for Bearer auth-a'],
   ]);
 });
+
+/** Three requests on a page whose `mtsvc` token ran out: two at once, one later. */
+async function renewed(renewal) {
+  const expired = {...JSON.parse(owned('https://mtsvc.fl.teams.microsoft.com/.default', 'old', 'user.tenant')),
+    expiresOn: String(Math.floor(Date.now() / 1000) - 60)};
+  const refresh = (secret, homeAccountId) => JSON.stringify({
+    credentialType: 'RefreshToken', secret, clientId: 'client', homeAccountId,
+    expiresOn: String(Math.floor(Date.now() / 1000) + 3600),
+  });
+  const store = new Map([
+    ['auth', owned('https://auth.fl.teams.microsoft.com/.default', 'auth', 'user.tenant')],
+    ['old', JSON.stringify(expired)],
+    ['other', refresh('other', 'other.tenant')],
+    ['mine', refresh('mine', 'user.tenant')],
+    ['msal.active-account-filters', JSON.stringify({homeAccountId: 'user.tenant'})],
+  ]);
+  const localStorage = {
+    get length() { return store.size; },
+    key: (index) => [...store.keys()][index],
+    getItem: (key) => store.get(key) ?? null,
+  };
+  const window = {};
+  const asked = [];
+  const fetch = async (url, init) => {
+    if (url.endsWith('/authz/consumer')) return Response.json({skypeToken: {skypetoken: 'skype', expiresIn: 3600}});
+    if (url.includes('/oauth2/')) {
+      asked.push([url, init.body.get('refresh_token'), init.body.get('scope').split(' ')[0]]);
+      return renewal();
+    }
+    asked.push([url.split('/').pop(), init.headers.Authorization]);
+    return Response.json({});
+  };
+  const go = (name) => new AsyncFunction('args', 'window', 'localStorage', 'fetch', script)(
+    {method: 'GET', headers: {}, url: `https://teams.live.com/api/mt/${name}`}, window, localStorage, fetch);
+  const answers = [...await Promise.all([go('a'), go('b')]), await go('c')];
+  return {statuses: answers.map((answer) => answer.status), asked, stored: [...store.values()].join(), answers};
+}
+
+const RENEWAL = [
+  'https://login.microsoftonline.com/tenant/oauth2/v2.0/token', 'mine',
+  'https://mtsvc.fl.teams.microsoft.com/teams.mt.readwrite',
+];
+
+test('an expired token is renewed once for all requests and stays in the page', async () => {
+  const {statuses, asked, stored, answers} =
+    await renewed(() => Response.json({access_token: 'new', expires_in: 3600}));
+  assert.deepEqual(statuses, [200, 200, 200]);
+  assert.deepEqual(asked, [RENEWAL, ['a', 'Bearer new'], ['b', 'Bearer new'], ['c', 'Bearer new']]);
+  assert.ok(!stored.includes('"new"'), 'not written to the page storage');
+  assert.ok(!JSON.stringify(answers).includes('Bearer new'), 'not handed to Rust');
+});
+
+test('a refused renewal is not asked again with every request', async () => {
+  const {statuses, asked} = await renewed(() => new Response('{}', {status: 400}));
+  assert.deepEqual(statuses, [0, 0, 0]);
+  assert.deepEqual(asked, [RENEWAL]);
+});

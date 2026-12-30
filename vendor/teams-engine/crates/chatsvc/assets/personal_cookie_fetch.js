@@ -62,6 +62,64 @@ try {
     return bearer;
   };
 
+  const BEARER_SCOPES = {
+    "auth.fl": "https://auth.fl.teams.microsoft.com/teams.auth.readwrite",
+    "mtsvc.fl": "https://mtsvc.fl.teams.microsoft.com/teams.mt.readwrite",
+  };
+
+  // Teams web renews a token only when it asks for something itself, which a hidden page may never
+  // do. Then the page's own refresh token gets one, as MSAL would, kept in this page only.
+  const renewBearer = async (service, identity) => {
+    const now = Date.now();
+    const refreshToken = entries
+      .map(([, entry]) => entry)
+      .filter(
+        (entry) =>
+          entry.credentialType === "RefreshToken" &&
+          entry.homeAccountId === identity.home &&
+          entry.secret &&
+          (!entry.expiresOn || Number(entry.expiresOn) * 1000 > now),
+      )
+      .sort((first, second) => Number(second.lastUpdatedAt || 0) - Number(first.lastUpdatedAt || 0))[0];
+    const tenant = (identity.home || "").split(".")[1];
+    if (!refreshToken || !tenant) return null;
+    const response = await fetch("https://login.microsoftonline.com/" + tenant + "/oauth2/v2.0/token", {
+      method: "POST",
+      body: new URLSearchParams({
+        client_id: refreshToken.clientId,
+        grant_type: "refresh_token",
+        refresh_token: refreshToken.secret,
+        scope: BEARER_SCOPES[service] + " openid profile offline_access",
+      }),
+      signal: AbortSignal.timeout(20000),
+    });
+    if (!response.ok) return null;
+    const answer = await response.json();
+    return answer.access_token
+      ? { token: answer.access_token, until: now + Number(answer.expires_in || 0) * 1000 }
+      : null;
+  };
+
+  const bearerFor = async (service, identity) => {
+    const pattern = new RegExp(service.replace(".", "\\.") + "\\.teams\\.microsoft\\.com", "i");
+    const stored = findBearer(pattern, Date.now(), identity);
+    if (stored || !identity || identity.ambiguous || !identity.home) return stored;
+    const renewals = (cache.renewals = cache.renewals || {});
+    const key = service + "|" + identity.home;
+    const known = renewals[key];
+    if (!known || (!known.running && known.until <= Date.now() + 60000)) {
+      const renewal = { running: true, token: null, until: 0 };
+      renewals[key] = renewal;
+      renewal.done = renewBearer(service, identity)
+        .catch(() => null)
+        .then((renewed) => {
+          Object.assign(renewal, renewed || { until: Date.now() + 5 * 60000 }, { running: false });
+        });
+    }
+    await renewals[key].done;
+    return renewals[key].token;
+  };
+
   // Bind cached tokens to the active MSAL homeAccountId so an account switch never reuses
   // another account's SkypeToken or bearer.
   const now = Date.now();
@@ -76,7 +134,7 @@ try {
     !cache.expires ||
     cache.expires <= now + 60000
   ) {
-    const bearer = findBearer(/auth\.fl\.teams\.microsoft\.com/i, now, currentIdentity);
+    const bearer = await bearerFor("auth.fl", currentIdentity);
     if (!bearer) {
       return { status: 0, body: "no auth.fl.teams access token on the personal page" };
     }
@@ -144,7 +202,7 @@ try {
   // Middle-tier (/api/mt/…) needs the mtsvc MSAL access token from page storage.
   // Host and path only: a media address from a message may carry the words in its query.
   if (/^https:\/\/teams\.live\.com\/api\/mt\//i.test(args.url || "")) {
-    const mtBearer = findBearer(/mtsvc\.fl\.teams\.microsoft\.com/i, now, currentIdentity);
+    const mtBearer = await bearerFor("mtsvc.fl", currentIdentity);
     if (!mtBearer) {
       return { status: 0, body: "no mtsvc.fl.teams access token on the personal page" };
     }
