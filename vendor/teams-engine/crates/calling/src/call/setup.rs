@@ -1,5 +1,6 @@
 use std::sync::Arc;
 
+use super::announced_shares::{AnnouncedShares, JoinedShare};
 use super::mic_start::MicStart;
 use super::prepared::wait_for_click;
 use super::*;
@@ -249,6 +250,9 @@ pub(super) struct DriveState {
     pub(super) deferred_changes: Vec<Change>,
     pub(super) remote_direct_share: Option<String>,
     pub(super) content_share: Option<whiteboard::ContentShare>,
+    pub(super) announced_shares: AnnouncedShares,
+    pub(super) joined_shares_tx: mpsc::UnboundedSender<JoinedShare>,
+    pub(super) joined_shares: mpsc::UnboundedReceiver<JoinedShare>,
     pub(super) sent_replacement: Option<Replacement>,
     pub(super) echo_add_tx: mpsc::UnboundedSender<Result<()>>,
     pub(super) echo_add_rx: mpsc::UnboundedReceiver<Result<()>>,
@@ -1121,6 +1125,7 @@ pub(super) async fn prepare(
     let mut sent_replacement: Option<Replacement> = None;
     let (echo_add_tx, mut echo_add_rx) = mpsc::unbounded_channel::<Result<()>>();
     let mut echo_add_pending = false;
+    let (joined_shares_tx, joined_shares) = mpsc::unbounded_channel();
 
     let share_takeover = ShareTakeover::new(roster.other_screen_sharers(
         &own_mri,
@@ -1252,6 +1257,9 @@ pub(super) async fn prepare(
         deferred_changes,
         remote_direct_share,
         content_share: None,
+        announced_shares: AnnouncedShares::default(),
+        joined_shares_tx,
+        joined_shares,
         sent_replacement,
         echo_add_tx,
         echo_add_rx,
@@ -1276,6 +1284,7 @@ pub(super) async fn prepare(
             ),
         );
     }
+    super::announced_shares::follow(&mut drive_state, options, live, control, timeline);
     Ok(drive_state)
 }
 
