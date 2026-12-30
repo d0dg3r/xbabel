@@ -11,6 +11,24 @@ impl HubController {
         }
     }
 
+    /// Heading of the volume row in the audio menu.
+    pub(crate) fn call_volume_heading(&self) -> &'static str {
+        match self.interface_language {
+            InterfaceLanguage::German => "Lautstärke",
+            InterfaceLanguage::English => "Volume",
+        }
+    }
+
+    /// The button that mutes the speaker of the **Call**, or brings its volume back.
+    pub(crate) fn call_speaker_mute_label(&self, muted: bool) -> &'static str {
+        match (self.interface_language, muted) {
+            (InterfaceLanguage::German, false) => "Lautsprecher aus",
+            (InterfaceLanguage::German, true) => "Lautsprecher an",
+            (InterfaceLanguage::English, false) => "Mute speaker",
+            (InterfaceLanguage::English, true) => "Unmute speaker",
+        }
+    }
+
     /// Local **Hold** of a connected 1:1 **Call**.
     pub(crate) fn call_hold_local_status(&self) -> &'static str {
         match self.interface_language {

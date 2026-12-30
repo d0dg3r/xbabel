@@ -686,6 +686,8 @@ pub enum CallCommand {
     SetMicSettings(MicSettings),
     SelectInput(DeviceChoice),
     SelectOutput(DeviceChoice),
+    /// How loud the others are, in percent; 0 mutes the speaker. Every **Call** starts at 100.
+    SetSpeakerVolume(u8),
     RefreshDevices,
     SetCamera(bool),
     ListCameras,

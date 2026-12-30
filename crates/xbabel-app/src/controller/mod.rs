@@ -272,6 +272,8 @@ pub struct HubController {
     call_hold: Option<(AccountId, xbabel_core::CallHoldState)>,
     /// Hold or resume failure line for the cockpit, shown until the next **Hold** try.
     call_hold_failure: Option<&'static str>,
+    /// Volume of the live Teams Org **Call**, once the user changed it.
+    call_volume: Option<call_volume::CallVolume>,
     /// The live Teams Org meeting **Call** that requires **RecordingConsent**.
     call_recording_consent: Option<AccountId>,
     /// Consent failure or «consent first» line for the **RecordingConsent** strip.
@@ -570,6 +572,7 @@ mod call_report;
 mod call_share_question;
 mod call_sounds;
 mod call_transcript;
+mod call_volume;
 mod catalog;
 mod catalog_calendar;
 mod chats;
@@ -658,6 +661,7 @@ pub use call_sounds::{CALL_SOUND_RATE, CallSoundPlayback};
 #[cfg(test)]
 pub(crate) use call_transcript::fixture as call_transcript_fixture;
 pub use call_transcript::{CallTranscriptControl, TranscriptConsentView};
+pub use call_volume::CallVolumeView;
 pub use catalog_calendar::{AgendaRow, CalendarRightColumn, EditorForm, EventInspector};
 #[cfg(test)]
 pub use chats::CallSharedScreenStage;
@@ -783,6 +787,7 @@ impl HubController {
             call_share_question: None,
             call_hold: None,
             call_hold_failure: None,
+            call_volume: None,
             call_recording_consent: None,
             call_recording_consent_failure: None,
             call_recording_running: None,

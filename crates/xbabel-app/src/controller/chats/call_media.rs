@@ -632,6 +632,7 @@ impl HubController {
                         .take_if(|(marked, _)| marked == &account_id);
                     self.forget_call_lobby(&account_id);
                     self.forget_call_hold(&account_id);
+                    self.forget_call_volume(&account_id);
                     self.forget_recording_consent(&account_id);
                     self.forget_recording_running(&account_id);
                     self.forget_call_reactions(&account_id);

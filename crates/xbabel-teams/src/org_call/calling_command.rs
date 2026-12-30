@@ -19,6 +19,9 @@ pub fn to_calling_command(command: &CallCommand) -> Option<calling::CallCommand>
         CallCommand::SelectOutput(choice) => Some(calling::CallCommand::SelectOutput(
             to_calling_device_choice(choice),
         )),
+        CallCommand::SetSpeakerVolume(percent) => {
+            Some(calling::CallCommand::SetSpeakerVolume(*percent))
+        }
         CallCommand::RefreshDevices => Some(calling::CallCommand::RefreshDevices),
         CallCommand::SetCamera(on) => Some(calling::CallCommand::SetCamera(*on)),
         CallCommand::SelectCamera(choice) => Some(calling::CallCommand::SelectCamera(
