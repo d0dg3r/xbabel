@@ -1,6 +1,6 @@
 # 14: Breakout rooms and meeting options
 
-**Status:** ready-for-agent
+**Status:** wontfix
 
 **Blocked by:** 04
 
@@ -26,3 +26,7 @@ The organizer creates, fills, opens and closes rooms, and changes meeting option
 - [ ] `HubController` creates, fills, opens and closes rooms as organizer
 - [ ] `HubController` reads and changes meeting options of an own meeting
 - [ ] The surface chosen from the prototype: `ui_*.rs` and `main.rs` call these methods
+
+## Comments
+
+- 2026-12-30, owner: not built. It is a large surface for little daily use. Ticket 15 gives the seven commits the verdict skipped.

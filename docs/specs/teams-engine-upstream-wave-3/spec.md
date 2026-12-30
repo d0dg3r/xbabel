@@ -25,10 +25,11 @@ Take what applies, in slices that each end in a merged pull request, and give ev
 - [11: Voice messages](issues/11-voice-messages.md) (`ready-for-agent`), after 08
 - [12: Meeting timer](issues/12-meeting-timer.md) (`ready-for-agent`), after 04
 - [13: Merge two calls into one](issues/13-merge-calls.md) (`ready-for-agent`), after 03, 04
-- [14: Breakout rooms and meeting options](issues/14-breakout-rooms.md) (`ready-for-agent`), after 04
+- [14: Breakout rooms and meeting options](issues/14-breakout-rooms.md) (`wontfix`)
 - [15: A verdict for everything else, then the cursor moves](issues/15-verdicts-and-cursor.md) (`ready-for-agent`)
 - [16: Owner live check](issues/16-owner-live-check.md) (`ready-for-human`)
 - [17: Personal 1:1 Calls through the engine](issues/17-personal-calls-in-rust.md) (`done`), after 07
+- [18: Late fixes from upstream](issues/18-late-fixes.md) (`done`), after 17
 
 ## Order
 
@@ -38,7 +39,7 @@ Take what applies, in slices that each end in a merged pull request, and give ev
 02 screen share rework
    03 hold and long calls ----+
    04 joining and people -----+-- 13 merge calls
-   |    12 timer, 14 breakout rooms
+   |    12 timer
    05 incoming video
    06 captions and notices --- 10 Hub volume and notices
    07 Teams Free
@@ -55,7 +56,7 @@ Take what applies, in slices that each end in a merged pull request, and give ev
 4. As a Teams user, I want to edit a message with files or cards, so that I need not open Teams for it.
 5. As a **Call** participant, I want to set the volume of the **Call** and see that I speak while muted, so that others hear me and I hear them.
 6. As a Teams user, I want to send and play voice messages.
-7. As an organizer, I want a meeting timer, breakout rooms and meeting options, so that I can run a meeting from the **Hub**.
+7. As an organizer, I want a meeting timer, so that I can keep a meeting on time from the **Hub**.
 8. As a maintainer, I want a verdict for every upstream commit, so that the next wave starts at the cursor.
 
 ## Implementation Decisions
@@ -65,7 +66,7 @@ Take what applies, in slices that each end in a merged pull request, and give ev
 - Upstream's application shell stays out of tree ([ADR-0021](../../adr/0021-in-tree-teams-engine.md)). A **Hub** surface is written new.
 - One pull request per ticket. Merging needs the owner's yes and green checks. The owner live check (16) blocks nothing.
 - One ticket at a time in `calling`: they share the same files.
-- Out of scope: the upstream calendar, files and search pages, its command line, its Windows and macOS shell.
+- Out of scope: breakout rooms and meeting options (ticket 14, owner, 2026-12-30), the upstream calendar, files and search pages, its command line, its Windows and macOS shell.
 
 ## Testing Decisions
 

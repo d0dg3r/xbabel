@@ -1,3 +1,4 @@
+mod announced_shares;
 mod audio_switch;
 mod bots;
 mod commands;
@@ -800,7 +801,7 @@ async fn drive(
                     } else {
                         "refreshing links, address changed"
                     });
-                    session.links = links;
+                    announced_shares::move_to(&mut session, links);
                     recovery.start(&session.remote, &session.links, session.keep_alive_link.clone());
                     continue;
                 };
@@ -813,6 +814,7 @@ async fn drive(
                 DriveWake::Callback(Incoming::Snapshot(snapshot))
             }
             Some(result) = session.echo_add_rx.recv(), if echo_add_pending => DriveWake::EchoAdd(result),
+            Some(joined) = session.joined_shares.recv() => DriveWake::JoinedShare(joined),
             Some(outcome) = session.description_outcomes.recv() => DriveWake::DescriptionOutcome(outcome),
             Some(event) = session.current.events.recv() => DriveWake::Peer(event),
             Some(event) = next_peer_event(&mut session.next) => DriveWake::NextPeer(event),
@@ -899,6 +901,10 @@ async fn drive(
                     )
                 })
                 .await?
+            }
+            DriveWake::JoinedShare(joined) => {
+                announced_shares::on_joined(&mut session, options, live, control, timeline, joined);
+                setup::DriveStep::Stay
             }
             DriveWake::Peer(event) => {
                 on_heap(|| {
@@ -1015,7 +1021,7 @@ async fn drive(
                 let links = inner.refresh_route(session.links.call_id());
                 if links != session.links {
                     record_recovery("address changed before ICE restart");
-                    session.links = links;
+                    announced_shares::move_to(&mut session, links);
                 }
                 on_heap(|| {
                     media_ticks::restart_ice(
@@ -1196,6 +1202,7 @@ enum Incoming {
 enum DriveWake {
     Callback(Incoming),
     EchoAdd(Result<()>),
+    JoinedShare(announced_shares::JoinedShare),
     Peer(PeerEvent),
     NextPeer(PeerEvent),
     Command(Option<CallCommand>),
@@ -1223,6 +1230,7 @@ impl DriveWake {
         match self {
             DriveWake::Callback(_) => "Trouter callback",
             DriveWake::EchoAdd(_) => "echo bot",
+            DriveWake::JoinedShare(_) => "shared content",
             DriveWake::Peer(_) => "peer event",
             DriveWake::NextPeer(_) => "next peer event",
             DriveWake::Command(_) => "command",
