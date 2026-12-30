@@ -483,9 +483,11 @@ impl Session {
     }
 
     /// Lets the next request for every scope wait for a token again, e.g. right after sign-in.
+    /// What Microsoft refused before then says nothing about the new login.
     pub fn end_token_cooldowns(&self) {
         self.cache_epoch.fetch_add(1, Ordering::AcqRel);
         self.no_token_until.lock().unwrap().clear();
+        self.login_ended.clear();
     }
 
     async fn find_token_and_run(
@@ -1207,6 +1209,22 @@ mod tests {
         assert!(matches!(write(&before).await, Error::Cdp(_)));
         assert!(matches!(write(&after).await, Error::WriteInterrupted(_)));
         assert_eq!(stalled.expressions().len(), 1);
+    }
+
+    #[tokio::test]
+    /// The user signed in, but not every refused scope was asked for since.
+    async fn refusals_from_before_a_sign_in_do_not_ask_for_another() {
+        let session =
+            Session::with_transport(ScriptedTab::answering(vec![]), SessionConfig::default())
+                .await
+                .unwrap();
+        let reason = "teams: invalid_grant: AADSTS70043: sign-in frequency";
+        session.login_ended.token_refused("mail", reason);
+        assert!(session.login_ended_for().is_some());
+        session.end_token_cooldowns();
+        assert_eq!(session.login_ended_for(), None);
+        session.login_ended.token_refused("mail", reason);
+        assert!(session.login_ended_for().is_some());
     }
 
     #[tokio::test]
