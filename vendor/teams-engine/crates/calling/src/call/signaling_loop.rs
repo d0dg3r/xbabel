@@ -588,7 +588,7 @@ pub(super) async fn on_callback(
                         )
                         .await
                     }
-                    Change::IceRestart if s.signaling_hold() => {
+                    Change::IceRestart | Change::Share(false) if s.signaling_hold() => {
                         apply_hold_answer(
                             &s.current.peer,
                             &answer.sdp,
@@ -629,6 +629,16 @@ pub(super) async fn on_callback(
                                 .signaling
                                 .post_empty("POST mediaAcknowledgement", url)
                                 .await;
+                        }
+                        for line in &pending.signaled.lines {
+                            if line.role == LineRole::ScreenShare {
+                                for mid in &line.browser_mids {
+                                    remember_share_mid(&mut s.layout_plan, mid);
+                                }
+                            }
+                        }
+                        if !answer.from_mixer {
+                            s.local_video.forget_stopped_share_line();
                         }
                         match pending.change {
                             Change::Hold { .. } | Change::Resume if s.is_meeting => {
@@ -1043,6 +1053,16 @@ pub(super) async fn on_callback(
                                 );
                             } else if s.layout == Layout::OneToOne {
                                 let mut stopped = stop_removed_share(&mut s.local_video);
+                                s.local_video.forget_stopped_share_line();
+                                if s.glare_resend
+                                    .as_ref()
+                                    .is_some_and(|retry| retry.change == Change::Share(false))
+                                    && !s.local_video.has_share_line()
+                                    && !s.local_video.share_sending()
+                                    && sent.is_ok()
+                                {
+                                    s.glare_resend = None;
+                                }
                                 if let Err(error) = adopt_negotiated_share(
                                     &s.current.peer,
                                     &answered.remote,
