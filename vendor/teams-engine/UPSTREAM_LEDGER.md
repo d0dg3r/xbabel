@@ -166,3 +166,63 @@ Cherry-picked commits carry an `Upstream: <sha>` trailer.
 | `a1dc4a90` | fix(chat): after a restart no waiting message is dropped as a duplicate or sent twice | — | skipped | It serves the upstream outbox, which survives a restart. A **PendingMessage** lives for one run only and is never sent again on its own, so nothing in the **Hub** would call it. |
 | `07d8dca9` | fix(personal): names and the status keep working after eight hours | — | adapted | The renewal is taken unchanged, wired into our older page script; its test is rewritten for `personal_cookie_fetch.test.mjs`. The new token stays in the page. |
 | `8296c923` | fix(calls): joining no longer fails when Teams refuses the first request after the click | — | adapted | Only the fallback to the proxy of the region and the name of the refused host in the report. The other part repairs the prepared join, which our Engine does not have. |
+| `e32b5818` | fix(sign-in): a personal email after "Switch account" opens that personal account (#1466) | — | taken | Test addresses use example.com. |
+| `337fd1b4` | fix(sign-in): Windows opens the sign-in window for a personal email after "Switch account" (#1469) | — | taken | Applied clean. Windows only, not built here. |
+| `0c94cd73` | fix(sign-in): open the Windows sign-in window for federated identity providers (#719) | — | taken | Applied clean. Windows only, not built here. |
+| `4c6a3208` | fix(sign-in): the app asks to sign in before calls stop working when the login expires (#1511) | — | taken | Applied without changes. |
+| `435812c6` | fix(chat): reconnect and refresh presence at once after system sleep (#1531) | — | adapted | The new argument is also passed at our own call sites and in our tests. |
+| `b4fa6554` | feat(webview): sleep sooner after isolated Windows background token lookup (#1028) (#1040) | — | adapted | Merged by hand: our session.rs has no separate evaluate_request step. |
+| `f049a51c` | perf(session): chats and messages are asked for compressed, as the web client does (#1637) | — | adapted | The batch test of another upstream commit is left out. The engine client switches off the automatic unpacking of reqwest, which matrix-sdk enables for the whole build. |
+| `98461d56` | fix(session): changing your status no longer fails while the hidden browser is starting (#1649) | — | adapted | Page scripts keep the plain evaluate timeout; the page queue of another upstream commit is left out. |
+| `b6817e61` | fix(sign-in): the app offers a new sign-in when your organization ends the login | — | taken | Applied without changes. |
+| `d74c3e4e` | fix(sign-in): a personal account with a Skype name or phone number signs in | — | taken | Applied without changes. |
+| `8eca5af1` | fix: a breakout room, a withdrawn session and links to network paths | — | taken | Applied without changes. |
+| `695dcb43` | fix: an empty access token and a device name that is no text | — | taken | Applied without changes. |
+| `9bba00a5` | test(calling): effect_frames records from a camera picked by name | — | taken | Applied without changes. |
+| `f06f1cb8` | fix(calls): the background effect no longer jumps when the model changes (#1388) | — | taken | Applied without changes. |
+| `1847b427` | fix(calls): the camera list picks up a webcam plugged in while the app is open (#1430) | — | taken | Applied without changes. |
+| `84ce8dbd` | feat(calls): the camera background keeps up when you move and cuts sharper | — | adapted | Code unchanged; the license list in `NOTICE` was placed by hand. |
+| `38d1273a` | fix(calling): the better camera background model runs on Linux and macOS without extra installs (#1397) | — | adapted | The unpacked ONNX Runtime goes to the xbabel cache folder instead of the upstream one. |
+| `beac7f40` | feat(calls): macOS camera backgrounds use the Vision person mask (#1490) | — | taken | Applied clean. macOS only, not built here. |
+| `56ffbd6c` | fix(calling): prevent null-pointer crash when switching audio track (#1475) | — | adapted | Tests placed by hand; the recording test of another upstream commit is left out. |
+| `1f35e7af` | perf(calls): your camera picture stays when you join instead of restarting | — | adapted | One condition in `call/setup.rs` was placed by hand. |
+| `dcc58814` | perf(calls): your picture is there at once when you join a meeting (#1514) | — | adapted | No **Hub** caller yet: the DeviceCheck preview does not hand its camera over. CameraStart is not in this tree. |
+| `ba5d0a11` | fix(calling): recover DeepFilterNet after transient CPU budget spikes (#1333) | — | taken | Applied without changes. |
+| `f17cf758` | fix(calls): GPU camera background effects recover after timeouts instead of staying on CPU (#1541) | — | adapted | The camera-mask tests of e9a5334f are left out; a test-only mask stands in. |
+| `998511b0` | perf(calling): reuse blur_pool in soften_luma and scratch buffer in screen scaling (#1728) | — | adapted | The capture watch of the upstream share rework is not here; the scratch buffer sits in our own frame callback. |
+| `d7567b13` | perf(calls): skip hidden self-view conversion and idle call/preview ticks (#1729) | — | taken | Applied without changes. |
+| `00e30b08` | fix(calls): the microphone comes back after accepting the recording notice (#1495) | — | adapted | The scripted Teams tab of the tests keeps our hold switches; the upstream helpers sit beside them. |
+| `de9c2a11` | fix(calls): a second recording in a meeting does not mute you again (#1738) | — | adapted | The check for the endpoints of a **Participant** sits in `roster.rs` itself; the upstream helper is not here. |
+| `a2f7fb17` | fix(calls): nothing of you is sent while you hold a 1:1 call, and no click on Hold is lost (#1561) | — | adapted | The screen share rework it builds on is not here: a share that cannot continue ends through our own stop, whose request a hangup now interrupts. The upstream hold tests sit in a file of their own with the helpers they need. |
+| `ac45aba7` | fix(calls): hang up, mute and turn the camera off at once while video starts (#800) | — | adapted | Adapted to our hang-up, our transcript tap and the wake reasons we have; the Windows microphone fallback it touches is not here. |
+| `d4a305e2` | feat(calls): set the volume of a call and mute the speaker (#1743) | — | adapted | Without the converted Windows playout and the probe example, which are not here. Nothing in the **Hub** sends the new command yet. |
+| `69d67c9c` | feat(calls): support PipeWire cameras on Linux (#1811) | — | adapted | No person mask from the camera (`e9a5334f` is skipped). Stream and thread names carry xbabel. |
+| `4cc03c11` | perf(calling): downscale mask frames and reuse compositing and ONNX scratch buffers (#1821) | — | taken | Applied without changes. |
+| `d0054711` | perf(calling): cache GPU effect bind groups and reuse guided-filter scratch buffers (#1826) | — | taken | Applied without changes. |
+| `680cb17d` | fix(calling): label WirePlumber V4L2 PipeWire cameras as (PipeWire) instead of (V4L2) (#1834) | — | taken | Applied without changes. |
+| `c8c35c96` | perf(calling): speed up picture backgrounds in calls (#1838) | — | taken | Applied without changes. |
+| `741790e8` | fix(calls): a PipeWire camera with only large pictures works, and agents reach people with overlapping names | — | taken | Applied without changes. |
+| `1f7728f0` | fix(calls): on Windows the microphone also works when WebRTC cannot open it | — | adapted | Part of `share_end.rs` left out: the screen share rework is not here. Windows only, not built here. A hang-up ends this capture too. |
+| `36bb4387` | fix(calls): a microphone plugged in during a call can be used | — | adapted | The check for a **Call** that is held while it switches is left out; that state is not here. |
+| `46d6c22e` | test(calling): measure the person mask of macOS with the effect tools (#1864) | — | taken | Applied clean. macOS only, not built here. |
+| `d8ec4d20` | fix(calls): no crash on macOS while the microphone records in stereo (#1862) | — | adapted | Only the row in PATCH.md was placed by hand. |
+| `7a2a786a` | feat(calls): send the voice with 64 kbit/s while the connection carries it (#1878) | — | adapted | Module list placed by hand. |
+| `bc437408` | fix(calling): prefer HD smooth-fps MJPEG over SD raw on PipeWire USB cameras (#1883) | — | taken | Applied without changes. |
+| `c62cd2af` | fix(calling): smooth speaking indicator levels and add hysteresis (#1890) | — | taken | Applied without changes. |
+| `2a90f559` | feat(calls): remove background noise from the voices you hear (#1870) | — | taken | Applied without changes. |
+| `512965fc` | perf(calls): the camera background on macOS finds the person faster (#1900) | — | taken | Applied clean. macOS only, not built here. |
+| `2a137f3e` | perf(calls): the camera background is drawn by the graphics card on Windows | — | taken | Applied clean. Windows only, not built here. |
+| `c4a76eaf` | test(calls): the camera test waits for its connection on a busy machine | — | taken | Applied without changes. |
+| `cf6f8e8b` | test(calls): the camera test waits for the pictures, not for three seconds | — | taken | Applied without changes. |
+| `aa2a50f8` | feat(calls): say when you speak while your microphone is muted | — | adapted | Import lists placed by hand. The notice `calls.notice.speaking_while_muted` reaches the **Hub**, which does not show it yet. |
+| `bb0d7521` | test(session): the tests with an unreachable host no longer hit another test's server | — | skipped | Already solved here in our own way (`refusing_socket`). |
+| `96240626` | refactor(sync): roster and profile caches belong to the session, not the process | — | skipped | Caches for the upstream sync engine, which is not vendored. Nothing in the **Hub** would call them. |
+| `61458765` | fix: pictures in invites, huge pictures, downloads without a folder and the account of the managed browser | — | skipped | Needs `expectedUser` in `fetch.js`, which our page script does not have. |
+| `66538aa5` | perf(personal): the hidden browser of a personal account needs 500 MB less memory (#742) | — | skipped | Helps only when the host parks the Personal page. The **Hub** does not do that yet; it would be **Hub** work. |
+| `05582e79` | feat(sign-in): attach to a running Chrome 144+ session with --chrome-approval (#306) | — | skipped | `--chrome-approval` attaches to the running Chrome of the user. It needs a **Hub** surface and a decision first. |
+| `5b41ca6d` | test(session): the consent question has time on a slow runner | — | skipped | Follows `05582e79`, which is skipped. |
+| `e9a5334f` | feat(calls): the camera background uses the person mask Windows computes | — | skipped | Person mask of the Windows camera; it needs a patched nokhwa, not vendored. |
+| `05db1f75` | fix(calls): the background mask of Windows is used as it is | — | skipped | Follows `e9a5334f`, which is skipped. |
+| `e78f1de1` | fix(calls): read the background mask of Windows as Microsoft describes it | — | skipped | Follows `e9a5334f`, which is skipped. |
+| `83a61677` | fix(calling): restore camera changes after a rejected share stop (#793) | — | skipped | Builds on the screen share rework from `6192eade` on, which is not here. |
+| `858d239e` | fix(calls): a 1:1 call shows "On hold" with the click, and a waiting hold can be taken back (#1571) | — | skipped | Only the «On hold» display of the upstream app. Not tried here. |

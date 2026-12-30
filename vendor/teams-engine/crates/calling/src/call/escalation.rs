@@ -236,7 +236,6 @@ pub(super) async fn answer_on_new_peer(
     hold: bool,
     camera_on: bool,
     camera: Option<&RtcVideoTrack>,
-    share: Option<&RtcVideoTrack>,
 ) -> Result<(PeerSession, AnsweredMedia)> {
     let session = open_peer(factory, grant, &options.relay_host, false)?;
     // Keep every video mid from the mixer offer (camera, gallery, share).
@@ -254,7 +253,8 @@ pub(super) async fn answer_on_new_peer(
         None,
         video,
         None,
-        share,
+        // The screen follows once this peer has a line for it.
+        None,
         camera_on,
         None,
         true,
@@ -296,7 +296,6 @@ async fn first_replacement_answer_preserves_meeting_hold_only_on_the_wire() {
             include_str!("../../tests/fixtures/teams_p2p_offer.sdp"),
             held,
             false,
-            None,
             None,
         )
         .await
@@ -524,19 +523,55 @@ pub(super) fn refresh_cameras(
     mode: VideoMode,
     timeline: Timeline,
 ) {
-    tokio::spawn(async move {
-        let started = Instant::now();
-        let cameras = camera_devices(mode).await;
-        timeline.record(
-            "camera list",
-            format!(
-                "{} camera(s) in {} ms",
-                cameras.len(),
-                started.elapsed().as_millis()
-            ),
-        );
-        let _ = updates.send(CallUpdate::Cameras(cameras));
-    });
+    tokio::spawn(async move { send_cameras(&updates, mode, &timeline).await });
+}
+
+async fn send_cameras(
+    updates: &mpsc::UnboundedSender<CallUpdate>,
+    mode: VideoMode,
+    timeline: &Timeline,
+) {
+    let started = Instant::now();
+    let cameras = camera_devices(mode).await;
+    timeline.record(
+        "camera list",
+        format!(
+            "{} camera(s) in {} ms",
+            cameras.len(),
+            started.elapsed().as_millis()
+        ),
+    );
+    let _ = updates.send(CallUpdate::Cameras(cameras));
+}
+
+/// Lists the cameras again when one is plugged in or out during the call.
+/// Teardown aborts the task with the other video tasks.
+pub(super) fn watch_cameras(
+    updates: mpsc::UnboundedSender<CallUpdate>,
+    mode: VideoMode,
+    timeline: Timeline,
+) -> Option<JoinHandle<()>> {
+    if mode != VideoMode::Platform {
+        return None;
+    }
+    let mut hotplug = CameraHotplug::new()?;
+    Some(tokio::spawn(async move {
+        while !updates.is_closed() {
+            tokio::time::sleep(CAMERA_WATCH_PERIOD).await;
+            if !hotplug.poll() {
+                continue;
+            }
+            timeline.record("camera list", "a camera was plugged in or out");
+            // Each listing finishes before the next starts, so an older list
+            // never replaces a newer one. Another change restarts the waits.
+            let mut step = 0;
+            while let Some(wait) = CAMERA_SETTLE.get(step) {
+                tokio::time::sleep(*wait).await;
+                step = if hotplug.poll() { 0 } else { step + 1 };
+                send_cameras(&updates, mode, &timeline).await;
+            }
+        }
+    }))
 }
 
 pub(super) const SHARE_THUMBNAIL_WINDOWS: usize = 12;
@@ -790,7 +825,8 @@ pub(super) fn defer_to_new_peer(
     }
     match change {
         Change::Camera(true) => {
-            control.send(CallUpdate::Camera(true));
+            // A hold may have stopped the camera since the offer.
+            control.send(CallUpdate::Camera(local_video.camera_on()));
             deferred.push(change);
         }
         Change::Share(true) => deferred.push(change),

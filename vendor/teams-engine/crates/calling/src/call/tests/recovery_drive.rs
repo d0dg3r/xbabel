@@ -9,14 +9,42 @@ const LEG: &str = "https://teams.microsoft.com/original";
 const NEXT_LEG: &str = "https://teams.microsoft.com/successor";
 const NEW_CONTROL: &str = "https://teams.microsoft.com/new-control";
 const NOTIFY: &str = "https://teams.microsoft.com/notify";
+const PUBLISH: &str = "https://teams.microsoft.com/publish";
+const ENDPOINT_STATE: &str = "https://teams.microsoft.com/endpoint-state";
 const OFFER: &str = "https://teams.microsoft.com/offer";
 
 #[derive(Default)]
-struct MeetingTab {
+pub(super) struct MeetingTab {
     requests: Arc<std::sync::Mutex<Vec<String>>>,
     missed_mute: bool,
     stall_offers: bool,
     fail_hold_offers: bool,
+    /// `meetingDetails` of the join answer.
+    meeting_details: serde_json::Value,
+    /// Runs once while Teams answers the recording consent.
+    pub(super) during_consent: DuringConsent,
+    /// The roster Teams sends after the address of the app changed.
+    pub(super) missed_roster: Option<serde_json::Value>,
+}
+
+pub(super) type DuringConsent = Arc<std::sync::Mutex<Option<Box<dyn FnOnce() + Send>>>>;
+
+impl MeetingTab {
+    pub(super) fn with_details(meeting_details: serde_json::Value) -> Self {
+        Self {
+            meeting_details,
+            ..Default::default()
+        }
+    }
+
+    /// Whether the call told Teams that the microphone is on. It tells Teams in the background.
+    pub(super) async fn heard_unmute(&self) -> bool {
+        tokio::time::sleep(Duration::from_millis(300)).await;
+        let requests = self.requests.lock().unwrap();
+        requests
+            .iter()
+            .any(|r| r.contains(ENDPOINT_STATE) && r.contains(r#"isMuted\":false"#))
+    }
 }
 
 impl Transport for MeetingTab {
@@ -29,6 +57,9 @@ impl Transport for MeetingTab {
         let missed_mute = self.missed_mute;
         let stall_offers = self.stall_offers;
         let fail_hold_offers = self.fail_hold_offers;
+        let meeting_details = self.meeting_details.clone();
+        let during_consent = self.during_consent.clone();
+        let missed_roster = self.missed_roster.clone();
         Box::pin(async move {
             let TabChannel {
                 control,
@@ -62,12 +93,15 @@ impl Transport for MeetingTab {
                     } else if script.contains("/epconv") {
                         json!({
                             "conversationController":"https://teams.microsoft.com/join",
-                            "links":{"notificationLinks":NOTIFY},
+                            "links":{"notificationLinks":NOTIFY,"updateEndpointState":ENDPOINT_STATE,"publishState":PUBLISH},
+                            "meetingDetails":meeting_details,
                             "roster":{"sequenceNumber":1,"participants":{"gone":{"state":"active"}}}
                         })
                     } else if script.contains(NOTIFY) {
                         snapshots += 1;
-                        if missed_mute && snapshots <= 2 {
+                        if let Some(roster) = &missed_roster {
+                            json!({"roster":roster})
+                        } else if missed_mute && snapshots <= 2 {
                             json!({})
                         } else if missed_mute {
                             json!({"roster":{"type":"Delta","sequenceNumber":3,"participants":{
@@ -82,6 +116,11 @@ impl Transport for MeetingTab {
                     } else {
                         json!({})
                     };
+                    if script.contains("consentToRecording")
+                        && let Some(run) = during_consent.lock().unwrap().take()
+                    {
+                        run();
+                    }
                     requests.lock().unwrap().push(script.to_owned());
                     command.respond(Ok(
                         json!({"result":{"value":{"results":[{"status":200,"body":body}]}}}),
@@ -101,7 +140,7 @@ impl Transport for MeetingTab {
     }
 }
 
-fn endpoint(route: &str) -> TrouterEndpoint {
+pub(super) fn endpoint(route: &str) -> TrouterEndpoint {
     TrouterEndpoint {
         endpoint_id: "demo".into(),
         trouter_uri: format!("https://example.test/{route}/unifiedPresenceService"),
@@ -189,14 +228,9 @@ enum Outcome {
     Timeout,
 }
 
-async fn run_meeting(outcome: Outcome) {
-    let _tap_lock = crate::transcript_tap::lock_microphone_tap_tests();
-    let tab = Arc::new(MeetingTab {
-        missed_mute: outcome == Outcome::MissedMute,
-        ..Default::default()
-    });
+pub(super) async fn demo_engine(tab: Arc<MeetingTab>) -> (CallEngine, impl Sized, impl Sized) {
     let session = Session::with_transport(
-        tab.clone(),
+        tab,
         SessionConfig {
             native_http: false,
             ..Default::default()
@@ -204,7 +238,7 @@ async fn run_meeting(outcome: Outcome) {
     )
     .await
     .unwrap();
-    let (engine, _events, _stop) = CallEngine::with_endpoint(
+    CallEngine::with_endpoint(
         session.clone(),
         session,
         EngineConfig::default(),
@@ -214,10 +248,13 @@ async fn run_meeting(outcome: Outcome) {
         },
         endpoint("before"),
         Liveness::default(),
+        None,
         crate::signaling::EPCONV_URL,
-    );
-    let mut diagnostics = engine.subscribe_recovery();
-    let options = CallOptions {
+    )
+}
+
+pub(super) fn demo_options() -> CallOptions {
+    CallOptions {
         audio: AudioMode::Silence,
         video: VideoMode::Off,
         relay_host: "127.0.0.1".into(),
@@ -227,14 +264,29 @@ async fn run_meeting(outcome: Outcome) {
         data_channel: false,
         trace: false,
         ..Default::default()
-    };
-    let plan = Plan::Outgoing(CallSpec::Meeting(MeetingTarget {
+    }
+}
+
+pub(super) fn demo_meeting() -> Plan {
+    Plan::Outgoing(CallSpec::Meeting(MeetingTarget {
         thread_id: "demo".into(),
         message_id: None,
         tenant_id: "tenant".into(),
         organizer_id: "organizer".into(),
         meeting_data: None,
-    }));
+    }))
+}
+
+async fn run_meeting(outcome: Outcome) {
+    let _tap_lock = crate::transcript_tap::lock_microphone_tap_tests();
+    let tab = Arc::new(MeetingTab {
+        missed_mute: outcome == Outcome::MissedMute,
+        ..Default::default()
+    });
+    let (engine, _events, _stop) = demo_engine(tab.clone()).await;
+    let mut diagnostics = engine.subscribe_recovery();
+    let options = demo_options();
+    let plan = demo_meeting();
     let (mut handle, mut control) = crate::control::call_channel();
     let mut live = Live::default();
     let mut state = CallState::Connecting;
@@ -250,7 +302,7 @@ async fn run_meeting(outcome: Outcome) {
     let mut stale_original = false;
     let mut delayed_ack = false;
     let mut retry_started = None;
-    let before_tick = |s: &mut setup::DriveState, state: &CallState| {
+    let before_tick = |s: &mut setup::DriveState, state: &CallState, _: &mut CallControl| {
         if finished {
             assert!(
                 outcome != Outcome::LateReplacement,
@@ -718,6 +770,7 @@ async fn meeting_hold_parks_the_call_before_the_mixer_answers() {
         },
         endpoint("before"),
         Liveness::default(),
+        None,
         crate::signaling::EPCONV_URL,
     );
     let options = CallOptions {
@@ -744,7 +797,7 @@ async fn meeting_hold_parks_the_call_before_the_mixer_answers() {
     let mut started = false;
     let mut asked = false;
     let mut parked = false;
-    let before_tick = |s: &mut setup::DriveState, _: &CallState| {
+    let before_tick = |s: &mut setup::DriveState, _: &CallState, _: &mut CallControl| {
         if !started {
             started = true;
             s.remote_set = true;
@@ -815,6 +868,7 @@ async fn meeting_hold_asks_the_mixer_to_park_the_same_peer() {
         },
         endpoint("before"),
         Liveness::default(),
+        None,
         crate::signaling::EPCONV_URL,
     );
     let options = CallOptions {
@@ -841,7 +895,7 @@ async fn meeting_hold_asks_the_mixer_to_park_the_same_peer() {
     let mut started = false;
     let mut asked = false;
     let mut offered = false;
-    let before_tick = |s: &mut setup::DriveState, _: &CallState| {
+    let before_tick = |s: &mut setup::DriveState, _: &CallState, _: &mut CallControl| {
         if !started {
             started = true;
             s.remote_set = true;
@@ -917,6 +971,7 @@ async fn meeting_hold_for_switch_parks_before_the_mixer_answers() {
         },
         endpoint("before"),
         Liveness::default(),
+        None,
         crate::signaling::EPCONV_URL,
     );
     let options = CallOptions {
@@ -943,7 +998,7 @@ async fn meeting_hold_for_switch_parks_before_the_mixer_answers() {
     let mut started = false;
     let mut asked = false;
     let mut parked = false;
-    let before_tick = |s: &mut setup::DriveState, _: &CallState| {
+    let before_tick = |s: &mut setup::DriveState, _: &CallState, _: &mut CallControl| {
         if !started {
             started = true;
             s.remote_set = true;
@@ -1047,6 +1102,7 @@ async fn meeting_resume_unparks_after_the_mixer_answers() {
         },
         endpoint("before"),
         Liveness::default(),
+        None,
         crate::signaling::EPCONV_URL,
     );
     let options = CallOptions {
@@ -1076,7 +1132,7 @@ async fn meeting_resume_unparks_after_the_mixer_answers() {
     let mut asked_resume = false;
     let mut answered_resume = false;
     let mut resumed = false;
-    let before_tick = |s: &mut setup::DriveState, _: &CallState| {
+    let before_tick = |s: &mut setup::DriveState, _: &CallState, _: &mut CallControl| {
         if !started {
             started = true;
             s.remote_set = true;
@@ -1174,6 +1230,7 @@ async fn a_parked_meeting_rejects_a_queued_camera_start() {
         },
         endpoint("before"),
         Liveness::default(),
+        None,
         crate::signaling::EPCONV_URL,
     );
     let options = CallOptions {
@@ -1200,7 +1257,7 @@ async fn a_parked_meeting_rejects_a_queued_camera_start() {
     let mut started = false;
     let mut asked = false;
     let mut rejected = false;
-    let before_tick = |s: &mut setup::DriveState, _: &CallState| {
+    let before_tick = |s: &mut setup::DriveState, _: &CallState, _: &mut CallControl| {
         if !started {
             started = true;
             s.local_hold = true;
@@ -1268,6 +1325,7 @@ async fn disable_audio_silences_this_meetings_remote_tracks() {
         },
         endpoint("before"),
         Liveness::default(),
+        None,
         crate::signaling::EPCONV_URL,
     );
     let options = CallOptions {
@@ -1295,7 +1353,7 @@ async fn disable_audio_silences_this_meetings_remote_tracks() {
     let mut asked = false;
     let mut silenced = false;
     let mut ticks = 0u8;
-    let before_tick = |s: &mut setup::DriveState, _: &CallState| {
+    let before_tick = |s: &mut setup::DriveState, _: &CallState, _: &mut CallControl| {
         if s.remote_audio.is_none() {
             use libwebrtc::audio_source::native::NativeAudioSource;
             use libwebrtc::peer_connection_factory::native::PeerConnectionFactoryExt;
@@ -1381,6 +1439,7 @@ async fn a_camera_pick_stays_pending_until_the_call_loop_handles_it() {
         },
         endpoint("before"),
         Liveness::default(),
+        None,
         crate::signaling::EPCONV_URL,
     );
     let options = CallOptions {
@@ -1408,7 +1467,7 @@ async fn a_camera_pick_stays_pending_until_the_call_loop_handles_it() {
     let mut asked = false;
     let mut finished = false;
     let mut ticks = 0u8;
-    let before_tick = |s: &mut setup::DriveState, _: &CallState| {
+    let before_tick = |s: &mut setup::DriveState, _: &CallState, _: &mut CallControl| {
         if !started {
             started = true;
             s.remote_set = true;
@@ -1484,6 +1543,7 @@ async fn an_explicit_camera_pick_releases_the_join_preview_binding() {
         },
         endpoint("before"),
         Liveness::default(),
+        None,
         crate::signaling::EPCONV_URL,
     );
     let options = CallOptions {
@@ -1512,7 +1572,7 @@ async fn an_explicit_camera_pick_releases_the_join_preview_binding() {
     let mut released = false;
     let mut ticks = 0u8;
     let choice = DeviceChoice::SystemDefault;
-    let before_tick = |s: &mut setup::DriveState, _: &CallState| {
+    let before_tick = |s: &mut setup::DriveState, _: &CallState, _: &mut CallControl| {
         if !started {
             started = true;
             s.remote_set = true;
@@ -1591,6 +1651,7 @@ async fn a_missed_meeting_hold_answer_does_not_undo_the_parked_hold() {
         },
         endpoint("before"),
         Liveness::default(),
+        None,
         crate::signaling::EPCONV_URL,
     );
     let options = CallOptions {
@@ -1619,7 +1680,7 @@ async fn a_missed_meeting_hold_answer_does_not_undo_the_parked_hold() {
     let mut expired = false;
     let mut kept = false;
     let mut ticks = 0u8;
-    let before_tick = |s: &mut setup::DriveState, _: &CallState| {
+    let before_tick = |s: &mut setup::DriveState, _: &CallState, _: &mut CallControl| {
         if !started {
             started = true;
             s.remote_set = true;
@@ -1712,6 +1773,7 @@ async fn an_ice_restart_before_the_mixer_holds_does_not_signal_hold() {
         },
         endpoint("before"),
         Liveness::default(),
+        None,
         crate::signaling::EPCONV_URL,
     );
     let options = CallOptions {
@@ -1740,7 +1802,7 @@ async fn an_ice_restart_before_the_mixer_holds_does_not_signal_hold() {
     let mut failed = false;
     let mut active_restart = false;
     let mut ticks = 0u8;
-    let before_tick = |s: &mut setup::DriveState, _: &CallState| {
+    let before_tick = |s: &mut setup::DriveState, _: &CallState, _: &mut CallControl| {
         if !started {
             started = true;
             s.remote_set = true;
@@ -1837,6 +1899,7 @@ async fn hangup_during_a_stalled_meeting_hold_post_leaves_the_call() {
         },
         endpoint("before"),
         Liveness::default(),
+        None,
         crate::signaling::EPCONV_URL,
     );
     let options = CallOptions {
@@ -1881,7 +1944,7 @@ async fn hangup_during_a_stalled_meeting_hold_post_leaves_the_call() {
             tokio::time::sleep(Duration::from_millis(10)).await;
         }
     });
-    let before_tick = |s: &mut setup::DriveState, _: &CallState| {
+    let before_tick = |s: &mut setup::DriveState, _: &CallState, _: &mut CallControl| {
         if !started {
             started = true;
             s.remote_set = true;
@@ -1951,6 +2014,7 @@ async fn hangup_during_a_stalled_meeting_hold_glare_retry_leaves_the_call() {
         },
         endpoint("before"),
         Liveness::default(),
+        None,
         crate::signaling::EPCONV_URL,
     );
     let options = CallOptions {
@@ -1995,7 +2059,7 @@ async fn hangup_during_a_stalled_meeting_hold_glare_retry_leaves_the_call() {
             tokio::time::sleep(Duration::from_millis(10)).await;
         }
     });
-    let before_tick = |s: &mut setup::DriveState, _: &CallState| {
+    let before_tick = |s: &mut setup::DriveState, _: &CallState, _: &mut CallControl| {
         if !started {
             started = true;
             s.remote_set = true;
@@ -2069,6 +2133,7 @@ async fn a_failed_meeting_hold_offer_tells_the_cockpit() {
         },
         endpoint("before"),
         Liveness::default(),
+        None,
         crate::signaling::EPCONV_URL,
     );
     let options = CallOptions {
@@ -2095,7 +2160,7 @@ async fn a_failed_meeting_hold_offer_tells_the_cockpit() {
     let mut started = false;
     let mut asked = false;
     let mut noticed = false;
-    let before_tick = |s: &mut setup::DriveState, _: &CallState| {
+    let before_tick = |s: &mut setup::DriveState, _: &CallState, _: &mut CallControl| {
         if !started {
             started = true;
             s.remote_set = true;
@@ -2176,6 +2241,7 @@ async fn disable_audio_keeps_the_shared_device_when_another_call_holds_it() {
         },
         endpoint("before"),
         Liveness::default(),
+        None,
         crate::signaling::EPCONV_URL,
     );
     let options = CallOptions {
@@ -2203,7 +2269,7 @@ async fn disable_audio_keeps_the_shared_device_when_another_call_holds_it() {
     let mut asked = false;
     let mut kept = false;
     let mut extra_hold = false;
-    let before_tick = |s: &mut setup::DriveState, _: &CallState| {
+    let before_tick = |s: &mut setup::DriveState, _: &CallState, _: &mut CallControl| {
         use libwebrtc::peer_connection_factory::native::PeerConnectionFactoryExt;
         if !started {
             started = true;

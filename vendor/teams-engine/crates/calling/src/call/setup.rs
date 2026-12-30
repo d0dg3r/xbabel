@@ -183,6 +183,9 @@ pub(super) struct DriveState {
     pub(super) health_sampler: HealthSampler,
     pub(super) out_level: StreamLevels,
     pub(super) in_level: StreamLevels,
+    pub(super) tick_out_level: StreamLevels,
+    pub(super) speaking_while_muted: crate::mute::SpeakingWhileMuted,
+    pub(super) tick_in_level: StreamLevels,
     pub(super) quality_tracker: QualityTracker,
     pub(super) second: u32,
     pub(super) echo_thread: Option<String>,
@@ -202,16 +205,23 @@ pub(super) struct DriveState {
     pub(super) recording_status: RecordingStatus,
     pub(super) bot_pending: bool,
     pub(super) admit_notices: AdmitNotices,
-    pub(super) consent_pending: bool,
+    pub(super) consent: ConsentGate,
     pub(super) room_watcher: RoomWatcher,
     pub(super) main_meeting_sent: bool,
     pub(super) local_hold: bool,
     pub(super) meeting_hold: MeetingHold,
+    /// The latest Hold or Resume of a direct call that has not gone out yet, because only one
+    /// negotiation can run at a time. A meeting has `meeting_hold`.
+    pub(super) hold_requested: Option<bool>,
+    /// A Hold stopped the camera and the other side may not know. Cleared once a hold is accepted
+    /// or `sync_direct_hold` has queued the camera stop, which is sent once like any other.
+    pub(super) camera_stop_untold: bool,
     pub(super) remote_hold: bool,
     pub(super) same_peer: Option<SamePeerOffer>,
     pub(super) send_requests: RequestFilter,
     pub(super) send_capabilities: SendCapabilityReporter,
     pub(super) bitrate_governor: BitrateGovernor,
+    pub(super) voice_bitrate: VoiceBitrate,
     pub(super) last_bitrate_cap_error: Option<String>,
     pub(super) same_peer_deadline: Option<Instant>,
     pub(super) same_peer_grace_until: Option<Instant>,
@@ -253,12 +263,30 @@ impl DriveState {
         self.remote_audio.iter().chain(replacement)
     }
 
-    /// A hold is on its way to the other side.
+    /// Our own hold of a direct call, from the click on. Nothing of the user may leave.
+    /// A meeting has its own way, `set_meeting_media_hold`.
+    pub(super) fn direct_hold(&self, control: &mut CallControl) -> bool {
+        !self.is_meeting && (self.local_hold || self.hold_asked() || control.hold_waits())
+    }
+
+    /// Another negotiation runs, or a reconnect is about to start one.
+    pub(super) fn negotiation_busy(&self) -> bool {
+        self.same_peer.is_some()
+            || self.glare_resend.is_some()
+            || self.next.is_some()
+            || self.reconnect_deadline.is_some()
+            || self.restart_requested
+            || self.restart_at.is_some()
+    }
+
+    /// A hold is on its way to the other side, or waits to go out.
     pub(super) fn hold_asked(&self) -> bool {
         let is_hold = |change: &Change| matches!(change, Change::Hold { .. });
-        self.same_peer
-            .as_ref()
-            .is_some_and(|pending| is_hold(&pending.change))
+        self.hold_requested == Some(true)
+            || self
+                .same_peer
+                .as_ref()
+                .is_some_and(|pending| is_hold(&pending.change))
             || self
                 .glare_resend
                 .as_ref()
@@ -431,15 +459,24 @@ pub(super) async fn prepare(
     );
     local_video.attach_timeline(timeline.clone());
     local_video.attach_commands(control.command_sender());
-    if inner.config.wait_for_background
-        && (options.start_camera || accept_mode == AcceptMode::Video)
-    {
+    local_video.attach_urgent(control.urgent());
+    if let Some(quality) = control.waiting_video_quality() {
+        local_video.set_video_quality(quality);
+    }
+    let start_camera = options.start_camera;
+    let running_camera = control.running_camera.take().filter(|_| start_camera);
+    let shown_background =
+        running_camera.and_then(|camera| local_video.take_over_camera(camera, &options.camera));
+    if inner.config.wait_for_background && (start_camera || accept_mode == AcceptMode::Video) {
         let background = control
             .take_background()?
             .unwrap_or(BackgroundChoice::Pending);
-        apply_background(background, &local_video, control, timeline);
+        // Loading the same picture again would cover the camera for a moment.
+        if !matches!(&background, BackgroundChoice::Image(path) if shown_background.as_ref() == Some(path))
+        {
+            apply_background(background, &local_video, control, timeline);
+        }
     }
-    let start_camera = options.start_camera;
     let camera_choice = match control.preview_camera.take() {
         Some(binding) => {
             let choice = DeviceChoice::Device(binding.key.clone());
@@ -448,7 +485,9 @@ pub(super) async fn prepare(
         }
         _ => options.camera.clone(),
     };
-    if start_camera {
+    if local_video.camera_previewing() {
+        control.send(CallUpdate::Camera(true));
+    } else if start_camera {
         match local_video.preview_camera(&camera_choice) {
             Ok(()) => control.send(CallUpdate::Camera(true)),
             Err(error) => timeline.record("camera preview failed", error.to_string()),
@@ -763,9 +802,8 @@ pub(super) async fn prepare(
         .as_ref()
         .expect("audio set above")
         .set_track_enabled(initial.track_enabled && !silence_waits);
-    if muted {
-        control.send(CallUpdate::Muted(true));
-    }
+    // The app knows how the call starts from `watch_urgent`. Told again here, it would count as a
+    // mute by someone else.
     match setup_step(
         control,
         signaling.update_endpoint_state(&conversation, &participant, initial.endpoint_is_muted),
@@ -779,6 +817,11 @@ pub(super) async fn prepare(
 
     // Only the menus need these lists, so they wait until the voice is signaled.
     refresh_cameras(control.updates(), options.video, timeline.clone());
+    live.video_tasks.extend(watch_cameras(
+        control.updates(),
+        options.video,
+        timeline.clone(),
+    ));
     control.send(CallUpdate::SharePicker(current_share_picker()));
     refresh_share_sources(control.updates(), options.video, false);
 
@@ -813,6 +856,8 @@ pub(super) async fn prepare(
     let mut health_sampler = HealthSampler::default();
     let out_level = StreamLevels::default();
     let in_level = StreamLevels::default();
+    let tick_out_level = StreamLevels::default();
+    let tick_in_level = StreamLevels::default();
     let mut quality_tracker = QualityTracker::default();
     let mut second = 0u32;
     let echo_thread = thread_id;
@@ -851,6 +896,7 @@ pub(super) async fn prepare(
             options,
             &input,
             muted,
+            false,
             None,
             &current.peer,
             &track,
@@ -876,7 +922,7 @@ pub(super) async fn prepare(
     let mut recording_audio_only = false;
     let mut recording_status = RecordingStatus::default();
     let mut bot_pending = false;
-    let mut consent_pending = false;
+    let mut consent = ConsentGate::default();
     let mut room_watcher = RoomWatcher::default();
     let mut main_meeting_sent = false;
     let mut local_hold = false;
@@ -978,6 +1024,9 @@ pub(super) async fn prepare(
         health_sampler,
         out_level,
         in_level,
+        tick_out_level,
+        speaking_while_muted: Default::default(),
+        tick_in_level,
         quality_tracker,
         second,
         echo_thread,
@@ -997,16 +1046,19 @@ pub(super) async fn prepare(
         recording_status,
         bot_pending,
         admit_notices: AdmitNotices::default(),
-        consent_pending,
+        consent,
         room_watcher,
         main_meeting_sent,
         local_hold,
         meeting_hold: MeetingHold::default(),
+        hold_requested: None,
+        camera_stop_untold: false,
         remote_hold,
         same_peer,
         send_requests,
         send_capabilities,
         bitrate_governor,
+        voice_bitrate: VoiceBitrate::default(),
         last_bitrate_cap_error: None,
         same_peer_deadline,
         same_peer_grace_until,
@@ -1029,6 +1081,7 @@ pub(super) async fn prepare(
             &mut drive_state,
             live,
             control,
+            timeline,
             meeting_state,
         );
         let status = &drive_state.recording_status;

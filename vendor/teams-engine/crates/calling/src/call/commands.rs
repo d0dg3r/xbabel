@@ -1,5 +1,6 @@
 use std::sync::Arc;
 
+use libwebrtc::peer_connection_factory::native::PeerConnectionFactoryExt as _;
 use tokio::sync::Mutex;
 
 use super::setup::{DriveState, DriveStep};
@@ -10,16 +11,14 @@ use super::*;
 pub(super) async fn hangup_call(
     s: &mut DriveState,
     live: &mut Live,
-    control: &CallControl,
+    control: &mut CallControl,
     timeline: &Timeline,
     state: &mut CallState,
 ) -> DriveStep {
-    silence_for_hold(
-        true,
-        s.muted,
-        live.audio.as_ref(),
-        s.software_audio.as_ref(),
-    );
+    // The window closes now, so nobody may hear the user during the steps below.
+    silence_for_hold(true, true, live.audio.as_ref(), s.software_audio.as_ref());
+    control.command_done();
+    let control = &*control;
     leave_then(
         state,
         control,
@@ -69,7 +68,7 @@ fn stop_mixer_share(
     s: &mut DriveState,
     options: &CallOptions,
     live: &Live,
-    control: &CallControl,
+    control: &mut CallControl,
     timeline: &Timeline,
 ) {
     s.local_video.stop_share();
@@ -87,6 +86,7 @@ fn stop_mixer_share(
             options,
             &s.input,
             s.muted,
+            s.direct_hold(control),
             s.remote_audio.clone(),
             &s.current.peer,
             &s.track,
@@ -173,6 +173,102 @@ pub(super) async fn sync_meeting_hold(
     DriveStep::Stay
 }
 
+/// Keeps the screen from leaving during our own hold of a direct call, also while the hold is only
+/// asked for. Every way out of the hold lets the share continue. A meeting ends the share instead.
+pub(super) fn settle_share_pause(
+    s: &mut DriveState,
+    control: &mut CallControl,
+    timeline: &Timeline,
+) {
+    let paused = s.direct_hold(control);
+    pause_share(s, paused, timeline);
+    if paused && let Some(next) = &s.next {
+        // An answer before the hold put the screen there. `set_lines` brings it back when this
+        // peer takes over.
+        take_screen_off(&next.session.peer, &s.local_video.share_track(), timeline);
+    }
+}
+
+fn take_screen_off(peer: &PeerConnection, screen: &RtcVideoTrack, timeline: &Timeline) {
+    for sender in peer.senders() {
+        if matches!(sender.track(), Some(MediaStreamTrack::Video(track)) if track.id() == screen.id())
+            && let Err(error) = sender.set_track(None)
+        {
+            timeline.record("share pause failed", error.to_string());
+        }
+    }
+}
+
+fn pause_share(s: &mut DriveState, paused: bool, timeline: &Timeline) {
+    match s.local_video.set_share_paused(paused) {
+        Ok(true) => timeline.record(
+            "screen share",
+            if paused {
+                "paused for our hold"
+            } else {
+                "continues after our hold"
+            },
+        ),
+        Ok(false) => {}
+        Err(error) => timeline.record("share pause failed", error.to_string()),
+    }
+}
+
+/// Tries once more to continue a share that libwebrtc kept paused after our hold. The next offer
+/// would bring it back, but maybe none comes. If it still fails, the share ends with a notice.
+pub(super) fn retry_share_continue(
+    s: &mut DriveState,
+    control: &mut CallControl,
+    timeline: &Timeline,
+) {
+    if s.negotiation_busy() || s.direct_hold(control) {
+        return;
+    }
+    let error = match s.local_video.retry_share_continue() {
+        Ok(true) => return timeline.record("screen share", "continues after a second try"),
+        Ok(false) => return,
+        Err(error) => error,
+    };
+    timeline.record("share continue failed", error.to_string());
+    control.send(CallUpdate::Notice(notice_with_detail(
+        SHARING_START_NOTICE,
+        error,
+    )));
+    control.defer(CallCommand::StopShare);
+}
+
+/// Sends the Hold or Resume a direct call still owes the user, once no other negotiation runs.
+pub(super) async fn sync_direct_hold(
+    s: &mut DriveState,
+    live: &mut Live,
+    control: &mut CallControl,
+    timeline: &Timeline,
+    state: &mut CallState,
+) -> DriveStep {
+    // A reconnect goes first: an unanswered hold would block the ICE restart until the call ends.
+    if s.negotiation_busy() {
+        return DriveStep::Stay;
+    }
+    if let Some(hold) = s.hold_requested.take()
+        && hold != s.local_hold
+    {
+        return offer_hold(s, hold, live, control, timeline, state).await;
+    }
+    // Resume took the hold back or the hold failed, but the camera stays off. A preview means that
+    // the user has turned it on again and it waits for a new peer. Clicks on Hold or on the camera
+    // that already wait go first.
+    if !s.local_hold
+        && !control.hold_waits()
+        && !control.camera_start_waits()
+        && std::mem::take(&mut s.camera_stop_untold)
+        && !s.local_video.camera_on()
+        && !s.local_video.camera_previewing()
+    {
+        control.defer(CallCommand::SetCamera(false));
+    }
+    DriveStep::Stay
+}
+
 async fn offer_hold(
     s: &mut DriveState,
     hold: bool,
@@ -195,12 +291,18 @@ async fn offer_hold(
         &s.media_leg_id,
         &s.media_links,
         &mut s.negotiator,
-        s.is_meeting.then_some(&mut *control),
+        Some(hold_offer(s.is_meeting, control)),
     )
     .await
     {
         Ok((browser_offer, signaled, reply_tags)) => {
             timeline.record_sdp("local offer", &signaled.sdp);
+            // A pause that libwebrtc refused before this offer.
+            if !s.is_meeting
+                && let Err(error) = s.local_video.apply_pending_share_parameters()
+            {
+                timeline.record("share parameters failed", error.to_string());
+            }
             s.same_peer = Some(SamePeerOffer {
                 browser_offer,
                 signaled,
@@ -212,7 +314,7 @@ async fn offer_hold(
         }
         Err(Error::Cancelled) if control.end_meeting_next() => return DriveStep::Stay,
         Err(Error::Cancelled) => {
-            return hangup_call(s, live, &*control, timeline, state).await;
+            return hangup_call(s, live, control, timeline, state).await;
         }
         Err(error) => {
             timeline.record("hold failed", error.to_string());
@@ -226,7 +328,12 @@ async fn offer_hold(
     DriveStep::Stay
 }
 
-pub(super) async fn offer_share_stop(s: &mut DriveState, timeline: &Timeline) {
+/// A hangup does not wait for this request either.
+pub(super) async fn offer_share_stop(
+    s: &mut DriveState,
+    control: &mut CallControl,
+    timeline: &Timeline,
+) {
     match offer_same_peer(
         &s.current,
         s.local_video.share_mid(),
@@ -241,7 +348,7 @@ pub(super) async fn offer_share_stop(s: &mut DriveState, timeline: &Timeline) {
         &s.media_leg_id,
         &s.media_links,
         &mut s.negotiator,
-        None,
+        Some(CancellableOffer::UntilHangup(control)),
     )
     .await
     {
@@ -256,6 +363,11 @@ pub(super) async fn offer_share_stop(s: &mut DriveState, timeline: &Timeline) {
             s.same_peer_deadline = Some(Instant::now() + SAME_PEER_ANSWER_LIMIT);
             s.same_peer_grace_until = None;
         }
+        // The cancelled request has taken the hangup, so the call loop gets it back.
+        Err(Error::Cancelled) if !control.end_meeting_next() => {
+            control.defer(CallCommand::Hangup);
+        }
+        Err(Error::Cancelled) => {}
         Err(error) => timeline.record("share offer failed", error.to_string()),
     }
 }
@@ -292,10 +404,13 @@ pub(super) async fn on_command(
                 .members()
                 .iter()
                 .any(|member| member.mri == s.own_mri && member.server_muted);
-            if !mute.target(s.muted) && own_server_muted {
+            let mic_wanted = !mute.target(s.muted);
+            let must_accept_first = s.consent.is_pending() && mic_wanted;
+            s.consent.choose(mic_wanted);
+            if mic_wanted && own_server_muted && !must_accept_first {
                 s.server_mute_cleared = true;
             }
-            if s.consent_pending && !mute.target(s.muted) {
+            if must_accept_first {
                 control.send(CallUpdate::Notice(CONSENT_FIRST_NOTICE.into()));
             } else {
                 s.muted = apply_mute(
@@ -329,11 +444,13 @@ pub(super) async fn on_command(
                 track.set_enabled(false);
             }
             s.mic.cancel();
+            let on_hold = s.direct_hold(control);
             sync_software_audio(
                 &s.factory,
                 options,
                 &s.input,
                 s.muted || s.local_hold,
+                on_hold,
                 s.remote_audio.clone(),
                 &s.current.peer,
                 &s.track,
@@ -385,11 +502,13 @@ pub(super) async fn on_command(
                 output: s.output.clone(),
             });
             if s.software_audio.is_some() {
+                let on_hold = s.direct_hold(control);
                 sync_software_audio(
                     &s.factory,
                     options,
                     &s.input,
                     s.muted || s.local_hold,
+                    on_hold,
                     s.remote_audio.clone(),
                     &s.current.peer,
                     &s.track,
@@ -416,11 +535,13 @@ pub(super) async fn on_command(
                 // and for a pending one `settle_microphone` does it later with these settings.
                 return Ok(DriveStep::Stay);
             }
+            let on_hold = s.direct_hold(control);
             sync_software_audio(
                 &s.factory,
                 options,
                 &s.input,
                 s.muted || s.local_hold,
+                on_hold,
                 s.remote_audio.clone(),
                 &s.current.peer,
                 &s.track,
@@ -435,6 +556,10 @@ pub(super) async fn on_command(
                 control,
                 timeline,
             );
+        }
+        Some(CallCommand::SetSpeakerVolume(percent)) => {
+            s.factory.set_adm_playout_gain(f32::from(percent) / 100.0);
+            timeline.record("speaker volume", format!("{percent} %"));
         }
         Some(CallCommand::SelectOutput(choice)) => {
             if live.audio.as_ref().is_some_and(AudioSetup::uses_devices) {
@@ -466,7 +591,9 @@ pub(super) async fn on_command(
             s.device_lists = devices::list_devices(&s.factory);
             control.send(CallUpdate::Devices(s.device_lists.clone()));
         }
-        Some(CallCommand::SetCamera(true)) if s.is_meeting && s.local_hold => {
+        Some(CallCommand::SetCamera(true))
+            if s.is_meeting && s.local_hold || !s.is_meeting && s.hold_asked() =>
+        {
             control.send(CallUpdate::Notice(ON_HOLD_NOTICE.into()));
         }
         Some(CallCommand::SetCamera(false)) if s.local_video.camera_previewing() => {
@@ -474,7 +601,7 @@ pub(super) async fn on_command(
             s.local_video.stop_camera();
             control.send(CallUpdate::Camera(false));
         }
-        Some(CallCommand::SetCamera(true)) if s.consent_pending => {
+        Some(CallCommand::SetCamera(true)) if s.consent.is_pending() => {
             s.start_camera_pending = false;
             drop_camera_preview(&mut s.local_video, control);
             control.send(CallUpdate::Notice(CONSENT_FIRST_NOTICE.into()));
@@ -518,7 +645,7 @@ pub(super) async fn on_command(
                     }
                 }
                 control.send(CallUpdate::Notice(NOT_CONNECTED_FOR_VIDEO.into()));
-            } else if s.local_hold {
+            } else if s.local_hold || s.direct_hold(control) {
                 drop_camera_preview(&mut s.local_video, control);
                 control.send(CallUpdate::Notice(ON_HOLD_NOTICE.into()));
             } else if on && direct && (s.same_peer.is_some() || s.glare_resend.is_some()) {
@@ -593,7 +720,10 @@ pub(super) async fn on_command(
                     }
                 }
             } else if direct && (s.same_peer.is_some() || s.glare_resend.is_some()) {
-                control.send(CallUpdate::Notice(CHANGE_RUNNING_NOTICE.into()));
+                // Off is off at once; the offer that says so waits for the running change.
+                s.camera_stop_untold = true;
+                s.local_video.stop_camera();
+                control.send(CallUpdate::Camera(false));
             } else if direct {
                 s.local_video.stop_camera();
                 match offer_same_peer(
@@ -641,8 +771,10 @@ pub(super) async fn on_command(
             control.video.finish_camera_pick();
         }
         Some(CallCommand::SetVideoQuality(quality)) => {
-            s.local_video.set_video_quality(quality);
-            if let Err(error) = s.local_video.refresh_camera_capture(&s.camera_choice) {
+            if let Err(error) = s
+                .local_video
+                .change_video_quality(quality, &s.camera_choice)
+            {
                 control.send(CallUpdate::Notice(notice_with_detail(
                     CAMERA_RESTART_NOTICE,
                     error,
@@ -656,7 +788,7 @@ pub(super) async fn on_command(
             let direct = s.layout == Layout::OneToOne && s.negotiator.path() == MediaPath::Direct;
             if !s.remote_set {
                 control.send(CallUpdate::Notice(NOT_CONNECTED_FOR_VIDEO.into()));
-            } else if s.local_hold {
+            } else if s.local_hold || s.direct_hold(control) {
                 control.send(CallUpdate::Notice(ON_HOLD_NOTICE.into()));
             } else if portal_share_busy(
                 s.share_pending.is_some(),
@@ -735,6 +867,7 @@ pub(super) async fn on_command(
                     options,
                     &s.input,
                     s.muted || s.local_hold,
+                    s.direct_hold(control),
                     s.remote_audio.clone(),
                     &s.current.peer,
                     &s.track,
@@ -755,7 +888,7 @@ pub(super) async fn on_command(
             let direct = s.layout == Layout::OneToOne && s.negotiator.path() == MediaPath::Direct;
             if !s.remote_set {
                 control.send(CallUpdate::Notice(NOT_CONNECTED_FOR_VIDEO.into()));
-            } else if s.local_hold {
+            } else if s.local_hold || s.direct_hold(control) {
                 // A pick that never reached the line must not keep
                 // capturing through the hold.
                 if s.local_video.drop_unstarted_portal() {
@@ -765,6 +898,7 @@ pub(super) async fn on_command(
                         options,
                         &s.input,
                         s.muted || s.local_hold,
+                        s.direct_hold(control),
                         s.remote_audio.clone(),
                         &s.current.peer,
                         &s.track,
@@ -824,6 +958,7 @@ pub(super) async fn on_command(
                             options,
                             &s.input,
                             s.muted || s.local_hold,
+                            s.direct_hold(control),
                             s.remote_audio.clone(),
                             &s.current.peer,
                             &s.track,
@@ -918,6 +1053,7 @@ pub(super) async fn on_command(
                             options,
                             &s.input,
                             s.muted || s.local_hold,
+                            s.direct_hold(control),
                             s.remote_audio.clone(),
                             &s.current.peer,
                             &s.track,
@@ -948,6 +1084,7 @@ pub(super) async fn on_command(
                     options,
                     &s.input,
                     s.muted || s.local_hold,
+                    s.direct_hold(control),
                     s.remote_audio.clone(),
                     &s.current.peer,
                     &s.track,
@@ -974,6 +1111,7 @@ pub(super) async fn on_command(
                     options,
                     &s.input,
                     s.muted || s.local_hold,
+                    s.direct_hold(control),
                     s.remote_audio.clone(),
                     &s.current.peer,
                     &s.track,
@@ -1001,6 +1139,7 @@ pub(super) async fn on_command(
                     options,
                     &s.input,
                     s.muted || s.local_hold,
+                    s.direct_hold(control),
                     s.remote_audio.clone(),
                     &s.current.peer,
                     &s.track,
@@ -1015,7 +1154,7 @@ pub(super) async fn on_command(
                     control,
                     timeline,
                 );
-                offer_share_stop(s, timeline).await;
+                offer_share_stop(s, control, timeline).await;
             } else if s.local_video.sharing() {
                 stop_mixer_share(s, options, live, control, timeline);
             }
@@ -1027,6 +1166,7 @@ pub(super) async fn on_command(
                 options,
                 &s.input,
                 s.muted || s.local_hold,
+                s.direct_hold(control),
                 s.remote_audio.clone(),
                 &s.current.peer,
                 &s.track,
@@ -1506,6 +1646,9 @@ pub(super) async fn on_command(
                 control.send(CallUpdate::Notice(CAPTION_LANGUAGE_FAILED_NOTICE.into()));
             }
         }
+        // The second click of a double click, or Teams stopped asking before the click got here. A
+        // consent sent now would cover the next recording without a question.
+        Some(CallCommand::ConsentToRecording) if !s.consent.is_pending() => {}
         Some(CallCommand::ConsentToRecording) => {
             match s
                 .remote
@@ -1514,8 +1657,8 @@ pub(super) async fn on_command(
                 .await
             {
                 Ok(_) => {
-                    s.consent_pending = false;
-                    control.send(CallUpdate::ConsentRequired(false));
+                    s.recording_status.give_consent();
+                    consent::accept(s, control, timeline);
                 }
                 Err(error) => {
                     timeline.record("recording consent failed", error.to_string());
@@ -1538,29 +1681,20 @@ pub(super) async fn on_command(
             }
         }
         Some(CallCommand::Hold(hold)) => {
-            if !s.remote_set
-                || s.local_hold == hold
-                || s.same_peer.is_some()
-                || s.glare_resend.is_some()
-                || s.next.is_some()
-            {
+            if !s.remote_set {
                 return Ok(DriveStep::Next);
             }
+            // `sync_direct_hold` sends it. Before that the call loop silences sound and screen.
+            s.hold_requested = Some(hold);
             if hold {
-                // Before the request below, which can take a while. `settle_microphone` undoes it
-                // for a hold that fails.
-                silence_for_hold(
-                    true,
-                    s.muted,
-                    live.audio.as_ref(),
-                    s.software_audio.as_ref(),
-                );
+                if s.local_video.camera_on() {
+                    s.local_video.stop_camera();
+                    s.camera_stop_untold = true;
+                    control.send(CallUpdate::Camera(false));
+                } else {
+                    drop_camera_preview(&mut s.local_video, control);
+                }
             }
-            if hold && s.local_video.camera_on() {
-                s.local_video.stop_camera();
-                control.send(CallUpdate::Camera(false));
-            }
-            return Ok(offer_hold(s, hold, live, control, timeline, state).await);
         }
         Some(CallCommand::Transfer { target, replaces }) => {
             let Some(url) = s.media_links.get("transfer").cloned() else {
@@ -1637,12 +1771,8 @@ pub(super) async fn on_command(
             }
         }
         Some(CallCommand::EndMeeting) => {
-            silence_for_hold(
-                true,
-                s.muted,
-                live.audio.as_ref(),
-                s.software_audio.as_ref(),
-            );
+            silence_for_hold(true, true, live.audio.as_ref(), s.software_audio.as_ref());
+            control.command_done();
             stop_local_publish(
                 &mut s.local_video,
                 &s.remote,
@@ -1670,7 +1800,7 @@ pub(super) async fn on_command(
             return Ok(DriveStep::Stop);
         }
         Some(CallCommand::Hangup) | None => {
-            return Ok(hangup_call(s, live, &*control, timeline, state).await);
+            return Ok(hangup_call(s, live, control, timeline, state).await);
         }
     }
 

@@ -17,6 +17,9 @@ pub mod camera_default;
 pub(crate) mod camera_dshow;
 #[cfg(windows)]
 mod camera_dshow_windows;
+pub(crate) mod camera_pipewire;
+#[cfg(target_os = "linux")]
+mod camera_pipewire_linux;
 pub mod candidates;
 pub mod captions;
 pub mod capture;
@@ -32,7 +35,8 @@ pub mod end;
 pub mod engine;
 pub mod error;
 pub mod framing;
-#[cfg(target_os = "linux")]
+pub mod gpu_compositor;
+#[cfg(any(target_os = "linux", windows))]
 pub mod gpu_effects;
 pub mod health;
 pub mod hold;
@@ -54,6 +58,7 @@ pub use loopback_windows::start_process_capture;
 #[cfg(windows)]
 pub use mic_windows::probe_effects;
 pub mod gain_stage;
+mod incoming_noise;
 pub mod meeting;
 pub mod meeting_options;
 pub mod mic_chain;
@@ -74,6 +79,7 @@ pub mod relay;
 pub mod renegotiation;
 pub mod ring;
 pub mod roster;
+pub mod running_camera;
 pub mod screen;
 pub mod sdp;
 pub mod segmentation;
@@ -87,6 +93,7 @@ pub mod timeline;
 pub mod transcript_tap;
 pub mod transfer;
 pub mod trouter_events;
+mod urgent;
 #[cfg(target_os = "linux")]
 pub mod vaapi_probe;
 pub mod video_frame;
@@ -95,6 +102,7 @@ pub mod video_pattern;
 pub mod video_quality;
 pub mod video_receive;
 pub mod video_send;
+mod voice_bitrate;
 pub mod voice_high_pass;
 pub mod wav_dump;
 #[cfg(target_os = "linux")]
@@ -119,6 +127,7 @@ pub use engine::{CallEngine, EngineConfig, EngineEvent, IncomingRing};
 pub use error::{Error, Result};
 pub use health::{CallHealth, HealthSample, Limitation, NetworkLevel, TransportDetails};
 pub use hold::HoldState;
+pub use incoming_noise::set_incoming_noise_suppression;
 pub use level::SpeakingDetector;
 pub use meeting_options::{MeetingOptions, OptionWrite};
 pub use mic_processing::{ApmConfig, MicSettings, NoiseMode};

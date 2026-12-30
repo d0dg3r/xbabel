@@ -11,6 +11,8 @@ pub struct Mask {
     pub height: usize,
     pub values: Vec<f32>,
     pub matte: bool,
+    /// The outline already sits on the person, trimming it would cut into them.
+    pub tight: bool,
 }
 
 impl Mask {
@@ -21,6 +23,7 @@ impl Mask {
             height,
             values,
             matte: false,
+            tight: false,
         }
     }
 
@@ -31,6 +34,13 @@ impl Mask {
     pub fn into_matte(self) -> Mask {
         Mask {
             matte: true,
+            ..self
+        }
+    }
+
+    pub fn into_tight(self) -> Mask {
+        Mask {
+            tight: true,
             ..self
         }
     }
@@ -52,8 +62,15 @@ impl Mask {
     }
 
     pub fn resampled(&self, width: usize, height: usize) -> Vec<f32> {
+        let mut output = Vec::new();
+        self.resampled_into(width, height, &mut output);
+        output
+    }
+
+    pub(crate) fn resampled_into(&self, width: usize, height: usize, output: &mut Vec<f32>) {
         let (across, down) = (axis(width, self.width), axis(height, self.height));
-        let mut output = Vec::with_capacity(width * height);
+        output.clear();
+        output.reserve(width * height);
         for row in 0..height {
             let (top, bottom, vertical) = (
                 down.first[row] * self.width,
@@ -73,7 +90,6 @@ impl Mask {
                 output.push(upper * (1. - vertical) + lower * vertical);
             }
         }
-        output
     }
 
     /// Keep the largest connected person region (plus any large secondary person

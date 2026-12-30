@@ -13,6 +13,13 @@ const ICE_RESTART_ANSWER_LIMIT: Duration = Duration::from_secs(8);
 const RESTART_RETRY_AFTER: Duration = Duration::from_secs(5);
 const FOLLOW_RETRY_TICKS: u32 = 10;
 
+/// Drains queued GPU compositor lifecycle transitions into the call timeline.
+pub(crate) fn record_compositor_events(local_video: &LocalVideo, timeline: &Timeline) {
+    for event in local_video.drain_compositor_events() {
+        timeline.record("camera compositor", event);
+    }
+}
+
 #[allow(unused_variables, unreachable_code, clippy::too_many_arguments)]
 pub(super) async fn on_stats(
     s: &mut DriveState,
@@ -29,6 +36,8 @@ pub(super) async fn on_stats(
         timeline.record("camera effects failed", "segmentation model did not load");
         control.send(CallUpdate::Notice(CAMERA_EFFECTS_FAILED_NOTICE.into()));
     }
+    commands::retry_share_continue(s, control, timeline);
+    let stats_started = std::time::Instant::now();
     let speaking =
         active_speakers::speaking_sources(&active_speakers::audio_sources(&s.current.peer));
     if speaking != s.speaking_sources {
@@ -56,6 +65,15 @@ pub(super) async fn on_stats(
         control.send(CallUpdate::Speakers(speakers));
     }
     let snapshot = collect_stats(&s.current.peer, &s.layout_plan.screen_share_mids).await;
+    if stats_started.elapsed() >= SLOW_STEP {
+        timeline.record(
+            "slow stats",
+            format!(
+                "WebRTC answered after {} ms",
+                stats_started.elapsed().as_millis()
+            ),
+        );
+    }
     s.ticks += 1;
     if s.layout == Layout::OneToOne
         && s.negotiator.path() == MediaPath::Direct
@@ -199,6 +217,9 @@ pub(super) async fn on_stats(
         let quality = s
             .quality_tracker
             .observe(std::time::Instant::now(), &sample);
+        s.voice_bitrate
+            .observe(std::time::Instant::now(), &snapshot.health);
+        s.voice_bitrate.apply(&s.current.peer, timeline);
         if !s.local_video.camera_on() {
             s.bitrate_governor.reset();
             s.last_bitrate_cap_error = None;
@@ -228,14 +249,28 @@ pub(super) async fn on_stats(
             path: s.negotiator.path(),
         }));
     }
+    // Advance both 200 ms interval RMS trackers unconditionally so muting does
+    // not leave stale energy baselines that would spike on unmute.
+    let local_rms = s
+        .tick_out_level
+        .level(&snapshot.local_energy, snapshot.local_level);
+    let remote_rms = s
+        .tick_in_level
+        .level(&snapshot.inbound_energy, snapshot.audio_level);
+    let live_microphone = !s.audio_disabled && !s.local_hold && s.software_audio.is_none();
+    if s.speaking_while_muted
+        .starts(s.muted && live_microphone, snapshot.local_level)
+    {
+        control.send(CallUpdate::Notice(SPEAKING_WHILE_MUTED_NOTICE.into()));
+    }
     let local_level = if s.muted && s.software_audio.is_none() {
         0.0
     } else {
-        snapshot.local_level as f32
+        local_rms as f32
     };
     control.send(CallUpdate::Levels {
         local: local_level,
-        remote: snapshot.audio_level as f32,
+        remote: remote_rms as f32,
     });
     if snapshot.selected_pair.is_some() {
         report.selected_pair = snapshot.selected_pair.clone();
@@ -273,6 +308,7 @@ pub(super) async fn on_stats(
             inbound_packets: snapshot.inbound_packets,
             outbound_packets: snapshot.outbound_packets,
         });
+        record_compositor_events(&s.local_video, timeline);
         timeline.record(
                         "stats",
                         format!(
@@ -287,7 +323,11 @@ pub(super) async fn on_stats(
                         ),
                     );
         #[cfg(not(windows))]
-        if live.audio.as_ref().is_some_and(AudioSetup::uses_devices) {
+        if live
+            .audio
+            .as_ref()
+            .is_some_and(AudioSetup::uses_platform_playout)
+        {
             let listed = devices::list_devices(&s.factory);
             let previous_ids: Vec<String> = s
                 .device_lists
@@ -306,6 +346,7 @@ pub(super) async fn on_stats(
                 s.device_debounce.signal_device(Instant::now(), Some(id));
             }
         }
+        super::mic_start::take_up_new_microphone(s, live, control, timeline).await;
     }
 
     Ok(DriveStep::Stay)
@@ -353,7 +394,7 @@ pub(super) fn refresh_devices(
     s: &mut DriveState,
     options: &CallOptions,
     live: &Live,
-    control: &CallControl,
+    control: &mut CallControl,
     timeline: &Timeline,
     notification: Option<&[String]>,
 ) -> bool {
@@ -430,14 +471,18 @@ pub(super) fn refresh_devices(
         live.audio.as_ref(),
     );
     // Hold dropped the computer-sound bridge, which may also have run music mode.
-    if ((resuming || input_changed) && s.software_audio.is_some())
+    // WebRTC selects nothing when it cannot record, so then the list says whether to start over.
+    let own_input_changed = audio.device_track_failed() && previous.inputs != s.device_lists.inputs;
+    if ((resuming || input_changed || own_input_changed) && s.software_audio.is_some())
         || (resuming && wanted.is_some() && !s.mic.pending())
     {
+        let on_hold = s.direct_hold(control);
         sync_software_audio(
             &s.factory,
             options,
             &s.input,
             resuming || s.muted || s.local_hold,
+            on_hold,
             s.remote_audio.clone(),
             &s.current.peer,
             &s.track,
@@ -527,6 +572,7 @@ pub(super) async fn on_next_peer_timeout(
                 options,
                 &s.input,
                 s.muted || s.local_hold,
+                s.direct_hold(control),
                 s.remote_audio.clone(),
                 &s.current.peer,
                 &s.track,
@@ -644,8 +690,8 @@ pub(super) async fn on_glare(
             &s.media_leg_id,
             &s.media_links,
             &mut s.negotiator,
-            (s.is_meeting && matches!(resend.change, Change::Hold { .. } | Change::Resume))
-                .then_some(&mut *control),
+            matches!(resend.change, Change::Hold { .. } | Change::Resume)
+                .then(|| hold_offer(s.is_meeting, control)),
         )
         .await
         {
@@ -665,7 +711,7 @@ pub(super) async fn on_glare(
             }
             Err(Error::Cancelled) if control.end_meeting_next() => return Ok(DriveStep::Stay),
             Err(Error::Cancelled) => {
-                return Ok(commands::hangup_call(s, live, &*control, timeline, state).await);
+                return Ok(commands::hangup_call(s, live, control, timeline, state).await);
             }
             Err(error) => {
                 timeline.record("offer after glare failed", error.to_string());
@@ -783,6 +829,8 @@ async fn send_restart_offer(
         return Ok(());
     }
     s.current.gathered.restart(&s.current.peer);
+    // The new route has to show first that it carries more.
+    s.voice_bitrate = Default::default();
     let (browser_offer, signaled, reply_tags) = offer_same_peer(
         &s.current,
         s.local_video.share_mid(),
@@ -859,6 +907,9 @@ pub(super) async fn restart_ice(
                 live.audio.as_ref(),
                 s.software_audio.as_ref(),
             );
+            // Nothing is sent any more; a second call need not stay silent for the rest.
+            control.finish();
+            let control = &*control;
             leave_then(
                 state,
                 control,

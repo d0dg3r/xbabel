@@ -25,7 +25,7 @@ const REQUIRED_PATHS: &[&str] = &[
     "crates/chatsvc/Cargo.toml",
     "crates/calling/Cargo.toml",
     "crates/calling/assets/selfie_segmentation_landscape.onnx",
-    "crates/calling/assets/modnet_webcam_portrait_matting.onnx",
+    "crates/calling/assets/pp_humansegv2_portrait.onnx",
     "vendor/webrtc-sys/Cargo.toml",
     "vendor/libwebrtc/Cargo.toml",
     "vendor/deep_filter/Cargo.toml",

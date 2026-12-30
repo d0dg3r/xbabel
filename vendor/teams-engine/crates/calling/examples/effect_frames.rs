@@ -4,12 +4,12 @@
 //!   effect_frames <out_dir> [--seconds 5] [--picture <png or jpg>] [--every 3] [--raw <dir>]
 //!
 //! Record mode (writes `raw_0000.png`.. and `clip.json` with real timestamps):
-//!   effect_frames --record <clip_dir> [--seconds 10] [--every 1]
+//!   effect_frames --record <clip_dir> [--seconds 10] [--every 1] [--camera <part of its name>]
 //!
 //! Replay mode (measures `#1334` Step 1 metrics through `MaskSource` + propagate + refine + CPU/GPU composite):
 //!   effect_frames --replay <clip_or_dir> [<out_dir>]
-//!     [--model mediapipe|modnet-small|modnet-large|all]
-//!     [--device auto|cpu|gpu]
+//!     [--model mediapipe|pp-humanseg|all] (on macOS also vision-balanced|vision-fast, in `all` too)
+//!     [--device auto|cpu|gpu] (our own models only, Vision decides for itself)
 //!     [--picture <png or jpg>]
 //!     [--latency-ms <ms>]
 //!     [--stride <1|2|3>]
@@ -25,11 +25,12 @@ use std::time::{Duration, Instant};
 
 use calling::background::BackgroundPicture;
 use calling::blur::{BlurSettings, MaskInference, MaskSource};
-use calling::camera::{CameraCaptureStats, start_camera};
+use calling::camera::{CameraCaptureStats, list_cameras, start_camera};
 use calling::composite::{Backdrop, PicturePlanes, composite};
 use calling::devices::DeviceChoice;
 use calling::effect_metrics::{
     ClipAccumulator, ClipMetadata, ClipReport, RegionMask, StepTimings, compare_i420_parity,
+    percentile,
 };
 use calling::effects::EffectsStage;
 #[cfg(target_os = "linux")]
@@ -38,8 +39,11 @@ use calling::mask::Mask;
 use calling::matte::{Planes, refine, tighten_edges};
 use calling::motion::{LumaGrid, propagate};
 use calling::segmentation::FixedSegmenter;
-use calling::segmentation::model::{MEDIAPIPE, MODNET_LARGE, MODNET_SMALL, ModelSpec};
+use calling::segmentation::model::{MEDIAPIPE, ModelSpec, PP_HUMANSEG};
 use calling::segmentation::runtime::{Device, gpu_available};
+use calling::segmentation::vision::has_person;
+#[cfg(target_os = "macos")]
+use calling::segmentation::vision::{FixedVision, Quality};
 use calling::video_quality::VideoQuality;
 use libwebrtc::native::yuv_helper::i420_to_abgr;
 use libwebrtc::video_frame::{I420Buffer, VideoBuffer as _};
@@ -58,6 +62,7 @@ enum Mode {
         clip_dir: PathBuf,
         seconds: u64,
         every: usize,
+        camera: Option<String>,
     },
     Replay {
         target: PathBuf,
@@ -84,11 +89,13 @@ fn parse_args() -> Mode {
             let clip_dir = PathBuf::from(args.next().expect("--record requires <clip_dir>"));
             let mut seconds = 10u64;
             let mut every = 1usize;
+            let mut camera = None;
             while let Some(flag) = args.next() {
                 let value = args.next().expect("flag value");
                 match flag.as_str() {
                     "--seconds" => seconds = value.parse().expect("seconds"),
                     "--every" => every = value.parse().expect("every"),
+                    "--camera" => camera = Some(value),
                     other => panic!("unknown flag {other}"),
                 }
             }
@@ -96,6 +103,7 @@ fn parse_args() -> Mode {
                 clip_dir,
                 seconds,
                 every,
+                camera,
             }
         }
         "--replay" => {
@@ -257,14 +265,33 @@ fn save(path: &Path, buffer: &I420Buffer) {
         .expect("png written");
 }
 
-fn record_with_timestamps(seconds: u64, every: usize) -> Vec<(u64, I420Buffer)> {
+fn camera_named(part: &str) -> DeviceChoice {
+    let cameras = list_cameras();
+    let wanted = part.to_lowercase();
+    match cameras
+        .iter()
+        .find(|camera| camera.name.to_lowercase().contains(&wanted))
+    {
+        Some(camera) => DeviceChoice::Device(camera.key.clone()),
+        None => {
+            let names: Vec<_> = cameras.iter().map(|camera| &camera.name).collect();
+            panic!("no camera named {part:?}, found {names:?}")
+        }
+    }
+}
+
+fn record_with_timestamps(
+    camera: &DeviceChoice,
+    seconds: u64,
+    every: usize,
+) -> Vec<(u64, I420Buffer)> {
     let frames = Arc::new(Mutex::new(Vec::new()));
     let delivered = frames.clone();
     let started: Arc<Mutex<Option<Instant>>> = Arc::new(Mutex::new(None));
     let start_ref = started.clone();
     let mut seen = 0usize;
     let capture = start_camera(
-        &DeviceChoice::SystemDefault,
+        camera,
         VideoQuality::Auto,
         Arc::new(BlurSettings::default()),
         CameraCaptureStats::new(),
@@ -381,13 +408,62 @@ fn picture(path: Option<&Path>) -> Arc<BackgroundPicture> {
     }
 }
 
-fn selected_models(flag: &str) -> Vec<ModelSpec> {
+/// What computes the masks of one replay, always alone: no step-down, no fallback.
+#[derive(Clone, Copy)]
+enum Source {
+    Model(ModelSpec, Device),
+    #[cfg(target_os = "macos")]
+    Vision(Quality),
+}
+
+impl Source {
+    fn name(self) -> &'static str {
+        match self {
+            Source::Model(spec, _) => spec.name,
+            #[cfg(target_os = "macos")]
+            Source::Vision(quality) => quality.name(),
+        }
+    }
+
+    fn accelerated(self) -> bool {
+        match self {
+            Source::Model(spec, device) => spec.name != MEDIAPIPE.name && device == Device::Gpu,
+            #[cfg(target_os = "macos")]
+            Source::Vision(_) => true,
+        }
+    }
+
+    fn load(self) -> Box<dyn MaskInference> {
+        match self {
+            Source::Model(spec, device) => {
+                Box::new(FixedSegmenter::new(spec, device).unwrap_or_else(|error| {
+                    panic!("failed to load {} on {device:?}: {error}", spec.name)
+                }))
+            }
+            #[cfg(target_os = "macos")]
+            Source::Vision(quality) => Box::new(FixedVision(quality)),
+        }
+    }
+}
+
+fn selected_sources(flag: &str, device_flag: &str) -> Vec<Source> {
+    let model = |spec| Source::Model(spec, device_for(spec, device_flag));
     match flag {
-        "baseline" => vec![MEDIAPIPE, MODNET_SMALL],
-        "mediapipe" | "mediapipe-256x144" => vec![MEDIAPIPE],
-        "modnet-small" | "modnet-320x192" => vec![MODNET_SMALL],
-        "modnet-large" | "modnet-512x288" => vec![MODNET_LARGE],
-        "all" => vec![MEDIAPIPE, MODNET_SMALL, MODNET_LARGE],
+        "baseline" => vec![model(MEDIAPIPE), model(PP_HUMANSEG)],
+        "all" => vec![
+            model(MEDIAPIPE),
+            model(PP_HUMANSEG),
+            #[cfg(target_os = "macos")]
+            Source::Vision(Quality::Balanced),
+            #[cfg(target_os = "macos")]
+            Source::Vision(Quality::Fast),
+        ],
+        "pp-humanseg" => vec![model(PP_HUMANSEG)],
+        "mediapipe" | "mediapipe-256x144" => vec![model(MEDIAPIPE)],
+        #[cfg(target_os = "macos")]
+        "vision-balanced" => vec![Source::Vision(Quality::Balanced)],
+        #[cfg(target_os = "macos")]
+        "vision-fast" => vec![Source::Vision(Quality::Fast)],
         other => panic!("unknown --model {other}"),
     }
 }
@@ -411,18 +487,32 @@ fn device_for(spec: ModelSpec, flag: &str) -> Device {
     }
 }
 
+#[derive(Default)]
+struct MaskLog {
+    /// The mask before the clip starts. Vision loads its model in it, ours are loaded already.
+    warm_up: Duration,
+    times: Vec<Duration>,
+    without_person: usize,
+}
+
 struct TimedInference {
-    inner: FixedSegmenter,
+    inner: Box<dyn MaskInference>,
     model_name: &'static str,
     accelerated: bool,
     min_latency: Duration,
     errors: Arc<AtomicU64>,
+    log: Arc<Mutex<MaskLog>>,
 }
 
 impl MaskInference for TimedInference {
     fn infer(&mut self, frame: I420Buffer) -> calling::Result<Mask> {
         let started = Instant::now();
         let result = self.inner.infer(frame);
+        if let Ok(mask) = &result {
+            let mut log = self.log.lock().expect("mask log");
+            log.times.push(started.elapsed());
+            log.without_person += usize::from(!has_person(mask));
+        }
         if let Some(remaining) = self.min_latency.checked_sub(started.elapsed())
             && !remaining.is_zero()
         {
@@ -444,8 +534,7 @@ impl MaskInference for TimedInference {
 }
 
 fn effective_latency_and_accelerated(
-    spec: ModelSpec,
-    device: Device,
+    source: Source,
     latency_ms: u64,
     stride: Option<u64>,
 ) -> (Duration, bool) {
@@ -454,25 +543,21 @@ fn effective_latency_and_accelerated(
         Some(2) => (Duration::from_millis(latency_ms.max(25)), false),
         Some(3) => (Duration::from_millis(latency_ms.max(50)), false),
         Some(_) => unreachable!("validated 1..=3"),
-        None => (
-            Duration::from_millis(latency_ms),
-            spec.name != MEDIAPIPE.name && device == Device::Gpu,
-        ),
+        None => (Duration::from_millis(latency_ms), source.accelerated()),
     }
 }
 
 #[allow(clippy::too_many_arguments)]
 fn replay_clip(
     clip_dir: &Path,
-    spec: ModelSpec,
-    device: Device,
+    source: Source,
     picture_planes: Option<&PicturePlanes>,
     latency_ms: u64,
     stride: Option<u64>,
     realtime: bool,
     use_gpu: bool,
     save_dir: Option<&Path>,
-) -> ClipReport {
+) -> (ClipReport, MaskLog) {
     let clip_name = clip_dir
         .file_name()
         .and_then(|n| n.to_str())
@@ -494,18 +579,25 @@ fn replay_clip(
     let person_region = load_region_png(&clip_dir.join("person_region.png"))
         .or_else(|| metadata.person.map(RegionMask::Box));
 
-    let segmenter = FixedSegmenter::new(spec, device).unwrap_or_else(|error| {
-        panic!("failed to load {} on {:?}: {error}", spec.name, device);
-    });
     let errors = Arc::new(AtomicU64::new(0));
-    let (min_latency, accelerated) =
-        effective_latency_and_accelerated(spec, device, latency_ms, stride);
+    let (min_latency, accelerated) = effective_latency_and_accelerated(source, latency_ms, stride);
+    let mut inner = source.load();
+    let warm_up_t0 = Instant::now();
+    if let Err(error) = inner.infer(copy_of(&frames[0])) {
+        eprintln!("warm-up of {} on {clip_name}: {error}", source.name());
+        errors.fetch_add(1, Ordering::Relaxed);
+    }
+    let log = Arc::new(Mutex::new(MaskLog {
+        warm_up: warm_up_t0.elapsed(),
+        ..MaskLog::default()
+    }));
     let mut masks = MaskSource::with_inference(TimedInference {
-        inner: segmenter,
-        model_name: spec.name,
+        inner,
+        model_name: source.name(),
         accelerated,
         min_latency,
         errors: errors.clone(),
+        log: log.clone(),
     });
 
     #[cfg(target_os = "linux")]
@@ -521,7 +613,8 @@ fn replay_clip(
         std::fs::create_dir_all(dir).expect("save dir");
     }
 
-    let mut accumulator = ClipAccumulator::new(&clip_name, spec.name, torso_region, person_region);
+    let mut accumulator =
+        ClipAccumulator::new(&clip_name, source.name(), torso_region, person_region);
     let mut saw_valid_mask = false;
     let replay_start = Instant::now();
 
@@ -550,7 +643,11 @@ fn replay_clip(
         saw_valid_mask = true;
 
         let prop_t0 = Instant::now();
-        let mut shown = propagate(masks.mask(), masks.reference(), &LumaGrid::of(frame));
+        let mut shown = if masks.is_current() {
+            masks.mask().clone()
+        } else {
+            propagate(masks.mask(), masks.reference(), &LumaGrid::of(frame))
+        };
         tighten_edges(&mut shown);
         let propagate_ms = prop_t0.elapsed().as_secs_f64() * 1000.0;
 
@@ -608,7 +705,34 @@ fn replay_clip(
         );
     }
 
-    accumulator.finish(errors.load(Ordering::Relaxed))
+    // Waits for the mask that is still being computed, so it counts too.
+    drop(masks);
+    let report = accumulator.finish(errors.load(Ordering::Relaxed));
+    let log = std::mem::take(&mut *log.lock().expect("mask log"));
+    (report, log)
+}
+
+fn print_mask_times(reports: &[ClipReport], logs: &[MaskLog]) {
+    println!(
+        "\n| Clip | Model | Masks | Without a person | Warm-up ms | p50 ms | p95 ms | Max ms |"
+    );
+    println!("|---|---|---:|---:|---:|---:|---:|---:|");
+    for (report, log) in reports.iter().zip(logs) {
+        let ms = |time: &Duration| time.as_secs_f64() * 1000.0;
+        let mut times: Vec<f64> = log.times.iter().map(ms).collect();
+        times.sort_by(f64::total_cmp);
+        println!(
+            "| {} | {} | {} | {} | {:.1} | {:.1} | {:.1} | {:.1} |",
+            report.clip,
+            report.model,
+            times.len(),
+            log.without_person,
+            ms(&log.warm_up),
+            percentile(&times, 50.0),
+            percentile(&times, 95.0),
+            times.last().copied().unwrap_or(0.0),
+        );
+    }
 }
 
 fn print_reports(reports: &[ClipReport]) {
@@ -660,9 +784,10 @@ fn print_reports(reports: &[ClipReport]) {
     }
 }
 
-fn run_record(clip_dir: &Path, seconds: u64, every: usize) {
+fn run_record(clip_dir: &Path, seconds: u64, every: usize, camera: Option<&str>) {
+    let camera = camera.map_or(DeviceChoice::SystemDefault, camera_named);
     std::fs::create_dir_all(clip_dir).expect("clip dir");
-    let frames = record_with_timestamps(seconds, every);
+    let frames = record_with_timestamps(&camera, seconds, every);
     let mut timestamps_ms = Vec::with_capacity(frames.len());
     for (index, (ts_ms, frame)) in frames.iter().enumerate() {
         save(&clip_dir.join(format!("raw_{index:04}.png")), frame);
@@ -698,9 +823,10 @@ fn run_replay(
 ) {
     let clips = discover_clips(target);
     assert!(!clips.is_empty(), "no clips found in {}", target.display());
-    let models = selected_models(model_flag);
+    let sources = selected_sources(model_flag, device_flag);
     let pic = picture_path.map(|path| Arc::new(BackgroundPicture::load(path).expect("picture")));
     let mut reports = Vec::new();
+    let mut logs = Vec::new();
     for clip_dir in &clips {
         let first_frame = load_raw(clip_dir).into_iter().next().expect("frame");
         let (width, height) = (first_frame.width() as usize, first_frame.height() as usize);
@@ -711,17 +837,15 @@ fn run_replay(
             .file_name()
             .and_then(|n| n.to_str())
             .unwrap_or("clip");
-        for &spec in &models {
-            let device = device_for(spec, device_flag);
+        for &source in &sources {
             let save_dir = if save_frames {
-                out_dir.map(|base| base.join(clip_name).join(spec.name))
+                out_dir.map(|base| base.join(clip_name).join(source.name()))
             } else {
                 None
             };
-            let report = replay_clip(
+            let (report, log) = replay_clip(
                 clip_dir,
-                spec,
-                device,
+                source,
                 pic_planes.as_ref(),
                 latency_ms,
                 stride,
@@ -730,9 +854,11 @@ fn run_replay(
                 save_dir.as_deref(),
             );
             reports.push(report);
+            logs.push(log);
         }
     }
     print_reports(&reports);
+    print_mask_times(&reports, &logs);
     let target_json = json_path
         .map(PathBuf::from)
         .or_else(|| out_dir.map(|dir| dir.join("report.json")));
@@ -756,7 +882,7 @@ fn run_legacy(
     std::fs::create_dir_all(out_dir).expect("out dir");
     let frames: Vec<I420Buffer> = match raw_dir {
         Some(directory) => load_raw(directory),
-        None => record_with_timestamps(seconds, every)
+        None => record_with_timestamps(&DeviceChoice::SystemDefault, seconds, every)
             .into_iter()
             .map(|(_, frame)| frame)
             .collect(),
@@ -768,7 +894,7 @@ fn run_legacy(
     } else {
         Device::Cpu { threads: 4 }
     };
-    let mut model = FixedSegmenter::new(MODNET_LARGE, device)
+    let mut model = FixedSegmenter::new(PP_HUMANSEG, device)
         .or_else(|_| FixedSegmenter::new(MEDIAPIPE, Device::Cpu { threads: 4 }))
         .expect("model");
     let settings = Arc::new(BlurSettings::default());
@@ -816,7 +942,8 @@ fn main() {
             clip_dir,
             seconds,
             every,
-        } => run_record(&clip_dir, seconds, every),
+            camera,
+        } => run_record(&clip_dir, seconds, every, camera.as_deref()),
         Mode::Replay {
             target,
             out_dir,

@@ -84,7 +84,7 @@ jobs:
             libxdamage-dev libxrandr-dev libxcomposite-dev \
             libdrm-dev libgbm-dev libva-dev \
             libfontconfig-dev libfreetype-dev libssl-dev libasound2-dev \
-            libdbus-1-dev libglib2.0-dev libzstd-dev
+            libdbus-1-dev libglib2.0-dev libzstd-dev libpipewire-0.3-dev
 
       - name: Install Rust toolchain
         uses: dtolnay/rust-toolchain@stable

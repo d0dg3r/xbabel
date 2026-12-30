@@ -13,12 +13,14 @@ dnf install -y --setopt=install_weak_deps=False \
   libXdamage-devel libXrandr-devel libXcomposite-devel \
   libdrm-devel mesa-libgbm-devel libva-devel \
   fontconfig-devel freetype-devel openssl-devel alsa-lib-devel \
-  dbus-devel glib2-devel libzstd-devel
+  dbus-devel glib2-devel libzstd-devel pipewire-devel
 
 export CARGO_HOME=/build/cargo CARGO_TARGET_DIR=/build/target CARGO_INCREMENTAL=0
 export RUSTFLAGS="--remap-path-prefix=$PWD=/build/xbabel"
 cargo build --release --locked -p xbabel-app
 "$CARGO_TARGET_DIR/release/xbabel-app" --check
+# Fehlen die PipeWire-Header, baut die Engine still ohne diese Kameras.
+grep -q xbabel-camera "$CARGO_TARGET_DIR/release/xbabel-app" || { echo "PipeWire-Kamera fehlt im Binary" >&2; exit 1; }
 
 rpmbuild -bb packaging/rpm/xbabel.spec \
   --define "_topdir /build/rpm" --define "xbabel_version $VERSION" \

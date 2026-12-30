@@ -9,7 +9,7 @@ use tokio::time::{Instant, sleep};
 
 use crate::app::App;
 use crate::error::{Error, Result};
-use crate::events::TabControl;
+use crate::events::{CallReason, TabControl};
 use crate::native::NativeHttp;
 use crate::personal_account::OS_SSO_TOOK_PERSONAL_ACCOUNT;
 use crate::request::{ApiResponse, Method, Outcome, Request, WireRequest, WireResult};
@@ -36,6 +36,9 @@ pub(crate) static FETCH_SCRIPT: LazyLock<String> = LazyLock::new(|| {
 pub(crate) const NOT_GRANTED_PREFIX: &str = "the app is not granted";
 const MAX_DOWNLOAD_BYTES: u64 = 60 * 1024 * 1024;
 const DEFAULT_CONCURRENCY: usize = 6;
+/// How long a call waits for the app tab to finish loading. The network decides that, not the browser.
+const LOADING_DOCUMENT_LIMIT: Duration = Duration::from_secs(10);
+const LOADING_DOCUMENT_POLL: Duration = Duration::from_millis(250);
 
 #[derive(Debug, Clone)]
 pub struct SessionConfig {
@@ -128,6 +131,9 @@ pub struct Session {
     pub(crate) transport: Arc<dyn Transport>,
     pub(crate) config: SessionConfig,
     tabs: Arc<HashMap<App, Mutex<Option<TabControl>>>>,
+    /// Held by a write until it left, also while it waits for the tab to load: a later one must
+    /// not overtake it.
+    writes: Arc<Mutex<()>>,
     /// How many batches currently retry a 401 and need a forced token refresh.
     force_refresh: Arc<AtomicUsize>,
     /// Scope -> end of the cooldown after a token wait that found nothing.
@@ -140,6 +146,8 @@ pub struct Session {
     tenant: Option<Arc<str>>,
     /// Set when a personal account mismatch withdraws this session. Clones share the flag.
     revoked: Arc<AtomicBool>,
+    /// Whether Microsoft ended the login of this session's tenant.
+    pub(crate) login_ended: Arc<crate::login_ended::LoginEnded>,
     /// How many calls hold the tab, over all clones.
     holds: Arc<AtomicUsize>,
 }
@@ -172,12 +180,14 @@ impl Session {
             cache_epoch: Arc::new(AtomicU64::new(0)),
             tenant: None,
             transport,
+            writes: Arc::default(),
             config,
             tabs,
             force_refresh: Arc::new(AtomicUsize::new(0)),
             no_token_until: Arc::default(),
             token_waits: Arc::default(),
             revoked: Arc::new(AtomicBool::new(false)),
+            login_ended: Arc::default(),
             holds: Arc::default(),
         })
     }
@@ -209,6 +219,7 @@ impl Session {
             force_refresh: Arc::new(AtomicUsize::new(0)),
             no_token_until: Arc::default(),
             token_waits: Arc::default(),
+            login_ended: Arc::default(),
             tenant: Some(tenant_id.to_ascii_lowercase().into()),
             ..self.clone()
         }
@@ -284,6 +295,7 @@ impl Session {
         scope: &Scope,
         trace: Option<&RequestTrace>,
     ) -> Result<Vec<ApiResponse>> {
+        self.ensure_live()?;
         let mut results: Vec<Option<ApiResponse>> = vec![None; requests.len()];
         let mut pending: Vec<usize> = Vec::with_capacity(requests.len());
         for (index, request) in requests.iter().enumerate() {
@@ -481,6 +493,7 @@ impl Session {
         requests: &[&Request],
         scope: &Scope,
     ) -> Result<(Vec<ApiResponse>, Path)> {
+        self.ensure_live()?;
         if let Some(native) = &self.native
             && !requests.iter().any(|request| native.is_down(&request.url))
             && let Some(mut results) = native
@@ -666,12 +679,13 @@ impl Session {
         scope: &Scope,
         search: &mut TokenSearch,
     ) -> Result<Option<Vec<ApiResponse>>> {
+        self.ensure_live()?;
         let payload = self.payload(requests, scope);
         let expression = format!("({})({payload})", FETCH_SCRIPT.as_str());
         let has_write = requests.iter().any(|request| request.method != Method::Get);
         for app in self.config.apps.iter().copied() {
             let outcome = match self
-                .evaluate_request(app, &expression, Duration::ZERO, has_write)
+                .evaluate_in_allowing(app, &expression, Duration::ZERO, has_write)
                 .await
             {
                 Ok(Some(value)) => value,
@@ -680,6 +694,7 @@ impl Session {
                     if has_write {
                         return Err(error);
                     }
+                    self.ensure_live()?;
                     continue;
                 }
             };
@@ -692,6 +707,7 @@ impl Session {
                 }
             })?;
             if let Some(results) = outcome.results {
+                self.login_ended.token_works(&scope.to_string());
                 return Ok(Some(results.into_iter().map(WireResult::into).collect()));
             }
             if let Some(page) = &outcome.page {
@@ -702,6 +718,7 @@ impl Session {
                 search.pages.push(line);
             }
             if let Some(reason) = outcome.refresh_error {
+                self.login_ended.token_refused(&scope.to_string(), &reason);
                 if reason.starts_with(NOT_GRANTED_PREFIX) {
                     search.ungranted.insert(app);
                 }
@@ -805,6 +822,28 @@ impl Session {
         Ok(answer == Some(Value::Bool(true)))
     }
 
+    /// How long Microsoft has refused every new token of this login, `None` for a working one.
+    pub fn login_ended_for(&self) -> Option<Duration> {
+        self.login_ended.lasted()
+    }
+
+    /// Ends a login that Microsoft no longer renews, so Teams goes to the Microsoft sign-in.
+    /// `false` when it could not, such as during a call.
+    pub async fn sign_in_again(&self) -> Result<bool> {
+        if self.holds.load(Ordering::SeqCst) > 0 {
+            return Ok(false);
+        }
+        let script = crate::sign_in_again_script();
+        let answer = self
+            .evaluate_in_allowing(App::Teams, &script, Duration::ZERO, true)
+            .await?;
+        let left = answer == Some(Value::Bool(true));
+        if left {
+            self.login_ended.clear();
+        }
+        Ok(left)
+    }
+
     pub(crate) async fn evaluate_in_allowing(
         &self,
         app: App,
@@ -812,16 +851,58 @@ impl Session {
         extra: Duration,
         has_write: bool,
     ) -> Result<Option<Value>> {
-        self.evaluate_request(app, expression, extra, has_write)
+        self.evaluate_in_allowing_with_reason(app, expression, extra, has_write, CallReason::Normal)
             .await
     }
 
-    async fn evaluate_request(
+    /// A browser that just started lists the tab under its Teams URL while the tab still holds
+    /// `about:blank`, which has no storage access. The script fails there before it sends
+    /// anything, so a write is safe to run again too.
+    pub(crate) async fn evaluate_in_allowing_with_reason(
         &self,
         app: App,
         expression: &str,
         extra: Duration,
         has_write: bool,
+        reason: CallReason,
+    ) -> Result<Option<Value>> {
+        let deadline = Instant::now() + LOADING_DOCUMENT_LIMIT;
+        let _turn = if has_write {
+            Some(self.writes.lock().await)
+        } else {
+            None
+        };
+        loop {
+            let outcome = self
+                .evaluate_once(app, expression, extra, has_write, reason)
+                .await;
+            match outcome {
+                Err(error) if error.is_loading_document_denial() && Instant::now() < deadline => {
+                    if self.shows_error_page(app, reason).await {
+                        return Err(error);
+                    }
+                    sleep(LOADING_DOCUMENT_POLL).await;
+                }
+                outcome => return outcome,
+            }
+        }
+    }
+
+    /// The browser's own page for a failed load refuses storage too, until something reloads the tab.
+    async fn shows_error_page(&self, app: App, reason: CallReason) -> bool {
+        let url = self
+            .evaluate_once(app, "document.URL", Duration::ZERO, false, reason)
+            .await;
+        matches!(url, Ok(Some(Value::String(url))) if url.starts_with("chrome-error:"))
+    }
+
+    async fn evaluate_once(
+        &self,
+        app: App,
+        expression: &str,
+        extra: Duration,
+        has_write: bool,
+        reason: CallReason,
     ) -> Result<Option<Value>> {
         let Some(tab) = self.tabs.get(&app) else {
             return Ok(None);
@@ -845,23 +926,30 @@ impl Session {
         self.ensure_live()?;
         let control = slot.as_ref().expect("connection set above");
         let mut outcome = control
-            .evaluate_request(expression, self.config.evaluate_timeout + extra, has_write)
+            .evaluate_request_with_reason(
+                expression,
+                self.config.evaluate_timeout + extra,
+                has_write,
+                reason,
+            )
             .await;
-        if outcome.is_err() {
+        if let Err(error) = &outcome {
+            let still_loading = error.is_loading_document_denial();
             *slot = None;
             // A write that already left must not run twice. A read can reopen: after sleep the
             // old tab connection is dead, and the reopen wakes the browser on the park page.
-            if !has_write {
+            if !has_write && !still_loading {
                 // A revoke during the first read must stay LoginRequired, not retry on a new tab.
                 self.ensure_live()?;
                 match self.open_tab(app).await {
                     Ok(Some(control)) => {
                         self.ensure_live()?;
                         outcome = control
-                            .evaluate_request(
+                            .evaluate_request_with_reason(
                                 expression,
                                 self.config.evaluate_timeout + extra,
                                 has_write,
+                                reason,
                             )
                             .await;
                         if outcome.is_ok() {
@@ -1957,6 +2045,70 @@ mod tests {
         fn diagnose(&self, _apps: &'static [App]) -> BoxFuture<'_, Result<Diagnosis>> {
             Box::pin(async { Ok(Diagnosis::default()) })
         }
+    }
+
+    #[tokio::test]
+    async fn a_revoked_session_answers_at_once_and_wakes_no_tab() {
+        #[derive(Default)]
+        struct Counting {
+            opens: AtomicUsize,
+            wakes: AtomicUsize,
+            entered: tokio::sync::Notify,
+        }
+        impl Transport for Counting {
+            fn check(&self) -> BoxFuture<'_, Result<()>> {
+                Box::pin(async { Ok(()) })
+            }
+
+            fn open(
+                &self,
+                _app: App,
+                _with_events: bool,
+            ) -> BoxFuture<'_, Result<Option<OpenedTab>>> {
+                self.opens.fetch_add(1, Ordering::SeqCst);
+                Box::pin(async { Ok(None) })
+            }
+
+            fn wake(&self, _app: App) -> BoxFuture<'_, Result<()>> {
+                self.wakes.fetch_add(1, Ordering::SeqCst);
+                self.entered.notify_one();
+                Box::pin(async { Ok(()) })
+            }
+
+            fn diagnose(&self, _apps: &'static [App]) -> BoxFuture<'_, Result<Diagnosis>> {
+                Box::pin(async { Ok(Diagnosis::default()) })
+            }
+        }
+        let withdrawn = |outcome: Result<ApiResponse>| matches!(&outcome, Err(Error::LoginRequired(detail)) if detail == PERSONAL_SESSION_WITHDRAWN);
+        let ask = |session: Session| async move {
+            let url = "https://graph.microsoft.com/v1.0/me";
+            let scope = Scope::graph("User.Read");
+            session.request(Method::Get, url, &scope, None).await
+        };
+        let config = SessionConfig {
+            token_poll: Duration::from_millis(10),
+            ..SessionConfig::default()
+        };
+        let transport = Arc::new(Counting::default());
+        let session = Session::with_transport(transport.clone(), config.clone())
+            .await
+            .unwrap();
+        session.revoke();
+        assert!(withdrawn(ask(session).await));
+        assert_eq!(transport.opens.load(Ordering::SeqCst), 0);
+        assert_eq!(transport.wakes.load(Ordering::SeqCst), 0);
+
+        // Withdrawn while the request waits for a token: it does not wait for the full minute.
+        let transport = Arc::new(Counting::default());
+        let session = Session::with_transport(transport.clone(), config)
+            .await
+            .unwrap();
+        let waiting = tokio::spawn(ask(session.clone()));
+        transport.entered.notified().await;
+        session.revoke();
+        let outcome = tokio::time::timeout(Duration::from_secs(5), waiting).await;
+        assert!(withdrawn(outcome.unwrap().unwrap()));
+        assert!(session.no_token_until.lock().unwrap().is_empty());
     }
 
     #[tokio::test]
