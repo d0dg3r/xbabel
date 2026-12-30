@@ -1,6 +1,7 @@
 //! Visible copy of the **Call** cockpit's companion widgets.
 
 use super::*;
+use crate::controller::call_notice::Capture;
 
 impl HubController {
     /// The name of the calendar companion widget, on its pill and in its panel title.
@@ -8,6 +9,53 @@ impl HubController {
         match self.interface_language {
             InterfaceLanguage::German => "Kalender",
             InterfaceLanguage::English => "Calendar",
+        }
+    }
+
+    /// The user talks while the microphone is muted.
+    pub(crate) fn call_speaking_while_muted_line(&self) -> &'static str {
+        match self.interface_language {
+            InterfaceLanguage::German => "Du sprichst, aber dein Mikrofon ist stumm",
+            InterfaceLanguage::English => "You are speaking, but your microphone is muted",
+        }
+    }
+
+    /// Someone else muted the user. The service does not say who.
+    pub(crate) fn call_muted_by_someone_line(&self) -> &'static str {
+        match self.interface_language {
+            InterfaceLanguage::German => "Jemand hat dich stummgeschaltet",
+            InterfaceLanguage::English => "Someone muted you",
+        }
+    }
+
+    /// Who started the recording or transcription; without a name only that it started.
+    pub(crate) fn call_capture_started_line(&self, capture: Capture, name: Option<&str>) -> String {
+        let german = self.interface_language == InterfaceLanguage::German;
+        let what = match (capture, german) {
+            (Capture::Recording, true) => "Aufzeichnung",
+            (Capture::Transcription, true) => "Transkription",
+            (Capture::Both, true) => "Aufzeichnung und Transkription",
+            (Capture::Recording, false) => "recording",
+            (Capture::Transcription, false) => "transcription",
+            (Capture::Both, false) => "recording and transcription",
+        };
+        let both = capture == Capture::Both;
+        match (name, german) {
+            (Some(name), true) if both => format!("{name} hat {what} gestartet"),
+            (Some(name), true) => format!("{name} hat die {what} gestartet"),
+            (Some(name), false) => format!("{name} started the {what}"),
+            (None, true) if both => format!("{what} wurden gestartet"),
+            (None, true) => format!("Die {what} wurde gestartet"),
+            (None, false) if both => format!("The {what} were started"),
+            (None, false) => format!("The {what} was started"),
+        }
+    }
+
+    /// The button that closes the notice bar.
+    pub(crate) fn call_notice_dismiss_label(&self) -> &'static str {
+        match self.interface_language {
+            InterfaceLanguage::German => "Schliessen",
+            InterfaceLanguage::English => "Close",
         }
     }
 

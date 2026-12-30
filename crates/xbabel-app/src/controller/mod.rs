@@ -272,6 +272,8 @@ pub struct HubController {
     call_hold: Option<(AccountId, xbabel_core::CallHoldState)>,
     /// Hold or resume failure line for the cockpit, shown until the next **Hold** try.
     call_hold_failure: Option<&'static str>,
+    /// Mute or recording notice of the live **Call**, from the **Account** that reported it.
+    call_notice: Option<(AccountId, call_notice::CallNotice)>,
     /// Volume of the live Teams Org **Call**, once the user changed it.
     call_volume: Option<call_volume::CallVolume>,
     /// The live Teams Org meeting **Call** that requires **RecordingConsent**.
@@ -566,6 +568,7 @@ mod call_end;
 mod call_history;
 mod call_hold;
 mod call_lobby;
+mod call_notice;
 mod call_reactions;
 mod call_recording_consent;
 mod call_report;
@@ -787,6 +790,7 @@ impl HubController {
             call_share_question: None,
             call_hold: None,
             call_hold_failure: None,
+            call_notice: None,
             call_volume: None,
             call_recording_consent: None,
             call_recording_consent_failure: None,

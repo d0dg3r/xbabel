@@ -805,6 +805,13 @@ pub enum CallEvent {
     RecordingConsentRequired(bool),
     /// The Teams cloud recording of the live **Call** is running (`true`) or stopped (`false`).
     RecordingRunning(bool),
+    /// Someone started the cloud recording or transcription, or it already ran when we joined.
+    /// `by` is the id of that **Participant**, if the **Provider** knows it.
+    CaptureStarted {
+        recording: bool,
+        transcription: bool,
+        by: Option<String>,
+    },
     /// Latest audio sample of the live Teams Org **Call**.
     AudioSample(CallAudioSample),
     Notice(String),

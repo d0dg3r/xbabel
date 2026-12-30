@@ -1,10 +1,12 @@
-//! Volume of a connected Teams Org **Call** (teams-engine-upstream-wave-3 ticket 10).
+//! Volume and recording notice of a connected Teams Org **Call** (teams-engine-upstream-wave-3 ticket 10).
 
 use std::cell::RefCell;
 use std::rc::Rc;
 
-use xbabel_core::{AccountId, CallCommand, CallProvider};
-use xbabel_teams::org_call::{FakeOrgCallTransport, TeamsOrgLibraryCall, to_calling_command};
+use xbabel_core::{AccountId, CallCommand, CallEvent, CallProvider};
+use xbabel_teams::org_call::{
+    FakeOrgCallTransport, TeamsOrgLibraryCall, map_call_update, to_calling_command,
+};
 use xbabel_teams::teams_engine::calling;
 
 #[test]
@@ -30,5 +32,23 @@ fn the_library_call_hands_the_volume_to_its_transport() {
     assert_eq!(
         log.borrow().last().map(String::as_str),
         Some("speaker-volume:0")
+    );
+}
+
+#[test]
+fn a_started_recording_reaches_the_hub_with_its_starter() {
+    assert_eq!(
+        map_call_update(calling::CallUpdate::CaptureStarted(
+            calling::recording::CaptureStart {
+                recording: true,
+                transcription: false,
+                by: Some("8:orgid:ada".into()),
+            }
+        )),
+        [CallEvent::CaptureStarted {
+            recording: true,
+            transcription: false,
+            by: Some("8:orgid:ada".into()),
+        }]
     );
 }

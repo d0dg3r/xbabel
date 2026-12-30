@@ -124,6 +124,11 @@ pub fn map_remaining_call_update(update: calling::CallUpdate) -> Vec<CallEvent> 
             vec![CallEvent::RecordingConsentRequired(required)]
         }
         calling::CallUpdate::Recording(running) => vec![CallEvent::RecordingRunning(running)],
+        calling::CallUpdate::CaptureStarted(start) => vec![CallEvent::CaptureStarted {
+            recording: start.recording,
+            transcription: start.transcription,
+            by: start.by,
+        }],
         calling::CallUpdate::Sample(sample) => vec![CallEvent::AudioSample(CallAudioSample {
             codec: sample.audio.in_codec,
             bytes: sample.audio.in_bytes,
