@@ -305,6 +305,12 @@ impl CallControl {
         }
     }
 
+    /// Whether the call loop still has commands to run.
+    pub(crate) fn has_waiting(&mut self) -> bool {
+        self.take_waiting();
+        !self.deferred.is_empty() || !self.seen.is_empty()
+    }
+
     /// Capture can start before the command loop. Apply only the latest background
     /// now, keeping the other setup commands in their original order.
     pub(crate) fn take_background(&mut self) -> Result<Option<BackgroundChoice>> {

@@ -1,6 +1,10 @@
 mod audio_switch;
 mod bots;
 mod commands;
+mod consent;
+#[cfg(test)]
+#[path = "tests/consent_drive.rs"]
+mod consent_drive;
 mod description_resend;
 mod escalation;
 mod followed_streams;
@@ -33,6 +37,7 @@ use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::time::Duration;
 
+use self::consent::ConsentGate;
 use self::description_resend::{
     DescriptionRequests, DescriptionResend, Refusal, on_refusal, resend_refused_descriptions,
 };
@@ -489,7 +494,7 @@ impl CallEngine {
             &mut state,
             &mut report,
             #[cfg(test)]
-            |_, _| {},
+            |_, _, _| {},
         )
         .await;
         // Leaving can take seconds, and a call that failed early never used this camera.
@@ -597,7 +602,8 @@ async fn drive(
     control: &mut CallControl,
     state: &mut CallState,
     report: &mut CallReport,
-    #[cfg(test)] mut before_tick: impl FnMut(&mut setup::DriveState, &CallState) + Send,
+    #[cfg(test)] mut before_tick: impl FnMut(&mut setup::DriveState, &CallState, &mut CallControl)
+    + Send,
 ) -> Result<()> {
     let mut resolved = options.clone();
     // A cloned watch receiver retains unread changes, including message loss
@@ -630,8 +636,10 @@ async fn drive(
     };
     let options = &resolved;
     loop {
+        let reconnecting = endpoints.has_changed().unwrap_or(false) || recovery.reconnecting;
+        consent::settle(&mut session, live, control, timeline, reconnecting);
         #[cfg(test)]
-        before_tick(&mut session, state);
+        before_tick(&mut session, state, control);
         mic_start::settle_microphone(&mut session, options, live, control, state, timeline);
         match Box::pin(signaling_loop::promote_escalation(
             &mut session,
@@ -711,11 +719,13 @@ async fn drive(
             Some(callback) = session.callbacks.recv() => DriveWake::Callback(Incoming::Push(callback)),
             Ok(()) = endpoints.changed() => {
                 recovery.reconnect(session.is_meeting);
+                session.consent.forget_microphone();
                 continue;
             }
             result = recovery.next() => {
                 if endpoints.has_changed().unwrap_or(false) {
                     recovery.reconnect(session.is_meeting);
+                    session.consent.forget_microphone();
                     continue;
                 }
                 let Some(mut result) = result else {

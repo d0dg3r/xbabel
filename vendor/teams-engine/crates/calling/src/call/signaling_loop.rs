@@ -1186,6 +1186,9 @@ pub(super) async fn on_callback(
                     .any(|member| member.mri == s.own_mri && member.server_muted);
                 let decision = sync_server_mute(own_server_muted, s.muted, s.server_mute_cleared);
                 s.server_mute_cleared = decision.cleared;
+                if own_server_muted && !server_muted_before {
+                    s.consent.forget_microphone();
+                }
                 if decision.silence_without_signal
                     && let Some(audio) = live.audio.as_ref()
                 {
@@ -1309,7 +1312,7 @@ pub(super) async fn on_callback(
             }
         }
         Ok(CallEvent::ConversationUpdate(body)) => {
-            apply_conversation_update(s, live, control, &body);
+            apply_conversation_update(s, live, control, timeline, &body);
         }
         Ok(CallEvent::LocalParticipantUpdate(body)) => {
             let moved = s
@@ -1627,6 +1630,7 @@ pub(super) fn apply_conversation_update(
     s: &mut DriveState,
     live: &Live,
     control: &CallControl,
+    timeline: &Timeline,
     body: &serde_json::Value,
 ) {
     if let Some(thread) = chat_thread_id(body)
@@ -1654,19 +1658,10 @@ pub(super) fn apply_conversation_update(
         }
     }
     if let Some(required) = change.consent_required {
-        s.consent_pending = required;
-        control.send(CallUpdate::ConsentRequired(required));
         if required {
-            // A camera queued to start once media connects would only be refused later.
-            s.start_camera_pending = false;
-            withhold_media(
-                &mut s.muted,
-                live.audio.as_ref().expect("audio set in prepare"),
-                s.software_audio.as_ref(),
-                &s.remote,
-                &mut s.local_video,
-                control,
-            );
+            consent::ask(s, live, control, timeline);
+        } else {
+            consent::withdraw(s, control, timeline);
         }
     }
     if !s.main_meeting_sent
