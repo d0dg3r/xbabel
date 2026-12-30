@@ -3,6 +3,10 @@ mod bots;
 mod commands;
 mod description_resend;
 mod escalation;
+mod followed_streams;
+#[cfg(test)]
+#[path = "tests/followed_streams_loopback.rs"]
+mod followed_streams_loopback;
 mod hangup;
 mod invite;
 mod media_ticks;
@@ -75,7 +79,7 @@ use crate::health::{
 };
 use crate::hold::{
     HoldState, INACTIVE, MediaLine, accepted_modalities, direction_of, is_hold, keep_media_running,
-    offer_modalities, offer_sends_video, rewrite_directions, stop_sending_on,
+    offer_modalities, offer_sends_video, reject_line, rewrite_directions, stop_sending_on,
 };
 use crate::meeting_options::{self, OptionWrite};
 use crate::mic_processing::MicSettings;
