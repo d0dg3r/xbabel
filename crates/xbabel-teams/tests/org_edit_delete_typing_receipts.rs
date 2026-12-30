@@ -482,60 +482,6 @@ fn typing_hint_appears_on_open_org_channel() {
 }
 
 #[test]
-fn personal_edit_message_fails_with_visible_gate() {
-    use chatsvc::personal::PersonalOperation;
-    use xbabel_core::{AccountId, ChatProvider};
-    use xbabel_teams::personal_chat::TeamsPersonalLibraryChat;
-
-    let mut chat =
-        TeamsPersonalLibraryChat::connected(AccountId("teams-personal".into()), Vec::new());
-    let err = chat
-        .edit_message("19:a@thread.v2", "1", "x")
-        .expect_err("Personal edit must fail openly");
-    assert!(err.message.contains("not researched"));
-    assert!(
-        err.message
-            .contains(PersonalOperation::EditMessage.as_str())
-    );
-}
-
-#[test]
-fn personal_soft_delete_fails_with_visible_gate() {
-    use chatsvc::personal::PersonalOperation;
-    use xbabel_core::{AccountId, ChatProvider};
-    use xbabel_teams::personal_chat::TeamsPersonalLibraryChat;
-
-    let mut chat =
-        TeamsPersonalLibraryChat::connected(AccountId("teams-personal".into()), Vec::new());
-    let err = chat
-        .soft_delete_message("19:a@thread.v2", "1")
-        .expect_err("Personal soft-delete must fail openly");
-    assert!(err.message.contains("not researched"));
-    assert!(
-        err.message
-            .contains(PersonalOperation::DeleteMessage.as_str())
-    );
-}
-
-#[test]
-fn personal_undo_delete_fails_with_visible_gate() {
-    use chatsvc::personal::PersonalOperation;
-    use xbabel_core::{AccountId, ChatProvider};
-    use xbabel_teams::personal_chat::TeamsPersonalLibraryChat;
-
-    let mut chat =
-        TeamsPersonalLibraryChat::connected(AccountId("teams-personal".into()), Vec::new());
-    let err = chat
-        .undo_delete_message("19:a@thread.v2", "1")
-        .expect_err("Personal undo must fail openly");
-    assert!(err.message.contains("not researched"));
-    assert!(
-        err.message
-            .contains(PersonalOperation::DeleteMessage.as_str())
-    );
-}
-
-#[test]
 fn personal_set_typing_fails_with_visible_gate() {
     use chatsvc::personal::PersonalOperation;
     use xbabel_core::{AccountId, ChatProvider};

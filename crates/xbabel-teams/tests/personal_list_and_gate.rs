@@ -617,12 +617,8 @@ fn personal_call_fails_with_visible_gate_error() {
 #[test]
 fn unresearched_personal_operations_fail_without_inventing_a_route() {
     for operation in [
-        PersonalOperation::React,
-        PersonalOperation::EditMessage,
-        PersonalOperation::DeleteMessage,
         PersonalOperation::Typing,
         PersonalOperation::UploadDocument,
-        PersonalOperation::UploadChatMedia,
         PersonalOperation::CallSignalling,
     ] {
         let err = personal_not_researched(operation);
@@ -713,34 +709,6 @@ fn personal_library_chat_searches_directory_live_on_teams_live() {
         urls.iter()
             .any(|req| req.url == "https://teams.live.com/api/mt/beta/users/searchUsers"),
         "expected teams.live.com searchUsers request, got {urls:?}"
-    );
-}
-
-#[test]
-fn personal_live_edit_stays_the_visible_gate() {
-    let runtime = tokio::runtime::Builder::new_multi_thread()
-        .enable_all()
-        .build()
-        .expect("tokio runtime");
-    let transport = SharedCanned::ok(Vec::new());
-    let requests = Arc::clone(&transport.requests);
-    let live = PersonalChatsvcPageFetchTransport::new(transport);
-    let mut provider =
-        TeamsPersonalLibraryChat::connected(AccountId("teams-personal".into()), Vec::new())
-            .with_live_page_fetch(runtime.handle().clone(), Arc::new(live));
-
-    let error = provider
-        .edit_message("19:ada_me@unq.gbl.spaces", "9", "changed")
-        .expect_err("unresearched edit stays gated");
-
-    assert!(
-        error.message.contains("not researched"),
-        "live Personal edit must stay the visible gate, got {}",
-        error.message
-    );
-    assert!(
-        requests.lock().unwrap().is_empty(),
-        "a gated edit must not post"
     );
 }
 

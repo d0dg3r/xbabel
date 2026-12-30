@@ -57,6 +57,7 @@ pub use org_directory::{
     search_org_directory_people_for_session,
 };
 pub(crate) use org_directory::{fetch_session_media_bytes, run_on_runtime};
+pub(crate) use org_edit::edited_message_html;
 pub use org_edit::{EDIT_WOULD_LOSE_CONTENT, edit_org_message};
 pub(crate) use org_message::{chat_line_from_message, decode_base64};
 pub use org_message::{
