@@ -75,6 +75,9 @@ pub(super) async fn on_stats(
         );
     }
     s.ticks += 1;
+    if s.video.retry_failed(std::time::Instant::now()) {
+        send_receive_change(control, s.video.reselect(&s.roster));
+    }
     if s.layout == Layout::OneToOne
         && s.negotiator.path() == MediaPath::Direct
         && s.ticks >= s.follow_streams_from_tick
