@@ -183,6 +183,8 @@ pub(super) struct DriveState {
     pub(super) health_sampler: HealthSampler,
     pub(super) out_level: StreamLevels,
     pub(super) in_level: StreamLevels,
+    pub(super) tick_out_level: StreamLevels,
+    pub(super) tick_in_level: StreamLevels,
     pub(super) quality_tracker: QualityTracker,
     pub(super) second: u32,
     pub(super) echo_thread: Option<String>,
@@ -853,6 +855,8 @@ pub(super) async fn prepare(
     let mut health_sampler = HealthSampler::default();
     let out_level = StreamLevels::default();
     let in_level = StreamLevels::default();
+    let tick_out_level = StreamLevels::default();
+    let tick_in_level = StreamLevels::default();
     let mut quality_tracker = QualityTracker::default();
     let mut second = 0u32;
     let echo_thread = thread_id;
@@ -1019,6 +1023,8 @@ pub(super) async fn prepare(
         health_sampler,
         out_level,
         in_level,
+        tick_out_level,
+        tick_in_level,
         quality_tracker,
         second,
         echo_thread,
