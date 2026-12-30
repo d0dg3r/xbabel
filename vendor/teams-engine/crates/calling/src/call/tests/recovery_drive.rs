@@ -214,6 +214,7 @@ async fn run_meeting(outcome: Outcome) {
         },
         endpoint("before"),
         Liveness::default(),
+        None,
         crate::signaling::EPCONV_URL,
     );
     let mut diagnostics = engine.subscribe_recovery();
@@ -718,6 +719,7 @@ async fn meeting_hold_parks_the_call_before_the_mixer_answers() {
         },
         endpoint("before"),
         Liveness::default(),
+        None,
         crate::signaling::EPCONV_URL,
     );
     let options = CallOptions {
@@ -815,6 +817,7 @@ async fn meeting_hold_asks_the_mixer_to_park_the_same_peer() {
         },
         endpoint("before"),
         Liveness::default(),
+        None,
         crate::signaling::EPCONV_URL,
     );
     let options = CallOptions {
@@ -917,6 +920,7 @@ async fn meeting_hold_for_switch_parks_before_the_mixer_answers() {
         },
         endpoint("before"),
         Liveness::default(),
+        None,
         crate::signaling::EPCONV_URL,
     );
     let options = CallOptions {
@@ -1047,6 +1051,7 @@ async fn meeting_resume_unparks_after_the_mixer_answers() {
         },
         endpoint("before"),
         Liveness::default(),
+        None,
         crate::signaling::EPCONV_URL,
     );
     let options = CallOptions {
@@ -1174,6 +1179,7 @@ async fn a_parked_meeting_rejects_a_queued_camera_start() {
         },
         endpoint("before"),
         Liveness::default(),
+        None,
         crate::signaling::EPCONV_URL,
     );
     let options = CallOptions {
@@ -1268,6 +1274,7 @@ async fn disable_audio_silences_this_meetings_remote_tracks() {
         },
         endpoint("before"),
         Liveness::default(),
+        None,
         crate::signaling::EPCONV_URL,
     );
     let options = CallOptions {
@@ -1381,6 +1388,7 @@ async fn a_camera_pick_stays_pending_until_the_call_loop_handles_it() {
         },
         endpoint("before"),
         Liveness::default(),
+        None,
         crate::signaling::EPCONV_URL,
     );
     let options = CallOptions {
@@ -1484,6 +1492,7 @@ async fn an_explicit_camera_pick_releases_the_join_preview_binding() {
         },
         endpoint("before"),
         Liveness::default(),
+        None,
         crate::signaling::EPCONV_URL,
     );
     let options = CallOptions {
@@ -1591,6 +1600,7 @@ async fn a_missed_meeting_hold_answer_does_not_undo_the_parked_hold() {
         },
         endpoint("before"),
         Liveness::default(),
+        None,
         crate::signaling::EPCONV_URL,
     );
     let options = CallOptions {
@@ -1712,6 +1722,7 @@ async fn an_ice_restart_before_the_mixer_holds_does_not_signal_hold() {
         },
         endpoint("before"),
         Liveness::default(),
+        None,
         crate::signaling::EPCONV_URL,
     );
     let options = CallOptions {
@@ -1837,6 +1848,7 @@ async fn hangup_during_a_stalled_meeting_hold_post_leaves_the_call() {
         },
         endpoint("before"),
         Liveness::default(),
+        None,
         crate::signaling::EPCONV_URL,
     );
     let options = CallOptions {
@@ -1951,6 +1963,7 @@ async fn hangup_during_a_stalled_meeting_hold_glare_retry_leaves_the_call() {
         },
         endpoint("before"),
         Liveness::default(),
+        None,
         crate::signaling::EPCONV_URL,
     );
     let options = CallOptions {
@@ -2069,6 +2082,7 @@ async fn a_failed_meeting_hold_offer_tells_the_cockpit() {
         },
         endpoint("before"),
         Liveness::default(),
+        None,
         crate::signaling::EPCONV_URL,
     );
     let options = CallOptions {
@@ -2176,6 +2190,7 @@ async fn disable_audio_keeps_the_shared_device_when_another_call_holds_it() {
         },
         endpoint("before"),
         Liveness::default(),
+        None,
         crate::signaling::EPCONV_URL,
     );
     let options = CallOptions {
