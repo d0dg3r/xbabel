@@ -97,5 +97,6 @@ Current specs:
 - [Today Loop](today-loop/spec.md)
 - [Mentions and Replies on Today](today-mentions/spec.md)
 - [Upstream Fix Wave](upstream-fix-wave/spec.md) (`ready-for-human`: owner check 01)
+- [Upstream Next Wave](upstream-next-wave/spec.md) (`ready-for-human`: owner check 01)
 
 See [docs/agents/issue-tracker.md](../agents/issue-tracker.md) for status conventions.

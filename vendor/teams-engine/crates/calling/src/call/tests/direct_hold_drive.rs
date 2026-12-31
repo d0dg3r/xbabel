@@ -579,6 +579,44 @@ async fn our_hold_silences_the_computer_sound_until_it_fails() {
     .await;
 }
 
+/// A user pause keeps the share live and tells the call it is paused. Resume lets it go on.
+/// Hold pause is a different path: it stops the encodings, this one does not.
+#[tokio::test]
+async fn a_user_pause_freezes_the_share_and_reports_it() {
+    let mut phase = 0u8;
+    run_direct_share_scenario(|s, _, commands, updates, _| {
+        match phase {
+            0 => {
+                commands
+                    .send(CallCommand::StartShare(share_source()))
+                    .unwrap();
+                phase = 1;
+            }
+            1 if s.local_video.share_live() => {
+                assert!(sends_the_screen(s));
+                commands.send(CallCommand::PauseShare(true)).unwrap();
+                phase = 2;
+            }
+            2 if updates.contains(&CallUpdate::SharePaused(true)) => {
+                assert!(s.local_video.share_frozen());
+                assert!(s.local_video.share_live(), "the share stays live");
+                assert!(sends_the_screen(s), "pause keeps the last picture going");
+                commands.send(CallCommand::PauseShare(false)).unwrap();
+                phase = 3;
+            }
+            3 if updates.contains(&CallUpdate::SharePaused(false)) => {
+                assert!(!s.local_video.share_frozen());
+                assert!(s.local_video.share_live());
+                assert!(sends_the_screen(s));
+                return true;
+            }
+            _ => {}
+        }
+        false
+    })
+    .await;
+}
+
 /// Ends the running offer as if nobody had answered it.
 fn let_the_offer_expire(s: &mut setup::DriveState) {
     s.same_peer_deadline = None;

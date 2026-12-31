@@ -11,6 +11,7 @@ pub mod calendar;
 pub mod calllog;
 pub mod cards;
 pub mod channel_notifications;
+pub mod channel_sharing;
 pub mod channel_visibility;
 pub mod chat_listing;
 pub mod chat_notifications;
@@ -86,6 +87,7 @@ pub use cards::{
     bot_guid, bot_mri,
 };
 pub use channel_notifications::{ChannelNotificationLevel, ChannelNotifications, ChannelSettings};
+pub use channel_sharing::{ChannelShare, ShareProblem, ShareRefusal, SharedChannel};
 pub use channel_visibility::{ChannelKind, ChannelMembership, ChannelTarget, ChannelVisibility};
 pub use chat_listing::{ChatListing, ConversationPage, MessagePage, aggregator_chat};
 pub use chat_notifications::{ChatNotificationMode, ChatNotificationWrite, DesktopNotifications};

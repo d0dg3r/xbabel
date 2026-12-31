@@ -616,11 +616,7 @@ fn personal_call_fails_with_visible_gate_error() {
 
 #[test]
 fn unresearched_personal_operations_fail_without_inventing_a_route() {
-    for operation in [
-        PersonalOperation::Typing,
-        PersonalOperation::UploadDocument,
-        PersonalOperation::CallSignalling,
-    ] {
+    for operation in [PersonalOperation::Typing, PersonalOperation::CallSignalling] {
         let err = personal_not_researched(operation);
         assert!(
             err.message.contains("not researched") && err.message.contains(operation.as_str()),

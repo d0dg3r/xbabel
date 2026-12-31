@@ -1911,6 +1911,31 @@ mod tests {
         video.stop_share();
     }
 
+    #[tokio::test]
+    async fn a_paused_share_sends_no_computer_sound() {
+        let (sender, _receiver) = tokio::sync::mpsc::unbounded_channel();
+        let factory = crate::devices::shared_factory();
+        let mut video = LocalVideo::new(
+            &factory,
+            crate::video_send::VideoMode::Pattern,
+            crate::video_frame::VideoHub::new(sender.clone()),
+            sender,
+        );
+        video.arm_portal_for_test();
+        let sound = |video: &LocalVideo| {
+            software_wanted(MicSettings::default(), true, video, None)
+                .is_some_and(|plan| plan.computer_sound)
+        };
+        assert!(!sound(&video));
+        video.start_portal_share_for_test();
+        assert!(sound(&video));
+        video.freeze_share(true);
+        assert!(!sound(&video), "a paused share is silent");
+        video.freeze_share(false);
+        assert!(sound(&video));
+        video.stop_share();
+    }
+
     #[test]
     fn leg_switch_keeps_mixer_control_links_when_renegotiation_omits_them() {
         let mut media_links = BTreeMap::from([
