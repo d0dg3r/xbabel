@@ -22,6 +22,7 @@ use xbabel_core::{
 use crate::TeamsSessionSpec;
 
 mod cookie_settings;
+mod saved_tabs;
 mod start;
 
 pub use start::{DevToolsReadiness, TEAMS_START_CANCELLED, TeamsSessionReadiness};

@@ -245,6 +245,41 @@ fn chromium_stage_spawn_uses_talk_partition_in_user_data_dir() {
 }
 
 #[test]
+fn meeting_stage_start_forgets_saved_tabs_and_keeps_cookies() {
+    use xbabel_core::{ChromiumProfileLock, RecordingProcessSpawner};
+    use xbabel_stage::MeetingStageController;
+    use xbabel_stage::chromium::ChromiumStageController;
+
+    let dir = tempfile::tempdir().expect("profile dir");
+    let spawn = RecordingProcessSpawner::with_binary("chromium-test");
+    let mut stage = ChromiumStageController::with_runtime(
+        dir.path().to_path_buf(),
+        std::sync::Arc::new(std::sync::Mutex::new(ChromiumProfileLock::default())),
+        Box::new(spawn.clone()),
+    );
+    let account = AccountId("talk-1".into());
+    let link = MeetingLink {
+        platform: MeetingPlatform::NextcloudTalk,
+        url: "https://cloud.work.lan/apps/spreed/?call=abc".into(),
+    };
+    let partition = meeting_stage_partition(&account, ContextKind::Work, &link, None);
+    let profile = stage_profile_dir_for_partition(dir.path(), &partition);
+    let sessions = profile.join("Default/Sessions");
+    std::fs::create_dir_all(&sessions).expect("sessions");
+    std::fs::create_dir_all(profile.join("Default/Local Storage")).expect("local storage");
+    std::fs::write(sessions.join("Session_1"), "tabs").expect("session file");
+    std::fs::write(profile.join("Default/Cookies"), "cookies").expect("cookies");
+
+    stage
+        .open_stage_in_context(&account, ContextKind::Work, &link, None)
+        .expect("open talk stage");
+
+    assert!(!sessions.exists());
+    assert!(profile.join("Default/Local Storage").exists());
+    assert!(profile.join("Default/Cookies").exists());
+}
+
+#[test]
 fn chromium_stage_spawn_failure_surfaces_error() {
     use std::sync::{Arc, Mutex};
 
