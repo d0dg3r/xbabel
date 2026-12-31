@@ -19,8 +19,9 @@ pub(super) fn stream_link(id: SharedString, label: impl Into<SharedString>) -> S
         .child(label.into())
 }
 
-/// One action of the bar under a message, with the **Hub**'s label. A click on «Löschen» stays
-/// here: the message row around the bar would drop the selection, and the question with it.
+/// One action of the bar under a message, with the **Hub**'s label. A click on «Löschen» or
+/// «Erinnern» stays here: the message row around the bar would drop the selection, and the
+/// question with it.
 /// An action that asks first ignores the later clicks of a double click: they would answer a
 /// question nobody has read.
 fn action_link(
@@ -29,7 +30,10 @@ fn action_link(
     on_click: impl Fn(&ClickEvent, &mut Window, &mut App) + 'static,
 ) -> Stateful<Div> {
     let painted = format!("chat-action {}", action.label);
-    let stays = action.kind == MessageActionKind::Delete;
+    let stays = matches!(
+        action.kind,
+        MessageActionKind::Delete | MessageActionKind::Remind
+    );
     let asks_first = action.asks_first;
     stream_link(id, action.label)
         .debug_selector(move || painted)
@@ -300,6 +304,11 @@ mod tests {
             click(MessageActionKind::Delete, "Wirklich löschen?"),
             (1, 0)
         );
+    }
+
+    #[test]
+    fn erinnern_leaves_the_message_selected_so_its_times_can_show() {
+        assert_eq!(click(MessageActionKind::Remind, "Erinnern"), (1, 0));
     }
 
     #[test]

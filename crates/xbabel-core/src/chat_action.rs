@@ -108,10 +108,42 @@ pub enum ChatAction {
         conversation_id: String,
         accept: bool,
     },
+    /// Set, complete or remove the user's own reminder on one message.
+    ChangeReminder {
+        conversation_id: String,
+        /// The first post of a **Channel** exchange; the message itself in a **Conversation**.
+        root_id: String,
+        message_id: String,
+        change: ReminderChange,
+    },
     /// The page of messages before the oldest one the **Provider** has seen.
     LoadOlderMessages {
         conversation_id: String,
     },
+}
+
+/// What happens to the user's reminder on a message.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum ReminderChange {
+    /// Set it, or move it to another time (Unix seconds).
+    Due {
+        due_epoch_secs: i64,
+    },
+    /// It served its purpose; the service keeps it as completed.
+    Done,
+    Remove,
+}
+
+/// A reminder the user keeps on a message, as the **Provider** holds it in the **Account**.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct MessageReminder {
+    pub conversation_id: String,
+    /// The first post of a **Channel** exchange; the message itself in a **Conversation**.
+    pub root_id: String,
+    pub message_id: String,
+    pub author_name: Option<String>,
+    pub preview: String,
+    pub due_epoch_secs: i64,
 }
 
 impl ChatAction {
@@ -120,6 +152,7 @@ impl ChatAction {
         !matches!(
             self,
             Self::AnswerChatRequest { .. }
+                | Self::ChangeReminder { .. }
                 | Self::LoadOlderMessages { .. }
                 | Self::CancelScheduledMessage { .. }
         )
@@ -163,6 +196,9 @@ impl ChatAction {
                 conversation_id, ..
             }
             | Self::AnswerChatRequest {
+                conversation_id, ..
+            }
+            | Self::ChangeReminder {
                 conversation_id, ..
             }
             | Self::LoadOlderMessages { conversation_id } => Some(conversation_id),
@@ -250,6 +286,8 @@ pub struct MessageActionSupport {
     pub older_messages: bool,
     /// The microphone of the composer: voice messages into a **Conversation**.
     pub voice_message: bool,
+    /// The **Account** keeps reminders on messages.
+    pub remind: bool,
 }
 
 impl MessageActionSupport {
@@ -262,5 +300,6 @@ impl MessageActionSupport {
         react: true,
         older_messages: true,
         voice_message: true,
+        remind: true,
     };
 }

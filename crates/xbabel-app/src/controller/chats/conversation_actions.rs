@@ -1,5 +1,8 @@
 use super::*;
-use xbabel_core::{ChatAction, ChatActionOutcome, ChatActionTicket, FinishedChatAction};
+use xbabel_core::{
+    ChatAction, ChatActionOutcome, ChatActionTicket, FinishedChatAction, MessageReminder,
+    ReminderChange,
+};
 
 /// What a successful action on the open **Conversation** changes on the **Hub**.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -27,6 +30,12 @@ enum AfterOpenAction {
     ChatRequestAnswered {
         row: (AccountId, String),
         accept: bool,
+    },
+    /// The service heard what happens to a reminder.
+    ReminderChanged {
+        account_id: AccountId,
+        reminder: MessageReminder,
+        change: ReminderChange,
     },
     /// Nothing to show: a card action changes no line.
     Keep,
@@ -476,6 +485,27 @@ impl HubController {
         }
     }
 
+    /// Tell the **Provider** what happens to `reminder`.
+    pub(super) fn start_reminder_change(
+        &mut self,
+        account_id: &AccountId,
+        reminder: MessageReminder,
+        change: ReminderChange,
+    ) -> Result<(), ProviderError> {
+        let action = ChatAction::ChangeReminder {
+            conversation_id: reminder.conversation_id.clone(),
+            root_id: reminder.root_id.clone(),
+            message_id: reminder.message_id.clone(),
+            change,
+        };
+        let after = AfterOpenAction::ReminderChanged {
+            account_id: account_id.clone(),
+            reminder,
+            change,
+        };
+        self.start_chat_action(account_id, action, after, "change_reminder")
+    }
+
     /// A finished action: a failure sets the chat notice, a success shows its change.
     fn finish_chat_action(
         &mut self,
@@ -485,6 +515,14 @@ impl HubController {
         if let AfterOpenAction::ChatRequestAnswered { row, accept } = after {
             self.note_chat_request_answer(row, accept, result.map(|_| ()));
             return Ok(());
+        }
+        if let AfterOpenAction::ReminderChanged {
+            account_id,
+            reminder,
+            change,
+        } = &after
+        {
+            self.note_reminder_change(account_id, reminder.clone(), *change, result.is_ok());
         }
         let outcome = result.as_ref().ok().cloned();
         if let Err(err) = result {
@@ -543,7 +581,9 @@ impl HubController {
                 }
                 Ok(())
             }
-            AfterOpenAction::ChatRequestAnswered { .. } | AfterOpenAction::Keep => Ok(()),
+            AfterOpenAction::ChatRequestAnswered { .. }
+            | AfterOpenAction::ReminderChanged { .. }
+            | AfterOpenAction::Keep => Ok(()),
         }
     }
 
