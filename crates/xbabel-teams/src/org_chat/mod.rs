@@ -37,6 +37,7 @@ mod org_message;
 mod org_message_io;
 mod org_photos;
 mod org_presence_publish;
+mod policy_mark;
 
 pub(crate) use latest_content::latest_line_of;
 use message_html::*;

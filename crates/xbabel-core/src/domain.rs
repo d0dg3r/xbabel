@@ -1174,6 +1174,9 @@ pub enum MessagePart {
         url: String,
         seconds: u32,
     },
+    /// A rule blocked the message or warns about it. When it is blocked for the reader, the
+    /// **Provider** gives nothing else of the message.
+    Policy(crate::PolicyMark),
 }
 
 /// Message text plus the **CodeBlock**s lifted out of it, in order.

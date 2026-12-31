@@ -17,6 +17,10 @@ pub(crate) fn latest_line_of(last_message: &Value) -> String {
     if property_timestamp_set(last_message, "deletetime") {
         return LatestContent::Deleted.latest_line().to_owned();
     }
+    // The list does not know who reads it, so the sender does not see the words here either.
+    if super::policy_mark::policy_mark(last_message, false).is_some_and(|mark| mark.blocked) {
+        return String::new();
+    }
     let content = last_message["content"].as_str().unwrap_or("");
     let words = readable_latest_line(content, message_type);
     if !words.is_empty() {

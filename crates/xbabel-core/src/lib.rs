@@ -17,6 +17,8 @@ pub mod meeting_link;
 pub mod news;
 pub mod person_mail;
 pub mod platform;
+mod policy_mark;
+pub use policy_mark::{PolicyMark, PolicyRule};
 pub mod profile_lock;
 pub mod secrets;
 pub mod teams_message_link;
