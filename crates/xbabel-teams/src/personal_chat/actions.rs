@@ -6,7 +6,7 @@ use std::sync::{Arc, Mutex};
 
 use xbabel_core::{
     ChatAction, ChatActionOutcome, ChatActionTicket, ChatProvider, FinishedChatAction,
-    ProviderError, ResultWaker, catch_action_panic,
+    ProviderError, ResultWaker, SendAttempt, catch_action_panic,
 };
 
 use super::{PersonalMessageChange, TeamsPersonalLibraryChat};
@@ -47,7 +47,12 @@ impl TeamsPersonalLibraryChat {
     /// live page: without it they answer `None`, and the Hub shows the send as not sent and skips the mark read; it
     /// never falls back to a blocking call. Every action Personal does not support finishes at
     /// once with the error its blocking method answers; none of them reaches the network.
-    pub(super) fn begin_action(&mut self, action: ChatAction) -> Option<ChatActionTicket> {
+    pub(super) fn begin_action(
+        &mut self,
+        action: ChatAction,
+        attempt: &SendAttempt,
+    ) -> Option<ChatActionTicket> {
+        let attempt = attempt.clone();
         let done = |result: Result<(), ProviderError>| result.map(|()| ChatActionOutcome::Done);
         let result = match action {
             ChatAction::LoadOlderMessages { conversation_id } => self
@@ -62,7 +67,7 @@ impl TeamsPersonalLibraryChat {
                 let display_name = self.display_name.clone();
                 return Some(self.spawn_action(move || {
                     transport
-                        .send_text(&runtime, &conversation_id, &text, &display_name)
+                        .send_text(&runtime, &conversation_id, &text, &display_name, attempt)
                         .map(|message_id| ChatActionOutcome::Sent { message_id })
                 }));
             }
@@ -82,6 +87,7 @@ impl TeamsPersonalLibraryChat {
                             &url,
                             clip.seconds,
                             &display_name,
+                            attempt,
                         )
                         .map(|message_id| ChatActionOutcome::Sent { message_id })
                 }));

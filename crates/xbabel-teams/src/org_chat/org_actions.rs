@@ -5,6 +5,7 @@
 //! load does) and `take_finished_chat_actions` settles what landed.
 
 use super::*;
+use crate::send_once::SendOnce;
 use crate::voice_message::post_voice_message;
 use xbabel_core::{
     ChatAction, ChatActionOutcome, ChatActionTicket, FinishedChatAction, ResultWaker,
@@ -71,7 +72,11 @@ impl OrgBackgroundActions {
 
 impl TeamsOrgLibraryChat {
     /// Start `action`; its chatsvc call runs on a worker thread, never on the caller.
-    pub(super) fn begin_action(&mut self, action: ChatAction) -> ChatActionTicket {
+    pub(super) fn begin_action(
+        &mut self,
+        action: ChatAction,
+        attempt: &SendAttempt,
+    ) -> ChatActionTicket {
         let background = Arc::clone(&self.background_actions);
         let ticket = ChatActionTicket::next();
         if let Err(err) = self.check_action(&action) {
@@ -85,7 +90,7 @@ impl TeamsOrgLibraryChat {
             self.begin_older_load(ticket, conversation_id);
             return ticket;
         }
-        let Some((runtime, call)) = self.action_call(&action) else {
+        let Some((runtime, call)) = self.action_call(&action, attempt) else {
             let result = self.settle_action(&action, Reached::Locally);
             background.land(Landed::Settled(FinishedChatAction { ticket, result }));
             return ticket;
@@ -146,7 +151,7 @@ impl TeamsOrgLibraryChat {
         action: ChatAction,
     ) -> Result<ChatActionOutcome, ProviderError> {
         self.check_action(&action)?;
-        let reached = match self.action_call(&action) {
+        let reached = match self.action_call(&action, &SendAttempt::first()) {
             Some((runtime, call)) => Reached::Chatsvc {
                 message_id: run_on_runtime(&runtime, call)?,
             },
@@ -177,9 +182,13 @@ impl TeamsOrgLibraryChat {
     }
 
     /// The chatsvc call of `action`, or `None` when it has none on this provider.
-    fn action_call(&self, action: &ChatAction) -> Option<(tokio::runtime::Handle, OrgActionCall)> {
+    fn action_call(
+        &self,
+        action: &ChatAction,
+        attempt: &SendAttempt,
+    ) -> Option<(tokio::runtime::Handle, OrgActionCall)> {
         let paging = self.paging.as_ref()?;
-        let transport = paging.transport.clone();
+        let transport = SendOnce::new(paging.transport.clone(), attempt.clone());
         let region = paging.region.clone();
         let display_name = self.display_name.clone();
         let call = match action.clone() {

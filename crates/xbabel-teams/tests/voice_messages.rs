@@ -12,7 +12,7 @@ use tokio::runtime::{Handle, Runtime};
 use xbabel_core::{
     AccountId, ChatAction, ChatActionOutcome, ChatLine, ChatProvider, ConversationSummary,
     DirectoryPerson, LatestContent, MessagePart, Participant, PresenceStatus, ProviderError,
-    VoiceClip,
+    SendAttempt, VoiceClip,
 };
 use xbabel_teams::org_chat::{OrgLiveDirectoryTransport, TeamsOrgLibraryChat, latest_org_messages};
 use xbabel_teams::personal_chat::{
@@ -129,7 +129,14 @@ impl PersonalLivePageFetchTransport for PersonalPage {
         Ok(Vec::new())
     }
 
-    fn send_text(&self, _: &Handle, _: &str, _: &str, _: &str) -> Result<String, ProviderError> {
+    fn send_text(
+        &self,
+        _: &Handle,
+        _: &str,
+        _: &str,
+        _: &str,
+        _: SendAttempt,
+    ) -> Result<String, ProviderError> {
         Err(ProviderError::unsupported("send_text"))
     }
 
@@ -179,9 +186,16 @@ impl PersonalLivePageFetchTransport for PersonalPage {
         url: &str,
         seconds: u32,
         display_name: &str,
+        attempt: SendAttempt,
     ) -> Result<String, ProviderError> {
-        self.chatsvc
-            .post_voice(runtime, conversation_id, url, seconds, display_name)
+        self.chatsvc.post_voice(
+            runtime,
+            conversation_id,
+            url,
+            seconds,
+            display_name,
+            attempt,
+        )
     }
 }
 

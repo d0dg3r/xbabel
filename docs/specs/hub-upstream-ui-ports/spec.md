@@ -31,7 +31,7 @@ The engine part of the wave is merged (PR #94, [ledger](../../../vendor/teams-en
 - [23: A calendar series shows every date](issues/23-calendar-series-show-every-date.md) (`done`)
 - [24: Libraries without known advisories](issues/24-libraries-without-known-advisories.md) (`done`)
 - [25: Brave keeps the Teams Session](issues/25-brave-keeps-the-teams-session.md) (`done`)
-- [26: Retry never sends a message twice](issues/26-retry-never-sends-twice.md) (`ready-for-agent`)
+- [26: Retry never sends a message twice](issues/26-retry-never-sends-twice.md) (`done`)
 - [27: Mic and camera the organizer turned off](issues/27-mic-and-camera-the-organizer-turned-off.md) (`ready-for-agent`)
 - [28: Who is external, a guest, or not verified](issues/28-who-is-external-or-a-guest.md) (`ready-for-agent`)
 - [29: Alone in a meeting](issues/29-alone-in-a-meeting.md) (`ready-for-agent`)

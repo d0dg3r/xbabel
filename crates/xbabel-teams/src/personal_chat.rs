@@ -13,10 +13,12 @@ use serde_json::json;
 use xbabel_core::{
     AccountId, ChannelSummary, ChatAction, ChatActionTicket, ChatLine, ChatProvider,
     ConversationSummary, DirectoryPerson, FinishedChatAction, MessageActionSupport, Participant,
-    PresenceStatus, ProviderError, ReadReceipt, ScheduledMessage, SessionHealth, TypingHint,
+    PresenceStatus, ProviderError, ReadReceipt, ScheduledMessage, SendAttempt, SessionHealth,
+    TypingHint,
 };
 
 use crate::org_chat::{chat_line_from_message, run_on_runtime};
+use crate::send_once::SendOnce;
 
 mod actions;
 mod changes;
@@ -74,6 +76,7 @@ pub trait PersonalLivePageFetchTransport: Send + Sync {
         conversation_id: &str,
         text: &str,
         display_name: &str,
+        attempt: SendAttempt,
     ) -> Result<String, ProviderError>;
 
     /// One consumer `getpresence` for `mris`, mapped per answered MRI.
@@ -136,6 +139,7 @@ pub trait PersonalLivePageFetchTransport: Send + Sync {
         _url: &str,
         _seconds: u32,
         _display_name: &str,
+        _attempt: SendAttempt,
     ) -> Result<String, ProviderError> {
         Err(ProviderError::unsupported("send_voice"))
     }
@@ -209,8 +213,9 @@ where
         conversation_id: &str,
         text: &str,
         display_name: &str,
+        attempt: SendAttempt,
     ) -> Result<String, ProviderError> {
-        let transport = self.transport.clone();
+        let transport = SendOnce::new(self.transport.clone(), attempt);
         let conversation_id = conversation_id.to_owned();
         let text = text.to_owned();
         let display_name = display_name.to_owned();
@@ -226,8 +231,9 @@ where
         url: &str,
         seconds: u32,
         display_name: &str,
+        attempt: SendAttempt,
     ) -> Result<String, ProviderError> {
-        let transport = self.transport.clone();
+        let transport = SendOnce::new(self.transport.clone(), attempt);
         voice::post(
             runtime,
             move || transport,
@@ -364,6 +370,7 @@ impl PersonalLivePageFetchTransport for PersonalSessionPageFetchTransport {
         conversation_id: &str,
         text: &str,
         display_name: &str,
+        attempt: SendAttempt,
     ) -> Result<String, ProviderError> {
         let session = self.session.clone();
         let conversation_id = conversation_id.to_owned();
@@ -371,7 +378,7 @@ impl PersonalLivePageFetchTransport for PersonalSessionPageFetchTransport {
         let display_name = display_name.to_owned();
         run_on_runtime(runtime, move || async move {
             send_personal_text(
-                PersonalCookieTransport::new(&session),
+                SendOnce::new(PersonalCookieTransport::new(&session), attempt),
                 &conversation_id,
                 &text,
                 &display_name,
@@ -396,8 +403,9 @@ impl PersonalLivePageFetchTransport for PersonalSessionPageFetchTransport {
         url: &str,
         seconds: u32,
         display_name: &str,
+        attempt: SendAttempt,
     ) -> Result<String, ProviderError> {
-        let transport = PersonalCookieTransport::new(&self.session);
+        let transport = SendOnce::new(PersonalCookieTransport::new(&self.session), attempt);
         voice::post(
             runtime,
             move || transport,
@@ -938,6 +946,7 @@ impl ChatProvider for TeamsPersonalLibraryChat {
                 conversation_id,
                 text,
                 &self.display_name,
+                SendAttempt::first(),
             )?)
         } else {
             None
@@ -962,7 +971,15 @@ impl ChatProvider for TeamsPersonalLibraryChat {
     }
 
     fn begin_chat_action(&mut self, action: ChatAction) -> Option<ChatActionTicket> {
-        self.begin_action(action)
+        self.begin_action(action, &SendAttempt::first())
+    }
+
+    fn begin_send(
+        &mut self,
+        action: ChatAction,
+        attempt: &SendAttempt,
+    ) -> Option<ChatActionTicket> {
+        self.begin_action(action, attempt)
     }
 
     fn take_finished_chat_actions(&mut self) -> Vec<FinishedChatAction> {

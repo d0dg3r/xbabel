@@ -7,6 +7,8 @@ pub mod call_messages;
 pub mod cdp;
 pub mod cdp_pipe;
 pub mod chat_action;
+mod send_attempt;
+pub use send_attempt::SendAttempt;
 pub mod contracts;
 pub mod diagnostics;
 pub mod domain;
