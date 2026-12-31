@@ -9,10 +9,10 @@ use std::collections::HashSet;
 use std::rc::Rc;
 
 use crate::gpui::{
-    AnyElement, App, Bounds, Div, Element, ElementId, GlobalElementId, InspectorElementId,
-    IntoElement, LayoutId, Pixels, ScrollHandle, Stateful, StatefulInteractiveElement, Window,
-    point, px,
+    AnyElement, App, Bounds, Element, ElementId, GlobalElementId, InspectorElementId, IntoElement,
+    LayoutId, Pixels, ScrollHandle, StatefulInteractiveElement, Window, point, px,
 };
+use crate::spoken::Spoken;
 
 /// How near to its end the stream counts as standing at the newest message.
 const AT_NEWEST: Pixels = px(1.);
@@ -119,12 +119,7 @@ impl StreamScroll {
 
     /// `frame` scrolls the rows of `opening`, a new name for each time a row is opened. `sending` are the messages the user sends
     /// right now: a new one of them comes into view from any place.
-    pub(super) fn stream(
-        &self,
-        opening: &str,
-        sending: Vec<String>,
-        frame: Stateful<Div>,
-    ) -> AnyElement {
+    pub(super) fn stream(&self, opening: &str, sending: Vec<String>, frame: Spoken) -> AnyElement {
         StreamFrame {
             opening: opening.to_owned(),
             sending,

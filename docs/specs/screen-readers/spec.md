@@ -1,14 +1,14 @@
 # Feature Spec: Screen Readers
 
-**Status:** ready-for-agent
+**Status:** ready-for-human
 
 ## Tickets
 
-- [01: The Conversation list is read and pressed](issues/01-conversation-list.md) (`ready-for-agent`)
-- [02: The messages of the stream are read](issues/02-stream.md) (`ready-for-agent`)
-- [03: The composer and the message actions have names](issues/03-composer-and-message-actions.md) (`ready-for-agent`)
-- [04: The Call Cockpit has names](issues/04-call-cockpit.md) (`ready-for-agent`)
-- [05: Every other surface has names](issues/05-other-surfaces.md) (`ready-for-agent`)
+- [01: The Conversation list is read and pressed](issues/01-conversation-list.md) (`done`)
+- [02: The messages of the stream are read](issues/02-stream.md) (`done`)
+- [03: The composer and the message actions have names](issues/03-composer-and-message-actions.md) (`done`)
+- [04: The Call Cockpit has names](issues/04-call-cockpit.md) (`done`)
+- [05: Every other surface has names](issues/05-other-surfaces.md) (`done`)
 - [06: Owner check with Orca](issues/06-owner-check-with-orca.md) (`ready-for-human`)
 
 ## Problem Statement

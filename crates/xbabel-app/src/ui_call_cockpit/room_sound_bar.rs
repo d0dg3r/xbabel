@@ -15,7 +15,7 @@ impl XbabelHubView {
         let account_id = view.account_id;
         Some(
             h_flex()
-                .id("room-sound-bar")
+                .spoken("room-sound-bar", Role::Status, view.text)
                 .flex_none()
                 .flex_wrap()
                 .justify_between()

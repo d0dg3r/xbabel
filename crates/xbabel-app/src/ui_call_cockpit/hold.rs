@@ -33,7 +33,8 @@ impl XbabelHubView {
                 }))
                 .child(
                     div()
-                        .id("call-dock-hold")
+                        .spoken("call-dock-hold", Role::Button, hold.button_label)
+                        .aria_toggled(hold.held_here.into())
                         .flex()
                         .items_center()
                         .justify_center()

@@ -172,7 +172,10 @@ impl XbabelHubView {
                     text_factor,
                 },
                 ev,
-                label,
+                WeekCardText {
+                    spoken: self.hub.event_spoken(ev),
+                    time: label,
+                },
                 &color,
                 selected_id,
                 cx,
@@ -252,7 +255,10 @@ impl XbabelHubView {
                         text_factor,
                     },
                     ev,
-                    hub_short_time(ev, zone),
+                    WeekCardText {
+                        spoken: self.hub.event_spoken(ev),
+                        time: hub_short_time(ev, zone),
+                    },
                     &color,
                     selected_id,
                     cx,
@@ -371,11 +377,17 @@ struct WeekCardPlace {
     text_factor: f32,
 }
 
+/// What a card shows as its time, and the sentence a screen reader says.
+struct WeekCardText {
+    spoken: String,
+    time: String,
+}
+
 fn week_event_card(
     id: (&'static str, usize),
     place: WeekCardPlace,
     ev: &UnifiedEvent,
-    time_label: String,
+    text: WeekCardText,
     color_hex: &str,
     selected_id: Option<&str>,
     cx: &mut Context<XbabelHubView>,
@@ -396,7 +408,7 @@ fn week_event_card(
         .text_size(px(surface::TIME_GRID_CARD_TIME_PX * f))
         .line_height(px(surface::TIME_GRID_CARD_TIME_LINE_PX * f))
         .text_color(surface_rgba(card_paint.time_color))
-        .child(time_label);
+        .child(text.time);
     // Too low for two lines (surface decides): time first, then the title, on one line.
     let body = if place.one_line {
         h_flex()
@@ -438,7 +450,7 @@ fn week_event_card(
         .px(px(2.))
         .child(
             h_flex()
-                .id(id)
+                .spoken(id, Role::ListItem, text.spoken)
                 .size_full()
                 .items_stretch()
                 .rounded(px(6.))

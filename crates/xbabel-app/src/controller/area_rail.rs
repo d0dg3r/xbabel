@@ -48,7 +48,7 @@ pub struct RailEntry {
 }
 
 impl HubController {
-    pub(super) fn rail_hover_name(&self, section: HubSection) -> &'static str {
+    pub fn rail_hover_name(&self, section: HubSection) -> &'static str {
         match (self.interface_language, section) {
             (InterfaceLanguage::German, HubSection::Today) => "Heute",
             (InterfaceLanguage::English, HubSection::Today) => "Today",

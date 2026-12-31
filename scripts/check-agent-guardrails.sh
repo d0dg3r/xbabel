@@ -104,6 +104,16 @@ else
   fi
 fi
 
+echo "[guardrails] every click of the shell has a role and a name"
+# docs/specs/screen-readers: a click on an element without a role does not exist for a screen reader.
+source "$ROOT/scripts/lib/nameless-clicks.sh"
+nameless_clicks "$ROOT" >"$GUARD_TMP"/nameless.txt || fail=1
+if [[ -s "$GUARD_TMP"/nameless.txt ]]; then
+  echo "Click without a role and a name (build the control with .spoken(id, role, name), or say why it is none: // no-role: …):" >&2
+  cat "$GUARD_TMP"/nameless.txt >&2
+  fail=1
+fi
+
 echo "[guardrails] visible copy (no compound glossary identifier, no raw id)"
 # CODING_STANDARDS.md «Visible copy». No exception list: every hit fails.
 if ! visible_copy_violations "$ROOT" >"$GUARD_TMP"/visible-copy.txt; then

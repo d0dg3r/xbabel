@@ -42,7 +42,7 @@ impl XbabelHubView {
         let delete_label = self.hub.transcript_delete_label();
         let action = move |id: (&'static str, usize), label: &'static str| {
             div()
-                .id(id)
+                .spoken(id, Role::Button, label)
                 .px(px(8.))
                 .py(px(2.))
                 .rounded(px(5.))
@@ -119,7 +119,11 @@ impl XbabelHubView {
                             .gap(px(8.))
                             .child(
                                 div()
-                                    .id("conversation-transcript-write-now")
+                                    .spoken(
+                                        "conversation-transcript-write-now",
+                                        Role::Button,
+                                        label.clone(),
+                                    )
                                     .px(px(8.))
                                     .py(px(2.))
                                     .rounded(px(5.))

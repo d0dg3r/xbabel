@@ -197,7 +197,7 @@ impl XbabelHubView {
                         cx,
                     ),
                     avatar: header_avatar.into_any_element(),
-                    title: title.into(),
+                    title: title.clone().into(),
                     peer_line: peer_line.map(SharedString::from),
                     actions: header_actions,
                     more_label: self.hub.chats_more_actions_label().into(),
@@ -246,6 +246,7 @@ impl XbabelHubView {
                         let rule = || div().flex_1().h(px(1.)).bg(border_subtle);
                         stream_rows.push(
                             h_flex()
+                                .spoken(("stream-day", message_at), Role::Heading, day.clone())
                                 .w_full()
                                 .items_center()
                                 .gap(px(10.))
@@ -294,15 +295,20 @@ impl XbabelHubView {
                             }
                             let message_id = item.id.clone();
                             let view = cx.entity();
-                            el.child(author_avatar(&item.id, avatar, move |_, cx| {
-                                view.update(cx, |this, cx| {
-                                    this.hub.open_person_sheet_from_message(
-                                        &message_id,
-                                        Utc::now().timestamp(),
-                                    );
-                                    cx.notify();
-                                });
-                            }))
+                            el.child(author_avatar(
+                                &item.id,
+                                self.hub.author_card_spoken(&item.author_label),
+                                avatar,
+                                move |_, cx| {
+                                    view.update(cx, |this, cx| {
+                                        this.hub.open_person_sheet_from_message(
+                                            &message_id,
+                                            Utc::now().timestamp(),
+                                        );
+                                        cx.notify();
+                                    });
+                                },
+                            ))
                         })
                         .when_some(
                             item.time_label.clone().filter(|_| item.grouped),
@@ -370,7 +376,11 @@ impl XbabelHubView {
                         if folded {
                             body_col = body_col.child(
                                 div()
-                                    .id(SharedString::from(format!("chat-show-more-{fold_key}")))
+                                    .spoken(
+                                        SharedString::from(format!("chat-show-more-{fold_key}")),
+                                        Role::Button,
+                                        show_more_label,
+                                    )
                                     .debug_selector(|| format!("stream-show-more-{}", item.id))
                                     .text_size(px(12.))
                                     .text_color(surface_rgba(
@@ -396,7 +406,9 @@ impl XbabelHubView {
                         body_col = body_col.child(self.render_pending_controls(&item.id, cx));
                     }
                     let mut reactions: Vec<(String, usize)> = Vec::new();
-                    for (part, prepared_part) in item.parts.iter().zip(item.prepared.iter()) {
+                    for (part_at, (part, prepared_part)) in
+                        item.parts.iter().zip(item.prepared.iter()).enumerate()
+                    {
                         match part {
                             xbabel_core::MessagePart::CodeBlock { source, language } => {
                                 let PreparedPart::Code {
@@ -500,6 +512,14 @@ impl XbabelHubView {
                                 let chip_label = format!("📎 {name}");
                                 body_col = body_col.child(
                                     h_flex()
+                                        .spoken(
+                                            SharedString::from(format!(
+                                                "stream-file-{}-{part_at}",
+                                                item.id
+                                            )),
+                                            Role::Group,
+                                            self.hub.file_spoken(name),
+                                        )
                                         .items_center()
                                         .gap(px(6.))
                                         .px(px(8.))
@@ -531,6 +551,14 @@ impl XbabelHubView {
                             }
                             xbabel_core::MessagePart::AdaptiveCard { .. } => {
                                 let mut card_box = v_flex()
+                                    .spoken(
+                                        SharedString::from(format!(
+                                            "stream-card-{}-{part_at}",
+                                            item.id
+                                        )),
+                                        Role::Group,
+                                        self.hub.card_spoken(prepared_part),
+                                    )
                                     .gap(px(4.))
                                     .px(px(12.))
                                     .py(px(8.))
@@ -603,8 +631,13 @@ impl XbabelHubView {
                         body_col = body_col.child(actions);
                     }
                     let message_id = item.id.clone();
+                    let spoken = self.hub.message_spoken(item);
                     let mut row = h_flex()
-                        .id(SharedString::from(format!("chat-message-{message_id}")))
+                        .spoken(
+                            SharedString::from(format!("chat-message-{message_id}")),
+                            Role::ListItem,
+                            spoken,
+                        )
                         .debug_selector(|| format!("stream-message-{}", item.id))
                         .group(row_group)
                         .on_click(cx.listener(move |this, _, _, cx| {
@@ -641,7 +674,11 @@ impl XbabelHubView {
                     stream_rows.push(self.render_history_mark(mark, text, meta, cx));
                 }
                 let stream_scroll = div()
-                    .id("chat-pro-stream-scroll")
+                    .spoken(
+                        "chat-pro-stream-scroll",
+                        Role::List,
+                        self.hub.stream_spoken(&title),
+                    )
                     .debug_selector(|| "stream-scroll".into())
                     .flex_1()
                     .min_h_0()
@@ -721,7 +758,11 @@ impl XbabelHubView {
                                 .gap(px(6.))
                                 .child(
                                     div()
-                                        .id("chat-inline-draft-apply")
+                                        .spoken(
+                                            "chat-inline-draft-apply",
+                                            Role::Button,
+                                            draft_apply_label,
+                                        )
                                         .h(px(24.))
                                         .px(px(8.))
                                         .rounded(px(5.))
@@ -749,7 +790,11 @@ impl XbabelHubView {
                                 )
                                 .child(
                                     div()
-                                        .id("chat-inline-draft-dismiss")
+                                        .spoken(
+                                            "chat-inline-draft-dismiss",
+                                            Role::Button,
+                                            draft_dismiss_label,
+                                        )
                                         .h(px(24.))
                                         .px(px(8.))
                                         .rounded(px(5.))
@@ -823,6 +868,7 @@ impl XbabelHubView {
                         box_el
                             .child(div().w_full().px(px(12.)).pt(px(8.)).pb(px(4.)).child(
                                 ComposerTextarea {
+                                    name: self.hub.composer_spoken(&title).into(),
                                     draft: self.chat_draft.clone(),
                                 },
                             ))
@@ -841,7 +887,11 @@ impl XbabelHubView {
                                             .gap(px(4.))
                                             .child(
                                                 div()
-                                                    .id("chat-insert-code")
+                                                    .spoken(
+                                                        "chat-insert-code",
+                                                        Role::Button,
+                                                        self.hub.chats_insert_code_label(),
+                                                    )
                                                     .size(px(28.))
                                                     .rounded(px(6.))
                                                     .flex()
@@ -879,7 +929,11 @@ impl XbabelHubView {
                                             .children(self.render_voice_record_button(cx))
                                             .child(
                                                 div()
-                                                    .id("chat-open-drafts")
+                                                    .spoken(
+                                                        "chat-open-drafts",
+                                                        Role::Button,
+                                                        self.hub.drafts_heading(),
+                                                    )
                                                     .size(px(28.))
                                                     .rounded(px(6.))
                                                     .flex()
@@ -907,7 +961,7 @@ impl XbabelHubView {
                                     )
                                     .child(
                                         div()
-                                            .id("chat-send")
+                                            .spoken("chat-send", Role::Button, send_label)
                                             .h(px(28.))
                                             .px(px(12.))
                                             .rounded(px(6.))
@@ -1012,7 +1066,11 @@ impl XbabelHubView {
             .gap(px(12.))
             .child(
                 div()
-                    .id(SharedString::from(format!("chat-pending-retry-{line_id}")))
+                    .spoken(
+                        SharedString::from(format!("chat-pending-retry-{line_id}")),
+                        Role::Button,
+                        self.hub.chats_pending_retry_label(),
+                    )
                     .text_size(px(12.))
                     .text_color(champagne)
                     .cursor_pointer()
@@ -1024,9 +1082,11 @@ impl XbabelHubView {
             )
             .child(
                 div()
-                    .id(SharedString::from(format!(
-                        "chat-pending-discard-{line_id}"
-                    )))
+                    .spoken(
+                        SharedString::from(format!("chat-pending-discard-{line_id}")),
+                        Role::Button,
+                        self.hub.chats_pending_discard_label(),
+                    )
                     .text_size(px(12.))
                     .text_color(champagne)
                     .cursor_pointer()
@@ -1056,7 +1116,11 @@ impl XbabelHubView {
         if mark == crate::controller::HistoryMark::CouldNotLoad {
             row = row.child(
                 div()
-                    .id("chat-history-retry")
+                    .spoken(
+                        "chat-history-retry",
+                        Role::Button,
+                        self.hub.chats_history_retry_label(),
+                    )
                     .text_size(px(12.))
                     .text_color(surface_rgba(surface::ObsidianAccent::Champagne.color()))
                     .cursor_pointer()

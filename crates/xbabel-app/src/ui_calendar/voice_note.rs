@@ -62,7 +62,11 @@ impl XbabelHubView {
         let played = url.to_owned();
         let label = view.label;
         let button = div()
-            .id(SharedString::from(format!("voice-play-{url}")))
+            .spoken(
+                SharedString::from(format!("voice-play-{url}")),
+                Role::Button,
+                label,
+            )
             .debug_selector(|| "voice-play".into())
             .size(px(BUTTON))
             .flex_none()
@@ -116,7 +120,7 @@ impl XbabelHubView {
         seconds: u32,
         share: f32,
         cx: &mut Context<Self>,
-    ) -> Stateful<Div> {
+    ) -> Spoken {
         let bounds: Rc<Cell<Bounds<Pixels>>> = Rc::default();
         let seen = Rc::clone(&bounds);
         let gold = surface_rgba(surface::ObsidianAccent::Champagne.color());
@@ -124,7 +128,12 @@ impl XbabelHubView {
         let (pressed, dragged) = (url.to_owned(), url.to_owned());
         let drag_bounds = Rc::clone(&bounds);
         div()
-            .id(SharedString::from(format!("voice-track-{url}")))
+            .spoken(
+                SharedString::from(format!("voice-track-{url}")),
+                Role::Slider,
+                self.hub.voice_track_label(),
+            )
+            .aria_numeric_value(f64::from(share) * f64::from(seconds))
             .debug_selector(|| "voice-track".into())
             .relative()
             .flex_1()

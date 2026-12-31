@@ -39,7 +39,8 @@ impl XbabelHubView {
             let is_active = filter == choice;
             context_seg = context_seg.child(
                 div()
-                    .id(id)
+                    .spoken(id, Role::Button, self.hub.context_filter_label(choice))
+                    .aria_selected(is_active)
                     .px(px(9.))
                     .py(px(3.))
                     .rounded(px(5.))
@@ -62,7 +63,8 @@ impl XbabelHubView {
         }
 
         let today_target = div()
-            .id(today.id)
+            .spoken(today.id, Role::Button, today.label.clone())
+            .aria_selected(today_active)
             .px(px(9.))
             .py(px(3.))
             .rounded(px(5.))
@@ -85,6 +87,7 @@ impl XbabelHubView {
         let overflow_label = self.hub.title_bar_overflow_label();
         let overflow_open = self.titlebar_overflow_open;
         let mut overflow_menu = v_flex()
+            .spoken("titlebar-overflow-menu", Role::Menu, overflow_label)
             .absolute()
             .top(surface::shell_geometry_px(inset.topbar_height_px))
             .right(px(12.))
@@ -99,7 +102,8 @@ impl XbabelHubView {
             let section = job.section;
             overflow_menu = overflow_menu.child(
                 div()
-                    .id(job.id)
+                    .spoken(job.id, Role::MenuItem, self.hub.area_spoken(section))
+                    .aria_selected(self.hub.section() == section)
                     .px(px(10.))
                     .py(px(6.))
                     .rounded(px(5.))
@@ -171,7 +175,11 @@ impl XbabelHubView {
             )
             .child(
                 h_flex()
-                    .id("titlebar-palette")
+                    .spoken(
+                        "titlebar-palette",
+                        Role::Button,
+                        self.hub.palette_rail_label(),
+                    )
                     .w(px(400.))
                     .h(px(30.))
                     .flex_none()
@@ -235,7 +243,8 @@ impl XbabelHubView {
                     .children(self.render_topbar_live_pill(cx))
                     .child(
                         div()
-                            .id("titlebar-overflow")
+                            .spoken("titlebar-overflow", Role::Button, overflow_label)
+                            .aria_expanded(overflow_open)
                             .px(px(9.))
                             .py(px(3.))
                             .rounded(px(5.))
@@ -252,7 +261,11 @@ impl XbabelHubView {
                     )
                     .child(
                         div()
-                            .id("topbar-self-avatar")
+                            .spoken(
+                                "topbar-self-avatar",
+                                Role::Button,
+                                self.hub.rail_hover_name(HubSection::Settings),
+                            )
                             .relative()
                             .size(px(28.))
                             .flex_none()

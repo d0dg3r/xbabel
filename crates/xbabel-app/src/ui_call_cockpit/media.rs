@@ -3,7 +3,7 @@ use super::tile_marks::{mic_off_icon, origin_badge, reaction_badge, remote_tile_
 use super::*;
 
 /// A dock button the organizer turned off looks unavailable. It still says why on a click.
-fn dock_toggle_look(button: Stateful<Div>, turned_off: bool, hover_bg: Rgba) -> Stateful<Div> {
+fn dock_toggle_look(button: Spoken, turned_off: bool, hover_bg: Rgba) -> Spoken {
     if turned_off {
         button.opacity(0.4).cursor_not_allowed()
     } else {
@@ -112,7 +112,8 @@ impl XbabelHubView {
                     })
                     .child(
                         div()
-                            .id("call-dock-mute-toggle")
+                            .spoken("call-dock-mute-toggle", Role::Button, mute_label)
+                            .aria_toggled((!is_muted && !turned_off.microphone).into())
                             .flex()
                             .items_center()
                             .justify_center()
@@ -142,7 +143,12 @@ impl XbabelHubView {
                     )
                     .child(
                         div()
-                            .id("call-audio-popover-toggle")
+                            .spoken(
+                                "call-audio-popover-toggle",
+                                Role::Button,
+                                audio_btn_label.clone(),
+                            )
+                            .aria_expanded(self.audio_popover_open)
                             .flex()
                             .items_center()
                             .justify_center()
@@ -186,7 +192,8 @@ impl XbabelHubView {
                     .border_color(border_subtle)
                     .child(
                         div()
-                            .id("call-camera-toggle")
+                            .spoken("call-camera-toggle", Role::Button, camera_toggle_label)
+                            .aria_toggled((camera_on && !turned_off.camera).into())
                             .flex()
                             .items_center()
                             .justify_center()
@@ -219,7 +226,12 @@ impl XbabelHubView {
                     )
                     .child(
                         div()
-                            .id("call-camera-picker")
+                            .spoken(
+                                "call-camera-picker",
+                                Role::Button,
+                                selected_camera_label.clone(),
+                            )
+                            .aria_expanded(self.camera_picker_open)
                             .flex()
                             .items_center()
                             .justify_center()
@@ -258,7 +270,12 @@ impl XbabelHubView {
             )
             .child(
                 div()
-                    .id("call-share-toggle")
+                    .spoken(
+                        "call-share-toggle",
+                        Role::Button,
+                        share_toggle_label.clone(),
+                    )
+                    .aria_toggled(is_sharing.into())
                     .relative()
                     .flex()
                     .items_center()
@@ -320,7 +337,7 @@ impl XbabelHubView {
             )
             .child(
                 div()
-                    .id("call-dock-hangup")
+                    .spoken("call-dock-hangup", Role::Button, hangup_label)
                     .flex()
                     .items_center()
                     .justify_center()
@@ -432,6 +449,14 @@ impl XbabelHubView {
                                         let monogram = crate::surface::monogram(&tile.display_name);
                                         let frame = remote_tile_frame(tile);
                                         div()
+                                            .spoken(
+                                                SharedString::from(format!(
+                                                    "call-tile-{}",
+                                                    tile.participant_id
+                                                )),
+                                                Role::Group,
+                                                self.hub.call_tile_spoken(tile),
+                                            )
                                             .relative()
                                             .w(px(176.))
                                             .h(px(96.))
@@ -516,7 +541,12 @@ impl XbabelHubView {
                                 ))
                                 .child(
                                     div()
-                                        .id("call-camera-strip-toggle")
+                                        .spoken(
+                                            "call-camera-strip-toggle",
+                                            Role::Button,
+                                            collapse_label,
+                                        )
+                                        .aria_expanded(true)
                                         .flex()
                                         .flex_none()
                                         .items_center()
@@ -597,7 +627,12 @@ impl XbabelHubView {
                                 )
                                 .child(
                                     div()
-                                        .id("call-camera-strip-toggle")
+                                        .spoken(
+                                            "call-camera-strip-toggle",
+                                            Role::Button,
+                                            collapse_label,
+                                        )
+                                        .aria_expanded(true)
                                         .flex()
                                         .flex_none()
                                         .items_center()
@@ -633,7 +668,12 @@ impl XbabelHubView {
                                 .justify_end()
                                 .child(
                                     h_flex()
-                                        .id("call-camera-strip-toggle")
+                                        .spoken(
+                                            "call-camera-strip-toggle",
+                                            Role::Button,
+                                            expand_label,
+                                        )
+                                        .aria_expanded(false)
                                         .h(px(26.))
                                         .px_2p5()
                                         .gap_1p5()
@@ -750,7 +790,7 @@ impl XbabelHubView {
                                             .when(share.is_local, |pill| {
                                                 pill.child(
                                                     div()
-                                                        .id("call-share-pill-stop")
+                                                        .spoken("call-share-pill-stop", Role::Button, stop_label)
                                                         .flex()
                                                         .items_center()
                                                         .justify_center()
@@ -796,6 +836,14 @@ impl XbabelHubView {
                                 let monogram = crate::surface::monogram(&tile.display_name);
                                 let frame = remote_tile_frame(tile);
                                 div()
+                                    .spoken(
+                                        SharedString::from(format!(
+                                            "call-tile-{}",
+                                            tile.participant_id
+                                        )),
+                                        Role::Group,
+                                        self.hub.call_tile_spoken(tile),
+                                    )
                                     .relative()
                                     .flex_1()
                                     .min_w(px(240.))
@@ -936,12 +984,17 @@ impl XbabelHubView {
 #[cfg(test)]
 mod tests {
     use super::dock_toggle_look;
-    use gpui::{CursorStyle, InteractiveElement, Styled, div, rgb};
+    use crate::spoken::Speak as _;
+    use gpui::{CursorStyle, Role, Styled, div, rgb};
 
     #[test]
     fn a_device_the_organizer_turned_off_has_a_dimmed_button_without_a_pointer() {
         let look = |turned_off| {
-            let mut button = dock_toggle_look(div().id("mute"), turned_off, rgb(0));
+            let mut button = dock_toggle_look(
+                div().spoken("mute", Role::Button, "Mute"),
+                turned_off,
+                rgb(0),
+            );
             let style = button.style().clone();
             (style.opacity, style.mouse_cursor)
         };

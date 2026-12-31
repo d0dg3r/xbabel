@@ -15,8 +15,17 @@ impl XbabelHubView {
         let calls_surface = surface::calls_obsidian_surface();
         let rows = lobby.rows.into_iter().enumerate().map(|(index, row)| {
             let participant_id = row.participant_id.clone();
+            let spoken = [
+                Some(row.display_name.as_str()),
+                row.origin_mark,
+                Some(row.waiting_label),
+            ]
+            .into_iter()
+            .flatten()
+            .collect::<Vec<_>>()
+            .join(", ");
             h_flex()
-                .id(("call-lobby-row", index))
+                .spoken(("call-lobby-row", index), Role::Status, spoken)
                 .gap_2()
                 .items_center()
                 .child(Self::shell_text(body, row.display_name))

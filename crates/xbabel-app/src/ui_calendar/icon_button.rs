@@ -10,14 +10,14 @@ pub(super) fn icon_button(
     provider: Option<surface::ProviderMicroIcon>,
     label: impl Into<SharedString>,
     on_click: impl Fn(&ClickEvent, &mut Window, &mut App) + 'static,
-) -> Stateful<Div> {
+) -> Spoken {
     let row_bg = surface_rgba(surface::ObsidianElevation::Elevated.color());
     let hover_bg = surface_rgba(surface::ObsidianElevation::Hover.color());
     let border = surface_rgba(surface::ObsidianBorder::Subtle.color());
     let icon_color = surface_rgba(surface::ObsidianText::Secondary.color());
     let tooltip: SharedString = label.into();
     div()
-        .id(id.into())
+        .spoken(id, Role::Button, tooltip.clone())
         .relative()
         .size(px(26.))
         .flex_none()
@@ -63,7 +63,7 @@ pub(super) fn icon_button(
 }
 
 /// The look of a control whose action is at work already: it stands back and offers no click.
-pub(super) fn standing_back(control: Stateful<Div>) -> Stateful<Div> {
+pub(super) fn standing_back(control: Spoken) -> Spoken {
     control.opacity(0.45).cursor_default()
 }
 
@@ -129,7 +129,7 @@ impl XbabelHubView {
         let text = surface_rgba(surface::ObsidianText::Secondary.color());
         let label: SharedString = label.into();
         h_flex()
-            .id(id.into())
+            .spoken(id, Role::Button, label.clone())
             .h(px(26.))
             .flex_none()
             .px(px(10.))
@@ -177,7 +177,7 @@ impl XbabelHubView {
         let border = surface_rgba(surface::ObsidianBorder::Subtle.color());
         let tooltip: SharedString = label.into();
         div()
-            .id(id.into())
+            .spoken(id, Role::Button, tooltip.clone())
             .size(px(26.))
             .flex_none()
             .rounded(px(6.))

@@ -16,6 +16,10 @@ pub(crate) struct RowCard {
     pub shape: surface::AvatarShape,
     pub name: SharedString,
     pub secondary: Option<SharedString>,
+    /// What a screen reader says for the row; without it, name and secondary line.
+    pub spoken: Option<SharedString>,
+    /// Place and length of the drawn list, for a virtualized one a screen reader cannot count.
+    pub place: Option<(usize, usize)>,
     pub active: bool,
     /// Right-hand slot: a time, a count, or icon buttons.
     pub trailing: Option<AnyElement>,
@@ -86,8 +90,16 @@ pub(crate) fn row_card_element(
         text_color_override: Some(surface_rgba(avatar_tokens.monogram_text)),
     });
     let inset = px(f32::from(geometry.active_bar_inset_y_px));
+    let spoken = card.spoken.unwrap_or_else(|| match &card.secondary {
+        Some(secondary) => format!("{}, {secondary}", card.name).into(),
+        None => card.name.clone(),
+    });
     h_flex()
-        .id(card.id)
+        .spoken(card.id, Role::ListItem, spoken)
+        .aria_selected(card.active)
+        .when_some(card.place, |row, (index, count)| {
+            row.aria_position_in_set(index + 1).aria_size_of_set(count)
+        })
         .relative()
         .flex_none()
         .h(px(f32::from(geometry.height_px)))

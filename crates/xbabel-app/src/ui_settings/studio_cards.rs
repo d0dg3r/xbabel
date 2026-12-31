@@ -164,7 +164,11 @@ impl XbabelHubView {
                                 let selected = self.onboarding_color == *hex;
                                 let color_u32 = parse_hex_color(hex);
                                 div()
-                                    .id(("swatch", idx))
+                                    .spoken(
+                                        ("swatch", idx),
+                                        Role::Button,
+                                        self.hub.swatch_label(idx + 1),
+                                    )
                                     .w(px(22.))
                                     .h(px(22.))
                                     .rounded_full()

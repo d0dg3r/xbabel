@@ -28,6 +28,9 @@ pub struct CallVolumeView {
     pub heading: &'static str,
     pub percent_label: String,
     pub mute_label: &'static str,
+    /// «Leiser» and «Lauter»; the buttons show only «−» and «+».
+    pub quieter_label: &'static str,
+    pub louder_label: &'static str,
 }
 
 impl HubController {
@@ -50,6 +53,8 @@ impl HubController {
             heading: self.call_volume_heading(),
             percent_label: format!("{percent} %"),
             mute_label: self.call_speaker_mute_label(percent == 0),
+            quieter_label: self.phrase("Leiser", "Quieter"),
+            louder_label: self.phrase("Lauter", "Louder"),
         })
     }
 

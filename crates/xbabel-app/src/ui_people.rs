@@ -135,6 +135,8 @@ impl XbabelHubView {
                             shape: surface::AvatarShape::Circle,
                             name: row.display_name.into(),
                             secondary: detail.map(Into::into),
+                            spoken: None,
+                            place: None,
                             active,
                             trailing: None,
                             on_click: Some(Box::new(move |this, _, _| {
@@ -213,6 +215,8 @@ impl XbabelHubView {
                             shape: surface::AvatarShape::Circle,
                             name: directory_person.display_name.clone().into(),
                             secondary: secondary.map(Into::into),
+                            spoken: None,
+                            place: None,
                             active: false,
                             trailing: Some(actions.into_any_element()),
                             on_click: None,
@@ -470,7 +474,11 @@ impl XbabelHubView {
             let opened = sheet.opened_ids.contains(&id);
             list = list.child(
                 div()
-                    .id(SharedString::from(format!("mail-row-{id}")))
+                    .spoken(
+                        SharedString::from(format!("mail-row-{id}")),
+                        Role::ListItem,
+                        format!("{subject}, {snippet}"),
+                    )
                     .px_2()
                     .py_1()
                     .rounded_md()

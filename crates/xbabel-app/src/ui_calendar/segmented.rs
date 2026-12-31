@@ -45,7 +45,8 @@ impl XbabelHubView {
             });
             let on_click = segment.on_click;
             let element = div()
-                .id(segment.id)
+                .spoken(segment.id, Role::Tab, segment.label.clone())
+                .aria_selected(segment.active)
                 .h_full()
                 .flex()
                 .items_center()

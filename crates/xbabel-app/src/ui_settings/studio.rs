@@ -484,7 +484,7 @@ impl XbabelHubView {
                                     .gap_2()
                                     .child(
                                         div()
-                                            .id(("src-color", idx))
+                                            .spoken(("src-color", idx), Role::Button, self.hub.source_color_label(&src.name))
                                             .w(px(12.))
                                             .h(px(12.))
                                             .rounded_full()

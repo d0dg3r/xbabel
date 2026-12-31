@@ -221,8 +221,9 @@ where
 {
     let mut copy = surface::drafts_shell(surface::DraftsFront::Idle).body;
     copy.size_px = body_px;
+    let label: SharedString = label.into();
     div()
-        .id(id)
+        .spoken(id, Role::Button, label.clone())
         .debug_selector(move || id.into())
         .px_3()
         .py_2()
@@ -237,7 +238,7 @@ where
             on_click(this, window, cx);
             cx.notify();
         }))
-        .child(label.into())
+        .child(label)
 }
 
 /// `FileText` icon, localized title, and the muted count pill of **DraftProposal**s.

@@ -43,7 +43,11 @@ impl XbabelHubView {
             ));
         Some(
             v_flex()
-                .id("call-share-question-bar")
+                .spoken(
+                    "call-share-question-bar",
+                    Role::Status,
+                    question.detail.clone(),
+                )
                 .flex_none()
                 .gap_1p5()
                 .px_3()

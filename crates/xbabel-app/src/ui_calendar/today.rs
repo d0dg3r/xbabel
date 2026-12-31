@@ -164,7 +164,11 @@ impl XbabelHubView {
                         );
 
                     h_flex()
-                        .id(("today-unread", idx))
+                        .spoken(
+                            ("today-unread", idx),
+                            Role::ListItem,
+                            self.hub.today_unread_spoken(&row),
+                        )
                         .items_center()
                         .gap(px(10.))
                         .p(px(10.))
@@ -310,7 +314,7 @@ impl XbabelHubView {
 
         Some(
             h_flex()
-                .id("today-draft-line")
+                .spoken("today-draft-line", Role::Button, summary.clone())
                 .w_full()
                 .items_center()
                 .gap_2()
@@ -402,7 +406,8 @@ impl XbabelHubView {
             )
             .child(
                 div()
-                    .id("today-quick-links-add-toggle")
+                    .spoken("today-quick-links-add-toggle", Role::Button, add_tooltip)
+                    .aria_expanded(self.quick_link_form_open)
                     .size(px(24.))
                     .rounded(px(6.))
                     .flex()
@@ -442,7 +447,11 @@ impl XbabelHubView {
                 .child(
                     h_flex().justify_end().child(
                         div()
-                            .id("today-quick-links-save")
+                            .spoken(
+                                "today-quick-links-save",
+                                Role::Button,
+                                self.hub.today_quick_links_save_label(),
+                            )
                             .px(px(12.))
                             .py(px(5.))
                             .rounded(px(6.))
@@ -512,7 +521,7 @@ impl XbabelHubView {
                     let open_id = row.id.clone();
                     let remove_id = row.id.clone();
                     h_flex()
-                        .id(("today-quick-link", idx))
+                        .spoken(("today-quick-link", idx), Role::Link, row.label.clone())
                         .group(row_group.clone())
                         .items_center()
                         .gap(px(10.))
@@ -575,7 +584,11 @@ impl XbabelHubView {
                                 .gap(px(6.))
                                 .child(
                                     div()
-                                        .id(("today-quick-link-remove", idx))
+                                        .spoken(
+                                            ("today-quick-link-remove", idx),
+                                            Role::Button,
+                                            remove_tooltip,
+                                        )
                                         .size(px(22.))
                                         .rounded(px(5.))
                                         .flex()
@@ -674,8 +687,9 @@ impl XbabelHubView {
     ) -> impl IntoElement + use<T, U, V> {
         let mut body = surface::type_step(surface::TypeStep::Body);
         body.size_px = self.step_size(surface::ShellStep::Body);
+        let label: SharedString = label.into();
         div()
-            .id(id)
+            .spoken(id, Role::Button, label.clone())
             .when(paint.fill.is_some(), |button| {
                 button.px_3().py_2().rounded_md()
             })
@@ -691,7 +705,7 @@ impl XbabelHubView {
                 on_click(this, window, cx);
                 cx.notify();
             }))
-            .child(label.into())
+            .child(label)
     }
     pub(super) fn render_today_inspector(
         &self,
@@ -718,7 +732,11 @@ impl XbabelHubView {
             .child(
                 h_flex().child(
                     h_flex()
-                        .id("today-back-to-agenda")
+                        .spoken(
+                            "today-back-to-agenda",
+                            Role::Button,
+                            self.hub.today_back_to_agenda(),
+                        )
                         .items_center()
                         .gap(px(6.))
                         .px(px(10.))

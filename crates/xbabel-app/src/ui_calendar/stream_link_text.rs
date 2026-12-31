@@ -1,12 +1,15 @@
 //! A message body in the stream with its links: underlined, the target on hover, one click opens.
 
 use std::ops::Range;
+use std::rc::Rc;
 use std::sync::Arc;
 
 use crate::gpui::{
     AnyElement, App, HighlightStyle, Hsla, InteractiveElement, InteractiveText, IntoElement,
-    ParentElement, SharedString, StyledText, UnderlineStyle, Window, div, px,
+    ParentElement, Role, SharedString, StatefulInteractiveElement as _, Styled as _, StyledText,
+    UnderlineStyle, Window, div, px,
 };
+use crate::spoken::Speak as _;
 use xbabel_core::MessageLink;
 
 /// `body` with each of `links` underlined in `color`. Hovering one shows its target; a click on
@@ -31,14 +34,40 @@ pub(super) fn linked_text(
         ..HighlightStyle::default()
     };
     let ranges: Vec<Range<usize>> = links.iter().map(|link| link.range.clone()).collect();
-    let text = StyledText::new(body).with_highlights(
+    let text = StyledText::new(body.clone()).with_highlights(
         ranges
             .iter()
             .map(|range| (range.clone(), underlined))
             .collect::<Vec<_>>(),
     );
     let hovered = Arc::clone(&links);
-    InteractiveText::new(id, text)
+    let on_open = Rc::new(on_open);
+    // A link inside a text is no element of its own, so a screen reader gets one beside it.
+    let stops: Vec<_> = links
+        .iter()
+        .enumerate()
+        .map(|(at, link)| {
+            let (target, open) = (link.target.clone(), Rc::clone(&on_open));
+            div()
+                .spoken(
+                    SharedString::from(format!("{id}-link-{at}")),
+                    Role::Link,
+                    body.get(link.range.clone())
+                        .unwrap_or(&link.target)
+                        .to_owned(),
+                )
+                .absolute()
+                .top_0()
+                .left(px(at as f32))
+                .size(px(1.))
+                .on_click(move |_, window, cx| {
+                    cx.stop_propagation();
+                    open(&target, window, cx);
+                })
+        })
+        .collect();
+    let text = InteractiveText::new(id, text)
+        // no-role: `stops` has a control for each link.
         .on_click(ranges, move |clicked, window, cx| {
             cx.stop_propagation();
             on_open(&links[clicked].target, window, cx);
@@ -58,7 +87,11 @@ pub(super) fn linked_text(
                 })
                 .build(window, cx),
             )
-        })
+        });
+    div()
+        .relative()
+        .child(text)
+        .children(stops)
         .into_any_element()
 }
 
@@ -142,6 +175,17 @@ mod tests {
 
         assert_eq!(*opened.borrow(), [""; 0]);
         assert_eq!(selected.get(), 1);
+    }
+
+    #[test]
+    fn a_link_is_a_control_of_its_own_that_can_be_pressed() {
+        let mut app = TestAppContext::single();
+        let (opened, selected, window) = row(&mut app);
+
+        crate::spoken::heard::press(window, "Übersich");
+
+        assert_eq!(*opened.borrow(), ["https://example.org/a"]);
+        assert_eq!(selected.get(), 0);
     }
 
     #[test]

@@ -167,7 +167,11 @@ impl XbabelHubView {
                                 .border_color(surface_rgba(surface::ObsidianBorder::Subtle.color()))
                                 .child(
                                     v_flex()
-                                        .id(("calls-people-hit", idx))
+                                        .spoken(
+                                            ("calls-people-hit", idx),
+                                            Role::Button,
+                                            format!("{title}, {subtitle}"),
+                                        )
                                         .flex_1()
                                         .min_w_0()
                                         .cursor_pointer()
@@ -285,8 +289,12 @@ impl XbabelHubView {
         let text = surface::navigation(surface::NavigationState::Inactive).text;
         let muted = surface::ObsidianText::Muted.color();
         let border_subtle = surface_rgba(surface::ObsidianBorder::Subtle.color());
+        let spoken = match line.unavailable_reason {
+            Some(reason) => format!("{}, {reason}", line.label),
+            None => line.label.to_string(),
+        };
         let mut row = h_flex()
-            .id(("neuer-chat-row", index))
+            .spoken(("neuer-chat-row", index), Role::ListItem, spoken)
             .h(px(NEUER_CHAT_ROW_HEIGHT_PX))
             .px(px(f32::from(copy.pad_x_px)))
             .items_center()
@@ -306,6 +314,7 @@ impl XbabelHubView {
         if line.path_labels.is_empty() {
             return row
                 .cursor_pointer()
+                // no-role: `row` has its role and name above.
                 .on_click(cx.listener(move |this, _, _, cx| {
                     let _ = this.hub.choose_neuer_chat_row(index);
                     cx.notify();
@@ -315,9 +324,11 @@ impl XbabelHubView {
         for (path_index, label) in line.path_labels.into_iter().enumerate() {
             row = row.child(
                 div()
-                    .id(SharedString::from(format!(
-                        "neuer-chat-path-{index}-{path_index}"
-                    )))
+                    .spoken(
+                        SharedString::from(format!("neuer-chat-path-{index}-{path_index}")),
+                        Role::Button,
+                        label.clone(),
+                    )
                     .flex_none()
                     .px(px(6.))
                     .rounded(px(4.))
@@ -445,7 +456,7 @@ impl XbabelHubView {
                                 cx: &mut Context<Self>| {
             let fg = if enabled { text_secondary } else { text_muted };
             v_flex()
-                .id(id)
+                .spoken(id, Role::Button, label)
                 .flex_1()
                 .min_w_0()
                 .py(px(7.))
@@ -458,6 +469,7 @@ impl XbabelHubView {
                 .gap(px(4.))
                 .when(!enabled, |el| el.opacity(0.45))
                 .when(enabled, |el| {
+                    // no-role: the button around this has its role and name.
                     el.cursor_pointer()
                         .hover(move |s| s.bg(card_hover_bg).border_color(card_hover_border))
                         .on_click(cx.listener(move |this, _, _, cx| {
@@ -601,7 +613,11 @@ impl XbabelHubView {
                 };
                 events_section = events_section.child(
                     h_flex()
-                        .id(("chat-inspector-event", idx))
+                        .spoken(
+                            ("chat-inspector-event", idx),
+                            Role::ListItem,
+                            format!("{}, {}", ev.title, ev.time_label),
+                        )
                         .items_stretch()
                         .rounded(px(7.))
                         .overflow_hidden()
@@ -670,7 +686,11 @@ impl XbabelHubView {
                 let message_id = mail.message_id.clone();
                 mails_section = mails_section.child(
                     v_flex()
-                        .id(("chat-inspector-mail", idx))
+                        .spoken(
+                            ("chat-inspector-mail", idx),
+                            Role::ListItem,
+                            format!("{}, {}", mail.subject, mail.date_label),
+                        )
                         .px(px(10.))
                         .py(px(9.))
                         .rounded(px(7.))
@@ -745,7 +765,11 @@ impl XbabelHubView {
                         )
                         .child(
                             div()
-                                .id("chat-inspector-close")
+                                .spoken(
+                                    "chat-inspector-close",
+                                    Role::Button,
+                                    self.hub.chats_inspector_close_label(),
+                                )
                                 .size(px(26.))
                                 .rounded(px(6.))
                                 .flex()

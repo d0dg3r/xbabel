@@ -15,7 +15,7 @@ use crate::surface::{CallDockRoom, CallMenuPlacement};
 /// The control dock at the bottom of the stage, and the open menus above it.
 #[derive(IntoElement)]
 pub(super) struct DockStack {
-    pub(super) menus: Vec<Stateful<Div>>,
+    pub(super) menus: Vec<Spoken>,
     pub(super) dock: AnyElement,
 }
 
@@ -124,10 +124,10 @@ impl RenderOnce for DockStack {
 }
 
 /// The frame all three menus share.
-fn menu_frame(id: &'static str) -> Stateful<Div> {
+fn menu_frame(id: &'static str, name: impl Into<SharedString>) -> Spoken {
     let calls_surface = surface::calls_obsidian_surface();
     v_flex()
-        .id(id)
+        .spoken(id, Role::Menu, name)
         .debug_selector(move || id.into())
         .occlude()
         .rounded_md()
@@ -141,11 +141,12 @@ fn menu_row(
     face: surface::TypeFace,
     label: impl Into<SharedString>,
     on_click: impl Fn(&mut Window, &mut App) + 'static,
-) -> Stateful<Div> {
+) -> Spoken {
     let id = id.into();
     let selector = id.to_string();
+    let label = label.into();
     div()
-        .id(id)
+        .spoken(id, Role::MenuItem, label.clone())
         .debug_selector(move || selector)
         .px_2()
         .py_1()
@@ -163,7 +164,7 @@ fn device_row<P>(
     selected: bool,
     choice: DeviceChoice,
     pick: &Rc<P>,
-) -> Stateful<Div>
+) -> Spoken
 where
     P: Fn(&DeviceChoice, &mut Window, &mut App) + 'static,
 {
@@ -173,20 +174,23 @@ where
     } else {
         label
     };
-    menu_row(id, face, label, move |window, cx| pick(&choice, window, cx)).when(selected, |row| {
-        row.bg(surface_rgba(
-            surface::calls_obsidian_surface().selected_row_bg,
-        ))
-    })
+    menu_row(id, face, label, move |window, cx| pick(&choice, window, cx))
+        .aria_selected(selected)
+        .when(selected, |row| {
+            row.bg(surface_rgba(
+                surface::calls_obsidian_surface().selected_row_bg,
+            ))
+        })
 }
 
 pub(super) fn camera_menu(
+    name: &'static str,
     options: Vec<CallCameraOption>,
     face: surface::TypeFace,
     pick: impl Fn(&DeviceChoice, &mut Window, &mut App) + 'static,
-) -> Stateful<Div> {
+) -> Spoken {
     let pick = Rc::new(pick);
-    menu_frame("call-camera-picker-menu")
+    menu_frame("call-camera-picker-menu", name)
         .min_w(px(220.))
         .gap_1()
         .p_2()
@@ -252,9 +256,21 @@ pub(super) fn volume_row(
             h_flex()
                 .items_center()
                 .gap_1()
-                .child(button("call-volume-quieter", "−", VolumeChange::Quieter))
-                .child(XbabelHubView::shell_text(row_face, view.percent_label))
-                .child(button("call-volume-louder", "+", VolumeChange::Louder))
+                .child(
+                    button("call-volume-quieter", "−", VolumeChange::Quieter)
+                        .aria_label(view.quieter_label),
+                )
+                .child(
+                    div()
+                        .spoken("call-volume", Role::Meter, view.heading)
+                        .aria_value(view.percent_label.clone())
+                        .aria_numeric_value(f64::from(view.percent))
+                        .child(XbabelHubView::shell_text(row_face, view.percent_label)),
+                )
+                .child(
+                    button("call-volume-louder", "+", VolumeChange::Louder)
+                        .aria_label(view.louder_label),
+                )
                 .child(mute),
         )
 }
@@ -263,7 +279,7 @@ pub(super) fn audio_menu(
     menu: AudioMenu,
     pick_input: impl Fn(&DeviceChoice, &mut Window, &mut App) + 'static,
     pick_output: impl Fn(&DeviceChoice, &mut Window, &mut App) + 'static,
-) -> Stateful<Div> {
+) -> Spoken {
     let AudioMenu {
         state,
         heading_face,
@@ -294,7 +310,7 @@ pub(super) fn audio_menu(
         )
     });
     let heading = |text| XbabelHubView::shell_text(heading_face, text);
-    menu_frame("call-audio-popover-menu")
+    menu_frame("call-audio-popover-menu", state.button_label)
         .min_w(px(280.))
         .max_w(px(360.))
         .gap_2()
@@ -321,8 +337,8 @@ pub(super) fn share_menu(
     face: surface::TypeFace,
     share_portal: impl Fn(&ShareKind, &mut Window, &mut App) + 'static,
     share_source: impl Fn(&ShareSource, &mut Window, &mut App) + 'static,
-) -> Stateful<Div> {
-    let menu = menu_frame("call-share-picker-menu")
+) -> Spoken {
+    let menu = menu_frame("call-share-picker-menu", state.toggle_label)
         .min_w(px(220.))
         .gap_1()
         .p_2();
@@ -364,7 +380,7 @@ impl XbabelHubView {
         account_id: &AccountId,
         paints: &[surface::ShellActionPaint],
         cx: &mut Context<Self>,
-    ) -> Stateful<Div> {
+    ) -> Spoken {
         let state = self.hub.call_audio_popover_state();
         let noise_pills = state
             .noise_options
@@ -445,9 +461,10 @@ impl XbabelHubView {
         &self,
         account_id: &AccountId,
         cx: &mut Context<Self>,
-    ) -> Stateful<Div> {
+    ) -> Spoken {
         let account = account_id.clone();
         camera_menu(
+            self.hub.call_camera_menu_name(),
             self.hub.call_camera_picker_options(),
             self.shell_face(surface::ShellPage::Calls, surface::ShellStep::Meta),
             cx.listener(move |this, choice: &DeviceChoice, _, cx| {
@@ -462,7 +479,7 @@ impl XbabelHubView {
         &self,
         account_id: &AccountId,
         cx: &mut Context<Self>,
-    ) -> Stateful<Div> {
+    ) -> Spoken {
         let (portal_id, source_id) = (account_id.clone(), account_id.clone());
         share_menu(
             self.hub.call_share_toolbar_state(),
@@ -560,6 +577,8 @@ mod tests {
 
     fn volume_view() -> CallVolumeView {
         CallVolumeView {
+            quieter_label: "Quieter",
+            louder_label: "Louder",
             percent: 40,
             muted: false,
             heading: "Volume",
@@ -597,6 +616,7 @@ mod tests {
             };
             let menu = match self.menu {
                 Menu::Cameras(count) => camera_menu(
+                    "Camera",
                     (0..count)
                         .map(|index| CallCameraOption {
                             choice: DeviceChoice::Device(format!("camera-{index}")),
@@ -812,6 +832,26 @@ mod tests {
                 assert_eq!(*picked.borrow(), ["Quieter", "Louder", "ToggleSpeaker"]);
             });
         }
+    }
+
+    #[test]
+    fn the_volume_and_the_chosen_device_are_heard() {
+        use crate::spoken::heard::heard;
+        use gpui::Role;
+        on_stage(TALL, Menu::Audio(2), |_, window| {
+            let said = heard(window);
+            let volume = said.iter().find(|c| c.role == Role::Meter).expect("volume");
+            assert_eq!(
+                (volume.name.as_str(), volume.value.as_deref()),
+                ("Volume", Some("40 %"))
+            );
+            assert!(said.iter().any(|c| c.name == "Quieter"), "{said:#?}");
+            assert!(said.iter().any(|c| c.name == "Louder"));
+            assert!(
+                said.iter()
+                    .any(|c| c.selected == Some(true) || c.on == Some(true))
+            );
+        });
     }
 
     /// The menu of the live **Call** sends its volume row to the **Hub**.

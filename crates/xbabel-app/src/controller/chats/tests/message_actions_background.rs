@@ -161,3 +161,43 @@ fn an_edit_that_cannot_start_leaves_the_composer_free_to_save_again() {
         "the composer keeps the text of a refused save, but no save is on its way"
     );
 }
+
+#[gpui::test]
+fn a_screen_reader_hears_the_actions_and_the_undo_bar(app: &mut gpui::TestAppContext) {
+    use crate::controller::HubSection;
+    use crate::spoken::heard::heard;
+    let (mut hub, held) = hub_with_ada_open();
+    hub.set_section(HubSection::Chats);
+    hub.select_open_message("m-1");
+    let labels: Vec<String> = hub
+        .open_message_actions("m-1")
+        .iter()
+        .map(|action| hub.message_action_spoken(action))
+        .collect();
+    assert!(!labels.is_empty());
+    let (view, window) = crate::ui_settings::connect_form_tests::shell(app, hub);
+    let said = heard(window);
+    for label in &labels {
+        assert!(
+            said.iter().any(|control| &control.name == label),
+            "{label}: {said:#?}"
+        );
+    }
+
+    let bar = view.update(window, |view, cx| {
+        view.hub
+            .run_open_message_action("m-1", MessageActionKind::Delete)
+            .expect("delete starts");
+        held.release_last(Ok(ChatActionOutcome::Done));
+        view.hub.poll_chat_actions();
+        cx.notify();
+        view.hub.open_undo_delete_bar().expect("bar")
+    });
+    let said = heard(window);
+    let has = |role, name: &str| said.iter().any(|c| c.role == role && c.name == name);
+    assert!(has(gpui::Role::Status, &bar.text), "{said:#?}");
+    assert!(
+        said.iter().any(|control| control.name == bar.button),
+        "{said:#?}"
+    );
+}
