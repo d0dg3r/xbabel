@@ -896,6 +896,7 @@ mod stream_links;
 mod stream_message_links;
 mod stream_parts;
 mod stream_pictures;
+mod stream_policy_marks;
 mod stream_scroll;
 mod stream_time;
 mod talk;

@@ -500,6 +500,20 @@ impl XbabelHubView {
                                 body_col =
                                     body_col.child(self.render_voice_note(url, *seconds, cx));
                             }
+                            xbabel_core::MessagePart::Policy(mark) => {
+                                let paint = surface::chrome_status(
+                                    surface::ShellChrome::CommandPalette,
+                                    surface::StatusRole::Warning,
+                                );
+                                let words = self.hub.policy_mark_text(*mark, item.from_self);
+                                body_col = body_col.child(
+                                    div()
+                                        .debug_selector(|| format!("policy-mark-{}", item.id))
+                                        .text_size(px(12.5))
+                                        .text_color(surface_rgba(paint.color))
+                                        .child(words),
+                                );
+                            }
                             xbabel_core::MessagePart::AdaptiveCard { .. } => {
                                 let mut card_box = v_flex()
                                     .gap(px(4.))
