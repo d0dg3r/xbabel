@@ -1,6 +1,6 @@
 # Feature Spec: Today Loop
 
-**Status:** ready-for-agent
+**Status:** done
 
 ## Problem Statement
 
