@@ -27,7 +27,8 @@ Start only when the maintainer says yes to a wave or to named SHAs.
 4. Adaptation rule: Hub tests and recorded live findings win; otherwise upstream's. Name every merge in the ledger.
 5. Keep the upstream commit's own tests. Where we adapt, a failing test comes first at the Provider seam.
 6. Keep the banned upstream product name out of the tree (ADR-0021). Guardrails and `./scripts/quality-gate.sh` must be green.
-7. Open a draft pull request. Do not merge. Review uses the latest Grok model.
-8. Advance `vendor/teams-engine/UPSTREAM_CURSOR` to the upstream tip covered by this wave, in the same pull request.
+7. Write the owner live check as a ticket, not as a loose document. Create `docs/specs/<wave-slug>/spec.md` and `docs/specs/<wave-slug>/issues/01-owner-live-check.md` with `**Status:** ready-for-human` and one checkbox per behaviour the owner must try with a real **Account**. Name each taken SHA on its checkbox. A **Hub** surface that this take left as follow-up stays an open checkbox. Add the slug to `docs/specs/README.md` and `docs/FEATURES.md`. Done when the owner can tick the issue without reading the ledger.
+8. Open a draft pull request. Do not merge. Review uses the latest Grok model.
+9. Advance `vendor/teams-engine/UPSTREAM_CURSOR` to the upstream tip covered by this wave, in the same pull request. Leave the cursor when the wave is not a contiguous prefix after it; the ledger holds the taken SHAs.
 
 Windows-only or macOS-only engine paths are taken as they are and marked `taken (not built here)`.
