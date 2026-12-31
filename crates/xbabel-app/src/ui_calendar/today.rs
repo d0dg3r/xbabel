@@ -9,6 +9,11 @@ impl XbabelHubView {
         let today_surface = surface::today_obsidian_surface();
         let unread_surface = surface::today_unread_surface();
         let column = self.hub.today_unread_column();
+        let reply_rows = if self.hub.today_companion_visible() {
+            self.hub.today_companion_reply_rows()
+        } else {
+            column.rows.clone()
+        };
         let panel_bg = surface_rgba(unread_surface.panel_bg);
         let panel_border = surface_rgba(unread_surface.panel_border);
         let row_bg = surface_rgba(unread_surface.row_bg);
@@ -79,7 +84,7 @@ impl XbabelHubView {
                     .child(column.total_unread.to_string()),
             );
 
-        let rows = if column.rows.is_empty() {
+        let rows = if reply_rows.is_empty() {
             v_flex()
                 .id("today-unread-empty")
                 .items_center()
@@ -116,7 +121,7 @@ impl XbabelHubView {
             let badge_px = px(15.);
             v_flex()
                 .gap_2()
-                .children(column.rows.iter().cloned().enumerate().map(|(idx, row)| {
+                .children(reply_rows.iter().cloned().enumerate().map(|(idx, row)| {
                     let account_id = row.account_id.clone();
                     let conversation_id = row.conversation_id.clone();
                     let badge_accent = surface_rgba(row.provider_micro_icon.accent);

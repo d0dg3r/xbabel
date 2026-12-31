@@ -641,7 +641,9 @@ impl HubController {
 
     /// Companion stays beside a stream opened from **Today**.
     pub fn today_companion_visible(&self) -> bool {
-        self.section == HubSection::Today && self.open_thread.is_some() && self.stream.from_today()
+        self.section == HubSection::Today
+            && self.open_thread.is_some()
+            && self.stream.opened_from_today()
     }
 
     /// Remaining reply-needed rows on the **Today** companion.

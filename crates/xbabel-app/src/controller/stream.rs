@@ -129,7 +129,7 @@ impl Stream {
         self.from_today = from_today;
     }
 
-    pub(crate) fn from_today(&self) -> bool {
+    pub(crate) fn opened_from_today(&self) -> bool {
         self.from_today
     }
 
