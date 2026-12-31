@@ -99,3 +99,27 @@ fn a_cell_that_fits_three_items_with_five_events_shows_two_and_three_more() {
         .count();
     assert_eq!((shown, week.more_per_day[2]), (2, 3));
 }
+
+#[test]
+fn a_bar_over_one_full_day_shows_in_pieces_on_the_days_with_room() {
+    // Two slots. Wednesday 3 March 2027 holds four items, so it has one slot and «+N more».
+    let events = [
+        all_day("early", day(2027, 3, 1), day(2027, 3, 6)),
+        all_day("trip", day(2027, 3, 1), day(2027, 3, 6)),
+        all_day("full-1", day(2027, 3, 3), day(2027, 3, 4)),
+        all_day("full-2", day(2027, 3, 3), day(2027, 3, 4)),
+    ];
+    let month = layout(day(2027, 3, 1), &events, 2);
+    let week = &month.weeks[0];
+    let pieces = |id: &str| -> Vec<(usize, usize, usize)> {
+        week.items
+            .iter()
+            .filter(|item| item.event_id == id)
+            .map(|item| (item.first_column, item.last_column, item.slot_row))
+            .collect()
+    };
+    assert_eq!(pieces("trip"), vec![(0, 1, 1), (3, 4, 1)]);
+    assert_eq!(week.more_per_day, vec![0, 0, 3, 0, 0, 0, 0]);
+    // A bar with room on every day stays one piece.
+    assert_eq!(pieces("early"), vec![(0, 4, 0)]);
+}
