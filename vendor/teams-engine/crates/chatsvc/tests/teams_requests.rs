@@ -14,6 +14,8 @@ use chatsvc::presence::{
     ActivityReporting, ForcedAvailability, ForcedKind, PresenceService, StatusNote,
     WorkLocationKind,
 };
+use chatsvc::sound_settings::{PersonalSoundSettings, SoundSettings};
+use chatsvc::sounds::AlertSound;
 use chatsvc::{
     ActivityFeed, ChatRequests, Conversations, HistoryShare, Result, ScheduledDrafts, ThreadMembers,
 };
@@ -74,6 +76,17 @@ impl Recorder {
         let mut requests = self.requests.lock().unwrap();
         assert_eq!(requests.len(), 1, "{requests:?}");
         requests.pop().unwrap()
+    }
+
+    fn write(&self) -> Request {
+        self.requests
+            .lock()
+            .unwrap()
+            .iter()
+            .rev()
+            .find(|request| request.method.as_str() == "PUT")
+            .cloned()
+            .expect("a write")
     }
 }
 
@@ -226,6 +239,32 @@ async fn group_chats_are_changed_as_teams_does() {
     check("rename a chat", &request);
     let request = sent!(|members| members.create_group(&people, Some("Plan")));
     check("create a group chat", &request);
+}
+
+#[tokio::test]
+async fn a_personal_account_keeps_its_chosen_sound() {
+    let stored = json!({"toastSettings": {"Like": true}}).to_string();
+    let recorder = Recorder::answering(json!({"userPersonalSettings": stored}));
+    let previous = SoundSettings::default();
+    let updated = SoundSettings {
+        notification_sound_type: AlertSound::Tap,
+        ..previous.clone()
+    };
+    let sounds = PersonalSoundSettings::new(&recorder);
+    sounds.write(&previous, &updated).await.unwrap();
+    let request = recorder.write();
+    check("choose a sound on a personal account", &request);
+    let body = request.body.unwrap();
+    let written: Value =
+        serde_json::from_str(body["userPersonalSettings"].as_str().unwrap()).unwrap();
+    assert_eq!(
+        written,
+        json!({"toastSettings": {"Like": true, "alertSoundType": "Tap"}})
+    );
+
+    let recorder = Recorder::answering(body);
+    let sounds = PersonalSoundSettings::new(&recorder);
+    assert_eq!(sounds.read(previous.ringtones).await.unwrap(), updated);
 }
 
 #[tokio::test]
