@@ -26,6 +26,8 @@ const SCENARIO: &str = "powerbar";
 const SUGGESTION_CLIENT_VERSION: &str = "T2.1";
 const QUERY_CLIENT_VERSION: &str = "1";
 const SUGGESTION_FLIGHTS: &str = "IncludeHistoryInBMDynamic,PeopleKeywordAsTextSuggestion,TDPeopleSynthetic,EnableKql,EnableSelfSuggestion";
+/// Without it Substrate ignores the chat or channel of a file search and answers with files from everywhere.
+const FILE_PLACE_FLIGHT: &str = "EnableFileFiltersViaKQL";
 const SUGGESTION_SET_FLIGHTS: &str = "EnableMessageImageSearch,EnableTeamsChannelDomainPowerbar";
 
 /// Without the anchor mailbox headers Substrate answers 200 with empty result sets.
@@ -139,11 +141,16 @@ impl<T: CsaTransport> SubstrateSearch<T> {
             search_session.correlation_id(),
             &new_id(),
         );
-        let request = Request::with_body(
+        let mut request = Request::with_body(
             Method::Post,
             format!("{}/searchservice/api/v2/query", self.base_url),
             body,
         );
+        if query.scope == QueryScope::Files {
+            request
+                .headers
+                .push(("x-client-flights".to_owned(), FILE_PLACE_FLIGHT.to_owned()));
+        }
         let answer = self
             .send(request, search_session, QUERY_CLIENT_VERSION)
             .await?;
