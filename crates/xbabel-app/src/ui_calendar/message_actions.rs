@@ -44,6 +44,13 @@ fn action_link(
         })
 }
 
+/// «Text kopieren»: a message that went away in between leaves the clipboard as it is.
+fn copy_message_text(text: Option<String>, cx: &mut App) {
+    if let Some(text) = text {
+        cx.write_to_clipboard(ClipboardItem::new_string(text));
+    }
+}
+
 /// A bar with one line and one button.
 pub(super) fn stream_bar(id: &'static str, text: String, button: Stateful<Div>) -> Stateful<Div> {
     h_flex()
@@ -91,6 +98,9 @@ impl XbabelHubView {
                 SharedString::from(format!("chat-action-{message_id}-{index}")),
                 action,
                 cx.listener(move |this, _, window, cx| {
+                    if kind == MessageActionKind::Copy {
+                        copy_message_text(this.hub.open_message_copy_text(&message_id), cx);
+                    }
                     match this.hub.run_open_message_action(&message_id, kind) {
                         Ok(Some(text)) => this
                             .chat_draft
@@ -306,6 +316,19 @@ mod tests {
             clicks_on(MessageActionKind::Delete, "Delete", false, 2),
             (2, 0)
         );
+    }
+
+    #[test]
+    fn copy_puts_the_text_of_the_message_on_the_clipboard() {
+        let app = TestAppContext::single();
+        app.update(|cx| super::copy_message_text(Some("yes, at noon".into()), cx));
+        let held = app.read_from_clipboard().and_then(|item| item.text());
+        assert_eq!(held.as_deref(), Some("yes, at noon"));
+
+        // A message that went away in between leaves the clipboard as it is.
+        app.update(|cx| super::copy_message_text(None, cx));
+        let held = app.read_from_clipboard().and_then(|item| item.text());
+        assert_eq!(held.as_deref(), Some("yes, at noon"));
     }
 
     #[test]

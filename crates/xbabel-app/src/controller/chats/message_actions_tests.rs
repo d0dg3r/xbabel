@@ -200,9 +200,10 @@ fn own_messages_offer_edit_and_delete_others_only_reply_and_reactions() {
         MessageActionKind::Reply,
         MessageActionKind::Edit,
         MessageActionKind::Delete,
+        MessageActionKind::Copy,
     ];
     on_own.extend(reactions);
-    let mut on_theirs = vec![MessageActionKind::Reply];
+    let mut on_theirs = vec![MessageActionKind::Reply, MessageActionKind::Copy];
     on_theirs.extend(reactions);
     assert_eq!(kinds(&hub.open_message_actions("1001")), on_own);
     assert_eq!(kinds(&hub.open_message_actions("1000")), on_theirs);
@@ -213,7 +214,15 @@ fn own_messages_offer_edit_and_delete_others_only_reply_and_reactions() {
         .collect();
     assert_eq!(
         labels,
-        ["Antworten", "Bearbeiten", "Löschen", "👍", "❤️", "😂"]
+        [
+            "Antworten",
+            "Bearbeiten",
+            "Löschen",
+            "Text kopieren",
+            "👍",
+            "❤️",
+            "😂"
+        ]
     );
     assert_eq!(hub.older_messages_label(), Some("Ältere Nachrichten laden"));
 }
@@ -247,14 +256,17 @@ fn teams_personal_offers_the_same_actions_as_teams_org() {
 }
 
 #[test]
-fn matrix_talk_and_plugin_messages_offer_nothing() {
+fn matrix_talk_and_plugin_messages_offer_only_the_copy() {
     for provider in [
         ProviderKind::Matrix,
         ProviderKind::NextcloudTalk,
         ProviderKind::ExternalPlugin("notes".into()),
     ] {
         let (hub, _) = hub_on(provider, vec![own("1001", "hello")]);
-        assert!(hub.open_message_actions("1001").is_empty());
+        assert_eq!(
+            kinds(&hub.open_message_actions("1001")),
+            [MessageActionKind::Copy]
+        );
         assert_eq!(hub.older_messages_label(), None);
     }
 }
@@ -401,6 +413,7 @@ fn the_stream_draws_the_actions_and_both_send_paths_use_the_composer_mode() {
         "select_open_message(",
         "open_message_actions(",
         "run_open_message_action(",
+        "open_message_copy_text(",
         "open_composer_bar()",
         "cancel_composer_mode()",
         "open_undo_delete_bar()",
@@ -518,4 +531,52 @@ fn a_refused_edit_says_why_in_english() {
             "Not saved: the message holds content that editing would lose. Please edit it in Teams."
         )
     );
+}
+
+#[test]
+fn copy_takes_the_shown_text_without_the_quote_and_with_its_code_blocks() {
+    let reply = ChatLine {
+        own_text: Some("yes, at noon\nor one".into()),
+        ..theirs("1000", "Bea Example\nlunch?\nyes, at noon\nor one")
+    };
+    let code = ChatLine {
+        parts: vec![xbabel_core::MessagePart::CodeBlock {
+            source: "let a = 1;".into(),
+            language: Some("rust".into()),
+        }],
+        ..own("1001", "like this:")
+    };
+    let (mut hub, log) = hub_on(ProviderKind::TeamsOrg, vec![reply, code]);
+
+    assert_eq!(
+        hub.open_message_copy_text("1000").as_deref(),
+        Some("yes, at noon\nor one")
+    );
+    assert_eq!(
+        hub.open_message_copy_text("1001").as_deref(),
+        Some("like this:\nlet a = 1;")
+    );
+    let composer = hub.run_open_message_action("1000", MessageActionKind::Copy);
+    assert_eq!(composer.expect("copy"), None);
+    assert!(log.borrow().is_empty(), "nothing goes to the service");
+}
+
+#[test]
+fn a_message_without_text_offers_no_copy() {
+    let picture = ChatLine {
+        parts: vec![xbabel_core::MessagePart::Image {
+            url: "https://example.com/a.png".into(),
+            alt: "a".into(),
+        }],
+        ..theirs("1000", " ")
+    };
+    let gone = ChatLine {
+        deleted: true,
+        ..theirs("1001", "gone")
+    };
+    let (hub, _) = hub_on(ProviderKind::TeamsOrg, vec![picture, gone]);
+
+    assert!(!kinds(&hub.open_message_actions("1000")).contains(&MessageActionKind::Copy));
+    assert_eq!(hub.open_message_copy_text("1000"), None);
+    assert_eq!(hub.open_message_copy_text("1001"), None);
 }
