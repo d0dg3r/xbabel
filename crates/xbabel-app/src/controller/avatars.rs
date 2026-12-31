@@ -327,6 +327,7 @@ impl HubController {
                 let selected = Some(p.id.as_str()) == active_id;
                 let image = self.resolve_participant_avatar(&p.id, p.email.as_deref());
                 CockpitParticipantChip {
+                    origin_mark: self.participant_origin_mark(&p.id),
                     id: p.id,
                     display_name: p.display_name,
                     email: p.email,

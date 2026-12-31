@@ -1,5 +1,5 @@
 use super::dock_menus::DockStack;
-use super::tile_marks::{mic_off_icon, reaction_badge, remote_tile_frame};
+use super::tile_marks::{mic_off_icon, origin_badge, reaction_badge, remote_tile_frame};
 use super::*;
 
 /// A dock button the organizer turned off looks unavailable. It still says why on a click.
@@ -494,7 +494,10 @@ impl XbabelHubView {
                                                     .child(Self::shell_text(
                                                         meta,
                                                         tile.display_name.clone(),
-                                                    )),
+                                                    ))
+                                                    .children(tile.origin_mark.map(|mark| {
+                                                        origin_badge(mark, icon_secondary)
+                                                    })),
                                             )
                                             .when_some(frame.reaction, |tile_el, glyph| {
                                                 tile_el.child(reaction_badge(
@@ -579,6 +582,11 @@ impl XbabelHubView {
                                                     meta,
                                                     tile.display_name.clone(),
                                                 ))
+                                                .children(
+                                                    tile.origin_mark.map(|mark| {
+                                                        origin_badge(mark, icon_secondary)
+                                                    }),
+                                                )
                                         })),
                                 )
                                 .child(
@@ -849,7 +857,11 @@ impl XbabelHubView {
                                             .child(Self::shell_text(
                                                 meta,
                                                 tile.display_name.clone(),
-                                            )),
+                                            ))
+                                            .children(
+                                                tile.origin_mark
+                                                    .map(|mark| origin_badge(mark, icon_secondary)),
+                                            ),
                                     )
                                     .when_some(frame.reaction, |tile_el, glyph| {
                                         tile_el.child(reaction_badge(

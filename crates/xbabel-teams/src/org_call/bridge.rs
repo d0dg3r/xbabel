@@ -1,6 +1,7 @@
 //! The loop between the calling engine and the **Hub**: engine updates become `CallEvent`s, and
 //! `CallCommand`s reach the engine. It has one live **Call** and at most one on **Hold** aside.
 
+use super::origins::Origins;
 use super::two_calls::{Merge, OneCall, next_update};
 use super::*;
 
@@ -21,6 +22,8 @@ pub fn spawn_org_call_bridge<E: OrgCallEnginePort>(
         let mut merge = Merge::default();
         let mut wants = Vec::new();
         let own_mri = engine.own_mri().unwrap_or_default();
+        let mut origins = Origins::default();
+        let (answer_tx, mut origin_answers) = mpsc::unbounded_channel();
         loop {
             tokio::select! {
                 Some(engine_ev) = engine_events.recv() => {
@@ -34,6 +37,12 @@ pub fn spawn_org_call_bridge<E: OrgCallEnginePort>(
                     {
                         held_call = None;
                         let _ = event_tx.send(CallEvent::HeldCallEnded);
+                    }
+                }
+                Some(answer) = origin_answers.recv() => {
+                    let known = origins.learn(answer);
+                    if !known.is_empty() {
+                        let _ = event_tx.send(CallEvent::ParticipantOrigins(known));
                     }
                 }
                 step = merge.next_step() => {
@@ -74,6 +83,18 @@ pub fn spawn_org_call_bridge<E: OrgCallEnginePort>(
                         let may = may_run_timer(roster, &own_mri);
                         let _ = event_tx.send(CallEvent::MayRunMeetingTimer(may));
                     }
+                    if let calling::CallUpdate::Roster(roster) = &update {
+                        let (known, look_up) = origins.meet(roster, &own_mri);
+                        if !known.is_empty() {
+                            let _ = event_tx.send(CallEvent::ParticipantOrigins(known));
+                        }
+                        if !look_up.is_empty() {
+                            let (answer_tx, answer) = (answer_tx.clone(), engine.look_up_origins(look_up));
+                            tokio::spawn(async move {
+                                let _ = answer_tx.send(answer.await);
+                            });
+                        }
+                    }
                     if let Some(call) = active_call.as_mut() {
                         let limits = call.note(&update);
                         if let Some(event) = limits {
@@ -89,6 +110,7 @@ pub fn spawn_org_call_bridge<E: OrgCallEnginePort>(
                         if ended {
                             active_call = None;
                             merge = Merge::default();
+                            origins.forget_unanswered();
                         }
                     }
                 }

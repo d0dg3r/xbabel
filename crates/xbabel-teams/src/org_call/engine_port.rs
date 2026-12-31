@@ -5,6 +5,8 @@ use std::pin::Pin;
 
 use calling::running_camera::RunningCamera;
 
+use super::origins::OriginLookup;
+
 /// The thread id of a group chat Teams is making.
 pub type GroupChat = Pin<Box<dyn Future<Output = Option<String>> + Send>>;
 
@@ -37,6 +39,10 @@ pub trait OrgCallEnginePort: Send + Sync + 'static {
     /// A new group chat of these people. `None`: Teams made none.
     fn create_group(&self, _user_ids: Vec<String>) -> GroupChat {
         Box::pin(async { None })
+    }
+    /// Ask the directory where these people come from.
+    fn look_up_origins(&self, _mris: Vec<String>) -> OriginLookup {
+        Box::pin(async { Vec::new() })
     }
     /// Who this **Account** is in a roster.
     fn own_mri(&self) -> Option<String> {
@@ -106,6 +112,11 @@ impl OrgCallEnginePort for calling::CallEngine {
         user_ids.push(self.user_id().to_owned());
         let members = chatsvc::ThreadMembers::new(&self.session());
         Box::pin(async move { members.create_group(&user_ids, None).await.ok() })
+    }
+
+    fn look_up_origins(&self, mris: Vec<String>) -> OriginLookup {
+        let profiles = chatsvc::UserProfiles::new(&self.session());
+        Box::pin(super::origins::look_up_origins(profiles, mris))
     }
 
     fn own_mri(&self) -> Option<String> {

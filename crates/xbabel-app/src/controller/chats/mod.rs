@@ -196,6 +196,8 @@ pub struct CallParticipantRow {
 pub struct CallRemoteTile {
     pub participant_id: String,
     pub display_name: String,
+    /// «Extern», «Gast» or «Nicht verifiziert», drawn apart from the name.
+    pub origin_mark: Option<&'static str>,
     pub image: Option<String>,
     pub video_key: xbabel_core::VideoKey,
     pub has_video: bool,

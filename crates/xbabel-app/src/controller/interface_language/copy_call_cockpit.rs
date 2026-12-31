@@ -2,7 +2,7 @@
 
 use super::*;
 use crate::controller::call_notice::Capture;
-use xbabel_core::TurnedOffForMe;
+use xbabel_core::{ParticipantOrigin, TurnedOffForMe};
 
 impl HubController {
     /// The name of the calendar companion widget, on its pill and in its panel title.
@@ -82,6 +82,20 @@ impl HubController {
         match self.interface_language {
             InterfaceLanguage::German => "Kamera vom Organisator ausgeschaltet",
             InterfaceLanguage::English => "Camera turned off by the organizer",
+        }
+    }
+
+    /// The mark behind the name of a **Participant** from somewhere else.
+    pub(crate) fn call_origin_mark(&self, origin: ParticipantOrigin) -> Option<&'static str> {
+        let german = self.interface_language == InterfaceLanguage::German;
+        match (origin, german) {
+            (ParticipantOrigin::OwnOrganization, _) => None,
+            (ParticipantOrigin::External, true) => Some("Extern"),
+            (ParticipantOrigin::External, false) => Some("External"),
+            (ParticipantOrigin::Guest, true) => Some("Gast"),
+            (ParticipantOrigin::Guest, false) => Some("Guest"),
+            (ParticipantOrigin::Unverified, true) => Some("Nicht verifiziert"),
+            (ParticipantOrigin::Unverified, false) => Some("Unverified"),
         }
     }
 

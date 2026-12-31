@@ -162,6 +162,7 @@ mod engine_port;
 mod fake_transport;
 mod meeting_timer;
 mod organizer_limits;
+mod origins;
 pub(super) mod roster_tiles;
 mod start_error;
 mod tile_wants;
@@ -176,6 +177,7 @@ pub use devices::*;
 pub use engine_port::{GroupChat, OrgCallEnginePort};
 pub use fake_transport::FakeOrgCallTransport;
 pub use meeting_timer::may_run_timer;
+pub use origins::{OriginAnswer, OriginLookup, look_up_origins};
 pub use start_error::org_call_start_error;
 pub use tile_wants::tile_wants;
 
