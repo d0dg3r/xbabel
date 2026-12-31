@@ -47,13 +47,13 @@ pub use domain::{
     IncomingCallOffer, InterfaceLanguage, Invitation, InvitationAttendee, InvitationMethod,
     InvitationScanMark, LatestContent, MailSourceConfig, MailSourceKind, MatrixAccountConfig,
     MeetingLink, MeetingPlatform, MeetingRefusal, MessageLink, MessagePart, MicSettings,
-    NetworkLevel, NoiseSuppression, OwnVideoHealth, Participant, PluginAccountConfig,
-    PresenceStatus, PresentedContent, ProviderKind, ReadReceipt, RsvpStatus, ScheduledMessage,
-    SessionHealth, ShareKind, SharePicker, ShareSource, SipEndpointConfig, SipTransport,
-    SlackAccountConfig, SplitMessage, TalkAccountConfig, Transcript, TranscriptConsent,
-    TranscriptConsentAnswer, TranscriptConsentWay, TranscriptSegment, TranscriptSide, TypingHint,
-    UnifiedEvent, VideoKey, VideoPicture, WidgetPlacement, split_message_code_blocks,
-    split_message_fenced_blocks,
+    NetworkLevel, NoiseSuppression, OwnVideoHealth, Participant, ParticipantTile,
+    PluginAccountConfig, PresenceStatus, PresentedContent, ProviderKind, ReadReceipt, RsvpStatus,
+    ScheduledMessage, SessionHealth, ShareKind, SharePicker, ShareSource, SipEndpointConfig,
+    SipTransport, SlackAccountConfig, SplitMessage, TalkAccountConfig, Transcript,
+    TranscriptConsent, TranscriptConsentAnswer, TranscriptConsentWay, TranscriptSegment,
+    TranscriptSide, TypingHint, UnifiedEvent, VideoKey, VideoPicture, WidgetPlacement,
+    split_message_code_blocks, split_message_fenced_blocks,
 };
 pub use meeting_link::{detect_meeting_platform, host_from_http_url, normalize_join_url};
 pub use news::{NewsFeedConfig, NewsFeedState, NewsItem, normalize_news_feed_url};

@@ -22,6 +22,7 @@ use crate::mic_processing::MicSettings;
 use crate::push::{CallNotification, Caller, PushEvent, decode_push};
 use crate::relay::{DEFAULT_RELAY_HOST, RelayCache};
 use crate::ring::RING_TIMEOUT;
+use crate::running_camera::RunningCamera;
 use crate::signaling::{
     AttachRequest, Attached, LeaveReason, MeetingTarget, Participant, SelfIdentity, Signaling,
     TenantRouting, fetch_self,
@@ -180,6 +181,7 @@ enum RingCommand {
     Accept {
         mode: AcceptMode,
         concurrent: bool,
+        camera: Option<RunningCamera>,
         answer: oneshot::Sender<Option<CallHandle>>,
     },
     Decline,
@@ -676,6 +678,26 @@ impl CallEngine {
         mode: AcceptMode,
         concurrent: bool,
     ) -> Option<CallHandle> {
+        self.accept_ring_with(ring_id, mode, concurrent, None).await
+    }
+
+    /// Answers with video and goes on with a camera that is already open.
+    pub async fn accept_ring_with_camera(
+        &self,
+        ring_id: u64,
+        camera: RunningCamera,
+    ) -> Option<CallHandle> {
+        self.accept_ring_with(ring_id, AcceptMode::Video, false, Some(camera))
+            .await
+    }
+
+    async fn accept_ring_with(
+        &self,
+        ring_id: u64,
+        mode: AcceptMode,
+        concurrent: bool,
+        camera: Option<RunningCamera>,
+    ) -> Option<CallHandle> {
         let commands = self
             .inner
             .rings
@@ -688,6 +710,7 @@ impl CallEngine {
             .send(RingCommand::Accept {
                 mode,
                 concurrent,
+                camera,
                 answer,
             })
             .ok()?;
@@ -1017,8 +1040,11 @@ async fn ring_wait_loop(
                     }
                     break;
                 }
-                Some(RingCommand::Accept { mode: accept, concurrent, answer }) => {
-                    let (handle, control) = call_channel();
+                Some(RingCommand::Accept { mode: accept, concurrent, camera, answer }) => {
+                    let (handle, mut control) = call_channel();
+                    if let Some(camera) = camera {
+                        control.hand_over_camera(camera);
+                    }
                     let incoming = IncomingCall {
                         callback_changes,
                         accept,
@@ -1078,7 +1104,7 @@ async fn ring_wait_loop(
 }
 
 #[cfg(test)]
-mod tests {
+pub(crate) mod tests {
     use super::*;
 
     fn endpoint_at(address: &str) -> TrouterEndpoint {
@@ -1198,6 +1224,10 @@ mod tests {
         }
     }
 
+    pub(crate) async fn test_inner() -> Arc<Inner> {
+        test_engine().await.inner
+    }
+
     async fn test_engine() -> CallEngine {
         test_engine_with_events().await.0
     }
@@ -1239,6 +1269,27 @@ mod tests {
             tasks: Mutex::default(),
         });
         (CallEngine { inner }, event_rx)
+    }
+
+    #[tokio::test]
+    async fn a_ring_answered_with_an_open_camera_gives_that_camera_to_the_call() {
+        let engine = test_engine().await;
+        let (commands, mut rung) = mpsc::unbounded_channel();
+        engine.inner.rings.lock().unwrap().insert(7, commands);
+        let (_, camera) = crate::running_camera::FakeCamera::open(|| {}, |_| {});
+        let answering =
+            tokio::spawn(async move { engine.accept_ring_with_camera(7, camera).await.is_some() });
+        let Some(RingCommand::Accept {
+            mode: AcceptMode::Video,
+            camera: Some(_),
+            answer,
+            ..
+        }) = rung.recv().await
+        else {
+            panic!("no video answer with a camera");
+        };
+        answer.send(Some(call_channel().0)).ok().unwrap();
+        assert!(answering.await.unwrap());
     }
 
     fn dummy_notification() -> CallNotification {

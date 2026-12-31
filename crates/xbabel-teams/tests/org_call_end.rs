@@ -34,7 +34,7 @@ impl OrgCallEnginePort for IdleEngine {
 async fn events_after(command: CallCommand) -> Vec<CallEvent> {
     let (_engine_tx, engine_rx) = mpsc::unbounded_channel();
     let (event_tx, mut event_rx) = mpsc::unbounded_channel();
-    let cmd_tx = spawn_org_call_bridge(IdleEngine, engine_rx, event_tx);
+    let cmd_tx = spawn_org_call_bridge(IdleEngine, engine_rx, event_tx, Default::default());
     cmd_tx.send(command).expect("bridge runs");
     let mut seen = Vec::new();
     while let Ok(Some(event)) =

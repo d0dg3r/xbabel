@@ -186,7 +186,7 @@ Cherry-picked commits carry an `Upstream: <sha>` trailer.
 | `beac7f40` | feat(calls): macOS camera backgrounds use the Vision person mask (#1490) | — | taken | Applied clean. macOS only, not built here. |
 | `56ffbd6c` | fix(calling): prevent null-pointer crash when switching audio track (#1475) | — | adapted | Tests placed by hand; the recording test of another upstream commit is left out. |
 | `1f35e7af` | perf(calls): your camera picture stays when you join instead of restarting | — | adapted | One condition in `call/setup.rs` was placed by hand. |
-| `dcc58814` | perf(calls): your picture is there at once when you join a meeting (#1514) | — | adapted | No **Hub** caller yet: the DeviceCheck preview does not hand its camera over. CameraStart is not in this tree. |
+| `dcc58814` | perf(calls): your picture is there at once when you join a meeting (#1514) | — | adapted | CameraStart is not in this tree. Ours on top (ticket 19), with the camera of the **DeviceCheck** as its **Hub** caller: `accept_ring_with_camera`, and a video answer takes over an open camera, for the camera of the **DeviceCheck**. |
 | `ba5d0a11` | fix(calling): recover DeepFilterNet after transient CPU budget spikes (#1333) | — | taken | Applied without changes. |
 | `f17cf758` | fix(calls): GPU camera background effects recover after timeouts instead of staying on CPU (#1541) | — | adapted | The camera-mask tests of e9a5334f are left out; a test-only mask stands in. |
 | `998511b0` | perf(calling): reuse blur_pool in soften_luma and scratch buffer in screen scaling (#1728) | — | adapted | The capture watch of the upstream share rework is not here; the scratch buffer sits in our own frame callback. |
@@ -263,7 +263,7 @@ Cherry-picked commits carry an `Upstream: <sha>` trailer.
 | `b6a97dad` | fix(calls): say why you were not let into a meeting, show the only other picture whole, readable hand and initials | — | adapted | The engine part applied without changes. The **Hub** says the four reasons in its own words. |
 | `e2ef8a9d` | feat(calling): show live video/screenshare resolution, fps, and bitrate in Call health (#1480) | — | adapted | The **Hub** shows the values of our own video in the **Call** health (ticket 10). |
 | `daaefab4` | perf(calls): video keeps every frame through jitter and redraws the call window less | — | adapted | Engine part only. The redraw change is in the upstream app. |
-| `0810a07a` | perf(calls): ask the mixer for video the size of each tile (#609) | — | adapted | Engine part only. The **Hub** does not say tile sizes yet (ticket 19). |
+| `0810a07a` | perf(calls): ask the mixer for video the size of each tile (#609) | — | adapted | Engine part only. The **Hub** tells the drawn width of each tile (ticket 19); upstream's layout planner is theirs. |
 | `c360d20b` | fix: answers to open review comments on merged pull requests | — | adapted | Only the repeated video request. The rest is in the upstream app. |
 | `237a12d8` | feat(calls): the call report names people whose picture does not arrive | — | taken | Applied without changes. |
 | `f567a97c` | perf(calling): convert and scale incoming YUV video on the GPU (#1832) | — | skipped | It needs a changed copy of GPUI (`gpui-pre`, `gpui-pre-wgpu`), which we do not carry. The CPU conversion stays. |
@@ -304,7 +304,7 @@ Cherry-picked commits carry an `Upstream: <sha>` trailer.
 | `c80e8cfa` | fix(calls): no crash when a sound card has a long name (#2212) | — | taken | Applied without changes. Our CI setup is not touched. |
 | `32e0ce1f` | fix(chat): files from some OneDrive accounts download again on a personal account (#1939) | — | taken | Applied without changes. |
 | `acf7cc32` | perf(calls): camera backgrounds need less processor time (#2244) | — | taken | Applied without changes. The **Hub** offers no camera background yet. |
-| `fe7185f1` | fix(chat): a message you forwarded with a comment can be edited | — | adapted | Without the field `isSharedInMain`, which belongs to `515d58a6`. The **Hub** still refuses to edit a forward: its own check (`holds_unwritable`) falls with ticket 19. |
+| `fe7185f1` | fix(chat): a message you forwarded with a comment can be edited | — | adapted | Without the field `isSharedInMain`, which belongs to `515d58a6`. The **Hub** edits the comment above a forward since ticket 19. |
 | `b4a0bfa0` | fix(calls): a PowerPoint Live deck somebody presents shows in the meeting (#2210) | — | adapted | Without the part of the recorded-call test `teams_calls`, which is not vendored. The replacement link of our start stays where it was. The **Hub** does not show the deck, but asks before a share ends it (ticket 10). |
 | `72eec39b` | feat(chat): record and send voice messages | — | adapted | Without the upstream shell. Ours: `VoiceRecording::from_source` and `level`, so the **Hub** brings the microphone of its **Settings** and paints the level. The upload of a personal **Account** was already here. |
 | `34ff028f` | feat(chat): play voice messages | — | adapted | The player is **Hub** code (`computer_voice/playback.rs`): it plays through `pw-cat` on the speaker of the **Settings** and stops with the **Conversation**. |

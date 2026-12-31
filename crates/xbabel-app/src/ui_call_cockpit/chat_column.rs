@@ -68,10 +68,12 @@ pub(super) fn cockpit_chat_column(
 }
 
 /// What the **Call** cockpit view keeps between frames: whether the camera strip is collapsed,
+/// how large the tiles were painted,
 /// and the **In-Call-Chat** scroll with the line count it showed last.
 #[derive(Default)]
 pub(crate) struct CockpitUiState {
     pub(crate) camera_strip_collapsed: bool,
+    pub(super) drawn_tiles: super::drawn_tiles::DrawnTiles,
     chat_scroll: ScrollHandle,
     chat_shown_lines: usize,
 }

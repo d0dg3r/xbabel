@@ -1,7 +1,5 @@
 //! Org Call from Conversation via the library CallProvider (fake calling transport in tests).
 use std::cell::RefCell;
-use std::future::Future;
-use std::pin::Pin;
 use std::rc::Rc;
 use tokio::sync::mpsc;
 use xbabel_core::{
@@ -9,8 +7,8 @@ use xbabel_core::{
     CallHealthLimitation, CallHoldState, CallMediaSurface, CallProgress, CallProvider,
     CallRenegotiationKind, CallScreenShare, CallStartMedia, CallState, CallTarget, CallTile,
     CameraDevice, DeviceChoice, DeviceLists, IncomingCallOffer, MicSettings, NetworkLevel,
-    NoiseSuppression, Participant, ProviderError, ShareKind, SharePicker, ShareSource, VideoKey,
-    VideoPicture,
+    NoiseSuppression, Participant, ParticipantTile, ProviderError, ShareKind, SharePicker,
+    ShareSource, VideoKey, VideoPicture,
 };
 
 /// Thin calling seam so Hub tests never open a browser or real media.
@@ -32,6 +30,9 @@ pub trait OrgCallTransport {
     }
     fn set_speaker_volume(&mut self, _percent: u8) -> Result<(), ProviderError> {
         Err(ProviderError::unsupported("set_speaker_volume"))
+    }
+    fn set_tile_widths(&mut self, _tiles: &[ParticipantTile]) -> Result<(), ProviderError> {
+        Err(ProviderError::unsupported("set_tile_widths"))
     }
     fn refresh_devices(&mut self) -> Result<DeviceLists, ProviderError> {
         Err(ProviderError::unsupported("refresh_devices"))
@@ -135,18 +136,24 @@ pub fn to_accept_mode(media: CallStartMedia) -> calling::AcceptMode {
 pub(super) mod call_end;
 mod calling_command;
 mod calling_spec;
+mod camera_handover;
 mod devices;
 mod engine_event;
+mod engine_port;
 mod fake_transport;
 pub(super) mod roster_tiles;
 mod start_error;
+mod tile_wants;
 
 pub use call_end::map_end_kind;
 pub use calling_command::to_calling_command;
 pub use calling_spec::to_calling_spec;
+pub use camera_handover::{CameraHandover, CheckCamera};
 pub use devices::*;
+pub use engine_port::OrgCallEnginePort;
 pub use fake_transport::FakeOrgCallTransport;
 pub use start_error::org_call_start_error;
+pub use tile_wants::tile_wants;
 
 /// Map `calling::CallState` into framework-free `CallState`.
 pub fn map_call_state(state: calling::CallState) -> Option<CallState> {
@@ -268,105 +275,20 @@ pub fn to_calling_share_source(source: &ShareSource) -> calling::ShareSource {
     }
 }
 
-/// Thin async port over `calling::CallEngine` so live and headless tests share one bridge loop.
-pub trait OrgCallEnginePort: Send + Sync + 'static {
-    fn start_call(&self, spec: calling::CallSpec, start_camera: bool) -> calling::CallHandle;
-    fn accept_ring(
-        &self,
-        ring_id: u64,
-        mode: calling::AcceptMode,
-    ) -> Pin<Box<dyn Future<Output = Option<calling::CallHandle>> + Send + '_>>;
-    fn decline_ring(&self, ring_id: u64);
-    fn stop(&self) -> Pin<Box<dyn Future<Output = ()> + Send + '_>>;
-    fn list_cameras(
-        &self,
-    ) -> Pin<Box<dyn Future<Output = Vec<calling::CameraDevice>> + Send + '_>> {
-        Box::pin(async { Vec::new() })
-    }
-    fn set_default_camera(&self, _camera: calling::DeviceChoice) {}
-    fn set_default_mic(&self, _mic: calling::MicSettings) {}
-    fn list_audio_devices(
-        &self,
-    ) -> Pin<Box<dyn Future<Output = calling::DeviceLists> + Send + '_>> {
-        Box::pin(async { calling::DeviceLists::default() })
-    }
-    fn share_picker(&self) -> calling::SharePicker {
-        calling::screen::current_share_picker()
-    }
-    fn list_share_sources(&self) -> Vec<calling::ShareSource> {
-        calling::screen::list_share_sources()
-    }
-}
-
-impl OrgCallEnginePort for calling::CallEngine {
-    fn start_call(&self, spec: calling::CallSpec, start_camera: bool) -> calling::CallHandle {
-        if start_camera {
-            self.start_video_call(spec)
-        } else {
-            self.start_call(spec)
-        }
-    }
-
-    fn accept_ring(
-        &self,
-        ring_id: u64,
-        mode: calling::AcceptMode,
-    ) -> Pin<Box<dyn Future<Output = Option<calling::CallHandle>> + Send + '_>> {
-        Box::pin(async move { calling::CallEngine::accept_ring(self, ring_id, mode, false).await })
-    }
-
-    fn decline_ring(&self, ring_id: u64) {
-        calling::CallEngine::decline_ring(self, ring_id);
-    }
-
-    fn stop(&self) -> Pin<Box<dyn Future<Output = ()> + Send + '_>> {
-        Box::pin(async move {
-            calling::CallEngine::stop(self).await;
-        })
-    }
-
-    fn list_cameras(
-        &self,
-    ) -> Pin<Box<dyn Future<Output = Vec<calling::CameraDevice>> + Send + '_>> {
-        Box::pin(async move {
-            tokio::task::spawn_blocking(calling::camera::list_cameras)
-                .await
-                .unwrap_or_default()
-        })
-    }
-
-    fn set_default_camera(&self, camera: calling::DeviceChoice) {
-        calling::CallEngine::set_default_camera(self, camera);
-    }
-
-    fn set_default_mic(&self, mic: calling::MicSettings) {
-        calling::CallEngine::set_default_mic(self, mic);
-    }
-
-    fn list_audio_devices(
-        &self,
-    ) -> Pin<Box<dyn Future<Output = calling::DeviceLists> + Send + '_>> {
-        Box::pin(async move {
-            tokio::task::spawn_blocking(|| {
-                let factory = calling::devices::shared_factory();
-                calling::devices::list_devices(&factory)
-            })
-            .await
-            .unwrap_or_default()
-        })
-    }
-}
-
 /// Spawn the async bridge pumping `EngineEvent` + active `CallUpdate` into `CallEvent`s
 /// and dispatching incoming `CallCommand`s to `engine`.
+///
+/// A **Call** with video goes on with the camera waiting in `handover`, if there is one.
 pub fn spawn_org_call_bridge<E: OrgCallEnginePort>(
     engine: E,
     mut engine_events: mpsc::UnboundedReceiver<calling::EngineEvent>,
     event_tx: mpsc::UnboundedSender<CallEvent>,
+    handover: CameraHandover,
 ) -> mpsc::UnboundedSender<CallCommand> {
     let (cmd_tx, mut cmd_rx) = mpsc::unbounded_channel::<CallCommand>();
     tokio::spawn(async move {
         let mut active_call: Option<calling::CallHandle> = None;
+        let mut wants = Vec::new();
         loop {
             tokio::select! {
                 Some(engine_ev) = engine_events.recv() => {
@@ -409,6 +331,7 @@ pub fn spawn_org_call_bridge<E: OrgCallEnginePort>(
                     };
                     match cmd {
                         CallCommand::Dial { target, media } => {
+                            let camera = handover.take_for(media, &engine);
                             if active_call.is_some() {
                                 let _ = event_tx.send(CallEvent::Failed(
                                     xbabel_core::call_messages::ALREADY_ACTIVE.into(),
@@ -417,8 +340,12 @@ pub fn spawn_org_call_bridge<E: OrgCallEnginePort>(
                             }
                             match to_calling_spec(&target) {
                                 Ok(spec) => {
-                                    let start_camera = matches!(media, CallStartMedia::Video);
-                                    active_call = Some(engine.start_call(spec, start_camera));
+                                    active_call = Some(match camera {
+                                        Some(camera) => engine.start_call_with_camera(spec, camera),
+                                        None => {
+                                            engine.start_call(spec, media == CallStartMedia::Video)
+                                        }
+                                    });
                                 }
                                 Err(err) => {
                                     let _ = event_tx.send(CallEvent::Failed(err.message));
@@ -426,10 +353,15 @@ pub fn spawn_org_call_bridge<E: OrgCallEnginePort>(
                             }
                         }
                         CallCommand::Answer { ring_id, media } => {
+                            let camera = handover.take_for(media, &engine);
                             if let Some(existing) = active_call.take() {
                                 let _ = existing.commands.send(calling::CallCommand::Hangup);
                             }
-                            match engine.accept_ring(ring_id, to_accept_mode(media)).await {
+                            let answered = match camera {
+                                Some(camera) => engine.accept_ring_with_camera(ring_id, camera),
+                                None => engine.accept_ring(ring_id, to_accept_mode(media)),
+                            };
+                            match answered.await {
                                 Some(handle) => active_call = Some(handle),
                                 None => {
                                     let _ = event_tx.send(CallEvent::Failed(
@@ -440,6 +372,14 @@ pub fn spawn_org_call_bridge<E: OrgCallEnginePort>(
                         }
                         CallCommand::Decline { ring_id } => {
                             engine.decline_ring(ring_id);
+                        }
+                        CallCommand::SetTileWidths(tiles) => {
+                            if let Some(handle) = active_call.as_ref() {
+                                wants = tile_wants(&tiles, &wants);
+                                let _ = handle
+                                    .commands
+                                    .send(calling::CallCommand::SetVideoWants(wants.clone()));
+                            }
                         }
                         CallCommand::ListCameras => {
                             let cameras = engine
@@ -525,7 +465,12 @@ pub async fn start_live_org_call_bridge(
         calling::CallEngine::start(session, poll_session, calling::EngineConfig::default())
             .await
             .map_err(org_call_start_error)?;
-    Ok(spawn_org_call_bridge(engine, engine_events, event_tx))
+    Ok(spawn_org_call_bridge(
+        engine,
+        engine_events,
+        event_tx,
+        CameraHandover::of_this_computer(),
+    ))
 }
 
 /// Live `CallProvider` forwarding `CallCommand`s to the Tokio `CallEngine` bridge and draining `CallEvent`s.
@@ -792,6 +737,7 @@ impl CallProvider for TeamsOrgLiveCallProvider {
             | CallCommand::SelectInput(_)
             | CallCommand::SelectOutput(_)
             | CallCommand::SetSpeakerVolume(_)
+            | CallCommand::SetTileWidths(_)
             | CallCommand::RefreshDevices
             | CallCommand::ListCameras
             | CallCommand::SelectCamera(_)
@@ -1069,6 +1015,7 @@ impl<T: OrgCallTransport> CallProvider for TeamsOrgLibraryCall<T> {
                 Ok(())
             }
             CallCommand::SetSpeakerVolume(percent) => self.transport.set_speaker_volume(percent),
+            CallCommand::SetTileWidths(tiles) => self.transport.set_tile_widths(&tiles),
             CallCommand::RefreshDevices => {
                 let mut devices = self.transport.refresh_devices()?;
                 if devices.inputs.is_empty() && devices.outputs.is_empty() {

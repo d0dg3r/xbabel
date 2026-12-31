@@ -699,6 +699,8 @@ pub enum CallCommand {
     SelectOutput(DeviceChoice),
     /// How loud the others are, in percent; 0 mutes the speaker. Every **Call** starts at 100.
     SetSpeakerVolume(u8),
+    /// How wide everybody in the **Call** is drawn, so each picture comes in that size.
+    SetTileWidths(Vec<ParticipantTile>),
     RefreshDevices,
     SetCamera(bool),
     ListCameras,
@@ -859,6 +861,14 @@ pub enum CallReaction {
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct CallTile {
     pub participant: Participant,
+}
+
+/// How wide the picture of one **Participant** is drawn.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct ParticipantTile {
+    pub participant_id: String,
+    /// In device pixels.
+    pub width: u32,
 }
 
 /// A whiteboard or file somebody presents in the live **Call**. It is no video stream.

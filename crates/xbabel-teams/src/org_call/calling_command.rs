@@ -52,6 +52,8 @@ pub fn to_calling_command(command: &CallCommand) -> Option<calling::CallCommand>
         CallCommand::Dial { .. }
         | CallCommand::Answer { .. }
         | CallCommand::Decline { .. }
+        // The bridge maps it: it depends on the widths sent before.
+        | CallCommand::SetTileWidths(_)
         | CallCommand::ListCameras
         | CallCommand::RefreshShareSources => None,
     }

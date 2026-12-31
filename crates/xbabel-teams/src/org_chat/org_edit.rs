@@ -22,9 +22,9 @@ pub(super) fn words_beside_a_quote(
     (own != body).then_some(own)
 }
 
-/// Where the user's own part of `content` stands. A reply quote before it, and a reference to
-/// the quoted message or to a card before or after it, are not the user's words and are kept
-/// as they are.
+/// Where the user's own part of `content` stands. A reply quote before it, the forwarded
+/// messages below it, and a reference to the quoted message or to a card before or after it, are
+/// not the user's words and are kept as they are.
 fn own_range(message: &Value) -> Range<usize> {
     let content = message["content"].as_str().unwrap_or("");
     let message_type = message["messagetype"].as_str().unwrap_or("");
@@ -33,9 +33,10 @@ fn own_range(message: &Value) -> Range<usize> {
     // In plain text a quote would be typed words; only the reference is a mark of Teams.
     let quote = |html: &str| {
         (message_type != PLAIN_TEXT)
-            .then(|| reply_quote(html))
+            .then(|| typed_quote(html, REPLY_TYPE))
             .flatten()
     };
+    let forwards = message_type != PLAIN_TEXT && is_forward(message);
     let mut start = 0;
     loop {
         let rest = &content[start..];
@@ -48,24 +49,45 @@ fn own_range(message: &Value) -> Range<usize> {
     let mut end = content.len();
     loop {
         let head = content[start..end].trim_end();
-        let Some(at) = head.rfind("<attachment ") else {
+        let marked = head
+            .rfind("<attachment ")
+            .filter(|at| reference(&head[*at..]) == Some(head.len() - at));
+        let forwarded = || forwards.then(|| last_forward(head)).flatten();
+        let Some(at) = marked.or_else(forwarded) else {
             break;
         };
-        if reference(&head[at..]) != Some(head.len() - at) {
-            break;
-        }
         end = start + at;
     }
     start..end
 }
 
-/// The length of the reply quote `html` starts with.
-fn reply_quote(html: &str) -> Option<usize> {
+const REPLY_TYPE: &str = "http://schema.skype.com/Reply";
+const FORWARD_TYPE: &str = "http://schema.skype.com/Forward";
+
+/// Whether the service holds where the forwarded messages in `message` come from. Only then
+/// does the engine send them again with an edit.
+fn is_forward(message: &Value) -> bool {
+    message["properties"].as_object().is_some_and(|properties| {
+        let names = properties.iter().filter(|(_, value)| !value.is_null());
+        names
+            .map(|(name, _)| name)
+            .any(|name| name.starts_with("originalMessageContext"))
+    })
+}
+
+/// Where the forwarded message at the very end of `html` starts.
+fn last_forward(html: &str) -> Option<usize> {
+    html.match_indices("<blockquote")
+        .map(|(at, _)| at)
+        .find(|at| typed_quote(&html[*at..], FORWARD_TYPE) == Some(html.len() - at))
+}
+
+/// The length of the quote of the type `kind` that `html` starts with.
+fn typed_quote(html: &str, kind: &str) -> Option<usize> {
     let opening = tags(html).next()?;
-    let kind = html_attr(opening.inner, "itemtype")?;
     if opening.at != 0
         || tag_name(opening.inner) != "blockquote"
-        || kind != "http://schema.skype.com/Reply"
+        || html_attr(opening.inner, "itemtype").as_deref() != Some(kind)
     {
         return None;
     }

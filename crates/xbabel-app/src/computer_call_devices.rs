@@ -2,6 +2,7 @@
 //! Headless tests pass a stand-in into [`install_at_hub_start`] and do not run `pw-dump`,
 //! `pw-loopback`, or a camera pipeline. A **Call** sound streams through `pw-cat`.
 
+use std::collections::HashMap;
 use std::ffi::OsString;
 use std::io::Write;
 use std::process::{Child, Command, Stdio};
@@ -12,6 +13,7 @@ use crate::controller::{
     HubCallDeviceRole, HubController,
 };
 use xbabel_core::{AudioDevice, CameraDevice, DeviceChoice};
+use xbabel_teams::org_call::{CameraHandover, CheckCamera};
 
 /// Installs the computer list the Hub reads. The source is queried when Geräte opens.
 pub fn install_at_hub_start(hub: &mut HubController, source: Box<dyn ComputerCallDeviceSource>) {
@@ -37,11 +39,15 @@ struct PlayingSound {
 }
 
 /// PipeWire on Linux. `list` runs `pw-dump`. A **DeviceCheck** plays the microphone
-/// through the speaker with `pw-loopback` and holds the camera open. The page picture
+/// through the speaker with `pw-loopback` and holds the camera open with the Teams Engine, so a
+/// **Call** can go on with it. The page picture
 /// stays the Hub mirror model; this source does not draw frames.
 pub struct PipeWireComputerCallDevices {
     audio: Option<Child>,
-    camera: Option<Child>,
+    camera: Option<CheckCamera>,
+    handover: CameraHandover,
+    /// Engine keys of the listed cameras by their PipeWire name.
+    call_cameras: HashMap<String, String>,
     microphone: Option<DeviceChoice>,
     speaker: Option<DeviceChoice>,
     sound_player: SoundPlayer,
@@ -53,6 +59,8 @@ impl PipeWireComputerCallDevices {
         Self {
             audio: None,
             camera: None,
+            handover: CameraHandover::of_this_computer(),
+            call_cameras: HashMap::new(),
             microphone: None,
             speaker: None,
             sound_player: SoundPlayer {
@@ -107,25 +115,15 @@ impl PipeWireComputerCallDevices {
     }
 
     fn start_camera(&mut self, choice: DeviceChoice) {
-        Self::stop_child(&mut self.camera);
-        let mut command = Command::new("gst-launch-1.0");
-        command.args(["-q", "pipewiresrc", "client-name=xbabel-device-check"]);
-        if let DeviceChoice::Device(key) = choice {
-            command.arg(format!("target-object={key}"));
-        }
-        command.args(["!", "video/x-raw", "!", "fakesink", "sync=false"]);
-        command
-            .stdin(Stdio::null())
-            .stdout(Stdio::null())
-            .stderr(Stdio::null());
-        self.camera = command.spawn().ok();
+        // The old camera closes before the new one opens: it may be the same device.
+        self.camera = None;
+        self.camera = CheckCamera::open(&self.call_camera(choice));
     }
 }
 
 impl Drop for PipeWireComputerCallDevices {
     fn drop(&mut self) {
         Self::stop_child(&mut self.audio);
-        Self::stop_child(&mut self.camera);
         Self::stop_sound(&mut self.sound);
     }
 }
@@ -138,6 +136,7 @@ impl ComputerCallDeviceSource for PipeWireComputerCallDevices {
         if !output.status.success() {
             return ComputerCallDeviceList::default();
         }
+        self.call_cameras = call_camera_keys(&output.stdout);
         parse_pipewire_dump(&output.stdout).unwrap_or_default()
     }
 
@@ -156,10 +155,31 @@ impl ComputerCallDeviceSource for PipeWireComputerCallDevices {
     }
 
     fn release_check(&mut self) {
+        self.keep_check_camera();
+        self.camera = None;
+        self.handover.withdraw();
+    }
+
+    fn keep_check_camera(&mut self) {
         Self::stop_child(&mut self.audio);
-        Self::stop_child(&mut self.camera);
         self.microphone = None;
         self.speaker = None;
+    }
+
+    fn hand_over_check_camera(&mut self) {
+        self.keep_check_camera();
+        if let Some(camera) = self.camera.take() {
+            self.handover.offer(camera);
+        }
+    }
+
+    fn call_camera(&self, choice: DeviceChoice) -> DeviceChoice {
+        match choice {
+            DeviceChoice::Device(name) => {
+                DeviceChoice::Device(self.call_cameras.get(&name).cloned().unwrap_or(name))
+            }
+            default => default,
+        }
     }
 
     /// Streams the **Hub**-rendered PCM to `pw-cat` on the given speaker key, or the default.
@@ -200,6 +220,30 @@ impl ComputerCallDeviceSource for PipeWireComputerCallDevices {
     fn stop_call_sound(&mut self) {
         Self::stop_sound(&mut self.sound);
     }
+}
+
+/// The key the engine lists each camera under: the number of its `/dev/video` node, and the
+/// PipeWire name for a camera without one.
+fn call_camera_keys(dump: &[u8]) -> HashMap<String, String> {
+    let nodes = serde_json::from_slice::<Vec<serde_json::Value>>(dump).unwrap_or_default();
+    let props = nodes.iter().filter_map(|node| {
+        let props = node.get("info")?.get("props")?.as_object()?;
+        is_camera(text(props, "media.class")).then_some(props)
+    });
+    let mut keys = HashMap::new();
+    for props in props {
+        let path = match text(props, "api.v4l2.path") {
+            "" => text(props, "object.path").trim_start_matches("v4l2:"),
+            path => path,
+        };
+        let name = text(props, "node.name");
+        let key = match path.strip_prefix("/dev/video") {
+            Some(number) => number.to_owned(),
+            None => format!("pipewire:{name}"),
+        };
+        keys.entry(name.to_owned()).or_insert(key);
+    }
+    keys
 }
 
 fn parse_pipewire_dump(bytes: &[u8]) -> Option<ComputerCallDeviceList> {
@@ -363,5 +407,29 @@ mod tests {
         let stopped_at = wait_for_pcm(&pcm, 0);
         std::thread::sleep(Duration::from_millis(200));
         assert_eq!(wait_for_pcm(&pcm, 0), stopped_at);
+    }
+
+    #[test]
+    fn a_listed_camera_has_the_key_the_engine_knows_it_by() {
+        let dump = serde_json::json!([
+            {"type": "PipeWire:Interface:Node", "info": {"props": {
+                "media.class": "Video/Source", "node.name": "v4l2_input.front",
+                "api.v4l2.path": "/dev/video2"}}},
+            {"type": "PipeWire:Interface:Node", "info": {"props": {
+                "media.class": "Video/Source", "node.name": "v4l2_input.old",
+                "object.path": "v4l2:/dev/video4"}}},
+            {"type": "PipeWire:Interface:Node", "info": {"props": {
+                "media.class": "Video/Source", "node.name": "libcamera_input.back"}}},
+            {"type": "PipeWire:Interface:Node", "info": {"props": {
+                "media.class": "Audio/Source", "node.name": "mic"}}},
+        ]);
+        let keys = call_camera_keys(dump.to_string().as_bytes());
+        assert_eq!(keys.len(), 3);
+        assert_eq!(keys["v4l2_input.front"], "2");
+        assert_eq!(keys["v4l2_input.old"], "4");
+        assert_eq!(
+            keys["libcamera_input.back"],
+            "pipewire:libcamera_input.back"
+        );
     }
 }

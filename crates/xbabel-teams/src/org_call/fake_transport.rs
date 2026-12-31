@@ -223,6 +223,17 @@ impl OrgCallTransport for FakeOrgCallTransport {
         Ok(())
     }
 
+    fn set_tile_widths(&mut self, tiles: &[ParticipantTile]) -> Result<(), ProviderError> {
+        let tiles: Vec<String> = tiles
+            .iter()
+            .map(|tile| format!("{}={}", tile.participant_id, tile.width))
+            .collect();
+        self.log
+            .borrow_mut()
+            .push(format!("tile-widths:{}", tiles.join(",")));
+        Ok(())
+    }
+
     fn hold(&mut self, on: bool) -> Result<(), ProviderError> {
         if let Some(message) = &self.fail_with {
             return Err(ProviderError::new(message.clone()));

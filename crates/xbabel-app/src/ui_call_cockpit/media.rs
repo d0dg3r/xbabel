@@ -12,6 +12,8 @@ impl XbabelHubView {
     ) -> impl IntoElement {
         let now = std::time::Instant::now();
         let stage_vm = self.hub.call_stage_view_model();
+        let drawn_tiles = &self.cockpit_ui.drawn_tiles;
+        drawn_tiles.start_frame();
         let mute_id = account_id.clone();
         let toggle_cam_id = account_id.clone();
         let picker_id = account_id.clone();
@@ -421,6 +423,7 @@ impl XbabelHubView {
                                             } else {
                                                 border_subtle
                                             })
+                                            .child(drawn_tiles.measure(&tile.participant_id))
                                             .child(if let Some(image) = tile_image {
                                                 img(ImageSource::Render(image))
                                                     .size_full()
@@ -777,6 +780,7 @@ impl XbabelHubView {
                                     } else {
                                         border_subtle
                                     })
+                                    .child(drawn_tiles.measure(&tile.participant_id))
                                     .child(if let Some(image) = tile_image {
                                         img(ImageSource::Render(image))
                                             .size_full()

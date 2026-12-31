@@ -417,6 +417,8 @@ pub struct HubController {
     call_cameras_refreshed: bool,
     /// **DeviceCheck** is playing the saved devices. It does not occupy the **Call**.
     device_check_running: bool,
+    /// The check ended because a **Call** rings; its camera waits for the answer.
+    device_check_camera_kept: bool,
     /// A running **Call** refused the **DeviceCheck**. The check stays idle.
     device_check_blocked_by_call: bool,
     /// The **DeviceCheck** opened a camera. A computer with no camera leaves this closed.
@@ -575,8 +577,10 @@ mod call_notice;
 mod call_reactions;
 mod call_recording_consent;
 mod call_report;
+mod call_saved_devices;
 mod call_share_question;
 mod call_sounds;
+mod call_tile_widths;
 mod call_transcript;
 mod call_volume;
 mod catalog;
@@ -883,6 +887,7 @@ impl HubController {
             call_audio_refreshed: false,
             call_cameras_refreshed: false,
             device_check_running: false,
+            device_check_camera_kept: false,
             device_check_blocked_by_call: false,
             device_check_camera_open: false,
             device_check_audio_open: false,
