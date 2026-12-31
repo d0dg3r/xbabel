@@ -28,7 +28,9 @@ const CALENDAR_HOME: Tr = tr("Kalender privat", "Personal calendar");
 const WASTE: Tr = tr("Abfallkalender", "Waste collection");
 const OFFICE_PHONE: Tr = tr("Bürotelefon", "Office phone");
 /// Login-Name des fiktiven Nutzers bei CalDAV / CardDAV.
-const USER: Tr = tr("mila.muster", "mila.sample");
+pub(crate) const USER: Tr = tr("mila.muster", "mila.sample");
+/// Dateiname des ICS-Feeds auf dem Fake-Server.
+pub(crate) const WASTE_FEED: Tr = tr("abfall", "waste");
 
 pub(crate) fn write_config(path: &Path, language: SeedLanguage) -> Result<(), String> {
     let mut config = HubConfig {
@@ -203,7 +205,7 @@ fn calendar_sources(language: SeedLanguage) -> Vec<CalendarSourceConfig> {
             ContextKind::Personal,
             WASTE,
             "#D4A84B",
-            format!("{DAV}/ics/{}.ics", tr("abfall", "waste").get(language)),
+            format!("{DAV}/ics/{}.ics", WASTE_FEED.get(language)),
         ),
     ]
 }

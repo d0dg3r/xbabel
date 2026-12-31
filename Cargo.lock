@@ -12940,6 +12940,7 @@ version = "0.1.0"
 dependencies = [
  "chrono",
  "tempfile",
+ "xbabel-calendar",
  "xbabel-core",
  "xbabel-store",
 ]

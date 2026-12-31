@@ -15,9 +15,9 @@ Teams runs through your own signed-in session and can break when Microsoft chang
 
 ## See the day
 
-Today shows the day's agenda, the next meeting with a join button, unread chats, and proposed drafts.
+Today shows the next meeting with a join button, the day's agenda, the chats that wait for you, and what Babelfish proposes. xbabel always opens here.
 
-![Today in xbabel: the next meeting «Retro» with a Join now button, the day's agenda with two events, five unread Conversations from Teams and Matrix, three Babelfish DraftProposals and the Quick Links card](docs/screenshots/today.png)
+![Today in xbabel: the next meeting «Retro» with a Join now button, the day's agenda with four events, two unread Conversations from Teams and Matrix, one proposed event and the Quick Links card](docs/screenshots/today.png)
 
 The week calendar puts every calendar source on one Monday-to-Sunday grid.
 
@@ -37,7 +37,7 @@ Drafts only ever propose. You accept or discard; nothing is sent on its own.
 
 A running call keeps microphone, camera, screen share, and hang up in one dock, with chat, mail, and calendar beside it.
 
-![The Call Cockpit during a connected Teams Org Call with Anna Example: her monogram Avatar, the control dock with microphone, camera, screen share and hang up, the in-call chat below, and docked Mails and Calendar panels with free slots on the right](docs/screenshots/call-cockpit.png)
+![The Call Cockpit during a connected Teams Org Call with Anna Example: her monogram Avatar, the control dock with microphone, camera, screen share, hold and hang up, the in-call chat below, and docked Mails and Calendar panels with free slots on the right](docs/screenshots/call-cockpit.png)
 
 Ctrl+K searches the local cache, also offline.
 
@@ -59,7 +59,7 @@ The full list, with a link to every spec, is [docs/FEATURES.md](docs/FEATURES.md
 
 ### Works
 
-- **Today** — the day's agenda, the next meeting with a join button, unread **Conversation**s, **DraftProposal**s, Quick Links and RSS/Atom **NewsFeed**s.
+- **Today** — the day's agenda, the next meeting with a join button, unread **Conversation**s, mentions and replies to you, **DraftProposal**s, Quick Links and RSS/Atom **NewsFeed**s.
 - **Calendar** — Outlook (Microsoft Graph), Google Calendar, CalDAV (Nextcloud, Radicale, iCloud) and read-only ICS, merged into **UnifiedEvent**s. Day, week, month and agenda views: a scrollable 24-hour time grid for day and week with an all-day row, and a month grid of equal week rows with multi-day bars, week numbers and «+N more». Conflicts, RSVP, and creating and editing events on writable **CalendarSource**s.
 - **Smart-Join and MeetingStage** — recognizes Google Meet, Zoom, Jitsi, Nextcloud Talk, BigBlueButton and Teams links. The meeting opens in an isolated Chromium window, the **MeetingStage**; reminders respect your **QuietHours**. Jitsi meetings join natively as a guest **Call** and fall back to the **MeetingStage** for a lobby, E2EE or a refusal.
 - **Chats, Groups and Channels** — one list per kind across all chat **Provider**s, keyboard triage, an explicit «Reply as» bar and **CodeBlock**s. Matrix, Slack and Nextcloud Talk list **Conversation**s, mark them read and send plain text. On Slack you can also react to a message and edit or delete your own. Out-of-process chat plugins talk to the **Hub** over JSON-RPC.

@@ -1,7 +1,7 @@
 //! Seeder für das Screenshot-Profil von xbabel.
 //!
 //! Schreibt ein komplett fiktives Profil (Konfiguration, SQLite, Avatar-Cache, Keyring-Einträge,
-//! vCards für den lokalen Fake-CardDAV) über die echte Store-API von `xbabel-store`.
+//! vCards und Termine für den lokalen Fake-DAV) über die echte Store-API von `xbabel-store`.
 //! Das Programm (`main.rs`) läuft nur über `reseed.sh` im Jail; die Tests seeden in ein
 //! temporäres Profil mit einem In-Memory-Keyring.
 
@@ -68,7 +68,7 @@ pub fn seed_in(
         SqliteHubStore::open(&profile.sqlite_db).map_err(|e| format!("open sqlite: {e}"))?;
     persons::save_local_person(&mut store, language)?;
     persons::cache_avatars(&profile.avatar_dir, assets, language)?;
-    events::seed_events(&mut store, language)?;
+    events::seed_events(&mut store, &profile.root.join("dav"), language)?;
     chats::seed_conversations(&mut store, language)?;
     chats::seed_channels(&mut store, language)?;
     drafts::seed_drafts(&mut store, language)?;

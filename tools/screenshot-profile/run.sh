@@ -18,7 +18,7 @@ esac
 CFG="${HERE}/profile/config/xbabel/config.toml"
 sed -i '/^interface_language = /d' "${CFG}"
 sed -i "1i interface_language = \"${IFACE}\"" "${CFG}"
-# Optional: XBABEL_LAUNCH=personen|calendar|chats|… öffnet die Hub direkt in diesem Bereich.
+# Optional: XBABEL_LAUNCH=personen|calendar|chats|… schreibt den Startbereich in die Config (ein frischer Start öffnet trotzdem Today).
 if [[ -n "${XBABEL_LAUNCH:-}" ]]; then
   sed -i "s/^launch_section = .*/launch_section = \"${XBABEL_LAUNCH}\"/" "${CFG}"
 fi
