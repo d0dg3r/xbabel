@@ -276,7 +276,7 @@ fn chat_list_column_puts_the_person_search_full_width_in_the_filter_block() {
 #[test]
 fn main_paints_the_rail_icon_the_hub_names() {
     let main = include_str!("../../../main.rs");
-    assert!(main.contains("entry.icon.lucide_icon().asset_path()"));
+    assert!(!main.contains("entry.icon.lucide_icon().asset_path()"));
 }
 
 /// Ticket 17: the **Today** unread card uses the list title rule, not a copy.

@@ -125,6 +125,14 @@ impl HubController {
             InterfaceLanguage::German => "Kontext wechseln",
             InterfaceLanguage::English => "Switch Context",
         };
+        let open_calendar = match self.interface_language {
+            InterfaceLanguage::German => "Kalender",
+            InterfaceLanguage::English => "Calendar",
+        };
+        let calendar_hint = match self.interface_language {
+            InterfaceLanguage::German => "Navigation · Kalender",
+            InterfaceLanguage::English => "Navigation · Calendar",
+        };
 
         let catalog: [(
             &'static str,
@@ -132,7 +140,7 @@ impl HubController {
             &'static str,
             &'static str,
             QuickCommand,
-        ); 7] = [
+        ); 15] = [
             (
                 "cmd-new-event",
                 new_event,
@@ -160,6 +168,62 @@ impl HubController {
                 today_hint,
                 "heute today jump",
                 QuickCommand::JumpToday,
+            ),
+            (
+                "cmd-open-calendar",
+                open_calendar,
+                calendar_hint,
+                "kalender calendar",
+                QuickCommand::OpenSection(HubSection::Calendar),
+            ),
+            (
+                "cmd-open-chats",
+                self.rail_hover_name(HubSection::Chats),
+                "Navigation · Chats",
+                "chats",
+                QuickCommand::OpenSection(HubSection::Chats),
+            ),
+            (
+                "cmd-open-groups",
+                self.rail_hover_name(HubSection::Groups),
+                "Navigation · Groups",
+                "gruppen groups",
+                QuickCommand::OpenSection(HubSection::Groups),
+            ),
+            (
+                "cmd-open-channels",
+                self.rail_hover_name(HubSection::Channels),
+                "Navigation · Channels",
+                "kanaele kanäle channels",
+                QuickCommand::OpenSection(HubSection::Channels),
+            ),
+            (
+                "cmd-open-personen",
+                self.rail_hover_name(HubSection::Personen),
+                "Navigation · Personen",
+                "personen people",
+                QuickCommand::OpenSection(HubSection::Personen),
+            ),
+            (
+                "cmd-open-calls",
+                self.rail_hover_name(HubSection::Calls),
+                "Navigation · Calls",
+                "calls anrufe",
+                QuickCommand::OpenSection(HubSection::Calls),
+            ),
+            (
+                "cmd-open-drafts",
+                self.rail_hover_name(HubSection::Drafts),
+                "Navigation · Drafts",
+                "entwuerfe entwürfe drafts",
+                QuickCommand::OpenSection(HubSection::Drafts),
+            ),
+            (
+                "cmd-open-settings",
+                self.rail_hover_name(HubSection::Settings),
+                "Navigation · Settings",
+                "einstellungen settings",
+                QuickCommand::OpenSection(HubSection::Settings),
             ),
             (
                 "cmd-ctx-all",
@@ -444,6 +508,10 @@ impl HubController {
                 QuickCommand::JumpToday => {
                     self.set_section(HubSection::Today);
                     Ok(PaletteOutcome::JumpedToday)
+                }
+                QuickCommand::OpenSection(section) => {
+                    self.open_title_bar_overflow_job(*section);
+                    Ok(PaletteOutcome::OpenedSection(*section))
                 }
                 QuickCommand::SwitchContext(filter) => {
                     self.set_context_filter(*filter);

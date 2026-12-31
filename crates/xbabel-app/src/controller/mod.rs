@@ -149,6 +149,7 @@ pub enum QuickCommand {
     SwitchContext(ContextFilter),
     SyncNow,
     JumpToday,
+    OpenSection(HubSection),
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -195,6 +196,7 @@ pub enum PaletteOutcome {
     TriggerSync,
     JumpedToEvent(String),
     JumpedToday,
+    OpenedSection(HubSection),
     NoNextMeeting,
     OpenedConversation,
     OpenedChannel,

@@ -297,6 +297,8 @@ pub fn inset_workspace_geometry() -> InsetWorkspaceGeometry {
 }
 
 /// Icon rail column. Narrower than the labeled rail it replaces (`shell_geometry().rail_width_px`).
+/// The Today-loop shell does not paint that column; tests still lock the token.
+#[cfg(test)]
 pub fn icon_rail_width_px() -> u16 {
     inset_workspace_geometry().rail_width_px
 }
@@ -439,6 +441,7 @@ pub fn rejected_scroll_policy_is_product_default(_policy: RejectedScrollPolicy) 
     false
 }
 
+#[cfg(test)]
 pub fn icon_rail_icon(state: NavigationState) -> IconRailPaint {
     match state {
         NavigationState::Active => IconRailPaint {

@@ -1183,6 +1183,7 @@ pub enum RejectedScrollPolicy {
 }
 
 /// Active rail icon uses the quiet gold tint. It is not the filled gold role.
+#[cfg(test)]
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct IconRailPaint {
     pub tint: Option<SurfaceColor>,

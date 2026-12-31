@@ -15,6 +15,7 @@ mod linux_hotkeys;
 mod linux_tray;
 mod news_sync;
 mod process_cmd;
+mod shell_titlebar;
 mod shell_window;
 mod surface;
 mod ui_calendar;
@@ -79,17 +80,6 @@ fn surface_rgba(color: surface::SurfaceColor) -> Rgba {
     }
 }
 
-fn rail_label(label: impl Into<SharedString>) -> impl IntoElement {
-    let copy = surface::rail_and_filter_copy();
-    div()
-        .font_family(copy.family)
-        .font_weight(FontWeight(f32::from(copy.weight)))
-        .text_size(px(f32::from(copy.size_px)))
-        .line_height(px(f32::from(copy.line_px)))
-        .text_color(surface_rgba(surface::ObsidianText::Secondary.color()))
-        .child(label.into())
-}
-
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 enum EditorLinkMode {
     None,
@@ -135,6 +125,7 @@ struct XbabelHubView {
     stage_status: Option<String>,
     // Command Palette state
     palette_open: bool,
+    titlebar_overflow_open: bool,
     palette_input: Entity<InputState>,
     palette_selected_idx: usize,
     _palette_sub: Subscription,
@@ -447,6 +438,7 @@ impl XbabelHubView {
             _settings_search_sub,
             stage_status: None,
             palette_open: false,
+            titlebar_overflow_open: false,
             palette_input,
             palette_selected_idx: 0,
             _palette_sub,
@@ -1351,350 +1343,6 @@ impl XbabelHubView {
         };
         Some(el)
     }
-
-    fn render_titlebar(&self, cx: &mut Context<Self>) -> impl IntoElement {
-        let filter = self.hub.context_filter();
-        let inset = surface::inset_workspace_geometry();
-        let shell_bg = surface_rgba(surface::ObsidianElevation::ShellCanvas.color());
-        let panel_bg = surface_rgba(surface::ObsidianElevation::Panel.color());
-        let elevated_bg = surface_rgba(surface::ObsidianElevation::Elevated.color());
-        let border_subtle = surface_rgba(surface::ObsidianBorder::Subtle.color());
-        let border_default = surface_rgba(surface::ObsidianBorder::Default.color());
-        let border_strong = surface_rgba(surface::ObsidianBorder::Strong.color());
-        let text_primary = surface_rgba(surface::ObsidianText::Primary.color());
-        let text_secondary = surface_rgba(surface::ObsidianText::Secondary.color());
-        let text_muted = surface_rgba(surface::ObsidianText::Muted.color());
-        let accent = surface_rgba(surface::ObsidianAccent::Champagne.color());
-
-        let self_badge = self.hub.topbar_self_badge();
-        let presence_color = surface_rgba(surface::presence_status_color(self_badge.presence));
-        let subtle_hover = surface_rgba(surface::ObsidianElevation::SubtleHover.color());
-
-        let mut context_seg = h_flex()
-            .items_center()
-            .p(px(2.))
-            .rounded(px(7.))
-            .bg(rgba(0xFFFF_FF09))
-            .border_1()
-            .border_color(border_subtle);
-        for choice in self.hub.title_bar_context_filters() {
-            let id = match choice {
-                ContextFilter::All => "ctx-all",
-                ContextFilter::Work => "ctx-work",
-                ContextFilter::Personal => "ctx-pers",
-            };
-            let is_active = filter == choice;
-            context_seg = context_seg.child(
-                div()
-                    .id(id)
-                    .px(px(9.))
-                    .py(px(3.))
-                    .rounded(px(5.))
-                    .text_size(px(12.))
-                    .font_weight(FontWeight::MEDIUM)
-                    .cursor_pointer()
-                    .when(is_active, |btn| {
-                        btn.bg(elevated_bg).text_color(text_primary)
-                    })
-                    .when(!is_active, |btn| {
-                        btn.text_color(text_secondary)
-                            .hover(move |s| s.text_color(text_primary))
-                    })
-                    .on_click(cx.listener(move |this, _, _, cx| {
-                        this.hub.set_context_filter(choice);
-                        cx.notify();
-                    }))
-                    .child(self.hub.context_filter_label(choice)),
-            );
-        }
-
-        h_flex()
-            .w_full()
-            .h(surface::shell_geometry_px(inset.topbar_height_px))
-            .flex_none()
-            .items_center()
-            .pl(px(14.))
-            .pr(px(12.))
-            .gap(px(12.))
-            .bg(shell_bg)
-            .child(
-                h_flex()
-                    .flex_1()
-                    .min_w_0()
-                    .items_center()
-                    .gap(px(14.))
-                    .when_some(
-                        surface::title_bar_leading_cluster().forced_width_px,
-                        |cluster, width| cluster.w(surface::shell_geometry_px(width)),
-                    )
-                    .child(
-                        h_flex()
-                            .items_center()
-                            .gap(px(8.))
-                            .child(
-                                svg()
-                                    .path("icons/xbabel-mark.svg")
-                                    .size(px(28.))
-                                    .text_color(accent),
-                            )
-                            .child(
-                                h_flex()
-                                    .items_baseline()
-                                    .text_size(px(15.))
-                                    .line_height(px(17.))
-                                    .font_weight(FontWeight::BOLD)
-                                    .child(div().text_color(accent).child("x"))
-                                    .child(div().text_color(text_primary).child("Babel")),
-                            ),
-                    )
-                    .child(context_seg),
-            )
-            .child(
-                h_flex()
-                    .id("titlebar-palette")
-                    .w(px(400.))
-                    .h(px(30.))
-                    .flex_none()
-                    .px(px(10.))
-                    .rounded(px(7.))
-                    .bg(panel_bg)
-                    .border_1()
-                    .border_color(border_default)
-                    .items_center()
-                    .justify_between()
-                    .text_size(px(12.5))
-                    .text_color(text_muted)
-                    .hover(move |s| {
-                        s.bg(elevated_bg)
-                            .border_color(border_strong)
-                            .text_color(text_secondary)
-                    })
-                    .cursor_pointer()
-                    .on_click(cx.listener(|this, _, window, cx| {
-                        if this.palette_open {
-                            this.close_palette(window, cx);
-                        } else {
-                            this.open_palette(window, cx);
-                        }
-                        cx.notify();
-                    }))
-                    .child(
-                        h_flex()
-                            .items_center()
-                            .gap(px(8.))
-                            .overflow_hidden()
-                            .child(
-                                svg()
-                                    .path(surface::LucideIcon::Search.asset_path())
-                                    .size(px(14.))
-                                    .text_color(text_muted),
-                            )
-                            .child(self.hub.palette_rail_label()),
-                    )
-                    .child(
-                        div()
-                            .px(px(5.))
-                            .py(px(1.))
-                            .rounded(px(4.))
-                            .bg(subtle_hover)
-                            .border_1()
-                            .border_color(border_default)
-                            .font_family("JetBrains Mono")
-                            .text_size(px(10.5))
-                            .text_color(text_muted)
-                            .child("Ctrl+K"),
-                    ),
-            )
-            .child(
-                h_flex()
-                    .flex_1()
-                    .min_w_0()
-                    .items_center()
-                    .justify_end()
-                    .gap(px(10.))
-                    .children(self.render_topbar_live_pill(cx))
-                    .child(
-                        div()
-                            .id("topbar-self-avatar")
-                            .relative()
-                            .size(px(28.))
-                            .flex_none()
-                            .rounded_full()
-                            .bg(elevated_bg)
-                            .border_1()
-                            .border_color(border_default)
-                            .flex()
-                            .items_center()
-                            .justify_center()
-                            .text_size(px(11.))
-                            .font_weight(FontWeight::SEMIBOLD)
-                            .text_color(text_primary)
-                            .cursor_pointer()
-                            .on_click(cx.listener(|this, _, _, cx| {
-                                this.hub.set_section(HubSection::Settings);
-                                cx.notify();
-                            }))
-                            .child(self_badge.initials)
-                            .child(
-                                div()
-                                    .absolute()
-                                    .bottom(px(-1.))
-                                    .right(px(-1.))
-                                    .size(px(9.))
-                                    .rounded_full()
-                                    .bg(presence_color)
-                                    .border_2()
-                                    .border_color(shell_bg),
-                            ),
-                    ),
-            )
-    }
-
-    fn icon_rail_control(
-        entry: &controller::RailEntry,
-        active: bool,
-        on_click: impl Fn(&mut Self, &mut Window, &mut Context<Self>) + 'static,
-        cx: &mut Context<Self>,
-    ) -> impl IntoElement {
-        let inset = surface::inset_workspace_geometry();
-        let paint = surface::icon_rail_icon(if active {
-            surface::NavigationState::Active
-        } else {
-            surface::NavigationState::Inactive
-        });
-        let accent = surface_rgba(surface::ObsidianAccent::Champagne.color());
-        let on_accent = surface_rgba(surface::ObsidianAccent::OnChampagne.color());
-        let text_primary = surface_rgba(surface::ObsidianText::Primary.color());
-        let text_muted = surface_rgba(surface::ObsidianText::Muted.color());
-        let shell_bg = surface_rgba(surface::ObsidianElevation::ShellCanvas.color());
-        let tooltip_label = format!("{}  {}", entry.hover_name, entry.shortcut_digit);
-
-        div()
-            .relative()
-            .w_full()
-            .flex()
-            .items_center()
-            .justify_center()
-            .when(active, |wrapper| {
-                wrapper.child(
-                    div()
-                        .absolute()
-                        .left_0()
-                        .top(px(8.))
-                        .bottom(px(8.))
-                        .w(surface::shell_geometry_px(
-                            inset.active_rail_indicator_width_px,
-                        ))
-                        .rounded_r(px(3.))
-                        .bg(accent),
-                )
-            })
-            .child(
-                div()
-                    .id(entry.id)
-                    .relative()
-                    .flex()
-                    .items_center()
-                    .justify_center()
-                    .size(px(36.))
-                    .rounded(px(8.))
-                    .cursor_pointer()
-                    .when(active, |btn| btn.text_color(accent))
-                    .when(!active, |btn| {
-                        let hover_bg =
-                            surface_rgba(surface::ObsidianElevation::SubtleHover.color());
-                        btn.text_color(text_muted)
-                            .hover(move |s| s.bg(hover_bg).text_color(text_primary))
-                    })
-                    .when_some(paint.tint, |row, tint| row.bg(surface_rgba(tint)))
-                    .when_some(paint.card, |row, card| row.bg(surface_rgba(card)))
-                    .tooltip(move |window, cx| {
-                        gpui_kit::component::tooltip::Tooltip::new(tooltip_label.clone())
-                            .build(window, cx)
-                    })
-                    .on_click(cx.listener(move |this, _, window, cx| {
-                        on_click(this, window, cx);
-                        cx.notify();
-                    }))
-                    .child(
-                        svg()
-                            .path(entry.icon.lucide_icon().asset_path())
-                            .size(px(18.))
-                            .text_color(if active { accent } else { text_muted }),
-                    )
-                    .when_some(entry.unread_count, |row, count| {
-                        row.child(
-                            div()
-                                .absolute()
-                                .top(px(2.))
-                                .right(px(2.))
-                                .min_w(px(15.))
-                                .h(px(15.))
-                                .px(px(4.))
-                                .rounded_full()
-                                .flex()
-                                .items_center()
-                                .justify_center()
-                                .text_size(px(9.5))
-                                .font_weight(FontWeight::SEMIBOLD)
-                                .bg(accent)
-                                .text_color(on_accent)
-                                .border_1()
-                                .border_color(shell_bg)
-                                .child(count.to_string()),
-                        )
-                    }),
-            )
-    }
-
-    fn render_rail(&self, cx: &mut Context<Self>) -> impl IntoElement {
-        let section = self.hub.section();
-        let rail_w = surface::shell_geometry_px(surface::icon_rail_width_px());
-        let shell_bg = surface_rgba(surface::ObsidianElevation::ShellCanvas.color());
-
-        let mut primary = v_flex().gap(px(4.)).w_full().items_center();
-        let mut footer = v_flex().gap(px(4.)).w_full().items_center();
-        for entry in self.hub.area_rail() {
-            let target = entry.section;
-            let paints_label = entry.paints_text_label;
-            let hover_name = entry.hover_name.clone();
-            let control = Self::icon_rail_control(
-                &entry,
-                section == target,
-                move |this, _, _| {
-                    if target == HubSection::Personen {
-                        this.hub.open_personen();
-                    } else {
-                        this.hub.set_section(target);
-                    }
-                },
-                cx,
-            );
-            if target == HubSection::Settings {
-                footer = footer.child(control);
-                if paints_label {
-                    footer = footer.child(rail_label(hover_name));
-                }
-            } else {
-                primary = primary.child(control);
-                if paints_label {
-                    primary = primary.child(rail_label(hover_name));
-                }
-            }
-        }
-
-        v_flex()
-            .w(rail_w)
-            .flex_none()
-            .h_full()
-            .bg(shell_bg)
-            .pt(px(6.))
-            .pb(px(4.))
-            .items_center()
-            .justify_between()
-            .child(primary)
-            .child(footer)
-    }
 }
 
 impl Render for XbabelHubView {
@@ -1783,6 +1431,7 @@ impl Render for XbabelHubView {
                 surface::ObsidianElevation::ShellCanvas.color(),
             ))
             .text_color(surface_rgba(surface::ObsidianText::Primary.color()))
+            .when(self.hub.rail_painted(), |root| root)
             .child(self.render_titlebar(cx))
             .child({
                 let inset = surface::inset_workspace_geometry();
@@ -1793,7 +1442,6 @@ impl Render for XbabelHubView {
                     .items_stretch()
                     .pr(surface::shell_geometry_px(inset.workspace_inset_right_px))
                     .pb(surface::shell_geometry_px(inset.workspace_inset_bottom_px))
-                    .child(self.render_rail(cx))
                     .child(
                         h_flex()
                             .flex_1()

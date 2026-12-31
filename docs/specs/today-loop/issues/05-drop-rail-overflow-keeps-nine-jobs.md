@@ -6,7 +6,7 @@
 
 **Touches:** `crates/xbabel-app/src/main.rs`, `crates/xbabel-app/src/controller/mod.rs`, `crates/xbabel-app/src/controller/frame.rs`, `crates/xbabel-app/src/controller/palette.rs`, `crates/xbabel-app/src/ui_palette.rs`
 
-**Status:** ready-for-agent
+**Status:** claimed
 
 - [ ] **Hub**: the nine-icon rail is not painted.
 - [ ] **Hub**: `area_rail` membership on the integration tip is **Today**, Calendar, Chats, Groups, Channels, **Personen**, Calls, Drafts, Settings. Every one of those jobs stays reachable after the rail is gone.
