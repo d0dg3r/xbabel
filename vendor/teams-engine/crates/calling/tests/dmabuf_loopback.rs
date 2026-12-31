@@ -780,10 +780,11 @@ fn vaapi_h264_encoder_native_info_before_init_and_runtime_vpp_failure_handling()
     assert_eq!((tiled_i420.width(), tiled_i420.height()), (w, h));
     let (y_p, u_p, v_p) = tiled_i420.data();
     let (sy, su, sv) = tiled_i420.strides();
-    // Top-left red quadrant (64, 36): Y≈76, U≈93, V≈226
-    let ry = y_p[(36 * sy + 64) as usize];
-    let ru = u_p[(18 * su + 32) as usize];
-    let rv = v_p[(18 * sv + 32) as usize];
+    // Top-left red quadrant at (100, 36), clear of the yellow marker that ends at x = 64:
+    // Y≈85, U≈98, V≈216
+    let ry = y_p[(36 * sy + 100) as usize];
+    let ru = u_p[(18 * su + 50) as usize];
+    let rv = v_p[(18 * sv + 50) as usize];
     assert!(
         (60..=95).contains(&ry) && (75..=115).contains(&ru) && rv > 205,
         "tiled VA-API VPP ToI420 red pixel mismatch: Y={ry} U={ru} V={rv}"
@@ -815,9 +816,9 @@ fn vaapi_h264_encoder_native_info_before_init_and_runtime_vpp_failure_handling()
             .expect("tiled ARGB8888 (alpha=0x00) VPP ToI420 must succeed");
         let (ay, au, av) = argb_i420.data();
         let (asy, asu, asv) = argb_i420.strides();
-        let ry = ay[(36 * asy + 64) as usize];
-        let ru = au[(18 * asu + 32) as usize];
-        let rv = av[(18 * asv + 32) as usize];
+        let ry = ay[(36 * asy + 100) as usize];
+        let ru = au[(18 * asu + 50) as usize];
+        let rv = av[(18 * asv + 50) as usize];
         assert!(
             (60..=95).contains(&ry) && (75..=115).contains(&ru) && rv > 205,
             "ARGB8888 (alpha=0x00) VPP must preserve opaque RGB instead of alpha-blending to black: Y={ry} U={ru} V={rv}"

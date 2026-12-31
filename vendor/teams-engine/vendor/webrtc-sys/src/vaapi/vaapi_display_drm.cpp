@@ -108,6 +108,15 @@ static VADisplay va_open_display_drm(int* drm_fd, std::string* out_path) {
     int major_ver = 0;
     int minor_ver = 0;
     VAStatus va_status = vaInitialize(va_dpy, &major_ver, &minor_ver);
+    if (va_status == VA_STATUS_SUCCESS &&
+        livekit_ffi::IsVaapiEncoderBlocked(vaQueryVendorString(va_dpy))) {
+      RTC_LOG(LS_WARNING) << "Not encoding on " << path
+                          << ": the video engine of this GPU hangs between two encoders";
+      vaTerminate(va_dpy);
+      close(*drm_fd);
+      *drm_fd = -1;
+      continue;
+    }
     if (va_status == VA_STATUS_SUCCESS && check_h264_encoding_support(va_dpy)) {
       RTC_LOG(LS_INFO) << "Initialized VAAPI successfully with version " << major_ver << "." << minor_ver;
       if (out_path) {
