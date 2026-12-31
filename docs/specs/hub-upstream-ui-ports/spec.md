@@ -29,7 +29,7 @@ The engine part of the wave is merged (PR #94, [ledger](../../../vendor/teams-en
 - [21: Row state is kept by Account](issues/21-row-state-is-kept-by-account.md) (`done`)
 - [22: The newest-message test holds under load](issues/22-scroll-test-under-load.md) (`needs-triage`)
 - [23: A calendar series shows every date](issues/23-calendar-series-show-every-date.md) (`done`)
-- [24: Libraries without known advisories](issues/24-libraries-without-known-advisories.md) (`ready-for-agent`)
+- [24: Libraries without known advisories](issues/24-libraries-without-known-advisories.md) (`done`)
 - [25: Brave keeps the Teams Session](issues/25-brave-keeps-the-teams-session.md) (`ready-for-agent`)
 - [26: Retry never sends a message twice](issues/26-retry-never-sends-twice.md) (`ready-for-agent`)
 - [27: Mic and camera the organizer turned off](issues/27-mic-and-camera-the-organizer-turned-off.md) (`ready-for-agent`)
