@@ -336,6 +336,7 @@ pub struct HubController {
     /// Last known read receipts per **Conversation**, loaded off the UI side.
     open_read_receipts: chats::OpenReadReceipts,
     message_reminders: chats::MessageReminders,
+    external_links: external_links::ExternalLinks,
     pending_sends: chats::PendingSends,
     open_history: chats::OpenHistory,
     open_actions: chats::OpenActions,
@@ -584,6 +585,7 @@ mod invitation_answer;
 mod invitations;
 mod jitsi_meeting;
 pub use jitsi_meeting::{JitsiJoinPrompt, JitsiJoinWait, jitsi_hub_account_id};
+mod external_links;
 mod message_author;
 mod notification_sound;
 mod outlook_token_renewal;
@@ -664,6 +666,7 @@ pub use chats::{CallAudioDeviceOption, CallNoiseOption};
 pub use chats::{CallCameraOption, CallShareToolbarState};
 #[allow(unused_imports)]
 pub use chats::{MessageAction, MessageActionKind, ReminderChoice, StreamBar, TodayReminderRow};
+pub use external_links::ExternalLinkStep;
 pub use google_grants::read_google_grants;
 pub use hub_call_devices::{ComputerCallDeviceList, ComputerCallDeviceSource, HubCallDeviceRole};
 pub use hub_text_size::HubTextSize;
@@ -841,6 +844,7 @@ impl HubController {
             open_slack_refresh: chats::OpenSlackRefresh::default(),
             open_read_receipts: chats::OpenReadReceipts::default(),
             message_reminders: chats::MessageReminders::default(),
+            external_links: external_links::ExternalLinks::default(),
             pending_sends: chats::PendingSends::default(),
             open_history: chats::OpenHistory::default(),
             open_actions: chats::OpenActions::default(),

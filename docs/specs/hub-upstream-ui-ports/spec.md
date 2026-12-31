@@ -45,7 +45,7 @@ The engine part of the wave is merged (PR #94, [ledger](../../../vendor/teams-en
 - [37: Cancelled and moved dates of a series](issues/37-cancelled-and-moved-dates-of-a-series.md) (`done`)
 - [38: Copy the text of a message](issues/38-copy-message-text.md) (`done`)
 - [39: The avatar in the stream opens the person card](issues/39-person-card-from-the-stream-avatar.md) (`done`)
-- [40: `msteams:` links from other applications](issues/40-msteams-links-from-other-applications.md) (`ready-for-agent`)
+- [40: `msteams:` links from other applications](issues/40-msteams-links-from-other-applications.md) (`done`)
 
 ## Problem Statement
 

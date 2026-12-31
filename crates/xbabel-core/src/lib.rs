@@ -21,6 +21,7 @@ mod policy_mark;
 pub use policy_mark::{PolicyMark, PolicyRule};
 pub mod profile_lock;
 pub mod secrets;
+mod teams_link;
 pub mod teams_message_link;
 pub mod web_credentials;
 
@@ -74,6 +75,7 @@ pub use platform::{
 };
 pub use profile_lock::ChromiumProfileLock;
 pub use secrets::{InMemorySecretStore, SecretStore};
+pub use teams_link::{MAX_TEAMS_LINK_BYTES, TeamsLink, is_msteams_link, teams_link};
 pub use teams_message_link::{TeamsMessageLink, teams_message_link};
 
 /// The `--password-store` a Hub-started Chromium uses (audit B12). Pinned, so a windowless
