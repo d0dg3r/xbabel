@@ -5,6 +5,9 @@ use std::pin::Pin;
 
 use calling::running_camera::RunningCamera;
 
+/// The thread id of a group chat Teams is making.
+pub type GroupChat = Pin<Box<dyn Future<Output = Option<String>> + Send>>;
+
 /// Thin async port over `calling::CallEngine` so live and headless tests share one bridge loop.
 pub trait OrgCallEnginePort: Send + Sync + 'static {
     fn start_call(&self, spec: calling::CallSpec, start_camera: bool) -> calling::CallHandle;
@@ -30,6 +33,10 @@ pub trait OrgCallEnginePort: Send + Sync + 'static {
     ) -> Pin<Box<dyn Future<Output = Option<calling::CallHandle>> + Send + '_>> {
         drop(camera);
         self.accept_ring(ring_id, calling::AcceptMode::Video)
+    }
+    /// A new group chat of these people. `None`: Teams made none.
+    fn create_group(&self, _user_ids: Vec<String>) -> GroupChat {
+        Box::pin(async { None })
     }
     /// Who this **Account** is in a roster.
     fn own_mri(&self) -> Option<String> {
@@ -93,6 +100,12 @@ impl OrgCallEnginePort for calling::CallEngine {
         Box::pin(calling::CallEngine::accept_ring_with_camera(
             self, ring_id, camera,
         ))
+    }
+
+    fn create_group(&self, mut user_ids: Vec<String>) -> GroupChat {
+        user_ids.push(self.user_id().to_owned());
+        let members = chatsvc::ThreadMembers::new(&self.session());
+        Box::pin(async move { members.create_group(&user_ids, None).await.ok() })
     }
 
     fn own_mri(&self) -> Option<String> {

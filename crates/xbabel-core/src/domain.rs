@@ -704,6 +704,16 @@ pub enum CallCommand {
     /// Start the **MeetingTimer** for everybody in the meeting, for this many milliseconds.
     StartMeetingTimer(u64),
     CancelMeetingTimer,
+    /// Put the **Call** on **Hold** aside, so this **Account** can have a second one.
+    KeepHeldCall,
+    /// The **Call** kept aside is the only one again.
+    TakeBackHeldCall,
+    /// Take the person of the **Call** kept aside into the live one.
+    MergeHeldCall {
+        held: Participant,
+        /// The other person of a live 1:1 **Call**. The three get a group chat.
+        live: Option<Participant>,
+    },
     RefreshDevices,
     SetCamera(bool),
     ListCameras,
@@ -823,6 +833,18 @@ pub enum CallEvent {
     MeetingTimer(Option<MeetingTimer>),
     /// This **Account** may start and cancel the **MeetingTimer** (`true`) or not (`false`).
     MayRunMeetingTimer(bool),
+    /// The **Provider** did `KeepHeldCall` or `TakeBackHeldCall`: what follows is about the
+    /// other **Call**.
+    HeldCallMoved,
+    /// The **Call** kept aside with `CallCommand::KeepHeldCall` ended.
+    HeldCallEnded,
+    /// The person of the **Call** kept aside is in the live one now, with this group chat if
+    /// Teams needed a new one.
+    HeldCallMerged {
+        conversation_id: Option<String>,
+    },
+    /// Teams did not merge the two **Call**s. Both go on.
+    MergeFailed,
     /// The live Teams Org meeting requires **RecordingConsent** (`true`) or no longer does (`false`).
     RecordingConsentRequired(bool),
     /// The Teams cloud recording of the live **Call** is running (`true`) or stopped (`false`).

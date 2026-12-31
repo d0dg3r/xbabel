@@ -65,7 +65,7 @@ A **Hub**-owned real-time audio, video, and screen-share session: a 1:1, a call 
 _Avoid_: Web meeting, conference tab, MeetingStage
 
 **Hold**:
-A pause of a connected Teams Org 1:1 **Call**, placed by this **Account** or by the other side. A meeting is not on **Hold**, and SIP hold is a separate later telephony feature.
+A pause of a connected Teams Org 1:1 **Call**, placed by this **Account** or by the other side. While this **Account** has a second **Call**, the one on **Hold** waits beside it; the two can become one group **Call**. A meeting is not on **Hold**, and SIP hold is a separate later telephony feature.
 _Avoid_: Park, Halten (as a SIP name), mute
 
 **MeetingTimer**:

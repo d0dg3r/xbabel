@@ -2,6 +2,7 @@ mod chat_column;
 pub(crate) mod dial;
 mod dock_menus;
 mod drawn_tiles;
+mod held_call_bar;
 mod hold;
 pub(crate) mod jitsi_wait;
 mod lobby_bar;

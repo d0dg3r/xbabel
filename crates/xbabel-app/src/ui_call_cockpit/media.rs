@@ -368,6 +368,9 @@ impl XbabelHubView {
         if let Some(lobby_bar) = self.render_call_lobby_bar(paints, cx) {
             stage = stage.child(lobby_bar);
         }
+        if let Some(held_bar) = self.render_held_call_bar(paints, cx) {
+            stage = stage.child(held_bar);
+        }
         if let Some(timer_bar) = self.render_call_timer_bar(paints, cx) {
             stage = stage.child(timer_bar);
         }

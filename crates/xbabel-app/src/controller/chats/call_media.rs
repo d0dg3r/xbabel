@@ -629,25 +629,17 @@ impl HubController {
     /// Apply a `CallEvent` from an async calling runtime or provider into Hub state.
     pub fn apply_call_event(&mut self, account_id: AccountId, event: xbabel_core::CallEvent) {
         self.note_call_timer(&account_id, &event);
+        self.note_held_call(&account_id, &event);
         match event {
             xbabel_core::CallEvent::State(state) => match state {
                 CallState::Ended => {
-                    self.call_participant_marks
-                        .take_if(|(marked, _)| marked == &account_id);
-                    self.forget_call_lobby(&account_id);
-                    self.forget_call_hold(&account_id);
-                    self.forget_call_volume(&account_id);
-                    self.forget_call_timer(&account_id);
-                    self.forget_call_notice(&account_id);
-                    self.forget_presented_content(&account_id);
-                    self.forget_recording_consent(&account_id);
-                    self.forget_recording_running(&account_id);
-                    self.forget_call_reactions(&account_id);
+                    self.forget_live_call(&account_id);
                     if account_id == jitsi_hub_account_id() {
                         self.end_jitsi_meeting_chat();
                     }
                     self.end_call(&account_id);
                     self.publish_call_report_after_hangup(&account_id);
+                    self.take_back_held_call(&account_id);
                 }
                 CallState::Connected if account_id == jitsi_hub_account_id() => {
                     self.apply_reported_call(account_id, Some(CallState::Connected));
@@ -791,8 +783,12 @@ impl HubController {
                 self.call.outgoing_call_progress = Some(progress);
                 self.sync_call_sound();
             }
-            // `note_call_timer` above.
-            xbabel_core::CallEvent::MeetingTimer(_)
+            // `note_call_timer` and `note_held_call` above.
+            xbabel_core::CallEvent::HeldCallMoved
+            | xbabel_core::CallEvent::HeldCallEnded
+            | xbabel_core::CallEvent::HeldCallMerged { .. }
+            | xbabel_core::CallEvent::MergeFailed
+            | xbabel_core::CallEvent::MeetingTimer(_)
             | xbabel_core::CallEvent::MayRunMeetingTimer(_) => {}
             xbabel_core::CallEvent::EndKind(kind) => self.note_call_end_kind(kind),
             xbabel_core::CallEvent::Hold(state) => self.note_call_hold(account_id, state),

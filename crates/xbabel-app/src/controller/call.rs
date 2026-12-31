@@ -135,10 +135,7 @@ impl HubController {
         else {
             return false;
         };
-        if self.account_call_busy(&chat.account_id) {
-            return false;
-        }
-        if self.session_use(&chat.account_id) != SessionUse::TeamsClient {
+        if !self.account_may_place(&chat.account_id) {
             return false;
         }
         match self.account_kind(&chat.account_id) {
@@ -234,6 +231,7 @@ impl HubController {
             self.conversation_participants
                 .insert(conversation_id.to_owned(), participants.clone());
         }
+        self.keep_held_call(&account_id)?;
         self.end_device_check_for_call(&account_id, media);
         let result = if !participants.is_empty() {
             let command = xbabel_core::CallCommand::Dial {
@@ -256,6 +254,7 @@ impl HubController {
         };
         if let Err(err) = result {
             self.take_back_check_camera();
+            self.take_back_held_call(&account_id);
             self.chat_error = Some(err.message.clone());
             return Err(err);
         }
@@ -294,18 +293,14 @@ impl HubController {
         account_id: &AccountId,
         media: xbabel_core::CallStartMedia,
     ) -> Result<(), ProviderError> {
-        let mut hung_up_active = false;
-        if self.session_use(account_id) == SessionUse::InCall {
-            self.call_provider_mut(account_id)?.hangup()?;
-            self.finish_call_history(account_id);
-            hung_up_active = true;
-        }
+        let hung_up_active = self.make_room_for_call(account_id)?;
         self.end_device_check_for_call(account_id, media);
         if let Err(err) = self
             .call_provider_mut(account_id)
             .and_then(|provider| provider.answer_with_media(media))
         {
             self.take_back_check_camera();
+            self.take_back_held_call(account_id);
             if hung_up_active {
                 // The active Call is gone; keep the offer answerable and show why accept failed.
                 self.call
