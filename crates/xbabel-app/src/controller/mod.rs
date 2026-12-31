@@ -436,6 +436,7 @@ pub struct HubController {
     call_share_picker: xbabel_core::SharePicker,
     /// What the call-sound model plays and remembers across one **Call**.
     call_sounds: call_sounds::CallSounds,
+    voice_messages: voice_message::VoiceMessages,
     conversation_participants: HashMap<String, Vec<xbabel_core::Participant>>,
     /// Live **Call**. Saved **HubCallDevices** and history stay outside.
     call: call::Call,
@@ -654,6 +655,7 @@ mod teams_session_health;
 mod teams_session_start;
 mod today;
 mod today_news;
+pub(crate) mod voice_message;
 
 pub use avatars::{AvatarFetchSource, FetchedAvatarBytes, PendingAvatarFetch};
 pub use calendar::CalendarStage;
@@ -893,6 +895,7 @@ impl HubController {
             selected_audio_output: xbabel_core::DeviceChoice::SystemDefault,
             call_share_picker: xbabel_core::SharePicker::List,
             call_sounds: call_sounds::CallSounds::default(),
+            voice_messages: Default::default(),
             conversation_participants: HashMap::new(),
             call: call::Call::new(),
             quit_after_hangup_ticks: None,

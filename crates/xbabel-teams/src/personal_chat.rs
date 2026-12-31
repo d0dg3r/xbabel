@@ -29,6 +29,7 @@ mod personal_message;
 mod presence;
 mod profiles;
 mod read;
+mod voice;
 
 pub use presence::TeamsPersonalLibraryPresence;
 use presence::{PersonalPresenceBook, fetch_personal_presence};
@@ -116,6 +117,29 @@ pub trait PersonalLivePageFetchTransport: Send + Sync {
         Err(ProviderError::unsupported("fetch_media_bytes"))
     }
 
+    /// Puts a recording into the media store of the **Account**, readable by the members of the
+    /// **Conversation**; answers its address.
+    fn upload_voice(
+        &self,
+        _runtime: &tokio::runtime::Handle,
+        _conversation_id: &str,
+        _bytes: &[u8],
+    ) -> Result<String, ProviderError> {
+        Err(ProviderError::unsupported("send_voice"))
+    }
+
+    /// Posts the message for a recording that lies at `url`; answers the server message id.
+    fn post_voice(
+        &self,
+        _runtime: &tokio::runtime::Handle,
+        _conversation_id: &str,
+        _url: &str,
+        _seconds: u32,
+        _display_name: &str,
+    ) -> Result<String, ProviderError> {
+        Err(ProviderError::unsupported("send_voice"))
+    }
+
     /// **Avatar** bytes and content type of a consumer **Participant** (ADR-0032).
     fn fetch_participant_photo(
         &self,
@@ -193,6 +217,25 @@ where
         run_on_runtime(runtime, move || async move {
             send_personal_text(transport, &conversation_id, &text, &display_name).await
         })
+    }
+
+    fn post_voice(
+        &self,
+        runtime: &tokio::runtime::Handle,
+        conversation_id: &str,
+        url: &str,
+        seconds: u32,
+        display_name: &str,
+    ) -> Result<String, ProviderError> {
+        let transport = self.transport.clone();
+        voice::post(
+            runtime,
+            move || transport,
+            conversation_id,
+            url,
+            seconds,
+            display_name,
+        )
     }
 
     fn mark_read(
@@ -335,6 +378,34 @@ impl PersonalLivePageFetchTransport for PersonalSessionPageFetchTransport {
             )
             .await
         })
+    }
+
+    fn upload_voice(
+        &self,
+        runtime: &tokio::runtime::Handle,
+        conversation_id: &str,
+        bytes: &[u8],
+    ) -> Result<String, ProviderError> {
+        voice::upload(runtime, self.session.clone(), conversation_id, bytes)
+    }
+
+    fn post_voice(
+        &self,
+        runtime: &tokio::runtime::Handle,
+        conversation_id: &str,
+        url: &str,
+        seconds: u32,
+        display_name: &str,
+    ) -> Result<String, ProviderError> {
+        let transport = PersonalCookieTransport::new(&self.session);
+        voice::post(
+            runtime,
+            move || transport,
+            conversation_id,
+            url,
+            seconds,
+            display_name,
+        )
     }
 
     fn mark_read(

@@ -515,6 +515,9 @@ pub(super) fn card_parts(message: &Value) -> Vec<MessagePart> {
     cards
         .iter()
         .filter_map(|card| {
+            if let Some(voice) = crate::voice_message::voice_part(card) {
+                return Some(voice);
+            }
             let card_id = card
                 .get("cardClientId")
                 .and_then(Value::as_str)

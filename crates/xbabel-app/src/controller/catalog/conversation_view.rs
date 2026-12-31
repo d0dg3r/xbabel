@@ -13,6 +13,7 @@ impl HubController {
             None => latest_line,
             Some(LatestContent::Picture) => "Bild",
             Some(LatestContent::File) => "Datei",
+            Some(LatestContent::Voice) => "Sprachnachricht",
             Some(LatestContent::Deleted) => "Gelöschte Nachricht",
         }
     }

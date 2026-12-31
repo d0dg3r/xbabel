@@ -904,4 +904,5 @@ mod teams_session_health;
 mod teams_session_page;
 mod teams_session_start;
 mod today;
+mod voice_message;
 pub(crate) mod write_refusing_store;

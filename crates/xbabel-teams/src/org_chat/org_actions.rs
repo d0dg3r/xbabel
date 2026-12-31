@@ -5,6 +5,7 @@
 //! load does) and `take_finished_chat_actions` settles what landed.
 
 use super::*;
+use crate::voice_message::post_voice_message;
 use xbabel_core::{
     ChatAction, ChatActionOutcome, ChatActionTicket, FinishedChatAction, ResultWaker,
     catch_action_panic,
@@ -226,6 +227,28 @@ impl TeamsOrgLibraryChat {
                 .await
                 .map(Some)
             }),
+            ChatAction::SendVoice {
+                conversation_id,
+                clip,
+            } => {
+                let live = self.live_directory.clone()?;
+                org_call(move || async move {
+                    let url = live.transport.upload_voice(
+                        &live.runtime,
+                        &conversation_id,
+                        &clip.bytes,
+                    )?;
+                    post_voice_message(
+                        Messages::with_transport(transport, &region),
+                        &conversation_id,
+                        &url,
+                        clip.seconds,
+                        &display_name,
+                    )
+                    .await
+                    .map(Some)
+                })
+            }
             ChatAction::MarkRead { conversation_id } => {
                 let last_arrival_ms = self.last_arrival_ms(&conversation_id).unwrap_or(0);
                 org_call(move || async move {
@@ -317,9 +340,12 @@ impl TeamsOrgLibraryChat {
             ChatAction::SendReply { .. } if !networked => {
                 Err(ProviderError::unsupported("send_reply"))
             }
-            ChatAction::SendMention { .. } | ChatAction::SendReply { .. } => {
-                Ok(posted_or_done(posted))
+            ChatAction::SendVoice { .. } if !networked => {
+                Err(ProviderError::unsupported("send_voice"))
             }
+            ChatAction::SendMention { .. }
+            | ChatAction::SendReply { .. }
+            | ChatAction::SendVoice { .. } => Ok(posted_or_done(posted)),
             ChatAction::MarkRead { conversation_id } => {
                 if !self.marked_read.contains(conversation_id) {
                     self.marked_read.push(conversation_id.clone());

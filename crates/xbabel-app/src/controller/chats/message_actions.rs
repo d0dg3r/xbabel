@@ -103,7 +103,7 @@ impl HubController {
     }
 
     /// The open row with its **Account**.
-    fn open_row(&self) -> Option<Row> {
+    pub(in crate::controller) fn open_row(&self) -> Option<Row> {
         let id = self.open_conversation_id()?;
         let account_id = self.open_target_account_id(&id).ok()?;
         Some((account_id, id))
@@ -118,7 +118,10 @@ impl HubController {
     }
 
     /// What the **Provider** of the open target offers on a message.
-    fn open_message_action_support(&self, target_id: &str) -> MessageActionSupport {
+    pub(in crate::controller) fn open_message_action_support(
+        &self,
+        target_id: &str,
+    ) -> MessageActionSupport {
         let Ok(account_id) = self.open_target_account_id(target_id) else {
             return MessageActionSupport::default();
         };

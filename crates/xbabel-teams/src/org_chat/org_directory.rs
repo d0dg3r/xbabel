@@ -33,6 +33,17 @@ pub trait OrgLiveDirectoryTransport: Send + Sync {
     ) -> Result<Vec<u8>, ProviderError> {
         Err(ProviderError::unsupported("fetch_media_bytes"))
     }
+
+    /// Puts the recording of a voice message into the media store of Teams, readable by the
+    /// members of the **Conversation**; answers its address.
+    fn upload_voice(
+        &self,
+        _runtime: &tokio::runtime::Handle,
+        _conversation_id: &str,
+        _bytes: &[u8],
+    ) -> Result<String, ProviderError> {
+        Err(ProviderError::unsupported("send_voice"))
+    }
 }
 
 #[derive(Clone, Default)]
@@ -234,7 +245,31 @@ impl OrgLiveDirectoryTransport for OrgSessionDirectoryTransport {
         let session = self.session.clone();
         let url = url.to_owned();
         run_on_runtime(runtime, move || async move {
+            // A recording answers only with the token of the page, a picture with its cookies.
+            if chatsvc::is_ams_object_url(&url) && url.ends_with("/views/audio") {
+                let recording = chatsvc::ams::Ams::new(&session).download_image(&url).await;
+                return recording
+                    .map(|recording| recording.bytes)
+                    .map_err(|_| ProviderError::new("Sprachnachricht nicht geladen"));
+            }
             fetch_session_media_bytes(&session, session::App::Teams, &url).await
+        })
+    }
+
+    fn upload_voice(
+        &self,
+        runtime: &tokio::runtime::Handle,
+        conversation_id: &str,
+        bytes: &[u8],
+    ) -> Result<String, ProviderError> {
+        let session = self.session.clone();
+        let (conversation_id, bytes) = (conversation_id.to_owned(), bytes.to_vec());
+        run_on_runtime(runtime, move || async move {
+            chatsvc::ams::Ams::new(&session)
+                .upload_voice(&conversation_id, &bytes, crate::voice_message::FILE_NAME)
+                .await
+                .map(|recording| recording.url)
+                .map_err(|err| ProviderError::new(err.to_string()))
         })
     }
 }

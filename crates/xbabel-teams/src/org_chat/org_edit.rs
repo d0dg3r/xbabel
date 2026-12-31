@@ -118,6 +118,9 @@ pub(super) fn holds_unwritable(message: &Value) -> bool {
         || ["files", "cards"].iter().any(|name| {
             holds_property(message, name) && property_objects(message, name).is_none()
         })
+        // A recording is the whole message; there are no words of the user's to change.
+        || property_objects(message, "cards")
+            .is_some_and(|cards| cards.iter().any(crate::voice_message::is_voice_card))
         || !split_message_code_blocks(own).code_blocks.is_empty()
         || (message_type == PLAIN_TEXT
             && own
