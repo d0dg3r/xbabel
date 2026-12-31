@@ -43,9 +43,9 @@ pub use directory::{open_personal_directory_person, search_personal_directory_pe
 pub use gates::{
     personal_not_researched, personal_surface_not_researched, start_personal_realtime,
 };
-use listing::list_personal_conversation_listing;
 pub(crate) use listing::own_personal_mri;
 pub use listing::{PersonalConversationListing, list_personal_conversations};
+use listing::{PersonalListed, list_with_mentions};
 pub(crate) use profiles::short_profile_name;
 
 /// Live Personal `teams.live.com` page-fetch seam for [`TeamsPersonalLibraryChat`].
@@ -191,7 +191,7 @@ where
         let account_id = account_id.clone();
         let signed_in_mri = signed_in_mri.to_owned();
         run_on_runtime(runtime, move || async move {
-            list_personal_conversation_listing(transport, &account_id, &signed_in_mri).await
+            list_with_mentions(transport.clone(), transport, &account_id, &signed_in_mri).await
         })
     }
 
@@ -343,7 +343,8 @@ impl PersonalLivePageFetchTransport for PersonalSessionPageFetchTransport {
         let account_id = account_id.clone();
         let signed_in_mri = signed_in_mri.to_owned();
         run_on_runtime(runtime, move || async move {
-            list_personal_conversation_listing(
+            list_with_mentions(
+                PersonalCookieTransport::new(&session),
                 PersonalCookieTransport::new(&session),
                 &account_id,
                 &signed_in_mri,
@@ -564,7 +565,7 @@ pub struct TeamsPersonalLibraryChat {
     display_name: String,
     sent_texts: Vec<(String, String)>,
     live_page_fetch: Option<PersonalLivePageFetchHandle>,
-    last_message_epochs: Arc<Mutex<HashMap<String, i64>>>,
+    listed: PersonalListed,
     /// Arrival (message id, ms) of the newest loaded line per **Conversation**, for mark-read.
     last_arrival_ms: Arc<Mutex<HashMap<String, i64>>>,
     background_inbox: Arc<PersonalBackgroundInbox>,
@@ -642,7 +643,7 @@ impl TeamsPersonalLibraryChat {
             display_name: String::new(),
             sent_texts: Vec::new(),
             live_page_fetch: None,
-            last_message_epochs: Arc::default(),
+            listed: PersonalListed::default(),
             last_arrival_ms: Arc::default(),
             background_inbox: Arc::new(PersonalBackgroundInbox::default()),
             background_directory: Arc::new(PersonalBackgroundDirectory::default()),
@@ -851,17 +852,13 @@ impl ChatProvider for TeamsPersonalLibraryChat {
         let transport = Arc::clone(&live.transport);
         let account_id = self.account_id.clone();
         let signed_in_mri = self.my_user_id.clone();
-        let epochs = Arc::clone(&self.last_message_epochs);
+        let listed_book = self.listed.clone();
         let presence_book = Arc::clone(&self.presence_book);
         let background = Arc::clone(&self.background_inbox);
         std::thread::spawn(move || {
             let listed = transport.list_conversations(&runtime, &account_id, &signed_in_mri);
             let stored = match listed {
-                Ok(listing) => {
-                    *epochs.lock().expect("Personal-Aktivität") = listing.last_message_epochs;
-                    presence_book.learn_own_mri(listing.own_mri.as_deref());
-                    Ok(listing.conversations)
-                }
+                Ok(listing) => Ok(listed_book.keep(listing, &presence_book)),
                 Err(err) => Err(err.message),
             };
             *background.result.lock().expect("Personal-Inbox") = Some(stored);
@@ -898,20 +895,17 @@ impl ChatProvider for TeamsPersonalLibraryChat {
                 &self.account_id,
                 &self.my_user_id,
             )?;
-            *self.last_message_epochs.lock().expect("Personal-Aktivität") =
-                listing.last_message_epochs;
-            self.presence_book.learn_own_mri(listing.own_mri.as_deref());
-            return Ok(listing.conversations);
+            return Ok(self.listed.keep(listing, &self.presence_book));
         }
         Ok(self.conversations.clone())
     }
 
     fn latest_message_epoch_secs(&self, conversation_id: &str) -> Option<i64> {
-        self.last_message_epochs
-            .lock()
-            .expect("Personal-Aktivität")
-            .get(conversation_id)
-            .copied()
+        self.listed.epoch_secs(conversation_id)
+    }
+
+    fn mentioned_rows(&self) -> Vec<String> {
+        self.listed.mentioned()
     }
 
     fn begin_background_latest_messages(&self, conversation_id: &str) -> bool {

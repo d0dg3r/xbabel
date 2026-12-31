@@ -129,6 +129,7 @@ pub(super) struct BlockingFake {
     pub(super) calls: Calls,
     pub(super) health: SessionHealth,
     pub(super) rows: Vec<ConversationSummary>,
+    pub(super) mentioned: Vec<String>,
     /// When set, the list fails with this message.
     pub(super) list_fails: Option<&'static str>,
     pub(super) lines: Vec<ChatLine>,
@@ -144,6 +145,7 @@ impl BlockingFake {
             calls,
             health: SessionHealth::Connected,
             rows: Vec::new(),
+            mentioned: Vec::new(),
             list_fails: None,
             lines: Vec::new(),
             refused_send: None,
@@ -176,6 +178,10 @@ impl ChatProvider for BlockingFake {
         self.calls.note(&self.calls.health);
         self.calls.log("health".into());
         self.health
+    }
+
+    fn mentioned_rows(&self) -> Vec<String> {
+        self.mentioned.clone()
     }
 
     fn list_conversations(&self) -> Result<Vec<ConversationSummary>, ProviderError> {

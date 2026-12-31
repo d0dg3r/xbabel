@@ -180,6 +180,8 @@ pub struct IpcChatProvider {
     account_id: AccountId,
     context: ContextKind,
     transport: RefCell<Box<dyn PluginTransport>>,
+    /// Rows with a mention, from the last list.
+    mentioned: RefCell<Vec<String>>,
 }
 
 impl IpcChatProvider {
@@ -194,6 +196,7 @@ impl IpcChatProvider {
             account_id,
             context,
             transport: RefCell::new(transport),
+            mentioned: RefCell::default(),
         }
     }
 }
@@ -219,7 +222,14 @@ impl ChatProvider for IpcChatProvider {
             .transport
             .borrow_mut()
             .call("chat.list_conversations", json!({}))?;
-        parse_conversations(value, &self.account_id, self.context)
+        let rows = parse_wire_conversations(value)?;
+        let named = rows.iter().filter(|row| row.mentioned);
+        *self.mentioned.borrow_mut() = named.map(|row| row.id.clone()).collect();
+        Ok(conversations(rows, &self.account_id, self.context))
+    }
+
+    fn mentioned_rows(&self) -> Vec<String> {
+        self.mentioned.borrow().clone()
     }
 
     fn latest_messages(&self, conversation_id: &str) -> Result<Vec<ChatLine>, ProviderError> {
@@ -266,19 +276,24 @@ struct WireConversation {
     kind: String,
     #[serde(default)]
     unread_count: u32,
+    /// An unread mention of, or reply to, the user. Missing means none.
+    #[serde(default)]
+    mentioned: bool,
     #[serde(default)]
     latest_line: String,
 }
 
-fn parse_conversations(
-    value: Value,
+fn parse_wire_conversations(value: Value) -> Result<Vec<WireConversation>, ProviderError> {
+    serde_json::from_value(value)
+        .map_err(|err| ProviderError::new(format!("plugin list decode: {err}")))
+}
+
+fn conversations(
+    rows: Vec<WireConversation>,
     account_id: &AccountId,
     context: ContextKind,
-) -> Result<Vec<ConversationSummary>, ProviderError> {
-    let rows: Vec<WireConversation> = serde_json::from_value(value)
-        .map_err(|err| ProviderError::new(format!("plugin list decode: {err}")))?;
-    Ok(rows
-        .into_iter()
+) -> Vec<ConversationSummary> {
+    rows.into_iter()
         .map(|row| ConversationSummary {
             id: row.id,
             account_id: account_id.clone(),
@@ -292,7 +307,7 @@ fn parse_conversations(
             direct_participant_email: None,
             direct_participant_id: None,
         })
-        .collect())
+        .collect()
 }
 
 fn parse_kind(raw: &str) -> ConversationKind {

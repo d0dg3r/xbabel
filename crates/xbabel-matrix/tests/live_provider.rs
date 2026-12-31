@@ -29,6 +29,7 @@ fn live_provider_list_keeps_dm_and_private_drops_publicish() {
                 is_direct: true,
                 is_publicish: false,
                 unread_count: 1,
+                mentioned: false,
                 undecryptable: false,
             },
             MatrixRoomSnapshot {
@@ -37,6 +38,7 @@ fn live_provider_list_keeps_dm_and_private_drops_publicish() {
                 is_direct: false,
                 is_publicish: false,
                 unread_count: 0,
+                mentioned: false,
                 undecryptable: false,
             },
             MatrixRoomSnapshot {
@@ -45,6 +47,7 @@ fn live_provider_list_keeps_dm_and_private_drops_publicish() {
                 is_direct: false,
                 is_publicish: true,
                 unread_count: 0,
+                mentioned: false,
                 undecryptable: false,
             },
         ],
@@ -71,6 +74,7 @@ fn live_provider_latest_messages_returns_element_fallback_when_undecryptable() {
             is_direct: true,
             is_publicish: false,
             unread_count: 0,
+            mentioned: false,
             undecryptable: true,
         }],
         ..Default::default()
@@ -139,4 +143,31 @@ fn plain_body_on_matrix_conversation_gains_no_code_block() {
 
     assert_eq!(lines[0].body, "use `let` here");
     assert!(lines[0].parts.is_empty());
+}
+
+#[test]
+fn a_room_with_a_highlight_is_named_after_the_list() {
+    let room = |id: &str, mentioned: bool| MatrixRoomSnapshot {
+        id: id.into(),
+        title: "Ops".into(),
+        is_direct: false,
+        is_publicish: false,
+        unread_count: 2,
+        mentioned,
+        undecryptable: false,
+    };
+    let provider = MatrixLiveChatProvider::with_backend(
+        AccountId("matrix-1".into()),
+        ContextKind::Personal,
+        Box::new(FakeMatrixSessionBackend {
+            rooms: vec![
+                room("!asked:example.test", true),
+                room("!quiet:example.test", false),
+            ],
+            ..Default::default()
+        }),
+    );
+    assert!(provider.mentioned_rows().is_empty(), "nothing read yet");
+    provider.list_conversations().expect("list");
+    assert_eq!(provider.mentioned_rows(), ["!asked:example.test"]);
 }

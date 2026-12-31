@@ -138,3 +138,20 @@ fn talk_sends_its_app_password_only_over_https_or_to_this_machine() {
         xbabel_core::web_credentials::PLAIN_HTTP_REFUSED
     );
 }
+
+#[test]
+fn a_room_that_mentions_the_user_is_named_and_a_mention_of_everybody_is_not() {
+    let base = serve_once(
+        r#"{"ocs":{"meta":{"status":"ok","statuscode":200},"data":[
+          {"token":"me","name":"A","type":2,"unreadMessages":2,"unreadMention":true,"unreadMentionDirect":true},
+          {"token":"all","name":"B","type":2,"unreadMessages":2,"unreadMention":true,"unreadMentionDirect":false},
+          {"token":"old","name":"C","type":2,"unreadMessages":2,"unreadMention":true},
+          {"token":"none","name":"D","type":2,"unreadMessages":2}
+        ]}}"#,
+    );
+    let provider =
+        TalkHttpChatProvider::new(AccountId("talk-1".into()), base, "joe", "app-password");
+    // The fake server answers once: the names come from the list itself.
+    provider.list_conversations().expect("list");
+    assert_eq!(provider.mentioned_rows(), ["me", "old"]);
+}

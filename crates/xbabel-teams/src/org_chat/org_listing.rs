@@ -200,6 +200,22 @@ impl TeamsOrgLibraryChat {
         paging.state.lock().expect("Org-Paging").favorites = Some(favorites.unwrap_or_default());
     }
 
+    /// Read the Teams activity feed now and again with every newest-page refresh.
+    pub async fn follow_activity_feed(&mut self) {
+        let Some(paging) = &self.paging else {
+            return;
+        };
+        let mentioned = read_mentioned(paging.transport.clone(), &paging.region).await;
+        paging.state.lock().expect("Org-Paging").mentioned = Some(mentioned);
+    }
+
+    pub(super) fn rows_the_feed_names(&self) -> Vec<String> {
+        self.paging
+            .as_ref()
+            .and_then(|paging| paging.state.lock().expect("Org-Paging").mentioned.clone())
+            .unwrap_or_default()
+    }
+
     pub(super) fn list_flag(&self, conversation_id: &str) -> ConversationListFlags {
         if let Some(flags) = self.list_flags_override.get(conversation_id) {
             return *flags;
@@ -235,7 +251,8 @@ impl TeamsOrgLibraryChat {
     }
 }
 
-/// Page 1 of the Org list, then the Favorites folder when the provider follows it.
+/// Page 1 of the Org list, then the Favorites folder and the activity feed when the provider
+/// follows them.
 pub(super) async fn load_org_first_page(
     paging: OrgPaging,
     account_id: AccountId,
@@ -267,9 +284,17 @@ pub(super) async fn load_org_first_page(
     enrich_missing_titles(transport.clone(), &region, &mut summaries, &my_user_id).await?;
     let activity: Vec<(String, i64)> = last_message_epochs(&page.conversations).collect();
     let list_flags = list_flags_from_rows(&page.conversations);
-    let follows_favorites = paging.state.lock().expect("Org-Paging").favorites.is_some();
+    let (follows_favorites, follows_feed) = {
+        let state = paging.state.lock().expect("Org-Paging");
+        (state.favorites.is_some(), state.mentioned.is_some())
+    };
     let favorites = if follows_favorites {
-        read_favorites(transport, &region).await
+        read_favorites(transport.clone(), &region).await
+    } else {
+        None
+    };
+    let mentioned = if follows_feed {
+        Some(read_mentioned(transport, &region).await)
     } else {
         None
     };
@@ -279,6 +304,7 @@ pub(super) async fn load_org_first_page(
         activity,
         list_flags,
         favorites,
+        mentioned,
     })
 }
 
@@ -377,6 +403,7 @@ pub(super) fn store_org_first_page(
         activity,
         list_flags,
         favorites,
+        mentioned,
     } = loaded;
     let mut state = paging.state.lock().expect("Org-Paging");
     let vanished: Vec<String> = state
@@ -392,12 +419,22 @@ pub(super) fn store_org_first_page(
     if favorites.is_some() {
         state.favorites = favorites;
     }
+    if mentioned.is_some() {
+        state.mentioned = mentioned;
+    }
     state.pages_loaded = 1;
     state.next_url = next_url;
     state.conversations = summaries.clone();
     state.older.clear();
     state.activity.extend(activity);
     summaries
+}
+
+async fn read_mentioned(transport: OrgPageTransport, region: &str) -> Vec<String> {
+    crate::activity_mentions::mentioned_rows(chatsvc::ActivityFeed::with_transport(
+        transport, region,
+    ))
+    .await
 }
 
 /// Favorites folder ids, or `None` when CSA did not answer with a folder.

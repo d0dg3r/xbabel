@@ -1,5 +1,6 @@
 //! Microsoft Teams (Org & Personal) provider boundaries using isolated browser/WebView sessions.
 
+mod activity_mentions;
 pub mod chats;
 pub mod library_sessions;
 pub mod org_call;

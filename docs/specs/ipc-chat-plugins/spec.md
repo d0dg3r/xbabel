@@ -25,6 +25,7 @@ Ship a Hub-owned IPC host (`xbabel-plugin`) that talks newline-delimited JSON-RP
 
 - **ADR-0010:** `xbabel-plugin` + NDJSON JSON-RPC on stdio; `IpcChatProvider: ChatProvider`.
 - **Methods:** `session.health`, `chat.list_conversations`, `chat.latest_messages`, `chat.send_text`, `chat.mark_read`.
+  A row of `chat.list_conversations` may carry `mentioned: true` when an unread message names the user; **Today** then lists it as a mention. Missing means `false`.
 - **Transport trait:** `PluginTransport { call(method, params) -> Value }` with `FakePluginTransport` for tests and `StdioPluginTransport` for child stdio (ticket `05`).
 - **Config:** `PluginAccountConfig` (id, account_id, context, name, enabled, command, args) with `#[serde(default)]`; `ProviderKind::ExternalPlugin`.
 - **Hub:** `add_plugin_account` + `attach_chat_provider(IpcChatProvider)`; `None` transport → spawn stdio from command.

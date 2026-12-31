@@ -34,6 +34,8 @@ pub struct MatrixRoomSnapshot {
     pub is_direct: bool,
     pub is_publicish: bool,
     pub unread_count: u32,
+    /// The homeserver counts an unread highlight: a mention of the user.
+    pub mentioned: bool,
     pub undecryptable: bool,
 }
 
@@ -85,6 +87,8 @@ pub struct MatrixLiveChatProvider {
     account_id: AccountId,
     context: ContextKind,
     backend: Box<dyn MatrixSessionBackend>,
+    /// Rooms with a mention, from the last list.
+    mentioned: Mutex<Vec<String>>,
 }
 
 impl MatrixLiveChatProvider {
@@ -97,6 +101,7 @@ impl MatrixLiveChatProvider {
             account_id,
             context,
             backend,
+            mentioned: Mutex::default(),
         }
     }
 
@@ -211,13 +216,14 @@ impl MatrixSessionBackend for MatrixSdkBackend {
                     .await
                     .map(|n| n.to_string())
                     .unwrap_or_else(|_| room.room_id().to_string());
-                let unread = room.unread_notification_counts().notification_count as u32;
+                let unread = room.unread_notification_counts();
                 out.push(MatrixRoomSnapshot {
                     id: room.room_id().to_string(),
                     title,
                     is_direct,
                     is_publicish,
-                    unread_count: unread,
+                    unread_count: unread.notification_count as u32,
+                    mentioned: unread.highlight_count > 0,
                     // Best-effort: encrypted rooms stay listed; message path signals fallback.
                     undecryptable: false,
                 });
@@ -333,6 +339,10 @@ impl ChatProvider for MatrixLiveChatProvider {
 
     fn list_conversations(&self) -> Result<Vec<ConversationSummary>, ProviderError> {
         let rooms = self.backend.list_rooms()?;
+        if let Ok(mut mentioned) = self.mentioned.lock() {
+            let named = rooms.iter().filter(|room| room.mentioned);
+            *mentioned = named.map(|room| room.id.clone()).collect();
+        }
         let mut out = Vec::new();
         for room in rooms {
             if room.is_publicish && !room.is_direct {
@@ -358,6 +368,13 @@ impl ChatProvider for MatrixLiveChatProvider {
             });
         }
         Ok(filter_inbox_conversations(&out))
+    }
+
+    fn mentioned_rows(&self) -> Vec<String> {
+        self.mentioned
+            .lock()
+            .map(|rows| rows.clone())
+            .unwrap_or_default()
     }
 
     fn latest_messages(&self, conversation_id: &str) -> Result<Vec<ChatLine>, ProviderError> {

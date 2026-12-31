@@ -358,7 +358,7 @@ impl HubController {
     pub fn today_unread_column(&self) -> TodayUnreadColumn {
         let visible = self.visible_conversations();
         let unread = self.stream.unread_conversations(visible);
-        // Missing Provider mention or reply flags stay false: an unread Group or MeetingChat stays off Today.
+        // A row its Provider does not name stays off Today, also when the Provider cannot tell.
         let unread: Vec<_> = unread
             .into_iter()
             .filter(|chat| match chat.kind {
@@ -648,6 +648,15 @@ impl HubController {
             (InterfaceLanguage::English, ConversationKind::Channel) => "Channel",
             (_, ConversationKind::MeetingChat) => self.meeting_chat_label(),
         }
+    }
+
+    /// What the last list refresh of `account_id` named: an unread mention of the user or reply to
+    /// them. **Today** shows the row while it is unread itself.
+    pub(super) fn note_mentioned_rows(&mut self, account_id: &AccountId, rows: Vec<String>) {
+        self.today_provider_mention_or_reply
+            .retain(|(account, _)| account != account_id);
+        let rows = rows.into_iter().map(|id| (account_id.clone(), id));
+        self.today_provider_mention_or_reply.extend(rows);
     }
 
     /// Test fixture: set the **Provider** mention or reply-to-the-user flag for one row.

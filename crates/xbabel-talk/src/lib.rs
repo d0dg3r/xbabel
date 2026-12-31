@@ -127,6 +127,8 @@ pub struct TalkHttpChatProvider {
     client: reqwest::blocking::Client,
     /// User id of the signed-in user; the login name may differ from it.
     signed_in_user_id: Mutex<Option<String>>,
+    /// Rooms with a mention, from the last list.
+    mentioned: Mutex<Vec<String>>,
 }
 
 impl TalkHttpChatProvider {
@@ -164,6 +166,7 @@ impl TalkHttpChatProvider {
             context,
             client,
             signed_in_user_id: Mutex::new(None),
+            mentioned: Mutex::default(),
         }
     }
 
@@ -308,6 +311,11 @@ impl ChatProvider for TalkHttpChatProvider {
             type_id: i64,
             #[serde(default, rename = "unreadMessages")]
             unread: i64,
+            #[serde(default, rename = "unreadMention")]
+            mention: bool,
+            /// Without `@all`; servers before Talk 13 do not send it.
+            #[serde(default, rename = "unreadMentionDirect")]
+            direct_mention: Option<bool>,
             #[serde(default, rename = "lastMessage")]
             last_message: Option<WireLastMessage>,
         }
@@ -326,6 +334,7 @@ impl ChatProvider for TalkHttpChatProvider {
             )));
         }
         let mut out = Vec::new();
+        let mut mentioned = Vec::new();
         for room in envelope.ocs.data {
             if !keep_spreed_room_type(room.type_id) {
                 continue;
@@ -338,6 +347,9 @@ impl ChatProvider for TalkHttpChatProvider {
             } else {
                 room.name
             };
+            if room.direct_mention.unwrap_or(room.mention) {
+                mentioned.push(room.token.clone());
+            }
             let latest_line = room.last_message.map(|m| m.message).unwrap_or_default();
             out.push(ConversationSummary {
                 id: room.token,
@@ -353,7 +365,17 @@ impl ChatProvider for TalkHttpChatProvider {
                 direct_participant_id: None,
             });
         }
+        if let Ok(mut kept) = self.mentioned.lock() {
+            *kept = mentioned;
+        }
         Ok(filter_inbox_conversations(&out))
+    }
+
+    fn mentioned_rows(&self) -> Vec<String> {
+        self.mentioned
+            .lock()
+            .map(|rows| rows.clone())
+            .unwrap_or_default()
     }
 
     fn latest_messages(&self, conversation_id: &str) -> Result<Vec<ChatLine>, ProviderError> {
