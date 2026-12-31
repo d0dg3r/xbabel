@@ -113,6 +113,34 @@ async fn empty_text_asks_for_the_zero_query_state() {
 }
 
 #[tokio::test]
+async fn finding_files_in_a_chat_asks_for_the_newest_ones_first() {
+    let recorder = Recorder::answering(200, fixture(QUERY));
+    let in_chat = FileFilter::InChat {
+        thread_id: "19:a@thread.v2".into(),
+    };
+    client(&recorder)
+        .query(
+            &SearchSession::new(),
+            &QueryRequest::new("budget", QueryScope::Files).find_files(vec![in_chat]),
+        )
+        .await
+        .unwrap();
+    let body = recorder.only_request().body.unwrap();
+    assert_eq!(
+        body["scenario"]["Dimensions"][0]["DimensionValue"],
+        "ContextualFilesTypeAhead"
+    );
+    assert_eq!(
+        body["EntityRequests"][0]["contentSources"],
+        json!(["OneDriveBusiness"])
+    );
+    assert_eq!(
+        body["EntityRequests"][0]["Sort"][0]["Field"],
+        "LastModifiedTime"
+    );
+}
+
+#[tokio::test]
 async fn a_file_search_in_a_chat_sends_the_chat_annotation() {
     let recorder = Recorder::answering(200, fixture(QUERY));
     let in_chat = FileFilter::InChat {
