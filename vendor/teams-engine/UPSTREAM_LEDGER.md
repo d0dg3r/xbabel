@@ -497,7 +497,7 @@ The other 762 commits of wave 3, `0e56d07a..fd078172`, were judged by area on 20
 `e8337dc0` `8d3230cb` `abb91e1b` `32aea366` `cc86ac64` `a3bacb19` `d6f0e801` `8cc2c580` `10636ee9`
 `eb766cb2` `9ab34669` `e6fe92cb` `81f246e8` `f6bd45cc` `8dc441c5` `2d972f6e` `92c435d4` `a7a15d13`
 `9fb53805` `2ea8ff56` `a4b1fbe6` `d2d2a8e6` `129f4b22` `adcf6e93` `ce62a7c3` `fd078172`
-| `d0f90e26` | fix(calls): the app no longer crashes in the audio thread after a call | — | pending | awaiting take |
+| `d0f90e26` | fix(calls): the app no longer crashes in the audio thread after a call | — | adapted | libwebrtc stays `webrtc-a545de4` (already linked). Only `send_stream_guard` landed in vendored `webrtc-sys`; `webrtc-sys-build` tag and hashes stay. Red test first: `a_renegotiated_send_stream_leaves_the_recording_list_before_it_is_deleted`. |
 | `79b10a53` | fix(calls): joining works however long you stay in the join preview | — | adapted | Applied onto our 90 s preview wait: give-up is 10 s, and a click already claimed still counts. Red tests first: `a_forgotten_preview_gives_the_join_up_after_ten_seconds`, `a_click_on_the_way_when_the_time_is_up_still_counts`. Hub `join_meeting` still dials directly; the engine `PreparedCall` path is what this fixes. |
 | `b1aa68ad` | fix(calling): sharing computer sound on Linux no longer needs parec (#2273) | — | pending | awaiting take |
 | `e0455c13` | fix(calling): Linux camera tuning no longer needs v4l2-ctl (#2277) | — | pending | awaiting take |
