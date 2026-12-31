@@ -68,6 +68,10 @@ _Avoid_: Web meeting, conference tab, MeetingStage
 A pause of a connected Teams Org 1:1 **Call**, placed by this **Account** or by the other side. A meeting is not on **Hold**, and SIP hold is a separate later telephony feature.
 _Avoid_: Park, Halten (as a SIP name), mute
 
+**MeetingTimer**:
+The countdown everybody in a Teams meeting sees. An organizer or presenter starts and cancels it. It is not a reminder, and the **Hub** does not keep it after the **Call**.
+_Avoid_: Countdown (as a code name), alarm, reminder, Stoppuhr
+
 **Lobby**:
 The waiting room of a meeting, before a moderator admits a **Participant**. It covers people waiting to enter and this **Account** waiting to enter.
 _Avoid_: Waiting room (as a code name), MeetingStage lobby fallback

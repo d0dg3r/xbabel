@@ -301,6 +301,7 @@ impl XbabelHubView {
                     }),
             )
             .children(self.render_call_hold_button(account_id, cx))
+            .children(self.render_call_timer_button(cx))
             .child(
                 div()
                     .id("call-dock-divider")
@@ -366,6 +367,9 @@ impl XbabelHubView {
             .border_color(surface_rgba(calls_surface.border_default));
         if let Some(lobby_bar) = self.render_call_lobby_bar(paints, cx) {
             stage = stage.child(lobby_bar);
+        }
+        if let Some(timer_bar) = self.render_call_timer_bar(paints, cx) {
+            stage = stage.child(timer_bar);
         }
         if let Some(notice_bar) = self.render_call_notice_bar(paints, cx) {
             stage = stage.child(notice_bar);

@@ -11,6 +11,7 @@ mod notice_bar;
 mod share_frame;
 mod share_question_bar;
 mod tile_marks;
+mod timer_bar;
 mod widgets;
 
 pub(crate) use chat_column::CockpitUiState;

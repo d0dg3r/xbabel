@@ -31,6 +31,10 @@ pub trait OrgCallEnginePort: Send + Sync + 'static {
         drop(camera);
         self.accept_ring(ring_id, calling::AcceptMode::Video)
     }
+    /// Who this **Account** is in a roster.
+    fn own_mri(&self) -> Option<String> {
+        None
+    }
     fn decline_ring(&self, ring_id: u64);
     fn stop(&self) -> Pin<Box<dyn Future<Output = ()> + Send + '_>>;
     fn list_cameras(
@@ -89,6 +93,10 @@ impl OrgCallEnginePort for calling::CallEngine {
         Box::pin(calling::CallEngine::accept_ring_with_camera(
             self, ring_id, camera,
         ))
+    }
+
+    fn own_mri(&self) -> Option<String> {
+        Some(super::org_callee_mri(self.user_id()))
     }
 
     fn decline_ring(&self, ring_id: u64) {

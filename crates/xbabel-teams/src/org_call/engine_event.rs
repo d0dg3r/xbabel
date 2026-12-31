@@ -120,6 +120,9 @@ pub fn map_remaining_call_update(update: calling::CallUpdate) -> Vec<CallEvent> 
             calling::HoldState::Local => CallHoldState::Local,
             calling::HoldState::Remote => CallHoldState::Remote,
         })],
+        calling::CallUpdate::MeetingTimer(timer) => vec![CallEvent::MeetingTimer(
+            super::meeting_timer::hub_timer(&timer, calling::now_epoch_ms()),
+        )],
         calling::CallUpdate::Lobby(waiting) => vec![CallEvent::LobbyWait(waiting)],
         calling::CallUpdate::ConsentRequired(required) => {
             vec![CallEvent::RecordingConsentRequired(required)]

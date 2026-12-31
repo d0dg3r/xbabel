@@ -73,6 +73,7 @@ pub(super) fn cockpit_chat_column(
 #[derive(Default)]
 pub(crate) struct CockpitUiState {
     pub(crate) camera_strip_collapsed: bool,
+    pub(super) timer_choices_open: bool,
     pub(super) drawn_tiles: super::drawn_tiles::DrawnTiles,
     chat_scroll: ScrollHandle,
     chat_shown_lines: usize,
