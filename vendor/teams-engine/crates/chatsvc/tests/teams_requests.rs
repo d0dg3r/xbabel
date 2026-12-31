@@ -116,6 +116,7 @@ fn check(name: &str, request: &Request) {
         Some("presence") => PRESENCE_SERVICE,
         Some("personal") => PERSONAL_SERVICE,
         Some("personal presence") => PERSONAL_PRESENCE_SERVICE,
+        Some("provisioning") => "https://teams.cloud.microsoft/fabric/emea/templates/api/",
         _ => SERVICE,
     };
     let sent = decoded(request.url.strip_prefix(service).expect("another service"));
@@ -415,4 +416,37 @@ async fn a_personal_status_is_set_as_teams_does() {
     let me = ["8:live:someone".to_owned()];
     presence.follow_only(&endpoint, &me).await.unwrap();
     check("follow the own personal status", &recorder.only());
+}
+
+#[tokio::test]
+async fn sharing_a_channel_is_written_as_teams_does() {
+    use chatsvc::{ChannelShare, SharedChannel, TeamAdmin};
+
+    let recorder = Recorder::default();
+    let admin = TeamAdmin::with_transports(&recorder, &recorder, "emea");
+    let channel = SharedChannel {
+        team_group_id: "group",
+        substrate_group_id: "shared",
+        tenant_id: "tenant",
+    };
+    let person = || vec!["person".to_owned()];
+    let own_team = ChannelShare::Team {
+        group_id: "own".to_owned(),
+        thread_id: "19:own@thread.tacv2".to_owned(),
+    };
+    for (fixture, with) in [
+        (
+            "share a channel with people",
+            ChannelShare::People(person()),
+        ),
+        (
+            "invite a team owner to a channel",
+            ChannelShare::TeamOwners(person()),
+        ),
+        ("share a channel with an own team", own_team),
+    ] {
+        let refused = admin.share_channel(channel, &with).await.unwrap();
+        assert!(refused.is_empty());
+        check(fixture, &recorder.only());
+    }
 }

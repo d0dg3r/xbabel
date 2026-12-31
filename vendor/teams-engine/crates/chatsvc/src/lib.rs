@@ -11,6 +11,7 @@ pub mod calendar;
 pub mod calllog;
 pub mod cards;
 pub mod channel_notifications;
+pub mod channel_sharing;
 pub mod channel_visibility;
 pub mod chat_listing;
 pub mod chat_notifications;
@@ -163,6 +164,7 @@ pub use substrate_search::{
     QueryRequest, QueryResults, QueryScope, SearchIdentity, SearchSession, SubstrateSearch,
     Suggestions,
 };
+pub use channel_sharing::{ChannelShare, ShareProblem, ShareRefusal, SharedChannel};
 pub use team_admin::{
     ChannelEdit, ChannelPrivacy, ExistingChannel, Mailbox, NewChannel, TeamAdmin,
 };
