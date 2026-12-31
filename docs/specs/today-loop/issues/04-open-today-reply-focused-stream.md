@@ -6,7 +6,7 @@
 
 **Touches:** `crates/xbabel-app/src/controller/today.rs`, `crates/xbabel-app/src/controller/chats/open_conversation.rs`, `crates/xbabel-app/src/ui_calendar/today.rs`, `crates/xbabel-app/src/ui_calendar/chat_thread.rs`, `crates/xbabel-app/src/ui_calendar/chat_list_column.rs`, `crates/xbabel-app/src/ui_calendar/center.rs`, `crates/xbabel-app/src/main.rs`
 
-**Status:** claimed
+**Status:** done
 
 Prototype state the **Hub** model must express (`spikes/today-loop`):
 
@@ -16,15 +16,15 @@ streamFrom: today | browse
 companion: only when surface=stream and streamFrom=today
 ```
 
-- [ ] **Hub**: a click on a reply-needed row marks it read through the existing mark-read path.
-- [ ] **Hub**: that click opens the existing stream and composer, keeps the section on the **Today** loop, and does not switch to Chats, Groups, or Channels.
-- [ ] **Hub**: the composer names the **Account** and **Provider** («Antworten als»).
-- [ ] **Hub**: the browse list does not sit beside a stream opened from **Today**.
-- [ ] **Hub**: the companion is visible only when the stream was opened from **Today**. It shows the interrupt band and the remaining reply-needed rows. It is not a Chats, Groups, or Channels list.
-- [ ] **Hub**: a click on another companion reply row opens that stream.
-- [ ] **Hub**: a row that no longer needs a reply leaves **Today** and the companion.
-- [ ] **Hub**: the stream inspector stays closed until `Ctrl+.`.
-- [ ] **Hub**: after a send the stream stays open.
-- [ ] **Hub**: Esc from a stream opened on **Today** returns to **Today**. Esc leaves the **Command Palette** alone while it is open.
-- [ ] Shell tests name the Today view, the stream view, the companion beside the stream, and `main.rs` for Esc and `Ctrl+.`.
-- [ ] Headless test at the seam each checkbox names.
+- [x] **Hub**: a click on a reply-needed row marks it read through the existing mark-read path.
+- [x] **Hub**: that click opens the existing stream and composer, keeps the section on the **Today** loop, and does not switch to Chats, Groups, or Channels.
+- [x] **Hub**: the composer names the **Account** and **Provider** («Antworten als»).
+- [x] **Hub**: the browse list does not sit beside a stream opened from **Today**.
+- [x] **Hub**: the companion is visible only when the stream was opened from **Today**. It shows the interrupt band and the remaining reply-needed rows. It is not a Chats, Groups, or Channels list.
+- [x] **Hub**: a click on another companion reply row opens that stream.
+- [x] **Hub**: a row that no longer needs a reply leaves **Today** and the companion.
+- [x] **Hub**: the stream inspector stays closed until `Ctrl+.`.
+- [x] **Hub**: after a send the stream stays open.
+- [x] **Hub**: Esc from a stream opened on **Today** returns to **Today**. Esc leaves the **Command Palette** alone while it is open.
+- [x] Shell tests name the Today view, the stream view, the companion beside the stream, and `main.rs` for Esc and `Ctrl+.`.
+- [x] Headless test at the seam each checkbox names.
