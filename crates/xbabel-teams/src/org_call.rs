@@ -28,6 +28,11 @@ pub trait OrgCallTransport {
     fn select_output(&mut self, _choice: &DeviceChoice) -> Result<(), ProviderError> {
         Err(ProviderError::unsupported("select_output"))
     }
+    /// The room has its own microphone and speaker, or not.
+    fn set_room_sound(&mut self, _room: bool) -> Result<(), ProviderError> {
+        Err(ProviderError::unsupported("set_room_sound"))
+    }
+
     fn set_speaker_volume(&mut self, _percent: u8) -> Result<(), ProviderError> {
         Err(ProviderError::unsupported("set_speaker_volume"))
     }
@@ -509,6 +514,11 @@ impl CallProvider for TeamsOrgLiveCallProvider {
         Ok(())
     }
 
+    fn join_meeting_with_room_sound(&mut self, meeting_url: &str) -> Result<(), ProviderError> {
+        self.join_meeting(meeting_url)?;
+        self.dispatch_call_command(CallCommand::SetRoomSound(true))
+    }
+
     fn answer(&mut self) -> Result<(), ProviderError> {
         self.answer_with_media(CallStartMedia::Audio)
     }
@@ -590,6 +600,11 @@ impl CallProvider for TeamsOrgLiveCallProvider {
             }
             CallCommand::SetMuted(muted) => self.set_muted(*muted),
             CallCommand::ToggleMute => self.set_muted(!self.muted),
+            CallCommand::SetRoomSound(room) => {
+                self.send_command(command.clone())?;
+                self.muted |= *room;
+                Ok(())
+            }
             CallCommand::SetCamera(camera) => {
                 self.send_command(command.clone())?;
                 self.camera = *camera;
@@ -790,6 +805,11 @@ impl<T: OrgCallTransport> CallProvider for TeamsOrgLibraryCall<T> {
         Ok(())
     }
 
+    fn join_meeting_with_room_sound(&mut self, meeting_url: &str) -> Result<(), ProviderError> {
+        self.join_meeting(meeting_url)?;
+        self.dispatch_call_command(CallCommand::SetRoomSound(true))
+    }
+
     fn answer(&mut self) -> Result<(), ProviderError> {
         self.transport.answer()?;
         self.state = Some(CallState::Connected);
@@ -899,6 +919,11 @@ impl<T: OrgCallTransport> CallProvider for TeamsOrgLibraryCall<T> {
                     input: self.selected_input.clone(),
                     output: self.selected_output.clone(),
                 });
+                Ok(())
+            }
+            CallCommand::SetRoomSound(room) => {
+                self.transport.set_room_sound(room)?;
+                self.muted |= room;
                 Ok(())
             }
             CallCommand::SetSpeakerVolume(percent) => self.transport.set_speaker_volume(percent),

@@ -3,6 +3,9 @@
 
 use super::*;
 
+#[path = "call_room_sound.rs"]
+pub mod room_sound;
+
 const FULL_VOLUME: u8 = 100;
 const VOLUME_STEP: u8 = 10;
 
@@ -12,6 +15,8 @@ pub(super) struct CallVolume {
     account_id: AccountId,
     percent: u8,
     audible: u8,
+    /// The room has its own microphone and speaker: this computer is muted and plays nothing.
+    from_room: bool,
 }
 
 /// The volume row of the **Call Cockpit**.
@@ -32,7 +37,10 @@ impl HubController {
         let connected = self
             .call_banner()
             .is_some_and(|banner| banner.state == CallState::Connected);
-        if !connected || self.provider_of_account(account_id) != ProviderKind::TeamsOrg {
+        if !connected
+            || self.has_room_sound(account_id)
+            || self.provider_of_account(account_id) != ProviderKind::TeamsOrg
+        {
             return None;
         }
         let percent = self.call_volume_percent(account_id);
@@ -51,6 +59,9 @@ impl HubController {
         account_id: &AccountId,
         percent: u8,
     ) -> Result<(), ProviderError> {
+        if self.has_room_sound(account_id) {
+            return Ok(());
+        }
         let percent = percent.min(FULL_VOLUME);
         let events = {
             let provider = self.call_provider_mut(account_id)?;
@@ -66,6 +77,7 @@ impl HubController {
             account_id: account_id.clone(),
             percent,
             audible,
+            from_room: false,
         });
         for event in events {
             self.apply_call_event(account_id.clone(), event);

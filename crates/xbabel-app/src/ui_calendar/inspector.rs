@@ -45,6 +45,7 @@ impl XbabelHubView {
                     .join(", ");
 
                 let ev_join_id = ev.id.clone();
+                let offers_room_sound = offers_join && self.hub.event_offers_room_sound(ev);
                 let first_link = ev.meeting_links.first().cloned();
                 let show_babelfish = self.hub.event_babelfish_actions_visible();
                 let on_today = paints.is_some();
@@ -115,6 +116,7 @@ impl XbabelHubView {
                     })
                     .when_some(first_link, |el, link| {
                         let join_id = ev_join_id.clone();
+                        let room_join_id = ev_join_id.clone();
                         el.child(
                             v_flex()
                                 .gap_1()
@@ -212,6 +214,18 @@ impl XbabelHubView {
                                             }
                                         }
                                     })
+                                })
+                                .when(offers_room_sound, |col| {
+                                    col.child(h_flex().child(Self::pill_button(
+                                        "insp-join-room-sound",
+                                        self.hub.call_join_with_room_sound_label(),
+                                        false,
+                                        move |this, _, cx| {
+                                            let sound = controller::MeetingSound::Room;
+                                            this.join_meeting_with(&room_join_id, sound, cx);
+                                        },
+                                        cx,
+                                    )))
                                 })
                                 .child(if on_today {
                                     inter_line(

@@ -127,6 +127,45 @@ impl HubController {
         }
     }
 
+    /// Joins while the room has its own microphone and speaker.
+    pub fn call_join_with_room_sound_label(&self) -> &'static str {
+        match self.interface_language {
+            InterfaceLanguage::German => "Mit Ton des Raums beitreten",
+            InterfaceLanguage::English => "Join with room sound",
+        }
+    }
+
+    /// While the room has the sound.
+    pub(crate) fn call_room_sound_line(&self) -> &'static str {
+        match self.interface_language {
+            InterfaceLanguage::German => {
+                "Der Ton kommt vom Raum. Dieser Computer ist stumm und spielt nichts ab."
+            }
+            InterfaceLanguage::English => {
+                "The sound comes from the room. This computer is muted and plays nothing."
+            }
+        }
+    }
+
+    pub(crate) fn call_use_computer_sound_label(&self) -> &'static str {
+        match self.interface_language {
+            InterfaceLanguage::German => "Ton dieses Computers benutzen",
+            InterfaceLanguage::English => "Use the sound of this computer",
+        }
+    }
+
+    /// Any other meeting would open the microphone of this computer.
+    pub(crate) fn call_room_sound_needs_teams(&self) -> &'static str {
+        match self.interface_language {
+            InterfaceLanguage::German => {
+                "Ton des Raums gibt es nur für Teams-Besprechungen mit einem Arbeitskonto."
+            }
+            InterfaceLanguage::English => {
+                "Room sound works only for Teams meetings with a work account."
+            }
+        }
+    }
+
     /// Shown once after the **Hub** hung up because nobody answered.
     pub(crate) fn call_alone_left_notice(&self) -> &'static str {
         match self.interface_language {

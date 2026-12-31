@@ -683,7 +683,7 @@ pub use call_sounds::{CALL_SOUND_RATE, CallSoundPlayback};
 #[cfg(test)]
 pub(crate) use call_transcript::fixture as call_transcript_fixture;
 pub use call_transcript::{CallTranscriptControl, TranscriptConsentView};
-pub use call_volume::CallVolumeView;
+pub use call_volume::{CallVolumeView, room_sound::MeetingSound};
 pub use catalog_calendar::{AgendaRow, CalendarRightColumn, EditorForm, EventInspector};
 #[cfg(test)]
 pub use chats::CallSharedScreenStage;

@@ -62,6 +62,8 @@ pub fn to_calling_command(command: &CallCommand) -> Option<calling::CallCommand>
         | CallCommand::Decline { .. }
         // The bridge maps it: it depends on the widths sent before.
         | CallCommand::SetTileWidths(_)
+        // The bridge keeps it for the **Call**.
+        | CallCommand::SetRoomSound(_)
         // The bridge moves and merges its own two **Call**s.
         | CallCommand::KeepHeldCall
         | CallCommand::TakeBackHeldCall
