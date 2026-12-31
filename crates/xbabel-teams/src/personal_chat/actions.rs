@@ -55,6 +55,9 @@ impl TeamsPersonalLibraryChat {
         let attempt = attempt.clone();
         let done = |result: Result<(), ProviderError>| result.map(|()| ChatActionOutcome::Done);
         let result = match action {
+            ChatAction::AnswerChatRequest { .. } => {
+                Err(ProviderError::unsupported("answer_chat_request"))
+            }
             ChatAction::LoadOlderMessages { conversation_id } => self
                 .older_messages(&conversation_id)
                 .map(ChatActionOutcome::Older),

@@ -931,6 +931,7 @@ pub(super) fn list_flags_from_rows(rows: &[Value]) -> HashMap<String, Conversati
                     pinned,
                     muted,
                     hidden,
+                    request: chatsvc::is_chat_request(row).unwrap_or(false),
                 },
             ))
         })

@@ -23,6 +23,11 @@ enum AfterOpenAction {
         account_id: AccountId,
         target_id: String,
     },
+    /// Teams heard what the user says to a **Conversation** somebody new started.
+    ChatRequestAnswered {
+        row: (AccountId, String),
+        accept: bool,
+    },
     /// Nothing to show: a card action changes no line.
     Keep,
 }
@@ -433,6 +438,9 @@ impl HubController {
         after: AfterOpenAction,
         operation: &str,
     ) -> Result<(), ProviderError> {
+        if self.is_held_back(account_id, &action) {
+            return Err(ProviderError::new(self.chat_request_send_refusal()));
+        }
         let Some(provider) = self
             .chat_providers
             .iter_mut()
@@ -453,12 +461,31 @@ impl HubController {
         self.finish_chat_action(after, Err(ProviderError::unsupported(operation)))
     }
 
+    /// Tell the **Provider** what the user says to the request `row`.
+    pub(super) fn start_chat_request_answer(&mut self, row: (AccountId, String), accept: bool) {
+        let action = ChatAction::AnswerChatRequest {
+            conversation_id: row.1.clone(),
+            accept,
+        };
+        let after = AfterOpenAction::ChatRequestAnswered {
+            row: row.clone(),
+            accept,
+        };
+        if let Err(err) = self.start_chat_action(&row.0, action, after, "answer_chat_request") {
+            self.note_chat_request_answer(row, accept, Err(err));
+        }
+    }
+
     /// A finished action: a failure sets the chat notice, a success shows its change.
     fn finish_chat_action(
         &mut self,
         after: AfterOpenAction,
         result: Result<ChatActionOutcome, ProviderError>,
     ) -> Result<(), ProviderError> {
+        if let AfterOpenAction::ChatRequestAnswered { row, accept } = after {
+            self.note_chat_request_answer(row, accept, result.map(|_| ()));
+            return Ok(());
+        }
         let outcome = result.as_ref().ok().cloned();
         if let Err(err) = result {
             if let AfterOpenAction::Message {
@@ -515,7 +542,7 @@ impl HubController {
                 }
                 Ok(())
             }
-            AfterOpenAction::Keep => Ok(()),
+            AfterOpenAction::ChatRequestAnswered { .. } | AfterOpenAction::Keep => Ok(()),
         }
     }
 

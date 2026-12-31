@@ -5,6 +5,7 @@ mod center;
 mod chat_header;
 mod chat_list_column;
 mod chat_media;
+mod chat_request_bar;
 mod chat_thread;
 mod chats;
 mod code_text;

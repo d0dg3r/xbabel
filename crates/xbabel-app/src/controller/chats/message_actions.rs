@@ -64,6 +64,7 @@ struct EditText {
 /// Selection, composer mode and the last delete of the open stream.
 #[derive(Debug, Clone, Default)]
 pub(crate) struct MessageActionsState {
+    pub(super) request: chat_request::ChatRequestState,
     selected: Option<(Row, String)>,
     mode: Option<ComposerMode>,
     /// The edit on its way: row, message and text.
@@ -125,7 +126,15 @@ impl HubController {
         let Ok(account_id) = self.open_target_account_id(target_id) else {
             return MessageActionSupport::default();
         };
-        self.message_action_support_of(&account_id)
+        let support = self.message_action_support_of(&account_id);
+        if self.is_chat_request(&account_id, target_id) {
+            // Everything else reaches the other side.
+            return MessageActionSupport {
+                older_messages: support.older_messages,
+                ..MessageActionSupport::default()
+            };
+        }
+        support
     }
 
     fn message_action_support_of(&self, account_id: &AccountId) -> MessageActionSupport {

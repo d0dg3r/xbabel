@@ -258,6 +258,18 @@ impl TeamsOrgLibraryChat {
                     .map(Some)
                 })
             }
+            ChatAction::AnswerChatRequest {
+                conversation_id,
+                accept,
+            } => {
+                let live = self.live_directory.clone()?;
+                let answer = self.chat_request_answer(&conversation_id, accept)?;
+                org_call(move || async move {
+                    live.transport
+                        .answer_chat_request(&live.runtime, answer)
+                        .map(|()| None)
+                })
+            }
             ChatAction::MarkRead { conversation_id } => {
                 let last_arrival_ms = self.last_arrival_ms(&conversation_id).unwrap_or(0);
                 org_call(move || async move {
@@ -351,6 +363,18 @@ impl TeamsOrgLibraryChat {
             }
             ChatAction::SendVoice { .. } if !networked => {
                 Err(ProviderError::unsupported("send_voice"))
+            }
+            ChatAction::AnswerChatRequest { .. } if !networked => {
+                Err(ProviderError::unsupported("answer_chat_request"))
+            }
+            ChatAction::AnswerChatRequest {
+                conversation_id,
+                accept,
+            } => {
+                if *accept {
+                    self.note_accepted_request(conversation_id);
+                }
+                Ok(ChatActionOutcome::Done)
             }
             ChatAction::SendMention { .. }
             | ChatAction::SendReply { .. }

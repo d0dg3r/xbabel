@@ -486,6 +486,7 @@ mod call_from_chat;
 mod call_media;
 mod chat_list;
 mod chat_providers;
+mod chat_request;
 mod conversation_actions;
 mod message_actions;
 pub(crate) use message_actions::MessageActionsState;
