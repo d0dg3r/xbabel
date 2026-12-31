@@ -1,6 +1,6 @@
 # 09: Windows and macOS sound, diagnostics, tests
 
-**Status:** ready-for-agent
+**Status:** done
 
 **Blocked by:** 02
 
@@ -26,6 +26,6 @@ Not built on our machines: taken when they apply without risk for Linux, otherwi
 
 ## Acceptance criteria
 
-- [ ] Every commit above is taken, adapted or skipped with a reason in the ledger
-- [ ] Upstream tests that come with a commit are green in the `calling`, `session` and `chatsvc` crates
-- [ ] Existing **Hub** and **Provider** tests stay green in the workspace run; where a commit and our own tests disagree, our tests win and the ledger says so
+- [x] Every commit above is taken, adapted or skipped with a reason in the ledger
+- [x] Upstream tests that come with a commit are green in the `calling`, `session` and `chatsvc` crates
+- [x] Existing **Hub** and **Provider** tests stay green in the workspace run; where a commit and our own tests disagree, our tests win and the ledger says so

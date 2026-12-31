@@ -1,6 +1,6 @@
 # 10: Hub: call volume and the new notices
 
-**Status:** ready-for-agent
+**Status:** done
 
 **Blocked by:** 06
 
@@ -18,8 +18,21 @@ The engine already has the volume of a **Call** and the notice «speaking while 
 
 ## Acceptance criteria
 
-- [ ] `HubController` sets the **Call** volume through the **Provider**; 0 mutes the speaker
-- [ ] A volume control in the **Call Cockpit**: `ui_*.rs` and `main.rs` call that controller method
-- [ ] `HubController` shows «speaking while muted», who muted you, and who started a recording, in both **InterfaceLanguage**s
-- [ ] The camera of the **DeviceCheck** preview is handed to the **Call** instead of being opened again
-- [ ] The **Hub** knows who shows a whiteboard or a presented file; a share asks before it ends that too, as it does for a screen (ticket 02)
+- [x] A message with a file or a card can be edited: the engine sends both again, so `holds_unwritable` no longer has to refuse them
+- [x] The own status of a personal **Account** can be set
+- [x] `HubController` sets the **Call** volume through the **Provider**; 0 mutes the speaker
+- [x] A volume control in the **Call Cockpit**: `ui_*.rs` and `main.rs` call that controller method
+- [x] `HubController` shows «speaking while muted», who muted you, and who started a recording, in both **InterfaceLanguage**s
+- [x] The **Hub** knows who shows a whiteboard or a presented file; a share asks before it ends that too, as it does for a screen (ticket 02)
+- [x] The **Call** health shows size, frame rate and bit rate of our own video (`e2ef8a9d`)
+
+## Notes
+
+- The volume belongs to one **Call**. The engine starts every **Call** at 100 %, so nothing is saved.
+- Only a Teams Org **Call** has the volume row. Jitsi and SIP do not take the command.
+- The service does not say who muted you, so the line reads «Jemand hat dich stummgeschaltet».
+- A notice stays until it is closed or no longer true. The mute lines go when the microphone is on again.
+- A file or card list the **Hub** cannot read, a mention, and a card between the words still lock the edit.
+- The **Presence** choice of the tray now also reaches a connected Teams Personal **Account**.
+- The camera handover, the tile widths and the edit of a forward moved to ticket 19.
+- Not checked live: ticket 16.

@@ -6,10 +6,10 @@ use std::sync::{Arc, Mutex};
 
 use xbabel_core::{
     ChatAction, ChatActionOutcome, ChatActionTicket, ChatProvider, FinishedChatAction,
-    ProviderError, ResultWaker, catch_action_panic,
+    ProviderError, ResultWaker, SendAttempt, catch_action_panic,
 };
 
-use super::TeamsPersonalLibraryChat;
+use super::{PersonalMessageChange, TeamsPersonalLibraryChat};
 
 /// Finished chat actions of one Personal **Provider**, shared with its worker threads.
 #[derive(Debug, Default)]
@@ -43,13 +43,21 @@ impl PersonalFinishedActions {
 }
 
 impl TeamsPersonalLibraryChat {
-    /// Start `action` in the background. Send and mark read need the live page: without it
-    /// they answer `None`, and the Hub shows the send as not sent and skips the mark read; it
+    /// Start `action` in the background. Send, mark read and the changes of a message need the
+    /// live page: without it they answer `None`, and the Hub shows the send as not sent and skips the mark read; it
     /// never falls back to a blocking call. Every action Personal does not support finishes at
     /// once with the error its blocking method answers; none of them reaches the network.
-    pub(super) fn begin_action(&mut self, action: ChatAction) -> Option<ChatActionTicket> {
+    pub(super) fn begin_action(
+        &mut self,
+        action: ChatAction,
+        attempt: &SendAttempt,
+    ) -> Option<ChatActionTicket> {
+        let attempt = attempt.clone();
         let done = |result: Result<(), ProviderError>| result.map(|()| ChatActionOutcome::Done);
         let result = match action {
+            ChatAction::AnswerChatRequest { .. } => {
+                Err(ProviderError::unsupported("answer_chat_request"))
+            }
             ChatAction::LoadOlderMessages { conversation_id } => self
                 .older_messages(&conversation_id)
                 .map(ChatActionOutcome::Older),
@@ -62,7 +70,28 @@ impl TeamsPersonalLibraryChat {
                 let display_name = self.display_name.clone();
                 return Some(self.spawn_action(move || {
                     transport
-                        .send_text(&runtime, &conversation_id, &text, &display_name)
+                        .send_text(&runtime, &conversation_id, &text, &display_name, attempt)
+                        .map(|message_id| ChatActionOutcome::Sent { message_id })
+                }));
+            }
+            ChatAction::SendVoice {
+                conversation_id,
+                clip,
+            } => {
+                let live = self.live_page_fetch.as_ref()?;
+                let (runtime, transport) = (live.runtime.clone(), Arc::clone(&live.transport));
+                let display_name = self.display_name.clone();
+                return Some(self.spawn_action(move || {
+                    let url = transport.upload_voice(&runtime, &conversation_id, &clip.bytes)?;
+                    transport
+                        .post_voice(
+                            &runtime,
+                            &conversation_id,
+                            &url,
+                            clip.seconds,
+                            &display_name,
+                            attempt,
+                        )
                         .map(|message_id| ChatActionOutcome::Sent { message_id })
                 }));
             }
@@ -94,25 +123,40 @@ impl TeamsPersonalLibraryChat {
                 conversation_id,
                 message_id,
                 text,
-            } => done(self.edit_message(&conversation_id, &message_id, &text)),
+            } => {
+                let change = PersonalMessageChange::Edit(text);
+                return self.start_change(conversation_id, message_id, change);
+            }
             ChatAction::DeleteMessage {
                 conversation_id,
                 message_id,
-            } => done(self.soft_delete_message(&conversation_id, &message_id)),
+            } => {
+                let change = PersonalMessageChange::Delete;
+                return self.start_change(conversation_id, message_id, change);
+            }
             ChatAction::UndoDeleteMessage {
                 conversation_id,
                 message_id,
-            } => done(self.undo_delete_message(&conversation_id, &message_id)),
+            } => {
+                let change = PersonalMessageChange::UndoDelete;
+                return self.start_change(conversation_id, message_id, change);
+            }
             ChatAction::AddReaction {
                 conversation_id,
                 message_id,
                 reaction,
-            } => done(self.add_reaction(&conversation_id, &message_id, &reaction)),
+            } => {
+                let change = PersonalMessageChange::React(reaction);
+                return self.start_change(conversation_id, message_id, change);
+            }
             ChatAction::RemoveReaction {
                 conversation_id,
                 message_id,
                 reaction,
-            } => done(self.remove_reaction(&conversation_id, &message_id, &reaction)),
+            } => {
+                let change = PersonalMessageChange::Unreact(reaction);
+                return self.start_change(conversation_id, message_id, change);
+            }
             ChatAction::SendGif {
                 conversation_id,
                 gif_url,
@@ -144,6 +188,21 @@ impl TeamsPersonalLibraryChat {
         self.finished_actions
             .push(FinishedChatAction { ticket, result });
         Some(ticket)
+    }
+
+    fn start_change(
+        &self,
+        conversation_id: String,
+        message_id: String,
+        change: PersonalMessageChange,
+    ) -> Option<ChatActionTicket> {
+        let live = self.live_page_fetch.as_ref()?;
+        let (runtime, transport) = (live.runtime.clone(), Arc::clone(&live.transport));
+        Some(self.spawn_action(move || {
+            transport
+                .change_message(&runtime, &conversation_id, &message_id, change)
+                .map(|()| ChatActionOutcome::Done)
+        }))
     }
 
     /// Run `call` on a worker thread; its result lands in the finished slot under a new ticket.

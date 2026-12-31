@@ -76,6 +76,7 @@ fn a_waiting_participant_is_marked_and_offers_admit_in_german() {
             rows: vec![CallLobbyRow {
                 participant_id: "8:orgid:bo".into(),
                 display_name: "Bo".into(),
+                origin_mark: None,
                 waiting_label: "Wartet",
                 admit_label: "Zulassen",
             }],

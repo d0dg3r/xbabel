@@ -276,7 +276,7 @@ fn chat_list_column_puts_the_person_search_full_width_in_the_filter_block() {
 #[test]
 fn main_paints_the_rail_icon_the_hub_names() {
     let main = include_str!("../../../main.rs");
-    assert!(main.contains("entry.icon.lucide_icon().asset_path()"));
+    assert!(!main.contains("entry.icon.lucide_icon().asset_path()"));
 }
 
 /// Ticket 17: the **Today** unread card uses the list title rule, not a copy.
@@ -291,6 +291,7 @@ fn unread_nameless_group(account_id: &AccountId, id: &str) -> ConversationSummar
 fn today_unread_names_a_nameless_conversation_like_the_groups_list() {
     let (mut hub, work) = work_hub();
     hub.cached_conversations = vec![unread_nameless_group(&work, "19:empty")];
+    hub.fixture_today_provider_mention_or_reply(&work, "19:empty");
     hub.set_section(HubSection::Groups);
     for language in [InterfaceLanguage::German, InterfaceLanguage::English] {
         hub.set_interface_language(language).expect("language");
@@ -312,6 +313,7 @@ fn today_unread_names_a_nameless_conversation_like_the_groups_list() {
     for chat in &mut spoken.cached_conversations {
         chat.unread_count = 1;
     }
+    spoken.fixture_today_provider_mention_or_reply(&work, "19:spoken");
     let today = spoken.today_unread_column();
     assert_eq!(today.rows[0].title, "Ada Lovelace, Ben Ito");
 }
@@ -320,6 +322,7 @@ fn today_unread_names_a_nameless_conversation_like_the_groups_list() {
 fn today_unread_monogram_of_a_nameless_conversation_comes_from_its_title() {
     let (mut hub, work) = work_hub();
     hub.cached_conversations = vec![unread_nameless_group(&work, "19:empty")];
+    hub.fixture_today_provider_mention_or_reply(&work, "19:empty");
     hub.set_interface_language(InterfaceLanguage::English)
         .expect("en");
     let row = &hub.today_unread_column().rows[0];

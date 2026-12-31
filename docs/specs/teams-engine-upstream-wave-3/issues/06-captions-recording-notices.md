@@ -1,6 +1,6 @@
 # 06: Captions, recording and notices in a call
 
-**Status:** ready-for-agent
+**Status:** done
 
 **Blocked by:** 02
 
@@ -23,6 +23,12 @@ Captions update in place, a recording knows the spoken language, notices say who
 
 ## Acceptance criteria
 
-- [ ] Every commit above is taken, adapted or skipped with a reason in the ledger
-- [ ] Upstream tests that come with a commit are green in the `calling`, `session` and `chatsvc` crates
-- [ ] Existing **Hub** and **Provider** tests stay green in the workspace run; where a commit and our own tests disagree, our tests win and the ledger says so
+- [x] Every commit above is taken, adapted or skipped with a reason in the ledger
+- [x] Upstream tests that come with a commit are green in the `calling`, `session` and `chatsvc` crates
+- [x] Existing **Hub** and **Provider** tests stay green in the workspace run; where a commit and our own tests disagree, our tests win and the ledger says so
+
+## Notes
+
+- `8e969171` (double results shown once) was missing from the list. `d9f35c0e` builds on it, so it came along.
+- `tests/teams_calls.rs`, which `47944db3` changes, comes with ticket 09 in its newest form.
+- The engine can now show captions in place, hide the user's name in them, and offer another transcript language. The **Hub** uses none of it yet.

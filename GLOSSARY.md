@@ -61,12 +61,16 @@ A message the user wrote and timed to send later, belonging to a **Conversation*
 _Avoid_: DraftProposal, draft, outbox
 
 **Call**:
-A **Hub**-owned real-time audio, video, and screen-share session: a 1:1, a call started from a group **Conversation**, a scheduled Teams meeting, or a telephony session (SIP/VoIP). A Teams Org meeting is a **Call**. A Teams Personal 1:1 is a **Call** once that **Account**'s calling path is live; a Personal group **Call** and a Personal scheduled meeting are not. A Jitsi meeting is a **Call** when the **Hub** joins it natively.
+A **Hub**-owned real-time audio, video, and screen-share session: a 1:1, a call started from a group **Conversation**, a scheduled Teams meeting, or a telephony session (SIP/VoIP). A Teams Org meeting is a **Call**. A Teams Personal 1:1 is a **Call** once that **Account**'s engine runs, or its page can place one; a Personal group **Call** and a Personal scheduled meeting are not. A Jitsi meeting is a **Call** when the **Hub** joins it natively.
 _Avoid_: Web meeting, conference tab, MeetingStage
 
 **Hold**:
-A pause of a connected Teams Org 1:1 **Call**, placed by this **Account** or by the other side. A meeting is not on **Hold**, and SIP hold is a separate later telephony feature.
+A pause of a connected Teams Org 1:1 **Call**, placed by this **Account** or by the other side. While this **Account** has a second **Call**, the one on **Hold** waits beside it; the two can become one group **Call**. A meeting is not on **Hold**, and SIP hold is a separate later telephony feature.
 _Avoid_: Park, Halten (as a SIP name), mute
+
+**MeetingTimer**:
+The countdown everybody in a Teams meeting sees. An organizer or presenter starts and cancels it. It is not a reminder, and the **Hub** does not keep it after the **Call**.
+_Avoid_: Countdown (as a code name), alarm, reminder, Stoppuhr
 
 **Lobby**:
 The waiting room of a meeting, before a moderator admits a **Participant**. It covers people waiting to enter and this **Account** waiting to enter.

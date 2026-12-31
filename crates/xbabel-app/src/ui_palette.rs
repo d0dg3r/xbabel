@@ -144,6 +144,7 @@ impl XbabelHubView {
                 PaletteOutcome::JumpedToEvent(_)
                 | PaletteOutcome::SwitchedContext(_)
                 | PaletteOutcome::JumpedToday
+                | PaletteOutcome::OpenedSection(_)
                 | PaletteOutcome::OpenedConversation
                 | PaletteOutcome::OpenedChannel
                 | PaletteOutcome::OpenedPerson,

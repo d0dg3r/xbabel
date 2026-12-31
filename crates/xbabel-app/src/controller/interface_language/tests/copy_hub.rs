@@ -30,6 +30,44 @@ fn english_hub_shows_call_failure_codes_as_english_sentences() {
 }
 
 #[test]
+fn a_join_that_failed_at_the_door_says_why_in_the_hub_language() {
+    use crate::controller::InterfaceLanguage;
+    use xbabel_core::call_messages as codes;
+
+    let mut hub = english_hub();
+    for (code, german, english) in [
+        (
+            codes::DENIED_FROM_LOBBY,
+            "Du wurdest nicht ins Meeting gelassen",
+            "You were not let into the meeting",
+        ),
+        (
+            codes::LOBBY_TIMED_OUT,
+            "Niemand hat dich rechtzeitig aus der Lobby geholt",
+            "Nobody let you in from the lobby in time",
+        ),
+        (
+            codes::MEETING_FULL,
+            "Das Meeting ist voll",
+            "The meeting is full",
+        ),
+        (codes::LOBBY_FULL, "Die Lobby ist voll", "The lobby is full"),
+    ] {
+        hub.apply_call_event(
+            xbabel_core::AccountId("a".into()),
+            xbabel_core::CallEvent::Failed(code.into()),
+        );
+        let shown = hub.chat_error().expect("failed join visible").to_string();
+        hub.set_interface_language(InterfaceLanguage::English)
+            .unwrap();
+        assert_eq!(hub.settings_shown_message(&shown), english);
+        hub.set_interface_language(InterfaceLanguage::German)
+            .unwrap();
+        assert_eq!(hub.settings_shown_message(&shown), german);
+    }
+}
+
+#[test]
 fn english_invalid_start_timestamp_names_the_failure() {
     let hub = english_hub();
     assert_eq!(

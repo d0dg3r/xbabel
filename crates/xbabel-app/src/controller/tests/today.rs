@@ -137,7 +137,7 @@ fn today_unread_column_follows_the_active_context() {
 }
 
 #[test]
-fn today_unread_column_caps_at_five_conversations() {
+fn today_unread_column_lists_every_reply_needed_row_without_a_cap() {
     use xbabel_core::{ConversationKind, SessionHealth};
 
     let config = two_teams_config();
@@ -167,11 +167,11 @@ fn today_unread_column_caps_at_five_conversations() {
     hub.refresh_live_inbox();
     let column = hub.today_unread_column();
     let titles: Vec<_> = column.rows.iter().map(|row| row.title.as_str()).collect();
-    assert_eq!(titles, vec!["A", "B", "C", "D", "E"]);
+    assert_eq!(titles, vec!["A", "B", "C", "D", "E", "F"]);
 }
 
 #[test]
-fn today_unread_column_lists_unread_chats_and_groups_and_skips_channels() {
+fn today_unread_column_lists_unread_directs_and_skips_bots_and_unflagged_groups_and_channels() {
     use xbabel_core::{ChannelSummary, ConversationKind, SessionHealth};
 
     let config = two_teams_config();
@@ -243,7 +243,7 @@ fn today_unread_column_lists_unread_chats_and_groups_and_skips_channels() {
 
     let column = hub.today_unread_column();
     let titles: Vec<_> = column.rows.iter().map(|row| row.title.as_str()).collect();
-    assert_eq!(titles, vec!["Ada", "Deploy", "Sprint", "Team"]);
+    assert_eq!(titles, vec!["Ada"]);
 }
 
 #[test]
@@ -370,6 +370,7 @@ fn today_unread_group_omits_the_address_line() {
         send_error: None,
     }));
     hub.refresh_live_inbox();
+    hub.fixture_today_provider_mention_or_reply(&AccountId("teams:org:1".into()), "team");
 
     let row = hub
         .today_unread_column()
@@ -449,7 +450,7 @@ fn today_unread_account_badge_stays_the_own_account_name() {
 }
 
 #[test]
-fn opening_a_today_group_row_activates_groups_on_that_conversation() {
+fn opening_a_today_group_row_keeps_today_on_that_conversation() {
     use xbabel_core::{ChatLine, ConversationKind, SessionHealth};
 
     let config = two_teams_config();
@@ -485,6 +486,7 @@ fn opening_a_today_group_row_activates_groups_on_that_conversation() {
         send_error: None,
     }));
     hub.refresh_live_inbox();
+    hub.fixture_today_provider_mention_or_reply(&AccountId("teams:org:1".into()), "team");
     let column = hub.today_unread_column();
     let team = column
         .rows
@@ -495,12 +497,12 @@ fn opening_a_today_group_row_activates_groups_on_that_conversation() {
     hub.open_today_unread(&team.account_id, &team.conversation_id)
         .expect("open team");
 
-    assert_eq!(hub.section(), HubSection::Groups);
+    assert_eq!(hub.section(), HubSection::Today);
     assert_eq!(hub.selected_conversation_id(), Some("team"));
 }
 
 #[test]
-fn opening_a_today_meeting_chat_row_activates_groups_on_that_conversation() {
+fn opening_a_today_meeting_chat_row_keeps_today_on_that_conversation() {
     use xbabel_core::{ChatLine, ConversationKind, SessionHealth};
 
     let config = two_teams_config();
@@ -536,6 +538,7 @@ fn opening_a_today_meeting_chat_row_activates_groups_on_that_conversation() {
         send_error: None,
     }));
     hub.refresh_live_inbox();
+    hub.fixture_today_provider_mention_or_reply(&AccountId("teams:org:1".into()), "sprint");
     let column = hub.today_unread_column();
     let sprint = column
         .rows
@@ -546,13 +549,13 @@ fn opening_a_today_meeting_chat_row_activates_groups_on_that_conversation() {
     hub.open_today_unread(&sprint.account_id, &sprint.conversation_id)
         .expect("open sprint");
 
-    assert_eq!(hub.section(), HubSection::Groups);
+    assert_eq!(hub.section(), HubSection::Today);
     assert_eq!(hub.selected_conversation_id(), Some("sprint"));
 }
 
 #[test]
-fn opening_a_today_bot_row_activates_chats_on_that_conversation() {
-    use xbabel_core::{ChatLine, ConversationKind, SessionHealth};
+fn unread_bot_is_not_a_today_reply_row() {
+    use xbabel_core::{ConversationKind, SessionHealth};
 
     let config = two_teams_config();
     let store = SqliteHubStore::open_in_memory().expect("store");
@@ -569,34 +572,14 @@ fn opening_a_today_bot_row_activates_chats_on_that_conversation() {
             2,
             "built",
         )]),
-        messages: Ok(vec![ChatLine {
-            links: Vec::new(),
-            id: "m1".into(),
-            body: "latest page".into(),
-            parts: Vec::new(),
-            edited: false,
-            edit_locked: false,
-            own_text: None,
-            delete_locked: false,
-            deleted: false,
-            from_self: false,
-            sender_id: None,
-            sender_name: None,
-            sent_epoch_secs: None,
-        }]),
+        messages: Ok(Vec::new()),
         send_error: None,
     }));
     hub.refresh_live_inbox();
     let column = hub.today_unread_column();
-    let deploy = column
-        .rows
-        .iter()
-        .find(|row| row.title == "Deploy")
-        .expect("deploy row");
-
-    hub.open_today_unread(&deploy.account_id, &deploy.conversation_id)
-        .expect("open deploy");
-
-    assert_eq!(hub.section(), HubSection::Chats);
-    assert_eq!(hub.selected_conversation_id(), Some("deploy"));
+    let titles: Vec<_> = column.rows.iter().map(|row| row.title.as_str()).collect();
+    assert!(
+        titles.is_empty(),
+        "unread Bot is not Direct and stays off Today, got {titles:?}"
+    );
 }

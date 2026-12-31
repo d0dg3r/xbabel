@@ -1,6 +1,6 @@
 # 05: Incoming video
 
-**Status:** ready-for-agent
+**Status:** done
 
 **Blocked by:** 02
 
@@ -8,7 +8,7 @@
 
 ## What to build
 
-No dropped frames on jitter, video in the size of the tile, conversion on the graphics card. The two GPU tests run only when the owner is at the machine.
+No dropped frames on jitter, and video in the size of the tile.
 
 ## Commits
 
@@ -17,9 +17,16 @@ No dropped frames on jitter, video in the size of the tile, conversion on the gr
 - `e2ef8a9d` feat(calling): show live video/screenshare resolution, fps, and bitrate in Call health (#1480)
 - `f567a97c` perf(calling): convert and scale incoming YUV video on the GPU (#1832)
 - `237a12d8` feat(calls): the call report names people whose picture does not arrive (needs `0810a07a`)
+- `c360d20b` fix: answers to open review comments on merged pull requests
 
 ## Acceptance criteria
 
-- [ ] Every commit above is taken, adapted or skipped with a reason in the ledger
-- [ ] Upstream tests that come with a commit are green in the `calling`, `session` and `chatsvc` crates
-- [ ] Existing **Hub** and **Provider** tests stay green in the workspace run; where a commit and our own tests disagree, our tests win and the ledger says so
+- [x] Every commit above is taken, adapted or skipped with a reason in the ledger
+- [x] Upstream tests that come with a commit are green in the `calling`, `session` and `chatsvc` crates
+- [x] Existing **Hub** and **Provider** tests stay green in the workspace run; where a commit and our own tests disagree, our tests win and the ledger says so
+
+## Notes
+
+- `f567a97c` is skipped: converting on the graphics card needs a changed copy of GPUI, and we carry none. Taking it means maintaining such a copy, a decision for the owner.
+- The engine answers tile sizes, but the **Hub** never sends any, so every person keeps the size chosen by order. Sending them is in ticket 10, and so is showing the size and rate of our own picture.
+- Not checked: a live **Call**.

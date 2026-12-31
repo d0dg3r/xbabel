@@ -130,11 +130,64 @@ impl TeamsOrgLibraryChat {
                         pinned,
                         muted,
                         hidden,
+                        request: false,
                     },
                 )
             })
             .collect();
         self
+    }
+
+    /// Mark a **Conversation** as one somebody new started, for a Hub test.
+    pub fn with_chat_request(mut self, conversation_id: impl Into<String>) -> Self {
+        let flags = self.list_flags_override.entry(conversation_id.into());
+        flags.or_default().request = true;
+        self
+    }
+
+    /// How Teams wants a request answered. `None`: nobody to block, or nobody known.
+    pub(super) fn chat_request_answer(
+        &self,
+        conversation_id: &str,
+        accept: bool,
+    ) -> Option<ChatRequestAnswer> {
+        let chat = self.listed_conversation(conversation_id)?;
+        if chat.kind != ConversationKind::Direct {
+            return accept.then(|| ChatRequestAnswer::AcceptGroup {
+                conversation_id: conversation_id.to_owned(),
+                own_user_id: self.my_user_id.clone(),
+            });
+        }
+        let person_id = chat.direct_participant_id?;
+        Some(if accept {
+            ChatRequestAnswer::AcceptPerson { person_id }
+        } else {
+            ChatRequestAnswer::Block { person_id }
+        })
+    }
+
+    fn listed_conversation(&self, conversation_id: &str) -> Option<ConversationSummary> {
+        let is_it = |chat: &&ConversationSummary| chat.id == conversation_id;
+        let paged = self.paging.as_ref().and_then(|paging| {
+            let state = paging.state.lock().expect("Org-Paging");
+            let mut chats = state.conversations.iter().chain(&state.older);
+            chats.find(is_it).cloned()
+        });
+        paged.or_else(|| self.conversations.iter().find(is_it).cloned())
+    }
+
+    /// The request is accepted; the next listing says so too.
+    pub(super) fn note_accepted_request(&mut self, conversation_id: &str) {
+        if let Some(flags) = self.list_flags_override.get_mut(conversation_id) {
+            flags.request = false;
+        }
+        if let Some(paging) = &self.paging
+            && let Some(flags) = (paging.state.lock().expect("Org-Paging"))
+                .list_flags
+                .get_mut(conversation_id)
+        {
+            flags.request = false;
+        }
     }
 
     /// Read the Teams Favorites folder now and again with every newest-page refresh.

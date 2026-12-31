@@ -436,11 +436,28 @@ impl XbabelHubView {
             "meeting-link-join",
             surface::LucideIcon::LogIn,
             self.hub.meeting_link_join_label(),
-            move |this, window, cx| this.join_pasted_meeting_link(&link_input, window, cx),
+            move |this, window, cx| {
+                let sound = controller::MeetingSound::Computer;
+                this.join_pasted_meeting_link(&link_input, sound, window, cx);
+            },
             cx,
         );
+        let link_input = self.meeting_link_input.clone();
+        let with_room_sound = self.hub.meeting_link_offers_room_sound().then(|| {
+            Self::pill_button(
+                "meeting-link-room-sound",
+                self.hub.call_join_with_room_sound_label(),
+                false,
+                move |this, window, cx| {
+                    let sound = controller::MeetingSound::Room;
+                    this.join_pasted_meeting_link(&link_input, sound, window, cx);
+                },
+                cx,
+            )
+        });
         self.calls_side_card("calls-join-meeting-card", title, Some(join))
             .child(Input::new(&self.meeting_link_input))
+            .children(with_room_sound)
     }
 
     /// «Kurzwahl» / «Speed dial»: the stored entries, and saving what the call field holds.

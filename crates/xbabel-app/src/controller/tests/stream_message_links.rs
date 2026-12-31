@@ -227,6 +227,23 @@ fn opening_the_open_conversation_again_shows_its_newest_message() {
     assert!(stream.shows(59));
 }
 
+/// The list of the second **Account** can land first. Its row of the same id has loaded nothing.
+#[test]
+fn opening_it_again_stays_on_its_account_when_the_other_one_is_listed_first() {
+    let mut app = TestAppContext::single();
+    let mut stream = Stream::on(&mut app, hub());
+    stream.change(|hub| {
+        hub.cached_conversations
+            .sort_by_key(|chat| chat.account_id.0 != "teams-personal");
+        hub.set_section(HubSection::Today);
+    });
+    stream.change(|hub| {
+        hub.open_today_unread(&AccountId("teams-org".into()), DIRECT)
+            .expect("open")
+    });
+    assert!(stream.shows(59));
+}
+
 #[test]
 fn an_opened_channel_shows_its_newest_message() {
     let mut app = TestAppContext::single();

@@ -200,20 +200,23 @@ impl HubController {
         }
     }
 
-    /// A Teams Personal **Call** rings in either direction: the page that rang plays its own
-    /// **Ringtone** (live check 2026-12-09), and the page that placed the **Call** plays its
-    /// ringback (teams-personal-1to1-ring ticket 04, live probe 2026-12-10). So the **Hub**
-    /// stays quiet and the user never hears two at once.
+    /// The page of a Teams Personal **Account** plays its own **Ringtone** (live check
+    /// 2026-12-09), and the ringback of a **Call** it placed itself (live probe 2026-12-10). So
+    /// the **Hub** stays quiet and the user never hears two at once. No page rings for a **Call**
+    /// the engine placed.
     fn page_plays_ringing(&self) -> bool {
         let Some(banner) = self.call.call_banner.as_ref() else {
             return false;
         };
-        matches!(
-            banner.state,
-            CallState::RingingIncoming | CallState::Dialing
-        ) && self.config.accounts.iter().any(|account| {
-            account.id == banner.account_id && account.provider == ProviderKind::TeamsPersonal
-        })
+        match banner.state {
+            CallState::RingingIncoming => {
+                self.provider_of_account(&banner.account_id) == ProviderKind::TeamsPersonal
+            }
+            CallState::Dialing => self.call_providers.iter().any(|provider| {
+                provider.account_id() == &banner.account_id && provider.page_plays_ringback()
+            }),
+            _ => false,
+        }
     }
 
     /// The other side of an outgoing **Call** rings and the **Call** has not connected yet.
@@ -251,12 +254,20 @@ impl HubController {
 
     /// Asks the computer to play the wanted sound. A new sound replaces the one before.
     pub(super) fn sync_call_sound(&mut self) {
+        let rings = self
+            .call_banner()
+            .is_some_and(|banner| banner.state == CallState::RingingIncoming);
+        if self.device_check_camera_kept && !rings {
+            self.stop_device_check();
+        }
         let wanted = self.wanted_call_sound();
         if wanted == self.call_sounds.playing || self.computer_call_devices.is_none() {
             return;
         }
         // ADR-0029: a **DeviceCheck** lets go of its devices before a **Call** sound takes the speaker.
-        if wanted.is_some() && self.device_check_running {
+        if wanted.is_some() && rings {
+            self.end_device_check_for_ring();
+        } else if wanted.is_some() && self.device_check_running {
             self.stop_device_check();
         }
         let Some(source) = self.computer_call_devices.as_mut() else {

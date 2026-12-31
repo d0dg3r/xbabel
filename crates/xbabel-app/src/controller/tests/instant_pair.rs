@@ -117,6 +117,10 @@ impl ChatProvider for InstantPair {
         self.inner.conversation_hidden(conversation_id)
     }
 
+    fn conversation_is_request(&self, conversation_id: &str) -> bool {
+        self.inner.conversation_is_request(conversation_id)
+    }
+
     fn latest_message_epoch_secs(&self, conversation_id: &str) -> Option<i64> {
         self.inner.latest_message_epoch_secs(conversation_id)
     }

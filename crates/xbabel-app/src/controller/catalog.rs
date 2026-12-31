@@ -305,7 +305,9 @@ impl HubController {
     }
 
     pub fn call_mute_toggle_label(&self) -> &'static str {
-        if self.is_call_muted() {
+        if self.active_call_turned_off().microphone {
+            self.call_microphone_turned_off_label()
+        } else if self.is_call_muted() {
             self.calls_unmute_label()
         } else {
             self.calls_mute_label()
@@ -327,7 +329,9 @@ impl HubController {
     }
 
     pub fn call_camera_toggle_label(&self) -> &'static str {
-        if self.active_call_camera() {
+        if self.active_call_turned_off().camera {
+            self.call_camera_turned_off_label()
+        } else if self.active_call_camera() {
             self.calls_camera_off_label()
         } else {
             self.calls_camera_on_label()
@@ -423,13 +427,14 @@ impl HubController {
             } else {
                 ""
             };
+        let own_video = self.call_own_video_suffix(health);
         match self.interface_language {
             InterfaceLanguage::German => format!(
-                "Qualität: {level_label} · RTT {} ms · Verlust {loss_whole}.{loss_tenths}%{limitation_suffix}",
+                "Qualität: {level_label} · RTT {} ms · Verlust {loss_whole}.{loss_tenths}%{limitation_suffix}{own_video}",
                 health.round_trip_ms
             ),
             InterfaceLanguage::English => format!(
-                "Quality: {level_label} · RTT {} ms · Loss {loss_whole}.{loss_tenths}%{limitation_suffix}",
+                "Quality: {level_label} · RTT {} ms · Loss {loss_whole}.{loss_tenths}%{limitation_suffix}{own_video}",
                 health.round_trip_ms
             ),
         }

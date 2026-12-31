@@ -3,12 +3,17 @@ use super::*;
 impl XbabelHubView {
     pub(super) fn render_today_unread(
         &self,
-        paints: &mut TodayPaints,
+        _paints: &mut TodayPaints,
         cx: &mut Context<Self>,
     ) -> impl IntoElement + use<> {
         let today_surface = surface::today_obsidian_surface();
         let unread_surface = surface::today_unread_surface();
         let column = self.hub.today_unread_column();
+        let reply_rows = if self.hub.today_companion_visible() {
+            self.hub.today_companion_reply_rows()
+        } else {
+            column.rows.clone()
+        };
         let panel_bg = surface_rgba(unread_surface.panel_bg);
         let panel_border = surface_rgba(unread_surface.panel_border);
         let row_bg = surface_rgba(unread_surface.row_bg);
@@ -79,7 +84,7 @@ impl XbabelHubView {
                     .child(column.total_unread.to_string()),
             );
 
-        let rows = if column.rows.is_empty() {
+        let rows = if reply_rows.is_empty() {
             v_flex()
                 .id("today-unread-empty")
                 .items_center()
@@ -116,7 +121,7 @@ impl XbabelHubView {
             let badge_px = px(15.);
             v_flex()
                 .gap_2()
-                .children(column.rows.iter().cloned().enumerate().map(|(idx, row)| {
+                .children(reply_rows.iter().cloned().enumerate().map(|(idx, row)| {
                     let account_id = row.account_id.clone();
                     let conversation_id = row.conversation_id.clone();
                     let badge_accent = surface_rgba(row.provider_micro_icon.accent);
@@ -222,6 +227,30 @@ impl XbabelHubView {
                                     div()
                                         .font_family("Inter")
                                         .text_size(meta_size)
+                                        .text_color(text_muted)
+                                        .truncate()
+                                        .child(self.hub.today_reply_needed_kind_mark(row.kind)),
+                                )
+                                .child(
+                                    div()
+                                        .font_family("Inter")
+                                        .text_size(meta_size)
+                                        .text_color(text_muted)
+                                        .truncate()
+                                        .child(self.hub.context_choice_label(row.context)),
+                                )
+                                .child(
+                                    div()
+                                        .font_family("Inter")
+                                        .text_size(meta_size)
+                                        .text_color(text_muted)
+                                        .truncate()
+                                        .child(row.account_badge.clone()),
+                                )
+                                .child(
+                                    div()
+                                        .font_family("Inter")
+                                        .text_size(meta_size)
                                         .text_color(text_secondary)
                                         .truncate()
                                         .child(row.latest_line.clone()),
@@ -230,9 +259,8 @@ impl XbabelHubView {
                 }))
                 .into_any_element()
         };
-        let all_chats = column.show_all_chats.then(|| paints.take());
         v_flex()
-            .w(px(380.))
+            .w_full()
             .p_4()
             .rounded(px(9.))
             .bg(panel_bg)
@@ -241,130 +269,72 @@ impl XbabelHubView {
             .gap_3()
             .child(header)
             .child(rows)
-            .when_some(all_chats, |column, paint| {
-                column.child(self.today_role_button(
-                    "today-all-chats",
-                    self.hub.today_all_chats(),
-                    paint,
-                    |this, _, _| this.hub.open_today_all_chats(),
-                    cx,
-                ))
-            })
+    }
+
+    /// Compact **Today** companion beside a stream opened from **Today**.
+    pub(super) fn render_today_companion(
+        &self,
+        paints: &mut TodayPaints,
+        cx: &mut Context<Self>,
+    ) -> impl IntoElement + use<> {
+        v_flex()
+            .id("today-companion")
+            .w(px(300.))
+            .h_full()
+            .min_h_0()
+            .overflow_y_scroll()
+            .gap_3()
+            .p_3()
+            .child(self.render_today_slot(paints, cx))
+            .child(self.render_today_unread(paints, cx))
     }
 
     pub(super) fn render_today_drafts_preview(&self, cx: &mut Context<Self>) -> Option<AnyElement> {
         let preview = self.hub.today_drafts_preview()?;
-        let today_surface = surface::today_obsidian_surface();
+        let draft_id = preview.items.first().map(|item| item.draft_id.clone());
+        let summary = preview
+            .items
+            .first()
+            .map(|item| item.summary.clone())
+            .unwrap_or_default();
         let unread_surface = surface::today_unread_surface();
         let panel_bg = surface_rgba(unread_surface.panel_bg);
         let panel_border = surface_rgba(unread_surface.panel_border);
-        let row_bg = surface_rgba(unread_surface.row_bg);
         let row_hover_bg = surface_rgba(unread_surface.row_hover_bg);
-        let row_border = surface_rgba(unread_surface.row_border);
-        let accent = surface_rgba(surface::ObsidianAccent::Champagne.color());
-        let accent_tint = surface_rgba(unread_surface.count_pill_bg);
-        let accent_border = surface_rgba(unread_surface.count_pill_border);
-        let on_accent = surface_rgba(surface::ObsidianAccent::OnChampagne.color());
-        let text_primary = surface_rgba(surface::ObsidianText::Primary.color());
         let text_secondary = surface_rgba(surface::ObsidianText::Secondary.color());
-        let body_size = px(f32::from(self.step_size(surface::ShellStep::Body)));
         let meta_size = px(f32::from(self.step_size(surface::ShellStep::Meta)));
 
         Some(
-            v_flex()
-                .id("today-drafts-preview")
-                .w(px(380.))
-                .p_4()
-                .gap_3()
-                .rounded(px(9.))
+            h_flex()
+                .id("today-draft-line")
+                .w_full()
+                .items_center()
+                .gap_2()
+                .px(px(12.))
+                .py(px(8.))
+                .rounded_md()
                 .bg(panel_bg)
                 .border_1()
                 .border_color(panel_border)
-                .child(
-                    h_flex()
-                        .items_center()
-                        .justify_between()
-                        .gap_2()
-                        .child(
-                            h_flex()
-                                .items_center()
-                                .gap_2()
-                                .child(
-                                    svg()
-                                        .path(surface::LucideIcon::Sparkles.asset_path())
-                                        .size(px(14.))
-                                        .text_color(accent),
-                                )
-                                .child(
-                                    div()
-                                        .font_family("Inter")
-                                        .text_size(body_size)
-                                        .font_weight(FontWeight::SEMIBOLD)
-                                        .text_color(text_primary)
-                                        .child(preview.heading),
-                                ),
-                        )
-                        .child(
-                            div()
-                                .px(px(8.))
-                                .py(px(2.))
-                                .rounded_full()
-                                .bg(accent_tint)
-                                .border_1()
-                                .border_color(accent_border)
-                                .font_family(today_surface.time_font_family)
-                                .text_size(meta_size)
-                                .font_weight(FontWeight::SEMIBOLD)
-                                .text_color(accent)
-                                .child(preview.total_count.to_string()),
-                        ),
-                )
-                .child(
-                    v_flex()
-                        .gap_2()
-                        .children(preview.items.into_iter().enumerate().map(|(idx, item)| {
-                            div()
-                                .id(("today-draft-item", idx))
-                                .px(px(10.))
-                                .py(px(8.))
-                                .rounded(px(7.))
-                                .bg(row_bg)
-                                .border_1()
-                                .border_color(row_border)
-                                .hover(move |s| s.bg(row_hover_bg))
-                                .cursor_pointer()
-                                .on_click(cx.listener(|this, _, _, cx| {
-                                    this.hub.open_today_drafts();
-                                    cx.notify();
-                                }))
-                                .font_family("Inter")
-                                .text_size(meta_size)
-                                .text_color(text_secondary)
-                                .truncate()
-                                .child(item.summary)
-                        })),
-                )
+                .cursor_pointer()
+                .hover(move |s| s.bg(row_hover_bg))
+                .on_click(cx.listener(move |this, _, window, cx| {
+                    if let Some(draft_id) = draft_id.as_deref()
+                        && this.hub.open_today_draft_line(draft_id).is_ok()
+                    {
+                        this.apply_accepted_draft_prefill(window, cx);
+                    }
+                    cx.notify();
+                }))
                 .child(
                     div()
-                        .id("today-open-drafts")
-                        .self_start()
-                        .px(px(10.))
-                        .py(px(5.))
-                        .rounded(px(6.))
-                        .bg(accent_tint)
-                        .border_1()
-                        .border_color(accent_border)
+                        .flex_1()
+                        .min_w_0()
                         .font_family("Inter")
                         .text_size(meta_size)
-                        .font_weight(FontWeight::MEDIUM)
-                        .text_color(accent)
-                        .hover(move |s| s.bg(accent).text_color(on_accent))
-                        .cursor_pointer()
-                        .on_click(cx.listener(|this, _, _, cx| {
-                            this.hub.open_today_drafts();
-                            cx.notify();
-                        }))
-                        .child(preview.open_label),
+                        .text_color(text_secondary)
+                        .truncate()
+                        .child(summary),
                 )
                 .into_any_element(),
         )
@@ -644,7 +614,7 @@ impl XbabelHubView {
 
         v_flex()
             .id("today-quick-links")
-            .w(px(380.))
+            .w_full()
             .p_4()
             .rounded(px(9.))
             .bg(panel_bg)
@@ -821,9 +791,6 @@ pub(crate) fn today_actions_for(
         if !ev.read_only {
             actions.extend([Other, Other, Other, Other]);
         }
-    }
-    if hub.today_unread_column().show_all_chats {
-        actions.push(Other);
     }
     actions
 }

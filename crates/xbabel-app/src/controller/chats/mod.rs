@@ -196,6 +196,8 @@ pub struct CallParticipantRow {
 pub struct CallRemoteTile {
     pub participant_id: String,
     pub display_name: String,
+    /// «Extern», «Gast» or «Nicht verifiziert», drawn apart from the name.
+    pub origin_mark: Option<&'static str>,
     pub image: Option<String>,
     pub video_key: xbabel_core::VideoKey,
     pub has_video: bool,
@@ -298,11 +300,15 @@ pub struct DirectoryDropdownRow {
     pub call_actions: Option<DirectCallActions>,
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq)]
 pub struct HubAlert {
     pub badge: bool,
     pub sound: bool,
     pub desktop: bool,
+    /// **Account** of the **Conversation** a desktop chat notice click opens.
+    pub account_id: Option<AccountId>,
+    /// **Conversation** a desktop chat notice click opens.
+    pub conversation_id: Option<String>,
 }
 
 /// One **DirectoryPerson** hit plus an optional linked **Person** (never an AddressBook write).
@@ -484,6 +490,7 @@ mod call_from_chat;
 mod call_media;
 mod chat_list;
 mod chat_providers;
+mod chat_request;
 mod conversation_actions;
 mod message_actions;
 pub(crate) use message_actions::MessageActionsState;

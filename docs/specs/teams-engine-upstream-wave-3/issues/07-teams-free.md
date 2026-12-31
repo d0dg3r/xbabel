@@ -1,6 +1,6 @@
 # 07: Teams Free: calls, status and names
 
-**Status:** ready-for-agent
+**Status:** done
 
 **Blocked by:** 02
 
@@ -8,11 +8,10 @@
 
 ## What to build
 
-We have our own personal 1:1 **Call** (`personal_call.rs`), which stays; upstream adds screen share and its own way to call. Also a status that can be set, names in place of «Unknown User». `97ef1e60` touches the share code, so it waits for 02.
+A status that can be set, names in place of «Unknown User», mentions and reactions. The personal 1:1 **Call** is ticket 17.
 
 ## Commits
 
-- `97ef1e60` fix(calling): enable 1:1 calls and screen sharing on personal Teams Free accounts (#1395)
 - `699e3729` fix(status): your status on a personal account can be set and no longer stays on Away (#984)
 - `48963f9d` fix(personal): people in Teams Free chats show their name instead of Unknown User (#1941)
 - `a3d12d8c` fix(personal): the status of a Teams Free account can be set in every region (#1940)
@@ -25,6 +24,14 @@ We have our own personal 1:1 **Call** (`personal_call.rs`), which stays; upstrea
 
 ## Acceptance criteria
 
-- [ ] Every commit above is taken, adapted or skipped with a reason in the ledger
-- [ ] Upstream tests that come with a commit are green in the `calling`, `session` and `chatsvc` crates
-- [ ] Existing **Hub** and **Provider** tests stay green in the workspace run; where a commit and our own tests disagree, our tests win and the ledger says so
+- [x] Every commit above is taken, adapted or skipped with a reason in the ledger
+- [x] Upstream tests that come with a commit are green in the `calling`, `session` and `chatsvc` crates
+- [x] Existing **Hub** and **Provider** tests stay green in the workspace run; where a commit and our own tests disagree, our tests win and the ledger says so
+- [x] The **Hub** edits, deletes, brings back and reacts on messages of a personal **Account**, and says so when the page is not connected
+
+## Notes
+
+- The whole `personal/` layer was lifted to upstream `fd078172` in one step. Ours was older than the base of the nine commits, so taking them one by one would have meant writing them again.
+- Kept from us: the address list that is exact by path, no query or fragment on a media address, the size limit of the caller, no secret in an answer of the page, and an encoding that also runs outside a browser.
+- `UserPresence` has no field for «out of office» here. The activity `OutOfOffice` still arrives.
+- The engine can now set the own status, send pictures and voice messages, and read names. The **Hub** uses none of that for a personal **Account** yet.

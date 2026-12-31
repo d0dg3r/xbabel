@@ -895,6 +895,16 @@ struct V4l2Capability {
     reserved: [u32; 3],
 }
 
+/// The camera a prepared join starts with, chosen with the click on Join.
+#[derive(Debug, PartialEq)]
+pub enum CameraStart {
+    Off,
+    Saved,
+    Preview(CameraBinding),
+    /// The join preview's camera, already open.
+    Running(crate::running_camera::RunningCamera),
+}
+
 /// An ordinary selection follows the system default if missing. A preview
 /// alongside a live camera may open only the device its guard approved.
 #[derive(Clone, Debug, PartialEq)]

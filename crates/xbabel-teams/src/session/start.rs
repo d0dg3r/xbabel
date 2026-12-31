@@ -15,10 +15,8 @@ use xbabel_core::cdp::wait_for_page_target;
 use xbabel_core::cdp_pipe::DevtoolsId;
 use xbabel_core::{AccountId, ManagedProcess, ProcessCommand, ProcessSpawner, ProviderError};
 
-use super::{
-    RunningTeamsSession, TeamsLaunchMode, TeamsSessionManager, TeamsSessionSpec,
-    ensure_third_party_cookies_allowed,
-};
+use super::cookie_settings::allow_renewal_frame;
+use super::{RunningTeamsSession, TeamsLaunchMode, TeamsSessionManager, TeamsSessionSpec};
 
 /// The stable code of a start that was stopped before it was taken; the **Hub** catalog maps it
 /// to the sentence of its **InterfaceLanguage**.
@@ -142,7 +140,7 @@ fn run_background_part(
         if matches!(*child_slot(&child), StartChild::Cancelled) {
             return Err(ProviderError::new(TEAMS_START_CANCELLED));
         }
-        ensure_third_party_cookies_allowed(&deferred.profile_dir);
+        allow_renewal_frame(&deferred.profile_dir);
         let mut spawned = deferred
             .spawner
             .lock()
@@ -207,7 +205,7 @@ impl TeamsSessionManager {
                 (StartChild::NotYet, Some(deferred))
             } else {
                 settled.set();
-                ensure_third_party_cookies_allowed(&profile_dir);
+                allow_renewal_frame(&profile_dir);
                 let spawned = self.spawner().spawn(&command);
                 match spawned {
                     Ok(child) => (StartChild::Running(child), None),

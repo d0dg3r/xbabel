@@ -12,6 +12,7 @@ test-support = []
 base64.workspace = true
 chrono.workspace = true
 cpal = "0.17"
+rusty_aac = { version = "2.3", default-features = false }
 chatsvc.workspace = true
 flate2 = "1"
 image = { version = "0.25", default-features = false, features = ["jpeg", "png"] }
@@ -89,4 +90,5 @@ cc = "1"
 pkg-config = "0.3"
 
 [dev-dependencies]
+tokio = { workspace = true, features = ["test-util"] }
 tempfile.workspace = true

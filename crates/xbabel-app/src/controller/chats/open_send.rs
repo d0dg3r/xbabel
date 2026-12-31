@@ -106,7 +106,9 @@ impl HubController {
     }
 
     pub(in crate::controller) fn account_on_open_icon(&self, id: &str) -> Option<AccountId> {
-        if self.section == HubSection::Channels {
+        if self.section == HubSection::Channels
+            || (self.stream.opened_from_today() && self.channel_for(id).is_some())
+        {
             return self
                 .channel_for(id)
                 .map(|channel| channel.account_id.clone());
@@ -129,6 +131,7 @@ impl HubController {
                 self.settings_session_not_on_teams_client(),
             ));
         }
+        self.check_accepted(account_id, target_id)?;
         if account_id == &jitsi_hub_account_id() {
             if let Err(err) = self.send_jitsi_meeting_chat(text) {
                 self.chat_error = Some(err.message.clone());

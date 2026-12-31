@@ -89,7 +89,7 @@ impl HubController {
         self.time_grid_opening += 1;
     }
     pub fn events_for_active_view(&self) -> Vec<&UnifiedEvent> {
-        let visible = self.visible_events();
+        let visible = self.calendar_events();
         let (range_start, range_end) = self.active_date_range();
 
         visible
@@ -650,6 +650,9 @@ fn event_on_civil_day(event: &UnifiedEvent, day: NaiveDate, zone: chrono_tz::Tz)
 }
 
 impl HubController {
+    /// The **UnifiedEvent**s of the active **Context** whose source is on in **Settings**.
+    /// **Today**, the palette and the **Call** Cockpit read these; the calendar views read
+    /// [`Self::calendar_events`].
     pub fn visible_events(&self) -> Vec<&UnifiedEvent> {
         let account_contexts = self.account_context_map();
         let out_of_view_sources = self.out_of_view_source_set();
@@ -674,13 +677,27 @@ impl HubController {
             .map(|acc| (&acc.id, acc.context))
             .collect()
     }
-    /// Sources whose events stay out of view: disabled in **Settings**, or hidden in the
-    /// calendar's left column.
+    /// [`Self::visible_events`] without the sources hidden in the calendar's left column:
+    /// what day, week, month and agenda show.
+    pub fn calendar_events(&self) -> Vec<&UnifiedEvent> {
+        let switched_off = self.out_of_view_source_set();
+        self.visible_events()
+            .into_iter()
+            .filter(|ev| {
+                ev.source_ids.is_empty()
+                    || ev.source_ids.iter().any(|id| {
+                        !self.hidden_calendar_sources.contains(id)
+                            && !switched_off.contains(id.as_str())
+                    })
+            })
+            .collect()
+    }
+    /// Sources whose events stay out of view everywhere: disabled in **Settings**.
     pub(crate) fn out_of_view_source_set(&self) -> HashSet<&str> {
         self.config
             .calendar_sources
             .iter()
-            .filter(|s| !s.enabled || self.hidden_calendar_sources.contains(&s.id))
+            .filter(|s| !s.enabled)
             .map(|s| s.id.as_str())
             .collect()
     }
@@ -689,6 +706,13 @@ impl HubController {
     pub fn toggle_calendar_source_shown(&mut self, source_id: &str) {
         if !self.hidden_calendar_sources.remove(source_id) {
             self.hidden_calendar_sources.insert(source_id.to_string());
+        }
+        let selected_shown = self
+            .selected_event_id
+            .as_deref()
+            .is_some_and(|id| self.calendar_events().iter().any(|ev| ev.id == id));
+        if !selected_shown {
+            self.selected_event_id = None;
         }
     }
     pub(crate) fn known_source_set(&self) -> HashSet<&str> {
@@ -739,7 +763,7 @@ impl HubController {
             .map(|offset| {
                 let date = week_start + Duration::days(offset);
                 let events = self
-                    .visible_events()
+                    .calendar_events()
                     .into_iter()
                     .filter(|event| event_on_civil_day(event, date, zone))
                     .map(|event| CalendarStageEvent {
@@ -1022,6 +1046,81 @@ mod tests {
                 .iter()
                 .all(|d| d.events.is_empty())
         );
+    }
+
+    #[test]
+    fn a_source_hidden_in_the_left_column_stays_outside_the_calendar() {
+        let mut hub = hub_with_zone("UTC");
+        let now = Local.timestamp_opt(1_781_524_800, 0).single().expect("now");
+        let mut event = edge_event("sprint", now.timestamp(), "src-work");
+        event.meeting_links = vec![MeetingLink {
+            platform: MeetingPlatform::Jitsi,
+            url: "https://meet.jit.si/sprint".into(),
+        }];
+        hub.store
+            .upsert_unified_events(std::slice::from_ref(&event))
+            .expect("store");
+        hub.cached_events.push(event);
+        let agenda = hub.today_agenda(now);
+        let slot = hub.today_slot(now);
+        let free = hub.call_cockpit_kalender(now).free_slots;
+        let recent = hub.search_palette("").expect("palette");
+        let hits = hub.search_palette("sprint").expect("palette");
+        assert_eq!(agenda.len(), 1);
+        assert!(matches!(slot, TodaySlot::Event { .. }));
+        assert!(!hits.is_empty());
+
+        hub.toggle_calendar_source_shown("src-work");
+
+        assert_eq!(hub.today_agenda(now), agenda);
+        assert_eq!(hub.today_slot(now), slot);
+        assert_eq!(hub.call_cockpit_kalender(now).free_slots, free);
+        assert_eq!(hub.search_palette("").expect("palette"), recent);
+        assert_eq!(hub.search_palette("sprint").expect("palette"), hits);
+        hub.select_event("sprint");
+        assert!(hub.selected_event().is_some(), "Today opens its inspector");
+    }
+
+    #[test]
+    fn a_source_switched_off_in_settings_stays_away_everywhere() {
+        let mut hub = hub_with_zone("UTC");
+        let now = Local.timestamp_opt(1_781_524_800, 0).single().expect("now");
+        hub.cached_events
+            .push(edge_event("sprint", now.timestamp(), "src-work"));
+
+        hub.config.calendar_sources[0].enabled = false;
+
+        assert!(hub.today_agenda(now).is_empty());
+        assert!(hub.calendar_agenda().is_empty());
+    }
+
+    #[test]
+    fn an_event_of_a_hidden_and_a_switched_off_source_leaves_the_calendar() {
+        let mut hub = hub_with_zone("UTC");
+        let mut off = hub.config.calendar_sources[0].clone();
+        off.id = "src-off".into();
+        off.enabled = false;
+        hub.config.calendar_sources.push(off);
+        let mut event = edge_event("noon", 1_781_524_800, "src-work");
+        event.source_ids.push("src-off".into());
+        hub.cached_events.push(event);
+
+        hub.toggle_calendar_source_shown("src-work");
+
+        assert!(hub.calendar_events().is_empty());
+        assert_eq!(hub.visible_events().len(), 1);
+    }
+
+    #[test]
+    fn hiding_the_source_of_the_selected_event_closes_its_inspector() {
+        let mut hub = hub_with_zone("UTC");
+        hub.cached_events
+            .push(edge_event("noon", 1_781_524_800, "src-work"));
+        hub.select_event("noon");
+
+        hub.toggle_calendar_source_shown("src-work");
+
+        assert!(hub.selected_event().is_none());
     }
 
     #[test]

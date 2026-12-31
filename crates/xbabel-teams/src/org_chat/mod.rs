@@ -21,7 +21,7 @@ use xbabel_core::{
     AccountId, ChannelSummary, ChatAction, ChatActionOutcome, ChatActionTicket, ChatLine,
     ChatProvider, ContextKind, ConversationKind, ConversationSummary, DirectoryPerson,
     FinishedChatAction, MessageActionSupport, MessagePart, Participant, ProviderError, ReadReceipt,
-    ScheduledMessage, SessionHealth, TypingHint, split_message_code_blocks,
+    ScheduledMessage, SendAttempt, SessionHealth, TypingHint, split_message_code_blocks,
 };
 
 mod latest_content;
@@ -37,6 +37,7 @@ mod org_message;
 mod org_message_io;
 mod org_photos;
 mod org_presence_publish;
+mod policy_mark;
 
 pub(crate) use latest_content::latest_line_of;
 use message_html::*;
@@ -52,11 +53,12 @@ pub use org_photos::{
 };
 
 pub use org_directory::{
-    OrgChatsvcDirectoryTransport, OrgLiveDirectoryTransport, OrgSessionDirectoryTransport,
-    open_org_directory_person_for_session, resolve_org_search_identity,
-    search_org_directory_people_for_session,
+    ChatRequestAnswer, OrgChatsvcDirectoryTransport, OrgLiveDirectoryTransport,
+    OrgSessionDirectoryTransport, open_org_directory_person_for_session,
+    resolve_org_search_identity, search_org_directory_people_for_session,
 };
 pub(crate) use org_directory::{fetch_session_media_bytes, run_on_runtime};
+pub(crate) use org_edit::edited_message_html;
 pub use org_edit::{EDIT_WOULD_LOSE_CONTENT, edit_org_message};
 pub(crate) use org_message::{chat_line_from_message, decode_base64};
 pub use org_message::{
@@ -526,6 +528,10 @@ impl ChatProvider for TeamsOrgLibraryChat {
         self.list_flag(conversation_id).hidden
     }
 
+    fn conversation_is_request(&self, conversation_id: &str) -> bool {
+        self.list_flag(conversation_id).request
+    }
+
     fn supplied_conversation_image(&self, conversation_id: &str) -> Option<String> {
         self.conversation_images
             .get(conversation_id)
@@ -707,7 +713,15 @@ impl ChatProvider for TeamsOrgLibraryChat {
     }
 
     fn begin_chat_action(&mut self, action: ChatAction) -> Option<ChatActionTicket> {
-        Some(self.begin_action(action))
+        Some(self.begin_action(action, &SendAttempt::first()))
+    }
+
+    fn begin_send(
+        &mut self,
+        action: ChatAction,
+        attempt: &SendAttempt,
+    ) -> Option<ChatActionTicket> {
+        Some(self.begin_action(action, attempt))
     }
 
     fn take_finished_chat_actions(&mut self) -> Vec<FinishedChatAction> {
@@ -1100,10 +1114,7 @@ impl ChatProvider for TeamsOrgLibraryChat {
             let region = paging.region.clone();
             let conversation_id = conversation_id.to_owned();
             run_on_runtime(&paging.runtime, move || async move {
-                Messages::with_transport(transport, &region)
-                    .send_typing(&ConversationRef::chat(&conversation_id), active)
-                    .await
-                    .map_err(|err| ProviderError::new(err.to_string()))
+                set_org_typing(transport, &conversation_id, active, &region).await
             })?;
         }
         let my_user_id = self.my_user_id.clone();

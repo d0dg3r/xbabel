@@ -2,7 +2,11 @@
 //! pair (ADR-0038). Sends to one **Conversation** start in the order written, one after another.
 
 use super::*;
-use xbabel_core::{ChatAction, ChatActionOutcome, ChatActionTicket, FinishedChatAction};
+use crate::controller::voice_message::own_clip_url;
+use xbabel_core::{
+    ChatAction, ChatActionOutcome, ChatActionTicket, FinishedChatAction, MessagePart, SendAttempt,
+    VoiceClip,
+};
 
 /// The start of a line id the **Hub** gave itself; no service knows such an id.
 const LOCAL_LINE_PREFIX: &str = "local-";
@@ -28,8 +32,12 @@ struct PendingSend {
     text: String,
     /// The message this send quotes; `None` for a plain send.
     reply_to: Option<QuotedMessage>,
+    /// The recording of a voice message, which has no text.
+    voice: Option<VoiceClip>,
     /// The started send. `None` while it waits for the send before it, or once it was refused.
     ticket: Option<ChatActionTicket>,
+    /// The id of this message for the **Provider**, and whether it was tried before.
+    attempt: SendAttempt,
     mark: PendingMark,
     /// The **Provider**'s live copy already took the place of this line.
     echoed: bool,
@@ -81,7 +89,7 @@ impl HubController {
         target_id: &str,
         text: &str,
     ) {
-        self.queue_send(account_id, target_id, text, None);
+        self.queue_send(account_id, target_id, text, None, None);
     }
 
     /// A reply to one message of the open **Conversation**: a send like any other, so it
@@ -105,13 +113,31 @@ impl HubController {
         if !self.has_chat_provider(&account_id) {
             return Err(ProviderError::new(self.settings_chat_provider_missing()));
         }
+        self.check_accepted(&account_id, target_id)?;
         let quoted = QuotedMessage {
             message_id: quoted_message_id.to_string(),
             preview: quoted_preview.to_string(),
         };
-        self.queue_send(&account_id, target_id, text, Some(quoted));
+        self.queue_send(&account_id, target_id, text, Some(quoted), None);
         self.chat_error = None;
         Ok(())
+    }
+
+    /// A voice message: a send like any other, so a refused one keeps its recording.
+    pub(in crate::controller) fn queue_voice_message(
+        &mut self,
+        account_id: &AccountId,
+        target_id: &str,
+        clip: VoiceClip,
+    ) {
+        self.queue_send(account_id, target_id, "", None, Some(clip));
+        self.remember_open_row_slot();
+    }
+
+    /// The recording of the **PendingMessage** `local_id`.
+    pub(in crate::controller) fn pending_clip(&self, local_id: &str) -> Option<&VoiceClip> {
+        let mut sends = self.pending_sends.sends.iter();
+        sends.find(|send| send.local_id == local_id)?.voice.as_ref()
     }
 
     fn queue_send(
@@ -120,16 +146,29 @@ impl HubController {
         target_id: &str,
         text: &str,
         reply_to: Option<QuotedMessage>,
+        voice: Option<VoiceClip>,
     ) {
         let local_id = self.next_local_line_id();
-        self.show_local_line(account_id, target_id, &local_id, text);
+        match &voice {
+            Some(clip) => {
+                let mut line = ChatLine::plain(local_id.clone(), "").with_from_self(true);
+                line.parts = vec![MessagePart::Voice {
+                    url: own_clip_url(&local_id),
+                    seconds: clip.seconds,
+                }];
+                self.push_local_line(account_id, target_id, line);
+            }
+            None => self.show_local_line(account_id, target_id, &local_id, text),
+        }
         self.pending_sends.sends.push(PendingSend {
             local_id,
             account_id: account_id.clone(),
             conversation_id: target_id.to_string(),
             text: text.to_string(),
             reply_to,
+            voice,
             ticket: None,
+            attempt: SendAttempt::first(),
             mark: PendingMark::Sending,
             echoed: false,
         });
@@ -142,25 +181,34 @@ impl HubController {
         target_id: &str,
         text: &str,
         reply_to: Option<QuotedMessage>,
+        voice: Option<VoiceClip>,
+        attempt: &SendAttempt,
     ) -> Option<ChatActionTicket> {
         let conversation_id = target_id.to_string();
         let text = text.to_string();
-        let action = match reply_to {
-            Some(quoted) => ChatAction::SendReply {
+        let action = match (reply_to, voice) {
+            (_, Some(clip)) => ChatAction::SendVoice {
+                conversation_id,
+                clip,
+            },
+            (Some(quoted), None) => ChatAction::SendReply {
                 conversation_id,
                 text,
                 quoted_message_id: quoted.message_id,
                 quoted_preview: quoted.preview,
             },
-            None => ChatAction::SendText {
+            (None, None) => ChatAction::SendText {
                 conversation_id,
                 text,
             },
         };
+        if self.is_held_back(account_id, &action) {
+            return None;
+        }
         self.chat_providers
             .iter_mut()
             .find(|provider| provider.account_id() == account_id)?
-            .begin_chat_action(action)
+            .begin_send(action, attempt)
     }
 
     /// The user's line under `local_id` in the open **Conversation** and the live lines.
@@ -187,6 +235,10 @@ impl HubController {
             sender_name: None,
             sent_epoch_secs: None,
         };
+        self.push_local_line(account_id, target_id, line);
+    }
+
+    fn push_local_line(&mut self, account_id: &AccountId, target_id: &str, line: ChatLine) {
         if let Some(lines) = self.open_lines_on(account_id, target_id) {
             lines.push(line.clone());
         }
@@ -249,14 +301,22 @@ impl HubController {
             Ok(ChatActionOutcome::Sent { message_id }) => {
                 let send = self.pending_sends.sends.remove(at);
                 self.confirm_local_line(account_id, &conversation_id, &send.local_id, &message_id);
-                // The **Provider**'s copy of a reply carries the quote; load it.
-                if send.reply_to.is_some() {
+                // The **Provider**'s copy of a reply carries the quote, that of a voice message
+                // the address of its recording; load it.
+                let load_copy = send.reply_to.is_some() || send.voice.is_some();
+                if let Some(clip) = send.voice {
+                    self.keep_sent_clip(&send.local_id, clip);
+                }
+                if load_copy {
                     self.await_provider_change(account_id, &conversation_id, message_id);
                 }
                 self.note_read_receipts_stale(account_id, &conversation_id);
             }
             Ok(_) => {
-                let send = self.pending_sends.sends.remove(at);
+                let mut send = self.pending_sends.sends.remove(at);
+                if let Some(clip) = send.voice.take() {
+                    self.keep_sent_clip(&send.local_id, clip);
+                }
                 self.await_provider_copy(account_id, &conversation_id, send.local_id);
                 self.note_read_receipts_stale(account_id, &conversation_id);
             }
@@ -308,11 +368,23 @@ impl HubController {
             if sends_in_flight(&self.pending_sends.sends, account_id, conversation_id) {
                 return;
             }
-            let reply_to = next.reply_to.clone();
-            let ticket = self.begin_send_action(account_id, conversation_id, &text, reply_to);
+            let (reply_to, voice) = (next.reply_to.clone(), next.voice.clone());
+            let attempt = next.attempt.clone();
+            let ticket = self.begin_send_action(
+                account_id,
+                conversation_id,
+                &text,
+                reply_to,
+                voice,
+                &attempt,
+            );
             let next = &mut self.pending_sends.sends[at];
             match ticket {
-                Some(ticket) => next.ticket = Some(ticket),
+                Some(ticket) => {
+                    next.ticket = Some(ticket);
+                    // From here on the message may have arrived, whatever the answer says.
+                    next.attempt = attempt.again();
+                }
                 None => next.mark = PendingMark::NotSent,
             }
         }
@@ -364,7 +436,7 @@ impl HubController {
             .iter()
             .any(|existing| existing.id == line.id);
         let local_id = (!known && line.from_self)
-            .then(|| self.take_local_line_for_copy(account_id, conversation_id, &line.body))
+            .then(|| self.take_local_line_for_copy(account_id, conversation_id, &line))
             .flatten();
         let live = self.live_lines_mut(account_id, conversation_id);
         match local_id {
@@ -389,15 +461,17 @@ impl HubController {
         &mut self,
         account_id: &AccountId,
         conversation_id: &str,
-        body: &str,
+        copy: &ChatLine,
     ) -> Option<String> {
         let lines = self
             .live_conversation_lines
             .get(&(account_id.clone(), conversation_id.to_string()))?;
         let same_body = |local_id: &str| {
-            lines
-                .iter()
-                .any(|line| line.id == local_id && same_words(&line.body, body))
+            lines.iter().any(|line| {
+                line.id == local_id
+                    && holds_voice(line) == holds_voice(copy)
+                    && same_words(&line.body, &copy.body)
+            })
         };
         let send = self.pending_sends.sends.iter_mut().find(|send| {
             send.goes_to(account_id, conversation_id)
@@ -408,6 +482,12 @@ impl HubController {
         send.echoed = true;
         Some(send.local_id.clone())
     }
+}
+
+/// A voice message has no words, as a picture or a file has none.
+fn holds_voice(line: &ChatLine) -> bool {
+    let voice = |part: &MessagePart| matches!(part, MessagePart::Voice { .. });
+    line.parts.iter().any(voice)
 }
 
 /// The same words in the same order: a **Provider** may give back other spaces and empty lines

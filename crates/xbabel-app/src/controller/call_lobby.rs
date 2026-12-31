@@ -9,6 +9,8 @@ use xbabel_core::Participant;
 pub struct CallLobbyRow {
     pub participant_id: String,
     pub display_name: String,
+    /// «Extern», «Gast» or «Nicht verifiziert», drawn apart from the name.
+    pub origin_mark: Option<&'static str>,
     /// «Wartet» / «Waiting».
     pub waiting_label: &'static str,
     /// «Zulassen» / «Admit».
@@ -96,6 +98,7 @@ impl HubController {
                 .map(|participant| CallLobbyRow {
                     participant_id: participant.id.clone(),
                     display_name: participant.display_name.clone(),
+                    origin_mark: self.participant_origin_mark(&participant.id),
                     waiting_label,
                     admit_label,
                 })

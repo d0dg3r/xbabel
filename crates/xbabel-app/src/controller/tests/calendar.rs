@@ -119,8 +119,8 @@ fn adds_ics_and_caldav_sources_storing_password_only_in_secret_store() {
     hub.toggle_calendar_source(&caldav_id, false)
         .expect("disable caldav");
 
-    let now = chrono::Utc::now().timestamp();
-    let report = hub.sync_now(now).expect("sync_now");
+    // 1 December 2026, 12:00 UTC, when the event starts: the sync window follows this time.
+    let report = hub.sync_now(1_796_126_400).expect("sync_now");
     handle.join().expect("mock join");
     assert_eq!(report.synced_sources, 1);
     assert!(

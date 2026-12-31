@@ -8,7 +8,16 @@ set -euo pipefail
 
 export PATH="/usr/bin:/bin:/usr/local/bin:/usr/sbin:/sbin:${PATH:-}"
 
-REPO_ROOT="$(git -C "${1:-.}" rev-parse --show-toplevel 2>/dev/null || true)"
+# --clean räumt nur auf: nach dem Merge eines Tickets, ohne neues Cargo-Verzeichnis
+# und ohne die 20-GB-Schranke. Der Worktree des Tickets darf stehen bleiben.
+CLEAN_ONLY=0
+PREP_ARG="${1:-.}"
+if [[ "${PREP_ARG}" == "--clean" ]]; then
+  CLEAN_ONLY=1
+  PREP_ARG="."
+fi
+
+REPO_ROOT="$(git -C "${PREP_ARG}" rev-parse --show-toplevel 2>/dev/null || true)"
 if [[ -z "${REPO_ROOT}" ]]; then
   echo "worktree-prep: not inside a git worktree" >&2
   exit 1
@@ -50,20 +59,41 @@ live_target_names() {
 target_dir_busy() {
   local dir="$1" env_file
   for env_file in /proc/[0-9]*/environ; do
+    [[ -r "${env_file}" ]] || continue
     if grep -qxF -e "CARGO_TARGET_DIR=${dir}" -e "CARGO_TARGET_DIR=${dir}/" \
-      < <(tr '\0' '\n' <"${env_file}" 2>/dev/null); then
+      < <(tr '\0' '\n' <"${env_file}"); then
       return 0
     fi
   done
   return 1
 }
 
-# Verzeichnisse unter target-shared/, deren Branch in main ist oder nicht mehr existiert,
-# in die kein lebender Worktree und kein laufender Prozess baut.
+# ticket/<slug>-NN gilt als erledigt, wenn sein Tipp in feat/<slug> liegt UND
+# die Issue-Datei auf feat/<slug> Status done trägt. Nur der Vorfahr reicht nicht:
+# ein frisch angelegtes Ticket zeigt noch auf denselben Commit wie feat.
+# Der Worktree darf bis zum Spec-Ende stehen; das Cargo-Verzeichnis nicht.
+ticket_merged_into_feat() {
+  local b="$1" slug feat num issue
+  local suffix='([0-9]+[a-z]?|review-fix)'
+  [[ "${b}" =~ ^ticket/(.+)-${suffix}$ ]] || return 1
+  slug="${BASH_REMATCH[1]}"
+  num="${BASH_REMATCH[2]}"
+  feat="feat/${slug}"
+  git -C "${PRIMARY}" rev-parse --verify --quiet "${feat}" >/dev/null || return 1
+  git -C "${PRIMARY}" merge-base --is-ancestor "${b}" "${feat}" || return 1
+  issue="$(git -C "${PRIMARY}" ls-tree --name-only "${feat}" -- "docs/specs/${slug}/issues/" \
+    | grep -E "/${num}-[^/]+\\.md$" | head -n 1 || true)"
+  [[ -n "${issue}" ]] || return 1
+  git -C "${PRIMARY}" show "${feat}:${issue}" | grep -q '^\*\*Status:\*\* done'
+}
+
+# Verzeichnisse unter target-shared/, deren Branch weg ist, in main liegt, oder
+# als Ticket schon in feat/<slug> liegt. Ein lebender Worktree schützt nur ein
+# noch offenes Ticket. Ein laufender Build schützt immer.
 # Cargo-Profilordner (debug, release, cxxbridge) sind keine Branch-Verzeichnisse.
 disposable_target_dirs() {
   [[ -d "${BARE}" ]] || return 0
-  local live name b matched ancestor dir
+  local live name b matched ancestor merged_ticket dir
   live="$(live_target_names)"
   local -a branches=()
   while IFS= read -r b; do
@@ -77,12 +107,10 @@ disposable_target_dirs() {
     case "${name}" in
       debug|release|cxxbridge) continue ;;
     esac
-    [[ "${dir}" == "${TARGET}" ]] && continue
-    # Here-String statt `printf | grep -q`: mit pipefail kann der Pipe-Abbruch
-    # einen Treffer als Fehlschlag melden, und ein lebendes Verzeichnis ginge verloren.
-    grep -qxF "${name}" <<<"${live}" && continue
+    [[ -n "${TARGET}" && "${dir}" == "${TARGET}" ]] && continue
     matched=0
     ancestor=0
+    merged_ticket=0
     for b in "${branches[@]+"${branches[@]}"}"; do
       [[ "$(safe_name "${b}")" == "${name}" ]] || continue
       matched=1
@@ -90,8 +118,16 @@ disposable_target_dirs() {
         && git -C "${PRIMARY}" merge-base --is-ancestor "${b}" main; then
         ancestor=1
       fi
+      if ticket_merged_into_feat "${b}"; then
+        merged_ticket=1
+      fi
     done
-    [[ "${matched}" -eq 0 || "${ancestor}" -eq 1 ]] || continue
+    # Here-String statt `printf | grep -q`: mit pipefail kann der Pipe-Abbruch
+    # einen Treffer als Fehlschlag melden, und ein lebendes Verzeichnis ginge verloren.
+    if grep -qxF "${name}" <<<"${live}" && [[ "${merged_ticket}" -eq 0 ]]; then
+      continue
+    fi
+    [[ "${matched}" -eq 0 || "${ancestor}" -eq 1 || "${merged_ticket}" -eq 1 ]] || continue
     target_dir_busy "${dir}" && continue
     printf '%s\n' "${dir}"
   done
@@ -107,9 +143,17 @@ remove_disposable_target_dirs() {
   while IFS= read -r dir; do
     [[ -n "${dir}" ]] || continue
     rm -rf -- "${dir}"
-    echo "worktree-prep: removed ${dir} (branch merged into main or gone, no worktree, no build running)" >&2
+    echo "worktree-prep: removed ${dir} (branch merged into feat or main, or gone; no build running)" >&2
   done < <(disposable_target_dirs)
 }
+
+if [[ "${CLEAN_ONLY}" -eq 1 ]]; then
+  PRIMARY="$(git -C "${REPO_ROOT}" worktree list --porcelain | awk '/^worktree / && !seen {print $2; seen = 1}')"
+  BARE="${PRIMARY}/target-shared"
+  TARGET=""
+  remove_disposable_target_dirs
+  exit 0
+fi
 
 SAFE="$(safe_name "${BRANCH}")"
 while IFS= read -r other; do

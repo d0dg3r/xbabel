@@ -4,9 +4,10 @@ use super::*;
 pub(crate) fn submit_meeting_link(
     hub: &mut HubController,
     text: &str,
+    sound: controller::MeetingSound,
     now_epoch_secs: i64,
 ) -> Option<String> {
-    hub.join_meeting_link(text, now_epoch_secs)
+    hub.join_meeting_link_with(text, sound, now_epoch_secs)
         .err()
         .map(|err| hub.settings_shown_message(&err.to_string()))
 }
@@ -78,7 +79,8 @@ impl XbabelHubView {
             window,
             |this: &mut Self, input, event: &InputEvent, window, cx| {
                 if let InputEvent::PressEnter { .. } = event {
-                    this.join_pasted_meeting_link(input, window, cx);
+                    let sound = controller::MeetingSound::Computer;
+                    this.join_pasted_meeting_link(input, sound, window, cx);
                 }
             },
         );
@@ -89,11 +91,13 @@ impl XbabelHubView {
     pub(crate) fn join_pasted_meeting_link(
         &mut self,
         input: &Entity<InputState>,
+        sound: controller::MeetingSound,
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
         let text = input.read(cx).value().to_string();
-        self.stage_status = submit_meeting_link(&mut self.hub, &text, Utc::now().timestamp());
+        let now = Utc::now().timestamp();
+        self.stage_status = submit_meeting_link(&mut self.hub, &text, sound, now);
         if self.stage_status.is_none() {
             input.update(cx, |input, cx| input.set_value("", window, cx));
         }

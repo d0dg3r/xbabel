@@ -2,7 +2,7 @@
 //! reply, edit, delete with undo, reactions, and older messages (chat-actions-in-the-hub).
 
 use super::*;
-use xbabel_core::MessageActionSupport;
+use xbabel_core::{MessageActionSupport, MessagePart};
 
 /// The reaction keys the **Hub** offers, with the glyph it draws.
 pub const OFFERED_REACTIONS: [(&str, &str); 3] = [("like", "👍"), ("heart", "❤️"), ("laugh", "😂")];
@@ -16,12 +16,32 @@ fn quote_preview(body: &str) -> String {
     words.join(" ").chars().take(QUOTE_PREVIEW_CHARS).collect()
 }
 
+/// The words of a message as the stream shows them, without a reply quote, then its
+/// **CodeBlock**s. `None` when it has neither or is deleted.
+fn copy_text(line: &ChatLine) -> Option<String> {
+    if line.deleted {
+        return None;
+    }
+    let words = line.own_text.as_deref().unwrap_or(&line.body).trim();
+    let blocks = line.parts.iter().filter_map(|part| match part {
+        MessagePart::CodeBlock { source, .. } => Some(source.trim_end()),
+        _ => None,
+    });
+    let pieces: Vec<&str> = std::iter::once(words)
+        .chain(blocks)
+        .filter(|piece| !piece.is_empty())
+        .collect();
+    (!pieces.is_empty()).then(|| pieces.join("\n"))
+}
+
 /// One action on a message.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum MessageActionKind {
     Reply,
     Edit,
     Delete,
+    /// The text of the message goes to the clipboard; the service hears nothing.
+    Copy,
     /// A reaction key from `OFFERED_REACTIONS`.
     React(&'static str),
 }
@@ -64,6 +84,7 @@ struct EditText {
 /// Selection, composer mode and the last delete of the open stream.
 #[derive(Debug, Clone, Default)]
 pub(crate) struct MessageActionsState {
+    pub(super) request: chat_request::ChatRequestState,
     selected: Option<(Row, String)>,
     mode: Option<ComposerMode>,
     /// The edit on its way: row, message and text.
@@ -103,7 +124,7 @@ impl HubController {
     }
 
     /// The open row with its **Account**.
-    fn open_row(&self) -> Option<Row> {
+    pub(in crate::controller) fn open_row(&self) -> Option<Row> {
         let id = self.open_conversation_id()?;
         let account_id = self.open_target_account_id(&id).ok()?;
         Some((account_id, id))
@@ -118,11 +139,22 @@ impl HubController {
     }
 
     /// What the **Provider** of the open target offers on a message.
-    fn open_message_action_support(&self, target_id: &str) -> MessageActionSupport {
+    pub(in crate::controller) fn open_message_action_support(
+        &self,
+        target_id: &str,
+    ) -> MessageActionSupport {
         let Ok(account_id) = self.open_target_account_id(target_id) else {
             return MessageActionSupport::default();
         };
-        self.message_action_support_of(&account_id)
+        let support = self.message_action_support_of(&account_id);
+        if self.is_chat_request(&account_id, target_id) {
+            // Everything else reaches the other side.
+            return MessageActionSupport {
+                older_messages: support.older_messages,
+                ..MessageActionSupport::default()
+            };
+        }
+        support
     }
 
     fn message_action_support_of(&self, account_id: &AccountId) -> MessageActionSupport {
@@ -236,6 +268,12 @@ impl HubController {
                 "Löschen"
             },
         );
+        offer(
+            copy_text(line).is_some(),
+            MessageActionKind::Copy,
+            "Copy text",
+            "Text kopieren",
+        );
         for (key, glyph) in OFFERED_REACTIONS {
             offer(support.react, MessageActionKind::React(key), glyph, glyph);
         }
@@ -244,6 +282,11 @@ impl HubController {
             action.asks_first = action.kind == MessageActionKind::Delete && !support.undo_delete;
         }
         actions
+    }
+
+    /// What «Text kopieren» puts on the clipboard for a message of the open stream.
+    pub fn open_message_copy_text(&self, message_id: &str) -> Option<String> {
+        copy_text(self.open_line(message_id)?)
     }
 
     /// Run one action on a message of the open stream. `Some(text)` is what the composer
@@ -305,6 +348,8 @@ impl HubController {
                 self.message_actions.selected = None;
                 Ok(None)
             }
+            // The window owns the clipboard: see `open_message_copy_text`.
+            MessageActionKind::Copy => Ok(None),
             MessageActionKind::React(key) => {
                 self.add_open_reaction(&conversation_id, message_id, key)?;
                 Ok(None)

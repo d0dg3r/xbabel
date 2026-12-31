@@ -23,13 +23,18 @@ enum AfterOpenAction {
         account_id: AccountId,
         target_id: String,
     },
+    /// Teams heard what the user says to a **Conversation** somebody new started.
+    ChatRequestAnswered {
+        row: (AccountId, String),
+        accept: bool,
+    },
     /// Nothing to show: a card action changes no line.
     Keep,
 }
 
 /// What an action did to one message.
 #[derive(Debug, Clone, PartialEq, Eq)]
-enum MessageChange {
+pub(super) enum MessageChange {
     Edited(String),
     Deleted,
     Restored,
@@ -433,6 +438,9 @@ impl HubController {
         after: AfterOpenAction,
         operation: &str,
     ) -> Result<(), ProviderError> {
+        if self.is_held_back(account_id, &action) {
+            return Err(ProviderError::new(self.chat_request_send_refusal()));
+        }
         let Some(provider) = self
             .chat_providers
             .iter_mut()
@@ -453,12 +461,31 @@ impl HubController {
         self.finish_chat_action(after, Err(ProviderError::unsupported(operation)))
     }
 
+    /// Tell the **Provider** what the user says to the request `row`.
+    pub(super) fn start_chat_request_answer(&mut self, row: (AccountId, String), accept: bool) {
+        let action = ChatAction::AnswerChatRequest {
+            conversation_id: row.1.clone(),
+            accept,
+        };
+        let after = AfterOpenAction::ChatRequestAnswered {
+            row: row.clone(),
+            accept,
+        };
+        if let Err(err) = self.start_chat_action(&row.0, action, after, "answer_chat_request") {
+            self.note_chat_request_answer(row, accept, Err(err));
+        }
+    }
+
     /// A finished action: a failure sets the chat notice, a success shows its change.
     fn finish_chat_action(
         &mut self,
         after: AfterOpenAction,
         result: Result<ChatActionOutcome, ProviderError>,
     ) -> Result<(), ProviderError> {
+        if let AfterOpenAction::ChatRequestAnswered { row, accept } = after {
+            self.note_chat_request_answer(row, accept, result.map(|_| ()));
+            return Ok(());
+        }
         let outcome = result.as_ref().ok().cloned();
         if let Err(err) = result {
             if let AfterOpenAction::Message {
@@ -481,6 +508,7 @@ impl HubController {
                 message_id,
                 change,
             } => {
+                self.change_older_line(&account_id, &target_id, &message_id, &change);
                 match change {
                     MessageChange::Edited(text) => {
                         self.finish_edit(&account_id, &target_id, &message_id, &text, true);
@@ -511,11 +539,11 @@ impl HubController {
                 target_id,
             } => {
                 if let Some(ChatActionOutcome::Older(older)) = outcome {
-                    self.prepend_older_lines(&account_id, &target_id, older);
+                    self.hold_older_lines(&account_id, &target_id, older);
                 }
                 Ok(())
             }
-            AfterOpenAction::Keep => Ok(()),
+            AfterOpenAction::ChatRequestAnswered { .. } | AfterOpenAction::Keep => Ok(()),
         }
     }
 
@@ -619,22 +647,34 @@ impl HubController {
         self.start_open_action(&target_id, action, after, "older_messages")
     }
 
-    fn prepend_older_lines(
+    /// No later load brings an older message again, so its held copy takes the change here. A
+    /// reaction comes with the live event of the **Provider**.
+    fn change_older_line(
         &mut self,
         account_id: &AccountId,
         target_id: &str,
-        older: Vec<ChatLine>,
+        message_id: &str,
+        change: &MessageChange,
     ) {
-        if !self.is_open_on(account_id, target_id) {
+        let Some(line) = self.older_line_mut(account_id, target_id, message_id) else {
             return;
+        };
+        match change {
+            MessageChange::Edited(text) => {
+                // A quote stands before the user's own words and stays.
+                let own = line.own_text.as_deref().unwrap_or(&line.body);
+                let quoted = line.body.strip_suffix(own).unwrap_or_default().to_owned();
+                line.body = format!("{quoted}{text}");
+                line.own_text = line.own_text.is_some().then(|| text.clone());
+                line.edited = true;
+            }
+            MessageChange::Deleted => line.deleted = true,
+            MessageChange::Restored => line.deleted = false,
+            MessageChange::Reacted => return,
         }
-        if let Some(thread) = self.open_thread.as_mut() {
-            let mut lines: Vec<ChatLine> = older
-                .into_iter()
-                .filter(|line| thread.lines.iter().all(|shown| shown.id != line.id))
-                .collect();
-            lines.append(&mut thread.lines);
-            thread.lines = lines;
+        let lines = self.held_lines(account_id, target_id);
+        if let Some(open) = self.open_lines_on(account_id, target_id) {
+            *open = lines;
         }
     }
 
@@ -793,10 +833,15 @@ impl HubController {
             .map(|chat| chat.context)
             .unwrap_or(ContextKind::Work);
         let allowed = self.quiet_allows(context, local_hour);
+        let account_id = self
+            .conversation_for(conversation_id)
+            .map(|chat| chat.account_id.clone());
         HubAlert {
             badge: true,
             sound: self.hub_notification_sound() && allowed,
             desktop: allowed,
+            account_id,
+            conversation_id: Some(conversation_id.to_owned()),
         }
     }
 }

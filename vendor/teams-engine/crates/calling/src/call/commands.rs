@@ -1191,10 +1191,10 @@ pub(super) async fn on_command(
         Some(CallCommand::ListShareSources) => {
             refresh_share_sources(control.updates(), options.video, false)
         }
-        Some(CallCommand::SetHand(true)) => match on_heap(|| {
+        Some(CallCommand::RaiseHand(skin_tone)) => match on_heap(|| {
             s.remote
                 .signaling
-                .raise_hand(&s.remote.conversation, &s.remote.participant)
+                .raise_hand(&s.remote.conversation, &s.remote.participant, skin_tone)
         })
         .await
         {
@@ -1208,7 +1208,7 @@ pub(super) async fn on_command(
                 control.send(CallUpdate::Notice(RAISE_HAND_FAILED_NOTICE.into()));
             }
         },
-        Some(CallCommand::SetHand(false)) => {
+        Some(CallCommand::LowerOwnHand) => {
             let state_ids: Vec<String> = s
                 .roster
                 .hand_of(&s.own_mri)
@@ -1518,6 +1518,40 @@ pub(super) async fn on_command(
                 timeline,
             );
         }
+        Some(CallCommand::Merge {
+            callee,
+            replaces,
+            group_thread,
+        }) => {
+            let thread = group_thread.or_else(|| s.meeting_chat.clone());
+            let invitee = Invitee {
+                callee,
+                participant_id: uuid::Uuid::new_v4().to_string(),
+                replaces: Some(replaces),
+            };
+            let result = s
+                .remote
+                .signaling
+                .add_invitees(
+                    &s.remote.conversation,
+                    &s.remote.participant,
+                    &[invitee],
+                    thread.as_deref(),
+                    s.meeting_target.as_ref(),
+                    &s.links,
+                )
+                .await;
+            match result {
+                Ok(status) => {
+                    timeline.record("merge calls", format!("status {status}"));
+                    s.merge_pending = true;
+                }
+                Err(error) => {
+                    timeline.record("merge calls failed", error.to_string());
+                    control.send(CallUpdate::MergeResult { succeeded: false });
+                }
+            }
+        }
         Some(CallCommand::LoadMeetingOptions) => {
             let update = match &s.meeting_target {
                 Some(target) => on_heap(|| meeting_options::fetch(&inner.session, target))
@@ -1607,14 +1641,19 @@ pub(super) async fn on_command(
                 s.caption_deadline = None;
             }
         }
-        Some(CallCommand::StartRecording { kind, title }) => {
+        Some(CallCommand::StartRecording {
+            kind,
+            title,
+            language,
+        }) => {
             if !s.is_echo {
                 s.recording_plan = RecordingPlan {
                     title,
                     kind,
+                    language,
                     ..RecordingPlan::default()
                 };
-                s.recording_flow.want(true);
+                s.recording_flow.start_anew();
                 s.recording_deadline = Some(Instant::now() + RECORDING_START_LIMIT);
                 control.send(CallUpdate::RecordingPending(true));
                 on_heap(|| {
@@ -1812,18 +1851,52 @@ pub(super) async fn on_command(
         Some(CallCommand::SetShareMotion(on)) => s.local_video.set_motion(on),
         Some(CallCommand::SetShareStandout(on)) => s.local_video.set_standout(on),
         Some(CallCommand::SetCameraEffects(effects)) => s.local_video.set_effects(effects),
-        Some(CallCommand::SendReaction(reaction)) => {
+        Some(CallCommand::SendReaction(reaction, skin_tone)) => {
             if let Err(error) = on_heap(|| {
                 s.remote.signaling.send_reaction(
                     &s.remote.conversation,
                     &s.remote.participant,
                     reaction,
+                    skin_tone,
                 )
             })
             .await
             {
                 timeline.record("reaction failed", error.to_string());
                 control.send(CallUpdate::Notice(REACTION_FAILED_NOTICE.into()));
+            }
+        }
+        Some(CallCommand::MeetingTimer(action)) => {
+            if !s.is_meeting {
+                return Ok(DriveStep::Stay);
+            }
+            let Some(next) = meeting_timer::apply_action(
+                s.meeting_timer.current(),
+                action,
+                s.meeting_timer.next_sequence(),
+                meeting_timer::now_epoch_ms(),
+            ) else {
+                return Ok(DriveStep::Stay);
+            };
+            match s
+                .remote
+                .signaling
+                .update_meeting_timer(
+                    &s.remote.conversation,
+                    &s.remote.participant,
+                    &next,
+                    &s.links,
+                )
+                .await
+            {
+                Ok(operation_id) => {
+                    s.meeting_timer.record_local(operation_id, next.clone());
+                    control.send(CallUpdate::MeetingTimer(next));
+                }
+                Err(error) => {
+                    timeline.record("meeting timer failed", error.to_string());
+                    control.send(CallUpdate::Notice(MEETING_TIMER_FAILED_NOTICE.into()));
+                }
             }
         }
         Some(CallCommand::EndMeeting) => {

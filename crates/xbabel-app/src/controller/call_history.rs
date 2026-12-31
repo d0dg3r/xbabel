@@ -50,7 +50,7 @@ struct StoredCall {
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
-struct OpenCall {
+pub(super) struct OpenCall {
     account_id: AccountId,
     context: ContextKind,
     direction: CallHistoryDirection,
@@ -179,6 +179,20 @@ impl HubController {
         }
     }
 
+    /// Take the running row of `account_id` out, for a **Call** that waits on **Hold**.
+    pub(super) fn set_call_history_aside(&mut self, account_id: &AccountId) -> Option<OpenCall> {
+        let open = &mut self.call_history.open;
+        let index = open.iter().position(|open| {
+            &open.account_id == account_id
+                && (open.answered || open.direction == CallHistoryDirection::Outgoing)
+        })?;
+        Some(open.remove(index))
+    }
+
+    pub(super) fn reopen_call_history(&mut self, open: OpenCall) {
+        self.call_history.open.push(open);
+    }
+
     pub(crate) fn finish_unanswered_incoming(&mut self, account_id: &AccountId) {
         let Some(index) = self.call_history.open.iter().position(|open| {
             &open.account_id == account_id
@@ -217,7 +231,7 @@ impl HubController {
         self.store_finished_call_with_duration(open, duration_secs);
     }
 
-    fn store_finished_call(&mut self, open: OpenCall) {
+    pub(super) fn store_finished_call(&mut self, open: OpenCall) {
         let duration_secs = self
             .call_history_now()
             .saturating_sub(open.started_at_epoch_secs)

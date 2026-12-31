@@ -1,6 +1,6 @@
 # 13: Merge two calls into one
 
-**Status:** ready-for-agent
+**Status:** done
 
 **Blocked by:** 03, 04
 
@@ -16,6 +16,6 @@ A held **Call** and the active one become one.
 
 ## Acceptance criteria
 
-- [ ] The engine part is taken or adapted, with its tests
-- [ ] `HubController` merges the held and the active **Call**, and keeps both when Teams refuses
-- [ ] The control in the **Call Cockpit**: `ui_*.rs` and `main.rs` call this method
+- [x] The engine part is taken or adapted, with its tests
+- [x] `HubController` merges the held and the active **Call**, and keeps both when Teams refuses
+- [x] The control in the **Call Cockpit**: `ui_*.rs` and `main.rs` call this method

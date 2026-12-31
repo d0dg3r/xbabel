@@ -3,7 +3,32 @@
 
 use crate::contracts::ProviderError;
 use crate::domain::{ChatLine, ScheduledMessage};
+use std::sync::Arc;
 use std::sync::atomic::{AtomicU64, Ordering};
+
+/// The recording of a voice message: the whole file (AAC in an MP4) and its length. A clone
+/// shares the bytes.
+#[derive(Clone, PartialEq, Eq)]
+pub struct VoiceClip {
+    pub bytes: Arc<[u8]>,
+    pub seconds: u32,
+}
+
+impl VoiceClip {
+    pub fn new(bytes: impl Into<Arc<[u8]>>, seconds: u32) -> Self {
+        Self {
+            bytes: bytes.into(),
+            seconds,
+        }
+    }
+}
+
+/// Names the size only: what a person said does not belong in a log.
+impl std::fmt::Debug for VoiceClip {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        write!(f, "VoiceClip({} B, {} s)", self.bytes.len(), self.seconds)
+    }
+}
 
 /// Every chat action the **Hub** asks a **Provider** for. The list is closed: a new action is a
 /// new variant, never a new method pair on `ChatProvider`.
@@ -27,6 +52,11 @@ pub enum ChatAction {
         text: String,
         mention_mri: String,
         mention_name: String,
+    },
+    /// A voice message into a **Conversation**.
+    SendVoice {
+        conversation_id: String,
+        clip: VoiceClip,
     },
     MarkRead {
         conversation_id: String,
@@ -73,10 +103,76 @@ pub enum ChatAction {
     CancelScheduledMessage {
         scheduled_message_id: String,
     },
+    /// Accept a **Conversation** somebody new started, or block that person.
+    AnswerChatRequest {
+        conversation_id: String,
+        accept: bool,
+    },
     /// The page of messages before the oldest one the **Provider** has seen.
     LoadOlderMessages {
         conversation_id: String,
     },
+}
+
+impl ChatAction {
+    /// Whether the other **Participant**s of the **Conversation** can see that it happened.
+    pub fn is_seen_by_others(&self) -> bool {
+        !matches!(
+            self,
+            Self::AnswerChatRequest { .. }
+                | Self::LoadOlderMessages { .. }
+                | Self::CancelScheduledMessage { .. }
+        )
+    }
+
+    /// The **Conversation** or **Channel** the action is for.
+    pub fn conversation_id(&self) -> Option<&str> {
+        match self {
+            Self::SendText {
+                conversation_id, ..
+            }
+            | Self::SendReply {
+                conversation_id, ..
+            }
+            | Self::SendMention {
+                conversation_id, ..
+            }
+            | Self::SendVoice {
+                conversation_id, ..
+            }
+            | Self::MarkRead { conversation_id }
+            | Self::EditMessage {
+                conversation_id, ..
+            }
+            | Self::DeleteMessage {
+                conversation_id, ..
+            }
+            | Self::UndoDeleteMessage {
+                conversation_id, ..
+            }
+            | Self::AddReaction {
+                conversation_id, ..
+            }
+            | Self::RemoveReaction {
+                conversation_id, ..
+            }
+            | Self::SendGif {
+                conversation_id, ..
+            }
+            | Self::InvokeCardAction {
+                conversation_id, ..
+            }
+            | Self::AnswerChatRequest {
+                conversation_id, ..
+            }
+            | Self::LoadOlderMessages { conversation_id } => Some(conversation_id),
+            Self::CreateScheduledMessage {
+                conversation_or_channel_id,
+                ..
+            } => Some(conversation_or_channel_id),
+            Self::CancelScheduledMessage { .. } => None,
+        }
+    }
 }
 
 /// Names one started [`ChatAction`]. Unique across every **Provider** for the run: a replaced
@@ -152,6 +248,8 @@ pub struct MessageActionSupport {
     pub react: bool,
     /// «Ältere Nachrichten laden» at the top of the stream.
     pub older_messages: bool,
+    /// The microphone of the composer: voice messages into a **Conversation**.
+    pub voice_message: bool,
 }
 
 impl MessageActionSupport {
@@ -163,5 +261,6 @@ impl MessageActionSupport {
         undo_delete: true,
         react: true,
         older_messages: true,
+        voice_message: true,
     };
 }

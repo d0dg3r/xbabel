@@ -20,6 +20,10 @@ impl XbabelHubView {
                 .gap_2()
                 .items_center()
                 .child(Self::shell_text(body, row.display_name))
+                .children(row.origin_mark.map(|mark| {
+                    let color = surface_rgba(surface::ObsidianText::Secondary.color());
+                    super::tile_marks::origin_badge(mark, color)
+                }))
                 .child(Self::shell_text(meta, row.waiting_label))
                 .child(Self::shell_action(
                     ("call-lobby-admit", index),

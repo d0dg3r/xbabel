@@ -800,7 +800,8 @@ fn today_drafts_preview_lists_pending_drafts_and_jumps_to_drafts_section() {
     assert_eq!(hub.today_drafts_preview(), None);
 
     hub.set_context_filter(ContextFilter::Work);
-    hub.open_today_drafts();
+    hub.set_section(HubSection::Today);
+    assert!(hub.switch_section_by_shortcut("8", false));
     assert_eq!(hub.section(), HubSection::Drafts);
 }
 
@@ -849,9 +850,9 @@ fn german_today_header_formats_date_counts_and_quick_action() {
     assert_eq!(header.title, "Heute");
     assert_eq!(header.date_label, "Sonntag, 6. Dezember");
     assert_eq!(header.agenda_count, 2);
-    assert_eq!(header.unread_total, 5);
+    assert_eq!(header.unread_total, 2);
     assert_eq!(header.agenda_summary, "2 Termine");
-    assert_eq!(header.unread_summary, "5 ungelesen");
+    assert_eq!(header.unread_summary, "2 ungelesen");
     assert_eq!(header.new_event_label, "+ Termin");
 }
 

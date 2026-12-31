@@ -59,7 +59,7 @@ impl HubController {
         self.persist_config()
     }
 
-    /// The rail section the next launch opens. A fresh Hub reports Today.
+    /// The stored launch-section value. A fresh Hub start opens Today and leaves this value stored.
     pub fn hub_launch_section(&self) -> HubSection {
         match self.config.launch_section {
             xbabel_core::HubLaunchSection::Today => HubSection::Today,
@@ -276,7 +276,7 @@ active_end_hour = 18
     }
 
     #[test]
-    fn the_next_launch_opens_groups() {
+    fn the_next_launch_opens_today_when_groups_is_stored() {
         let dir = tempfile::tempdir().expect("tempdir");
         let path = dir.path().join("config.toml");
         let store = SqliteHubStore::open_in_memory().expect("store");
@@ -292,7 +292,8 @@ active_end_hour = 18
         let reloaded = xbabel_store::load_config(&path).expect("reload launch section");
         let store = SqliteHubStore::open_in_memory().expect("store");
         let hub = HubController::boot(reloaded, Box::new(store)).expect("boot reloaded");
-        assert_eq!(hub.section(), HubSection::Groups);
+        assert_eq!(hub.section(), HubSection::Today);
+        assert_eq!(hub.hub_launch_section(), HubSection::Groups);
     }
 
     #[test]
@@ -311,7 +312,8 @@ active_end_hour = 18
         let reloaded = xbabel_store::load_config(&path).expect("reload launch section");
         let store = SqliteHubStore::open_in_memory().expect("store");
         let hub = HubController::boot(reloaded, Box::new(store)).expect("boot reloaded");
-        assert_eq!(hub.section(), HubSection::Channels);
+        assert_eq!(hub.hub_launch_section(), HubSection::Channels);
+        assert_eq!(hub.section(), HubSection::Today);
     }
 
     #[test]
@@ -330,7 +332,8 @@ active_end_hour = 18
         let reloaded = xbabel_store::load_config(&path).expect("reload launch section");
         let store = SqliteHubStore::open_in_memory().expect("store");
         let hub = HubController::boot(reloaded, Box::new(store)).expect("boot reloaded");
-        assert_eq!(hub.section(), HubSection::Groups);
+        assert_eq!(hub.hub_launch_section(), HubSection::Groups);
+        assert_eq!(hub.section(), HubSection::Today);
     }
 
     #[test]
@@ -349,7 +352,8 @@ active_end_hour = 18
         let reloaded = xbabel_store::load_config(&path).expect("reload launch section");
         let store = SqliteHubStore::open_in_memory().expect("store");
         let hub = HubController::boot(reloaded, Box::new(store)).expect("boot reloaded");
-        assert_eq!(hub.section(), HubSection::Personen);
+        assert_eq!(hub.hub_launch_section(), HubSection::Personen);
+        assert_eq!(hub.section(), HubSection::Today);
     }
 
     #[test]
@@ -370,7 +374,8 @@ active_end_hour = 18
         let reloaded = xbabel_store::load_config(&path).expect("reload launch section");
         let store = SqliteHubStore::open_in_memory().expect("store");
         let hub = HubController::boot(reloaded, Box::new(store)).expect("boot reloaded");
-        assert_eq!(hub.section(), HubSection::Channels);
+        assert_eq!(hub.hub_launch_section(), HubSection::Channels);
+        assert_eq!(hub.section(), HubSection::Today);
     }
 
     #[test]
@@ -418,7 +423,7 @@ active_end_hour = 18
     }
 
     #[test]
-    fn stored_personen_launch_value_opens_personen() {
+    fn stored_personen_launch_value_stays_stored_and_opens_today() {
         let dir = tempfile::tempdir().expect("tempdir");
         let path = dir.path().join("config.toml");
         std::fs::write(
@@ -437,7 +442,8 @@ active_end_hour = 18
         let config = xbabel_store::load_config(&path).expect("personen section still loads");
         let store = SqliteHubStore::open_in_memory().expect("store");
         let hub = HubController::boot(config, Box::new(store)).expect("boot");
-        assert_eq!(hub.section(), HubSection::Personen);
+        assert_eq!(hub.hub_launch_section(), HubSection::Personen);
+        assert_eq!(hub.section(), HubSection::Today);
     }
 
     #[test]
@@ -595,7 +601,7 @@ active_end_hour = 18
     }
 
     #[test]
-    fn the_next_launch_opens_the_saved_section() {
+    fn the_next_launch_opens_today_when_drafts_is_stored() {
         let dir = tempfile::tempdir().expect("tempdir");
         let path = dir.path().join("config.toml");
         let store = SqliteHubStore::open_in_memory().expect("store");
@@ -611,7 +617,8 @@ active_end_hour = 18
         let reloaded = xbabel_store::load_config(&path).expect("reload launch section");
         let store = SqliteHubStore::open_in_memory().expect("store");
         let hub = HubController::boot(reloaded, Box::new(store)).expect("boot reloaded");
-        assert_eq!(hub.section(), HubSection::Drafts);
+        assert_eq!(hub.hub_launch_section(), HubSection::Drafts);
+        assert_eq!(hub.section(), HubSection::Today);
     }
 
     #[test]

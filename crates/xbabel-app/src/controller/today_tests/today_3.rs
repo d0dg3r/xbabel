@@ -95,7 +95,7 @@ fn today_unread_column_sums_total_unread_across_all_visible_conversations() {
     }
 
     let column = hub.today_unread_column();
-    assert_eq!(column.rows.len(), 5);
+    assert_eq!(column.rows.len(), 6);
     assert_eq!(column.total_unread, 17);
 }
 
@@ -129,6 +129,7 @@ fn today_unread_row_derives_monogram_initials_from_title() {
         direct_participant_email: None,
         direct_participant_id: None,
     });
+    hub.fixture_today_provider_mention_or_reply(&AccountId("work".into()), "chat-design");
 
     let rows = hub.today_unread_column().rows;
     let initials: Vec<(&str, &str)> = rows
@@ -185,6 +186,7 @@ fn today_unread_row_exposes_provider_badge_and_micro_icon_from_account() {
         direct_participant_email: None,
         direct_participant_id: None,
     });
+    hub.fixture_today_provider_mention_or_reply(&AccountId("slack".into()), "chat-ops");
 
     let rows = hub.today_unread_column().rows;
     let badges: Vec<(&str, &str, crate::surface::SurfaceColor)> = rows

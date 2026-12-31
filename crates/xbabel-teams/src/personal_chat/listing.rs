@@ -39,7 +39,7 @@ pub(super) async fn list_personal_conversation_listing<T: MessageTransport>(
     PersonalProtocol::new()
         .ensure_researched(PersonalOperation::ListConversations)
         .map_err(|err| ProviderError::new(err.to_string()))?;
-    let updates = fetch_updates(&transport)
+    let updates = fetch_updates(&transport, None)
         .await
         .map_err(|err| ProviderError::new(err.to_string()))?;
     let rows = updates
@@ -54,4 +54,15 @@ pub(super) async fn list_personal_conversation_listing<T: MessageTransport>(
         last_message_epochs: last_message_epochs(rows).collect(),
         own_mri: own_mri_from_csa_chats(rows),
     })
+}
+
+/// The signed-in **Account**'s own MRI, or `None` while no **Conversation** names it.
+pub(crate) async fn own_personal_mri<T: MessageTransport>(
+    transport: &T,
+) -> Result<Option<String>, ProviderError> {
+    let updates = fetch_updates(transport, None)
+        .await
+        .map_err(|err| ProviderError::new(err.to_string()))?;
+    let rows = updates.get("chats").and_then(Value::as_array);
+    Ok(rows.and_then(|rows| own_mri_from_csa_chats(rows)))
 }

@@ -5,6 +5,7 @@ mod center;
 mod chat_header;
 mod chat_list_column;
 mod chat_media;
+mod chat_request_bar;
 mod chat_thread;
 mod chats;
 mod code_text;
@@ -26,6 +27,8 @@ mod today;
 mod today_news;
 mod today_slot;
 pub(crate) mod transcript;
+mod voice_composer;
+mod voice_note;
 mod week;
 
 pub(crate) use avatar::{ObsidianAvatarProps, obsidian_avatar};

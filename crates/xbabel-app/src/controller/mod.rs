@@ -90,51 +90,6 @@ pub enum HubSection {
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum RailIcon {
-    Today,
-    Calendar,
-    Chats,
-    Groups,
-    Channels,
-    Personen,
-    Calls,
-    Drafts,
-    Settings,
-}
-
-impl RailIcon {
-    /// The Lucide glyph the rail paints. Groups and **Personen** never share one.
-    pub fn lucide_icon(self) -> crate::surface::LucideIcon {
-        use crate::surface::LucideIcon;
-        match self {
-            Self::Today => LucideIcon::Sun,
-            Self::Calendar => LucideIcon::Calendar,
-            Self::Chats => LucideIcon::MessageSquare,
-            Self::Groups => LucideIcon::MessagesSquare,
-            Self::Channels => LucideIcon::Hash,
-            Self::Personen => LucideIcon::Users,
-            Self::Calls => LucideIcon::Phone,
-            Self::Drafts => LucideIcon::FileText,
-            Self::Settings => LucideIcon::Settings,
-        }
-    }
-}
-
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub struct RailEntry {
-    pub id: &'static str,
-    pub icon: RailIcon,
-    pub hover_name: String,
-    /// The row paints an icon. The section name is only `hover_name`.
-    pub paints_text_label: bool,
-    pub section: HubSection,
-    /// Global `1`–`9` shortcut keycap shown in the rail hover tooltip.
-    pub shortcut_digit: char,
-    /// Unread/pending badge count when greater than zero.
-    pub unread_count: Option<u32>,
-}
-
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum CalendarView {
     Day,
     Week,
@@ -149,6 +104,7 @@ pub enum QuickCommand {
     SwitchContext(ContextFilter),
     SyncNow,
     JumpToday,
+    OpenSection(HubSection),
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -195,6 +151,7 @@ pub enum PaletteOutcome {
     TriggerSync,
     JumpedToEvent(String),
     JumpedToday,
+    OpenedSection(HubSection),
     NoNextMeeting,
     OpenedConversation,
     OpenedChannel,
@@ -268,10 +225,22 @@ pub struct HubController {
     /// Admit failure line for the **Lobby** bar, shown until the next admit try.
     call_lobby_failure: Option<&'static str>,
     call_share_question: Option<call_share_question::PendingShare>,
+    /// The whiteboard or file presented in the live **Call**, from the **Account** that reported it.
+    call_presented_content: Option<(AccountId, xbabel_core::PresentedContent)>,
     /// **Hold** state of the live Teams Org 1:1 **Call**, from the **Account** that reported it.
     call_hold: Option<(AccountId, xbabel_core::CallHoldState)>,
     /// Hold or resume failure line for the cockpit, shown until the next **Hold** try.
     call_hold_failure: Option<&'static str>,
+    /// Mute or recording notice of the live **Call**, from the **Account** that reported it.
+    call_notice: Option<(AccountId, call_notice::CallNotice)>,
+    /// Volume of the live Teams Org **Call**, once the user changed it.
+    call_volume: Option<call_volume::CallVolume>,
+    call_timer: Option<call_timer::CallTimer>,
+    call_alone: Option<call_alone::CallAlone>,
+    call_turned_off: Option<(AccountId, xbabel_core::TurnedOffForMe)>,
+    /// Where people met in **Call**s come from, per **Account** and **Participant** id.
+    participant_origins: HashMap<AccountId, HashMap<String, xbabel_core::ParticipantOrigin>>,
+    held_call: Option<held_call::HeldCall>,
     /// The live Teams Org meeting **Call** that requires **RecordingConsent**.
     call_recording_consent: Option<AccountId>,
     /// Consent failure or «consent first» line for the **RecordingConsent** strip.
@@ -282,6 +251,8 @@ pub struct HubController {
     call_audio_sample: Option<(AccountId, xbabel_core::CallAudioSample)>,
     /// Session-only **CallReport** after a Teams Org **Call** that collected samples.
     call_report: Option<xbabel_core::CallReport>,
+    /// Surface the incoming **Call** banner sat over; hangup returns there.
+    call_return_section: Option<HubSection>,
     /// The desktop autostart folder and the executable its entry runs; `None` in tests.
     autostart_target: Option<(std::path::PathBuf, std::path::PathBuf)>,
     /// Selected message, edit or reply mode, and the last delete of the open stream.
@@ -342,6 +313,8 @@ pub struct HubController {
     /// Background archive walks started and not taken yet, per Account.
     archive_walks: HashMap<AccountId, chats::ArchiveWalkPurpose>,
     cached_channels: Vec<ChannelSummary>,
+    /// Fixture **Provider** mention or reply-to-the-user flags for **Today**. Default false.
+    today_provider_mention_or_reply: HashSet<(AccountId, String)>,
     chat_providers: Vec<Box<dyn ChatProvider>>,
     /// Replaced **Provider**s kept until their started actions finished.
     retired_chat_providers: Vec<Box<dyn ChatProvider>>,
@@ -411,6 +384,8 @@ pub struct HubController {
     call_cameras_refreshed: bool,
     /// **DeviceCheck** is playing the saved devices. It does not occupy the **Call**.
     device_check_running: bool,
+    /// The check ended because a **Call** rings; its camera waits for the answer.
+    device_check_camera_kept: bool,
     /// A running **Call** refused the **DeviceCheck**. The check stays idle.
     device_check_blocked_by_call: bool,
     /// The **DeviceCheck** opened a camera. A computer with no camera leaves this closed.
@@ -430,6 +405,7 @@ pub struct HubController {
     call_share_picker: xbabel_core::SharePicker,
     /// What the call-sound model plays and remembers across one **Call**.
     call_sounds: call_sounds::CallSounds,
+    voice_messages: voice_message::VoiceMessages,
     conversation_participants: HashMap<String, Vec<xbabel_core::Participant>>,
     /// Live **Call**. Saved **HubCallDevices** and history stay outside.
     call: call::Call,
@@ -500,6 +476,8 @@ pub struct HubController {
     library_chat_accounts: HashSet<AccountId>,
     library_presence_accounts: HashSet<AccountId>,
     library_call_accounts: HashSet<AccountId>,
+    /// Teams Personal **Account**s whose engine runs while their page still has the **Call**s.
+    waiting_call_engines: HashSet<AccountId>,
     /// Latest **DirectoryPerson** search hits (linked **Person** ids are Hub-side only).
     directory_hits: Vec<chats::DirectorySearchHit>,
     /// **Personen**, **Neuer Chat**, and the text Chats, Calls, and the cockpit share.
@@ -553,21 +531,30 @@ pub struct HubController {
 }
 
 mod address_book;
+mod area_rail;
 mod avatars;
 mod calendar;
 mod calendar_sync_removals;
 mod call;
+mod call_alone;
 mod call_cockpit;
 mod call_end;
 mod call_history;
 mod call_hold;
 mod call_lobby;
+mod call_notice;
+mod call_organizer_limits;
+mod call_origins;
 mod call_reactions;
 mod call_recording_consent;
 mod call_report;
+mod call_saved_devices;
 mod call_share_question;
 mod call_sounds;
+mod call_tile_widths;
+mod call_timer;
 mod call_transcript;
+mod call_volume;
 mod catalog;
 mod catalog_calendar;
 mod chats;
@@ -586,6 +573,7 @@ mod frame;
 mod google_grants;
 mod google_session;
 pub use frame::TopbarLivePill;
+mod held_call;
 mod hub_backup;
 mod hub_call_devices;
 mod hub_sync;
@@ -638,12 +626,15 @@ mod store_failure;
 mod stream;
 mod stream_links;
 pub(crate) mod stream_parts;
+mod teams_call_engines;
 mod teams_graph_tokens;
 mod teams_session_health;
 mod teams_session_start;
 mod today;
 mod today_news;
+pub(crate) mod voice_message;
 
+pub use area_rail::RailIcon;
 pub use avatars::{AvatarFetchSource, FetchedAvatarBytes, PendingAvatarFetch};
 pub use calendar::CalendarStage;
 pub use call_cockpit::{CockpitParticipantChip, CockpitWidgetPanel, CockpitWidgetPill};
@@ -655,6 +646,7 @@ pub use call_sounds::{CALL_SOUND_RATE, CallSoundPlayback};
 #[cfg(test)]
 pub(crate) use call_transcript::fixture as call_transcript_fixture;
 pub use call_transcript::{CallTranscriptControl, TranscriptConsentView};
+pub use call_volume::{CallVolumeView, room_sound::MeetingSound};
 pub use catalog_calendar::{AgendaRow, CalendarRightColumn, EditorForm, EventInspector};
 #[cfg(test)]
 pub use chats::CallSharedScreenStage;
@@ -778,13 +770,22 @@ impl HubController {
             call_lobby_wait: None,
             call_lobby_failure: None,
             call_share_question: None,
+            call_presented_content: None,
             call_hold: None,
             call_hold_failure: None,
+            call_notice: None,
+            call_volume: None,
+            call_timer: None,
+            call_alone: None,
+            call_turned_off: None,
+            participant_origins: HashMap::new(),
+            held_call: None,
             call_recording_consent: None,
             call_recording_consent_failure: None,
             call_recording_running: None,
             call_audio_sample: None,
             call_report: None,
+            call_return_section: None,
             autostart_target: None,
             message_actions: Default::default(),
             call_reactions: Default::default(),
@@ -822,6 +823,7 @@ impl HubController {
             archive_seen: HashMap::new(),
             archive_walks: HashMap::new(),
             cached_channels,
+            today_provider_mention_or_reply: HashSet::new(),
             chat_providers: Vec::new(),
             retired_chat_providers: Vec::new(),
             blocking_chat_reads: HashMap::new(),
@@ -866,6 +868,7 @@ impl HubController {
             call_audio_refreshed: false,
             call_cameras_refreshed: false,
             device_check_running: false,
+            device_check_camera_kept: false,
             device_check_blocked_by_call: false,
             device_check_camera_open: false,
             device_check_audio_open: false,
@@ -878,6 +881,7 @@ impl HubController {
             selected_audio_output: xbabel_core::DeviceChoice::SystemDefault,
             call_share_picker: xbabel_core::SharePicker::List,
             call_sounds: call_sounds::CallSounds::default(),
+            voice_messages: Default::default(),
             conversation_participants: HashMap::new(),
             call: call::Call::new(),
             quit_after_hangup_ticks: None,
@@ -922,6 +926,7 @@ impl HubController {
             library_chat_accounts: HashSet::new(),
             library_presence_accounts: HashSet::new(),
             library_call_accounts: HashSet::new(),
+            waiting_call_engines: HashSet::new(),
             directory_hits: Vec::new(),
             search: search::PeopleSearch::new(),
             neuer_chat_open: false,
@@ -968,7 +973,6 @@ impl HubController {
         hub.config.call_cockpit.normalize();
         hub.restore_persisted_chat_providers()?;
         hub.settings_studio_pane = hub.initial_settings_studio_pane();
-        hub.section = hub.hub_launch_section();
         Ok(hub)
     }
     pub fn config(&self) -> &HubConfig {
@@ -1009,77 +1013,6 @@ impl HubController {
         self.section = section;
         self.stream.set_icon(section);
         self.publish_active_icon_open();
-    }
-    fn rail_hover_name(&self, section: HubSection) -> &'static str {
-        match (self.interface_language, section) {
-            (InterfaceLanguage::German, HubSection::Today) => "Heute",
-            (InterfaceLanguage::English, HubSection::Today) => "Today",
-            (InterfaceLanguage::German, HubSection::Calendar) => "Kalender",
-            (InterfaceLanguage::English, HubSection::Calendar) => "Calendar",
-            (_, HubSection::Chats) => "Chats",
-            (InterfaceLanguage::German, HubSection::Groups) => "Gruppen",
-            (InterfaceLanguage::English, HubSection::Groups) => "Groups",
-            (InterfaceLanguage::German, HubSection::Channels) => "Kanäle",
-            (InterfaceLanguage::English, HubSection::Channels) => "Channels",
-            (InterfaceLanguage::German, HubSection::Personen) => "Personen",
-            (InterfaceLanguage::English, HubSection::Personen) => "People",
-            (_, HubSection::Calls) => "Calls",
-            (InterfaceLanguage::German, HubSection::Drafts) => "Entwürfe",
-            (InterfaceLanguage::English, HubSection::Drafts) => "Drafts",
-            (InterfaceLanguage::German, HubSection::Settings) => "Einstellungen",
-            (InterfaceLanguage::English, HubSection::Settings) => "Settings",
-        }
-    }
-
-    pub fn area_rail(&self) -> Vec<RailEntry> {
-        let rows_badge = |section| u32::try_from(self.unread_rows_in(section)).unwrap_or(u32::MAX);
-        let chats_unread = rows_badge(HubSection::Chats);
-        let groups_unread = rows_badge(HubSection::Groups);
-        let channels_unread = rows_badge(HubSection::Channels);
-        let pending_drafts = self.drafts_badge_count().unwrap_or(0) as u32;
-        [
-            ("nav-today", RailIcon::Today, HubSection::Today, '1'),
-            ("nav-cal", RailIcon::Calendar, HubSection::Calendar, '2'),
-            ("nav-chats", RailIcon::Chats, HubSection::Chats, '3'),
-            ("nav-groups", RailIcon::Groups, HubSection::Groups, '4'),
-            (
-                "nav-channels",
-                RailIcon::Channels,
-                HubSection::Channels,
-                '5',
-            ),
-            (
-                "nav-personen",
-                RailIcon::Personen,
-                HubSection::Personen,
-                '6',
-            ),
-            ("nav-calls", RailIcon::Calls, HubSection::Calls, '7'),
-            ("nav-drafts", RailIcon::Drafts, HubSection::Drafts, '8'),
-            (
-                "nav-settings",
-                RailIcon::Settings,
-                HubSection::Settings,
-                '9',
-            ),
-        ]
-        .into_iter()
-        .map(|(id, icon, section, shortcut_digit)| RailEntry {
-            id,
-            icon,
-            hover_name: self.rail_hover_name(section).to_string(),
-            paints_text_label: false,
-            section,
-            shortcut_digit,
-            unread_count: match section {
-                HubSection::Chats if chats_unread > 0 => Some(chats_unread),
-                HubSection::Groups if groups_unread > 0 => Some(groups_unread),
-                HubSection::Channels if channels_unread > 0 => Some(channels_unread),
-                HubSection::Drafts if pending_drafts > 0 => Some(pending_drafts),
-                _ => None,
-            },
-        })
-        .collect()
     }
     pub fn context_filter(&self) -> ContextFilter {
         self.context_filter

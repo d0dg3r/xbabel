@@ -15,19 +15,22 @@ Take what applies, in slices that each end in a merged pull request, and give ev
 - [01: Small fixes for sign-in and calls](issues/01-small-fixes.md) (`done`)
 - [02: Screen share: the rework everything else builds on](issues/02-screen-share-rework.md) (`done`), after 01
 - [03: Hold, and calls longer than five minutes](issues/03-hold-and-long-calls.md) (`done`), after 02
-- [04: Joining meetings and the people in them](issues/04-joining-and-people.md) (`ready-for-agent`), after 02
-- [05: Incoming video](issues/05-incoming-video.md) (`ready-for-agent`), after 02
-- [06: Captions, recording and notices in a call](issues/06-captions-recording-notices.md) (`ready-for-agent`), after 02
-- [07: Teams Free: calls, status and names](issues/07-teams-free.md) (`ready-for-agent`), after 02
-- [08: Chat: nothing is lost or shown wrong](issues/08-chat-correctness.md) (`ready-for-agent`)
-- [09: Windows and macOS sound, diagnostics, tests](issues/09-other-systems-and-diagnostics.md) (`ready-for-agent`), after 02
-- [10: Hub: call volume and the new notices](issues/10-hub-volume-and-notices.md) (`ready-for-agent`), after 06
-- [11: Voice messages](issues/11-voice-messages.md) (`ready-for-agent`), after 08
-- [12: Meeting timer](issues/12-meeting-timer.md) (`ready-for-agent`), after 04
-- [13: Merge two calls into one](issues/13-merge-calls.md) (`ready-for-agent`), after 03, 04
-- [14: Breakout rooms and meeting options](issues/14-breakout-rooms.md) (`ready-for-agent`), after 04
-- [15: A verdict for everything else, then the cursor moves](issues/15-verdicts-and-cursor.md) (`ready-for-agent`)
+- [04: Joining meetings and the people in them](issues/04-joining-and-people.md) (`done`), after 02
+- [05: Incoming video](issues/05-incoming-video.md) (`done`), after 02
+- [06: Captions, recording and notices in a call](issues/06-captions-recording-notices.md) (`done`), after 02
+- [07: Teams Free: calls, status and names](issues/07-teams-free.md) (`done`), after 02
+- [08: Chat: nothing is lost or shown wrong](issues/08-chat-correctness.md) (`done`)
+- [09: Windows and macOS sound, diagnostics, tests](issues/09-other-systems-and-diagnostics.md) (`done`), after 02
+- [10: Hub: call volume and the new notices](issues/10-hub-volume-and-notices.md) (`done`), after 06
+- [11: Voice messages](issues/11-voice-messages.md) (`done`), after 08
+- [12: Meeting timer](issues/12-meeting-timer.md) (`done`), after 04
+- [13: Merge two calls into one](issues/13-merge-calls.md) (`done`), after 03, 04
+- [14: Breakout rooms and meeting options](issues/14-breakout-rooms.md) (`wontfix`)
+- [15: A verdict for everything else, then the cursor moves](issues/15-verdicts-and-cursor.md) (`done`)
 - [16: Owner live check](issues/16-owner-live-check.md) (`ready-for-human`)
+- [17: Personal 1:1 Calls through the engine](issues/17-personal-calls-in-rust.md) (`done`), after 07
+- [18: Late fixes from upstream](issues/18-late-fixes.md) (`done`), after 17
+- [19: Hub: camera handover, tile widths, edit of a forward](issues/19-camera-handover-and-tile-widths.md) (`done`), after 10
 
 ## Order
 
@@ -37,7 +40,7 @@ Take what applies, in slices that each end in a merged pull request, and give ev
 02 screen share rework
    03 hold and long calls ----+
    04 joining and people -----+-- 13 merge calls
-   |    12 timer, 14 breakout rooms
+   |    12 timer
    05 incoming video
    06 captions and notices --- 10 Hub volume and notices
    07 Teams Free
@@ -54,7 +57,7 @@ Take what applies, in slices that each end in a merged pull request, and give ev
 4. As a Teams user, I want to edit a message with files or cards, so that I need not open Teams for it.
 5. As a **Call** participant, I want to set the volume of the **Call** and see that I speak while muted, so that others hear me and I hear them.
 6. As a Teams user, I want to send and play voice messages.
-7. As an organizer, I want a meeting timer, breakout rooms and meeting options, so that I can run a meeting from the **Hub**.
+7. As an organizer, I want a meeting timer, so that I can keep a meeting on time from the **Hub**.
 8. As a maintainer, I want a verdict for every upstream commit, so that the next wave starts at the cursor.
 
 ## Implementation Decisions
@@ -64,7 +67,7 @@ Take what applies, in slices that each end in a merged pull request, and give ev
 - Upstream's application shell stays out of tree ([ADR-0021](../../adr/0021-in-tree-teams-engine.md)). A **Hub** surface is written new.
 - One pull request per ticket. Merging needs the owner's yes and green checks. The owner live check (16) blocks nothing.
 - One ticket at a time in `calling`: they share the same files.
-- Out of scope: the upstream calendar, files and search pages, its command line, its Windows and macOS shell.
+- Out of scope: breakout rooms and meeting options (ticket 14, owner, 2026-12-30), the upstream calendar, files and search pages, its command line, its Windows and macOS shell.
 
 ## Testing Decisions
 

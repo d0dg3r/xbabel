@@ -16,10 +16,13 @@ pub use calling::personal_turn::PersonalTurnGrant;
 
 use crate::personal_chat::personal_not_researched;
 
+mod engine;
 mod page_mic;
 mod page_reads;
 mod page_retry;
 
+pub(crate) use engine::personal_callee;
+pub use engine::{personal_call_identity, start_live_personal_call_bridge};
 use page_reads::{BackgroundRead, SessionPageReads};
 pub use page_reads::{
     HeldPageAnswers, PageCallControls, PersonalPageReads, held_personal_page_reads,
@@ -640,6 +643,10 @@ impl<T: PersonalCallTransport> CallProvider for TeamsPersonalLibraryCall<T> {
 
     fn audio_call_ready(&self) -> bool {
         self.transport.live_commands_ready()
+    }
+
+    fn page_plays_ringback(&self) -> bool {
+        true
     }
 
     fn dispatch_call_command(&mut self, command: CallCommand) -> Result<(), ProviderError> {

@@ -181,6 +181,7 @@ fn call_health_stays_the_live_indicator_during_the_call() {
             jitter_ms: 34,
             cpu_limited: false,
             limitation: CallHealthLimitation::Bandwidth,
+            ..CallHealth::default()
         }),
     );
     hub.apply_call_event(org, CallEvent::AudioSample(opus_sample()));

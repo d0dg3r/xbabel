@@ -14,11 +14,12 @@ use crate::error::{Error, Result};
 use crate::health::CallHealth;
 use crate::hold::HoldState;
 use crate::meeting_options::{MeetingOptions, OptionWrite};
+use crate::meeting_timer::{MeetingTimerAction, MeetingTimerState};
 use crate::mic_processing::MicSettings;
 use crate::mute::MuteCommand;
 use crate::organizer::{MeetingCapability, Modality};
 use crate::reaction::Reaction;
-use crate::recording::{RecordingKind, StopScope};
+use crate::recording::{CaptureStart, RecordingKind, StopScope};
 use crate::roster::{MeetingRole, RosterEntry};
 use crate::screen::{ShareKind, SharePicker, ShareSource};
 use crate::signaling::{Callee, MeetingTarget};
@@ -62,7 +63,9 @@ pub enum CallCommand {
     RefreshShareSources,
     /// Lists the screens and windows without capturing them.
     ListShareSources,
-    SetHand(bool),
+    /// With the skin tone the user chose (1 to 5), if any.
+    RaiseHand(Option<u8>),
+    LowerOwnHand,
     LowerHand {
         mri: String,
     },
@@ -105,6 +108,12 @@ pub enum CallCommand {
         callees: Vec<Callee>,
         group_thread: Option<String>,
     },
+    /// Takes a person out of another call and into this one.
+    Merge {
+        callee: Callee,
+        replaces: Replacement,
+        group_thread: Option<String>,
+    },
     LoadMeetingOptions,
     SaveMeetingOptions(Vec<OptionWrite>),
     SetCaptions(bool),
@@ -112,10 +121,12 @@ pub enum CallCommand {
     SetIncomingVideo(bool),
     SetVideoWants(Vec<VideoWant>),
     SetCameraEffects(CameraEffects),
-    SendReaction(Reaction),
+    SendReaction(Reaction, Option<u8>),
     StartRecording {
         kind: RecordingKind,
         title: String,
+        /// A tag of `SPOKEN_LANGUAGES`.
+        language: String,
     },
     StopRecording {
         scope: StopScope,
@@ -131,6 +142,7 @@ pub enum CallCommand {
     OpenWhiteboard {
         title: String,
     },
+    MeetingTimer(MeetingTimerAction),
     Hangup,
     EndMeeting,
 }
@@ -205,8 +217,16 @@ pub enum CallUpdate {
     IncomingVideo(bool),
     Recording(bool),
     RecordingPending(bool),
+    /// Somebody started to record or to transcribe, or already did when we joined.
+    CaptureStarted(CaptureStart),
     RecordingAudioOnly(bool),
     Transcribing(bool),
+    /// The spoken language the recorder works with, for captions and the transcript alike.
+    SpokenLanguage(String),
+    LanguageDetected {
+        detection: crate::captions::LanguageDetection,
+        transcript_is_mine: bool,
+    },
     ConsentRequired(bool),
     Hold(HoldState),
     /// Sent after the local hold update, only in response to HoldForSwitch.
@@ -221,6 +241,9 @@ pub enum CallUpdate {
     TransferResult {
         succeeded: bool,
     },
+    MergeResult {
+        succeeded: bool,
+    },
     Capability(MeetingCapability),
     MeetingOptions(std::result::Result<MeetingOptions, String>),
     MeetingOptionsSaved(std::result::Result<MeetingOptions, String>),
@@ -229,7 +252,13 @@ pub enum CallUpdate {
         outcome: std::result::Result<u16, String>,
     },
     MeetingChat(String),
+    /// Channel post anchor paired with its conversation thread from `activeModalities.groupChat`.
+    MeetingChatPost {
+        thread_id: String,
+        message_id: String,
+    },
     MeetingTenant(String),
+    MeetingTimer(MeetingTimerState),
     Notice(String),
 }
 
@@ -242,6 +271,8 @@ pub struct CallHandle {
 pub struct CallControl {
     pub(crate) preview_camera: Option<crate::camera::CameraBinding>,
     pub(crate) running_camera: Option<crate::running_camera::RunningCamera>,
+    /// Set for a join that waits for the click, see `PreparedCall`.
+    pub(crate) clicked: Option<tokio::sync::oneshot::Receiver<crate::call::JoinNow>>,
     commands: Commands,
     command_sender: UnboundedSender<CallCommand>,
     updates: UnboundedSender<CallUpdate>,
@@ -289,6 +320,7 @@ pub fn call_channel() -> (CallHandle, CallControl) {
         CallControl {
             preview_camera: None,
             running_camera: None,
+            clicked: None,
             commands: Commands::Direct(command_receiver),
             command_sender,
             urgent: Urgent::new(update_sender.clone()),

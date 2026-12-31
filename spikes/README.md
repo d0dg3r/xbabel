@@ -40,5 +40,7 @@ Throwaway technical spikes created with `/prototype` before locking down Milesto
    Three structural layouts of the public GitHub README (poster / story / sheet), same pitch and screenshots, switchable with `?variant=`. **Variant B (Story) with A's social-preview hero** chosen. See [readme-public-variants README](readme-public-variants/README.md).
 18. **Spike — `spikes/teams-personal-avatar-fetch` (validated 2026-12-07)**
    Consumer avatars (`8:live:`) come from the Teams Personal MT proxy `teams.live.com/api/mt/beta/users/{mri}/profilepicturev2?displayname=…&imageUri=…` fetched in-page with the imageauth cookie: a real photo for 4 of 4 contacts. Direct substrate is CORS-blocked in the page and "network busy" via curl. Teams Org itself shows only initials for these people. See [teams-personal-avatar-fetch README](teams-personal-avatar-fetch/README.md).
-19. **Spike — `spikes/today-loop` (throwaway HTML, Variant C chosen)**
+19. **Spike — `spikes/screen-reader` (validated on X11, 2026-12-31)**
+   The published `gpui-kit` 0.7.1 hands roles, names, selection and presses to a screen reader on Linux over AT-SPI. An element without a role does not arrive. See [screen-reader README](screen-reader/README.md).
+20. **Spike — `spikes/today-loop` (throwaway HTML, Variant C chosen)**
    Three structural layouts of **Today**, the focused stream, and an optional rail for the day loop in ADR-0043, switchable with `?variant=`. **Variant C (Begleiter)** chosen: no rail, **Today** companion beside the stream. See [today-loop README](today-loop/README.md) and [ADR-0044](../docs/adr/0044-today-loop-layout-is-companion.md).

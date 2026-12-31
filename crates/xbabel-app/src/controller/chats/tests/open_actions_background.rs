@@ -8,7 +8,7 @@ use xbabel_core::{
 };
 
 pub(super) const ADA: &str = "19:ada_me@unq.gbl.spaces";
-const BOB: &str = "19:bob_me@unq.gbl.spaces";
+pub(super) const BOB: &str = "19:bob_me@unq.gbl.spaces";
 
 type Load = (String, Result<Vec<ChatLine>, ProviderError>);
 
@@ -25,12 +25,16 @@ pub(super) struct Held {
 impl Held {
     /// The **Provider** finished the last started action with `result`.
     pub(super) fn release_last(&self, result: Result<ChatActionOutcome, ProviderError>) {
-        let (ticket, _) = self
-            .actions
-            .borrow()
-            .last()
-            .cloned()
-            .expect("action started");
+        self.release_action(self.actions.borrow().len() - 1, result);
+    }
+
+    /// The **Provider** finished the started action at `at` with `result`.
+    pub(super) fn release_action(
+        &self,
+        at: usize,
+        result: Result<ChatActionOutcome, ProviderError>,
+    ) {
+        let (ticket, _) = self.actions.borrow()[at].clone();
         self.finished_actions
             .borrow_mut()
             .push(FinishedChatAction { ticket, result });

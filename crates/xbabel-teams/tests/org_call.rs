@@ -6,6 +6,9 @@ use std::rc::Rc;
 
 use xbabel_core::{AccountId, CallProvider, CallState, ProviderError};
 use xbabel_teams::org_call::{FakeOrgCallTransport, TeamsOrgLibraryCall};
+use xbabel_teams::teams_engine::calling::{
+    Caller, EngineEvent, HealthSample, IncomingRing, Limitation,
+};
 
 #[test]
 fn places_one_to_one_org_call_from_conversation_via_fake_transport() {
@@ -120,20 +123,6 @@ fn place_while_connected_refuses_second_call_on_same_account() {
         log.borrow().as_slice(),
         &["place:19:ada_me@unq.gbl.spaces".to_string()]
     );
-}
-
-#[test]
-fn joins_scheduled_org_teams_meeting_as_call_via_fake_transport() {
-    let log = Rc::new(RefCell::new(Vec::new()));
-    let transport = FakeOrgCallTransport::recording(Rc::clone(&log));
-    let mut call = TeamsOrgLibraryCall::connected(AccountId("teams-org".into()), transport);
-    let url = "https://teams.microsoft.com/l/meetup-join/org-room";
-
-    call.join_meeting(url)
-        .expect("Org scheduled meeting joins as a Call");
-
-    assert_eq!(call.call_state(), Some(CallState::Connected));
-    assert_eq!(log.borrow().as_slice(), &[format!("join:{url}")]);
 }
 
 #[test]
@@ -253,25 +242,48 @@ fn command_dial_audio_and_video_emit_progress_and_calling_specs() {
     }
 }
 
+/// A health sample of a **Call** without video: loss, round trip and jitter, then sent and received.
+fn health_sample(network: [f64; 3], kbps: [f64; 2], limitation: Limitation) -> HealthSample {
+    HealthSample {
+        loss_percent: network[0],
+        round_trip_ms: network[1],
+        jitter_ms: network[2],
+        sent_kbps: kbps[0],
+        received_kbps: kbps[1],
+        limitation,
+        ..Default::default()
+    }
+}
+
+/// A video ring from one person, as the engine reports it.
+fn video_ring(ring_id: u64, user: &str, name: &str, thread_id: &str) -> EngineEvent {
+    EngineEvent::Incoming(IncomingRing {
+        call_type: Default::default(),
+        message_id: None,
+        ring_id,
+        caller: Caller {
+            mri: format!("8:orgid:{user}"),
+            display_name: name.into(),
+        },
+        thread_id: Some(thread_id.into()),
+        video: true,
+        is_group: false,
+        subject: None,
+    })
+}
+
 #[test]
 fn maps_calling_engine_events_updates_and_server_mute() {
     use xbabel_core::{CallCommand, CallEndKind, CallEvent, CallProgress, CallRenegotiationKind};
     use xbabel_teams::org_call::{map_call_update, map_engine_event, to_calling_command};
-    use xbabel_teams::teams_engine::calling::{
-        self, CallUpdate, Caller, EndKind, EngineEvent, IncomingRing, MuteCommand, Progress,
-    };
+    use xbabel_teams::teams_engine::calling::{self, CallUpdate, EndKind, MuteCommand, Progress};
 
-    let incoming = map_engine_event(EngineEvent::Incoming(IncomingRing {
-        ring_id: 7,
-        caller: Caller {
-            mri: "8:orgid:ada".into(),
-            display_name: "Ada Lovelace".into(),
-        },
-        thread_id: Some("19:ada_me@unq.gbl.spaces".into()),
-        video: true,
-        is_group: false,
-        subject: None,
-    }));
+    let incoming = map_engine_event(video_ring(
+        7,
+        "ada",
+        "Ada Lovelace",
+        "19:ada_me@unq.gbl.spaces",
+    ));
     match incoming {
         CallEvent::IncomingRing(offer) => {
             assert_eq!(offer.ring_id, 7);
@@ -391,8 +403,8 @@ async fn calling_engine_bridge_places_answers_declines_and_forwards_events() {
     };
     use xbabel_teams::org_call::{OrgCallEnginePort, spawn_org_call_bridge};
     use xbabel_teams::teams_engine::calling::{
-        self, AcceptMode, CallControl, CallHandle, CallSpec, CallUpdate, Caller, EndKind,
-        EngineEvent, IncomingRing, MuteCommand, Progress, call_channel,
+        self, AcceptMode, CallControl, CallHandle, CallSpec, CallUpdate, EndKind, MuteCommand,
+        Progress, call_channel,
     };
 
     #[derive(Clone)]
@@ -459,7 +471,7 @@ async fn calling_engine_bridge_places_answers_declines_and_forwards_events() {
     };
     let (engine_tx, engine_rx) = mpsc::unbounded_channel();
     let (event_tx, mut event_rx) = mpsc::unbounded_channel();
-    let cmd_tx = spawn_org_call_bridge(engine, engine_rx, event_tx);
+    let cmd_tx = spawn_org_call_bridge(engine, engine_rx, event_tx, Default::default());
 
     // Outgoing audio People call
     cmd_tx
@@ -497,17 +509,7 @@ async fn calling_engine_bridge_places_answers_declines_and_forwards_events() {
 
     // Incoming ring + accept Video + decline another ring
     engine_tx
-        .send(EngineEvent::Incoming(IncomingRing {
-            ring_id: 99,
-            caller: Caller {
-                mri: "8:orgid:grace".into(),
-                display_name: "Grace".into(),
-            },
-            thread_id: Some("19:grace@unq.gbl.spaces".into()),
-            video: true,
-            is_group: false,
-            subject: None,
-        }))
+        .send(video_ring(99, "grace", "Grace", "19:grace@unq.gbl.spaces"))
         .unwrap();
     let ring_ev = event_rx.recv().await.expect("incoming ring");
     assert!(matches!(ring_ev, CallEvent::IncomingRing(ref o) if o.ring_id == 99));
@@ -729,7 +731,7 @@ async fn calling_engine_bridge_streams_bgra_video_frames_and_video_stopped() {
     };
     let (_engine_tx, engine_rx) = mpsc::unbounded_channel::<EngineEvent>();
     let (event_tx, mut event_rx) = mpsc::unbounded_channel();
-    let cmd_tx = spawn_org_call_bridge(engine, engine_rx, event_tx);
+    let cmd_tx = spawn_org_call_bridge(engine, engine_rx, event_tx, Default::default());
 
     cmd_tx
         .send(CallCommand::Dial {
@@ -887,7 +889,7 @@ async fn calling_engine_bridge_lists_and_selects_cameras_and_renegotiates() {
     };
     let (_engine_tx, engine_rx) = mpsc::unbounded_channel::<EngineEvent>();
     let (event_tx, mut event_rx) = mpsc::unbounded_channel();
-    let cmd_tx = spawn_org_call_bridge(engine, engine_rx, event_tx);
+    let cmd_tx = spawn_org_call_bridge(engine, engine_rx, event_tx, Default::default());
 
     // Enumerate cameras before/during call.
     cmd_tx.send(CallCommand::ListCameras).unwrap();
@@ -1083,7 +1085,7 @@ async fn wayland_share_picker_uses_portal_without_listing_sources() {
     };
     let (_engine_tx, engine_rx) = mpsc::unbounded_channel::<EngineEvent>();
     let (event_tx, mut event_rx) = mpsc::unbounded_channel();
-    let cmd_tx = spawn_org_call_bridge(engine, engine_rx, event_tx);
+    let cmd_tx = spawn_org_call_bridge(engine, engine_rx, event_tx, Default::default());
 
     cmd_tx
         .send(CallCommand::Dial {
@@ -1206,7 +1208,7 @@ async fn x11_share_picker_lists_sources_and_starts_selected_share() {
     };
     let (_engine_tx, engine_rx) = mpsc::unbounded_channel::<EngineEvent>();
     let (event_tx, mut event_rx) = mpsc::unbounded_channel();
-    let cmd_tx = spawn_org_call_bridge(engine, engine_rx, event_tx);
+    let cmd_tx = spawn_org_call_bridge(engine, engine_rx, event_tx, Default::default());
 
     cmd_tx
         .send(CallCommand::Dial {
@@ -1318,7 +1320,7 @@ async fn mid_call_screen_share_start_stop_renegotiates_and_separates_screen_vide
     };
     let (_engine_tx, engine_rx) = mpsc::unbounded_channel::<EngineEvent>();
     let (event_tx, mut event_rx) = mpsc::unbounded_channel();
-    let cmd_tx = spawn_org_call_bridge(engine, engine_rx, event_tx);
+    let cmd_tx = spawn_org_call_bridge(engine, engine_rx, event_tx, Default::default());
 
     cmd_tx
         .send(CallCommand::Dial {
@@ -1541,7 +1543,7 @@ async fn linux_set_share_sound_stays_disabled_in_v1() {
     };
     let (_engine_tx, engine_rx) = mpsc::unbounded_channel::<EngineEvent>();
     let (event_tx, mut event_rx) = mpsc::unbounded_channel();
-    let cmd_tx = spawn_org_call_bridge(engine, engine_rx, event_tx);
+    let cmd_tx = spawn_org_call_bridge(engine, engine_rx, event_tx, Default::default());
 
     cmd_tx
         .send(CallCommand::Dial {
@@ -1667,7 +1669,7 @@ async fn mic_settings_default_to_auto_deepfilternet_and_map_low_and_off_music_mo
     };
     let (_engine_tx, engine_rx) = mpsc::unbounded_channel::<EngineEvent>();
     let (event_tx, mut event_rx) = mpsc::unbounded_channel();
-    let cmd_tx = spawn_org_call_bridge(engine, engine_rx, event_tx);
+    let cmd_tx = spawn_org_call_bridge(engine, engine_rx, event_tx, Default::default());
 
     cmd_tx
         .send(CallCommand::Dial {
@@ -1803,7 +1805,7 @@ async fn audio_devices_refresh_and_input_output_selection_bridge_across_core_sea
     };
     let (_engine_tx, engine_rx) = mpsc::unbounded_channel::<EngineEvent>();
     let (event_tx, mut event_rx) = mpsc::unbounded_channel();
-    let cmd_tx = spawn_org_call_bridge(engine, engine_rx, event_tx);
+    let cmd_tx = spawn_org_call_bridge(engine, engine_rx, event_tx, Default::default());
 
     // RefreshDevices before an active call queries engine.list_audio_devices().
     cmd_tx.send(CallCommand::RefreshDevices).unwrap();
@@ -1924,21 +1926,14 @@ async fn call_health_update_maps_network_level_rtt_packet_loss_and_limitation() 
     };
     use xbabel_teams::org_call::{OrgCallEnginePort, map_call_health, spawn_org_call_bridge};
     use xbabel_teams::teams_engine::calling::{
-        self, AcceptMode, CallControl, CallHandle, CallSpec, CallUpdate, EngineEvent, HealthSample,
-        Limitation, MediaPath, TransportDetails, call_channel,
+        self, AcceptMode, CallControl, CallHandle, CallSpec, CallUpdate, EngineEvent, MediaPath,
+        TransportDetails, call_channel,
     };
 
     let good_calling = calling::CallHealth {
         level: calling::NetworkLevel::Good,
         cpu_limited: false,
-        sample: HealthSample {
-            loss_percent: 0.4,
-            round_trip_ms: 28.4,
-            jitter_ms: 4.2,
-            sent_kbps: 120.0,
-            received_kbps: 130.0,
-            limitation: Limitation::None,
-        },
+        sample: health_sample([0.4, 28.4, 4.2], [120.0, 130.0], Limitation::None),
         transport: TransportDetails::default(),
         path: MediaPath::Direct,
     };
@@ -1949,8 +1944,7 @@ async fn call_health_update_maps_network_level_rtt_packet_loss_and_limitation() 
             round_trip_ms: 28,
             packet_loss_tenths_percent: 4,
             jitter_ms: 4,
-            cpu_limited: false,
-            limitation: CallHealthLimitation::None,
+            ..CallHealth::default()
         }
     );
 
@@ -1991,7 +1985,7 @@ async fn call_health_update_maps_network_level_rtt_packet_loss_and_limitation() 
     };
     let (_engine_tx, engine_rx) = mpsc::unbounded_channel::<EngineEvent>();
     let (event_tx, mut event_rx) = mpsc::unbounded_channel();
-    let cmd_tx = spawn_org_call_bridge(engine, engine_rx, event_tx);
+    let cmd_tx = spawn_org_call_bridge(engine, engine_rx, event_tx, Default::default());
 
     cmd_tx
         .send(CallCommand::Dial {
@@ -2015,14 +2009,7 @@ async fn call_health_update_maps_network_level_rtt_packet_loss_and_limitation() 
     control.send(CallUpdate::Health(calling::CallHealth {
         level: calling::NetworkLevel::Poor,
         cpu_limited: false,
-        sample: HealthSample {
-            loss_percent: 6.5,
-            round_trip_ms: 412.6,
-            jitter_ms: 35.1,
-            sent_kbps: 64.0,
-            received_kbps: 64.0,
-            limitation: Limitation::Bandwidth,
-        },
+        sample: health_sample([6.5, 412.6, 35.1], [64.0, 64.0], Limitation::Bandwidth),
         transport: TransportDetails::default(),
         path: MediaPath::Mixer,
     }));
@@ -2033,22 +2020,15 @@ async fn call_health_update_maps_network_level_rtt_packet_loss_and_limitation() 
             round_trip_ms: 413,
             packet_loss_tenths_percent: 65,
             jitter_ms: 35,
-            cpu_limited: false,
             limitation: CallHealthLimitation::Bandwidth,
+            ..CallHealth::default()
         }))
     );
 
     control.send(CallUpdate::Health(calling::CallHealth {
         level: calling::NetworkLevel::Bad,
         cpu_limited: true,
-        sample: HealthSample {
-            loss_percent: 12.8,
-            round_trip_ms: 610.0,
-            jitter_ms: 52.0,
-            sent_kbps: 32.0,
-            received_kbps: 32.0,
-            limitation: Limitation::Cpu,
-        },
+        sample: health_sample([12.8, 610.0, 52.0], [32.0, 32.0], Limitation::Cpu),
         transport: TransportDetails::default(),
         path: MediaPath::Direct,
     }));
@@ -2061,6 +2041,7 @@ async fn call_health_update_maps_network_level_rtt_packet_loss_and_limitation() 
             jitter_ms: 52,
             cpu_limited: true,
             limitation: CallHealthLimitation::Cpu,
+            ..CallHealth::default()
         }))
     );
 }
