@@ -50,7 +50,9 @@ toml = "0.8"
 directories = "6"
 tempfile = "3"
 rusqlite = { version = "0.41", features = ["bundled"] }
-keyring = { version = "3", features = ["apple-native", "windows-native", "sync-secret-service", "crypto-rust"] }
+keyring = { version = "3", features = ["apple-native", "windows-native", "sync-secret-service"] }
+# `crypto-rust` of keyring itself also pulls an unused, unpatched zbus 4 into the lockfile.
+dbus-secret-service = { version = "4", features = ["crypto-rust"] }
 log = "0.4"
 tungstenite = "0.26"
 futures-util = { version = "0.3", default-features = false, features = ["sink", "std"] }
