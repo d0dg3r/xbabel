@@ -15,9 +15,9 @@ Teams runs through your own signed-in session and can break when Microsoft chang
 
 ## See the day
 
-Today shows the next meeting with a join button, the day's agenda, the chats that wait for you, and what Babelfish proposes. xbabel always opens here.
+A fresh start opens Today. It shows the next meeting with a join button, the day's agenda, the rows that need a reply, and what Babelfish proposes.
 
-![Today in xbabel: the next meeting «Retro» with a Join now button, the day's agenda with four events, two unread Conversations from Teams and Matrix, one proposed event and the Quick Links card](docs/screenshots/today.png)
+![Today in xbabel: the next meeting «Retro» with a Join now button, the day's agenda with four events, two rows that need a reply from Teams and Matrix, one Babelfish draft line and the Quick Links](docs/screenshots/today.png)
 
 The week calendar puts every calendar source on one Monday-to-Sunday grid.
 
@@ -59,11 +59,11 @@ The full list, with a link to every spec, is [docs/FEATURES.md](docs/FEATURES.md
 
 ### Works
 
-- **Today** — the day's agenda, the next meeting with a join button, unread **Conversation**s, mentions and replies to you, **DraftProposal**s, Quick Links and RSS/Atom **NewsFeed**s.
+- **Today** — a fresh start opens here: the day's agenda, the next meeting with a join button, rows that need a reply, **DraftProposal**s, Quick Links and RSS/Atom **NewsFeed**s. A row that needs a reply is every unread Direct **Conversation**, and a Group, **MeetingChat**, or **Channel** only when its **Provider** reports a mention or a reply to you. Opening a row keeps a compact **Today** companion beside the stream. Browse lists stay one step away from the title bar and `Ctrl+K`.
 - **Calendar** — Outlook (Microsoft Graph), Google Calendar, CalDAV (Nextcloud, Radicale, iCloud) and read-only ICS, merged into **UnifiedEvent**s. Day, week, month and agenda views: a scrollable 24-hour time grid for day and week with an all-day row, and a month grid of equal week rows with multi-day bars, week numbers and «+N more». Conflicts, RSVP, and creating and editing events on writable **CalendarSource**s.
 - **Smart-Join and MeetingStage** — recognizes Google Meet, Zoom, Jitsi, Nextcloud Talk, BigBlueButton and Teams links. The meeting opens in an isolated Chromium window, the **MeetingStage**; reminders respect your **QuietHours**. Jitsi meetings join natively as a guest **Call** and fall back to the **MeetingStage** for a lobby, E2EE or a refusal.
 - **Chats, Groups and Channels** — one list per kind across all chat **Provider**s, keyboard triage, an explicit «Reply as» bar and **CodeBlock**s. Matrix, Slack and Nextcloud Talk list **Conversation**s, mark them read and send plain text. On Slack you can also react to a message and edit or delete your own. Out-of-process chat plugins talk to the **Hub** over JSON-RPC.
-- **Call Cockpit** — microphone, camera, screen share and hang up in one dock, with in-call chat, calendar and mail beside the **Call**. **HubCallDevices** and a **DeviceCheck** live in **Settings**.
+- **Call Cockpit** — microphone, camera, screen share, hold and hang up in one dock, with in-call chat, calendar and mail beside the **Call**. **HubCallDevices** and a **DeviceCheck** live in **Settings**.
 - **People and mail** — **Person**s merged from Google and CardDAV address books, a live **DirectoryPerson** search, and explicit writes back to an address book. A **Person**'s **MailMessage**s from Gmail, Outlook and IMAP open from that **Person** or beside a **Call**. That person-centric mail history is what ships today.
 - **Command Palette** — `Ctrl+K` finds **UnifiedEvent**s, **Conversation**s, **Channel**s and **Person**s in the local SQLite cache, also offline.
 - **Babelfish** — a local MCP server (`xbabel --mcp`) for your own AI assistant, and translation and summaries through a local Ollama that you switch on in **Settings**. It may read and propose a **DraftProposal**; it never sends or calls on its own.
