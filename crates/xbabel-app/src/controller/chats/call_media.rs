@@ -2,6 +2,9 @@ use super::*;
 
 impl HubController {
     pub fn mute_call(&mut self, account_id: &AccountId, muted: bool) -> Result<(), ProviderError> {
+        if !muted && self.microphone_is_turned_off(account_id) {
+            return Ok(());
+        }
         if !muted && self.recording_consent_blocks_media() {
             self.note_recording_consent_notice("calls.notice.consent_first");
             return Ok(());
@@ -251,6 +254,9 @@ impl HubController {
         account_id: &AccountId,
         enabled: bool,
     ) -> Result<(), ProviderError> {
+        if enabled && self.camera_is_turned_off(account_id) {
+            return Ok(());
+        }
         if enabled && self.recording_consent_blocks_media() {
             self.note_recording_consent_notice("calls.notice.consent_first");
             return Ok(());
@@ -790,6 +796,9 @@ impl HubController {
             | xbabel_core::CallEvent::MergeFailed
             | xbabel_core::CallEvent::MeetingTimer(_)
             | xbabel_core::CallEvent::MayRunMeetingTimer(_) => {}
+            xbabel_core::CallEvent::TurnedOffForMe(off) => {
+                self.note_turned_off_for_me(account_id, off)
+            }
             xbabel_core::CallEvent::EndKind(kind) => self.note_call_end_kind(kind),
             xbabel_core::CallEvent::Hold(state) => self.note_call_hold(account_id, state),
             xbabel_core::CallEvent::RecordingConsentRequired(required) => {

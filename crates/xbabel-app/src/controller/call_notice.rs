@@ -1,7 +1,8 @@
 //! Short lines on the live Teams Org **Call**: speaking while muted, muted by someone, and who
-//! started a recording.
+//! started a recording, and what the organizer turned off.
 
 use super::*;
+use xbabel_core::TurnedOffForMe;
 
 /// The notice bar of the **Call Cockpit**.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -16,6 +17,10 @@ pub struct CallNoticeView {
 pub(super) enum CallNotice {
     SpeakingWhileMuted,
     MutedBySomeone,
+    /// The organizer turned these off for me.
+    TurnedOff(TurnedOffForMe),
+    /// These may be turned on again.
+    AllowedAgain(TurnedOffForMe),
     CaptureStarted {
         capture: Capture,
         by: Option<String>,
@@ -40,6 +45,8 @@ impl HubController {
         let text = match notice {
             CallNotice::SpeakingWhileMuted => self.call_speaking_while_muted_line().to_owned(),
             CallNotice::MutedBySomeone => self.call_muted_by_someone_line().to_owned(),
+            CallNotice::TurnedOff(what) => self.call_turned_off_line(*what).to_owned(),
+            CallNotice::AllowedAgain(what) => self.call_allowed_again_line(*what).to_owned(),
             CallNotice::CaptureStarted { capture, by } => {
                 let name = by.as_deref().and_then(|id| self.call_tile_name(id));
                 self.call_capture_started_line(*capture, name.as_deref())
@@ -58,6 +65,10 @@ impl HubController {
 
     /// Keep a mute notice of the engine; other notices have their own surfaces.
     pub(crate) fn note_call_mute_notice(&mut self, account_id: AccountId, notice: &str) {
+        if self.turned_off_for_me(&account_id).microphone {
+            // The organizer turned it off: that is the reason, and unmuting does not help.
+            return;
+        }
         let kept = match notice.split('\u{1f}').next().unwrap_or(notice) {
             "calls.notice.speaking_while_muted" => CallNotice::SpeakingWhileMuted,
             "calls.notice.muted_by_someone" => CallNotice::MutedBySomeone,
@@ -68,8 +79,11 @@ impl HubController {
 
     /// The microphone is on again, so no mute notice is true any more.
     pub(crate) fn forget_call_mute_notice(&mut self) {
-        self.call_notice
-            .take_if(|(_, notice)| !matches!(notice, CallNotice::CaptureStarted { .. }));
+        self.call_notice.take_if(|(_, notice)| match notice {
+            CallNotice::SpeakingWhileMuted | CallNotice::MutedBySomeone => true,
+            CallNotice::AllowedAgain(what) => what.microphone,
+            CallNotice::TurnedOff(_) | CallNotice::CaptureStarted { .. } => false,
+        });
     }
 
     /// Someone started the cloud recording, the transcription, or both.
