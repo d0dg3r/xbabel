@@ -163,6 +163,20 @@ bool IsVaapiDrmNodeSafe(const char* drm_device_path) {
 #endif
 }
 
+bool IsVaapiEncoderBlocked(const char* vendor) {
+  if (!vendor) {
+    return false;
+  }
+  // A driver string is no promise of UTF-8; rust::Str would throw on it.
+  std::string ascii(vendor);
+  for (char& ch : ascii) {
+    if (static_cast<unsigned char>(ch) > 0x7f) {
+      ch = '?';
+    }
+  }
+  return vaapi_encoder_is_blocked(rust::Str(ascii.data(), ascii.size()));
+}
+
 bool probe_vaapi_drm_node_in_process(rust::Str drm_device_path) {
 #if defined(USE_VAAPI_VIDEO_CODEC) && defined(__linux__)
   std::string path(drm_device_path.data(), drm_device_path.size());

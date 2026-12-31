@@ -16,6 +16,10 @@ bool IsNvidiaDrmRenderNode(const char* drm_device_path);
 // cannot bring down the main process.
 bool IsVaapiDrmNodeSafe(const char* drm_device_path);
 
+// Whether the driver behind this `vaQueryVendorString` must not encode: its video engine hangs
+// and the driver then aborts the process (see `encoder_hangs` in vaapi_probe.rs).
+bool IsVaapiEncoderBlocked(const char* vendor);
+
 // In-process VA-API DRM probe called by the helper child process.
 bool probe_vaapi_drm_node_in_process(rust::Str drm_device_path);
 

@@ -31,10 +31,28 @@ fn vaapi_probe_drm_node(path: &str) -> u8 {
     }
 }
 
+/// Set to `1` to encode on a GPU of [`encoder_hangs`] all the same, to test a newer driver.
+pub const ALLOW_HANGING_ENCODER_ENV: &str = "LK_VAAPI_ALLOW_HANGING_ENCODER";
+
+/// Whether the driver that calls itself `vendor` (`vaQueryVendorString`) has a video engine that
+/// hangs when a process closes one encoder and opens the next. The driver then aborts the whole
+/// process, so such a GPU does not encode. Seen on Phoenix (Radeon 780M) with Mesa 26.3.3, with
+/// libavcodec alone too: docs/specs/teams-engine-upstream-calls/issues/12-video-engine-hang-on-phoenix.md.
+/// Decoding is not affected by this check.
+pub fn encoder_hangs(vendor: &str) -> bool {
+    vendor.contains("radeonsi, phoenix,")
+}
+
+fn vaapi_encoder_is_blocked(vendor: &str) -> bool {
+    encoder_hangs(vendor)
+        && std::env::var(ALLOW_HANGING_ENCODER_ENV).map_or(true, |value| value != "1")
+}
+
 #[cxx::bridge(namespace = "livekit_ffi")]
 pub mod ffi {
     extern "Rust" {
         fn vaapi_probe_drm_node(path: &str) -> u8;
+        fn vaapi_encoder_is_blocked(vendor: &str) -> bool;
     }
 
     unsafe extern "C++" {

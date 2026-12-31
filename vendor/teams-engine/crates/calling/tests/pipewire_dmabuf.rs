@@ -849,7 +849,7 @@ fn pipewire_dmabuf_stream_live_negotiation_and_fallback() {
             &pw,
             ProducerConfig {
                 width: 128,
-                height: 96,
+                height: 128,
                 dmabuf_buffers: (4, 2, 8),
                 memfd_buffers: (4, 2, 8),
                 scalar_data_type: false,
@@ -901,7 +901,7 @@ fn pipewire_dmabuf_stream_live_negotiation_and_fallback() {
         }
         let buf = received.expect("Scenario 1: expected DMA-BUF frame from live PipeWire");
         assert_eq!(buf.buffer_type(), VideoFrameBufferType::Native);
-        assert_eq!((buf.width(), buf.height()), (128, 96));
+        assert_eq!((buf.width(), buf.height()), (128, 128));
         assert_eq!(
             producer.state.negotiated_modifier.load(Ordering::SeqCst),
             DRM_FORMAT_MOD_LINEAR,
@@ -919,7 +919,7 @@ fn pipewire_dmabuf_stream_live_negotiation_and_fallback() {
         let i420 = held
             .try_to_i420()
             .expect("held DMA-BUF still readable after stop");
-        assert_eq!((i420.width(), i420.height()), (128, 96));
+        assert_eq!((i420.width(), i420.height()), (128, 128));
         drop(held);
     }
 
@@ -930,7 +930,7 @@ fn pipewire_dmabuf_stream_live_negotiation_and_fallback() {
             &pw,
             ProducerConfig {
                 width: 128,
-                height: 96,
+                height: 128,
                 dmabuf_buffers: (4, 4, 4),
                 memfd_buffers: (4, 4, 4),
                 scalar_data_type: true,
@@ -989,7 +989,7 @@ fn pipewire_dmabuf_stream_live_negotiation_and_fallback() {
             &pw,
             ProducerConfig {
                 width: 128,
-                height: 96,
+                height: 128,
                 dmabuf_buffers: (2, 2, 2),
                 memfd_buffers: (4, 4, 4),
                 scalar_data_type: false,
@@ -1040,7 +1040,7 @@ fn pipewire_dmabuf_stream_live_negotiation_and_fallback() {
         let buf = received_i420.expect(
             "Scenario 3: < 3 DMA-BUF buffers must fall back in-place to MemFd and deliver I420",
         );
-        assert_eq!((buf.width(), buf.height()), (128, 96));
+        assert_eq!((buf.width(), buf.height()), (128, 128));
     }
 
     // Scenario 4: Runtime VPP modifier failure -> blacklist + renegotiation to MemFd.
@@ -1049,7 +1049,7 @@ fn pipewire_dmabuf_stream_live_negotiation_and_fallback() {
             &pw,
             ProducerConfig {
                 width: 128,
-                height: 96,
+                height: 128,
                 dmabuf_buffers: (4, 2, 8),
                 memfd_buffers: (4, 2, 8),
                 scalar_data_type: false,
@@ -1095,7 +1095,7 @@ fn pipewire_dmabuf_stream_live_negotiation_and_fallback() {
                 if !triggered_vpp_fail && buf.buffer_type() == VideoFrameBufferType::Native {
                     // Encoding this MTL_RC_CCS buffer fails VPP -> fires NotifyVppFailure() ->
                     // blacklists modifier -> renegotiates in-place to MemFd!
-                    let res = dmabuf_ffi::vaapi_h264_encode_buffer_once(128, 96, &buf);
+                    let res = dmabuf_ffi::vaapi_h264_encode_buffer_once(128, 128, &buf);
                     assert_eq!(res, 1, "expected WEBRTC_VIDEO_CODEC_NO_OUTPUT (1)");
                     triggered_vpp_fail = true;
                 } else if triggered_vpp_fail && buf.buffer_type() == VideoFrameBufferType::I420 {
@@ -1171,13 +1171,13 @@ fn linear_vpp_and_to_i420_failure_drops_single_frame_without_software_fallback()
     let notified_cb = notified.clone();
     let buf = dmabuf_ffi::new_linux_dmabuf_buffer(
         128,
-        96,
+        128,
         0,
         0,
         128,
-        96,
         128,
-        96,
+        128,
+        128,
         DRM_FORMAT_XRGB8888,
         DRM_FORMAT_MOD_LINEAR,
         &[dmabuf_ffi::LinuxDmaBufPlane {
@@ -1196,7 +1196,7 @@ fn linear_vpp_and_to_i420_failure_drops_single_frame_without_software_fallback()
     );
     unsafe { libc::close(fd) };
     assert!(!buf.is_null());
-    let ret = dmabuf_ffi::vaapi_h264_encode_buffer_once(128, 96, &buf);
+    let ret = dmabuf_ffi::vaapi_h264_encode_buffer_once(128, 128, &buf);
     assert_eq!(
         ret, 1,
         "LINEAR VPP + ToI420 failure must return WEBRTC_VIDEO_CODEC_NO_OUTPUT (1), got {ret}"
