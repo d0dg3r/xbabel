@@ -123,4 +123,4 @@ impl HubController {
 
 #[cfg(test)]
 #[path = "call_volume_tests.rs"]
-mod tests;
+pub(super) mod tests;

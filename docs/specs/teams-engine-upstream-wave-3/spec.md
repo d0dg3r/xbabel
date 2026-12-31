@@ -30,7 +30,7 @@ Take what applies, in slices that each end in a merged pull request, and give ev
 - [16: Owner live check](issues/16-owner-live-check.md) (`ready-for-human`)
 - [17: Personal 1:1 Calls through the engine](issues/17-personal-calls-in-rust.md) (`done`), after 07
 - [18: Late fixes from upstream](issues/18-late-fixes.md) (`done`), after 17
-- [19: Hub: camera handover, tile widths, edit of a forward](issues/19-camera-handover-and-tile-widths.md) (`ready-for-agent`), after 10
+- [19: Hub: camera handover, tile widths, edit of a forward](issues/19-camera-handover-and-tile-widths.md) (`done`), after 10
 
 ## Order
 

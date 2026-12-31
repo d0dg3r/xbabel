@@ -7,7 +7,7 @@ use chatsvc::personal::PersonalCookieTransport;
 use tokio::sync::mpsc;
 use xbabel_core::{CallCommand, CallEvent, Participant, ProviderError};
 
-use crate::org_call::{org_call_start_error, spawn_org_call_bridge};
+use crate::org_call::{CameraHandover, org_call_start_error, spawn_org_call_bridge};
 use crate::personal_chat::{own_personal_mri, short_profile_name};
 
 /// Start the engine of a Personal `Session` and attach the same bridge a Teams Org **Account** has.
@@ -25,7 +25,12 @@ pub async fn start_live_personal_call_bridge(
     )
     .await
     .map_err(org_call_start_error)?;
-    Ok(spawn_org_call_bridge(engine, engine_events, event_tx))
+    Ok(spawn_org_call_bridge(
+        engine,
+        engine_events,
+        event_tx,
+        CameraHandover::of_this_computer(),
+    ))
 }
 
 /// Who the **Call**s of this **Account** come from. Without an own MRI there is no engine: the

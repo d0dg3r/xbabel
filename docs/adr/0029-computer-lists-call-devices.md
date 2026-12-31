@@ -12,6 +12,6 @@
 
 - The session lists microphones, speakers, and cameras. A monitor of an output is not a microphone. Virtual devices the user routes through stay. The list loads when Geräte opens, on explicit refresh, and when a **Call** becomes active. There is no device watch.
 - A SIP **Call** and a native Teams **Call** start once on the saved devices. A Teams Org meeting is a **Call** and starts on them. A **MeetingStage** does not. A choice during the **Call** does not replace **HubCallDevices**.
-- **DeviceCheck** runs on the Geräte page, releases the devices when the user leaves, and ends if a **Call** starts. A missing permission, a busy device, or a missing saved device affects that role only. Noise suppression and music mode stay on the **Call**.
+- **DeviceCheck** runs on the Geräte page, releases the devices when the user leaves, and ends if a **Call** starts. A **Call** with video in the Teams Engine goes on with the camera of the check, so the check opens the camera with the engine; while such a **Call** rings, the camera stays open and only the sound is released. A missing permission, a busy device, or a missing saved device affects that role only. Noise suppression and music mode stay on the **Call**.
 - Automated tests drive the **Hub** controller with a stand-in for the computer. They do not open a sound card or a camera. Hearing the check and seeing the picture stay manual.
 - The feature spec is [`desktop-call-devices`](../specs/desktop-call-devices/spec.md).

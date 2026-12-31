@@ -471,7 +471,7 @@ async fn calling_engine_bridge_places_answers_declines_and_forwards_events() {
     };
     let (engine_tx, engine_rx) = mpsc::unbounded_channel();
     let (event_tx, mut event_rx) = mpsc::unbounded_channel();
-    let cmd_tx = spawn_org_call_bridge(engine, engine_rx, event_tx);
+    let cmd_tx = spawn_org_call_bridge(engine, engine_rx, event_tx, Default::default());
 
     // Outgoing audio People call
     cmd_tx
@@ -731,7 +731,7 @@ async fn calling_engine_bridge_streams_bgra_video_frames_and_video_stopped() {
     };
     let (_engine_tx, engine_rx) = mpsc::unbounded_channel::<EngineEvent>();
     let (event_tx, mut event_rx) = mpsc::unbounded_channel();
-    let cmd_tx = spawn_org_call_bridge(engine, engine_rx, event_tx);
+    let cmd_tx = spawn_org_call_bridge(engine, engine_rx, event_tx, Default::default());
 
     cmd_tx
         .send(CallCommand::Dial {
@@ -889,7 +889,7 @@ async fn calling_engine_bridge_lists_and_selects_cameras_and_renegotiates() {
     };
     let (_engine_tx, engine_rx) = mpsc::unbounded_channel::<EngineEvent>();
     let (event_tx, mut event_rx) = mpsc::unbounded_channel();
-    let cmd_tx = spawn_org_call_bridge(engine, engine_rx, event_tx);
+    let cmd_tx = spawn_org_call_bridge(engine, engine_rx, event_tx, Default::default());
 
     // Enumerate cameras before/during call.
     cmd_tx.send(CallCommand::ListCameras).unwrap();
@@ -1085,7 +1085,7 @@ async fn wayland_share_picker_uses_portal_without_listing_sources() {
     };
     let (_engine_tx, engine_rx) = mpsc::unbounded_channel::<EngineEvent>();
     let (event_tx, mut event_rx) = mpsc::unbounded_channel();
-    let cmd_tx = spawn_org_call_bridge(engine, engine_rx, event_tx);
+    let cmd_tx = spawn_org_call_bridge(engine, engine_rx, event_tx, Default::default());
 
     cmd_tx
         .send(CallCommand::Dial {
@@ -1208,7 +1208,7 @@ async fn x11_share_picker_lists_sources_and_starts_selected_share() {
     };
     let (_engine_tx, engine_rx) = mpsc::unbounded_channel::<EngineEvent>();
     let (event_tx, mut event_rx) = mpsc::unbounded_channel();
-    let cmd_tx = spawn_org_call_bridge(engine, engine_rx, event_tx);
+    let cmd_tx = spawn_org_call_bridge(engine, engine_rx, event_tx, Default::default());
 
     cmd_tx
         .send(CallCommand::Dial {
@@ -1320,7 +1320,7 @@ async fn mid_call_screen_share_start_stop_renegotiates_and_separates_screen_vide
     };
     let (_engine_tx, engine_rx) = mpsc::unbounded_channel::<EngineEvent>();
     let (event_tx, mut event_rx) = mpsc::unbounded_channel();
-    let cmd_tx = spawn_org_call_bridge(engine, engine_rx, event_tx);
+    let cmd_tx = spawn_org_call_bridge(engine, engine_rx, event_tx, Default::default());
 
     cmd_tx
         .send(CallCommand::Dial {
@@ -1543,7 +1543,7 @@ async fn linux_set_share_sound_stays_disabled_in_v1() {
     };
     let (_engine_tx, engine_rx) = mpsc::unbounded_channel::<EngineEvent>();
     let (event_tx, mut event_rx) = mpsc::unbounded_channel();
-    let cmd_tx = spawn_org_call_bridge(engine, engine_rx, event_tx);
+    let cmd_tx = spawn_org_call_bridge(engine, engine_rx, event_tx, Default::default());
 
     cmd_tx
         .send(CallCommand::Dial {
@@ -1669,7 +1669,7 @@ async fn mic_settings_default_to_auto_deepfilternet_and_map_low_and_off_music_mo
     };
     let (_engine_tx, engine_rx) = mpsc::unbounded_channel::<EngineEvent>();
     let (event_tx, mut event_rx) = mpsc::unbounded_channel();
-    let cmd_tx = spawn_org_call_bridge(engine, engine_rx, event_tx);
+    let cmd_tx = spawn_org_call_bridge(engine, engine_rx, event_tx, Default::default());
 
     cmd_tx
         .send(CallCommand::Dial {
@@ -1805,7 +1805,7 @@ async fn audio_devices_refresh_and_input_output_selection_bridge_across_core_sea
     };
     let (_engine_tx, engine_rx) = mpsc::unbounded_channel::<EngineEvent>();
     let (event_tx, mut event_rx) = mpsc::unbounded_channel();
-    let cmd_tx = spawn_org_call_bridge(engine, engine_rx, event_tx);
+    let cmd_tx = spawn_org_call_bridge(engine, engine_rx, event_tx, Default::default());
 
     // RefreshDevices before an active call queries engine.list_audio_devices().
     cmd_tx.send(CallCommand::RefreshDevices).unwrap();
@@ -1985,7 +1985,7 @@ async fn call_health_update_maps_network_level_rtt_packet_loss_and_limitation() 
     };
     let (_engine_tx, engine_rx) = mpsc::unbounded_channel::<EngineEvent>();
     let (event_tx, mut event_rx) = mpsc::unbounded_channel();
-    let cmd_tx = spawn_org_call_bridge(engine, engine_rx, event_tx);
+    let cmd_tx = spawn_org_call_bridge(engine, engine_rx, event_tx, Default::default());
 
     cmd_tx
         .send(CallCommand::Dial {

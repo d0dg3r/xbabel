@@ -569,15 +569,6 @@ impl XbabelHubView {
         view
     }
 
-    pub(crate) fn sync_call_pictures(&mut self, cx: &mut Context<Self>) {
-        let mut drop_hook = call_pictures::GpuiAppImageDrop(cx);
-        self.hub.flush_call_pictures(
-            &mut self.call_pictures,
-            std::time::Instant::now(),
-            &mut drop_hook,
-        );
-    }
-
     fn step_size(&self, step: surface::ShellStep) -> u16 {
         let scale = self.hub.hub_text_scale();
         match step {

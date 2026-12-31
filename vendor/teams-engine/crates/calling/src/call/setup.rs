@@ -341,7 +341,10 @@ fn open_camera(
     control: &mut CallControl,
     timeline: &Timeline,
 ) -> Result<DeviceChoice> {
-    let running_camera = control.running_camera.take().filter(|_| start_camera);
+    let running_camera = control
+        .running_camera
+        .take()
+        .filter(|_| start_camera || accept_mode == AcceptMode::Video);
     let shown_background =
         running_camera.and_then(|camera| local_video.take_over_camera(camera, &options.camera));
     if inner.config.wait_for_background && (start_camera || accept_mode == AcceptMode::Video) {
@@ -1286,6 +1289,42 @@ pub(super) async fn prepare(
     }
     super::announced_shares::follow(&mut drive_state, options, live, control, timeline);
     Ok(drive_state)
+}
+
+#[cfg(test)]
+mod handed_over_camera_tests {
+    use super::*;
+
+    /// Whether a call answered in `mode` goes on with the open camera it was given.
+    async fn goes_on_with_the_camera(mode: AcceptMode) -> bool {
+        let inner = crate::engine::tests::test_inner().await;
+        let (_handle, mut control) = crate::control::call_channel();
+        let mut local_video = LocalVideo::new(
+            &crate::devices::shared_factory(),
+            VideoMode::Platform,
+            control.video.clone(),
+            control.updates(),
+        );
+        let (_, camera) = crate::running_camera::FakeCamera::open(|| {}, |_| {});
+        control.hand_over_camera(camera);
+        open_camera(
+            &inner,
+            &CallOptions::default(),
+            false,
+            mode,
+            &mut local_video,
+            &mut control,
+            &Timeline::new(false),
+        )
+        .unwrap();
+        local_video.camera_previewing()
+    }
+
+    #[tokio::test]
+    async fn only_a_video_answer_goes_on_with_the_open_camera() {
+        assert!(goes_on_with_the_camera(AcceptMode::Video).await);
+        assert!(!goes_on_with_the_camera(AcceptMode::Audio).await);
+    }
 }
 
 #[cfg(test)]

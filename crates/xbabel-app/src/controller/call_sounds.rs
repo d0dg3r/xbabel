@@ -254,12 +254,20 @@ impl HubController {
 
     /// Asks the computer to play the wanted sound. A new sound replaces the one before.
     pub(super) fn sync_call_sound(&mut self) {
+        let rings = self
+            .call_banner()
+            .is_some_and(|banner| banner.state == CallState::RingingIncoming);
+        if self.device_check_camera_kept && !rings {
+            self.stop_device_check();
+        }
         let wanted = self.wanted_call_sound();
         if wanted == self.call_sounds.playing || self.computer_call_devices.is_none() {
             return;
         }
         // ADR-0029: a **DeviceCheck** lets go of its devices before a **Call** sound takes the speaker.
-        if wanted.is_some() && self.device_check_running {
+        if wanted.is_some() && rings {
+            self.end_device_check_for_ring();
+        } else if wanted.is_some() && self.device_check_running {
             self.stop_device_check();
         }
         let Some(source) = self.computer_call_devices.as_mut() else {
