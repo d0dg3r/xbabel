@@ -114,8 +114,10 @@
     // at all. That only counts when every sealed entry was opened, else it can be in a closed one.
     const sawAllTokens = refreshTokens.length > 0 || opened === sealed.length;
     if (!token && !tenant && sawAllTokens && !refused()) {
-      // Keep in step with TEAMS_ASKS_TO_SIGN_IN / TEAMS_RENEWS_ITSELF in src/error.rs.
-      if (teamsAsksForSignIn()) refreshError = 'interaction_required: Teams web asks to sign in again';
+      // Keep in step with TEAMS_ASKS_TO_SIGN_IN / MICROSOFT_WANTS_THE_USER / TEAMS_RENEWS_ITSELF
+      // in src/error.rs. Refresh tokens past their cached expiry were still offered above.
+      if (teamsAsksForSignIn(/"InteractionRequired"/) && await signInHostAnswers()) refreshError = 'interaction_required: Teams web asks to sign in again, Microsoft wants the user';
+      else if (teamsAsksForSignIn()) refreshError = 'interaction_required: Teams web asks to sign in again';
       // No refresh token at all (seen on a browser without one): Teams renews its access tokens itself
       // a few minutes after they run out. Its own tokens of this account are there, so it is still
       // signed in, only the token is not renewed yet.
