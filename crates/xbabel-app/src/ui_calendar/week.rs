@@ -28,7 +28,7 @@ impl XbabelHubView {
         cx: &mut Context<Self>,
     ) -> impl IntoElement + use<> {
         let stage = self.hub.calendar_stage();
-        let visible = self.hub.visible_events();
+        let visible = self.hub.calendar_events();
         let today = hub_civil_today(&self.hub);
         let zone = self.hub.hub_tz();
         let cal = surface::calendar_obsidian_surface();
