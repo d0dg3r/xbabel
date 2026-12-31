@@ -6,7 +6,7 @@
 
 **Touches:** `crates/xbabel-app/src/controller/today.rs`, `crates/xbabel-app/src/ui_calendar/today_slot.rs`, `crates/xbabel-app/src/controller/palette.rs`
 
-**Status:** ready-for-agent
+**Status:** claimed
 
 - [ ] **Hub**: the slot stays empty after today's last joinable **UnifiedEvent**. **Today** does not peek ahead.
 - [ ] **Hub**: an in-progress **UnifiedEvent** beats a later one on the interrupt band.

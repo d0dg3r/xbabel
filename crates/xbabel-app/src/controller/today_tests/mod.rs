@@ -148,6 +148,7 @@ mod desktop_notices;
 mod draft_line;
 mod first_glance;
 mod focused_stream;
+mod kept_interrupt;
 mod reply_needed;
 mod today;
 mod today_2;
