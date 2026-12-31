@@ -27,7 +27,7 @@ The engine part of the wave is merged (PR #94, [ledger](../../../vendor/teams-en
 - [19: Loaded older messages survive a reload](issues/19-loaded-older-messages-survive-a-reload.md) (`done`)
 - [20: The open row carries its Account](issues/20-the-open-row-carries-its-account.md) (`done`)
 - [21: Row state is kept by Account](issues/21-row-state-is-kept-by-account.md) (`done`)
-- [22: The newest-message test holds under load](issues/22-scroll-test-under-load.md) (`needs-triage`)
+- [22: The newest-message test holds under load](issues/22-scroll-test-under-load.md) (`done`)
 - [23: A calendar series shows every date](issues/23-calendar-series-show-every-date.md) (`done`)
 - [24: Libraries without known advisories](issues/24-libraries-without-known-advisories.md) (`done`)
 - [25: Brave keeps the Teams Session](issues/25-brave-keeps-the-teams-session.md) (`done`)
