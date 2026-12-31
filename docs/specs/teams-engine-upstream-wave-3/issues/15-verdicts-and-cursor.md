@@ -1,6 +1,6 @@
 # 15: A verdict for everything else, then the cursor moves
 
-**Status:** ready-for-agent
+**Status:** done
 
 **Blocked by:** 01 to 14
 
@@ -14,9 +14,9 @@ Read each one against our code, by area. A real gain for the **Hub** becomes a t
 
 ## Acceptance criteria
 
-- [ ] Every commit after the cursor up to `fd078172` has a ledger row, or falls under an area row that names its range and reason
-- [ ] Every **Hub** port worth building has a ticket
-- [ ] `UPSTREAM_CURSOR` stands at `fd078172` after tickets 01 to 14 are done or have their verdict
+- [x] Every commit after the cursor up to `fd078172` has a ledger row, or falls under an area row that names its range and reason
+- [x] Every **Hub** port worth building has a ticket
+- [x] `UPSTREAM_CURSOR` stands at `fd078172` after tickets 01 to 14 are done or have their verdict
 
 ## Engine commits to judge
 
@@ -168,3 +168,7 @@ Read each one against our code, by area. A real gain for the **Hub** becomes a t
 - `57a4faf7` feat(accessibility): the fields and dialogs of a card have names and can be filled in (#2207)
 - `b87beb8a` feat(messages): send a blocked message anyway, or report it to the admin
 - `70de914d` feat(chats): set up workflows from the menu of a chat or channel
+
+## Comments
+
+- 2026-12-31: The engine commits with something for the **Hub** have a row in the ledger, the rest stand under «Areas» there, each commit once. Nine tickets, 23 to 31, went to [hub-upstream-ui-ports](../../hub-upstream-ui-ports/spec.md). The most important one is our own finding: a repeating event of an ICS or CalDAV calendar loses dates (ticket 23).

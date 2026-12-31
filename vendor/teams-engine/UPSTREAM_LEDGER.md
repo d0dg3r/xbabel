@@ -323,3 +323,177 @@ Cherry-picked commits carry an `Upstream: <sha>` trailer.
 | `310ae1dd` | chore(session): the request line in the log names drafts, receipts, threads and conversations apart | — | skipped | Our **Session** has no request count in its log (`request_count.rs` was never vendored). |
 | `b3865ca7` | chore(diagnostics): the request log names settings, read marks and post metadata | — | skipped | As `310ae1dd`. |
 | `e9ba6221` | refactor(diagnostics): each account logs to its own folder | — | skipped | The log folders belong to the upstream app. The engine part only follows a changed type in an example. |
+| `aaa3bcf5` | fix(sign-in): the token renewal works behind Defender for Cloud Apps | — | taken | Came with the lift of the personal layer. |
+| `5273eac8` | test(personal): the renewal test does not depend on which of two requests comes first | — | taken | Came with the lift of the personal layer. |
+| `16336b87` | fix(calendar): all-day series with an end date no longer disappear (#1793) | — | skipped | Its reader of series is not ours: `xbabel-calendar` reads ICS and CalDAV itself. The all-day end date is right there, but the same place loses other dates: ticket 23 in [ports](../../docs/specs/hub-upstream-ui-ports/spec.md). |
+| `752df215` | build(deps): zbus 5.19.1, fixed for RUSTSEC-2026-0724 | — | skipped | Library updates for the upstream lockfile. Ours is ticket 24 in [ports](../../docs/specs/hub-upstream-ui-ports/spec.md). |
+| `a1496751` | build(deps): move saved calendar passwords off a D-Bus library with a security advisory (#1863) | — | skipped | Library updates for the upstream lockfile. Ours is ticket 24 in [ports](../../docs/specs/hub-upstream-ui-ports/spec.md). |
+| `9dead913` | fix(linux): one message on D-Bus can no longer cut the app off or fill its memory | — | skipped | Library updates for the upstream lockfile. Ours is ticket 24 in [ports](../../docs/specs/hub-upstream-ui-ports/spec.md). |
+| `8b0d3c5a` | build(deps): upgrade rusqlite to 0.44 for the bundled SQLite fix (#1364) | — | skipped | Library updates for the upstream lockfile. Ours is ticket 24 in [ports](../../docs/specs/hub-upstream-ui-ports/spec.md). |
+| `52688b71` | build(deps): upgrade quick-xml to 0.43 for the attribute hash fix (#1369) | — | skipped | Library updates for the upstream lockfile. Ours is ticket 24 in [ports](../../docs/specs/hub-upstream-ui-ports/spec.md). |
+| `e1a74dcc` | fix(sign-in): Brave does not sign you out every day | — | skipped | Upstream shell. Port: ticket 25 in [ports](../../docs/specs/hub-upstream-ui-ports/spec.md). |
+| `c706f25b` | fix(chat): Retry does not send a message again that already arrived | — | skipped | Upstream shell. Port: ticket 26 in [ports](../../docs/specs/hub-upstream-ui-ports/spec.md). |
+| `05963cb0` | feat(meetings): mic and camera are locked when the organizer turned them off for you | — | skipped | Upstream shell; the engine already reads the limits. Port: ticket 27 in [ports](../../docs/specs/hub-upstream-ui-ports/spec.md). |
+| `a793a719` | feat(calls): the participant list and the lobby say who is external, a guest or not verified | — | skipped | Upstream shell. Port: ticket 28 in [ports](../../docs/specs/hub-upstream-ui-ports/spec.md). |
+| `588c5e5d` | feat(calls): ask who is the only one left in a meeting whether to stay | — | skipped | Upstream shell. Port: ticket 29 in [ports](../../docs/specs/hub-upstream-ui-ports/spec.md). |
+| `e7323a99` | fix(calendar): no reminder for a meeting deleted on another device (#2191) | — | skipped | Upstream shell. Port: ticket 30 in [ports](../../docs/specs/hub-upstream-ui-ports/spec.md). |
+| `a94efbc6` | feat(chat): remind me about a message, synced with Teams | — | skipped | A new surface: the owner decides in ticket 31 of [ports](../../docs/specs/hub-upstream-ui-ports/spec.md). |
+| `014a1a11` | feat(chat): unsent drafts are the same here and in Teams (#1574) | — | skipped | A new surface: the owner decides in ticket 31 of [ports](../../docs/specs/hub-upstream-ui-ports/spec.md). |
+| `e1525c49` | feat(chat): accept or block a chat from somebody new | — | skipped | A new surface: the owner decides in ticket 31 of [ports](../../docs/specs/hub-upstream-ui-ports/spec.md). |
+| `f4aca01d` | feat(chat): messages that the organization blocked or that may be harmful are marked | — | skipped | A new surface: the owner decides in ticket 31 of [ports](../../docs/specs/hub-upstream-ui-ports/spec.md). |
+| `b87beb8a` | feat(messages): send a blocked message anyway, or report it to the admin | — | skipped | A new surface: the owner decides in ticket 31 of [ports](../../docs/specs/hub-upstream-ui-ports/spec.md). |
+| `802b37bd` | feat(accessibility): screen readers read the chat list and the app bar (#2173) | — | skipped | A new surface: the owner decides in ticket 31 of [ports](../../docs/specs/hub-upstream-ui-ports/spec.md). |
+| `00e16897` | feat(accessibility): screen readers read the messages of a chat and a channel (#2183) | — | skipped | A new surface: the owner decides in ticket 31 of [ports](../../docs/specs/hub-upstream-ui-ports/spec.md). |
+| `750d3147` | feat(accessibility): the buttons beside the messages have names and can be pressed (#2195) | — | skipped | A new surface: the owner decides in ticket 31 of [ports](../../docs/specs/hub-upstream-ui-ports/spec.md). |
+| `b242113e` | feat(accessibility): screen readers read a card as shown and press its buttons (#2194) | — | skipped | A new surface: the owner decides in ticket 31 of [ports](../../docs/specs/hub-upstream-ui-ports/spec.md). |
+| `57a4faf7` | feat(accessibility): the fields and dialogs of a card have names and can be filled in (#2207) | — | skipped | A new surface: the owner decides in ticket 31 of [ports](../../docs/specs/hub-upstream-ui-ports/spec.md). |
+| `c36d04f5` | feat(calls): join a meeting with room audio (#1697) | — | skipped | A new surface: the owner decides in ticket 31 of [ports](../../docs/specs/hub-upstream-ui-ports/spec.md). |
+| `5ef1b33c` | fix(mcp): an agent sees no read receipts while the account has them off | — | skipped | The token cache of a page keeps two accounts apart. Each **Account** of the **Hub** has its own browser profile and page. The rest is about read receipts for agents. |
+| `82891270` | fix(app): a chat you leave stays hidden, and two answers to review comments | — | skipped | Tells the app that an invitation failed, so that nobody is shown as being called. The **Hub** shows no such state. |
+| `9616b46d` | fix(calendar): a mailbox on an own Exchange server no longer reloads Teams at each start | — | skipped | Spares a mailbox on an own Exchange server a token round trip through the Teams calendar service. The **Hub** reads calendars over Graph. |
+| `c918c68b` | fix: eleven bugs in calls, chat and settings, the Files page and a scheduling assistant | — | skipped | The engine part lists the names and pictures of the apps behind shared windows for the upstream share menu and loads previews together. On Linux the desktop portal shows its own picker. |
+
+## Areas
+
+The other 762 commits of wave 3, `0e56d07a..fd078172`, were judged by area on 2026-12-31, by subject and touched files, not by reading every diff. The ones worth a look in our code have a row above. All are `skipped`. Each commit stands in exactly one area.
+
+| Area | Commits | Reason |
+|------|---------|--------|
+| Calls, meetings, recap | 50 | The look of the upstream call window, or a feature the **Hub** does not have: breakout rooms, meeting options, co-organizers, attendance report, recap, dial-in panel, links from other apps. The dock, the stage and the join form are our own. |
+| Sign-in, accounts, organizations | 19 | The upstream sign-in window, its browser host and its list of organizations. The **Hub** starts one Chromium per **Account** itself and has no guest organizations. Restarts of a **Session** are ours (`teams-session-without-a-window`). |
+| Chat, sidebar, composer, cards | 189 | The upstream chat surface: rich text composer, stickers, GIFs, mentions, threads in chats, sections, card layouts. The **Hub** draws its own list, stream and plain composer. |
+| Teams and channels | 47 | Team administration, channel layouts, tags and shared channel lists. The **Hub** reads and writes in a **Channel** and administers nothing. |
+| Calendar | 71 | The upstream calendar on the Teams service, its forms and its people's calendars. The **Hub** has its own sources and grid (`xbabel-calendar`) and calls none of this engine code. |
+| Search | 15 | The upstream search page. The **Hub** searches its own store and the directory from the palette. |
+| Files, links, shared items | 31 | SharePoint libraries, folder downloads, Office files in the app and link safety. The **Hub** has no files surface. |
+| Notifications, activity, presence | 41 | Upstream toasts, the activity page and presence screens. The **Hub** has its own reminders, tray and **Presence**. |
+| Settings, look, languages, keys | 74 | Screens, wording, translations and shortcuts of the upstream app. |
+| Command line, MCP, agents | 113 | The upstream command, its server for agents and its agent runs. The **Hub** offers drafts only over MCP and lets no agent send ([ADR-0013](../../docs/adr/0013-babelfish-draft-only-mcp.md)). |
+| Operating systems, windows, logs | 50 | Windows, macOS and packaging fixes, and the upstream log. The Linux parts belong to its launcher, its AppImage and its input method code, not to the engine. |
+| Build, tests, release | 62 | Upstream CI, packages, lockfile, updater, store and tests of its app. |
+
+### Calls, meetings, recap
+
+`3df68f02` `81a646ed` `b81ffb32` `ee7543c3` `69ded614` `cea6cc74` `6e543f1a` `5b449766` `50c423ef`
+`ead8e1bd` `c4c0d108` `ede19986` `44321af0` `a2d4ef28` `14465ecc` `908abfe7` `130df570` `caa9fbe4`
+`56f653e0` `a57d6ed1` `ff4b3488` `bab12c8e` `7b3db0e3` `0f0a9911` `62333995` `bf270a58` `02930a89`
+`1d438933` `bf3a71ac` `fd74bee6` `f1128d2b` `3bb7c424` `7f1613a0` `7c620c23` `77616106` `3613f822`
+`73c6f29f` `61eae454` `62f4dbd4` `646c1de8` `fa2732ff` `11cbfda9` `36a062b9` `0d676fa5` `84c16b12`
+`43934fde` `dcc35aed` `dcb306b5` `4d40edf0` `2e5f61c1`
+
+### Sign-in, accounts, organizations
+
+`3138950d` `91a88d69` `7dff8c2a` `7e0eeddb` `5e1b4896` `59e35554` `3aa80b42` `b39b4eb3` `5903bb75`
+`4293f7ec` `d06868a4` `a66508d3` `108adece` `7b6083a4` `c358604e` `32bbdcda` `7435a837` `e2891859`
+`9216eff7`
+
+### Chat, sidebar, composer, cards
+
+`353a49b1` `1cf36427` `1b94dc36` `91daef9d` `44401162` `1ba5ca08` `42cabd9a` `9d2da518` `e6c25d09`
+`2711872a` `c49a15a2` `98b09f6b` `45967c85` `6b0cc766` `1587d987` `8136e855` `c56b6e66` `c509c600`
+`598b085c` `2716ec0b` `6dcd7e77` `01f33b85` `a1a870ee` `4588fe53` `e060cb07` `761afb2b` `75b5f94f`
+`5bd26bab` `22c0146b` `823dba79` `81bab11a` `1fcf5b86` `f4d363fd` `e6ee6b4d` `b897055c` `01e21e2e`
+`cfecca6e` `09201091` `2e5716c3` `5cee4385` `e0064d91` `2b1ff7d3` `fb401954` `615d7693` `050b5b42`
+`73b4a4fc` `c6a0cc52` `3ba81b12` `fd86d30c` `f4f65720` `8cee16e7` `f9e1706d` `e0b35292` `484cc199`
+`3338d7b0` `7ac8b3ed` `eea2865d` `4c45a5d2` `fd10e597` `ed64cfa9` `c18fd645` `5993ca6d` `3f37c874`
+`47cec945` `e81c656c` `a5a1d6a3` `4f6d6b48` `a69a3b58` `3f07aed5` `94059bda` `af21f935` `60353cee`
+`0b6a87b9` `828bb6f7` `b02535e4` `a0845bbd` `b3a6eadc` `be406235` `e12b83bf` `a1584f9d` `9bfa3409`
+`1d497791` `99156783` `a3a4c0c0` `e7d75db0` `048c74d1` `ade37f97` `a57c7580` `eccfc724` `ec68ad30`
+`0bfe3b57` `a6939496` `bcc8e965` `537bc6fd` `9135c34a` `bc9c7fd6` `3d2c549b` `e5d5ec54` `02ab9ac0`
+`e13ac5c7` `c4853647` `f9c9f085` `77e866d7` `244cf9a0` `a180d761` `05a5a603` `8b81cc90` `f9d9b26a`
+`4b63e80f` `515d58a6` `f5334683` `b4c413b7` `5f99cb8d` `91148443` `bf3434c5` `c8aab866` `be06c8c3`
+`2cb30687` `edfc8e90` `58d140d6` `769c5057` `1b6fee58` `19f30e5a` `854bf6e8` `54a29b07` `5251b218`
+`728a7194` `4f6b9d28` `fea83317` `12bd0b1f` `e99ea2ae` `295a5843` `0946c0bd` `c20ef0ad` `c55ea26c`
+`0faf621d` `66f8b91e` `88694190` `2b3e8759` `7ce0c400` `59973166` `44b0d788` `7da90a01` `1eb4def8`
+`c52d671c` `d2e8a4fa` `7f1fe076` `c12b0e04` `66cb4c6d` `186c4a87` `72786fec` `7a5f7212` `ba3cee53`
+`a5fee779` `c36969e0` `0e52e588` `045fc07f` `aa25004d` `7d0b04a5` `faca7a29` `f29759c1` `36a02389`
+`808e7e63` `7aa2656f` `16f09f03` `1aa5efb7` `5f96187c` `65886543` `688be352` `5aece20a` `19d921b0`
+`513fec13` `a5798181` `3311efd6` `89fccfcc` `7a5acdbc` `7e86b165` `4f2b7ab1` `0bed7346` `14b6962f`
+`b0771f8b` `2e525362` `dc17ca67` `166ad85e` `eb5017d2` `c93ab830` `8174d8b7` `27487859` `70de914d`
+
+### Teams and channels
+
+`bbc46826` `e8151046` `d1c714f0` `987d42f6` `ae88d520` `45fc58db` `2a9e41ef` `314f3d69` `42715929`
+`128fc599` `fb2d91d8` `dbb07de4` `dd92deff` `51709b7c` `a204c367` `acdbe9ec` `d83a2b1a` `e1c467c8`
+`d4f3a23f` `67bf17cd` `b87424f9` `650f2bfc` `d3c05f88` `f5468326` `f2cfa067` `db393b81` `0aa80f01`
+`02492356` `f6fce5ef` `c7400759` `a5a672db` `134b9469` `0ea69d4f` `ef8f79c0` `d41eee47` `8f88fb88`
+`6072bec3` `4ab334cb` `b98e7bd2` `ba006781` `392fa4a5` `6d7d968a` `d8e639f5` `7498f33a` `43a74afd`
+`4d7831bc` `4a9d7123`
+
+### Calendar
+
+`d46923d5` `d0b10790` `ffb9a528` `c07e739f` `5184f065` `69b44340` `e551ba8c` `3001f356` `44389fc0`
+`788d78f1` `607e277a` `2d3c090e` `51fdd425` `4e74f1ee` `aea96816` `d5dac259` `2175aa9b` `d3400ecb`
+`5992d79d` `20ac04ed` `96c9d1e7` `f667b93c` `617dcaba` `cae856d0` `8d50a834` `ec7eee93` `94a6a718`
+`ad94f93d` `83089d12` `262c98f2` `c828c8a6` `ae6c0c8e` `26864ffb` `d7219cff` `5b7fca84` `64752742`
+`3d66b4aa` `4cfa762e` `0953ff98` `0c351f3c` `c133c42a` `bbbd7bb1` `d8596135` `6092ced0` `02c0f594`
+`3b02663a` `66c014b5` `038fc75d` `95330de1` `7e601751` `be78f746` `cb68cd31` `61ee7f1e` `8a8c78d0`
+`8a35937d` `ac9ac72c` `8469fad1` `c93b5274` `1feb1b7a` `4baca29b` `d1976d6f` `e6399870` `438b24ee`
+`4533b739` `dca0fb95` `a38e6212` `2ebadc1c` `cc221aea` `8cdbd621` `71f43632` `cce6e4ee`
+
+### Search
+
+`cf71d1b1` `6e12c579` `1ef41d8a` `018d9b8a` `00419e20` `779338ff` `fc1e2454` `2e426d6a` `4bc8df77`
+`d9c75a6e` `0ceb142a` `38b08583` `5aa887e1` `ceec4cec` `9d7c5016`
+
+### Files, links, shared items
+
+`034b243e` `6d82b3ca` `864de3cb` `e421ac6e` `cc2f6c80` `a896348f` `8911f009` `4addcc69` `032d4567`
+`babd5981` `fe34590d` `b7e7b0ea` `34e5ab47` `0d6f093b` `799940c7` `593b5953` `29c0b691` `83537c37`
+`7d4a77a5` `449806a8` `2921cfd6` `3ea3a132` `beb2a21d` `0ce93449` `1089cafd` `afc3cfd8` `47416616`
+`bded097d` `c951c06f` `4b276733` `197a8eb2`
+
+### Notifications, activity, presence
+
+`1dde2ec4` `000539c8` `36405b2a` `4f14cf53` `8fd844ce` `ca0c8382` `be73cc60` `1a107984` `c5368cb4`
+`4c2780f9` `45c58299` `28eeb8b9` `31746200` `e118b030` `0ba7b153` `169cfcac` `6cee7f5e` `6330c7d9`
+`a7895fdd` `dac47f7b` `570dfcd2` `f29e825e` `6b69e1ec` `0c9cada1` `eada8439` `822ad568` `9c9587e8`
+`9ddd4ae3` `b44a4f72` `4c1869ec` `5955a395` `1f02f062` `7923840f` `509ffe9f` `b8bd0ada` `394fd789`
+`b5b3dcbd` `adfcdff0` `02771e49` `5cedeb2d` `29c6c0af`
+
+### Settings, look, languages, keys
+
+`33808e8b` `16152d82` `24c4203b` `9d62798c` `70de3518` `c50ee853` `63be2a61` `227755f3` `3b06b3d1`
+`956a1db8` `5455d2d9` `ef1bf699` `39ebe498` `2d9a6c4d` `9979daa5` `fe45b176` `63e25fc6` `231b9ff7`
+`0b17e263` `3ed17905` `0c52c9ba` `671cc708` `f987f749` `13615fd8` `60a1bdba` `3d93e899` `b72fafd9`
+`359bcd36` `bf1612ab` `54360108` `37f96b5e` `ea3e558b` `0b9d994a` `0046ed2a` `4ebbb8cc` `5bc88066`
+`9ef37435` `0917644b` `7dfcf803` `0400ad5a` `8561d82a` `b91ef0bd` `77439c34` `a0adb1b3` `3e7955e4`
+`f56e98d1` `8676fc62` `d67ee1e1` `ff50de37` `d6242894` `7cf69528` `b99de4fe` `4cd41172` `aa394f18`
+`6b485027` `22886c75` `b1b58c18` `60554a00` `1ff83b7c` `90f36a79` `dcbe46dd` `43159a5c` `1387abb6`
+`3a00a6d0` `d845b374` `69e930db` `2c4bd976` `841e91dc` `9eea94ab` `d8b9f203` `76925ba6` `57406e07`
+`576e9d6d` `58e52283`
+
+### Command line, MCP, agents
+
+`b7b8a092` `6a0c1b59` `b05b74b7` `cf0ad7f0` `c4a92f8f` `9158b26f` `b2681f1b` `521f9264` `c92d29ba`
+`af26a26d` `2bc70680` `eee0d807` `8fe13b92` `45ff4e3a` `7f8acb70` `ea788dd0` `ed4f9ebe` `0ae4fe05`
+`107f8760` `6787f4c8` `257252ba` `fe13df35` `b3f28c1f` `47488d27` `bb5de524` `e5aef3db` `c2e4570d`
+`7b2ba3a1` `6cd4f586` `f1f28f0f` `ae8ee7b9` `27f48e5a` `4348b8dd` `43d57151` `dbb1a49a` `02317f5f`
+`013ebcf9` `287fad53` `6b9e754d` `a1294748` `69d8209c` `537edfdf` `800e44a6` `c1358c71` `79c5a667`
+`a0585e78` `412c17e6` `845484df` `198a1f6d` `28d05344` `53080e59` `90884c8f` `a861c826` `480a65be`
+`0d0b4542` `56869acc` `56f966b9` `ef415ac4` `f3cae151` `95011c2a` `8e5c5697` `7de68f2c` `daab5437`
+`b3e1234b` `05c8ecd7` `4f335dd7` `a63182b7` `249af726` `90447db9` `8569e370` `147755aa` `5b95c7d1`
+`9a42e44d` `6846149e` `474dc6cb` `3199dcdd` `169f2e6a` `9409200c` `9be1fee4` `8f64e314` `0fd7668e`
+`2f5098e4` `f3fa1dde` `f28efb30` `e292152b` `e975a664` `527cb3ca` `31b18777` `ebb784ad` `9017d648`
+`e751486b` `deeec45f` `a7e4981a` `fb4e2027` `28ea7233` `88c3e1aa` `9b84cffd` `6d55edba` `456cf76f`
+`2a3d0476` `0e353bf9` `d8597d0e` `e7a801fa` `b88528a6` `0cca6240` `19103011` `7948c01f` `337d781c`
+`2a17113a` `cf9da759` `25128486` `fe43ef03` `b768c0c6`
+
+### Operating systems, windows, logs
+
+`abc86757` `a99841b6` `1cc47ef5` `320fe44e` `ab820eb7` `33d0bfb5` `9c83eb85` `63a09f79` `4c70b238`
+`8e75629d` `f27d41c0` `61a84392` `82e5d6a2` `545aed99` `70217be7` `c1c381f6` `ba6cbbc9` `3fa34241`
+`b526a9fa` `5c7ef0f1` `dd34e91a` `8fa8cf32` `e6955997` `2cc3b491` `7b779937` `e66c8f91` `b70dddb3`
+`073a7180` `e3f3a291` `c9792ea2` `7e26d715` `0184f184` `21359bd7` `ac41ec5c` `ae6ec221` `e6c763db`
+`3e475050` `8e9d5876` `21d91114` `ea1e7af3` `a5149306` `ea224084` `6894de31` `2af98142` `ff73a743`
+`be3d6033` `1c4fafab` `d85867a3` `8d32d913` `b484af8a`
+
+### Build, tests, release
+
+`8f29fb9b` `7ab9b530` `65f76d16` `4facebce` `451f4e50` `00070905` `7bd2f98f` `614698f5` `567a0a18`
+`beee96da` `ce8c7e89` `68cdefbd` `273b7356` `50ab1dc8` `5a5b4e2e` `1281a9c4` `c4e73229` `f4cbeee9`
+`c3300158` `793de808` `6e29cd26` `b44b5dfe` `6a3e0a5c` `c43cc222` `9f489bf0` `e87bdbef` `a6dd777a`
+`2c621dae` `4f509426` `3f49dc70` `5ecb0ae0` `5a1dc538` `e23359bc` `691a555f` `9b4e7beb` `3986da70`
+`e8337dc0` `8d3230cb` `abb91e1b` `32aea366` `cc86ac64` `a3bacb19` `d6f0e801` `8cc2c580` `10636ee9`
+`eb766cb2` `9ab34669` `e6fe92cb` `81f246e8` `f6bd45cc` `8dc441c5` `2d972f6e` `92c435d4` `a7a15d13`
+`9fb53805` `2ea8ff56` `a4b1fbe6` `d2d2a8e6` `129f4b22` `adcf6e93` `ce62a7c3` `fd078172`
