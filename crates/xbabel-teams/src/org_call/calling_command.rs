@@ -47,6 +47,14 @@ pub fn to_calling_command(command: &CallCommand) -> Option<calling::CallCommand>
             mri: participant_id.clone(),
         }),
         CallCommand::AdmitAll => Some(calling::CallCommand::AdmitAll),
+        CallCommand::StartMeetingTimer(duration_ms) => Some(calling::CallCommand::MeetingTimer(
+            calling::MeetingTimerAction::Start {
+                duration_ms: *duration_ms,
+            },
+        )),
+        CallCommand::CancelMeetingTimer => Some(calling::CallCommand::MeetingTimer(
+            calling::MeetingTimerAction::Cancel,
+        )),
         CallCommand::Hold(on) => Some(calling::CallCommand::Hold(*on)),
         CallCommand::RecordingConsent => Some(calling::CallCommand::ConsentToRecording),
         CallCommand::Dial { .. }

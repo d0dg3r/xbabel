@@ -6,9 +6,9 @@ use xbabel_core::{
     AccountId, AudioDevice, CallAudioSample, CallCommand, CallEndKind, CallEvent, CallHealth,
     CallHealthLimitation, CallHoldState, CallMediaSurface, CallProgress, CallProvider,
     CallRenegotiationKind, CallScreenShare, CallStartMedia, CallState, CallTarget, CallTile,
-    CameraDevice, DeviceChoice, DeviceLists, IncomingCallOffer, MicSettings, NetworkLevel,
-    NoiseSuppression, Participant, ParticipantTile, ProviderError, ShareKind, SharePicker,
-    ShareSource, VideoKey, VideoPicture,
+    CameraDevice, DeviceChoice, DeviceLists, IncomingCallOffer, MeetingTimer, MicSettings,
+    NetworkLevel, NoiseSuppression, Participant, ParticipantTile, ProviderError, ShareKind,
+    SharePicker, ShareSource, VideoKey, VideoPicture,
 };
 
 /// Thin calling seam so Hub tests never open a browser or real media.
@@ -33,6 +33,10 @@ pub trait OrgCallTransport {
     }
     fn set_tile_widths(&mut self, _tiles: &[ParticipantTile]) -> Result<(), ProviderError> {
         Err(ProviderError::unsupported("set_tile_widths"))
+    }
+    /// Start the **MeetingTimer** for `duration_ms`, or cancel it.
+    fn run_meeting_timer(&mut self, _duration_ms: Option<u64>) -> Result<(), ProviderError> {
+        Err(ProviderError::unsupported("run_meeting_timer"))
     }
     fn refresh_devices(&mut self) -> Result<DeviceLists, ProviderError> {
         Err(ProviderError::unsupported("refresh_devices"))
@@ -141,6 +145,7 @@ mod devices;
 mod engine_event;
 mod engine_port;
 mod fake_transport;
+mod meeting_timer;
 pub(super) mod roster_tiles;
 mod start_error;
 mod tile_wants;
@@ -152,6 +157,7 @@ pub use camera_handover::{CameraHandover, CheckCamera};
 pub use devices::*;
 pub use engine_port::OrgCallEnginePort;
 pub use fake_transport::FakeOrgCallTransport;
+pub use meeting_timer::may_run_timer;
 pub use start_error::org_call_start_error;
 pub use tile_wants::tile_wants;
 
@@ -289,6 +295,8 @@ pub fn spawn_org_call_bridge<E: OrgCallEnginePort>(
     tokio::spawn(async move {
         let mut active_call: Option<calling::CallHandle> = None;
         let mut wants = Vec::new();
+        let own_mri = engine.own_mri().unwrap_or_default();
+        let mut in_meeting = false;
         loop {
             tokio::select! {
                 Some(engine_ev) = engine_events.recv() => {
@@ -316,6 +324,10 @@ pub fn spawn_org_call_bridge<E: OrgCallEnginePort>(
                         }
                         continue;
                     }
+                    if in_meeting && let calling::CallUpdate::Roster(roster) = &update {
+                        let may = may_run_timer(roster, &own_mri);
+                        let _ = event_tx.send(CallEvent::MayRunMeetingTimer(may));
+                    }
                     for mapped in map_call_update(update) {
                         let ended = matches!(mapped, CallEvent::State(CallState::Ended));
                         let _ = event_tx.send(mapped);
@@ -340,6 +352,7 @@ pub fn spawn_org_call_bridge<E: OrgCallEnginePort>(
                             }
                             match to_calling_spec(&target) {
                                 Ok(spec) => {
+                                    in_meeting = matches!(spec, calling::CallSpec::Meeting(_));
                                     active_call = Some(match camera {
                                         Some(camera) => engine.start_call_with_camera(spec, camera),
                                         None => {
@@ -354,6 +367,7 @@ pub fn spawn_org_call_bridge<E: OrgCallEnginePort>(
                         }
                         CallCommand::Answer { ring_id, media } => {
                             let camera = handover.take_for(media, &engine);
+                            in_meeting = false;
                             if let Some(existing) = active_call.take() {
                                 let _ = existing.commands.send(calling::CallCommand::Hangup);
                             }
@@ -738,6 +752,8 @@ impl CallProvider for TeamsOrgLiveCallProvider {
             | CallCommand::SelectOutput(_)
             | CallCommand::SetSpeakerVolume(_)
             | CallCommand::SetTileWidths(_)
+            | CallCommand::StartMeetingTimer(_)
+            | CallCommand::CancelMeetingTimer
             | CallCommand::RefreshDevices
             | CallCommand::ListCameras
             | CallCommand::SelectCamera(_)
@@ -1016,6 +1032,10 @@ impl<T: OrgCallTransport> CallProvider for TeamsOrgLibraryCall<T> {
             }
             CallCommand::SetSpeakerVolume(percent) => self.transport.set_speaker_volume(percent),
             CallCommand::SetTileWidths(tiles) => self.transport.set_tile_widths(&tiles),
+            CallCommand::StartMeetingTimer(duration_ms) => {
+                self.transport.run_meeting_timer(Some(duration_ms))
+            }
+            CallCommand::CancelMeetingTimer => self.transport.run_meeting_timer(None),
             CallCommand::RefreshDevices => {
                 let mut devices = self.transport.refresh_devices()?;
                 if devices.inputs.is_empty() && devices.outputs.is_empty() {

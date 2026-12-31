@@ -234,6 +234,14 @@ impl OrgCallTransport for FakeOrgCallTransport {
         Ok(())
     }
 
+    fn run_meeting_timer(&mut self, duration_ms: Option<u64>) -> Result<(), ProviderError> {
+        self.log.borrow_mut().push(match duration_ms {
+            Some(duration_ms) => format!("meeting-timer:{duration_ms}"),
+            None => "meeting-timer:cancel".into(),
+        });
+        Ok(())
+    }
+
     fn hold(&mut self, on: bool) -> Result<(), ProviderError> {
         if let Some(message) = &self.fail_with {
             return Err(ProviderError::new(message.clone()));

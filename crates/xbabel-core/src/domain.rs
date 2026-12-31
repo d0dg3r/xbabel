@@ -701,6 +701,9 @@ pub enum CallCommand {
     SetSpeakerVolume(u8),
     /// How wide everybody in the **Call** is drawn, so each picture comes in that size.
     SetTileWidths(Vec<ParticipantTile>),
+    /// Start the **MeetingTimer** for everybody in the meeting, for this many milliseconds.
+    StartMeetingTimer(u64),
+    CancelMeetingTimer,
     RefreshDevices,
     SetCamera(bool),
     ListCameras,
@@ -816,6 +819,10 @@ pub enum CallEvent {
     LobbyWait(bool),
     /// Engine **Hold** state of the live Teams Org 1:1 **Call**.
     Hold(CallHoldState),
+    /// The **MeetingTimer** of the live **Call** (`None`: there is none any more).
+    MeetingTimer(Option<MeetingTimer>),
+    /// This **Account** may start and cancel the **MeetingTimer** (`true`) or not (`false`).
+    MayRunMeetingTimer(bool),
     /// The live Teams Org meeting requires **RecordingConsent** (`true`) or no longer does (`false`).
     RecordingConsentRequired(bool),
     /// The Teams cloud recording of the live **Call** is running (`true`) or stopped (`false`).
@@ -861,6 +868,30 @@ pub enum CallReaction {
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct CallTile {
     pub participant: Participant,
+}
+
+/// The countdown everybody in a meeting sees.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct MeetingTimer {
+    /// `false` while somebody paused it.
+    pub running: bool,
+    pub total_ms: u64,
+    /// Time left at `as_of_ms`; negative once it ran over.
+    pub left_ms: i64,
+    /// Unix time in milliseconds.
+    pub as_of_ms: i64,
+}
+
+impl MeetingTimer {
+    /// Time left at `now_ms`. A paused timer stands still.
+    pub fn left_at(&self, now_ms: i64) -> i64 {
+        let passed = if self.running {
+            now_ms.saturating_sub(self.as_of_ms).max(0)
+        } else {
+            0
+        };
+        self.left_ms.saturating_sub(passed)
+    }
 }
 
 /// How wide the picture of one **Participant** is drawn.

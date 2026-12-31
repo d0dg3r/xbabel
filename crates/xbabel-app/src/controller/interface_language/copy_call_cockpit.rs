@@ -92,6 +92,40 @@ impl HubController {
         }
     }
 
+    /// Heading of the **MeetingTimer**.
+    pub(crate) fn call_timer_heading(&self) -> &'static str {
+        "Timer"
+    }
+
+    /// The **MeetingTimer** stands still.
+    pub(crate) fn call_timer_paused_label(&self) -> &'static str {
+        match self.interface_language {
+            InterfaceLanguage::German => "Pausiert",
+            InterfaceLanguage::English => "Paused",
+        }
+    }
+
+    /// The button that ends the **MeetingTimer** for everybody.
+    pub(crate) fn call_timer_cancel_label(&self) -> &'static str {
+        match self.interface_language {
+            InterfaceLanguage::German => "Timer abbrechen",
+            InterfaceLanguage::English => "Cancel timer",
+        }
+    }
+
+    /// One length of a new **MeetingTimer**.
+    pub(crate) fn call_timer_minutes_label(&self, minutes: u64) -> String {
+        format!("{minutes} min")
+    }
+
+    /// Teams refused a change of the **MeetingTimer**.
+    pub(crate) fn call_timer_failed_line(&self) -> &'static str {
+        match self.interface_language {
+            InterfaceLanguage::German => "Der Timer liess sich nicht ändern",
+            InterfaceLanguage::English => "The timer could not be changed",
+        }
+    }
+
     /// Local **Hold** of a connected 1:1 **Call**.
     pub(crate) fn call_hold_local_status(&self) -> &'static str {
         match self.interface_language {

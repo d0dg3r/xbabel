@@ -1,6 +1,6 @@
 # 12: Meeting timer
 
-**Status:** ready-for-agent
+**Status:** done
 
 **Blocked by:** 04
 
@@ -18,6 +18,6 @@ See and start the shared countdown of a meeting.
 
 ## Acceptance criteria
 
-- [ ] The engine part is taken or adapted, with its tests
-- [ ] `HubController` shows a running timer, starts and cancels one
-- [ ] The timer in the **Call Cockpit**: `ui_*.rs` and `main.rs` call these methods
+- [x] The engine part is taken or adapted, with its tests
+- [x] `HubController` shows a running timer, starts and cancels one
+- [x] The timer in the **Call Cockpit**: `ui_*.rs` and `main.rs` call these methods
