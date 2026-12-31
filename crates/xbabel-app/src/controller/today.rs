@@ -468,9 +468,24 @@ impl HubController {
         })
     }
 
-    /// Jump from the **Today** draft preview card directly to **Drafts**.
-    pub fn open_today_drafts(&mut self) {
-        self.set_section(HubSection::Drafts);
+    /// Open a **Today** **DraftProposal** line into the focused stream.
+    pub fn open_today_draft_line(&mut self, draft_id: &str) -> Result<(), StoreError> {
+        let draft = self
+            .list_drafts_for_active_context()?
+            .into_iter()
+            .find(|draft| draft.id == draft_id)
+            .ok_or_else(|| StoreError::new(format!("Draft not found: {draft_id}")))?;
+        let conversation_id = draft
+            .conversation_id
+            .as_deref()
+            .ok_or_else(|| StoreError::new(self.drafts_conversation_missing()))?;
+        self.open_today_unread(&draft.account_id, conversation_id)
+            .map_err(|_| StoreError::new(self.drafts_conversation_missing()))?;
+        self.composer_prefill = Some(ComposerPrefill {
+            conversation_id: draft.conversation_id.clone(),
+            body: draft.body.clone(),
+        });
+        Ok(())
     }
 
     /// Persisted Quick Links for the **Today** panel, filtered by the active **Context**.

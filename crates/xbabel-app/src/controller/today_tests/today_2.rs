@@ -800,7 +800,8 @@ fn today_drafts_preview_lists_pending_drafts_and_jumps_to_drafts_section() {
     assert_eq!(hub.today_drafts_preview(), None);
 
     hub.set_context_filter(ContextFilter::Work);
-    hub.open_today_drafts();
+    hub.set_section(HubSection::Today);
+    assert!(hub.switch_section_by_shortcut("8", false));
     assert_eq!(hub.section(), HubSection::Drafts);
 }
 

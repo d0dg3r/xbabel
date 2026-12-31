@@ -291,6 +291,7 @@ impl XbabelHubView {
 
     pub(super) fn render_today_drafts_preview(&self, cx: &mut Context<Self>) -> Option<AnyElement> {
         let preview = self.hub.today_drafts_preview()?;
+        let draft_id = preview.items.first().map(|item| item.draft_id.clone());
         let summary = preview
             .items
             .first()
@@ -317,8 +318,12 @@ impl XbabelHubView {
                 .border_color(panel_border)
                 .cursor_pointer()
                 .hover(move |s| s.bg(row_hover_bg))
-                .on_click(cx.listener(|this, _, _, cx| {
-                    this.hub.open_today_drafts();
+                .on_click(cx.listener(move |this, _, window, cx| {
+                    if let Some(draft_id) = draft_id.as_deref()
+                        && this.hub.open_today_draft_line(draft_id).is_ok()
+                    {
+                        this.apply_accepted_draft_prefill(window, cx);
+                    }
                     cx.notify();
                 }))
                 .child(
