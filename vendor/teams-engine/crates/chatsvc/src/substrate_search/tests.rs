@@ -113,6 +113,98 @@ async fn empty_text_asks_for_the_zero_query_state() {
 }
 
 #[tokio::test]
+async fn a_file_search_asks_the_server_to_respect_the_chat() {
+    let recorder = Recorder::answering(200, fixture(QUERY));
+    let in_chat = FileFilter::InChat {
+        thread_id: "19:a@thread.v2".into(),
+    };
+    let query = QueryRequest::new("budget", QueryScope::Files).find_files(vec![in_chat]);
+    client(&recorder)
+        .query(&SearchSession::new(), &query)
+        .await
+        .unwrap();
+    let request = recorder.only_request();
+    assert_eq!(
+        header(&request, "x-client-flights"),
+        Some("EnableFileFiltersViaKQL")
+    );
+}
+
+#[tokio::test]
+async fn finding_files_in_a_chat_asks_for_the_newest_ones_first() {
+    let recorder = Recorder::answering(200, fixture(QUERY));
+    let in_chat = FileFilter::InChat {
+        thread_id: "19:a@thread.v2".into(),
+    };
+    client(&recorder)
+        .query(
+            &SearchSession::new(),
+            &QueryRequest::new("budget", QueryScope::Files).find_files(vec![in_chat]),
+        )
+        .await
+        .unwrap();
+    let body = recorder.only_request().body.unwrap();
+    assert_eq!(
+        body["scenario"]["Dimensions"][0]["DimensionValue"],
+        "ContextualFilesTypeAhead"
+    );
+    assert_eq!(
+        body["EntityRequests"][0]["contentSources"],
+        json!(["OneDriveBusiness"])
+    );
+    assert_eq!(
+        body["EntityRequests"][0]["Sort"][0]["Field"],
+        "LastModifiedTime"
+    );
+}
+
+#[tokio::test]
+async fn a_file_search_in_a_chat_sends_the_chat_annotation() {
+    let recorder = Recorder::answering(200, fixture(QUERY));
+    let in_chat = FileFilter::InChat {
+        thread_id: "19:a@thread.v2".into(),
+    };
+    client(&recorder)
+        .query(
+            &SearchSession::new(),
+            &QueryRequest::new("budget", QueryScope::Files).with_file_filters(vec![in_chat]),
+        )
+        .await
+        .unwrap();
+    let body = recorder.only_request().body.unwrap();
+    assert_eq!(
+        body["EntityRequests"][0]["query"]["queryAnnotations"][0]["id"],
+        "19:a@thread.v2"
+    );
+}
+
+#[tokio::test]
+async fn a_file_search_in_a_channel_sends_the_channel_annotation() {
+    let recorder = Recorder::answering(200, fixture(QUERY));
+    let in_channel = FileFilter::InChannel {
+        thread_id: "19:channel@thread.tacv2".into(),
+        team_id: "team-1".into(),
+    };
+    client(&recorder)
+        .query(
+            &SearchSession::new(),
+            &QueryRequest::new("budget", QueryScope::Files).with_file_filters(vec![in_channel]),
+        )
+        .await
+        .unwrap();
+    let body = recorder.only_request().body.unwrap();
+    assert_eq!(
+        body["EntityRequests"][0]["query"]["queryAnnotations"][0],
+        json!({
+            "type": "Channel",
+            "threadId": "19:channel@thread.tacv2",
+            "groupId": "team-1",
+            "text": "dummyText",
+        })
+    );
+}
+
+#[tokio::test]
 async fn query_posts_to_the_search_service_with_version_one() {
     let recorder = Recorder::answering(200, fixture(QUERY));
     let results = client(&recorder)

@@ -1,5 +1,6 @@
 use serde_json::{Value, json};
 
+use super::files::{FileFilter, file_query};
 use super::kql::{MessageFilter, message_query_string};
 
 const APP_NAME: &str = "Microsoft Teams";
@@ -54,6 +55,9 @@ pub struct QueryRequest {
     pub text: String,
     pub scope: QueryScope,
     pub filters: Vec<MessageFilter>,
+    pub file_filters: Vec<FileFilter>,
+    /// Files of the open chat or channel, newest first.
+    pub find_files: bool,
     pub from: usize,
     pub size: usize,
 }
@@ -64,6 +68,8 @@ impl QueryRequest {
             text: text.into(),
             scope,
             filters: Vec::new(),
+            file_filters: Vec::new(),
+            find_files: false,
             from: 0,
             size: TAB_PAGE_SIZE,
         }
@@ -72,6 +78,16 @@ impl QueryRequest {
     pub fn with_filters(mut self, filters: Vec<MessageFilter>) -> Self {
         self.filters = filters;
         self
+    }
+
+    pub fn with_file_filters(mut self, filters: Vec<FileFilter>) -> Self {
+        self.file_filters = filters;
+        self
+    }
+
+    pub fn find_files(mut self, filters: Vec<FileFilter>) -> Self {
+        self.find_files = true;
+        self.with_file_filters(filters)
     }
 
     pub fn page(mut self, from: usize) -> Self {
@@ -86,6 +102,9 @@ impl QueryRequest {
     }
 
     fn query_type(&self) -> &'static str {
+        if self.find_files {
+            return "ContextualFilesTypeAhead";
+        }
         if self.is_contextual() {
             return "ContextualTypeahead";
         }
@@ -177,7 +196,15 @@ pub(super) fn query_body(
             request.from,
             request.size,
         )],
-        QueryScope::Files => vec![file_entity(&plain_query, request.from, request.size)],
+        QueryScope::Files => {
+            let query = file_query(&request.text, &request.file_filters);
+            let mut files = file_entity(&query, request.from, request.size);
+            if request.find_files {
+                files["contentSources"] = json!(["OneDriveBusiness"]);
+                files["Sort"] = json!([{"Field": "LastModifiedTime", "SortDirection": "Desc"}]);
+            }
+            vec![files]
+        }
     };
     json!({
         "EntityRequests": entity_requests,

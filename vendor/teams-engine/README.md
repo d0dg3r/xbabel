@@ -44,6 +44,8 @@ Cherry-pick starts only after a yes. Policy stays manual cherry-pick, no automir
 5. Record the commit in [`UPSTREAM_LEDGER.md`](./UPSTREAM_LEDGER.md) as `taken`, `adapted` or
    `skipped`, and add an `Upstream: <sha>` trailer to the cherry-pick. The ledger shows where
    the next sync starts.
+6. Write the owner live check as `docs/specs/<wave-slug>/issues/01-owner-live-check.md`
+   (`ready-for-human`) with one checkbox per behaviour to try. A loose note is not enough.
 
 Workspace wiring points Cargo at these paths from the xbabel root workspace (ADR-0019);
 a fresh clone needs no sibling checkout beside the **Hub**.

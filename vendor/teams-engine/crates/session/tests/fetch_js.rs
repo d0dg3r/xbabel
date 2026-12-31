@@ -25,6 +25,16 @@ fn teams_web_interaction_required_is_answered_as_a_sign_in_request() {
 }
 
 #[test]
+fn interaction_required_says_microsoft_wants_the_user() {
+    passes("interaction_required_wants_the_user.mjs");
+}
+
+#[test]
+fn login_error_does_not_say_microsoft_wants_the_user() {
+    passes("login_error_does_not_want_the_user.mjs");
+}
+
+#[test]
 fn microsofts_refusal_keeps_its_reason_when_teams_web_also_asks_to_sign_in() {
     passes("refusal_keeps_its_words.mjs");
 }
