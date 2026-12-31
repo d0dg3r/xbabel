@@ -56,7 +56,11 @@ fn adds_ics_and_caldav_sources_storing_password_only_in_secret_store() {
         if let Ok((mut s, _)) = listener.accept() {
             let mut buf = [0u8; 1024];
             let _ = s.read(&mut buf);
-            let body = "BEGIN:VCALENDAR\r\nVERSION:2.0\r\nBEGIN:VEVENT\r\nUID:ics-1@xbabel\r\nSUMMARY:Synced Holiday\r\nDTSTART:20261201T120000Z\r\nDTEND:20261201T130000Z\r\nEND:VEVENT\r\nEND:VCALENDAR\r\n";
+            // Tomorrow: the sync drops what ended longer ago than its window.
+            let day = (chrono::Utc::now() + chrono::Duration::days(1)).format("%Y%m%d");
+            let body = format!(
+                "BEGIN:VCALENDAR\r\nVERSION:2.0\r\nBEGIN:VEVENT\r\nUID:ics-1@xbabel\r\nSUMMARY:Synced Holiday\r\nDTSTART:{day}T120000Z\r\nDTEND:{day}T130000Z\r\nEND:VEVENT\r\nEND:VCALENDAR\r\n"
+            );
             let resp = format!(
                 "HTTP/1.1 200 OK\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{body}",
                 body.len()
