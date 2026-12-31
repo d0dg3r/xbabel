@@ -6,7 +6,7 @@
 
 **Touches:** `crates/xbabel-app/src/controller/today.rs`, `crates/xbabel-app/src/ui_calendar/today.rs`, `crates/xbabel-app/src/ui_calendar/today_slot.rs`, `crates/xbabel-app/src/ui_calendar/inspector.rs`, `crates/xbabel-app/src/surface/today.rs`
 
-**Status:** ready-for-agent
+**Status:** claimed
 
 **Today** today shows: day title, date label, agenda summary chip, unread summary chip, `+ Event`, interrupt slot, agenda heading and count, agenda rows, empty agenda, inspector with «Zur Agenda», RSVP and Join, unread heading and count, unread rows, unread empty state, «Alle Chats», **DraftProposal** preview, Quick Links, and News.
 

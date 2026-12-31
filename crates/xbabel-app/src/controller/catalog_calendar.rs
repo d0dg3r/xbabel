@@ -48,10 +48,6 @@ impl HubController {
         self.phrase("Ungelesen", "Unread")
     }
 
-    pub fn today_all_chats(&self) -> &'static str {
-        self.phrase("Alle Chats", "All Chats")
-    }
-
     pub fn today_drafts_heading(&self) -> &'static str {
         self.phrase("Babelfish Entwürfe", "Babelfish Drafts")
     }
@@ -537,18 +533,6 @@ mod tests {
     fn english_today_has_nothing_unread() {
         let hub = hub_in("en");
         assert_eq!(hub.today_nothing_unread(), "Nothing needs a reply");
-    }
-
-    #[test]
-    fn german_today_all_chats_keeps_the_chats_name() {
-        let hub = hub_in("de");
-        assert_eq!(hub.today_all_chats(), "Alle Chats");
-    }
-
-    #[test]
-    fn english_today_all_chats_keeps_the_chats_name() {
-        let hub = hub_in("en");
-        assert_eq!(hub.today_all_chats(), "All Chats");
     }
 
     #[test]

@@ -785,7 +785,7 @@ pub struct ActionPaint {
     pub text: SurfaceColor,
 }
 
-/// Slot, then agenda, in the main column. Unread stays beside them.
+/// Interrupt band, then agenda film, then reply-needed rows.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum TodayRegion {
     Slot,
@@ -795,8 +795,7 @@ pub enum TodayRegion {
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct TodayArrangement {
-    pub main: [TodayRegion; 2],
-    pub beside: TodayRegion,
+    pub first_glance: [TodayRegion; 3],
 }
 
 /// One Inter step on the Drafts shell.

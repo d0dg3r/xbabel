@@ -849,9 +849,9 @@ fn german_today_header_formats_date_counts_and_quick_action() {
     assert_eq!(header.title, "Heute");
     assert_eq!(header.date_label, "Sonntag, 6. Dezember");
     assert_eq!(header.agenda_count, 2);
-    assert_eq!(header.unread_total, 5);
+    assert_eq!(header.unread_total, 2);
     assert_eq!(header.agenda_summary, "2 Termine");
-    assert_eq!(header.unread_summary, "5 ungelesen");
+    assert_eq!(header.unread_summary, "2 ungelesen");
     assert_eq!(header.new_event_label, "+ Termin");
 }
 
