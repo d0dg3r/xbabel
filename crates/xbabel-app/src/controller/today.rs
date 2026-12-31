@@ -122,11 +122,7 @@ impl HubController {
     pub fn today_header(&self, now: DateTime<Local>) -> TodayHeaderSummary {
         let day = now.date_naive();
         let agenda_count = self.today_agenda(now).len();
-        let unread_total: u32 = self
-            .visible_conversations()
-            .into_iter()
-            .map(|chat| chat.unread_count)
-            .sum();
+        let unread_total = self.today_unread_column().total_unread;
         let weekday_index = day.weekday().num_days_from_monday() as usize;
         let month = self.calendar_month_name(day.month());
         let (date_label, agenda_summary, unread_summary, new_event_label) =
@@ -428,10 +424,6 @@ impl HubController {
             total_unread,
             show_all_chats: false,
         }
-    }
-
-    pub fn open_today_all_chats(&mut self) {
-        self.set_section(HubSection::Chats);
     }
 
     /// Pending **Babelfish** **DraftProposal**s in the active **Context** for the **Today** card.

@@ -110,7 +110,6 @@ pub fn today_action_paints(actions: &[TodayAction]) -> Vec<ActionPaint> {
 
 pub fn today_arrangement() -> TodayArrangement {
     TodayArrangement {
-        main: [TodayRegion::Slot, TodayRegion::Agenda],
-        beside: TodayRegion::Unread,
+        first_glance: [TodayRegion::Slot, TodayRegion::Agenda, TodayRegion::Unread],
     }
 }

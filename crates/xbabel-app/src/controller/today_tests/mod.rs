@@ -142,6 +142,7 @@ fn all_day_event(id: &str, title: &str) -> UnifiedEvent {
     }
 }
 
+mod first_glance;
 mod reply_needed;
 mod today;
 mod today_2;
