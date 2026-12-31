@@ -1168,6 +1168,7 @@ dependencies = [
  "tract-onnx",
  "url",
  "uuid",
+ "v4l",
  "webrtc-sys",
  "wgpu",
  "windows 0.62.2",

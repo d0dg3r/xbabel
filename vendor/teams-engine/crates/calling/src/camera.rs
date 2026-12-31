@@ -1,5 +1,3 @@
-#[cfg(target_os = "linux")]
-use std::process::Command;
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::{Arc, Weak};
 use std::time::{Duration, Instant};
@@ -1653,19 +1651,33 @@ fn device_path(index: &CameraIndex) -> Option<String> {
 fn tune_uvc_controls(index: &CameraIndex, windows_target: &str) -> Option<String> {
     #[cfg(target_os = "linux")]
     {
+        use v4l::Device;
+        use v4l::control::{Control, Value};
+
+        const V4L2_CID_EXPOSURE_AUTO_PRIORITY: u32 = 0x009a_0903;
+        const V4L2_CID_POWER_LINE_FREQUENCY: u32 = 0x0098_0918;
+        const POWER_LINE_50HZ: i64 = 1;
+
         let _ = windows_target;
-        let device = device_path(index)?;
+        let path = device_path(index)?;
         // Best effort: fixed frame rate (no auto-drop in low light) and 50 Hz mains (CH/EU).
-        let _ = Command::new("v4l2-ctl")
-            .args([
-                "-d",
-                &device,
-                "-c",
-                "exposure_dynamic_framerate=0,power_line_frequency=1",
-            ])
-            .stdout(std::process::Stdio::null())
-            .stderr(std::process::Stdio::null())
-            .status();
+        match Device::with_path(&path) {
+            Ok(device) => {
+                if let Err(error) = device.set_control(Control {
+                    id: V4L2_CID_EXPOSURE_AUTO_PRIORITY,
+                    value: Value::Boolean(false),
+                }) {
+                    log::debug!("v4l2 exposure_auto_priority: {error}");
+                }
+                if let Err(error) = device.set_control(Control {
+                    id: V4L2_CID_POWER_LINE_FREQUENCY,
+                    value: Value::Integer(POWER_LINE_50HZ),
+                }) {
+                    log::debug!("v4l2 power_line_frequency: {error}");
+                }
+            }
+            Err(error) => log::debug!("v4l2 open: {error}"),
+        }
         None
     }
     #[cfg(windows)]
@@ -2566,6 +2578,21 @@ pub fn camera_entries(cameras: &[CameraDevice]) -> Vec<DeviceEntry> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[cfg(target_os = "linux")]
+    #[test]
+    fn linux_camera_tuning_does_not_need_v4l2_ctl() {
+        let source = std::fs::read_to_string(concat!(env!("CARGO_MANIFEST_DIR"), "/src/camera.rs"))
+            .expect("camera.rs");
+        let production = source
+            .split("mod tests {")
+            .next()
+            .expect("production camera.rs");
+        assert!(
+            !production.contains("v4l2-ctl"),
+            "Linux camera tuning still shells out to v4l2-ctl"
+        );
+    }
 
     #[test]
     fn a_camera_plugged_in_or_out_is_noticed_once() {
