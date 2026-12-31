@@ -10,7 +10,7 @@ under <profile>/dav/ (reset by reseed.sh).
   DELETE /carddav/<book>/x  -> removes it
   REPORT /caldav/<cal>/     -> 207 multistatus with every stored VEVENT of that calendar
   PUT/DELETE /caldav/<cal>/x -> event editor writes
-  GET    /ics/<name>.ics    -> empty VCALENDAR (seeded events already sit in SQLite)
+  GET    /ics/<name>.ics    -> <dav-root>/ics/<name>.ics, else an empty VCALENDAR
   GET    /news/rss.xml      -> <dav-root>/news/rss.xml (the seeder writes it in the seed
                                language), else a small built-in German RSS feed
 
@@ -71,6 +71,9 @@ class Handler(BaseHTTPRequestHandler):
             body = seeded.read_bytes() if seeded.is_file() else RSS.encode()
             return self._send(200, body, "application/rss+xml; charset=utf-8")
         if self.path.startswith("/ics/"):
+            feed = safe_path(self.path)
+            if feed is not None and feed.is_file():
+                return self._send(200, feed.read_bytes(), "text/calendar; charset=utf-8")
             body = "BEGIN:VCALENDAR\r\nVERSION:2.0\r\nPRODID:-//seed//fake//DE\r\nEND:VCALENDAR\r\n"
             return self._send(200, body.encode(), "text/calendar; charset=utf-8")
         return self._send(404, b"not found")

@@ -1,11 +1,19 @@
 //! **UnifiedEvent**s der laufenden Woche in SQLite (über `HubStore`).
 //! Adressen sind erfunden (`Musterstadt` / `Sampletown`), Meeting-Links zeigen auf
-//! `example.org/.com`.
+//! `example.org/.com`; der Teams-Link hat den echten Host, weil der **Hub** ihn sonst nicht als
+//! Meeting erkennt (die Jail hat kein Netz).
+//!
+//! Dieselben Termine liegen als iCalendar unter `dav/`: Der Abgleich beim Start übernimmt, was
+//! der Server sagt, und ein leerer Kalender dort löscht die Termine in SQLite.
 
-use chrono::{Datelike, Duration, Local, NaiveDate, NaiveTime, TimeZone};
+use std::path::Path;
+
+use chrono::{DateTime, Datelike, Duration, Local, NaiveDate, NaiveTime, TimeZone};
+use xbabel_calendar::ics::render_vevent_ics;
 use xbabel_core::domain::{MeetingLink, MeetingPlatform, RsvpStatus, UnifiedEvent};
 use xbabel_store::{HubStore, SqliteHubStore};
 
+use crate::config::{USER, WASTE_FEED};
 use crate::fixtures::{CALDAV_HOME, CALDAV_WORK, DAV, ICS_HOME, account};
 use crate::language::{SeedLanguage, Tr, tr};
 
@@ -17,6 +25,19 @@ pub(crate) fn local_epoch(day: NaiveDate, hh: u32, mm: u32) -> i64 {
         .earliest()
         .expect("seed time exists locally")
         .timestamp()
+}
+
+/// Das Meeting, dem **Today** beitreten lässt. Es liegt immer heute und bald, nicht am Tag seines
+/// Slots: Sonst hinge das Bild davon ab, an welchem Wochentag jemand es aufnimmt.
+const NEXT_MEETING: &str = "seed-evt-retro";
+
+/// Die nächste halbe Stunde, die mindestens zehn Minuten weg ist; spät am Abend 23:00.
+fn next_meeting(now: DateTime<Local>) -> (i64, i64) {
+    const HALF_HOUR: i64 = 1800;
+    let soon = now.timestamp() + 600;
+    let start = (soon + HALF_HOUR - 1) / HALF_HOUR * HALF_HOUR;
+    let start = start.min(local_epoch(now.date_naive(), 23, 0));
+    (start, start + HALF_HOUR)
 }
 
 /// Ein Termin dieser Woche: Wochentag ab Montag (0), Zeitfenster, Quelle, Extras.
@@ -47,8 +68,8 @@ const SLOTS: &[Slot] = &[
         link: Some((
             MeetingPlatform::Jitsi,
             tr(
-                "https://meet.example.org/standup-beispiel",
-                "https://meet.example.org/standup-example",
+                "https://jitsi.example.org/standup-beispiel",
+                "https://jitsi.example.org/standup-example",
             ),
         )),
         rsvp: None,
@@ -78,8 +99,8 @@ const SLOTS: &[Slot] = &[
         link: Some((
             MeetingPlatform::Jitsi,
             tr(
-                "https://meet.example.org/sprint-review-beispiel",
-                "https://meet.example.org/sprint-review-example",
+                "https://jitsi.example.org/sprint-review-beispiel",
+                "https://jitsi.example.org/sprint-review-example",
             ),
         )),
         rsvp: Some(RsvpStatus::Accepted),
@@ -143,7 +164,7 @@ const SLOTS: &[Slot] = &[
         rsvp: None,
     },
     Slot {
-        id: "seed-evt-retro",
+        id: NEXT_MEETING,
         title: tr("Retro", "Retro"),
         weekday: 4,
         start: (15, 0),
@@ -153,8 +174,8 @@ const SLOTS: &[Slot] = &[
         link: Some((
             MeetingPlatform::Teams,
             tr(
-                "https://teams.example.com/l/meetup-join/seed-retro",
-                "https://teams.example.com/l/meetup-join/seed-retro",
+                "https://teams.microsoft.com/l/meetup-join/seed-retro",
+                "https://teams.microsoft.com/l/meetup-join/seed-retro",
             ),
         )),
         rsvp: Some(RsvpStatus::Tentative),
@@ -182,6 +203,14 @@ fn this_monday() -> NaiveDate {
 
 fn event(slot: &Slot, monday: NaiveDate, language: SeedLanguage) -> UnifiedEvent {
     let day = monday + Duration::days(slot.weekday);
+    let (start, end) = if slot.id == NEXT_MEETING {
+        next_meeting(Local::now())
+    } else {
+        (
+            local_epoch(day, slot.start.0, slot.start.1),
+            local_epoch(day, slot.end.0, slot.end.1),
+        )
+    };
     let (account_id, cal) = if slot.source == WORK {
         (CALDAV_WORK, "work")
     } else {
@@ -191,8 +220,8 @@ fn event(slot: &Slot, monday: NaiveDate, language: SeedLanguage) -> UnifiedEvent
         id: slot.id.into(),
         ical_uid: Some(format!("{}@example.com", slot.id)),
         title: slot.title.get(language).into(),
-        start_epoch_secs: local_epoch(day, slot.start.0, slot.start.1),
-        end_epoch_secs: local_epoch(day, slot.end.0, slot.end.1),
+        start_epoch_secs: start,
+        end_epoch_secs: end,
         description: Some(
             tr(
                 "Fiktiver Termin für das Screenshot-Profil.",
@@ -231,8 +260,9 @@ fn paper_collection(monday: NaiveDate, language: SeedLanguage) -> UnifiedEvent {
         title: tr("Papiersammlung", "Paper collection")
             .get(language)
             .into(),
-        start_epoch_secs: local_epoch(day, 0, 0),
-        end_epoch_secs: local_epoch(next, 0, 0),
+        // Ganztägig heisst Mitternacht UTC, wie der Abgleich es aus dem Feed liest.
+        start_epoch_secs: day.and_time(NaiveTime::MIN).and_utc().timestamp(),
+        end_epoch_secs: next.and_time(NaiveTime::MIN).and_utc().timestamp(),
         all_day_date: Some(day.format("%Y-%m-%d").to_string()),
         all_day_end_date: Some(next.format("%Y-%m-%d").to_string()),
         description: Some(
@@ -252,6 +282,7 @@ fn paper_collection(monday: NaiveDate, language: SeedLanguage) -> UnifiedEvent {
 
 pub(crate) fn seed_events(
     store: &mut SqliteHubStore,
+    dav_root: &Path,
     language: SeedLanguage,
 ) -> Result<(), String> {
     let monday = this_monday();
@@ -259,8 +290,79 @@ pub(crate) fn seed_events(
         .iter()
         .map(|slot| event(slot, monday, language))
         .collect();
-    events.push(paper_collection(monday, language));
+    for event in &events {
+        write_caldav_event(dav_root, event, language)?;
+    }
+    let paper = paper_collection(monday, language);
+    write_waste_feed(dav_root, &paper, language)?;
+    events.push(paper);
     store
         .upsert_unified_events(&events)
         .map_err(|e| format!("events: {e}"))
+}
+
+/// `event` als Datei unter dem Pfad seines `remote_href`, wie `lib/fake_dav.py` sie ausliefert.
+fn write_caldav_event(
+    dav_root: &Path,
+    event: &UnifiedEvent,
+    language: SeedLanguage,
+) -> Result<(), String> {
+    let path = event
+        .remote_href
+        .as_deref()
+        .and_then(|href| href.strip_prefix(DAV))
+        .ok_or_else(|| format!("{}: no address on the fake server", event.id))?;
+    let mut ics = render_vevent_ics(
+        event.ical_uid.as_deref().unwrap_or(&event.id),
+        &event.title,
+        event.start_epoch_secs,
+        event.end_epoch_secs,
+        event.description.as_deref(),
+        event.location.as_deref(),
+        event.rsvp_status.map(|_| USER.get(language)),
+        event.rsvp_status,
+        None,
+        None,
+    );
+    if let Some(link) = event.meeting_links.first() {
+        let url = format!("URL:{}\r\nEND:VEVENT", link.url);
+        ics = ics.replace("END:VEVENT", &url);
+    }
+    write_dav_file(&dav_root.join(path.trim_start_matches('/')), &ics)
+}
+
+/// Der ganztägige Termin des ICS-Feeds.
+fn write_waste_feed(
+    dav_root: &Path,
+    event: &UnifiedEvent,
+    language: SeedLanguage,
+) -> Result<(), String> {
+    let day = |date: &Option<String>| date.as_deref().unwrap_or_default().replace('-', "");
+    let ics = [
+        "BEGIN:VCALENDAR".into(),
+        "VERSION:2.0".into(),
+        "PRODID:-//seed//fake//EN".into(),
+        "BEGIN:VEVENT".into(),
+        format!("UID:{}", event.ical_uid.as_deref().unwrap_or(&event.id)),
+        format!("DTSTART;VALUE=DATE:{}", day(&event.all_day_date)),
+        format!("DTEND;VALUE=DATE:{}", day(&event.all_day_end_date)),
+        format!("SUMMARY:{}", event.title),
+        format!(
+            "DESCRIPTION:{}",
+            event.description.as_deref().unwrap_or_default()
+        ),
+        "END:VEVENT".into(),
+        "END:VCALENDAR".into(),
+        String::new(),
+    ]
+    .join("\r\n");
+    let name = format!("{}.ics", WASTE_FEED.get(language));
+    write_dav_file(&dav_root.join("ics").join(name), &ics)
+}
+
+fn write_dav_file(path: &Path, text: &str) -> Result<(), String> {
+    if let Some(dir) = path.parent() {
+        std::fs::create_dir_all(dir).map_err(|e| format!("dav dir: {e}"))?;
+    }
+    std::fs::write(path, text).map_err(|e| format!("write {}: {e}", path.display()))
 }

@@ -277,3 +277,62 @@ fn seed_stores_only_the_fake_password_for_the_sip_endpoint() {
         .expect("secret store");
     assert_eq!(secret.as_deref(), Some("seed-only-not-a-real-secret"));
 }
+
+/// Der Abgleich beim Start löscht, was der Server nicht mehr nennt: Er muss dieselben Termine haben.
+#[test]
+fn the_fake_server_has_the_same_events_as_the_store() {
+    let seeded = seeded();
+    let dav = seeded.profile.root.join("dav");
+    let mut records = Vec::new();
+    for dir in ["caldav/work", "caldav/home", "ics"] {
+        for file in std::fs::read_dir(dav.join(dir)).expect("dav dir") {
+            let ics = std::fs::read_to_string(file.expect("file").path()).expect("ics");
+            records.extend(xbabel_calendar::ics::parse_ics_events(
+                &ics,
+                &xbabel_core::AccountId("a".into()),
+                dir,
+                xbabel_core::CalendarSourceKind::CalDav,
+                false,
+                None,
+                None,
+                Some("mila.muster"),
+                i64::MIN / 2,
+                i64::MAX / 2,
+            ));
+        }
+    }
+    let shown = |events: Vec<xbabel_core::UnifiedEvent>| {
+        let mut shown: Vec<_> = events
+            .into_iter()
+            .map(|e| {
+                (
+                    (e.title, e.start_epoch_secs, e.end_epoch_secs),
+                    (e.location, e.description, e.all_day_date),
+                    (e.rsvp_status, e.meeting_links),
+                )
+            })
+            .collect();
+        shown.sort_by(|a, b| a.0.cmp(&b.0));
+        shown
+    };
+    let stored = store(&seeded)
+        .list_events_in_range(i64::MIN / 2, i64::MAX / 2)
+        .expect("events");
+    assert_eq!(
+        shown(xbabel_calendar::merge_calendar_events(records)),
+        shown(stored)
+    );
+}
+
+#[test]
+fn today_always_has_a_meeting_to_join() {
+    let seeded = seeded();
+    let events = store(&seeded)
+        .list_events_in_range(i64::MIN / 2, i64::MAX / 2)
+        .expect("events");
+    let retro = events.iter().find(|e| e.title == "Retro").expect("retro");
+    let start = chrono::DateTime::from_timestamp(retro.start_epoch_secs, 0).expect("time");
+    let start = start.with_timezone(&chrono::Local);
+    assert_eq!(start.date_naive(), chrono::Local::now().date_naive());
+    assert_eq!(retro.meeting_links.len(), 1);
+}

@@ -48,7 +48,7 @@ PICTURES=(
   "chat-open|chats|chat-open"
   "call-cockpit|today|call-cockpit"
   "palette|today|palette"
-  "people|personen|"
+  "people|personen|personen"
   "drafts|drafts|drafts-preview"
 )
 mkdir -p "${OUT_DIR}"

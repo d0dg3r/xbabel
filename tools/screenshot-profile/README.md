@@ -25,8 +25,8 @@ accounts, real secrets, or the network. All data is made up (example.com / examp
 ./reseed.sh en                    # same, with English content
 ./run.sh de                       # start the app in German (seeds German first if profile/ is empty)
 ./run.sh en                       # English UI (seeds English first if profile/ is empty)
-XBABEL_LAUNCH=personen ./run.sh en   # open straight in a Hub section (calendar, chats, groups,
-                                     # channels, personen, calls, drafts, settings)
+XBABEL_LAUNCH=chats ./run.sh en      # write the launch section into the config; a fresh start
+                                     # opens Today all the same, so use XBABEL_SCREEN
 XBABEL_SCREEN=calendar-month ./run.sh de   # open straight in a named screen state (list below)
 ./stop.sh                         # kill the jail (app, headless Chromium, dbus, keyring, fake_dav)
 ../../scripts/dev/readme-screenshots.sh   # make the README pictures (below)
@@ -61,6 +61,7 @@ variable is a normal start. An unknown name is ignored and logged once on stderr
 | `calendar-month` | Calendar, Month view |
 | `calendar-agenda` | Calendar, Agenda view |
 | `new-chat` | Chats with the new-chat card open |
+| `personen` | The Personen list |
 | `personen-form` | Personen with `UserPlus` open (the form while an address book is on) |
 | `personen-hint` | Personen with `UserPlus` open (the hint needs both address books off, see below) |
 | `drafts-preview` | Drafts with the first draft selected in the preview |
@@ -175,7 +176,8 @@ Same kinds and counts, English names:
 - **CalendarSources**: Work, Personal, Waste collection.
 - **UnifiedEvents**: Team stand-up, Client meeting Sample Ltd, Sprint review, 1:1 with Anna,
   Dentist, Q1 planning, Choir rehearsal, Lunch with Ben, Retro, Brunch at Eva's and the
-  all-day Paper collection.
+  all-day Paper collection. Retro is always today, at the next half hour, so that **Today** has a
+  meeting to join.
 - **Conversations**: Directs with Anna, Ben, Clara, Eva and Felix; groups «Project Northern
   Lights» and «Family»; the nameless group; meeting chat «Sprint review».
 - **Channels**: General, Development, Announcements.
@@ -183,6 +185,9 @@ Same kinds and counts, English names:
 - **NewsFeed**: «Example News» with 3 items. The seeder also writes them to
   `profile/dav/news/rss.xml`, which `fake_dav.py` serves, so a feed refresh keeps the seed
   language.
+- The same **UnifiedEvent**s lie as iCalendar files under `profile/dav/caldav/` and
+  `profile/dav/ics/`. The **Hub** syncs at start and takes over what the server says, so an
+  empty server would remove the seeded events.
 - **DraftProposals**: replies to Anna and Eva and the CalendarCreate «Kick-off Northern Lights
   phase 2».
 
@@ -237,7 +242,7 @@ What it does:
 | `chat-open.png` | `chats` | `chat-open` |
 | `call-cockpit.png` | `today` | `call-cockpit` |
 | `palette.png` | `today` | `palette` |
-| `people.png` | `personen` | |
+| `people.png` | `personen` | `personen` |
 | `drafts.png` | `drafts` | `drafts-preview` |
 
 Two runs on the same commit give pictures that differ only where the date or clock shows: the

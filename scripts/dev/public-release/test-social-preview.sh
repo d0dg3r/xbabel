@@ -71,7 +71,8 @@ fi
 grep -F -q 'native Linux desktop hub' <<<"$built_ocr" || fail "preview command did not write the new pitch card"
 
 # --- 8) Die Karte zeigt weiter das Lockup ---
-magick "$card" -crop 540x200+20+160 +repage -resize 200% "$ocr_tmp/lockup.png"
+# Nur der Schriftzug: Die Balken links daneben liest die OCR als Buchstaben.
+magick "$card" -crop 280x100+240+215 +repage -resize 200% "$ocr_tmp/lockup.png"
 lockup_ocr="$(tesseract "$ocr_tmp/lockup.png" stdout --psm 6 2>/dev/null || true)"
 grep -F -qi 'babel' <<<"$lockup_ocr" || fail "social preview no longer shows the lockup"
 

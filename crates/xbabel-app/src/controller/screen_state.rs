@@ -9,6 +9,7 @@ pub enum ScreenState {
     CalendarMonth,
     CalendarAgenda,
     NewChat,
+    Personen,
     PersonenForm,
     PersonenHint,
     DraftsPreview,
@@ -19,11 +20,12 @@ pub enum ScreenState {
 }
 
 /// Every screen state with its `XBABEL_SCREEN` name.
-const SCREEN_STATE_NAMES: [(ScreenState, &str); 17] = [
+const SCREEN_STATE_NAMES: [(ScreenState, &str); 18] = [
     (ScreenState::CalendarDay, "calendar-day"),
     (ScreenState::CalendarMonth, "calendar-month"),
     (ScreenState::CalendarAgenda, "calendar-agenda"),
     (ScreenState::NewChat, "new-chat"),
+    (ScreenState::Personen, "personen"),
     (ScreenState::PersonenForm, "personen-form"),
     (ScreenState::PersonenHint, "personen-hint"),
     (ScreenState::DraftsPreview, "drafts-preview"),
@@ -122,6 +124,7 @@ impl HubController {
                 self.show_section(HubSection::Chats);
                 self.begin_neuer_chat();
             }
+            ScreenState::Personen => self.show_section(HubSection::Personen),
             // Form or hint is the Hub's own choice: the hint shows while no address book is on.
             ScreenState::PersonenForm | ScreenState::PersonenHint => self.open_personen_new_entry(),
             ScreenState::DraftsPreview => self.open_first_draft(),
@@ -186,6 +189,7 @@ pub(super) mod tests {
             "calendar-month",
             "calendar-agenda",
             "new-chat",
+            "personen",
             "personen-form",
             "personen-hint",
             "drafts-preview",
@@ -205,6 +209,16 @@ pub(super) mod tests {
             assert_eq!(state.name(), name);
         }
         assert!("no-such-screen".parse::<ScreenState>().is_err());
+    }
+
+    #[test]
+    fn screen_state_personen_opens_the_list_without_the_form() {
+        let mut hub = fresh_hub();
+        hub.apply_named_screen_state(Some("personen"));
+        assert_eq!(
+            (hub.section(), hub.personen_new_entry_open()),
+            (HubSection::Personen, false)
+        );
     }
 
     #[test]

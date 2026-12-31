@@ -1,6 +1,6 @@
 # Feature Spec: README Screenshots
 
-**Status:** ready-for-agent (tickets 01–08 built; the agent takes the pictures again after the Today loop and does the Manual checks in 03, 07 and 08)
+**Status:** done
 
 Goes with [ADR-0037](../../adr/0037-public-release-with-rewritten-history.md) (the public release). Builds on the screen states of [obsidian-craft-pass-2](../obsidian-craft-pass-2/spec.md) (ticket 24).
 

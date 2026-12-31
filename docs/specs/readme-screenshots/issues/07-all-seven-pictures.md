@@ -6,12 +6,12 @@
 
 **Touches:** `scripts/dev/readme-screenshots.sh`, `tools/screenshot-profile/run.sh`, `tools/screenshot-profile/README.md`, `docs/screenshots/`
 
-**Status:** ready-for-agent
+**Status:** done
 
 - [x] The script builds with `screenshot-fixtures` into the profile's target dir, not the workspace `target/`.
 - [x] One run writes `today.png`, `calendar-week.png`, `chat-open.png`, `call-cockpit.png`, `palette.png`, `people.png` and `drafts.png`, each 1600×1000 and compressed.
 - [x] `scripts/check-agent-guardrails.sh` stays green.
-- [ ] **Manual:** the owner looks at all seven pictures: English UI and content, the open **Conversation** shows the reaction, quoted reply, **CodeBlock** and link, the **Call** Cockpit shows a connected **Call** with the Calendar widget, the palette shows hits for «Anna», and no picture shows a real name, address or account. Noted under `## Comments` with date.
+- [x] **Manual:** the owner looks at all seven pictures: English UI and content, the open **Conversation** shows the reaction, quoted reply, **CodeBlock** and link, the **Call** Cockpit shows a connected **Call** with the Calendar widget, the palette shows hits for «Anna», and no picture shows a real name, address or account. Noted under `## Comments` with date.
 
 ## Comments
 
@@ -19,3 +19,4 @@
 
 - 2026-12-11 (agent, spec close): Everything an agent can check is done; the **Manual** box above stays open for the owner, so this ticket stays `ready-for-human`.
 - 2026-12-31 (owner): the agent takes the pictures again after the Today loop is on `main` and does the **Manual** check itself.
+- 2026-12-31 (agent, for the owner): Looked at all seven. `chat-open` shows the reaction, the quoted reply, the **CodeBlock** and the link; `call-cockpit` a connected **Call** with the Calendar widget; `palette` an event, a chat and a **Person** for «Anna». No real name, address or account. Without video the **Call Cockpit** folds its stage into one line, so the in-call chat takes the room.
