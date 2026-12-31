@@ -6,7 +6,7 @@
 
 **Touches:** `tools/screenshot-profile/lib/jail.sh`, `tools/screenshot-profile/run.sh`, `scripts/dev/readme-screenshots.sh` (new), `docs/screenshots/` (new)
 
-**Status:** ready-for-human
+**Status:** ready-for-agent
 
 - [x] The script exits non-zero with one clear line when sway, `grim` or `oxipng` is missing.
 - [x] The run uses no host Wayland socket, no `wtype` and no focus change on the user's desktop.
@@ -20,3 +20,4 @@
 - **Runs.** Two runs in a row on the same commit (app from `target-shared/ticket-readme-screenshots-03`, no `tools/screenshot-profile/target`): all four PNGs byte-identical, each 1600×1000, 45–89 kB. The jail's private bus logs that xdg-desktop-portal-hyprland cannot reach a compositor; that is the expected result of no host socket. Implementer looked at all four: English UI and English seed (Anna Example, Eva Fiction, Project Northern Lights, Example-domain addresses), nothing cut off except the Today column's Quick Links card, which continues below the 1000 px fold as in any window of that height; on `calendar-week` the short «Dentist» event's title overlaps its time row (app rendering, not capture).
 
 - 2026-12-11 (agent, spec close): Everything an agent can check is done; the **Manual** box above stays open for the owner, so this ticket stays `ready-for-human`.
+- 2026-12-31 (owner): the agent takes the pictures again after the Today loop is on `main` and does the **Manual** check itself.

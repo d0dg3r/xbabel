@@ -6,10 +6,13 @@
 
 **Touches:** `crates/xbabel-app/src/surface/calendar_month.rs`, `crates/xbabel-app/src/surface/tests/`, `crates/xbabel-app/src/ui_calendar/grids.rs` (only if the behaviour changes)
 
-**Status:** needs-triage
+**Status:** ready-for-agent
 
-- [ ] The owner decides: hide the whole bar (current behaviour), or show it in pieces on the days with room. Noted under `## Comments` with date.
+- [x] The owner decides: hide the whole bar (current behaviour), or show it in pieces on the days with room. Noted under `## Comments` with date.
+- [ ] Surface test: a multi-day bar shows on the days with room and counts in «+N more» only on the full day.
+- [ ] Surface test: a bar with room on every day stays one piece.
 
 ## Comments
 
 - 2026-12-11 (agent): Raised at the close of tickets 01–07. Current behaviour kept until the owner decides.
+- 2026-12-31 (owner): show the bar in pieces on the days with room.

@@ -1,6 +1,6 @@
 # Feature Spec: Calendar Grid
 
-**Status:** ready-for-human (tickets 01–07 done; only the owner's manual check in 08 remains; 09 and 10 are needs-triage follow-ups)
+**Status:** ready-for-human (tickets 01–07 done; only the owner's manual check in 08 remains; 09 and 10 were decided on 2026-12-31 and are ready-for-agent)
 
 Takes over the calendar grid geometry that [obsidian-craft-pass-2](../obsidian-craft-pass-2/spec.md) left out of scope. Keeps the column floor of [hub-shell-layout](../hub-shell-layout/spec.md) ([ADR-0020](../../adr/0020-hub-shell-layout-geometry.md)). [readme-screenshots](../readme-screenshots/spec.md) waits for it, because its week picture shows this grid.
 
