@@ -335,13 +335,7 @@ fn companion_beside_the_stream_paints_the_interrupt_and_remaining_reply_rows() {
 #[test]
 fn a_companion_reply_row_click_opens_that_stream() {
     let companion = include_str!("../../ui_calendar/today.rs");
-    let unread = companion
-        .split("fn render_today_unread")
-        .nth(1)
-        .expect("reply-needed rows")
-        .split("fn render_today_companion")
-        .next()
-        .expect("reply-needed row painter");
+    let unread = include_str!("../../ui_calendar/today_reply_rows.rs");
     assert!(
         unread.contains("open_today_unread"),
         "a companion reply row opens that stream through the Today open path"

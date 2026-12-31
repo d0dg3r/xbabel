@@ -32,7 +32,6 @@ impl XbabelHubView {
         let today_surface = surface::today_obsidian_surface();
         let unread_surface = surface::today_unread_surface();
         let panel_bg = surface_rgba(unread_surface.panel_bg);
-        let panel_border = surface_rgba(unread_surface.panel_border);
         let row_bg = surface_rgba(unread_surface.row_bg);
         let row_hover_bg = surface_rgba(unread_surface.row_hover_bg);
         let row_border = surface_rgba(unread_surface.row_border);
@@ -68,119 +67,92 @@ impl XbabelHubView {
             (muted_pill_bg, muted_pill_border, muted_pill_text)
         };
 
-        let header = h_flex()
-            .id("today-news-header")
+        let buttons = h_flex()
             .items_center()
-            .justify_between()
-            .gap_2()
+            .gap(px(6.))
             .child(
-                h_flex()
+                div()
+                    .px(px(7.))
+                    .py(px(1.))
+                    .rounded_full()
+                    .bg(badge_bg)
+                    .border_1()
+                    .border_color(badge_border)
+                    .font_family(today_surface.time_font_family)
+                    .text_size(meta_size)
+                    .font_weight(FontWeight::SEMIBOLD)
+                    .text_color(badge_text)
+                    .child(section.unread_count.to_string()),
+            )
+            .child(
+                div()
+                    .spoken("today-news-refresh", Role::Button, refresh_tooltip)
+                    .size(px(24.))
+                    .rounded(px(6.))
+                    .flex()
                     .items_center()
-                    .gap_2()
+                    .justify_center()
+                    .bg(if refresh_pending { accent_tint } else { row_bg })
+                    .border_1()
+                    .border_color(if refresh_pending {
+                        accent_border
+                    } else {
+                        row_border
+                    })
+                    .cursor_pointer()
+                    .hover(move |s| s.bg(row_hover_bg))
+                    .tooltip(move |window, cx| {
+                        gpui_kit::component::tooltip::Tooltip::new(refresh_tooltip)
+                            .build(window, cx)
+                    })
+                    .on_click(cx.listener(|this, _, _, cx| {
+                        this.hub.request_news_feed_refresh();
+                        cx.notify();
+                    }))
                     .child(
                         svg()
-                            .path(surface::LucideIcon::FileText.asset_path())
-                            .size(px(14.))
-                            .text_color(if has_unread { accent } else { text_secondary }),
-                    )
-                    .child(
-                        div()
-                            .font_family("Inter")
-                            .font_weight(FontWeight::SEMIBOLD)
-                            .text_size(body_size)
-                            .text_color(text_primary)
-                            .child(self.hub.today_news_heading()),
-                    )
-                    .child(
-                        div()
-                            .px(px(7.))
-                            .py(px(1.))
-                            .rounded_full()
-                            .bg(badge_bg)
-                            .border_1()
-                            .border_color(badge_border)
-                            .font_family(today_surface.time_font_family)
-                            .text_size(meta_size)
-                            .font_weight(FontWeight::SEMIBOLD)
-                            .text_color(badge_text)
-                            .child(section.unread_count.to_string()),
+                            .path(surface::LucideIcon::RotateCcw.asset_path())
+                            .size(px(12.))
+                            .text_color(if refresh_pending {
+                                accent
+                            } else {
+                                text_secondary
+                            }),
                     ),
             )
             .child(
-                h_flex()
+                div()
+                    .spoken("today-news-add-toggle", Role::Button, add_tooltip)
+                    .size(px(24.))
+                    .rounded(px(6.))
+                    .flex()
                     .items_center()
-                    .gap(px(6.))
+                    .justify_center()
+                    .bg(if form_open { accent_tint } else { row_bg })
+                    .border_1()
+                    .border_color(if form_open { accent_border } else { row_border })
+                    .cursor_pointer()
+                    .hover(move |s| s.bg(row_hover_bg))
+                    .tooltip(move |window, cx| {
+                        gpui_kit::component::tooltip::Tooltip::new(add_tooltip).build(window, cx)
+                    })
+                    .on_click(cx.listener(|this, _, window, cx| {
+                        if let Some(form) = this.today_news_form.as_mut() {
+                            form.open = !form.open;
+                            if !form.open {
+                                form.error = None;
+                            }
+                        } else {
+                            this.today_news_form =
+                                Some(TodayNewsFormState::new(&this.hub, window, cx));
+                        }
+                        cx.notify();
+                    }))
                     .child(
-                        div()
-                            .spoken("today-news-refresh", Role::Button, refresh_tooltip)
-                            .size(px(24.))
-                            .rounded(px(6.))
-                            .flex()
-                            .items_center()
-                            .justify_center()
-                            .bg(if refresh_pending { accent_tint } else { row_bg })
-                            .border_1()
-                            .border_color(if refresh_pending {
-                                accent_border
-                            } else {
-                                row_border
-                            })
-                            .cursor_pointer()
-                            .hover(move |s| s.bg(row_hover_bg))
-                            .tooltip(move |window, cx| {
-                                gpui_kit::component::tooltip::Tooltip::new(refresh_tooltip)
-                                    .build(window, cx)
-                            })
-                            .on_click(cx.listener(|this, _, _, cx| {
-                                this.hub.request_news_feed_refresh();
-                                cx.notify();
-                            }))
-                            .child(
-                                svg()
-                                    .path(surface::LucideIcon::RotateCcw.asset_path())
-                                    .size(px(12.))
-                                    .text_color(if refresh_pending {
-                                        accent
-                                    } else {
-                                        text_secondary
-                                    }),
-                            ),
-                    )
-                    .child(
-                        div()
-                            .spoken("today-news-add-toggle", Role::Button, add_tooltip)
-                            .size(px(24.))
-                            .rounded(px(6.))
-                            .flex()
-                            .items_center()
-                            .justify_center()
-                            .bg(if form_open { accent_tint } else { row_bg })
-                            .border_1()
-                            .border_color(if form_open { accent_border } else { row_border })
-                            .cursor_pointer()
-                            .hover(move |s| s.bg(row_hover_bg))
-                            .tooltip(move |window, cx| {
-                                gpui_kit::component::tooltip::Tooltip::new(add_tooltip)
-                                    .build(window, cx)
-                            })
-                            .on_click(cx.listener(|this, _, window, cx| {
-                                if let Some(form) = this.today_news_form.as_mut() {
-                                    form.open = !form.open;
-                                    if !form.open {
-                                        form.error = None;
-                                    }
-                                } else {
-                                    this.today_news_form =
-                                        Some(TodayNewsFormState::new(&this.hub, window, cx));
-                                }
-                                cx.notify();
-                            }))
-                            .child(
-                                svg()
-                                    .path(surface::LucideIcon::Plus.asset_path())
-                                    .size(px(13.))
-                                    .text_color(if form_open { accent } else { text_secondary }),
-                            ),
+                        svg()
+                            .path(surface::LucideIcon::Plus.asset_path())
+                            .size(px(13.))
+                            .text_color(if form_open { accent } else { text_secondary }),
                     ),
             );
 
@@ -440,23 +412,11 @@ impl XbabelHubView {
             } else {
                 self.hub.today_news_empty_no_feeds()
             };
-            v_flex()
-                .id("today-news-empty")
-                .items_center()
-                .justify_center()
-                .gap_2()
-                .py_6()
-                .child(
-                    div()
-                        .font_family("Inter")
-                        .text_size(meta_size)
-                        .text_color(text_secondary)
-                        .child(empty_text),
-                )
+            self.today_empty_line("today-news-empty", empty_text)
                 .into_any_element()
         } else {
             v_flex()
-                .gap_2()
+                .gap(px(2.))
                 .children(section.rows.into_iter().enumerate().map(|(idx, row)| {
                     let open_feed_id = row.feed_id.clone();
                     let open_item_id = row.item_id.clone();
@@ -486,11 +446,9 @@ impl XbabelHubView {
                         )
                         .items_start()
                         .gap(px(8.))
-                        .p(px(10.))
-                        .rounded(px(7.))
-                        .bg(row_bg)
-                        .border_1()
-                        .border_color(row_border)
+                        .px(px(10.))
+                        .py(px(8.))
+                        .rounded(px(8.))
                         .cursor_pointer()
                         .hover(move |s| s.bg(row_hover_bg))
                         .on_click(cx.listener(move |this, _, _, cx| {
@@ -626,13 +584,12 @@ impl XbabelHubView {
         v_flex()
             .id("today-news")
             .w_full()
-            .p_4()
-            .rounded(px(9.))
-            .bg(panel_bg)
-            .border_1()
-            .border_color(panel_border)
-            .gap_3()
-            .child(header)
+            .gap(px(8.))
+            .child(self.today_kicker(
+                "today-news-header",
+                self.hub.today_news_heading(),
+                Some(buttons.into_any_element()),
+            ))
             .children(inline_form)
             .children(category_bar)
             .child(controls_row)

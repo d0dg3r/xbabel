@@ -847,7 +847,7 @@ fn empty_reply_needed_list_says_nothing_needs_a_reply() {
 #[test]
 fn today_view_paints_the_reply_needed_list() {
     let today_view = include_str!("../../ui_calendar/today_slot.rs");
-    let unread = include_str!("../../ui_calendar/today.rs");
+    let unread = include_str!("../../ui_calendar/today_reply_rows.rs");
     assert!(
         today_view.contains("fn render_today"),
         "shell test names the Today view"
@@ -860,7 +860,7 @@ fn today_view_paints_the_reply_needed_list() {
 #[test]
 fn today_view_paints_the_reply_needed_kind_mark_and_context() {
     let today_view = include_str!("../../ui_calendar/today_slot.rs");
-    let unread = include_str!("../../ui_calendar/today.rs");
+    let unread = include_str!("../../ui_calendar/today_reply_rows.rs");
     assert!(
         today_view.contains("fn render_today"),
         "shell test names the Today view"
@@ -881,11 +881,42 @@ fn today_view_paints_the_reply_needed_kind_mark_and_context() {
 
 #[test]
 fn today_view_paints_the_reply_needed_account() {
-    let unread = include_str!("../../ui_calendar/today.rs");
+    let unread = include_str!("../../ui_calendar/today_reply_rows.rs");
     assert!(
-        unread.contains("row.account_badge"),
+        unread.contains("row.account_line()"),
         "Today view paints the row Account"
     );
+}
+
+#[test]
+fn a_reply_needed_row_names_account_and_direct_email_in_one_line() {
+    let store = SqliteHubStore::open_in_memory().expect("store");
+    let mut hub = HubController::boot(HubConfig::default(), Box::new(store)).expect("boot");
+    for (id, email) in [("ada", Some("ada@example.com")), ("ben", None)] {
+        hub.cached_conversations.push(ConversationSummary {
+            id: id.into(),
+            account_id: AccountId("work".into()),
+            context: ContextKind::Work,
+            kind: ConversationKind::Direct,
+            title: id.into(),
+            unread_count: 1,
+            latest_line: "ping".into(),
+            latest_from_self: false,
+            presence: None,
+            direct_participant_email: email.map(Into::into),
+            direct_participant_id: None,
+        });
+    }
+    let rows = hub.today_unread_column().rows;
+    let line = |id: &str| {
+        let row = rows.iter().find(|row| row.conversation_id == id);
+        let row = row.expect("reply-needed row");
+        (row.account_line(), row.account_badge.clone())
+    };
+    let (ada, account) = line("ada");
+    assert_eq!(ada, format!("{account} · ada@example.com"));
+    let (ben, account) = line("ben");
+    assert_eq!(ben, account);
 }
 
 #[test]

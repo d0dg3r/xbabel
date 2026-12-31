@@ -288,8 +288,8 @@ fn every_consumer_avatar_surface_hands_the_hub_image_to_the_shared_avatar_compon
             "chip.image.as_deref()",
         ),
         (
-            "ui_calendar/today.rs",
-            include_str!("../../ui_calendar/today.rs"),
+            "ui_calendar/today_reply_rows.rs",
+            include_str!("../../ui_calendar/today_reply_rows.rs"),
             "self.hub.today_unread_column()",
             "row.image.as_deref()",
         ),

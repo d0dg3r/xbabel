@@ -1,4 +1,5 @@
 use super::*;
+use xbabel_core::ContextKind;
 
 #[test]
 fn today_page_header_is_inter_semibold() {
@@ -198,4 +199,13 @@ fn today_unread_surface_separates_panel_elevated_hover_and_avatar_tokens() {
     assert_eq!(unread.avatar_border, ObsidianBorder::Default.color());
     assert_eq!(unread.count_pill_text, SurfaceColor::Opaque(0xD4_A8_4B));
     assert_eq!(unread.muted_pill_text, SurfaceColor::Opaque(0x63_6B_78));
+}
+
+#[test]
+fn today_context_marks_tell_work_from_personal_and_stay_off_the_brand_gold() {
+    let work = today_context_mark(ContextKind::Work);
+    let personal = today_context_mark(ContextKind::Personal);
+    assert_eq!(work.text, SurfaceColor::Opaque(0x78_B7_E6));
+    assert_eq!(personal.text, SurfaceColor::Opaque(0xD9_8A_A8));
+    assert_ne!(work.bg, personal.bg);
 }

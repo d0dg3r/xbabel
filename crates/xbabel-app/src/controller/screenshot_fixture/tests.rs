@@ -60,6 +60,16 @@ fn chat_open_shows_annas_direct_conversation_with_the_inspector_in_chats() {
 }
 
 #[test]
+fn today_stream_shows_annas_conversation_beside_the_companion() {
+    let mut hub = hub_with(org_config());
+    hub.attach_dev_fixtures(Some("today-stream"), NOW);
+    hub.apply_named_screen_state(Some("today-stream"));
+    assert_eq!(hub.section(), HubSection::Today);
+    assert!(hub.today_companion_visible());
+    assert!(!hub.context_inspector_open());
+}
+
+#[test]
 fn chat_open_stream_holds_a_reaction_a_quoted_reply_a_code_block_and_a_link() {
     let mut hub = hub_with(org_config());
     chat_open(&mut hub);

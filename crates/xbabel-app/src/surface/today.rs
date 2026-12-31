@@ -1,4 +1,5 @@
 use super::*;
+use xbabel_core::ContextKind;
 
 /// The single page header on Today.
 pub fn today_page_header() -> TypePaint {
@@ -8,11 +9,6 @@ pub fn today_page_header() -> TypePaint {
         size_px: 20,
         color: ObsidianText::Primary.color(),
     }
-}
-
-/// Readable width cap of the **Today** content column (fill-available, then capped).
-pub fn today_content_measure_px() -> u16 {
-    1080
 }
 
 /// One card surface, a step above the rail navy. Not a second brand color.
@@ -85,6 +81,18 @@ pub fn today_unread_surface() -> TodayUnreadSurface {
         muted_pill_bg: ObsidianElevation::Elevated.color(),
         muted_pill_border: ObsidianBorder::Subtle.color(),
         muted_pill_text: ObsidianText::Muted.color(),
+    }
+}
+
+/// The coloured **Context** mark at the right edge of a reply-needed row.
+pub fn today_context_mark(context: ContextKind) -> TodayContextMark {
+    let (bg, text) = match context {
+        ContextKind::Work => (0x78_B7_E6_1F, 0x78_B7_E6),
+        ContextKind::Personal => (0xD9_8A_A8_1F, 0xD9_8A_A8),
+    };
+    TodayContextMark {
+        bg: SurfaceColor::Wash(bg),
+        text: SurfaceColor::Opaque(text),
     }
 }
 

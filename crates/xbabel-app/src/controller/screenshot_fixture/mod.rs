@@ -20,6 +20,8 @@ use chat::{ANNA_CONVERSATION_ID, FixtureChat};
 pub enum FixtureScreen {
     /// Chats with the fixture Direct **Conversation** open.
     ChatOpen,
+    /// The same **Conversation** opened from **Today**, beside the companion.
+    TodayStream,
     /// The same **Conversation**, with many cards and **CodeBlock**s, for the frame probe.
     ChatCards,
     /// A connected 1:1 **Call** with the fixture **Call** **Provider**.
@@ -33,7 +35,11 @@ pub enum FixtureScreen {
 }
 
 /// Screen states only a build with the dev fixtures knows, with their `XBABEL_SCREEN` names.
-pub(super) const FIXTURE_SCREEN_STATE_NAMES: [(ScreenState, &str); 6] = [
+pub(super) const FIXTURE_SCREEN_STATE_NAMES: [(ScreenState, &str); 7] = [
+    (
+        ScreenState::Fixture(FixtureScreen::TodayStream),
+        "today-stream",
+    ),
     (ScreenState::Fixture(FixtureScreen::ChatOpen), "chat-open"),
     (ScreenState::Fixture(FixtureScreen::ChatCards), "chat-cards"),
     (
@@ -63,6 +69,7 @@ impl HubController {
             .and_then(|state| match state {
                 ScreenState::Fixture(
                     screen @ (FixtureScreen::ChatOpen
+                    | FixtureScreen::TodayStream
                     | FixtureScreen::ChatCards
                     | FixtureScreen::CallCockpit
                     | FixtureScreen::CallLoad),
@@ -111,6 +118,12 @@ impl HubController {
     pub(super) fn open_fixture_screen(&mut self, screen: FixtureScreen) {
         match screen {
             FixtureScreen::ChatOpen | FixtureScreen::ChatCards => self.open_fixture_chat(),
+            FixtureScreen::TodayStream => {
+                self.open_fixture_chat();
+                self.show_section(HubSection::Today);
+                self.stream.set_from_today(true);
+                self.context_inspector_open = false;
+            }
             FixtureScreen::CallCockpit => self.open_fixture_call(false),
             FixtureScreen::CallLoad => self.open_fixture_call(true),
             FixtureScreen::CalendarWeek => {

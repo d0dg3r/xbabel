@@ -543,6 +543,13 @@ pub struct ActionPaint {
     pub text: SurfaceColor,
 }
 
+/// Paint of the **Context** mark on a reply-needed row.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct TodayContextMark {
+    pub bg: SurfaceColor,
+    pub text: SurfaceColor,
+}
+
 /// Interrupt band, then agenda film, then reply-needed rows.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum TodayRegion {
