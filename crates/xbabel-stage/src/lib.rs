@@ -3,6 +3,7 @@
 pub mod cdp;
 pub mod chromium;
 pub mod reminders;
+mod saved_tabs;
 
 use xbabel_core::{AccountId, ContextKind, MeetingLink, MeetingPlatform, ProviderError};
 

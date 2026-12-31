@@ -302,3 +302,37 @@ fn teams_session_enables_third_party_cookies_for_msal_silent_renewal() {
     assert_eq!(saved["custom"], 1);
     let _ = std::fs::remove_dir_all(&profiles);
 }
+
+#[test]
+fn teams_session_start_forgets_saved_tabs_and_keeps_cookies() {
+    let profiles = std::env::temp_dir().join(format!("xbabel-saved-tabs-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&profiles);
+    std::fs::create_dir_all(&profiles).expect("profiles");
+    let spawn = RecordingProcessSpawner::with_binary("chromium-test");
+    let mut manager = TeamsSessionManager::with_runtime(
+        profiles.clone(),
+        Arc::new(Mutex::new(ChromiumProfileLock::default())),
+        Box::new(spawn),
+        Duration::from_millis(0),
+    );
+    let account = AccountId("teams:org:5".into());
+    let spec = TeamsSessionSpec {
+        account_id: account.clone(),
+        context: ContextKind::Work,
+        kind: TeamsAccountKind::Org,
+        partition_name: stage_partition_name(&account, ContextKind::Work),
+    };
+    let profile = manager.profile_dir(&spec);
+    let sessions = profile.join("Default/Sessions");
+    std::fs::create_dir_all(&sessions).expect("sessions");
+    std::fs::create_dir_all(profile.join("Default/Local Storage")).expect("local storage");
+    std::fs::write(sessions.join("Session_1"), "tabs").expect("session file");
+    std::fs::write(profile.join("Default/Cookies"), "cookies").expect("cookies");
+
+    let _ = start_and_take(&mut manager, &spec);
+
+    assert!(!sessions.exists());
+    assert!(profile.join("Default/Local Storage").exists());
+    assert!(profile.join("Default/Cookies").exists());
+    let _ = std::fs::remove_dir_all(&profiles);
+}

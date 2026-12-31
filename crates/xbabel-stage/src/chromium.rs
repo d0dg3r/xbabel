@@ -174,6 +174,7 @@ impl ChromiumStageController {
                 profile_dir.display()
             ))
         })?;
+        let _ = crate::saved_tabs::forget(&profile_dir);
 
         let devtools = cdp_pipe::reserve();
         let command =
