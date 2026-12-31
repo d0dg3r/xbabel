@@ -6,7 +6,7 @@
 
 **Touches:** `README.md`, `CONTRIBUTING.md` (new)
 
-**Status:** ready-for-human
+**Status:** ready-for-agent
 
 - [x] The README shows `docs/screenshots/today.png` at the top and the other six pictures in a gallery, each with alt text.
 - [x] The status block names what works, what is experimental (the Teams engine) and what is planned, and links to `docs/FEATURES.md`; it no longer claims anything FEATURES marks open, and no longer calls a shipped feature missing.
@@ -20,3 +20,4 @@
 
 - 2026-12-11 (agent): README rewritten in English: **Today** hero, six-picture gallery with alt text, «Works / Experimental / Planned» block checked against `docs/FEATURES.md` (Teams engine experimental; calendar grid, call frame budget and the other open FEATURES rows under Planned; person-centric mail and the MCP server moved from «missing» to Works), disclaimer, install (Arch package from GitHub Releases with `SHA256SUMS`, build from source with the PKGBUILD libraries, Linux only), German-docs note and the `scripts/dev/readme-screenshots.sh` line. Crate table and dev commands moved to the new `CONTRIBUTING.md` (all 20 Cargo members, incl. `tools/screenshot-profile/seeder`, the three Teams engine crates and the auto-member `deep_filter`). Every relative link in both files resolves (50 checked). Waiting for the owner's read on GitHub (Manual).
 - 2026-12-11 (agent, spec close): calendar-grid 01–07 shipped, so the README status block moved the calendar grid from Planned to Works (under **Calendar**: day/week time grid, all-day row, month grid), matching `docs/FEATURES.md`. The quality workflow badge joined the badge row (`docs/setup/release.md` step 1). Relative links in README and `CONTRIBUTING.md` rechecked. The **Manual** box stays open for the owner's read on GitHub; ticket stays `ready-for-human`.
+- 2026-12-31 (owner): the agent takes the pictures again after the Today loop is on `main` and does the **Manual** check itself.
