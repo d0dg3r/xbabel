@@ -658,16 +658,35 @@ impl HubController {
 
     /// Esc on Today. A closed palette clears the selection; an open one does not.
     /// A stream opened from **Today** returns to **Today**.
-    pub fn on_today_escape(&mut self, palette_open: bool) {
+    /// A stream opened on a browse list returns to that list first.
+    /// Returns whether the **Hub** handled Esc, so the shell can leave the key for a child.
+    pub fn on_today_escape(&mut self, palette_open: bool) -> bool {
         if palette_open {
-            return;
+            return false;
+        }
+        if self.neuer_chat_card_open() {
+            return false;
         }
         if self.today_companion_visible() {
             self.close_thread();
             self.stream.set_from_today(false);
             self.stream.set_icon(HubSection::Today);
+            self.clear_today_selection();
+            return true;
         }
-        self.clear_today_selection();
+        if matches!(
+            self.section,
+            HubSection::Chats | HubSection::Groups | HubSection::Channels
+        ) && self.open_thread.is_some()
+        {
+            self.close_thread();
+            return true;
+        }
+        if self.section == HubSection::Today {
+            self.clear_today_selection();
+            return true;
+        }
+        false
     }
 
     /// Join on the selected UnifiedEvent.

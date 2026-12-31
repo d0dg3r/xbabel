@@ -439,6 +439,12 @@ impl HubController {
     pub(in super::super) fn remember_open_row(&mut self) {
         self.remember_open_row_slot();
         self.publish_active_icon_open();
+        if matches!(
+            self.section,
+            HubSection::Chats | HubSection::Groups | HubSection::Channels
+        ) {
+            self.stream.set_from_today(false);
+        }
     }
 
     pub fn close_thread(&mut self) {

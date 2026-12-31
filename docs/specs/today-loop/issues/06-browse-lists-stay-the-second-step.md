@@ -6,7 +6,7 @@
 
 **Touches:** `crates/xbabel-app/src/controller/today.rs`, `crates/xbabel-app/src/controller/chats/open_conversation.rs`, `crates/xbabel-app/src/ui_calendar/chat_list_column.rs`, `crates/xbabel-app/src/ui_calendar/chat_thread.rs`, `crates/xbabel-app/src/ui_calendar/center.rs`, `crates/xbabel-app/src/main.rs`
 
-**Status:** ready-for-agent
+**Status:** claimed
 
 - [ ] **Hub**: Chats, Groups, and Channels stay three browse lists. A Direct, a Group, and a **Channel** remain different work.
 - [ ] **Hub**: a browse list keeps its own remembered **Conversation** or **Channel**, filter, and triage.

@@ -368,7 +368,7 @@ fn main_returns_from_a_today_stream_on_escape() {
     );
     let compact: String = main.split_whitespace().collect();
     assert!(
-        compact.contains("HubSection::Today") && compact.contains("on_today_escape(false)"),
+        compact.contains("on_today_escape(false)"),
         "main.rs returns a Today-opened stream to Today on Esc"
     );
     assert!(

@@ -1375,10 +1375,7 @@ impl Render for XbabelHubView {
                     return;
                 }
                 if !this.palette_open {
-                    if event.keystroke.key.as_str() == "escape"
-                        && this.hub.section() == HubSection::Today
-                    {
-                        this.hub.on_today_escape(false);
+                    if event.keystroke.key.as_str() == "escape" && this.hub.on_today_escape(false) {
                         cx.notify();
                         cx.stop_propagation();
                     }
