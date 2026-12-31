@@ -40,7 +40,7 @@ The **Hub** sound is a local on/off switch. Personal-account sound type is follo
 
 ## File search (`9d7c5016`, `d3596a2d`, `be73b365`)
 
-The **Hub** has no in-chat find. Command Palette search is the live surface that can reach Substrate.
+The **Hub** has no find in the open **Conversation** or **Channel**. Command Palette search is the live surface that can reach Substrate.
 
 - [ ] In a Teams Org **Conversation**, search a word that appears in a file of that **Conversation**: results, if the **Hub** shows files, belong to that **Conversation**.
 - [ ] Repeat in a **Channel**.

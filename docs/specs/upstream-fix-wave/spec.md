@@ -20,4 +20,4 @@ Late fixes from upstream library `main` after `UPSTREAM_CURSOR` (`fd078172`). Th
 
 ## Follow-up Hub surfaces
 
-The **Hub** still opens the sign-in window at once. Settings has no keyring notice. Notification sound is a local switch. There is no in-chat find. Those surfaces stay follow-up.
+The **Hub** still opens the sign-in window at once. Settings has no keyring notice. Notification sound is a local switch. There is no find in the open **Conversation** or **Channel**. Those surfaces stay follow-up.
