@@ -129,7 +129,7 @@ use crate::notices::{
     TRANSFERRING_NOTICE, VIDEO_FAILED_NOTICE, WHITEBOARD_OPEN_FAILED_NOTICE,
     WHITEBOARDS_MEETINGS_ONLY_NOTICE, notice_with_detail,
 };
-use crate::organizer::{MeetingCapability, Modality, StateStep, Target, modality_steps};
+use crate::organizer::{Invitee, MeetingCapability, Modality, StateStep, Target, modality_steps};
 use crate::outcome::{embedded_end, failed_participant_count, outcome_summary};
 use crate::push::CallNotification;
 use crate::recording::{Consent, RecordingPlan, RecordingStatus};
