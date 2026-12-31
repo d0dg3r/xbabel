@@ -3,6 +3,7 @@ use std::sync::Arc;
 
 use super::chat_header::{ChatHeader, ChatHeaderAction};
 use super::composer_primary_selection::ComposerTextarea;
+use super::stream_avatar::author_avatar;
 use super::*;
 use crate::controller::stream_parts::PreparedPart;
 use crate::surface::ConversationHeaderAction;
@@ -270,7 +271,7 @@ impl XbabelHubView {
                         .justify_center()
                         .pt(px(2.))
                         .when(!item.grouped, |el| {
-                            el.child(obsidian_avatar(ObsidianAvatarProps {
+                            let avatar = obsidian_avatar(ObsidianAvatarProps {
                                 image: item.sender_image.as_deref(),
                                 initials: item.initials.clone(),
                                 shape: surface::AvatarShape::Circle,
@@ -287,6 +288,20 @@ impl XbabelHubView {
                                     border_default
                                 }),
                                 text_color_override: Some(surface_rgba(row_paint.author_color)),
+                            });
+                            if item.from_self {
+                                return el.child(avatar);
+                            }
+                            let message_id = item.id.clone();
+                            let view = cx.entity();
+                            el.child(author_avatar(&item.id, avatar, move |_, cx| {
+                                view.update(cx, |this, cx| {
+                                    this.hub.open_person_sheet_from_message(
+                                        &message_id,
+                                        Utc::now().timestamp(),
+                                    );
+                                    cx.notify();
+                                });
                             }))
                         })
                         .when_some(

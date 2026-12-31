@@ -583,6 +583,7 @@ mod invitation_answer;
 mod invitations;
 mod jitsi_meeting;
 pub use jitsi_meeting::{JitsiJoinPrompt, JitsiJoinWait, jitsi_hub_account_id};
+mod message_author;
 mod notification_sound;
 mod outlook_token_renewal;
 mod palette;

@@ -856,6 +856,7 @@ mod mail_contacts_call_connect_form;
 mod matrix;
 mod matrix_connect_form;
 mod matrix_talk_lines;
+mod message_author;
 mod open_row_account;
 mod outlook_token_renewal;
 mod palette;

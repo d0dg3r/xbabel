@@ -6,12 +6,16 @@
 
 **Touches:** `crates/xbabel-app/src/controller/people`, `crates/xbabel-app/src/ui_calendar/chat_thread.rs`, `docs/specs/people/spec.md`
 
-**Status:** ready-for-agent
+**Status:** done
 
 **Upstream:** `c3b865bf`
 
-- [ ] **Hub**: opening the card from a message shows the **Person** of its author, on the **Account** of that **Conversation** or **Channel**.
-- [ ] **Hub**: the open stream stays open, and closing the card returns to it.
-- [ ] **Hub**: an author the **Hub** knows no **Person** for opens no card and shows no error.
-- [ ] `ui_*.rs` seam: the avatar in the stream calls the **Hub** on click, not on hover.
-- [ ] The people spec names the avatar in the stream among the places that open the card.
+- [x] **Hub**: opening the card from a message shows the **Person** of its author, on the **Account** of that **Conversation** or **Channel**.
+- [x] **Hub**: the open stream stays open, and closing the card returns to it.
+- [x] **Hub**: an author the **Hub** knows no **Person** for opens no card and shows no error.
+- [x] `ui_*.rs` seam: the avatar in the stream calls the **Hub** on click, not on hover.
+- [x] The people spec names the avatar in the stream among the places that open the card.
+
+**Notes**
+
+- The author is matched by the id the **Provider** gives, through their Direct **Conversation** on the same **Account**. A colleague the user never wrote to opens no card: the **Hub** knows no address of theirs.
