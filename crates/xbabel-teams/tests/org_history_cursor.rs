@@ -65,13 +65,17 @@ fn loaded_provider(chatsvc: &Chatsvc) -> (tokio::runtime::Runtime, TeamsOrgLibra
             "8:orgid:me",
         ))
         .expect("first page");
+    load_latest(&provider);
+    (runtime, provider)
+}
+
+fn load_latest(provider: &TeamsOrgLibraryChat) {
     assert!(provider.begin_background_latest_messages(ADA));
     let deadline = Instant::now() + Duration::from_secs(3);
     while provider.take_background_latest_messages().is_none() {
         assert!(Instant::now() < deadline, "history load");
         std::thread::sleep(Duration::from_millis(2));
     }
-    (runtime, provider)
 }
 
 fn finish(provider: &mut TeamsOrgLibraryChat, action: ChatAction) -> FinishedChatAction {
@@ -109,6 +113,17 @@ fn a_second_older_load_goes_further_back() {
     let chatsvc = Chatsvc::default();
     let (_runtime, mut provider) = loaded_provider(&chatsvc);
     older_ids(&mut provider);
+
+    assert_eq!(older_ids(&mut provider), ["700"]);
+}
+
+/// The **Hub** keeps the older messages through a reload, so the next page comes before them.
+#[test]
+fn an_older_load_after_a_reload_goes_on_where_it_was() {
+    let chatsvc = Chatsvc::default();
+    let (_runtime, mut provider) = loaded_provider(&chatsvc);
+    older_ids(&mut provider);
+    load_latest(&provider);
 
     assert_eq!(older_ids(&mut provider), ["700"]);
 }

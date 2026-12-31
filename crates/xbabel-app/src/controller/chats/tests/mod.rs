@@ -772,6 +772,7 @@ mod hub_tray_2;
 mod latest_content;
 mod message_actions_background;
 mod no_blocking_fallback;
+mod older_messages_stay;
 mod open_actions_background;
 mod open_conversation;
 mod open_conversation_2;
