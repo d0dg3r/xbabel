@@ -150,7 +150,7 @@ fn week_layout(
             slot_row,
         })
         .collect();
-    // A full day keeps its last slot for «+N more»; a bar shows only where every day has room.
+    // A full day keeps its last slot for «+N more»; a bar shows in pieces on the days with room.
     let mut per_day = [0usize; 7];
     for item in &packed {
         for count in &mut per_day[item.first_column..=item.last_column] {
@@ -170,11 +170,21 @@ fn week_layout(
     let mut items = Vec::new();
     let mut more_per_day = vec![0; 7];
     for item in packed {
-        if (item.first_column..=item.last_column).all(|col| item.slot_row < shown_rows[col]) {
-            items.push(item);
-        } else {
-            for more in &mut more_per_day[item.first_column..=item.last_column] {
-                *more += 1;
+        // `piece` is the column where the running piece of the bar starts.
+        let mut piece = None;
+        for col in item.first_column..=item.last_column {
+            if item.slot_row < shown_rows[col] {
+                let first_column = *piece.get_or_insert(col);
+                if col == item.last_column || item.slot_row >= shown_rows[col + 1] {
+                    items.push(MonthItem {
+                        first_column,
+                        last_column: col,
+                        ..item.clone()
+                    });
+                    piece = None;
+                }
+            } else {
+                more_per_day[col] += 1;
             }
         }
     }
