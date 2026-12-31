@@ -119,9 +119,7 @@ impl HubController {
         if org_call_ready {
             match self.join_org_teams_meeting_as_call(&account_id, &link.url) {
                 Ok(()) => {
-                    self.reminders.dismiss(&event.id);
-                    self.pending_reminders
-                        .retain(|rem| rem.event_id != event.id);
+                    self.dismiss_reminder(&event.id);
                     return Ok(());
                 }
                 Err(err) if err.kind == xbabel_core::ProviderErrorKind::Unsupported => {}
@@ -160,9 +158,7 @@ impl HubController {
             }
             return Err(err);
         }
-        self.reminders.dismiss(&event.id);
-        self.pending_reminders
-            .retain(|rem| rem.event_id != event.id);
+        self.dismiss_reminder(&event.id);
 
         self.active_stage = Some(ActiveStageInfo {
             event_id: event.id,
@@ -317,9 +313,9 @@ impl HubController {
             work_quiet,
             personal_quiet,
         );
-        self.pending_reminders.retain(|rem| {
+        self.pending_reminders.retain_mut(|rem| {
             let until = rem.start_epoch_secs - now_epoch_secs;
-            until >= -60
+            until >= -60 && rem.follow(&self.cached_events)
         });
         for item in &due {
             if !self
@@ -336,7 +332,9 @@ impl HubController {
         self.pending_reminders.first()
     }
     pub fn dismiss_reminder(&mut self, event_id: &str) {
-        self.reminders.dismiss(event_id);
+        if let Some(event) = self.cached_events.iter().find(|event| event.id == event_id) {
+            self.reminders.dismiss(event);
+        }
         self.pending_reminders
             .retain(|rem| rem.event_id != event_id);
     }

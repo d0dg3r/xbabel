@@ -53,7 +53,7 @@ fn triggers_reminder_within_5_minute_window_once_per_event() {
     assert!(scheduler.poll(&events, 9_820, 10, quiet).is_empty());
 
     // After dismissal, a new occurrence window or different event id fires normally.
-    scheduler.dismiss("m1");
+    scheduler.dismiss(&meeting);
     assert!(scheduler.poll(&events, 9_900, 10, quiet).is_empty());
 }
 
