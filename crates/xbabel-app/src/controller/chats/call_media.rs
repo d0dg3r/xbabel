@@ -772,6 +772,10 @@ impl HubController {
                 }
             }
             xbabel_core::CallEvent::Media(surface) => {
+                if account_id == jitsi_hub_account_id() {
+                    // Jitsi lists only the others, and has no other **Call**s than meetings.
+                    self.note_others_in_meeting(account_id, !surface.tiles.is_empty());
+                }
                 self.call.call_media_override = Some(surface);
             }
             xbabel_core::CallEvent::Lobby(waiting) => self.note_call_lobby(account_id, waiting),
@@ -803,6 +807,9 @@ impl HubController {
             }
             xbabel_core::CallEvent::ParticipantOrigins(origins) => {
                 self.note_participant_origins(account_id, origins)
+            }
+            xbabel_core::CallEvent::OthersInMeeting(others) => {
+                self.note_others_in_meeting(account_id, others)
             }
             xbabel_core::CallEvent::EndKind(kind) => self.note_call_end_kind(kind),
             xbabel_core::CallEvent::Hold(state) => self.note_call_hold(account_id, state),

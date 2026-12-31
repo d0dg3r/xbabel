@@ -382,6 +382,9 @@ impl XbabelHubView {
         if let Some(timer_bar) = self.render_call_timer_bar(paints, cx) {
             stage = stage.child(timer_bar);
         }
+        if let Some(alone_bar) = self.render_call_alone_bar(paints, cx) {
+            stage = stage.child(alone_bar);
+        }
         if let Some(notice_bar) = self.render_call_notice_bar(paints, cx) {
             stage = stage.child(notice_bar);
         }

@@ -849,7 +849,7 @@ mod jitsi_call;
 mod jitsi_fallback;
 mod jitsi_join_wait;
 mod jitsi_meeting_chat;
-mod jitsi_participants;
+pub(super) mod jitsi_participants;
 mod jitsi_pasted_link;
 mod jitsi_reactions;
 mod mail_contacts_call_connect_form;
