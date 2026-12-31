@@ -1,5 +1,7 @@
 use super::*;
 
+pub(crate) mod link_handover;
+
 /// Which process command is running after the diagnostic stream is installed.
 #[derive(Clone, Copy)]
 pub(crate) enum ProcessCommand {
@@ -30,12 +32,24 @@ pub(crate) fn start_process(
 }
 
 /// The interactive **Hub**: like [`start_process`], but a refused start (another **Hub** holds
-/// the data directory) prints its reason and exits with status 1 instead of panicking.
+/// the data directory) prints its reason and exits with status 1 instead of panicking. A start
+/// with an `msteams:` link gives it to the running **Hub** and ends.
 pub(crate) fn start_hub_process(
     data_dir: &std::path::Path,
     start_providers: impl FnOnce() -> Result<(), String>,
 ) {
-    if let Err(err) = start_process(data_dir, ProcessCommand::Hub, start_providers) {
+    let link = link_handover::link_argument(std::env::args());
+    if link
+        .as_deref()
+        .is_some_and(|link| link_handover::hand_over(data_dir, link))
+    {
+        return;
+    }
+    let start = || {
+        link_handover::serve(data_dir, link);
+        start_providers()
+    };
+    if let Err(err) = start_process(data_dir, ProcessCommand::Hub, start) {
         eprintln!("{err}");
         std::process::exit(1);
     }

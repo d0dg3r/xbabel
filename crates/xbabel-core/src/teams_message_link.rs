@@ -34,7 +34,7 @@ pub fn teams_message_link(url: &str) -> Option<TeamsMessageLink> {
 const HOSTS: [&str; 2] = ["teams.microsoft.com", "teams.cloud.microsoft"];
 
 /// `text` with every `%XX` read as its byte. `None` for a broken escape or bytes that are no text.
-fn percent_decoded(text: &str) -> Option<String> {
+pub(crate) fn percent_decoded(text: &str) -> Option<String> {
     let mut parts = text.split('%');
     let mut bytes = parts.next()?.as_bytes().to_vec();
     for part in parts {

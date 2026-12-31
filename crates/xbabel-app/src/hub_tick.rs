@@ -121,7 +121,7 @@ impl XbabelHubView {
         if ticks.is_multiple_of(15) {
             self.poll_and_notify_reminders(cx);
         }
-        let notice_show = self.apply_desktop_notice_clicks();
+        let notice_show = self.apply_desktop_notice_clicks() | self.apply_external_link(now, cx);
         let shell_decisions = apply_status_notifier_clicks(self);
         let mut menu_show = false;
         let mut end_process = false;
@@ -193,6 +193,37 @@ impl XbabelHubView {
             .call_banner()
             .map(|banner| (banner.account_id.clone(), banner.state));
         banner_before != banner_after
+    }
+
+    /// Opens a link another application handed over (hub-upstream-ui-ports 40). `true` when that
+    /// shows the window.
+    fn apply_external_link(&mut self, now: DateTime<Local>, cx: &mut Context<Self>) -> bool {
+        let step = match process_cmd::link_handover::take_link() {
+            Some(link) => self.hub.receive_external_link(&link, now.timestamp()),
+            None => self.hub.poll_external_link(now.timestamp()),
+        };
+        match step {
+            None => return false,
+            Some(controller::ExternalLinkStep::NotOpened { summary, body }) => {
+                let _ = notify_rust::Notification::new()
+                    .summary(summary)
+                    .body(body)
+                    .show();
+                return false;
+            }
+            Some(controller::ExternalLinkStep::MeetingShown { url }) => {
+                let input = self.meeting_link_input.clone();
+                let entity_id = cx.entity_id();
+                let _ = cx.with_window(entity_id, |window, cx| {
+                    input.update(cx, |input, cx| input.set_value(url, window, cx));
+                });
+            }
+            Some(controller::ExternalLinkStep::StreamOpened) => {}
+        }
+        self.hub
+            .apply_window_visibility(xbabel_core::TrayPointerDecision::Show);
+        self.window_focused = true;
+        true
     }
 
     /// Takes finished desktop notice clicks and asks the **Hub** where each one opens.

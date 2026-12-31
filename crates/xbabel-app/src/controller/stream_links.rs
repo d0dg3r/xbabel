@@ -34,26 +34,32 @@ impl HubController {
 
     /// Opens the **Conversation** or **Channel** of `link` and remembers the message to show.
     /// `false` when no **Account** lists it or can open it.
-    fn open_linked_message(&mut self, link: TeamsMessageLink) -> bool {
+    pub(super) fn open_linked_message(&mut self, link: TeamsMessageLink) -> bool {
         let id = &link.conversation_id;
-        let Some((account_id, section)) = self.teams_row_listing(id) else {
+        let Some((account_id, _)) = self.teams_row_listing(id) else {
             return false;
         };
         let shown = self.is_open_on(&account_id, id) && self.open_history_shows(&link.message_id);
-        if !shown {
-            let opened = if section == HubSection::Channels {
-                self.open_account_channel(&account_id, id)
-            } else {
-                self.open_account_conversation(&account_id, id)
-            };
-            if opened.is_err() {
-                return false;
-            }
-            self.set_section(section);
+        if !shown && self.open_teams_row(id).is_none() {
+            return false;
         }
         self.clear_linked_message_not_loaded();
         self.open_history.linked_message = Some(link);
         true
+    }
+
+    /// Opens the **Conversation** or **Channel** `id` in its section. `None` when no **Account**
+    /// lists it or can open it.
+    pub(super) fn open_teams_row(&mut self, id: &str) -> Option<()> {
+        let (account_id, section) = self.teams_row_listing(id)?;
+        let opened = if section == HubSection::Channels {
+            self.open_account_channel(&account_id, id)
+        } else {
+            self.open_account_conversation(&account_id, id)
+        };
+        opened.ok()?;
+        self.set_section(section);
+        Some(())
     }
 
     /// The Teams **Account** that lists `id` and can open it now, and the rail icon of the row.
@@ -79,7 +85,7 @@ impl HubController {
         rows.into_iter().next()
     }
 
-    fn can_open_teams_row(&self, account_id: &AccountId) -> bool {
+    pub(super) fn can_open_teams_row(&self, account_id: &AccountId) -> bool {
         matches!(
             self.provider_of_account(account_id),
             ProviderKind::TeamsOrg | ProviderKind::TeamsPersonal
