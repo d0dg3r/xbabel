@@ -17,6 +17,7 @@ calling = { workspace = true }
 tokio = { workspace = true }
 
 [dev-dependencies]
+tempfile = { workspace = true }
 tungstenite = { workspace = true }
 tokio = { workspace = true, features = ["test-util"] }
 # A camera without a device, for the handover from the **DeviceCheck** to the **Call**.
