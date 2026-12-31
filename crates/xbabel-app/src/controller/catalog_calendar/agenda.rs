@@ -40,7 +40,7 @@ impl HubController {
     pub fn calendar_agenda(&self) -> Vec<AgendaDay> {
         let anchor = self.anchor_date;
         let mut keyed: Vec<(NaiveDate, &UnifiedEvent)> = self
-            .visible_events()
+            .calendar_events()
             .into_iter()
             .filter(|ev| agenda_last_day(ev).is_some_and(|last| last >= anchor))
             .filter_map(|ev| event_local_date(ev).map(|day| (day.max(anchor), ev)))

@@ -6,14 +6,14 @@
 
 **Touches:** `crates/xbabel-app/src/controller/calendar.rs`, `crates/xbabel-app/src/controller/today.rs`, `crates/xbabel-app/src/controller/palette.rs`, `crates/xbabel-app/src/controller/call_cockpit.rs` (only if the behaviour changes)
 
-**Status:** ready-for-agent
+**Status:** done
 
 - [x] The owner decides: calendar views only, or every surface (current behaviour). Noted under `## Comments` with date.
-- [ ] **Hub**: a **CalendarSource** hidden in the left column leaves the four calendar views.
-- [ ] **Hub**: its **UnifiedEvent**s stay on **Today** (agenda and interrupt band).
-- [ ] **Hub**: they stay in the **Command Palette**.
-- [ ] **Hub**: they stay in the calendar widget of the **Call** Cockpit.
-- [ ] **Hub**: a source switched off in **Settings** stays away everywhere, as before.
+- [x] **Hub**: a **CalendarSource** hidden in the left column leaves the four calendar views.
+- [x] **Hub**: its **UnifiedEvent**s stay on **Today** (agenda and interrupt band).
+- [x] **Hub**: they stay in the **Command Palette**.
+- [x] **Hub**: they stay in the calendar widget of the **Call** Cockpit.
+- [x] **Hub**: a source switched off in **Settings** stays away everywhere, as before.
 
 ## Comments
 

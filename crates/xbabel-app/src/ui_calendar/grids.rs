@@ -15,7 +15,7 @@ impl XbabelHubView {
         let row_gap_px = 4.0;
         let text_muted = surface_rgba(surface::ObsidianText::Muted.color());
         let text_factor = surface::time_grid_text_factor(self.hub.hub_text_size());
-        let visible = self.hub.visible_events();
+        let visible = self.hub.calendar_events();
 
         // The rows' height is known after layout; the canvas below reports it.
         let rows_px = self.time_grid_scrolls.month_rows_px();
