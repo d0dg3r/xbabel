@@ -1,6 +1,6 @@
 # xbabel — Feature-Inventar & Status-Tracker
 
-> **Stand:** 2026-12-11 · **Branch:** `feat/public-launch` (Integration für readme-screenshots, public-release, calendar-grid, call-frame-budget)
+> **Stand:** 2026-12-31 · **Branch:** `feat/today-loop`
 > **Live-Seam-Quelle:** [docs/specs/README.md](specs/README.md) · **Domänenvokabular:** [GLOSSARY.md](../GLOSSARY.md) · **Architektur:** [docs/adr/](adr/)
 
 ---
@@ -9,8 +9,8 @@
 
 | Kennzahl | Stand | Quelle |
 | :--- | :--- | :--- |
-| **Spezifikationen (`docs/specs/*/spec.md`)** | **72 / 87 fertig (`done`)**; offen: calendar-grid, readme-screenshots (je nur Owner-Schritte, `ready-for-human`), call-end-and-signaling, call-frame-budget, hub-upstream-ui-ports, readable-message-stream, screen-readers, slack-message-actions, network-off-the-chat-mutations (1 Ticket offen: Owner-Abnahme), settings-provider-forms (Owner-Abnahme), slack-readable-inbox, teams-edit-keeps-content, teams-engine-upstream-wave-3, teams-org-call-surfaces | [docs/specs/README.md](specs/README.md) |
-| **Umsetzungs-Tickets (`docs/specs/*/issues/*.md`)** | **561 / 594 abgeschlossen (`done`)** | Alle Ticket-Dateien unter `docs/specs/` |
+| **Spezifikationen (`docs/specs/*/spec.md`)** | **73 / 88 fertig (`done`)**; offen: calendar-grid, readme-screenshots (je nur Owner-Schritte, `ready-for-human`), call-end-and-signaling, call-frame-budget, hub-upstream-ui-ports, readable-message-stream, screen-readers, slack-message-actions, network-off-the-chat-mutations (1 Ticket offen: Owner-Abnahme), settings-provider-forms (Owner-Abnahme), slack-readable-inbox, teams-edit-keeps-content, teams-engine-upstream-wave-3, teams-org-call-surfaces | [docs/specs/README.md](specs/README.md) |
+| **Umsetzungs-Tickets (`docs/specs/*/issues/*.md`)** | **573 / 607 abgeschlossen (`done`)** | Alle Ticket-Dateien unter `docs/specs/` |
 | **Aktive Feature-Branches / Worktrees** | **1 offen:** `feat/public-launch` (bis zum Cutover-Freeze nach `main`) | `git branch --list 'feat/*'`, `git worktree list` |
 | **Architekturentscheidungen (ADRs)** | **43 ADRs** (`0002`–`0042`, inkl. Doppelnummern `0019`/`0021`/`0029`; `0001` und `0007` ersetzt) | [docs/adr/](adr/) |
 | **Workspace-Crates** | **13 Crates** (`xbabel-app` bindet alle 12 Bibliotheks-Crates ein) + **3 In-Tree Teams-Engine-Crates** | [Cargo.toml](../Cargo.toml) |
@@ -163,7 +163,7 @@ Die folgenden Bereiche sind im **Hub** bereits mit Fundament/Regelwerk umgesetzt
 - [ ] `[P1]` **Lesbarer Nachrichtenverlauf** — Slack-Text ohne Rohmarkup, Uhrzeit, Gruppen nach fünf Minuten Pause, Tagestrenner, Absender und «Du» für Matrix und Nextcloud Talk, Teams-Umbrüche, klickbare Links ([readable-message-stream](specs/readable-message-stream/spec.md))
 - [ ] `[P1]` **Hub-Ports aus der Upstream-Welle** — Anmeldefenster überlebt einen zweiten Klick, Call-Menüs scrollen, **Babelfish** im Hintergrund, begrenzter Bildspeicher, Vorschau für Bild und Datei, Teams-Personal-Bilder, Teams-Nachrichtenlinks im **Hub**, Zeilenumbrüche beim Senden, Öffnen bei der neuesten Nachricht; Urteil zu allen 68 Commits ([hub-upstream-ui-ports](specs/hub-upstream-ui-ports/spec.md))
 - [ ] `[P1]` **Teams Engine: Upstream-Welle 3** — Lange 1:1-**Call**s, Umbau der Bildschirmfreigabe, Halten, schnelleres Beitreten, Teams Free, Lautstärke und Hinweise im **Call Cockpit**, Sprachnachrichten, Meeting-Timer, zwei **Call**s zusammenlegen; danach ein Urteil zu allen übrigen Commits ([teams-engine-upstream-wave-3](specs/teams-engine-upstream-wave-3/spec.md))
-- [ ] `[P1]` **Today-Loop** — Frischer Start auf **Today**; erste Sicht Interrupt, Agenda-Film und Antwortliste; Stream mit **Today**-Begleiter; keine Icon-Rail ([today-loop](specs/today-loop/spec.md), [ADR-0043](adr/0043-today-is-the-hub-loop.md), [ADR-0044](adr/0044-today-loop-layout-is-companion.md))
+- [x] `[P1]` **Today-Loop** — Frischer Start auf **Today**; erste Sicht Interrupt, Agenda-Film und Antwortliste; Stream mit **Today**-Begleiter; keine Icon-Rail ([today-loop](specs/today-loop/spec.md), [ADR-0043](adr/0043-today-is-the-hub-loop.md), [ADR-0044](adr/0044-today-loop-layout-is-companion.md))
 - [ ] `[P2]` **Screenreader** — Listen, Nachrichten, Knöpfe und das **Call Cockpit** haben Rolle, Namen und Zustand; das veröffentlichte UI-Toolkit reicht dafür unter Linux ([screen-readers](specs/screen-readers/spec.md))
 - [ ] `[P2]` **Slack-Nachrichtenaktionen** — Reaktionen zeigen und setzen, eigene Nachrichten bearbeiten und nach Rückfrage löschen ([slack-message-actions](specs/slack-message-actions/spec.md), [ADR-0011](adr/0011-slack-chat-provider.md))
 - [ ] `[P2]` **Slack-Tiefe** — Öffentliche Channels, Socket Mode (Echtzeit-Push), Antworten, Dateien und Huddles ([work-chats-slack](specs/work-chats-slack/spec.md))

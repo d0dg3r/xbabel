@@ -365,6 +365,7 @@ impl HubController {
                 ConversationKind::Group | ConversationKind::MeetingChat => self
                     .today_provider_mention_or_reply
                     .contains(&(chat.account_id.clone(), chat.id.clone())),
+                ConversationKind::Bot => false,
                 _ => true,
             })
             .collect();
@@ -475,17 +476,38 @@ impl HubController {
             .into_iter()
             .find(|draft| draft.id == draft_id)
             .ok_or_else(|| StoreError::new(format!("Draft not found: {draft_id}")))?;
-        let conversation_id = draft
-            .conversation_id
-            .as_deref()
-            .ok_or_else(|| StoreError::new(self.drafts_conversation_missing()))?;
-        self.open_today_unread(&draft.account_id, conversation_id)
-            .map_err(|_| StoreError::new(self.drafts_conversation_missing()))?;
-        self.composer_prefill = Some(ComposerPrefill {
-            conversation_id: draft.conversation_id.clone(),
-            body: draft.body.clone(),
-        });
-        Ok(())
+        match draft.kind {
+            xbabel_core::DraftProposalKind::ChatReply => {
+                let conversation_id = draft
+                    .conversation_id
+                    .as_deref()
+                    .ok_or_else(|| StoreError::new(self.drafts_conversation_missing()))?;
+                self.open_today_unread(&draft.account_id, conversation_id)
+                    .map_err(|_| StoreError::new(self.drafts_conversation_missing()))?;
+                self.composer_prefill = Some(ComposerPrefill {
+                    conversation_id: draft.conversation_id.clone(),
+                    body: draft.body.clone(),
+                });
+                Ok(())
+            }
+            xbabel_core::DraftProposalKind::CalendarCreate
+            | xbabel_core::DraftProposalKind::CalendarUpdate => {
+                let start = draft.start_epoch_secs.unwrap_or(0);
+                let end = draft.end_epoch_secs.unwrap_or(start + 3_600);
+                self.event_editor_prefill = Some(EventEditorPrefill {
+                    event_id: draft.event_id.clone(),
+                    title: draft.title.clone().unwrap_or_default(),
+                    start_epoch_secs: start,
+                    end_epoch_secs: end,
+                    description: draft.description.clone(),
+                    location: draft.location.clone(),
+                    attendee_email: None,
+                });
+                self.composer_prefill = None;
+                self.set_section(HubSection::Calendar);
+                Ok(())
+            }
+        }
     }
 
     /// Persisted Quick Links for the **Today** panel, filtered by the active **Context**.
@@ -616,12 +638,15 @@ impl HubController {
 
     /// Direct / Group / **MeetingChat** / **Channel** mark on a **Today** reply-needed row.
     pub fn today_reply_needed_kind_mark(&self, kind: ConversationKind) -> &'static str {
-        match kind {
-            ConversationKind::Direct => "Direct",
-            ConversationKind::Group => "Group",
-            ConversationKind::Bot => "Bot",
-            ConversationKind::Channel => "Channel",
-            ConversationKind::MeetingChat => self.meeting_chat_label(),
+        match (self.interface_language, kind) {
+            (InterfaceLanguage::German, ConversationKind::Direct) => "Direkt",
+            (InterfaceLanguage::English, ConversationKind::Direct) => "Direct",
+            (InterfaceLanguage::German, ConversationKind::Group) => "Gruppe",
+            (InterfaceLanguage::English, ConversationKind::Group) => "Group",
+            (_, ConversationKind::Bot) => "Bot",
+            (InterfaceLanguage::German, ConversationKind::Channel) => "Kanal",
+            (InterfaceLanguage::English, ConversationKind::Channel) => "Channel",
+            (_, ConversationKind::MeetingChat) => self.meeting_chat_label(),
         }
     }
 
