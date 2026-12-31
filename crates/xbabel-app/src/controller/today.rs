@@ -492,9 +492,7 @@ impl HubController {
             }
             xbabel_core::DraftProposalKind::CalendarCreate
             | xbabel_core::DraftProposalKind::CalendarUpdate => {
-                let start = draft
-                    .start_epoch_secs
-                    .unwrap_or_else(|| Local::now().timestamp());
+                let start = draft.start_epoch_secs.unwrap_or(0);
                 let end = draft.end_epoch_secs.unwrap_or(start + 3_600);
                 self.event_editor_prefill = Some(EventEditorPrefill {
                     event_id: draft.event_id.clone(),
