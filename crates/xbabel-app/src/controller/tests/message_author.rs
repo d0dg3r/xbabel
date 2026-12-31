@@ -36,7 +36,7 @@ impl GroupChat {
 }
 
 fn from(id: &str, sender: &str, name: &str) -> ChatLine {
-    ChatLine::plain(id, "hi").with_sender(Some(sender.into()), Some(name.into()))
+    ChatLine::plain(id, "hi").with_sender(Some(sender.to_string()), Some(name.to_string()))
 }
 
 impl ChatProvider for GroupChat {
