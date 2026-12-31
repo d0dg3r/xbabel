@@ -4,6 +4,7 @@ use crate::SourceEventRecord;
 use chrono::{DateTime, Duration, NaiveDate, NaiveDateTime, NaiveTime, TimeZone, Utc};
 use xbabel_core::{AccountId, CalendarSourceKind, RsvpStatus};
 
+mod exceptions;
 mod invitation;
 mod recurrence;
 mod zone;
@@ -29,7 +30,7 @@ pub fn parse_ics_events(
 ) -> Vec<SourceEventRecord> {
     let unfolded = unfold_lines(raw_ics);
     let zones = zone::vtimezones(raw_ics);
-    let mut records = Vec::new();
+    let mut events: Vec<Vec<IcsProp>> = Vec::new();
     let mut in_vevent = false;
     let mut props: Vec<IcsProp> = Vec::new();
 
@@ -42,20 +43,7 @@ pub fn parse_ics_events(
         }
         if trimmed.eq_ignore_ascii_case("END:VEVENT") {
             if in_vevent {
-                expand_vevent(
-                    &props,
-                    &zones,
-                    account_id,
-                    source_calendar_id,
-                    source_kind,
-                    read_only,
-                    remote_href,
-                    etag,
-                    owner_address,
-                    window_start_secs,
-                    window_end_secs,
-                    &mut records,
-                );
+                events.push(std::mem::take(&mut props));
             }
             in_vevent = false;
             props.clear();
@@ -66,6 +54,26 @@ pub fn parse_ics_events(
         }
     }
 
+    // A replaced date can stand before its series, so the whole text is read first.
+    let replaced = exceptions::Replaced::in_events(&events, &zones);
+    let mut records = Vec::new();
+    for props in &events {
+        expand_vevent(
+            props,
+            &zones,
+            &replaced,
+            account_id,
+            source_calendar_id,
+            source_kind,
+            read_only,
+            remote_href,
+            etag,
+            owner_address,
+            window_start_secs,
+            window_end_secs,
+            &mut records,
+        );
+    }
     records
 }
 
@@ -348,6 +356,7 @@ fn parse_property_line(line: &str) -> Option<IcsProp> {
 fn expand_vevent(
     props: &[IcsProp],
     zones: &[zone::VTimezone],
+    replaced: &exceptions::Replaced,
     account_id: &AccountId,
     source_calendar_id: &str,
     source_kind: CalendarSourceKind,
@@ -359,6 +368,10 @@ fn expand_vevent(
     window_end_secs: i64,
     out: &mut Vec<SourceEventRecord>,
 ) {
+    let stands_for = exceptions::replaced_date(props, zones);
+    if stands_for.is_some() && exceptions::is_cancelled(props) {
+        return;
+    }
     let uid = find_prop(props, "UID").map(|(_, v)| v.trim().to_string());
     let title = find_prop(props, "SUMMARY")
         .map(|(_, v)| unescape_ics_text(v))
@@ -456,34 +469,42 @@ fn expand_vevent(
     };
 
     let rrule_val = find_prop(props, "RRULE").map(|(_, v)| v);
-    let occurrences = match rrule_val {
-        Some(raw) => {
+    let is_series =
+        stands_for.is_none() && (rrule_val.is_some() || find_prop(props, "RDATE").is_some());
+    let window = window_start_secs..=window_end_secs;
+    let mut occurrences = match rrule_val {
+        Some(raw) if is_series => {
             let rule = recurrence::RRule::parse(raw, base_local);
             rule.note_unread_parts();
-            rule.occurrences(
-                base_local,
-                &start_clock,
-                window_start_secs..=window_end_secs,
-            )
-            .into_iter()
-            .map(|(at, instant)| (instant, base_date.map(|_| at.date())))
-            .collect()
+            rule.occurrences(base_local, &start_clock, window.clone())
         }
-        None => {
+        _ => {
             let end_secs = base_start_secs + duration_secs;
             if end_secs >= window_start_secs && base_start_secs <= window_end_secs {
-                vec![(base_start_secs, base_date)]
+                vec![(base_local, base_start_secs)]
             } else {
                 Vec::new()
             }
         }
     };
+    if is_series {
+        exceptions::apply(
+            props,
+            zones,
+            replaced,
+            &start_clock,
+            base_local,
+            window,
+            &mut occurrences,
+        );
+    }
 
     let uid_base = uid
         .clone()
         .unwrap_or_else(|| format!("{source_calendar_id}:{base_start_secs}:{title}"));
 
-    for (idx, (occ_start_secs, occ_date)) in occurrences.into_iter().enumerate() {
+    for (idx, (at, occ_start_secs)) in occurrences.into_iter().enumerate() {
+        let occ_date = base_date.map(|_| at.date());
         let occ_end_secs = occ_start_secs + duration_secs;
         let (all_day_date, all_day_end_date) = if is_all_day {
             let span_days = match (base_date, end_date) {
@@ -501,14 +522,19 @@ fn expand_vevent(
             (None, None)
         };
 
-        let instance_uid = if rrule_val.is_some() {
-            Some(format!("{uid_base}#{occ_start_secs}"))
-        } else {
-            uid.clone()
+        // A moved date keeps the name it has in its series.
+        let instance_uid = match stands_for {
+            Some(date) => Some(format!("{uid_base}#{}", date.epoch_secs())),
+            None if is_series => Some(format!("{uid_base}#{occ_start_secs}")),
+            None => uid.clone(),
+        };
+        let place = match stands_for {
+            Some(date) => format!("r{}", date.epoch_secs()),
+            None => idx.to_string(),
         };
 
         out.push(SourceEventRecord {
-            source_id: format!("{source_calendar_id}:{uid_base}:{idx}:{occ_start_secs}"),
+            source_id: format!("{source_calendar_id}:{uid_base}:{place}:{occ_start_secs}"),
             source_calendar_id: source_calendar_id.to_string(),
             account_id: account_id.clone(),
             source_kind,
