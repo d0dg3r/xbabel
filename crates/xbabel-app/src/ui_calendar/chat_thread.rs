@@ -941,7 +941,9 @@ impl XbabelHubView {
             .min_h_0()
             .min_w_0()
             .items_stretch()
-            .child(left_pane)
+            .when(self.hub.today_browse_list_beside_stream(), |row| {
+                row.child(left_pane)
+            })
             .child(stage_pane)
             .children(inspector_pane)
     }

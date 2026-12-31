@@ -99,6 +99,8 @@ pub(crate) struct Stream {
     chats_open: Option<RememberedOpen>,
     groups_open: Option<RememberedOpen>,
     channels_open: Option<RememberedOpen>,
+    /// True when the focused stream was opened from **Today**.
+    from_today: bool,
 }
 
 impl Stream {
@@ -115,11 +117,20 @@ impl Stream {
             chats_open: None,
             groups_open: None,
             channels_open: None,
+            from_today: false,
         }
     }
 
     pub(crate) fn set_icon(&mut self, icon: HubSection) {
         self.icon = icon;
+    }
+
+    pub(crate) fn set_from_today(&mut self, from_today: bool) {
+        self.from_today = from_today;
+    }
+
+    pub(crate) fn from_today(&self) -> bool {
+        self.from_today
     }
 
     pub(crate) fn set_clock(&mut self, clock: StreamClock) {

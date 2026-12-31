@@ -450,7 +450,7 @@ fn today_unread_account_badge_stays_the_own_account_name() {
 }
 
 #[test]
-fn opening_a_today_group_row_activates_groups_on_that_conversation() {
+fn opening_a_today_group_row_keeps_today_on_that_conversation() {
     use xbabel_core::{ChatLine, ConversationKind, SessionHealth};
 
     let config = two_teams_config();
@@ -497,12 +497,12 @@ fn opening_a_today_group_row_activates_groups_on_that_conversation() {
     hub.open_today_unread(&team.account_id, &team.conversation_id)
         .expect("open team");
 
-    assert_eq!(hub.section(), HubSection::Groups);
+    assert_eq!(hub.section(), HubSection::Today);
     assert_eq!(hub.selected_conversation_id(), Some("team"));
 }
 
 #[test]
-fn opening_a_today_meeting_chat_row_activates_groups_on_that_conversation() {
+fn opening_a_today_meeting_chat_row_keeps_today_on_that_conversation() {
     use xbabel_core::{ChatLine, ConversationKind, SessionHealth};
 
     let config = two_teams_config();
@@ -549,12 +549,12 @@ fn opening_a_today_meeting_chat_row_activates_groups_on_that_conversation() {
     hub.open_today_unread(&sprint.account_id, &sprint.conversation_id)
         .expect("open sprint");
 
-    assert_eq!(hub.section(), HubSection::Groups);
+    assert_eq!(hub.section(), HubSection::Today);
     assert_eq!(hub.selected_conversation_id(), Some("sprint"));
 }
 
 #[test]
-fn opening_a_today_bot_row_activates_chats_on_that_conversation() {
+fn opening_a_today_bot_row_keeps_today_on_that_conversation() {
     use xbabel_core::{ChatLine, ConversationKind, SessionHealth};
 
     let config = two_teams_config();
@@ -600,6 +600,6 @@ fn opening_a_today_bot_row_activates_chats_on_that_conversation() {
     hub.open_today_unread(&deploy.account_id, &deploy.conversation_id)
         .expect("open deploy");
 
-    assert_eq!(hub.section(), HubSection::Chats);
+    assert_eq!(hub.section(), HubSection::Today);
     assert_eq!(hub.selected_conversation_id(), Some("deploy"));
 }

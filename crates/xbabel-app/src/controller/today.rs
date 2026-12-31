@@ -617,15 +617,36 @@ impl HubController {
         account_id: &AccountId,
         conversation_id: &str,
     ) -> Result<(), ProviderError> {
-        let visible = self.visible_conversations();
-        let section = visible
+        let channel = self
+            .cached_channels
             .iter()
-            .find(|chat| chat.id == conversation_id && &chat.account_id == account_id)
-            .map(|chat| super::stream::Stream::icon_for(chat.kind))
-            .unwrap_or(HubSection::Chats);
-        self.open_account_conversation(account_id, conversation_id)?;
-        self.set_section(section);
+            .any(|channel| channel.id == conversation_id && &channel.account_id == account_id);
+        if channel {
+            self.open_account_channel(account_id, conversation_id)?;
+        } else {
+            self.open_account_conversation(account_id, conversation_id)?;
+        }
+        if let Some(owner) = self.open_row_owner(conversation_id) {
+            self.stream.set_icon(owner);
+        }
+        self.stream.set_from_today(true);
+        self.context_inspector_open = false;
         Ok(())
+    }
+
+    /// A stream opened from **Today** does not keep a browse list beside it.
+    pub fn today_browse_list_beside_stream(&self) -> bool {
+        !self.today_companion_visible()
+    }
+
+    /// Companion stays beside a stream opened from **Today**.
+    pub fn today_companion_visible(&self) -> bool {
+        self.section == HubSection::Today && self.open_thread.is_some() && self.stream.from_today()
+    }
+
+    /// Remaining reply-needed rows on the **Today** companion.
+    pub fn today_companion_reply_rows(&self) -> Vec<TodayUnreadRow> {
+        self.today_unread_column().rows
     }
 
     /// «Zur Agenda» returns Today to the agenda.
@@ -634,9 +655,15 @@ impl HubController {
     }
 
     /// Esc on Today. A closed palette clears the selection; an open one does not.
+    /// A stream opened from **Today** returns to **Today**.
     pub fn on_today_escape(&mut self, palette_open: bool) {
         if palette_open {
             return;
+        }
+        if self.today_companion_visible() {
+            self.close_thread();
+            self.stream.set_from_today(false);
+            self.stream.set_icon(HubSection::Today);
         }
         self.clear_today_selection();
     }

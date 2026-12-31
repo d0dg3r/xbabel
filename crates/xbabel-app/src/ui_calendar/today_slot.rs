@@ -1,7 +1,7 @@
 use super::*;
 
 impl XbabelHubView {
-    fn render_today_slot(
+    pub(super) fn render_today_slot(
         &self,
         paints: &mut TodayPaints,
         cx: &mut Context<Self>,
@@ -1051,7 +1051,20 @@ impl XbabelHubView {
         &mut self,
         paints: &mut TodayPaints,
         cx: &mut Context<Self>,
-    ) -> impl IntoElement + use<> {
+    ) -> AnyElement {
+        if self.hub.today_companion_visible() {
+            return h_flex()
+                .id("today-focused-stream")
+                .flex_1()
+                .w_full()
+                .h_full()
+                .min_h_0()
+                .min_w_0()
+                .items_stretch()
+                .child(self.render_today_companion(paints, cx))
+                .child(self.render_chats(cx))
+                .into_any_element();
+        }
         let day_header = self.render_today_header(cx);
         let arrangement = surface::today_arrangement();
         let mut first_glance = v_flex().w_full().gap_3();
@@ -1093,5 +1106,6 @@ impl XbabelHubView {
                             .child(self.render_today_news(cx)),
                     ),
             )
+            .into_any_element()
     }
 }

@@ -458,10 +458,10 @@ impl HubController {
     pub fn handle_context_inspector_shortcut(&mut self, ctrl: bool, key: &str) -> bool {
         if ctrl
             && matches!(key, "." | "period")
-            && matches!(
+            && (matches!(
                 self.section,
                 HubSection::Chats | HubSection::Groups | HubSection::Channels
-            )
+            ) || self.today_companion_visible())
         {
             self.toggle_context_inspector();
             true

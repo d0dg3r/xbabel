@@ -266,6 +266,24 @@ impl XbabelHubView {
             .child(rows)
     }
 
+    /// Compact **Today** companion beside a stream opened from **Today**.
+    pub(super) fn render_today_companion(
+        &self,
+        paints: &mut TodayPaints,
+        cx: &mut Context<Self>,
+    ) -> impl IntoElement + use<> {
+        v_flex()
+            .id("today-companion")
+            .w(px(300.))
+            .h_full()
+            .min_h_0()
+            .overflow_y_scroll()
+            .gap_3()
+            .p_3()
+            .child(self.render_today_slot(paints, cx))
+            .child(self.render_today_unread(paints, cx))
+    }
+
     pub(super) fn render_today_drafts_preview(&self, cx: &mut Context<Self>) -> Option<AnyElement> {
         let preview = self.hub.today_drafts_preview()?;
         let summary = preview
