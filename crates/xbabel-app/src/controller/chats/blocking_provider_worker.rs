@@ -48,6 +48,8 @@ struct LastResults {
     list_error: Option<String>,
     /// Latest activity per **Conversation**, read with the last list.
     activity: HashMap<String, i64>,
+    /// Rows with a mention of, or reply to, the user, read with the last list.
+    mentioned: Vec<String>,
     latest: HashMap<String, Vec<ChatLine>>,
     inbox_running: bool,
     health_queued: bool,
@@ -331,11 +333,13 @@ fn refresh_inbox(provider: &dyn ChatProvider, shared: &Shared) {
                 .map(|secs| (chat.id.clone(), secs))
         })
         .collect();
+    let mentioned = provider.mentioned_rows();
     let mut last = shared.last();
     last.health = Some(health);
     if let Ok(list) = &listed {
         last.list = Some(list.clone());
         last.activity = activity;
+        last.mentioned = mentioned;
     }
     last.listed_once = true;
     last.list_error = list_error;
@@ -369,6 +373,13 @@ impl ChatProvider for BlockingProviderWorker {
             return inbox.latest_message_epoch_secs(conversation_id);
         }
         self.shared.last().activity.get(conversation_id).copied()
+    }
+
+    fn mentioned_rows(&self) -> Vec<String> {
+        match &self.inbox {
+            Some(inbox) => inbox.mentioned_rows(),
+            None => self.shared.last().mentioned.clone(),
+        }
     }
 
     fn begin_background_inbox_refresh(&self) -> bool {

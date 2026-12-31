@@ -95,5 +95,6 @@ Current specs:
 - [Screen Readers](screen-readers/spec.md) (`ready-for-agent`)
 - [Teams Engine Upstream Wave 3](teams-engine-upstream-wave-3/spec.md) (`ready-for-agent`)
 - [Today Loop](today-loop/spec.md)
+- [Mentions and Replies on Today](today-mentions/spec.md)
 
 See [docs/agents/issue-tracker.md](../agents/issue-tracker.md) for status conventions.

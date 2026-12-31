@@ -436,6 +436,8 @@ pub(super) struct OrgFirstPage {
     pub(super) list_flags: HashMap<String, ConversationListFlags>,
     /// `None` when the provider does not follow the Favorites folder or its read failed.
     pub(super) favorites: Option<HashSet<String>>,
+    /// `None` when the provider does not follow the activity feed.
+    pub(super) mentioned: Option<Vec<String>>,
 }
 
 #[derive(Debug)]
@@ -449,6 +451,8 @@ pub(super) struct OrgPagingState {
     pub(super) list_flags: HashMap<String, ConversationListFlags>,
     /// Teams Favorites folder ids once the provider follows the folder (`org_listing.rs`).
     pub(super) favorites: Option<HashSet<String>>,
+    /// Rows the activity feed names once the provider follows the feed (`org_listing.rs`).
+    pub(super) mentioned: Option<Vec<String>>,
 }
 
 #[derive(Debug)]

@@ -571,6 +571,19 @@ async fn personal_page_fetch_reaches_signalling_and_turn_while_chat_stays_on_tea
         .send(Request::get(CSA_UPDATES))
         .await
         .expect("chat page-fetch on teams.live.com");
+    let feed = chatsvc::ActivityFeed::with_conversation_url(
+        PersonalCookieTransport::new(&session),
+        chatsvc::personal::activity_feed_url(),
+    );
+    for url in [
+        chatsvc::personal::activity_feed_url(),
+        feed.first_page_url(),
+    ] {
+        transport
+            .send(Request::get(&url))
+            .await
+            .expect("activity feed on teams.live.com");
+    }
     transport
         .send(Request::get(
             "https://api.flightproxy.skype.com/api/v2/cp/conv.skype.com/conv/19%3Aabc/updateEndpointState",

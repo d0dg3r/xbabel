@@ -326,3 +326,17 @@ fn every_action_runs_its_blocking_method_and_an_unsupported_one_finishes_with_it
     let results: Vec<_> = finished.into_iter().map(|action| action.result).collect();
     assert_eq!(results, expected);
 }
+
+#[test]
+fn the_rows_with_a_mention_come_with_the_list() {
+    let mut fake = BlockingFake::new(&slack(), Gate::open(), Calls::default());
+    fake.rows = vec![direct_summary(&slack(), "D1", ContextKind::Work, 2)];
+    fake.mentioned = vec!["D1".into()];
+    let worker = BlockingProviderWorker::start(Box::new(fake));
+    assert!(worker.mentioned_rows().is_empty());
+
+    assert!(worker.begin_background_inbox_refresh());
+    wait_for(|| worker.take_background_inbox_refresh()).expect("rows");
+
+    assert_eq!(worker.mentioned_rows(), ["D1"]);
+}

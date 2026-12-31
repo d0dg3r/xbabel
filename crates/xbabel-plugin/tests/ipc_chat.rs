@@ -113,3 +113,22 @@ fn plain_body_on_plugin_conversation_gains_no_code_block() {
     assert_eq!(lines[0].body, "use `let` here");
     assert!(lines[0].parts.is_empty());
 }
+
+#[test]
+fn a_plugin_row_may_name_a_mention_and_a_missing_field_means_none() {
+    let mut transport = FakePluginTransport::default();
+    transport.script(
+        "chat.list_conversations",
+        Ok(json!([
+            { "id": "asked", "title": "A", "kind": "group", "unread_count": 1, "mentioned": true },
+            { "id": "plain", "title": "B", "kind": "group", "unread_count": 1 }
+        ])),
+    );
+    let provider = IpcChatProvider::new(
+        AccountId("plugin-1".into()),
+        ContextKind::Work,
+        Box::new(transport),
+    );
+    provider.list_conversations().expect("list");
+    assert_eq!(provider.mentioned_rows(), ["asked"]);
+}

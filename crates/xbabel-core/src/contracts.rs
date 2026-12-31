@@ -205,6 +205,13 @@ pub trait ChatProvider {
         None
     }
 
+    /// Ids of the **Conversation**s and **Channel**s with an unread mention of the user, or an
+    /// unread reply to them, as the last list refresh read it. Never asks the server. A mention
+    /// of everybody does not count. The default knows of none.
+    fn mentioned_rows(&self) -> Vec<String> {
+        Vec::new()
+    }
+
     /// Image this Provider already has for a Conversation. The Hub does not fetch one.
     fn supplied_conversation_image(&self, _conversation_id: &str) -> Option<String> {
         None

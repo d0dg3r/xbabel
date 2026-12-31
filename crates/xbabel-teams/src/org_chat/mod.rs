@@ -412,6 +412,7 @@ impl TeamsOrgLibraryChat {
                 activity: last_message_epochs(&page.conversations).collect(),
                 list_flags: list_flags_from_rows(&page.conversations),
                 favorites: None,
+                mentioned: None,
             })),
         });
         Ok(provider)
@@ -439,6 +440,7 @@ impl TeamsOrgLibraryChat {
         )
         .await?;
         provider.follow_favorites_folder().await;
+        provider.follow_activity_feed().await;
         provider
             .attach_live_team_layout(&session, &account_id)
             .await;
@@ -653,6 +655,10 @@ impl ChatProvider for TeamsOrgLibraryChat {
         &self,
     ) -> Option<Result<Vec<ConversationSummary>, ProviderError>> {
         self.take_inbox_refresh()
+    }
+
+    fn mentioned_rows(&self) -> Vec<String> {
+        self.rows_the_feed_names()
     }
 
     fn begin_background_archive_walk(&self, reach: xbabel_core::ArchiveWalkReach) -> bool {

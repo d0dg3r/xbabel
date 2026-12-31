@@ -811,6 +811,7 @@ impl HubController {
             from_page_one: bool,
             from_background: bool,
             channels: Result<Vec<ChannelSummary>, ProviderError>,
+            mentioned: Vec<String>,
         }
 
         let snapshots: Vec<InboxSnapshot> = self
@@ -864,6 +865,7 @@ impl HubController {
                     from_page_one,
                     from_background,
                     channels: provider.list_channels(),
+                    mentioned: provider.mentioned_rows(),
                 }
             })
             .collect();
@@ -879,6 +881,7 @@ impl HubController {
             from_page_one,
             from_background,
             channels,
+            mentioned,
         } in snapshots
         {
             if self.chat_account_disabled(&account_id) {
@@ -932,6 +935,7 @@ impl HubController {
                     self.note_older_pages_pending(&account_id);
                 }
             }
+            self.note_mentioned_rows(&account_id, mentioned);
             match channels {
                 Ok(channels) => {
                     if !(channels.is_empty()
