@@ -859,10 +859,19 @@ fn today_view_paints_the_reply_needed_list() {
 
 #[test]
 fn today_view_paints_the_reply_needed_kind_mark_and_context() {
+    let today_view = include_str!("../../ui_calendar/today_slot.rs");
     let unread = include_str!("../../ui_calendar/today.rs");
+    assert!(
+        today_view.contains("fn render_today"),
+        "shell test names the Today view"
+    );
     assert!(
         unread.contains("row.kind"),
         "Today view paints the Direct / Group / MeetingChat / Channel mark"
+    );
+    assert!(
+        unread.contains("today_reply_needed_kind_mark"),
+        "Today view paints the localized kind mark"
     );
     assert!(
         unread.contains("row.context"),
@@ -895,4 +904,80 @@ fn flagged_channel_unread_counts_toward_today_total_unread() {
     hub.fixture_today_provider_mention_or_reply(&AccountId("work".into()), "chan-general");
 
     assert_eq!(hub.today_unread_column().total_unread, 9);
+}
+
+#[test]
+fn german_today_reply_needed_kind_marks_follow_interface_language() {
+    let store = SqliteHubStore::open_in_memory().expect("store");
+    let mut hub = HubController::boot(HubConfig::default(), Box::new(store)).expect("boot");
+    hub.resolve_interface_language("de");
+    assert_eq!(
+        hub.today_reply_needed_kind_mark(ConversationKind::Direct),
+        "Direkt"
+    );
+    assert_eq!(
+        hub.today_reply_needed_kind_mark(ConversationKind::Group),
+        "Gruppe"
+    );
+    assert_eq!(
+        hub.today_reply_needed_kind_mark(ConversationKind::Bot),
+        "Bot"
+    );
+    assert_eq!(
+        hub.today_reply_needed_kind_mark(ConversationKind::Channel),
+        "Kanal"
+    );
+}
+
+#[test]
+fn english_today_reply_needed_kind_marks_follow_interface_language() {
+    let store = SqliteHubStore::open_in_memory().expect("store");
+    let mut hub = HubController::boot(HubConfig::default(), Box::new(store)).expect("boot");
+    hub.resolve_interface_language("en");
+    assert_eq!(
+        hub.today_reply_needed_kind_mark(ConversationKind::Direct),
+        "Direct"
+    );
+    assert_eq!(
+        hub.today_reply_needed_kind_mark(ConversationKind::Group),
+        "Group"
+    );
+    assert_eq!(
+        hub.today_reply_needed_kind_mark(ConversationKind::Bot),
+        "Bot"
+    );
+    assert_eq!(
+        hub.today_reply_needed_kind_mark(ConversationKind::Channel),
+        "Channel"
+    );
+}
+
+#[test]
+fn unread_bot_stays_off_today() {
+    let store = SqliteHubStore::open_in_memory().expect("store");
+    let mut hub = HubController::boot(HubConfig::default(), Box::new(store)).expect("boot");
+    hub.cached_conversations.push(ConversationSummary {
+        id: "deploy".into(),
+        account_id: AccountId("work".into()),
+        context: ContextKind::Work,
+        kind: ConversationKind::Bot,
+        title: "Deploy".into(),
+        unread_count: 2,
+        latest_line: "built".into(),
+        latest_from_self: false,
+        presence: None,
+        direct_participant_email: None,
+        direct_participant_id: None,
+    });
+
+    let titles: Vec<String> = hub
+        .today_unread_column()
+        .rows
+        .into_iter()
+        .map(|row| row.title)
+        .collect();
+    assert!(
+        titles.is_empty(),
+        "unread Bot is not Direct and stays off Today, got {titles:?}"
+    );
 }
