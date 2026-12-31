@@ -52,6 +52,40 @@ fn work_direct(id: &str, title: &str) -> ConversationSummary {
     }
 }
 
+fn calendar_update(id: &str) -> DraftProposal {
+    DraftProposal {
+        id: id.into(),
+        kind: DraftProposalKind::CalendarUpdate,
+        context_id: ContextKind::Work,
+        account_id: AccountId("work".into()),
+        conversation_id: None,
+        body: "Move dentist".into(),
+        event_id: Some("planung".into()),
+        title: Some("Dentist".into()),
+        start_epoch_secs: Some(1_700_001_000),
+        end_epoch_secs: Some(1_700_004_600),
+        description: None,
+        location: None,
+    }
+}
+
+fn calendar_create(id: &str) -> DraftProposal {
+    DraftProposal {
+        id: id.into(),
+        kind: DraftProposalKind::CalendarCreate,
+        context_id: ContextKind::Work,
+        account_id: AccountId("work".into()),
+        conversation_id: None,
+        body: "Propose dentist".into(),
+        event_id: None,
+        title: Some("Dentist".into()),
+        start_epoch_secs: Some(1_700_001_000),
+        end_epoch_secs: Some(1_700_004_600),
+        description: Some("Bring x-rays".into()),
+        location: Some("Zurich".into()),
+    }
+}
+
 fn chat_reply(id: &str, conversation_id: &str, body: &str) -> DraftProposal {
     DraftProposal {
         id: id.into(),
@@ -201,6 +235,87 @@ fn opening_a_today_draft_line_leaves_the_draft_for_human_accept() {
         .map(|draft| draft.id)
         .collect();
     assert_eq!(left, vec!["draft-today-1".to_string()]);
+}
+
+#[test]
+fn opening_a_today_calendar_draft_line_is_not_a_silent_no_op() {
+    let mut hub = hub_with_today_draft(calendar_create("draft-cal-1"), work_direct("ada", "Ada"));
+
+    hub.open_today_draft_line("draft-cal-1")
+        .expect("open calendar draft line");
+}
+
+#[test]
+fn opening_a_today_calendar_draft_line_prefills_the_event_editor() {
+    let mut hub = hub_with_today_draft(calendar_create("draft-cal-1"), work_direct("ada", "Ada"));
+
+    hub.open_today_draft_line("draft-cal-1")
+        .expect("open calendar draft line");
+
+    let prefill = hub
+        .take_event_editor_prefill()
+        .expect("event editor prefill");
+    assert_eq!(prefill.title, "Dentist");
+    assert_eq!(prefill.start_epoch_secs, 1_700_001_000);
+    assert_eq!(prefill.end_epoch_secs, 1_700_004_600);
+    assert_eq!(prefill.description.as_deref(), Some("Bring x-rays"));
+    assert_eq!(prefill.location.as_deref(), Some("Zurich"));
+    assert!(prefill.event_id.is_none());
+}
+
+#[test]
+fn opening_a_today_calendar_draft_line_leaves_the_draft_for_human_accept() {
+    let mut hub = hub_with_today_draft(calendar_create("draft-cal-1"), work_direct("ada", "Ada"));
+
+    hub.open_today_draft_line("draft-cal-1")
+        .expect("open calendar draft line");
+
+    let left: Vec<String> = hub
+        .list_drafts_for_active_context()
+        .expect("list drafts")
+        .into_iter()
+        .map(|draft| draft.id)
+        .collect();
+    assert_eq!(left, vec!["draft-cal-1".to_string()]);
+}
+
+#[test]
+fn opening_a_today_calendar_draft_line_does_not_write_the_calendar() {
+    let mut hub = hub_with_today_draft(calendar_create("draft-cal-1"), work_direct("ada", "Ada"));
+    hub.cached_events.push(UnifiedEvent {
+        id: "planung".into(),
+        title: "Planung".into(),
+        ..UnifiedEvent::default()
+    });
+    let events_before = hub.visible_events().len();
+
+    hub.open_today_draft_line("draft-cal-1")
+        .expect("open calendar draft line");
+
+    assert_eq!(hub.visible_events().len(), events_before);
+}
+
+#[test]
+fn opening_a_today_calendar_draft_line_opens_the_calendar_editor() {
+    let mut hub = hub_with_today_draft(calendar_create("draft-cal-1"), work_direct("ada", "Ada"));
+
+    hub.open_today_draft_line("draft-cal-1")
+        .expect("open calendar draft line");
+
+    assert_eq!(hub.section(), HubSection::Calendar);
+}
+
+#[test]
+fn opening_a_today_calendar_update_draft_line_prefills_the_event_id() {
+    let mut hub = hub_with_today_draft(calendar_update("draft-cal-upd"), work_direct("ada", "Ada"));
+
+    hub.open_today_draft_line("draft-cal-upd")
+        .expect("open calendar update draft line");
+
+    let prefill = hub
+        .take_event_editor_prefill()
+        .expect("event editor prefill");
+    assert_eq!(prefill.event_id.as_deref(), Some("planung"));
 }
 
 #[test]
