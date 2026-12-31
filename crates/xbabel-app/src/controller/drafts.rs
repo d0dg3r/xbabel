@@ -614,6 +614,7 @@ mod tests {
                     direct_participant_id: None,
                 }],
                 messages: vec![ChatLine {
+                    root_id: None,
                     links: Vec::new(),
                     id: "m1".into(),
                     body: body.into(),
@@ -753,6 +754,7 @@ mod tests {
                 direct_participant_id: None,
             }],
             messages: vec![ChatLine {
+                root_id: None,
                 links: Vec::new(),
                 id: "m1".into(),
                 body: "hi".into(),
@@ -979,6 +981,7 @@ mod tests {
                 direct_participant_id: None,
             }],
             messages: vec![ChatLine {
+                root_id: None,
                 links: Vec::new(),
                 id: "m1".into(),
                 body: "agenda".into(),
@@ -1044,6 +1047,7 @@ mod tests {
                 direct_participant_id: None,
             }],
             messages: vec![ChatLine {
+                root_id: None,
                 links: Vec::new(),
                 id: "m1".into(),
                 body: "hi".into(),

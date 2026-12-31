@@ -201,9 +201,14 @@ fn own_messages_offer_edit_and_delete_others_only_reply_and_reactions() {
         MessageActionKind::Edit,
         MessageActionKind::Delete,
         MessageActionKind::Copy,
+        MessageActionKind::Remind,
     ];
     on_own.extend(reactions);
-    let mut on_theirs = vec![MessageActionKind::Reply, MessageActionKind::Copy];
+    let mut on_theirs = vec![
+        MessageActionKind::Reply,
+        MessageActionKind::Copy,
+        MessageActionKind::Remind,
+    ];
     on_theirs.extend(reactions);
     assert_eq!(kinds(&hub.open_message_actions("1001")), on_own);
     assert_eq!(kinds(&hub.open_message_actions("1000")), on_theirs);
@@ -219,6 +224,7 @@ fn own_messages_offer_edit_and_delete_others_only_reply_and_reactions() {
             "Bearbeiten",
             "Löschen",
             "Text kopieren",
+            "Erinnern",
             "👍",
             "❤️",
             "😂"
@@ -238,16 +244,15 @@ fn a_deleted_message_offers_nothing() {
 }
 
 #[test]
-fn teams_personal_offers_the_same_actions_as_teams_org() {
+fn teams_personal_offers_the_same_actions_as_teams_org_but_no_reminder() {
     let lines = || vec![theirs("1000", "hi"), own("1001", "hello")];
     let (org, _) = hub_on(ProviderKind::TeamsOrg, lines());
     let (personal, _) = hub_on(ProviderKind::TeamsPersonal, lines());
     for id in ["1000", "1001"] {
         assert!(!personal.open_message_actions(id).is_empty());
-        assert_eq!(
-            personal.open_message_actions(id),
-            org.open_message_actions(id)
-        );
+        let mut on_org = org.open_message_actions(id);
+        on_org.retain(|action| action.kind != MessageActionKind::Remind);
+        assert_eq!(personal.open_message_actions(id), on_org);
     }
     assert_eq!(
         personal.older_messages_label(),

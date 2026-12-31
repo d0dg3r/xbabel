@@ -265,6 +265,7 @@ impl HubController {
         self.purge_open_history(account_id);
         self.purge_message_actions(account_id);
         self.purge_read_receipts(account_id);
+        self.purge_message_reminders(account_id);
         self.live_typing_hints
             .retain(|(account, _), _| account != account_id);
     }

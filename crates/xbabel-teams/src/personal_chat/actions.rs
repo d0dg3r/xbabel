@@ -58,6 +58,7 @@ impl TeamsPersonalLibraryChat {
             ChatAction::AnswerChatRequest { .. } => {
                 Err(ProviderError::unsupported("answer_chat_request"))
             }
+            ChatAction::ChangeReminder { .. } => Err(ProviderError::unsupported("change_reminder")),
             ChatAction::LoadOlderMessages { conversation_id } => self
                 .older_messages(&conversation_id)
                 .map(ChatActionOutcome::Older),

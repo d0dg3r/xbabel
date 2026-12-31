@@ -614,6 +614,7 @@ fn choosing_an_unread_row_keeps_today_on_that_conversation() {
             ),
         ]),
         messages: Ok(vec![ChatLine {
+            root_id: None,
             links: Vec::new(),
             id: "m1".into(),
             body: "latest page".into(),

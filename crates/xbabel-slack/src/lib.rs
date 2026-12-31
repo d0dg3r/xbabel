@@ -954,6 +954,7 @@ impl ChatProvider for SlackHttpChatProvider {
                     .is_some_and(|user| signed_in.as_deref() == Some(user));
                 let sent_epoch_secs = slack_ts_epoch_secs(&m.ts);
                 ChatLine {
+                    root_id: None,
                     id: m.ts,
                     body: split.text,
                     links,

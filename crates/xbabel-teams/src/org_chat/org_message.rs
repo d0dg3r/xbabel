@@ -342,6 +342,14 @@ pub(crate) fn chat_line_from_message(message: &Value, my_user_id: &str) -> Optio
         .map(str::trim)
         .filter(|value| !value.is_empty())
         .map(str::to_owned);
+    let root_id = message
+        .get("parentMessageId")
+        .and_then(|root| match root {
+            Value::String(root) => Some(root.clone()),
+            Value::Number(root) => Some(root.to_string()),
+            _ => None,
+        })
+        .filter(|root| *root != id);
     let raw = message.get("content").and_then(Value::as_str).unwrap_or("");
     let sent_epoch_secs = ["originalarrivaltime", "composetime"]
         .into_iter()
@@ -352,6 +360,7 @@ pub(crate) fn chat_line_from_message(message: &Value, my_user_id: &str) -> Optio
         return Some(ChatLine {
             links: Vec::new(),
             id,
+            root_id,
             body: summarize_call_event_xml(raw),
             parts: Vec::new(),
             edited: false,
@@ -400,6 +409,7 @@ pub(crate) fn chat_line_from_message(message: &Value, my_user_id: &str) -> Optio
     if mark.is_some_and(|mark| mark.blocked) && !from_self {
         parts.retain(|part| matches!(part, MessagePart::Policy(_)));
         return Some(ChatLine {
+            root_id,
             parts,
             edit_locked: true,
             deleted,
@@ -409,6 +419,7 @@ pub(crate) fn chat_line_from_message(message: &Value, my_user_id: &str) -> Optio
     }
     Some(ChatLine {
         id,
+        root_id,
         body,
         links,
         parts,

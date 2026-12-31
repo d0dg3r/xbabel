@@ -84,7 +84,10 @@ impl XbabelHubView {
                     .child(column.total_unread.to_string()),
             );
 
-        let rows = if reply_rows.is_empty() {
+        let reminders = self.hub.today_due_reminders();
+        let nothing = reply_rows.is_empty() && reminders.is_empty();
+        let reminders = (!reminders.is_empty()).then(|| self.render_today_reminders(reminders, cx));
+        let rows = if nothing {
             v_flex()
                 .id("today-unread-empty")
                 .items_center()
@@ -268,6 +271,7 @@ impl XbabelHubView {
             .border_color(panel_border)
             .gap_3()
             .child(header)
+            .children(reminders)
             .child(rows)
     }
 

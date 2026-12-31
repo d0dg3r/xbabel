@@ -764,6 +764,7 @@ fn org_call_leaves_other_account_untouched() {
             "hi",
         )]),
         messages: Ok(vec![xbabel_core::ChatLine {
+            root_id: None,
             links: Vec::new(),
             id: "1".into(),
             body: "personal still here".into(),
@@ -835,6 +836,7 @@ fn teams_meeting_borrows_the_session_and_a_connected_call_blocks_join() {
             "hi",
         )]),
         messages: Ok(vec![ChatLine {
+            root_id: None,
             links: Vec::new(),
             id: "m".into(),
             body: "page".into(),
@@ -864,6 +866,7 @@ fn teams_meeting_borrows_the_session_and_a_connected_call_blocks_join() {
             "yo",
         )]),
         messages: Ok(vec![ChatLine {
+            root_id: None,
             links: Vec::new(),
             id: "p".into(),
             body: "personal page".into(),

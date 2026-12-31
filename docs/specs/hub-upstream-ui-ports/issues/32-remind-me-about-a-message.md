@@ -6,12 +6,19 @@
 
 **Touches:** `vendor/teams-engine/crates/chatsvc`, `crates/xbabel-teams`, `crates/xbabel-app/src/controller`
 
-**Status:** ready-for-agent
+**Status:** done
 
 **Upstream:** `a94efbc6`
 
-- [ ] Engine: `message_reminders.rs` is taken with its tests and a ledger row.
-- [ ] **Provider** seam: reminders of a Teams Org **Account** are read, set and removed.
-- [ ] **Hub**: the message actions offer «Erinnern» with later today, tomorrow and next week.
-- [ ] **Hub**: a due reminder stands in the reply list of **Today**; opening it shows the message, and «erledigt» removes it in Teams too.
-- [ ] An **Account** whose **Provider** keeps no reminders offers none.
+- [x] Engine: `message_reminders.rs` is taken with its tests and a ledger row.
+- [x] **Provider** seam: reminders of a Teams Org **Account** are read, set and removed.
+- [x] **Hub**: the message actions offer «Erinnern» with later today, tomorrow and next week.
+- [x] **Hub**: a due reminder stands in the reply list of **Today**; opening it shows the message, and «erledigt» removes it in Teams too.
+- [x] An **Account** whose **Provider** keeps no reminders offers none.
+
+**Notes**
+
+- «Erledigt» completes the reminder in Teams, as its own menu does; «Erinnerung entfernen» in the message actions deletes it.
+- The **Hub** reads the list every five minutes. A reminder set on another device shows up to that much later.
+- A reminder on an answer in a **Channel** is written on the first post of its exchange (`parentMessageId`), as upstream does.
+- Not checked with a live **Account**.

@@ -1557,6 +1557,9 @@ impl MessageLink {
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct ChatLine {
     pub id: String,
+    /// The first post of the **Channel** exchange this message answers. `None` for a first
+    /// post and in a **Conversation**.
+    pub root_id: Option<String>,
     pub body: String,
     /// The links the **Provider** read beside the body. A bare address is not listed here.
     pub links: Vec<MessageLink>,
@@ -1589,6 +1592,7 @@ impl ChatLine {
     pub fn plain(id: impl Into<String>, body: impl Into<String>) -> Self {
         Self {
             id: id.into(),
+            root_id: None,
             body: body.into(),
             links: Vec::new(),
             parts: Vec::new(),

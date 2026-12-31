@@ -14,8 +14,12 @@ _Avoid_: Super-app, universal messenger, workspace
 The **Hub**'s one keyboard surface, opened with Ctrl+K from any section, for quick commands and for cached **UnifiedEvent**, **Conversation**, **Channel**, and **Person** hits under the active **Context**.
 _Avoid_: globale Suche, omnibox, spotlight
 
+**MessageReminder**:
+The user's wish to see one message again at a chosen time. The **Provider** keeps it in the **Account**, so it is the same on every device; once due, it stands above the reply list of **Today** until the user says it is done. Distinct from the notice before a **UnifiedEvent** and from a **MeetingTimer**.
+_Avoid_: Todo, follow-up, saved message
+
 **Today**:
-The **Hub**'s landing section, opened on a fresh start, for the current local day: that day's **UnifiedEvent**s, the next joinable **UnifiedEvent** or the live **Call** / **MeetingStage**, unread Direct **Conversation**s, and a Group, **MeetingChat**, or **Channel** only when its **Provider** reports a mention or a reply to the user. **NewsItem**s from subscribed **NewsFeed**s stay on **Today**; a short unread-mail line is planned.
+The **Hub**'s landing section, opened on a fresh start, for the current local day: that day's **UnifiedEvent**s, the next joinable **UnifiedEvent** or the live **Call** / **MeetingStage**, unread Direct **Conversation**s, and a Group, **MeetingChat**, or **Channel** only when its **Provider** reports a mention or a reply to the user. Due **MessageReminder**s stand above that list. **NewsItem**s from subscribed **NewsFeed**s stay on **Today**; a short unread-mail line is planned.
 _Avoid_: Alltag, dashboard, home, overview
 
 **Provider**:

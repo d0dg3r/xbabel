@@ -270,6 +270,23 @@ impl TeamsOrgLibraryChat {
                         .map(|()| None)
                 })
             }
+            ChatAction::ChangeReminder {
+                conversation_id,
+                root_id,
+                message_id,
+                change,
+            } => org_call(move || async move {
+                org_reminders::change_org_reminder(
+                    transport,
+                    &conversation_id,
+                    &root_id,
+                    &message_id,
+                    change,
+                    &region,
+                )
+                .await
+                .map(|()| None)
+            }),
             ChatAction::MarkRead { conversation_id } => {
                 let last_arrival_ms = self.last_arrival_ms(&conversation_id).unwrap_or(0);
                 org_call(move || async move {
@@ -364,6 +381,10 @@ impl TeamsOrgLibraryChat {
             ChatAction::SendVoice { .. } if !networked => {
                 Err(ProviderError::unsupported("send_voice"))
             }
+            ChatAction::ChangeReminder { .. } if !networked => {
+                Err(ProviderError::unsupported("change_reminder"))
+            }
+            ChatAction::ChangeReminder { .. } => Ok(ChatActionOutcome::Done),
             ChatAction::AnswerChatRequest { .. } if !networked => {
                 Err(ProviderError::unsupported("answer_chat_request"))
             }

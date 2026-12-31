@@ -31,7 +31,7 @@ pub use browser::{
 };
 pub use chat_action::{
     ChatAction, ChatActionOutcome, ChatActionTicket, FinishedChatAction, MessageActionSupport,
-    ResultWaker, VoiceClip,
+    MessageReminder, ReminderChange, ResultWaker, VoiceClip,
 };
 pub use contracts::{
     AddressBookProvider, AddressBookWrite, ArchiveWalk, ArchiveWalkReach,

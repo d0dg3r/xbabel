@@ -26,6 +26,7 @@ mod switch;
 mod time_grid_scroll;
 mod today;
 mod today_news;
+mod today_reminders;
 mod today_slot;
 pub(crate) mod transcript;
 mod voice_composer;

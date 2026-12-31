@@ -41,6 +41,7 @@ impl XbabelHubView {
         repaint_hub_window |= self.hub.poll_call_chat_history();
         repaint_hub_window |= self.hub.poll_open_read_receipts();
         repaint_hub_window |= self.hub.poll_chat_actions();
+        repaint_hub_window |= self.hub.poll_message_reminders(now.timestamp());
         repaint_hub_window |= self.hub.poll_open_history();
         self.clear_saved_edit(cx);
         repaint_hub_window |= self.hub.poll_call_transcripts();

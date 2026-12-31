@@ -441,6 +441,7 @@ fn hub_exposes_a_code_block_without_a_language_on_an_open_channel() {
         .with_conversation_messages(
             channel,
             vec![ChatLine {
+                root_id: None,
                 links: Vec::new(),
                 id: "9".into(),
                 body: "notes".into(),
