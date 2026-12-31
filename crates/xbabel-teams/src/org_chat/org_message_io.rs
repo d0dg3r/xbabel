@@ -73,7 +73,7 @@ pub async fn send_org_reply<T: MessageTransport>(
         format_outgoing_chat_html(text)
     );
     let body = json!({
-        "clientmessageid": fresh_client_message_id(),
+        "clientmessageid": SendAttempt::first().message_id(),
         "content": html,
         "messagetype": "RichText/Html",
         "contenttype": "text",
@@ -105,25 +105,6 @@ pub async fn send_org_reply<T: MessageTransport>(
         Value::Number(id) => Ok(id.to_string()),
         _ => Err(ProviderError::new("Org-Antwort ohne OriginalArrivalTime")),
     }
-}
-
-/// A new client message id per post, shaped as the engine's own send and Teams web make it:
-/// two random `u32` as decimal strings, joined and cut to 19 characters.
-fn fresh_client_message_id() -> String {
-    use std::hash::{BuildHasher, Hasher};
-    static POSTED: AtomicU64 = AtomicU64::new(0);
-    let mut hasher = std::collections::hash_map::RandomState::new().build_hasher();
-    hasher.write_u64(POSTED.fetch_add(1, Ordering::Relaxed));
-    hasher.write_u128(
-        SystemTime::now()
-            .duration_since(UNIX_EPOCH)
-            .map(|elapsed| elapsed.as_nanos())
-            .unwrap_or_default(),
-    );
-    let random = hasher.finish();
-    let mut id = format!("{}{}", (random >> 32) as u32, random as u32);
-    id.truncate(19);
-    id
 }
 
 pub(super) fn chatsvc_path_encode(value: &str) -> String {

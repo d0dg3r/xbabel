@@ -6,11 +6,16 @@
 
 **Touches:** `crates/xbabel-app/src/controller/chats/pending_messages.rs`, `crates/xbabel-core`, `crates/xbabel-teams`
 
-**Status:** ready-for-agent
+**Status:** done
 
 **Upstream:** `c706f25b`
 
-- [ ] **Provider** seam: a Teams send carries a message id the **Hub** chose, and a retry carries the same one. Today every post draws a fresh id.
-- [ ] **Provider** seam: before a retry goes out, the **Provider** looks the id up in the newest messages. If it is there, the send counts as sent.
-- [ ] **Hub**: the line then stands once in the stream, without the «not sent» mark.
-- [ ] A **Provider** that cannot look it up behaves as today.
+- [x] **Provider** seam: a Teams send carries a message id the **Hub** chose, and a retry carries the same one. Today every post draws a fresh id.
+- [x] **Provider** seam: before a retry goes out, the **Provider** looks the id up in the newest messages. If it is there, the send counts as sent.
+- [x] **Hub**: the line then stands once in the stream, without the «not sent» mark.
+- [x] A **Provider** that cannot look it up behaves as today.
+
+## Comments
+
+- 2026-12-31: `SendAttempt` in `xbabel-core` is the id and whether it is a retry. In Teams Org and Personal `send_once.rs` puts it on the post and looks through the 200 newest messages before a retry. It holds for texts, replies and voice messages.
+- When the messages cannot be read, a retry sends nothing and the line stays «not sent»: a missing message is easier to see than a double one.

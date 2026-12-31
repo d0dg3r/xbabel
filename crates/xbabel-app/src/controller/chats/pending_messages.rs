@@ -4,7 +4,8 @@
 use super::*;
 use crate::controller::voice_message::own_clip_url;
 use xbabel_core::{
-    ChatAction, ChatActionOutcome, ChatActionTicket, FinishedChatAction, MessagePart, VoiceClip,
+    ChatAction, ChatActionOutcome, ChatActionTicket, FinishedChatAction, MessagePart, SendAttempt,
+    VoiceClip,
 };
 
 /// The start of a line id the **Hub** gave itself; no service knows such an id.
@@ -35,6 +36,8 @@ struct PendingSend {
     voice: Option<VoiceClip>,
     /// The started send. `None` while it waits for the send before it, or once it was refused.
     ticket: Option<ChatActionTicket>,
+    /// The id of this message for the **Provider**, and whether it was tried before.
+    attempt: SendAttempt,
     mark: PendingMark,
     /// The **Provider**'s live copy already took the place of this line.
     echoed: bool,
@@ -164,6 +167,7 @@ impl HubController {
             reply_to,
             voice,
             ticket: None,
+            attempt: SendAttempt::first(),
             mark: PendingMark::Sending,
             echoed: false,
         });
@@ -177,6 +181,7 @@ impl HubController {
         text: &str,
         reply_to: Option<QuotedMessage>,
         voice: Option<VoiceClip>,
+        attempt: &SendAttempt,
     ) -> Option<ChatActionTicket> {
         let conversation_id = target_id.to_string();
         let text = text.to_string();
@@ -199,7 +204,7 @@ impl HubController {
         self.chat_providers
             .iter_mut()
             .find(|provider| provider.account_id() == account_id)?
-            .begin_chat_action(action)
+            .begin_send(action, attempt)
     }
 
     /// The user's line under `local_id` in the open **Conversation** and the live lines.
@@ -360,11 +365,22 @@ impl HubController {
                 return;
             }
             let (reply_to, voice) = (next.reply_to.clone(), next.voice.clone());
-            let ticket =
-                self.begin_send_action(account_id, conversation_id, &text, reply_to, voice);
+            let attempt = next.attempt.clone();
+            let ticket = self.begin_send_action(
+                account_id,
+                conversation_id,
+                &text,
+                reply_to,
+                voice,
+                &attempt,
+            );
             let next = &mut self.pending_sends.sends[at];
             match ticket {
-                Some(ticket) => next.ticket = Some(ticket),
+                Some(ticket) => {
+                    next.ticket = Some(ticket);
+                    // From here on the message may have arrived, whatever the answer says.
+                    next.attempt = attempt.again();
+                }
                 None => next.mark = PendingMark::NotSent,
             }
         }

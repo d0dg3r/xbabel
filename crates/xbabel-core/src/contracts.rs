@@ -1,5 +1,6 @@
 //! Capability contracts implemented by built-in providers and IPC plugin bridges.
 
+use crate::SendAttempt;
 use crate::chat_action::{
     ChatAction, ChatActionTicket, FinishedChatAction, MessageActionSupport, ResultWaker,
 };
@@ -280,6 +281,16 @@ pub trait ChatProvider {
     /// caller; a send shows as not sent, another action fails as unsupported.
     fn begin_chat_action(&mut self, _action: ChatAction) -> Option<ChatActionTicket> {
         None
+    }
+
+    /// Start `action`, a send, as this try of its message. A **Provider** that can look the
+    /// message up sends nothing when an earlier try arrived; the default just sends.
+    fn begin_send(
+        &mut self,
+        action: ChatAction,
+        _attempt: &SendAttempt,
+    ) -> Option<ChatActionTicket> {
+        self.begin_chat_action(action)
     }
 
     /// The message actions the **Hub** may offer on this **Provider**'s messages. The same for

@@ -21,7 +21,7 @@ use xbabel_core::{
     AccountId, ChannelSummary, ChatAction, ChatActionOutcome, ChatActionTicket, ChatLine,
     ChatProvider, ContextKind, ConversationKind, ConversationSummary, DirectoryPerson,
     FinishedChatAction, MessageActionSupport, MessagePart, Participant, ProviderError, ReadReceipt,
-    ScheduledMessage, SessionHealth, TypingHint, split_message_code_blocks,
+    ScheduledMessage, SendAttempt, SessionHealth, TypingHint, split_message_code_blocks,
 };
 
 mod latest_content;
@@ -708,7 +708,15 @@ impl ChatProvider for TeamsOrgLibraryChat {
     }
 
     fn begin_chat_action(&mut self, action: ChatAction) -> Option<ChatActionTicket> {
-        Some(self.begin_action(action))
+        Some(self.begin_action(action, &SendAttempt::first()))
+    }
+
+    fn begin_send(
+        &mut self,
+        action: ChatAction,
+        attempt: &SendAttempt,
+    ) -> Option<ChatActionTicket> {
+        Some(self.begin_action(action, attempt))
     }
 
     fn take_finished_chat_actions(&mut self) -> Vec<FinishedChatAction> {
