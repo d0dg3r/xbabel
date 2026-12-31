@@ -9,8 +9,8 @@
 
 | Kennzahl | Stand | Quelle |
 | :--- | :--- | :--- |
-| **Spezifikationen (`docs/specs/*/spec.md`)** | **73 / 87 fertig (`done`)**; offen: calendar-grid, readme-screenshots (je nur Owner-Schritte, `ready-for-human`), call-end-and-signaling, call-frame-budget, hub-upstream-ui-ports, readable-message-stream, screen-readers, slack-message-actions, network-off-the-chat-mutations (1 Ticket offen: Owner-Abnahme), settings-provider-forms (Owner-Abnahme), slack-readable-inbox, teams-edit-keeps-content, teams-engine-upstream-wave-3, teams-org-call-surfaces | [docs/specs/README.md](specs/README.md) |
-| **Umsetzungs-Tickets (`docs/specs/*/issues/*.md`)** | **561 / 594 abgeschlossen (`done`)** | Alle Ticket-Dateien unter `docs/specs/` |
+| **Spezifikationen (`docs/specs/*/spec.md`)** | **73 / 88 fertig (`done`)**; offen: calendar-grid, readme-screenshots (je nur Owner-Schritte, `ready-for-human`), call-end-and-signaling, call-frame-budget, hub-upstream-ui-ports, readable-message-stream, screen-readers, slack-message-actions, network-off-the-chat-mutations (1 Ticket offen: Owner-Abnahme), settings-provider-forms (Owner-Abnahme), slack-readable-inbox, teams-edit-keeps-content, teams-engine-upstream-wave-3, teams-org-call-surfaces | [docs/specs/README.md](specs/README.md) |
+| **Umsetzungs-Tickets (`docs/specs/*/issues/*.md`)** | **573 / 607 abgeschlossen (`done`)** | Alle Ticket-Dateien unter `docs/specs/` |
 | **Aktive Feature-Branches / Worktrees** | **1 offen:** `feat/public-launch` (bis zum Cutover-Freeze nach `main`) | `git branch --list 'feat/*'`, `git worktree list` |
 | **Architekturentscheidungen (ADRs)** | **43 ADRs** (`0002`–`0042`, inkl. Doppelnummern `0019`/`0021`/`0029`; `0001` und `0007` ersetzt) | [docs/adr/](adr/) |
 | **Workspace-Crates** | **13 Crates** (`xbabel-app` bindet alle 12 Bibliotheks-Crates ein) + **3 In-Tree Teams-Engine-Crates** | [Cargo.toml](../Cargo.toml) |
