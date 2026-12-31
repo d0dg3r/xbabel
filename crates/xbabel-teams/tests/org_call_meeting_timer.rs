@@ -19,7 +19,10 @@ fn a_running_timer_reaches_the_hub_and_a_cancelled_one_is_none() {
         panic!("{events:?}");
     };
     assert!(timer.running);
-    assert_eq!((timer.total_ms, timer.left_at(now)), (300_000, 290_000));
+    assert_eq!(timer.total_ms, 300_000);
+    // The engine reads the clock on its own, a moment after `now`.
+    let left = timer.left_at(now);
+    assert!((289_000..=291_000).contains(&left), "{left}");
 
     assert_eq!(
         map_call_update(CallUpdate::MeetingTimer(MeetingTimerState::default())),

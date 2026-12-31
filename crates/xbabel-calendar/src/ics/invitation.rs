@@ -4,10 +4,9 @@
 use super::zone::{VTimezone, iana_zone_name, parse_zoned_datetime, vtimezones};
 use super::{
     IcsDateTime, IcsParam, IcsProp, content_lines, extract_urls_from_text, find_prop,
-    occurrence_start, parse_ics_datetime, parse_property_line, parse_rrule, unescape_ics_text,
-    unfold_lines,
+    parse_ics_datetime, parse_property_line, unescape_ics_text, unfold_lines,
 };
-use chrono::DateTime;
+
 use xbabel_core::{
     Invitation, InvitationAttendee, InvitationMethod, MeetingLink, RsvpStatus,
     detect_meeting_platform,
@@ -193,24 +192,18 @@ pub fn invitation_has_ended(invitation: &Invitation, now_epoch_secs: i64) -> boo
         .is_some_and(|end| end <= now_epoch_secs)
 }
 
-/// When the last occurrence ends: the event's own end; for an `RRULE` with `UNTIL` no later
-/// than `UNTIL` plus the event's length, with `COUNT` the end of occurrence `COUNT` counted in
-/// whole `FREQ` steps (a `BYDAY` with several days ends sooner, so the series is never counted
-/// as ended too early). `None` for a series without an end.
+/// When the last occurrence ends: the event's own end, or for an `RRULE` with `UNTIL` or
+/// `COUNT` the end of its last date, never too early. `None` for a series without an end.
 fn last_end(props: &[IcsProp], start: i64, end: i64) -> Option<i64> {
-    let Some((_, rrule)) = find_prop(props, "RRULE") else {
+    let Some((_, raw_rule)) = find_prop(props, "RRULE") else {
         return Some(end);
     };
-    // A rule the reader does not expand (`FREQ=YEARLY`, …) is not counted as ended.
-    let rule = parse_rrule(rrule)?;
-    if let Some(until) = rule.until_secs {
-        // The last occurrence starts at or before `UNTIL`.
-        return Some(until + (end - start));
-    }
-    let count = rule.count?.max(1);
-    let base = DateTime::from_timestamp(start, 0)?;
-    let last_start = occurrence_start(base.naive_utc(), &rule, u32::try_from(count - 1).ok()?);
-    Some(last_start.and_utc().timestamp() + (end - start))
+    let (params, value) = find_prop(props, "DTSTART")?;
+    let first = match parse_ics_datetime(params, value)? {
+        IcsDateTime::Date(day) => day.and_time(chrono::NaiveTime::MIN),
+        IcsDateTime::DateTime(read_as_utc) => read_as_utc.naive_utc(),
+    };
+    super::recurrence::RRule::parse(raw_rule, first).last_end(first, start, end - start)
 }
 
 fn epoch_secs(when: &IcsDateTime) -> i64 {

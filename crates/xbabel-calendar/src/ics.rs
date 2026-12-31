@@ -1,10 +1,11 @@
 //! RFC 5545 iCalendar parsing, `RRULE` expansion, and VEVENT serialization.
 
 use crate::SourceEventRecord;
-use chrono::{DateTime, Duration, Months, NaiveDate, NaiveDateTime, NaiveTime, TimeZone, Utc};
+use chrono::{DateTime, Duration, NaiveDate, NaiveDateTime, NaiveTime, TimeZone, Utc};
 use xbabel_core::{AccountId, CalendarSourceKind, RsvpStatus};
 
 mod invitation;
+mod recurrence;
 mod zone;
 pub use invitation::{
     invitation_has_ended, parse_invitation, parse_stored_invitation, strip_itip_method,
@@ -455,15 +456,19 @@ fn expand_vevent(
     };
 
     let rrule_val = find_prop(props, "RRULE").map(|(_, v)| v);
-    let occurrences = match rrule_val.and_then(parse_rrule) {
-        Some(rule) => expand_occurrences(
-            base_local,
-            &start_clock,
-            base_date,
-            &rule,
-            window_start_secs,
-            window_end_secs,
-        ),
+    let occurrences = match rrule_val {
+        Some(raw) => {
+            let rule = recurrence::RRule::parse(raw, base_local);
+            rule.note_unread_parts();
+            rule.occurrences(
+                base_local,
+                &start_clock,
+                window_start_secs..=window_end_secs,
+            )
+            .into_iter()
+            .map(|(at, instant)| (instant, base_date.map(|_| at.date())))
+            .collect()
+        }
         None => {
             let end_secs = base_start_secs + duration_secs;
             if end_secs >= window_start_secs && base_start_secs <= window_end_secs {
@@ -573,110 +578,6 @@ fn parse_fetched_datetime(
             zone::WallClock::of(params, raw, zones).instant(read_as_utc.naive_utc()),
         )),
         date => Some(date),
-    }
-}
-
-enum Freq {
-    Daily,
-    Weekly,
-    Monthly,
-}
-
-struct RRule {
-    freq: Freq,
-    interval: u32,
-    count: Option<usize>,
-    until_secs: Option<i64>,
-}
-
-fn parse_rrule(raw: &str) -> Option<RRule> {
-    let mut freq = None;
-    let mut interval = 1u32;
-    let mut count = None;
-    let mut until_secs = None;
-
-    for part in raw.trim().split(';') {
-        let Some((k, v)) = part.split_once('=') else {
-            continue;
-        };
-        match k.trim().to_ascii_uppercase().as_str() {
-            "FREQ" => {
-                freq = match v.trim().to_ascii_uppercase().as_str() {
-                    "DAILY" => Some(Freq::Daily),
-                    "WEEKLY" => Some(Freq::Weekly),
-                    "MONTHLY" => Some(Freq::Monthly),
-                    _ => None,
-                };
-            }
-            "INTERVAL" => {
-                interval = v.trim().parse::<u32>().ok().unwrap_or(1).max(1);
-            }
-            "COUNT" => {
-                count = v.trim().parse::<usize>().ok();
-            }
-            "UNTIL" => {
-                until_secs = match parse_ics_datetime(&[], v) {
-                    Some(IcsDateTime::DateTime(dt)) => Some(dt.timestamp()),
-                    Some(IcsDateTime::Date(d)) => d
-                        .and_hms_opt(23, 59, 59)
-                        .map(|ndt| Utc.from_utc_datetime(&ndt).timestamp()),
-                    None => None,
-                };
-            }
-            _ => {}
-        }
-    }
-
-    Some(RRule {
-        freq: freq?,
-        interval,
-        count,
-        until_secs,
-    })
-}
-
-fn expand_occurrences(
-    base_local: NaiveDateTime,
-    clock: &zone::WallClock<'_>,
-    base_date: Option<NaiveDate>,
-    rule: &RRule,
-    window_start_secs: i64,
-    window_end_secs: i64,
-) -> Vec<(i64, Option<NaiveDate>)> {
-    let mut result = Vec::new();
-
-    let max_iterations = rule.count.unwrap_or(400).min(400);
-    for step in 0..max_iterations {
-        let occ_ts = clock
-            .instant(occurrence_start(base_local, rule, step as u32))
-            .timestamp();
-
-        if let Some(until) = rule.until_secs
-            && occ_ts > until
-        {
-            break;
-        }
-        if occ_ts > window_end_secs {
-            break;
-        }
-        if occ_ts >= window_start_secs {
-            let occ_date = base_date.map(|d| match rule.freq {
-                Freq::Daily => d + Duration::days(i64::from(step as u32 * rule.interval)),
-                Freq::Weekly => d + Duration::weeks(i64::from(step as u32 * rule.interval)),
-                Freq::Monthly => d + Months::new(step as u32 * rule.interval),
-            });
-            result.push((occ_ts, occ_date));
-        }
-    }
-    result
-}
-
-/// The wall-clock start of occurrence `step` (0 is the first) of a series that starts at `base`.
-fn occurrence_start(base: NaiveDateTime, rule: &RRule, step: u32) -> NaiveDateTime {
-    match rule.freq {
-        Freq::Daily => base + Duration::days(i64::from(step * rule.interval)),
-        Freq::Weekly => base + Duration::weeks(i64::from(step * rule.interval)),
-        Freq::Monthly => base + Months::new(step * rule.interval),
     }
 }
 

@@ -69,3 +69,19 @@ fn a_yearly_series_with_later_occurrences_ahead_has_not_ended() {
         at("2026-12-12T00:00:00Z")
     ));
 }
+
+/// January, March and May have a 31st; the months between have no date.
+#[test]
+fn a_monthly_series_that_skips_short_months_ends_with_its_last_date() {
+    let raw = series("FREQ=MONTHLY;COUNT=3").replace("20261201T", "20270131T");
+    let invitation = parse_invitation(&raw).expect("invitation");
+
+    assert!(!invitation_has_ended(
+        &invitation,
+        at("2027-05-31T09:00:00Z")
+    ));
+    assert!(invitation_has_ended(
+        &invitation,
+        at("2027-05-31T09:30:00Z")
+    ));
+}

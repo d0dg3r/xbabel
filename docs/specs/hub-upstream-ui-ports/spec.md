@@ -28,7 +28,7 @@ The engine part of the wave is merged (PR #94, [ledger](../../../vendor/teams-en
 - [20: The open row carries its Account](issues/20-the-open-row-carries-its-account.md) (`done`)
 - [21: Row state is kept by Account](issues/21-row-state-is-kept-by-account.md) (`done`)
 - [22: The newest-message test holds under load](issues/22-scroll-test-under-load.md) (`needs-triage`)
-- [23: A calendar series shows every date](issues/23-calendar-series-show-every-date.md) (`ready-for-agent`)
+- [23: A calendar series shows every date](issues/23-calendar-series-show-every-date.md) (`done`)
 - [24: Libraries without known advisories](issues/24-libraries-without-known-advisories.md) (`ready-for-agent`)
 - [25: Brave keeps the Teams Session](issues/25-brave-keeps-the-teams-session.md) (`ready-for-agent`)
 - [26: Retry never sends a message twice](issues/26-retry-never-sends-twice.md) (`ready-for-agent`)
@@ -42,6 +42,7 @@ The engine part of the wave is merged (PR #94, [ledger](../../../vendor/teams-en
 - [34: Blocked and possibly harmful messages are marked](issues/34-blocked-and-harmful-messages-are-marked.md) (`ready-for-agent`)
 - [35: Join with the sound of the room](issues/35-join-with-the-sound-of-the-room.md) (`ready-for-agent`)
 - [36: A spec for screen readers](issues/36-spec-for-screen-readers.md) (`ready-for-agent`)
+- [37: Cancelled and moved dates of a series](issues/37-cancelled-and-moved-dates-of-a-series.md) (`ready-for-agent`)
 
 ## Problem Statement
 
@@ -181,7 +182,7 @@ HANDOFF counts 69 ports. It lists 68 commits; with the lockfile commit `72974cdc
 
 ## Later waves
 
-Tickets 23 to 36 come from the verdicts of [wave 3](../teams-engine-upstream-wave-3/spec.md). The verdict of every other commit of that wave stands in the [ledger](../../../vendor/teams-engine/UPSTREAM_LEDGER.md) under «Areas».
+Tickets 23 to 37 come from the verdicts of [wave 3](../teams-engine-upstream-wave-3/spec.md). The verdict of every other commit of that wave stands in the [ledger](../../../vendor/teams-engine/UPSTREAM_LEDGER.md) under «Areas».
 
 ## Further Notes
 
