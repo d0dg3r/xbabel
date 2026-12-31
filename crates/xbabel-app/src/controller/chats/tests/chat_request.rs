@@ -168,7 +168,13 @@ fn nothing_the_other_side_sees_goes_out_before_the_yes() {
     assert!(hub.send_conversation_text(ADA, "hi").is_err());
     assert!(hub.send_open_reply(ADA, "hi", "m1", "hello").is_err());
     assert!(hub.add_open_reaction(ADA, "m1", "like").is_err());
-    assert!(hub.open_message_actions("m1").is_empty());
+    // Copying reaches nobody.
+    let offered = hub.open_message_actions("m1");
+    assert!(
+        offered
+            .iter()
+            .all(|action| action.kind == MessageActionKind::Copy)
+    );
     assert!(!hub.offers_voice_message());
 
     // No read receipt either, and the message is not kept as «not sent».

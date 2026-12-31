@@ -2,7 +2,7 @@
 //! reply, edit, delete with undo, reactions, and older messages (chat-actions-in-the-hub).
 
 use super::*;
-use xbabel_core::MessageActionSupport;
+use xbabel_core::{MessageActionSupport, MessagePart};
 
 /// The reaction keys the **Hub** offers, with the glyph it draws.
 pub const OFFERED_REACTIONS: [(&str, &str); 3] = [("like", "👍"), ("heart", "❤️"), ("laugh", "😂")];
@@ -16,12 +16,32 @@ fn quote_preview(body: &str) -> String {
     words.join(" ").chars().take(QUOTE_PREVIEW_CHARS).collect()
 }
 
+/// The words of a message as the stream shows them, without a reply quote, then its
+/// **CodeBlock**s. `None` when it has neither or is deleted.
+fn copy_text(line: &ChatLine) -> Option<String> {
+    if line.deleted {
+        return None;
+    }
+    let words = line.own_text.as_deref().unwrap_or(&line.body).trim();
+    let blocks = line.parts.iter().filter_map(|part| match part {
+        MessagePart::CodeBlock { source, .. } => Some(source.trim_end()),
+        _ => None,
+    });
+    let pieces: Vec<&str> = std::iter::once(words)
+        .chain(blocks)
+        .filter(|piece| !piece.is_empty())
+        .collect();
+    (!pieces.is_empty()).then(|| pieces.join("\n"))
+}
+
 /// One action on a message.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum MessageActionKind {
     Reply,
     Edit,
     Delete,
+    /// The text of the message goes to the clipboard; the service hears nothing.
+    Copy,
     /// A reaction key from `OFFERED_REACTIONS`.
     React(&'static str),
 }
@@ -248,6 +268,12 @@ impl HubController {
                 "Löschen"
             },
         );
+        offer(
+            copy_text(line).is_some(),
+            MessageActionKind::Copy,
+            "Copy text",
+            "Text kopieren",
+        );
         for (key, glyph) in OFFERED_REACTIONS {
             offer(support.react, MessageActionKind::React(key), glyph, glyph);
         }
@@ -256,6 +282,11 @@ impl HubController {
             action.asks_first = action.kind == MessageActionKind::Delete && !support.undo_delete;
         }
         actions
+    }
+
+    /// What «Text kopieren» puts on the clipboard for a message of the open stream.
+    pub fn open_message_copy_text(&self, message_id: &str) -> Option<String> {
+        copy_text(self.open_line(message_id)?)
     }
 
     /// Run one action on a message of the open stream. `Some(text)` is what the composer
@@ -317,6 +348,8 @@ impl HubController {
                 self.message_actions.selected = None;
                 Ok(None)
             }
+            // The window owns the clipboard: see `open_message_copy_text`.
+            MessageActionKind::Copy => Ok(None),
             MessageActionKind::React(key) => {
                 self.add_open_reaction(&conversation_id, message_id, key)?;
                 Ok(None)

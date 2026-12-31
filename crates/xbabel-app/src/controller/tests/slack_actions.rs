@@ -194,7 +194,7 @@ fn open_slack(api_base: &str) -> HubController {
 }
 
 #[test]
-fn a_selected_slack_message_offers_exactly_the_three_reactions() {
+fn a_selected_slack_message_offers_the_copy_and_exactly_the_three_reactions() {
     let (base, _) = mock_slack(r#"{"ok":true}"#, Duration::ZERO);
     let mut hub = open_slack(&base);
 
@@ -208,6 +208,7 @@ fn a_selected_slack_message_offers_exactly_the_three_reactions() {
     assert_eq!(
         offered,
         [
+            (MessageActionKind::Copy, "Text kopieren".to_string()),
             (MessageActionKind::React("like"), "👍".to_string()),
             (MessageActionKind::React("heart"), "❤️".to_string()),
             (MessageActionKind::React("laugh"), "😂".to_string()),
@@ -314,7 +315,9 @@ fn offered(hub: &HubController, message_id: &str) -> Vec<MessageActionKind> {
         .collect()
 }
 
-const REACTIONS: [MessageActionKind; 3] = [
+/// What every message with text offers on Slack.
+const ON_EVERY: [MessageActionKind; 4] = [
+    MessageActionKind::Copy,
     MessageActionKind::React("like"),
     MessageActionKind::React("heart"),
     MessageActionKind::React("laugh"),
@@ -325,9 +328,9 @@ fn an_own_slack_message_offers_edit_and_delete_and_a_message_of_someone_else_nei
     let (hub, _) = open_slack_with_own("hello");
 
     let mut own = vec![MessageActionKind::Edit, MessageActionKind::Delete];
-    own.extend(REACTIONS);
+    own.extend(ON_EVERY);
     assert_eq!(offered(&hub, OWN), own);
-    assert_eq!(offered(&hub, MESSAGE), REACTIONS);
+    assert_eq!(offered(&hub, MESSAGE), ON_EVERY);
     assert_eq!(hub.open_message_actions(OWN)[0].label, "Bearbeiten");
 }
 
@@ -336,7 +339,7 @@ fn an_own_slack_message_with_a_mention_offers_no_edit_and_keeps_its_reactions() 
     let (hub, _) = open_slack_with_own("ask <@UADA> please");
 
     let mut left = vec![MessageActionKind::Delete];
-    left.extend(REACTIONS);
+    left.extend(ON_EVERY);
     assert_eq!(offered(&hub, OWN), left);
 }
 
@@ -345,7 +348,7 @@ fn an_own_slack_message_with_a_labelled_link_offers_no_edit_and_keeps_its_reacti
     let (hub, _) = open_slack_with_own("read <https://docs.example.com/a|the notes>");
 
     let mut left = vec![MessageActionKind::Delete];
-    left.extend(REACTIONS);
+    left.extend(ON_EVERY);
     assert_eq!(offered(&hub, OWN), left);
 }
 
@@ -359,7 +362,7 @@ fn an_own_slack_system_notice_offers_neither_edit_nor_delete() {
     }
     let hub = open_slack(&base);
 
-    assert_eq!(offered(&hub, OWN), REACTIONS);
+    assert_eq!(offered(&hub, OWN), ON_EVERY);
 }
 
 /// The body and edited mark of the own message in the open stream.
