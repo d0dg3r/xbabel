@@ -32,13 +32,19 @@ struct Reach {
 }
 
 impl OrgBackgroundHistory {
-    /// A latest page, `lines` oldest first: mark read reaches its last one, and the older
-    /// pages start over before its first one.
+    /// A latest page, `lines` oldest first: mark read reaches its last one. The older pages go
+    /// on where they were. They start over before its first one when the page does not reach
+    /// the messages of the last one.
     fn note_latest(&self, conversation_id: &str, lines: &[ChatLine]) {
+        let before = self.reach_of(conversation_id);
         if let Some(newest) = arrival_of(lines.last()) {
             self.note_newest(conversation_id, newest);
         }
-        self.note_oldest(conversation_id, lines);
+        let first = arrival_of(lines.first());
+        let goes_on = first <= before.newest && before.oldest < first;
+        if before.oldest.is_none() || !goes_on {
+            self.note_oldest(conversation_id, lines);
+        }
     }
 
     pub(super) fn note_newest(&self, conversation_id: &str, arrival_ms: i64) {

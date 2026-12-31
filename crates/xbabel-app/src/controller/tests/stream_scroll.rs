@@ -169,6 +169,25 @@ fn older_messages_leave_the_message_being_read_in_place() {
 }
 
 #[test]
+fn a_reload_after_older_messages_leaves_the_message_being_read_in_place() {
+    let mut app = TestAppContext::single();
+    let mut stream = Stream::open(&mut app, messages(30, 60));
+    stream.change(|hub| {
+        let account_id = hub.selected_conversation_account.clone().expect("account");
+        hub.hold_older_lines(&account_id, "G1", messages(0, 30));
+    });
+    stream.wheel(5000.);
+    stream.wheel(-300.);
+    let before = stream.message(12);
+    assert!(stream.shows(12));
+    stream.change(|hub| {
+        hub.retry_open_history();
+        hub.settle_open_history();
+    });
+    assert_eq!(stream.message(12), before);
+}
+
+#[test]
 fn a_message_that_grows_keeps_the_newest_one_in_view_or_the_reader_in_place() {
     let mut app = TestAppContext::single();
     let mut stream = Stream::open(&mut app, messages(0, 60));

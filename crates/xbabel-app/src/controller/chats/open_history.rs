@@ -23,6 +23,8 @@ pub(crate) struct OpenHistory {
     loading: Vec<(AccountId, String)>,
     /// The latest messages each finished load brought, per **Account** and id.
     loaded: HashMap<(AccountId, String), Vec<ChatLine>>,
+    /// The messages before that page, oldest first, once the user loaded older ones.
+    older: HashMap<(AccountId, String), Vec<ChatLine>>,
     /// Running loads that show no mark and keep quiet when they fail: the minute refresh.
     quiet: Vec<(AccountId, String)>,
     /// Loads that failed and were not started again, with the **Provider**'s error text.
@@ -147,6 +149,7 @@ impl HubController {
         history.again_after_load.retain(kept);
         history.read_after_load.retain(kept);
         history.loaded.retain(|key, _| kept(key));
+        history.older.retain(|key, _| kept(key));
         history.failed.retain(|key, _| kept(key));
         history
             .mark_reads
@@ -177,19 +180,17 @@ impl HubController {
         }
     }
 
-    /// The lines the **Hub** already holds for `conversation_id`: the last load, then the
-    /// live lines it does not have.
+    /// The lines the **Hub** already holds for `conversation_id`: the older ones the user
+    /// loaded, the last load, then the live lines neither has.
     pub(super) fn held_lines(
         &self,
         account_id: &AccountId,
         conversation_id: &str,
     ) -> Vec<ChatLine> {
-        let mut lines = self
-            .open_history
-            .loaded
-            .get(&(account_id.clone(), conversation_id.to_string()))
-            .cloned()
-            .unwrap_or_default();
+        let key = (account_id.clone(), conversation_id.to_string());
+        let history = &self.open_history;
+        let pages = [history.older.get(&key), history.loaded.get(&key)];
+        let mut lines: Vec<ChatLine> = pages.into_iter().flatten().flatten().cloned().collect();
         for line in self.live_lines(account_id, conversation_id) {
             upsert_chat_line(&mut lines, line.clone());
         }
@@ -242,7 +243,9 @@ impl HubController {
             let removed = (key.clone(), message_id.to_string());
             self.open_history.removed_while_loading.push(removed);
         }
-        if let Some(lines) = self.open_history.loaded.get_mut(&key) {
+        let history = &mut self.open_history;
+        let pages = [history.loaded.get_mut(&key), history.older.get_mut(&key)];
+        for lines in pages.into_iter().flatten() {
             lines.retain(kept);
         }
         if let Some(lines) = self.live_conversation_lines.get_mut(&key) {
@@ -320,6 +323,7 @@ impl HubController {
             Ok(lines) => {
                 self.open_history.failed.remove(&key);
                 self.drop_lines_the_load_replaced(&key, &lines);
+                self.keep_older_than(&key, &lines);
                 self.open_history.loaded.insert(key.clone(), lines);
                 let reads = &mut self.open_history.read_after_load;
                 if let Some(at) = reads.iter().position(|read| read == &key) {
@@ -362,6 +366,62 @@ impl HubController {
             self.begin_open_history(&key.0, &key.1);
         }
         shown
+    }
+
+    /// An older page landed: its messages come before the held ones, also in every later load.
+    pub(in crate::controller) fn hold_older_lines(
+        &mut self,
+        account_id: &AccountId,
+        conversation_id: &str,
+        page: Vec<ChatLine>,
+    ) {
+        let held = self.held_lines(account_id, conversation_id);
+        let key = (account_id.clone(), conversation_id.to_string());
+        let mut lines: Vec<ChatLine> = page
+            .into_iter()
+            .filter(|line| held.iter().all(|known| known.id != line.id))
+            .collect();
+        let older = self.open_history.older.entry(key).or_default();
+        lines.append(older);
+        *older = lines;
+        let lines = self.held_lines(account_id, conversation_id);
+        if let Some(open) = self.open_lines_on(account_id, conversation_id) {
+            *open = lines;
+        }
+    }
+
+    pub(super) fn older_line_mut(
+        &mut self,
+        account_id: &AccountId,
+        conversation_id: &str,
+        message_id: &str,
+    ) -> Option<&mut ChatLine> {
+        let key = (account_id.clone(), conversation_id.to_string());
+        let mut lines = self.open_history.older.get_mut(&key)?.iter_mut();
+        lines.find(|line| line.id == message_id)
+    }
+
+    /// The latest page landed again as `page`. Once the user loaded older messages, everything
+    /// held before its first message stays, and what it no longer has in its own range is gone.
+    /// A page that no longer reaches the held messages starts over: nobody knows what is
+    /// between them.
+    fn keep_older_than(&mut self, key: &(AccountId, String), page: &[ChatLine]) {
+        if !self.open_history.older.contains_key(key) {
+            return;
+        }
+        let mut held = self.held_lines(&key.0, &key.1);
+        let in_page = |line: &ChatLine| page.iter().any(|new| new.id == line.id);
+        match held.iter().position(in_page) {
+            Some(first) => {
+                held.truncate(first);
+                // A line on its way has its own place at the end.
+                held.retain(|line| !has_local_line_id(&line.id));
+                self.open_history.older.insert(key.clone(), held);
+            }
+            None => {
+                self.open_history.older.remove(key);
+            }
+        }
     }
 
     /// A send finished without a server id: its line `local_id` stays until the next load of
