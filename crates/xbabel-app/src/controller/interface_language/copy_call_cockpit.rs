@@ -99,6 +99,44 @@ impl HubController {
         }
     }
 
+    /// Everybody else left the meeting; `minutes` are left to answer.
+    pub(crate) fn call_alone_line(&self, minutes: u64) -> String {
+        match (self.interface_language, minutes) {
+            (InterfaceLanguage::German, 0 | 1) => {
+                "Du bist allein in dieser Besprechung. Ohne Antwort legt xbabel in einer Minute auf."
+                    .into()
+            }
+            (InterfaceLanguage::German, _) => format!(
+                "Du bist allein in dieser Besprechung. Ohne Antwort legt xbabel in {minutes} Minuten auf."
+            ),
+            (InterfaceLanguage::English, 0 | 1) => {
+                "You are the only one left in this meeting. Without an answer xbabel hangs up in a minute."
+                    .into()
+            }
+            (InterfaceLanguage::English, _) => format!(
+                "You are the only one left in this meeting. Without an answer xbabel hangs up in {minutes} minutes."
+            ),
+        }
+    }
+
+    /// The answer that keeps the user in the meeting.
+    pub(crate) fn call_alone_stay_label(&self) -> &'static str {
+        match self.interface_language {
+            InterfaceLanguage::German => "Bleiben",
+            InterfaceLanguage::English => "Stay",
+        }
+    }
+
+    /// Shown once after the **Hub** hung up because nobody answered.
+    pub(crate) fn call_alone_left_notice(&self) -> &'static str {
+        match self.interface_language {
+            InterfaceLanguage::German => {
+                "Du warst allein in der Besprechung. xbabel hat aufgelegt."
+            }
+            InterfaceLanguage::English => "You were alone in the meeting. xbabel hung up.",
+        }
+    }
+
     /// Who started the recording or transcription; without a name only that it started.
     pub(crate) fn call_capture_started_line(&self, capture: Capture, name: Option<&str>) -> String {
         let german = self.interface_language == InterfaceLanguage::German;

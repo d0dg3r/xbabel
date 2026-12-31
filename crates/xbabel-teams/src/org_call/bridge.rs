@@ -96,8 +96,7 @@ pub fn spawn_org_call_bridge<E: OrgCallEnginePort>(
                         }
                     }
                     if let Some(call) = active_call.as_mut() {
-                        let limits = call.note(&update);
-                        if let Some(event) = limits {
+                        for event in call.note(&update) {
                             let _ = event_tx.send(event);
                         }
                     }

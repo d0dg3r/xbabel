@@ -137,4 +137,4 @@ impl HubController {
 
 #[cfg(test)]
 #[path = "call_notice_tests.rs"]
-mod tests;
+pub(super) mod tests;

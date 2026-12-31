@@ -41,13 +41,23 @@ impl OneCall {
     }
 
     /// Keep what `update` says about the **Call**; answers what the **Hub** has to hear of it.
-    pub(super) fn note(&mut self, update: &calling::CallUpdate) -> Option<CallEvent> {
+    pub(super) fn note(&mut self, update: &calling::CallUpdate) -> Vec<CallEvent> {
         if let calling::CallUpdate::ReplacementLink(replacement) = update {
             self.replacement = Some(replacement.clone());
         }
-        let event = self.limits.hear(update, &self.own_mri)?;
-        self.remember(&event);
-        Some(event)
+        let limits = self.limits.hear(update, &self.own_mri);
+        let company = match update {
+            calling::CallUpdate::Roster(roster) if self.in_meeting => {
+                let others = super::roster_tiles::has_others(roster, &self.own_mri);
+                Some(CallEvent::OthersInMeeting(others))
+            }
+            _ => None,
+        };
+        let events: Vec<CallEvent> = limits.into_iter().chain(company).collect();
+        for event in &events {
+            self.remember(event);
+        }
+        events
     }
 
     /// Keep the newest event of each kind that describes the **Call**.
@@ -59,6 +69,7 @@ impl OneCall {
                 | CallEvent::Muted(_)
                 | CallEvent::Camera(_)
                 | CallEvent::TurnedOffForMe(_)
+                | CallEvent::OthersInMeeting(_)
         ) {
             return;
         }
@@ -79,7 +90,7 @@ impl OneCall {
             drop(self.handle.video.drain());
             return false;
         }
-        // The event is remembered until the **Call** comes back.
+        // The events are remembered until the **Call** comes back.
         let _ = self.note(&update);
         let mut ended = false;
         for event in map_call_update(update) {

@@ -28,6 +28,13 @@ pub(super) fn media_surface(entries: &[calling::RosterEntry]) -> CallMediaSurfac
     }
 }
 
+/// Whether somebody besides `own_mri` is in the **Call**.
+pub(super) fn has_others(entries: &[calling::RosterEntry], own_mri: &str) -> bool {
+    entries
+        .iter()
+        .any(|entry| entry.mri != own_mri && !entry.mri.starts_with(BOT_PREFIX) && !entry.in_lobby)
+}
+
 /// The people waiting in the meeting lobby; the **Hub** marks them and offers to admit them.
 pub(super) fn lobby(entries: &[calling::RosterEntry]) -> Vec<Participant> {
     entries

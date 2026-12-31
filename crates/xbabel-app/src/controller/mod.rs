@@ -279,6 +279,7 @@ pub struct HubController {
     /// Volume of the live Teams Org **Call**, once the user changed it.
     call_volume: Option<call_volume::CallVolume>,
     call_timer: Option<call_timer::CallTimer>,
+    call_alone: Option<call_alone::CallAlone>,
     call_turned_off: Option<(AccountId, xbabel_core::TurnedOffForMe)>,
     /// Where people met in **Call**s come from, per **Account** and **Participant** id.
     participant_origins: HashMap<AccountId, HashMap<String, xbabel_core::ParticipantOrigin>>,
@@ -573,6 +574,7 @@ mod avatars;
 mod calendar;
 mod calendar_sync_removals;
 mod call;
+mod call_alone;
 mod call_cockpit;
 mod call_end;
 mod call_history;
@@ -811,6 +813,7 @@ impl HubController {
             call_notice: None,
             call_volume: None,
             call_timer: None,
+            call_alone: None,
             call_turned_off: None,
             participant_origins: HashMap::new(),
             held_call: None,

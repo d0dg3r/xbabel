@@ -835,6 +835,9 @@ pub enum CallEvent {
     MayRunMeetingTimer(bool),
     /// What the organizer of the live meeting turned off for this **Account** now.
     TurnedOffForMe(TurnedOffForMe),
+    /// Somebody else is in the live meeting (`true`), or this **Account** is alone in it (`false`).
+    /// Never said about a 1:1 or a group **Call**.
+    OthersInMeeting(bool),
     /// Where these people of the **Call** or its **Lobby** come from, by **Participant** id. It adds
     /// to what was said before; about everybody else the **Provider** knows nothing.
     ParticipantOrigins(Vec<(String, ParticipantOrigin)>),

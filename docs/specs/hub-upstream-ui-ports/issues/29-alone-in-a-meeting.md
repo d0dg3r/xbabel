@@ -6,11 +6,17 @@
 
 **Touches:** `crates/xbabel-app/src/controller`, `crates/xbabel-app/src/ui_call_cockpit`
 
-**Status:** ready-for-agent
+**Status:** done
 
 **Upstream:** `588c5e5d`
 
-- [ ] **Hub**: after ten minutes alone, the question appears. Without an answer in three minutes, the **Hub** leaves the **Call** in the usual way.
-- [ ] **Hub**: waiting for the first person never counts. Somebody who joins closes the question, and the time starts over.
-- [ ] **Hub**: not on **Hold**, not in the **Lobby**, not in a 1:1.
-- [ ] The time comes in through the tick; the controller reads no clock.
+- [x] **Hub**: after ten minutes alone, the question appears. Without an answer in three minutes, the **Hub** leaves the **Call** in the usual way.
+- [x] **Hub**: waiting for the first person never counts. Somebody who joins closes the question, and the time starts over.
+- [x] **Hub**: not on **Hold**, not in the **Lobby**, not in a 1:1.
+- [x] The time comes in through the tick; the controller reads no clock.
+
+## Comments
+
+- 2026-12-31: the bridge says only for meetings whether somebody else is there. Recorders and people in the **Lobby** are no company. A Jitsi meeting counts as well.
+- After it hung up, the **Hub** says once why.
+- While Teams reconnects, the time goes on; whoever comes back closes the question.

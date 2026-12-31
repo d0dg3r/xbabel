@@ -1,3 +1,4 @@
+mod alone_bar;
 mod chat_column;
 pub(crate) mod dial;
 mod dock_menus;
