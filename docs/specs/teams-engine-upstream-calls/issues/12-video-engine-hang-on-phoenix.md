@@ -4,9 +4,9 @@
 
 **Blocked by:** None (can start immediately)
 
-**Touches:** not known yet; probably `vendor/teams-engine/vendor/webrtc-sys/src/vaapi/`
+**Touches:** `vendor/teams-engine/vendor/webrtc-sys/src/vaapi_probe.{rs,cpp}`, `src/vaapi/vaapi_display_drm.cpp`, the two GPU tests of `calling`
 
-**Status:** ready-for-agent
+**Status:** ready-for-human
 
 - [x] Counter-test without our code instead of on an older commit: [vcn-hang-repro.c](../vcn-hang-repro.c) uses libavcodec only and hangs 4 of 4 times. PR #107 is not the cause.
 - [x] `pipewire_dmabuf` alone, without `dmabuf_loopback` before it: red, and for another reason. Its picture was 128×96; this encoder takes 128×128 and up.
