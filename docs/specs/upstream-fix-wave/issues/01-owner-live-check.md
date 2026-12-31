@@ -38,7 +38,7 @@ The **Hub** sound is a local on/off switch. Personal-account sound type is follo
 - [ ] With no work **Account** signed in, turn it on: it stays on after a restart.
 - [ ] A Teams Personal **Account** signed in: a new message still follows that local switch.
 
-## File search (`d3596a2d`, `be73b365`)
+## File search (`9d7c5016`, `d3596a2d`, `be73b365`)
 
 The **Hub** has no in-chat find. Command Palette search is the live surface that can reach Substrate.
 

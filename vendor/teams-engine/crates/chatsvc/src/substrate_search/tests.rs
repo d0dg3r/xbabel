@@ -179,6 +179,32 @@ async fn a_file_search_in_a_chat_sends_the_chat_annotation() {
 }
 
 #[tokio::test]
+async fn a_file_search_in_a_channel_sends_the_channel_annotation() {
+    let recorder = Recorder::answering(200, fixture(QUERY));
+    let in_channel = FileFilter::InChannel {
+        thread_id: "19:channel@thread.tacv2".into(),
+        team_id: "team-1".into(),
+    };
+    client(&recorder)
+        .query(
+            &SearchSession::new(),
+            &QueryRequest::new("budget", QueryScope::Files).with_file_filters(vec![in_channel]),
+        )
+        .await
+        .unwrap();
+    let body = recorder.only_request().body.unwrap();
+    assert_eq!(
+        body["EntityRequests"][0]["query"]["queryAnnotations"][0],
+        json!({
+            "type": "Channel",
+            "threadId": "19:channel@thread.tacv2",
+            "groupId": "team-1",
+            "text": "dummyText",
+        })
+    );
+}
+
+#[tokio::test]
 async fn query_posts_to_the_search_service_with_version_one() {
     let recorder = Recorder::answering(200, fixture(QUERY));
     let results = client(&recorder)
