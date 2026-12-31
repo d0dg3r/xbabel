@@ -44,7 +44,7 @@ impl MessageTransport for Chatsvc {
                 entry(1791368000001, 1_797_667_200_000, 0),
                 entry(1791368000002, 1_797_667_100_000, 1_797_667_150_000),
             ]})
-        } else if request.url.contains("/messages?") {
+        } else if request.url.contains("/messages") {
             json!({"messages": [
                 {"id": "1791368000001", "parentMessageId": "1791368000000",
                  "messagetype": "Text", "content": "an answer"},
