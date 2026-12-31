@@ -60,6 +60,7 @@ impl PersonalOperation {
                 | Self::Presence
                 | Self::RealtimeConnect
                 | Self::UploadChatMedia
+                | Self::UploadDocument
         )
     }
 }
@@ -135,6 +136,7 @@ mod tests {
             PersonalOperation::Presence,
             PersonalOperation::RealtimeConnect,
             PersonalOperation::UploadChatMedia,
+            PersonalOperation::UploadDocument,
         ] {
             assert!(protocol.ensure_researched(operation).is_ok());
         }
@@ -148,6 +150,15 @@ mod tests {
             Err(PersonalError::NotResearched(
                 PersonalOperation::CallSignalling
             ))
+        );
+    }
+
+    #[test]
+    fn a_personal_account_may_upload_a_document() {
+        assert!(
+            PersonalProtocol::new()
+                .ensure_researched(PersonalOperation::UploadDocument)
+                .is_ok()
         );
     }
 }

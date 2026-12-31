@@ -618,7 +618,6 @@ fn personal_call_fails_with_visible_gate_error() {
 fn unresearched_personal_operations_fail_without_inventing_a_route() {
     for operation in [
         PersonalOperation::Typing,
-        PersonalOperation::UploadDocument,
         PersonalOperation::CallSignalling,
     ] {
         let err = personal_not_researched(operation);
