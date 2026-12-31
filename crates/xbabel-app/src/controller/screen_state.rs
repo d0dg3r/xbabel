@@ -282,7 +282,7 @@ pub(super) mod tests {
     }
 
     #[test]
-    fn an_unknown_screen_state_leaves_the_hub_at_its_launch_section() {
+    fn an_unknown_screen_state_leaves_the_hub_on_today() {
         let store = SqliteHubStore::open_in_memory().expect("store");
         let config = HubConfig {
             launch_section: xbabel_core::HubLaunchSection::Calls,
@@ -290,7 +290,8 @@ pub(super) mod tests {
         };
         let mut hub = HubController::boot(config, Box::new(store)).expect("boot");
         hub.apply_named_screen_state(Some("no-such-screen"));
-        assert_eq!(hub.section(), HubSection::Calls);
+        assert_eq!(hub.section(), HubSection::Today);
+        assert_eq!(hub.hub_launch_section(), HubSection::Calls);
     }
 
     #[cfg(not(feature = "screenshot-fixtures"))]
@@ -310,7 +311,8 @@ pub(super) mod tests {
         let mut hub = HubController::boot(config, Box::new(store)).expect("boot");
         assert!("chat-open".parse::<ScreenState>().is_err());
         hub.apply_named_screen_state(Some("chat-open"));
-        assert_eq!(hub.section(), HubSection::Calls);
+        assert_eq!(hub.section(), HubSection::Today);
+        assert_eq!(hub.hub_launch_section(), HubSection::Calls);
     }
 
     #[cfg(not(feature = "screenshot-fixtures"))]

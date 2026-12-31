@@ -971,7 +971,6 @@ impl HubController {
         hub.config.call_cockpit.normalize();
         hub.restore_persisted_chat_providers()?;
         hub.settings_studio_pane = hub.initial_settings_studio_pane();
-        hub.section = hub.hub_launch_section();
         Ok(hub)
     }
     pub fn config(&self) -> &HubConfig {
