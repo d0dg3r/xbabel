@@ -300,6 +300,9 @@ pub(crate) fn run_action(
                 .create_scheduled_message(&conversation_or_channel_id, &text, send_at_epoch_secs)
                 .map(ChatActionOutcome::Scheduled);
         }
+        A::AnswerChatRequest { .. } => {
+            return Err(ProviderError::unsupported("answer_chat_request"));
+        }
         A::LoadOlderMessages { conversation_id } => {
             return provider
                 .older_messages(&conversation_id)

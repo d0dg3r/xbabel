@@ -1,6 +1,7 @@
 mod copy_calendar;
 mod copy_call_cockpit;
 mod copy_chat_accounts;
+mod copy_chat_request;
 mod copy_google;
 mod copy_hub;
 mod copy_hub_2;

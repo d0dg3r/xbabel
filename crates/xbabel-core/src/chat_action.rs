@@ -103,10 +103,76 @@ pub enum ChatAction {
     CancelScheduledMessage {
         scheduled_message_id: String,
     },
+    /// Accept a **Conversation** somebody new started, or block that person.
+    AnswerChatRequest {
+        conversation_id: String,
+        accept: bool,
+    },
     /// The page of messages before the oldest one the **Provider** has seen.
     LoadOlderMessages {
         conversation_id: String,
     },
+}
+
+impl ChatAction {
+    /// Whether the other **Participant**s of the **Conversation** can see that it happened.
+    pub fn is_seen_by_others(&self) -> bool {
+        !matches!(
+            self,
+            Self::AnswerChatRequest { .. }
+                | Self::LoadOlderMessages { .. }
+                | Self::CancelScheduledMessage { .. }
+        )
+    }
+
+    /// The **Conversation** or **Channel** the action is for.
+    pub fn conversation_id(&self) -> Option<&str> {
+        match self {
+            Self::SendText {
+                conversation_id, ..
+            }
+            | Self::SendReply {
+                conversation_id, ..
+            }
+            | Self::SendMention {
+                conversation_id, ..
+            }
+            | Self::SendVoice {
+                conversation_id, ..
+            }
+            | Self::MarkRead { conversation_id }
+            | Self::EditMessage {
+                conversation_id, ..
+            }
+            | Self::DeleteMessage {
+                conversation_id, ..
+            }
+            | Self::UndoDeleteMessage {
+                conversation_id, ..
+            }
+            | Self::AddReaction {
+                conversation_id, ..
+            }
+            | Self::RemoveReaction {
+                conversation_id, ..
+            }
+            | Self::SendGif {
+                conversation_id, ..
+            }
+            | Self::InvokeCardAction {
+                conversation_id, ..
+            }
+            | Self::AnswerChatRequest {
+                conversation_id, ..
+            }
+            | Self::LoadOlderMessages { conversation_id } => Some(conversation_id),
+            Self::CreateScheduledMessage {
+                conversation_or_channel_id,
+                ..
+            } => Some(conversation_or_channel_id),
+            Self::CancelScheduledMessage { .. } => None,
+        }
+    }
 }
 
 /// Names one started [`ChatAction`]. Unique across every **Provider** for the run: a replaced

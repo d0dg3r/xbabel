@@ -761,6 +761,7 @@ mod chat_list_header;
 mod chat_list_provider_reads;
 mod chat_list_window;
 mod chat_providers;
+mod chat_request;
 mod conversation_actions;
 mod conversation_lists;
 mod conversation_view;

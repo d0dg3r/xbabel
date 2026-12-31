@@ -129,6 +129,7 @@ impl HubController {
                 self.settings_session_not_on_teams_client(),
             ));
         }
+        self.check_accepted(account_id, target_id)?;
         if account_id == &jitsi_hub_account_id() {
             if let Err(err) = self.send_jitsi_meeting_chat(text) {
                 self.chat_error = Some(err.message.clone());

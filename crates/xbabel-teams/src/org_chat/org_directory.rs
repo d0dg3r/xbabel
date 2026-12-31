@@ -44,6 +44,31 @@ pub trait OrgLiveDirectoryTransport: Send + Sync {
     ) -> Result<String, ProviderError> {
         Err(ProviderError::unsupported("send_voice"))
     }
+
+    /// Answers a **Conversation** somebody new started.
+    fn answer_chat_request(
+        &self,
+        _runtime: &tokio::runtime::Handle,
+        _answer: ChatRequestAnswer,
+    ) -> Result<(), ProviderError> {
+        Err(ProviderError::unsupported("answer_chat_request"))
+    }
+}
+
+/// What the user said to a **Conversation** somebody new started.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum ChatRequestAnswer {
+    AcceptPerson {
+        person_id: String,
+    },
+    /// Teams accepts a Group or meeting chat for the signed-in user, not for a person.
+    AcceptGroup {
+        conversation_id: String,
+        own_user_id: String,
+    },
+    Block {
+        person_id: String,
+    },
 }
 
 #[derive(Clone, Default)]
@@ -272,6 +297,28 @@ impl OrgLiveDirectoryTransport for OrgSessionDirectoryTransport {
                 .map_err(|err| ProviderError::new(err.to_string()))
         })
     }
+
+    fn answer_chat_request(
+        &self,
+        runtime: &tokio::runtime::Handle,
+        answer: ChatRequestAnswer,
+    ) -> Result<(), ProviderError> {
+        let session = self.session.clone();
+        run_on_runtime(runtime, move || async move {
+            let requests = chatsvc::ChatRequests::new(&session);
+            match &answer {
+                ChatRequestAnswer::AcceptPerson { person_id } => {
+                    requests.accept_person(person_id).await
+                }
+                ChatRequestAnswer::AcceptGroup {
+                    conversation_id,
+                    own_user_id,
+                } => requests.accept_group(conversation_id, own_user_id).await,
+                ChatRequestAnswer::Block { person_id } => requests.block(person_id).await,
+            }
+            .map_err(|err| ProviderError::new(err.to_string()))
+        })
+    }
 }
 
 /// Fetch authenticated or public inline media bytes through the isolated Chromium session page
@@ -378,6 +425,8 @@ pub(super) struct ConversationListFlags {
     pub(super) pinned: bool,
     pub(super) muted: bool,
     pub(super) hidden: bool,
+    /// Somebody new started it, and the user has not answered yet.
+    pub(super) request: bool,
 }
 
 pub(super) struct OrgFirstPage {

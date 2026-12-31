@@ -934,6 +934,7 @@ impl XbabelHubView {
                 let undo_delete_bar = self.render_undo_delete_bar(cx);
                 let composer_mode_bar = self.render_composer_mode_bar(cx);
                 let voice_notice = self.render_voice_notice(cx);
+                let request_bar = self.render_chat_request_bar(cx);
                 let composer_wrap = div()
                     .w_full()
                     .flex_shrink_0()
@@ -951,6 +952,7 @@ impl XbabelHubView {
                                 .children(undo_delete_bar)
                                 .children(composer_mode_bar)
                                 .children(voice_notice)
+                                .children(request_bar)
                                 .child(composer_box),
                         ),
                     );

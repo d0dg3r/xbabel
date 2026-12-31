@@ -9,11 +9,14 @@ use std::time::Duration;
 
 use chatsvc::cards::CardTransport;
 use chatsvc::messages::{ConversationRef, EditChanges, MessageTransport, Messages};
+use chatsvc::pins::CsaTransport;
 use chatsvc::presence::{
     ActivityReporting, ForcedAvailability, ForcedKind, PresenceService, StatusNote,
     WorkLocationKind,
 };
-use chatsvc::{ActivityFeed, Conversations, HistoryShare, Result, ScheduledDrafts, ThreadMembers};
+use chatsvc::{
+    ActivityFeed, ChatRequests, Conversations, HistoryShare, Result, ScheduledDrafts, ThreadMembers,
+};
 use chrono::{DateTime, Utc};
 use serde_json::{Value, json};
 use session::{ApiResponse, Request, Scope};
@@ -21,6 +24,7 @@ use session::{ApiResponse, Request, Scope};
 const CHAT: &str = "19:chat@thread.v2";
 const PERSON: &str = "00000000-0000-0000-0000-0000000000aa";
 const SERVICE: &str = "https://teams.cloud.microsoft/api/chatsvc/emea/";
+const MIDDLE_TIER: &str = "https://teams.cloud.microsoft/api/mt/emea/";
 const PRESENCE_SERVICE: &str = "https://presence.teams.microsoft.com/";
 const PERSONAL_PRESENCE_SERVICE: &str = "https://teams.live.com/ups/global/";
 const PERSONAL_SERVICE: &str = "https://teams.live.com/api/chatsvc/consumer/";
@@ -32,6 +36,12 @@ struct Recorder {
 }
 
 impl MessageTransport for &Recorder {
+    async fn send(&self, request: Request) -> Result<ApiResponse> {
+        Ok(self.record(request))
+    }
+}
+
+impl CsaTransport for &Recorder {
     async fn send(&self, request: Request) -> Result<ApiResponse> {
         Ok(self.record(request))
     }
@@ -89,6 +99,7 @@ fn check(name: &str, request: &Request) {
         .replace("{endpoint}", "device")
         .replace("{person}", &format!("8:orgid:{PERSON}"));
     let service = match expected["service"].as_str() {
+        Some("middle tier") => MIDDLE_TIER,
         Some("presence") => PRESENCE_SERVICE,
         Some("personal") => PERSONAL_SERVICE,
         Some("personal presence") => PERSONAL_PRESENCE_SERVICE,
@@ -245,6 +256,24 @@ async fn chats_are_marked_as_teams_does() {
     };
     check("hide a chat, time", time);
     check("hide a chat, history", history);
+}
+
+#[tokio::test]
+async fn a_chat_request_is_answered_as_teams_does() {
+    macro_rules! sent {
+        ($name:expr, |$requests:ident| $write:expr) => {{
+            let recorder = Recorder::answering(json!({}));
+            let $requests = ChatRequests::with_transports(&recorder, &recorder, "emea");
+            $write.await.unwrap();
+            check($name, &recorder.only());
+        }};
+    }
+    sent!("accept the chat of a person", |requests| requests
+        .accept_person(PERSON));
+    sent!("accept a group chat", |requests| requests
+        .accept_group(CHAT, PERSON));
+    sent!("block a person", |requests| requests.block(PERSON));
+    sent!("unblock a person", |requests| requests.unblock(PERSON));
 }
 
 #[tokio::test]

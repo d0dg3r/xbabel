@@ -53,9 +53,9 @@ pub use org_photos::{
 };
 
 pub use org_directory::{
-    OrgChatsvcDirectoryTransport, OrgLiveDirectoryTransport, OrgSessionDirectoryTransport,
-    open_org_directory_person_for_session, resolve_org_search_identity,
-    search_org_directory_people_for_session,
+    ChatRequestAnswer, OrgChatsvcDirectoryTransport, OrgLiveDirectoryTransport,
+    OrgSessionDirectoryTransport, open_org_directory_person_for_session,
+    resolve_org_search_identity, search_org_directory_people_for_session,
 };
 pub(crate) use org_directory::{fetch_session_media_bytes, run_on_runtime};
 pub(crate) use org_edit::edited_message_html;
@@ -526,6 +526,10 @@ impl ChatProvider for TeamsOrgLibraryChat {
 
     fn conversation_hidden(&self, conversation_id: &str) -> bool {
         self.list_flag(conversation_id).hidden
+    }
+
+    fn conversation_is_request(&self, conversation_id: &str) -> bool {
+        self.list_flag(conversation_id).request
     }
 
     fn supplied_conversation_image(&self, conversation_id: &str) -> Option<String> {

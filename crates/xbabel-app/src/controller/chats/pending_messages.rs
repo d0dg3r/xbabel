@@ -113,6 +113,7 @@ impl HubController {
         if !self.has_chat_provider(&account_id) {
             return Err(ProviderError::new(self.settings_chat_provider_missing()));
         }
+        self.check_accepted(&account_id, target_id)?;
         let quoted = QuotedMessage {
             message_id: quoted_message_id.to_string(),
             preview: quoted_preview.to_string(),
@@ -201,6 +202,9 @@ impl HubController {
                 text,
             },
         };
+        if self.is_held_back(account_id, &action) {
+            return None;
+        }
         self.chat_providers
             .iter_mut()
             .find(|provider| provider.account_id() == account_id)?

@@ -465,7 +465,17 @@ impl HubController {
 
     /// Mark `conversation_id` read through the action pair. A mark read the **Provider** does
     /// not start is skipped like a gated one (`false`).
-    fn begin_open_mark_read(&mut self, account_id: &AccountId, conversation_id: &str) -> bool {
+    pub(super) fn begin_open_mark_read(
+        &mut self,
+        account_id: &AccountId,
+        conversation_id: &str,
+    ) -> bool {
+        let action = ChatAction::MarkRead {
+            conversation_id: conversation_id.to_string(),
+        };
+        if self.is_held_back(account_id, &action) {
+            return false;
+        }
         let Some(provider) = self
             .chat_providers
             .iter_mut()
@@ -473,9 +483,7 @@ impl HubController {
         else {
             return false;
         };
-        let started: Option<ChatActionTicket> = provider.begin_chat_action(ChatAction::MarkRead {
-            conversation_id: conversation_id.to_string(),
-        });
+        let started: Option<ChatActionTicket> = provider.begin_chat_action(action);
         if let Some(ticket) = started {
             self.open_history.mark_reads.push((
                 account_id.clone(),

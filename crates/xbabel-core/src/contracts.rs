@@ -233,6 +233,11 @@ pub trait ChatProvider {
         false
     }
 
+    /// Somebody new started this **Conversation**, and it waits for a yes or a no.
+    fn conversation_is_request(&self, _conversation_id: &str) -> bool {
+        false
+    }
+
     /// Epoch seconds of the latest message, when the Provider already has that time.
     fn latest_message_epoch_secs(&self, _conversation_id: &str) -> Option<i64> {
         None
