@@ -307,7 +307,8 @@ impl HubController {
         }
     }
 
-    /// The call banner. **Today** omits it so the slot is the only Call control set.
+    /// The call banner. **Today** first glance omits it so the slot is the only Call control set.
+    /// A focused stream opened from **Today** keeps the banner over that stream.
     /// **Calls** omits it during an active Call so the cockpit is the only Call control set.
     pub fn call_bar(&self) -> Option<&CallBanner> {
         let suppressed_on_calls = self.section == HubSection::Calls
@@ -317,11 +318,19 @@ impl HubController {
                     xbabel_core::CallState::Dialing | xbabel_core::CallState::Connected
                 )
             });
-        if self.section == HubSection::Today || suppressed_on_calls {
+        let today_first_glance =
+            self.section == HubSection::Today && !self.today_companion_visible();
+        if today_first_glance || suppressed_on_calls {
             None
         } else {
             self.call.call_banner.as_ref()
         }
+    }
+
+    /// Surface the incoming **Call** banner sits over. Hangup returns there.
+    pub fn call_banner_surface(&self) -> Option<HubSection> {
+        self.call.call_banner.as_ref()?;
+        Some(self.call_return_section.unwrap_or(self.section))
     }
 
     /// Tag/Woche/Monat/Agenda stay on the Calendar work surface.

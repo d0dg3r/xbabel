@@ -143,6 +143,7 @@ fn all_day_event(id: &str, title: &str) -> UnifiedEvent {
 }
 
 mod browse_lists;
+mod call_banner;
 mod first_glance;
 mod focused_stream;
 mod reply_needed;

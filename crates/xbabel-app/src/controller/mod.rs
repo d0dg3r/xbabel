@@ -284,6 +284,8 @@ pub struct HubController {
     call_audio_sample: Option<(AccountId, xbabel_core::CallAudioSample)>,
     /// Session-only **CallReport** after a Teams Org **Call** that collected samples.
     call_report: Option<xbabel_core::CallReport>,
+    /// Surface the incoming **Call** banner sat over; hangup returns there.
+    call_return_section: Option<HubSection>,
     /// The desktop autostart folder and the executable its entry runs; `None` in tests.
     autostart_target: Option<(std::path::PathBuf, std::path::PathBuf)>,
     /// Selected message, edit or reply mode, and the last delete of the open stream.
@@ -789,6 +791,7 @@ impl HubController {
             call_recording_running: None,
             call_audio_sample: None,
             call_report: None,
+            call_return_section: None,
             autostart_target: None,
             message_actions: Default::default(),
             call_reactions: Default::default(),

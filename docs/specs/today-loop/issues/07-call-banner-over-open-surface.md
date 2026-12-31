@@ -6,7 +6,7 @@
 
 **Touches:** `crates/xbabel-app/src/controller/call.rs`, `crates/xbabel-app/src/controller/today.rs`, `crates/xbabel-app/src/ui_calendar/center.rs`, `crates/xbabel-app/src/ui_calendar/calls.rs`, `crates/xbabel-app/src/hub_tick.rs`
 
-**Status:** ready-for-agent
+**Status:** claimed
 
 - [ ] **Hub**: an incoming **Call** appears as a banner over the open surface, including a focused stream opened from **Today**. The ring does not replace that stream.
 - [ ] **Hub**: hangup or reject returns to that same surface.

@@ -373,6 +373,9 @@ impl HubController {
         }
         // The hour comes first: the banner change asks for the Ringtone, and Quiet Hours read it.
         self.ringing_local_hour = Some(local_hour);
+        if self.call_return_section.is_none() {
+            self.call_return_section = Some(self.section);
+        }
         // Busy Account still shows the offer; accept ends the active Call, reject leaves it.
         self.set_call_banner(Some(CallBanner {
             account_id: account_id.clone(),

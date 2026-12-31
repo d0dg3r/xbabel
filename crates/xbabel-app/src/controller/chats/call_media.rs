@@ -638,7 +638,9 @@ impl HubController {
                     if account_id == jitsi_hub_account_id() {
                         self.end_jitsi_meeting_chat();
                     }
+                    let return_surface = self.call_banner_surface();
                     self.end_call(&account_id);
+                    self.return_to_call_banner_surface(return_surface);
                     self.publish_call_report_after_hangup(&account_id);
                 }
                 CallState::Connected if account_id == jitsi_hub_account_id() => {
