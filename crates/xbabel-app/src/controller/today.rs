@@ -643,6 +643,25 @@ impl HubController {
         Ok(())
     }
 
+    /// A desktop chat notice click opens the same focused stream as the **Today** row.
+    pub fn open_desktop_chat_notice(
+        &mut self,
+        account_id: &AccountId,
+        conversation_id: &str,
+    ) -> Result<(), ProviderError> {
+        self.set_section(HubSection::Today);
+        self.open_today_unread(account_id, conversation_id)
+    }
+
+    /// A reminder notice click opens **Today** and that **UnifiedEvent**.
+    pub fn open_desktop_reminder_notice(&mut self, event_id: &str) {
+        self.set_section(HubSection::Today);
+        self.select_event(event_id);
+    }
+
+    /// A **Call** notice click leaves the open section. The ring stays a banner.
+    pub fn open_desktop_call_notice(&mut self) {}
+
     /// A stream opened from **Today** does not keep a browse list beside it.
     pub fn today_browse_list_beside_stream(&self) -> bool {
         !self.today_companion_visible()

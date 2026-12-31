@@ -369,6 +369,8 @@ impl HubController {
                 badge: false,
                 sound: false,
                 desktop: false,
+                account_id: None,
+                conversation_id: None,
             };
         }
         // The hour comes first: the banner change asks for the Ringtone, and Quiet Hours read it.
@@ -402,6 +404,8 @@ impl HubController {
             badge: true,
             sound: self.hub_notification_sound() && allowed,
             desktop: allowed,
+            account_id: None,
+            conversation_id: None,
         }
     }
 }

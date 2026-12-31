@@ -8,7 +8,7 @@ mod controller;
 mod frame_probe;
 mod hub_assets;
 mod hub_services;
-mod hub_tick;
+pub(crate) mod hub_tick;
 mod jitsi_call;
 mod linux_dbus;
 mod linux_hotkeys;

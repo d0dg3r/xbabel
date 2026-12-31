@@ -793,10 +793,15 @@ impl HubController {
             .map(|chat| chat.context)
             .unwrap_or(ContextKind::Work);
         let allowed = self.quiet_allows(context, local_hour);
+        let account_id = self
+            .conversation_for(conversation_id)
+            .map(|chat| chat.account_id.clone());
         HubAlert {
             badge: true,
             sound: self.hub_notification_sound() && allowed,
             desktop: allowed,
+            account_id,
+            conversation_id: Some(conversation_id.to_owned()),
         }
     }
 }

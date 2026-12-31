@@ -115,10 +115,11 @@ impl XbabelHubView {
             } else {
                 self.hub.desktop_reminder(mins, None)
             };
-            let _ = notify_rust::Notification::new()
-                .summary(&format!("xbabel: {}", rem.title))
-                .body(&body)
-                .show();
+            crate::hub_tick::desktop_notices::show_desktop_reminder_notice(
+                &format!("xbabel: {}", rem.title),
+                &body,
+                rem.event_id.clone(),
+            );
         }
         let local_hour = Local::now().hour() as u8;
         self.hub.poll_teams_sessions();
@@ -130,13 +131,13 @@ impl XbabelHubView {
         self.hub.follow_call_state();
         for alert in self.hub.take_message_alerts() {
             if alert.desktop {
-                let mut note = notify_rust::Notification::new();
-                note.summary(self.hub.desktop_message_summary())
-                    .body(self.hub.desktop_message_body());
-                if alert.sound {
-                    note.sound_name("message-new-instant");
-                }
-                let _ = note.show();
+                crate::hub_tick::desktop_notices::show_desktop_chat_notice(
+                    self.hub.desktop_message_summary(),
+                    self.hub.desktop_message_body(),
+                    alert.sound,
+                    alert.account_id.clone(),
+                    alert.conversation_id.clone(),
+                );
             }
         }
         let banner_after = self

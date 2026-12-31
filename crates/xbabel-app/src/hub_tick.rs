@@ -2,6 +2,9 @@
 
 use super::*;
 
+#[path = "desktop_notices.rs"]
+pub(crate) mod desktop_notices;
+
 /// SIGTERM to the tray quit path.
 pub(crate) mod termination;
 
@@ -114,6 +117,7 @@ impl XbabelHubView {
         if ticks.is_multiple_of(15) {
             self.poll_and_notify_reminders(cx);
         }
+        let notice_show = self.apply_desktop_notice_clicks();
         let shell_decisions = apply_status_notifier_clicks(self);
         let mut menu_show = false;
         let mut end_process = false;
@@ -143,12 +147,13 @@ impl XbabelHubView {
         linux_hotkeys::apply_portal_grant(&mut self.hub);
         self.hub.sync_tray();
         let showed_hub_window = menu_show
+            || notice_show
             || shell_decisions
                 .iter()
                 .any(|decision| matches!(decision, xbabel_core::TrayPointerDecision::Show));
         let entity_id = cx.entity_id();
         let _ = cx.with_window(entity_id, |window, cx| {
-            if menu_show {
+            if menu_show || notice_show {
                 apply_hub_window_on_shell(window, cx, xbabel_core::TrayPointerDecision::Show);
             }
             for decision in shell_decisions {
@@ -173,18 +178,47 @@ impl XbabelHubView {
         if let Some(alert) = self.hub.poll_calls(local_hour)
             && alert.desktop
         {
-            let mut note = notify_rust::Notification::new();
-            note.summary(self.hub.desktop_call_summary())
-                .body(self.hub.desktop_call_body());
-            if alert.sound {
-                note.sound_name("phone-incoming-call");
-            }
-            let _ = note.show();
+            desktop_notices::show_desktop_call_notice(
+                self.hub.desktop_call_summary(),
+                self.hub.desktop_call_body(),
+                alert.sound,
+            );
         }
         let banner_after = self
             .hub
             .call_banner()
             .map(|banner| (banner.account_id.clone(), banner.state));
         banner_before != banner_after
+    }
+
+    /// Takes finished desktop notice clicks and asks the **Hub** where each one opens.
+    /// `true` when a click showed the window.
+    fn apply_desktop_notice_clicks(&mut self) -> bool {
+        let clicks = desktop_notices::take_desktop_notice_clicks();
+        if clicks.is_empty() {
+            return false;
+        }
+        for click in clicks {
+            match click {
+                desktop_notices::DesktopNoticeClick::Chat {
+                    account_id,
+                    conversation_id,
+                } => {
+                    let _ = self
+                        .hub
+                        .open_desktop_chat_notice(&account_id, &conversation_id);
+                }
+                desktop_notices::DesktopNoticeClick::Reminder { event_id } => {
+                    self.hub.open_desktop_reminder_notice(&event_id);
+                }
+                desktop_notices::DesktopNoticeClick::Call => {
+                    self.hub.open_desktop_call_notice();
+                }
+            }
+        }
+        self.hub
+            .apply_window_visibility(xbabel_core::TrayPointerDecision::Show);
+        self.window_focused = true;
+        true
     }
 }
