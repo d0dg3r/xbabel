@@ -32,7 +32,7 @@ pub(crate) fn take_desktop_notice_clicks() -> Vec<DesktopNoticeClick> {
 
 fn watch_notice_click(handle: notify_rust::NotificationHandle, click: DesktopNoticeClick) {
     std::thread::spawn(move || {
-        let _ = handle.wait_for_action(move |action| {
+        handle.wait_for_action(move |action| {
             if action == "default"
                 && let Ok(mut pending) = pending_clicks().lock()
             {
