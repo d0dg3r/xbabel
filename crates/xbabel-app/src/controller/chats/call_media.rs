@@ -483,6 +483,7 @@ impl HubController {
                 remote_tiles.push(CallRemoteTile {
                     participant_id: tile.participant.id.clone(),
                     display_name: tile.participant.display_name.clone(),
+                    origin_mark: self.participant_origin_mark(&tile.participant.id),
                     image: self.resolve_participant_avatar(
                         &tile.participant.id,
                         tile.participant.email.as_deref(),
@@ -502,6 +503,7 @@ impl HubController {
                 remote_tiles.push(CallRemoteTile {
                     participant_id: id.clone(),
                     display_name: id.clone(),
+                    origin_mark: self.participant_origin_mark(id),
                     image: self.resolve_participant_avatar(id, None),
                     video_key: key.clone(),
                     has_video: true,
@@ -798,6 +800,9 @@ impl HubController {
             | xbabel_core::CallEvent::MayRunMeetingTimer(_) => {}
             xbabel_core::CallEvent::TurnedOffForMe(off) => {
                 self.note_turned_off_for_me(account_id, off)
+            }
+            xbabel_core::CallEvent::ParticipantOrigins(origins) => {
+                self.note_participant_origins(account_id, origins)
             }
             xbabel_core::CallEvent::EndKind(kind) => self.note_call_end_kind(kind),
             xbabel_core::CallEvent::Hold(state) => self.note_call_hold(account_id, state),

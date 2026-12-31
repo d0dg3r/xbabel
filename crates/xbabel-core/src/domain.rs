@@ -835,6 +835,9 @@ pub enum CallEvent {
     MayRunMeetingTimer(bool),
     /// What the organizer of the live meeting turned off for this **Account** now.
     TurnedOffForMe(TurnedOffForMe),
+    /// Where these people of the **Call** or its **Lobby** come from, by **Participant** id. It adds
+    /// to what was said before; about everybody else the **Provider** knows nothing.
+    ParticipantOrigins(Vec<(String, ParticipantOrigin)>),
     /// The **Provider** did `KeepHeldCall` or `TakeBackHeldCall`: what follows is about the
     /// other **Call**.
     HeldCallMoved,
@@ -892,6 +895,18 @@ pub enum CallReaction {
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct CallTile {
     pub participant: Participant,
+}
+
+/// Where a **Participant** comes from, seen from this **Account**.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum ParticipantOrigin {
+    OwnOrganization,
+    /// Has an **Account** of another organization, or a private one.
+    External,
+    /// Has a guest account in the own organization.
+    Guest,
+    /// Joined without an **Account**: the name is whatever the person typed.
+    Unverified,
 }
 
 /// The devices of this **Account** the organizer of a meeting turned off.

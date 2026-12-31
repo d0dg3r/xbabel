@@ -365,6 +365,7 @@ mod tests {
         let tile = controller::CallRemoteTile {
             participant_id: "8:orgid:ada".into(),
             display_name: "Ada Lovelace".into(),
+            origin_mark: None,
             image: None,
             video_key: VideoKey::Participant("8:orgid:ada".into()),
             has_video: true,
@@ -409,6 +410,7 @@ mod tests {
         let tile = controller::CallRemoteTile {
             participant_id: "8:orgid:ada".into(),
             display_name: "Ada Lovelace".into(),
+            origin_mark: None,
             image: None,
             video_key: VideoKey::Participant("8:orgid:ada".into()),
             has_video: false,

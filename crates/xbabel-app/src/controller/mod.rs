@@ -280,6 +280,8 @@ pub struct HubController {
     call_volume: Option<call_volume::CallVolume>,
     call_timer: Option<call_timer::CallTimer>,
     call_turned_off: Option<(AccountId, xbabel_core::TurnedOffForMe)>,
+    /// Where people met in **Call**s come from, per **Account** and **Participant** id.
+    participant_origins: HashMap<AccountId, HashMap<String, xbabel_core::ParticipantOrigin>>,
     held_call: Option<held_call::HeldCall>,
     /// The live Teams Org meeting **Call** that requires **RecordingConsent**.
     call_recording_consent: Option<AccountId>,
@@ -578,6 +580,7 @@ mod call_hold;
 mod call_lobby;
 mod call_notice;
 mod call_organizer_limits;
+mod call_origins;
 mod call_reactions;
 mod call_recording_consent;
 mod call_report;
@@ -809,6 +812,7 @@ impl HubController {
             call_volume: None,
             call_timer: None,
             call_turned_off: None,
+            participant_origins: HashMap::new(),
             held_call: None,
             call_recording_consent: None,
             call_recording_consent_failure: None,
