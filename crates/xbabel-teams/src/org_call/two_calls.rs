@@ -13,6 +13,8 @@ const MERGE_ANSWER_TIMEOUT: Duration = Duration::from_secs(30);
 pub(super) struct OneCall {
     pub(super) handle: calling::CallHandle,
     pub(super) in_meeting: bool,
+    /// The room has its own microphone and speaker.
+    room_sound: bool,
     own_mri: String,
     limits: OrganizerLimits,
     replacement: Option<calling::Replacement>,
@@ -24,6 +26,7 @@ impl OneCall {
         Self {
             handle,
             in_meeting,
+            room_sound: false,
             own_mri: own_mri.to_owned(),
             limits: OrganizerLimits::default(),
             replacement: None,
@@ -33,6 +36,29 @@ impl OneCall {
 
     pub(super) fn send(&self, command: calling::CallCommand) {
         let _ = self.handle.commands.send(command);
+    }
+
+    /// Leave sound and microphone to the room, or take the sound back. The microphone stays
+    /// muted then: only the user opens it.
+    pub(super) fn set_room_sound(&mut self, room: bool) {
+        self.room_sound = room;
+        if room {
+            self.send(calling::CallCommand::Mute(calling::MuteCommand::Mute));
+        }
+        let percent = if room { 0 } else { 100 };
+        self.send(calling::CallCommand::SetSpeakerVolume(percent));
+    }
+
+    /// Whether `command` would make this computer heard or let it play in a room with its own
+    /// sound.
+    pub(super) fn leaves_to_room(&self, command: &CallCommand) -> bool {
+        self.room_sound
+            && matches!(
+                command,
+                CallCommand::SetMuted(false)
+                    | CallCommand::ToggleMute
+                    | CallCommand::SetSpeakerVolume(_)
+            )
     }
 
     /// Where Teams takes the person of this **Call** over from.

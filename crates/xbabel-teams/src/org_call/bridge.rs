@@ -193,6 +193,17 @@ pub fn spawn_org_call_bridge<E: OrgCallEnginePort>(
                             };
                             merge = Merge::start(&engine, &held, live.as_ref(), replaces);
                         }
+                        CallCommand::SetRoomSound(room) => {
+                            if let Some(call) = active_call.as_mut() {
+                                call.set_room_sound(room);
+                            }
+                        }
+                        held_back if active_call
+                            .as_ref()
+                            .is_some_and(|call| call.leaves_to_room(&held_back)) =>
+                        {
+                            let _ = event_tx.send(CallEvent::Muted(true));
+                        }
                         CallCommand::Decline { ring_id } => {
                             engine.decline_ring(ring_id);
                         }

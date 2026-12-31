@@ -5,6 +5,10 @@ impl HubController {
         if !muted && self.microphone_is_turned_off(account_id) {
             return Ok(());
         }
+        // The line on the stage says why, and has the button that changes it.
+        if !muted && self.has_room_sound(account_id) {
+            return Ok(());
+        }
         if !muted && self.recording_consent_blocks_media() {
             self.note_recording_consent_notice("calls.notice.consent_first");
             return Ok(());

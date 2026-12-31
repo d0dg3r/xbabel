@@ -699,6 +699,9 @@ pub enum CallCommand {
     SelectOutput(DeviceChoice),
     /// How loud the others are, in percent; 0 mutes the speaker. Every **Call** starts at 100.
     SetSpeakerVolume(u8),
+    /// `true`: the room has its own microphone and speaker. This computer stays muted and plays
+    /// nothing until `false`; then it plays again and stays muted.
+    SetRoomSound(bool),
     /// How wide everybody in the **Call** is drawn, so each picture comes in that size.
     SetTileWidths(Vec<ParticipantTile>),
     /// Start the **MeetingTimer** for everybody in the meeting, for this many milliseconds.

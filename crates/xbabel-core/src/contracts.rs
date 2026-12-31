@@ -577,6 +577,12 @@ pub trait CallProvider {
         Err(ProviderError::unsupported("send_meeting_chat"))
     }
 
+    /// Join while the room has its own microphone and speaker: this computer starts muted and
+    /// plays nothing, see `CallCommand::SetRoomSound`.
+    fn join_meeting_with_room_sound(&mut self, _meeting_url: &str) -> Result<(), ProviderError> {
+        Err(ProviderError::unsupported("join_meeting_with_room_sound"))
+    }
+
     /// Place an outgoing `Call` with explicit Audio or Video start. Defaults to `place_call` for Audio.
     fn place_call_with_media(
         &mut self,

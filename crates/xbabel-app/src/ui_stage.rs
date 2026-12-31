@@ -76,9 +76,20 @@ impl XbabelHubView {
         }
     }
     pub(crate) fn join_meeting(&mut self, event_id: &str, cx: &mut Context<Self>) {
+        self.join_meeting_with(event_id, controller::MeetingSound::Computer, cx);
+    }
+
+    /// Join with the microphone and speaker of this computer or of the room.
+    pub(crate) fn join_meeting_with(
+        &mut self,
+        event_id: &str,
+        sound: controller::MeetingSound,
+        cx: &mut Context<Self>,
+    ) {
         self.hub.select_event(event_id);
         let now_secs = Utc::now().timestamp();
-        match self.hub.join_event_meeting(event_id, now_secs) {
+        let joined = self.hub.join_event_meeting_with(event_id, sound, now_secs);
+        match joined {
             Ok(_) => self.stage_status = None,
             Err(err) => self.stage_status = Some(self.hub.settings_shown_message(&err.to_string())),
         }
