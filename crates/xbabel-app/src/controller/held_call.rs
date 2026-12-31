@@ -249,6 +249,7 @@ impl HubController {
         self.forget_call_hold(account_id);
         self.forget_call_volume(account_id);
         self.forget_call_timer(account_id);
+        self.forget_turned_off_for_me(account_id);
         self.forget_call_notice(account_id);
         self.forget_presented_content(account_id);
         self.forget_recording_consent(account_id);

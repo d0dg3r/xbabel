@@ -75,7 +75,10 @@ pub fn spawn_org_call_bridge<E: OrgCallEnginePort>(
                         let _ = event_tx.send(CallEvent::MayRunMeetingTimer(may));
                     }
                     if let Some(call) = active_call.as_mut() {
-                        call.note(&update);
+                        let limits = call.note(&update);
+                        if let Some(event) = limits {
+                            let _ = event_tx.send(event);
+                        }
                     }
                     for mapped in map_call_update(update) {
                         if let Some(call) = active_call.as_mut() {
@@ -112,7 +115,7 @@ pub fn spawn_org_call_bridge<E: OrgCallEnginePort>(
                                             engine.start_call(spec, media == CallStartMedia::Video)
                                         }
                                     };
-                                    active_call = Some(OneCall::new(handle, in_meeting));
+                                    active_call = Some(OneCall::new(handle, in_meeting, &own_mri));
                                 }
                                 Err(err) => {
                                     let _ = event_tx.send(CallEvent::Failed(err.message));
@@ -129,7 +132,7 @@ pub fn spawn_org_call_bridge<E: OrgCallEnginePort>(
                                 None => engine.accept_ring(ring_id, to_accept_mode(media)),
                             };
                             match answered.await {
-                                Some(handle) => active_call = Some(OneCall::new(handle, false)),
+                                Some(handle) => active_call = Some(OneCall::new(handle, false, &own_mri)),
                                 None => {
                                     let _ = event_tx.send(CallEvent::Failed(
                                         xbabel_core::call_messages::RING_INACTIVE.into(),

@@ -2,6 +2,15 @@ use super::dock_menus::DockStack;
 use super::tile_marks::{mic_off_icon, reaction_badge, remote_tile_frame};
 use super::*;
 
+/// A dock button the organizer turned off looks unavailable. It still says why on a click.
+fn dock_toggle_look(button: Stateful<Div>, turned_off: bool, hover_bg: Rgba) -> Stateful<Div> {
+    if turned_off {
+        button.opacity(0.4).cursor_not_allowed()
+    } else {
+        button.cursor_pointer().hover(move |s| s.bg(hover_bg))
+    }
+}
+
 impl XbabelHubView {
     pub(super) fn render_call_media_stage(
         &self,
@@ -48,6 +57,7 @@ impl XbabelHubView {
         let calls_surface = surface::calls_obsidian_surface();
         let dock_surface = surface::call_control_dock_surface();
         let icons = call_dock_button_icons(is_muted, camera_on, is_sharing);
+        let turned_off = self.hub.active_call_turned_off();
         let dock_bg = surface_rgba(dock_surface.dock_bg);
         let dock_hover_bg = surface_rgba(dock_surface.dock_hover_bg);
         let dock_border = surface_rgba(dock_surface.dock_border);
@@ -110,8 +120,7 @@ impl XbabelHubView {
                             .pl_2p5()
                             .pr_2()
                             .rounded_l_full()
-                            .cursor_pointer()
-                            .hover(move |s| s.bg(button_hover_bg))
+                            .map(|el| dock_toggle_look(el, turned_off.microphone, button_hover_bg))
                             .tooltip(move |window, cx| {
                                 gpui_kit::component::tooltip::Tooltip::new(mute_label)
                                     .build(window, cx)
@@ -185,8 +194,7 @@ impl XbabelHubView {
                             .pl_2p5()
                             .pr_2()
                             .rounded_l_full()
-                            .cursor_pointer()
-                            .hover(move |s| s.bg(button_hover_bg))
+                            .map(|el| dock_toggle_look(el, turned_off.camera, button_hover_bg))
                             .tooltip(move |window, cx| {
                                 gpui_kit::component::tooltip::Tooltip::new(camera_toggle_label)
                                     .build(window, cx)
@@ -904,5 +912,25 @@ impl XbabelHubView {
                 .collect(),
             dock: floating_dock.into_any_element(),
         })
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::dock_toggle_look;
+    use gpui::{CursorStyle, InteractiveElement, Styled, div, rgb};
+
+    #[test]
+    fn a_device_the_organizer_turned_off_has_a_dimmed_button_without_a_pointer() {
+        let look = |turned_off| {
+            let mut button = dock_toggle_look(div().id("mute"), turned_off, rgb(0));
+            let style = button.style().clone();
+            (style.opacity, style.mouse_cursor)
+        };
+        assert_eq!(
+            look(true),
+            (Some(0.4), Some(CursorStyle::OperationNotAllowed))
+        );
+        assert_eq!(look(false), (None, Some(CursorStyle::PointingHand)));
     }
 }

@@ -1,6 +1,7 @@
 //! A live **Call** and one on **Hold** aside, and making one of them.
 
 use super::engine_port::{GroupChat, OrgCallEnginePort};
+use super::organizer_limits::OrganizerLimits;
 use super::*;
 use std::time::Duration;
 use tokio::time::Instant;
@@ -12,15 +13,19 @@ const MERGE_ANSWER_TIMEOUT: Duration = Duration::from_secs(30);
 pub(super) struct OneCall {
     pub(super) handle: calling::CallHandle,
     pub(super) in_meeting: bool,
+    own_mri: String,
+    limits: OrganizerLimits,
     replacement: Option<calling::Replacement>,
     last_events: Vec<CallEvent>,
 }
 
 impl OneCall {
-    pub(super) fn new(handle: calling::CallHandle, in_meeting: bool) -> Self {
+    pub(super) fn new(handle: calling::CallHandle, in_meeting: bool, own_mri: &str) -> Self {
         Self {
             handle,
             in_meeting,
+            own_mri: own_mri.to_owned(),
+            limits: OrganizerLimits::default(),
             replacement: None,
             last_events: Vec::new(),
         }
@@ -35,17 +40,25 @@ impl OneCall {
         self.replacement.clone()
     }
 
-    pub(super) fn note(&mut self, update: &calling::CallUpdate) {
+    /// Keep what `update` says about the **Call**; answers what the **Hub** has to hear of it.
+    pub(super) fn note(&mut self, update: &calling::CallUpdate) -> Option<CallEvent> {
         if let calling::CallUpdate::ReplacementLink(replacement) = update {
             self.replacement = Some(replacement.clone());
         }
+        let event = self.limits.hear(update, &self.own_mri)?;
+        self.remember(&event);
+        Some(event)
     }
 
     /// Keep the newest event of each kind that describes the **Call**.
     pub(super) fn remember(&mut self, event: &CallEvent) {
         if !matches!(
             event,
-            CallEvent::Hold(_) | CallEvent::Media(_) | CallEvent::Muted(_) | CallEvent::Camera(_)
+            CallEvent::Hold(_)
+                | CallEvent::Media(_)
+                | CallEvent::Muted(_)
+                | CallEvent::Camera(_)
+                | CallEvent::TurnedOffForMe(_)
         ) {
             return;
         }
@@ -66,7 +79,8 @@ impl OneCall {
             drop(self.handle.video.drain());
             return false;
         }
-        self.note(&update);
+        // The event is remembered until the **Call** comes back.
+        let _ = self.note(&update);
         let mut ended = false;
         for event in map_call_update(update) {
             ended |= event == CallEvent::State(CallState::Ended);

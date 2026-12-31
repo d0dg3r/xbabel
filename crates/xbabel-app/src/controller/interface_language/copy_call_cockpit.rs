@@ -2,6 +2,7 @@
 
 use super::*;
 use crate::controller::call_notice::Capture;
+use xbabel_core::TurnedOffForMe;
 
 impl HubController {
     /// The name of the calendar companion widget, on its pill and in its panel title.
@@ -25,6 +26,62 @@ impl HubController {
         match self.interface_language {
             InterfaceLanguage::German => "Jemand hat dich stummgeschaltet",
             InterfaceLanguage::English => "Someone muted you",
+        }
+    }
+
+    /// The organizer turned `what` off for the user.
+    pub(crate) fn call_turned_off_line(&self, what: TurnedOffForMe) -> &'static str {
+        let german = self.interface_language == InterfaceLanguage::German;
+        match (what.microphone, what.camera, german) {
+            (true, true, true) => {
+                "Der Organisator hat dein Mikrofon und deine Kamera ausgeschaltet. Du kannst sie nicht einschalten."
+            }
+            (true, true, false) => {
+                "The organizer turned off your microphone and camera. You cannot turn them on."
+            }
+            (true, false, true) => {
+                "Der Organisator hat dein Mikrofon ausgeschaltet. Du kannst es nicht einschalten."
+            }
+            (true, false, false) => {
+                "The organizer turned off your microphone. You cannot turn it on."
+            }
+            (false, _, true) => {
+                "Der Organisator hat deine Kamera ausgeschaltet. Du kannst sie nicht einschalten."
+            }
+            (false, _, false) => "The organizer turned off your camera. You cannot turn it on.",
+        }
+    }
+
+    /// The user may turn `what` on again; it stays off until then.
+    pub(crate) fn call_allowed_again_line(&self, what: TurnedOffForMe) -> &'static str {
+        let german = self.interface_language == InterfaceLanguage::German;
+        match (what.microphone, what.camera, german) {
+            (true, true, true) => {
+                "Du darfst Mikrofon und Kamera wieder benutzen. Beide sind noch aus."
+            }
+            (true, true, false) => {
+                "You can use your microphone and camera again. Both are still off."
+            }
+            (true, false, true) => "Du darfst wieder sprechen. Dein Mikrofon ist noch stumm.",
+            (true, false, false) => "You can speak again. Your microphone is still muted.",
+            (false, _, true) => "Du darfst deine Kamera wieder benutzen. Sie ist noch aus.",
+            (false, _, false) => "You can use your camera again. It is still off.",
+        }
+    }
+
+    /// On the mute button while the organizer turned the microphone off.
+    pub(crate) fn call_microphone_turned_off_label(&self) -> &'static str {
+        match self.interface_language {
+            InterfaceLanguage::German => "Mikrofon vom Organisator ausgeschaltet",
+            InterfaceLanguage::English => "Microphone turned off by the organizer",
+        }
+    }
+
+    /// On the camera button while the organizer turned the camera off.
+    pub(crate) fn call_camera_turned_off_label(&self) -> &'static str {
+        match self.interface_language {
+            InterfaceLanguage::German => "Kamera vom Organisator ausgeschaltet",
+            InterfaceLanguage::English => "Camera turned off by the organizer",
         }
     }
 

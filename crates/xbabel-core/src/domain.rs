@@ -833,6 +833,8 @@ pub enum CallEvent {
     MeetingTimer(Option<MeetingTimer>),
     /// This **Account** may start and cancel the **MeetingTimer** (`true`) or not (`false`).
     MayRunMeetingTimer(bool),
+    /// What the organizer of the live meeting turned off for this **Account** now.
+    TurnedOffForMe(TurnedOffForMe),
     /// The **Provider** did `KeepHeldCall` or `TakeBackHeldCall`: what follows is about the
     /// other **Call**.
     HeldCallMoved,
@@ -890,6 +892,13 @@ pub enum CallReaction {
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct CallTile {
     pub participant: Participant,
+}
+
+/// The devices of this **Account** the organizer of a meeting turned off.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub struct TurnedOffForMe {
+    pub microphone: bool,
+    pub camera: bool,
 }
 
 /// The countdown everybody in a meeting sees.

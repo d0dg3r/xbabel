@@ -279,6 +279,7 @@ pub struct HubController {
     /// Volume of the live Teams Org **Call**, once the user changed it.
     call_volume: Option<call_volume::CallVolume>,
     call_timer: Option<call_timer::CallTimer>,
+    call_turned_off: Option<(AccountId, xbabel_core::TurnedOffForMe)>,
     held_call: Option<held_call::HeldCall>,
     /// The live Teams Org meeting **Call** that requires **RecordingConsent**.
     call_recording_consent: Option<AccountId>,
@@ -576,6 +577,7 @@ mod call_history;
 mod call_hold;
 mod call_lobby;
 mod call_notice;
+mod call_organizer_limits;
 mod call_reactions;
 mod call_recording_consent;
 mod call_report;
@@ -806,6 +808,7 @@ impl HubController {
             call_notice: None,
             call_volume: None,
             call_timer: None,
+            call_turned_off: None,
             held_call: None,
             call_recording_consent: None,
             call_recording_consent_failure: None,
