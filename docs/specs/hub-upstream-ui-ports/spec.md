@@ -36,7 +36,12 @@ The engine part of the wave is merged (PR #94, [ledger](../../../vendor/teams-en
 - [28: Who is external, a guest, or not verified](issues/28-who-is-external-or-a-guest.md) (`ready-for-agent`)
 - [29: Alone in a meeting](issues/29-alone-in-a-meeting.md) (`ready-for-agent`)
 - [30: No reminder for a deleted event](issues/30-no-reminder-for-a-deleted-event.md) (`ready-for-agent`)
-- [31: Owner decisions from wave 3](issues/31-owner-decisions-from-wave-3.md) (`ready-for-human`)
+- [31: Owner decisions from wave 3](issues/31-owner-decisions-from-wave-3.md) (`done`)
+- [32: Remind me about a message](issues/32-remind-me-about-a-message.md) (`ready-for-agent`)
+- [33: Accept or block a chat from somebody new](issues/33-accept-or-block-a-new-chat.md) (`ready-for-agent`)
+- [34: Blocked and possibly harmful messages are marked](issues/34-blocked-and-harmful-messages-are-marked.md) (`ready-for-agent`)
+- [35: Join with the sound of the room](issues/35-join-with-the-sound-of-the-room.md) (`ready-for-agent`)
+- [36: A spec for screen readers](issues/36-spec-for-screen-readers.md) (`ready-for-agent`)
 
 ## Problem Statement
 
@@ -176,7 +181,7 @@ HANDOFF counts 69 ports. It lists 68 commits; with the lockfile commit `72974cdc
 
 ## Later waves
 
-Tickets 23 to 31 come from the verdicts of [wave 3](../teams-engine-upstream-wave-3/spec.md). The verdict of every other commit of that wave stands in the [ledger](../../../vendor/teams-engine/UPSTREAM_LEDGER.md) under «Areas».
+Tickets 23 to 36 come from the verdicts of [wave 3](../teams-engine-upstream-wave-3/spec.md). The verdict of every other commit of that wave stands in the [ledger](../../../vendor/teams-engine/UPSTREAM_LEDGER.md) under «Areas».
 
 ## Further Notes
 
