@@ -19,6 +19,7 @@ mod left_column;
 mod message_actions;
 mod row_card;
 mod segmented;
+mod stream_avatar;
 mod stream_link_text;
 mod stream_scroll;
 mod switch;

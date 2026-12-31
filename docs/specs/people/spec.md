@@ -57,7 +57,7 @@ Address books stay inside each **Account**. The **Hub** already merges them into
 
 ### Card, chat, and call
 
-35. As a user, I want the same person card from **Personen**, a 1:1 **Conversation**, a **Call**, and a **MeetingStage** **Participant**, so that mail, chat, and call live on one card.
+35. As a user, I want the same person card from **Personen**, a 1:1 **Conversation**, a **Call**, a **MeetingStage** **Participant**, and a click on the avatar beside a message, so that mail, chat, and call live on one card.
 36. As a user, I want each chat path, call path, and phone number to be a button labeled with the **Account**'s **Hub** name or the number, so that several ways sit side by side without a dialog.
 37. As a user, I want one chat path to open that 1:1 and switch to Chats, so that I land in the **Conversation**.
 38. As a user, I want an existing 1:1 on that **Account** to be focused, so that a second **Conversation** is not started.
