@@ -917,6 +917,58 @@ pub(super) async fn camera_kept_for(
     .await
 }
 
+#[cfg(test)]
+mod portrait_blur_tests {
+    use super::*;
+    use crate::blur::BlurStage;
+    use crate::matte::Matte;
+    use libwebrtc::video_frame::I420Buffer;
+
+    fn room_contrast(video: &LocalVideo) -> u8 {
+        let mut stage = BlurStage::new(video.blur_settings());
+        let nobody = Matte {
+            width: 320,
+            height: 180,
+            alpha: vec![0; 320 * 180],
+        };
+        let mut buffer = I420Buffer::new(320, 180);
+        let stride = buffer.strides().0 as usize;
+        for line in buffer.data_mut().0.chunks_mut(stride) {
+            for (column, value) in line.iter_mut().enumerate() {
+                *value = if column / 16 % 2 == 0 { 40 } else { 200 };
+            }
+        }
+        stage.compose(&mut buffer, &nobody);
+        let data = buffer.data().0;
+        let row = &data[90 * stride + 64..90 * stride + 160];
+        row.iter().copied().max().unwrap() - row.iter().copied().min().unwrap()
+    }
+
+    #[tokio::test]
+    async fn portrait_blur_keeps_more_of_the_room_than_standard_blur() {
+        let (sender, _receiver) = tokio::sync::mpsc::unbounded_channel();
+        let factory = crate::devices::shared_factory();
+        let video = LocalVideo::new(
+            &factory,
+            VideoMode::Platform,
+            crate::VideoHub::new(sender.clone()),
+            sender,
+        );
+        let (_handle, control) = crate::control::call_channel();
+        let timeline = crate::timeline::Timeline::new(false);
+        apply_background(BackgroundChoice::Blur, &video, &control, &timeline);
+        let standard = room_contrast(&video);
+        apply_background(BackgroundChoice::PortraitBlur, &video, &control, &timeline);
+        let portrait = room_contrast(&video);
+        apply_background(BackgroundChoice::Blur, &video, &control, &timeline);
+        let standard_again = room_contrast(&video);
+        assert!(
+            portrait > standard + 40 && standard_again + 40 < portrait,
+            "standard {standard}, portrait {portrait}, standard again {standard_again}"
+        );
+    }
+}
+
 /// Switch a running camera or preview to `choice`. If that fails at once,
 /// the camera goes off like an undone change, with the reason in the report.
 pub(super) async fn select_camera(
@@ -1073,7 +1125,10 @@ pub(super) fn apply_background(
     match choice {
         BackgroundChoice::None => local_video.set_background(false, None),
         BackgroundChoice::Pending => local_video.wait_for_background(),
-        BackgroundChoice::Blur => local_video.set_background(true, None),
+        BackgroundChoice::Blur | BackgroundChoice::PortraitBlur => {
+            local_video.set_light_blur(choice == BackgroundChoice::PortraitBlur);
+            local_video.set_background(true, None);
+        }
         BackgroundChoice::Image(path) => {
             let request = local_video.begin_picture_load();
             let updates = control.updates().downgrade();

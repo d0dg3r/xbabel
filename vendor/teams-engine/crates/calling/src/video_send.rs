@@ -694,6 +694,15 @@ impl LocalVideo {
         self.blur.set_background(enabled, picture);
     }
 
+    pub fn set_light_blur(&self, light: bool) {
+        self.blur.set_light_blur(light);
+    }
+
+    #[cfg(test)]
+    pub(crate) fn blur_settings(&self) -> Arc<BlurSettings> {
+        self.blur.clone()
+    }
+
     pub fn set_effects(&self, effects: CameraEffects) {
         self.blur.set_effects(effects);
     }

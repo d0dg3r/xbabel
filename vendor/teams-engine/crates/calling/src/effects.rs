@@ -373,8 +373,8 @@ impl EffectsStage {
     /// `false` leaves `buffer` untouched for the CPU path.
     fn compose_on_gpu(&mut self, buffer: &mut I420Buffer) -> bool {
         let (width, height) = (buffer.width() as usize, buffer.height() as usize);
-        let picture = self.blur.picture_planes(width, height);
-        let composed = self.gpu.compose(buffer, &self.shown, picture);
+        let backdrop = self.blur.backdrop(width, height);
+        let composed = self.gpu.compose(buffer, &self.shown, backdrop);
         for event in self.gpu.drain_events() {
             let line = event.stderr_line();
             if event.is_warning() {
@@ -907,6 +907,7 @@ mod tests {
             std::collections::VecDeque<Result<(), crate::gpu_compositor::GpuComposeError>>,
         compose_results:
             std::collections::VecDeque<Result<u8, crate::gpu_compositor::GpuComposeError>>,
+        saw_portrait_blur: bool,
         poll_results: std::collections::VecDeque<
             Result<crate::gpu_compositor::GpuPollStatus, crate::gpu_compositor::GpuComposeError>,
         >,
@@ -922,6 +923,7 @@ mod tests {
                 open_results: std::collections::VecDeque::new(),
                 compose_results: std::collections::VecDeque::new(),
                 poll_results: std::collections::VecDeque::new(),
+                saw_portrait_blur: false,
             }
         }
     }
@@ -945,10 +947,12 @@ mod tests {
             &mut self,
             buffer: &mut I420Buffer,
             _mask: &Mask,
-            _picture: Option<&crate::composite::PicturePlanes>,
+            backdrop: crate::composite::Backdrop,
         ) -> Result<(), crate::gpu_compositor::GpuComposeError> {
             let mut state = self.state.lock().unwrap();
             state.compose_calls += 1;
+            state.saw_portrait_blur =
+                matches!(backdrop, crate::composite::Backdrop::LightBlur);
             let next = state.compose_results.pop_front().unwrap_or(Ok(200));
             drop(state);
             match next {
@@ -1792,5 +1796,19 @@ mod tests {
         );
         assert_eq!(mask_frame_dimensions(640, 480, (512, 288)), None);
         assert_eq!(mask_frame_dimensions(1366, 768, (320, 192)), None);
+    }
+
+    #[test]
+    fn portrait_blur_reaches_the_gpu_compositor() {
+        let settings = Arc::new(BlurSettings::default());
+        settings.set_enabled(true);
+        settings.set_light_blur(true);
+        let factory = Arc::new(FakeGpuFactory::default());
+        let clock = Arc::new(FakeClock::new());
+        let mut stage = EffectsStage::with_gpu_compositor(settings.clone(), factory.clone(), clock);
+        let mask = Mask::filled(16, 9, 1.).into_tight();
+        stage.apply_with_mask(camera_frame(), mask);
+        assert!(settings.composed_on_gpu());
+        assert!(factory.state.lock().unwrap().saw_portrait_blur);
     }
 }
