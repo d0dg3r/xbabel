@@ -171,7 +171,7 @@ fn today_unread_column_lists_every_reply_needed_row_without_a_cap() {
 }
 
 #[test]
-fn today_unread_column_lists_unread_directs_and_bots_and_skips_unflagged_groups_and_channels() {
+fn today_unread_column_lists_unread_directs_and_skips_bots_and_unflagged_groups_and_channels() {
     use xbabel_core::{ChannelSummary, ConversationKind, SessionHealth};
 
     let config = two_teams_config();
@@ -243,7 +243,7 @@ fn today_unread_column_lists_unread_directs_and_bots_and_skips_unflagged_groups_
 
     let column = hub.today_unread_column();
     let titles: Vec<_> = column.rows.iter().map(|row| row.title.as_str()).collect();
-    assert_eq!(titles, vec!["Ada", "Deploy"]);
+    assert_eq!(titles, vec!["Ada"]);
 }
 
 #[test]
@@ -554,8 +554,8 @@ fn opening_a_today_meeting_chat_row_keeps_today_on_that_conversation() {
 }
 
 #[test]
-fn opening_a_today_bot_row_keeps_today_on_that_conversation() {
-    use xbabel_core::{ChatLine, ConversationKind, SessionHealth};
+fn unread_bot_is_not_a_today_reply_row() {
+    use xbabel_core::{ConversationKind, SessionHealth};
 
     let config = two_teams_config();
     let store = SqliteHubStore::open_in_memory().expect("store");
@@ -572,34 +572,14 @@ fn opening_a_today_bot_row_keeps_today_on_that_conversation() {
             2,
             "built",
         )]),
-        messages: Ok(vec![ChatLine {
-            links: Vec::new(),
-            id: "m1".into(),
-            body: "latest page".into(),
-            parts: Vec::new(),
-            edited: false,
-            edit_locked: false,
-            own_text: None,
-            delete_locked: false,
-            deleted: false,
-            from_self: false,
-            sender_id: None,
-            sender_name: None,
-            sent_epoch_secs: None,
-        }]),
+        messages: Ok(Vec::new()),
         send_error: None,
     }));
     hub.refresh_live_inbox();
     let column = hub.today_unread_column();
-    let deploy = column
-        .rows
-        .iter()
-        .find(|row| row.title == "Deploy")
-        .expect("deploy row");
-
-    hub.open_today_unread(&deploy.account_id, &deploy.conversation_id)
-        .expect("open deploy");
-
-    assert_eq!(hub.section(), HubSection::Today);
-    assert_eq!(hub.selected_conversation_id(), Some("deploy"));
+    let titles: Vec<_> = column.rows.iter().map(|row| row.title.as_str()).collect();
+    assert!(
+        titles.is_empty(),
+        "unread Bot is not Direct and stays off Today, got {titles:?}"
+    );
 }
