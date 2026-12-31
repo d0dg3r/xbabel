@@ -36,6 +36,7 @@ impl XbabelHubView {
             let body = self.shell_face(surface::ShellPage::Calls, surface::ShellStep::Body);
             let meta = self.shell_face(surface::ShellPage::Calls, surface::ShellStep::Meta);
             h_flex()
+                .spoken("call-banner", Role::Status, title.clone())
                 .p_3()
                 .rounded_md()
                 .bg(surface_rgba(warn_banner.background))
@@ -332,7 +333,7 @@ impl XbabelHubView {
                 view.title,
                 Some(
                     div()
-                        .id("call-report-close")
+                        .spoken("call-report-close", Role::Button, close_label)
                         .cursor_pointer()
                         .on_click(cx.listener(|this, _, _, cx| {
                             this.hub.close_call_report();
@@ -554,7 +555,8 @@ impl XbabelHubView {
                     .children(filters.into_iter().enumerate().map(|(idx, filter)| {
                         let active = filter == selected;
                         div()
-                            .id(("call-history-filter", idx))
+                            .spoken(("call-history-filter", idx), Role::Button, labels[idx])
+                            .aria_selected(active)
                             .px_2()
                             .py_1()
                             .rounded_sm()
@@ -602,6 +604,8 @@ impl XbabelHubView {
                             shape: surface::AvatarShape::Circle,
                             name: row.counterpart.into(),
                             secondary: Some(row.time.into()),
+                            spoken: None,
+                            place: None,
                             active: false,
                             trailing: Some(trailing),
                             on_click: None,

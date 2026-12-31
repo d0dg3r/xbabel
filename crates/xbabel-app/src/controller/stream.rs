@@ -632,7 +632,7 @@ mod tests {
             include_str!("../ui_calendar/center.rs"),
         );
         let send = calendar
-            .split(".id(\"chat-send\")")
+            .split(".spoken(\"chat-send\"")
             .nth(1)
             .expect("chat send")
             .split("fn render_")

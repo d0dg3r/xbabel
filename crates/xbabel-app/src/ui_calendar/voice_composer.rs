@@ -19,7 +19,7 @@ fn voice_button(
     label: &'static str,
     gold: bool,
     on_click: impl Fn(&ClickEvent, &mut Window, &mut App) + 'static,
-) -> Stateful<Div> {
+) -> Spoken {
     let (fill, ink) = if gold {
         (
             surface::ObsidianAccent::Champagne.color(),
@@ -32,7 +32,7 @@ fn voice_button(
         )
     };
     div()
-        .id(id)
+        .spoken(id, Role::Button, label)
         .debug_selector(|| id.into())
         .h(px(28.))
         .px(px(12.))
@@ -91,7 +91,7 @@ impl XbabelHubView {
         let hover = surface_rgba(surface::ObsidianElevation::Hover.color());
         Some(
             div()
-                .id("chat-record-voice")
+                .spoken("chat-record-voice", Role::Button, label)
                 .debug_selector(|| "chat-record-voice".into())
                 .size(px(28.))
                 .rounded(px(6.))

@@ -890,6 +890,8 @@ mod slack_sentences;
 mod slack_ticks;
 mod slack_unread;
 mod slack_wrapped;
+mod spoken;
+mod spoken_bars;
 mod stage;
 mod status_error;
 mod status_error_shell;

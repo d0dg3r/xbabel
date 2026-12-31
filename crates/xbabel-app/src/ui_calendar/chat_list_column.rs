@@ -247,7 +247,8 @@ impl XbabelHubView {
                                     let is_active = active_tab == tab;
                                     let label = self.hub.chats_triage_tab_label(tab);
                                     div()
-                                        .id(id)
+                                        .spoken(id, Role::Tab, format!("{label}, {count}"))
+                                        .aria_selected(is_active)
                                         .px(px(8.))
                                         .py(px(4.))
                                         .rounded(px(5.))
@@ -313,6 +314,10 @@ impl XbabelHubView {
                         )
                     })
                     .when(!on_channels, |scroll| {
+                        let spoken: Vec<SharedString> = list_rows
+                            .iter()
+                            .map(|row| self.hub.chat_row_spoken(row).into())
+                            .collect();
                         let rows = list_rows;
                         let view = cx.entity().clone();
                         let text = self.row_card_text();
@@ -324,6 +329,7 @@ impl XbabelHubView {
                         };
                         scroll.child(
                             div()
+                                .spoken("chat-rows", Role::List, self.hub.list_spoken())
                                 .relative()
                                 .flex_1()
                                 .min_h(px(0.))
@@ -378,6 +384,8 @@ impl XbabelHubView {
                                                     shape,
                                                     name: row.title.clone().into(),
                                                     secondary: secondary.map(Into::into),
+                                                    spoken: Some(spoken[idx].clone()),
+                                                    place: Some((idx, rows.len())),
                                                     active: row.selected,
                                                     trailing: Some(trailing.into_any_element()),
                                                     on_click: Some(Box::new(move |this, _, _| {
@@ -408,55 +416,65 @@ impl XbabelHubView {
                     .when(on_channels, |list| {
                         let view = cx.entity().clone();
                         let text = self.row_card_text();
-                        list.children(channel_rows.into_iter().enumerate().map(|(idx, row)| {
-                            let channel_id = row.channel_id.clone();
-                            let account_id = row.account_id.clone();
-                            let trailing = v_flex()
-                                .flex_none()
-                                .items_end()
-                                .gap(px(4.))
-                                .when(!row.time.is_empty(), |col| {
-                                    col.child(
-                                        div()
-                                            .font_family(pane.timestamp_font_family)
-                                            .text_size(px(10.5))
-                                            .text_color(text_muted)
-                                            .child(row.time.clone()),
-                                    )
-                                })
-                                .when(row.unread_count > 0, |col| {
-                                    col.child(
-                                        div()
-                                            .font_family(pane.timestamp_font_family)
-                                            .text_size(px(10.5))
-                                            .text_color(text_primary)
-                                            .child(row.unread_count.to_string()),
-                                    )
-                                });
-                            row_card_element(
-                                RowCard {
-                                    id: ("channel-row", idx).into(),
-                                    initials: crate::surface::monogram(&row.title),
-                                    image: row.image,
-                                    shape: surface::AvatarShape::Squircle,
-                                    name: row.title.into(),
-                                    secondary: (!row.latest_line.is_empty())
-                                        .then(|| row.latest_line.into()),
-                                    active: row.selected,
-                                    trailing: Some(trailing.into_any_element()),
-                                    on_click: Some(Box::new(move |this, _, _| {
-                                        let _ =
-                                            this.hub.open_account_channel(&account_id, &channel_id);
-                                    })),
-                                },
-                                RowCardMarks {
-                                    presence: None,
-                                    provider: Some(row.provider_micro_icon),
-                                },
-                                text,
-                                view.clone(),
-                            )
-                        }))
+                        let count = channel_rows.len();
+                        let rows = v_flex()
+                            .spoken("channel-rows", Role::List, self.hub.list_spoken())
+                            .gap(px(2.));
+                        list.child(rows.children(channel_rows.into_iter().enumerate().map(
+                            |(idx, row)| {
+                                let channel_id = row.channel_id.clone();
+                                let account_id = row.account_id.clone();
+                                let spoken = self.hub.channel_row_spoken(&row).into();
+                                let trailing = v_flex()
+                                    .flex_none()
+                                    .items_end()
+                                    .gap(px(4.))
+                                    .when(!row.time.is_empty(), |col| {
+                                        col.child(
+                                            div()
+                                                .font_family(pane.timestamp_font_family)
+                                                .text_size(px(10.5))
+                                                .text_color(text_muted)
+                                                .child(row.time.clone()),
+                                        )
+                                    })
+                                    .when(row.unread_count > 0, |col| {
+                                        col.child(
+                                            div()
+                                                .font_family(pane.timestamp_font_family)
+                                                .text_size(px(10.5))
+                                                .text_color(text_primary)
+                                                .child(row.unread_count.to_string()),
+                                        )
+                                    });
+                                row_card_element(
+                                    RowCard {
+                                        id: ("channel-row", idx).into(),
+                                        initials: crate::surface::monogram(&row.title),
+                                        image: row.image,
+                                        shape: surface::AvatarShape::Squircle,
+                                        name: row.title.into(),
+                                        secondary: (!row.latest_line.is_empty())
+                                            .then(|| row.latest_line.into()),
+                                        spoken: Some(spoken),
+                                        place: Some((idx, count)),
+                                        active: row.selected,
+                                        trailing: Some(trailing.into_any_element()),
+                                        on_click: Some(Box::new(move |this, _, _| {
+                                            let _ = this
+                                                .hub
+                                                .open_account_channel(&account_id, &channel_id);
+                                        })),
+                                    },
+                                    RowCardMarks {
+                                        presence: None,
+                                        provider: Some(row.provider_micro_icon),
+                                    },
+                                    text,
+                                    view.clone(),
+                                )
+                            },
+                        )))
                     }),
             )
             .child(

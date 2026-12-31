@@ -58,7 +58,8 @@ impl XbabelHubView {
         let text_secondary = Self::settings_rgba(surface::ObsidianText::Secondary.color());
         let text_primary = Self::settings_rgba(surface::ObsidianText::Primary.color());
         div()
-            .id(id)
+            .spoken(id, Role::Tab, entry.name.clone())
+            .aria_selected(active)
             .relative()
             .px(px(10.))
             .py(px(7.))

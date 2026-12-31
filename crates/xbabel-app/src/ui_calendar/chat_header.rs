@@ -218,13 +218,14 @@ fn switch_button(
     label: SharedString,
     on: bool,
     on_click: impl Fn(&ClickEvent, &mut Window, &mut App) + 'static,
-) -> Stateful<Div> {
+) -> Spoken {
     let text_primary = surface_rgba(surface::ObsidianText::Primary.color());
     let text_secondary = surface_rgba(surface::ObsidianText::Secondary.color());
     let active_bg = surface_rgba(surface::ObsidianElevation::Active.color());
     let hover_bg = surface_rgba(surface::ObsidianElevation::Hover.color());
     div()
-        .id(id)
+        .spoken(id, Role::Button, label.clone())
+        .aria_toggled(on.into())
         .tooltip(move |window, cx| {
             gpui_kit::component::tooltip::Tooltip::new(label.clone()).build(window, cx)
         })
@@ -330,7 +331,7 @@ fn menu_row(state: &Entity<ChatHeaderState>, action: ChatHeaderAction) -> impl I
     let active_bg = surface_rgba(surface::ObsidianElevation::Active.color());
     let hover_bg = surface_rgba(surface::ObsidianElevation::Hover.color());
     h_flex()
-        .id(id)
+        .spoken(id, Role::MenuItem, action.label.clone())
         .debug_selector(move || id.into())
         .h(px(28.))
         .px(px(8.))

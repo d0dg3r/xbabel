@@ -144,7 +144,11 @@ impl XbabelHubView {
                                     .px(px(3.))
                                     .child(
                                         h_flex()
-                                            .id(("mo-ev", row_key + idx))
+                                            .spoken(
+                                                ("mo-ev", row_key + idx),
+                                                Role::ListItem,
+                                                self.hub.event_spoken(ev),
+                                            )
                                             .size_full()
                                             .rounded_sm()
                                             .overflow_hidden()
@@ -185,7 +189,11 @@ impl XbabelHubView {
                         let mores = mores.map(|(col, more)| {
                             let day = week.monday + Duration::days(col as i64);
                             div()
-                                .id(("mo-more", row_key + col))
+                                .spoken(
+                                    ("mo-more", row_key + col),
+                                    Role::Button,
+                                    self.hub.calendar_month_more(*more),
+                                )
                                 .absolute()
                                 .top(px(header_px + more_row * step_px))
                                 .left(relative(col as f32 / 7.0))
@@ -285,7 +293,11 @@ impl XbabelHubView {
             cal.grid_border
         };
         div()
-            .id(("ev-row", idx))
+            .spoken(
+                ("ev-row", idx),
+                Role::ListItem,
+                format!("{}, {}", row.title, row.time_label),
+            )
             .p_3()
             .rounded_md()
             .bg(surface_rgba(cal.cell_bg))

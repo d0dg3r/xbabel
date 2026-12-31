@@ -7,6 +7,8 @@ use super::*;
 pub struct CallHoldViewModel {
     pub status: Option<&'static str>,
     pub button_label: &'static str,
+    /// This side holds the **Call**.
+    pub held_here: bool,
     pub failure: Option<&'static str>,
 }
 
@@ -44,6 +46,7 @@ impl HubController {
             self.call_hold_hold_label()
         };
         Some(CallHoldViewModel {
+            held_here: local,
             status,
             button_label,
             failure: self.call_hold_failure,

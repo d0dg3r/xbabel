@@ -147,11 +147,16 @@ impl XbabelHubView {
                                         let slot_icon =
                                             surface::call_cockpit_slot_icon(target_slot);
                                         div()
-                                            .id(SharedString::from(format!(
-                                                "cockpit-move-{}-{}",
-                                                tag,
-                                                slot_element_tag(target_slot)
-                                            )))
+                                            .spoken(
+                                                SharedString::from(format!(
+                                                    "cockpit-move-{}-{}",
+                                                    tag,
+                                                    slot_element_tag(target_slot)
+                                                )),
+                                                Role::Button,
+                                                tooltip_label,
+                                            )
+                                            .aria_selected(active)
                                             .flex()
                                             .items_center()
                                             .justify_center()
@@ -196,7 +201,11 @@ impl XbabelHubView {
                             )
                             .child(
                                 div()
-                                    .id(SharedString::from(format!("cockpit-collapse-{tag}")))
+                                    .spoken(
+                                        SharedString::from(format!("cockpit-collapse-{tag}")),
+                                        Role::Button,
+                                        close_tooltip,
+                                    )
                                     .flex()
                                     .items_center()
                                     .justify_center()
@@ -247,9 +256,11 @@ impl XbabelHubView {
             .text_color(champagne)
             .child(
                 div()
-                    .id(SharedString::from(format!(
-                        "cockpit-pending-retry-{line_id}"
-                    )))
+                    .spoken(
+                        SharedString::from(format!("cockpit-pending-retry-{line_id}")),
+                        Role::Button,
+                        self.hub.chats_pending_retry_label(),
+                    )
                     .cursor_pointer()
                     .on_click(cx.listener(move |this, _, _, cx| {
                         this.hub.retry_pending_message(&retry_id);
@@ -259,9 +270,11 @@ impl XbabelHubView {
             )
             .child(
                 div()
-                    .id(SharedString::from(format!(
-                        "cockpit-pending-discard-{line_id}"
-                    )))
+                    .spoken(
+                        SharedString::from(format!("cockpit-pending-discard-{line_id}")),
+                        Role::Button,
+                        self.hub.chats_pending_discard_label(),
+                    )
                     .cursor_pointer()
                     .on_click(cx.listener(move |this, _, _, cx| {
                         this.hub.discard_pending_message(&discard_id);
@@ -313,7 +326,7 @@ impl XbabelHubView {
                     .child(Self::shell_text(meta, entry.title))
                     .child(
                         div()
-                            .id("cockpit-meeting-chat-open")
+                            .spoken("cockpit-meeting-chat-open", Role::Button, entry.open_label)
                             .px_2()
                             .py_0p5()
                             .rounded_sm()
@@ -416,11 +429,12 @@ impl XbabelHubView {
                 .border_1()
                 .border_color(border_default)
                 .child(div().flex_1().min_w_0().child(ComposerTextarea {
+                    name: self.hub.composer_spoken(self.hub.call_chat_name()).into(),
                     draft: self.call_chat_draft.clone(),
                 }))
                 .child(
                     div()
-                        .id("cockpit-chat-send")
+                        .spoken("cockpit-chat-send", Role::Button, send_tooltip)
                         .flex()
                         .flex_none()
                         .items_center()
@@ -623,7 +637,12 @@ impl XbabelHubView {
                     )
                 };
                 v_flex()
-                    .id(SharedString::from(format!("cockpit-mail-{message_id}")))
+                    .spoken(
+                        SharedString::from(format!("cockpit-mail-{message_id}")),
+                        Role::ListItem,
+                        format!("{}, {}", item.display_subject, item.message.snippet),
+                    )
+                    .aria_expanded(item.expanded)
                     .p_2()
                     .gap_1()
                     .rounded_md()
@@ -727,7 +746,7 @@ impl XbabelHubView {
                     })
                     .child(
                         h_flex()
-                            .id("cockpit-kalender-create")
+                            .spoken("cockpit-kalender-create", Role::Button, create_label)
                             .items_center()
                             .gap_1p5()
                             .px_2p5()
@@ -827,7 +846,11 @@ impl XbabelHubView {
                     )
                     .child(
                         div()
-                            .id(SharedString::from(format!("cockpit-pick-slot-{idx}")))
+                            .spoken(
+                                SharedString::from(format!("cockpit-pick-slot-{idx}")),
+                                Role::Button,
+                                pick_label,
+                            )
                             .flex()
                             .flex_none()
                             .items_center()

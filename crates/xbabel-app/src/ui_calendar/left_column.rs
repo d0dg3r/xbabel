@@ -158,7 +158,12 @@ impl XbabelHubView {
                             swatch.border_1().border_color(surface_rgba(color))
                         };
                         h_flex()
-                            .id(("calendar-source-toggle", row))
+                            .spoken(
+                                ("calendar-source-toggle", row),
+                                Role::CheckBox,
+                                source.name.clone(),
+                            )
+                            .aria_toggled(source.shown.into())
                             .cursor_pointer()
                             .on_click(cx.listener(move |this, _, _, cx| {
                                 this.hub.toggle_calendar_source_shown(&id);

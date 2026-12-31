@@ -164,7 +164,7 @@ fn code_block_card_el(
         )
         .child(
             div()
-                .id(copy_id)
+                .spoken(copy_id, Role::Button, copy_text.clone())
                 .px(px(7.))
                 .py(px(2.))
                 .rounded(px(4.))

@@ -623,6 +623,7 @@ mod settings_sync;
 mod settings_talk;
 mod settings_transcript;
 mod source_connect;
+mod spoken;
 mod stage;
 mod start_notice;
 mod startup;

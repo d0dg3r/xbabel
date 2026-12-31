@@ -6,13 +6,14 @@ use super::*;
 /// `avatar` with its click. The click stays here: the message row around it would be selected.
 pub(super) fn author_avatar(
     message_id: &str,
+    name: String,
     avatar: AnyElement,
     on_click: impl Fn(&mut Window, &mut App) + 'static,
-) -> Stateful<Div> {
+) -> Spoken {
     let id = SharedString::from(format!("chat-author-{message_id}"));
     let painted = id.to_string();
     div()
-        .id(id)
+        .spoken(id, Role::Button, name)
         .debug_selector(move || painted)
         .cursor_pointer()
         .child(avatar)
@@ -48,6 +49,7 @@ mod tests {
                 .on_click(move |_, _, _| selected.set(selected.get() + 1))
                 .child(author_avatar(
                     "1000",
+                    "Card of Ada".into(),
                     div().size(px(32.)).into_any_element(),
                     move |_, _| opened.set(opened.get() + 1),
                 ))

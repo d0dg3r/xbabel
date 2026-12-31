@@ -112,7 +112,7 @@ impl XbabelHubView {
                     .gap(px(6.))
                     .child(
                         div()
-                            .id("today-news-refresh")
+                            .spoken("today-news-refresh", Role::Button, refresh_tooltip)
                             .size(px(24.))
                             .rounded(px(6.))
                             .flex()
@@ -148,7 +148,7 @@ impl XbabelHubView {
                     )
                     .child(
                         div()
-                            .id("today-news-add-toggle")
+                            .spoken("today-news-add-toggle", Role::Button, add_tooltip)
                             .size(px(24.))
                             .rounded(px(6.))
                             .flex()
@@ -213,7 +213,11 @@ impl XbabelHubView {
                     .child(
                         h_flex().justify_end().child(
                             div()
-                                .id("today-news-add-save")
+                                .spoken(
+                                    "today-news-add-save",
+                                    Role::Button,
+                                    self.hub.today_news_save_label(),
+                                )
                                 .px(px(12.))
                                 .py(px(5.))
                                 .rounded(px(6.))
@@ -270,7 +274,11 @@ impl XbabelHubView {
             let mut pills = h_flex().flex_wrap().items_center().gap(px(6.));
             pills = pills.child(
                 div()
-                    .id("today-news-cat-all")
+                    .spoken(
+                        "today-news-cat-all",
+                        Role::Button,
+                        self.hub.today_news_all_categories_label(),
+                    )
                     .px(px(8.))
                     .py(px(3.))
                     .rounded_full()
@@ -297,7 +305,7 @@ impl XbabelHubView {
                 let cat_value = cat.clone();
                 pills = pills.child(
                     div()
-                        .id(("today-news-cat", idx))
+                        .spoken(("today-news-cat", idx), Role::Button, cat.clone())
                         .px(px(8.))
                         .py(px(3.))
                         .rounded_full()
@@ -330,7 +338,11 @@ impl XbabelHubView {
                     .gap(px(4.))
                     .child(
                         div()
-                            .id("today-news-filter-unread")
+                            .spoken(
+                                "today-news-filter-unread",
+                                Role::Button,
+                                self.hub.today_news_unread_tab_label(),
+                            )
                             .px(px(8.))
                             .py(px(3.))
                             .rounded(px(5.))
@@ -362,7 +374,11 @@ impl XbabelHubView {
                     )
                     .child(
                         div()
-                            .id("today-news-filter-all")
+                            .spoken(
+                                "today-news-filter-all",
+                                Role::Button,
+                                self.hub.today_news_all_tab_label(),
+                            )
                             .px(px(8.))
                             .py(px(3.))
                             .rounded(px(5.))
@@ -396,7 +412,11 @@ impl XbabelHubView {
             .when(has_unread, |bar| {
                 bar.child(
                     div()
-                        .id("today-news-mark-all-read")
+                        .spoken(
+                            "today-news-mark-all-read",
+                            Role::Button,
+                            self.hub.today_news_mark_all_read_label(),
+                        )
                         .px(px(8.))
                         .py(px(3.))
                         .rounded(px(5.))
@@ -459,7 +479,11 @@ impl XbabelHubView {
                     };
 
                     h_flex()
-                        .id(("today-news-row", idx))
+                        .spoken(
+                            ("today-news-row", idx),
+                            Role::ListItem,
+                            self.hub.today_news_spoken(&row),
+                        )
                         .items_start()
                         .gap(px(8.))
                         .p(px(10.))
@@ -528,7 +552,11 @@ impl XbabelHubView {
                         )
                         .child(
                             div()
-                                .id(("today-news-toggle-read", idx))
+                                .spoken(
+                                    ("today-news-toggle-read", idx),
+                                    Role::Button,
+                                    toggle_tooltip,
+                                )
                                 .flex_none()
                                 .size(px(22.))
                                 .rounded(px(5.))
@@ -572,7 +600,7 @@ impl XbabelHubView {
                     )
                 };
                 div()
-                    .id("today-news-expand-toggle")
+                    .spoken("today-news-expand-toggle", Role::Button, label.clone())
                     .w_full()
                     .py(px(5.))
                     .rounded(px(6.))

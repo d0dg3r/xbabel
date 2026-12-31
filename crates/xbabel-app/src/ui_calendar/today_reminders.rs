@@ -23,7 +23,7 @@ impl XbabelHubView {
         index: usize,
         row: TodayReminderRow,
         cx: &mut Context<Self>,
-    ) -> Stateful<Div> {
+    ) -> Spoken {
         let unread = surface::today_unread_surface();
         let row_hover_bg = surface_rgba(unread.row_hover_bg);
         let body_size = px(f32::from(self.step_size(surface::ShellStep::Body)));
@@ -55,7 +55,11 @@ impl XbabelHubView {
             cx.notify();
         }));
         h_flex()
-            .id(("today-reminder", index))
+            .spoken(
+                ("today-reminder", index),
+                Role::ListItem,
+                self.hub.today_reminder_spoken(&row),
+            )
             .items_center()
             .gap(px(10.))
             .p(px(10.))

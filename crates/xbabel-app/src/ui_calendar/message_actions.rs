@@ -6,9 +6,10 @@ use super::*;
 use crate::controller::{MessageAction, MessageActionKind};
 
 /// A small text button of the stream.
-pub(super) fn stream_link(id: SharedString, label: impl Into<SharedString>) -> Stateful<Div> {
+pub(super) fn stream_link(id: SharedString, label: impl Into<SharedString>) -> Spoken {
+    let label = label.into();
     div()
-        .id(id)
+        .spoken(id, Role::Button, label.clone())
         .px(px(6.))
         .py(px(2.))
         .rounded(px(5.))
@@ -16,7 +17,7 @@ pub(super) fn stream_link(id: SharedString, label: impl Into<SharedString>) -> S
         .text_color(surface_rgba(surface::ObsidianAccent::Champagne.color()))
         .cursor_pointer()
         .hover(|style| style.bg(surface_rgba(surface::ObsidianElevation::Hover.color())))
-        .child(label.into())
+        .child(label)
 }
 
 /// One action of the bar under a message, with the **Hub**'s label. A click on «Löschen» or
@@ -28,7 +29,7 @@ fn action_link(
     id: SharedString,
     action: MessageAction,
     on_click: impl Fn(&ClickEvent, &mut Window, &mut App) + 'static,
-) -> Stateful<Div> {
+) -> Spoken {
     let painted = format!("chat-action {}", action.label);
     let stays = matches!(
         action.kind,
@@ -56,9 +57,9 @@ fn copy_message_text(text: Option<String>, cx: &mut App) {
 }
 
 /// A bar with one line and one button.
-pub(super) fn stream_bar(id: &'static str, text: String, button: Stateful<Div>) -> Stateful<Div> {
+pub(super) fn stream_bar(id: &'static str, text: String, button: Spoken) -> Spoken {
     h_flex()
-        .id(id)
+        .spoken(id, Role::Status, text.clone())
         .w_full()
         .items_center()
         .justify_between()
@@ -98,6 +99,11 @@ impl XbabelHubView {
         let links = actions.into_iter().enumerate().map(|(index, action)| {
             let message_id = message_id.to_owned();
             let kind = action.kind;
+            let name = self.hub.message_action_spoken(&action);
+            let set = match kind {
+                MessageActionKind::React(key) => self.hub.open_reaction_is_set(&message_id, key),
+                _ => None,
+            };
             action_link(
                 SharedString::from(format!("chat-action-{message_id}-{index}")),
                 action,
@@ -115,6 +121,8 @@ impl XbabelHubView {
                     cx.notify();
                 }),
             )
+            .aria_label(name)
+            .when_some(set, |link, set| link.aria_toggled(set.into()))
         });
         Some(
             h_flex()

@@ -262,7 +262,11 @@ impl XbabelHubView {
             })
             .child(
                 div()
-                    .id("cockpit-recording-consent-agree")
+                    .spoken(
+                        "cockpit-recording-consent-agree",
+                        Role::Button,
+                        consent.agree_label,
+                    )
                     .flex_none()
                     .h(px(26.))
                     .px(px(8.))
@@ -331,7 +335,11 @@ impl XbabelHubView {
                         )
                         .child(
                             div()
-                                .id("cockpit-transcript-request-send")
+                                .spoken(
+                                    "cockpit-transcript-request-send",
+                                    Role::Button,
+                                    send_label.clone(),
+                                )
                                 .flex_none()
                                 .h(px(26.))
                                 .px(px(8.))
@@ -364,7 +372,7 @@ impl XbabelHubView {
             .when_some(ask_again_label, |col, label| {
                 col.child(
                     div()
-                        .id("cockpit-transcript-ask-again")
+                        .spoken("cockpit-transcript-ask-again", Role::Button, label.clone())
                         .flex_none()
                         .h(px(26.))
                         .px(px(8.))
@@ -406,7 +414,11 @@ impl XbabelHubView {
                             .when(chip.waiting, |row| {
                                 row.child(
                                     div()
-                                        .id(("cockpit-transcript-spoken", index))
+                                        .spoken(
+                                            ("cockpit-transcript-spoken", index),
+                                            Role::Button,
+                                            spoken_label.clone(),
+                                        )
                                         .px(px(6.))
                                         .rounded(px(6.))
                                         .cursor_pointer()
@@ -521,7 +533,8 @@ impl XbabelHubView {
                     .when_some(transcript, |row, control| {
                         row.child(
                             div()
-                                .id("cockpit-transcript")
+                                .spoken("cockpit-transcript", Role::Button, control.label.clone())
+                                .aria_toggled(control.running.into())
                                 .h(px(26.))
                                 .px(px(8.))
                                 .flex()
@@ -550,7 +563,11 @@ impl XbabelHubView {
                     .when_some(whole_call, |row, label| {
                         row.child(
                             div()
-                                .id("cockpit-transcript-whole-call")
+                                .spoken(
+                                    "cockpit-transcript-whole-call",
+                                    Role::Button,
+                                    label.clone(),
+                                )
                                 .h(px(26.))
                                 .px(px(8.))
                                 .flex()
@@ -571,7 +588,8 @@ impl XbabelHubView {
                     })
                     .child(
                         div()
-                            .id("cockpit-people-toggle")
+                            .spoken("cockpit-people-toggle", Role::Button, people_tooltip)
+                            .aria_expanded(people_open)
                             .flex()
                             .items_center()
                             .justify_center()
@@ -619,10 +637,15 @@ impl XbabelHubView {
                         let unread = pill.unread_count;
                         let icon = surface::call_cockpit_widget_icon(widget);
                         h_flex()
-                            .id(SharedString::from(format!(
-                                "cockpit-pill-{}",
-                                widget_element_tag(widget)
-                            )))
+                            .spoken(
+                                SharedString::from(format!(
+                                    "cockpit-pill-{}",
+                                    widget_element_tag(widget)
+                                )),
+                                Role::Button,
+                                tooltip_label.clone(),
+                            )
+                            .aria_toggled(active.into())
                             .items_center()
                             .justify_center()
                             .gap_1()
@@ -665,7 +688,7 @@ impl XbabelHubView {
                     }))
                     .child(
                         div()
-                            .id("cockpit-reset")
+                            .spoken("cockpit-reset", Role::Button, reset_label)
                             .flex()
                             .items_center()
                             .justify_center()

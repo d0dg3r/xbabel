@@ -54,10 +54,15 @@ impl XbabelHubView {
                 };
                 let caps = account.capability_tags.join(" · ");
                 let mut row = v_flex()
-                    .id(SharedString::from(format!(
-                        "settings-account-row-{}",
-                        account.account_id.0
-                    )))
+                    .spoken(
+                        SharedString::from(format!(
+                            "settings-account-row-{}",
+                            account.account_id.0
+                        )),
+                        Role::ListItem,
+                        account.title.clone(),
+                    )
+                    .aria_selected(is_selected)
                     .gap_1()
                     .px_2()
                     .py_2()
@@ -623,7 +628,11 @@ impl XbabelHubView {
                             .gap_2()
                             .child(
                                 div()
-                                    .id(("detail-src-color", idx))
+                                    .spoken(
+                                        ("detail-src-color", idx),
+                                        Role::Button,
+                                        self.hub.source_color_label(&source.name),
+                                    )
                                     .w(px(12.))
                                     .h(px(12.))
                                     .rounded_full()

@@ -9,7 +9,7 @@ use xbabel_store::{AccountConfig, HubConfig, SqliteHubStore};
 use xbabel_teams::org_call::{FakeOrgCallTransport, TeamsOrgLibraryCall};
 use xbabel_teams::org_chat::TeamsOrgLibraryChat;
 
-fn hub_with_active_org_call() -> (HubController, AccountId) {
+pub(in crate::controller) fn hub_with_active_org_call() -> (HubController, AccountId) {
     let org = AccountId("teams-org".into());
     let config = HubConfig {
         accounts: vec![AccountConfig {

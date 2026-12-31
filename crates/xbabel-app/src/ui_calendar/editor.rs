@@ -364,7 +364,7 @@ impl XbabelHubView {
         let mut copy = surface::shell_chrome(surface::ShellChrome::CommandPalette).body;
         copy.size_px = self.step_size(surface::ShellStep::Body);
         div()
-            .id("ed-save")
+            .spoken("ed-save", Role::Button, self.hub.calendar_save())
             .px_3()
             .py_2()
             .rounded_md()
@@ -425,7 +425,12 @@ impl XbabelHubView {
                     .children(days.iter().enumerate().map(|(col, day)| {
                         let date = day.date;
                         div()
-                            .id(("ed-day", week * 7 + col))
+                            .spoken(
+                                ("ed-day", week * 7 + col),
+                                Role::Button,
+                                self.hub.day_spoken(date),
+                            )
+                            .aria_selected(day.picked)
                             .flex_1()
                             .h(px(24.))
                             .rounded(px(5.))
@@ -534,7 +539,8 @@ impl XbabelHubView {
                     .children(targets.into_iter().enumerate().map(|(idx, target)| {
                         let id = target.id.clone();
                         h_flex()
-                            .id(("ed-target", idx))
+                            .spoken(("ed-target", idx), Role::Button, target.name.clone())
+                            .aria_selected(target.chosen)
                             .items_center()
                             .gap(px(6.))
                             .px(px(10.))

@@ -12,6 +12,8 @@ use super::*;
 #[derive(IntoElement)]
 pub(crate) struct ComposerTextarea {
     pub(crate) draft: Entity<TextareaState>,
+    /// What a screen reader calls the field.
+    pub(crate) name: SharedString,
 }
 
 impl RenderOnce for ComposerTextarea {
@@ -27,6 +29,7 @@ impl RenderOnce for ComposerTextarea {
         let pasted = self.draft.clone();
         div()
             .w_full()
+            // no-role: the field inside is the control.
             .on_mouse_down(MouseButton::Left, move |_, _, _| pressed.set(true))
             .on_mouse_up(MouseButton::Left, move |_, _, cx| {
                 if released.take() {
@@ -41,7 +44,11 @@ impl RenderOnce for ComposerTextarea {
             .on_mouse_down(MouseButton::Middle, move |_, window, cx| {
                 insert_primary(&pasted, window, cx);
             })
-            .child(Textarea::new(&self.draft).appearance(false))
+            .child(
+                Textarea::new(&self.draft)
+                    .appearance(false)
+                    .aria_label(self.name),
+            )
     }
 }
 
@@ -102,6 +109,7 @@ mod tests {
                 .size_full()
                 .child(div().debug_selector(|| "field".into()).w(px(400.)).child(
                     ComposerTextarea {
+                        name: "Draft".into(),
                         draft: self.draft.clone(),
                     },
                 ))

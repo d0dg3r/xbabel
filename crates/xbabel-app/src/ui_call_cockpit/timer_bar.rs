@@ -20,7 +20,8 @@ impl XbabelHubView {
         let open = self.cockpit_ui.timer_choices_open;
         Some(
             div()
-                .id("call-dock-timer")
+                .spoken("call-dock-timer", Role::Button, timer.heading)
+                .aria_expanded(open)
                 .flex()
                 .items_center()
                 .justify_center()
@@ -97,9 +98,19 @@ impl XbabelHubView {
                 cx,
             )
         });
+        let spoken = [
+            Some(timer.heading.to_string()),
+            timer.time.as_ref().map(ToString::to_string),
+            timer.paused.as_ref().map(ToString::to_string),
+            timer.failure.as_ref().map(ToString::to_string),
+        ]
+        .into_iter()
+        .flatten()
+        .collect::<Vec<_>>()
+        .join(", ");
         Some(
             h_flex()
-                .id("call-timer-bar")
+                .spoken("call-timer-bar", Role::Status, spoken)
                 .flex_none()
                 .flex_wrap()
                 .items_center()

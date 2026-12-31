@@ -161,7 +161,13 @@ impl XbabelHubView {
                                                 h_flex()
                                                     .child(
                                                         h_flex()
-                                                            .id("insp-join")
+                                                            .spoken(
+                                                                "insp-join",
+                                                                Role::Button,
+                                                                self.hub.calendar_join_label(
+                                                                    platform_label(link.platform),
+                                                                ),
+                                                            )
                                                             .items_center()
                                                             .gap(px(6.))
                                                             .px(px(14.))
@@ -289,7 +295,11 @@ impl XbabelHubView {
                                     .child(
                                         h_flex().child(
                                             div()
-                                                .id("insp-edit")
+                                                .spoken(
+                                                    "insp-edit",
+                                                    Role::Button,
+                                                    self.hub.calendar_editor_edit(),
+                                                )
                                                 .px(px(10.))
                                                 .py(px(5.))
                                                 .rounded_md()

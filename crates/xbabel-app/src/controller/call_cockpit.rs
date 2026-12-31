@@ -719,4 +719,4 @@ fn event_matches_participant(ev: &UnifiedEvent, participant: &Participant) -> bo
 }
 
 #[cfg(test)]
-mod tests;
+pub(super) mod tests;

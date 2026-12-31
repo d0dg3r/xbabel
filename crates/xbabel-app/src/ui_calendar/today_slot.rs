@@ -90,7 +90,11 @@ impl XbabelHubView {
                     let ink = surface_rgba(paint.text);
                     action_row = action_row.child(
                         h_flex()
-                            .id("today-call-answer-audio")
+                            .spoken(
+                                "today-call-answer-audio",
+                                Role::Button,
+                                answer_audio_label.clone(),
+                            )
                             .items_center()
                             .gap(px(6.))
                             .px(px(12.))
@@ -122,7 +126,11 @@ impl XbabelHubView {
                     let answer_video_id = answer_video_id.clone();
                     action_row = action_row.child(
                         h_flex()
-                            .id("today-call-answer-video")
+                            .spoken(
+                                "today-call-answer-video",
+                                Role::Button,
+                                answer_video_label.clone(),
+                            )
                             .items_center()
                             .gap(px(6.))
                             .px(px(10.))
@@ -158,7 +166,7 @@ impl XbabelHubView {
                     let reject_id = reject_id.clone();
                     action_row = action_row.child(
                         h_flex()
-                            .id("today-call-reject")
+                            .spoken("today-call-reject", Role::Button, reject_label.clone())
                             .items_center()
                             .gap(px(6.))
                             .px(px(10.))
@@ -196,7 +204,7 @@ impl XbabelHubView {
                     let mute_btn_text = if is_muted { danger_text } else { text_primary };
                     action_row = action_row.child(
                         h_flex()
-                            .id("today-call-mute")
+                            .spoken("today-call-mute", Role::Button, mute_label.clone())
                             .items_center()
                             .gap(px(6.))
                             .px(px(10.))
@@ -228,7 +236,11 @@ impl XbabelHubView {
                     let _paint = paints.take();
                     action_row = action_row.child(
                         h_flex()
-                            .id("today-call-back-to-call")
+                            .spoken(
+                                "today-call-back-to-call",
+                                Role::Button,
+                                bar.back_to_call_label,
+                            )
                             .items_center()
                             .gap(px(6.))
                             .px(px(10.))
@@ -261,7 +273,7 @@ impl XbabelHubView {
                     let hangup_id = hangup_id.clone();
                     action_row = action_row.child(
                         h_flex()
-                            .id("today-call-hangup")
+                            .spoken("today-call-hangup", Role::Button, hangup_label.clone())
                             .items_center()
                             .gap(px(6.))
                             .px(px(10.))
@@ -380,7 +392,11 @@ impl XbabelHubView {
                                 )
                                 .child(
                                     h_flex()
-                                        .id("today-slot-stage-leave")
+                                        .spoken(
+                                            "today-slot-stage-leave",
+                                            Role::Button,
+                                            line.leave_label.clone(),
+                                        )
                                         .items_center()
                                         .gap(px(6.))
                                         .px(px(10.))
@@ -490,7 +506,7 @@ impl XbabelHubView {
                     )
                     .child(
                         h_flex()
-                            .id("today-stage-leave")
+                            .spoken("today-stage-leave", Role::Button, line.leave_label.clone())
                             .items_center()
                             .gap(px(6.))
                             .px(px(12.))
@@ -531,8 +547,15 @@ impl XbabelHubView {
                 let badge_bg = surface_rgba(hero_surface.event_badge_bg);
                 let badge_text = surface_rgba(hero_surface.event_badge_text);
                 let event_border = surface_rgba(hero_surface.event_border);
+                let slot_spoken = [
+                    self.hub.calendar_join_now(),
+                    title.as_str(),
+                    time_label.as_str(),
+                    relative_time_label.as_str(),
+                ]
+                .join(", ");
                 h_flex()
-                    .id("today-slot")
+                    .spoken("today-slot", Role::Button, slot_spoken)
                     .w_full()
                     .px(px(16.))
                     .py(px(14.))
@@ -643,7 +666,11 @@ impl XbabelHubView {
                     )
                     .child(
                         h_flex()
-                            .id("today-slot-join")
+                            .spoken(
+                                "today-slot-join",
+                                Role::Button,
+                                self.hub.calendar_join_now(),
+                            )
                             .items_center()
                             .gap(px(6.))
                             .px(px(14.))
@@ -794,7 +821,11 @@ impl XbabelHubView {
                         surface::calendar_source_color(parse_hex_color(&row.source_color_hex))
                     });
                     v_flex()
-                        .id(("today-agenda-row", idx))
+                        .spoken(
+                            ("today-agenda-row", idx),
+                            Role::ListItem,
+                            self.hub.today_agenda_spoken(&row),
+                        )
                         .flex_none()
                         .w(px(180.))
                         .gap_2()
@@ -1016,7 +1047,11 @@ impl XbabelHubView {
                     )
                     .child(
                         div()
-                            .id("today-header-new-event")
+                            .spoken(
+                                "today-header-new-event",
+                                Role::Button,
+                                header.new_event_label,
+                            )
                             .flex()
                             .items_center()
                             .gap(px(6.))

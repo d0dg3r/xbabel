@@ -396,7 +396,7 @@ impl XbabelHubView {
                                         }
                                     };
                                     div()
-                                        .id("stage-mute")
+                                        .spoken("stage-mute", Role::Button, mute_label)
                                         .px_3()
                                         .py_2()
                                         .rounded_md()
@@ -416,7 +416,11 @@ impl XbabelHubView {
                                 })
                                 .child(
                                     div()
-                                        .id("stage-leave")
+                                        .spoken(
+                                            "stage-leave",
+                                            Role::Button,
+                                            self.hub.meeting_stage_leave_label(),
+                                        )
                                         .px_3()
                                         .py_2()
                                         .rounded_md()
@@ -506,7 +510,11 @@ impl XbabelHubView {
                                     let join_text = join.text;
                                     el.child(
                                         div()
-                                            .id("rem-join")
+                                            .spoken(
+                                                "rem-join",
+                                                Role::Button,
+                                                self.hub.calendar_join_now(),
+                                            )
                                             .px_3()
                                             .py_2()
                                             .rounded_md()
@@ -527,7 +535,11 @@ impl XbabelHubView {
                                 })
                                 .child(
                                     div()
-                                        .id("rem-dismiss")
+                                        .spoken(
+                                            "rem-dismiss",
+                                            Role::Button,
+                                            self.hub.calendar_dismiss(),
+                                        )
                                         .px_1()
                                         .py_1()
                                         .font_family(face.body.family)
@@ -701,8 +713,9 @@ impl XbabelHubView {
     ) -> impl IntoElement + use<T, U, V> {
         let mut copy = surface::calendar_body();
         copy.size_px = self.step_size(surface::ShellStep::Body);
+        let label: SharedString = label.into();
         div()
-            .id(id)
+            .spoken(id, Role::Button, label.clone())
             .px_3()
             .py_2()
             .rounded_md()
@@ -716,6 +729,6 @@ impl XbabelHubView {
                 on_click(this, window, cx);
                 cx.notify();
             }))
-            .child(label.into())
+            .child(label)
     }
 }

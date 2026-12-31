@@ -156,3 +156,20 @@ fn a_jitsi_meeting_asks_too() {
     hub.check_alone_in_meeting(start + Duration::from_secs(600));
     assert!(hub.call_alone_view().is_some());
 }
+
+#[gpui::test]
+fn the_question_is_read_to_a_screen_reader(app: &mut gpui::TestAppContext) {
+    use crate::spoken::heard::heard;
+    let mut meeting = Meeting::left_alone();
+    let question = meeting.asked_at(601).expect("question");
+    meeting
+        .hub
+        .set_section(crate::controller::HubSection::Calls);
+    let (_view, window) = crate::ui_settings::connect_form_tests::shell(app, meeting.hub);
+    let said = heard(window);
+    assert!(
+        said.iter()
+            .any(|control| control.role == gpui::Role::Status && control.name == question),
+        "{said:#?}"
+    );
+}

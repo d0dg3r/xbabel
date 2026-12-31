@@ -27,9 +27,17 @@ impl XbabelHubView {
                 cx,
             )
         });
+        let spoken = [
+            Some(held.title.to_string()),
+            held.status.map(|status| status.to_string()),
+        ]
+        .into_iter()
+        .flatten()
+        .collect::<Vec<_>>()
+        .join(", ");
         Some(
             h_flex()
-                .id("call-held-bar")
+                .spoken("call-held-bar", Role::Status, spoken)
                 .flex_none()
                 .flex_wrap()
                 .items_center()

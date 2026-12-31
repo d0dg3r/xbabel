@@ -184,6 +184,7 @@ impl XbabelHubView {
             .bg(backdrop_bg)
             .items_center()
             .pt(px(76.))
+            // no-role: Escape closes the palette too.
             .on_mouse_down(
                 MouseButton::Left,
                 cx.listener(|this, _, window, cx| this.close_palette(window, cx)),
@@ -201,6 +202,7 @@ impl XbabelHubView {
                     .bg(modal_bg)
                     .border_1()
                     .border_color(border_default)
+                    // no-role: keeps a press inside from closing it.
                     .on_mouse_down(
                         MouseButton::Left,
                         cx.listener(|_, _, _, cx| cx.stop_propagation()),
@@ -292,7 +294,12 @@ impl XbabelHubView {
                                 );
 
                                 h_flex()
-                                    .id(("pal-row", idx))
+                                    .spoken(
+                                        ("pal-row", idx),
+                                        Role::ListItem,
+                                        format!("{title}, {subtitle}, {badge}"),
+                                    )
+                                    .aria_selected(is_selected)
                                     .flex_shrink_0()
                                     .px_3()
                                     .py_2()

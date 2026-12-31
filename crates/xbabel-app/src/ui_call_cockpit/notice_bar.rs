@@ -14,7 +14,7 @@ impl XbabelHubView {
         let calls_surface = surface::calls_obsidian_surface();
         Some(
             h_flex()
-                .id("call-notice-bar")
+                .spoken("call-notice-bar", Role::Status, notice.text.clone())
                 .flex_none()
                 .items_center()
                 .justify_between()

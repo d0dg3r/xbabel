@@ -38,7 +38,7 @@ impl XbabelHubView {
             ));
         Some(
             v_flex()
-                .id("call-alone-bar")
+                .spoken("call-alone-bar", Role::Status, question.text.clone())
                 .flex_none()
                 .gap_1p5()
                 .px_3()

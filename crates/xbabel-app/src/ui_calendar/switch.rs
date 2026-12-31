@@ -28,7 +28,8 @@ impl XbabelHubView {
         let focus = surface::switch_paint(state, surface::ControlInteraction::Focus);
         let tooltip: SharedString = label.into();
         div()
-            .id(id.into())
+            .spoken(id.into(), Role::Switch, tooltip.clone())
+            .aria_toggled(on.into())
             .w(px(f32::from(geometry.track_width_px)))
             .h(px(f32::from(geometry.track_height_px)))
             .flex_none()

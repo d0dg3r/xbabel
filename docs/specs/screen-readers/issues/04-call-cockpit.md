@@ -6,10 +6,10 @@
 
 **Touches:** `crates/xbabel-app/src/ui_call_cockpit/`, `crates/xbabel-app/src/ui_calendar/calls.rs`
 
-**Status:** ready-for-agent
+**Status:** done
 
-- [ ] `ui_*.rs` seam: microphone, camera, share, hold and hang up have a name and an on or off state.
-- [ ] `ui_*.rs` seam: the menus of the dock and their entries have names; the volume has a value.
-- [ ] `ui_*.rs` seam: an incoming **Call** has the caller's name, and its answer and decline buttons can be pressed.
-- [ ] `ui_*.rs` seam: each tile says who it is, muted, hand raised and external.
-- [ ] `ui_*.rs` seam: the bars (lobby, second **Call**, alone, timer, room sound) are read.
+- [x] `ui_*.rs` seam: microphone, camera, share, hold and hang up have a name and an on or off state.
+- [x] `ui_*.rs` seam: the menus of the dock and their entries have names; the volume has a value.
+- [x] `ui_*.rs` seam: an incoming **Call** has the caller's name, and its answer and decline buttons can be pressed.
+- [x] `ui_*.rs` seam: each tile says who it is, muted, hand raised and external.
+- [x] `ui_*.rs` seam: the bars (lobby, second **Call**, alone, timer, room sound) are read.
